@@ -5,8 +5,11 @@
 hello_app=io.github.xuckless.parallax.hello
 hello_component=$hello_app/io.github.xuckless.parallax.ParallaxActivity
 
-# Builds cargo-parallax, then builds, installs and launches hello on device $1 (default: the only one adb sees).
+# Builds cargo-parallax, then builds, installs and launches hello on device $1 (empty: the only one adb sees); any
+# further arguments are `run android` flags (`--release`).
 hello_android_run() {
+  local serial=$1
+  shift
   cargo build --quiet -p cargo-parallax --manifest-path "$repo/Cargo.toml"
-  (cd "$repo/examples/hello" && "$repo/target/debug/cargo-parallax" run android ${1:+--device "$1"})
+  (cd "$repo/examples/hello" && "$repo/target/debug/cargo-parallax" run android ${serial:+--device "$serial"} "$@")
 }

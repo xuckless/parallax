@@ -4,8 +4,8 @@
 # linux job runs it (docs/ci.md); it runs the same locally.
 #
 # Usage: scripts/linux-run-check.sh <example> <pattern>… [-- <app args>…]
-#   Runs examples/<example> with `cargo parallax run linux [-- <app args>]`, passes when every extended-regex
-#   <pattern> shows in its log within 5 minutes (the first run builds), then stops it.
+#   Runs examples/<example> with `cargo parallax run linux [-- <app args>]` through run-check.sh: passes when every
+#   <pattern> (a fixed string) shows in its log within run-check.sh's time, then stops it.
 # Needs: cargo-parallax on PATH (`cargo install --path crates/cli`), gnome-shell (with --headless), dbus-run-session.
 # The log and the Shell's log go to target/linux-run-check/<example>/.
 set -uo pipefail
@@ -25,16 +25,9 @@ if [[ ${1:-} == --session ]]; then
   [[ -S $XDG_RUNTIME_DIR/wayland-0 ]] || { echo "linux-run-check: gnome-shell --headless did not start"; tail -5 "$work/shell.log"; kill $shell; exit 1; }
   export WAYLAND_DISPLAY=wayland-0
   sleep 2
-  (cd "$repo/examples/$example" && exec cargo parallax run linux ${app[@]+-- "${app[@]}"}) >"$work/app.log" 2>&1 &
-  run=$!
-  seen() { for p in "${patterns[@]}"; do grep -Eq "$p" "$work/app.log" || return 1; done; }
-  for _ in $(seq 600); do seen && break; kill -0 $run 2>/dev/null || break; sleep 0.5; done
-  status=0
-  for p in "${patterns[@]}"; do
-    if grep -Eq "$p" "$work/app.log"; then echo "ok $example: /$p/"; else echo "FAIL $example: no /$p/ in its log"; status=1; fi
-  done
-  ((status)) && tail -20 "$work/app.log"
-  pkill -P $run 2>/dev/null; kill $run 2>/dev/null; sleep 1
+  "$repo/scripts/run-check.sh" --log "$work/app.log" "$repo/examples/$example" "${patterns[@]}" -- \
+    cargo parallax run linux ${app[@]+-- "${app[@]}"}
+  status=$?
   kill $shell
   exit $status
 fi

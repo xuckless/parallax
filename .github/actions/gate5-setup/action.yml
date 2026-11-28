@@ -1,0 +1,27 @@
+# What every Gate 5 job does first (docs/ci-gate5.md), from a clean checkout: the pinned toolchain, build/ generated
+# fresh from upstream/ + patches/, cargo-parallax installed from crates/cli. No Cargo cache, so the jobs build what a
+# new user builds. `upload-key: true` also makes a throwaway Android upload key (scripts/throwaway-upload-key.sh) at
+# $RUNNER_TEMP/upload.jks, names it in examples/hello/parallax.toml and puts its masked password in
+# PARALLAX_KEYSTORE_PASSWORD for later steps.
+name: gate5-setup
+description: Gate 5's clean-checkout setup, optionally with a throwaway Android upload key.
+inputs:
+  upload-key:
+    description: Make a throwaway upload key for examples/hello's release builds.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - run: rustup toolchain install
+      shell: bash
+    - run: scripts/apply-patches.sh
+      shell: bash
+    - run: cargo install --locked --path crates/cli
+      shell: bash
+    - if: inputs.upload-key == 'true'
+      shell: bash
+      run: |
+        password=$(openssl rand -hex 16)
+        echo "::add-mask::$password"
+        echo "PARALLAX_KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
+        PARALLAX_KEYSTORE_PASSWORD=$password scripts/throwaway-upload-key.sh "$RUNNER_TEMP/upload.jks" examples/hello/parallax.toml

@@ -21,6 +21,20 @@ env:
   # The library crates published to crates.io. `cargo package` builds each from its packaged tarball against the
   # parallax-gpui* fork crates on crates.io, without the workspace [patch] (docs/ci.md). Add a row when a crate goes public.
   PUBLISHED_LIBS: -p parallax-android -p parallax-platform -p parallax-ext -p parallax
+  # The Android emulator of android-smoke and gate5-android. Each job has two runner steps: the first creates and caches
+  # the AVD with a booted snapshot, the second runs the checks. `-gpu auto` picks lavapipe (Vulkan) on the GPU-less
+  # runner; on SwiftShader's Vulkan (`swiftshader_indirect`, `swangle_indirect`) the renderer never finishes creating
+  # (docs/android-smoke-ci.md#in-ci).
+  EMULATOR_OPTIONS: -no-window -gpu auto -noaudio -no-boot-anim -camera-back none
+  # The emulator image, for the runner steps and the AVD cache key.
+  AVD_API_LEVEL: 35
+  AVD_TARGET: google_apis
+  AVD_ARCH: x86_64
+  AVD_PROFILE: pixel_7
+  # Part of the AVD cache key: the emulator runner's tag (keep it equal to the `uses:` lines of both jobs, which cannot
+  # read env), and a number to bump by hand to throw away a bad cached AVD.
+  AVD_RUNNER: v2.38.0
+  AVD_CACHE_BUMP: 1
 
 defaults:
   run:
@@ -259,20 +273,6 @@ jobs:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      # One emulator for both runner steps below: the first creates and caches it, the second runs the smoke test.
-      # `-gpu auto` picks lavapipe (Vulkan) on the GPU-less runner; on SwiftShader's Vulkan (`swiftshader_indirect`,
-      # `swangle_indirect`) the renderer never finishes creating (docs/android-smoke-ci.md#in-ci).
-      EMULATOR_OPTIONS: -no-window -gpu auto -noaudio -no-boot-anim -camera-back none
-      # The emulator image, for both runner steps and the AVD cache key.
-      AVD_API_LEVEL: 35
-      AVD_TARGET: google_apis
-      AVD_ARCH: x86_64
-      AVD_PROFILE: pixel_7
-      # Part of the AVD cache key: the emulator runner's tag (keep it equal to the two `uses:` lines below, which
-      # cannot read env), and a number to bump by hand to throw away a bad cached AVD.
-      AVD_RUNNER: v2.38.0
-      AVD_CACHE_BUMP: 1
     steps:
       - uses: actions/checkout@v7.0.1
       - run: rustup toolchain install
@@ -330,9 +330,10 @@ jobs:
           path: target/android-smoke/
 
   # Gate 5 (docs/ci-gate5.md): every example on every target through the published path, from a clean checkout: no
-  # Cargo cache, build/ generated fresh, `cargo install --path crates/cli`, then `cargo parallax`. Each job waits for
-  # the log line that proves the app ran, and checks `run … -- <app args>` with native-view's `--no-view`. They build
-  # GPUI from nothing, so like the touch jobs they run on main, pull requests and manual runs.
+  # Cargo cache, build/ generated fresh, `cargo install --path crates/cli`, then `cargo parallax` (gate5-setup). Each
+  # run goes through scripts/run-check.sh (gate5-android.sh on Android), which fails when the log line that proves the
+  # app ran does not show in time, and native-view's `--no-view` checks `run … -- <app args>`. They build GPUI from
+  # nothing, so like the touch jobs they run on main, pull requests and manual runs.
   gate5-linux:
     name: gate5 linux
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
@@ -340,11 +341,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES mesa-vulkan-drivers gnome-shell dbus-user-session fuse3
-      - run: scripts/apply-patches.sh
-      - run: cargo install --locked --path crates/cli
-      # A private headless GNOME Shell (Wayland), the app on lavapipe (docs/ci-gate5.md#linux).
+      - uses: ./.github/actions/gate5-setup
+      # A private headless GNOME Shell (Wayland), the app on lavapipe, through run-check.sh (docs/ci-gate5.md).
       - run: scripts/linux-run-check.sh hello "window open"
       - run: |
           scripts/linux-run-check.sh native-view "native-view: window open" "no native view: no-view" -- --no-view
@@ -361,22 +360,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
-      - run: scripts/apply-patches.sh
-      - run: cargo install --locked --path crates/cli
-      # hello runs until closed: wait for its line, then stop it.
+      - uses: ./.github/actions/gate5-setup
+      # hello runs until closed: run-check.sh stops it once its line shows. native-view quits by itself after --seconds.
+      - run: scripts/run-check.sh --log hello-windows.log examples/hello "window open" -- cargo parallax run windows
       - run: |
-          cd examples/hello
-          cargo parallax run windows > ../../hello-windows.log 2>&1 &
-          for _ in $(seq 600); do grep -q "window open" ../../hello-windows.log && break; sleep 1; done
-          taskkill //IM hello.exe //F || true
-          grep "window open" ../../hello-windows.log
-      # native-view quits by itself after --seconds.
-      - run: |
-          cd examples/native-view
-          cargo parallax run windows -- --no-view --seconds 5 2>&1 | tee ../../native-view-windows.log
-          grep "native-view: window open" ../../native-view-windows.log
-          grep "no native view: no-view" ../../native-view-windows.log
+          scripts/run-check.sh --log native-view-windows.log examples/native-view "native-view: window open" \
+            "no native view: no-view" -- cargo parallax run windows -- --no-view --seconds 5
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -390,9 +379,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
-      - run: scripts/apply-patches.sh
-      - run: cargo install --locked --path crates/cli
+      - uses: ./.github/actions/gate5-setup
       # The bundle: Info.plist well-formed, the ad-hoc signature valid.
       - run: |
           cd examples/hello
@@ -401,17 +388,10 @@ jobs:
           plutil -lint "$app/Contents/Info.plist"
           codesign --verify --strict --verbose=2 "$app"
       # Launched from inside the bundle (the runner has a window server): hello until its line, native-view by itself.
+      - run: scripts/run-check.sh --log hello-macos.log examples/hello "window open" -- cargo parallax run macos
       - run: |
-          cd examples/hello
-          cargo parallax run macos > ../../hello-macos.log 2>&1 &
-          for _ in $(seq 300); do grep -q "window open" ../../hello-macos.log && break; sleep 1; done
-          pkill -f Hello.app/Contents/MacOS || true
-          grep "window open" ../../hello-macos.log
-      - run: |
-          cd examples/native-view
-          cargo parallax run macos -- --no-view --seconds 5 2>&1 | tee ../../native-view-macos.log
-          grep "native-view: window open" ../../native-view-macos.log
-          grep "no native view: no-view" ../../native-view-macos.log
+          scripts/run-check.sh --log native-view-macos.log examples/native-view "native-view: window open" \
+            "no native view: no-view" -- cargo parallax run macos -- --no-view --seconds 5
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -425,23 +405,15 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
-      - run: scripts/apply-patches.sh
-      - run: cargo install --locked --path crates/cli
-      # The first available iPhone simulator; `run ios` boots it and streams the app's log until stopped.
+      - uses: ./.github/actions/gate5-setup
+      # The first available iPhone simulator; `run ios` boots it and streams the app's log, which run-check.sh stops.
       - run: |
           udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+      - run: scripts/run-check.sh --log hello-ios.log examples/hello "window open" -- cargo parallax run ios --simulator "$SIMULATOR"
       - run: |
-          for example in hello native-view; do
-            args=(); pattern="window open"
-            [[ $example == native-view ]] && { args=(-- --no-view); pattern="no native view: no-view"; }
-            (cd examples/$example && cargo parallax run ios --simulator "$SIMULATOR" "${args[@]}") > $example-ios.log 2>&1 &
-            run=$!
-            for _ in $(seq 900); do grep -q "$pattern" $example-ios.log && break; kill -0 $run 2>/dev/null || break; sleep 1; done
-            kill $run 2>/dev/null; pkill -P $run 2>/dev/null || true
-            grep "$pattern" $example-ios.log || { tail -40 $example-ios.log; exit 1; }
-          done
+          scripts/run-check.sh --log native-view-ios.log examples/native-view "native-view: window open" \
+            "no native view: no-view" -- cargo parallax run ios --simulator "$SIMULATOR" -- --no-view
       - if: always()
         run: xcrun simctl shutdown all
       - if: always()
@@ -463,26 +435,28 @@ jobs:
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
       # binaryen: wasm-opt, which `--release` runs. Playwright: Firefox (web-checks.mjs drives Chromium over CDP).
-      # Mesa and Xvfb: headless Firefox finds no GL without a display, so it runs on Xvfb with llvmpipe.
+      # Mesa and Xvfb: headless Firefox finds no GL without an X display, so it gets one (llvmpipe); the browser itself
+      # still runs headless.
       - run: sudo apt-get update && sudo apt-get install -y binaryen libgl1-mesa-dri libegl1 xvfb
       - run: |
           mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
           npm install playwright@1.56.1
           npx playwright install --with-deps firefox || npx playwright install firefox
-      - run: scripts/apply-patches.sh
-      - run: cargo install --locked --path crates/cli
+      - uses: ./.github/actions/gate5-setup
       # wasm-bindgen-cli at exactly the wasm-bindgen version in Cargo.lock (cargo parallax checks it).
       - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
-      # Serve hello and native-view (and native-view's second origin); `-- offset` checks the app-args query.
+      # The servers, left running for the checks: hello, native-view (`-- offset` checks the app-args query) and its
+      # second origin, then hello `--release`, whose wasm-opt must run (no "wasm-opt not found").
       - run: |
-          (cd examples/hello && cargo parallax run web --port 8765 > ../../hello-web.log 2>&1 &)
-          (cd examples/native-view && cargo parallax run web --port 8770 -- offset > ../../native-view-web.log 2>&1 &)
-          for _ in $(seq 900); do grep -q serving hello-web.log && grep -q serving native-view-web.log && break; sleep 1; done
-          grep "at http://127.0.0.1:8765/ " hello-web.log
-          grep "at http://127.0.0.1:8770/?offset " native-view-web.log
+          scripts/run-check.sh --detach --log hello-web.log examples/hello "at http://127.0.0.1:8765/ " -- \
+            cargo parallax run web --port 8765
+          scripts/run-check.sh --detach --log native-view-web.log examples/native-view "at http://127.0.0.1:8770/?offset " -- \
+            cargo parallax run web --port 8770 -- offset
           python3 -m http.server 8771 --bind 127.0.0.1 --directory target/parallax/web/native-view > /dev/null 2>&1 &
+          scripts/run-check.sh --detach --log hello-web-release.log examples/hello "at http://127.0.0.1:8766/ " -- \
+            cargo parallax run web --release --port 8766
+          if grep "wasm-opt not found" hello-web-release.log; then exit 1; fi
       # Fresh headless browsers per suite (docs/web-text-input.md): Chromium over CDP, Firefox through Playwright.
       - run: |
           chrome() {
@@ -490,10 +464,14 @@ jobs:
             rm -rf "$RUNNER_TEMP/chrome"
             google-chrome --headless=new --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/chrome" \
               --window-size=$size --force-device-scale-factor=1 --touch-events=enabled about:blank > /dev/null 2>&1 &
-            local pid=$!
+            local pid=$! status=1
             for _ in $(seq 60); do curl -sf http://127.0.0.1:9222/json/version > /dev/null && break; sleep 0.5; done
-            node scripts/web-checks.mjs "$@" 9222 ${SUITE:-}
-            local status=$?
+            if curl -sf http://127.0.0.1:9222/json/version > /dev/null; then
+              node scripts/web-checks.mjs "$@" 9222 ${SUITE:-}
+              status=$?
+            else
+              echo "Chromium's DevTools endpoint did not come up within 30 s"
+            fi
             kill $pid; wait $pid 2>/dev/null
             return $status
           }
@@ -504,16 +482,8 @@ jobs:
             SUITE=native-view chrome 900,700 http://127.0.0.1:8770/ $mode || failed=1
             xvfb-run -a node scripts/web-checks.mjs http://127.0.0.1:8770/ $mode firefox native-view || failed=1
           done
+          chrome 412,915 http://127.0.0.1:8766/ desktop || failed=1
           exit $failed
-      # `--release`: wasm-opt must run (no "wasm-opt not found"), and the optimised hello passes the checks.
-      - run: |
-          (cd examples/hello && cargo parallax run web --release --port 8766 > ../../hello-web-release.log 2>&1 &)
-          for _ in $(seq 900); do grep -q serving hello-web-release.log && break; sleep 1; done
-          if grep "wasm-opt not found" hello-web-release.log; then exit 1; fi
-          google-chrome --headless=new --remote-debugging-port=9223 --user-data-dir="$RUNNER_TEMP/chrome-release" \
-            --window-size=412,915 --force-device-scale-factor=1 --touch-events=enabled about:blank > /dev/null 2>&1 &
-          for _ in $(seq 60); do curl -sf http://127.0.0.1:9223/json/version > /dev/null && break; sleep 0.5; done
-          node scripts/web-checks.mjs http://127.0.0.1:8766/ desktop 9223
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -526,19 +496,9 @@ jobs:
     name: gate5 android
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-    env:
-      # The android-smoke job's emulator, AVD and cache key (see it for why each option).
-      EMULATOR_OPTIONS: -no-window -gpu auto -noaudio -no-boot-anim -camera-back none
-      AVD_API_LEVEL: 35
-      AVD_TARGET: google_apis
-      AVD_ARCH: x86_64
-      AVD_PROFILE: pixel_7
-      AVD_RUNNER: v2.38.0
-      AVD_CACHE_BUMP: 1
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
       - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
@@ -548,8 +508,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - run: scripts/apply-patches.sh
-      - run: cargo install --locked --path crates/cli
+      # The upload key: `run android --release` installs an R8-shrunk APK signed with it.
+      - uses: ./.github/actions/gate5-setup
+        with:
+          upload-key: true
       # The emulator image only, from android-smoke's cache (no Cargo or Gradle cache).
       - uses: actions/cache@v6.1.0
         id: avd-cache
@@ -569,8 +531,7 @@ jobs:
           emulator-options: ${{ env.EMULATOR_OPTIONS }}
           disable-animations: false
           script: echo "AVD snapshot made for the cache"
-      # One line: the runner runs each script line in its own shell. hello through `cargo parallax run android`, then
-      # android-smoke.sh's steps; native-view with an Intent extra from `-- --no-view`.
+      # hello debug and release with android-smoke.sh's steps, then native-view's `-- --no-view` (gate5-android.sh).
       - uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: ${{ env.AVD_API_LEVEL }}
@@ -580,8 +541,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
           disable-animations: true
-          script: >-
-            (cd examples/hello && cargo parallax run android) && scripts/android-smoke.sh && (cd examples/native-view && cargo parallax run android -- --no-view) && for i in $(seq 90); do adb logcat -d | grep -q "no native view: no-view" && break; sleep 1; done && adb logcat -d | grep "native-view: window open\|no native view: no-view"
+          script: scripts/gate5-android.sh
       - if: failure()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -599,22 +559,15 @@ jobs:
       BUNDLETOOL: 1.17.2
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
       - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: 21.0.13+9
       - run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-      - run: scripts/apply-patches.sh
-      - run: cargo install --locked --path crates/cli
       # The key and its password live only in this job; the password reaches cargo parallax through its env var.
-      - run: |
-          password=$(openssl rand -hex 16)
-          echo "::add-mask::$password"
-          echo "PARALLAX_KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
-          keytool -genkey -keystore "$RUNNER_TEMP/upload.jks" -storetype PKCS12 -keyalg RSA -keysize 2048 \
-            -validity 10000 -alias upload -dname "CN=Parallax CI" -storepass "$password" -keypass "$password"
-          printf '\n[android.release]\nkeystore = "%s"\nkey_alias = "upload"\n' "$RUNNER_TEMP/upload.jks" >> examples/hello/parallax.toml
+      - uses: ./.github/actions/gate5-setup
+        with:
+          upload-key: true
       - run: |
           cd examples/hello
           cargo parallax build android --release 2>&1 | tee ../../aab.log
