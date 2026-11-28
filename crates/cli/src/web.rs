@@ -65,11 +65,12 @@ fn web_profile(profile: Profile) -> WebProfile {
     }
 }
 
-/// Host OS → the command that opens a URL in the default browser. To add a host: add a row.
+/// Host OS → the command that opens a URL in the default browser, the URL its last argument. Each takes the URL as
+/// one argument, never through a shell (Windows' `cmd /C start` would run what follows a `&`). To add a host: add a row.
 const OPENERS: [(&str, &str, &[&str]); 3] = [
     ("linux", "xdg-open", &[]),
     ("macos", "open", &[]),
-    ("windows", "cmd", &["/C", "start", ""]),
+    ("windows", "rundll32", &["url.dll,FileProtocolHandler"]),
 ];
 
 /// File extension → `Content-Type`. Browsers compile `.wasm` streaming only as `application/wasm`. To serve a new
@@ -108,7 +109,8 @@ struct WebArgs {
 }
 
 /// `run web [--release] [--port <n>] [--host <address>] [--open] [-- <app args>]`: a page has no argv, so the app's
-/// arguments become the URL's query (`-- offset view=x` → `?offset&view=x`), which the app reads from `location`.
+/// arguments become the URL's query (`-- offset view=x` → `?offset&view=x`, each part percent-encoded), which the app
+/// reads from `location`.
 pub fn run(
     app_dir: &Path,
     config: &Config,
@@ -397,11 +399,28 @@ fn page_url(addr: SocketAddr, app: &[String]) -> String {
         IpAddr::V6(ip) if ip.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
         ip => ip,
     };
+    // `name=value` keeps its first `=`; everything else that is not URL-safe is percent-encoded.
+    let param = |arg: &String| match arg.split_once('=') {
+        Some((name, value)) => format!("{}={}", percent_encode(name), percent_encode(value)),
+        None => percent_encode(arg),
+    };
     let query = match app {
         [] => String::new(),
-        app => format!("?{}", app.join("&")),
+        app => format!("?{}", app.iter().map(param).collect::<Vec<_>>().join("&")),
     };
     format!("http://{}/{query}", SocketAddr::new(ip, addr.port()))
+}
+
+/// `text` with every byte but RFC 3986's unreserved ones (letters, digits, `-._~`) as `%XX`.
+fn percent_encode(text: &str) -> String {
+    text.bytes()
+        .map(
+            |b| match b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                true => char::from(b).to_string(),
+                false => format!("%{b:02X}"),
+            },
+        )
+        .collect()
 }
 
 /// Opens `url` in the default browser; a failure only prints, the server keeps running.
@@ -791,7 +810,7 @@ mod tests {
     #[test]
     fn page_url_table() {
         // (address, app arguments after `--`, page URL)
-        let cases: [(&str, &[&str], &str); 6] = [
+        let cases: [(&str, &[&str], &str); 11] = [
             ("127.0.0.1:8080", &[], "http://127.0.0.1:8080/"),
             ("0.0.0.0:9000", &[], "http://127.0.0.1:9000/"),
             ("[::]:80", &[], "http://[::1]:80/"),
@@ -805,6 +824,31 @@ mod tests {
                 "127.0.0.1:8080",
                 &["offset", "view=x"],
                 "http://127.0.0.1:8080/?offset&view=x",
+            ),
+            (
+                "127.0.0.1:8080",
+                &["view=a b&c"],
+                "http://127.0.0.1:8080/?view=a%20b%26c",
+            ),
+            (
+                "127.0.0.1:8080",
+                &["a=b=c"],
+                "http://127.0.0.1:8080/?a=b%3Dc",
+            ),
+            (
+                "127.0.0.1:8080",
+                &["&calc", "x="],
+                "http://127.0.0.1:8080/?%26calc&x=",
+            ),
+            (
+                "127.0.0.1:8080",
+                &["title=Grüße"],
+                "http://127.0.0.1:8080/?title=Gr%C3%BC%C3%9Fe",
+            ),
+            (
+                "127.0.0.1:8080",
+                &["q=\"x\"|<y>^%"],
+                "http://127.0.0.1:8080/?q=%22x%22%7C%3Cy%3E%5E%25",
             ),
         ];
         for (addr, app, want) in cases {

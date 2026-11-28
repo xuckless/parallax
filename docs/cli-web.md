@@ -47,14 +47,17 @@ module script importing wasm-bindgen's `pkg/<lib>.js`; gpui_web appends its own 
 
 ## What `run web` adds
 
-After `build web`, a small built-in server ([web.rs](../crates/cli/src/web.rs) `serve`, std only, one thread per
-connection) serves the site at `http://127.0.0.1:8080/` and prints the URL and each request. `--port` picks the port;
-`--host 0.0.0.0` (or a LAN address) exposes it to phones on the network; `--open` opens the system browser
-(`OPENERS`: `xdg-open`, `open`, `cmd /C start`). Rules: `/` and `…/` are `index.html`, the query is ignored, `..`,
-`.`, empty segments and backslashes are refused (404), only `GET` and `HEAD`; types come from `MIME_TYPES`;
-`Cache-Control: no-cache`, so a rebuild shows on reload. It is a development server: no TLS, no compression. Ctrl-C
-stops it. App arguments after `--` become the page URL's query (`run web -- offset` serves `/?offset`); the app reads
-`location.search`.
+The server ([web.rs](../crates/cli/src/web.rs) `serve`, std only, one thread per connection) binds its port before
+the build, so a port in use fails at once, then serves the site at `http://127.0.0.1:8080/` and prints the URL and
+each request. `--port` picks the port; `--host 0.0.0.0` (or a LAN address) exposes it to phones on the network;
+`--open` opens the system browser (`OPENERS`: `xdg-open`, `open`, `rundll32 url.dll,FileProtocolHandler`; the URL is
+one argument, never shell text). Rules: `/` and `…/` are `index.html`, the query is ignored; the path is
+percent-decoded and each segment must be a plain file name, so `..`, `.`, empty segments, backslashes, `:` (Windows
+drives, `/C:/…`) and their encoded forms are refused (404); only `GET` and `HEAD`; a request head over 16 KiB or
+stalled 10 s is dropped; types come from `MIME_TYPES`; `Cache-Control: no-cache`, so a rebuild shows on reload. It is
+a development server: no TLS, no compression. Ctrl-C stops it. App arguments after `--` become the page URL's query,
+each `name=value` percent-encoded on both sides of its first `=` (`run web -- offset 'title=a b'` serves
+`/?offset&title=a%20b`); the app reads `location.search`.
 
 ## Checks
 
