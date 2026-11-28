@@ -411,15 +411,19 @@ WebGPU on NVIDIA, WebView2 popups and device loss on real Windows. Android `View
 
 Wave 16. Sources: Flutter's `flutter_tools` (Xcode project generation, Android release signing and App Bundle).
 
-- [ ] `cargo parallax run ios` (generates the Xcode project, as `flutter_tools` does) and `cargo parallax run web`.
-- [ ] Store builds for app developers (as `flutter_tools` does): `cargo parallax build android --release` signs with the app's own key and
+- [x] `cargo parallax run ios` (generates the Xcode project, as `flutter_tools` does) and `cargo parallax run web`.
+- [x] Store builds for app developers (as `flutter_tools` does): `cargo parallax build android --release` signs with the app's own key and
       outputs an App Bundle (`.aab`) for Google Play. Keystore path and key alias go in `parallax.toml`; passwords
       come from environment variables or a prompt, never from the file. (Development builds stay debug-signed.)
-- [ ] Docs: getting started per target, the touch → mouse rule and its opt-out, the behaviour table, Flutter credits.
-- [ ] Example app polished for every target.
+- [x] Docs: getting started per target, the touch → mouse rule and its opt-out, the behaviour table, Flutter credits.
+- [x] Example app polished for every target.
 
 **Gate 5** (0.1.11): a fresh clone runs the example app on every target through `cargo parallax`, and the docs cover each one.
 Closes the v0.1.x line.
+
+**Gate 5 passed 2026-11-28** ([gate-5.md](docs/gate-5.md)): seven `gate5-*` CI jobs start from a clean checkout and run
+the examples through `cargo parallax` on Android (debug and R8 release), iOS simulator, web (Chromium, Firefox), macOS, Linux
+and Windows, plus release signing. Owner checks owed: iOS device run, macOS windows on screen.
 
 ## Phase 6: Accessibility (v0.2.x)
 
