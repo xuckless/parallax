@@ -5,7 +5,7 @@ shares; each target's page adds its own SDK and the one command that runs [hello
 
 | Target | Page | Builds on |
 |---|---|---|
-| Android | [getting-started-android.md](getting-started-android.md) | Linux, macOS (Windows: not yet, `HOSTS` in [android.rs](../crates/cli/src/android.rs)) |
+| Android | [getting-started-android.md](getting-started-android.md) | Linux, macOS, Windows (untested on Windows; `HOSTS` in [android.rs](../crates/cli/src/android.rs)) |
 | iOS | [getting-started-ios.md](getting-started-ios.md) | macOS with Xcode |
 | Web | [getting-started-web.md](getting-started-web.md) | any |
 | macOS | [getting-started-macos.md](getting-started-macos.md) | macOS |

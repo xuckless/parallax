@@ -471,9 +471,10 @@ async function nativeViewChecks() {
   }
   const inFrame = await active();
   await command("field");
-  // GPUI learns that focus went into an iframe from the window's `blur`. Headless Firefox (Playwright's builds 1471
-  // and 1495) fires no focus event at all when a click moves focus into an iframe, not even an <input>'s focusout:
-  // its window is never active. So there GPUI cannot know, and the check would test the harness, not the code.
+  // GPUI learns that focus went into an iframe from the window's `blur`. Playwright's Firefox (builds 1471 and 1495)
+  // drops the focus events when a click moves focus into an iframe, headless or headed without a window manager (as
+  // under xvfb-run, which CI uses only to give headless Firefox GL): no window `blur`, not even an <input>'s focusout,
+  // as its window is never active. So there GPUI cannot know, and the check would test the harness, not the code.
   if (browser === "firefox") skip("GPUI field focused from inside a view: typing reaches it");
   else check("GPUI field focused from inside a view: typing reaches it", [inFrame, await enter()], ["iframe", true]);
   await press(...uncovered("same"));

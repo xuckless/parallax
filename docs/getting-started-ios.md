@@ -53,13 +53,14 @@ team = "ABCDE12345"
 ## Keys in parallax.toml
 
 `ios.team` (none), `ios.min_ios` (`"17.0"`). `app.id` is the bundle id; iOS refuses `_`, so pick an id both Android
-and iOS accept. The version shown is the crate's `version`. Table: [cli-ios.md](cli-ios.md#parallaxtoml-ios).
+and iOS accept. The version is `app.version`, else the crate's `version` (`1.2.3+4`: `CFBundleShortVersionString`
+`1.2.3`, `CFBundleVersion` `4`). Table: [cli-ios.md](cli-ios.md#parallaxtoml-ios).
 
 ## Common errors
 
 | Error says | Fix |
 |---|---|
-| `builds iOS apps on macOS only` | run it on a Mac |
+| `cargo parallax builds ios apps only on macos (host is …); they are not cross-built` | run it on a Mac |
 | `no booted iOS simulator` (`no …; available: …`) | boot one, or pass `--simulator <name>` from the list it prints |
 | `several …s` | pick one with `--simulator` / `--device <name|udid>` |
 | `several iOS simulators match …, one per iOS runtime` | pass the udid it lists for the runtime you want |

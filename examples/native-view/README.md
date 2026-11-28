@@ -13,7 +13,7 @@ log lines and how each check reads them: [docs/examples-native-view.md](../../do
 | Windows | a composition swap chain on its own D3D11 device, a new colour every vsync | "Move" slides it, "Resize" toggles its size; `--view webview2`: a WebView2 page you can click and scroll |
 | macOS | an `NSView` recoloured on a 60 Hz timer; it takes the mouse over it itself | "Move", "Hide", "Drop views" |
 | iOS | a `UIView` recoloured the same way, plus a `UITextField` next to a GPUI field: the keyboard moves between them | tap each field |
-| Android | a surface filled with a new colour every frame from its own thread, and a WebView page scrolled and tapped through forwarded touches | Back; options are intent extras to `adb shell am start` (`--es view control\|view\|hosted`, `--ez stack true`: two overlapping tiles) |
+| Android | a surface filled with a new colour every frame from its own thread, and a WebView page scrolled and tapped through forwarded touches | Back; options after `--` become Intent extras: `cargo parallax run android -- --view control` (`control\|view\|hosted`), `-- --stack` (two overlapping tiles) |
 | Web | two iframes (same and cross origin), a canvas redrawn every animation frame and a form with an `<input>`, from [index.html](index.html) | scroll and type in the frames; options are the page's query (`?animate`, `?no-view`) |
 
 Every target logs `native-view: gpui frames/s N, view frames/s M` once a second (N stays 0 while only the views
