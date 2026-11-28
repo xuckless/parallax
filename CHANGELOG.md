@@ -6,9 +6,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-11-28 — GPUI synced to Zed main ec7624f
+
 Upstream sync: GPUI from Zed main `ec7624f` (2026-11-28) through the gpui-pre fallback (docs/vendor-zed.md; no
 gpui-pre release after 0.3.14), fork `parallax-gpui*` 0.3.15-parallax.0.zed.20261128.1.gec7624f. All 72 patches
-carried, none dropped (ROADMAP.md, Upstream notes).
+carried, none dropped (ROADMAP.md, Upstream notes). Crates: `parallax`, `parallax-platform`, `parallax-android`,
+`parallax-ext` and `cargo-parallax` 0.1.12.
 
 ### Breaking changes
 
