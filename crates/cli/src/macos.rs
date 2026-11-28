@@ -61,6 +61,8 @@ pub fn command(
 
 /// Builds and assembles the bundle; returns the executable inside it.
 fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, CliError> {
+    // Checked before the long build, like the icon.
+    bundle_name(&config.name)?;
     // Rendered before the long build so a bad SVG fails fast.
     let icon = match &config.icon {
         Some(svg) => Some(icon::Svg::read(&app_dir.join(svg))?.icns()?),
@@ -76,7 +78,7 @@ fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, 
 
     let app = cargo_app
         .generated("macos")
-        .join(format!("{}.app", config.name));
+        .join(bundle_name(&config.name)?);
     template::clear(&app)?;
     let contents = app.join("Contents");
     let plist = info_plist(
@@ -133,6 +135,15 @@ fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, 
 
 const XCODE_FIX: &str = "Install the Xcode command line tools: xcode-select --install";
 
+/// `<app.name>.app`, the bundle's directory and the name Finder shows. A `/` would put it outside the build directory,
+/// a `:` is Finder's `/`, a leading `.` hides it (and `..` climbs): each is refused.
+fn bundle_name(name: &str) -> Result<String, CliError> {
+    match name.is_empty() || name.starts_with('.') || name.contains(['/', ':']) {
+        true => Err(CliError::BadBundleName(name.to_string())),
+        false => Ok(format!("{name}.app")),
+    }
+}
+
 /// Info.plist from the template; every value XML-escaped.
 fn info_plist(config: &Config, executable: &str, version: &str, has_icon: bool) -> String {
     let (build_name, build_number) = version::apple(version);
@@ -181,6 +192,26 @@ mod tests {
         config.name = name.into();
         config.macos.touch_native = touch_native;
         config
+    }
+
+    #[test]
+    fn bundle_name_table() {
+        // (row name, app.name, expected bundle directory or the error variant)
+        let cases = [
+            ("plain", "Hello", Ok("Hello.app")),
+            ("spaces and &", "Tom & Jerry", Ok("Tom & Jerry.app")),
+            ("dots inside", "Hello 2.0", Ok("Hello 2.0.app")),
+            ("slash", "AC/DC", Err("BadBundleName")),
+            ("parent path", "../../evil", Err("BadBundleName")),
+            ("colon", "Hello: World", Err("BadBundleName")),
+            ("hidden", ".Hello", Err("BadBundleName")),
+            ("dot dot", "..", Err("BadBundleName")),
+            ("empty", "", Err("BadBundleName")),
+        ];
+        for (row, name, want) in cases {
+            let got = bundle_name(name).map_err(|e| e.variant());
+            assert_eq!(got, want.map(String::from).map_err(String::from), "{row}");
+        }
     }
 
     #[test]

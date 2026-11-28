@@ -146,6 +146,10 @@ pub enum CliError {
     SeveralDevices(Vec<String>),
     #[error("device {serial:?} is not online; online: {online:?}")]
     DeviceNotFound { serial: String, online: Vec<String> },
+    #[error(
+        "app.name {0:?} cannot name a macOS bundle: no / or :, no leading . (the bundle is <app.name>.app). Rename app.name in parallax.toml"
+    )]
+    BadBundleName(String),
     #[error("parallax.toml: macos.archs is empty; list at least one arch")]
     NoArchs,
     #[error("parallax.toml: unknown macOS arch {0:?}; supported: {supported}", supported = ARCHS.map(|a| a.name).join(", "))]
