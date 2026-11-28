@@ -239,9 +239,18 @@ fn passwords(
         (None, None) => return Err(CliError::NoPassword),
     };
     if keystore.is_empty() {
-        return Err(CliError::EmptyPassword);
+        return Err(CliError::EmptyPassword {
+            what: "keystore",
+            fix: "Set PARALLAX_KEYSTORE_PASSWORD to the keystore's password, or unset it and type it when asked",
+        });
     }
     let key = env(KEY_PASSWORD_ENV).unwrap_or_else(|| keystore.clone());
+    if key.is_empty() {
+        return Err(CliError::EmptyPassword {
+            what: "key",
+            fix: "Set PARALLAX_KEY_PASSWORD to the key's password, or unset it to use the keystore's",
+        });
+    }
     Ok(Passwords { keystore, key })
 }
 
@@ -544,11 +553,17 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
         .current_dir(&project)
         .env("ANDROID_HOME", &sdk.dir);
     match &signing {
-        Signing::Debug => {}
-        // A Gradle process of its own that exits with the build, so the passwords never stay in a daemon.
+        // A debug build never sees the passwords, even when the user's shell exports them.
+        Signing::Debug => {
+            gradle
+                .env_remove(KEYSTORE_PASSWORD_ENV)
+                .env_remove(KEY_PASSWORD_ENV);
+        }
+        // A Gradle process of its own that exits with the build, so the passwords never stay in a daemon, and no
+        // configuration cache, which would store the signing config's values on disk.
         Signing::Release(passwords) => {
             gradle
-                .arg("--no-daemon")
+                .args(["--no-daemon", "--no-configuration-cache"])
                 .env(KEYSTORE_PASSWORD_ENV, &passwords.keystore)
                 .env(KEY_PASSWORD_ENV, &passwords.key);
         }
@@ -1189,7 +1204,7 @@ mod tests {
             Option<&'a str>,
             Result<(&'a str, &'a str), &'a str>,
         );
-        let cases: [Case; 7] = [
+        let cases: [Case; 9] = [
             (
                 "both from env",
                 Some("store"),
@@ -1233,6 +1248,14 @@ mod tests {
                 Err("NoPassword"),
             ),
             ("empty", Some(""), None, None, Err("EmptyPassword")),
+            ("empty typed", None, None, Some(""), Err("EmptyPassword")),
+            (
+                "empty key password",
+                Some("store"),
+                Some(""),
+                None,
+                Err("EmptyPassword"),
+            ),
         ];
         for (name, store, key, typed, want) in cases {
             let env = |var: &str| match var {

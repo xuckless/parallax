@@ -82,8 +82,11 @@ pub enum CliError {
         "no keystore password: set PARALLAX_KEYSTORE_PASSWORD (and PARALLAX_KEY_PASSWORD if the key's password differs), or run in a terminal to be asked"
     )]
     NoPassword,
-    #[error("the keystore password is empty")]
-    EmptyPassword,
+    #[error("the {what} password is empty. {fix}")]
+    EmptyPassword {
+        what: &'static str,
+        fix: &'static str,
+    },
     #[error(
         "keystore {0}: the password is wrong. Check PARALLAX_KEYSTORE_PASSWORD, or unset it to be asked"
     )]

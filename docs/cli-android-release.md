@@ -37,7 +37,8 @@ syntax error in a file that mentions a password shows only toml's message and th
 
 Before the long build, `keytool -list -alias <key_alias> -storepass:env PARALLAX_KEYSTORE_PASSWORD` opens the
 keystore, so a wrong password or alias fails in a second. Gradle gets both only in its environment (`System.getenv`
-in `signingConfigs.release`) and runs `--no-daemon`, so they leave with the process; no file or log holds them.
+in `signingConfigs.release`) and runs `--no-daemon --no-configuration-cache`, so they leave with the process and no
+file or log holds them. Debug builds run Gradle with both variables removed from its environment.
 
 ## Errors
 
@@ -48,6 +49,7 @@ in `signingConfigs.release`) and runs `--no-daemon`, so they leave with the proc
 | `ReleaseKeyIncomplete` | `[android.release]` needs both `keystore` and `key_alias` |
 | `PasswordInConfig` | Remove the key; the passwords come from the two env vars or the prompt |
 | `NoPassword` | Set `PARALLAX_KEYSTORE_PASSWORD`, or run in a terminal |
+| `EmptyPassword` | Which password is empty (keystore or key) and which env var to set or unset |
 | `WrongKeystorePassword` | Check `PARALLAX_KEYSTORE_PASSWORD`, or unset it to be asked |
 | `AliasNotInKeystore` | Fix `key_alias`; `keytool -list -keystore <path>` lists the aliases |
 | Wrong key password | Gradle's own message (`Failed to read key <alias> from store …`), above `gradle failed` |
