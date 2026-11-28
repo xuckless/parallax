@@ -2,9 +2,9 @@
 //! from templates/web/, and (for `run`) a small HTTP server. Step by step in docs/cli-web.md. Decisions are pure
 //! functions over plain values; `build` and `serve` are the thin shell.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use crate::cargo::{self, CARGO_FIX, Metadata, Profile, step};
@@ -96,6 +96,11 @@ const MIME_TYPES: [(&str, &str); 18] = [
 ];
 const DEFAULT_MIME: &str = "application/octet-stream";
 
+/// The most a request line and its headers may take: a browser's GET head is well under 2 KiB.
+const HEAD_LIMIT: u64 = 16 * 1024;
+/// How long one read of a request may wait, so a client that never finishes its head does not hold a thread.
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 struct WebArgs {
     profile: Profile,
     addr: SocketAddr,
@@ -111,8 +116,11 @@ pub fn run(
     app: &[String],
 ) -> Result<(), CliError> {
     let args = parse_args(args, true)?;
+    // Bound before the long build, so a port in use fails in a second.
+    let addr = args.addr;
+    let listener = TcpListener::bind(addr).map_err(|source| CliError::Bind { addr, source })?;
     let dist = build_dist(app_dir, config, args.profile)?;
-    serve(&dist, &page_url(args.addr, app), args.addr, args.open)
+    serve(listener, &dist, &page_url(addr, app), args.open)
 }
 
 /// `build web [--release]`.
@@ -366,9 +374,8 @@ fn site_vars(web: &Web, lib: &str, icon: bool) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// Serves `dist` until the process is stopped, one thread per connection.
-fn serve(dist: &Path, url: &str, addr: SocketAddr, open: bool) -> Result<(), CliError> {
-    let listener = TcpListener::bind(addr).map_err(|source| CliError::Bind { addr, source })?;
+/// Serves `dist` on `listener` until the process is stopped, one thread per connection.
+fn serve(listener: TcpListener, dist: &Path, url: &str, open: bool) -> Result<(), CliError> {
     println!(
         "cargo parallax: serving {} at {url} (Ctrl-C stops)",
         dist.display()
@@ -446,8 +453,10 @@ impl Status {
     }
 }
 
-/// An HTTP request line → the file it asks for. `/` and `…/` are `index.html`; `..`, `.` and empty segments and
-/// backslashes are refused, so nothing outside the site is reachable. The query and fragment are ignored.
+/// An HTTP request line → the file it asks for. `/` and `…/` are `index.html`. The path is percent-decoded, then
+/// every segment must be one plain file name (`Component::Normal`, no `:` or `\`), so `..`, `.`, empty segments,
+/// Windows drive prefixes (`/C:/…`) and encoded escapes (`/%2e%2e/…`) are refused and nothing outside the site is
+/// reachable. The query and fragment are ignored.
 fn route(request_line: &str) -> Reply {
     let [method, target, _version] = request_line.split_whitespace().collect::<Vec<_>>()[..] else {
         return Reply::Error(Status::BadRequest);
@@ -458,18 +467,40 @@ fn route(request_line: &str) -> Reply {
         _ => return Reply::Error(Status::MethodNotAllowed),
     };
     let path = target.split(['?', '#']).next().unwrap_or("");
-    let Some(path) = path.strip_prefix('/') else {
+    let Some(path) = path.strip_prefix('/').and_then(percent_decode) else {
         return Reply::Error(Status::BadRequest);
     };
     let path = match path.is_empty() || path.ends_with('/') {
         true => format!("{path}index.html"),
-        false => path.to_string(),
+        false => path,
     };
-    let safe = !path.contains('\\') && path.split('/').all(|s| !["", ".", ".."].contains(&s));
-    match safe {
+    let file_name = |segment: &str| {
+        !segment.contains([':', '\\'])
+            && matches!(
+                Path::new(segment).components().collect::<Vec<_>>()[..],
+                [Component::Normal(_)]
+            )
+    };
+    match path.split('/').all(file_name) {
         true => Reply::File { path, body },
         false => Reply::Error(Status::NotFound),
     }
+}
+
+/// `%XX` escapes → bytes, read as UTF-8; `None` for a bad escape or bytes that are not UTF-8.
+fn percent_decode(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        bytes.push(match byte {
+            b'%' => {
+                let hex = [rest.next()?, rest.next()?];
+                u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?
+            }
+            byte => byte,
+        });
+    }
+    String::from_utf8(bytes).ok()
 }
 
 fn mime_type(path: &str) -> &'static str {
@@ -481,10 +512,13 @@ fn mime_type(path: &str) -> &'static str {
         .unwrap_or(DEFAULT_MIME)
 }
 
-/// Answers one connection: reads the request head, writes one response, closes. A client that hangs up early
-/// only loses its own response.
+/// Answers one connection: reads the request head (at most `HEAD_LIMIT` bytes, each read within `READ_TIMEOUT`),
+/// writes one response, closes. A client that hangs up early, stalls or sends a huge head only loses its own response.
 fn respond(stream: TcpStream, dist: &Path) {
-    let mut reader = BufReader::new(&stream);
+    if stream.set_read_timeout(Some(READ_TIMEOUT)).is_err() {
+        return;
+    }
+    let mut reader = BufReader::new((&stream).take(HEAD_LIMIT));
     let mut request_line = String::new();
     if reader.read_line(&mut request_line).is_err() {
         return;
@@ -668,6 +702,56 @@ mod tests {
                 "backslash refused",
                 "GET /..\\x HTTP/1.1",
                 Reply::Error(Status::NotFound),
+            ),
+            (
+                "percent-encoded name decoded",
+                "GET /my%20frame.html HTTP/1.1",
+                file("my frame.html", true),
+            ),
+            (
+                "Windows drive path refused",
+                "GET /C:/Windows/win.ini HTTP/1.1",
+                Reply::Error(Status::NotFound),
+            ),
+            (
+                "drive-relative path refused",
+                "GET /C:x HTTP/1.1",
+                Reply::Error(Status::NotFound),
+            ),
+            (
+                "UNC-style double slash refused",
+                "GET //x HTTP/1.1",
+                Reply::Error(Status::NotFound),
+            ),
+            (
+                "encoded parent refused",
+                "GET /%2e%2e/x HTTP/1.1",
+                Reply::Error(Status::NotFound),
+            ),
+            (
+                "encoded slash and parent refused",
+                "GET /pkg%2f..%2f..%2fx HTTP/1.1",
+                Reply::Error(Status::NotFound),
+            ),
+            (
+                "encoded backslash refused",
+                "GET /..%5cx HTTP/1.1",
+                Reply::Error(Status::NotFound),
+            ),
+            (
+                "bad escape",
+                "GET /a%zz HTTP/1.1",
+                Reply::Error(Status::BadRequest),
+            ),
+            (
+                "truncated escape",
+                "GET /a%2 HTTP/1.1",
+                Reply::Error(Status::BadRequest),
+            ),
+            (
+                "escape that is not UTF-8",
+                "GET /%ff HTTP/1.1",
+                Reply::Error(Status::BadRequest),
             ),
             (
                 "POST refused",
