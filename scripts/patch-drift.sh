@@ -27,7 +27,8 @@ for patch in patches/*.patch; do
     done
     echo "$(basename "$patch" .patch):${hits:- none}"
 done
-if [[ ${3:-} == --diff ]]; then
+# No file listed (OLD = NEW, as right after a sync): no diff to print, and an empty pathspec would make git fail.
+if [[ ${3:-} == --diff && ${#listed[@]} -gt 0 ]]; then
     mapfile -t files < <(printf '%s\n' "${listed[@]}" | sort -u)
     git -C "$zed" diff "$old" "$new" -- "${files[@]}"
 fi
