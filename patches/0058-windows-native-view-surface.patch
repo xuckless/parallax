@@ -26,7 +26,7 @@ any of 100 screenshots while the view slides, nor after a resize; one surface co
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 3875504..2eb4df6 100644
+index 10ba5d9..26e9a07 100644
 --- a/gpui-pre-windows/src/directx_renderer.rs
 +++ b/gpui-pre-windows/src/directx_renderer.rs
 @@ -24,6 +24,7 @@ use crate::directx_renderer::native_view_tree::{NativeViewHole, NativeViewTree,

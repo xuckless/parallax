@@ -584,7 +584,7 @@ index 0000000..5631668
 +}
 diff --git a/gpui-pre/src/gestures/velocity_tracker.rs b/gpui-pre/src/gestures/velocity_tracker.rs
 new file mode 100644
-index 0000000..b78468a
+index 0000000..15b19d4
 --- /dev/null
 +++ b/gpui-pre/src/gestures/velocity_tracker.rs
 @@ -0,0 +1,274 @@

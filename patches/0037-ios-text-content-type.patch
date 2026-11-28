@@ -17,7 +17,7 @@ constant, on the iOS simulator (`scripts/ios-text-oracle.sh` in Parallax).
 Upstream PR: not filed yet (needs 0005 upstream first).
 
 diff --git a/gpui-pre-ios/src/ios/text_input.rs b/gpui-pre-ios/src/ios/text_input.rs
-index 679a712..643fd65 100644
+index 6431d8d..608859e 100644
 --- a/gpui-pre-ios/src/ios/text_input.rs
 +++ b/gpui-pre-ios/src/ios/text_input.rs
 @@ -1,7 +1,7 @@
@@ -30,7 +30,7 @@ index 679a712..643fd65 100644
  };
  use objc2::rc::{Retained, Weak};
  use objc2::runtime::{AnyObject, ProtocolObject, Sel};
-@@ -344,6 +344,30 @@ define_class!(
+@@ -348,6 +348,30 @@ define_class!(
                  KeyboardType::Search => UIKeyboardType::WebSearch,
              }
          }
@@ -62,10 +62,10 @@ index 679a712..643fd65 100644
          fn is_secure_text_entry(&self) -> bool { self.ivars().configuration.borrow().secure }
          #[unsafe(method(autocorrectionType))]
 diff --git a/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs b/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs
-index 4cd922f..ecfc426 100644
+index 3531a6f..cf05d3a 100644
 --- a/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs
 +++ b/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs
-@@ -272,6 +272,8 @@ enum Step {
+@@ -326,6 +326,8 @@ enum Step {
      RespondsTo(&'static str, bool),
      KeyboardType(UIKeyboardType),
      Secure(bool),
@@ -74,7 +74,7 @@ index 4cd922f..ecfc426 100644
      Autocorrection(UITextAutocorrectionType),
      SpellChecking(UITextSpellCheckingType),
      InlinePrediction(UITextInlinePredictionType),
-@@ -638,6 +640,18 @@ fn rows() -> Vec<Row> {
+@@ -706,6 +708,18 @@ fn rows() -> Vec<Row> {
              configuration(|c| c.keyboard_type = gpui::KeyboardType::Search),
              KeyboardType(UIKeyboardType::WebSearch),
          ]),
@@ -93,7 +93,7 @@ index 4cd922f..ecfc426 100644
          row("testUpdateSecureTextEntry", vec![
              configuration(|c| c.secure = true),
              Secure(true),
-@@ -921,6 +935,9 @@ fn run_step(view: &TextInputView, field: &Rc<RefCell<Field>>, step: &Step) -> Re
+@@ -999,6 +1013,9 @@ fn run_step(view: &TextInputView, field: &Rc<RefCell<Field>>, step: &Step) -> Re
          }
          Step::KeyboardType(want) => check("keyboardType", view.keyboardType(), *want)?,
          Step::Secure(want) => check("isSecureTextEntry", view.isSecureTextEntry(), *want)?,

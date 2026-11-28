@@ -28,7 +28,7 @@ Test: patch 0028's rows, on the iOS simulator (`scripts/ios-text-oracle.sh` in P
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-ios/src/ios/text_input.rs b/gpui-pre-ios/src/ios/text_input.rs
-index fe980c2..d3c02a7 100644
+index 8a1c3be..6ac9f7e 100644
 --- a/gpui-pre-ios/src/ios/text_input.rs
 +++ b/gpui-pre-ios/src/ios/text_input.rs
 @@ -109,6 +109,28 @@ define_class!(

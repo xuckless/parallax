@@ -83,7 +83,7 @@ index a49cc22..ce42ad2 100644
          self.handle_keyboard_dismiss_touch(&event);
          self.input_callback
 diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
-index 55857d0..a50dd53 100644
+index 0d44bd7..8ded5cc 100644
 --- a/gpui-pre-web/src/events.rs
 +++ b/gpui-pre-web/src/events.rs
 @@ -1,4 +1,4 @@
@@ -116,7 +116,7 @@ index 55857d0..a50dd53 100644
                  }));
  
                  // A keyboard opening or closing mid-gesture reflows the
-@@ -462,6 +465,7 @@ impl WebWindowInner {
+@@ -466,6 +469,7 @@ impl WebWindowInner {
                      predicted_position: None,
                      force: None,
                      device: PointerDevice::Touch,
@@ -124,7 +124,7 @@ index 55857d0..a50dd53 100644
                  }));
              } else {
                  this.pressed_button.set(None);
-@@ -591,6 +595,7 @@ impl WebWindowInner {
+@@ -600,6 +604,7 @@ impl WebWindowInner {
                      predicted_position: predicted_pointer_position(&event, position),
                      force: None,
                      device: PointerDevice::Touch,
@@ -132,7 +132,7 @@ index 55857d0..a50dd53 100644
                  }));
                  return;
              }
-@@ -1407,6 +1412,26 @@ fn compute_key_char(
+@@ -1416,6 +1421,26 @@ fn compute_key_char(
      None
  }
  
@@ -330,7 +330,7 @@ index 18bf459..a14dd14 100644
      }
  }
 diff --git a/gpui-pre/src/gestures/pinch.rs b/gpui-pre/src/gestures/pinch.rs
-index b7bec92..2152b24 100644
+index 5dd0f9d..3489f2d 100644
 --- a/gpui-pre/src/gestures/pinch.rs
 +++ b/gpui-pre/src/gestures/pinch.rs
 @@ -155,6 +155,9 @@ impl PinchArena {
@@ -395,10 +395,10 @@ index f8323cb..e57d2bd 100644
  
  /// The kind of device behind a pointer event.
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 8d1f9e5..bc72cc3 100644
+index 17bf50b..4c43dda 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -10405,6 +10405,7 @@ mod tests {
+@@ -10593,6 +10593,7 @@ mod tests {
              predicted_position: None,
              force: None,
              device: PointerDevice::Touch,
@@ -406,7 +406,7 @@ index 8d1f9e5..bc72cc3 100644
          }
          .to_platform_input();
          let rows = [
-@@ -10546,6 +10547,7 @@ mod tests {
+@@ -10734,6 +10735,7 @@ mod tests {
                  predicted_position: None,
                  force: None,
                  device,
@@ -414,7 +414,7 @@ index 8d1f9e5..bc72cc3 100644
              }
              .to_platform_input()
          };
-@@ -11571,6 +11573,7 @@ mod tests {
+@@ -11759,6 +11761,7 @@ mod tests {
                          predicted_position: None,
                          force: None,
                          device: PointerDevice::Touch,

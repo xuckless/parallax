@@ -198,7 +198,7 @@ index cbc962b..7c650c9 100644
  
  /// Contains Types for configuring layer_shell surfaces.
 diff --git a/gpui-pre-linux/src/linux/wayland/client.rs b/gpui-pre-linux/src/linux/wayland/client.rs
-index c70243b..a2d9ed0 100644
+index 9b7ea37..2ff149f 100644
 --- a/gpui-pre-linux/src/linux/wayland/client.rs
 +++ b/gpui-pre-linux/src/linux/wayland/client.rs
 @@ -38,7 +38,7 @@ use wayland_client::{
@@ -255,7 +255,7 @@ index c70243b..a2d9ed0 100644
              pinch_gesture: None,
              pinch_scale: 1.0,
              cursor_shape_device: None,
-@@ -1618,8 +1624,14 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
+@@ -1639,8 +1645,14 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                      if let Some(wl_keyboard) = state.wl_keyboard.take() {
                          wl_keyboard.release();
                      }
@@ -270,7 +270,7 @@ index c70243b..a2d9ed0 100644
                  }
                  "wl_output" => {
                      let Ok(version) = wl_output_version(version) else {
-@@ -1711,6 +1723,18 @@ pub(crate) fn get_window(
+@@ -1732,6 +1744,18 @@ pub(crate) fn get_window(
      state.windows.get(surface_id).cloned()
  }
  
@@ -289,7 +289,7 @@ index c70243b..a2d9ed0 100644
  impl Dispatch<wl_surface::WlSurface, ()> for WaylandClientStatePtr {
      fn event(
          this: &mut Self,
-@@ -2005,10 +2029,82 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
+@@ -2026,10 +2050,82 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
  
                  state.wl_pointer = Some(pointer);
              }
@@ -643,7 +643,7 @@ index 0000000..5fe613b
 +    }
 +}
 diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
-index 1f7d22d..7ee7a11 100644
+index df2476d..d9f79c7 100644
 --- a/gpui-pre-linux/src/linux/wayland/window.rs
 +++ b/gpui-pre-linux/src/linux/wayland/window.rs
 @@ -1608,7 +1608,8 @@ impl WaylandWindowStatePtr {

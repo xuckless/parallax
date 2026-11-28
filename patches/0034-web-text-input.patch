@@ -35,7 +35,7 @@ BSD-3-Clause.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre-web/Cargo.toml b/gpui-pre-web/Cargo.toml
-index 32ff639..7f3fabb 100644
+index 2f7074f..5eb7e86 100644
 --- a/gpui-pre-web/Cargo.toml
 +++ b/gpui-pre-web/Cargo.toml
 @@ -144,6 +144,7 @@ features = [
@@ -47,10 +47,10 @@ index 32ff639..7f3fabb 100644
      "IdleDeadline",
      "IdleRequestOptions",
 diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
-index a50dd53..c6d8b5f 100644
+index 8ded5cc..4123357 100644
 --- a/gpui-pre-web/src/events.rs
 +++ b/gpui-pre-web/src/events.rs
-@@ -741,7 +741,12 @@ impl WebWindowInner {
+@@ -750,7 +750,12 @@ impl WebWindowInner {
                  && !modifiers.platform
                  && !modifiers.control
                  && !modifiers.alt
@@ -64,7 +64,7 @@ index a50dd53..c6d8b5f 100644
              {
                  return;
              }
-@@ -862,48 +867,11 @@ impl WebWindowInner {
+@@ -871,48 +876,11 @@ impl WebWindowInner {
                  return;
              }
  
@@ -114,7 +114,7 @@ index a50dd53..c6d8b5f 100644
  
              // The edit's shape relative to the element's pre-edit selection.
              // The element is private to the IME and these syncs, so the
-@@ -911,9 +879,11 @@ impl WebWindowInner {
+@@ -920,9 +888,11 @@ impl WebWindowInner {
              let (element_selection_start, element_selection_end) =
                  this.ime_mirror.stored_selection();
              let removed_before_selection =
@@ -129,7 +129,7 @@ index a50dd53..c6d8b5f 100644
  
              let applied = this.with_input_handler(|handler| {
                  let Some(selection) = handler.selected_text_range(false) else {
-@@ -924,7 +894,7 @@ impl WebWindowInner {
+@@ -933,7 +903,7 @@ impl WebWindowInner {
                      .start
                      .saturating_sub(removed_before_selection)
                      ..selection.range.end + removed_after_selection;
@@ -1185,7 +1185,7 @@ index 0000000..34bfa5c
 +    }
 +}
 diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index 9ba479c..1131916 100644
+index 8ffc883..44b7082 100644
 --- a/gpui-pre-web/src/window.rs
 +++ b/gpui-pre-web/src/window.rs
 @@ -180,7 +180,11 @@ impl WebWindow {
@@ -1201,7 +1201,7 @@ index 9ba479c..1131916 100644
          let mut viewport = WebViewport::new(&document)?;
          viewport.update(&browser_window, &canvas)?;
  
-@@ -784,7 +788,12 @@ impl PlatformWindow for WebWindow {
+@@ -785,7 +789,12 @@ impl PlatformWindow for WebWindow {
      }
  
      fn set_text_input_configuration(&mut self, configuration: TextInputConfiguration) {
@@ -1215,7 +1215,7 @@ index 9ba479c..1131916 100644
      }
  
      fn show_soft_keyboard(&self) {
-@@ -1081,7 +1090,21 @@ impl PlatformWindow for WebWindow {
+@@ -1082,7 +1091,21 @@ impl PlatformWindow for WebWindow {
          self.inner.state.borrow().renderer.gpu_specs()
      }
  

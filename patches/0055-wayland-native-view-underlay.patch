@@ -13,7 +13,7 @@ desktop through an opaque window.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre-linux/src/linux/wayland/client.rs b/gpui-pre-linux/src/linux/wayland/client.rs
-index 4461a34..828c7d8 100644
+index 75c4c73..15efc67 100644
 --- a/gpui-pre-linux/src/linux/wayland/client.rs
 +++ b/gpui-pre-linux/src/linux/wayland/client.rs
 @@ -60,6 +60,7 @@ use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::{
@@ -42,7 +42,7 @@ index 4461a34..828c7d8 100644
              fractional_scale_manager: globals.bind(&qh, 1..=1, ()).ok(),
              decoration_manager: globals.bind(&qh, 1..=1, ()).ok(),
              layer_shell: globals.bind(&qh, 1..=5, ()).ok(),
-@@ -1702,6 +1707,9 @@ delegate_noop!(WaylandClientStatePtr: ignore wp_viewporter::WpViewporter);
+@@ -1723,6 +1728,9 @@ delegate_noop!(WaylandClientStatePtr: ignore wp_viewporter::WpViewporter);
  delegate_noop!(WaylandClientStatePtr: ignore wp_viewport::WpViewport);
  delegate_noop!(WaylandClientStatePtr: ignore wl_subcompositor::WlSubcompositor);
  delegate_noop!(WaylandClientStatePtr: ignore wl_subsurface::WlSubsurface);

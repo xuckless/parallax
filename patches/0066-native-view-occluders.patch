@@ -13,10 +13,10 @@ Why: 0068's shields stand over these regions, and the occluders need GPUI's hitb
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 6e1bced..db93288 100644
+index 2de5fba..0a6d773 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
-@@ -1435,6 +1435,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1442,6 +1442,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          _callback: Box<dyn FnMut(Point<Pixels>) -> Option<crate::NativeViewId>>,
      ) {
      }
@@ -79,10 +79,10 @@ index 0b7b157..af08002 100644
          self.0.lock().native_view_focused_callback = Some(callback);
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 77299ce..fa95d9f 100644
+index e426132..617bae7 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -2427,6 +2427,14 @@ impl Window {
+@@ -2433,6 +2433,14 @@ impl Window {
                      .flatten()
              })
          });

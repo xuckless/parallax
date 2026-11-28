@@ -27,7 +27,7 @@ them back through `WebMessageReceived`), and GPUI draws 0 frames per second whil
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 2eb4df6..a1c0a24 100644
+index 26e9a07..14e31b7 100644
 --- a/gpui-pre-windows/src/directx_renderer.rs
 +++ b/gpui-pre-windows/src/directx_renderer.rs
 @@ -24,6 +24,7 @@ use crate::directx_renderer::native_view_tree::{NativeViewHole, NativeViewTree,
@@ -191,10 +191,10 @@ index 1786a1d..f68f293 100644
  }
  
 diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
-index 1d8110b..55b65c4 100644
+index 0678075..59f9272 100644
 --- a/gpui-pre-windows/src/events.rs
 +++ b/gpui-pre-windows/src/events.rs
-@@ -1564,6 +1564,8 @@ impl WindowsWindowInner {
+@@ -1577,6 +1577,8 @@ impl WindowsWindowInner {
          {
              panic!("Device lost: {err}");
          }
@@ -216,10 +216,10 @@ index 150a617..866e88b 100644
  
  pub(crate) use windows::Win32::Foundation::HWND;
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index 5688de9..522d766 100644
+index 465c60b..631db0d 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
-@@ -1034,7 +1034,8 @@ impl PlatformWindow for WindowsWindow {
+@@ -1032,7 +1032,8 @@ impl PlatformWindow for WindowsWindow {
      }
  
      /// `view` is any COM object `IDCompositionVisual::SetContent` takes, usually a composition swap chain the app

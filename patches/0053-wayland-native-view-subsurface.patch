@@ -32,7 +32,7 @@ view on Linux (xuckless/parallax#1). The window's surface and frame commit are p
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre-linux/src/linux/wayland/client.rs b/gpui-pre-linux/src/linux/wayland/client.rs
-index b221464..4461a34 100644
+index d372e4a..75c4c73 100644
 --- a/gpui-pre-linux/src/linux/wayland/client.rs
 +++ b/gpui-pre-linux/src/linux/wayland/client.rs
 @@ -38,7 +38,7 @@ use wayland_client::{
@@ -61,7 +61,7 @@ index b221464..4461a34 100644
              fractional_scale_manager: globals.bind(&qh, 1..=1, ()).ok(),
              decoration_manager: globals.bind(&qh, 1..=1, ()).ok(),
              layer_shell: globals.bind(&qh, 1..=5, ()).ok(),
-@@ -1697,6 +1700,8 @@ delegate_noop!(WaylandClientStatePtr: ignore zwp_text_input_manager_v3::ZwpTextI
+@@ -1718,6 +1721,8 @@ delegate_noop!(WaylandClientStatePtr: ignore zwp_text_input_manager_v3::ZwpTextI
  delegate_noop!(WaylandClientStatePtr: ignore org_kde_kwin_blur::OrgKdeKwinBlur);
  delegate_noop!(WaylandClientStatePtr: ignore wp_viewporter::WpViewporter);
  delegate_noop!(WaylandClientStatePtr: ignore wp_viewport::WpViewport);
@@ -71,7 +71,7 @@ index b221464..4461a34 100644
  impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {
      fn event(
 diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
-index 7ee7a11..43e5970 100644
+index d9f79c7..e76706a 100644
 --- a/gpui-pre-linux/src/linux/wayland/window.rs
 +++ b/gpui-pre-linux/src/linux/wayland/window.rs
 @@ -33,6 +33,8 @@ use wayland_protocols_plasma::blur::client::org_kde_kwin_blur;
@@ -91,7 +91,7 @@ index 7ee7a11..43e5970 100644
  }
  
  pub enum WaylandSurfaceState {
-@@ -645,6 +648,7 @@ impl WaylandWindowState {
+@@ -644,6 +647,7 @@ impl WaylandWindowState {
              client_inset: None,
              client_corner_radii: Corners::default(),
              accesskit_adapter: None,

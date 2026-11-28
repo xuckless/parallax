@@ -17,7 +17,7 @@ callback) and gpui_ios's own display observers; no Flutter counterpart (Flutter 
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-ios/src/ios/platform.rs b/gpui-pre-ios/src/ios/platform.rs
-index f1c5be7..b93aa1c 100644
+index f1c5be7..46cf80e 100644
 --- a/gpui-pre-ios/src/ios/platform.rs
 +++ b/gpui-pre-ios/src/ios/platform.rs
 @@ -31,8 +31,9 @@ use objc2_foundation::{

@@ -34,7 +34,7 @@ Linux/FreeBSD with the `x11` feature.
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-linux/src/linux/x11/client.rs b/gpui-pre-linux/src/linux/x11/client.rs
-index 6667170..dad4435 100644
+index f4c36d9..9072ee3 100644
 --- a/gpui-pre-linux/src/linux/x11/client.rs
 +++ b/gpui-pre-linux/src/linux/x11/client.rs
 @@ -40,12 +40,14 @@ use xim::{AttributeName, Client, InputStyle, x11rb::X11rbClient};
@@ -107,7 +107,7 @@ index 6667170..dad4435 100644
  
                  clipboard,
                  clipboard_item: None,
-@@ -1228,6 +1231,11 @@ impl X11Client {
+@@ -1234,6 +1237,11 @@ impl X11Client {
                  drop(state);
                  window.handle_input(PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }));
              }
@@ -119,7 +119,7 @@ index 6667170..dad4435 100644
              Event::XinputButtonPress(event) => {
                  let window = self.get_window(event.event)?;
                  let mut state = self.0.borrow_mut();
-@@ -1283,24 +1291,19 @@ impl X11Client {
+@@ -1289,24 +1297,19 @@ impl X11Client {
                      }
                      Some(ButtonOrScroll::Scroll(direction)) => {
                          drop(state);
@@ -157,7 +157,7 @@ index 6667170..dad4435 100644
                      }
                      None => {
                          log::error!("Unknown x11 button: {}", event.detail);
-@@ -1445,6 +1448,14 @@ impl X11Client {
+@@ -1451,6 +1454,14 @@ impl X11Client {
                      reset_pointer_device_scroll_positions(pointer);
                  }
              }
@@ -172,7 +172,7 @@ index 6667170..dad4435 100644
              Event::XinputGesturePinchBegin(event) => {
                  let window = self.get_window(event.event)?;
                  let mut state = self.0.borrow_mut();
-@@ -1706,7 +1717,7 @@ impl X11Client {
+@@ -1712,7 +1723,7 @@ impl X11Client {
          let scale_factor = state.scale_factor;
          let appearance = state.common.borrow().appearance;
          let compositor_gpu = state.compositor_gpu.take();
@@ -181,7 +181,7 @@ index 6667170..dad4435 100644
          let is_bgr = state
              .resource_database
              .get_string("Xft.rgba", "Xft.Rgba")
-@@ -1726,7 +1737,7 @@ impl X11Client {
+@@ -1732,7 +1743,7 @@ impl X11Client {
              scale_factor,
              appearance,
              parent_window,

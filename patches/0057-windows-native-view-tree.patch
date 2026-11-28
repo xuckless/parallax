@@ -37,7 +37,7 @@ reaches its element with positions in the view; 0 GPUI frames per second while o
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 228c719..3875504 100644
+index 470bd81..10ba5d9 100644
 --- a/gpui-pre-windows/src/directx_renderer.rs
 +++ b/gpui-pre-windows/src/directx_renderer.rs
 @@ -20,7 +20,7 @@ use windows::{
@@ -121,7 +121,7 @@ index 228c719..3875504 100644
      }
  
      /// Clear the render target for `background_appearance` and encode every
-@@ -1039,19 +1053,26 @@ impl DirectComposition {
+@@ -1043,19 +1057,26 @@ impl DirectComposition {
      pub fn new(dxgi_device: &IDXGIDevice, hwnd: HWND) -> Result<Self> {
          let comp_device = get_comp_device(dxgi_device)?;
          let comp_target = unsafe { comp_device.CreateTargetForHwnd(hwnd, false) }?;
@@ -659,10 +659,10 @@ index 0000000..5c1ac59
 +    }
 +}
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index 175a9e7..5688de9 100644
+index 6bcd264..465c60b 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
-@@ -1033,6 +1033,29 @@ impl PlatformWindow for WindowsWindow {
+@@ -1031,6 +1031,29 @@ impl PlatformWindow for WindowsWindow {
              .set(Some(callback));
      }
  
