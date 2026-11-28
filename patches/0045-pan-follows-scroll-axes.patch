@@ -31,9 +31,10 @@ tables how containers combine; `elements::list::test::test_list_scrolls_on_y_so_
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+index c1446cd..e0f29e2 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
-@@ -2851,6 +2851,7 @@
+@@ -2851,6 +2851,7 @@ impl Interactivity {
                                              self.paint_mouse_listeners(
                                                  global_id,
                                                  hitbox,
@@ -41,7 +42,7 @@ diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
                                                  element_state.as_mut(),
                                                  window,
                                                  cx,
-@@ -3022,6 +3023,7 @@
+@@ -3022,6 +3023,7 @@ impl Interactivity {
          &mut self,
          global_id: Option<&GlobalElementId>,
          hitbox: &Hitbox,
@@ -49,7 +50,7 @@ diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
          element_state: Option<&mut InteractiveElementState>,
          window: &mut Window,
          cx: &mut App,
-@@ -3058,6 +3060,11 @@
+@@ -3058,6 +3060,11 @@ impl Interactivity {
          } else if handles_gestures || pinch_owner.is_some() {
              let (hitbox, pinch_owner) = (hitbox.clone(), pinch_owner.clone());
              let overscroll_position = self.overscroll_position.clone();
@@ -61,7 +62,7 @@ diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
              window.on_mouse_event(move |event: &TouchEvent, phase, window, _| {
                  if phase == DispatchPhase::Bubble
                      && event.phase == TouchPhase::Started
-@@ -3073,6 +3080,9 @@
+@@ -3073,6 +3080,9 @@ impl Interactivity {
                      {
                          window.hold_scroll(event.id);
                      }
@@ -72,9 +73,10 @@ diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
              })
          }
 diff --git a/gpui-pre/src/elements/list.rs b/gpui-pre/src/elements/list.rs
+index eecfd76..3428b38 100644
 --- a/gpui-pre/src/elements/list.rs
 +++ b/gpui-pre/src/elements/list.rs
-@@ -11,7 +11,7 @@
+@@ -11,7 +11,7 @@ use crate::{
      Along as _, AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Edges,
      Element, EntityId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
      Overflow, Pixels, Point, ScrollDelta, ScrollEvent, Size, Style, StyleRefinement, Styled,
@@ -83,7 +85,7 @@ diff --git a/gpui-pre/src/elements/list.rs b/gpui-pre/src/elements/list.rs
  };
  use collections::VecDeque;
  use refineable::Refineable as _;
-@@ -1627,6 +1627,20 @@
+@@ -1628,6 +1628,20 @@ impl Element for List {
          let scroll_top = prepaint.layout.scroll_top;
          let hitbox_id = prepaint.hitbox.id;
          let mut accumulated_scroll_delta = ScrollDelta::default();
@@ -104,7 +106,7 @@ diff --git a/gpui-pre/src/elements/list.rs b/gpui-pre/src/elements/list.rs
          window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
              if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
                  accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
-@@ -1953,6 +1967,87 @@
+@@ -1954,6 +1968,87 @@ mod test {
          assert_eq!(offset.offset_in_item, px(0.));
      }
  
@@ -193,9 +195,10 @@ diff --git a/gpui-pre/src/elements/list.rs b/gpui-pre/src/elements/list.rs
      fn test_item_viewport_queries_return_none_before_layout(_cx: &mut TestAppContext) {
          let state = ListState::new(5, crate::ListAlignment::Top, px(10.)).measure_all();
 diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+index 1d0137c..f952cc2 100644
 --- a/gpui-pre/src/gestures.rs
 +++ b/gpui-pre/src/gestures.rs
-@@ -398,6 +398,62 @@
+@@ -398,6 +398,62 @@ impl TouchDragKind {
      }
  }
  
@@ -258,7 +261,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
  impl Sealed for TouchDragEvent {}
  impl InputEvent for TouchDragEvent {
      fn to_platform_input(self) -> PlatformInput {
-@@ -567,13 +623,15 @@
+@@ -567,13 +623,15 @@ pub(crate) enum TouchClaim {
  
  enum TouchGestureState {
      Idle,
@@ -276,7 +279,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
      },
      /// The touch exceeded `touch_slop`: it is a pan until it ends, and its
      /// movement flows out as scroll events.
-@@ -592,6 +650,17 @@
+@@ -592,6 +650,17 @@ enum TouchGestureState {
      },
  }
  
@@ -294,7 +297,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
  /// A pending touch's drag offer: the touch-down dispatch offers it once.
  #[derive(Clone, Copy)]
  enum TouchDragOffer {
-@@ -777,6 +846,8 @@
+@@ -777,6 +846,8 @@ impl TouchGestureRecognizer {
                              deadline: now + self.tuning.long_press_duration,
                              long_press_offered: false,
                              touch_drag: TouchDragOffer::NotOffered,
@@ -303,7 +306,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
                          };
                      }
                  }
-@@ -787,6 +858,8 @@
+@@ -787,6 +858,8 @@ impl TouchGestureRecognizer {
                      deadline,
                      long_press_offered,
                      mut touch_drag,
@@ -312,7 +315,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
                  } if touch.id == event.id => {
                      let moved = event.position - touch.last_position;
                      touch
-@@ -794,11 +867,18 @@
+@@ -794,11 +867,18 @@ impl TouchGestureRecognizer {
                          .add_position(sampled_at, event.position);
                      touch.last_position = event.position;
                      let accumulated = event.position - touch.start_position;
@@ -333,7 +336,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
                      let drag_won = match &mut touch_drag {
                          TouchDragOffer::Competing {
                              kind,
-@@ -849,6 +929,8 @@
+@@ -849,6 +929,8 @@ impl TouchGestureRecognizer {
                              deadline,
                              long_press_offered,
                              touch_drag,
@@ -342,7 +345,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
                          };
                      }
                  }
-@@ -919,7 +1001,20 @@
+@@ -919,7 +1001,20 @@ impl TouchGestureRecognizer {
                  other => self.state = other,
              },
              TouchPhase::Ended => match mem::replace(&mut self.state, TouchGestureState::Idle) {
@@ -364,7 +367,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
                      // Ported from flutter/flutter packages/flutter/lib/src/gestures/multitap.dart
                      // @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7)
                      // (DoubleTapGestureRecognizer.addAllowedPointer, _TapTracker).
-@@ -1090,6 +1185,7 @@
+@@ -1090,6 +1185,7 @@ impl TouchGestureRecognizer {
              touch,
              deadline,
              long_press_offered: false,
@@ -372,7 +375,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
              ..
          } = &self.state
          else {
-@@ -1106,6 +1202,7 @@
+@@ -1106,6 +1202,7 @@ impl TouchGestureRecognizer {
          let TouchGestureState::Pending {
              touch,
              long_press_offered,
@@ -380,7 +383,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
              ..
          } = &mut self.state
          else {
-@@ -1156,6 +1253,18 @@
+@@ -1156,6 +1253,18 @@ impl TouchGestureRecognizer {
          }
      }
  
@@ -399,7 +402,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
      pub(crate) fn offer_touch_drag(&mut self, id: TouchId) -> Option<RecognizedTouchGesture> {
          let TouchGestureState::Pending {
              touch,
-@@ -1291,6 +1400,24 @@
+@@ -1291,6 +1400,24 @@ mod tests {
      use super::*;
      use crate::point;
  
@@ -425,6 +428,7 @@ diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
      fn ongoing_scroll_locks_to_dominant_axis() {
          let now = Instant::now();
 diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/recognizer_tests.rs
+index 057e537..733e360 100644
 --- a/gpui-pre/src/gestures/recognizer_tests.rs
 +++ b/gpui-pre/src/gestures/recognizer_tests.rs
 @@ -1,5 +1,6 @@
@@ -435,7 +439,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
  // Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
  
  //! Flutter's recognizer tests as the oracle for the touch recognizer, driven
-@@ -13,7 +14,7 @@
+@@ -13,7 +14,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
  use scheduler::Instant;
  
  use crate::{
@@ -444,7 +448,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
      IntoElement, LongPressEvent, MouseDownEvent, Pixels, PointerDevice, Render, ScrollDelta,
      ScrollEvent, TestAppContext, TouchDragEvent, TouchDragKind, TouchDragStart, TouchEvent,
      TouchId, TouchPhase, Window, canvas, point, px, size,
-@@ -71,10 +72,21 @@
+@@ -71,10 +72,21 @@ enum Claim {
      LongPressAndCompete(TouchDragKind),
  }
  
@@ -466,7 +470,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
      /// Hitboxes the element inserts: what a tap lands on (none: every tap
      /// lands on nothing, the same target).
      targets: &'a [Bounds<Pixels>],
-@@ -87,6 +99,7 @@
+@@ -87,6 +99,7 @@ struct Row<'a> {
  
  struct Recorder {
      claim: Claim,
@@ -474,7 +478,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
      targets: Vec<Bounds<Pixels>>,
      started_at: Instant,
      seen: Rc<RefCell<Vec<(u64, Seen)>>>,
-@@ -95,6 +108,7 @@
+@@ -95,6 +108,7 @@ struct Recorder {
  impl Render for Recorder {
      fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
          let (seen, started_at, claim) = (self.seen.clone(), self.started_at, self.claim);
@@ -482,7 +486,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
          let targets = self.targets.clone();
          let record = move |cx: &App, gesture| {
              let at = cx.background_executor().now().duration_since(started_at);
-@@ -107,6 +121,19 @@
+@@ -107,6 +121,19 @@ impl Render for Recorder {
                  }
              },
              move |_, _, window, _| {
@@ -502,7 +506,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
                  let on_tap = record.clone();
                  window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
                      if phase == DispatchPhase::Bubble {
-@@ -171,10 +198,11 @@
+@@ -171,10 +198,11 @@ fn replay(row: &Row, cx: &mut TestAppContext) -> Vec<(u64, Seen)> {
      let started_at = cx.executor().now();
      let window = cx.add_window({
          let seen = seen.clone();
@@ -515,7 +519,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets,
              started_at,
              seen,
-@@ -229,6 +257,7 @@
+@@ -229,6 +257,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should recognize tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -523,7 +527,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 1, Started, 10., 10.), touch(0, 1, Ended, 11., 9.)],
              until_ms: 0,
-@@ -239,6 +268,7 @@
+@@ -239,6 +268,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "No duplicate tap events",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -531,7 +535,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -253,6 +283,7 @@
+@@ -253,6 +283,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should not recognize two overlapping taps (FIFO)",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -539,7 +543,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -267,6 +298,7 @@
+@@ -267,6 +298,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should not recognize two overlapping taps (FILO)",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -547,7 +551,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -282,6 +314,7 @@
+@@ -282,6 +314,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Distance cancels tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -555,7 +559,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 3, Started, 10., 10.),
-@@ -296,6 +329,7 @@
+@@ -296,6 +329,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Short distance does not cancel tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -563,7 +567,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 4, Started, 10., 10.),
-@@ -309,6 +343,7 @@
+@@ -309,6 +343,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Timeout does not cancel tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -571,7 +575,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -321,6 +356,7 @@
+@@ -321,6 +356,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "PointerCancelEvent cancels tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -579,7 +583,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -333,6 +369,7 @@
+@@ -333,6 +369,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "PointerCancelEvent after exceeding deadline cancels tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -587,7 +591,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -345,6 +382,7 @@
+@@ -345,6 +382,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "losing tap gesture recognizer does not send onTapCancel",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -595,7 +599,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 3, Started, 10., 10.), touch(0, 3, Moved, 25., 25.)],
              until_ms: 0,
-@@ -354,6 +392,7 @@
+@@ -354,6 +392,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "non-primary pointers does not trigger timeout",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -603,7 +607,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -368,6 +407,7 @@
+@@ -368,6 +407,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "A second tap after rejection is ignored",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -611,7 +615,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 0., 0.),
-@@ -384,6 +424,7 @@
+@@ -384,6 +424,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should recognize double tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -619,7 +623,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -398,6 +439,7 @@
+@@ -398,6 +439,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Inter-tap distance cancels double tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -627,7 +631,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -412,6 +454,7 @@
+@@ -412,6 +454,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Intra-tap distance cancels double tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -635,7 +639,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 4, Started, 10., 10.),
-@@ -431,6 +474,7 @@
+@@ -431,6 +474,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Inter-tap delay cancels double tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -643,7 +647,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -445,6 +489,7 @@
+@@ -445,6 +489,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Inter-tap delay resets double tap, allowing third tap to be a double-tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -651,7 +655,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -461,6 +506,7 @@
+@@ -461,6 +506,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Intra-tap delay does not cancel double tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -659,7 +663,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -475,6 +521,7 @@
+@@ -475,6 +521,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should not recognize two overlapping taps",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -667,7 +671,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -489,6 +536,7 @@
+@@ -489,6 +536,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should recognize one tap of group followed by second tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -675,7 +679,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -505,6 +553,7 @@
+@@ -505,6 +553,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should not recognize two over-rapid taps",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -683,7 +687,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -519,6 +568,7 @@
+@@ -519,6 +568,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Over-rapid taps resets double tap, allowing third tap to be a double-tap",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -691,7 +695,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -536,6 +586,7 @@
+@@ -536,6 +586,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Long press: Should recognize long press",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -699,7 +703,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 5, Started, 10., 10.)],
              until_ms: 1000,
-@@ -548,6 +599,7 @@
+@@ -548,6 +599,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
                  ..flutter
              },
              claim: Claim::LongPress,
@@ -707,7 +711,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 5, Started, 10., 10.)],
              until_ms: 100,
-@@ -558,6 +610,7 @@
+@@ -558,6 +610,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Long press: Up cancels long press",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -715,7 +719,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -570,6 +623,7 @@
+@@ -570,6 +623,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Long press: Moving before accept cancels",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -723,7 +727,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -586,6 +640,7 @@
+@@ -586,6 +640,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Long press: Moving after accept is ok",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -731,7 +735,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -603,6 +658,7 @@
+@@ -603,6 +658,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Long press: Should recognize long press up",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -739,7 +743,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -618,6 +674,7 @@
+@@ -618,6 +674,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "long press drag: Should recognize long press down",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -747,7 +751,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 5, Started, 10., 10.)],
              until_ms: 1000,
-@@ -627,6 +684,7 @@
+@@ -627,6 +684,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "long press drag: Short up cancels long press",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -755,7 +759,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -639,6 +697,7 @@
+@@ -639,6 +697,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "long press drag: Moving before accept cancels",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -763,7 +767,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -655,6 +714,7 @@
+@@ -655,6 +714,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "long press drag: Moving after accept does not cancel",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -771,7 +775,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -672,6 +732,7 @@
+@@ -672,6 +732,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "A primary long press recognizer forms competition with a primary tap recognizer",
              tuning: flutter,
              claim: Claim::LongPress,
@@ -779,7 +783,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 5, Started, 10., 10.), touch(0, 5, Ended, 11., 9.)],
              until_ms: 0,
-@@ -686,6 +747,7 @@
+@@ -686,6 +747,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should recognize pan",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -787,7 +791,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -705,6 +767,7 @@
+@@ -705,6 +767,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should report most recent point to onStart by default",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -795,7 +799,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 5, Started, 10., 10.), touch(0, 5, Moved, 30., 0.)],
              until_ms: 0,
-@@ -714,6 +777,7 @@
+@@ -714,6 +777,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should report most recent point to onStart with a start configuration",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -803,7 +807,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 5, Started, 10., 10.), touch(0, 5, Moved, 30., 0.)],
              until_ms: 0,
-@@ -724,6 +788,7 @@
+@@ -724,6 +788,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should report initial down point to onStart with a down configuration",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -811,7 +815,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 5, Started, 10., 10.), touch(0, 5, Moved, 30., 0.)],
              until_ms: 0,
-@@ -733,6 +798,7 @@
+@@ -733,6 +798,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should recognize drag (line 137)",
              tuning: flutter,
              claim: Claim::TouchDrag,
@@ -819,7 +823,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -752,6 +818,7 @@
+@@ -752,6 +818,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "DragGestureRecognizer.onStart behavior test (no competing)",
              tuning: flutter,
              claim: Claim::TouchDrag,
@@ -827,7 +831,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(100, 5, Started, 10., 10.),
-@@ -771,6 +838,7 @@
+@@ -771,6 +838,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "DragGestureRecognizer.onStart behavior test (with competing)",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -835,7 +839,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(600, 5, Started, 10., 10.),
-@@ -787,6 +855,7 @@
+@@ -787,6 +855,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should report original timestamps",
              tuning: flutter,
              claim: Claim::TouchDrag,
@@ -843,7 +847,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(100, 5, Started, 10., 10.),
-@@ -804,6 +873,7 @@
+@@ -804,6 +873,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should recognize drag (line 1603)",
              tuning: flutter,
              claim: Claim::TouchDrag,
@@ -851,7 +855,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -823,6 +893,7 @@
+@@ -823,6 +893,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Should recognize drag (line 1665)",
              tuning: flutter,
              claim: Claim::TouchDrag,
@@ -859,7 +863,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -842,6 +913,7 @@
+@@ -842,6 +913,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "A primary pan recognizer forms competition with a primary tap recognizer",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -867,7 +871,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 1, Started, 10., 10.), touch(0, 1, Ended, 10., 10.)],
              until_ms: 0,
-@@ -849,13 +921,14 @@
+@@ -849,13 +921,14 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
          },
          // tap_and_drag_test.dart: the element competes for the drag
          // (`Window::compete_for_touch_drag`), as Flutter's tap-and-drag
@@ -884,7 +888,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -872,6 +945,7 @@
+@@ -872,6 +945,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "TapAndHorizontalDragGestureRecognizer loses to VerticalDragGestureRecognizer on a vertical drag",
              tuning: flutter,
              claim: Claim::Compete(TouchDragKind::Horizontal),
@@ -892,7 +896,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -890,6 +964,7 @@
+@@ -890,6 +964,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "TapAndPanGestureRecognizer loses to VerticalDragGestureRecognizer on a vertical drag",
              tuning: flutter,
              claim: Claim::Compete(TouchDragKind::Pan),
@@ -900,7 +904,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -904,10 +979,28 @@
+@@ -904,10 +979,28 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
                  (0, Scroll(Ended, 0., 0.)),
              ],
          },
@@ -929,7 +933,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -924,18 +1017,127 @@
+@@ -924,18 +1017,127 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Recognizer detects tap gesture when pointer does not move past tap tolerance",
              tuning: flutter,
              claim: Claim::Compete(TouchDragKind::Pan),
@@ -1057,7 +1061,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -956,6 +1158,7 @@
+@@ -956,6 +1158,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "The pan takes a diagonal move before the horizontal drag's slop",
              tuning: flutter,
              claim: Claim::LongPressAndCompete(TouchDragKind::Horizontal),
@@ -1065,7 +1069,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -972,6 +1175,7 @@
+@@ -972,6 +1175,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "A competing drag leaves the tap",
              tuning: flutter,
              claim: Claim::LongPressAndCompete(TouchDragKind::Horizontal),
@@ -1073,7 +1077,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[touch(0, 1, Started, 10., 10.), touch(50, 1, Ended, 11., 9.)],
              until_ms: 50,
-@@ -981,6 +1185,7 @@
+@@ -981,6 +1185,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "A long press held past its deadline beats the competing drag",
              tuning: flutter,
              claim: Claim::LongPressAndCompete(TouchDragKind::Horizontal),
@@ -1081,7 +1085,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[],
              trace: &[
                  touch(0, 5, Started, 10., 10.),
-@@ -1001,6 +1206,7 @@
+@@ -1001,6 +1206,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "Double tap on one target counts 2",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -1089,7 +1093,7 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              targets: &[BUTTON_A, BUTTON_B],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-@@ -1015,6 +1221,7 @@
+@@ -1015,6 +1221,7 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              name: "A tap on another target starts a new count",
              tuning: flutter,
              claim: Claim::Nothing,
@@ -1098,9 +1102,10 @@ diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/r
              trace: &[
                  touch(0, 1, Started, 10., 10.),
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index cc01888..3a0f18f 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -28,7 +28,8 @@
+@@ -29,7 +29,8 @@ use crate::{
  };
  
  use crate::gestures::{
@@ -1110,7 +1115,7 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
  };
  use crate::interactive::{
      PinchEvent, PointerDevice, PointerSource, TouchEvent, TouchId, TouchPhase,
-@@ -1662,9 +1663,12 @@
+@@ -1660,9 +1661,12 @@ enum TouchRoute {
      /// and the pinches of the elements that joined it, deepest first
      /// ([`Window::join_pinch`]). `holds_scroll`: it landed on a scroll
      /// container its overscroll physics is moving ([`Window::hold_scroll`]).
@@ -1123,7 +1128,7 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
      },
      /// The element that claimed it: every later phase goes to its touch
      /// listeners wherever it is drawn now, and no events are synthesized.
-@@ -3890,6 +3894,7 @@
+@@ -3907,6 +3911,7 @@ impl Window {
              TouchRoute::Gestures {
                  pinch: SmallVec::new(),
                  holds_scroll: false,
@@ -1131,7 +1136,7 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
              },
          );
      }
-@@ -3905,6 +3910,24 @@
+@@ -3922,6 +3927,24 @@ impl Window {
          }
      }
  
@@ -1156,7 +1161,7 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
      /// Adds a touch to `owner`'s pinch while the touch's
      /// [`TouchPhase::Started`] is dispatched, and leaves its taps and pans to
      /// the gesture recognizer as [`Window::leave_touch_to_gestures`] does,
-@@ -3921,6 +3944,7 @@
+@@ -3938,6 +3961,7 @@ impl Window {
              TouchRoute::Gestures {
                  pinch: smallvec::smallvec![owner.clone()],
                  holds_scroll: false,
@@ -1164,7 +1169,7 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
              },
          );
      }
-@@ -3939,6 +3963,7 @@
+@@ -3956,6 +3980,7 @@ impl Window {
                  TouchRoute::Gestures {
                      pinch: joins,
                      holds_scroll: _,
@@ -1172,7 +1177,7 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
                  },
              ) => pinch.extend(joins),
              (TouchRoute::Gestures { .. } | TouchRoute::Claimed(_), _) => {}
-@@ -6560,13 +6585,16 @@
+@@ -6670,13 +6695,16 @@ impl Window {
              self.mouse_position = mouse_position;
              self.leave_touch_to_gestures(event.id);
          }
@@ -1193,7 +1198,7 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
          };
          if claimed && event.phase != TouchPhase::Started {
              self.dispatch_mouse_event(event, cx);
-@@ -6615,6 +6643,9 @@
+@@ -6725,6 +6753,9 @@ impl Window {
          let mut recognized_gestures =
              self.touch_gestures
                  .handle_event(&event, cx.background_executor().now(), target);

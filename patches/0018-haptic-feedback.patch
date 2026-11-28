@@ -26,10 +26,10 @@ No cfg in core: the hook is the same on every platform and each backend decides 
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
-index 5b3acd8..1d9ef66 100644
+index 06c9a5a..54f84cf 100644
 --- a/gpui-pre-ios/Cargo.toml
 +++ b/gpui-pre-ios/Cargo.toml
-@@ -142,6 +142,10 @@ features = [
+@@ -141,6 +141,10 @@ features = [
      "UICornerConfiguration",
      "UICornerRadius",
      "UIEvent",
@@ -109,10 +109,10 @@ index 0ca4cd3..a49cc22 100644
          self.text_input_view.state_changed(change);
      }
 diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index 2463a70..f172578 100644
+index 34bca7d..7f49e11 100644
 --- a/gpui-pre-web/src/window.rs
 +++ b/gpui-pre-web/src/window.rs
-@@ -825,6 +825,41 @@ impl PlatformWindow for WebWindow {
+@@ -826,6 +826,41 @@ impl PlatformWindow for WebWindow {
          }
      }
  
@@ -202,10 +202,10 @@ index c9c6ac5..b591a99 100644
      }
  }
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 9f9d978..bfb1590 100644
+index 9816595..7f2e86f 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
-@@ -1526,6 +1526,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1533,6 +1533,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
  
      fn play_system_bell(&self) {}
  
@@ -260,10 +260,10 @@ index 503d754..90f7467 100644
          self.0.lock().bounds
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index c41e0f5..b854084 100644
+index f2bacf1..ca58f05 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -3971,6 +3971,14 @@ impl Window {
+@@ -3988,6 +3988,14 @@ impl Window {
              .fling_velocity(cx.background_executor().now())
      }
  
@@ -278,7 +278,7 @@ index c41e0f5..b854084 100644
      /// Restarts touch recognition with the tuning a test passes, in place of
      /// the platform's.
      #[cfg(test)]
-@@ -6729,6 +6737,12 @@ impl Window {
+@@ -6839,6 +6847,12 @@ impl Window {
                      if !claimed {
                          self.long_press_capture = None;
                      }
@@ -291,7 +291,7 @@ index c41e0f5..b854084 100644
                  }
                  if ended {
                      self.long_press_capture = None;
-@@ -10769,6 +10783,57 @@ mod tests {
+@@ -10957,6 +10971,57 @@ mod tests {
          }
      }
  

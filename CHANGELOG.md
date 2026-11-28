@@ -6,6 +6,37 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+Upstream sync: GPUI from Zed main `ec7624f` (2026-11-28) through the gpui-pre fallback (docs/vendor-zed.md; no
+gpui-pre release after 0.3.14), fork `parallax-gpui*` 0.3.15-parallax.0.zed.20261128.1.gec7624f. All 72 patches
+carried, none dropped (ROADMAP.md, Upstream notes).
+
+### Breaking changes
+
+- Rust 1.100.0 is required (Zed's toolchain): GPUI now uses `std::mem::DropGuard`, stable only from 1.100.
+  Migration: `rustup update`, or pin `1.100.0` in the app's `rust-toolchain.toml`.
+- The fork crates are `0.3.15-parallax.0.zed.20261128.1.gec7624f` (a GPUI snapshot from Zed main, docs/vendor-zed.md),
+  not `0.3.14-parallax.12`. New version scheme for Zed-main snapshots,
+  `<next gpui-pre patch>-parallax.0.zed.<YYYYMMDD>.<revision>.g<rev>`: it sorts below the real gpui-pre fork of that patch (`0.3.15-parallax.1`) and snapshots sort by
+  date (docs/gpui-fork-versions.md, checked by `scripts/fork-version-order.py`). Migration: apps that name
+  `parallax-gpui*` directly move their `=` pins to the new version.
+- `gpui_wgpu::WgpuContext::uses_webgl_instance_data` is now `uses_texture_instance_data`, and is true on any GL
+  adapter without vertex and fragment storage buffers (native GLES too), not only WebGL2. Migration: rename the call.
+
+### Added
+
+- From upstream: `App::text_scale_factor` and `App::on_text_scale_factor_change` (`Platform::text_scale_factor`), the
+  OS text scale on top of the window's scale; GNOME's on Linux, 1.0 on the other targets for now.
+- From upstream: `Window::request_keyed_measured_layout`, which keeps a measured layout node across frames while its
+  key is unchanged (layout nodes now persist across frames); `Animation::with_steps`; `App::is_read_without_view`.
+
+### Changed
+
+- From upstream, macOS 14+: frames are paced by the view's `CADisplayLink` instead of `CAMetalDisplayLink`; native
+  views still present in step with their holes.
+- From upstream, web: the canvas keeps its keyboard-free height while the software keyboard is up, so
+  `WindowInsets::ime` reads the keyboard the same way on Safari, Chrome for iOS and pages that resize their content.
+- From upstream, Windows: a window hidden by cloaking (switching virtual desktops) reports its visibility.
+
 ## [0.1.11] - 2026-11-28 — Gate 5: cargo parallax on every target (closes v0.1.x)
 
 Wave 16 (Phase 5: tooling and docs), fork `parallax-gpui*` 0.3.14-parallax.12 unchanged (no patch changed). Gate 5

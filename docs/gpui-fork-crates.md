@@ -26,18 +26,8 @@ Each crate credits its sources in its README.
 
 ## Versioning
 
-`<gpui-pre version>-parallax.<revision>`, e.g. `0.3.14-parallax.1`: one rule, in
-[`fork-version.sh`](../scripts/fork-version.sh) (`scripts/fork-version.sh` prints it); the revision is in
-[`patches/FORK_REVISION`](../patches/FORK_REVISION). Parallax pins it exactly (`version = "=0.3.14-parallax.1"`): an
-`=` requirement matches a pre-release, which a `^` one would not. crates.io lists these as pre-releases; build
-metadata (`+parallax.1`) can't be used, crates.io rejects versions that differ only in it.
-
-- **New upstream version:** [`sync-upstream.sh`](../scripts/sync-upstream.sh) runs `fork-version.sh reset` (revision 1).
-- **Patches changed between syncs:** `scripts/fork-version.sh bump` raises the revision and rewrites the three
-  `parallax-gpui*` pins in [`Cargo.toml`](../Cargo.toml). `fork-crates.sh` refuses to run while pins and revision disagree.
-- **Content drift:** `FORK_REVISION` also records a sha256 of `upstream/UPSTREAM` + the sorted patches. Change either
-  without a bump and `fork-crates.sh` fails, so a published version never gets new content. `bump` records the hash.
-- **A patch upstream fixed:** delete it at the next sync ([upstream.md](upstream.md#when-a-patch-stops-applying)).
+`<gpui-pre version>-parallax.<revision>`, or `<next patch>-parallax.0.zed.<YYYYMMDD>.<revision>.g<rev>` for a Zed-main
+snapshot, pinned exactly; how they sort, and how the revision and its content hash move: [gpui-fork-versions.md](gpui-fork-versions.md).
 
 ## Generate
 

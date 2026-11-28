@@ -5,13 +5,18 @@ The fallback for ROADMAP's open question "if gpui-pre snapshots stop": build `up
 Normal syncs stay on crates.io ([upstream.md](upstream.md)).
 
 ```sh
-scripts/sync-upstream.sh --zed 11e4141                  # version: after the last gpui-pre, e.g. 0.3.15-zed.11e4141
-scripts/sync-upstream.sh --zed 11e4141 0.4.0-zed.1      # or name one
+scripts/sync-upstream.sh --zed ec7624f        # version: after the last gpui-pre, e.g. 0.3.15-zed.20261128.gec7624f
+scripts/sync-upstream.sh --zed ec7624f 0.4.0-zed.20261128.gec7624f   # or name one
 ```
 
 `--zed` replaces only the vendoring step: [`sync-upstream.sh`](../scripts/sync-upstream.sh) fetches Zed at the commit
 (shallow, full checkout, `build/zed-vendor/`), runs [`vendor-zed.py`](../scripts/vendor-zed.py) into its scratch
 `vendor/`, then does what it always does (UPSTREAM, fork revision, patch check, fork crates, `[patch]` rows, check).
+
+The version is `<next gpui-pre patch>-zed.<YYYYMMDD>.g<short rev>`, the date being the Zed commit's: snapshots sort
+by date, and the `g` keeps the rev from reading as a number. A named version must have that form too, or
+`fork-version.sh` fails; the fork crates then get `<patch>-parallax.0.zed.<YYYYMMDD>.<revision>.g<rev>`, below the
+real gpui-pre fork of that patch ([gpui-fork-crates.md](gpui-fork-versions.md)).
 
 ## What vendor-zed.py does
 

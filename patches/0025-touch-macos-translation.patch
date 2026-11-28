@@ -35,7 +35,7 @@ the crate's own (macOS).
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
-index eab175b..48d9d71 100644
+index e0750b2..8f8ec2d 100644
 --- a/gpui-pre-macos/src/window.rs
 +++ b/gpui-pre-macos/src/window.rs
 @@ -74,6 +74,7 @@ use std::{
@@ -48,7 +48,7 @@ index eab175b..48d9d71 100644
  
 diff --git a/gpui-pre-macos/src/window/touch.rs b/gpui-pre-macos/src/window/touch.rs
 new file mode 100644
-index 0000000..ead481e
+index 0000000..b9e14b9
 --- /dev/null
 +++ b/gpui-pre-macos/src/window/touch.rs
 @@ -0,0 +1,609 @@

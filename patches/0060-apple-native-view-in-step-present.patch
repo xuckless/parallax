@@ -23,10 +23,10 @@ Tests: 0059's `plan_layout` table also checks `places_views()` on every row.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
-index 33c5299..b662aa2 100644
+index 60144de..8dd174e 100644
 --- a/gpui-pre-apple/src/metal_renderer.rs
 +++ b/gpui-pre-apple/src/metal_renderer.rs
-@@ -509,13 +509,22 @@ impl MetalRenderer {
+@@ -455,13 +455,22 @@ impl MetalRenderer {
      }
  
      pub fn draw(&mut self, scene: &Scene) {
@@ -50,7 +50,7 @@ index 33c5299..b662aa2 100644
              }
          };
          // Native views sit beneath the layer, so it can only be opaque, and
-@@ -524,12 +533,25 @@ impl MetalRenderer {
+@@ -470,13 +479,26 @@ impl MetalRenderer {
          if shows_native_views != self.shows_native_views {
              self.shows_native_views = shows_native_views;
              layer.setOpaque(self.opaque && !shows_native_views);
@@ -68,25 +68,17 @@ index 33c5299..b662aa2 100644
 +        if layer.presentsWithTransaction() != with_transaction {
 +            layer.setPresentsWithTransaction(with_transaction);
          }
-         let drawable = match &mut self.display_link_mode {
-             DisplayLinkMode::Attached { drawable } => {
-                 let Some(drawable) = drawable.take() else {
-                     log::error!("skipped a frame drawn outside its display link's update");
--                    return;
-+                    return false;
-                 };
-                 drawable
-             }
-@@ -539,7 +561,7 @@ impl MetalRenderer {
-                         "failed to retrieve next drawable, drawable size: {:?}",
-                         layer.drawableSize()
-                     );
--                    return;
-+                    return false;
-                 };
-                 drawable
-             }
-@@ -556,11 +578,11 @@ impl MetalRenderer {
+         let Some(drawable) = layer.nextDrawable() else {
+             log::error!(
+                 "failed to retrieve next drawable, drawable size: {:?}",
+                 layer.drawableSize()
+             );
+-            return;
++            return false;
+         };
+         // The drawable was sized when the layer handed it out, which can be
+         // before a resize the layer has since taken.
+@@ -490,11 +512,11 @@ impl MetalRenderer {
              Ok(command_buffer) => command_buffer,
              Err(error) => {
                  log::error!("failed to render: {error:#}");
@@ -100,7 +92,7 @@ index 33c5299..b662aa2 100644
              command_buffer.commit();
              command_buffer.waitUntilScheduled();
              drawable.present();
-@@ -568,6 +590,7 @@ impl MetalRenderer {
+@@ -502,6 +524,7 @@ impl MetalRenderer {
              command_buffer.presentDrawable(ProtocolObject::from_ref(&*drawable));
              command_buffer.commit();
          }
@@ -136,10 +128,10 @@ index a679e63..16ca7a7 100644
              assert_eq!(layout.stacking, restacked, "{name}");
          }
 diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
-index 7c0c918..2e14571 100644
+index 0cbf64f..7cef815 100644
 --- a/gpui-pre-macos/src/window.rs
 +++ b/gpui-pre-macos/src/window.rs
-@@ -2219,9 +2219,15 @@ impl PlatformWindow for MacWindow {
+@@ -2229,9 +2229,15 @@ impl PlatformWindow for MacWindow {
          let native_view_layout = native_views::plan_layout(&this, scene);
          native_views::update_background(&mut this, scene);
          native_views::scene_drawn(&mut this, scene);

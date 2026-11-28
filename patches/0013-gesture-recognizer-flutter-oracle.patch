@@ -2388,10 +2388,10 @@ index c1c8e66..79e37b0 100644
 +    }
 +}
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index aff770f..f43d430 100644
+index ac32001..b6ad55d 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -3900,6 +3900,13 @@ impl Window {
+@@ -3917,6 +3917,13 @@ impl Window {
          self.long_press_capture == Some(entity.entity_id())
      }
  
@@ -2405,7 +2405,7 @@ index aff770f..f43d430 100644
      /// The current state of the keyboard's modifiers
      pub fn modifiers(&self) -> Modifiers {
          self.modifiers
-@@ -6472,14 +6479,28 @@ impl Window {
+@@ -6582,14 +6589,28 @@ impl Window {
          if !self.touch_prediction_enabled {
              event.predicted_position = None;
          }
@@ -2436,7 +2436,7 @@ index aff770f..f43d430 100644
          {
              self.long_press_capture = None;
          }
-@@ -6490,7 +6511,11 @@ impl Window {
+@@ -6600,7 +6621,11 @@ impl Window {
          }
          if event.phase == crate::TouchPhase::Started {
              self.schedule_long_press_timer(cx);
@@ -2449,7 +2449,7 @@ index aff770f..f43d430 100644
              self.long_press_timer.take();
          }
          if tapped {
-@@ -6583,7 +6608,10 @@ impl Window {
+@@ -6693,7 +6718,10 @@ impl Window {
  
      fn schedule_long_press_timer(&mut self, cx: &mut App) {
          self.long_press_timer.take();
@@ -2461,7 +2461,7 @@ index aff770f..f43d430 100644
              return;
          };
          self.long_press_timer = Some(self.spawn(cx, async move |cx| {
-@@ -6606,7 +6634,10 @@ impl Window {
+@@ -6716,7 +6744,10 @@ impl Window {
  
      fn schedule_touch_momentum_tick(&mut self) {
          self.on_next_frame(|window, cx| {
@@ -2473,7 +2473,7 @@ index aff770f..f43d430 100644
                  window.dispatch_recognized_touch_gesture(gesture, device, cx);
              }
              if window.touch_gestures.has_momentum() {
-@@ -10504,6 +10535,9 @@ mod tests {
+@@ -10692,6 +10723,9 @@ mod tests {
                      assert_eq!(window.pointer_source(), None, "{name}: after dispatch");
                  })
                  .unwrap();

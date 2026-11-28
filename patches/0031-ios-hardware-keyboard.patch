@@ -40,7 +40,7 @@ an extension trait can add them. cfg: the crate's own (iOS).
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
-index 453a173..31198d2 100644
+index 14c1888..a6e2e68 100644
 --- a/gpui-pre-ios/Cargo.toml
 +++ b/gpui-pre-ios/Cargo.toml
 @@ -111,6 +111,7 @@ features = [
@@ -51,7 +51,7 @@ index 453a173..31198d2 100644
      "NSOperation",
      "NSUserActivity",
      "block2",
-@@ -151,8 +152,12 @@ features = [
+@@ -150,8 +151,12 @@ features = [
      "UIPanGestureRecognizer",
      "UIScreenEdgePanGestureRecognizer",
      "UIInterface",

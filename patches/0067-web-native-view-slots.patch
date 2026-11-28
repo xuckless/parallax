@@ -461,7 +461,7 @@ index 0000000..9b48c13
 +    }
 +}
 diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index 3d1ba31..3c044c4 100644
+index 9fe1092..cc5553c 100644
 --- a/gpui-pre-web/src/window.rs
 +++ b/gpui-pre-web/src/window.rs
 @@ -1,6 +1,7 @@
@@ -489,7 +489,7 @@ index 3d1ba31..3c044c4 100644
              mql_handle: RefCell::new(None),
              pending_physical_size: Cell::new(None),
              raf_id: Cell::new(None),
-@@ -1095,9 +1099,20 @@ impl PlatformWindow for WebWindow {
+@@ -1096,9 +1100,20 @@ impl PlatformWindow for WebWindow {
              drop(state);
          }
  

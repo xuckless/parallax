@@ -46,7 +46,7 @@ in (`cfg(target_os = "windows")` is the crate's own); the behaviour follows the 
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
-index d308bfa..8ba7b5c 100644
+index d7511dc..31b53aa 100644
 --- a/gpui-pre-windows/src/events.rs
 +++ b/gpui-pre-windows/src/events.rs
 @@ -1,4 +1,4 @@
@@ -114,7 +114,7 @@ index d308bfa..8ba7b5c 100644
  pub(crate) const WM_GPUI_CURSOR_STYLE_CHANGED: u32 = WM_USER + 1;
  pub(crate) const WM_GPUI_CLOSE_ONE_WINDOW: u32 = WM_USER + 2;
  pub(crate) const WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD: u32 = WM_USER + 3;
-@@ -85,6 +121,11 @@ impl WindowsWindowInner {
+@@ -86,6 +122,11 @@ impl WindowsWindowInner {
          wparam: WPARAM,
          lparam: LPARAM,
      ) -> LRESULT {
@@ -126,7 +126,7 @@ index d308bfa..8ba7b5c 100644
          let handled = match msg {
              // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
              // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
-@@ -146,6 +187,11 @@ impl WindowsWindowInner {
+@@ -147,6 +188,11 @@ impl WindowsWindowInner {
              }
              WM_MOUSEWHEEL => self.handle_mouse_wheel_msg(handle, wparam, lparam),
              WM_MOUSEHWHEEL => self.handle_mouse_horizontal_wheel_msg(handle, wparam, lparam),
@@ -138,7 +138,7 @@ index d308bfa..8ba7b5c 100644
              WM_SYSKEYUP => self.handle_syskeyup_msg(wparam, lparam),
              WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
              WM_CHAR => self.handle_char_msg(wparam),
-@@ -392,6 +438,178 @@ impl WindowsWindowInner {
+@@ -394,6 +440,178 @@ impl WindowsWindowInner {
          if handled { Some(0) } else { Some(1) }
      }
  
@@ -1167,7 +1167,7 @@ index 0000000..2591d4c
 +    }
 +}
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index 5d8415a..175a9e7 100644
+index 3418138..6bcd264 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
 @@ -91,6 +91,10 @@ pub struct WindowsWindowState {

@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-sum-tree"
-version = "0.3.14"
+version = "0.3.15-zed.20261128.gec7624f"
 dependencies = [
  "gpui-pre-ztracing",
  "heapless",
@@ -214,9 +214,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-ztracing"
-version = "0.3.14"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa2a81eaf17ae3c81b118d45ce173e25cd621062c111561b1957660d678d4d4c"
+checksum = "2db2b3d2654023eb4b888ff89c827d7a91c8243835e14b398a3895b163381d07"
 dependencies = [
  "gpui-pre-ztracing-macro",
  "tracing",
@@ -224,9 +224,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-ztracing-macro"
-version = "0.3.14"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0de0aaa67d6974e0983f6d4ded918b73547db6cb82b61ac2de88576a45b0e81"
+checksum = "12a74ed7fea187dd7e732a241485f0d7165fd13bf9852d222a15b3676f173211"
 
 [[package]]
 name = "hash32"

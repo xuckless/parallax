@@ -67,7 +67,7 @@ index 0000000..8367052
 +    return vec4<f32>(0.0);
 +}
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 41be0d3..fd1ff67 100644
+index 7491386..b58c8bf 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -17,6 +17,9 @@ use std::ops::Range;
@@ -80,23 +80,22 @@ index 41be0d3..fd1ff67 100644
  const MAX_INSTANCE_BUFFER_SIZE: u64 = 256 * 1024 * 1024;
  
  const INSTANCE_TEXTURE_TEXEL_SIZE: u64 = 16;
-@@ -26,6 +29,7 @@ const INSTANCE_TEXTURE_TEXEL_SIZE: u64 = 16;
+@@ -25,12 +28,14 @@ const INSTANCE_TEXTURE_TEXEL_SIZE: u64 = 16;
  const STORAGE_BUFFER_SHADERS: &str = concat!(
      include_str!("shaders.wgsl"),
      include_str!("shaders_storage.wgsl"),
 +    include_str!("shaders_native_view.wgsl"),
  );
  
- /// Shader variant for WebGL2, which has no storage buffers: the shared shader
-@@ -33,6 +37,7 @@ const STORAGE_BUFFER_SHADERS: &str = concat!(
+ /// Shader variant for adapters without storage buffers (WebGL2 and some OpenGL ES drivers).
  const WEBGL_SHADERS: &str = concat!(
      include_str!("shaders.wgsl"),
      include_str!("shaders_webgl.wgsl"),
 +    include_str!("shaders_native_view.wgsl"),
  );
  
- /// Subpixel text rendering requires dual-source blending, which WebGL2 lacks, so
-@@ -131,7 +136,12 @@ struct WgpuPipelines {
+ /// Subpixel text rendering requires dual-source blending, so it gets its own variants.
+@@ -134,7 +139,12 @@ struct WgpuPipelines {
      poly_sprites: wgpu::RenderPipeline,
      #[allow(dead_code)]
      surfaces: wgpu::RenderPipeline,
@@ -109,7 +108,7 @@ index 41be0d3..fd1ff67 100644
  }
  
  /// One frame allocation of instance data, ready to bind.
-@@ -166,6 +176,8 @@ struct InstanceBindings {
+@@ -169,6 +179,8 @@ struct InstanceBindings {
      monochrome_sprites: InstanceBinding,
      subpixel_sprites: InstanceBinding,
      polychrome_sprites: InstanceBinding,
@@ -118,7 +117,7 @@ index 41be0d3..fd1ff67 100644
  }
  
  struct WgpuBindGroupLayouts {
-@@ -223,6 +235,11 @@ struct WgpuRendererCore {
+@@ -226,6 +238,11 @@ struct WgpuRendererCore {
      transient_attachments: bool,
      adapter_info: wgpu::AdapterInfo,
      depth_texture: Option<DepthTexture>,
@@ -130,7 +129,7 @@ index 41be0d3..fd1ff67 100644
      /// Read by the headless renderer to create its render target.
      #[cfg(all(
          not(target_family = "wasm"),
-@@ -260,6 +277,11 @@ pub struct WgpuRenderer {
+@@ -263,6 +280,11 @@ pub struct WgpuRenderer {
      atlas: Arc<WgpuAtlas>,
      transparent_alpha_mode: wgpu::CompositeAlphaMode,
      opaque_alpha_mode: wgpu::CompositeAlphaMode,
@@ -142,7 +141,7 @@ index 41be0d3..fd1ff67 100644
      max_texture_size: u32,
      is_bgr: bool,
      failed_frame_count: u32,
-@@ -513,6 +535,8 @@ impl WgpuRenderer {
+@@ -516,6 +538,8 @@ impl WgpuRenderer {
              atlas,
              transparent_alpha_mode,
              opaque_alpha_mode,
@@ -151,15 +150,15 @@ index 41be0d3..fd1ff67 100644
              max_texture_size,
              is_bgr: false,
              failed_frame_count: 0,
-@@ -728,6 +752,7 @@ impl WgpuRendererCore {
+@@ -731,6 +755,7 @@ impl WgpuRendererCore {
          alpha_mode: wgpu::CompositeAlphaMode,
          dual_source_blending: bool,
-         uses_webgl_instance_data: bool,
+         uses_texture_instance_data: bool,
 +        native_views_attached: bool,
      ) -> WgpuPipelines {
          // Diagnostic guard: verify the device actually has
          // DUAL_SOURCE_BLENDING. We have a crash report (ZED-5G1) where a
-@@ -981,6 +1006,21 @@ impl WgpuRendererCore {
+@@ -983,6 +1008,21 @@ impl WgpuRendererCore {
              &shader_module,
          );
  
@@ -181,7 +180,7 @@ index 41be0d3..fd1ff67 100644
          WgpuPipelines {
              quads,
              opaque_quads,
-@@ -991,7 +1031,9 @@ impl WgpuRendererCore {
+@@ -993,7 +1033,9 @@ impl WgpuRendererCore {
              subpixel_sprites,
              poly_sprites,
              surfaces,
@@ -191,7 +190,7 @@ index 41be0d3..fd1ff67 100644
          }
      }
  }
-@@ -1032,22 +1074,52 @@ impl WgpuRenderer {
+@@ -1034,22 +1076,52 @@ impl WgpuRenderer {
      }
  
      pub fn update_transparency(&mut self, transparent: bool) {
@@ -257,7 +256,7 @@ index 41be0d3..fd1ff67 100644
          if let RendererState::Ready { surface, core } = &self.state {
              surface.configure(&core.resources.device, &self.surface_config);
          }
-@@ -1101,6 +1173,17 @@ impl WgpuRenderer {
+@@ -1103,6 +1175,17 @@ impl WgpuRenderer {
          // Android background/rotation transitions).  Attempting to acquire
          // a texture from an unconfigured surface can block indefinitely on
          // some drivers (Adreno).
@@ -275,15 +274,15 @@ index 41be0d3..fd1ff67 100644
          let RendererState::Ready { surface, core } = &mut self.state else {
              return false;
          };
-@@ -1189,6 +1272,7 @@ impl WgpuRendererCore {
+@@ -1191,6 +1274,7 @@ impl WgpuRendererCore {
              alpha_mode,
              dual_source_blending,
-             uses_webgl_instance_data,
+             uses_texture_instance_data,
 +            false,
          );
          let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
              label: Some("atlas_sampler"),
-@@ -1293,6 +1377,7 @@ impl WgpuRendererCore {
+@@ -1295,6 +1379,7 @@ impl WgpuRendererCore {
              transient_attachments: context.supports_transient_attachments(),
              adapter_info: context.adapter.get_info(),
              depth_texture: None,
@@ -291,7 +290,7 @@ index 41be0d3..fd1ff67 100644
              #[cfg(all(
                  not(target_family = "wasm"),
                  any(test, feature = "bench-support", feature = "test-support")
-@@ -1306,11 +1391,20 @@ impl WgpuRendererCore {
+@@ -1308,11 +1393,20 @@ impl WgpuRendererCore {
          &self.resources
      }
  
@@ -313,15 +312,15 @@ index 41be0d3..fd1ff67 100644
          self.resources.pipelines = Self::create_pipelines(
              &self.resources.device,
              &self.resources.bind_group_layouts,
-@@ -1318,6 +1412,7 @@ impl WgpuRendererCore {
+@@ -1320,6 +1414,7 @@ impl WgpuRendererCore {
              alpha_mode,
              self.dual_source_blending,
-             self.uses_webgl_instance_data,
+             self.uses_texture_instance_data,
 +            native_views_attached,
          );
      }
  
-@@ -1544,8 +1639,16 @@ impl WgpuRendererCore {
+@@ -1546,8 +1641,16 @@ impl WgpuRendererCore {
                      // Surfaces are macOS-only for video playback and are not
                      // implemented by the WGPU renderer.
                      PrimitiveBatch::Surfaces(_surfaces) => {}
@@ -340,7 +339,7 @@ index 41be0d3..fd1ff67 100644
                  }
              }
          }
-@@ -1629,6 +1732,15 @@ impl WgpuRendererCore {
+@@ -1631,6 +1734,15 @@ impl WgpuRendererCore {
                  instance_offset,
                  &scene.polychrome_sprites,
              )?,
@@ -356,7 +355,7 @@ index 41be0d3..fd1ff67 100644
          })
      }
  
-@@ -2109,12 +2221,8 @@ impl WgpuRenderer {
+@@ -2111,12 +2223,8 @@ impl WgpuRenderer {
          let width = (config.size.width.0 as u32).max(1);
          let height = (config.size.height.0 as u32).max(1);
  
@@ -371,7 +370,7 @@ index 41be0d3..fd1ff67 100644
  
          self.surface_config.width = width;
          self.surface_config.height = height;
-@@ -2136,9 +2244,11 @@ impl WgpuRenderer {
+@@ -2138,9 +2246,11 @@ impl WgpuRenderer {
                  anyhow::bail!("Cannot replace the surface: GPU resources have been released")
              }
          };
@@ -386,7 +385,7 @@ index 41be0d3..fd1ff67 100644
          surface.configure(&core.resources.device, &self.surface_config);
          self.state = RendererState::Ready { surface, core };
  
-@@ -2367,6 +2477,12 @@ impl WgpuHeadlessRenderer {
+@@ -2369,6 +2479,12 @@ impl WgpuHeadlessRenderer {
      fn render(&mut self, scene: &Scene, size: Size<DevicePixels>) -> anyhow::Result<()> {
          self.check_gpu_errors()?;
          self.ensure_render_target(size)?;
@@ -399,7 +398,7 @@ index 41be0d3..fd1ff67 100644
          let view = self
              .render_target
              .as_ref()
-@@ -2573,6 +2689,8 @@ impl RenderingParameters {
+@@ -2575,6 +2691,8 @@ impl RenderingParameters {
  #[cfg(test)]
  mod tests {
      use super::*;
@@ -688,10 +687,10 @@ index cccc924..6f773a8 100644
  }
  
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index adc27c0..28189ce 100644
+index 3a0f18f..669a3dd 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -4163,6 +4163,10 @@ impl Window {
+@@ -4184,6 +4184,10 @@ impl Window {
  
          self.layout_engine.as_mut().unwrap().clear();
          self.text_system().finish_frame();

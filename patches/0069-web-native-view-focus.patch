@@ -170,10 +170,10 @@ index 1364c57..514659d 100644
 +    }
  }
 diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index 12c06b8..4d6763e 100644
+index 15fcf35..ca5f310 100644
 --- a/gpui-pre-web/src/window.rs
 +++ b/gpui-pre-web/src/window.rs
-@@ -1115,6 +1115,10 @@ impl PlatformWindow for WebWindow {
+@@ -1116,6 +1116,10 @@ impl PlatformWindow for WebWindow {
          self.inner.attach_native_view(id, content)
      }
  
@@ -184,7 +184,7 @@ index 12c06b8..4d6763e 100644
      fn on_hit_test_native_view(
          &self,
          callback: Box<dyn FnMut(Point<Pixels>) -> Option<gpui::NativeViewId>>,
-@@ -1126,6 +1130,10 @@ impl PlatformWindow for WebWindow {
+@@ -1127,6 +1131,10 @@ impl PlatformWindow for WebWindow {
          self.inner.native_views.set_occluders(callback);
      }
  

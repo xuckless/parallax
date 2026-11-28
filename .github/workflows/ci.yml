@@ -159,6 +159,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES fonts-dejavu-core mesa-vulkan-drivers
       - run: scripts/apply-patches.sh
       - run: scripts/patch-test.sh
+      - run: scripts/fork-version-order.py "$(scripts/fork-version.sh)"
 
   # Linux touch, live (Gate 3, docs/traces-desktop.md): examples/hello in Weston's headless backend, touched through
   # Weston's test plugin, records the gesture table on Wayland at output scale 2 and 1 and on X11 through Xwayland;

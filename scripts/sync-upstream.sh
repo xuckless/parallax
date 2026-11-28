@@ -6,7 +6,8 @@
 # Usage: scripts/sync-upstream.sh [VERSION]              (default: latest gpui-pre on crates.io)
 #        scripts/sync-upstream.sh --zed REV [VERSION]    fallback when gpui-pre stops: vendor Zed's crates at REV
 #                                                        with vendor-zed.py (default VERSION: next patch of the
-#                                                        current one + -zed.<short REV>, e.g. 0.3.15-zed.11e4141)
+#                                                        current one + -zed.<YYYYMMDD>.g<short REV>,
+#                                                        e.g. 0.3.15-zed.20261128.gec7624f)
 # Needs network (crates.io, github.com), curl and jq. Replaces upstream/ wholesale; review the result with git diff.
 set -euo pipefail
 
@@ -28,11 +29,14 @@ latest="$(cargo search --color never gpui-pre --limit 20 | sed -n 's/^gpui-pre =
 case $source in
     gpui-pre) version="${1:-$latest}" ;;
     zed)
-        zed_full="$(curl -fsS "https://api.github.com/repos/zed-industries/zed/commits/$zed_ref" | jq -r .sha)" \
+        zed_commit="$(curl -fsS "https://api.github.com/repos/zed-industries/zed/commits/$zed_ref")" \
             || die "could not resolve zed $zed_ref on github.com"
-        # After the last gpui-pre release, before the next: a rerun on the same commit gets the same version.
+        zed_full="$(jq -r .sha <<< "$zed_commit")"
+        zed_day="$(jq -r .commit.committer.date <<< "$zed_commit" | cut -c1-10 | tr -d -)"
+        # After the last gpui-pre release, before the next; snapshots sort by commit date (docs/gpui-fork-crates.md),
+        # `g` keeps the rev from ever being numeric. A rerun on the same commit gets the same version.
         IFS=. read -r major minor patch <<< "$latest"
-        version="${1:-$major.$minor.$((patch + 1))-zed.${zed_full:0:7}}"
+        version="${1:-$major.$minor.$((patch + 1))-zed.$zed_day.g${zed_full:0:7}}"
         ;;
 esac
 echo "syncing upstream/ to $source $version"

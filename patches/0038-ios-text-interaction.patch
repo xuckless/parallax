@@ -41,10 +41,10 @@ highlight recoloured, one caret and one highlight show (the smoke test checks th
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
-index 923ff13..5d020d8 100644
+index c7e2332..c0b7786 100644
 --- a/gpui-pre-ios/Cargo.toml
 +++ b/gpui-pre-ios/Cargo.toml
-@@ -154,6 +154,7 @@ features = [
+@@ -153,6 +153,7 @@ features = [
      "UIGestureRecognizer",
      "UIPanGestureRecognizer",
      "UIScreenEdgePanGestureRecognizer",
@@ -52,7 +52,7 @@ index 923ff13..5d020d8 100644
      "UIInterface",
      "UIKey",
      "UIKeyConstants",
-@@ -170,6 +171,9 @@ features = [
+@@ -169,6 +170,9 @@ features = [
      "UIScreen",
      "UITextInput",
      "UITextInputTraits",

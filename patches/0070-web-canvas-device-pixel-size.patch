@@ -15,7 +15,7 @@ private to gpui_web's window (no extension point).
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index 4d6763e..e3c24f9 100644
+index ca5f310..041cfc0 100644
 --- a/gpui-pre-web/src/window.rs
 +++ b/gpui-pre-web/src/window.rs
 @@ -307,19 +307,32 @@ impl WebWindow {

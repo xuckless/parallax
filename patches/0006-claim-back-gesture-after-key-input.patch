@@ -34,10 +34,10 @@ index eb24700..6e4ff9f 100644
                      window.prevent_default();
                      cx.stop_propagation();
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 77aaa7b..6e31dd7 100644
+index 7a38464..54c50b8 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -10184,6 +10184,62 @@ mod tests {
+@@ -10372,6 +10372,62 @@ mod tests {
          assert_eq!(claims.borrow().as_slice(), ["inner", "outer"]);
      }
  

@@ -25,10 +25,10 @@ over it. The hitbox and the element are GPUI's own types, so this is a core patc
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 47d73df..6e1bced 100644
+index 73d1eda..2de5fba 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
-@@ -1420,6 +1420,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1427,6 +1427,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      ) -> Option<Box<dyn std::any::Any>> {
          None
      }
@@ -97,10 +97,10 @@ index 90f7467..0b7b157 100644
          self.0.lock().focused_native_view = id;
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 4501675..bc19857 100644
+index 418895f..b7cf7ae 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -79,6 +79,9 @@ mod prompts;
+@@ -80,6 +80,9 @@ mod prompts;
  pub use a11y::A11ySubtreeBuilder;
  use native_view::NativeViewState;
  pub use native_view::{NativeView, NativeViewId};
@@ -110,7 +110,7 @@ index 4501675..bc19857 100644
  
  use self::a11y::A11y;
  #[cfg(not(target_family = "wasm"))]
-@@ -963,6 +966,13 @@ pub enum HitboxBehavior {
+@@ -964,6 +967,13 @@ pub enum HitboxBehavior {
      /// inconsistent UI where clicks and moves interact with elements that are not considered to
      /// be hovered.
      BlockMouseExceptScroll,
@@ -124,7 +124,7 @@ index 4501675..bc19857 100644
  }
  
  /// An identifier for a tooltip.
-@@ -1189,9 +1199,11 @@ impl Frame {
+@@ -1187,9 +1197,11 @@ impl Frame {
      pub(crate) fn hit_test(&self, position: Point<Pixels>) -> HitTest {
          let mut set_hover_hitbox_count = false;
          let mut hit_test = HitTest::default();

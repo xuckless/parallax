@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# The one fork-version rule: parallax-gpui* crates are <gpui-pre version>-parallax.<revision>, the gpui-pre version
-# from upstream/UPSTREAM and the revision from patches/FORK_REVISION. See docs/gpui-fork-crates.md.
+# The one fork-version rule (fork_forms below): parallax-gpui* crates are <gpui-pre version>-parallax.<revision>, or
+# <next gpui-pre patch>-parallax.0.zed.<YYYYMMDD>.<revision>.g<short rev> for a Zed-main snapshot, so a snapshot sorts
+# below the real gpui-pre fork of its base. The gpui-pre version comes from upstream/UPSTREAM, the revision from
+# patches/FORK_REVISION; scripts/fork-version-order.py checks the order. See docs/gpui-fork-versions.md.
 # Usage: scripts/fork-version.sh          print the fork version
 #        scripts/fork-version.sh bump     revision + 1 (patches changed between syncs)
 #        scripts/fork-version.sh reset    revision 1 (new upstream version; sync-upstream.sh runs it)
@@ -27,7 +29,23 @@ fork_revision() {
     echo "$revision"
 }
 
-fork_version() { echo "$(fork_upstream_version)-parallax.$(fork_revision)"; }
+# Upstream version form -> fork version, one sed row each (REV: the revision). To add a form, add a row here and a
+# row to fork-version-order.py's table; an upstream version no row matches fails.
+fork_forms=(
+    's/^([0-9]+\.[0-9]+\.[0-9]+)$/\1-parallax.REV/p'                                          # gpui-pre release
+    's/^([0-9]+\.[0-9]+\.[0-9]+)-zed\.([0-9]{8})\.(g[0-9a-f]{7,})$/\1-parallax.0.zed.\2.REV.\3/p' # Zed-main snapshot
+)
+
+fork_version() {
+    local upstream revision row version
+    upstream="$(fork_upstream_version)"
+    revision="$(fork_revision)"
+    for row in "${fork_forms[@]}"; do
+        version="$(sed -n -E "${row//REV/$revision}" <<< "$upstream")"
+        [[ -z $version ]] || { echo "$version"; return; }
+    done
+    fork_die "upstream/UPSTREAM's gpui-pre version '$upstream' matches no form in fork_forms"
+}
 
 # What a fork version is built from: upstream/UPSTREAM, then every patch in sorted order. A published version must
 # never change content, so FORK_REVISION records this hash next to the revision.

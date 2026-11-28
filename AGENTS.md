@@ -21,7 +21,8 @@ Upstream GPUI already covers a lot. Parallax fills only the gaps:
 | Accessibility | AccessKit tree in core; macOS, Windows and Linux adapters | Android adapter, iOS adapter (`parallax-ios`), web semantics DOM, gaps elsewhere |
 | Tooling | Nothing for mobile builds | `cargo-parallax` CLI |
 
-Re-check this table against upstream at every sync. Upstream moves fast; never assume a gap is still a gap.
+Upstream also has a text-scale hook (`Platform::text_scale_factor`, Zed ec7624f) filled only on Linux; Android, iOS and web
+could fill it. Re-check this table against upstream at every sync. Upstream moves fast; never assume a gap is still a gap.
 
 ## Flutter is the second source of truth
 

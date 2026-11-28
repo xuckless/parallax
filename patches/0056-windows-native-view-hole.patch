@@ -29,7 +29,7 @@ index 4b5c3d6..b29b426 100644
  
          let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
 diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 5ab9167..228c719 100644
+index ad733bd..470bd81 100644
 --- a/gpui-pre-windows/src/directx_renderer.rs
 +++ b/gpui-pre-windows/src/directx_renderer.rs
 @@ -20,8 +20,11 @@ use windows::{
@@ -71,7 +71,7 @@ index 5ab9167..228c719 100644
      }
  
      fn draw_shadows(&mut self, start: usize, len: usize) -> Result<()> {
-@@ -1014,6 +1017,7 @@ impl DirectXRenderPipelines {
+@@ -1018,6 +1021,7 @@ impl DirectXRenderPipelines {
              create_blend_state(device)?,
          )?;
          let opaque_quad_pipeline = OpaqueQuadPipeline::new(device)?;
@@ -79,7 +79,7 @@ index 5ab9167..228c719 100644
  
          Ok(Self {
              shadow_pipeline,
-@@ -1026,6 +1030,7 @@ impl DirectXRenderPipelines {
+@@ -1030,6 +1034,7 @@ impl DirectXRenderPipelines {
              mono_sprites,
              subpixel_sprites,
              poly_sprites,
@@ -87,7 +87,7 @@ index 5ab9167..228c719 100644
          })
      }
  }
-@@ -1741,6 +1746,7 @@ pub(crate) mod shader_resources {
+@@ -1745,6 +1750,7 @@ pub(crate) mod shader_resources {
          MonochromeSprite,
          SubpixelSprite,
          PolychromeSprite,
@@ -95,7 +95,7 @@ index 5ab9167..228c719 100644
      }
  
      #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-@@ -1814,6 +1820,10 @@ pub(crate) mod shader_resources {
+@@ -1818,6 +1824,10 @@ pub(crate) mod shader_resources {
                      ShaderTarget::Vertex => POLYCHROME_SPRITE_VERTEX_BYTES,
                      ShaderTarget::Fragment => POLYCHROME_SPRITE_FRAGMENT_BYTES,
                  },
@@ -106,7 +106,7 @@ index 5ab9167..228c719 100644
              };
              Self { inner: bytes }
          }
-@@ -1894,6 +1904,7 @@ pub(crate) mod shader_resources {
+@@ -1898,6 +1908,7 @@ pub(crate) mod shader_resources {
                  ShaderModule::MonochromeSprite => "monochrome_sprite",
                  ShaderModule::SubpixelSprite => "subpixel_sprite",
                  ShaderModule::PolychromeSprite => "polychrome_sprite",

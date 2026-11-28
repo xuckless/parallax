@@ -38,7 +38,7 @@ Cadence: see the "Sync cadence" decision in [AGENTS.md](../AGENTS.md).
 ```sh
 scripts/sync-upstream.sh          # latest gpui-pre on crates.io
 scripts/sync-upstream.sh 0.3.15   # a specific version
-scripts/sync-upstream.sh --zed 11e4141   # fallback if gpui-pre stops: vendor Zed's tree (vendor-zed.md)
+scripts/sync-upstream.sh --zed ec7624f   # fallback if gpui-pre stops: vendor Zed's tree (vendor-zed.md)
 ```
 
 [`scripts/sync-upstream.sh`](../scripts/sync-upstream.sh):
@@ -49,7 +49,8 @@ scripts/sync-upstream.sh --zed 11e4141   # fallback if gpui-pre stops: vendor Ze
    names must be vendored, optional ones too, or the fork crates could not be published.
 2. Rewrites `upstream/UPSTREAM` (Zed commit from each crate's `[package.metadata.gpui-pre] zed-rev`) and prints
    crates added or removed. On a new version it resets [`patches/FORK_REVISION`](../patches/FORK_REVISION) to 1, then
-   repins the `parallax-gpui*` rows in `Cargo.toml` to `=<version>-parallax.<revision>`.
+   repins the `parallax-gpui*` rows in `Cargo.toml` to the fork version
+   ([gpui-fork-crates.md](gpui-fork-versions.md): `=<version>-parallax.<revision>`, or a Zed snapshot's form).
 3. Warns if Zed's toolchain differs from [`rust-toolchain.toml`](../rust-toolchain.toml). Bumping it is a manual step.
 4. Checks every patch in order and lists **all** that no longer apply, then exits non-zero.
 5. Otherwise runs `apply-patches.sh` (fork crates included), regenerates the `[patch.crates-io]` rows from

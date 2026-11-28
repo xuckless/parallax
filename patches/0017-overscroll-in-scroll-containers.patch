@@ -446,7 +446,7 @@ index 7dbac06..c08d6e2 100644
      max_offset: Point<Pixels>,
      child_bounds: Vec<Bounds<Pixels>>,
 diff --git a/gpui-pre/src/elements/uniform_list.rs b/gpui-pre/src/elements/uniform_list.rs
-index ad31cda..088d3f6 100644
+index e1967b0..d94ebd1 100644
 --- a/gpui-pre/src/elements/uniform_list.rs
 +++ b/gpui-pre/src/elements/uniform_list.rs
 @@ -46,6 +46,9 @@ where
@@ -1843,10 +1843,10 @@ index 0000000..ca7552d
 +    assert!(failures.is_empty(), "{}", failures.join("\n"));
 +}
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 1f457f4..c41e0f5 100644
+index a1b2ab2..f2bacf1 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -1660,9 +1660,11 @@ enum TouchRoute {
+@@ -1658,9 +1658,11 @@ enum TouchRoute {
      Deciding,
      /// The gesture recognizer, which turns it into mouse and scroll events,
      /// and the pinches of the elements that joined it, deepest first
@@ -1859,7 +1859,7 @@ index 1f457f4..c41e0f5 100644
      },
      /// The element that claimed it: every later phase goes to its touch
      /// listeners wherever it is drawn now, and no events are synthesized.
-@@ -3887,10 +3889,22 @@ impl Window {
+@@ -3904,10 +3906,22 @@ impl Window {
              touch,
              TouchRoute::Gestures {
                  pinch: SmallVec::new(),
@@ -1882,7 +1882,7 @@ index 1f457f4..c41e0f5 100644
      /// Adds a touch to `owner`'s pinch while the touch's
      /// [`TouchPhase::Started`] is dispatched, and leaves its taps and pans to
      /// the gesture recognizer as [`Window::leave_touch_to_gestures`] does,
-@@ -3906,6 +3920,7 @@ impl Window {
+@@ -3923,6 +3937,7 @@ impl Window {
              touch,
              TouchRoute::Gestures {
                  pinch: smallvec::smallvec![owner.clone()],
@@ -1890,7 +1890,7 @@ index 1f457f4..c41e0f5 100644
              },
          );
      }
-@@ -3919,9 +3934,13 @@ impl Window {
+@@ -3936,9 +3951,13 @@ impl Window {
          };
          match (route, decided) {
              (route @ TouchRoute::Deciding, decided) => *route = decided,
@@ -1907,7 +1907,7 @@ index 1f457f4..c41e0f5 100644
              (TouchRoute::Gestures { .. } | TouchRoute::Claimed(_), _) => {}
          }
      }
-@@ -3940,6 +3959,18 @@ impl Window {
+@@ -3957,6 +3976,18 @@ impl Window {
          self.long_press_capture == Some(entity.entity_id())
      }
  
@@ -1926,7 +1926,7 @@ index 1f457f4..c41e0f5 100644
      /// Restarts touch recognition with the tuning a test passes, in place of
      /// the platform's.
      #[cfg(test)]
-@@ -6499,10 +6530,13 @@ impl Window {
+@@ -6609,10 +6640,13 @@ impl Window {
              self.mouse_position = mouse_position;
              self.leave_touch_to_gestures(event.id);
          }
@@ -1944,7 +1944,7 @@ index 1f457f4..c41e0f5 100644
          };
          if claimed && event.phase != TouchPhase::Started {
              self.dispatch_mouse_event(event, cx);
-@@ -6548,9 +6582,15 @@ impl Window {
+@@ -6658,9 +6692,15 @@ impl Window {
                  .find(|hitbox| hitbox.id == *id)
                  .map(|hitbox| hitbox.bounds)
          });

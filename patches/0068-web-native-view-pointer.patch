@@ -22,7 +22,7 @@ Tests: `native_view_layout::tests::pointer_target_steps` (one row per state × e
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
-index 04593d2..f53028c 100644
+index 82ab750..9c33b5a 100644
 --- a/gpui-pre-web/src/events.rs
 +++ b/gpui-pre-web/src/events.rs
 @@ -11,6 +11,7 @@ use wasm_bindgen::prelude::*;
@@ -111,7 +111,7 @@ index 04593d2..f53028c 100644
              )
              .ok();
      }
-@@ -620,6 +654,10 @@ impl WebWindowInner {
+@@ -628,6 +662,10 @@ impl WebWindowInner {
      fn register_pointer_leave(self: &Rc<Self>) -> EventListenerHandle {
          let this = Rc::clone(self);
          self.listen("pointerleave", move |event: JsValue| {
@@ -833,7 +833,7 @@ index 9b48c13..1364c57 100644
      }
  }
 diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index 3c044c4..12c06b8 100644
+index cc5553c..15fcf35 100644
 --- a/gpui-pre-web/src/window.rs
 +++ b/gpui-pre-web/src/window.rs
 @@ -410,6 +410,7 @@ impl WebWindow {
@@ -852,7 +852,7 @@ index 3c044c4..12c06b8 100644
          });
  
          let js_func: js_sys::Function =
-@@ -1113,6 +1115,17 @@ impl PlatformWindow for WebWindow {
+@@ -1114,6 +1116,17 @@ impl PlatformWindow for WebWindow {
          self.inner.attach_native_view(id, content)
      }
  

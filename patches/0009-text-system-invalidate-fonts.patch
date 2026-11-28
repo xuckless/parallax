@@ -14,10 +14,10 @@ Test: `font_changes_drop_cached_fonts_and_bump_the_generation` (text_system.rs),
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre/src/text_system.rs b/gpui-pre/src/text_system.rs
-index 0b75b98..4d11229 100644
+index 2db72fe..f906689 100644
 --- a/gpui-pre/src/text_system.rs
 +++ b/gpui-pre/src/text_system.rs
-@@ -300,10 +300,20 @@ impl TextSystem {
+@@ -301,10 +301,20 @@ impl TextSystem {
      /// Layouts already in progress may complete against the previous font set.
      pub fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
          self.platform_text_system.add_fonts(fonts)?;
@@ -39,7 +39,7 @@ index 0b75b98..4d11229 100644
      }
  
      /// Takes the receiver for missing-glyph reports.
-@@ -1317,6 +1327,34 @@ mod font_resolution_tests {
+@@ -1328,6 +1338,34 @@ mod font_resolution_tests {
          text_system.fallback_font_stack.clear();
          assert_eq!(text_system.resolve_font(&requested), FontId(42));
      }
