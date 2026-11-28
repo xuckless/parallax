@@ -26,9 +26,9 @@ them as the usage text; change both together.
 | [main.rs](../crates/cli/src/main.rs) | One `Verb` enum (`run`, `build`) and the `COMMANDS` table, one row per target: name, `Kind` (`Mobile` or `Desktop`, with the host OS it builds on), handler, and the flags of each verb, from which the usage text is generated. Every handler takes the verb and parses its own flags. To add a target: a row there and its lines in the table above |
 | [cargo.rs](../crates/cli/src/cargo.rs) | What every target shares: `Profile` and its `ProfileRow` (`--release`, Cargo's dir, Gradle's and Xcode's build type, wasm-bindgen's flags, wasm-opt), `App` (the app crate from `cargo metadata`: its package, `cdylib` and bin; `build` with the target's triples and env, `artifact`, the `generated` directory), running tools (`capture`, `step`) |
 | [template.rs](../crates/cli/src/template.rs) | `{{key}}` templates, XML escaping, reading and writing files, clearing a generated tree |
-| [config.rs](../crates/cli/src/config.rs) | `parallax.toml`: one `*_DEFAULTS` table per section (`APP_`, `ANDROID_`, `IOS_`, `WEB_`, `MACOS_`), every value checked |
+| [config.rs](../crates/cli/src/config.rs) | `parallax.toml`: one `*_DEFAULTS` table per section with value defaults (`ANDROID_`, `IOS_`, `WEB_`, `MACOS_`; a default of none is a field comment and a doc row), every value checked, password keys refused |
 | [icon.rs](../crates/cli/src/icon.rs) | `app.icon` rendered for each target: Android launcher icon, iOS AppIcon set, macOS `AppIcon.icns` |
-| [version.rs](../crates/cli/src/version.rs) | Flutter's build-name / build-number rules: `app.version` → Android `versionName`, Apple `CFBundleShortVersionString` / `CFBundleVersion` |
+| [version.rs](../crates/cli/src/version.rs) | Flutter's build-name / build-number rules: `app.version` → Android `versionName` and `versionCode`, Apple `CFBundleShortVersionString` / `CFBundleVersion` |
 | [android.rs](../crates/cli/src/android.rs), [ios.rs](../crates/cli/src/ios.rs), [web.rs](../crates/cli/src/web.rs), [macos.rs](../crates/cli/src/macos.rs), [desktop.rs](../crates/cli/src/desktop.rs) | One module per target; templates in [templates/\<target\>/](../crates/cli/templates/) |
 | [error.rs](../crates/cli/src/error.rs) | Every failure, each naming what to set or install |
 
@@ -41,12 +41,12 @@ Unknown keys and tables are errors. The `[app]` table is shared by every target;
 doc: `[android]` [cli-android.md](cli-android.md), `[android.release]` [cli-android-release.md](cli-android-release.md),
 `[ios]` [cli-ios.md](cli-ios.md), `[web]` [cli-web.md](cli-web.md), `[macos]` [cli-desktop.md](cli-desktop.md).
 
-| Key | Required | Default (`APP_DEFAULTS`) | Meaning |
+| Key | Required | Default | Meaning |
 |---|---|---|---|
 | `app.name` | yes | | Launcher label, `CFBundleName`, the web page's title unless `web.title` |
 | `app.id` | yes | | Android application id and Gradle namespace; Apple bundle id (no `_` on iOS), e.g. `io.github.xuckless.parallax.hello` |
 | `app.icon` | no | none: each platform's default icon | SVG path relative to `parallax.toml`, rendered fresh each run ([icon.rs](../crates/cli/src/icon.rs)) |
-| `app.version` | no | the Cargo package version | Flutter's `1.2.3+4` form: build name `1.2.3`, build number `4` ([version.rs](../crates/cli/src/version.rs)) |
+| `app.version` | no | the Cargo package version | Flutter's `1.2.3+4` form: build name `1.2.3` (`versionName`, `CFBundleShortVersionString`), build number `4` (`versionCode` unless `android.version_code`, `CFBundleVersion`) ([version.rs](../crates/cli/src/version.rs)) |
 
 There is no `lib` or `bin` key: names come from the crate's targets in `cargo metadata`, so they cannot drift from
 `Cargo.toml`.

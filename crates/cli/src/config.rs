@@ -8,6 +8,7 @@ use serde::Deserialize;
 use crate::android::{ABIS, Abi};
 use crate::error::CliError;
 use crate::macos::{ARCHS, Arch};
+use crate::version;
 
 /// Lowest `min_sdk` Parallax supports (AGENTS.md, Minimum OS: Android API 28).
 const LOWEST_MIN_SDK: u32 = 28;
@@ -15,66 +16,38 @@ const LOWEST_MIN_SDK: u32 = 28;
 /// Lowest `ios.min_ios` major version Parallax supports (AGENTS.md, Minimum OS: iOS 17).
 const LOWEST_MIN_IOS: u32 = 17;
 
-/// Highest `versionCode` Google Play accepts.
-const HIGHEST_VERSION_CODE: u32 = 2_100_000_000;
-
-/// `[app]` defaults. To add a key: add it here, to `AppToml`, `Config` and docs/cli.md.
-const APP_DEFAULTS: AppDefaults = AppDefaults {
-    // No app.icon → each platform's default icon.
-    icon: None,
-    // No app.version → the Cargo package version (`Config::version`).
-    version: None,
-};
-
-struct AppDefaults {
-    icon: Option<&'static str>,
-    version: Option<&'static str>,
-}
+// The `*_DEFAULTS` tables hold every default that is a value. A key whose default is "none" (app.icon, app.version,
+// android.version_code, ios.team, web.title, web.index, web.assets) has no row: its field comment in `Config` and its
+// target's doc say what none means. `[app]` has no value defaults.
 
 /// `[android]` defaults. To add a key: add it here, to `AndroidToml`, `Android` and docs/cli-android.md.
 const ANDROID_DEFAULTS: AndroidDefaults = AndroidDefaults {
     min_sdk: 28,
     target_sdk: 35,
     abis: &["arm64-v8a", "x86_64"],
-    // Flutter's Gradle plugin's fallback when the app sets none (flutter_tools FlutterPlugin.kt @ 3.50.1).
-    version_code: 1,
 };
 
 struct AndroidDefaults {
     min_sdk: u32,
     target_sdk: u32,
     abis: &'static [&'static str],
-    version_code: u32,
 }
 
 /// `[ios]` defaults. To add a key: add it here, to `IosToml`, `Ios` and docs/cli-ios.md.
-const IOS_DEFAULTS: IosDefaults = IosDefaults {
-    min_ios: "17.0",
-    // No team → simulator runs and unsigned device builds only.
-    team: None,
-};
+const IOS_DEFAULTS: IosDefaults = IosDefaults { min_ios: "17.0" };
 
 struct IosDefaults {
     min_ios: &'static str,
-    team: Option<&'static str>,
 }
 
 /// `[web]` defaults. To add a key: add it here, to `WebToml`, `Web` and docs/cli-web.md.
 const WEB_DEFAULTS: WebDefaults = WebDefaults {
-    // No web.title → app.name.
-    title: None,
     // The page behind the canvas until GPUI's first frame, and the manifest's colours.
     background: "#ffffff",
-    // No web.index → cargo-parallax's templates/web/index.html.
-    index: None,
-    assets: &[],
 };
 
 struct WebDefaults {
-    title: Option<&'static str>,
     background: &'static str,
-    index: Option<&'static str>,
-    assets: &'static [&'static str],
 }
 
 /// `[macos]` defaults. To add a key: add it here, to `MacosToml`, `Macos` and docs/cli-desktop.md.
@@ -166,7 +139,7 @@ pub struct Config {
     pub name: String,
     /// Android application id (also the Gradle namespace) and Apple bundle id.
     pub id: String,
-    /// App icon SVG, relative to `parallax.toml`.
+    /// App icon SVG, relative to `parallax.toml`; `None` → each platform's default icon.
     pub icon: Option<PathBuf>,
     /// `app.version`; `None` → the Cargo package version (`Config::version`).
     pub version: Option<String>,
@@ -182,7 +155,8 @@ pub struct Android {
     /// Also the `compileSdk`.
     pub target_sdk: u32,
     pub abis: Vec<&'static Abi>,
-    pub version_code: u32,
+    /// `versionCode`; `None` → `app.version`'s build number, else 1 (`version::version_code`).
+    pub version_code: Option<u32>,
     /// The key release builds are signed with; `None` until `[android.release]` is set.
     pub release: Option<ReleaseKey>,
 }
@@ -199,19 +173,20 @@ pub struct Ios {
     /// `IPHONEOS_DEPLOYMENT_TARGET`, e.g. `17.0`.
     pub min_ios: String,
     /// Apple Developer team id (`DEVELOPMENT_TEAM`). Xcode signs device builds for it with the account signed in to
-    /// Xcode; `parallax.toml` holds only the id, never credentials.
+    /// Xcode; `parallax.toml` holds only the id, never credentials. `None` → simulator runs and unsigned device
+    /// builds only.
     pub team: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
 pub struct Web {
-    /// The page's `<title>` and the web app manifest's name.
+    /// The page's `<title>` and the web app manifest's name; `web.title`, else `app.name`.
     pub title: String,
     /// `#rgb` or `#rrggbb`.
     pub background: String,
-    /// The app's own host page, relative to `parallax.toml`, in place of the template.
+    /// The app's own host page, relative to `parallax.toml`; `None` → cargo-parallax's templates/web/index.html.
     pub index: Option<PathBuf>,
-    /// Files copied next to `index.html`, relative to `parallax.toml`.
+    /// Files copied next to `index.html`, relative to `parallax.toml`; none by default.
     pub assets: Vec<PathBuf>,
 }
 
@@ -255,7 +230,7 @@ impl Config {
         if !is_application_id(&raw.app.id) {
             return Err(CliError::BadAppId(raw.app.id));
         }
-        let version = raw.app.version.or(APP_DEFAULTS.version.map(String::from));
+        let version = raw.app.version;
         if version.as_deref() == Some("") {
             return Err(CliError::EmptyVersion);
         }
@@ -285,15 +260,10 @@ impl Config {
             CliError::NoAbis,
             CliError::UnknownAbi,
         )?;
-        let version_code = raw
-            .android
-            .version_code
-            .unwrap_or(ANDROID_DEFAULTS.version_code);
-        if !(1..=HIGHEST_VERSION_CODE).contains(&version_code) {
-            return Err(CliError::VersionCodeOutOfRange {
-                version_code,
-                highest: HIGHEST_VERSION_CODE,
-            });
+        let version_code = raw.android.version_code;
+        if let Some(code) = version_code {
+            // Checked here too, so a bad value fails before any build.
+            version::version_code(Some(code), "")?;
         }
         let release = match raw.android.release {
             None => None,
@@ -323,7 +293,7 @@ impl Config {
             }
             Some(_) => {}
         }
-        let team = raw.ios.team.or(IOS_DEFAULTS.team.map(String::from));
+        let team = raw.ios.team;
         if let Some(team) = team.as_ref().filter(|t| !is_team_id(t)) {
             return Err(CliError::BadTeam(team.clone()));
         }
@@ -336,22 +306,13 @@ impl Config {
             return Err(CliError::BadColour(background));
         }
         let web = Web {
-            title: raw
-                .web
-                .title
-                .or(WEB_DEFAULTS.title.map(String::from))
-                .unwrap_or_else(|| raw.app.name.clone()),
+            title: raw.web.title.unwrap_or_else(|| raw.app.name.clone()),
             background,
-            index: raw
-                .web
-                .index
-                .as_deref()
-                .or(WEB_DEFAULTS.index)
-                .map(PathBuf::from),
+            index: raw.web.index.map(PathBuf::from),
             assets: raw
                 .web
                 .assets
-                .unwrap_or_else(|| WEB_DEFAULTS.assets.iter().map(|s| s.to_string()).collect())
+                .unwrap_or_default()
                 .into_iter()
                 .map(PathBuf::from)
                 .collect(),
@@ -369,12 +330,7 @@ impl Config {
         Ok(Config {
             name: raw.app.name,
             id: raw.app.id,
-            icon: raw
-                .app
-                .icon
-                .as_deref()
-                .or(APP_DEFAULTS.icon)
-                .map(PathBuf::from),
+            icon: raw.app.icon.map(PathBuf::from),
             version,
             android: Android {
                 min_sdk,
@@ -496,7 +452,7 @@ mod tests {
                 min_sdk,
                 target_sdk,
                 abis: abis.to_vec(),
-                version_code: 1,
+                version_code: None,
                 release: None,
             },
             ios: Ios {
@@ -761,7 +717,7 @@ mod tests {
                 Ok(Config {
                     version: Some("2.3.1".into()),
                     android: Android {
-                        version_code: 42,
+                        version_code: Some(42),
                         ..config(28, 35, &[ARM64, X86_64]).android
                     },
                     ..config(28, 35, &[ARM64, X86_64])

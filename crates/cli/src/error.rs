@@ -48,9 +48,9 @@ pub enum CliError {
     #[error("parallax.toml: app.version is empty; set it, e.g. version = \"1.0.0\"")]
     EmptyVersion,
     #[error(
-        "parallax.toml: android.version_code {version_code} is outside 1..={highest}, the range Google Play accepts"
+        "versionCode {version_code} (android.version_code, else app.version's build number after +) is outside 1..={highest}, the range Google Play accepts"
     )]
-    VersionCodeOutOfRange { version_code: u32, highest: u32 },
+    VersionCodeOutOfRange { version_code: u64, highest: u32 },
     #[error(
         "parallax.toml: [android.release] has no {0}. It needs both keystore (path relative to parallax.toml) and key_alias"
     )]

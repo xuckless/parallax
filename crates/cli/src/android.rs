@@ -330,6 +330,8 @@ struct AppCrate {
     package: String,
     /// `app.version`, else the package's.
     version: String,
+    /// `android.version_code`, else the version's build number (version.rs).
+    version_code: u32,
     lib: String,
     /// The parallax-android crate: its `java/` and `proguard-rules.pro`.
     android_dir: PathBuf,
@@ -688,9 +690,11 @@ fn app_crate(config: &Config, cargo_app: &App) -> Result<AppCrate, CliError> {
         .parent()
         .unwrap_or(Path::new(""))
         .to_path_buf();
+    let version = config.version(&package.version).to_string();
     Ok(AppCrate {
         package: package.name.clone(),
-        version: config.version(&package.version).to_string(),
+        version_code: version::version_code(config.android.version_code, &version)?,
+        version,
         lib: package.cdylib()?,
         android_dir,
     })
@@ -722,7 +726,7 @@ fn project_vars(
         ("min_sdk", config.android.min_sdk.to_string()),
         ("target_sdk", config.android.target_sdk.to_string()),
         ("version", groovy_escape(version::build_name(&app.version))),
-        ("version_code", config.android.version_code.to_string()),
+        ("version_code", app.version_code.to_string()),
         // Groovy expressions: `null` leaves the release signing config empty until [android.release] is set.
         (
             "key_alias",
@@ -907,6 +911,7 @@ mod tests {
         AppCrate {
             package: "hello".into(),
             version: "1.2.3+4".into(),
+            version_code: 4,
             lib: "hello".into(),
             android_dir: "/android".into(),
         }

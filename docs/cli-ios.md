@@ -8,7 +8,7 @@ Source: [ios.rs](../crates/cli/src/ios.rs), [templates/ios/](../crates/cli/templ
 
 ## parallax.toml `[ios]`
 
-Defaults are one table, `IOS_DEFAULTS` in [config.rs](../crates/cli/src/config.rs).
+Value defaults are one table, `IOS_DEFAULTS` in [config.rs](../crates/cli/src/config.rs); `ios.team` defaults to none.
 
 | Key | Default | Meaning |
 |---|---|---|

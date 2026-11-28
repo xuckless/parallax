@@ -8,14 +8,14 @@ and `[app]` keys: [cli.md](cli.md).
 
 ## `[android]` keys
 
-Defaults: `ANDROID_DEFAULTS` in [config.rs](../crates/cli/src/config.rs).
+Value defaults: `ANDROID_DEFAULTS` in [config.rs](../crates/cli/src/config.rs); a key whose default is none has no row there.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `android.min_sdk` | `28` | `minSdk`; below 28 is an error ([AGENTS.md](../AGENTS.md), Minimum OS) |
 | `android.target_sdk` | `35` | `targetSdk` and `compileSdk`; must be ≥ `min_sdk` |
 | `android.abis` | `["arm64-v8a", "x86_64"]` | Rows of `ABIS` in [android.rs](../crates/cli/src/android.rs) (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) |
-| `android.version_code` | `1` | `versionCode`, `1..=2100000000` (Google Play's range). `versionName` is `app.version`'s build name |
+| `android.version_code` | `app.version`'s build number, else `1` | `versionCode`, `1..=2100000000` (Google Play's range). As Flutter: without this key the number after `+` in `app.version` (else the crate's version) is the `versionCode`, digits only (`1.2.3+45` → 45, `+build.7` → 7, none or 0 → 1; `version::version_code`, Flutter's `validatedBuildNumberForPlatform` Android branch); this key overrides it. `versionName` is the build name (`1.2.3`) |
 | `android.release.keystore`, `.key_alias` | none | The upload key, needed for `--release`: [cli-android-release.md](cli-android-release.md) |
 
 `app.icon` becomes `mipmap-<density>/ic_launcher.png` at 48dp (`DENSITIES` in [icon.rs](../crates/cli/src/icon.rs))

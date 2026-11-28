@@ -7,7 +7,8 @@ directory for the browser and serves it; `cargo parallax build web [--release]` 
 
 ## parallax.toml `[web]`
 
-Defaults are one table, `WEB_DEFAULTS` in [config.rs](../crates/cli/src/config.rs). Unknown keys are errors.
+Value defaults are one table, `WEB_DEFAULTS` in [config.rs](../crates/cli/src/config.rs); the keys that default to none or
+`app.name` are in the table below. Unknown keys are errors.
 
 | Key | Default | Meaning |
 |---|---|---|
