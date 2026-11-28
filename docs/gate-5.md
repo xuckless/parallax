@@ -15,7 +15,9 @@ the CLI with `cargo install --locked --path crates/cli`, then runs `cargo parall
 passes only when the log line below shows in time; native-view's `--no-view` proves app arguments after `--` arrive.
 
 Passing runs: dispatch [46164392658](https://github.com/xuckless/parallax/actions/runs/46164392658) on `2e36ed0`
-(all 18 jobs green), and the 0.1.11 release run on `main` (below).
+(all 18 jobs green), and the 0.1.11 release on `main` (`d5be8a6`): dispatch
+[46167576992](https://github.com/xuckless/parallax/actions/runs/46167576992) and push
+[46167544793](https://github.com/xuckless/parallax/actions/runs/46167544793), 18/18 jobs green each.
 
 | Target | Job | Asserts | Docs |
 |---|---|---|---|
