@@ -44,7 +44,7 @@ team = "ABCDE12345"
 1. Xcode → Settings → Accounts: sign in with the Apple account of that team (once).
 2. Connect the device by cable (or pair it over the network in Xcode's Devices window) and unlock it; on iOS 16+
    turn on Settings → Privacy & Security → Developer Mode (it restarts).
-3. `cargo parallax run ios --device` (the only paired device) or `--device "<name|udid>"`. Xcode registers the
+3. `cargo parallax run ios --device` (the only connected, paired device) or `--device "<name|udid>"`. Xcode registers the
    device and makes the profile (`-allowProvisioningUpdates`).
 4. First run on a device: trust the developer under Settings → General → VPN & Device Management, then run again.
 
@@ -62,6 +62,7 @@ and iOS accept. The version shown is the crate's `version`. Table: [cli-ios.md](
 | `builds iOS apps on macOS only` | run it on a Mac |
 | `no booted iOS simulator` (`no …; available: …`) | boot one, or pass `--simulator <name>` from the list it prints |
 | `several …s` | pick one with `--simulator` / `--device <name|udid>` |
+| `several iOS simulators match …, one per iOS runtime` | pass the udid it lists for the runtime you want |
 | `running on a device needs an Apple team id` | add `[ios] team = "…"` (above) |
 | `ios.team … is not an Apple team id` | ten upper-case letters and digits |
 | `app.id … is not an iOS bundle id` | letters, digits, `-` and `.` only |

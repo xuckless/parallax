@@ -23,11 +23,15 @@ versions are `app.version` (else the crate's) through Flutter's build-name / bui
 
 1. `cargo metadata`: the app package, its bin target (the only one, or the one named like the package) and
    the target directory. iOS runs the binary (`fn main` calling `parallax::run`), like desktop.
-2. Picks before the long build: `--simulator` matches an available iOS simulator's name or udid (`simctl list`),
-   without it exactly one must be booted; `--device` takes the only paired physical iOS device (`devicectl list
-   devices`), or the one named. `--device` needs `ios.team`.
-3. `cargo build --bin <bin> --target <t>` with `IPHONEOS_DEPLOYMENT_TARGET`; destination × host CPU → Rust target is
-   the `RUST_TARGETS` table (`aarch64-apple-ios-sim`, `x86_64-apple-ios` on Intel, `aarch64-apple-ios`).
+2. Picks before the long build, through the destination's row (`SIMULATOR`, `DEVICE`: SDK, Rust targets, signing,
+   how to list and launch): `--simulator` matches an available iOS simulator's name or udid (`simctl list`); a name
+   in two iOS runtimes is `IosTargetAmbiguous`, listing each udid with its runtime. Without a name exactly one must be
+   booted. `--device` takes the only connected, paired physical iOS device (`devicectl list devices`): paired, and its
+   `transportType` one Flutter's `IOSCoreDevice.connectionInterface` knows (`wired`, `localNetwork`; the
+   `CONNECTION_INTERFACES` table), so a device devicectl only remembers is never picked unnamed; or the one named.
+   `--device` needs `ios.team`.
+3. `cargo build --bin <bin> --target <t>` with `IPHONEOS_DEPLOYMENT_TARGET`; host CPU → Rust target is the row's
+   `rust_targets` (`aarch64-apple-ios-sim`, `x86_64-apple-ios` on Intel, `aarch64-apple-ios`).
 4. Writes the project to `<target dir>/parallax/ios/<package>/`: `Runner/` is deleted and every `PROJECT_FILES` row is
    rewritten, plus `Parallax/Generated.xcconfig` (binary path per SDK, versions, `DEVELOPMENT_TEAM`). `build/` stays.
    It opens in Xcode as is; after a Rust change rerun cargo parallax (Xcode only copies the binary in).

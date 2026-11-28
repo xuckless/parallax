@@ -1,6 +1,7 @@
 //! `cargo parallax run ios` and `build ios`: cargo builds the app's binary, a generated Xcode project (Flutter's
 //! Runner template) bundles and signs it, then `simctl` or `devicectl` installs and launches it with its log on the
-//! terminal. Step by step in docs/cli-ios.md. Decisions are pure functions over plain values; `ios` is the thin shell.
+//! terminal. Step by step in docs/cli-ios.md. Decisions are pure functions over plain values; `command` and the destinations' `list` and `launch` are the
+//! thin shell.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -14,19 +15,17 @@ use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
 use crate::{Verb, icon, version};
 
-/// Where the app runs.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Destination {
-    Simulator,
-    Device,
-}
-
-struct DestinationRow {
-    destination: Destination,
+/// Where the app runs, and how each step treats it (Flutter's `XcodeSdk`). To add one: add a row and put it in
+/// `DESTINATIONS`.
+struct Destination {
     /// `xcodebuild -sdk`, and the suffix of Xcode's `<Configuration>-<sdk>` products directory.
     sdk: &'static str,
     /// `xcodebuild -destination` when no device is picked (`build ios`).
     generic: &'static str,
+    /// Host CPU (`std::env::consts::ARCH`) → Rust target. To add a host: add a pair (and `rustup target add` it).
+    rust_targets: &'static [(&'static str, &'static str)],
+    /// Whether its builds are signed for `ios.team`; simulators run ad hoc.
+    signs: bool,
     /// What errors call one.
     what: &'static str,
     /// What errors call one that `run` can use without being named.
@@ -35,39 +34,48 @@ struct DestinationRow {
     flag: &'static str,
     /// How to get a usable one.
     none_fix: &'static str,
+    /// Lists every one there is (the project directory takes devicectl's JSON).
+    list: fn(&Path) -> Result<Vec<Candidate>, CliError>,
+    /// Installs the built app on the picked one and runs it with its log on the terminal.
+    launch: fn(&Candidate, &Path, &str, &[String]) -> Result<(), CliError>,
 }
 
-/// Destination → Xcode SDK, generic `-destination` and how errors name it (Flutter's `XcodeSdk`). To add one: add
-/// a row and its `RUST_TARGETS` rows.
-const DESTINATIONS: [DestinationRow; 2] = [
-    DestinationRow {
-        destination: Destination::Simulator,
-        sdk: "iphonesimulator",
-        generic: "generic/platform=iOS Simulator",
-        what: "iOS simulator",
-        ready_what: "booted iOS simulator",
-        flag: "--simulator",
-        none_fix: "Pick one with --simulator <name|udid> (cargo parallax boots it), or boot one: xcrun simctl boot <name|udid>",
-    },
-    DestinationRow {
-        destination: Destination::Device,
-        sdk: "iphoneos",
-        generic: "generic/platform=iOS",
-        what: "iOS device",
-        ready_what: "paired iOS device",
-        flag: "--device",
-        none_fix: "Connect an iPhone or iPad by USB, unlock it and trust this Mac (Xcode → Window → Devices and Simulators pairs it, also over Wi-Fi)",
-    },
-];
+const SIMULATOR: Destination = Destination {
+    sdk: "iphonesimulator",
+    generic: "generic/platform=iOS Simulator",
+    // An Intel Mac's simulator runs x86_64.
+    rust_targets: &[
+        ("aarch64", "aarch64-apple-ios-sim"),
+        ("x86_64", "x86_64-apple-ios"),
+    ],
+    signs: false,
+    what: "iOS simulator",
+    ready_what: "booted iOS simulator",
+    flag: "--simulator",
+    none_fix: "Pick one with --simulator <name|udid> (cargo parallax boots it), or boot one: xcrun simctl boot <name|udid>",
+    list: list_simulators,
+    launch: launch_simulator,
+};
 
-/// (destination, host CPU as `std::env::consts::ARCH`) → Rust target. Devices are arm64 whatever the host; an
-/// Intel Mac's simulator runs x86_64. To add a host: add its rows (and `rustup target add` the target).
-const RUST_TARGETS: [(Destination, &str, &str); 4] = [
-    (Destination::Simulator, "aarch64", "aarch64-apple-ios-sim"),
-    (Destination::Simulator, "x86_64", "x86_64-apple-ios"),
-    (Destination::Device, "aarch64", "aarch64-apple-ios"),
-    (Destination::Device, "x86_64", "aarch64-apple-ios"),
-];
+const DEVICE: Destination = Destination {
+    sdk: "iphoneos",
+    generic: "generic/platform=iOS",
+    // Devices are arm64 whatever the host.
+    rust_targets: &[
+        ("aarch64", "aarch64-apple-ios"),
+        ("x86_64", "aarch64-apple-ios"),
+    ],
+    signs: true,
+    what: "iOS device",
+    ready_what: "connected, paired iOS device",
+    flag: "--device",
+    none_fix: "Connect an iPhone or iPad by USB, unlock it and trust this Mac (Xcode → Window → Devices and Simulators pairs it, also over Wi-Fi)",
+    list: list_devices,
+    launch: launch_device,
+};
+
+/// Every destination: the Xcode project gets each one's binary.
+const DESTINATIONS: [&Destination; 2] = [&SIMULATOR, &DEVICE];
 
 /// Files of the generated Xcode project, written fresh every run. `{{key}}` is filled from `project_vars`. To add
 /// a file: put it under `templates/ios/` and add a row.
@@ -115,11 +123,11 @@ const GENERATED_XCCONFIG: &str = "Parallax/Generated.xcconfig";
 
 const XCODE_FIX: &str = "Install Xcode from the App Store, open it once, then: sudo xcode-select -s /Applications/Xcode.app";
 
-pub struct IosArgs {
-    pub profile: Profile,
-    pub destination: Destination,
+struct IosArgs {
+    profile: Profile,
+    destination: &'static Destination,
     /// `--simulator <name|udid>` / `--device <name|udid>`; `None` takes the only ready one.
-    pub pick: Option<String>,
+    pick: Option<String>,
 }
 
 /// How xcodebuild signs.
@@ -137,43 +145,48 @@ struct Candidate {
     name: String,
     udid: String,
     id: String,
-    /// Booted (simulator) or paired (device): what `run` picks from when none is named.
+    /// A simulator's iOS runtime (`iOS 26.5`), which tells two simulators of one name apart; empty for a device.
+    runtime: String,
+    /// Booted (simulator) or connected and paired (device): what `run` picks from when none is named.
     ready: bool,
 }
 
 /// `run ios` flags: `[--release] [--simulator <name|udid> | --device [<name|udid>]]`.
 fn parse_run(args: &[String]) -> Result<IosArgs, CliError> {
-    let mut parsed = IosArgs {
-        profile: Profile::Debug,
-        destination: Destination::Simulator,
-        pick: None,
-    };
-    let mut picked = false;
+    let mut profile = Profile::Debug;
+    // The destination a flag named, and the name or udid it gave.
+    let mut chosen: Option<(&'static Destination, Option<String>)> = None;
     let mut rest = args.iter().peekable();
     while let Some(arg) = rest.next() {
-        match arg.as_str() {
-            "--release" => parsed.profile = Profile::Release,
-            "--simulator" | "--device" if picked => {
-                return Err(CliError::Usage(
-                    "pass one of --simulator and --device".into(),
-                ));
+        let named = match arg.as_str() {
+            "--release" => {
+                profile = Profile::Release;
+                None
             }
             "--simulator" => {
                 let name = rest
                     .next()
                     .ok_or_else(|| CliError::Usage("--simulator needs a name or udid".into()))?;
-                parsed.pick = Some(name.clone());
-                picked = true;
+                Some((&SIMULATOR, Some(name.clone())))
             }
-            "--device" => {
-                parsed.destination = Destination::Device;
-                parsed.pick = rest.next_if(|a| !a.starts_with("--")).cloned();
-                picked = true;
-            }
+            "--device" => Some((&DEVICE, rest.next_if(|a| !a.starts_with("--")).cloned())),
             other => return Err(CliError::Usage(format!("unknown argument {other:?}"))),
+        };
+        if let Some(named) = named {
+            if chosen.is_some() {
+                return Err(CliError::Usage(
+                    "pass one of --simulator and --device".into(),
+                ));
+            }
+            chosen = Some(named);
         }
     }
-    Ok(parsed)
+    let (destination, pick) = chosen.unwrap_or((&SIMULATOR, None));
+    Ok(IosArgs {
+        profile,
+        destination,
+        pick,
+    })
 }
 
 /// `run ios … [-- <app args>]` builds, installs and launches, the app's arguments going to its process (`simctl
@@ -189,15 +202,15 @@ pub fn command(
         Verb::Run => parse_run(flags)?,
         Verb::Build => IosArgs {
             profile: Profile::from_flags(flags)?,
-            destination: Destination::Device,
+            destination: &DEVICE,
             pick: None,
         },
     };
     if !is_bundle_id(&config.id) {
         return Err(CliError::BadBundleId(config.id.clone()));
     }
-    let row = destination_row(args.destination);
-    let signing = signing(verb, args.destination, config.ios.team.as_deref())?;
+    let row = args.destination;
+    let signing = signing(verb, row, config.ios.team.as_deref())?;
     // Rendered before the long build so a bad SVG fails fast; written with the other project files.
     let icon_files = match &config.icon {
         Some(svg) => icon::app_icon_set(&app_dir.join(svg), &icon_sizes(APP_ICON_JSON)?)?,
@@ -211,11 +224,11 @@ pub fn command(
     // Fail on a missing simulator or device before the long build.
     let picked = match verb {
         Verb::Build => None,
-        Verb::Run => Some(pick_candidate(&project, row, args.pick.as_deref())?),
+        Verb::Run => Some(pick((row.list)(&project)?, row, args.pick.as_deref())?),
     };
 
     let arch = std::env::consts::ARCH;
-    let triple = rust_target(args.destination, arch).ok_or(CliError::UnsupportedIosHost(arch))?;
+    let triple = rust_target(row, arch).ok_or(CliError::UnsupportedIosHost(arch))?;
     cargo_app.build(
         &["--bin", &bin],
         args.profile,
@@ -241,7 +254,7 @@ pub fn command(
     let binaries: Vec<(&str, PathBuf)> = DESTINATIONS
         .iter()
         .filter_map(|d| {
-            let target = rust_target(d.destination, arch)?;
+            let target = rust_target(d, arch)?;
             Some((d.sdk, cargo_app.artifact(target, args.profile, &bin)))
         })
         .collect();
@@ -285,10 +298,7 @@ pub fn command(
         println!("cargo parallax: built {}, {signed}", app.display());
         return Ok(());
     };
-    match args.destination {
-        Destination::Simulator => launch_simulator(&target, &app, &config.id, app_args),
-        Destination::Device => launch_device(&target, &app, &config.id, app_args),
-    }
+    (row.launch)(&target, &app, &config.id, app_args)
 }
 
 /// Boots the simulator if needed (and waits for it), installs the app and runs it with its stdout and stderr on
@@ -376,56 +386,45 @@ fn launch_device(
     )
 }
 
-/// Lists simulators (`simctl`) or devices (`devicectl`) and picks one.
-fn pick_candidate(
-    project: &Path,
-    row: &DestinationRow,
-    requested: Option<&str>,
-) -> Result<Candidate, CliError> {
-    let candidates = match row.destination {
-        Destination::Simulator => simulators(&capture(
-            Command::new("xcrun").args(["simctl", "list", "devices", "available", "--json"]),
-            "xcrun simctl list",
-            XCODE_FIX,
-        )?)?,
-        Destination::Device => {
-            // devicectl prints its table on stdout; the JSON goes to a file.
-            let json = project.join("devicectl-devices.json");
-            write(&json, b"")?;
-            capture(
-                Command::new("xcrun")
-                    .args(["devicectl", "list", "devices", "--quiet", "--json-output"])
-                    .arg(&json),
-                "xcrun devicectl list devices",
-                XCODE_FIX,
-            )?;
-            devices(&template::read(&json)?)?
-        }
-    };
-    pick(candidates, row, requested)
+/// Every available simulator, from `simctl`.
+fn list_simulators(_project: &Path) -> Result<Vec<Candidate>, CliError> {
+    simulators(&capture(
+        Command::new("xcrun").args(["simctl", "list", "devices", "available", "--json"]),
+        "xcrun simctl list",
+        XCODE_FIX,
+    )?)
 }
 
-fn destination_row(destination: Destination) -> &'static DestinationRow {
-    match destination {
-        Destination::Simulator => &DESTINATIONS[0],
-        Destination::Device => &DESTINATIONS[1],
-    }
+/// Every device devicectl knows, connected or not.
+fn list_devices(project: &Path) -> Result<Vec<Candidate>, CliError> {
+    // devicectl prints its table on stdout; the JSON goes to a file.
+    let json = project.join("devicectl-devices.json");
+    write(&json, b"")?;
+    capture(
+        Command::new("xcrun")
+            .args(["devicectl", "list", "devices", "--quiet", "--json-output"])
+            .arg(&json),
+        "xcrun devicectl list devices",
+        XCODE_FIX,
+    )?;
+    devices(&template::read(&json)?)
 }
 
-fn rust_target(destination: Destination, arch: &str) -> Option<&'static str> {
-    RUST_TARGETS
+fn rust_target(destination: &Destination, arch: &str) -> Option<&'static str> {
+    destination
+        .rust_targets
         .iter()
-        .find(|(d, a, _)| *d == destination && *a == arch)
-        .map(|(_, _, target)| *target)
+        .find(|(a, _)| *a == arch)
+        .map(|(_, target)| *target)
 }
 
 /// Simulators sign ad hoc; a device needs the team, except for `build ios`, which then builds unsigned.
-fn signing(verb: Verb, destination: Destination, team: Option<&str>) -> Result<Signing, CliError> {
-    match (destination, team, verb) {
-        (Destination::Simulator, _, _) => Ok(Signing::Off),
-        (Destination::Device, Some(team), _) => Ok(Signing::Team(team.to_string())),
-        (Destination::Device, None, Verb::Build) => Ok(Signing::Off),
-        (Destination::Device, None, Verb::Run) => Err(CliError::TeamMissing),
+fn signing(verb: Verb, destination: &Destination, team: Option<&str>) -> Result<Signing, CliError> {
+    match (destination.signs, team, verb) {
+        (false, _, _) => Ok(Signing::Off),
+        (true, Some(team), _) => Ok(Signing::Team(team.to_string())),
+        (true, None, Verb::Build) => Ok(Signing::Off),
+        (true, None, Verb::Run) => Err(CliError::TeamMissing),
     }
 }
 
@@ -433,7 +432,7 @@ fn signing(verb: Verb, destination: Destination, team: Option<&str>) -> Result<S
 fn xcodebuild_args(
     build_dir: &Path,
     configuration: &str,
-    row: &DestinationRow,
+    row: &Destination,
     udid: Option<&str>,
     signing: &Signing,
 ) -> Vec<String> {
@@ -570,16 +569,23 @@ fn simulators(json: &[u8]) -> Result<Vec<Candidate>, CliError> {
     Ok(list
         .devices
         .into_iter()
-        .filter(|(runtime, _)| runtime.contains(".SimRuntime.iOS-"))
-        .flat_map(|(_, sims)| sims)
-        .filter(|sim| sim.is_available)
-        .map(|sim| Candidate {
+        .filter_map(|(runtime, sims)| Some((runtime_name(&runtime)?, sims)))
+        .flat_map(|(runtime, sims)| sims.into_iter().map(move |sim| (runtime.clone(), sim)))
+        .filter(|(_, sim)| sim.is_available)
+        .map(|(runtime, sim)| Candidate {
             ready: sim.state == "Booted",
             id: sim.udid.clone(),
             udid: sim.udid,
             name: sim.name,
+            runtime,
         })
         .collect())
+}
+
+/// `iOS 26.5` from simctl's runtime key `com.apple.CoreSimulator.SimRuntime.iOS-26-5`; `None` for another platform.
+fn runtime_name(key: &str) -> Option<String> {
+    let (_, version) = key.split_once(".SimRuntime.iOS-")?;
+    Some(format!("iOS {}", version.replace('-', ".")))
 }
 
 #[derive(Deserialize)]
@@ -602,6 +608,35 @@ struct DevicectlDevice {
 struct DevicectlProperties {
     hardware: DevicectlHardware,
     state: DevicectlState,
+    /// Missing for a device devicectl only remembers.
+    #[serde(default)]
+    connection: DevicectlConnection,
+}
+
+/// `properties.connection` (jsonVersion 5; Flutter reads the same keys from the older `connectionProperties`).
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct DevicectlConnection {
+    pairing_state: Option<String>,
+    transport_type: Option<String>,
+}
+
+/// Flutter's `IOSCoreDevice.connectionInterface` (flutter_tools lib/src/ios/core_devices.dart @ 3.50.1):
+/// `transportType`, lower-cased → how the Mac reaches the device. Any other value, or none, is a device that is not
+/// connected. To follow a new transport: add a row.
+const CONNECTION_INTERFACES: [(&str, &str); 2] =
+    [("localnetwork", "wireless"), ("wired", "attached")];
+
+impl DevicectlConnection {
+    /// Paired with this Mac and reached over a known interface: `run ios --device` can use it unnamed.
+    fn ready(&self) -> bool {
+        let interface = self.transport_type.as_deref().and_then(|transport| {
+            CONNECTION_INTERFACES
+                .iter()
+                .find(|(t, _)| t.eq_ignore_ascii_case(transport))
+        });
+        self.pairing_state.as_deref() == Some("paired") && interface.is_some()
+    }
 }
 
 #[derive(Deserialize)]
@@ -616,8 +651,9 @@ struct DevicectlState {
     name: String,
 }
 
-/// Physical iOS devices (iPhone, iPad) from `xcrun devicectl list devices --json-output` (jsonVersion 5). devicectl
-/// also lists simulators (`reality` "simulated") and other platforms; both are skipped.
+/// Physical iOS devices (iPhone, iPad) from `xcrun devicectl list devices --json-output` (jsonVersion 5), ready when
+/// connected and paired. devicectl also lists simulators (`reality` "simulated") and other platforms; both are
+/// skipped.
 fn devices(json: &[u8]) -> Result<Vec<Candidate>, CliError> {
     let list: DevicectlList = serde_json::from_slice(json).map_err(|e| CliError::ToolOutput {
         tool: "xcrun devicectl list devices",
@@ -631,31 +667,48 @@ fn devices(json: &[u8]) -> Result<Vec<Candidate>, CliError> {
             d.properties.hardware.platform == "iOS" && d.properties.hardware.reality == "physical"
         })
         .map(|d| Candidate {
+            ready: d.properties.connection.ready(),
             name: d.properties.state.name,
             udid: d.properties.hardware.udid,
             id: d.identifier,
-            ready: true,
+            runtime: String::new(),
         })
         .collect())
 }
 
-/// A named candidate (by name, udid or devicectl id) must exist; without a name exactly one must be ready.
+/// A named candidate (by name, udid or devicectl id) must exist once (a simulator name can be in two iOS runtimes:
+/// then its udid picks one); without a name exactly one must be ready.
 fn pick(
     candidates: Vec<Candidate>,
-    row: &DestinationRow,
+    row: &Destination,
     requested: Option<&str>,
 ) -> Result<Candidate, CliError> {
     let names = |c: &[Candidate]| c.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
     if let Some(requested) = requested {
         let available = names(&candidates);
-        return candidates
+        let mut matches: Vec<Candidate> = candidates
             .into_iter()
-            .find(|c| c.name == requested || c.udid == requested || c.id == requested)
-            .ok_or_else(|| CliError::IosTargetNotFound {
+            .filter(|c| c.name == requested || c.udid == requested || c.id == requested)
+            .collect();
+        return match matches.len() {
+            0 => Err(CliError::IosTargetNotFound {
                 what: row.what,
                 requested: requested.to_string(),
                 available,
-            });
+            }),
+            1 => Ok(matches.remove(0)),
+            _ => Err(CliError::IosTargetAmbiguous {
+                what: row.what,
+                requested: requested.to_string(),
+                matches: matches
+                    .iter()
+                    .map(|c| match c.runtime.as_str() {
+                        "" => c.udid.clone(),
+                        runtime => format!("{} ({runtime})", c.udid),
+                    })
+                    .collect(),
+            }),
+        };
     }
     let available = names(&candidates);
     let mut ready: Vec<Candidate> = candidates.into_iter().filter(|c| c.ready).collect();
@@ -684,52 +737,48 @@ mod tests {
 
     #[test]
     fn parse_run_table() {
-        // (row name, flags after `run ios`, expected (profile dir, destination, pick) or a usage error)
+        // (row name, flags after `run ios`, expected (profile dir, destination's flag, pick) or a usage error)
         type Case<'a> = (
             &'a str,
             &'a [&'a str],
-            Result<(&'a str, Destination, Option<&'a str>), ()>,
+            Result<(&'a str, &'a str, Option<&'a str>), ()>,
         );
         let cases: [Case; 11] = [
             (
                 "no flags: a booted simulator",
                 &[],
-                Ok(("debug", Destination::Simulator, None)),
+                Ok(("debug", "--simulator", None)),
             ),
             (
                 "release",
                 &["--release"],
-                Ok(("release", Destination::Simulator, None)),
+                Ok(("release", "--simulator", None)),
             ),
             (
                 "simulator by name",
                 &["--simulator", "iPad Pro 11-inch (M5)"],
-                Ok((
-                    "debug",
-                    Destination::Simulator,
-                    Some("iPad Pro 11-inch (M5)"),
-                )),
+                Ok(("debug", "--simulator", Some("iPad Pro 11-inch (M5)"))),
             ),
             (
                 "simulator then release",
                 &["--simulator", "B03F", "--release"],
-                Ok(("release", Destination::Simulator, Some("B03F"))),
+                Ok(("release", "--simulator", Some("B03F"))),
             ),
             ("simulator without name", &["--simulator"], Err(())),
             (
                 "device alone",
                 &["--device"],
-                Ok(("debug", Destination::Device, None)),
+                Ok(("debug", "--device", None)),
             ),
             (
                 "device then flag",
                 &["--device", "--release"],
-                Ok(("release", Destination::Device, None)),
+                Ok(("release", "--device", None)),
             ),
             (
                 "device by name",
                 &["--device", "Ali's iPad"],
-                Ok(("debug", Destination::Device, Some("Ali's iPad"))),
+                Ok(("debug", "--device", Some("Ali's iPad"))),
             ),
             (
                 "simulator and device",
@@ -741,7 +790,7 @@ mod tests {
         ];
         for (name, flags, want) in cases {
             let got = parse_run(&args(flags))
-                .map(|a| (a.profile.row().dir, a.destination, a.pick))
+                .map(|a| (a.profile.row().dir, a.destination.flag, a.pick))
                 .map_err(|e| e.variant());
             let want = want
                 .map(|(p, d, pick)| (p, d, pick.map(String::from)))
@@ -752,19 +801,21 @@ mod tests {
 
     #[test]
     fn destination_table() {
-        // (destination, sdk, generic destination, rust target on arm64, on x86_64)
+        // (destination, sdk, generic destination, signs, rust target on arm64, on x86_64)
         let cases = [
             (
-                Destination::Simulator,
+                &SIMULATOR,
                 "iphonesimulator",
                 "generic/platform=iOS Simulator",
+                false,
                 "aarch64-apple-ios-sim",
                 "x86_64-apple-ios",
             ),
             (
-                Destination::Device,
+                &DEVICE,
                 "iphoneos",
                 "generic/platform=iOS",
+                true,
                 "aarch64-apple-ios",
                 "aarch64-apple-ios",
             ),
@@ -772,30 +823,23 @@ mod tests {
         assert_eq!(
             DESTINATIONS.len(),
             cases.len(),
-            "every destination row has a case"
+            "every destination has a case"
         );
-        for (destination, sdk, generic, arm, intel) in cases {
-            let row = destination_row(destination);
-            assert_eq!(
-                row.destination, destination,
-                "destination_row picks its own row"
-            );
+        for (row, sdk, generic, signs, arm, intel) in cases {
             assert_eq!(
                 (
                     row.sdk,
                     row.generic,
-                    rust_target(destination, "aarch64"),
-                    rust_target(destination, "x86_64")
+                    row.signs,
+                    rust_target(row, "aarch64"),
+                    rust_target(row, "x86_64")
                 ),
-                (sdk, generic, Some(arm), Some(intel)),
-                "{destination:?}"
+                (sdk, generic, signs, Some(arm), Some(intel)),
+                "{}",
+                row.flag
             );
         }
-        assert_eq!(
-            rust_target(Destination::Device, "riscv64"),
-            None,
-            "unknown host"
-        );
+        assert_eq!(rust_target(&DEVICE, "riscv64"), None, "unknown host");
     }
 
     #[test]
@@ -804,7 +848,7 @@ mod tests {
         type Case<'a> = (
             &'a str,
             Verb,
-            Destination,
+            &'a Destination,
             Option<&'a str>,
             Result<Signing, &'a str>,
         );
@@ -813,42 +857,42 @@ mod tests {
             (
                 "simulator run ignores the team",
                 Verb::Run,
-                Destination::Simulator,
+                &SIMULATOR,
                 Some("ABCDE12345"),
                 Ok(Signing::Off),
             ),
             (
                 "simulator run without team",
                 Verb::Run,
-                Destination::Simulator,
+                &SIMULATOR,
                 None,
                 Ok(Signing::Off),
             ),
             (
                 "device run signs",
                 Verb::Run,
-                Destination::Device,
+                &DEVICE,
                 Some("ABCDE12345"),
                 Ok(team()),
             ),
             (
                 "device run needs a team",
                 Verb::Run,
-                Destination::Device,
+                &DEVICE,
                 None,
                 Err("TeamMissing"),
             ),
             (
                 "device build signs with a team",
                 Verb::Build,
-                Destination::Device,
+                &DEVICE,
                 Some("ABCDE12345"),
                 Ok(team()),
             ),
             (
                 "device build without team is unsigned",
                 Verb::Build,
-                Destination::Device,
+                &DEVICE,
                 None,
                 Ok(Signing::Off),
             ),
@@ -877,7 +921,7 @@ mod tests {
         type Case<'a> = (
             &'a str,
             &'a str,
-            Destination,
+            &'a Destination,
             Option<&'a str>,
             Signing,
             Vec<String>,
@@ -886,7 +930,7 @@ mod tests {
             (
                 "simulator run",
                 "Debug",
-                Destination::Simulator,
+                &SIMULATOR,
                 Some("B03F"),
                 Signing::Off,
                 common(
@@ -907,7 +951,7 @@ mod tests {
             (
                 "signed device run",
                 "Release",
-                Destination::Device,
+                &DEVICE,
                 Some("00008112-AB"),
                 Signing::Team("ABCDE12345".into()),
                 common(
@@ -927,7 +971,7 @@ mod tests {
             (
                 "unsigned device build",
                 "Release",
-                Destination::Device,
+                &DEVICE,
                 None,
                 Signing::Off,
                 common(
@@ -947,13 +991,7 @@ mod tests {
             ),
         ];
         for (name, configuration, destination, udid, signing, want) in cases {
-            let got = xcodebuild_args(
-                build,
-                configuration,
-                destination_row(destination),
-                udid,
-                &signing,
-            );
+            let got = xcodebuild_args(build, configuration, destination, udid, &signing);
             assert_eq!(got, want, "{name}");
         }
     }
@@ -1047,46 +1085,75 @@ mod tests {
             {"udid":"B03F","isAvailable":true,"state":"Shutdown","name":"iPhone 17 Pro","dataPath":"/x"},
             {"udid":"9267","isAvailable":true,"state":"Booted","name":"iPad Pro 13-inch (M5)"},
             {"udid":"DEAD","isAvailable":false,"state":"Shutdown","name":"iPhone 15"}],
-        "com.apple.CoreSimulator.SimRuntime.iOS-18-6":[],
+        "com.apple.CoreSimulator.SimRuntime.iOS-18-6":[
+            {"udid":"OLD1","isAvailable":true,"state":"Shutdown","name":"iPhone 17 Pro"}],
         "com.apple.CoreSimulator.SimRuntime.watchOS-26-0":[
             {"udid":"WATCH","isAvailable":true,"state":"Booted","name":"Apple Watch Ultra 3"}]}}"#;
 
-    /// Trimmed from Xcode 27.2's `devicectl list devices --json-output` (jsonVersion 5): a simulator and a phone.
+    /// Trimmed from Xcode 27.2's `devicectl list devices --json-output` (jsonVersion 5): a simulator, a phone on USB,
+    /// one over Wi-Fi, one devicectl only remembers (no transport), one not paired, and a TV.
     const DEVICECTL: &str = r#"{"info":{"jsonVersion":5,"outcome":"success"},"result":{"devices":[
         {"identifier":"CB81","properties":{"hardware":{"platform":"iOS","reality":"simulated","udid":"CB81"},
+            "connection":{"pairingState":"paired","state":"disconnected","transportType":"sameMachine"},
             "state":{"bootState":"shutdown","name":"iPad Air 11-inch (M4)"}}},
         {"identifier":"4F2A-UUID","properties":{"hardware":{"platform":"iOS","reality":"physical","udid":"00008112-AB"},
+            "connection":{"pairingState":"paired","state":"connected","transportType":"wired"},
             "state":{"name":"Ali's iPad"}}},
+        {"identifier":"77C1-UUID","properties":{"hardware":{"platform":"iOS","reality":"physical","udid":"00008120-CD"},
+            "connection":{"pairingState":"paired","state":"disconnected","transportType":"localNetwork"},
+            "state":{"name":"Ali's iPhone"}}},
+        {"identifier":"0D0E-UUID","properties":{"hardware":{"platform":"iOS","reality":"physical","udid":"00008030-EF"},
+            "connection":{"pairingState":"paired","state":"disconnected"},
+            "state":{"name":"Old iPhone"}}},
+        {"identifier":"5A5A-UUID","properties":{"hardware":{"platform":"iOS","reality":"physical","udid":"00008101-GH"},
+            "connection":{"pairingState":"unpaired","transportType":"wired"},
+            "state":{"name":"Shop iPad"}}},
+        {"identifier":"9B9B-UUID","properties":{"hardware":{"platform":"iOS","reality":"physical","udid":"00008027-IJ"},
+            "state":{"name":"No connection key"}}},
         {"identifier":"TV","properties":{"hardware":{"platform":"tvOS","reality":"physical","udid":"TVUDID"},
             "state":{"name":"Living Room"}}}]}}"#;
 
     #[test]
     fn listing_table() -> Result<(), CliError> {
-        let sims: Vec<(String, String, bool)> = simulators(SIMCTL.as_bytes())?
+        let sims: Vec<(String, String, String, bool)> = simulators(SIMCTL.as_bytes())?
             .into_iter()
-            .map(|c| (c.name, c.udid, c.ready))
+            .map(|c| (c.name, c.udid, c.runtime, c.ready))
             .collect();
+        let sim = |name: &str, udid: &str, runtime: &str, ready| {
+            (
+                name.to_string(),
+                udid.to_string(),
+                runtime.to_string(),
+                ready,
+            )
+        };
         assert_eq!(
             sims,
             [
-                ("iPhone 17 Pro".to_string(), "B03F".to_string(), false),
-                (
-                    "iPad Pro 13-inch (M5)".to_string(),
-                    "9267".to_string(),
-                    true
-                ),
+                sim("iPhone 17 Pro", "OLD1", "iOS 18.6", false),
+                sim("iPhone 17 Pro", "B03F", "iOS 26.5", false),
+                sim("iPad Pro 13-inch (M5)", "9267", "iOS 26.5", true),
             ],
-            "iOS runtimes only, available only, Booted is ready"
+            "iOS runtimes only, available only, Booted is ready, each with its runtime"
         );
+        // (name, udid, devicectl id, ready): physical iOS devices only, ready when paired and on a known transport.
+        let devices: Vec<(String, String, String, bool)> = devices(DEVICECTL.as_bytes())?
+            .into_iter()
+            .map(|c| (c.name, c.udid, c.id, c.ready))
+            .collect();
+        let device = |name: &str, udid: &str, id: &str, ready| {
+            (name.to_string(), udid.to_string(), id.to_string(), ready)
+        };
         assert_eq!(
-            devices(DEVICECTL.as_bytes())?,
-            [Candidate {
-                name: "Ali's iPad".into(),
-                udid: "00008112-AB".into(),
-                id: "4F2A-UUID".into(),
-                ready: true,
-            }],
-            "physical iOS devices only"
+            devices,
+            [
+                device("Ali's iPad", "00008112-AB", "4F2A-UUID", true),
+                device("Ali's iPhone", "00008120-CD", "77C1-UUID", true),
+                device("Old iPhone", "00008030-EF", "0D0E-UUID", false),
+                device("Shop iPad", "00008101-GH", "5A5A-UUID", false),
+                device("No connection key", "00008027-IJ", "9B9B-UUID", false),
+            ],
+            "devicectl state filter"
         );
         assert_eq!(
             simulators(b"not json").map_err(|e| e.variant()),
@@ -1096,11 +1163,62 @@ mod tests {
     }
 
     #[test]
+    fn connection_ready_table() {
+        // (row name, pairingState, transportType, ready): Flutter's connectionInterface, plus pairing.
+        let cases = [
+            ("USB", Some("paired"), Some("wired"), true),
+            ("Wi-Fi", Some("paired"), Some("localNetwork"), true),
+            (
+                "transport any case",
+                Some("paired"),
+                Some("LOCALNETWORK"),
+                true,
+            ),
+            ("remembered, not connected", Some("paired"), None, false),
+            (
+                "simulator transport",
+                Some("paired"),
+                Some("sameMachine"),
+                false,
+            ),
+            ("not paired", Some("unpaired"), Some("wired"), false),
+            ("no state at all", None, None, false),
+        ];
+        for (name, pairing, transport, want) in cases {
+            let connection = DevicectlConnection {
+                pairing_state: pairing.map(String::from),
+                transport_type: transport.map(String::from),
+            };
+            assert_eq!(connection.ready(), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn runtime_name_table() {
+        let cases = [
+            (
+                "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+                Some("iOS 26.5"),
+            ),
+            (
+                "com.apple.CoreSimulator.SimRuntime.iOS-18-6",
+                Some("iOS 18.6"),
+            ),
+            ("com.apple.CoreSimulator.SimRuntime.watchOS-26-0", None),
+            ("com.apple.CoreSimulator.SimRuntime.xrOS-26-0", None),
+        ];
+        for (key, want) in cases {
+            assert_eq!(runtime_name(key).as_deref(), want, "{key}");
+        }
+    }
+
+    #[test]
     fn pick_table() {
         let candidate = |name: &str, udid: &str, ready: bool| Candidate {
             name: name.into(),
             udid: udid.into(),
             id: format!("id-{udid}"),
+            runtime: format!("iOS {}", udid.len()),
             ready,
         };
         let none_booted = || {
@@ -1128,7 +1246,13 @@ mod tests {
             Option<&'static str>,
             Result<&'static str, &'static str>,
         );
-        let cases: [Case; 9] = [
+        let two_runtimes = || {
+            vec![
+                candidate("iPhone 17", "A", false),
+                candidate("iPhone 17", "AA", false),
+            ]
+        };
+        let cases: [Case; 11] = [
             ("one booted", one_booted(), None, Ok("B")),
             ("none booted", none_booted(), None, Err("NoIosTarget")),
             ("nothing at all", vec![], None, Err("NoIosTarget")),
@@ -1153,8 +1277,20 @@ mod tests {
                 Some("iphone 17"),
                 Err("IosTargetNotFound"),
             ),
+            (
+                "name in two runtimes",
+                two_runtimes(),
+                Some("iPhone 17"),
+                Err("IosTargetAmbiguous"),
+            ),
+            (
+                "udid picks one of two runtimes",
+                two_runtimes(),
+                Some("AA"),
+                Ok("AA"),
+            ),
         ];
-        let row = destination_row(Destination::Simulator);
+        let row = &SIMULATOR;
         for (name, candidates, requested, want) in cases {
             let got = pick(candidates, row, requested)
                 .map(|c| c.udid)

@@ -196,6 +196,14 @@ pub enum CliError {
         requested: String,
         available: Vec<String>,
     },
+    #[error(
+        "several {what}s match {requested:?}, one per iOS runtime: {matches:?}. Pick one by its udid"
+    )]
+    IosTargetAmbiguous {
+        what: &'static str,
+        requested: String,
+        matches: Vec<String>,
+    },
     #[error("{tool} output did not parse: {reason}")]
     ToolOutput { tool: &'static str, reason: String },
     #[error("parallax.toml: web.background {0:?} is not a CSS hex colour (#rgb or #rrggbb)")]
