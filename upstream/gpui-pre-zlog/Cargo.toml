@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-pre-zlog"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 build = false
 publish = true
 autolib = false
@@ -51,7 +51,7 @@ features = [
 default-features = true
 
 [dependencies.collections]
-version = "=0.3.15-zed.ec7624f"
+version = "=0.3.15-zed.20261128.gec7624f"
 package = "gpui-pre-collections"
 
 [dependencies.log]

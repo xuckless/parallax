@@ -114,9 +114,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-collections"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57a68b64941c212328339ed401f115977137f9c57a8394ec7d1d96fdcc16dbbc"
+checksum = "66d41ceb2601677f8549f0a31c6a224729ff2c480ae399f6d36a72c6b24859e2"
 dependencies = [
  "gpui-pre-util",
  "indexmap",
@@ -125,9 +125,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-util"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18096b61e5af1c5c3e00a7d247357d1b7857d69f7549470abdc1940895ef59a2"
+checksum = "7aa91100461681fd2e95871942193c7c768bab9ca58b6171d284a126cdf4d015"
 dependencies = [
  "anyhow",
  "log",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-zlog"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 dependencies = [
  "anyhow",
  "chrono",

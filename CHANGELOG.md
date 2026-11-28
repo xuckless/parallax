@@ -7,15 +7,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 ## [Unreleased]
 
 Upstream sync: GPUI from Zed main `ec7624f` (2026-11-28) through the gpui-pre fallback (docs/vendor-zed.md; no
-gpui-pre release after 0.3.14), fork `parallax-gpui*` 0.3.15-zed.ec7624f-parallax.1. All 72 patches carried, none
-dropped (ROADMAP.md, Upstream notes).
+gpui-pre release after 0.3.14), fork `parallax-gpui*` 0.3.15-parallax.0.zed.20261128.1.gec7624f. All 72 patches
+carried, none dropped (ROADMAP.md, Upstream notes).
 
 ### Breaking changes
 
 - Rust 1.100.0 is required (Zed's toolchain): GPUI now uses `std::mem::DropGuard`, stable only from 1.100.
   Migration: `rustup update`, or pin `1.100.0` in the app's `rust-toolchain.toml`.
-- The fork crates are `0.3.15-zed.ec7624f-parallax.1` (a GPUI snapshot from Zed main, docs/vendor-zed.md), not
-  `0.3.14-parallax.12`. Migration: apps that name `parallax-gpui*` directly move their `=` pins to the new version.
+- The fork crates are `0.3.15-parallax.0.zed.20261128.1.gec7624f` (a GPUI snapshot from Zed main, docs/vendor-zed.md),
+  not `0.3.14-parallax.12`. New version scheme for Zed-main snapshots,
+  `<next gpui-pre patch>-parallax.0.zed.<YYYYMMDD>.<revision>.g<rev>`: it sorts below the real gpui-pre fork of that patch (`0.3.15-parallax.1`) and snapshots sort by
+  date (docs/gpui-fork-versions.md, checked by `scripts/fork-version-order.py`). Migration: apps that name
+  `parallax-gpui*` directly move their `=` pins to the new version.
 - `gpui_wgpu::WgpuContext::uses_webgl_instance_data` is now `uses_texture_instance_data`, and is true on any GL
   adapter without vertex and fragment storage buffers (native GLES too), not only WebGL2. Migration: rename the call.
 

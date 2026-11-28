@@ -28,7 +28,8 @@ How the code works:
 | [upstream-rehearsal.md](upstream-rehearsal.md) | A rehearsed sync to Zed main through the fallback: per-patch results, drift found, script gaps, lessons |
 | [upstream-drift.md](upstream-drift.md) | The weekly report-only CI job: Zed main vendored, every patch rebased onto it, the fork branch built, drift listed; how to read it |
 | [zed-fork.md](zed-fork.md) | Our Zed fork's `parallax` branch on xuckless/zed (patches in Zed's layout, for upstream PRs), rebuilding it with sync-fork.sh, and how it differs from the published fork crates |
-| [gpui-fork-crates.md](gpui-fork-crates.md) | The published `parallax-gpui*` fork crates: naming, versioning and content hash, fork-crates.sh, fork-version.sh, publish-fork.sh, CI checks |
+| [gpui-fork-crates.md](gpui-fork-crates.md) | The published `parallax-gpui*` fork crates: naming, fork-crates.sh, fork-version.sh, publish-fork.sh, CI checks |
+| [gpui-fork-versions.md](gpui-fork-versions.md) | Fork crate version scheme: gpui-pre and Zed-snapshot forms, their SemVer order, revision bumps, fork-version-order.py |
 | [patches.md](patches.md) | Writing, numbering and making patches |
 | [patch-list.md](patch-list.md) | The patch table: one row per patch |
 | [core-patches.md](core-patches.md) | Core patches 0003–0005, 0008, 0010 and 0014: pointer source, on_touch opt-out, TextInputConfiguration keyboard fields, composition ended on focus loss, the app's gesture tuning |

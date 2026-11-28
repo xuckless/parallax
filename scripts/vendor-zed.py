@@ -7,7 +7,7 @@
 Usage: scripts/vendor-zed.py ZED_CHECKOUT VERSION OUT_DIR
   ZED_CHECKOUT  a full checkout of zed-industries/zed (every workspace member present; it reads the crates listed in
                 patch-paths.sh and Zed's root Cargo.toml and Cargo.lock)
-  VERSION       version the vendored crates get, e.g. 0.3.15-zed.11e4141
+  VERSION       version the vendored crates get, e.g. 0.3.15-zed.20261128.gec7624f
   OUT_DIR       gets one directory per crate (gpui-pre, gpui-pre-apple, ...), as `cargo vendor` lays them out
 
 It stages a standalone workspace in OUT_DIR/../vendor-zed-staging (crates renamed, workspace deps inlined, dev-deps

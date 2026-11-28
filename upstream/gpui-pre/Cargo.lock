@@ -1480,7 +1480,7 @@ checksum = "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7"
 
 [[package]]
 name = "gpui-pre"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -1560,9 +1560,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-bench-metrics"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1d0738fd40e1b96dcccc05aeea5f2b982fb037c7920cb1d326811336759c9cd"
+checksum = "8b3eb4c097fcfc3c3f578d25b09af108b0a68fbe985af4dca9cdb9b7b338d6a0"
 dependencies = [
  "anyhow",
  "criterion",
@@ -1572,9 +1572,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-collections"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57a68b64941c212328339ed401f115977137f9c57a8394ec7d1d96fdcc16dbbc"
+checksum = "66d41ceb2601677f8549f0a31c6a224729ff2c480ae399f6d36a72c6b24859e2"
 dependencies = [
  "gpui-pre-util",
  "indexmap",
@@ -1583,9 +1583,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-derive-refineable"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30bb2e9a92c2bbdc3ebacb1bf29350b37b5a2d38d4545a3d8ab82de7f089383d"
+checksum = "a81a84fabb35a5e548a7b9d29d93bf2ec5badb3840dd6d2e969aec7ab5e91b43"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1594,9 +1594,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-http-client"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34317ed43465cf452f57b91ab9432bf1ccbadae3cefd6ef142149a6a2b9275bd"
+checksum = "8dc87f230c7294e247b0ce34f7f8af2673e1708243a9f840ecb8b2eac5cb9b2e"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1613,9 +1613,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-macros"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68f7dbe63cbb09c05a2780e5cc6fdc21c1f545aae5d9eb3077e10d32ede0c58e"
+checksum = "b59a3016ac45d940332c3003941d8b40328195f4bded71b962a737d7f580a49f"
 dependencies = [
  "heck",
  "proc-macro-crate",
@@ -1626,18 +1626,18 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-refineable"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "172dd3fd9d7f7d01004c8c1e9e9ded4277c9026b74879994e314b56e63ee7d0f"
+checksum = "8bf034d7c561d40df7a9df40c7c0e1015ebe1903493424233ed97601c4a383a3"
 dependencies = [
  "gpui-pre-derive-refineable",
 ]
 
 [[package]]
 name = "gpui-pre-scheduler"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "efb392df5b07e1a581d9b7476d62ece3c06236a04617f7ce5b8ce21a81a30522"
+checksum = "ae76b629fccc8ddbe6b6e9ec044d7ca45e7e5191fee76227f41c67e8917db3a6"
 dependencies = [
  "async-task",
  "backtrace",
@@ -1651,9 +1651,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-shared-string"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84ea4f4df8120b2a1a33ffd5158d6c6d069782d6eda24e5631357a9b95f0baf4"
+checksum = "323e71a8c1ccce3c5b8d19ae9142e7bf7368219b11a221bd7d89db0518ea188b"
 dependencies = [
  "schemars",
  "serde",
@@ -1662,9 +1662,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-sum-tree"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f63eccbf1f2533b4e737235ceba41464721bfc04080842436b899887427c6dca"
+checksum = "a8f91f47fda386142c6850886ba88587a856ec127bf07a8cf89ca04984ba3008"
 dependencies = [
  "gpui-pre-ztracing",
  "heapless",
@@ -1674,9 +1674,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-util"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18096b61e5af1c5c3e00a7d247357d1b7857d69f7549470abdc1940895ef59a2"
+checksum = "7aa91100461681fd2e95871942193c7c768bab9ca58b6171d284a126cdf4d015"
 dependencies = [
  "anyhow",
  "log",
@@ -1685,9 +1685,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-ztracing"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e46d0e14546aef2bbc752cafeb59b83066ce3209471941c8396c57ca38dd2b45"
+checksum = "2db2b3d2654023eb4b888ff89c827d7a91c8243835e14b398a3895b163381d07"
 dependencies = [
  "gpui-pre-ztracing-macro",
  "tracing",
@@ -1695,9 +1695,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-ztracing-macro"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "43058ecafafee35076c64d7806bb75edf441fddedce5aa85ad95a0c6a56f233b"
+checksum = "12a74ed7fea187dd7e732a241485f0d7165fd13bf9852d222a15b3676f173211"
 
 [[package]]
 name = "half"

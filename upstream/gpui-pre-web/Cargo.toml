@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-pre-web"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 build = false
 publish = true
 autolib = false
@@ -69,16 +69,16 @@ version = "0.1.7"
 version = "0.3.34"
 
 [target.'cfg(target_family = "wasm")'.dependencies.gpui]
-version = "=0.3.15-zed.ec7624f"
+version = "=0.3.15-zed.20261128.gec7624f"
 default-features = false
 package = "gpui-pre"
 
 [target.'cfg(target_family = "wasm")'.dependencies.gpui_wgpu]
-version = "=0.3.15-zed.ec7624f"
+version = "=0.3.15-zed.20261128.gec7624f"
 package = "gpui-pre-wgpu"
 
 [target.'cfg(target_family = "wasm")'.dependencies.http_client]
-version = "=0.3.15-zed.ec7624f"
+version = "=0.3.15-zed.20261128.gec7624f"
 package = "gpui-pre-http-client"
 
 [target.'cfg(target_family = "wasm")'.dependencies.js-sys]
@@ -97,7 +97,7 @@ features = ["nightly"]
 version = "0.6"
 
 [target.'cfg(target_family = "wasm")'.dependencies.scheduler]
-version = "=0.3.15-zed.ec7624f"
+version = "=0.3.15-zed.20261128.gec7624f"
 package = "gpui-pre-scheduler"
 
 [target.'cfg(target_family = "wasm")'.dependencies.smallvec]

@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-pre-collections"
-version = "0.3.15-zed.ec7624f"
+version = "0.3.15-zed.20261128.gec7624f"
 build = false
 publish = true
 autolib = false
@@ -40,7 +40,7 @@ path = "src/collections.rs"
 doctest = false
 
 [dependencies.gpui_util]
-version = "=0.3.15-zed.ec7624f"
+version = "=0.3.15-zed.20261128.gec7624f"
 package = "gpui-pre-util"
 
 [dependencies.indexmap]
