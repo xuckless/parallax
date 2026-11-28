@@ -246,8 +246,12 @@ fn lookup<T>(
 
 impl Config {
     pub fn parse(text: &str) -> Result<Config, CliError> {
-        let raw: ConfigToml =
-            toml::from_str(text).map_err(|e| CliError::ConfigSyntax(e.to_string()))?;
+        // Passwords first, before toml's own errors, which quote the offending line.
+        let table: toml::Table = toml::from_str(text).map_err(|e| syntax_error(text, e))?;
+        if let Some(key) = password_key(&table, "") {
+            return Err(CliError::PasswordInConfig(key));
+        }
+        let raw: ConfigToml = toml::from_str(text).map_err(|e| syntax_error(text, e))?;
         if !is_application_id(&raw.app.id) {
             return Err(CliError::BadAppId(raw.app.id));
         }
@@ -397,6 +401,43 @@ impl Config {
     pub fn version<'a>(&'a self, package_version: &'a str) -> &'a str {
         self.version.as_deref().unwrap_or(package_version)
     }
+}
+
+/// toml's error quotes the line it fails on; when the file mentions a password anywhere, only the message and line
+/// number are shown, so a password typed into parallax.toml never reaches the terminal or a CI log.
+fn syntax_error(text: &str, error: toml::de::Error) -> CliError {
+    match text.to_ascii_lowercase().contains("password") {
+        false => CliError::ConfigSyntax(error.to_string()),
+        true => {
+            let before = error
+                .span()
+                .and_then(|span| text.get(..span.start))
+                .unwrap_or("");
+            let line = before.matches('\n').count() + 1;
+            CliError::ConfigSyntax(format!("line {line}: {}", error.message()))
+        }
+    }
+}
+
+/// The dotted path of the first key, in any table, whose name holds `password` (any case).
+fn password_key(table: &toml::Table, at: &str) -> Option<String> {
+    table.iter().find_map(|(key, value)| {
+        let path = match at {
+            "" => key.clone(),
+            at => format!("{at}.{key}"),
+        };
+        if key.to_ascii_lowercase().contains("password") {
+            return Some(path);
+        }
+        match value {
+            toml::Value::Table(table) => password_key(table, &path),
+            toml::Value::Array(items) => items.iter().find_map(|item| match item {
+                toml::Value::Table(table) => password_key(table, &path),
+                _ => None,
+            }),
+            _ => None,
+        }
+    })
 }
 
 /// The major version of `17`, `17.0` or `17.0.1`; `None` if the string is not an iOS version.
@@ -772,7 +813,7 @@ mod tests {
                 format!(
                     "{APP}[android.release]\nkeystore = \"k.jks\"\nkey_alias = \"u\"\npassword = \"x\"\n"
                 ),
-                Err("ConfigSyntax"),
+                Err("PasswordInConfig"),
             ),
             (
                 "unknown abi",
@@ -783,6 +824,67 @@ mod tests {
         for (name, text, want) in cases {
             let got = Config::parse(&text).map_err(|e| e.variant());
             assert_eq!(got, want.map_err(String::from), "{name}");
+        }
+    }
+
+    #[test]
+    fn password_never_echoed_table() {
+        // (row name, parallax.toml, expected error variant, text the message must hold). The password is `hunter2`;
+        // no message may show it.
+        let cases = [
+            (
+                "store_password in [android.release]",
+                format!(
+                    "{APP}[android.release]\nkeystore = \"k.jks\"\nkey_alias = \"u\"\nstore_password = \"hunter2\"\n"
+                ),
+                "PasswordInConfig",
+                "android.release.store_password",
+            ),
+            (
+                "key_password in [android]",
+                format!("{APP}[android]\nKey_Password = \"hunter2\"\n"),
+                "PasswordInConfig",
+                "android.Key_Password",
+            ),
+            (
+                "password in [app]",
+                "[app]\nname = \"H\"\nid = \"a.b\"\npassword = \"hunter2\"\n".to_string(),
+                "PasswordInConfig",
+                "app.password",
+            ),
+            (
+                "password in an unknown table",
+                format!("{APP}[signing]\npassword = \"hunter2\"\n"),
+                "PasswordInConfig",
+                "signing.password",
+            ),
+            (
+                "password in an array of tables",
+                format!("{APP}[[keys]]\npassword = \"hunter2\"\n"),
+                "PasswordInConfig",
+                "keys.password",
+            ),
+            (
+                "syntax error on a password line",
+                format!("{APP}[android.release]\npassword = \"hunter2\n"),
+                "ConfigSyntax",
+                "line 5",
+            ),
+            (
+                "syntax error after a password line",
+                format!("{APP}[android.release]\nkeystore_password = \"hunter2\"\nkey_alias = \n"),
+                "ConfigSyntax",
+                "line 6",
+            ),
+        ];
+        for (name, text, variant, holds) in cases {
+            let message = Config::parse(&text).map_err(|e| (e.variant(), e.to_string()));
+            let Err((got, message)) = message else {
+                panic!("{name}: parsed");
+            };
+            assert_eq!(got, variant, "{name}: {message}");
+            assert!(message.contains(holds), "{name}: {message}");
+            assert!(!message.contains("hunter2"), "{name}: {message}");
         }
     }
 }

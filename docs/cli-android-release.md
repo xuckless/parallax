@@ -26,7 +26,9 @@ key_alias = "upload"
 
 ## Passwords
 
-Never in `parallax.toml` (a `password` key there is an error) and never written to a file.
+Never in `parallax.toml` and never written to a file. Any key in any table whose name holds `password` is the error
+`PasswordInConfig`, checked before the file is read further, and the message names the key, never its value; a
+syntax error in a file that mentions a password shows only toml's message and the line number, not the line.
 
 | Password | Comes from |
 |---|---|
@@ -44,6 +46,7 @@ in `signingConfigs.release`) and runs `--no-daemon`, so they leave with the proc
 | `ReleaseNotConfigured` | The `keytool -genkey` command and the `[android.release]` table to add; or drop `--release` |
 | `KeystoreMissing` | The path is relative to `parallax.toml`; how to create one |
 | `ReleaseKeyIncomplete` | `[android.release]` needs both `keystore` and `key_alias` |
+| `PasswordInConfig` | Remove the key; the passwords come from the two env vars or the prompt |
 | `NoPassword` | Set `PARALLAX_KEYSTORE_PASSWORD`, or run in a terminal |
 | `WrongKeystorePassword` | Check `PARALLAX_KEYSTORE_PASSWORD`, or unset it to be asked |
 | `AliasNotInKeystore` | Fix `key_alias`; `keytool -list -keystore <path>` lists the aliases |

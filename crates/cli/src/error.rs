@@ -67,6 +67,10 @@ pub enum CliError {
     )]
     ReleaseKeyIncomplete(&'static str),
     #[error(
+        "parallax.toml: {0} looks like a password. Passwords never go in parallax.toml (it is committed); remove the key. Release builds read PARALLAX_KEYSTORE_PASSWORD and PARALLAX_KEY_PASSWORD, or ask in a terminal"
+    )]
+    PasswordInConfig(String),
+    #[error(
         "release builds are signed with the app's own key, and parallax.toml has no [android.release]. Create a key with\n  {genkey}\nthen add\n  [android.release]\n  keystore = \"upload-keystore.jks\"\n  key_alias = \"upload\"\nKeep the keystore out of version control. Debug builds need no key: drop --release", genkey = KEYTOOL_GENKEY
     )]
     ReleaseNotConfigured,
