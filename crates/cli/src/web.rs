@@ -1,6 +1,6 @@
 //! `cargo parallax run web` and `build web`: the app's cdylib built for wasm32, wasm-bindgen's loader, a host page
 //! from templates/web/, and (for `run`) a small HTTP server. Step by step in docs/cli-web.md. Decisions are pure
-//! functions over plain values; `build` and `serve` are the thin shell.
+//! functions over plain values; `command`, `build_dist` and `serve` are the thin shell.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};

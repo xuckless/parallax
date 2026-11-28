@@ -43,7 +43,9 @@ descendants() {
   for child in $(pgrep -P "$1" 2>/dev/null); do echo "$child"; descendants "$child"; done
 }
 # The command and everything it started (cargo, the app, simctl's console). Git Bash: Windows' own process tree.
+# Disowned first, so bash prints no "Terminated" notice for the job it was.
 stop() {
+  disown "$run" 2>/dev/null
   if [[ -r /proc/$run/winpid ]]; then
     taskkill //T //F //PID "$(cat "/proc/$run/winpid")" >/dev/null 2>&1
   else
@@ -52,7 +54,6 @@ stop() {
     # shellcheck disable=SC2086 # one pid per word
     kill $pids 2>/dev/null; sleep 1; kill -9 $pids 2>/dev/null
   fi
-  wait "$run" 2>/dev/null
 }
 seen() {
   local pattern

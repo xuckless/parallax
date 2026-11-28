@@ -1,6 +1,6 @@
 //! `cargo parallax run android` / `build android`: NDK build of the app's cdylib, a generated Gradle project, then adb
 //! install and launch (`run`) or the APK / App Bundle alone (`build`, release-signed with `--release`). Step by step in
-//! docs/cli-android.md and docs/cli-android-release.md. Decisions are pure functions over plain values; `run`, `build` and
+//! docs/cli-android.md and docs/cli-android-release.md. Decisions are pure functions over plain values; `command` and
 //! `package` are the thin shell.
 //! Task naming and the install retry are ported from flutter/flutter packages/flutter_tools/lib/src/android/gradle.dart
 //! and android_device.dart @ 3.50.1. Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
