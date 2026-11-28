@@ -889,14 +889,11 @@ mod tests {
                 .map_err(|e| e.variant());
             let want = want.map(|paths| paths.to_vec()).map_err(String::from);
             assert_eq!(paths, want, "{name}");
-            for (path, bytes) in got.iter().flatten() {
-                let text = String::from_utf8_lossy(bytes);
-                assert!(!text.contains("{{"), "{name}: {path} keeps a placeholder");
-                assert!(
-                    !text.contains("Tom & \""),
-                    "{name}: {path} has the title unescaped"
-                );
-            }
+            let texts = got
+                .iter()
+                .flatten()
+                .map(|(path, bytes)| (path.as_str(), String::from_utf8_lossy(bytes).into_owned()));
+            template::assert_filled(name, texts, "Tom & \"");
         }
     }
 

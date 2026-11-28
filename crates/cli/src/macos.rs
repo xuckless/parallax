@@ -228,7 +228,7 @@ mod tests {
         ];
         for (name, app_name, touch_native, has_icon, wants) in cases {
             let plist = info_plist(&config(app_name, touch_native), "hello", "0.1.10", has_icon);
-            assert!(!plist.contains("{{"), "{name}: placeholder left");
+            template::assert_filled(name, [("Info.plist", plist.clone())], "Tom & Jerry");
             for want in wants {
                 assert!(plist.contains(want), "{name}: no {want:?} in\n{plist}");
             }

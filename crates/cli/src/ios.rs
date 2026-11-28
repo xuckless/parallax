@@ -1306,14 +1306,10 @@ mod tests {
         let config = Config::parse("[app]\nname = \"Tom & Jerry\"\nid = \"a.b\"\n")
             .expect("test parallax.toml");
         let vars = project_vars(&config);
-        for (path, text) in &PROJECT_FILES {
-            let out = render(text, &vars);
-            assert!(!out.contains("{{"), "{path} keeps a placeholder");
-            assert!(
-                !out.contains("Tom & Jerry"),
-                "{path} has the app name unescaped"
-            );
-        }
+        let texts = PROJECT_FILES
+            .iter()
+            .map(|(path, text)| (*path, render(text, &vars)));
+        template::assert_filled("iOS project", texts, "Tom & Jerry");
         let pbxproj = render(PROJECT_FILES[0].1, &vars);
         assert!(
             pbxproj.matches("TARGETED_DEVICE_FAMILY = \"1,2\";").count() == 2,

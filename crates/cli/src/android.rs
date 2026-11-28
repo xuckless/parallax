@@ -934,16 +934,13 @@ mod tests {
                 Path::new("/ndk"),
                 "27.1.12297006",
             );
-            for (path, content) in &PROJECT_FILES {
-                if let Content::Text(text) = content {
-                    let out = render(text, &vars);
-                    assert!(!out.contains("{{"), "{row}: {path} keeps a placeholder");
-                    assert!(
-                        !out.contains("Tom & Jerry"),
-                        "{row}: {path} has the app name unescaped"
-                    );
-                }
-            }
+            let texts = PROJECT_FILES
+                .iter()
+                .filter_map(|(path, content)| match content {
+                    Content::Text(text) => Some((*path, render(text, &vars))),
+                    Content::Binary(_) => None,
+                });
+            template::assert_filled(row, texts, "Tom & Jerry");
         }
     }
 

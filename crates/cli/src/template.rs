@@ -52,6 +52,16 @@ pub fn clear(dir: &Path) -> Result<(), CliError> {
     }
 }
 
+/// The check every target's template test makes: each rendered file has no `{{key}}` left and does not hold `raw` (a
+/// value with characters its file must escape) unescaped.
+#[cfg(test)]
+pub fn assert_filled<'a>(row: &str, files: impl IntoIterator<Item = (&'a str, String)>, raw: &str) {
+    for (path, text) in files {
+        assert!(!text.contains("{{"), "{row}: {path} keeps a placeholder");
+        assert!(!text.contains(raw), "{row}: {path} holds {raw:?} unescaped");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
