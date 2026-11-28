@@ -1,4 +1,4 @@
-//! Generated project files: `{{key}}` templates, escaping for the files values land in, and writing them out.
+//! Generated project files: `{{key}}` templates, escaping for the files values land in, and reading and writing files.
 
 use std::path::Path;
 
@@ -19,6 +19,14 @@ pub fn xml_escape(text: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&apos;")
+}
+
+/// Reads `path`; the error names it.
+pub fn read(path: &Path) -> Result<Vec<u8>, CliError> {
+    std::fs::read(path).map_err(|source| CliError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 /// Writes `bytes` to `path`, making its directory first.

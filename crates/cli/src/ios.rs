@@ -2,12 +2,13 @@
 //! Runner template) bundles and signs it, then `simctl` or `devicectl` installs and launches it with its log on the
 //! terminal. Step by step in docs/cli-ios.md. Decisions are pure functions over plain values; `ios` is the thin shell.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Deserialize;
 
-use crate::cargo::{self, CARGO_FIX, Profile, capture, step};
+use crate::cargo::{App, Profile, capture, step};
 use crate::config::Config;
 use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
@@ -203,14 +204,9 @@ pub fn command(
         None => Vec::new(),
     };
 
-    let manifest = app_dir.join("Cargo.toml");
-    let metadata = cargo::metadata(&manifest)?;
-    let package = metadata.app_package(&manifest)?;
-    let bin = package.bin()?;
-    let project = metadata
-        .target_directory
-        .join("parallax/ios")
-        .join(&package.name);
+    let cargo_app = App::find(app_dir)?;
+    let bin = cargo_app.package.bin()?;
+    let project = cargo_app.generated("ios");
 
     // Fail on a missing simulator or device before the long build.
     let picked = match verb {
@@ -220,16 +216,14 @@ pub fn command(
 
     let arch = std::env::consts::ARCH;
     let triple = rust_target(args.destination, arch).ok_or(CliError::UnsupportedIosHost(arch))?;
-    step(
-        Command::new(cargo::cargo())
-            .args(["build", "--bin", &bin, "--manifest-path"])
-            .arg(&manifest)
-            .args(args.profile.cargo_args())
-            .args(["--target", triple])
-            .env("IPHONEOS_DEPLOYMENT_TARGET", &config.ios.min_ios),
-        "cargo build",
-        CARGO_FIX,
-        format!("If the target is missing: rustup target add {triple}"),
+    cargo_app.build(
+        &["--bin", &bin],
+        args.profile,
+        &[triple],
+        &[(
+            "IPHONEOS_DEPLOYMENT_TARGET",
+            OsStr::new(&config.ios.min_ios),
+        )],
     )?;
 
     let runner = project.join("Runner");
@@ -248,19 +242,14 @@ pub fn command(
         .iter()
         .filter_map(|d| {
             let target = rust_target(d.destination, arch)?;
-            let path = metadata
-                .target_directory
-                .join(target)
-                .join(args.profile.dir())
-                .join(&bin);
-            Some((d.sdk, path))
+            Some((d.sdk, cargo_app.artifact(target, args.profile, &bin)))
         })
         .collect();
     write(
         &project.join(GENERATED_XCCONFIG),
         generated_xcconfig(
             &binaries,
-            &version::apple(config.version(&package.version)),
+            &version::apple(config.version(&cargo_app.package.version)),
             &signing,
         )
         .as_bytes(),
@@ -268,7 +257,7 @@ pub fn command(
     println!("cargo parallax: Xcode project in {}", project.display());
 
     let build_dir = project.join("build");
-    let configuration = args.profile.title();
+    let configuration = args.profile.row().title;
     step(
         Command::new("xcrun")
             .arg("xcodebuild")
@@ -410,11 +399,7 @@ fn pick_candidate(
                 "xcrun devicectl list devices",
                 XCODE_FIX,
             )?;
-            let bytes = std::fs::read(&json).map_err(|source| CliError::Io {
-                path: json.clone(),
-                source,
-            })?;
-            devices(&bytes)?
+            devices(&template::read(&json)?)?
         }
     };
     pick(candidates, row, requested)
@@ -756,7 +741,7 @@ mod tests {
         ];
         for (name, flags, want) in cases {
             let got = parse_run(&args(flags))
-                .map(|a| (a.profile.dir(), a.destination, a.pick))
+                .map(|a| (a.profile.row().dir, a.destination, a.pick))
                 .map_err(|e| e.variant());
             let want = want
                 .map(|(p, d, pick)| (p, d, pick.map(String::from)))

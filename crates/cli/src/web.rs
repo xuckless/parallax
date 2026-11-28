@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use crate::Verb;
-use crate::cargo::{self, CARGO_FIX, Metadata, Profile, step};
+use crate::cargo::{App, Metadata, Profile, step};
 use crate::config::{Config, Web};
 use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
@@ -44,27 +44,6 @@ const WASM_OPT_FEATURES: [&str; 6] = [
     "--enable-reference-types",
     "--enable-sign-ext",
 ];
-
-/// What each cargo profile does after `cargo build`.
-struct WebProfile {
-    /// wasm-bindgen flags: `--debug` keeps its JS glue's checks and names, as wasm-pack's dev profile does.
-    bindgen: &'static [&'static str],
-    /// Run wasm-opt `-O` when it is on PATH.
-    optimise: bool,
-}
-
-fn web_profile(profile: Profile) -> WebProfile {
-    match profile {
-        Profile::Debug => WebProfile {
-            bindgen: &["--debug"],
-            optimise: false,
-        },
-        Profile::Release => WebProfile {
-            bindgen: &[],
-            optimise: true,
-        },
-    }
-}
 
 /// Host OS → the command that opens a URL in the default browser, the URL its last argument. Each takes the URL as
 /// one argument, never through a shell (Windows' `cmd /C start` would run what follows a `&`). To add a host: add a row.
@@ -171,12 +150,10 @@ fn parse_args(verb: Verb, args: &[String]) -> Result<WebArgs, CliError> {
 
 /// Builds the app and writes the deployable site to `<target dir>/parallax/web/<package>/`; returns that directory.
 fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, CliError> {
-    let manifest = app_dir.join("Cargo.toml");
-    let metadata = cargo::metadata(&manifest)?;
-    let package = metadata.app_package(&manifest)?;
-    let lib = package.cdylib()?;
+    let app = App::find(app_dir)?;
+    let lib = app.package.cdylib()?;
     // Fail on a missing or mismatched wasm-bindgen before the long build.
-    let want = bindgen_version(&metadata, &package.name)?;
+    let want = bindgen_version(&app.metadata, &app.package.name)?;
     let have = match Command::new("wasm-bindgen").arg("--version").output() {
         Ok(out) => cli_version(&String::from_utf8_lossy(&out.stdout)),
         Err(_) => None,
@@ -185,10 +162,7 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
         return Err(CliError::WasmBindgen { have, want });
     }
 
-    let read = |rel: &Path| {
-        let path = app_dir.join(rel);
-        std::fs::read(&path).map_err(|source| CliError::Io { path, source })
-    };
+    let read = |rel: &Path| template::read(&app_dir.join(rel));
     let index = match &config.web.index {
         Some(path) => Some(String::from_utf8_lossy(&read(path)?).into_owned()),
         None => None,
@@ -217,32 +191,16 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
         .collect::<Result<Vec<_>, CliError>>()?;
     let files = site_files(&config.web, &lib, index, icon, assets)?;
 
-    let web = web_profile(profile);
-    step(
-        Command::new(cargo::cargo())
-            .args(["build", "--lib", "--target", WASM_TARGET, "--manifest-path"])
-            .arg(&manifest)
-            .args(profile.cargo_args()),
-        "cargo build",
-        CARGO_FIX,
-        format!("If the target is missing: rustup target add {WASM_TARGET}"),
-    )?;
+    app.build(&["--lib"], profile, &[WASM_TARGET], &[])?;
 
-    let dist = metadata
-        .target_directory
-        .join("parallax/web")
-        .join(&package.name);
+    let dist = app.generated("web");
     template::clear(&dist)?;
-    let wasm = metadata
-        .target_directory
-        .join(WASM_TARGET)
-        .join(profile.dir())
-        .join(format!("{lib}.wasm"));
+    let wasm = app.artifact(WASM_TARGET, profile, &format!("{lib}.wasm"));
     let pkg = dist.join(PKG);
     step(
         Command::new("wasm-bindgen")
             .args(["--target", "web", "--no-typescript", "--out-name", &lib])
-            .args(web.bindgen)
+            .args(profile.row().wasm_bindgen)
             .arg("--out-dir")
             .arg(&pkg)
             .arg(&wasm),
@@ -250,7 +208,7 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
         BINDGEN_FIX,
         String::new(),
     )?;
-    if web.optimise {
+    if profile.row().wasm_opt {
         optimise(&pkg.join(format!("{lib}_bg.wasm")))?;
     }
     for (path, bytes) in &files {
@@ -648,7 +606,7 @@ mod tests {
         for (name, args, verb, want) in cases {
             let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
             let got = parse_args(verb, &args)
-                .map(|a| (a.profile.dir(), a.addr.to_string(), a.open))
+                .map(|a| (a.profile.row().dir, a.addr.to_string(), a.open))
                 .map_err(|e| e.variant());
             let want = want
                 .map(|(profile, addr, open)| (profile, addr.to_string(), open))

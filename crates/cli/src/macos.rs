@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::cargo::{self, CARGO_FIX, Profile, step};
+use crate::cargo::{App, Profile, step};
 use crate::config::Config;
 use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
@@ -66,43 +66,23 @@ fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, 
         Some(svg) => Some(icon::icns(&app_dir.join(svg))?),
         None => None,
     };
-    let manifest = app_dir.join("Cargo.toml");
-    let metadata = cargo::metadata(&manifest)?;
-    let package = metadata.app_package(&manifest)?;
-    let bin = package.bin()?;
+    let cargo_app = App::find(app_dir)?;
+    let bin = cargo_app.package.bin()?;
     let bin = bin.as_str();
 
     let archs = &config.macos.archs;
-    let mut build = Command::new(cargo::cargo());
-    build
-        .args(["build", "--bin", bin, "--manifest-path"])
-        .arg(&manifest)
-        .args(profile.cargo_args());
-    for arch in archs {
-        build.args(["--target", arch.rust_target]);
-    }
-    let targets: Vec<&str> = archs.iter().map(|a| a.rust_target).collect();
-    step(
-        &mut build,
-        "cargo build",
-        CARGO_FIX,
-        format!(
-            "If a target is missing: rustup target add {}",
-            targets.join(" ")
-        ),
-    )?;
+    let triples: Vec<&str> = archs.iter().map(|a| a.rust_target).collect();
+    cargo_app.build(&["--bin", bin], profile, &triples, &[])?;
 
-    let app = metadata
-        .target_directory
-        .join("parallax/macos")
-        .join(&package.name)
+    let app = cargo_app
+        .generated("macos")
         .join(format!("{}.app", config.name));
     template::clear(&app)?;
     let contents = app.join("Contents");
     let plist = info_plist(
         config,
         bin,
-        config.version(&package.version),
+        config.version(&cargo_app.package.version),
         icon.is_some(),
     );
     write(&contents.join("Info.plist"), plist.as_bytes())?;
@@ -115,15 +95,9 @@ fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, 
         source,
     })?;
     let executable = macos_dir.join(bin);
-    let built: Vec<PathBuf> = archs
+    let built: Vec<PathBuf> = triples
         .iter()
-        .map(|a| {
-            metadata
-                .target_directory
-                .join(a.rust_target)
-                .join(profile.dir())
-                .join(bin)
-        })
+        .map(|triple| cargo_app.artifact(triple, profile, bin))
         .collect();
     match built.as_slice() {
         [one] => std::fs::copy(one, &executable)

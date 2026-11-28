@@ -23,7 +23,7 @@ pub fn command(
     let mut cmd = Command::new(cargo::cargo());
     cmd.args([verb.name(), "--manifest-path"])
         .arg(app_dir.join("Cargo.toml"))
-        .args(profile.cargo_args());
+        .args(profile.row().cargo_args);
     if !app.is_empty() {
         cmd.arg("--").args(app);
     }

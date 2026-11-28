@@ -5,11 +5,12 @@
 //! Task naming and the install retry are ported from flutter/flutter packages/flutter_tools/lib/src/android/gradle.dart
 //! and android_device.dart @ 3.50.1. Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
+use std::ffi::OsStr;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::cargo::{self, CARGO_FIX, MetaPackage, Metadata, Profile, capture, spawn_error, step};
+use crate::cargo::{App, Profile, capture, spawn_error, step};
 use crate::config::Config;
 use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
@@ -330,7 +331,6 @@ struct AppCrate {
     /// `app.version`, else the package's.
     version: String,
     lib: String,
-    target_dir: PathBuf,
     /// The parallax-android crate: its `java/` and `proguard-rules.pro`.
     android_dir: PathBuf,
 }
@@ -471,37 +471,19 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
         None => Vec::new(),
     };
 
-    let manifest = app_dir.join("Cargo.toml");
-    let metadata = cargo::metadata(&manifest)?;
-    let app = app_crate(config, &metadata, metadata.app_package(&manifest)?)?;
+    let cargo_app = App::find(app_dir)?;
+    let app = app_crate(config, &cargo_app)?;
 
     let abis = &config.android.abis;
-    let mut build = Command::new(cargo::cargo());
-    build
-        .args(["build", "--lib", "--manifest-path"])
-        .arg(&manifest)
-        .args(args.profile.cargo_args());
-    for abi in abis {
-        build.args(["--target", abi.rust_target]);
-    }
-    build.envs(ndk_env(
-        &sdk.toolchain,
-        sdk.host,
-        abis,
-        config.android.min_sdk,
-    ));
-    let targets: Vec<&str> = abis.iter().map(|a| a.rust_target).collect();
-    step(
-        &mut build,
-        "cargo build",
-        CARGO_FIX,
-        format!(
-            "If a target is missing: rustup target add {}",
-            targets.join(" ")
-        ),
-    )?;
+    let triples: Vec<&str> = abis.iter().map(|a| a.rust_target).collect();
+    let env = ndk_env(&sdk.toolchain, sdk.host, abis, config.android.min_sdk);
+    let env: Vec<(&str, &OsStr)> = env
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_os_str()))
+        .collect();
+    cargo_app.build(&["--lib"], args.profile, &triples, &env)?;
 
-    let project = app.target_dir.join("parallax/android").join(&app.package);
+    let project = cargo_app.generated("android");
     let src = project.join("src");
     template::clear(&src)?;
     let vars = project_vars(app_dir, config, &app, &sdk.ndk, &sdk.ndk_version);
@@ -517,17 +499,9 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
     }
     let so_name = format!("lib{}.so", app.lib);
     for abi in abis {
-        let from = app
-            .target_dir
-            .join(abi.rust_target)
-            .join(args.profile.dir())
-            .join(&so_name);
+        let from = cargo_app.artifact(abi.rust_target, args.profile, &so_name);
         let to = src.join("main/jniLibs").join(abi.name).join(&so_name);
-        let bytes = std::fs::read(&from).map_err(|source| CliError::Io {
-            path: from.clone(),
-            source,
-        })?;
-        write(&to, &bytes)?;
+        write(&to, &template::read(&from)?)?;
     }
     println!("cargo parallax: Gradle project in {}", project.display());
 
@@ -593,9 +567,10 @@ fn intent_extras(app: &[String]) -> Result<Vec<String>, CliError> {
 /// The Gradle task that makes `package` for `profile`, and its output relative to the Gradle project.
 fn gradle_task(profile: Profile, package: Package, project: &str) -> (String, String) {
     let (task, outputs, extension) = package.gradle();
-    let variant = profile.dir();
+    let row = profile.row();
+    let variant = row.dir;
     (
-        format!("{task}{}", profile.title()),
+        format!("{task}{}", row.title),
         format!("build/outputs/{outputs}/{variant}/{project}-{variant}.{extension}"),
     )
 }
@@ -700,12 +675,10 @@ fn pick_device(online: &[String], requested: Option<&str>) -> Result<String, Cli
     }
 }
 
-fn app_crate(
-    config: &Config,
-    metadata: &Metadata,
-    package: &MetaPackage,
-) -> Result<AppCrate, CliError> {
-    let android = metadata
+fn app_crate(config: &Config, cargo_app: &App) -> Result<AppCrate, CliError> {
+    let package = &cargo_app.package;
+    let android = cargo_app
+        .metadata
         .packages
         .iter()
         .find(|p| p.name == ANDROID_CRATE)
@@ -719,7 +692,6 @@ fn app_crate(
         package: package.name.clone(),
         version: config.version(&package.version).to_string(),
         lib: package.cdylib()?,
-        target_dir: metadata.target_directory.clone(),
         android_dir,
     })
 }
@@ -936,7 +908,6 @@ mod tests {
             package: "hello".into(),
             version: "1.2.3+4".into(),
             lib: "hello".into(),
-            target_dir: "/t".into(),
             android_dir: "/android".into(),
         }
     }

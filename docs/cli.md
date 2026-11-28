@@ -24,8 +24,8 @@ them as the usage text; change both together.
 | File | Holds |
 |---|---|
 | [main.rs](../crates/cli/src/main.rs) | One `Verb` enum (`run`, `build`) and the `COMMANDS` table, one row per target: name, `Kind` (`Mobile` or `Desktop`, with the host OS it builds on), handler, and the flags of each verb, from which the usage text is generated. Every handler takes the verb and parses its own flags. To add a target: a row there and its lines in the table above |
-| [cargo.rs](../crates/cli/src/cargo.rs) | What every target shares: `Profile` (`--release`, Cargo's dir, Gradle's and Xcode's build type), `cargo metadata` (the app package, its `cdylib`, its bin), running tools (`step`, `capture`) |
-| [template.rs](../crates/cli/src/template.rs) | `{{key}}` templates, XML escaping, writing generated files, clearing a generated tree |
+| [cargo.rs](../crates/cli/src/cargo.rs) | What every target shares: `Profile` and its `ProfileRow` (`--release`, Cargo's dir, Gradle's and Xcode's build type, wasm-bindgen's flags, wasm-opt), `App` (the app crate from `cargo metadata`: its package, `cdylib` and bin; `build` with the target's triples and env, `artifact`, the `generated` directory), running tools (`capture`, `step`) |
+| [template.rs](../crates/cli/src/template.rs) | `{{key}}` templates, XML escaping, reading and writing files, clearing a generated tree |
 | [config.rs](../crates/cli/src/config.rs) | `parallax.toml`: one `*_DEFAULTS` table per section (`APP_`, `ANDROID_`, `IOS_`, `WEB_`, `MACOS_`), every value checked |
 | [icon.rs](../crates/cli/src/icon.rs) | `app.icon` rendered for each target: Android launcher icon, iOS AppIcon set, macOS `AppIcon.icns` |
 | [version.rs](../crates/cli/src/version.rs) | Flutter's build-name / build-number rules: `app.version` → Android `versionName`, Apple `CFBundleShortVersionString` / `CFBundleVersion` |

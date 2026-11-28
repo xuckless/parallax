@@ -1,6 +1,7 @@
-//! What every target shares: the cargo profile, the app crate as `cargo metadata` reports it, and running tools
-//! with their output on the terminal.
+//! What every target shares: the cargo profile, the app crate as `cargo metadata` reports it, building it, and
+//! running tools with their output on the terminal.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -10,34 +11,47 @@ use crate::error::CliError;
 
 pub const CARGO_FIX: &str = "Install Rust from https://rustup.rs";
 
-/// Cargo profile, picked by `--release`, with the native build type it goes with (Gradle's, Xcode's).
+/// Cargo profile, picked by `--release`. What each target does with it is its `ProfileRow`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Profile {
     Debug,
     Release,
 }
 
-impl Profile {
-    pub fn cargo_args(self) -> &'static [&'static str] {
-        match self {
-            Profile::Debug => &[],
-            Profile::Release => &["--release"],
-        }
-    }
-
+/// One profile as every tool names and treats it.
+pub struct ProfileRow {
+    pub cargo_args: &'static [&'static str],
     /// Cargo's output directory, and the build type as Gradle names output directories and files.
-    pub fn dir(self) -> &'static str {
-        match self {
-            Profile::Debug => "debug",
-            Profile::Release => "release",
-        }
-    }
-
+    pub dir: &'static str,
     /// The build type as Gradle names tasks and Xcode names configurations.
-    pub fn title(self) -> &'static str {
+    pub title: &'static str,
+    /// wasm-bindgen flags: `--debug` keeps its JS glue's checks and names, as wasm-pack's dev profile does.
+    pub wasm_bindgen: &'static [&'static str],
+    /// Run wasm-opt `-O` when it is on PATH.
+    pub wasm_opt: bool,
+}
+
+/// The profiles' rows. To add a tool's view of a profile: add a field to `ProfileRow` and a value to each row.
+const DEBUG: ProfileRow = ProfileRow {
+    cargo_args: &[],
+    dir: "debug",
+    title: "Debug",
+    wasm_bindgen: &["--debug"],
+    wasm_opt: false,
+};
+const RELEASE: ProfileRow = ProfileRow {
+    cargo_args: &["--release"],
+    dir: "release",
+    title: "Release",
+    wasm_bindgen: &[],
+    wasm_opt: true,
+};
+
+impl Profile {
+    pub fn row(self) -> &'static ProfileRow {
         match self {
-            Profile::Debug => "Debug",
-            Profile::Release => "Release",
+            Profile::Debug => &DEBUG,
+            Profile::Release => &RELEASE,
         }
     }
 
@@ -59,7 +73,7 @@ pub struct Metadata {
     pub target_directory: PathBuf,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct MetaPackage {
     pub name: String,
     pub version: String,
@@ -67,7 +81,7 @@ pub struct MetaPackage {
     pub targets: Vec<MetaTarget>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct MetaTarget {
     pub name: String,
     pub crate_types: Vec<String>,
@@ -78,31 +92,90 @@ pub fn cargo() -> std::ffi::OsString {
     std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
 }
 
-/// `cargo metadata` of the workspace holding `manifest`, dependencies included (Android finds parallax-android in
-/// it, the web wasm-bindgen's version).
-pub fn metadata(manifest: &Path) -> Result<Metadata, CliError> {
-    let out = capture(
-        Command::new(cargo())
-            .args(["metadata", "--format-version", "1", "--manifest-path"])
-            .arg(manifest),
-        "cargo metadata",
-        CARGO_FIX,
-    )?;
-    serde_json::from_slice(&out).map_err(|e| CliError::Metadata(e.to_string()))
+/// The app crate in the current directory: its Cargo.toml, `cargo metadata` of its workspace (dependencies included:
+/// Android finds parallax-android in it, the web wasm-bindgen's version) and its own package.
+pub struct App {
+    pub manifest: PathBuf,
+    pub metadata: Metadata,
+    pub package: MetaPackage,
 }
 
-impl Metadata {
-    /// The app's package: the one whose Cargo.toml is `manifest`.
-    pub fn app_package(&self, manifest: &Path) -> Result<&MetaPackage, CliError> {
+impl App {
+    pub fn find(app_dir: &Path) -> Result<App, CliError> {
+        let manifest = app_dir.join("Cargo.toml");
+        let out = capture(
+            Command::new(cargo())
+                .args(["metadata", "--format-version", "1", "--manifest-path"])
+                .arg(&manifest),
+            "cargo metadata",
+            CARGO_FIX,
+        )?;
+        let metadata: Metadata =
+            serde_json::from_slice(&out).map_err(|e| CliError::Metadata(e.to_string()))?;
         // cargo metadata reports canonical manifest paths.
-        let manifest = manifest.canonicalize().map_err(|source| CliError::Io {
-            path: manifest.to_path_buf(),
+        let canonical = manifest.canonicalize().map_err(|source| CliError::Io {
+            path: manifest.clone(),
             source,
         })?;
-        self.packages
+        let package = metadata
+            .packages
             .iter()
-            .find(|p| p.manifest_path == manifest)
-            .ok_or(CliError::NoAppPackage(manifest))
+            .find(|p| p.manifest_path == canonical)
+            .cloned()
+            .ok_or(CliError::NoAppPackage(canonical))?;
+        Ok(App {
+            manifest,
+            metadata,
+            package,
+        })
+    }
+
+    /// `cargo build` of the app crate: `kind` picks its target (`--lib`, or `--bin <name>`), one `--target` per
+    /// triple, `envs` set for cargo and the build scripts.
+    pub fn build(
+        &self,
+        kind: &[&str],
+        profile: Profile,
+        triples: &[&str],
+        envs: &[(&str, &OsStr)],
+    ) -> Result<(), CliError> {
+        let mut cmd = Command::new(cargo());
+        cmd.arg("build")
+            .args(kind)
+            .arg("--manifest-path")
+            .arg(&self.manifest)
+            .args(profile.row().cargo_args)
+            .envs(envs.iter().copied());
+        for triple in triples {
+            cmd.args(["--target", triple]);
+        }
+        step(
+            &mut cmd,
+            "cargo build",
+            CARGO_FIX,
+            format!(
+                "If a target is missing: rustup target add {}",
+                triples.join(" ")
+            ),
+        )
+    }
+
+    /// A file `build` made: `<target dir>/<triple>/<profile>/<name>`.
+    pub fn artifact(&self, triple: &str, profile: Profile, name: &str) -> PathBuf {
+        self.metadata
+            .target_directory
+            .join(triple)
+            .join(profile.row().dir)
+            .join(name)
+    }
+
+    /// Where a target's generated project or site goes: `<target dir>/parallax/<target>/<package>`.
+    pub fn generated(&self, target: &str) -> PathBuf {
+        self.metadata
+            .target_directory
+            .join("parallax")
+            .join(target)
+            .join(&self.package.name)
     }
 }
 
@@ -194,7 +267,7 @@ mod tests {
         for (name, flags, want) in cases {
             let flags: Vec<String> = flags.iter().map(|s| s.to_string()).collect();
             let got = Profile::from_flags(&flags)
-                .map(Profile::dir)
+                .map(|p| p.row().dir)
                 .map_err(|e| e.variant());
             assert_eq!(got, want.map_err(String::from), "{name}");
         }
