@@ -5,12 +5,12 @@ drives [examples/native-view](../examples/native-view/) on the web in a headless
 
 ## Running it
 
-Build and serve the example on two ports (the second origin for the cross-origin iframe):
+Build and serve the example with [cargo-parallax](cli-web.md) (its `parallax.toml` names the page and
+`frame.html`), and serve the same site on the next port too, the second origin for the cross-origin iframe:
 
 ```sh
-wasm-pack build examples/native-view --target web --no-typescript --no-pack --dev
-python3 -m http.server 8770 --bind 127.0.0.1 --directory examples/native-view &
-python3 -m http.server 8771 --bind 127.0.0.1 --directory examples/native-view &
+(cd examples/native-view && cargo parallax run web --port 8770) &
+python3 -m http.server 8771 --bind 127.0.0.1 --directory target/parallax/web/native-view &
 node scripts/web-checks.mjs http://127.0.0.1:8770/ desktop|mobile <chromium port>|firefox native-view [scale]
 ```
 
@@ -49,6 +49,12 @@ while only the elements change:
 | Chromium 158, phone profile (touch, 2.625, CPU 4x slower) | WebGL2 (SwiftShader) | 2.625 | 0.35 / 0.13 ms | 12.3 / 12.3 fps, 83.9 / 84.3 ms |
 | Chromium 158 headless `--use-angle=gl`, desktop | WebGPU | 1 | 0.16 / 0.13 ms | 60 / 60 fps, 2.7 / 2.0 ms |
 | Firefox (Playwright), desktop and touch | WebGL2 | 1, 1.25 | — | — |
+
+Firefox skips "GPUI field focused from inside a view": Playwright's Firefox (builds 1471 and 1495) drops the focus
+events when a click moves focus into an iframe, headless or headed without a window manager (no window `blur`, not
+even an `<input>`'s `focusout`: its window is never active), and that `blur` is how GPUI learns of it; Chromium runs
+it. CI's `xvfb-run` only gives headless Firefox GL; the browser still runs headless ([ci-gate5.md](ci-gate5.md)). The frames check counts the example's
+per-second log from the second after its mark, so a second that began while the page loaded is not counted.
 
 A WebGL2 canvas is premultiplied with or without views, so the views' cost per frame is the DOM slots and their
 compositing, not transparency. Against the series before these checks were added, the stale-shield, dropped-view,

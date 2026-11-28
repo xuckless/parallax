@@ -130,7 +130,8 @@ const chromium = async (port) => {
 // The page in Playwright's Firefox or WebKit: their pages stay visible and focused whatever else opens.
 const playwright = async (engine) => {
   const launcher = createRequire(`${process.env.PLAYWRIGHT_DIR}/`)("playwright")[engine];
-  const instance = await launcher.launch();
+  // Firefox refuses WebGL on a software GL (a GPU-less CI runner's llvmpipe) unless forced; GPUI needs WebGL2 there.
+  const instance = await launcher.launch(engine === "firefox" ? { firefoxUserPrefs: { "webgl.force-enabled": true } } : {});
   const touch = mode === "mobile" ? { hasTouch: true, userAgent: ANDROID } : {};
   let page;
   // A new page in a new context: Playwright sets the scale per context.
@@ -139,6 +140,7 @@ const playwright = async (engine) => {
     const context = await instance.newContext({ viewport: { width, height }, deviceScaleFactor, ...touch });
     page = await context.newPage();
     page.on("console", (message) => logs.push(message.text()));
+    page.on("pageerror", (error) => logs.push(`page error: ${error.message}`));
   };
   await open(412, 915, Number(scale));
   return {
@@ -164,6 +166,12 @@ const playwright = async (engine) => {
     close: () => instance.close(),
   };
 };
+
+// Waits up to 30 s for the app's "window open"; without it, the page's last console lines say why (no WebGL, a panic).
+async function started() {
+  for (let i = 0; i < 150 && !logs.some((line) => line.includes("window open")); i++) await sleep(200);
+  if (!logs.some((line) => line.includes("window open"))) console.log(`no "window open"; the page logged:\n${logs.slice(-20).join("\n")}`);
+}
 
 const driver = ["firefox", "webkit"].includes(browser) ? await playwright(browser) : await chromium(browser);
 const { js } = driver;
@@ -198,7 +206,7 @@ if (suite === "native-view") {
 }
 
 await driver.navigate(url);
-for (let i = 0; i < 150 && !logs.some((line) => line.includes("window open")); i++) await sleep(200);
+await started();
 // "window open" comes before the first frame; a tap before it hits nothing.
 await sleep(3000);
 
@@ -355,7 +363,7 @@ async function nativeViewChecks() {
     await driver.viewport(900, 700);
     logs.length = 0;
     await driver.navigate(`${url}${query}`);
-    for (let i = 0; i < 150 && !logs.some((line) => line.includes("window open")); i++) await sleep(200);
+    await started();
     await sleep(2500);
   };
   const press = (x, y) => (mode === "mobile" ? driver.tap(x, y) : driver.click(x, y));
@@ -390,10 +398,14 @@ async function nativeViewChecks() {
   console.log(`measure alpha: ${alpha.at(-1)}`);
   check("alpha mode logged", alpha.some((line) => /premultiplied/i.test(line)), true);
   const [gpui0, element0] = await js("[window.gpuiFrames, window.elementFrames]");
+  const framesMark = logs.length;
   await sleep(2000);
   const [gpui1, element1] = await js("[window.gpuiFrames, window.elementFrames]");
-  // The example's own once-a-second count over the same two seconds: GPUI's frames, the canvas element's.
-  const seconds = logs.map((line) => line.match(FRAMES_LINE)).filter(Boolean).slice(-2);
+  // The example's own once-a-second count, GPUI's frames and the canvas element's, for two whole seconds after the
+  // mark: the first line after it counts a second that began before it (still loading: fonts, the first frames).
+  const loggedSeconds = () => logs.slice(framesMark).map((line) => line.match(FRAMES_LINE)).filter(Boolean);
+  for (let i = 0; i < 30 && loggedSeconds().length < 3; i++) await sleep(200);
+  const seconds = loggedSeconds().slice(1, 3);
   const [gpuiLogged, viewLogged] = [1, 2].map((at) => seconds.reduce((sum, second) => sum + Number(second[at]), 0));
   console.log(`measure frames/s: ${seconds.map((second) => second[0]).join("; ")}`);
   check("GPUI frames while only the elements change", [gpui1 - gpui0, seconds.length, gpuiLogged], [0, 2, 0]);
@@ -452,11 +464,19 @@ async function nativeViewChecks() {
     await sleep(400);
     return saidSince(mark, "field key enter");
   };
-  await press(...uncovered("same"));
-  await sleep(500);
+  // The press may land before the reloaded iframe can take focus (seen on CI's Chromium): press again, a few times.
+  for (let i = 0; i < 4 && (i === 0 || (await active()) !== "iframe"); i++) {
+    await press(...uncovered("same"));
+    await sleep(500);
+  }
   const inFrame = await active();
   await command("field");
-  check("GPUI field focused from inside a view: typing reaches it", [inFrame, await enter()], ["iframe", true]);
+  // GPUI learns that focus went into an iframe from the window's `blur`. Playwright's Firefox (builds 1471 and 1495)
+  // drops the focus events when a click moves focus into an iframe, headless or headed without a window manager (as
+  // under xvfb-run, which CI uses only to give headless Firefox GL): no window `blur`, not even an <input>'s focusout,
+  // as its window is never active. So there GPUI cannot know, and the check would test the harness, not the code.
+  if (browser === "firefox") skip("GPUI field focused from inside a view: typing reaches it");
+  else check("GPUI field focused from inside a view: typing reaches it", [inFrame, await enter()], ["iframe", true]);
   await press(...uncovered("same"));
   await sleep(500);
   await command("drop same");

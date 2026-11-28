@@ -6,6 +6,62 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Unreleased (0.1.11)
+
+- Breaking: `cargo parallax run android --release` now installs a release-signed, R8-shrunk APK and needs an upload key
+  in `[android.release]` (before, it put a release Rust library in a debug-signed APK). Migration: add the key
+  (docs/cli-android-release.md), or drop `--release`.
+- Breaking: `cargo-parallax` is now `Apache-2.0 AND BSD-3-Clause` and ships `LICENSE-FLUTTER` and
+  `LICENSE-FLUTTER-WEBSITE` (its Gradle, Xcode, web and macOS templates and its version rules are ported from
+  Flutter). Migration: apps that list their tools' licences add Flutter's BSD-3-Clause notices.
+- Breaking: the examples' hand-written web `index.html` is gone; the web build is `cargo parallax run web` /
+  `build web`. Migration: replace `wasm-pack build` + a static server with `cargo parallax run web`.
+- `cargo parallax build android [--release] [--apk|--aab]`: builds without installing; `--release` makes a signed App
+  Bundle for Google Play (`--apk`: a signed universal APK). The key is `parallax.toml`'s `[android.release]`
+  (`keystore`, `key_alias`); passwords come from `PARALLAX_KEYSTORE_PASSWORD` / `PARALLAX_KEY_PASSWORD` or a prompt,
+  never a file, and are checked with keytool before the build (docs/cli-android-release.md).
+- `cargo parallax run android` uninstalls and reinstalls when an install fails over a build signed with another key.
+- `parallax-android` ships `proguard-rules.pro`, keeping the Java that Rust calls over JNI through R8.
+- `cargo parallax run ios [--release] [--simulator <name|udid> | --device [<name|udid>]]` and `build ios [--release]`:
+  the app's binary in an Xcode project from Flutter's iOS Runner template (iPhone and iPad natively, `app.icon` as
+  the AppIcon set), `xcodebuild`, then `simctl` or `devicectl` installs and launches it with its log on the terminal.
+  New `[ios]` keys: `team` (Apple team id for device runs; Xcode signs with its signed-in account) and `min_ios`
+  (default 17.0). macOS only (docs/cli-ios.md).
+- `cargo parallax run web [--release] [--port <n>] [--host <address>] [--open]` and `build web [--release]`: wasm32
+  build, wasm-bindgen (its version checked against `Cargo.lock`), a host page and manifest from Flutter's web
+  template, `wasm-opt` for `--release` when installed, a built-in development server. New `[web]` keys: `title`,
+  `background`, `index`, `assets` (docs/cli-web.md).
+- `cargo parallax run|build macos [--release]`: the app's bin in a real `.app` (Flutter's Info.plist template,
+  `AppIcon.icns` from `app.icon`, ad-hoc `codesign`), run from inside the bundle with its logs on the terminal. New
+  `[macos]` keys: `touch_native` (`NSIsTouchNative`, default `false`), `archs` (default `["arm64"]`; two make a
+  universal binary), `codesign` (default `true`) (docs/cli-desktop.md).
+- `cargo parallax run|build linux|windows [--release]`: `cargo run` / `cargo build` of the app crate; `run` or
+  `build` with no target picks this machine's desktop.
+- `parallax.toml`: `app.version` (default: the Cargo package version) feeds every target through Flutter's
+  build-name / build-number rules (`1.2.3+4`: Android `versionName` 1.2.3, Apple `CFBundleShortVersionString` 1.2.3
+  and `CFBundleVersion` 4); `android.version_code` sets `versionCode`.
+- CI: a `cargo-parallax` workflow runs every target from a clean checkout through `cargo install --path crates/cli`
+  (Android emulator, iOS simulator, web headless incl. `--release` with wasm-opt, macOS `.app`, Linux and Windows
+  windows, release signing) (docs/ci.md).
+- Docs for app developers: getting started overall and per target (docs/getting-started*.md: Android, iOS, web,
+  macOS, Windows, Linux, each with prerequisites, the command that runs hello and common errors), guides to the
+  touch → mouse rule and `.on_touch` (docs/touch-and-mouse.md), the platform behaviour table and
+  `parallax::set_gesture_tuning` (docs/platform-feel.md), native views (docs/native-views-guide.md), and a credits
+  page for every source Parallax ports (docs/credits.md). The README is now the app developer's front door.
+- hello shows a short guide line under its box or emoji grid and on its trace pad; its and native-view's
+  `parallax.toml` cover every target (native-view gains the app icon); native-view's README says what each target
+  shows.
+- Android `versionCode` follows Flutter: without `android.version_code`, the build number after `+` in `app.version`
+  (else the crate version) is the `versionCode` (`1.2.3+45` → 45; none → 1). Migration: an app that relied on the
+  old fixed `1` while its version has a `+N` sets `android.version_code = 1`.
+- `cargo parallax run web` hardened: request paths are percent-decoded and must be plain file names (no `..`, `:`,
+  Windows drives or their encoded forms), request heads are bounded and time out, the port is bound before the build,
+  app arguments are percent-encoded into the URL, and `--open` on Windows no longer goes through `cmd`.
+- `parallax.toml`: a key named like a password, in any table, is refused without echoing its value; debug Gradle runs
+  never see `PARALLAX_*_PASSWORD`, release runs skip Gradle's configuration cache, an empty key password is refused.
+- `run ios --device` picks only a connected, paired device (Flutter's devicectl transport rule); a simulator name in
+  two iOS runtimes asks for its udid. `build macos` refuses an `app.name` with `/`, `:` or a leading `.`.
+
 ## [0.1.10] - 2026-11-28 — NativeView gate: native views on every platform
 
 Wave 15 (Phase: NativeView, issue #1), fork `parallax-gpui*` 0.3.14-parallax.12 (patches 0047–0072). The NativeView

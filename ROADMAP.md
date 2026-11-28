@@ -411,15 +411,19 @@ WebGPU on NVIDIA, WebView2 popups and device loss on real Windows. Android `View
 
 Wave 16. Sources: Flutter's `flutter_tools` (Xcode project generation, Android release signing and App Bundle).
 
-- [ ] `cargo parallax run ios` (generates the Xcode project, as `flutter_tools` does) and `cargo parallax run web`.
-- [ ] Store builds for app developers (as `flutter_tools` does): `cargo parallax build android --release` signs with the app's own key and
+- [x] `cargo parallax run ios` (generates the Xcode project, as `flutter_tools` does) and `cargo parallax run web`.
+- [x] Store builds for app developers (as `flutter_tools` does): `cargo parallax build android --release` signs with the app's own key and
       outputs an App Bundle (`.aab`) for Google Play. Keystore path and key alias go in `parallax.toml`; passwords
       come from environment variables or a prompt, never from the file. (Development builds stay debug-signed.)
-- [ ] Docs: getting started per target, the touch → mouse rule and its opt-out, the behaviour table, Flutter credits.
-- [ ] Example app polished for every target.
+- [x] Docs: getting started per target, the touch → mouse rule and its opt-out, the behaviour table, Flutter credits.
+- [x] Example app polished for every target.
 
 **Gate 5** (0.1.11): a fresh clone runs the example app on every target through `cargo parallax`, and the docs cover each one.
 Closes the v0.1.x line.
+
+**Gate 5 passed 2026-11-28** ([gate-5.md](docs/gate-5.md)): seven `gate5-*` CI jobs start from a clean checkout and run
+the examples through `cargo parallax` on Android (debug and R8 release), iOS simulator, web (Chromium, Firefox), macOS, Linux
+and Windows, plus release signing. Owner checks owed: iOS device run, macOS windows on screen.
 
 ## Phase 6: Accessibility (v0.2.x)
 
@@ -567,3 +571,4 @@ Facts about upstream (GPUI and Flutter) that shaped this plan. Add a line when u
 | 2026-11-28 | gpui-pre 0.3.14 | gpui_web sizes its canvas from `devicePixelContentBoxSize`, which scale emulation (DevTools' device mode, CDP `Emulation.setDeviceMetricsOverride`, Playwright's `deviceScaleFactor`, Chromium 158 and Firefox) leaves at CSS size while `devicePixelRatio` scales: GPUI drew at the square of the scale. Patch 0070 trusts the box only where it agrees with the CSS box times the ratio. |
 | 2026-11-28 | gpui-pre 0.3.14 | gpui_web's automatic backend choice keeps WebGPU whenever a device is made, but Chromium 158 with its Vulkan feature on NVIDIA's Linux driver (and its default SwiftShader WebGPU) composites every WebGPU canvas black, so GPUI's window was all black. Patch 0072 reads a test clear back and falls back to WebGL2 (docs/web-webgpu.md). |
 | 2026-11-28 | wgpu-hal 30.0.2 (`gles/egl.rs` `choose_config`, `gles/adapter.rs` `surface_capabilities`) | Emulator GL apps render 16-bit RGB 565: `choose_config` asks `ALPHA_SIZE 8` only when EGL has sRGB (`EGL_KHR_gl_colorspace`), which the emulator's EGL lacks. GLES surfaces also report only `CompositeAlphaMode::Opaque` (a `//TODO`) on every device, so a native view's hole is black on GL; parallax-android rebuilds the renderer on Vulkan when a view first shows (API 30+, [native-view-android.md](docs/native-view-android.md)). |
+| 2026-11-28 | Xcode 27.2 (27B52) | Xcode 27 ships no Simulator.app: `Xcode.app/Contents/Applications/` holds `DeviceHub.app`, which shows simulators (and devices) instead. `xcrun simctl` is unchanged, so `cargo parallax run ios` boots, installs and launches without it; the user opens DeviceHub to see the window. Scripts that `open -a Simulator` fail on Xcode 27. |

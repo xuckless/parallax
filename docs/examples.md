@@ -12,7 +12,8 @@ from a mouse, a tap or a key; a tap outside a field blurs it. A two-finger or tr
 `ZOOM` and its label shows the zoom and the pinch's rotation; `hello: pinch end: …` logs each end
 ([pinch.md](pinch.md)). Hovering or long-pressing the box shows its colour as a tooltip; the long press plays the
 platform's long-press haptic ([haptics.md](haptics.md)) with no app code. It is the app of Milestone 0.1.1 in
-[ROADMAP.md](../ROADMAP.md): it opens, draws and reacts to a tap on desktop, web and Android.
+[ROADMAP.md](../ROADMAP.md): it opens, draws and reacts to a tap on desktop, web and Android. A dim line under the
+box or grid (`Shown::guide`, in `GUIDE_TEXT`, a colour no check looks for) and one on the trace pad say what to try.
 
 Two Android checks ride along: 直骨 in `SCRIPTS` change glyph form with the app's language
 ([android-fonts.md](android-fonts.md#locale-changes)), and "Show emoji" swaps the box for 100 distinct emoji
@@ -39,8 +40,8 @@ point per target, all through the `parallax` facade.
 |---|---|---|
 | Desktop | [main.rs](../examples/hello/src/main.rs) | `parallax::run`, then `launch` and `open_window`: the platform ([platform.md](platform.md)) with its behaviour row ([behaviour.md](behaviour.md)) |
 | Android | `parallax::android_main!(launch, open_window)` in lib.rs: `open_window` per Activity | `ParallaxActivity` loads the `cdylib` ([android.md](android.md)) |
-| Web | `start` (`#[wasm_bindgen(start)]`) in lib.rs: `parallax::run` | [index.html](../examples/hello/index.html) imports the wasm-pack module; `favicon.svg` links to the brand icon in [assets/brand/](../assets/brand/) |
-| iOS | none yet | |
+| Web | `start` (`#[wasm_bindgen(start)]`) in lib.rs: `parallax::run` | `cargo parallax run web`: cargo-parallax's [host page](../crates/cli/templates/web/index.html) imports the wasm-bindgen module; `app.icon` (the brand icon in [assets/brand/](../assets/brand/)) is its favicon ([cli-web.md](cli-web.md)) |
+| iOS | [main.rs](../examples/hello/src/main.rs), the desktop one: `parallax::run` on UIKit | `cargo parallax run ios`: the bin inside a generated Xcode project's `Runner.app`, launched by `simctl` or `devicectl` ([cli-ios.md](cli-ios.md)) |
 
 How to build and run it on each target: [examples-run.md](examples-run.md).
 

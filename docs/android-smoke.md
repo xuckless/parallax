@@ -7,9 +7,14 @@ background. The same script runs locally and in the [`android-smoke` CI job](ci.
 ```sh
 scripts/apply-patches.sh
 scripts/android-smoke.sh [serial]   # default: the only device in `adb devices`
+scripts/android-smoke.sh --release  # the R8-shrunk release build, signed with [android.release]'s key
 ```
 
-Needs what [cargo-parallax](cli.md#requirements) needs (`ANDROID_HOME`, an NDK, Java) plus `python3`. It hides
+`--release` needs a key in examples/hello's `parallax.toml` and its password in `PARALLAX_KEYSTORE_PASSWORD`;
+[throwaway-upload-key.sh](../scripts/throwaway-upload-key.sh) makes one. [gate5-android.sh](../scripts/gate5-android.sh)
+runs both builds ([ci-gate5.md](ci-gate5.md)).
+
+Needs what [cargo-parallax](cli-android.md#requirements) needs (`ANDROID_HOME`, an NDK, Java) plus `python3`. It hides
 new system error dialogs (a slow emulator's "Pixel Launcher isn't responding" covered the app in CI), turns auto-rotate
 off in portrait (the `settings` table; an `EXIT` trap puts the old values back, pass or fail), then runs the `steps`
 table in order. It prints each step's name and exits 0 after `all N steps passed` and the renderer line (which GPU

@@ -3,7 +3,9 @@
 # cargo-parallax, drives it with adb, and after each step waits for the logcat line that proves the step worked.
 # Runs the same locally and in CI (docs/android-smoke.md).
 #
-# Usage: scripts/android-smoke.sh [serial]     (default: the only device in `adb devices`)
+# Usage: scripts/android-smoke.sh [--release] [serial]     (default: the only device in `adb devices`)
+#   --release: the R8-shrunk release build, signed with examples/hello/parallax.toml's [android.release] key
+#   (PARALLAX_KEYSTORE_PASSWORD set; scripts/throwaway-upload-key.sh makes one), installed over a debug build.
 # Needs: ANDROID_HOME with platform-tools and an NDK, Java 17+, python3 (see docs/cli.md, Requirements).
 set -euo pipefail
 
@@ -15,6 +17,8 @@ app=$hello_app
 # Typed into the prose field; the app logs only its length, never the text (docs/examples.md).
 typed=smoke
 
+release=''
+if [[ ${1:-} == --release ]]; then release=--release; shift; fi
 serial=${1:-}
 if [[ -z $serial ]]; then
   devices=$("$adb" devices | awk 'NR > 1 && $2 == "device" { print $1 }')
@@ -111,7 +115,7 @@ sep=$'\x1f'
 steps=()
 step() { steps+=("$1$sep$2$sep$3$sep$4"); }
 drawn="parallax: first frame drawn on a [0-9]+x[0-9]+"
-step "launch" "hello_android_run $serial" "$drawn portrait surface" 60
+step "launch" "hello_android_run $serial $release" "$drawn portrait surface" 60
 step "tap the box" "tap_colour 3b82f6" "box colour ef4444 \(touch click" 20
 step "focus the field" "tap_colour ffffff" "insets in pixels: .*ime Edges .*bottom: [1-9]" 20
 step "type and submit" "on_device input text $typed && on_device input keyevent KEYCODE_ENTER" "text field submitted: ${#typed} bytes" 20
