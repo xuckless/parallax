@@ -467,7 +467,7 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
     let signing = signing(app_dir, config, args.profile, sdk.host)?;
     // Rendered before the long build so a bad SVG fails fast; written with the other project files.
     let icon_files = match &config.icon {
-        Some(svg) => icon::launcher_icon(&app_dir.join(svg))?,
+        Some(svg) => icon::Svg::read(&app_dir.join(svg))?.launcher_icon()?,
         None => Vec::new(),
     };
 

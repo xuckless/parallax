@@ -63,7 +63,7 @@ pub fn command(
 fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, CliError> {
     // Rendered before the long build so a bad SVG fails fast.
     let icon = match &config.icon {
-        Some(svg) => Some(icon::icns(&app_dir.join(svg))?),
+        Some(svg) => Some(icon::Svg::read(&app_dir.join(svg))?.icns()?),
         None => None,
     };
     let cargo_app = App::find(app_dir)?;

@@ -213,7 +213,9 @@ pub fn command(
     let signing = signing(verb, row, config.ios.team.as_deref())?;
     // Rendered before the long build so a bad SVG fails fast; written with the other project files.
     let icon_files = match &config.icon {
-        Some(svg) => icon::app_icon_set(&app_dir.join(svg), &icon_sizes(APP_ICON_JSON)?)?,
+        Some(svg) => {
+            icon::Svg::read(&app_dir.join(svg))?.app_icon_set(&icon_sizes(APP_ICON_JSON)?)?
+        }
         None => Vec::new(),
     };
 
