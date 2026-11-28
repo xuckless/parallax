@@ -33,6 +33,9 @@ Each crate credits its sources in its README.
 metadata (`+parallax.1`) can't be used, crates.io rejects versions that differ only in it.
 
 - **New upstream version:** [`sync-upstream.sh`](../scripts/sync-upstream.sh) runs `fork-version.sh reset` (revision 1).
+  A Zed-main snapshot ([vendor-zed.md](vendor-zed.md)) is its own version, `<next gpui-pre patch>-zed.<short rev>`,
+  so its fork is e.g. `0.3.15-zed.ec7624f-parallax.1`. Rerunning the sync after rebasing patches bumps the revision;
+  reset it to 1 if that version was never published.
 - **Patches changed between syncs:** `scripts/fork-version.sh bump` raises the revision and rewrites the three
   `parallax-gpui*` pins in [`Cargo.toml`](../Cargo.toml). `fork-crates.sh` refuses to run while pins and revision disagree.
 - **Content drift:** `FORK_REVISION` also records a sha256 of `upstream/UPSTREAM` + the sorted patches. Change either
