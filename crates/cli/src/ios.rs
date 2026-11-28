@@ -1,7 +1,12 @@
 //! `cargo parallax run ios` and `build ios`: cargo builds the app's binary, a generated Xcode project (Flutter's
 //! Runner template) bundles and signs it, then `simctl` or `devicectl` installs and launches it with its log on the
-//! terminal. Step by step in docs/cli-ios.md. Decisions are pure functions over plain values; `command` and the destinations' `list` and `launch` are the
-//! thin shell.
+//! terminal. Step by step in docs/cli-ios.md. Decisions are pure functions over plain values; `command` and the
+//! destinations' `list` and `launch` are the thin shell.
+//!
+//! `xcodebuild_args` and `signing` are ported from flutter/flutter packages/flutter_tools/lib/src/ios/mac.dart
+//! (`buildXcodeProject`), `generated_xcconfig` follows ios/xcode_build_settings.dart's Generated.xcconfig, and
+//! `CONNECTION_INTERFACES` is ios/core_devices.dart's `IOSCoreDevice.connectionInterface`, all @ 3.50.1. Copyright
+//! 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};

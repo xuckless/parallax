@@ -1,6 +1,11 @@
 //! `cargo parallax run|build macos [--release]`: the app crate's bin built per `macos.archs`, wrapped in a real
 //! `.app` (Info.plist, AppIcon.icns, ad-hoc signature), then run from inside the bundle so AppKit reads its Info.plist.
 //! docs/cli-desktop.md. Decisions are pure functions over plain values; `bundle` is the thin shell.
+//!
+//! `info_plist`'s settings are ported from flutter/flutter
+//! packages/flutter_tools/templates/app/macos.tmpl/Runner/Configs/AppInfo.xcconfig.tmpl @ 3.50.1 (the Info.plist
+//! template is templates/macos/Info.plist). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
+//! third_party/flutter/LICENSE.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

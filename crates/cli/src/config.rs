@@ -1,5 +1,8 @@
 //! `parallax.toml`: the app's declarative build description. Reference: docs/cli.md; per-target tables in
 //! docs/cli-android-release.md, docs/cli-ios.md, docs/cli-web.md and docs/cli-desktop.md.
+//!
+//! No ported code: the one value from Flutter it held, FlutterPlugin.kt's `versionCode` fallback, is in version.rs
+//! with its header. `[android.release]` and the passwords' env vars are Parallax's own.
 
 use std::path::PathBuf;
 
