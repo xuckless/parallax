@@ -22,7 +22,7 @@ no fixed schedule and no planned last number.
 
 - Every gate that passes ships a release. Merged, verified work between gates may ship one too.
 - The v0.1.x line ends when Gate 5 passes; v0.2.x starts then. v0.3.x starts when Gate 6 passes (owner decision,
-  2026-11-27).
+  2026-11-27). Gate 5 passed on 2026-11-28, so v0.1.x is closed at 0.1.11. v0.2.x (accessibility, Phase 6) is next.
 - Every release: CI green on all six targets, `NOTICE` and `third_party/flutter/PORTED.md` current, crate license
   fields right, no GPL editor code, a `CHANGELOG.md` entry.
 

@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-parallax"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "anyhow",
  "icns",
@@ -2196,7 +2196,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hello"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "env_logger",
  "log",
@@ -3014,7 +3014,7 @@ dependencies = [
 
 [[package]]
 name = "native-view"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "anyhow",
  "env_logger",
@@ -3632,7 +3632,7 @@ dependencies = [
 
 [[package]]
 name = "parallax"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "log",
  "parallax-android",
@@ -3643,7 +3643,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-android"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "android_logger",
  "anyhow",
@@ -3666,7 +3666,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-ext"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "parallax-gpui",
  "parallax-platform",
@@ -4097,7 +4097,7 @@ version = "0.3.14-parallax.12"
 
 [[package]]
 name = "parallax-platform"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "parallax-android",
  "parallax-gpui",
@@ -4108,7 +4108,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-web"
-version = "0.1.10"
+version = "0.1.11"
 
 [[package]]
 name = "parking"
@@ -5816,7 +5816,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "touch-inject"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "windows 0.62.2",
 ]

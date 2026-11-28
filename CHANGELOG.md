@@ -6,16 +6,32 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
-### Unreleased (0.1.11)
+## [0.1.11] - 2026-11-28 — Gate 5: cargo parallax on every target (closes v0.1.x)
 
-- Breaking: `cargo parallax run android --release` now installs a release-signed, R8-shrunk APK and needs an upload key
+Wave 16 (Phase 5: tooling and docs), fork `parallax-gpui*` 0.3.14-parallax.12 unchanged (no patch changed). Gate 5
+passed (docs/gate-5.md): from a clean checkout, `cargo parallax` runs the examples on Android (debug and R8 release),
+the iOS simulator, the web (Chromium, Firefox), macOS, Linux and Windows, and every target has a getting-started page.
+This release closes the v0.1.x line; v0.2.x (accessibility) is next.
+
+### Breaking changes
+
+- `cargo parallax run android --release` now installs a release-signed, R8-shrunk APK and needs an upload key
   in `[android.release]` (before, it put a release Rust library in a debug-signed APK). Migration: add the key
   (docs/cli-android-release.md), or drop `--release`.
-- Breaking: `cargo-parallax` is now `Apache-2.0 AND BSD-3-Clause` and ships `LICENSE-FLUTTER` and
+- `cargo-parallax` is now `Apache-2.0 AND BSD-3-Clause` and ships `LICENSE-FLUTTER` and
   `LICENSE-FLUTTER-WEBSITE` (its Gradle, Xcode, web and macOS templates and its version rules are ported from
   Flutter). Migration: apps that list their tools' licences add Flutter's BSD-3-Clause notices.
-- Breaking: the examples' hand-written web `index.html` is gone; the web build is `cargo parallax run web` /
+- The examples' hand-written web `index.html` is gone; the web build is `cargo parallax run web` /
   `build web`. Migration: replace `wasm-pack build` + a static server with `cargo parallax run web`.
+- The app's version now comes from `parallax.toml`'s `app.version`, defaulting to the Cargo package version (before,
+  Android's `versionName` was a fixed `0.0.0`). Migration: set `app.version` in `parallax.toml` to ship another
+  version than the crate's.
+- Android `versionCode` follows Flutter: without `android.version_code`, the build number after `+` in `app.version`
+  (else the crate version) is the `versionCode` (`1.2.3+45` → 45; none → 1). Migration: an app that relied on the
+  old fixed `1` while its version has a `+N` sets `android.version_code = 1`.
+
+### Added
+
 - `cargo parallax build android [--release] [--apk|--aab]`: builds without installing; `--release` makes a signed App
   Bundle for Google Play (`--apk`: a signed universal APK). The key is `parallax.toml`'s `[android.release]`
   (`keystore`, `key_alias`); passwords come from `PARALLAX_KEYSTORE_PASSWORD` / `PARALLAX_KEY_PASSWORD` or a prompt,
@@ -40,9 +56,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax.toml`: `app.version` (default: the Cargo package version) feeds every target through Flutter's
   build-name / build-number rules (`1.2.3+4`: Android `versionName` 1.2.3, Apple `CFBundleShortVersionString` 1.2.3
   and `CFBundleVersion` 4); `android.version_code` sets `versionCode`.
-- CI: a `cargo-parallax` workflow runs every target from a clean checkout through `cargo install --path crates/cli`
+- CI: seven `gate5-*` jobs run every target from a clean checkout through `cargo install --path crates/cli`
   (Android emulator, iOS simulator, web headless incl. `--release` with wasm-opt, macOS `.app`, Linux and Windows
-  windows, release signing) (docs/ci.md).
+  windows, release signing) (docs/ci-gate5.md, docs/gate-5.md).
 - Docs for app developers: getting started overall and per target (docs/getting-started*.md: Android, iOS, web,
   macOS, Windows, Linux, each with prerequisites, the command that runs hello and common errors), guides to the
   touch → mouse rule and `.on_touch` (docs/touch-and-mouse.md), the platform behaviour table and
@@ -51,9 +67,6 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - hello shows a short guide line under its box or emoji grid and on its trace pad; its and native-view's
   `parallax.toml` cover every target (native-view gains the app icon); native-view's README says what each target
   shows.
-- Android `versionCode` follows Flutter: without `android.version_code`, the build number after `+` in `app.version`
-  (else the crate version) is the `versionCode` (`1.2.3+45` → 45; none → 1). Migration: an app that relied on the
-  old fixed `1` while its version has a `+N` sets `android.version_code = 1`.
 - `cargo parallax run web` hardened: request paths are percent-decoded and must be plain file names (no `..`, `:`,
   Windows drives or their encoded forms), request heads are bounded and time out, the port is bound before the build,
   app arguments are percent-encoded into the URL, and `--open` on Windows no longer goes through `cmd`.
