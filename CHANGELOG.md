@@ -51,6 +51,16 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - hello shows a short guide line under its box or emoji grid and on its trace pad; its and native-view's
   `parallax.toml` cover every target (native-view gains the app icon); native-view's README says what each target
   shows.
+- Android `versionCode` follows Flutter: without `android.version_code`, the build number after `+` in `app.version`
+  (else the crate version) is the `versionCode` (`1.2.3+45` → 45; none → 1). Migration: an app that relied on the
+  old fixed `1` while its version has a `+N` sets `android.version_code = 1`.
+- `cargo parallax run web` hardened: request paths are percent-decoded and must be plain file names (no `..`, `:`,
+  Windows drives or their encoded forms), request heads are bounded and time out, the port is bound before the build,
+  app arguments are percent-encoded into the URL, and `--open` on Windows no longer goes through `cmd`.
+- `parallax.toml`: a key named like a password, in any table, is refused without echoing its value; debug Gradle runs
+  never see `PARALLAX_*_PASSWORD`, release runs skip Gradle's configuration cache, an empty key password is refused.
+- `run ios --device` picks only a connected, paired device (Flutter's devicectl transport rule); a simulator name in
+  two iOS runtimes asks for its udid. `build macos` refuses an `app.name` with `/`, `:` or a leading `.`.
 
 ## [0.1.10] - 2026-11-28 — NativeView gate: native views on every platform
 
