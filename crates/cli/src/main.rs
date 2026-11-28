@@ -18,107 +18,147 @@ use std::path::Path;
 use config::Config;
 use error::CliError;
 
-/// A platform `cargo parallax` builds for.
+/// What a command does with its target: `run` builds, installs and launches; `build` stops at the package.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Target {
-    Android,
-    Ios,
-    Web,
-    Macos,
-    Linux,
-    Windows,
+pub enum Verb {
+    Run,
+    Build,
 }
 
-struct TargetRow {
+/// Every verb, in the order of each command's `flags`.
+const VERBS: [Verb; 2] = [Verb::Run, Verb::Build];
+
+impl Verb {
+    /// The verb as typed, also cargo's own subcommand for it (desktop.rs).
+    pub fn name(self) -> &'static str {
+        match self {
+            Verb::Run => "run",
+            Verb::Build => "build",
+        }
+    }
+}
+
+/// Where a target builds, and whether `<verb>` with no target picks it.
+enum Kind {
+    /// Android, iOS and the web: always named. `host` is the `std::env::consts::OS` it builds on (no cross builds);
+    /// `None`: any host.
+    Mobile { host: Option<&'static str> },
+    /// A desktop: built only on its own OS `host`, and what `<verb>` with no target picks there.
+    Desktop { host: &'static str },
+}
+
+impl Kind {
+    fn host(&self) -> Option<&'static str> {
+        match self {
+            Kind::Mobile { host } => *host,
+            Kind::Desktop { host } => Some(host),
+        }
+    }
+}
+
+/// A command's work: the verb, the app directory, its parsed `parallax.toml`, the flags after `<verb> <target>` and
+/// the app's own arguments (after `--`, `run` only). Each handler parses its own flags.
+type Handler = fn(Verb, &Path, &Config, &[String], &[String]) -> Result<(), CliError>;
+
+struct Command {
+    /// The target's name on the command line.
     name: &'static str,
-    target: Target,
-    /// `std::env::consts::OS` the target builds on (no cross builds); `None`: any host.
-    host: Option<&'static str>,
-    /// A desktop: `<verb>` with no target picks the desktop whose `host` is this machine's OS.
-    desktop: bool,
+    kind: Kind,
+    handler: Handler,
+    /// The flags of `run <name>` and `build <name>`, in `VERBS` order, for the usage text. docs/cli.md's command table
+    /// mirrors them: change both together.
+    flags: [&'static str; 2],
 }
 
-/// Target name on the command line → target. To add a target: add its variant, a row and its `COMMANDS` rows.
-const TARGETS: [TargetRow; 6] = [
-    TargetRow {
+/// Target → where it builds, its handler and its flags. To add a target: add a row.
+const COMMANDS: [Command; 6] = [
+    Command {
         name: "android",
-        target: Target::Android,
-        host: None,
-        desktop: false,
+        kind: Kind::Mobile { host: None },
+        handler: android::command,
+        flags: [
+            "[--release] [--device <serial>]",
+            "[--release] [--apk|--aab]",
+        ],
     },
-    TargetRow {
+    Command {
         name: "ios",
-        target: Target::Ios,
-        host: Some("macos"),
-        desktop: false,
+        kind: Kind::Mobile {
+            host: Some("macos"),
+        },
+        handler: ios::command,
+        flags: [
+            "[--release] [--simulator <name|udid> | --device [<name|udid>]]",
+            "[--release]",
+        ],
     },
-    TargetRow {
+    Command {
         name: "web",
-        target: Target::Web,
-        host: None,
-        desktop: false,
+        kind: Kind::Mobile { host: None },
+        handler: web::command,
+        flags: [
+            "[--release] [--port <n>] [--host <address>] [--open]",
+            "[--release]",
+        ],
     },
-    TargetRow {
+    Command {
         name: "macos",
-        target: Target::Macos,
-        host: Some("macos"),
-        desktop: true,
+        kind: Kind::Desktop { host: "macos" },
+        handler: macos::command,
+        flags: ["[--release]", "[--release]"],
     },
-    TargetRow {
+    Command {
         name: "linux",
-        target: Target::Linux,
-        host: Some("linux"),
-        desktop: true,
+        kind: Kind::Desktop { host: "linux" },
+        handler: desktop::command,
+        flags: ["[--release]", "[--release]"],
     },
-    TargetRow {
+    Command {
         name: "windows",
-        target: Target::Windows,
-        host: Some("windows"),
-        desktop: true,
+        kind: Kind::Desktop { host: "windows" },
+        handler: desktop::command,
+        flags: ["[--release]", "[--release]"],
     },
 ];
 
-/// A command's work: the app directory, its parsed `parallax.toml`, the flags after `<verb> <target>` and the app's
-/// own arguments (after `--`, `run` only). Each handler parses its own flags.
-type Handler = fn(&Path, &Config, &[String], &[String]) -> Result<(), CliError>;
-
-/// One `cargo parallax <verb> <target>` command: verb, target, handler.
-type Command = (&'static str, Target, Handler);
-
-/// (verb, target) → handler. To add a command: add a row and its line to `USAGE` in error.rs.
-const COMMANDS: [Command; 12] = [
-    ("run", Target::Android, android::run),
-    ("build", Target::Android, android::build),
-    ("run", Target::Ios, ios::run),
-    ("build", Target::Ios, ios::build),
-    ("run", Target::Web, web::run),
-    ("build", Target::Web, web::build),
-    ("run", Target::Macos, macos::run),
-    ("build", Target::Macos, macos::build),
-    ("run", Target::Linux, desktop::run),
-    ("build", Target::Linux, desktop::build),
-    ("run", Target::Windows, desktop::run),
-    ("build", Target::Windows, desktop::build),
+/// Usage lines that are no single command.
+const USAGE_NOTES: [&str; 2] = [
+    "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
+    "  cargo parallax run <target> … -- <app args>   (the app's own arguments)",
 ];
+
+/// Every command and its flags, one line each, from `COMMANDS`, then `USAGE_NOTES`.
+pub fn usage() -> String {
+    COMMANDS
+        .iter()
+        .flat_map(|command| {
+            VERBS.iter().zip(command.flags).map(|(verb, flags)| {
+                format!("  cargo parallax {} {} {flags}", verb.name(), command.name)
+            })
+        })
+        .chain(USAGE_NOTES.iter().map(|note| note.to_string()))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let ((_, _, handler), flags, app_args) = command(&args, std::env::consts::OS)?;
+    let (command, verb, flags, app_args) = parse(&args, std::env::consts::OS)?;
     let app_dir = std::env::current_dir()?;
     let path = app_dir.join("parallax.toml");
     let text = std::fs::read_to_string(&path)
         .map_err(|source| CliError::ConfigMissing { path, source })?;
     let config = Config::parse(&text)?;
-    handler(&app_dir, &config, flags, app_args)?;
+    (command.handler)(verb, &app_dir, &config, flags, app_args)?;
     Ok(())
 }
 
-/// The arguments of a command: its flags, then the app's own arguments after `--`.
-type Parsed<'a> = (&'static Command, &'a [String], &'a [String]);
+/// The command, its verb, its flags, then the app's own arguments after `--`.
+type Parsed<'a> = (&'static Command, Verb, &'a [String], &'a [String]);
 
 /// `[parallax] <verb> [<target>] <flags…> [-- <app args…>]` on host OS `host`; cargo passes the leading `parallax`
 /// when run as `cargo parallax`. No target (nothing, or a flag, after the verb): this machine's desktop.
-fn command<'a>(args: &'a [String], host: &str) -> Result<Parsed<'a>, CliError> {
+fn parse<'a>(args: &'a [String], host: &str) -> Result<Parsed<'a>, CliError> {
     let args = match args.first().map(String::as_str) {
         Some("parallax") => &args[1..],
         _ => args,
@@ -126,29 +166,29 @@ fn command<'a>(args: &'a [String], host: &str) -> Result<Parsed<'a>, CliError> {
     let [verb, rest @ ..] = args else {
         return Err(CliError::Usage("expected a command".into()));
     };
-    let (row, flags) = match rest {
+    let verb = *VERBS
+        .iter()
+        .find(|v| v.name() == verb)
+        .ok_or_else(|| CliError::Usage(format!("unknown command {verb:?}")))?;
+    let (command, flags) = match rest {
         [name, flags @ ..] if !name.starts_with("--") => (
-            TARGETS
+            COMMANDS
                 .iter()
-                .find(|t| t.name == name)
+                .find(|c| c.name == name)
                 .ok_or_else(|| CliError::Usage(format!("unknown target {name:?}")))?,
             flags,
         ),
         flags => (
-            TARGETS
+            COMMANDS
                 .iter()
-                .find(|t| t.desktop && t.host == Some(host))
+                .find(|c| matches!(c.kind, Kind::Desktop { host: h } if h == host))
                 .ok_or(CliError::NoHostDesktop(host.to_string()))?,
             flags,
         ),
     };
-    let command = COMMANDS
-        .iter()
-        .find(|(v, t, _)| v == verb && *t == row.target)
-        .ok_or_else(|| CliError::Usage(format!("unknown command `{verb} {}`", row.name)))?;
-    if let Some(needed) = row.host.filter(|needed| *needed != host) {
+    if let Some(needed) = command.kind.host().filter(|needed| *needed != host) {
         return Err(CliError::WrongHost {
-            target: row.name,
+            target: command.name,
             needed,
             host: host.to_string(),
         });
@@ -157,12 +197,12 @@ fn command<'a>(args: &'a [String], host: &str) -> Result<Parsed<'a>, CliError> {
         Some(at) => (&flags[..at], &flags[at + 1..]),
         None => (flags, &flags[flags.len()..]),
     };
-    if *verb != "run" && !app_args.is_empty() {
+    if verb != Verb::Run && !app_args.is_empty() {
         return Err(CliError::Usage(
             "app arguments after `--` go with `run` only".into(),
         ));
     }
-    Ok((command, flags, app_args))
+    Ok((command, verb, flags, app_args))
 }
 
 #[cfg(test)]
@@ -177,63 +217,63 @@ mod tests {
             &'a str,
             &'a [&'a str],
             &'a str,
-            Result<(&'a str, Target, &'a [&'a str]), &'a str>,
+            Result<(&'a str, &'a str, &'a [&'a str]), &'a str>,
         );
-        let cases: [Case; 26] = [
+        let cases: [Case; 27] = [
             (
                 "as cargo subcommand",
                 &["parallax", "run", "android"],
                 "linux",
-                Ok(("run", Target::Android, &[])),
+                Ok(("run", "android", &[])),
             ),
             (
                 "as binary",
                 &["run", "android"],
                 "linux",
-                Ok(("run", Target::Android, &[])),
+                Ok(("run", "android", &[])),
             ),
             (
                 "flags go to the handler",
                 &["parallax", "build", "android", "--release", "--apk"],
                 "windows",
-                Ok(("build", Target::Android, &["--release", "--apk"])),
+                Ok(("build", "android", &["--release", "--apk"])),
             ),
             (
                 "run ios on a Mac",
                 &["run", "ios", "--simulator", "iPad Air"],
                 "macos",
-                Ok(("run", Target::Ios, &["--simulator", "iPad Air"])),
+                Ok(("run", "ios", &["--simulator", "iPad Air"])),
             ),
             (
                 "build ios on a Mac",
                 &["build", "ios"],
                 "macos",
-                Ok(("build", Target::Ios, &[])),
+                Ok(("build", "ios", &[])),
             ),
             ("ios off a Mac", &["run", "ios"], "linux", Err("WrongHost")),
             (
                 "run web anywhere",
                 &["run", "web", "--port", "9000"],
                 "windows",
-                Ok(("run", Target::Web, &["--port", "9000"])),
+                Ok(("run", "web", &["--port", "9000"])),
             ),
             (
                 "build web",
                 &["build", "web", "--release"],
                 "linux",
-                Ok(("build", Target::Web, &["--release"])),
+                Ok(("build", "web", &["--release"])),
             ),
             (
                 "run macos",
                 &["parallax", "run", "macos"],
                 "macos",
-                Ok(("run", Target::Macos, &[])),
+                Ok(("run", "macos", &[])),
             ),
             (
                 "build macos --release",
                 &["build", "macos", "--release"],
                 "macos",
-                Ok(("build", Target::Macos, &["--release"])),
+                Ok(("build", "macos", &["--release"])),
             ),
             (
                 "macos off a Mac",
@@ -245,7 +285,7 @@ mod tests {
                 "run linux",
                 &["run", "linux"],
                 "linux",
-                Ok(("run", Target::Linux, &[])),
+                Ok(("run", "linux", &[])),
             ),
             (
                 "windows off Windows",
@@ -257,19 +297,19 @@ mod tests {
                 "no target: host desktop on macOS",
                 &["parallax", "run"],
                 "macos",
-                Ok(("run", Target::Macos, &[])),
+                Ok(("run", "macos", &[])),
             ),
             (
                 "no target, flags only: host desktop on Linux",
                 &["run", "--release"],
                 "linux",
-                Ok(("run", Target::Linux, &["--release"])),
+                Ok(("run", "linux", &["--release"])),
             ),
             (
                 "no target: host desktop on Windows",
                 &["build"],
                 "windows",
-                Ok(("build", Target::Windows, &[])),
+                Ok(("build", "windows", &[])),
             ),
             (
                 "no target on a host with no desktop row",
@@ -290,29 +330,26 @@ mod tests {
                 Err("Usage"),
             ),
             ("unknown target", &["run", "symbian"], "linux", Err("Usage")),
+            ("unknown verb alone", &["deploy"], "linux", Err("Usage")),
             ("no command", &["parallax"], "linux", Err("Usage")),
             ("nothing", &[], "linux", Err("Usage")),
             (
                 "app arguments after --",
                 &["run", "windows", "--release", "--", "--view", "webview2"],
                 "windows",
-                Ok((
-                    "run",
-                    Target::Windows,
-                    &["--release", "--", "--view", "webview2"],
-                )),
+                Ok(("run", "windows", &["--release", "--", "--view", "webview2"])),
             ),
             (
                 "app arguments, no target",
                 &["run", "--", "--view", "webview2"],
                 "linux",
-                Ok(("run", Target::Linux, &["--", "--view", "webview2"])),
+                Ok(("run", "linux", &["--", "--view", "webview2"])),
             ),
             (
                 "bare -- is no app argument",
                 &["run", "android", "--"],
                 "linux",
-                Ok(("run", Target::Android, &[])),
+                Ok(("run", "android", &[])),
             ),
             (
                 "app arguments with build",
@@ -323,13 +360,13 @@ mod tests {
         ];
         for (name, args, host, want) in cases {
             let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-            let got = command(&args, host)
-                .map(|((verb, target, _), flags, app)| {
+            let got = parse(&args, host)
+                .map(|(command, verb, flags, app)| {
                     let app = match app {
                         [] => Vec::new(),
                         app => [&["--".to_string()], app].concat(),
                     };
-                    (*verb, *target, [flags, app.as_slice()].concat())
+                    (verb.name(), command.name, [flags, app.as_slice()].concat())
                 })
                 .map_err(|e| e.variant());
             let want = want
@@ -339,5 +376,24 @@ mod tests {
                 .map_err(String::from);
             assert_eq!(got, want, "{name}");
         }
+    }
+
+    #[test]
+    fn usage_has_every_command() {
+        let usage = usage();
+        for command in &COMMANDS {
+            for verb in VERBS {
+                let line = format!(
+                    "  cargo parallax {} {} [--release]",
+                    verb.name(),
+                    command.name
+                );
+                assert!(usage.contains(&line), "{line:?} in\n{usage}");
+            }
+        }
+        assert_eq!(
+            usage.lines().count(),
+            COMMANDS.len() * VERBS.len() + USAGE_NOTES.len()
+        );
     }
 }

@@ -5,23 +5,12 @@ use std::path::PathBuf;
 use crate::android::{ABIS, HOSTS};
 use crate::macos::ARCHS;
 
-/// Every command and its flags, one line each: the rows of `COMMANDS` in main.rs.
-const USAGE: &str = "  cargo parallax run android [--release] [--device <serial>]
-  cargo parallax build android [--release] [--apk|--aab]
-  cargo parallax run ios [--release] [--simulator <name|udid> | --device [<name|udid>]]
-  cargo parallax build ios [--release]
-  cargo parallax run web [--release] [--port <n>] [--host <address>] [--open]
-  cargo parallax build web [--release]
-  cargo parallax run|build macos|linux|windows [--release]
-  cargo parallax run|build [--release]   (no target: this machine's desktop)
-  cargo parallax run <target> … -- <app args>   (the app's own arguments)";
-
 /// How to make an upload key; the command from Flutter's Android deployment guide.
 const KEYTOOL_GENKEY: &str = "keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload";
 
 #[derive(Debug, thiserror::Error)]
 pub enum CliError {
-    #[error("usage:\n{USAGE}\n{0}")]
+    #[error("usage:\n{usage}\n{0}", usage = crate::usage())]
     Usage(String),
     #[error(
         "cargo parallax builds {target} apps only on {needed} (host is {host}); they are not cross-built"

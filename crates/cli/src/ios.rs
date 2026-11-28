@@ -11,7 +11,7 @@ use crate::cargo::{self, CARGO_FIX, Profile, capture, step};
 use crate::config::Config;
 use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
-use crate::{icon, version};
+use crate::{Verb, icon, version};
 
 /// Where the app runs.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,13 +114,6 @@ const GENERATED_XCCONFIG: &str = "Parallax/Generated.xcconfig";
 
 const XCODE_FIX: &str = "Install Xcode from the App Store, open it once, then: sudo xcode-select -s /Applications/Xcode.app";
 
-/// `run ios` installs and launches; `build ios` stops at the `.app`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Action {
-    Run,
-    Build,
-}
-
 pub struct IosArgs {
     pub profile: Profile,
     pub destination: Destination,
@@ -145,37 +138,6 @@ struct Candidate {
     id: String,
     /// Booted (simulator) or paired (device): what `run` picks from when none is named.
     ready: bool,
-}
-
-/// `run ios … [-- <app args>]`: the app's arguments go to its process, as `simctl launch` / `devicectl … launch`
-/// arguments after the bundle id.
-pub fn run(
-    app_dir: &Path,
-    config: &Config,
-    args: &[String],
-    app: &[String],
-) -> Result<(), CliError> {
-    ios(app_dir, config, Action::Run, &parse_run(args)?, app)
-}
-
-pub fn build(
-    app_dir: &Path,
-    config: &Config,
-    args: &[String],
-    _: &[String],
-) -> Result<(), CliError> {
-    ios(
-        app_dir,
-        config,
-        Action::Build,
-        // `build ios` always builds for devices.
-        &IosArgs {
-            profile: Profile::from_flags(args)?,
-            destination: Destination::Device,
-            pick: None,
-        },
-        &[],
-    )
 }
 
 /// `run ios` flags: `[--release] [--simulator <name|udid> | --device [<name|udid>]]`.
@@ -213,18 +175,28 @@ fn parse_run(args: &[String]) -> Result<IosArgs, CliError> {
     Ok(parsed)
 }
 
-fn ios(
+/// `run ios … [-- <app args>]` builds, installs and launches, the app's arguments going to its process (`simctl
+/// launch` / `devicectl … launch` arguments after the bundle id); `build ios [--release]` builds for devices only.
+pub fn command(
+    verb: Verb,
     app_dir: &Path,
     config: &Config,
-    action: Action,
-    args: &IosArgs,
+    flags: &[String],
     app_args: &[String],
 ) -> Result<(), CliError> {
+    let args = match verb {
+        Verb::Run => parse_run(flags)?,
+        Verb::Build => IosArgs {
+            profile: Profile::from_flags(flags)?,
+            destination: Destination::Device,
+            pick: None,
+        },
+    };
     if !is_bundle_id(&config.id) {
         return Err(CliError::BadBundleId(config.id.clone()));
     }
     let row = destination_row(args.destination);
-    let signing = signing(action, args.destination, config.ios.team.as_deref())?;
+    let signing = signing(verb, args.destination, config.ios.team.as_deref())?;
     // Rendered before the long build so a bad SVG fails fast; written with the other project files.
     let icon_files = match &config.icon {
         Some(svg) => icon::app_icon_set(&app_dir.join(svg), &icon_sizes(APP_ICON_JSON)?)?,
@@ -241,9 +213,9 @@ fn ios(
         .join(&package.name);
 
     // Fail on a missing simulator or device before the long build.
-    let picked = match action {
-        Action::Build => None,
-        Action::Run => Some(pick_candidate(&project, row, args.pick.as_deref())?),
+    let picked = match verb {
+        Verb::Build => None,
+        Verb::Run => Some(pick_candidate(&project, row, args.pick.as_deref())?),
     };
 
     let arch = std::env::consts::ARCH;
@@ -463,16 +435,12 @@ fn rust_target(destination: Destination, arch: &str) -> Option<&'static str> {
 }
 
 /// Simulators sign ad hoc; a device needs the team, except for `build ios`, which then builds unsigned.
-fn signing(
-    action: Action,
-    destination: Destination,
-    team: Option<&str>,
-) -> Result<Signing, CliError> {
-    match (destination, team, action) {
+fn signing(verb: Verb, destination: Destination, team: Option<&str>) -> Result<Signing, CliError> {
+    match (destination, team, verb) {
         (Destination::Simulator, _, _) => Ok(Signing::Off),
         (Destination::Device, Some(team), _) => Ok(Signing::Team(team.to_string())),
-        (Destination::Device, None, Action::Build) => Ok(Signing::Off),
-        (Destination::Device, None, Action::Run) => Err(CliError::TeamMissing),
+        (Destination::Device, None, Verb::Build) => Ok(Signing::Off),
+        (Destination::Device, None, Verb::Run) => Err(CliError::TeamMissing),
     }
 }
 
@@ -847,10 +815,10 @@ mod tests {
 
     #[test]
     fn signing_table() {
-        // (row name, action, destination, team, expected)
+        // (row name, verb, destination, team, expected)
         type Case<'a> = (
             &'a str,
-            Action,
+            Verb,
             Destination,
             Option<&'a str>,
             Result<Signing, &'a str>,
@@ -859,49 +827,49 @@ mod tests {
         let cases: [Case; 6] = [
             (
                 "simulator run ignores the team",
-                Action::Run,
+                Verb::Run,
                 Destination::Simulator,
                 Some("ABCDE12345"),
                 Ok(Signing::Off),
             ),
             (
                 "simulator run without team",
-                Action::Run,
+                Verb::Run,
                 Destination::Simulator,
                 None,
                 Ok(Signing::Off),
             ),
             (
                 "device run signs",
-                Action::Run,
+                Verb::Run,
                 Destination::Device,
                 Some("ABCDE12345"),
                 Ok(team()),
             ),
             (
                 "device run needs a team",
-                Action::Run,
+                Verb::Run,
                 Destination::Device,
                 None,
                 Err("TeamMissing"),
             ),
             (
                 "device build signs with a team",
-                Action::Build,
+                Verb::Build,
                 Destination::Device,
                 Some("ABCDE12345"),
                 Ok(team()),
             ),
             (
                 "device build without team is unsigned",
-                Action::Build,
+                Verb::Build,
                 Destination::Device,
                 None,
                 Ok(Signing::Off),
             ),
         ];
-        for (name, action, destination, team, want) in cases {
-            let got = signing(action, destination, team).map_err(|e| e.variant());
+        for (name, verb, destination, team, want) in cases {
+            let got = signing(verb, destination, team).map_err(|e| e.variant());
             assert_eq!(got, want.map_err(String::from), "{name}");
         }
     }

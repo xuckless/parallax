@@ -5,39 +5,23 @@
 use std::path::Path;
 use std::process::Command;
 
+use crate::Verb;
 use crate::cargo::{self, CARGO_FIX, Profile, step};
 use crate::config::Config;
 use crate::error::CliError;
 
-/// `run linux|windows [--release] [-- <app args>]`: the app's arguments go after cargo run's own `--`.
-pub fn run(
+/// `run linux|windows [--release] [-- <app args>]` is `cargo run`, the app's arguments after cargo run's own `--`;
+/// `build` is `cargo build`.
+pub fn command(
+    verb: Verb,
     app_dir: &Path,
     _config: &Config,
-    flags: &[String],
-    app: &[String],
-) -> Result<(), CliError> {
-    cargo(app_dir, "run", "cargo run", flags, app)
-}
-
-pub fn build(
-    app_dir: &Path,
-    _config: &Config,
-    flags: &[String],
-    _: &[String],
-) -> Result<(), CliError> {
-    cargo(app_dir, "build", "cargo build", flags, &[])
-}
-
-fn cargo(
-    app_dir: &Path,
-    verb: &str,
-    step_name: &'static str,
     flags: &[String],
     app: &[String],
 ) -> Result<(), CliError> {
     let profile = Profile::from_flags(flags)?;
     let mut cmd = Command::new(cargo::cargo());
-    cmd.args([verb, "--manifest-path"])
+    cmd.args([verb.name(), "--manifest-path"])
         .arg(app_dir.join("Cargo.toml"))
         .args(profile.cargo_args());
     if !app.is_empty() {
@@ -45,7 +29,7 @@ fn cargo(
     }
     step(
         &mut cmd,
-        step_name,
+        "cargo",
         CARGO_FIX,
         "See cargo's output above".into(),
     )

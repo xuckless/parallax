@@ -13,7 +13,7 @@ use crate::cargo::{self, CARGO_FIX, MetaPackage, Metadata, Profile, capture, spa
 use crate::config::Config;
 use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
-use crate::{icon, version};
+use crate::{Verb, icon, version};
 
 /// One Android ABI. `clang_target` is the NDK's clang prefix (it differs from the Rust target only for armv7).
 #[derive(Debug, PartialEq)]
@@ -145,14 +145,6 @@ impl Package {
             Package::Aab => ("bundle", "bundle", "aab"),
         }
     }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Verb {
-    /// Build, install and launch.
-    Run,
-    /// Build only.
-    Build,
 }
 
 /// One `run android` / `build android` invocation, from its flags.
@@ -395,30 +387,41 @@ impl Sdk {
     }
 }
 
-/// `cargo parallax run android`: build, install, launch.
-pub fn run(
+/// `run android` builds, installs and launches; `build android` builds and says where the package is.
+pub fn command(
+    verb: Verb,
     app_dir: &Path,
     config: &Config,
     flags: &[String],
     app: &[String],
 ) -> Result<(), CliError> {
-    let args = parse_args(Verb::Run, flags)?;
+    let args = parse_args(verb, flags)?;
     let extras = intent_extras(app)?;
     let sdk = Sdk::find()?;
-    let adb = existing(
-        sdk.dir
-            .join("platform-tools")
-            .join(format!("adb{}", sdk.host.exe_suffix)),
-        "adb",
-        ADB_FIX,
-    )?;
     // Fail on a missing device before the long build.
-    let devices = capture(Command::new(&adb).arg("devices"), "adb devices", ADB_FIX)?;
-    let serial = pick_device(
-        &online_devices(&String::from_utf8_lossy(&devices)),
-        args.device.as_deref(),
-    )?;
+    let device = match verb {
+        Verb::Build => None,
+        Verb::Run => {
+            let adb = existing(
+                sdk.dir
+                    .join("platform-tools")
+                    .join(format!("adb{}", sdk.host.exe_suffix)),
+                "adb",
+                ADB_FIX,
+            )?;
+            let devices = capture(Command::new(&adb).arg("devices"), "adb devices", ADB_FIX)?;
+            let serial = pick_device(
+                &online_devices(&String::from_utf8_lossy(&devices)),
+                args.device.as_deref(),
+            )?;
+            Some((adb, serial))
+        }
+    };
     let apk = package(app_dir, config, &args, &sdk)?;
+    let Some((adb, serial)) = device else {
+        println!("cargo parallax: built {}", apk.display());
+        return Ok(());
+    };
 
     let install = || {
         step(
@@ -455,20 +458,6 @@ pub fn run(
         String::new(),
     )?;
     println!("cargo parallax: launched {component} on {serial}. Logs: adb -s {serial} logcat");
-    Ok(())
-}
-
-/// `cargo parallax build android`: build only, and say where the package is.
-pub fn build(
-    app_dir: &Path,
-    config: &Config,
-    flags: &[String],
-    _: &[String],
-) -> Result<(), CliError> {
-    let args = parse_args(Verb::Build, flags)?;
-    let sdk = Sdk::find()?;
-    let out = package(app_dir, config, &args, &sdk)?;
-    println!("cargo parallax: built {}", out.display());
     Ok(())
 }
 

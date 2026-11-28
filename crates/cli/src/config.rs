@@ -878,9 +878,9 @@ mod tests {
             ),
         ];
         for (name, text, variant, holds) in cases {
-            let message = Config::parse(&text).map_err(|e| (e.variant(), e.to_string()));
-            let Err((got, message)) = message else {
-                panic!("{name}: parsed");
+            let (got, message) = match Config::parse(&text) {
+                Ok(_) => ("parsed".to_string(), String::new()),
+                Err(e) => (e.variant(), e.to_string()),
             };
             assert_eq!(got, variant, "{name}: {message}");
             assert!(message.contains(holds), "{name}: {message}");

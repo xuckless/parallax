@@ -9,7 +9,7 @@ use crate::cargo::{self, CARGO_FIX, Profile, step};
 use crate::config::Config;
 use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
-use crate::{icon, version};
+use crate::{Verb, icon, version};
 
 /// One macOS CPU architecture.
 #[derive(Debug, PartialEq)]
@@ -36,23 +36,19 @@ const MIN_MACOS: &str = "12.0";
 
 const INFO_PLIST: &str = include_str!("../templates/macos/Info.plist");
 
-pub fn build(
-    app_dir: &Path,
-    config: &Config,
-    flags: &[String],
-    _: &[String],
-) -> Result<(), CliError> {
-    bundle(app_dir, config, Profile::from_flags(flags)?).map(|_| ())
-}
-
-/// `run macos [--release] [-- <app args>]`: the app's arguments go to the bundle's executable.
-pub fn run(
+/// `build macos [--release]` makes the bundle; `run macos [--release] [-- <app args>]` also runs it, the app's
+/// arguments going to the bundle's executable.
+pub fn command(
+    verb: Verb,
     app_dir: &Path,
     config: &Config,
     flags: &[String],
     app: &[String],
 ) -> Result<(), CliError> {
     let executable = bundle(app_dir, config, Profile::from_flags(flags)?)?;
+    if verb == Verb::Build {
+        return Ok(());
+    }
     // Run from inside the bundle (not `open`), so the logs stream here and Ctrl-C stops the app.
     println!("cargo parallax: running {}", executable.display());
     step(

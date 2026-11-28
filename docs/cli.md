@@ -3,6 +3,9 @@
 `cargo parallax <verb> <target> [flags]` builds the app crate in the current directory for one target, from the
 `parallax.toml` next to its `Cargo.toml`. Install: `cargo install --path crates/cli` (or `cargo install cargo-parallax`).
 
+The flags below mirror the `flags` column of `COMMANDS` in [main.rs](../crates/cli/src/main.rs), which also prints
+them as the usage text; change both together.
+
 | Command | What it does | Doc |
 |---|---|---|
 | `run android [--release] [--device <serial>]` | NDK build, generated Gradle project, `adb install`, launch | [cli-android.md](cli-android.md) |
@@ -20,7 +23,7 @@
 
 | File | Holds |
 |---|---|
-| [main.rs](../crates/cli/src/main.rs) | One `Target` enum, the `TARGETS` table (name, host it builds on, desktop or not) and the `COMMANDS` table (verb, target → handler). Each handler parses its own flags. To add a command: a row there and a line in `USAGE` ([error.rs](../crates/cli/src/error.rs)) |
+| [main.rs](../crates/cli/src/main.rs) | One `Verb` enum (`run`, `build`) and the `COMMANDS` table, one row per target: name, `Kind` (`Mobile` or `Desktop`, with the host OS it builds on), handler, and the flags of each verb, from which the usage text is generated. Every handler takes the verb and parses its own flags. To add a target: a row there and its lines in the table above |
 | [cargo.rs](../crates/cli/src/cargo.rs) | What every target shares: `Profile` (`--release`, Cargo's dir, Gradle's and Xcode's build type), `cargo metadata` (the app package, its `cdylib`, its bin), running tools (`step`, `capture`) |
 | [template.rs](../crates/cli/src/template.rs) | `{{key}}` templates, XML escaping, writing generated files, clearing a generated tree |
 | [config.rs](../crates/cli/src/config.rs) | `parallax.toml`: one `*_DEFAULTS` table per section (`APP_`, `ANDROID_`, `IOS_`, `WEB_`, `MACOS_`), every value checked |

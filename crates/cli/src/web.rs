@@ -7,6 +7,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+use crate::Verb;
 use crate::cargo::{self, CARGO_FIX, Metadata, Profile, step};
 use crate::config::{Config, Web};
 use crate::error::CliError;
@@ -108,36 +109,32 @@ struct WebArgs {
     open: bool,
 }
 
-/// `run web [--release] [--port <n>] [--host <address>] [--open] [-- <app args>]`: a page has no argv, so the app's
-/// arguments become the URL's query (`-- offset view=x` → `?offset&view=x`, each part percent-encoded), which the app
-/// reads from `location`.
-pub fn run(
+/// `build web [--release]` writes the site; `run web [--release] [--port <n>] [--host <address>] [--open] [-- <app
+/// args>]` also serves it. A page has no argv, so the app's arguments become the URL's query (`-- offset view=x` →
+/// `?offset&view=x`, each part percent-encoded), which the app reads from `location`.
+pub fn command(
+    verb: Verb,
     app_dir: &Path,
     config: &Config,
-    args: &[String],
+    flags: &[String],
     app: &[String],
 ) -> Result<(), CliError> {
-    let args = parse_args(args, true)?;
-    // Bound before the long build, so a port in use fails in a second.
-    let addr = args.addr;
-    let listener = TcpListener::bind(addr).map_err(|source| CliError::Bind { addr, source })?;
-    let dist = build_dist(app_dir, config, args.profile)?;
-    serve(listener, &dist, &page_url(addr, app), args.open)
+    let args = parse_args(verb, flags)?;
+    match verb {
+        Verb::Build => build_dist(app_dir, config, args.profile).map(|_| ()),
+        Verb::Run => {
+            // Bound before the long build, so a port in use fails in a second.
+            let addr = args.addr;
+            let listener =
+                TcpListener::bind(addr).map_err(|source| CliError::Bind { addr, source })?;
+            let dist = build_dist(app_dir, config, args.profile)?;
+            serve(listener, &dist, &page_url(addr, app), args.open)
+        }
+    }
 }
 
-/// `build web [--release]`.
-pub fn build(
-    app_dir: &Path,
-    config: &Config,
-    args: &[String],
-    _: &[String],
-) -> Result<(), CliError> {
-    let args = parse_args(args, false)?;
-    build_dist(app_dir, config, args.profile).map(|_| ())
-}
-
-/// Flags after `run web` (`serving`) or `build web`, which takes only `--release`.
-fn parse_args(args: &[String], serving: bool) -> Result<WebArgs, CliError> {
+/// Flags after `run web`, or `build web`, which takes only `--release`.
+fn parse_args(verb: Verb, args: &[String]) -> Result<WebArgs, CliError> {
     let mut out = WebArgs {
         profile: Profile::Debug,
         addr: DEFAULT_ADDR,
@@ -149,15 +146,15 @@ fn parse_args(args: &[String], serving: bool) -> Result<WebArgs, CliError> {
             rest.next()
                 .ok_or_else(|| CliError::Usage(format!("{arg} needs {what}")))
         };
-        match (arg.as_str(), serving) {
+        match (arg.as_str(), verb) {
             ("--release", _) => out.profile = Profile::Release,
-            ("--port", true) => {
+            ("--port", Verb::Run) => {
                 let port = value("a port number")?;
                 out.addr.set_port(port.parse().map_err(|_| {
                     CliError::Usage(format!("--port {port:?} is not a port number"))
                 })?);
             }
-            ("--host", true) => {
+            ("--host", Verb::Run) => {
                 let host = value("an IP address")?;
                 out.addr.set_ip(host.parse().map_err(|_| {
                     CliError::Usage(format!(
@@ -165,7 +162,7 @@ fn parse_args(args: &[String], serving: bool) -> Result<WebArgs, CliError> {
                     ))
                 })?);
             }
-            ("--open", true) => out.open = true,
+            ("--open", Verb::Run) => out.open = true,
             (other, _) => return Err(CliError::Usage(format!("unknown argument {other:?}"))),
         }
     }
@@ -573,54 +570,54 @@ mod tests {
 
     #[test]
     fn parse_args_table() {
-        // (row name, flags, serving (run) or not (build), expected (profile dir, address, --open) or a usage error)
+        // (row name, flags, verb, expected (profile dir, address, --open) or a usage error)
         type Case<'a> = (
             &'a str,
             &'a [&'a str],
-            bool,
+            Verb,
             Option<(&'a str, &'a str, bool)>,
         );
         let cases: [Case; 14] = [
             (
                 "run defaults",
                 &[],
-                true,
+                Verb::Run,
                 Some(("debug", "127.0.0.1:8080", false)),
             ),
             (
                 "build defaults",
                 &[],
-                false,
+                Verb::Build,
                 Some(("debug", "127.0.0.1:8080", false)),
             ),
             (
                 "run release",
                 &["--release"],
-                true,
+                Verb::Run,
                 Some(("release", "127.0.0.1:8080", false)),
             ),
             (
                 "build release",
                 &["--release"],
-                false,
+                Verb::Build,
                 Some(("release", "127.0.0.1:8080", false)),
             ),
             (
                 "port",
                 &["--port", "9000"],
-                true,
+                Verb::Run,
                 Some(("debug", "127.0.0.1:9000", false)),
             ),
             (
                 "LAN host",
                 &["--host", "0.0.0.0"],
-                true,
+                Verb::Run,
                 Some(("debug", "0.0.0.0:8080", false)),
             ),
             (
                 "IPv6 host",
                 &["--host", "::1"],
-                true,
+                Verb::Run,
                 Some(("debug", "[::1]:8080", false)),
             ),
             (
@@ -633,19 +630,24 @@ mod tests {
                     "--host",
                     "192.168.1.2",
                 ],
-                true,
+                Verb::Run,
                 Some(("release", "192.168.1.2:1234", true)),
             ),
-            ("port without number", &["--port"], true, None),
-            ("port not a number", &["--port", "web"], true, None),
-            ("port out of range", &["--port", "70000"], true, None),
-            ("host a name", &["--host", "localhost"], true, None),
-            ("build takes no port", &["--port", "9000"], false, None),
-            ("unknown flag", &["--fast"], true, None),
+            ("port without number", &["--port"], Verb::Run, None),
+            ("port not a number", &["--port", "web"], Verb::Run, None),
+            ("port out of range", &["--port", "70000"], Verb::Run, None),
+            ("host a name", &["--host", "localhost"], Verb::Run, None),
+            (
+                "build takes no port",
+                &["--port", "9000"],
+                Verb::Build,
+                None,
+            ),
+            ("unknown flag", &["--fast"], Verb::Run, None),
         ];
-        for (name, args, serving, want) in cases {
+        for (name, args, verb, want) in cases {
             let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-            let got = parse_args(&args, serving)
+            let got = parse_args(verb, &args)
                 .map(|a| (a.profile.dir(), a.addr.to_string(), a.open))
                 .map_err(|e| e.variant());
             let want = want
