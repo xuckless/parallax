@@ -45,8 +45,8 @@ fn cargo(
     }
     step(
         &mut cmd,
-        CARGO_FIX,
         step_name,
+        CARGO_FIX,
         "See cargo's output above".into(),
     )
 }

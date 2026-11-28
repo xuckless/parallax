@@ -164,11 +164,11 @@ pub fn capture(
     }
 }
 
-/// Runs `cmd` with its output on the terminal.
+/// Runs `cmd` with its output on the terminal. Same argument order as `capture`, then the hint on failure.
 pub fn step(
     cmd: &mut Command,
-    fix: &'static str,
     step: &'static str,
+    fix: &'static str,
     hint: String,
 ) -> Result<(), CliError> {
     let status = cmd.status().map_err(|e| spawn_error(cmd, fix, e))?;

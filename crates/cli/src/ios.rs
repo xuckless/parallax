@@ -255,8 +255,8 @@ fn ios(
             .args(args.profile.cargo_args())
             .args(["--target", triple])
             .env("IPHONEOS_DEPLOYMENT_TARGET", &config.ios.min_ios),
-        CARGO_FIX,
         "cargo build",
+        CARGO_FIX,
         format!("If the target is missing: rustup target add {triple}"),
     )?;
 
@@ -308,8 +308,8 @@ fn ios(
                 &signing,
             ))
             .current_dir(&project),
-        XCODE_FIX,
         "xcodebuild",
+        XCODE_FIX,
         format!(
             "See Xcode's output above; open {} in Xcode for details",
             project.join("Runner.xcodeproj").display()
@@ -346,14 +346,14 @@ fn launch_simulator(
     };
     step(
         &mut simctl(&["bootstatus", &sim.udid, "-b"]),
-        XCODE_FIX,
         "xcrun simctl bootstatus -b",
+        XCODE_FIX,
         String::new(),
     )?;
     step(
         simctl(&["install", &sim.udid]).arg(app),
-        XCODE_FIX,
         "xcrun simctl install",
+        XCODE_FIX,
         "This is sometimes caused by a malformed Info.plist".into(),
     )?;
     println!(
@@ -369,8 +369,8 @@ fn launch_simulator(
             bundle_id,
         ])
         .args(app_args),
-        XCODE_FIX,
         "xcrun simctl launch",
+        XCODE_FIX,
         String::new(),
     )
 }
@@ -386,8 +386,8 @@ fn launch_device(
         Command::new("xcrun")
             .args(["devicectl", "device", "install", "app", "--device", &device.id])
             .arg(app),
-        XCODE_FIX,
         "xcrun devicectl device install app",
+        XCODE_FIX,
         "Unlock the device; the first time, trust the developer in Settings → General → VPN & Device Management"
             .into(),
     )?;
@@ -409,8 +409,8 @@ fn launch_device(
                 bundle_id,
             ])
             .args(app_args),
-        XCODE_FIX,
         "xcrun devicectl device process launch",
+        XCODE_FIX,
         "Unlock the device and run again".into(),
     )
 }

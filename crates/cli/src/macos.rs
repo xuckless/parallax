@@ -57,8 +57,8 @@ pub fn run(
     println!("cargo parallax: running {}", executable.display());
     step(
         Command::new(&executable).args(app),
-        "Run cargo parallax build macos and check the bundle",
         "the app",
+        "Run cargo parallax build macos and check the bundle",
         String::new(),
     )
 }
@@ -88,8 +88,8 @@ fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, 
     let targets: Vec<&str> = archs.iter().map(|a| a.rust_target).collect();
     step(
         &mut build,
-        CARGO_FIX,
         "cargo build",
+        CARGO_FIX,
         format!(
             "If a target is missing: rustup target add {}",
             targets.join(" ")
@@ -142,8 +142,8 @@ fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, 
                 .args(several)
                 .arg("-output")
                 .arg(&executable),
-            XCODE_FIX,
             "lipo -create",
+            XCODE_FIX,
             String::new(),
         )?,
     }
@@ -152,8 +152,8 @@ fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, 
             Command::new("codesign")
                 .args(["--force", "--sign", "-"])
                 .arg(&app),
-            XCODE_FIX,
             "codesign --sign -",
+            XCODE_FIX,
             "Or set macos.codesign = false in parallax.toml".into(),
         )?;
     }

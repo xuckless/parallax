@@ -425,8 +425,8 @@ pub fn run(
             Command::new(&adb)
                 .args(["-s", &serial, "install", "-r"])
                 .arg(&apk),
-            ADB_FIX,
             "adb install",
+            ADB_FIX,
             String::new(),
         )
     };
@@ -450,8 +450,8 @@ pub fn run(
                 "-s", &serial, "shell", "am", "start", "-W", "-n", &component,
             ])
             .args(&extras),
-        ADB_FIX,
         "adb shell am start",
+        ADB_FIX,
         String::new(),
     )?;
     println!("cargo parallax: launched {component} on {serial}. Logs: adb -s {serial} logcat");
@@ -504,8 +504,8 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
     let targets: Vec<&str> = abis.iter().map(|a| a.rust_target).collect();
     step(
         &mut build,
-        CARGO_FIX,
         "cargo build",
+        CARGO_FIX,
         format!(
             "If a target is missing: rustup target add {}",
             targets.join(" ")
@@ -570,8 +570,8 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
     }
     step(
         &mut gradle,
-        JAVA_FIX,
         "gradle",
+        JAVA_FIX,
         format!(
             "See Gradle's output above (a signing failure names the keystore or key); the project is in {}",
             project.display()

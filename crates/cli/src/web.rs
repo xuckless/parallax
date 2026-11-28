@@ -226,8 +226,8 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
             .args(["build", "--lib", "--target", WASM_TARGET, "--manifest-path"])
             .arg(&manifest)
             .args(profile.cargo_args()),
-        CARGO_FIX,
         "cargo build",
+        CARGO_FIX,
         format!("If the target is missing: rustup target add {WASM_TARGET}"),
     )?;
 
@@ -249,8 +249,8 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
             .arg("--out-dir")
             .arg(&pkg)
             .arg(&wasm),
-        BINDGEN_FIX,
         "wasm-bindgen",
+        BINDGEN_FIX,
         String::new(),
     )?;
     if web.optimise {
