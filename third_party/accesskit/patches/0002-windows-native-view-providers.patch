@@ -5,8 +5,10 @@ the window's own tree (GPUI's `NativeView` element, core patch 0076) can carry t
 page's (`ICoreWebView2CompositionController2::get_AutomationProvider`). The placeholder's fragment answers
 `FirstChild` / `LastChild` with it; `ElementProviderFromPoint` over the placeholder and `GetFocus` while it is
 focused ask the view's fragment root, falling back to its root fragment. Providers are kept as agile references,
-since UIA calls providers on its own threads. Hooks into AccessKit's files: a field on `Adapter` and `Context`, three
-checks in node.rs.
+since UIA calls providers on its own threads. The view's provider is never called under AccessKit's tree lock (the
+reference is cloned under it, resolved after): resolving may marshal into the window's STA thread, which can be
+blocked waiting for that lock in a tree update, a deadlock. Hooks into AccessKit's files: a field on `Adapter` and
+`Context`, three checks in node.rs.
 
 Why: UIA fragments stop at the HWND's provider, so a WebView2 page hosted through visual hosting (no child window)
 was unreachable for Narrator. AccessKit has no foreign-object node; this is the smallest stitch.
@@ -138,10 +140,10 @@ index cd1b646..1888e41 100644
  mod util;
 diff --git a/accesskit_windows/src/native_views.rs b/accesskit_windows/src/native_views.rs
 new file mode 100644
-index 0000000..f3a5364
+index 0000000..55690c6
 --- /dev/null
 +++ b/accesskit_windows/src/native_views.rs
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,87 @@
 +// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
 +// option, as the rest of this crate.
 +
@@ -152,6 +154,9 @@ index 0000000..f3a5364
 +//! app hands it to [`crate::Adapter::set_native_views`] and the placeholder's fragment answers `FirstChild` and
 +//! `LastChild` with it, hit tests and focus inside it go to it, so Narrator reads the page in reading order. The
 +//! provider's own fragments answer every other navigation, their parent included.
++//!
++//! The view's provider is never called under AccessKit's tree lock: a call may marshal into the window's thread,
++//! which may be waiting for that lock to apply an update. Callers take a [`View`] under the lock, drop it, then ask.
 +
 +use accesskit::{NodeId as LocalNodeId, TreeId};
 +use accesskit_consumer::{Node, Tree};
@@ -188,56 +193,73 @@ index 0000000..f3a5364
 +        Ok(())
 +    }
 +
-+    /// The view's root fragment when `node` is a placeholder of the window's own tree with a view that has one.
-+    pub(crate) fn fragment(&self, tree: &Tree, node: &Node) -> Option<IRawElementProviderFragment> {
++    /// The view at `node` when it is a placeholder of the window's own tree. Callers hold AccessKit's tree lock, so
++    /// this only clones the reference: resolving it may marshal into the window's thread (an STA), which can be
++    /// waiting for that lock to apply a tree update. Use the [`View`] once the lock is dropped.
++    pub(crate) fn view(&self, tree: &Tree, node: &Node) -> Option<View> {
 +        let (local_id, tree_id) = tree.state().locate_node(node.id())?;
 +        if tree_id != TreeId::ROOT {
 +            return None;
 +        }
 +        let views = self.0.read().ok()?;
-+        views.get(&local_id)?.resolve().ok()?.cast().ok()
++        views.get(&local_id).cloned().map(View)
 +    }
 +}
 +
-+/// What a fragment root inside the view answers for `ask`, or the view's root fragment when it is no fragment root.
-+pub(crate) fn inside(
-+    fragment: IRawElementProviderFragment,
-+    ask: impl FnOnce(&IRawElementProviderFragmentRoot) -> Result<IRawElementProviderFragment>,
-+) -> IRawElementProviderFragment {
-+    fragment
-+        .cast::<IRawElementProviderFragmentRoot>()
-+        .and_then(|root| ask(&root))
-+        .unwrap_or(fragment)
++/// A native view's provider, taken out from under AccessKit's locks. Every method calls into the view's provider, so
++/// call them with no AccessKit lock held.
++pub(crate) struct View(AgileReference<IUnknown>);
++
++impl View {
++    /// The view's root fragment, if the provider still resolves to one.
++    pub(crate) fn fragment(&self) -> Option<IRawElementProviderFragment> {
++        self.0.resolve().ok()?.cast().ok()
++    }
++
++    /// What a fragment root inside the view answers for `ask`, or the view's root fragment when it is no fragment
++    /// root or has no answer.
++    pub(crate) fn inside(
++        &self,
++        ask: impl FnOnce(&IRawElementProviderFragmentRoot) -> Result<IRawElementProviderFragment>,
++    ) -> Option<IRawElementProviderFragment> {
++        let fragment = self.fragment()?;
++        Some(
++            fragment
++                .cast::<IRawElementProviderFragmentRoot>()
++                .and_then(|root| ask(&root))
++                .unwrap_or(fragment),
++        )
++    }
 +}
 diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
-index 41cb62b..546de18 100644
+index 41cb62b..2893b41 100644
 --- a/accesskit_windows/src/node.rs
 +++ b/accesskit_windows/src/node.rs
-@@ -1071,7 +1071,17 @@ impl IRawElementProviderSimple_Impl for PlatformNode_Impl {
+@@ -1071,6 +1071,18 @@ impl IRawElementProviderSimple_Impl for PlatformNode_Impl {
  #[allow(non_snake_case)]
  impl IRawElementProviderFragment_Impl for PlatformNode_Impl {
      fn Navigate(&self, direction: NavigateDirection) -> Result<IRawElementProviderFragment> {
--        self.resolve_with_context(|node, context| {
-+        self.with_tree_and_context(|tree, context| {
-+            let node = self.node(tree)?;
-+            // Parallax: a native view's provider is its placeholder's only child (native_views.rs).
-+            if matches!(
-+                direction,
-+                NavigateDirection_FirstChild | NavigateDirection_LastChild
-+            ) {
-+                if let Some(fragment) = context.native_views.fragment(tree, &node) {
-+                    return Ok(fragment);
-+                }
++        // Parallax: a native view's provider is its placeholder's only child (native_views.rs).
++        if matches!(
++            direction,
++            NavigateDirection_FirstChild | NavigateDirection_LastChild
++        ) {
++            let view = self.with_tree_and_context(|tree, context| {
++                Ok(context.native_views.view(tree, &self.node(tree)?))
++            })?;
++            if let Some(fragment) = view.and_then(|view| view.fragment()) {
++                return Ok(fragment);
 +            }
++        }
+         self.resolve_with_context(|node, context| {
              let result = match direction {
                  NavigateDirection_Parent => node.filtered_parent(&filter_with_root_exception),
-                 NavigateDirection_NextSibling => node.following_filtered_siblings(&filter).next(),
-@@ -1146,13 +1156,20 @@ impl IRawElementProviderFragment_Impl for PlatformNode_Impl {
+@@ -1146,22 +1158,41 @@ impl IRawElementProviderFragment_Impl for PlatformNode_Impl {
  #[allow(non_snake_case)]
  impl IRawElementProviderFragmentRoot_Impl for PlatformNode_Impl {
      fn ElementProviderFromPoint(&self, x: f64, y: f64) -> Result<IRawElementProviderFragment> {
 -        self.resolve_with_context(|node, context| {
-+        self.with_tree_and_context(|tree, context| {
++        let (fragment, view) = self.with_tree_and_context(|tree, context| {
 +            let node = self.node(tree)?;
              let client_top_left = context.client_top_left();
              let point = Point::new(x - client_top_left.x, y - client_top_left.y);
@@ -245,29 +267,37 @@ index 41cb62b..546de18 100644
              node.node_at_point(point, &filter).map_or_else(
                  || Err(Error::empty()),
                  |node| {
-+                    // Parallax: a point over a native view is the view's to resolve (native_views.rs).
-+                    if let Some(fragment) = context.native_views.fragment(tree, &node) {
-+                        return Ok(crate::native_views::inside(fragment, |root| unsafe {
-+                            root.ElementProviderFromPoint(x, y)
-+                        }));
-+                    }
-                     Ok(context
-                         .get_or_create_platform_node(node.id())
-                         .into_interface())
-@@ -1162,8 +1179,15 @@ impl IRawElementProviderFragmentRoot_Impl for PlatformNode_Impl {
+-                    Ok(context
+-                        .get_or_create_platform_node(node.id())
+-                        .into_interface())
++                    Ok((
++                        context
++                            .get_or_create_platform_node(node.id())
++                            .into_interface(),
++                        context.native_views.view(tree, &node),
++                    ))
+                 },
+             )
+-        })
++        })?;
++        // Parallax: a point over a native view is the view's to resolve (native_views.rs).
++        Ok(view
++            .and_then(|view| view.inside(|root| unsafe { root.ElementProviderFromPoint(x, y) }))
++            .unwrap_or(fragment))
      }
  
      fn GetFocus(&self) -> Result<IRawElementProviderFragment> {
--        self.with_tree_state_and_context(|state, context| {
-+        self.with_tree_and_context(|tree, context| {
-+            let state = tree.state();
++        // Parallax: focus on a native view is wherever the view has it (native_views.rs).
++        let view = self.with_tree_and_context(|tree, context| {
++            Ok(tree
++                .state()
++                .focus()
++                .and_then(|node| context.native_views.view(tree, &node)))
++        })?;
++        if let Some(fragment) = view.and_then(|view| view.inside(|root| unsafe { root.GetFocus() }))
++        {
++            return Ok(fragment);
++        }
+         self.with_tree_state_and_context(|state, context| {
              if let Some(node) = state.focus() {
-+                // Parallax: focus on a native view is wherever the view has it (native_views.rs).
-+                if let Some(fragment) = context.native_views.fragment(tree, &node) {
-+                    return Ok(crate::native_views::inside(fragment, |root| unsafe {
-+                        root.GetFocus()
-+                    }));
-+                }
                  let id = node.id();
-                 let self_id = if let Some(id) = self.node_id {
-                     id
