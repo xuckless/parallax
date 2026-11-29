@@ -1,6 +1,7 @@
 // Ported from AccessKit/accesskit platforms/android/src/util.rs @ accesskit_android-v0.7.5
 // (c88605b96d04431f9c3c792464a0f2f253480e94). Copyright 2025 The AccessKit Authors. MIT OR Apache-2.0, see
 // LICENSE-ACCESSKIT. Parallax changes: JNI failures return `Error` instead of panicking.
+// From Flutter (BSD-3-Clause, see third_party/flutter/LICENSE): `Range::from_node`'s open ends for a progress bar (node.rs header).
 //
 // Fixes from AccessKit main, one commit each: #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #803 (c4e9eeb) `is_accessibility_enabled`, asked per raise rather than kept in a global.
 
@@ -9,6 +10,7 @@
 // the LICENSE-APACHE file) or the MIT license (found in
 // the LICENSE-MIT file), at your option.
 
+use accesskit::Role;
 use accesskit_consumer::{Node, NodeId};
 use jni::{
     JNIEnv,
@@ -88,10 +90,14 @@ impl Range {
         if node.has_value() {
             return None;
         }
+        // Parallax, from Flutter's ProgressBarRoleConfigurator: a progress bar without a minimum or a maximum has
+        // open ends (negative and positive infinity); other ranges need both.
+        let open = matches!(node.role(), Role::ProgressIndicator | Role::Meter);
+        let end = |value: Option<f64>, open_end: f64| value.or(open.then_some(open_end));
         Some(Self {
             current: node.numeric_value()?,
-            min: node.min_numeric_value()?,
-            max: node.max_numeric_value()?,
+            min: end(node.min_numeric_value(), f64::NEG_INFINITY)?,
+            max: end(node.max_numeric_value(), f64::INFINITY)?,
             step: node.numeric_value_step(),
         })
     }

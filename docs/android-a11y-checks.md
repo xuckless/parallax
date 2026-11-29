@@ -68,7 +68,7 @@ emulator's dump checks. AccessKit's behaviour is the expected one where it diffe
   the middle).
 - **Filled from Flutter** (AccessKit sets none of it; ported from `BaseRoleConfigurator` and its role configurators,
   one commit each, listed in [a11y/node.rs](../crates/android/src/a11y/node.rs)'s header): `itAddsMenuToClassName`
-  and the popup flag.
+  and the popup flag, `itAddsRangeInfoToProgressBar_missingMinAndMaxValue`.
 - **Gaps (AccessKit sets none of it):** `itDescribesTextFieldsWithTextAndHint` (hint), `itSetsHeadingWhenHeadingLevelIsPositive`,
   `itAddsCollectionInfoAPI32/33`, `itAddsCollectionItemInfoAPI32/33`, `itSetsExpandedStateBasedOnFlagsCorrectly`,
   expand/collapse, `itCanPerformSetText`, `itSetsNodeImportantForAccessibility*`, `itSetsTraversalAfter`,

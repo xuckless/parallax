@@ -342,6 +342,20 @@ fn node_infos() {
                     && info.url() == Some("https://flutter.dev")
             },
         },
+        InfoRow {
+            name: "itAddsRangeInfoToProgressBar_missingMinAndMaxValue",
+            node: || {
+                let mut node = Node::new(Role::ProgressIndicator);
+                node.set_numeric_value(50.0);
+                node
+            },
+            holds: |info| {
+                info.range().is_some_and(|range| {
+                    (range.min, range.max, range.current)
+                        == (f64::NEG_INFINITY, f64::INFINITY, 50.0)
+                })
+            },
+        },
     ];
     for row in rows {
         let tree = accesskit_consumer::Tree::new(window(vec![(row.node)()], ROOT), true);

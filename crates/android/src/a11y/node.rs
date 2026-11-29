@@ -17,6 +17,7 @@
 // BaseRoleConfigurator.java and its role configurators @ 3.50.1 (Copyright 2014 The Flutter Authors,
 // BSD-3-Clause, see third_party/flutter/LICENSE), one commit each:
 // - `MenuRoleConfigurator`, `ComboBoxRoleConfigurator`: a menu is a `Spinner`; both can open a popup (`can_open_popup`).
+// - `ProgressBarRoleConfigurator`: a progress bar without bounds has open ends (`Range::from_node`, util.rs).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
