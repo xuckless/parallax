@@ -149,9 +149,12 @@ impl Graft {
     }
 
     fn send(&self, cx: &mut App) {
-        if let Some(bounds) = self.placed.get() {
-            self.view
-                .set_accessibility_tree(Some(page(self.state.get(), bounds)), cx);
+        if let Some(bounds) = self.placed.get()
+            && let Err(error) = self
+                .view
+                .set_accessibility_tree(Some(page(self.state.get(), bounds)), cx)
+        {
+            log::error!("native-view: the page's tree was not grafted: {error}");
         }
     }
 }
