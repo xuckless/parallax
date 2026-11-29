@@ -45,7 +45,7 @@ To add a control: add it to a11y.rs with an id, add its row (and an action row i
 ## Host test
 
 [a11y/tests.rs](../examples/hello/src/a11y/tests.rs) runs on GPUI's test platform with a test screen reader
-([patch 0083](../patches/0083-test-platform-a11y.patch): `simulate_a11y_activation`, `simulate_a11y_action`,
+([patch 0073](../patches/0073-test-platform-a11y.patch): `simulate_a11y_activation`, `simulate_a11y_action`,
 `a11y_tree_updates`). It opens hello, presses `entry`, checks every `nodes` row against the last tree update, then
 replays each `actions` row on a fresh window:
 

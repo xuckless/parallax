@@ -20,7 +20,7 @@ Why: screen readers scroll by these actions (TalkBack's scroll forward/backward,
 Narrator's ScrollIntoView), and Android needs the scroll range for its scroll events.
 
 Tests: `window::a11y::scroll::clamp_tests` (clampOffset's branches, reveal per alignment) and
-`window::a11y::scroll::tests` through a test window for all three containers (0083's test screen reader): the
+`window::a11y::scroll::tests` through a test window for all three containers (0073's test screen reader): the
 range and actions, each action's result, node bounds after a scroll, and GPUI's `Click` fallback hitting a
 scrolled row.
 
@@ -356,7 +356,7 @@ new file mode 100644
 index 0000000..300a464
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/scroll.rs
-@@ -0,0 +1,410 @@
+@@ -0,0 +1,408 @@
 +//! Scroll containers in the accessibility tree: their scroll position and range, and the screen reader's scroll
 +//! actions (`ScrollUp` / `Down` / `Left` / `Right`, `SetScrollOffset`, `ScrollIntoView`).
 +//!
@@ -561,8 +561,6 @@ index 0000000..300a464
 +
 +impl Window {
 +    /// The built-in handling of AccessKit's scroll actions; returns whether `request` was one this frame could do.
-+    // Called from `handle_a11y_action`, which upstream leaves out on the web (no adapter calls it there).
-+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
 +    pub(crate) fn handle_a11y_scroll(&mut self, request: &ActionRequest) -> bool {
 +        let scale = self.scale_factor();
 +        let moved = match (request.action, &request.data) {

@@ -16,7 +16,7 @@ node per message and removing it after means clearing never announces an empty s
 
 Tests: `window::a11y::announce::tests`: `flutter_announcement_rows` (semantics_announcement_test.dart's rows, plus a
 stale-timer row), `flutter_modal_rows` (its three modal-dialog rows), and
-`window::live_regions_and_announcements_reach_the_tree` through a test window (needs 0083's test screen reader).
+`window::live_regions_and_announcements_reach_the_tree` through a test window (needs 0073's test screen reader).
 
 Upstream PR: not filed (filing paused, patch rule 14).
 

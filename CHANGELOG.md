@@ -10,18 +10,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   counter, image, modal dialog) with stable node ids, and `examples/hello/a11y/expected.json`, the expected tree and
   actions every platform adapter is checked against (docs/examples-a11y.md).
 - GPUI's test platform can play a screen reader (`simulate_a11y_activation`, `simulate_a11y_action`,
-  `a11y_tree_updates`; patch 0083), so apps can test their accessibility tree on the host.
+  `a11y_tree_updates`; patch 0073), so apps can test their accessibility tree on the host.
 
 ### Added (0.2.0, accessibility core)
 
 - `aria_live(Live)` on elements and `Window::announce(message, Assertiveness, cx)`: live regions and one-off
-  announcements, from Flutter's web engine (patch 0073, docs/a11y-core.md).
+  announcements, from Flutter's web engine (patch 0074, docs/a11y-core.md).
 - Scroll containers (`div` overflow scroll, `uniform_list`, `list`) with an id and a role report their scroll
   position and range and take the screen reader's scroll actions, `SetScrollOffset` and `ScrollIntoView` (patch
-  0074). `uniform_list` takes `.role(…)` and the aria builders; `list` gets `.id(…)`, `.role(…)`, `.aria_label(…)`.
+  0075). `uniform_list` takes `.role(…)` and the aria builders; `list` gets `.id(…)`, `.role(…)`, `.aria_label(…)`.
 - Native views in the accessibility tree: a placeholder node per view (`set_accessibility_label`,
   `set_accessibility_role`), `set_accessibility_tree` to graft the view's own tree, `on_accessibility_action`, and
-  `PlatformWindow::a11y_native_views` for adapters (patch 0075).
+  `PlatformWindow::a11y_native_views` for adapters (patch 0076).
 - `parallax_ext::text_field_a11y`: any `EntityInputHandler` field becomes screen-reader editable (`SetValue`,
   `ReplaceSelectedText`, `SetTextSelection`); password text is masked (AccessKit #841). hello's text fields use it.
 - `parallax-ext` is now `Apache-2.0 AND (MIT OR Apache-2.0) AND BSD-3-Clause` (AccessKit's masking rule).

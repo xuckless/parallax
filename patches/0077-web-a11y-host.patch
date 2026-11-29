@@ -183,10 +183,10 @@ index 041cfc0..3cabe21 100644
          self.inner.state.borrow().renderer.gpu_specs()
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 617bae7..0d4c636 100644
+index 92c3692..333a8c0 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -86,7 +86,6 @@ use native_view_input::Occlusion;
+@@ -87,7 +87,6 @@ use native_view_input::Occlusion;
  pub use native_view_input::NativeViewInput;
  
  use self::a11y::A11y;
@@ -194,7 +194,7 @@ index 617bae7..0d4c636 100644
  use self::a11y::ROOT_NODE_ID;
  use crate::util::{
      atomic_incr_if_not_zero, ceil_to_device_pixel, floor_to_device_pixel, round_half_toward_zero,
-@@ -1855,7 +1854,8 @@ impl Window {
+@@ -1856,7 +1855,8 @@ impl Window {
          let accessibility_force_disabled = cx.accessibility_force_disabled;
          let a11y_active_flag = Arc::new(AtomicBool::new(false));
  
@@ -204,7 +204,7 @@ index 617bae7..0d4c636 100644
          if !accessibility_force_disabled {
              let mut initial_root_node = accesskit::Node::new(accesskit::Role::Window);
              if let Some(title) = &initial_window_title {
-@@ -1879,7 +1879,8 @@ impl Window {
+@@ -1880,7 +1880,8 @@ impl Window {
                          log::info!("Accessibility activated");
                          active_flag.store(true, SeqCst);
                          activation_sender
@@ -214,7 +214,7 @@ index 617bae7..0d4c636 100644
                              .with_context(|| {
                                  format!(
                                      "queuing accessibility activation for window {:?}",
-@@ -1892,7 +1893,8 @@ impl Window {
+@@ -1893,7 +1894,8 @@ impl Window {
                  },
                  action: Box::new(move |request| {
                      action_sender
@@ -224,7 +224,7 @@ index 617bae7..0d4c636 100644
                          .with_context(|| {
                              format!(
                                  "queuing accessibility action for window {:?}",
-@@ -1907,7 +1909,8 @@ impl Window {
+@@ -1908,7 +1910,8 @@ impl Window {
                          log::info!("Accessibility deactivated");
                          active_flag.store(false, SeqCst);
                          deactivation_sender
@@ -234,11 +234,11 @@ index 617bae7..0d4c636 100644
                              .with_context(|| {
                                  format!(
                                      "queuing accessibility deactivation for window {:?}",
-@@ -8150,7 +8153,6 @@ impl Window {
+@@ -8157,7 +8160,6 @@ impl Window {
              .push((action, Box::new(listener)));
      }
  
 -    #[cfg(not(target_family = "wasm"))]
      pub(crate) fn handle_a11y_action(&mut self, request: accesskit::ActionRequest, cx: &mut App) {
-         // Take listeners out temporarily so the closures can borrow Window
-         // mutably, then restore them afterward.
+         if self.route_a11y_action_to_native_view(&request, cx) {
+             return;

@@ -19,7 +19,7 @@ point).
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index e0f29e2..1453353 100644
+index 28405c2..dfdb717 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
 @@ -1536,13 +1536,14 @@ pub trait StatefulInteractiveElement: InteractiveElement {
@@ -39,7 +39,7 @@ index e0f29e2..1453353 100644
      fn aria_size_of_set(mut self, size: usize) -> Self {
          self.interactivity().aria.size_of_set = Some(size);
          self
-@@ -4006,8 +4007,9 @@ impl Interactivity {
+@@ -4032,8 +4033,9 @@ impl Interactivity {
          if let Some(level) = self.aria.level {
              node.set_level(level);
          }
@@ -50,7 +50,7 @@ index e0f29e2..1453353 100644
          }
          if let Some(size) = self.aria.size_of_set {
              node.set_size_of_set(size);
-@@ -5804,6 +5806,15 @@ mod tests {
+@@ -5833,6 +5835,15 @@ mod tests {
          assert_eq!(node.numeric_value_step(), Some(1.0));
      }
  
@@ -67,18 +67,18 @@ index e0f29e2..1453353 100644
      /// Enter/Space -> synthesized click press/release pairing.
      struct KeyboardActivationTest {
 diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 5b63821..4074f4d 100644
+index 1ef1d5f..9cc6ea1 100644
 --- a/gpui-pre/src/window/a11y.rs
 +++ b/gpui-pre/src/window/a11y.rs
-@@ -100,6 +100,7 @@
- 
+@@ -101,6 +101,7 @@
  use crate::*;
  
+ pub(crate) mod announce;
 +mod aria_sets;
  pub(crate) mod debug;
+ pub(crate) mod scroll;
  
- use crate::{App, Bounds, FocusId, Pixels, SharedString, Window};
-@@ -426,10 +427,11 @@ impl A11yNodeBuilder {
+@@ -446,10 +447,11 @@ impl A11yNodeBuilder {
      /// top-of-stack node.
      ///
      /// Returns `true` if the node was successfully pushed.
@@ -91,7 +91,7 @@ index 5b63821..4074f4d 100644
  
          if let Some(parent) = self.nodes_stack.last_mut() {
              parent.push_child(id);
-@@ -444,10 +446,11 @@ impl A11yNodeBuilder {
+@@ -467,10 +469,11 @@ impl A11yNodeBuilder {
      /// followed by a [`Self::pop`].
      ///
      /// Returns `true` if the node was successfully pushed.

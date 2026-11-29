@@ -1,5 +1,5 @@
 //! hello's accessibility tree against `a11y/expected.json`, through GPUI's test platform playing the screen reader
-//! (patch 0083): every node row, then every action row on a fresh window. docs/examples-a11y.md.
+//! (patch 0073): every node row, then every action row on a fresh window. docs/examples-a11y.md.
 
 #![allow(
     clippy::panic,

@@ -17,7 +17,7 @@ and its element's id, role and prepaint call.
 Why: AccessKit has no foreign-view node; a placeholder plus grafts (`accesskit_consumer` 0.38 has them) or the
 platform's own stitching are the two ways a screen reader reaches a native view in reading order.
 
-Tests: `window::native_view::a11y::tests` through a test window (0083's test screen reader): placeholder, graft
+Tests: `window::native_view::a11y::tests` through a test window (0073's test screen reader): placeholder, graft
 lifecycle rows (set, unchanged, changed, unpainted, painted again, removed; each graft after its graft node), an
 action on a grafted node, focus.
 
@@ -211,7 +211,7 @@ new file mode 100644
 index 0000000..eab61f5
 --- /dev/null
 +++ b/gpui-pre/src/window/native_view/a11y.rs
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,221 @@
 +//! Native views in the accessibility tree.
 +//!
 +//! AccessKit has no node for a foreign view, so each native view's element is a placeholder node: a stable id (from
@@ -403,7 +403,6 @@ index 0000000..eab61f5
 +    }
 +
 +    /// Sends an action on a grafted tree's node to its view's handler; returns whether `request` was for one.
-+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
 +    pub(crate) fn route_a11y_action_to_native_view(
 +        &mut self,
 +        request: &ActionRequest,
