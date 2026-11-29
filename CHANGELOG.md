@@ -55,6 +55,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Web text scale (patch 0078): `App::text_scale_factor` follows the browser's font size (the root font size over
   16 px).
 - `parallax-platform::web_platform`: the web platform with a semantics host, which `current_platform` uses on wasm.
+### Fixed
+
+- Security: a password field's text no longer reaches screen readers. AccessKit 0.24's adapters (UIA's Value
+  pattern, AX's `AXValue`, AT-SPI's Text interface) read a `PasswordInput`'s value and text runs as they are; GPUI
+  now masks them as it builds the tree, one U+2022 (`gpui::PASSWORD_MASKING_CHARACTER`) per character (fork patch
+  0081, AccessKit #841 ported).
+- Linux: screen readers get the window's extents and every element's screen position (AT-SPI's frame had none,
+  X11's screen coordinates were never set): GPUI now reports window bounds to AccessKit on every move and resize
+  (fork patch 0079, docs/desktop-a11y.md).
+- `aria_position_in_set` counts from 1 and `aria_size_of_set` on an item reaches its list, as ARIA has them: screen
+  readers on Windows and Linux announced "2" with no set size for a list's first item (fork patch 0080). Code that
+  passed AccessKit's 0-based index adds 1.
 
 ## [0.1.12] - 2026-11-28 — GPUI synced to Zed main ec7624f
 
