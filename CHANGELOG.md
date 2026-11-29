@@ -37,7 +37,8 @@ desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-
 - Password text is masked in GPUI's tree: a `PasswordInput`'s value and text runs read as one U+2022
   (`gpui::PASSWORD_MASKING_CHARACTER`) per character for every adapter and in `Window::debug_a11y_tree_json` (fork
   patch 0081, AccessKit #841 ported), always, also when the app sets the value after pushing the node and in a native
-  view's grafted tree. Migration: none; code that masked its own password nodes can stop.
+  view's grafted tree. Stricter than #841, whose "two different characters" rule left "a", "1111" and the first typed
+  character readable. Migration: none; code that masked its own password nodes can stop.
 - `App::text_scale_factor` is no longer 1.0 on Android (the system font scale), the web (the browser's font size,
   the root font size over 16 px, fork patch 0078) and iOS (Dynamic Type, fork patch 0083), and
   `on_text_scale_factor_change` fires there. Migration: apps that multiply text sizes by it get larger text where the
@@ -108,13 +109,25 @@ desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-
 - Native views on the desktop (fork patch 0093, docs/desktop-a11y-native-views.md): on macOS the view's `NSView` is
   read in place, at its placeholder; on Windows `gpui_windows::set_native_view_automation_provider` puts a view's
   UIA provider there (WebView2's does not fit yet); Wayland grafts reach AT-SPI (examples/native-view's `graft`).
-- Accessibility activation answers with the window's whole tree, drawn on the spot (fork patch 0094): one-shot
-  clients such as uiautomator without TalkBack read every node, not only the root. Android CI dumps hello's
-  accessibility screen with it (docs/android-a11y-checks.md).
+- Accessibility activation answers with the window's whole tree, drawn on the spot, on Android, the web and GPUI's
+  test platform (fork patch 0094, `DRAWS_ON_ACTIVATION`): one-shot clients such as uiautomator without TalkBack read
+  every node, not only the root, and a native view's graft follows before the next frame. macOS, Windows, iOS and
+  Linux answer with the root and the next frame brings the rest, since their adapters ask from inside a borrow a
+  frame takes again (docs/a11y-activation.md). Android CI dumps hello's accessibility screen with it.
 - examples/hello scales its text by `App::text_scale_factor` and redraws on `on_text_scale_factor_change`, the demo of
   the text-scale hook on Android, iOS, the web and Linux.
 
 ### Fixed
+
+- Review fixes before release (Wave 17): a focused native view's graft node is the tree's focus only once the
+  adapter holds the grafted tree (AccessKit's consumer panicked, aborting inside JNI or `WM_GETOBJECT`), and a graft
+  without its root is refused (`InvalidGraft`); Windows' UIA native-view calls and macOS's focus and hit testing
+  call the foreign provider or `NSView` after releasing the adapter's tree, so a re-entering client no longer
+  deadlocks or aborts, and a nested `WM_GETOBJECT` no longer panics; under TalkBack a hover over a stitched `View`
+  goes to that View, the node it left gets its hover exit, and touch exploration ending no longer activates GPUI's tree;
+  scroll containers whose content fits offer no scroll actions (Flutter); a web password field's DOM value is empty
+  (Flutter); gpui_web's text-scale observer no longer leaks when observed twice; `scripts/sync-accesskit.sh` and
+  `fork-crates.sh` work with BSD sed.
 
 - iOS: an unfocused password field reads as secure entry to VoiceOver (its stand-in text input says so).
 - Web, touch browsers: a semantics element a screen reader focused after a text field no longer loses DOM focus to
