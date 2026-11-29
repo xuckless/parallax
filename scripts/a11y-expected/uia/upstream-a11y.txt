@@ -1,0 +1,17 @@
+Window "GPUI Accessibility Demo"
+  Pane "Accessibility Demo" [focusable focused]
+    Text "Accessibility Demo"
+      Text "Accessibility Demo"
+    Spinner "Counter: 0" [focusable] {range-value} value=0 [0..0]
+      Text "Count: 0"
+    Button "Reset counter" [focusable] {invoke}
+      Text "Reset"
+    Button "Enable feature" [focusable off] {toggle}
+    Text "Enable feature"
+    List "Tasks"
+      ListItem "Write code"
+        Text "1. Write code"
+      ListItem "Run tests"
+        Text "2. Run tests"
+      ListItem "Ship it"
+        Text "3. Ship it"

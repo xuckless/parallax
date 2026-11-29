@@ -270,7 +270,7 @@ jobs:
       # Accessibility through UI Automation (docs/desktop-a11y.md): upstream's examples/a11y.rs and hello, read and
       # driven with System.Windows.Automation.
       - if: ${{ !cancelled() }}
-        run: scripts/a11y-checks.sh --record windows && scripts/a11y-checks.sh windows
+        run: scripts/a11y-checks.sh windows
         timeout-minutes: 20
       # The fresh traces (commit them when they change) and every launch's log.
       - if: always()
