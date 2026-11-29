@@ -225,7 +225,7 @@ README
 done <<<"$accesskit_crates"
 
 # Every fork crate a manifest depends on (optional ones too) must be one we build, or its publish cannot resolve.
-missing="$(sed -n 's/^package = "\(parallax-\(gpui\|accesskit\)[a-z-]*\)"$/\1/p' "$out"/*/Cargo.toml | sort -u \
+missing="$(sed -n -E 's/^package = "(parallax-(gpui|accesskit)[a-z-]*)"$/\1/p' "$out"/*/Cargo.toml | sort -u \
     | comm -23 - <(printf '%s\n' "${members[@]}" | sort))"
 [[ -z $missing ]] || die "these are depended on but not vendored (add a vendor root in sync-upstream.sh, or a crate to
 third_party/accesskit/upstream/):

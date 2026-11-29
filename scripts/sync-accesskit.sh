@@ -28,7 +28,9 @@ rm -rf "${vendor:?}/$crate"
 mv "$scratch/$crate-$version" "$vendor/$crate"
 line="$(printf '%-22s' "$crate") $version  $sum  $crate-v$version"
 if grep -q "^$crate " "$vendor/UPSTREAM"; then
-    sed -i -E "s/^$crate +[^ ]+ +[0-9a-f]{64} +.*$/$line/" "$vendor/UPSTREAM"
+    # tmp + mv, not sed -i: BSD sed (macOS) takes -i's next argument as a backup suffix.
+    sed -E "s/^$crate +[^ ]+ +[0-9a-f]{64} +.*$/$line/" "$vendor/UPSTREAM" > "$scratch/UPSTREAM"
+    mv "$scratch/UPSTREAM" "$vendor/UPSTREAM"
 else
     echo "$line" >> "$vendor/UPSTREAM"
 fi
