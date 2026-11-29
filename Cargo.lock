@@ -4133,6 +4133,20 @@ name = "parallax-gpui-ztracing-macro"
 version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
 
 [[package]]
+name = "parallax-ios"
+version = "0.1.12"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "hashbrown 0.16.1",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "objc2-ui-kit",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "parallax-platform"
 version = "0.1.12"
 dependencies = [

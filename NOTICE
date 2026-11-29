@@ -59,6 +59,13 @@ parallax-gpui-linux includes code ported from winit (https://github.com/rust-win
 v0.30.13, licensed under the Apache License 2.0: its Wayland touch handling (patch 0022,
 wayland/touch.rs) and X11 XInput 2 touch handling (patch 0023). Copyright the winit contributors.
 
+parallax-ios ports AccessKit's iOS adapter (https://github.com/AccessKit/accesskit, accesskit_ios 0.1.2 with
+fixes from main @ 0977e030), licensed under the MIT License or the Apache License 2.0, at your option
+(LICENSE-ACCESSKIT-MIT and LICENSE in parallax-ios, third_party/accesskit/LICENSE-MIT and LICENSE-APACHE,
+third_party/accesskit/PORTED.md). Copyright 2026 The AccessKit Authors. Its node and adapter code is derived from
+the Flutter engine under the Chromium BSD licence (LICENSE-CHROMIUM in parallax-ios,
+third_party/accesskit/LICENSE.chromium). Copyright 2013 The Flutter Authors; Copyright 2015 The Chromium Authors.
+
 This product includes code ported from Flutter (https://github.com/flutter/flutter),
 licensed under the BSD 3-Clause License. See third_party/flutter/LICENSE (LICENSE-FLUTTER
 in the parallax-android, parallax-platform, parallax-ext, parallax-gpui, parallax-gpui-ios, parallax-gpui-macos,
