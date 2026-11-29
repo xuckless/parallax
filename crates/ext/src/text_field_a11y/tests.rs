@@ -5,11 +5,11 @@ use gpui::accesskit::{
 };
 use gpui::{
     Bounds, Context, EntityInputHandler, FocusHandle, InteractiveElement as _, IntoElement, Pixels,
-    Point, Render, StatefulInteractiveElement as _, TestAppContext, TextInputConfiguration,
+    PASSWORD_MASKING_CHARACTER, Point, Render, StatefulInteractiveElement as _, TestAppContext, TextInputConfiguration,
     UTF16Selection, VisualTestContext, Window, div,
 };
 
-use super::{FieldText, PASSWORD_MASKING_CHARACTER, TextFieldA11yExt as _};
+use super::{FieldText, TextFieldA11yExt as _};
 use crate::text_selection::Lines;
 
 fn text(text: &str, password: bool, lines: Lines) -> FieldText {
@@ -18,34 +18,6 @@ fn text(text: &str, password: bool, lines: Lines) -> FieldText {
         selection: None,
         password,
         lines,
-    }
-}
-
-/// AccessKit's `accesskit_consumer` 0.39 password rows (#841), as the field exposes its text.
-#[test]
-fn accesskit_password_rows() {
-    let masked: String = [PASSWORD_MASKING_CHARACTER; 3].iter().collect();
-    let rows = [
-        (
-            "unmasked_password_value_is_masked",
-            "a\u{1f44d}b",
-            true,
-            masked.as_str(),
-        ),
-        (
-            "text_input_value_is_not_masked",
-            "a\u{1f44d}b",
-            false,
-            "a\u{1f44d}b",
-        ),
-        ("an empty password is empty", "", true, ""),
-    ];
-    for (name, value, password, exposed) in rows {
-        assert_eq!(
-            text(value, password, Lines::Single).exposed(),
-            exposed,
-            "{name}"
-        );
     }
 }
 
@@ -369,7 +341,7 @@ fn a_field_is_screen_reader_editable(cx: &mut TestAppContext) {
     }
 }
 
-/// A password field's node never holds its text (AccessKit #841), yet still takes a new value.
+/// A password field's node never holds its text (GPUI masks it, patch 0081), yet still takes a new value.
 #[gpui::test]
 fn a_password_never_exposes_its_text(cx: &mut TestAppContext) {
     let cx = open(cx, "secret", true);

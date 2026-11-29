@@ -4,8 +4,8 @@
 //! to AccessKit: the role (`TextInput`, `MultilineTextInput`, `PasswordInput`), the value, one `TextRun` child per
 //! line with its character lengths, and the selection. It answers the screen reader's editing actions through the
 //! same handler: `SetValue` replaces the text, `ReplaceSelectedText` the selection, `SetTextSelection` moves it.
-//! A password field (`TextInputConfiguration::secure`) never exposes its text: each character reads as AccessKit's
-//! masking character, as `accesskit_consumer` 0.39 does since AccessKit #841 (our adapters are on 0.38).
+//! A password field (`TextInputConfiguration::secure`) never exposes its text: GPUI's tree builder masks a
+//! `PasswordInput`'s value and text runs (`gpui::PASSWORD_MASKING_CHARACTER`, patch 0081).
 //! How to use it: docs/a11y-core.md.
 
 #[cfg(test)]
@@ -17,12 +17,6 @@ use gpui::accesskit::{self, Action, ActionData, NodeId, Role, TextPosition, Text
 use gpui::{Context, EntityInputHandler, StatefulInteractiveElement, Window};
 
 use crate::text_selection::Lines;
-
-/// What a password field shows for each of its characters.
-///
-/// Ported from AccessKit consumer/src/node.rs @ accesskit_consumer-v0.39.2 (AccessKit #841). Copyright 2021 The
-/// AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/LICENSE-MIT and LICENSE-APACHE.
-pub const PASSWORD_MASKING_CHARACTER: char = '\u{2022}';
 
 /// (password, lines) → role. To add a kind of field: a row.
 const ROLES: [(bool, Lines, Role); 4] = [
@@ -72,11 +66,6 @@ impl FieldText {
             .iter()
             .find(|(password, lines, _)| *password == self.password && *lines == self.lines)
             .map_or(Role::TextInput, |(_, _, role)| *role)
-    }
-
-    /// What screen readers read: the text, or one masking character per character of a password.
-    pub fn exposed(&self) -> String {
-        mask(&self.text, self.password)
     }
 
     /// The field's lines as AccessKit text runs (each keeps its line break); an empty last line is a run too, so the
@@ -134,14 +123,6 @@ impl FieldText {
     }
 }
 
-fn mask(text: &str, password: bool) -> String {
-    if password {
-        text.chars().map(|_| PASSWORD_MASKING_CHARACTER).collect()
-    } else {
-        text.to_string()
-    }
-}
-
 /// Builds a text field's accessibility node; see the module docs.
 pub trait TextFieldA11yExt: StatefulInteractiveElement + Sized {
     /// Exposes `field` (the view being rendered) to screen readers as an editable text field. The element needs an
@@ -159,7 +140,7 @@ pub trait TextFieldA11yExt: StatefulInteractiveElement + Sized {
         let entity = cx.entity();
         let mut element = self.role(text.role());
         if !matches!(lines, Lines::Multi) {
-            element = element.aria_value(text.exposed());
+            element = element.aria_value(text.text.clone());
         }
         let element = element.a11y_synthetic_children({
             let text = text.clone();
@@ -167,15 +148,13 @@ pub trait TextFieldA11yExt: StatefulInteractiveElement + Sized {
             move |builder| {
                 let mut ids = Vec::new();
                 for (index, run) in text.runs().into_iter().enumerate() {
-                    let exposed = mask(run, text.password);
                     let mut node = accesskit::Node::new(Role::TextRun);
                     node.set_character_lengths(
-                        exposed
-                            .chars()
+                        run.chars()
                             .map(|character| character.len_utf8() as u8)
                             .collect::<Vec<_>>(),
                     );
-                    node.set_value(exposed);
+                    node.set_value(run);
                     let id = builder.synthetic_node_id(index);
                     builder.push_child(id, node);
                     ids.push(id);
