@@ -95,7 +95,8 @@ $verbs = @{
     click = {
         param($e)
         if (Has $e $patterns.invoke) { $e.GetCurrentPattern($patterns.invoke).Invoke() }
-        else { $e.GetCurrentPattern($patterns.toggle).Toggle() }
+        elseif (Has $e $patterns.toggle) { $e.GetCurrentPattern($patterns.toggle).Toggle() }
+        else { throw "a11y-uia: `"$($e.Current.Name)`" has no Invoke or Toggle pattern" }
     }
     focus = { param($e) $e.SetFocus() }
     'scroll-into-view' = { param($e) $e.GetCurrentPattern($patterns['scroll-item']).ScrollIntoView() }

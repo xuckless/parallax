@@ -40,14 +40,16 @@ if [[ $platform == wayland || $platform == x11 ]] && ! $session; then
   exit $status
 fi
 
-# The checks: name | example | steps, `;` apart. A step is `expect,<table>` (the tree must match the table within
-# 10 s) or `do,<node name>,<verb>` (the verbs of the platform's tool: click, focus, set-value=N, …). Examples: `upstream`
-# is upstream GPUI's examples/a11y.rs (a11y-upstream-example.sh builds it), `hello` is examples/hello. To add a check,
-# add a row and record its tables.
+# The checks: name | example | platforms (`*`: all) | steps, `;` apart. A step is `expect,<table>` (the tree must
+# match the table within 10 s) or `do,<node name>,<verb>` (the verbs of the platform's tool: click, focus,
+# set-value=N, …). Examples: `upstream` is upstream GPUI's examples/a11y.rs (a11y-upstream-example.sh builds it),
+# `hello` is examples/hello. The counter is a spin button, which UIA gives no Invoke (AccessKit counts it a text
+# input), so Windows skips its row. To add a check, add a row and record its tables.
 checks=(
-  "upstream-a11y|upstream|expect,upstream-a11y;do,Counter: 0,click;expect,upstream-a11y-counted;do,Enable feature,click;expect,upstream-a11y-switched;do,Reset counter,click;expect,upstream-a11y-reset"
-  "upstream-a11y-focus|upstream|do,Reset counter,focus;expect,upstream-a11y-focus"
-  "hello|hello|expect,hello"
+  "upstream-a11y|upstream|*|expect,upstream-a11y;do,Enable feature,click;expect,upstream-a11y-switched;do,Reset counter,click;expect,upstream-a11y-reset"
+  "upstream-a11y-counter|upstream|wayland x11 macos|do,Counter: 0,click;expect,upstream-a11y-counted"
+  "upstream-a11y-focus|upstream|*|do,Reset counter,focus;expect,upstream-a11y-focus"
+  "hello|hello|*|expect,hello"
 )
 # Which accessibility API each platform reads, and so which tables it compares with. To add a platform, add a row
 # and its functions below (<platform>_prepare, _start, _end, and its API's _dump and _do;
@@ -143,7 +145,9 @@ expect() {
       mv "$actual.next" "$actual"
     done
     mv "$actual" "$table" && rm -f "$actual.next"
-    echo "recorded $table"
+    # The table in the log too, where only a CI runner can record it (Windows).
+    echo "recorded $table:"
+    cat "$table"
     return
   fi
   for tries in {1..20}; do
@@ -163,8 +167,9 @@ hello_bin=$(example_bin hello)
 trap '"${platform}_end"; kill $(jobs -p) 2>/dev/null; rm -rf "${weston_runtime:-}"' EXIT
 wanted=("$@")
 for row in "${checks[@]}"; do
-  IFS='|' read -r check example steps <<<"$row"
+  IFS='|' read -r check example platforms steps <<<"$row"
   ((${#wanted[@]} == 0)) || [[ " ${wanted[*]} " == *" $check "* ]] || continue
+  [[ $platforms == "*" || " $platforms " == *" $platform "* ]] || continue
   bin=${example}_bin
   "${platform}_start" "${!bin}"
   sleep 3

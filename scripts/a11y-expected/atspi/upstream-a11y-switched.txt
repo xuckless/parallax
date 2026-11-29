@@ -2,8 +2,8 @@ frame "GPUI Accessibility Demo"
   embedded "Accessibility Demo" [focusable]
     heading "Accessibility Demo"
       label "Accessibility Demo"
-    spin button "Counter: 1" [focusable editable] {click} value=1 [0..1.79769e+308]
-      label "Count: 1"
+    spin button "Counter: 0" [focusable editable] {click} value=0 [0..1.79769e+308]
+      label "Count: 0"
     button "Reset counter" [focusable] {click}
       label "Reset"
     toggle button "Enable feature" [focusable focused pressed] {click}

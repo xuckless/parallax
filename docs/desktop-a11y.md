@@ -32,7 +32,8 @@ What the patches fix:
   "heading" without its level. Needs a fix in AccessKit (a fork crate, like batch 2's macOS and Windows ones).
 - **Labels inherit set size on Linux and Windows:** AccessKit reads the size from any ancestor, so an item's child
   label reports "of 3" too. Screen readers speak it only for items.
-- **Spin buttons and sliders take `SetValue` only:** AT-SPI's Value interface and UIA's RangeValue send
+- **Spin buttons and sliders take `SetValue` only:** UIA gives a spin button no Invoke (AccessKit counts it a text
+  input), so it can't be clicked there either; AT-SPI's Value interface and UIA's RangeValue send
   `Action::SetValue`, never `Increment` / `Decrement`; upstream's example handles only the latter, so Orca and
   Narrator can't change its counter. Apps register `SetValue` too (`on_a11y_action`); parallax-ext's helpers should.
 - **Roles are AccessKit's mapping:** `Role::Switch` is AT-SPI's "toggle button" (pressed / not pressed),

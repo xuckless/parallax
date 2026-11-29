@@ -14,7 +14,7 @@ scripts/a11y-checks.sh --record wayland        # rewrite the tables from what th
 
 | Piece | Does |
 |---|---|
-| [a11y-checks.sh](../scripts/a11y-checks.sh) | the `checks` table (name, example, steps), one set of functions per platform, the compare loop |
+| [a11y-checks.sh](../scripts/a11y-checks.sh) | the `checks` table (name, example, platforms, steps), one set of functions per platform, the compare loop |
 | [a11y-atspi.py](../scripts/a11y-atspi.py) | Linux: dump and `do` through pyatspi (what Orca uses) |
 | [a11y-uia.ps1](../scripts/a11y-uia.ps1) | Windows: dump and `do` through `System.Windows.Automation` (Windows PowerShell 5.1) |
 | [a11y-ax.swift](../scripts/a11y-ax.swift) | macOS: dump and `do` through `AXUIElement` (what VoiceOver uses) |
