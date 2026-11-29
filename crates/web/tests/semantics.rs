@@ -7,7 +7,7 @@
 //! The web semantics tree in a browser: `cargo test -p parallax-web --target wasm32-unknown-unknown` with
 //! wasm-bindgen-test-runner and a headless Chrome (docs/web-a11y.md).
 #![cfg(target_family = "wasm")]
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[path = "support/tester.rs"]
 mod tester;
