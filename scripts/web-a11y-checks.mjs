@@ -157,10 +157,11 @@ if (existsSync(table)) {
   await click(expected.entry.id);
   check("the screen opens", await waitFor(`!!document.querySelector('[px-semantics-identifier="${expected.nodes[0].id}"]')`));
   await sleep(500);
+  const skipped = {};
   for (const row of expected.nodes) {
     const web = WEB_ROLES[row.role];
     if (!web) {
-      console.log(`skip ${row.id}: ${row.role} is a later batch's role`);
+      (skipped[row.role] ??= []).push(row.id);
       continue;
     }
     const ax = await axOf(row.id, web.inner);
@@ -169,17 +170,35 @@ if (existsSync(table)) {
       (row.states.level === undefined || ax.level === row.states.level);
     check(`${row.id} reads as ${web.role} "${row.name}"`, ok, JSON.stringify(ax));
   }
-  // Actions: a screen reader's click reaches GPUI, and GPUI's next tree reaches the DOM.
-  const counter = await axOf("a11y-counter");
+  for (const [role, ids] of Object.entries(skipped)) console.log(`skip ${role} (a later batch's role): ${ids.length} nodes`);
+  // Actions: a screen reader's click reaches GPUI, and GPUI's next tree reaches the DOM. The counter (a Status, a
+  // later batch's role) is read as its element's text.
+  const counterText = () => js(`document.querySelector('[px-semantics-identifier="a11y-counter"]')?.textContent`);
   await click("a11y-increment");
   await sleep(500);
-  check("clicking Add one counts", (await axOf("a11y-counter"))?.name === "Count: 1", `${counter?.name} → ${(await axOf("a11y-counter"))?.name}`);
+  check("clicking Add one counts", (await counterText()) === "Count: 1", await counterText());
   await click("a11y-checkbox");
   await sleep(500);
   check("clicking the check box checks it", (await axOf("a11y-checkbox"))?.checked === "true");
+  // A screen reader steps the slider's `<input type="range">` (incrementable.dart's `change`): GPUI's Increment.
+  await js(`(() => {
+    const input = document.querySelector('[px-semantics-identifier="a11y-slider"] input');
+    input.value = String(Number(input.value) + 1);
+    input.dispatchEvent(new Event("change"));
+  })()`);
+  await sleep(500);
+  const valuetext = () => js(`document.querySelector('[px-semantics-identifier="a11y-slider"] input').getAttribute("aria-valuetext")`);
+  check("stepping the slider up increments it", (await valuetext()) === "60", await valuetext());
 } else {
   console.log("skip the expected table: examples/hello/a11y/expected.json is not here yet");
 }
+
+// Text scale (patch 0078): the browser's font size setting is the root font size; 24 px over 16 is 1.5.
+await js(`document.documentElement.style.fontSize = "24px"`);
+const scaled = async () => logs.some((line) => line.includes("text scale factor 1.5"));
+for (const start = Date.now(); Date.now() - start < 5000 && !(await scaled()); ) await sleep(100);
+check("a 24 px root font size is text scale 1.5", await scaled());
+await js(`document.documentElement.style.fontSize = ""`);
 
 socket.close();
 console.log(failed ? `${failed} failed` : "all passed");
