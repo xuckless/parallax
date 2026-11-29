@@ -53,6 +53,21 @@ def actions(node):
     return [action.getName(i) for i in range(action.nActions)]
 
 
+# The roles whose text a dump shows (Text interface): the editable ones, where a password must read masked. To show
+# another, add a row.
+TEXT_ROLES = ["password text", "entry"]
+
+
+def text(node):
+    if node.getRoleName() not in TEXT_ROLES:
+        return None
+    try:
+        t = node.queryText()
+    except NotImplementedError:
+        return None
+    return t.getText(0, t.characterCount)
+
+
 def value(node):
     try:
         v = node.queryValue()
@@ -80,6 +95,8 @@ def line(node, window):
         parts.append("[" + " ".join(s) + "]")
     if a := actions(node):
         parts.append("{" + " ".join(a) + "}")
+    if (t := text(node)) is not None:
+        parts.append(f'text="{t}"')
     if (v := value(node)) is not None:
         parts.append(f"value={v}")
     box = extents(node)
