@@ -1,0 +1,237 @@
+Windows: test the UIA properties patches 0003-0006 fix, through the UIA client.
+
+What: new test `tests::parallax::properties` on AccessKit's own harness (a real window, `IUIAutomation`): one tree,
+one row per property, each naming the patch's rows (`heading_level`, `size_of_set`, `spin_button_invoke`,
+`range_bounds`). CI's windows-touch job runs it (`cargo test -p parallax-accesskit-windows`).
+
+Why: the rows are the spec for the four fixes; they fail on pristine accesskit_windows 0.34.
+
+diff --git a/accesskit_windows/src/tests/mod.rs b/accesskit_windows/src/tests/mod.rs
+index 10612da..78e689d 100644
+--- a/accesskit_windows/src/tests/mod.rs
++++ b/accesskit_windows/src/tests/mod.rs
+@@ -334,5 +334,6 @@ impl IUIAutomationFocusChangedEventHandler_Impl for FocusEventHandler_Impl {
+     }
+ }
+ 
++mod parallax;
+ mod simple;
+ mod subclassed;
+diff --git a/accesskit_windows/src/tests/parallax.rs b/accesskit_windows/src/tests/parallax.rs
+new file mode 100644
+index 0000000..3919415
+--- /dev/null
++++ b/accesskit_windows/src/tests/parallax.rs
+@@ -0,0 +1,212 @@
++// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
++// option, as the rest of this crate.
++
++//! Parallax: the UIA properties Parallax's patches 0003-0006 fix, read back through the UIA client, one row each.
++
++use accesskit::{Action, ActivationHandler, Node, NodeId, Role, Tree, TreeId, TreeUpdate};
++use windows::Win32::System::Variant::VARIANT;
++
++use super::*;
++
++const WINDOW_TITLE: &str = "Parallax property test";
++
++/// The tree every row reads: each node is found by its label.
++fn tree() -> TreeUpdate {
++    let node = |role: Role, label: &str| {
++        let mut node = Node::new(role);
++        node.set_label(label);
++        node
++    };
++    let mut heading_1 = node(Role::Heading, "Heading 1");
++    heading_1.set_level(0);
++    let mut heading_3 = node(Role::Heading, "Heading 3");
++    heading_3.set_level(2);
++    let mut heading_12 = node(Role::Heading, "Heading 12");
++    heading_12.set_level(11);
++    let mut tree_item = node(Role::TreeItem, "Tree item");
++    tree_item.set_level(0);
++    let mut list = node(Role::List, "List");
++    list.set_size_of_set(3);
++    list.set_children(vec![NodeId(11)]);
++    let mut item = node(Role::ListItem, "Item");
++    item.set_position_in_set(0);
++    item.set_children(vec![NodeId(12)]);
++    let label = node(Role::Label, "Item label");
++    let mut counter = node(Role::SpinButton, "Counter");
++    counter.add_action(Action::Click);
++    counter.set_numeric_value(2.0);
++    counter.set_min_numeric_value(0.0);
++    let mut stepper = node(Role::SpinButton, "Stepper");
++    stepper.set_numeric_value(2.0);
++    let mut slider = node(Role::Slider, "Slider");
++    slider.set_numeric_value(20.0);
++    let mut root = Node::new(Role::Window);
++    root.set_children((1..=10).map(NodeId).collect::<Vec<_>>());
++    TreeUpdate {
++        nodes: vec![
++            (NodeId(0), root),
++            (NodeId(1), heading_1),
++            (NodeId(2), heading_3),
++            (NodeId(3), heading_12),
++            (NodeId(4), tree_item),
++            (NodeId(5), list),
++            (NodeId(6), counter),
++            (NodeId(7), stepper),
++            (NodeId(8), slider),
++            (NodeId(9), node(Role::Button, "Button")),
++            (NodeId(10), node(Role::Label, "Plain label")),
++            (NodeId(11), item),
++            (NodeId(12), label),
++        ],
++        tree: Some(Tree::new(NodeId(0))),
++        tree_id: TreeId::ROOT,
++        focus: NodeId(0),
++    }
++}
++
++struct Handler;
++
++impl ActivationHandler for Handler {
++    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
++        Some(tree())
++    }
++}
++
++/// A property value a row expects.
++#[derive(Debug, PartialEq)]
++enum Expected {
++    Int(i32),
++    Float(f64),
++    Bool(bool),
++}
++
++/// (row name, node label, property, expected value). To extend: a row per property a patch changes.
++const ROWS: &[(&str, &str, UIA_PROPERTY_ID, Expected)] = &[
++    (
++        "heading_level: level 0 is HeadingLevel1",
++        "Heading 1",
++        UIA_HeadingLevelPropertyId,
++        Expected::Int(HeadingLevel1.0),
++    ),
++    (
++        "heading_level: level 2 is HeadingLevel3",
++        "Heading 3",
++        UIA_HeadingLevelPropertyId,
++        Expected::Int(HeadingLevel3.0),
++    ),
++    (
++        "heading_level: past 9 is none",
++        "Heading 12",
++        UIA_HeadingLevelPropertyId,
++        Expected::Int(HeadingLevel_None.0),
++    ),
++    (
++        "heading_level: not a heading",
++        "Tree item",
++        UIA_HeadingLevelPropertyId,
++        Expected::Int(HeadingLevel_None.0),
++    ),
++    (
++        "size_of_set: a set has its own",
++        "List",
++        UIA_SizeOfSetPropertyId,
++        Expected::Int(3),
++    ),
++    (
++        "size_of_set: an item has its set's",
++        "Item",
++        UIA_SizeOfSetPropertyId,
++        Expected::Int(3),
++    ),
++    (
++        "size_of_set: an item's label has none",
++        "Item label",
++        UIA_SizeOfSetPropertyId,
++        Expected::Int(0),
++    ),
++    (
++        "spin_button_invoke: clickable",
++        "Counter",
++        UIA_IsInvokePatternAvailablePropertyId,
++        Expected::Bool(true),
++    ),
++    (
++        "spin_button_invoke: not clickable",
++        "Stepper",
++        UIA_IsInvokePatternAvailablePropertyId,
++        Expected::Bool(false),
++    ),
++    (
++        "spin_button_invoke: a button still",
++        "Button",
++        UIA_IsInvokePatternAvailablePropertyId,
++        Expected::Bool(true),
++    ),
++    (
++        "range_bounds: given minimum",
++        "Counter",
++        UIA_RangeValueMinimumPropertyId,
++        Expected::Float(0.0),
++    ),
++    (
++        "range_bounds: spin button unbounded above",
++        "Counter",
++        UIA_RangeValueMaximumPropertyId,
++        Expected::Float(f64::MAX),
++    ),
++    (
++        "range_bounds: spin button unbounded below",
++        "Stepper",
++        UIA_RangeValueMinimumPropertyId,
++        Expected::Float(f64::MIN),
++    ),
++    (
++        "range_bounds: slider minimum is ARIA's",
++        "Slider",
++        UIA_RangeValueMinimumPropertyId,
++        Expected::Float(0.0),
++    ),
++    (
++        "range_bounds: slider maximum is ARIA's",
++        "Slider",
++        UIA_RangeValueMaximumPropertyId,
++        Expected::Float(100.0),
++    ),
++];
++
++fn read(value: &VARIANT, expected: &Expected) -> Expected {
++    match expected {
++        Expected::Int(_) => Expected::Int(i32::try_from(value).unwrap_or(0)),
++        Expected::Float(_) => Expected::Float(f64::try_from(value).unwrap_or(f64::NAN)),
++        Expected::Bool(_) => Expected::Bool(bool::try_from(value).unwrap_or(false)),
++    }
++}
++
++#[test]
++fn properties() -> Result<()> {
++    scope(
++        WINDOW_TITLE,
++        Handler,
++        super::simple::NullActionHandler,
++        |s| {
++            let root = unsafe { s.uia.ElementFromHandle(s.window.0) }?;
++            let mut failures = Vec::new();
++            for (name, label, property, expected) in ROWS {
++                let condition = unsafe {
++                    s.uia
++                        .CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(*label))
++                }?;
++                let element = unsafe { root.FindFirst(TreeScope_Descendants, &condition) }?;
++                let value = unsafe { element.GetCurrentPropertyValue(*property) }?;
++                let actual = read(&value, expected);
++                if actual != *expected {
++                    failures.push(format!(
++                        "{name}: {label} read {actual:?}, expected {expected:?}"
++                    ));
++                }
++            }
++            assert!(failures.is_empty(), "{}", failures.join("\n"));
++            Ok(())
++        },
++    )
++}
