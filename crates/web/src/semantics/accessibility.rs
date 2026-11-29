@@ -9,16 +9,12 @@
 //! `flutter/accessibility` channel); live regions call [`AccessibilityAnnouncements::announce`] directly.
 
 use super::dom::{append, create, set_attribute, set_style};
-use gpui::Assertiveness;
+use gpui::{Assertiveness, LIVE_MESSAGE_DURATION};
 use std::time::Duration;
 use wasm_bindgen::{JsCast, closure::Closure};
 
 /// The tag name for the accessibility announcements host.
 pub const ANNOUNCEMENTS_HOST_TAG: &str = "px-announcement-host";
-
-/// Duration for which a live message will be present in the DOM for the screen reader to announce it: GPUI's
-/// `LIVE_MESSAGE_DURATION` (patch 0074), crate-private there; use it once GPUI exports it.
-const LIVE_MESSAGE_DURATION: Duration = Duration::from_millis(300);
 
 /// Makes accessibility announcements using `aria-live` DOM elements.
 pub struct AccessibilityAnnouncements {
