@@ -7,8 +7,8 @@ sync-fork.sh translates the patch with --drop-manifests and appends this file's 
 diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
 --- a/crates/gpui/Cargo.toml
 +++ b/crates/gpui/Cargo.toml
-@@ -175,6 +175,7 @@
-
+@@ -175,5 +175,6 @@
+ 
  [dev-dependencies]
 +accesskit_consumer = "0.38"
  backtrace.workspace = true

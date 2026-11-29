@@ -373,10 +373,10 @@ index 8cdc427..9670b32 100644
      if let Some(v) = node.numeric_value() {
 diff --git a/gpui-pre/src/window/a11y/scroll.rs b/gpui-pre/src/window/a11y/scroll.rs
 new file mode 100644
-index 0000000..4a39627
+index 0000000..4f47064
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/scroll.rs
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,413 @@
 +//! Scroll containers in the accessibility tree: their scroll position and range, and the screen reader's scroll
 +//! actions (`ScrollUp` / `Down` / `Left` / `Right`, `SetScrollOffset`, `ScrollIntoView`).
 +//!
@@ -475,12 +475,30 @@ index 0000000..4a39627
 +/// axis at the nearest edge). To add a hint: a row.
 +const HINTS: [(Option<ScrollHint>, [Reveal; 2]); 7] = [
 +    (None, [Reveal::Nearest, Reveal::Nearest]),
-+    (Some(ScrollHint::TopLeft), [Reveal::Leading, Reveal::Leading]),
-+    (Some(ScrollHint::BottomRight), [Reveal::Trailing, Reveal::Trailing]),
-+    (Some(ScrollHint::TopEdge), [Reveal::Nearest, Reveal::Leading]),
-+    (Some(ScrollHint::BottomEdge), [Reveal::Nearest, Reveal::Trailing]),
-+    (Some(ScrollHint::LeftEdge), [Reveal::Leading, Reveal::Nearest]),
-+    (Some(ScrollHint::RightEdge), [Reveal::Trailing, Reveal::Nearest]),
++    (
++        Some(ScrollHint::TopLeft),
++        [Reveal::Leading, Reveal::Leading],
++    ),
++    (
++        Some(ScrollHint::BottomRight),
++        [Reveal::Trailing, Reveal::Trailing],
++    ),
++    (
++        Some(ScrollHint::TopEdge),
++        [Reveal::Nearest, Reveal::Leading],
++    ),
++    (
++        Some(ScrollHint::BottomEdge),
++        [Reveal::Nearest, Reveal::Trailing],
++    ),
++    (
++        Some(ScrollHint::LeftEdge),
++        [Reveal::Leading, Reveal::Nearest],
++    ),
++    (
++        Some(ScrollHint::RightEdge),
++        [Reveal::Trailing, Reveal::Nearest],
++    ),
 +];
 +
 +/// Returns the offset that reveals the node, or `None` when it is between leading and trailing edge and hence
@@ -774,19 +792,19 @@ index 0000000..4a39627
 +}
 diff --git a/gpui-pre/src/window/a11y/scroll/tests.rs b/gpui-pre/src/window/a11y/scroll/tests.rs
 new file mode 100644
-index 0000000..1bdc2d0
+index 0000000..6592d7e
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/scroll/tests.rs
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,404 @@
 +use crate::{
-+    Context, InteractiveElement as _, IntoElement, ListAlignment, ListState, ParentElement as _,
-+    Div, Render, Stateful, StatefulInteractiveElement as _, Styled as _, TestAppContext,
-+    VisualTestContext, Window, div, list, px, uniform_list,
++    Context, Div, InteractiveElement as _, IntoElement, ListAlignment, ListState,
++    ParentElement as _, Render, Stateful, StatefulInteractiveElement as _, Styled as _,
++    TestAppContext, VisualTestContext, Window, div, list, px, uniform_list,
 +};
-+use std::{cell::RefCell, rc::Rc};
 +use accesskit::{
 +    Action, ActionData, ActionRequest, Node, NodeId, Point, Role, ScrollHint, ScrollUnit, TreeId,
 +};
++use std::{cell::RefCell, rc::Rc};
 +
 +/// Ten 50 px rows in a 100 px tall container: 400 px of scrolling.
 +const ROWS: usize = 10;
@@ -1109,9 +1127,11 @@ index 0000000..1bdc2d0
 +                    .children((0..ROWS).map(&row)),
 +            ),
 +            Kind::UniformList => container.child(
-+                uniform_list("scroller", ROWS, move |range, _, _| range.map(&row).collect())
-+                    .role(Role::ScrollView)
-+                    .size_full(),
++                uniform_list("scroller", ROWS, move |range, _, _| {
++                    range.map(&row).collect()
++                })
++                .role(Role::ScrollView)
++                .size_full(),
 +            ),
 +            Kind::List => container.child(
 +                list(self.list.clone(), move |ix, _, _| row(ix))
