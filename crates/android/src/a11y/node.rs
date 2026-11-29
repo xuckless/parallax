@@ -9,6 +9,8 @@
 // already-masked check of `write_password_value`. Changed: a value is counted in chars, not text-run characters, and a
 // masked password with text ranges exposes no selection (its positions count unmasked text). GPUI's fields send
 // values, not text runs.
+//
+// Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `content_description`, `text`.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -91,8 +93,12 @@ impl NodeWrapper<'_> {
         self.0.is_selected().unwrap_or(false)
     }
 
-    fn content_description(&self) -> Option<String> {
-        self.0.label()
+    pub(crate) fn content_description(&self) -> Option<String> {
+        if self.0.label_comes_from_value() {
+            self.0.value()
+        } else {
+            self.0.label()
+        }
     }
 
     fn url(&self) -> Option<&str> {
@@ -104,7 +110,11 @@ impl NodeWrapper<'_> {
     }
 
     pub(crate) fn text(&self) -> Option<String> {
-        let text = self.0.value().or_else(|| {
+        let mut value = None;
+        if !self.0.label_comes_from_value() {
+            value = self.0.value();
+        }
+        let text = value.or_else(|| {
             self.0
                 .supports_text_ranges()
                 .then(|| self.0.document_range().text())

@@ -3,6 +3,8 @@
 // LICENSE-ACCESSKIT; derived from the Flutter engine, see LICENSE-ACCESSKIT-CHROMIUM. Parallax changes: JNI failures
 // return `Error` instead of panicking; a node that vanished between lookups makes an action return `None` instead of
 // panicking (the same change as AccessKit #799); crate-private; no `InjectingAdapter` (dropped, see PORTED.md).
+//
+// Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `node_added`, `node_updated`.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -15,7 +17,7 @@
 // found in the LICENSE.chromium file.
 
 use accesskit::{
-    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, Node as NodeData,
+    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, Live, Node as NodeData,
     NodeId as LocalNodeId, Orientation, Point, Role, ScrollUnit, TextSelection, Tree as TreeData,
     TreeId, TreeUpdate,
 };
@@ -86,12 +88,24 @@ impl AdapterChangeHandler<'_> {
         enqueue_window_content_changed(self.events);
         self.enqueued_window_content_changed = true;
     }
+
+    fn enqueue_live_region_changed(&mut self, node: &Node) {
+        let id = self.node_id_map.get_or_create_java_id(node);
+        self.events.push(QueuedEvent::WindowContentChanged {
+            virtual_view_id: id,
+        });
+    }
 }
 
 impl TreeChangeHandler for AdapterChangeHandler<'_> {
-    fn node_added(&mut self, _node: &Node) {
+    fn node_added(&mut self, node: &Node) {
         self.enqueue_window_content_changed_if_needed();
-        // TODO: live regions?
+        if filter(node) != FilterResult::Include {
+            return;
+        }
+        if node.live() != Live::Off && NodeWrapper(node).content_description().is_some() {
+            self.enqueue_live_region_changed(node);
+        }
     }
 
     fn node_updated(&mut self, old_node: &Node, new_node: &Node) {
@@ -101,6 +115,15 @@ impl TreeChangeHandler for AdapterChangeHandler<'_> {
         }
         let old_wrapper = NodeWrapper(old_node);
         let new_wrapper = NodeWrapper(new_node);
+        if let Some(new_desc) = new_wrapper.content_description() {
+            if new_node.live() != Live::Off
+                && (Some(&new_desc) != old_wrapper.content_description().as_ref()
+                    || new_node.live() != old_node.live()
+                    || filter(old_node) != FilterResult::Include)
+            {
+                self.enqueue_live_region_changed(new_node);
+            }
+        }
         let old_text = old_wrapper.text();
         let new_text = new_wrapper.text();
         if old_text != new_text {

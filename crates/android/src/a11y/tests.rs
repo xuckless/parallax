@@ -21,6 +21,8 @@ const BUTTON: NodeId = NodeId(1);
 const FIELD: NodeId = NodeId(2);
 const SLIDER: NodeId = NodeId(3);
 const LIST: NodeId = NodeId(4);
+/// Added by rows, not in the base tree.
+const STATUS: NodeId = NodeId(5);
 
 /// The base tree, as GPUI sends a frame: a window with a button, a text field, a slider and a vertical scroll view,
 /// stacked top to bottom in a 100 × 100 window. `change` edits the nodes before they go out.
@@ -144,7 +146,7 @@ fn tree_updates_queue_events() {
     type Change = fn(&mut Vec<(NodeId, Node)>);
     // (name, edit to the base tree, focus, events queued). Java ids: the button is 0 (`active_adapter`), the next
     // node an event names is 1.
-    let rows: [(&str, Change, NodeId, Vec<QueuedEvent>); 8] = [
+    let rows: Vec<(&str, Change, NodeId, Vec<QueuedEvent>)> = vec![
         ("nothing changed", |_| {}, ROOT, vec![]),
         (
             "label changed",
@@ -214,11 +216,49 @@ fn tree_updates_queue_events() {
             vec![CONTENT_CHANGED],
         ),
         (
-            "live region text changed",
+            "AccessKit #795: live region text changed",
             |nodes| {
                 let button = node(nodes, BUTTON);
                 button.set_live(Live::Polite);
                 button.set_label("Saved");
+            },
+            ROOT,
+            vec![
+                CONTENT_CHANGED,
+                QueuedEvent::WindowContentChanged { virtual_view_id: 0 },
+            ],
+        ),
+        (
+            "AccessKit #795: node turned into a live region",
+            |nodes| node(nodes, BUTTON).set_live(Live::Assertive),
+            ROOT,
+            vec![
+                CONTENT_CHANGED,
+                QueuedEvent::WindowContentChanged { virtual_view_id: 0 },
+            ],
+        ),
+        (
+            "AccessKit #795: live region added",
+            |nodes| {
+                node(nodes, ROOT).set_children(vec![BUTTON, FIELD, SLIDER, LIST, STATUS]);
+                let mut status = Node::new(Role::Label);
+                status.set_live(Live::Polite);
+                status.set_value("Saved");
+                status.set_bounds(Rect::new(0.0, 20.0, 100.0, 30.0));
+                nodes.push((STATUS, status));
+            },
+            ROOT,
+            vec![
+                CONTENT_CHANGED,
+                QueuedEvent::WindowContentChanged { virtual_view_id: 1 },
+            ],
+        ),
+        (
+            "live region without text stays quiet",
+            |nodes| {
+                let button = node(nodes, BUTTON);
+                button.set_live(Live::Polite);
+                button.clear_label();
             },
             ROOT,
             vec![CONTENT_CHANGED],
