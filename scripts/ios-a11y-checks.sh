@@ -40,7 +40,16 @@ companion_pid=$!
 for _ in $(seq 1 30); do nc -z localhost "$port" 2>/dev/null && break; sleep 1; done
 "$idb" connect localhost "$port" > /dev/null
 
-dump() { "$idb" ui describe-all --udid "$udid" > "$out/$1.json"; }
+# Right after launch the simulator's accessibility service can miss idb's frontmost request ("retry the read") or
+# answer with the bare application: retry until a node has an id, for up to 20 s.
+dump() {
+  for _ in $(seq 1 10); do
+    "$idb" ui describe-all --udid "$udid" > "$out/$1.json" 2> "$out/$1.err" && grep -q '"AXUniqueId":"' "$out/$1.json" && return 0
+    sleep 2
+  done
+  cat "$out/$1.err" >&2
+  return 1
+}
 tap() { read -r x y < <("${compare[@]}" center "$out/$1.json" "$2"); "$idb" ui tap --udid "$udid" "$x" "$y"; sleep 1; }
 
 failed=0
