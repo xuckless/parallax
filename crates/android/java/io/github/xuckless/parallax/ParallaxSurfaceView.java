@@ -402,11 +402,10 @@ final class ParallaxSurfaceView extends SurfaceView
 
   // As FlutterView.onHoverEvent → AccessibilityBridge.onAccessibilityHoverEvent: with touch
   // exploration on (TalkBack), hovers are a finger exploring and go to the adapter first. One over a
-  // stitched native View is declined, so the parent offers it to that View (Flutter's
-  // PlatformOverlayView, ignorePlatformViews): handing it to Android's dispatch would end in
-  // onGenericMotionEvent, whose processor takes every pointer hover. One the adapter does not take,
-  // and every hover without touch exploration (a mouse), goes on to Android's dispatch, which hands
-  // it to onGenericMotionEvent and GPUI's pointer path.
+  // stitched native View is declined outright, never offered to GPUI's pointer path, so the parent
+  // offers it to that View (Flutter's PlatformOverlayView, ignorePlatformViews). One the adapter
+  // does not take, and every hover without touch exploration (a mouse), goes on to Android's
+  // dispatch, which hands it to onGenericMotionEvent and GPUI's pointer path.
   @Override
   public boolean dispatchHoverEvent(MotionEvent event) {
     if (!accessibilityManager.isTouchExplorationEnabled()) {
