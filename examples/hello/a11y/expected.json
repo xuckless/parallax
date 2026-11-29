@@ -93,8 +93,5 @@
     {"given": [], "id": "a11y-open-dialog", "action": "Click", "data": null, "expect": [{"id": "a11y-dialog", "role": "Dialog", "name": "Close the dialog?", "value": null, "states": {"modal": true}, "actions": [], "parent": "window"}, {"id": "a11y-dialog-close", "role": "Button", "name": "Close", "value": null, "states": {}, "actions": ["Click", "Focus"], "parent": "a11y-dialog"}], "focus": "a11y-dialog-close"},
     {"given": [{"id": "a11y-open-dialog", "action": "Click"}], "id": "a11y-dialog-close", "action": "Click", "data": null, "expect": [{"id": "a11y-dialog", "present": false}, {"id": "a11y-dialog-close", "present": false}]},
     {"given": [], "id": "a11y-back", "action": "Click", "data": null, "expect": [{"id": "a11y-title", "present": false}, {"id": "a11y-open", "present": true}]}
-  ],
-  "pending_nodes": [
-    {"id": "native-view", "example": "examples/native-view", "todo": "lane A native-view placeholder node: stable id, bounds, the app's label"}
   ]
 }
