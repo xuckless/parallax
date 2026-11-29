@@ -1,5 +1,5 @@
 //! GPUI's `Platform` on Android. Started by `Application::run_embedded`: the Android main Looper owns the loop.
-//! Stubs are marked "Not yet on Android" (a no-op or [`Error::NotYet`]) and listed in `docs/android.md`.
+//! Stubs are marked "Not yet on Android" (a no-op or [`Error::NotYet`]) and listed in `docs/android-stubs.md`.
 
 use std::{
     ffi::OsString,
