@@ -5,7 +5,8 @@
 // panicking (the same change as AccessKit #799); crate-private; no `InjectingAdapter` (dropped, see PORTED.md).
 // Added: the `native_view` argument, a node's real Android View child, and `on_hover_event`'s `is_native_view`, a
 // hover over one left to that View (docs/android-a11y.md#native-views). From Flutter (BSD-3-Clause, see
-// third_party/flutter/LICENSE): `ACTION_EXPAND` / `ACTION_COLLAPSE` in `perform_simple_action` (node.rs header).
+// third_party/flutter/LICENSE): `ACTION_EXPAND` / `ACTION_COLLAPSE` in `perform_simple_action`, `set_text` (node.rs
+// header).
 //
 // Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `node_added`, `node_updated`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #798 (8b751e7, events only when there are some) in `update_if_active`.
 
@@ -584,6 +585,47 @@ impl Adapter {
         Some(QueuedEvents(Vec::new()))
     }
 
+    /// Parallax, from Flutter's `performSetText`: GPUI sets the field's value, and the adapter's copy takes it at
+    /// once (voice access reads it back before GPUI's next frame), as `set_text_selection_common` predicts.
+    fn set_text<H: ActionHandler + ?Sized>(
+        &mut self,
+        action_handler: &mut H,
+        virtual_view_id: jint,
+        text: String,
+    ) -> Option<QueuedEvents> {
+        let tree = self.state.get_full_tree()?;
+        let tree_state = tree.state();
+        let target = self.node_id_map.get_accesskit_id(virtual_view_id)?;
+        let (target_node, target_tree) = tree_state.locate_node(target)?;
+        let node = tree_state.node_by_id(target)?;
+        if !NodeWrapper(&node).supports_set_text() {
+            return None;
+        }
+        let (focus, _) = tree_state.locate_node(tree_state.focus_id_in_tree())?;
+        let mut predicted = node.data().clone();
+        predicted.set_value(text.clone());
+        let mut events = Vec::new();
+        update_tree(
+            &mut events,
+            &mut self.node_id_map,
+            self.accessibility_focus,
+            tree,
+            TreeUpdate {
+                nodes: vec![(target_node, predicted)],
+                tree: None,
+                tree_id: target_tree,
+                focus,
+            },
+        );
+        action_handler.do_action(ActionRequest {
+            action: Action::SetValue,
+            target_tree,
+            target_node,
+            data: Some(ActionData::Value(text.into())),
+        });
+        Some(QueuedEvents(events))
+    }
+
     fn set_text_selection_common<H: ActionHandler + ?Sized, F, Extra>(
         &mut self,
         action_handler: &mut H,
@@ -856,6 +898,9 @@ impl Adapter {
             ),
             PlatformActionInner::SetProgress { value } => {
                 self.set_progress(action_handler, virtual_view_id, value)
+            }
+            PlatformActionInner::SetText { ref text } => {
+                self.set_text(action_handler, virtual_view_id, text.clone())
             }
         }
     }

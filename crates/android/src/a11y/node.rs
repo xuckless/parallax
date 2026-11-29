@@ -23,6 +23,7 @@
 // - `configureLabelAndValue`, `SemanticsNode.getTextFieldHint`: a text field's label and placeholder are its hint, not its description (`hint`).
 // - `configureCollection`, `configureCollectionItem`: a set's container and items get collection info (`collection`, `collection_item`), from GPUI's set size and positions.
 // - `configureExpanded`, `performAction`'s `ACTION_EXPAND` / `ACTION_COLLAPSE`: an expandable node's state and actions from API 36 (`expanded_state`), and the actions reach GPUI (adapter.rs).
+// - `configureClipboard`, `performSetText`: an editable field takes `ACTION_SET_TEXT` (`supports_set_text`), which sets its value and is predicted in the adapter's tree (action.rs, adapter.rs).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -322,6 +323,11 @@ impl NodeWrapper<'_> {
         })
     }
 
+    /// Flutter's `configureClipboard` (`ACTION_SET_TEXT`): an editable field GPUI can set the value of.
+    pub(crate) fn supports_set_text(&self) -> bool {
+        self.is_editable() && self.0.supports_action(Action::SetValue, &filter)
+    }
+
     /// Flutter's `configureHeading` (`headingLevel > 0`): AccessKit's heading role.
     pub(crate) fn is_heading(&self) -> bool {
         self.0.role() == Role::Heading
@@ -606,6 +612,9 @@ impl NodeWrapper<'_> {
         }
         if can_focus {
             add_action(env, node_info, ACTION_FOCUS)?;
+        }
+        if self.supports_set_text() {
+            add_action(env, node_info, ACTION_SET_TEXT)?;
         }
         if self.0.supports_text_ranges() {
             add_action(env, node_info, ACTION_SET_SELECTION)?;

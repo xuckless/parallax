@@ -2,7 +2,7 @@
 // (c88605b96d04431f9c3c792464a0f2f253480e94). Copyright 2025 The AccessKit Authors. MIT OR Apache-2.0, see
 // LICENSE-ACCESSKIT. Parallax changes: JNI failures return `Error` instead of panicking.
 // From Flutter (BSD-3-Clause, see third_party/flutter/LICENSE): `Range::from_node`'s open ends for a progress bar, the
-// expand and collapse constants, `sdk_int` (node.rs header).
+// expand and collapse constants, `sdk_int`, `ACTION_SET_TEXT` and `bundle_get_string` (node.rs header).
 //
 // Fixes from AccessKit main, one commit each: #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #803 (c4e9eeb) `is_accessibility_enabled`, asked per raise rather than kept in a global.
 
@@ -34,6 +34,9 @@ pub(crate) const ACTION_SET_SELECTION: jint = 1 << 17;
 // Parallax, from Flutter: expand and collapse.
 pub(crate) const ACTION_EXPAND: jint = 1 << 18;
 pub(crate) const ACTION_COLLAPSE: jint = 1 << 19;
+pub(crate) const ACTION_SET_TEXT: jint = 1 << 21;
+pub(crate) const ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE: &str =
+    "ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE";
 pub(crate) const ACTION_SET_PROGRESS: jint = 0x0102003d;
 
 pub(crate) const ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT: &str =
@@ -220,6 +223,30 @@ pub(crate) fn bundle_get_float(
             &[(&key).into()],
         )?
         .f()?)
+}
+
+/// Parallax, for `ACTION_SET_TEXT`: a char sequence argument as a string.
+pub(crate) fn bundle_get_string(
+    env: &mut JNIEnv,
+    bundle: &JObject,
+    key: &str,
+) -> Result<String, Error> {
+    let key = env.new_string(key)?;
+    let text = env
+        .call_method(
+            bundle,
+            "getCharSequence",
+            "(Ljava/lang/String;)Ljava/lang/CharSequence;",
+            &[(&key).into()],
+        )?
+        .l()?;
+    if text.is_null() {
+        return Ok(String::new());
+    }
+    let text = env
+        .call_method(&text, "toString", "()Ljava/lang/String;", &[])?
+        .l()?;
+    Ok(env.get_string(&text.into())?.into())
 }
 
 pub(crate) fn bundle_get_bool(

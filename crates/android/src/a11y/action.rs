@@ -3,6 +3,7 @@
 // LICENSE-ACCESSKIT. Parallax changes: JNI failures return `Error` instead of panicking.
 //
 // Fixes from AccessKit main, one commit each: #807 (d5abbd7, adjusting sliders).
+// From Flutter (BSD-3-Clause, see third_party/flutter/LICENSE): `SetText` (node.rs header).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -35,6 +36,10 @@ pub(crate) enum PlatformActionInner {
     },
     SetProgress {
         value: jfloat,
+    },
+    /// Parallax, from Flutter's `performSetText`: `ACTION_SET_TEXT`'s text (empty without one).
+    SetText {
+        text: String,
     },
 }
 
@@ -91,6 +96,16 @@ impl PlatformAction {
                 }
                 let value = bundle_get_float(env, arguments, ACTION_ARGUMENT_PROGRESS_VALUE)?;
                 Ok(Some(Self(PlatformActionInner::SetProgress { value })))
+            }
+            ACTION_SET_TEXT => {
+                let text = if !arguments.is_null()
+                    && bundle_contains_key(env, arguments, ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE)?
+                {
+                    bundle_get_string(env, arguments, ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE)?
+                } else {
+                    String::new()
+                };
+                Ok(Some(Self(PlatformActionInner::SetText { text })))
             }
             _ => Ok(Some(Self(PlatformActionInner::Simple { action }))),
         }

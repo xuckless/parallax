@@ -578,6 +578,62 @@ fn accessibility_focus() {
     );
 }
 
+/// itCanPerformSetText: ACTION_SET_TEXT sets the field's value through GPUI, predicted in the adapter's tree.
+#[test]
+fn set_text() {
+    let field = |actions: &[Action]| {
+        let mut field = bounded(Role::TextInput, [0.0, 0.0, 20.0, 20.0]);
+        for action in actions {
+            field.add_action(*action);
+        }
+        window(vec![field], ROOT)
+    };
+    let update = field(&[Action::Focus, Action::SetValue]);
+    let tree = accesskit_consumer::Tree::new(update.clone(), true);
+    let node = tree
+        .state()
+        .node_by_tree_local_id(NodeId(1), TreeId::ROOT)
+        .expect("the field");
+    assert!(
+        NodeWrapper(&node).supports_set_text(),
+        "itCanPerformSetText: the node info offers it"
+    );
+
+    let mut adapter = active(&update);
+    let id = adapter.java_id(NodeId(1), TreeId::ROOT).expect("the field");
+    let set = PlatformActionInner::SetText {
+        text: "some string".into(),
+    };
+    let (events, requests) = perform(&mut adapter, id, set);
+    assert_eq!(
+        requests,
+        vec![ActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(1),
+            data: Some(ActionData::Value("some string".into())),
+        }],
+        "itCanPerformSetText"
+    );
+    let predicted = events
+        .into_iter()
+        .flatten()
+        .any(|event| matches!(event, QueuedEvent::TextChanged { new, .. } if new == "some string"));
+    assert!(
+        predicted,
+        "itCanPerformSetText: the adapter's tree has the text at once"
+    );
+
+    let mut adapter = active(&field(&[Action::Focus]));
+    let id = adapter.java_id(NodeId(1), TreeId::ROOT).expect("the field");
+    let set = PlatformActionInner::SetText { text: "x".into() };
+    assert_eq!(
+        perform(&mut adapter, id, set),
+        (None, vec![]),
+        "itCanPerformSetText: not on a field GPUI cannot set"
+    );
+}
+
 /// AccessibilityBridge.performAction's ACTION_EXPAND and ACTION_COLLAPSE go to GPUI.
 #[test]
 fn expand_and_collapse() {
