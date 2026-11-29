@@ -362,4 +362,10 @@ impl PlatformWindow for AndroidWindow {
     fn a11y_update_window_bounds(&self) {
         // Nothing to track: each node info adds the view's screen position when a service asks for it.
     }
+
+    // The provider asks holding no borrow the frame takes again, so activation answers with the whole tree, which
+    // uiautomator without TalkBack reads and leaves on (patch 0094, docs/a11y-activation.md).
+    fn a11y_draws_on_activation(&self) -> bool {
+        true
+    }
 }

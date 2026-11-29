@@ -110,7 +110,7 @@ desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-
   read in place, at its placeholder; on Windows `gpui_windows::set_native_view_automation_provider` puts a view's
   UIA provider there (WebView2's does not fit yet); Wayland grafts reach AT-SPI (examples/native-view's `graft`).
 - Accessibility activation answers with the window's whole tree, drawn on the spot, on Android, the web and GPUI's
-  test platform (fork patch 0094, `DRAWS_ON_ACTIVATION`): one-shot clients such as uiautomator without TalkBack read
+  test platform (fork patch 0094, `PlatformWindow::a11y_draws_on_activation`): one-shot clients such as uiautomator without TalkBack read
   every node, not only the root, and a native view's graft follows before the next frame. macOS, Windows, iOS and
   Linux answer with the root and the next frame brings the rest, since their adapters ask from inside a borrow a
   frame takes again (docs/a11y-activation.md). Android CI dumps hello's accessibility screen with it.
@@ -128,6 +128,10 @@ desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-
   scroll containers whose content fits offer no scroll actions (Flutter); a web password field's DOM value is empty
   (Flutter); gpui_web's text-scale observer no longer leaks when observed twice; `scripts/sync-accesskit.sh` and
   `fork-crates.sh` work with BSD sed.
+- Whether activation draws the tree on the spot is a property of each platform window
+  (`PlatformWindow::a11y_draws_on_activation`, default false; true on Android, the web and the test platform), no
+  longer a `cfg` that `test-support` also turned on: `cargo test` on macOS, Windows or iOS kept real adapters
+  re-entering their borrow on activation (fork patch 0094).
 
 - iOS: an unfocused password field reads as secure entry to VoiceOver (its stand-in text input says so).
 - Web, touch browsers: a semantics element a screen reader focused after a text field no longer loses DOM focus to

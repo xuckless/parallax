@@ -1,8 +1,9 @@
 Accessibility activation answers with the window's whole tree, drawn on the spot.
 
 What: new file `window/a11y/activation.rs`. `Window::new`'s activation callback first tries
-`TreeOnActivation::get`: where the target allows it (`DRAWS_ON_ACTIVATION`: Android, the web and the test platform,
-whose adapters ask holding no borrow the frame takes again), on the window's own thread, with the app and window free,
+`TreeOnActivation::get`: where the platform window allows it (new `PlatformWindow::a11y_draws_on_activation`, default
+false; true for the test platform's window, the web's and parallax-android's, whose adapters ask holding no borrow
+the frame takes again), on the window's own thread, with the app and window free,
 it draws a frame now (`Window::a11y_tree_now`) whose tree is kept as the answer (`A11y::destination`,
 `Destination::Activation`) instead of being sent; anywhere else (macOS, Windows and iOS ask from inside the adapter's
 borrow; Linux from AccessKit's thread; a call from inside a GPUI update) the root alone answers, as before. With the
@@ -19,13 +20,15 @@ on a tree built since accessibility turned on); GPUI holds no tree before activa
 must be `Send` (AccessKit's Linux adapter), the app is not: `TreeOnActivation` touches its `AsyncApp` only on the
 thread that made it.
 
+A per-window property, not a `cfg`: a build that unifies GPUI's `test-support` (cargo test on macOS, Windows, iOS)
+keeps the real adapters answering with the root instead of re-entering their borrow.
+
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/platform/test/a11y.rs b/gpui-pre/src/platform/test/a11y.rs
-index cc214b0..837a433 100644
 --- a/gpui-pre/src/platform/test/a11y.rs
 +++ b/gpui-pre/src/platform/test/a11y.rs
-@@ -18,10 +18,14 @@ pub(crate) struct TestA11y {
+@@ -18,10 +18,14 @@
  impl TestWindow {
      /// Simulates a screen reader connecting: the window builds its accessibility tree from the next frame on.
      pub fn simulate_a11y_activation(&self) {
@@ -43,7 +46,7 @@ index cc214b0..837a433 100644
      }
  
      /// Simulates the screen reader disconnecting.
-@@ -135,4 +139,27 @@ mod tests {
+@@ -135,4 +139,27 @@
          });
          assert_eq!(presses.get(), 1, "the Click reached the listener");
      }
@@ -71,85 +74,44 @@ index cc214b0..837a433 100644
 +        );
 +    }
  }
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index c9cf6c0..2bc54c8 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
-@@ -1868,6 +1868,7 @@ impl Window {
-                 tree_id: accesskit::TreeId::ROOT,
-                 focus: ROOT_NODE_ID,
-             };
-+            let tree_now = a11y::activation::TreeOnActivation::new(handle, cx.to_async());
-             let (activation_sender, activation_receiver) = async_channel::unbounded::<()>();
-             let (deactivation_sender, deactivation_receiver) = async_channel::unbounded::<()>();
-             let (action_sender, action_receiver) =
-@@ -1879,6 +1880,9 @@ impl Window {
-                     Box::new(move || {
-                         log::info!("Accessibility activated");
-                         active_flag.store(true, SeqCst);
-+                        // The whole tree where it can be drawn now, else the root (patch 0094). Drawn before the
-+                        // refresh is queued, so the grafts' task it queues runs ahead of the refresh's frame.
-+                        let answer = tree_now.get().or_else(|| Some(initial_tree.clone()));
-                         activation_sender
-                             .try_send(())
-                             .map_err(|error| anyhow!("{error}"))
-@@ -1889,7 +1893,7 @@ impl Window {
-                                 )
-                             })
-                             .log_err();
--                        Some(initial_tree.clone())
-+                        answer
-                     })
-                 },
-                 action: Box::new(move |request| {
-@@ -4517,7 +4521,11 @@ impl Window {
-             // clear the builder state regardless
-             let tree_update = self.a11y.end_frame(frame_info);
+diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
+--- a/gpui-pre/src/platform/test/window.rs
++++ b/gpui-pre/src/platform/test/window.rs
+@@ -424,6 +424,11 @@
+         self.0.lock().a11y.tree_updates.push(tree_update);
+     }
  
--            if should_send_a11y_update {
-+            // The activation's frame keeps its tree as the answer (patch 0094).
-+            let tree_update = should_send_a11y_update
-+                .then(|| self.a11y.route(tree_update))
-+                .flatten();
-+            if let Some(tree_update) = tree_update {
-                 log::debug!(
-                     "Sending a11y tree update: {} nodes",
-                     tree_update.nodes.len()
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 4895ca3..28f95af 100644
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
-@@ -100,6 +100,7 @@
++    // `simulate_a11y_activation` asks unlocked (patch 0094).
++    fn a11y_draws_on_activation(&self) -> bool {
++        true
++    }
++
+     fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
+         let state = self.0.lock();
+         state
+diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+--- a/gpui-pre/src/platform.rs
++++ b/gpui-pre/src/platform.rs
+@@ -1601,6 +1601,14 @@
+     /// Sent with every tree update.
+     fn a11y_native_views(&self, _nodes: &[crate::NativeViewA11yNode]) {}
  
- use crate::*;
- 
-+pub(crate) mod activation;
- pub(crate) mod announce;
- mod aria_sets;
- pub(crate) mod password;
-@@ -164,6 +165,8 @@ pub(crate) struct A11y {
-     /// The grafted trees the adapter holds: sent since its tree was last new. Cleared whenever a frame's tree is not
-     /// sent, so every graft goes out again with the next one.
-     pub(crate) grafts_sent: FxHashSet<accesskit::TreeId>,
-+    /// Where this frame's tree goes: the platform, or the activation's answer ([`activation`]).
-+    pub(crate) destination: activation::Destination,
-     /// The window's title, used to label the root node so assistive
-     /// technology can tell windows apart.
-     window_title: Option<SharedString>,
-@@ -198,6 +201,7 @@ impl A11y {
-             native_view_nodes: Vec::new(),
-             native_view_grafts: Vec::new(),
-             grafts_sent: FxHashSet::default(),
-+            destination: activation::Destination::default(),
-             window_title,
-             last_focus_without_node: None,
-             debug: debug::A11yDebug::default(),
++    /// Whether the adapter's activation may be answered with a frame drawn on the spot (patch 0094): true only where
++    /// the adapter asks holding no borrow that frame's `a11y_native_views` or tree update takes again, on the
++    /// window's thread. The default (macOS, Windows, iOS, Linux) answers with the root and lets the next frame bring
++    /// the rest. See `window/a11y/activation.rs`.
++    fn a11y_draws_on_activation(&self) -> bool {
++        false
++    }
++
+     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+     fn as_test(&mut self) -> Option<&mut TestWindow> {
+         None
 diff --git a/gpui-pre/src/window/a11y/activation.rs b/gpui-pre/src/window/a11y/activation.rs
 new file mode 100644
-index 0000000..e3c3967
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/activation.rs
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,127 @@
 +//! Activation answers with the window's whole tree (patch 0094), as Flutter's embedders answer the first query with
 +//! the semantics they have: a one-shot client (uiautomator without TalkBack, a dump tool) reads the activation's answer
 +//! and leaves before the next frame, so a root-only answer was all it ever saw.
@@ -158,8 +120,9 @@ index 0000000..e3c3967
 +//! ([`Destination`]); the grafted trees follow in a task of their own, right after the call returns, and the
 +//! activation's refresh then sends the tree as usual.
 +//!
-+//! Drawing inside the adapter's call is safe only where the adapter holds nothing the frame needs again: see
-+//! [`DRAWS_ON_ACTIVATION`]. Everywhere else the root alone answers and the next frame brings the rest.
++//! Drawing inside the adapter's call is safe only where the adapter holds nothing the frame needs again: each platform
++//! window says so (`PlatformWindow::a11y_draws_on_activation`). Everywhere else the root alone answers and the next
++//! frame brings the rest.
 +
 +use std::{
 +    mem::ManuallyDrop,
@@ -169,19 +132,6 @@ index 0000000..e3c3967
 +use accesskit::TreeUpdate;
 +
 +use crate::{AnyWindowHandle, App, AsyncApp, Window};
-+
-+/// Whether an activation draws the tree on the spot, by target. Yes where a one-shot client needs the answer whole
-+/// and the adapter asks holding no borrow a frame takes again: Android (parallax-android: uiautomator without
-+/// TalkBack), the web (parallax-web's host asks after dropping its state) and the test platform. No on macOS, Windows
-+/// and iOS, whose adapters ask from inside a borrow the frame's `a11y_native_views` and tree update take again
-+/// (Windows `handle_wm_getobject`, iOS `get_or_init_context`), and Linux, which asks from AccessKit's own thread. To
-+/// allow a target: check its adapter's activation path holds no such borrow, then add it here.
-+const DRAWS_ON_ACTIVATION: bool = cfg!(any(
-+    target_os = "android",
-+    target_family = "wasm",
-+    test,
-+    feature = "test-support"
-+));
 +
 +/// Where a frame's tree goes. Transitions: [`Window::a11y_tree_now`] captures one frame's tree, every other frame
 +/// sends it to the platform.
@@ -194,9 +144,14 @@ index 0000000..e3c3967
 +    Activation(Option<TreeUpdate>),
 +}
 +
-+/// The window's tree, drawn on demand, for AccessKit's activation callback. The callback must be `Send` (Linux calls it
-+/// from AccessKit's own thread), the app it draws with is not: it is only touched on the thread that made it, the
-+/// window's, and anywhere else the callback answers with the root alone.
++/// The window's tree, drawn on demand, for AccessKit's activation callback; made only for a platform window that
++/// draws on activation (`PlatformWindow::a11y_draws_on_activation`: Android's for uiautomator without TalkBack, the
++/// web's and the test platform's). Not macOS, Windows and iOS, whose adapters ask from inside a borrow the frame's
++/// `a11y_native_views` and tree update take again (Windows `handle_wm_getobject`, iOS `get_or_init_context`), nor
++/// Linux, which asks from AccessKit's own thread. A per-window property, not a `cfg`, so a desktop build that unifies
++/// GPUI's `test-support` keeps its adapters' rule. The callback must be `Send` (Linux calls it from AccessKit's own
++/// thread), the app it draws with is not: it is only touched on the thread that made it, the window's, and anywhere
++/// else the callback answers with the root alone.
 +pub(crate) struct TreeOnActivation {
 +    thread: ThreadId,
 +    window: AnyWindowHandle,
@@ -216,11 +171,10 @@ index 0000000..e3c3967
 +        }
 +    }
 +
-+    /// The window's whole tree, drawn now; `None` where the target draws none on activation
-+    /// ([`DRAWS_ON_ACTIVATION`]), off the window's thread, or while the app or the window is busy (the adapter asked
-+    /// from inside a GPUI call), when the root alone answers and the next frame brings the rest.
++    /// The window's whole tree, drawn now; `None` off the window's thread, or while the app or the window is busy (the
++    /// adapter asked from inside a GPUI call), when the root alone answers and the next frame brings the rest.
 +    pub(crate) fn get(&self) -> Option<TreeUpdate> {
-+        if !DRAWS_ON_ACTIVATION || thread::current().id() != self.thread {
++        if thread::current().id() != self.thread {
 +            return None;
 +        }
 +        let mut cx = AsyncApp::clone(&self.cx);
@@ -285,11 +239,38 @@ index 0000000..e3c3967
 +        }
 +    }
 +}
+diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
+--- a/gpui-pre/src/window/a11y.rs
++++ b/gpui-pre/src/window/a11y.rs
+@@ -100,6 +100,7 @@
+ 
+ use crate::*;
+ 
++pub(crate) mod activation;
+ pub(crate) mod announce;
+ mod aria_sets;
+ pub(crate) mod password;
+@@ -164,6 +165,8 @@
+     /// The grafted trees the adapter holds: sent since its tree was last new. Cleared whenever a frame's tree is not
+     /// sent, so every graft goes out again with the next one.
+     pub(crate) grafts_sent: FxHashSet<accesskit::TreeId>,
++    /// Where this frame's tree goes: the platform, or the activation's answer ([`activation`]).
++    pub(crate) destination: activation::Destination,
+     /// The window's title, used to label the root node so assistive
+     /// technology can tell windows apart.
+     window_title: Option<SharedString>,
+@@ -198,6 +201,7 @@
+             native_view_nodes: Vec::new(),
+             native_view_grafts: Vec::new(),
+             grafts_sent: FxHashSet::default(),
++            destination: activation::Destination::default(),
+             window_title,
+             last_focus_without_node: None,
+             debug: debug::A11yDebug::default(),
 diff --git a/gpui-pre/src/window/native_view/a11y/tests.rs b/gpui-pre/src/window/native_view/a11y/tests.rs
-index 5f8ea01..1a5ccfe 100644
 --- a/gpui-pre/src/window/native_view/a11y/tests.rs
 +++ b/gpui-pre/src/window/native_view/a11y/tests.rs
-@@ -405,3 +405,27 @@ fn a_grafted_password_is_masked(cx: &mut TestAppContext) {
+@@ -405,3 +405,27 @@
          .collect();
      assert_eq!(values, vec!["\u{2022}".repeat(7)]);
  }
@@ -317,3 +298,66 @@ index 5f8ea01..1a5ccfe 100644
 +        .collect();
 +    assert_eq!(trees, vec![TreeId::ROOT, tree_id(view_id)]);
 +}
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -1868,6 +1868,9 @@
+                 tree_id: accesskit::TreeId::ROOT,
+                 focus: ROOT_NODE_ID,
+             };
++            let tree_now = platform_window
++                .a11y_draws_on_activation()
++                .then(|| a11y::activation::TreeOnActivation::new(handle, cx.to_async()));
+             let (activation_sender, activation_receiver) = async_channel::unbounded::<()>();
+             let (deactivation_sender, deactivation_receiver) = async_channel::unbounded::<()>();
+             let (action_sender, action_receiver) =
+@@ -1879,6 +1882,12 @@
+                     Box::new(move || {
+                         log::info!("Accessibility activated");
+                         active_flag.store(true, SeqCst);
++                        // The whole tree where it can be drawn now, else the root (patch 0094). Drawn before the
++                        // refresh is queued, so the grafts' task it queues runs ahead of the refresh's frame.
++                        let answer = tree_now
++                            .as_ref()
++                            .and_then(a11y::activation::TreeOnActivation::get)
++                            .or_else(|| Some(initial_tree.clone()));
+                         activation_sender
+                             .try_send(())
+                             .map_err(|error| anyhow!("{error}"))
+@@ -1889,7 +1898,7 @@
+                                 )
+                             })
+                             .log_err();
+-                        Some(initial_tree.clone())
++                        answer
+                     })
+                 },
+                 action: Box::new(move |request| {
+@@ -4517,7 +4526,11 @@
+             // clear the builder state regardless
+             let tree_update = self.a11y.end_frame(frame_info);
+ 
+-            if should_send_a11y_update {
++            // The activation's frame keeps its tree as the answer (patch 0094).
++            let tree_update = should_send_a11y_update
++                .then(|| self.a11y.route(tree_update))
++                .flatten();
++            if let Some(tree_update) = tree_update {
+                 log::debug!(
+                     "Sending a11y tree update: {} nodes",
+                     tree_update.nodes.len()
+diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+--- a/gpui-pre-web/src/window.rs
++++ b/gpui-pre-web/src/window.rs
+@@ -1198,6 +1198,11 @@
+         }
+     }
+ 
++    // parallax-web's host asks after dropping its state (patch 0094).
++    fn a11y_draws_on_activation(&self) -> bool {
++        true
++    }
++
+     fn gpu_specs(&self) -> Option<GpuSpecs> {
+         self.inner.state.borrow().renderer.gpu_specs()
+     }
