@@ -9,15 +9,19 @@ and Wayland). Audited at Zed `ec7624f` (Wave 17), with [a11y-checks.md](a11y-che
 
 | OS | Works upstream | Patched | Checked by |
 |---|---|---|---|
-| Linux (Wayland, X11) | roles, names, states, `click`, focus (`grab_focus`) and window focus, values | 0079 frame extents and screen coordinates; 0080 set position and size | `a11y-checks.sh wayland` / `x11` in CI's `linux-touch` |
-| Windows | roles, names, Invoke / Toggle / RangeValue, focus, window focus (`WM_ACTIVATE`) | 0080 | `a11y-checks.sh windows` in CI's `windows-touch` |
-| macOS | roles, names, AXPress / AXIncrement / AXDecrement, focus with native views (`update_view_focus_state`) | 0080 has no effect (AccessKit's macOS adapter exposes no set position) | owner: [CHECK.md](#macos-owner-check), `a11y-checks.sh --record macos` |
+| Linux (Wayland, X11) | roles, names, states, `click`, focus (`grab_focus`) and window focus, values | 0079 frame extents and screen coordinates; 0080 set position and size; 0081 password masking | `a11y-checks.sh wayland` / `x11` in CI's `linux-touch` |
+| Windows | roles, names, Invoke / Toggle / RangeValue, focus, window focus (`WM_ACTIVATE`) | 0080; 0081 (the Value pattern read the password) | `a11y-checks.sh windows` in CI's `windows-touch` |
+| macOS | roles, names, AXPress / AXIncrement / AXDecrement, focus with native views (`update_view_focus_state`) | 0081 (`AXValue` read the password); 0080 has no effect (no set position on macOS) | owner: [CHECK.md](#macos-owner-check), `a11y-checks.sh --record macos` |
 
 What the patches fix:
 
 - **[0079](../patches/0079-linux-a11y-window-bounds.patch)**: upstream defines `a11y_update_window_bounds` but never
   calls it, and Wayland's was a no-op, so AT-SPI's frame had no extents (`-1` rect) and X11's screen coordinates were
   never set. Core now calls it after `a11y_init` and on every move and resize, as accesskit_winit does.
+- **[0081](../patches/0081-a11y-password-mask.patch)** (security): `accesskit_consumer` 0.38 hands a
+  `PasswordInput`'s value and text runs to every adapter unmasked; a raw password node read `text="hunter2"` through
+  AT-SPI. AccessKit #841 (0.39) is ported into the tree builder, so every node is masked as it is added, whoever
+  built it; `gpui::PASSWORD_MASKING_CHARACTER` is the one mask character. Drop it once GPUI pins consumer 0.39+.
 - **[0080](../patches/0080-a11y-aria-set-position.patch)**: `aria_position_in_set` and `aria_size_of_set` went to
   AccessKit as given, but AccessKit numbers from 0 and reads the size from the container; upstream's task list read
   "Write code, 2" with no set size. Positions count from 1 now (ARIA) and an item's size moves to its container.

@@ -8,6 +8,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- Security: a password field's text no longer reaches screen readers. AccessKit 0.24's adapters (UIA's Value
+  pattern, AX's `AXValue`, AT-SPI's Text interface) read a `PasswordInput`'s value and text runs as they are; GPUI
+  now masks them as it builds the tree, one U+2022 (`gpui::PASSWORD_MASKING_CHARACTER`) per character (fork patch
+  0081, AccessKit #841 ported).
 - Linux: screen readers get the window's extents and every element's screen position (AT-SPI's frame had none,
   X11's screen coordinates were never set): GPUI now reports window bounds to AccessKit on every move and resize
   (fork patch 0079, docs/desktop-a11y.md).

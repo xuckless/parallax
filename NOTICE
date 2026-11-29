@@ -61,7 +61,8 @@ wayland/touch.rs) and X11 XInput 2 touch handling (patch 0023). Copyright the wi
 
 parallax-gpui and parallax-gpui-linux include code ported from AccessKit (https://github.com/AccessKit/accesskit)
 accesskit_winit 0.34.2, its root window bounds on move and resize (platforms/winit/src/platform_impl/unix.rs,
-patch 0079), used under the Apache License 2.0 (AccessKit is MIT OR Apache-2.0; see
+patch 0079), and accesskit_consumer 0.39.2, its password masking (AccessKit #841, consumer/src/node.rs and
+text.rs, patch 0081), used under the Apache License 2.0 (AccessKit is MIT OR Apache-2.0; see
 third_party/accesskit/PORTED.md). Copyright The AccessKit Authors.
 
 This product includes code ported from Flutter (https://github.com/flutter/flutter),
