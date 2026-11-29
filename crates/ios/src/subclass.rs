@@ -1,4 +1,5 @@
 // Ported from AccessKit/accesskit platforms/ios/src/subclass.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
+// Fixes from AccessKit main @ 0977e030: #839.
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -79,26 +80,65 @@ fn associated_object(view: &UIView) -> Option<&AssociatedObject> {
     }
 }
 
+// Unlike `[view class]`, this sees the subclass that key-value observing
+// hides by overriding `class`.
+fn runtime_class(view: &UIView) -> &'static AnyClass {
+    let object: &AnyObject = view;
+    object.class()
+}
+
+// Key-value observing may have subclassed our subclass in turn.
+fn installed_subclass(view: &UIView) -> Option<(&'static AnyClass, &'static AnyClass)> {
+    let subclasses = SUBCLASSES.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut class: Option<&AnyClass> = Some(runtime_class(view));
+    while let Some(current) = class {
+        if let Some(entry) = subclasses
+            .iter()
+            .find(|entry| std::ptr::eq(entry.1, current))
+        {
+            return Some(*entry);
+        }
+        class = current.superclass();
+    }
+    None
+}
+
+#[allow(
+    clippy::expect_used,
+    reason = "only our subclass's methods call this, so the view's class is or descends from one in SUBCLASSES"
+)]
+fn prev_class(view: &UIView) -> &'static AnyClass {
+    match associated_object(view) {
+        Some(associated) => associated.ivars().prev_class,
+        None => {
+            installed_subclass(view)
+                .expect("our subclass's methods run only on views of our subclass")
+                .0
+        }
+    }
+}
+
 // Some view classes assume that they are the lowest subclass,
 // and call [self superclass] to get their superclass.
 // Give them the answer they need.
 unsafe extern "C" fn superclass(this: &UIView, _cmd: Sel) -> Option<&AnyClass> {
-    let associated = associated_object(this)?;
-    associated.ivars().prev_class.superclass()
+    prev_class(this).superclass()
 }
 
 // UIAccessibilityContainer methods
 
 unsafe extern "C" fn is_accessibility_element(this: &UIView, _cmd: Sel) -> Bool {
     let Some(associated) = associated_object(this) else {
-        return Bool::YES;
+        // SAFETY: `prev_class` is the view's original class, a `UIView` subclass.
+        return unsafe { msg_send![super(this, prev_class(this)), isAccessibilityElement] };
     };
     Bool::new(associated.ivars().adapter.is_accessibility_element())
 }
 
 unsafe extern "C" fn accessibility_elements(this: &UIView, _cmd: Sel) -> *mut NSArray<NSObject> {
     let Some(associated) = associated_object(this) else {
-        return Retained::autorelease_return(NSArray::new());
+        // SAFETY: as above.
+        return unsafe { msg_send![super(this, prev_class(this)), accessibilityElements] };
     };
     associated.ivars().adapter.accessibility_elements()
 }
@@ -111,7 +151,15 @@ unsafe extern "C" fn accessibility_hit_test(
     point: CGPoint,
 ) -> *mut AnyObject {
     let Some(associated) = associated_object(this) else {
-        return null_mut();
+        let prev_class = prev_class(this);
+        if prev_class
+            .instance_method(sel!(accessibilityHitTest:))
+            .is_none()
+        {
+            return null_mut();
+        }
+        // SAFETY: `prev_class` implements `accessibilityHitTest:` (checked above).
+        return unsafe { msg_send![super(this, prev_class), accessibilityHitTest: point] };
     };
     associated.ivars().adapter.hit_test(point) as *mut AnyObject
 }
@@ -119,13 +167,9 @@ unsafe extern "C" fn accessibility_hit_test(
 // UIView lifecycle
 
 unsafe extern "C" fn did_move_to_window(this: &UIView, _cmd: Sel) {
-    let Some(associated) = associated_object(this) else {
-        return;
-    };
-    let prev_class = associated.ivars().prev_class;
     // SAFETY: `prev_class` is the view's original class, a `UIView` subclass.
     unsafe {
-        let _: () = msg_send![super(this, prev_class), didMoveToWindow];
+        let _: () = msg_send![super(this, prev_class(this)), didMoveToWindow];
     }
 
     if this.window().is_none() {
@@ -140,6 +184,55 @@ unsafe extern "C" fn did_move_to_window(this: &UIView, _cmd: Sel) {
     }
 }
 
+fn subclass_of(prev_class: &'static AnyClass) -> Result<&'static AnyClass, Error> {
+    let mut subclasses = SUBCLASSES.lock().unwrap_or_else(PoisonError::into_inner);
+    match subclasses
+        .iter()
+        .find(|entry| std::ptr::eq(entry.0, prev_class))
+    {
+        Some(entry) => Ok(entry.1),
+        None => {
+            // Parallax prefix: our subclass can coexist with AccessKit's own `AccessKitSubclassOf…` in one app.
+            let name = format!(
+                "ParallaxAccessKitSubclassOf{}",
+                prev_class.name().to_string_lossy()
+            );
+            let builder = CString::new(name.clone())
+                .ok()
+                .and_then(|c_name| ClassBuilder::new(&c_name, prev_class));
+            let Some(mut builder) = builder else {
+                return Err(Error::SubclassNotCreated(name));
+            };
+            // SAFETY: each function matches its selector's signature on `UIView`.
+            unsafe {
+                builder.add_method(
+                    sel!(superclass),
+                    superclass as unsafe extern "C" fn(_, _) -> _,
+                );
+                builder.add_method(
+                    sel!(isAccessibilityElement),
+                    is_accessibility_element as unsafe extern "C" fn(_, _) -> _,
+                );
+                builder.add_method(
+                    sel!(accessibilityElements),
+                    accessibility_elements as unsafe extern "C" fn(_, _) -> _,
+                );
+                builder.add_method(
+                    sel!(accessibilityHitTest:),
+                    accessibility_hit_test as unsafe extern "C" fn(_, _, _) -> _,
+                );
+                builder.add_method(
+                    sel!(didMoveToWindow),
+                    did_move_to_window as unsafe extern "C" fn(_, _),
+                );
+            }
+            let class = builder.register();
+            subclasses.push((prev_class, class));
+            Ok(class)
+        }
+    }
+}
+
 /// Uses dynamic Objective-C subclassing to implement the `UIView`
 /// accessibility methods when normal subclassing isn't an option.
 pub struct SubclassingAdapter {
@@ -150,7 +243,8 @@ pub struct SubclassingAdapter {
 impl SubclassingAdapter {
     /// Create an adapter that dynamically subclasses the specified view.
     /// This must be done before the view is shown or focused for
-    /// the first time.
+    /// the first time, and before anything observes the view with
+    /// key-value observing.
     ///
     /// All handlers will always be called on the main thread.
     ///
@@ -189,6 +283,23 @@ impl SubclassingAdapter {
         if associated_object(&retained_view).is_some() {
             return Err(Error::AlreadyInstantiated(view.cast()));
         }
+        // A previous adapter may have left its subclass on the view,
+        // if key-value observing had subclassed it in turn.
+        let installed = installed_subclass(&retained_view);
+        if installed.is_none() {
+            // Key-value observing crashes when it adds or removes an observer
+            // while our subclass sits on top of its own.
+            // SAFETY: `class` takes no arguments and returns the class the view reports.
+            let reported_class: &AnyClass = unsafe { msg_send![view, class] };
+            let actual_class = runtime_class(&retained_view);
+            if !std::ptr::eq(reported_class, actual_class) {
+                return Err(Error::ObservedView {
+                    view: view.cast(),
+                    class: actual_class.name().to_string_lossy().into_owned(),
+                    reported: reported_class.name().to_string_lossy().into_owned(),
+                });
+            }
+        }
         // SAFETY: `retained_view` keeps the view alive for the adapter's whole life.
         let adapter = unsafe {
             Adapter::new(
@@ -198,54 +309,13 @@ impl SubclassingAdapter {
                 deactivation_handler,
             )
         }?;
-        // Cast to a pointer and back to force the lifetime to 'static
-        // SAFETY: We know the class will live as long as the instance,
-        // and we only use this reference while the instance is alive.
-        let prev_class = unsafe { &*((*view).class() as *const AnyClass) };
-        let mut subclasses = SUBCLASSES.lock().unwrap_or_else(PoisonError::into_inner);
-        let subclass = match subclasses.iter().find(|entry| entry.0 == prev_class) {
-            Some(entry) => entry.1,
+        let (prev_class, subclass) = match installed {
+            Some(installed) => installed,
             None => {
-                // Parallax prefix: our subclass can coexist with AccessKit's own `AccessKitSubclassOf…` in one app.
-                let name = format!(
-                    "ParallaxAccessKitSubclassOf{}",
-                    prev_class.name().to_string_lossy()
-                );
-                let builder = CString::new(name.clone())
-                    .ok()
-                    .and_then(|c_name| ClassBuilder::new(&c_name, prev_class));
-                let Some(mut builder) = builder else {
-                    return Err(Error::SubclassNotCreated(name));
-                };
-                // SAFETY: each function matches its selector's signature on `UIView`.
-                unsafe {
-                    builder.add_method(
-                        sel!(superclass),
-                        superclass as unsafe extern "C" fn(_, _) -> _,
-                    );
-                    builder.add_method(
-                        sel!(isAccessibilityElement),
-                        is_accessibility_element as unsafe extern "C" fn(_, _) -> _,
-                    );
-                    builder.add_method(
-                        sel!(accessibilityElements),
-                        accessibility_elements as unsafe extern "C" fn(_, _) -> _,
-                    );
-                    builder.add_method(
-                        sel!(accessibilityHitTest:),
-                        accessibility_hit_test as unsafe extern "C" fn(_, _, _) -> _,
-                    );
-                    builder.add_method(
-                        sel!(didMoveToWindow),
-                        did_move_to_window as unsafe extern "C" fn(_, _),
-                    );
-                }
-                let class = builder.register();
-                subclasses.push((prev_class, class));
-                class
+                let prev_class = runtime_class(&retained_view);
+                (prev_class, subclass_of(prev_class)?)
             }
         };
-        drop(subclasses);
         let associated = AssociatedObject::new(adapter, prev_class, mtm);
         // SAFETY: the view retains the associated object until `drop` clears the key.
         unsafe {
@@ -259,7 +329,9 @@ impl SubclassingAdapter {
         // SAFETY: Changing the view's class is only safe because
         // the subclass doesn't add any instance variables;
         // it uses an associated object instead.
-        unsafe { object_setClass(view as *mut _, (subclass as *const AnyClass).cast()) };
+        if installed.is_none() {
+            unsafe { object_setClass(view as *mut _, (subclass as *const AnyClass).cast()) };
+        }
         let result = Self {
             view: retained_view,
             associated,
@@ -330,8 +402,6 @@ impl Drop for SubclassingAdapter {
     fn drop(&mut self) {
         let prev_class = self.associated.ivars().prev_class;
         let view = Retained::as_ptr(&self.view) as *mut UIView;
-        // SAFETY: `prev_class` is the view's original class; our subclass added no instance variables.
-        unsafe { object_setClass(view as *mut _, (prev_class as *const AnyClass).cast()) };
         // SAFETY: clearing our own key releases the associated object.
         unsafe {
             objc_setAssociatedObject(
@@ -341,5 +411,17 @@ impl Drop for SubclassingAdapter {
                 OBJC_ASSOCIATION_RETAIN_NONATOMIC,
             )
         };
+        // Key-value observing may have subclassed our subclass in turn,
+        // and resetting the class would then break those observers.
+        // Our subclass is harmless without the associated object.
+        let is_our_subclass = SUBCLASSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|entry| std::ptr::eq(entry.1, runtime_class(&self.view)));
+        if is_our_subclass {
+            // SAFETY: `prev_class` is the view's original class; our subclass added no instance variables.
+            unsafe { object_setClass(view as *mut _, (prev_class as *const AnyClass).cast()) };
+        }
     }
 }
