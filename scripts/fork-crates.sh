@@ -49,16 +49,14 @@ zed_rev="$(sed -n 's/^Zed commit: *\([0-9a-f]\{40\}\).*/\1/p' upstream/UPSTREAM)
 [[ -n $zed_rev ]] || die "no Zed commit in upstream/UPSTREAM"
 [[ -d $in && -d $accesskit_in ]] || die "no $in or $accesskit_in; run scripts/apply-patches.sh"
 
-# The AccessKit fork crates: crate → vendored version (from its UPSTREAM file), and the "fork name=fork version;"
-# pins rewrite_manifest gives GPUI's deps on them.
-declare -A accesskit_versions
-while read -r crate crate_version _; do accesskit_versions[$crate]=$crate_version; done \
-    < <(grep -E '^accesskit_[a-z]+ ' third_party/accesskit/upstream/UPSTREAM)
-[[ ${#accesskit_versions[@]} -gt 0 ]] || die "no crates in third_party/accesskit/upstream/UPSTREAM"
+# The AccessKit fork crates, one "crate vendored-version" line each (from its UPSTREAM file; lines, not an associative
+# array: macOS ships bash 3.2), and the "fork name=fork version;" pins rewrite_manifest gives GPUI's deps on them.
+accesskit_crates="$(sed -n -E 's/^(accesskit_[a-z]+) +([^ ]+) .*$/\1 \2/p' third_party/accesskit/upstream/UPSTREAM)"
+[[ -n $accesskit_crates ]] || die "no crates in third_party/accesskit/upstream/UPSTREAM"
 accesskit_pins=""
-for crate in "${!accesskit_versions[@]}"; do
-    accesskit_pins+="$(accesskit_fork_name "$crate")=$(fork_accesskit_version "${accesskit_versions[$crate]}");"
-done
+while read -r crate crate_version; do
+    accesskit_pins+="$(accesskit_fork_name "$crate")=$(fork_accesskit_version "$crate_version");"
+done <<<"$accesskit_crates"
 
 # The workspace pins the fork exactly; a stale pin would build one version and publish another.
 stale="$(grep 'package = "parallax-gpui' Cargo.toml | grep -v "version = \"=$version\"" || true)"
@@ -190,11 +188,11 @@ done
 
 # The AccessKit adapters GPUI's macOS and Windows backends use, with our hooks (docs/accesskit-fork-crates.md). They
 # keep AccessKit's licence (MIT OR Apache-2.0) and ship its licence files.
-for crate in "${!accesskit_versions[@]}"; do
+while read -r crate vendored; do
     dir="$accesskit_in/$crate"
     [[ -d $dir ]] || die "$crate is in third_party/accesskit/upstream/UPSTREAM but not vendored"
     fork="$(accesskit_fork_name "$crate")"
-    crate_version="$(fork_accesskit_version "${accesskit_versions[$crate]}")"
+    crate_version="$(fork_accesskit_version "$vendored")"
     dest="$out/$fork"
     cp -a "$dir" "$dest"
     # Packaging leftovers of the crates.io tarball (and the .git a patch session leaves); cargo regenerates them.
@@ -202,7 +200,7 @@ for crate in "${!accesskit_versions[@]}"; do
     for licence_file in "${accesskit_licences[@]}"; do cp "${licence_file%%:*}" "$dest/${licence_file##*:}"; done
     grep -q '^license = "MIT OR Apache-2.0"$' "$dir/Cargo.toml" || die "$crate's licence is no longer MIT OR Apache-2.0"
     rewrite_manifest "$dir/Cargo.toml" "$dest/Cargo.toml" "$fork" "$crate_version" "" \
-        "Parallax's build of AccessKit's $crate ${accesskit_versions[$crate]}, with Parallax's hooks for GPUI"
+        "Parallax's build of AccessKit's $crate $vendored, with Parallax's hooks for GPUI"
 
     cat > "$dest/README.md" <<README
 # $fork
@@ -210,7 +208,7 @@ for crate in "${!accesskit_versions[@]}"; do
 Parallax's build of [AccessKit](https://github.com/AccessKit/accesskit)'s \`$crate\` crate, published so
 [Parallax](https://github.com/xuckless/parallax)'s GPUI fork (\`parallax-gpui*\`) can use the hooks it needs (native
 views in the accessibility tree, and fixes AccessKit does not have yet). The code is \`$crate\`
-${accesskit_versions[$crate]} from crates.io, plus these Parallax patches:
+$vendored from crates.io, plus these Parallax patches:
 
 $accesskit_patches
 
@@ -224,7 +222,7 @@ The Chromium Authors), under the BSD 3-Clause License (see LICENSE.chromium). Pa
 endorsed by the AccessKit project.
 README
     members+=("$fork")
-done
+done <<<"$accesskit_crates"
 
 # Every fork crate a manifest depends on (optional ones too) must be one we build, or its publish cannot resolve.
 missing="$(sed -n 's/^package = "\(parallax-\(gpui\|accesskit\)[a-z-]*\)"$/\1/p' "$out"/*/Cargo.toml | sort -u \
