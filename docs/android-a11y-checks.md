@@ -1,8 +1,9 @@
 # Android accessibility checks
 
 How [Android accessibility](android-a11y.md) is checked on the emulator, what TalkBack does on `examples/hello` today,
-and which of Flutter's `AccessibilityBridgeTest` cases become oracle rows. Host tests:
-[a11y/tests.rs](../crates/android/src/a11y/tests.rs) (`cargo test -p parallax-android a11y`).
+and the tables it is matched against. Flutter's `AccessibilityBridgeTest` rows: [android-a11y-oracle.md](android-a11y-oracle.md). Host tests:
+[a11y/tests.rs](../crates/android/src/a11y/tests.rs), [a11y/oracle.rs](../crates/android/src/a11y/oracle.rs)
+(`cargo test -p parallax-android a11y`).
 
 ## Emulator
 
@@ -25,56 +26,22 @@ Never run `uiautomator events` alongside TalkBack: a UiAutomation connection sus
 only one may exist (a second `uiautomator` fails). Logcat shows GPUI's `Accessibility activated` / `deactivated` and
 any `parallax: accessibility: …` JNI failure.
 
-## TalkBack on hello today (2026-11-28, wave-17)
+## The tables (2026-11-28, wave-17)
 
-- hello's main screen (merged wave-17): its three text fields as `EditText` (the password one `password`) and the
-  **Accessibility** button. `activate Accessibility` (hover, TalkBack's focus, a double tap's `ACTION_CLICK`) opens
-  the accessibility screen, which dumps as a scrollable
-  `ListView` with every control of [examples-a11y.md](examples-a11y.md) (`Button`, `CheckBox`, `ToggleButton`,
-  `SeekBar`, `EditText`, `ImageView`, the `Rows` list as a scrollable `ListView`; uiautomator leaves out the rows
-  scrolled off screen). Headings, the counter and list rows are plain `View`s (AccessKit sets no heading or
-  collection item info, below). TalkBack off then on drops and rebuilds the tree.
-- Cannot yet: what AccessKit's adapter never sets (below).
+Tables in [scripts/a11y-expected/android/](../scripts/a11y-expected/android/), each matched on `parallax_talkback_35`
+with TalkBack on (`APP` names the app's package):
 
-## Flutter oracle rows (`AccessibilityBridgeTest`, 3.50.1)
+| Table | How to reach it |
+|---|---|
+| `hello.tsv` | hello as it starts: its three `EditText`s (the password one `password`; their labels are hints, which uiautomator does not dump) and the **Accessibility** button |
+| `hello-a11y.tsv` | `activate Accessibility "hello: accessibility screen"`: every control of [examples-a11y.md](examples-a11y.md) in a scrollable `ListView`, the `Rows` list with the rows on screen |
+| `native-view-graft.tsv` | examples/native-view started with `--ez graft true` (`APP=io.github.xuckless.parallax.nativeview`): the surface's grafted page, then the WebView in its placeholder's place with its own page |
 
-[a11y/oracle.rs](../crates/android/src/a11y/oracle.rs) runs them on the host against the ported adapter, one named row
-each: Flutter's semantics node becomes the AccessKit node GPUI sends, and the row checks the adapter's decision (the
-node info's values, the queued events, GPUI's requests). Copying a decision into the Java node info is JNI, which the
-emulator's dump checks. AccessKit's behaviour is the expected one where it differs from Flutter's, noted in the row.
+On the graft demo `activate "Sign in" "native-view: page: sign in"` reaches the grafted button (the next dump reads
+"Signed in"), and `activate "Tap me" "page: tapped"` the WebView's own button, through the hover a stitched View
+takes. What a dump cannot show (heading, collection, hint, expanded state) the host rows check and TalkBack reads.
 
-- **Host rows:** `itDescribesNonTextFieldsWithAContentDescription`, `itIgnoresUnfocusableNodeDuringHitTest`,
-  `itHoverOverOutOfBoundsDoesNotCrash`, `itDoesNotCrashWhenHitTestingChildWithUninitializedTransform`,
-  `itPerformsClearAccessibilityFocusCorrectly`, `itSetsFocusabilityBasedOnFlagsCorrectly` (AccessKit: focusable means
-  GPUI's focus action), `itSetsFocusedNodeBeforeSendingEvent`, `itClearsFocusedNodeBeforeSendingEvent`,
-  `sendFocusAccessibilityEvent`, `itSetsCheckedStateBasedOnFlagsCorrectly` (mixed reads checked before API 36), the
-  class-name rows (`itAddsScrollViewToClassName`: AccessKit's `ListView`; `ProgressBar`, `ComboBox`, `MenuItem`,
-  `MenuItemCheckbox`, `MenuItemRadio`, `ListView`, `RadioGroup`; `Menu` and the popup flag from Flutter, below), `itAddsRangeInfoToProgressBar`,
-  `itAddsRangeInfoToSlider_withPercentage` (numbers, not strings), `itAddsActionSetProgressForSlider`,
-  `itOmitsActionSetProgressForProgressBar`, `itCreatesURLSpanForlinkURL` (AccessKit: the `targetUrl` extra).
-- **Text runs** (GPUI's fields send one `TextRun` per line, `text_field_a11y`): `itCanPredictSetSelection`,
-  `itCanPredictCursorMovementsWithGranularityCharacter`, `…Line` (AccessKit moves by Android's text segments: the caret
-  ends at the far end of the line it reads), `itAlsoFireSelectionEventWhenPredictCursorMovements`,
-  `itDoesNotFireSelectionEventWhenPredictCursorMovementsDoesNotChangeSelection`. Not yet: `…WithGranularityWord` and
-  `…WordUnicode`: the runs carry no `word_starts`, so word steps have no words to stop at.
-- **Native views:** `itProducesPlatformViewNodeForHybridComposition`, `itMakesPlatformViewImportantForAccessibility`,
-  `itMakesPlatformViewNoImportantForAccessibility`, `itUnfocusesPlatformViewWhenPlatformViewGoesAway` (Android clears
-  the focus inside a View made `NO_HIDE_DESCENDANTS`), `itIgnoresPlatformViewsDuringHoverIfRequested` (GPUI's view is
-  always the overlay), `itFindsPlatformViewsDuringHoverByDefault` (a placeholder without a View),
-  `itDoesNotCrashWhenEmbeddedViewIsNull`; and a grafted tree's hover and click.
-- **Emulator only (JNI):** `itTakesGlobalCoordinatesOfFlutterViewIntoAccount` (bounds plus the view's screen position:
-  `activate` lands on the node), `SetSourceAndPackageNameForAccessibilityEvent` (event.rs sets both on every event).
-- **Differs by design:** `itAddsClickActionToSliderNodeInfo` (AccessKit #807 omits it: TalkBack's double tap then sets
-  the middle).
-- **Filled from Flutter** (AccessKit sets none of it; ported from `BaseRoleConfigurator` and its role configurators,
-  one commit each, listed in [a11y/node.rs](../crates/android/src/a11y/node.rs)'s header): `itAddsMenuToClassName`
-  and the popup flag, `itAddsRangeInfoToProgressBar_missingMinAndMaxValue`, the
-  `clickable` flag with the click action (`configureTappable`), `itSetsHeadingWhenHeadingLevelIsPositive`,
-  `itDescribesTextFieldsWithTextAndHint` (a field's label is its hint, as an `EditText`'s), `itAddsCollectionInfoAPI32/33`
-  and `itAddsCollectionItemInfoAPI32/33` (from GPUI's set size and positions; Flutter's rule for nested scroll views,
-  which keys off the accessibility focus, is not ported), `itSetsExpandedStateBasedOnFlagsCorrectly` and expand / collapse
-  (from API 36, as Flutter: the emulator's API 35 shows none), `itCanPerformSetText` (predicted, as Flutter).
-- **Gaps (AccessKit sets none of it):** `itSetsNodeImportantForAccessibility*`, `itSetsTraversalAfter`,
-  `itSetsTooltipCorrectly`, `itSetsIdentifierCorrectly`, the API 36 checked/expanded content changes.
-- **Not applicable:** channels, routes and announcements, locale spans, OS flags (bold text, invert colours, high
-  contrast, animations: [os-settings.md](os-settings.md)), release.
+Not in CI: android-smoke's `google_apis` image has no TalkBack, and without an accessibility service every dump sees
+only the root. uiautomator connects, GPUI's activation answers with its root-only initial tree and sends the rest with
+its next frame (upstream `Window::new`'s `a11y_init`), and uiautomator disconnects, which turns accessibility off and
+drops the tree, before that frame. A `google_apis_playstore` AVD in CI would run the tables.
