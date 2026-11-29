@@ -10,7 +10,7 @@
 
 use accesskit::{
     Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, Node, NodeId, Rect, Role,
-    Tree, TreeId, TreeUpdate, Uuid,
+    TextPosition, TextSelection, Toggled, Tree, TreeId, TreeUpdate, Uuid,
 };
 use jni::sys::jint;
 
@@ -18,7 +18,7 @@ use super::{
     Adapter, PlatformAction,
     action::PlatformActionInner,
     event::QueuedEvent,
-    node::IsNativeView,
+    node::{IsNativeView, NodeWrapper},
     stitch::{Importance, Stitched},
     util::*,
 };
@@ -113,6 +113,545 @@ fn perform(
 
 fn simple(action: jint) -> PlatformActionInner {
     PlatformActionInner::Simple { action }
+}
+
+/// One node's node-info decisions: `holds` reads them off the `NodeWrapper` of `node` (id 1 in a window).
+struct InfoRow {
+    name: &'static str,
+    node: fn() -> Node,
+    holds: fn(&NodeWrapper) -> bool,
+}
+
+/// Node infos: class names, descriptions, flags, ranges. Add a row per Flutter test of `createAccessibilityNodeInfo`.
+#[test]
+fn node_infos() {
+    let rows = [
+        InfoRow {
+            name: "itDescribesNonTextFieldsWithAContentDescription",
+            node: || {
+                let mut node = Node::new(Role::Button);
+                node.set_label("Hello, World");
+                node
+            },
+            holds: |info| {
+                info.content_description().as_deref() == Some("Hello, World")
+                    && info.text().is_none()
+            },
+        },
+        InfoRow {
+            name: "itSetsFocusabilityBasedOnFlagsCorrectly: a scroll view is not focusable",
+            node: || {
+                let mut node = Node::new(Role::ScrollView);
+                node.add_action(Action::ScrollDown);
+                node
+            },
+            holds: |info| !info.is_focusable(),
+        },
+        InfoRow {
+            name: "itSetsFocusabilityBasedOnFlagsCorrectly: read-only text is not focusable",
+            node: || {
+                let mut node = Node::new(Role::Label);
+                node.set_value("read only");
+                node
+            },
+            holds: |info| !info.is_focusable(),
+        },
+        InfoRow {
+            // AccessKit: a node is focusable when GPUI gives it the focus action (tab-focusable), not by its flags.
+            name: "itSetsFocusabilityBasedOnFlagsCorrectly: a check box GPUI can focus is focusable",
+            node: || {
+                let mut node = Node::new(Role::CheckBox);
+                node.set_toggled(Toggled::False);
+                node.add_action(Action::Focus);
+                node
+            },
+            holds: |info| info.is_focusable(),
+        },
+        InfoRow {
+            name: "itSetsCheckedStateBasedOnFlagsCorrectly: unchecked",
+            node: || {
+                let mut node = Node::new(Role::CheckBox);
+                node.set_toggled(Toggled::False);
+                node
+            },
+            holds: |info| {
+                info.is_checkable()
+                    && !info.is_checked()
+                    && info.class_name() == "android.widget.CheckBox"
+            },
+        },
+        InfoRow {
+            name: "itSetsCheckedStateBasedOnFlagsCorrectly: checked",
+            node: || {
+                let mut node = Node::new(Role::CheckBox);
+                node.set_toggled(Toggled::True);
+                node
+            },
+            holds: |info| info.is_checkable() && info.is_checked(),
+        },
+        InfoRow {
+            // AccessKit reads mixed as checked: before API 36 a node info's checked state is one boolean.
+            name: "itSetsCheckedStateBasedOnFlagsCorrectly: mixed",
+            node: || {
+                let mut node = Node::new(Role::CheckBox);
+                node.set_toggled(Toggled::Mixed);
+                node
+            },
+            holds: |info| info.is_checkable() && info.is_checked(),
+        },
+        InfoRow {
+            name: "itSetsCheckedStateBasedOnFlagsCorrectly: switch off",
+            node: || {
+                let mut node = Node::new(Role::Switch);
+                node.set_toggled(Toggled::False);
+                node
+            },
+            holds: |info| info.is_checkable() && !info.is_checked(),
+        },
+        InfoRow {
+            name: "itSetsCheckedStateBasedOnFlagsCorrectly: switch on",
+            node: || {
+                let mut node = Node::new(Role::Switch);
+                node.set_toggled(Toggled::True);
+                node
+            },
+            holds: |info| info.is_checkable() && info.is_checked(),
+        },
+        InfoRow {
+            // AccessKit names every scroll view a list (Flutter: ScrollView, HorizontalScrollView).
+            name: "itAddsScrollViewToClassName",
+            node: || {
+                let mut node = Node::new(Role::ScrollView);
+                node.add_action(Action::ScrollUp);
+                node.add_action(Action::ScrollDown);
+                node
+            },
+            holds: |info| info.class_name() == "android.widget.ListView",
+        },
+        InfoRow {
+            name: "itAddsProgressBarToClassName",
+            node: || Node::new(Role::ProgressIndicator),
+            holds: |info| info.class_name() == "android.widget.ProgressBar",
+        },
+        InfoRow {
+            name: "itAddsComboBoxToClassName",
+            node: || Node::new(Role::ComboBox),
+            holds: |info| info.class_name() == "android.widget.Spinner",
+        },
+        InfoRow {
+            name: "itAddsMenuItemToClassName",
+            node: || Node::new(Role::MenuItem),
+            holds: |info| info.class_name() == "android.view.MenuItem",
+        },
+        InfoRow {
+            name: "itAddsMenuItemCheckboxToClassName",
+            node: || Node::new(Role::MenuItemCheckBox),
+            holds: |info| info.class_name() == "android.view.MenuItem",
+        },
+        InfoRow {
+            name: "itAddsMenuItemRadioToClassName",
+            node: || Node::new(Role::MenuItemRadio),
+            holds: |info| info.class_name() == "android.view.MenuItem",
+        },
+        InfoRow {
+            name: "itAddsListViewToClassName",
+            node: || Node::new(Role::List),
+            holds: |info| info.class_name() == "android.widget.ListView",
+        },
+        InfoRow {
+            name: "itAddsRadioGroupToClassName",
+            node: || Node::new(Role::RadioGroup),
+            holds: |info| info.class_name() == "android.widget.RadioGroup",
+        },
+        InfoRow {
+            name: "itAddsRangeInfoToProgressBar",
+            node: || {
+                let mut node = Node::new(Role::ProgressIndicator);
+                node.set_numeric_value(50.0);
+                node.set_min_numeric_value(0.0);
+                node.set_max_numeric_value(100.0);
+                node
+            },
+            holds: |info| {
+                info.class_name() == "android.widget.ProgressBar"
+                    && info.range().is_some_and(|range| {
+                        (range.min, range.max, range.current) == (0.0, 100.0, 50.0)
+                    })
+            },
+        },
+        InfoRow {
+            // AccessKit carries numbers, not Flutter's strings: "50%" of 0.0–5.0 is the value 2.5.
+            name: "itAddsRangeInfoToSlider_withPercentage",
+            node: || {
+                let mut node = Node::new(Role::Slider);
+                node.set_numeric_value(2.5);
+                node.set_min_numeric_value(0.0);
+                node.set_max_numeric_value(5.0);
+                node
+            },
+            holds: |info| {
+                info.class_name() == "android.widget.SeekBar"
+                    && info.range().is_some_and(|range| {
+                        (range.min, range.max, range.current) == (0.0, 5.0, 2.5)
+                    })
+            },
+        },
+        InfoRow {
+            name: "itAddsActionSetProgressForSlider",
+            node: || {
+                let mut node = Node::new(Role::Slider);
+                node.set_numeric_value(2.5);
+                node.set_min_numeric_value(0.0);
+                node.set_max_numeric_value(5.0);
+                node.add_action(Action::SetValue);
+                node
+            },
+            holds: |info| {
+                info.class_name() == "android.widget.SeekBar" && info.supports_set_progress()
+            },
+        },
+        InfoRow {
+            name: "itOmitsActionSetProgressForProgressBar",
+            node: || {
+                let mut node = Node::new(Role::ProgressIndicator);
+                node.set_numeric_value(50.0);
+                node.set_min_numeric_value(0.0);
+                node.set_max_numeric_value(100.0);
+                node
+            },
+            holds: |info| {
+                info.class_name() == "android.widget.ProgressBar" && !info.supports_set_progress()
+            },
+        },
+        InfoRow {
+            // AccessKit: the URL is the node info's `targetUrl` extra (Flutter: a URLSpan on the description).
+            name: "itCreatesURLSpanForlinkURL",
+            node: || {
+                let mut node = Node::new(Role::Link);
+                node.set_label("Hello");
+                node.set_url("https://flutter.dev");
+                node
+            },
+            holds: |info| {
+                info.content_description().as_deref() == Some("Hello")
+                    && info.url() == Some("https://flutter.dev")
+            },
+        },
+    ];
+    for row in rows {
+        let tree = accesskit_consumer::Tree::new(window(vec![(row.node)()], ROOT), true);
+        let node = tree
+            .state()
+            .node_by_tree_local_id(NodeId(1), TreeId::ROOT)
+            .expect("the window has its one child");
+        assert!((row.holds)(&NodeWrapper(&node)), "{}", row.name);
+    }
+}
+
+/// Touch exploration's hit tests.
+#[test]
+fn hover_hit_tests() {
+    // itIgnoresUnfocusableNodeDuringHitTest: under the finger, a route scope (a group with nothing to read) and a
+    // label over it; the label is hovered.
+    let update = window(
+        vec![bounded(Role::Group, [0.0, 0.0, 20.0, 20.0]), {
+            let mut label = bounded(Role::Label, [0.0, 0.0, 20.0, 20.0]);
+            label.set_value("label");
+            label
+        }],
+        ROOT,
+    );
+    let mut adapter = active(&update);
+    let events = hover(&mut adapter, &update, MOTION_ACTION_HOVER_ENTER, 10.0, 10.0);
+    assert_eq!(
+        events,
+        Some(vec![QueuedEvent::Simple {
+            virtual_view_id: 0,
+            event_type: EVENT_VIEW_HOVER_ENTER
+        }]),
+        "itIgnoresUnfocusableNodeDuringHitTest"
+    );
+    assert_eq!(
+        adapter.node_of(0),
+        Some((NodeId(2), TreeId::ROOT)),
+        "itIgnoresUnfocusableNodeDuringHitTest"
+    );
+
+    // itHoverOverOutOfBoundsDoesNotCrash: off every node, nothing is hovered.
+    let update = window(vec![bounded(Role::Group, [0.0, 0.0, 20.0, 20.0])], ROOT);
+    let mut adapter = active(&update);
+    assert_eq!(
+        hover(
+            &mut adapter,
+            &update,
+            MOTION_ACTION_HOVER_ENTER,
+            -10.0,
+            -10.0
+        ),
+        Some(vec![]),
+        "itHoverOverOutOfBoundsDoesNotCrash"
+    );
+
+    // itDoesNotCrashWhenHitTestingChildWithUninitializedTransform: a child without bounds (AccessKit has no node
+    // without data: GPUI sends every child it names) is passed over, its parent hovered.
+    let mut parent = bounded(Role::Group, [0.0, 0.0, 20.0, 20.0]);
+    parent.set_label("parent");
+    parent.set_children(vec![NodeId(2)]);
+    let mut update = window(vec![parent], ROOT);
+    update.nodes.push((NodeId(2), Node::new(Role::Label)));
+    let mut adapter = active(&update);
+    let events = hover(&mut adapter, &update, MOTION_ACTION_HOVER_ENTER, 10.0, 10.0);
+    assert!(
+        events.is_some(),
+        "itDoesNotCrashWhenHitTestingChildWithUninitializedTransform"
+    );
+    assert_eq!(
+        adapter.node_of(0),
+        Some((NodeId(1), TreeId::ROOT)),
+        "itDoesNotCrashWhenHitTestingChildWithUninitializedTransform"
+    );
+}
+
+/// Accessibility focus: kept in the adapter, set or cleared before its event goes out (events are queued, raised
+/// after the action returns).
+#[test]
+fn accessibility_focus() {
+    let mut text = bounded(Role::Label, [0.0, 0.0, 20.0, 20.0]);
+    text.set_value("some text");
+    let mut other = bounded(Role::Label, [0.0, 30.0, 20.0, 50.0]);
+    other.set_value("other");
+    let update = window(vec![text, other], ROOT);
+    let mut adapter = active(&update);
+    let first = adapter.java_id(NodeId(1), TreeId::ROOT).expect("node 1");
+    let second = adapter.java_id(NodeId(2), TreeId::ROOT).expect("node 2");
+
+    let (events, _) = perform(&mut adapter, first, simple(ACTION_ACCESSIBILITY_FOCUS));
+    assert_eq!(
+        adapter.accessibility_focus(),
+        Some(first),
+        "itSetsFocusedNodeBeforeSendingEvent"
+    );
+    assert_eq!(
+        events,
+        Some(vec![
+            QueuedEvent::InvalidateHost,
+            QueuedEvent::Simple {
+                virtual_view_id: first,
+                event_type: EVENT_VIEW_ACCESSIBILITY_FOCUSED
+            }
+        ]),
+        "itSetsFocusedNodeBeforeSendingEvent"
+    );
+
+    perform(
+        &mut adapter,
+        second,
+        simple(ACTION_CLEAR_ACCESSIBILITY_FOCUS),
+    );
+    assert_eq!(
+        adapter.accessibility_focus(),
+        Some(first),
+        "itPerformsClearAccessibilityFocusCorrectly: clearing another node keeps the focus"
+    );
+    let (events, _) = perform(
+        &mut adapter,
+        first,
+        simple(ACTION_CLEAR_ACCESSIBILITY_FOCUS),
+    );
+    assert_eq!(
+        adapter.accessibility_focus(),
+        None,
+        "itPerformsClearAccessibilityFocusCorrectly"
+    );
+    assert_eq!(
+        events,
+        Some(vec![
+            QueuedEvent::InvalidateHost,
+            QueuedEvent::Simple {
+                virtual_view_id: first,
+                event_type: EVENT_VIEW_ACCESSIBILITY_FOCUS_CLEARED
+            }
+        ]),
+        "itClearsFocusedNodeBeforeSendingEvent"
+    );
+}
+
+/// sendFocusAccessibilityEvent: GPUI moving input focus (Flutter's `focus` message) raises `TYPE_VIEW_FOCUSED`.
+#[test]
+fn send_focus_accessibility_event() {
+    let field = || {
+        let mut field = bounded(Role::TextInput, [0.0, 0.0, 20.0, 20.0]);
+        field.add_action(Action::Focus);
+        field
+    };
+    let mut adapter = active(&window(vec![field()], ROOT));
+    let events = adapter.update_if_active(|| window(vec![field()], NodeId(1)));
+    let id = adapter.java_id(NodeId(1), TreeId::ROOT);
+    let focused = events.is_some_and(|events| {
+        events.0.iter().any(|event| {
+            *event
+                == QueuedEvent::Simple {
+                    virtual_view_id: id.unwrap_or(-1),
+                    event_type: EVENT_VIEW_FOCUSED,
+                }
+        })
+    });
+    assert!(focused, "sendFocusAccessibilityEvent");
+}
+
+/// A focused text field of one `TextRun` per line, as parallax-ext's `text_field_a11y` sends it, its caret or
+/// selection at `selection` (characters).
+fn text_field(lines: &[&str], selection: (usize, usize)) -> TreeUpdate {
+    let runs: Vec<NodeId> = (0..lines.len() as u64)
+        .map(|line| NodeId(10 + line))
+        .collect();
+    let mut field = bounded(Role::MultilineTextInput, [0.0, 0.0, 100.0, 50.0]);
+    field.add_action(Action::Focus);
+    field.add_action(Action::SetTextSelection);
+    field.set_children(runs.clone());
+    let position = |mut offset: usize| {
+        for (line, text) in lines.iter().enumerate() {
+            let length = text.chars().count();
+            if offset <= length && (offset < length || line == lines.len() - 1) {
+                return TextPosition {
+                    node: runs[line],
+                    character_index: offset,
+                };
+            }
+            offset -= length;
+        }
+        unreachable!("the selection is inside the text")
+    };
+    field.set_text_selection(TextSelection {
+        anchor: position(selection.0),
+        focus: position(selection.1),
+    });
+    let mut update = window(vec![field], NodeId(1));
+    for (id, text) in runs.into_iter().zip(lines) {
+        let mut run = Node::new(Role::TextRun);
+        run.set_value(*text);
+        run.set_character_lengths(text.chars().map(|c| c.len_utf8() as u8).collect::<Vec<_>>());
+        update.nodes.push((id, run));
+    }
+    update
+}
+
+fn traverse(granularity: jint, forward: bool) -> PlatformActionInner {
+    PlatformActionInner::TraverseText {
+        granularity,
+        forward,
+        extend_selection: false,
+    }
+}
+
+/// Cursor movement and selection predicted for TalkBack (the adapter sets it in its copy of the tree before GPUI
+/// moves it, and raises the change), on GPUI's text runs.
+#[test]
+fn predicted_text_selection() {
+    struct Row {
+        name: &'static str,
+        lines: &'static [&'static str],
+        selection: (usize, usize),
+        action: fn() -> PlatformActionInner,
+        /// The selection the adapter predicts, `None` when it does not handle the action.
+        predicted: Option<(jint, jint)>,
+    }
+    let rows = [
+        Row {
+            name: "itCanPredictSetSelection",
+            lines: &["some text"],
+            selection: (0, 0),
+            action: || PlatformActionInner::SetTextSelection {
+                anchor: 1,
+                focus: 3,
+            },
+            predicted: Some((1, 3)),
+        },
+        Row {
+            name: "itCanPredictCursorMovementsWithGranularityCharacter: next",
+            lines: &["some text"],
+            selection: (0, 0),
+            action: || traverse(MOVEMENT_GRANULARITY_CHARACTER, true),
+            predicted: Some((1, 1)),
+        },
+        Row {
+            name: "itCanPredictCursorMovementsWithGranularityCharacter: previous",
+            lines: &["some text"],
+            selection: (1, 1),
+            action: || traverse(MOVEMENT_GRANULARITY_CHARACTER, false),
+            predicted: Some((0, 0)),
+        },
+        Row {
+            // AccessKit moves by Android's text segments: forward, the caret goes to the end of the next line it
+            // reads (31); Flutter's prediction stops at the start of the third line (21 in its count).
+            name: "itCanPredictCursorMovementsWithGranularityLine: next",
+            lines: &["How are you\n", "I am fine\n", "Thank you"],
+            selection: (14, 14),
+            action: || traverse(MOVEMENT_GRANULARITY_LINE, true),
+            predicted: Some((31, 31)),
+        },
+        Row {
+            // Backward, AccessKit reads the line before the caret's and puts the caret at its start (0); Flutter's
+            // prediction lands on the newline that ends the first line (11).
+            name: "itCanPredictCursorMovementsWithGranularityLine: previous",
+            lines: &["How are you\n", "I am fine\n", "Thank you"],
+            selection: (21, 21),
+            action: || traverse(MOVEMENT_GRANULARITY_LINE, false),
+            predicted: Some((0, 0)),
+        },
+        Row {
+            name: "itDoesNotFireSelectionEventWhenPredictCursorMovementsDoesNotChangeSelection",
+            lines: &["some text"],
+            selection: (0, 0),
+            action: || traverse(MOVEMENT_GRANULARITY_CHARACTER, false),
+            predicted: None,
+        },
+    ];
+    for row in rows {
+        let update = text_field(row.lines, row.selection);
+        let mut adapter = active(&update);
+        let id = adapter.java_id(NodeId(1), TreeId::ROOT).expect("the field");
+        let (events, _) = perform(&mut adapter, id, (row.action)());
+        let selection = events.into_iter().flatten().find_map(|event| match event {
+            QueuedEvent::TextSelectionChanged { start, end, .. } => Some((start, end)),
+            _ => None,
+        });
+        assert_eq!(selection, row.predicted, "{}", row.name);
+    }
+}
+
+/// itAlsoFireSelectionEventWhenPredictCursorMovements: the predicted move raises the selection change with the
+/// field's text.
+#[test]
+fn predicted_selection_event() {
+    let update = text_field(&["some text"], (0, 0));
+    let mut adapter = active(&update);
+    let id = adapter.java_id(NodeId(1), TreeId::ROOT).expect("the field");
+    let (events, requests) = perform(
+        &mut adapter,
+        id,
+        traverse(MOVEMENT_GRANULARITY_CHARACTER, true),
+    );
+    let changed = events
+        .into_iter()
+        .flatten()
+        .find(|event| matches!(event, QueuedEvent::TextSelectionChanged { .. }));
+    assert_eq!(
+        changed,
+        Some(QueuedEvent::TextSelectionChanged {
+            virtual_view_id: id,
+            text: "some text".into(),
+            start: 1,
+            end: 1
+        }),
+        "itAlsoFireSelectionEventWhenPredictCursorMovements"
+    );
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.action == Action::SetTextSelection),
+        "itAlsoFireSelectionEventWhenPredictCursorMovements: GPUI is asked to move the caret"
+    );
 }
 
 const PLACEHOLDER: NodeId = NodeId(1);

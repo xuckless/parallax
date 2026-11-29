@@ -38,25 +38,32 @@ any `parallax: accessibility: …` JNI failure.
 
 ## Flutter oracle rows (`AccessibilityBridgeTest`, 3.50.1)
 
-Batch 2 runs these on the emulator against hello's a11y screens; AccessKit's behaviour is the expected one where it
-differs from Flutter's, noted here.
+[a11y/oracle.rs](../crates/android/src/a11y/oracle.rs) runs them on the host against the ported adapter, one named row
+each: Flutter's semantics node becomes the AccessKit node GPUI sends, and the row checks the adapter's decision (the
+node info's values, the queued events, GPUI's requests). Copying a decision into the Java node info is JNI, which the
+emulator's dump checks. AccessKit's behaviour is the expected one where it differs from Flutter's, noted in the row.
 
-- **Rows:** `itDescribesNonTextFieldsWithAContentDescription`, `itTakesGlobalCoordinatesOfFlutterViewIntoAccount`,
-  `itIgnoresUnfocusableNodeDuringHitTest`, `itHoverOverOutOfBoundsDoesNotCrash`,
-  `itDoesNotCrashWhenHitTestingChildWithUninitializedTransform`, `itPerformsClearAccessibilityFocusCorrectly`,
-  `itSetsFocusabilityBasedOnFlagsCorrectly`, `itSetsFocusedNodeBeforeSendingEvent`, `itClearsFocusedNodeBeforeSendingEvent`,
-  `sendFocusAccessibilityEvent`, `SetSourceAndPackageNameForAccessibilityEvent`, `itSetsCheckedStateBasedOnFlagsCorrectly`,
-  `itAddsScrollViewToClassName`, `itAddsProgressBarToClassName`, `itAddsComboBoxToClassName`, `itAddsMenuToClassName`,
-  `itAddsMenuItemToClassName`, `itAddsMenuItemCheckboxToClassName`, `itAddsMenuItemRadioToClassName`,
-  `itAddsListViewToClassName`, `itAddsRadioGroupToClassName`, `itAddsRangeInfoToProgressBar`,
-  `itAddsRangeInfoToSlider_withPercentage`, `itAddsActionSetProgressForSlider`, `itOmitsActionSetProgressForProgressBar`,
-  `itAddsRangeInfoToProgressBar_missingMinAndMaxValue`, `itCreatesURLSpanForlinkURL` (AccessKit: the `targetUrl` extra).
-- **Once GPUI fields expose text runs:** `itCanPredictSetSelection`, `itCanPredictCursorMovementsWithGranularityWord`,
-  `…WordUnicode`, `…Line`, `…Character`, `itAlsoFireSelectionEventWhenPredictCursorMovements`,
-  `itDoesNotFireSelectionEventWhenPredictCursorMovementsDoesNotChangeSelection`.
-- **Native views (batch 2):** `itProducesPlatformViewNodeForHybridComposition`, `itMakesPlatformViewImportantForAccessibility`,
-  `itMakesPlatformViewNoImportantForAccessibility`, `itFindsPlatformViewsDuringHoverByDefault`,
-  `itUnfocusesPlatformViewWhenPlatformViewGoesAway`, `itDoesNotCrashWhenEmbeddedViewIsNull`.
+- **Host rows:** `itDescribesNonTextFieldsWithAContentDescription`, `itIgnoresUnfocusableNodeDuringHitTest`,
+  `itHoverOverOutOfBoundsDoesNotCrash`, `itDoesNotCrashWhenHitTestingChildWithUninitializedTransform`,
+  `itPerformsClearAccessibilityFocusCorrectly`, `itSetsFocusabilityBasedOnFlagsCorrectly` (AccessKit: focusable means
+  GPUI's focus action), `itSetsFocusedNodeBeforeSendingEvent`, `itClearsFocusedNodeBeforeSendingEvent`,
+  `sendFocusAccessibilityEvent`, `itSetsCheckedStateBasedOnFlagsCorrectly` (mixed reads checked before API 36), the
+  class-name rows (`itAddsScrollViewToClassName`: AccessKit's `ListView`; `ProgressBar`, `ComboBox`, `MenuItem`,
+  `MenuItemCheckbox`, `MenuItemRadio`, `ListView`, `RadioGroup`), `itAddsRangeInfoToProgressBar`,
+  `itAddsRangeInfoToSlider_withPercentage` (numbers, not strings), `itAddsActionSetProgressForSlider`,
+  `itOmitsActionSetProgressForProgressBar`, `itCreatesURLSpanForlinkURL` (AccessKit: the `targetUrl` extra).
+- **Text runs** (GPUI's fields send one `TextRun` per line, `text_field_a11y`): `itCanPredictSetSelection`,
+  `itCanPredictCursorMovementsWithGranularityCharacter`, `…Line` (AccessKit moves by Android's text segments: the caret
+  ends at the far end of the line it reads), `itAlsoFireSelectionEventWhenPredictCursorMovements`,
+  `itDoesNotFireSelectionEventWhenPredictCursorMovementsDoesNotChangeSelection`. Not yet: `…WithGranularityWord` and
+  `…WordUnicode`: the runs carry no `word_starts`, so word steps have no words to stop at.
+- **Native views:** `itProducesPlatformViewNodeForHybridComposition`, `itMakesPlatformViewImportantForAccessibility`,
+  `itMakesPlatformViewNoImportantForAccessibility`, `itUnfocusesPlatformViewWhenPlatformViewGoesAway` (Android clears
+  the focus inside a View made `NO_HIDE_DESCENDANTS`), `itIgnoresPlatformViewsDuringHoverIfRequested` (GPUI's view is
+  always the overlay), `itFindsPlatformViewsDuringHoverByDefault` (a placeholder without a View),
+  `itDoesNotCrashWhenEmbeddedViewIsNull`; and a grafted tree's hover and click.
+- **Emulator only (JNI):** `itTakesGlobalCoordinatesOfFlutterViewIntoAccount` (bounds plus the view's screen position:
+  `activate` lands on the node), `SetSourceAndPackageNameForAccessibilityEvent` (event.rs sets both on every event).
 - **Differs by design:** `itAddsClickActionToSliderNodeInfo` (AccessKit #807 omits it: TalkBack's double tap then sets
   the middle).
 - **Gaps (AccessKit sets none of it):** `itDescribesTextFieldsWithTextAndHint` (hint), `itSetsHeadingWhenHeadingLevelIsPositive`,
