@@ -600,7 +600,8 @@ const ROWS: &[Row] = &[
                 [(
                     0,
                     node(Role::Heading, RECT, |n| {
-                        n.set_level(2);
+                        // AccessKit's level 1 is Flutter's headingLevel 2.
+                        n.set_level(1);
                         n.set_label("This is a heading");
                     }),
                 )],

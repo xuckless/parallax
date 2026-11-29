@@ -167,7 +167,8 @@ if (existsSync(table)) {
     const ax = await axOf(row.id, web.inner);
     const ok = ax && ax.role === web.role && ax.name === row.name &&
       (!web.checked || ax.checked === web.checked(row.states)) &&
-      (row.states.level === undefined || ax.level === row.states.level);
+      // AccessKit counts a heading level from 0 (the table), ARIA from 1 (the browser).
+      (row.states.level === undefined || ax.level === row.states.level + 1);
     check(`${row.id} reads as ${web.role} "${row.name}"`, ok, JSON.stringify(ax));
   }
   for (const [role, ids] of Object.entries(skipped)) console.log(`skip ${role} (a later batch's role): ${ids.length} nodes`);
