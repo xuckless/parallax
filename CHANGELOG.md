@@ -69,7 +69,7 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
   AX, against recorded tables, and listens for announcements (docs/a11y-checks.md, docs/desktop-a11y.md).
 - Native views on the desktop (fork patch 0093, docs/desktop-a11y-native-views.md): on macOS the view's `NSView` is
   read in place, at its placeholder; on Windows `gpui_windows::set_native_view_automation_provider` puts a view's
-  UIA provider (a WebView2 page's) there; Wayland grafts reach AT-SPI. examples/native-view shows both.
+  UIA provider there (WebView2's does not fit yet); Wayland grafts reach AT-SPI (examples/native-view's page).
 - A screen reader's `SetValue` on a widget that only takes `Increment` / `Decrement` steps it once toward the value
   (fork patch 0092, Flutter's web incrementable rule), so Orca and Narrator can change such counters.
 

@@ -19,10 +19,10 @@ index 10612da..78e689d 100644
  mod subclassed;
 diff --git a/accesskit_windows/src/tests/parallax.rs b/accesskit_windows/src/tests/parallax.rs
 new file mode 100644
-index 0000000..ae5f6fe
+index 0000000..f19dc34
 --- /dev/null
 +++ b/accesskit_windows/src/tests/parallax.rs
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,221 @@
 +// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
 +// option, as the rest of this crate.
 +
@@ -56,7 +56,11 @@ index 0000000..ae5f6fe
 +    let mut item = node(Role::ListItem, "Item");
 +    item.set_position_in_set(0);
 +    item.set_children(vec![NodeId(12)]);
-+    let label = node(Role::Label, "Item label");
++    // A label's text is its value in AccessKit.
++    let mut label = Node::new(Role::Label);
++    label.set_value("Item label");
++    let mut button = node(Role::Button, "Button");
++    button.add_action(Action::Click);
 +    let mut counter = node(Role::SpinButton, "Counter");
 +    counter.add_action(Action::Click);
 +    counter.set_numeric_value(2.0);
@@ -78,8 +82,8 @@ index 0000000..ae5f6fe
 +            (NodeId(6), counter),
 +            (NodeId(7), stepper),
 +            (NodeId(8), slider),
-+            (NodeId(9), node(Role::Button, "Button")),
-+            (NodeId(10), node(Role::Label, "Plain label")),
++            (NodeId(9), button),
++            (NodeId(10), node(Role::Group, "Group")),
 +            (NodeId(11), item),
 +            (NodeId(12), label),
 +        ],

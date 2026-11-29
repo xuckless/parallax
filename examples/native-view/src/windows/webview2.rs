@@ -19,8 +19,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON,
     COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON,
     COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE, COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_RIGHT_BUTTON,
-    COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT, ICoreWebView2CompositionController,
-    ICoreWebView2CompositionController2,
+    COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT,
 };
 use windows::{
     Win32::{Foundation::HWND, UI::Input::KeyboardAndMouse::SetFocus},
@@ -109,23 +108,6 @@ pub fn make_view(_: &Options, window: &mut Window, cx: &mut Context<Demo>) -> Re
     Ok(made)
 }
 
-/// Puts the page's own UI Automation tree under the view's placeholder node, so Narrator reads the page where the
-/// view is (patch 0093, docs/desktop-a11y.md).
-fn stitch(view: &NativeView, composition: &ICoreWebView2CompositionController) {
-    // SAFETY: plain call on a live controller.
-    let provider = composition
-        .cast::<ICoreWebView2CompositionController2>()
-        .and_then(|composition| unsafe { composition.AutomationProvider() });
-    match provider {
-        Ok(provider) => {
-            if !gpui_windows::set_native_view_automation_provider(view, Some(provider)) {
-                log::error!("webview: the view is not in a Windows window");
-            }
-        }
-        Err(error) => log::error!("webview: no automation provider: {error}"),
-    }
-}
-
 /// Makes a visual on GPUI's DirectComposition device, the page rendering into it, and its native view.
 fn attach(
     hwnd: HWND,
@@ -142,11 +124,8 @@ fn attach(
     // SAFETY: `raw` is a live IDCompositionVisual on GPUI's device; GPUI takes a reference of its own.
     let view = unsafe { NativeView::new(raw, window, cx) }.map_err(|error| format!("{error:#}"))?;
     view.set_accessibility_label("WebView2 page");
-    let stitched = view.clone();
-    let page = Page::start(hwnd, device, visual, frames.clone(), move |composition| {
-        stitch(&stitched, composition)
-    })
-    .map_err(|error| error.to_string())?;
+    let page =
+        Page::start(hwnd, device, visual, frames.clone()).map_err(|error| error.to_string())?;
     let mut shown = Shown::new("view", view, ());
     let placed = page.clone();
     shown.place = Some(Rc::new(move |edges| placed.place(edges)));

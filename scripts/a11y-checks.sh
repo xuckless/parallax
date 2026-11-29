@@ -45,9 +45,8 @@ fi
 # tool: click, focus, set-value=N, …) or `heard,<text>` (the app announced <text> since it started, within 10 s: a
 # live region or `Window::announce`, through the platform's event, `<api>_listen`). Examples: `upstream` is upstream
 # GPUI's examples/a11y.rs (a11y-upstream-example.sh builds it), `hello` is examples/hello, `native-view` its Wayland
-# page (a grafted tree; macOS: its NSView, read in place) and `native-view-webview2` its WebView2 page (UIA's own,
-# patch 0093). The counter takes only Increment / Decrement, so `set-value` steps it once (patch 0092). To add a
-# check, add a row and record its tables.
+# page (a grafted tree; macOS: its NSView, read in place, patch 0093). The counter takes only Increment / Decrement,
+# so `set-value` steps it once (patch 0092). To add a check, add a row and record its tables.
 checks=(
   "upstream-a11y|upstream|*|expect,upstream-a11y;do,Enable feature,click;expect,upstream-a11y-switched;do,Reset counter,click;expect,upstream-a11y-reset"
   "upstream-a11y-counter|upstream|*|do,Counter: 0,click;expect,upstream-a11y-counted"
@@ -56,7 +55,6 @@ checks=(
   "hello|hello|*|expect,hello"
   "hello-live|hello|*|do,Accessibility,click;do,Add one,click;heard,Count: 1"
   "native-view-graft|native-view|wayland|expect,native-view-graft"
-  "native-view-webview2|native-view-webview2|windows|expect,native-view-webview2"
   "native-view-stitched|native-view|macos|expect,native-view-stitched"
 )
 # Which accessibility API each platform reads, and so which tables it compares with. To add a platform, add a row
@@ -121,8 +119,9 @@ uia() { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$
 uia_dump() { uia dump "$app_pid"; }
 uia_do() { uia do "$app_pid" "$1" "$2"; }
 uia_listen() {
-  exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$repo/scripts/a11y-uia.ps1")" listen "$app_pid" "$1" \
-    2>>"$out/tool.log"
+  # -MTA: UIA calls event handlers only in a thread that pumps messages or a multithreaded apartment.
+  exec powershell.exe -MTA -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$repo/scripts/a11y-uia.ps1")" \
+    listen "$app_pid" "$1" 2>>"$out/tool.log"
 }
 
 # --- macOS: the app straight from cargo; the AX API through scripts/a11y-ax.swift, compiled once.
@@ -144,7 +143,6 @@ example_cmd() {
     upstream) cmd=("$upstream_bin") ;;
     hello) cmd=("$(exe hello)") ;;
     native-view) cmd=("$(exe native-view)") ;;
-    native-view-webview2) cmd=("$(exe native-view)" --view webview2) ;;
   esac
 }
 

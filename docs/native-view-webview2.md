@@ -46,10 +46,9 @@ and `NativeView` on the new device.
 
 ## Accessibility
 
-The page's own UI Automation tree joins GPUI's under the view's placeholder: once the controller exists, the example
-hands `ICoreWebView2CompositionController2::AutomationProvider()` to `gpui_windows::set_native_view_automation_provider`
-(patch 0093, [desktop-a11y-native-views.md](desktop-a11y-native-views.md)); `a11y-checks.sh windows`'s
-`native-view-webview2` row reads it.
+The view's placeholder is labelled "WebView2 page". The page's own UI Automation provider does not stitch in yet:
+WebView2's provider navigates as the HWND's child ([desktop-a11y-native-views.md](desktop-a11y-native-views.md)),
+so the example does not hand it to `gpui_windows::set_native_view_automation_provider`.
 
 ## Checks
 

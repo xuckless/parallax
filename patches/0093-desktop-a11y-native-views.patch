@@ -5,9 +5,11 @@ each tree update, the platform object of every placeholder without a grafted tre
 - macOS: `NativeViews::a11y_views` (the attached `NSView`s) → `SubclassingAdapter::set_native_views`
   (parallax-accesskit-macos, AccessKit patch 0008): the placeholder lists the view as its child.
 - Windows: new file `a11y_native_views.rs`. `gpui_windows::set_native_view_automation_provider(&view, provider)`
-  keeps a view's UIA provider (a WebView2 page's `ICoreWebView2CompositionController2::get_AutomationProvider`)
-  until the view goes; `stitched` picks them → `Adapter::set_native_views` (parallax-accesskit-windows, AccessKit
-  patch 0002): the placeholder's fragment has it as its child. A swap chain has no provider: graft only.
+  keeps a view's UIA provider until the view goes and, with the placeholders of the tree last sent, hands them to
+  `Adapter::set_native_views` (parallax-accesskit-windows, AccessKit patch 0002) at once and before each tree
+  update: the placeholder's fragment has it as its child. A swap chain has no provider: graft only. WebView2's
+  provider (`ICoreWebView2CompositionController2::get_AutomationProvider`) does not fit yet: it navigates as the
+  HWND's child (docs/desktop-a11y-native-views.md).
 Wayland needs nothing here: grafts reach AT-SPI through accesskit_unix (AT-SPI's Socket/Plug embedding is not in
 accesskit_unix).
 Hooks into upstream files: one trait method each in macOS and Windows window.rs, a field on `WindowsWindowState`,

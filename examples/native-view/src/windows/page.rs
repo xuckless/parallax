@@ -44,13 +44,12 @@ pub struct Page(Rc<RefCell<State>>);
 
 impl Page {
     /// Starts WebView2 for `window`, rendering into `visual`, made on GPUI's DirectComposition `device`; `frames`
-    /// follows the frame count the page posts. `ready` gets the composition controller once the page shows.
+    /// follows the frame count the page posts.
     pub fn start(
         window: HWND,
         device: IDCompositionDevice,
         visual: IDCompositionVisual,
         frames: Rc<Cell<u64>>,
-        ready: impl FnOnce(&ICoreWebView2CompositionController) + 'static,
     ) -> windows::core::Result<Self> {
         let page = Self(Rc::new(RefCell::new(State::Starting {
             bounds: RECT {
@@ -82,7 +81,6 @@ impl Page {
                         };
                         // SAFETY: plain call on a live controller.
                         unsafe { controller.SetBounds(bounds) }?;
-                        ready(&composition);
                         *state.borrow_mut() = State::Ready {
                             composition,
                             controller,

@@ -35,7 +35,8 @@ starts it when a check's app starts, into `target/a11y-checks/<platform>/<check>
 
 **Rows** (the `checks` table): upstream's example (its tree, a toggle, reset, the counter by click and by
 `set-value` (patch 0092), focus), hello's start screen, hello's live counter (`heard,Count: 1`), `native-view`'s
-Wayland page graft and its WebView2 page on Windows ([desktop-a11y-native-views.md](desktop-a11y-native-views.md)).
+Wayland page graft and its `NSView` on macOS ([desktop-a11y-native-views.md](desktop-a11y-native-views.md)). The
+UIA listener runs `-MTA`: in PowerShell's default STA thread, which pumps no messages, UIA calls no handler.
 hello's accessibility screen has no table: its list scrolls past the window, which a dump marks `BAD-BOUNDS`.
 
 ## Running it
