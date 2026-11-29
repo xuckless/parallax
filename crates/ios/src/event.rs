@@ -30,11 +30,7 @@ use objc2_ui_kit::UIAccessibilitySpeechAttributeQueueAnnouncement;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use crate::{
-    context::Context,
-    filters::filter,
-    node::{NodeWrapper, PlatformNode},
-};
+use crate::{context::Context, filters::filter, node::NodeWrapper};
 
 pub(crate) enum QueuedEvent {
     Generic {
