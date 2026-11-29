@@ -2,7 +2,7 @@
 // (c88605b96d04431f9c3c792464a0f2f253480e94). Copyright 2025 The AccessKit Authors. MIT OR Apache-2.0, see
 // LICENSE-ACCESSKIT. Parallax changes: JNI failures return `Error` instead of panicking.
 //
-// Fixes from AccessKit main, one commit each: #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders).
+// Fixes from AccessKit main, one commit each: #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #803 (c4e9eeb) `is_accessibility_enabled`, asked per raise rather than kept in a global.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -222,14 +222,41 @@ pub(crate) fn bundle_get_bool(
         .z()?)
 }
 
+fn get_context<'local>(env: &mut JNIEnv<'local>, view: &JObject) -> Result<JObject<'local>, Error> {
+    Ok(env
+        .call_method(view, "getContext", "()Landroid/content/Context;", &[])?
+        .l()?)
+}
+
 pub(crate) fn get_package_name<'local>(
     env: &mut JNIEnv<'local>,
     view: &JObject,
 ) -> Result<JObject<'local>, Error> {
-    let context = env
-        .call_method(view, "getContext", "()Landroid/content/Context;", &[])?
-        .l()?;
+    let context = get_context(env, view)?;
     Ok(env
         .call_method(&context, "getPackageName", "()Ljava/lang/String;", &[])?
         .l()?)
+}
+
+// AccessKit keeps the manager in a `OnceLock` global; Parallax asks the view's context for it on each raise (two JNI
+// calls), so no process-wide state holds a JNI reference (AGENTS.md, no implicit state).
+fn accessibility_manager<'local>(
+    env: &mut JNIEnv<'local>,
+    view: &JObject,
+) -> Result<JObject<'local>, Error> {
+    let context = get_context(env, view)?;
+    let service_name = env.new_string("accessibility")?;
+    Ok(env
+        .call_method(
+            &context,
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[(&service_name).into()],
+        )?
+        .l()?)
+}
+
+pub(crate) fn is_accessibility_enabled(env: &mut JNIEnv, view: &JObject) -> Result<bool, Error> {
+    let manager = accessibility_manager(env, view)?;
+    Ok(env.call_method(&manager, "isEnabled", "()Z", &[])?.z()?)
 }

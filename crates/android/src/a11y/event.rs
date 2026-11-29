@@ -4,7 +4,7 @@
 // return `Error` instead of panicking; `send_text_changed`'s index arithmetic is the pure `text_change`, so host tests
 // reach it; `QueuedEvent` derives `Debug` and `PartialEq` for those tests.
 //
-// Fixes from AccessKit main, one commit each: #813 (115887d, typing into an empty field crashed) in `text_change`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #800 (4897f13, no events on a detached host view) in `send_completed_event`.
+// Fixes from AccessKit main, one commit each: #813 (115887d, typing into an empty field crashed) in `text_change`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #800 (4897f13, no events on a detached host view) in `send_completed_event`; #803 (c4e9eeb, no events while accessibility is off) in `raise`.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -352,6 +352,11 @@ impl QueuedEvents {
     /// framework callbacks.
     pub(crate) fn raise(self, env: &mut JNIEnv, host: &JObject) -> Result<(), Error> {
         if self.0.is_empty() {
+            return Ok(());
+        }
+        // The framework throws an exception if events are sent from the
+        // UI thread while accessibility is disabled.
+        if !is_accessibility_enabled(env, host)? {
             return Ok(());
         }
         for event in self.0 {
