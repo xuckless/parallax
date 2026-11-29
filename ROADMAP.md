@@ -23,7 +23,7 @@ no fixed schedule and no planned last number.
 - Every gate that passes ships a release. Merged, verified work between gates may ship one too.
 - The v0.1.x line ends when Gate 5 passes; v0.2.x starts then. v0.3.x starts when Gate 6 passes (owner decision,
   2026-11-27). Gate 5 passed on 2026-11-28, so v0.1.x is closed at 0.1.11; 0.1.12 only syncs GPUI to Zed main
-  `ec7624f`. v0.2.x (accessibility, Phase 6) is next.
+  `ec7624f`. v0.2.x (accessibility, Phase 6) opens with 0.2.0 = Gate 6.
 - Every release: CI green on all six targets, `NOTICE` and `third_party/flutter/PORTED.md` current, crate license
   fields right, no GPL editor code, a `CHANGELOG.md` entry.
 
@@ -446,29 +446,33 @@ at the 0.24 line upstream GPUI pins, Flutter's web engine semantics (BSD-3), Flu
 
 Batch 1:
 
-- [ ] Core patches: `aria_live` and announcements; scroll a11y (scroll x/y and ranges, `Scroll` / `ScrollIntoView`
+- [x] Core patches: `aria_live` and announcements; scroll a11y (scroll x/y and ranges, `Scroll` / `ScrollIntoView`
       actions); native-view placeholder node, graft API and node → view map for adapters. parallax-ext text-field
       helper (`SetTextSelection`, `ReplaceSelectedText`, `SetValue` → `EntityInputHandler`).
-- [ ] Android: `accesskit_android` 0.7.5 ported into `parallax-android` with the 0.25 fixes; `getAccessibilityNodeProvider`
+- [x] Android: `accesskit_android` 0.7.5 ported into `parallax-android` with the 0.25 fixes; `getAccessibilityNodeProvider`
       and hover routing in `ParallaxSurfaceView`; uiautomator dumps; font scale.
-- [ ] iOS: `accesskit_ios` ported to objc2 0.6 in `parallax-ios`.
-- [ ] Web: semantics tester, object/owner glue, label/value, tappable, focusable, checkable, incrementable, scrollable,
+- [x] iOS: `accesskit_ios` ported to objc2 0.6 in `parallax-ios`.
+- [x] Web: semantics tester, object/owner glue, label/value, tappable, focusable, checkable, incrementable, scrollable,
       live regions, enabler + app switch, `gpui_web` hook, CDP tree dumps, text scale.
-- [ ] macOS, Windows, Linux: audit upstream's adapters; AT-SPI and UIA dump scripts with CI rows; gap patches.
-- [ ] hello a11y screens with explicit ids and shared expected-tree tables.
+- [x] macOS, Windows, Linux: audit upstream's adapters; AT-SPI and UIA dump scripts with CI rows; gap patches.
+- [x] hello a11y screens with explicit ids and shared expected-tree tables.
 
 Batch 2:
 
-- [ ] iOS wiring: `gpui_ios` hook, `TextInputSemanticsObject` port, platform-view container, idb/XCUITest dumps,
+- [x] iOS wiring: `gpui_ios` hook, `TextInputSemanticsObject` port, platform-view container, idb/XCUITest dumps,
       Dynamic Type.
-- [ ] Web rest: text field with `ime_mirror`, platform views (`aria-owns`), dialog, tabs, table, menus, landmarks.
-- [ ] Native views in the tree on Android, iOS and web, plus a graft demo.
-- [ ] Native views in the tree on desktop: `parallax-accesskit-macos` / `-windows`, WebView2 UIA fragment, Wayland graft.
-- [ ] Flutter oracle rows on the emulator and simulator, CI rows, docs.
+- [x] Web rest: text field with `ime_mirror`, platform views (`aria-owns`), dialog, tabs, table, menus, landmarks.
+- [x] Native views in the tree on Android, iOS and web, plus a graft demo.
+- [x] Native views in the tree on desktop: `parallax-accesskit-macos` / `-windows`, WebView2 UIA fragment, Wayland graft.
+- [x] Flutter oracle rows on the emulator and simulator, CI rows, docs.
 
 **Gate 6:** tree dumps match the expected tables on every target; actions change state; live regions raise events;
 native views are reachable in reading order or by graft; the Flutter oracle rows pass; CI green on six targets; the
 owner's screen-reader runs (VoiceOver on iPad and Mac, TalkBack, Orca, Narrator/NVDA, VoiceOver/Safari, NVDA/Chrome).
+
+**Gate 6, automated part passed 2026-11-29** ([gate-6.md](docs/gate-6.md)): dump tables, actions, live regions, native
+views and Flutter oracle rows pass on every target, CI 18/18 green. The owner's screen-reader runs are owed (owner:
+test later, move on); 0.2.0 ships with them recorded as owed, like Gates 4 and 5's device runs.
 
 ## Phase 7: Motion library (v0.3.x)
 
