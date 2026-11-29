@@ -44,6 +44,18 @@ use crate::Error;
 /// Parallax: a hover landed on a stitched native View (`virtual_view_at_point`).
 struct NativeViewHit;
 
+/// Parallax: where a touch-exploration hover went ([`Adapter::on_hover_event`]). Either way the caller raises the
+/// events.
+#[derive(Debug)]
+#[cfg_attr(test, derive(PartialEq))]
+pub(crate) enum Hover {
+    /// GPUI's nodes took it: the view handles the hover.
+    Taken(QueuedEvents),
+    /// It is over a stitched native View, which the view leaves it to (Android's dispatch then offers it to the View
+    /// below); the events end the hover of the node it left.
+    NativeView(QueuedEvents),
+}
+
 fn enqueue_window_content_changed(events: &mut Vec<QueuedEvent>) {
     events.push(QueuedEvent::WindowContentChanged {
         virtual_view_id: HOST_VIEW_ID,
@@ -950,9 +962,10 @@ impl Adapter {
     /// [`QueuedEvents::raise`] for restrictions on the context in which
     /// it should be called.
     ///
-    /// Parallax: a hover over a node `is_native_view` names (a stitched native View, under GPUI's view) is not
-    /// handled, so Android's dispatch hands it on to that View, as Flutter's `PlatformOverlayView` does over a
-    /// platform view (`onAccessibilityHoverEvent(event, /* ignorePlatformViews= */ true)`).
+    /// Parallax: a hover over a node `is_native_view` names (a stitched native View, under GPUI's view) is
+    /// [`Hover::NativeView`], so Android's dispatch hands it on to that View, as Flutter's `PlatformOverlayView` does
+    /// over a platform view (`onAccessibilityHoverEvent(event, /* ignorePlatformViews= */ true)`); the node hovered
+    /// before gets its hover exit. `None`: not a hover action.
     pub(crate) fn on_hover_event<H: ActivationHandler + ?Sized>(
         &mut self,
         activation_handler: &mut H,
@@ -960,40 +973,34 @@ impl Adapter {
         x: jfloat,
         y: jfloat,
         is_native_view: IsNativeView,
-    ) -> Option<QueuedEvents> {
+    ) -> Option<Hover> {
         let mut events = Vec::new();
-        match action {
+        let (new_id, hover): (_, fn(QueuedEvents) -> Hover) = match action {
             MOTION_ACTION_HOVER_ENTER | MOTION_ACTION_HOVER_MOVE => {
-                let new_id = self
-                    .virtual_view_at_point(activation_handler, x, y, is_native_view)
-                    .ok()?;
-                if self.hover_target != new_id {
-                    if let Some(virtual_view_id) = new_id {
-                        events.push(QueuedEvent::Simple {
-                            virtual_view_id,
-                            event_type: EVENT_VIEW_HOVER_ENTER,
-                        });
-                    }
-                    if let Some(virtual_view_id) = self.hover_target {
-                        events.push(QueuedEvent::Simple {
-                            virtual_view_id,
-                            event_type: EVENT_VIEW_HOVER_EXIT,
-                        });
-                    }
-                    self.hover_target = new_id;
+                match self.virtual_view_at_point(activation_handler, x, y, is_native_view) {
+                    Ok(new_id) => (new_id, Hover::Taken),
+                    Err(NativeViewHit) => (None, Hover::NativeView),
                 }
             }
-            MOTION_ACTION_HOVER_EXIT => {
-                if let Some(virtual_view_id) = self.hover_target.take() {
-                    events.push(QueuedEvent::Simple {
-                        virtual_view_id,
-                        event_type: EVENT_VIEW_HOVER_EXIT,
-                    });
-                }
-            }
+            MOTION_ACTION_HOVER_EXIT => (None, Hover::Taken),
             _ => return None,
+        };
+        if self.hover_target != new_id {
+            if let Some(virtual_view_id) = new_id {
+                events.push(QueuedEvent::Simple {
+                    virtual_view_id,
+                    event_type: EVENT_VIEW_HOVER_ENTER,
+                });
+            }
+            if let Some(virtual_view_id) = self.hover_target {
+                events.push(QueuedEvent::Simple {
+                    virtual_view_id,
+                    event_type: EVENT_VIEW_HOVER_EXIT,
+                });
+            }
+            self.hover_target = new_id;
         }
-        Some(QueuedEvents(events))
+        Some(hover(QueuedEvents(events)))
     }
 }
 

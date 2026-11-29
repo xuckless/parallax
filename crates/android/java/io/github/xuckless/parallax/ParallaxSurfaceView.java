@@ -172,7 +172,16 @@ final class ParallaxSurfaceView extends SurfaceView
 
   // A hover event while touch exploration is on (MotionEvent's action, x and y in view pixels):
   // whether the adapter took it. AccessKit's Adapter.on_hover_event.
-  static native boolean nativeA11yHover(int activity, View host, int action, float x, float y);
+  // nativeA11yHover's answers: the adapter took the hover; it is over a stitched native View, which
+  // this view leaves it to (its parent then offers it to the View below, in NativeViews' underlay);
+  // the adapter did not take it.
+  static final int HOVER_TAKEN = 0;
+  static final int HOVER_NATIVE_VIEW = 1;
+  static final int HOVER_NOT_TAKEN = 2;
+
+  static native int nativeA11yHover(int activity, View host, int action, float x, float y);
+
+  static native void nativeA11yTouchExplorationEnded(int activity, View host);
 
   // Android's accessibility went off: Rust drops its copy of the tree and GPUI stops building it.
   static native void nativeA11yDisabled(int activity);
@@ -375,11 +384,12 @@ final class ParallaxSurfaceView extends SurfaceView
   }
 
   // As AccessibilityBridge's touchExplorationStateChangeListener: touch exploration going off ends
-  // the hover (onTouchExplorationExit), so the last hovered node gets its hover exit.
+  // the hover (onTouchExplorationExit), so the last hovered node gets its hover exit. Only on an
+  // adapter a service already reads: this never activates one.
   @Override
   public void onTouchExplorationStateChanged(boolean enabled) {
     if (!enabled) {
-      nativeA11yHover(activity, this, MotionEvent.ACTION_HOVER_EXIT, 0, 0);
+      nativeA11yTouchExplorationEnded(activity, this);
     }
   }
 
@@ -391,16 +401,25 @@ final class ParallaxSurfaceView extends SurfaceView
   }
 
   // As FlutterView.onHoverEvent → AccessibilityBridge.onAccessibilityHoverEvent: with touch
-  // exploration on (TalkBack), hovers are a finger exploring and go to the adapter first. One the
-  // adapter does not take, and every hover without touch exploration (a mouse), goes on to
-  // Android's dispatch, which hands it to onGenericMotionEvent and GPUI's pointer path.
+  // exploration on (TalkBack), hovers are a finger exploring and go to the adapter first. One over a
+  // stitched native View is declined, so the parent offers it to that View (Flutter's
+  // PlatformOverlayView, ignorePlatformViews): handing it to Android's dispatch would end in
+  // onGenericMotionEvent, whose processor takes every pointer hover. One the adapter does not take,
+  // and every hover without touch exploration (a mouse), goes on to Android's dispatch, which hands
+  // it to onGenericMotionEvent and GPUI's pointer path.
   @Override
   public boolean dispatchHoverEvent(MotionEvent event) {
-    if (accessibilityManager.isTouchExplorationEnabled()
-        && nativeA11yHover(activity, this, event.getAction(), event.getX(), event.getY())) {
-      return true;
+    if (!accessibilityManager.isTouchExplorationEnabled()) {
+      return super.dispatchHoverEvent(event);
     }
-    return super.dispatchHoverEvent(event);
+    switch (nativeA11yHover(activity, this, event.getAction(), event.getX(), event.getY())) {
+      case HOVER_TAKEN:
+        return true;
+      case HOVER_NATIVE_VIEW:
+        return false;
+      default:
+        return super.dispatchHoverEvent(event);
+    }
   }
 
   // As FlutterView.dispatchKeyEvent: KeyboardManager answers every event it has not redispatched

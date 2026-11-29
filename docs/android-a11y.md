@@ -13,7 +13,8 @@ TalkBack, Switch Access and uiautomator read a Parallax app through AccessKit's 
   read from Flutter's `FlutterView` and `AccessibilityBridge`: `getAccessibilityNodeProvider` returns one provider
   while `AccessibilityManager.isEnabled()` (null otherwise, so nothing asks GPUI for a tree); its three calls are
   `nativeA11yCreateNodeInfo`, `nativeA11yFindFocus`, `nativeA11yPerformAction`. The view listens for accessibility
-  going off (`nativeA11yDisabled`) and touch exploration going off (a hover exit), while attached.
+  going off (`nativeA11yDisabled`) and touch exploration going off (`nativeA11yTouchExplorationEnded`: a hover exit on
+  an active adapter, never activating one), while attached.
 - **Hover.** With touch exploration on (TalkBack), a finger arrives as hover events: `dispatchHoverEvent` hands them
   to the adapter's `on_hover_event` (`nativeA11yHover`) before anything else. A hover the adapter does not take, and
   every hover while touch exploration is off (a mouse), goes on to Android's dispatch and
@@ -45,7 +46,8 @@ Its content reaches TalkBack one of two ways, after Flutter's hybrid composition
   update; a View starts `IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS` (Java's `NativeViews.attach`), becomes `AUTO`
   while its placeholder is in the tree and is hidden again when it goes (which clears a focus inside it). The underlay
   lists no children for accessibility, so a View is never read twice. A hover over a stitched View is not the
-  adapter's: Android hands it on to the View, as Flutter's `PlatformOverlayView` does.
+  adapter's (`Hover::NativeView`, the node it left gets its hover exit): GPUI's view declines it, without passing it
+  to its pointer path, so Android offers it to the View below, as Flutter's `PlatformOverlayView` does.
 - **Grafted**: a view without a View of its own (a `SurfaceControl`, an `in_surface` View: its own window, which
   Android only embeds through `SurfaceView.setChildSurfacePackage`) or one whose app has its tree (CEF) gives GPUI
   that tree (`NativeView::set_accessibility_tree`). The graft's nodes are virtual nodes like GPUI's; their actions go

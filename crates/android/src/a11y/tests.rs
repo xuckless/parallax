@@ -9,9 +9,9 @@ use accesskit::{
 use jni::sys::jint;
 
 use super::{
-    Adapter,
+    Adapter, Hover,
     action::PlatformActionInner,
-    event::{QueuedEvent, ScrollDimension, TextChange, text_change},
+    event::{QueuedEvent, QueuedEvents, ScrollDimension, TextChange, text_change},
     support::*,
     util::*,
 };
@@ -96,11 +96,11 @@ fn active_adapter() -> Adapter {
         NO_NATIVE_VIEWS,
     );
     assert_eq!(
-        events.map(|events| events.0),
-        Some(vec![QueuedEvent::Simple {
+        events,
+        Some(Hover::Taken(QueuedEvents(vec![QueuedEvent::Simple {
             virtual_view_id: 0,
             event_type: EVENT_VIEW_HOVER_ENTER
-        }]),
+        }]))),
         "touch exploration activates the adapter"
     );
     adapter
@@ -448,7 +448,7 @@ fn hover_follows_touch_exploration() {
     ];
     for (name, action, y, expected) in rows {
         let events = adapter.on_hover_event(&mut activation, action, 10.0, y, NO_NATIVE_VIEWS);
-        assert_eq!(events.map(|events| events.0), Some(expected), "{name}");
+        assert_eq!(events, Some(Hover::Taken(QueuedEvents(expected))), "{name}");
     }
     assert!(
         adapter
@@ -616,6 +616,8 @@ fn window_accessibility_transitions() {
         Bind,
         /// A provider call; `false`: the view could not be kept.
         Serve(bool),
+        /// Touch exploration going off: the hover ends on an active adapter only.
+        TouchExplorationEnded,
         Deactivate,
         Update,
     }
@@ -695,6 +697,22 @@ fn window_accessibility_transitions() {
             true,
         ),
         (
+            "touch exploration off while inactive does not activate",
+            vec![Bind, TouchExplorationEnded],
+            State::Inactive,
+            0,
+            0,
+            false,
+        ),
+        (
+            "touch exploration off while active ends the hover",
+            vec![Bind, Serve(true), TouchExplorationEnded],
+            State::Active,
+            1,
+            0,
+            true,
+        ),
+        (
             "update while inactive raises nothing",
             vec![Bind, Update],
             State::Inactive,
@@ -745,6 +763,17 @@ fn window_accessibility_transitions() {
                     }
                     None => false,
                 },
+                TouchExplorationEnded => a11y.active().is_some_and(|(adapter, handlers)| {
+                    adapter
+                        .on_hover_event(
+                            handlers,
+                            MOTION_ACTION_HOVER_EXIT,
+                            0.0,
+                            0.0,
+                            NO_NATIVE_VIEWS,
+                        )
+                        .is_some()
+                }),
                 Deactivate => {
                     a11y.deactivate();
                     false

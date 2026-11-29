@@ -15,9 +15,9 @@ use accesskit::{
 use jni::sys::jint;
 
 use super::{
-    Adapter,
+    Adapter, Hover,
     action::PlatformActionInner,
-    event::QueuedEvent,
+    event::{QueuedEvent, QueuedEvents},
     node::{Collection, CollectionItem, IsNativeView, NodeWrapper},
     stitch::{Importance, Stitched},
     support::*,
@@ -78,7 +78,10 @@ fn hover(
             y,
             NO_NATIVE_VIEWS,
         )
-        .map(|events| events.0)
+        .and_then(|hover| match hover {
+            Hover::Taken(events) => Some(events.0),
+            Hover::NativeView(_) => None,
+        })
 }
 
 fn simple(action: jint) -> PlatformActionInner {
@@ -1001,37 +1004,50 @@ fn native_views() {
     let update = with_native_view(None);
     let mut adapter = active(&update);
     let is_native_view: IsNativeView = &|node| stitched.view_at(node).is_some();
-    let hovered = adapter.on_hover_event(
-        &mut Activation(update.clone()),
+    let hover = |adapter: &mut Adapter, action, y, is_native_view| {
+        adapter.on_hover_event(
+            &mut Activation(update.clone()),
+            action,
+            50.0,
+            y,
+            is_native_view,
+        )
+    };
+    let entered = hover(
+        &mut adapter,
         MOTION_ACTION_HOVER_ENTER,
-        50.0,
-        25.0,
-        is_native_view,
-    );
-    assert!(
-        hovered.is_none(),
-        "itIgnoresPlatformViewsDuringHoverIfRequested"
-    );
-    let hovered = adapter.on_hover_event(
-        &mut Activation(update.clone()),
-        MOTION_ACTION_HOVER_ENTER,
-        50.0,
         70.0,
         is_native_view,
     );
-    assert!(
-        hovered.is_some(),
-        "itIgnoresPlatformViewsDuringHoverIfRequested: GPUI's own nodes"
+    let left = adapter
+        .java_id(NodeId(2), TreeId::ROOT)
+        .expect("the button");
+    assert_eq!(
+        entered,
+        Some(Hover::Taken(QueuedEvents(vec![QueuedEvent::Simple {
+            virtual_view_id: left,
+            event_type: EVENT_VIEW_HOVER_ENTER,
+        }]))),
+        "itIgnoresPlatformViewsDuringHoverIfRequested: GPUI's own nodes are hovered"
     );
-    let hovered = adapter.on_hover_event(
-        &mut Activation(update.clone()),
-        MOTION_ACTION_HOVER_MOVE,
-        50.0,
-        25.0,
-        NO_NATIVE_VIEWS,
+    assert_eq!(
+        hover(&mut adapter, MOTION_ACTION_HOVER_MOVE, 25.0, is_native_view),
+        Some(Hover::NativeView(QueuedEvents(vec![QueuedEvent::Simple {
+            virtual_view_id: left,
+            event_type: EVENT_VIEW_HOVER_EXIT,
+        }]))),
+        "itIgnoresPlatformViewsDuringHoverIfRequested: the View gets it, the node left gets its hover exit"
+    );
+    assert_eq!(
+        hover(&mut adapter, MOTION_ACTION_HOVER_MOVE, 25.0, is_native_view),
+        Some(Hover::NativeView(QueuedEvents(vec![]))),
+        "itIgnoresPlatformViewsDuringHoverIfRequested: moving inside the View"
     );
     assert!(
-        hovered.is_some_and(|events| !events.0.is_empty()),
+        matches!(
+            hover(&mut adapter, MOTION_ACTION_HOVER_MOVE, 25.0, NO_NATIVE_VIEWS),
+            Some(Hover::Taken(events)) if !events.0.is_empty()
+        ),
         "itFindsPlatformViewsDuringHoverByDefault: a placeholder without a View is hovered"
     );
 }

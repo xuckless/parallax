@@ -40,7 +40,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 23] {
+fn natives() -> [NativeMethod; 24] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -146,8 +146,13 @@ fn natives() -> [NativeMethod; 23] {
         ),
         row(
             "nativeA11yHover",
-            "(ILandroid/view/View;IFF)Z",
+            "(ILandroid/view/View;IFF)I",
             crate::a11y::natives::hover as *mut c_void,
+        ),
+        row(
+            "nativeA11yTouchExplorationEnded",
+            "(ILandroid/view/View;)V",
+            crate::a11y::natives::touch_exploration_ended as *mut c_void,
         ),
         row(
             "nativeA11yDisabled",
