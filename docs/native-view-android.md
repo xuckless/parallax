@@ -53,7 +53,8 @@ Frames that change no placement call nothing, so the view's own frames never wak
   (`in_surface` hosting moves in step, at the cost of focus and the IME).
 - A `SurfaceControl` clipped by a content mask shows whole on API 29–32 (no crop before 33).
 - While a `View` has focus, keys reach it directly: GPUI's key bindings don't see them (Back excepted).
-- Accessibility of embedded views: 0.2.x.
+- Accessibility: a `View` is read in place by TalkBack; a `SurfaceControl` or an `in_surface` View only through a
+  graft ([android-a11y.md](android-a11y.md#native-views)).
 
 ## Tests
 

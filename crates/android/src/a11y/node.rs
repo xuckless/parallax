@@ -55,6 +55,9 @@ pub(crate) fn add_action(env: &mut JNIEnv, node_info: &JObject, action: jint) ->
 /// Parallax's seam for native views: the app's real Android `View` that a node stands for, if any.
 pub(crate) type NativeViewOf<'a> = &'a dyn Fn(&Node) -> Option<GlobalRef>;
 
+/// Parallax's seam for hovers: whether a node stands for a native `View` (whose own hover handling reads it).
+pub(crate) type IsNativeView<'a> = &'a dyn Fn(&Node) -> bool;
+
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
 
 impl NodeWrapper<'_> {
@@ -66,7 +69,7 @@ impl NodeWrapper<'_> {
         !self.0.is_disabled()
     }
 
-    fn is_focusable(&self) -> bool {
+    pub(crate) fn is_focusable(&self) -> bool {
         self.0.is_focusable(&filter) && self.0.role() != Role::ScrollView
     }
 
@@ -78,11 +81,11 @@ impl NodeWrapper<'_> {
         self.0.role() == Role::PasswordInput
     }
 
-    fn is_checkable(&self) -> bool {
+    pub(crate) fn is_checkable(&self) -> bool {
         self.0.toggled().is_some()
     }
 
-    fn is_checked(&self) -> bool {
+    pub(crate) fn is_checked(&self) -> bool {
         match self.0.toggled() {
             None | Some(Toggled::False) => false,
             Some(Toggled::True) => true,
@@ -105,7 +108,7 @@ impl NodeWrapper<'_> {
         Range::from_node(self.0)
     }
 
-    fn supports_set_progress(&self) -> bool {
+    pub(crate) fn supports_set_progress(&self) -> bool {
         self.range().is_some() && self.0.supports_action(Action::SetValue, &filter)
     }
 
@@ -121,7 +124,7 @@ impl NodeWrapper<'_> {
         }
     }
 
-    fn url(&self) -> Option<&str> {
+    pub(crate) fn url(&self) -> Option<&str> {
         if self.0.supports_url() || self.0.role() == Role::Image {
             self.0.url()
         } else {

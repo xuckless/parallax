@@ -36,10 +36,22 @@ TalkBack, Switch Access and uiautomator read a Parallax app through AccessKit's 
 
 ## Native views
 
-[`NativeViews::a11y_view`](../crates/android/src/native_view.rs) is the seam for [native views](native-view-android.md):
-a node it maps to an attached View is added to its parent's node info as that real View (`addChild(View)`), so TalkBack
-reads the View's own tree (a WebView, a map) in reading order. It maps nothing yet: GPUI's tree has no node for a
-native view until the core placeholder node lands (Wave 17 batch 2), which then fills the map here.
+Each [native view](native-view-android.md) is a placeholder node in GPUI's tree ([a11y-core.md](a11y-core.md#native-views-patch-0076)).
+Its content reaches TalkBack one of two ways, after Flutter's hybrid composition (`AccessibilityBridge`):
+
+- **Stitched** ([a11y/stitch.rs](../crates/android/src/a11y/stitch.rs)): a view that is an Android `View` (a WebView, a
+  map) is added to its parent's node info as that View (`addChild(View)`, in the placeholder's place), so TalkBack reads
+  the View's own tree in reading order. `PlatformWindow::a11y_native_views` names the placeholders before each tree
+  update; a View starts `IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS` (Java's `NativeViews.attach`), becomes `AUTO`
+  while its placeholder is in the tree and is hidden again when it goes (which clears a focus inside it). The underlay
+  lists no children for accessibility, so a View is never read twice. A hover over a stitched View is not the
+  adapter's: Android hands it on to the View, as Flutter's `PlatformOverlayView` does.
+- **Grafted**: a view without a View of its own (a `SurfaceControl`, an `in_surface` View: its own window, which
+  Android only embeds through `SurfaceView.setChildSurfacePackage`) or one whose app has its tree (CEF) gives GPUI
+  that tree (`NativeView::set_accessibility_tree`). The graft's nodes are virtual nodes like GPUI's; their actions go
+  to the view's `on_accessibility_action`. A grafted placeholder's View is not stitched.
+
+Without either, the placeholder is one virtual node with the view's label and role.
 
 ## Text scale
 

@@ -3,7 +3,8 @@
 // LICENSE-ACCESSKIT; derived from the Flutter engine, see LICENSE-ACCESSKIT-CHROMIUM. Parallax changes: JNI failures
 // return `Error` instead of panicking; a node that vanished between lookups makes an action return `None` instead of
 // panicking (the same change as AccessKit #799); crate-private; no `InjectingAdapter` (dropped, see PORTED.md).
-// Added: the `native_view` argument, a node's real Android View child (docs/android-a11y.md#native-views).
+// Added: the `native_view` argument, a node's real Android View child, and `on_hover_event`'s `is_native_view`, a
+// hover over one left to that View (docs/android-a11y.md#native-views).
 //
 // Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `node_added`, `node_updated`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #798 (8b751e7, events only when there are some) in `update_if_active`.
 
@@ -33,10 +34,13 @@ use super::{
     action::{PlatformAction, PlatformActionInner},
     event::{QueuedEvent, QueuedEvents, ScrollDimension},
     filter,
-    node::{NativeViewOf, NodeWrapper, add_action},
+    node::{IsNativeView, NativeViewOf, NodeWrapper, add_action},
     util::*,
 };
 use crate::Error;
+
+/// Parallax: a hover landed on a stitched native View (`virtual_view_at_point`).
+struct NativeViewHit;
 
 fn enqueue_window_content_changed(events: &mut Vec<QueuedEvent>) {
     events.push(QueuedEvent::WindowContentChanged {
@@ -844,19 +848,26 @@ impl Adapter {
         }
     }
 
+    /// Parallax: `Err(NativeViewHit)` for a node `is_native_view` names, which the hover leaves to that View.
     fn virtual_view_at_point<H: ActivationHandler + ?Sized>(
         &mut self,
         activation_handler: &mut H,
         x: jfloat,
         y: jfloat,
-    ) -> Option<jint> {
+        is_native_view: IsNativeView,
+    ) -> Result<Option<jint>, NativeViewHit> {
         let tree = self.state.get_or_init_tree(activation_handler);
         let tree_state = tree.state();
         let root = tree_state.root();
         let point = Point::new(x.into(), y.into());
         let point = root.transform().inverse() * point;
-        let node = root.node_at_point(point, &filter)?;
-        Some(self.node_id_map.get_or_create_java_id(&node))
+        let Some(node) = root.node_at_point(point, &filter) else {
+            return Ok(None);
+        };
+        if is_native_view(&node) {
+            return Err(NativeViewHit);
+        }
+        Ok(Some(self.node_id_map.get_or_create_java_id(&node)))
     }
 
     /// Handle the provided hover event.
@@ -874,17 +885,24 @@ impl Adapter {
     /// This method may be safely called on any thread, but refer to
     /// [`QueuedEvents::raise`] for restrictions on the context in which
     /// it should be called.
+    ///
+    /// Parallax: a hover over a node `is_native_view` names (a stitched native View, under GPUI's view) is not
+    /// handled, so Android's dispatch hands it on to that View, as Flutter's `PlatformOverlayView` does over a
+    /// platform view (`onAccessibilityHoverEvent(event, /* ignorePlatformViews= */ true)`).
     pub(crate) fn on_hover_event<H: ActivationHandler + ?Sized>(
         &mut self,
         activation_handler: &mut H,
         action: jint,
         x: jfloat,
         y: jfloat,
+        is_native_view: IsNativeView,
     ) -> Option<QueuedEvents> {
         let mut events = Vec::new();
         match action {
             MOTION_ACTION_HOVER_ENTER | MOTION_ACTION_HOVER_MOVE => {
-                let new_id = self.virtual_view_at_point(activation_handler, x, y);
+                let new_id = self
+                    .virtual_view_at_point(activation_handler, x, y, is_native_view)
+                    .ok()?;
                 if self.hover_target != new_id {
                     if let Some(virtual_view_id) = new_id {
                         events.push(QueuedEvent::Simple {
@@ -912,5 +930,26 @@ impl Adapter {
             _ => return None,
         }
         Some(QueuedEvents(events))
+    }
+}
+
+/// What the host tests read of the adapter's state (a11y/tests.rs, a11y/oracle.rs).
+#[cfg(test)]
+impl Adapter {
+    /// The Java id of node `id` of tree `tree_id`, handed out now if the node has none yet.
+    pub(crate) fn java_id(&mut self, id: LocalNodeId, tree_id: TreeId) -> Option<jint> {
+        let tree = self.state.get_full_tree()?;
+        let node = tree.state().node_by_tree_local_id(id, tree_id)?;
+        Some(self.node_id_map.get_or_create_java_id(&node))
+    }
+
+    /// The node Java id `java_id` stands for.
+    pub(crate) fn node_of(&mut self, java_id: jint) -> Option<(LocalNodeId, TreeId)> {
+        let id = self.node_id_map.get_accesskit_id(java_id)?;
+        self.state.get_full_tree()?.state().locate_node(id)
+    }
+
+    pub(crate) fn accessibility_focus(&self) -> Option<jint> {
+        self.accessibility_focus
     }
 }
