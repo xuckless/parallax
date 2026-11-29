@@ -74,8 +74,8 @@ case ${1:-} in
     if [[ -z ${2:-} ]]; then
       rows
     else
-      # A uiautomator dump activates the app's tree and TalkBack keeps it: without TalkBack the first dump may only
-      # see the root, whose children GPUI sends with its next frame. One retry covers that.
+      # A uiautomator dump activates the app's tree; a grafted tree comes a frame later, so without TalkBack it may
+      # be missing from the first dump. One retry covers that.
       grep -v '^#' "$2" | diff - <(rows) >/dev/null || sleep 1
       grep -v '^#' "$2" | diff -u - <(rows) && echo "android-a11y: tree matches $2"
     fi

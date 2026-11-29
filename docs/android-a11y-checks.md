@@ -14,10 +14,9 @@ Pixel 7). Start it headless, as [gate-1.md](gate-1.md) does, then `cargo paralla
 - `talkback on|off`: TalkBack through `settings put secure enabled_accessibility_services` (grants its notification
   permission first, whose prompt would cover the app).
 - `dump [table]`: the app's nodes as uiautomator sees them, one row each: class, content description, text, set flags,
-  tab-separated. With a table file (rows in the same format, `#` comments) it diffs. Keep TalkBack on while dumping:
-  uiautomator is itself an accessibility client that connects, reads and disconnects, so without TalkBack the tree
-  is activated by the dump and dropped right after; the first dump can see only the root (GPUI sends its nodes with
-  its next frame).
+  tab-separated. With a table file (rows in the same format, `#` comments) it diffs. uiautomator is itself an
+  accessibility client that connects, reads and disconnects: without TalkBack each dump activates the tree and drops
+  it after; GPUI's tree is whole at activation, its grafted trees follow a frame later (below).
 - `activate <label> <log line>`: holds a finger on the node (the emulator console's touchscreen, `adb emu event
   mouse`: TalkBack's touch explorer ignores `adb shell input`), then double taps, and waits for the app's log line.
   It proves hover routing, accessibility focus and `ACTION_CLICK` reaching GPUI.
@@ -41,7 +40,9 @@ On the graft demo `activate "Sign in" "native-view: page: sign in"` reaches the 
 "Signed in"), and `activate "Tap me" "page: tapped"` the WebView's own button, through the hover a stitched View
 takes. What a dump cannot show (heading, collection, hint, expanded state) the host rows check and TalkBack reads.
 
-Not in CI: android-smoke's `google_apis` image has no TalkBack, and without an accessibility service every dump sees
-only the root. uiautomator connects, GPUI's activation answers with its root-only initial tree and sends the rest with
-its next frame (upstream `Window::new`'s `a11y_init`), and uiautomator disconnects, which turns accessibility off and
-drops the tree, before that frame. A `google_apis_playstore` AVD in CI would run the tables.
+In CI: android-smoke's `google_apis` image has no TalkBack, so its last two steps open hello's Accessibility screen
+(a tap at the node uiautomator finds) and match `hello-a11y.tsv` with no screen reader on
+([android-smoke.sh](../scripts/android-smoke.sh)). Each uiautomator dump connects, reads and leaves before GPUI's next
+frame; GPUI's activation answers with the whole tree, drawn on the spot ([patch 0094](../patches/0094-a11y-activation-whole-tree.patch)),
+so the dump reads every node (before it, only the root). A grafted tree still comes with the next frame, so
+`native-view-graft.tsv` needs TalkBack on.
