@@ -62,7 +62,9 @@ pub use self::dom::{LabelAndValue, SizedSpanResize, update_sizes};
 #[cfg(target_family = "wasm")]
 mod dom {
     use super::{LabelRepresentation, compute_dom_semantics_label};
-    use crate::semantics::dom::{append, create, remove_attribute, set_attribute, set_style};
+    use crate::semantics::dom::{
+        append, create, focus_without_scroll, remove_attribute, set_attribute, set_style,
+    };
     use crate::semantics::node::SemanticsNodeUpdate;
 
     /// One of the three label representations, with its DOM state.
@@ -280,6 +282,20 @@ mod dom {
                 present(&node.label).as_deref(),
                 should_display_value.then_some(node.value.as_str()),
             )
+        }
+
+        /// `focusAsRouteDefault`: moves the accessibility focus to the element that carries the label (its
+        /// `focusTarget`: a sized span's span, else the node's element), assuming the node is not focusable. Plain
+        /// text takes focus only for the screen reader: `tabindex="-1"`.
+        pub fn focus_as_route_default(&self, element: &web_sys::HtmlElement) {
+            let target = match &self.representation {
+                Some(Representation::SizedSpan { dom_text, .. }) => dom_text,
+                Some(Representation::AriaLabel { .. } | Representation::DomText { .. }) | None => {
+                    element
+                }
+            };
+            target.set_tab_index(-1);
+            focus_without_scroll(target);
         }
 
         pub fn clean_up_dom(&mut self, element: &web_sys::HtmlElement) {

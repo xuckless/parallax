@@ -1,8 +1,8 @@
 // The rows are Flutter's test cases from flutter/flutter
-// engine/src/flutter/lib/web_ui/test/engine/semantics/semantics_test.dart, semantics_helper_test.dart and
-// semantics_announcement_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7), with their input written as the
-// AccessKit nodes GPUI sends and their expected HTML in Parallax's names (`flt-` → `px-`). Copyright 2014 The Flutter
-// Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+// engine/src/flutter/lib/web_ui/test/engine/semantics/semantics_test.dart, text_field_test.dart,
+// semantics_helper_test.dart and semantics_announcement_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7),
+// with their input written as the AccessKit nodes GPUI sends and their expected HTML in Parallax's names (`flt-` →
+// `px-`). Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
 //! The web semantics tree in a browser: `cargo test -p parallax-web --target wasm32-unknown-unknown` with
 //! wasm-bindgen-test-runner and a headless Chrome (docs/web-a11y.md).
@@ -842,9 +842,1057 @@ const ROWS: &[Row] = &[
     }),
 ];
 
+/// A text field node of `role` (GPUI's `text_field_a11y`: `Focus` and its editing actions), with `build` on top.
+fn text_field(role: Role, build: impl FnOnce(&mut gpui::accesskit::Node)) -> gpui::accesskit::Node {
+    node(role, RECT, |n| {
+        n.add_action(Action::Focus);
+        n.add_action(Action::SetValue);
+        build(n);
+    })
+}
+
+/// The field's `<input>` (or `<textarea>`).
+fn editable(t: &SemanticsTester, id: u64) -> web_sys::HtmlElement {
+    t.element(id)
+        .query_selector("[data-semantics-role=\"text-field\"]")
+        .unwrap()
+        .expect("the text field has its editable element")
+        .unchecked_into()
+}
+
+fn is_active(t: &SemanticsTester, element: &web_sys::HtmlElement) -> bool {
+    t.active_element().as_ref() == Some(element.unchecked_ref::<web_sys::Element>())
+}
+
+/// Flutter's text_field_test.dart (`SemanticsTextEditingStrategy` group) and semantics_test.dart's `text field`
+/// group, one row per case. Flutter's strategy edits in the `<input>`; here the IME mirror (the tester's stand-in)
+/// does, so the rows that check the strategy's element check the mirror. Dropped (they test the strategy's own
+/// editing, which the mirror does): `Calling dispose() pre-initialization`, `Does not overwrite text value and
+/// selection`, `Updates editing state when receiving framework messages`, `Gives up focus after DOM blur`,
+/// `Refocuses when setting editing state`, the autofill and iOS font groups; `multi-line and obscured` and `renders a
+/// not required text field` (AccessKit has no multi-line password field, and no "not required").
+const TEXT_FIELD_ROWS: &[Row] = &[
+    ("renders a text field", |t| {
+        apply(
+            t,
+            root_with(text_field(Role::TextInput, |n| n.set_value("hello"))),
+        );
+        t.expect_semantics("", r#"<sem><sem><input type="text" /></sem></sem>"#);
+        let input: web_sys::HtmlInputElement = editable(t, 1).unchecked_into();
+        // Flutter's `<input>` is empty (flutter#147200); Parallax's shows the node's value.
+        assert_eq!(input.value(), "hello");
+        assert!(!input.disabled());
+        assert_eq!(input.get_attribute("aria-required"), None);
+    }),
+    ("renders a password field", |t| {
+        apply(
+            t,
+            root_with(text_field(Role::PasswordInput, |n| n.set_value("•••"))),
+        );
+        t.expect_semantics("", r#"<sem><sem><input type="password" /></sem></sem>"#);
+        let input: web_sys::HtmlInputElement = editable(t, 1).unchecked_into();
+        assert!(!input.disabled());
+    }),
+    ("renders text fields with input types", |t| {
+        for (role, input_type) in [
+            (Role::TextInput, "text"),
+            (Role::UrlInput, "url"),
+            (Role::PhoneNumberInput, "tel"),
+            (Role::SearchInput, "search"),
+            // Email uses type="text" to preserve selection APIs under semantics.
+            (Role::EmailInput, "text"),
+        ] {
+            let mut tester = SemanticsTester::new();
+            apply(
+                &mut tester,
+                root_with(text_field(role, |n| n.set_value("text"))),
+            );
+            tester.expect_semantics(
+                &format!("{role:?}"),
+                &format!(r#"<sem><sem><input type="{input_type}" /></sem></sem>"#),
+            );
+        }
+        let _ = t;
+    }),
+    (
+        "email input uses type=text with inputmode=email and autocomplete=email",
+        |t| {
+            apply(
+                t,
+                root_with(text_field(Role::EmailInput, |n| n.set_value("text"))),
+            );
+            let input: web_sys::HtmlInputElement = editable(t, 1).unchecked_into();
+            assert_eq!(input.type_(), "text");
+            assert_eq!(input.get_attribute("inputmode").as_deref(), Some("email"));
+            assert_eq!(
+                input.get_attribute("autocapitalize").as_deref(),
+                Some("none")
+            );
+            assert_eq!(
+                input.get_attribute("autocomplete").as_deref(),
+                Some("email")
+            );
+        },
+    ),
+    ("renders a disabled text field", |t| {
+        apply(
+            t,
+            root_with(text_field(Role::TextInput, |n| {
+                n.set_value("hello");
+                n.set_disabled();
+            })),
+        );
+        t.expect_semantics("", "<sem><sem><input /></sem></sem>");
+        let input: web_sys::HtmlInputElement = editable(t, 1).unchecked_into();
+        assert!(input.disabled());
+    }),
+    (
+        "sends a SemanticsAction.focus action when browser requests focus",
+        |t| {
+            apply(
+                t,
+                root_with(text_field(Role::TextInput, |n| n.set_value("hello"))),
+            );
+            let input = editable(t, 1);
+            assert!(!is_active(t, &input));
+            input.focus().unwrap();
+            assert!(is_active(t, &input));
+            assert_eq!(t.take_actions(), [(1, Action::Focus)]);
+            input.blur().unwrap();
+            assert!(!is_active(t, &input));
+        },
+    ),
+    ("Syncs semantic state from framework", |t| {
+        // Create: GPUI focuses the field; the mirror edits it, labelled as the field.
+        let field = |label: &'static str, rect: (f64, f64, f64, f64)| {
+            node(Role::TextInput, rect, move |n| {
+                n.add_action(Action::Focus);
+                n.set_value("hello");
+                n.set_label(label);
+            })
+        };
+        t.focus(0);
+        apply(t, [(0, field("greeting", (0.0, 0.0, 10.0, 15.0)))]);
+        assert!(is_active(t, &t.mirror), "the mirror has DOM focus");
+        assert_eq!(
+            t.mirror.get_attribute("aria-label").as_deref(),
+            Some("greeting")
+        );
+        let input = editable(t, 0);
+        assert_eq!(
+            input.get_attribute("aria-label").as_deref(),
+            Some("greeting")
+        );
+        assert_eq!(input.style().get_property_value("width").unwrap(), "10px");
+        assert_eq!(input.style().get_property_value("height").unwrap(), "15px");
+        // Update: focus moved on in GPUI. The mirror is not blurred (blurring an element without focusing another
+        // confuses screen readers); it stops being the field.
+        t.focus(1);
+        apply(
+            t,
+            [
+                (
+                    0,
+                    node(Role::TextInput, (0.0, 0.0, 12.0, 17.0), |n| {
+                        n.add_action(Action::Focus);
+                        n.set_value("bye");
+                        n.set_label("farewell");
+                        n.set_children(vec![NodeId(1)]);
+                    }),
+                ),
+                (1, node(Role::GenericContainer, RECT, |_| {})),
+            ],
+        );
+        assert!(is_active(t, &t.mirror));
+        assert_eq!(t.mirror.get_attribute("aria-label"), None);
+        assert_eq!(
+            input.get_attribute("aria-label").as_deref(),
+            Some("farewell")
+        );
+        assert_eq!(input.style().get_property_value("width").unwrap(), "12px");
+        assert_eq!(input.style().get_property_value("height").unwrap(), "17px");
+        // There was no user interaction with the <input> element, so there is no engine-to-framework feedback.
+        assert!(t.take_actions().is_empty());
+    }),
+    (
+        "Does not dispose and recreate dom elements in persistent mode",
+        |t| {
+            t.focus(1);
+            apply(
+                t,
+                root_with(text_field(Role::TextInput, |n| n.set_value("hello"))),
+            );
+            let input = editable(t, 1);
+            assert!(
+                input.hidden(),
+                "the mirror reads as the field while it edits it"
+            );
+            t.focus(0);
+            apply(
+                t,
+                root_with(text_field(Role::TextInput, |n| n.set_value("hello"))),
+            );
+            assert!(
+                t.host.contains(Some(&input)),
+                "it doesn't remove the DOM element"
+            );
+            assert!(!input.hidden());
+        },
+    ),
+    ("Works in multi-line mode", |t| {
+        t.focus(1);
+        apply(
+            t,
+            root_with(text_field(Role::MultilineTextInput, |n| {
+                n.set_value("hello")
+            })),
+        );
+        t.expect_semantics("", "<sem><sem><textarea></textarea></sem></sem>");
+        let text_area = editable(t, 1);
+        assert_eq!(
+            text_area
+                .style()
+                .get_property_value("-webkit-text-security")
+                .unwrap(),
+            ""
+        );
+        assert!(is_active(t, &t.mirror));
+    }),
+    ("Does not position or size its DOM element", |t| {
+        t.focus(1);
+        apply(
+            t,
+            root_with(text_field(Role::TextInput, |n| n.set_value("hello"))),
+        );
+        let input = editable(t, 1);
+        assert_eq!(input.style().get_property_value("transform").unwrap(), "");
+        assert_eq!(input.style().get_property_value("width").unwrap(), "100px");
+        assert_eq!(input.style().get_property_value("height").unwrap(), "50px");
+    }),
+    (
+        "Changes focus from one text field to another through a semantics update",
+        |t| {
+            let two_fields = |t: &mut SemanticsTester, focus: u64| {
+                t.focus(focus);
+                apply(
+                    t,
+                    [
+                        (
+                            0,
+                            node(Role::Window, RECT, |n| {
+                                n.set_children(vec![NodeId(1), NodeId(2)])
+                            }),
+                        ),
+                        (1, text_field(Role::TextInput, |n| n.set_value("Hello"))),
+                        (2, text_field(Role::TextInput, |n| n.set_value("World"))),
+                    ],
+                );
+            };
+            // Switch between the two fields a few times.
+            for _ in 0..5 {
+                for (focused, other) in [(1, 2), (2, 1)] {
+                    two_fields(t, focused);
+                    assert!(is_active(t, &t.mirror));
+                    assert_eq!(
+                        t.element(focused).get_attribute("aria-owns").as_deref(),
+                        Some("px-text-editing-element"),
+                        "field {focused} owns the mirror"
+                    );
+                    assert_eq!(t.element(other).get_attribute("aria-owns"), None);
+                    assert!(editable(t, focused).hidden() && !editable(t, other).hidden());
+                }
+            }
+        },
+    ),
+    ("renders a required text field", |t| {
+        apply(
+            t,
+            root_with(text_field(Role::TextInput, |n| {
+                n.set_value("hello");
+                n.set_required();
+            })),
+        );
+        t.expect_semantics(
+            "",
+            r#"<sem><sem><input aria-required="true" /></sem></sem>"#,
+        );
+    }),
+    ("renders hint as aria-description on input element", |t| {
+        apply(
+            t,
+            root_with(text_field(Role::TextInput, |n| {
+                n.set_label("Email");
+                n.set_description("Enter your email address");
+            })),
+        );
+        let input = editable(t, 1);
+        assert_eq!(input.get_attribute("aria-label").as_deref(), Some("Email"));
+        assert_eq!(
+            input.get_attribute("aria-description").as_deref(),
+            Some("Enter your email address")
+        );
+    }),
+    ("hint updates when semantics change", |t| {
+        for hint in ["Enter your password", "Password is required"] {
+            apply(
+                t,
+                root_with(text_field(Role::PasswordInput, |n| {
+                    n.set_label("Password");
+                    n.set_description(hint);
+                })),
+            );
+            assert_eq!(
+                editable(t, 1).get_attribute("aria-description").as_deref(),
+                Some(hint)
+            );
+        }
+    }),
+    ("empty hint removes aria-description", |t| {
+        apply(
+            t,
+            root_with(text_field(Role::TextInput, |n| {
+                n.set_label("Email");
+                n.set_description("Enter email");
+            })),
+        );
+        assert_eq!(
+            editable(t, 1).get_attribute("aria-description").as_deref(),
+            Some("Enter email")
+        );
+        apply(
+            t,
+            root_with(text_field(Role::TextInput, |n| n.set_label("Email"))),
+        );
+        assert_eq!(editable(t, 1).get_attribute("aria-description"), None);
+    }),
+    (
+        "the mirror edits the focused field: labelled as it, and owned by its element (Parallax)",
+        |t| {
+            t.focus(1);
+            apply(
+                t,
+                root_with(text_field(Role::TextInput, |n| {
+                    n.set_label("Name");
+                    n.set_description("Your full name");
+                    n.set_required();
+                })),
+            );
+            for (name, value) in [
+                ("id", "px-text-editing-element"),
+                ("aria-label", "Name"),
+                ("aria-description", "Your full name"),
+                ("aria-required", "true"),
+            ] {
+                assert_eq!(
+                    t.mirror.get_attribute(name).as_deref(),
+                    Some(value),
+                    "{name}"
+                );
+            }
+            t.expect_semantics(
+                "",
+                r#"<sem><sem aria-owns="px-text-editing-element"><input hidden="" /></sem></sem>"#,
+            );
+            // Removed with the field: the mirror stops being it.
+            t.focus(0);
+            apply(t, [(0, node(Role::Window, RECT, |_| {}))]);
+            assert_eq!(t.mirror.get_attribute("id"), None);
+            assert_eq!(t.mirror.get_attribute("aria-label"), None);
+        },
+    ),
+];
+
+/// One row per Flutter `nodes with … role` case (semantics_test.dart's alert, tabs, table, list, menu, landmarks,
+/// forms, progressBar groups, and checkable.dart's radio group): AccessKit role → the element's tag and `role`.
+const ROLE_ELEMENTS: &[(&str, Role, &str, Option<&str>)] = &[
+    (
+        "nodes with alert role",
+        Role::Alert,
+        "px-semantics",
+        Some("alert"),
+    ),
+    (
+        "nodes with status role",
+        Role::Status,
+        "px-semantics",
+        Some("status"),
+    ),
+    (
+        "nodes with dialog role",
+        Role::Dialog,
+        "px-semantics",
+        Some("dialog"),
+    ),
+    (
+        "nodes with alertdialog role",
+        Role::AlertDialog,
+        "px-semantics",
+        Some("alertdialog"),
+    ),
+    (
+        "nodes with tab role",
+        Role::Tab,
+        "px-semantics",
+        Some("tab"),
+    ),
+    (
+        "nodes with tab panel role",
+        Role::TabPanel,
+        "px-semantics",
+        Some("tabpanel"),
+    ),
+    (
+        "nodes with tab bar role",
+        Role::TabList,
+        "px-semantics",
+        Some("tablist"),
+    ),
+    (
+        "nodes with table role",
+        Role::Table,
+        "px-semantics",
+        Some("table"),
+    ),
+    (
+        "nodes with cell role",
+        Role::Cell,
+        "px-semantics",
+        Some("cell"),
+    ),
+    (
+        "nodes with row role",
+        Role::Row,
+        "px-semantics",
+        Some("row"),
+    ),
+    (
+        "nodes with column header  role",
+        Role::ColumnHeader,
+        "px-semantics",
+        Some("columnheader"),
+    ),
+    (
+        "nodes with radio group role",
+        Role::RadioGroup,
+        "px-semantics",
+        Some("radiogroup"),
+    ),
+    (
+        "nodes with menu role",
+        Role::Menu,
+        "px-semantics",
+        Some("menu"),
+    ),
+    (
+        "nodes with menubar role",
+        Role::MenuBar,
+        "px-semantics",
+        Some("menubar"),
+    ),
+    (
+        "nodes with menuitem role",
+        Role::MenuItem,
+        "px-semantics",
+        Some("menuitem"),
+    ),
+    (
+        "nodes with menuitemcheckbox role",
+        Role::MenuItemCheckBox,
+        "px-semantics",
+        Some("menuitemcheckbox"),
+    ),
+    (
+        "nodes with menuitemRadio role",
+        Role::MenuItemRadio,
+        "px-semantics",
+        Some("menuitemradio"),
+    ),
+    (
+        "nodes with list role",
+        Role::List,
+        "px-semantics",
+        Some("list"),
+    ),
+    (
+        "nodes with list item role",
+        Role::ListItem,
+        "px-semantics",
+        Some("listitem"),
+    ),
+    (
+        "nodes with complementary role",
+        Role::Complementary,
+        "px-semantics",
+        Some("complementary"),
+    ),
+    (
+        "nodes with contentInfo role",
+        Role::ContentInfo,
+        "px-semantics",
+        Some("contentinfo"),
+    ),
+    (
+        "nodes with main role",
+        Role::Main,
+        "px-semantics",
+        Some("main"),
+    ),
+    (
+        "nodes with navigation role",
+        Role::Navigation,
+        "px-semantics",
+        Some("navigation"),
+    ),
+    (
+        "nodes with region role",
+        Role::Region,
+        "px-semantics",
+        Some("region"),
+    ),
+    ("nodes with form role", Role::Form, "form", None),
+    (
+        "nodes with progress bar role",
+        Role::ProgressIndicator,
+        "px-semantics",
+        Some("progressbar"),
+    ),
+    (
+        "nodes with link: true creates anchor tag",
+        Role::Link,
+        "a",
+        None,
+    ),
+    (
+        "renders an empty unlabeled header",
+        Role::Banner,
+        "header",
+        None,
+    ),
+];
+
+#[wasm_bindgen_test]
+fn role_elements() {
+    for (name, role, tag, aria_role) in ROLE_ELEMENTS {
+        let mut t = SemanticsTester::new();
+        apply(&mut t, [(0, node(*role, RECT, |_| {}))]);
+        let element = t.host.first_element_child().unwrap();
+        assert_eq!(element.local_name(), *tag, "{name}");
+        assert_eq!(
+            element.get_attribute("role").as_deref(),
+            *aria_role,
+            "{name}"
+        );
+    }
+}
+
+/// A dialog over a child `child`.
+fn dialog_with(child: gpui::accesskit::Node) -> [(u64, gpui::accesskit::Node); 2] {
+    [
+        (
+            0,
+            node(Role::Dialog, RECT, |n| {
+                n.set_label("Close the dialog?");
+                n.set_children(vec![NodeId(1)]);
+            }),
+        ),
+        (1, child),
+    ]
+}
+
+/// semantics_test.dart's `header`, `heading`, `route` (dialogs), `link`, `tabs`, `table`, `list`, `menu`,
+/// `landmarks` and `progressBar` groups, and the set positions (Parallax's).
+const ROLE_ROWS: &[Row] = &[
+    (
+        "renders an empty labeled header as a heading with a label and uses a sized span for label",
+        |t| {
+            apply(
+                t,
+                [(
+                    0,
+                    node(Role::Banner, RECT, |n| n.set_label("Header of the page")),
+                )],
+            );
+            t.expect_semantics("", "<h2>Header of the page</h2>");
+        },
+    ),
+    ("renders a header with children and uses aria-label", |t| {
+        apply(
+            t,
+            [
+                (
+                    0,
+                    node(Role::Banner, RECT, |n| {
+                        n.set_label("Header of the page");
+                        n.set_children(vec![NodeId(1)]);
+                    }),
+                ),
+                (1, node(Role::GenericContainer, RECT, |_| {})),
+            ],
+        );
+        t.expect_semantics(
+            "",
+            r#"<header aria-label="Header of the page"><sem></sem></header>"#,
+        );
+    }),
+    (
+        "nodes with children and labels use group role with aria label",
+        |t| {
+            apply(
+                t,
+                [
+                    (
+                        0,
+                        node(Role::GenericContainer, RECT, |n| {
+                            n.set_label("this is a label for a group of elements");
+                            n.set_children(vec![NodeId(1)]);
+                        }),
+                    ),
+                    (1, node(Role::GenericContainer, RECT, |_| {})),
+                ],
+            );
+            t.expect_semantics(
+            "",
+            r#"<sem role="group" aria-label="this is a label for a group of elements"><sem></sem></sem>"#,
+        );
+        },
+    ),
+    (
+        "renders named and labeled routes (a dialog names itself)",
+        |t| {
+            apply(t, dialog_with(node(Role::GenericContainer, RECT, |_| {})));
+            t.expect_semantics(
+            "",
+            r#"<sem role="dialog" aria-modal="true" aria-label="Close the dialog?"><sem></sem></sem>"#,
+        );
+        },
+    ),
+    ("focuses on the first unfocused Focusable", |t| {
+        apply(t, dialog_with(button(|n| n.set_label("Close"))));
+        assert!(t.take_actions().is_empty(), "no focus action goes to GPUI");
+        assert!(is_active(t, &t.element(1)));
+    }),
+    (
+        "does nothing if a descendant asks for focus explicitly",
+        |t| {
+            t.focus(2);
+            apply(
+                t,
+                [
+                    (
+                        0,
+                        node(Role::Dialog, RECT, |n| {
+                            n.set_children(vec![NodeId(1), NodeId(2)])
+                        }),
+                    ),
+                    (1, button(|n| n.set_label("First"))),
+                    (2, button(|n| n.set_label("Close"))),
+                ],
+            );
+            assert!(t.take_actions().is_empty());
+            assert!(
+                is_active(t, &t.element(2)),
+                "the explicitly focused node keeps focus"
+            );
+        },
+    ),
+    ("focuses on the first non-focusable descendant", |t| {
+        apply(
+            t,
+            dialog_with(node(Role::GenericContainer, RECT, |n| n.set_label("Hello"))),
+        );
+        assert!(t.take_actions().is_empty());
+        let span: web_sys::HtmlElement = t
+            .element(1)
+            .query_selector("span")
+            .unwrap()
+            .unwrap()
+            .unchecked_into();
+        assert_eq!(span.tab_index(), -1);
+        assert!(is_active(t, &span));
+    }),
+    (
+        "does nothing if nothing is focusable inside the route",
+        |t| {
+            let before = t.active_element();
+            apply(t, dialog_with(node(Role::GenericContainer, RECT, |_| {})));
+            assert!(t.take_actions().is_empty());
+            assert_eq!(t.active_element(), before);
+        },
+    ),
+    ("link nodes with linkUrl set the href attribute", |t| {
+        apply(
+            t,
+            [(
+                0,
+                node(Role::Link, RECT, |n| {
+                    n.set_url("https://flutter.dev");
+                    n.add_action(Action::Click);
+                }),
+            )],
+        );
+        let element = t.element(0);
+        assert_eq!(element.local_name(), "a");
+        assert_eq!(
+            element.get_attribute("href").as_deref(),
+            Some("https://flutter.dev")
+        );
+        // Not clicked: the browser would follow the link out of the test page.
+        assert!(element.has_attribute("px-tappable"));
+    }),
+    ("tab with tap action", |t| {
+        apply(
+            t,
+            [(
+                0,
+                node(Role::Tab, RECT, |n| {
+                    n.add_action(Action::Click);
+                    n.set_selected(true);
+                }),
+            )],
+        );
+        let element = t.element(0);
+        assert_eq!(element.get_attribute("role").as_deref(), Some("tab"));
+        assert!(element.has_attribute("px-tappable"));
+        assert_eq!(
+            element.get_attribute("aria-selected").as_deref(),
+            Some("true")
+        );
+        assert_eq!(element.get_attribute("aria-current"), None);
+    }),
+    ("table with text and button in cells ", |t| {
+        apply(
+            t,
+            [
+                (
+                    0,
+                    node(Role::Table, RECT, |n| n.set_children(vec![NodeId(1)])),
+                ),
+                (
+                    1,
+                    node(Role::Row, RECT, |n| {
+                        n.set_children(vec![NodeId(2), NodeId(3)])
+                    }),
+                ),
+                (2, node(Role::Cell, RECT, |n| n.set_label("text"))),
+                (
+                    3,
+                    node(Role::Cell, RECT, |n| n.set_children(vec![NodeId(4)])),
+                ),
+                (4, button(|n| n.set_label("button"))),
+            ],
+        );
+        t.expect_semantics(
+            "",
+            r#"<sem role="table"><sem role="row"><sem role="cell"><span>text</span></sem><sem role="cell"><sem role="button">button</sem></sem></sem></sem>"#,
+        );
+    }),
+    (
+        "list items read their position from 1 and the set's size from their list (Parallax)",
+        |t| {
+            apply(
+                t,
+                [
+                    (
+                        0,
+                        node(Role::List, RECT, |n| {
+                            n.set_size_of_set(60);
+                            n.set_children(vec![NodeId(1), NodeId(2)]);
+                        }),
+                    ),
+                    (1, node(Role::ListItem, RECT, |n| n.set_position_in_set(0))),
+                    (2, node(Role::ListItem, RECT, |n| n.set_position_in_set(1))),
+                ],
+            );
+            t.expect_semantics(
+                "",
+                r#"<sem role="list"><sem role="listitem" aria-posinset="1" aria-setsize="60"></sem><sem role="listitem" aria-posinset="2" aria-setsize="60"></sem></sem>"#,
+            );
+        },
+    ),
+    (
+        "a scrolling list is a scrollable list (AccessKit's list scrolls itself)",
+        |t| {
+            apply(
+                t,
+                [(
+                    0,
+                    node(Role::List, RECT, |n| {
+                        n.set_scroll_y(0.0);
+                        n.set_scroll_y_min(0.0);
+                        n.set_scroll_y_max(100.0);
+                        n.add_action(Action::ScrollDown);
+                        n.set_label("Rows");
+                    }),
+                )],
+            );
+            t.expect_semantics(
+            "",
+            r#"<sem role="list" aria-label="Rows" style="overflow-y: scroll"><px-semantics-scroll-overflow></px-semantics-scroll-overflow></sem>"#,
+        );
+        },
+    ),
+    (
+        "menu sets role=\"none\" on unlabeled intermediate generic and scrollable containers",
+        |t| {
+            apply(
+                t,
+                [
+                    (
+                        0,
+                        node(Role::Menu, RECT, |n| n.set_children(vec![NodeId(1)])),
+                    ),
+                    (
+                        1,
+                        node(Role::GenericContainer, RECT, |n| {
+                            n.set_children(vec![NodeId(2)])
+                        }),
+                    ),
+                    (
+                        2,
+                        node(Role::ScrollView, RECT, |n| {
+                            n.set_children(vec![NodeId(3), NodeId(4)])
+                        }),
+                    ),
+                    (3, node(Role::MenuItem, RECT, |n| n.set_label("Item 1"))),
+                    (4, node(Role::MenuItem, RECT, |n| n.set_label("Item 2"))),
+                ],
+            );
+            assert_eq!(
+                t.element(0).get_attribute("aria-owns").as_deref(),
+                Some("px-semantic-node-3 px-semantic-node-4")
+            );
+            assert_eq!(t.element(1).get_attribute("role").as_deref(), Some("none"));
+            assert_eq!(t.element(2).get_attribute("role").as_deref(), Some("none"));
+        },
+    ),
+    ("nested menus have correct menu item nodes", |t| {
+        apply(
+            t,
+            [
+                (
+                    0,
+                    node(Role::Menu, RECT, |n| {
+                        n.set_children(vec![NodeId(1), NodeId(2)])
+                    }),
+                ),
+                (
+                    1,
+                    node(Role::MenuItem, RECT, |n| {
+                        n.set_label("Submenu");
+                        n.set_expanded(true);
+                        n.set_children(vec![NodeId(3)]);
+                    }),
+                ),
+                (2, node(Role::MenuItem, RECT, |n| n.set_label("Item"))),
+                (
+                    3,
+                    node(Role::Menu, RECT, |n| n.set_children(vec![NodeId(4)])),
+                ),
+                (4, node(Role::MenuItem, RECT, |n| n.set_label("Inner"))),
+            ],
+        );
+        assert_eq!(
+            t.element(0).get_attribute("aria-owns").as_deref(),
+            Some("px-semantic-node-1 px-semantic-node-2")
+        );
+        assert_eq!(
+            t.element(3).get_attribute("aria-owns").as_deref(),
+            Some("px-semantic-node-4")
+        );
+        // `nodes with menuitem role and hasPopup attribute`.
+        assert_eq!(
+            t.element(1).get_attribute("aria-haspopup").as_deref(),
+            Some("menu")
+        );
+        assert_eq!(t.element(2).get_attribute("aria-haspopup"), None);
+    }),
+    (
+        "nodes with menuitemcheckbox role: checked and clickable",
+        |t| {
+            apply(
+                t,
+                [(
+                    0,
+                    node(Role::MenuItemCheckBox, RECT, |n| {
+                        n.set_toggled(Toggled::True);
+                        n.add_action(Action::Click);
+                        n.set_disabled();
+                    }),
+                )],
+            );
+            let element = t.element(0);
+            assert_eq!(
+                element.get_attribute("aria-checked").as_deref(),
+                Some("true")
+            );
+            assert_eq!(
+                element.get_attribute("aria-disabled").as_deref(),
+                Some("true")
+            );
+        },
+    ),
+    ("nodes with the same complementary role have labels", |t| {
+        apply(
+            t,
+            [(
+                0,
+                node(Role::Complementary, RECT, |n| {
+                    n.set_label("complementary 1")
+                }),
+            )],
+        );
+        assert_eq!(
+            t.element(0).get_attribute("aria-label").as_deref(),
+            Some("complementary 1")
+        );
+    }),
+    ("progress bar reads its range and value", |t| {
+        apply(
+            t,
+            [(
+                0,
+                node(Role::ProgressIndicator, RECT, |n| {
+                    n.set_min_numeric_value(0.0);
+                    n.set_max_numeric_value(100.0);
+                    n.set_numeric_value(50.0);
+                }),
+            )],
+        );
+        let element = t.element(0);
+        for (name, value) in [
+            ("aria-valuemin", "0"),
+            ("aria-valuemax", "100"),
+            ("aria-valuenow", "50"),
+        ] {
+            assert_eq!(
+                element.get_attribute(name).as_deref(),
+                Some(value),
+                "{name}"
+            );
+        }
+    }),
+];
+
+/// semantics_test.dart's `platform view` group: the placeholder's element `aria-owns` the view's element.
+/// Dropped: the hit-test cases (`is transparent w.r.t. hit testing`, `is reachable via a hit test`): Parallax's
+/// elements take no pointer events at all.
+const PLATFORM_VIEW_ROWS: &[Row] = &[
+    ("sets and updates aria-owns", |t| {
+        t.platform_views(&[(0, "gpui-native-view-5")]);
+        apply(t, [(0, node(Role::Group, RECT, |_| {}))]);
+        t.expect_semantics("", r#"<sem aria-owns="gpui-native-view-5"></sem>"#);
+        t.platform_views(&[(0, "gpui-native-view-42")]);
+        apply(t, []);
+        t.expect_semantics("", r#"<sem aria-owns="gpui-native-view-42"></sem>"#);
+    }),
+    ("removes aria-owns when platform view is hidden", |t| {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let view = document.create_element("gpui-native-view").unwrap();
+        view.set_id("gpui-native-view-5");
+        document.body().unwrap().append_child(&view).unwrap();
+        t.platform_views(&[(0, "gpui-native-view-5")]);
+        apply(t, [(0, node(Role::Group, RECT, |_| {}))]);
+        t.expect_semantics("visible", r#"<sem aria-owns="gpui-native-view-5"></sem>"#);
+        assert_eq!(view.get_attribute("aria-hidden"), None);
+        apply(t, [(0, node(Role::Group, RECT, |n| n.set_hidden()))]);
+        t.expect_semantics("hidden", "<sem aria-owns--missing></sem>");
+        assert_eq!(view.get_attribute("aria-hidden").as_deref(), Some("true"));
+        apply(t, [(0, node(Role::Group, RECT, |_| {}))]);
+        t.expect_semantics(
+            "shown again",
+            r#"<sem aria-owns="gpui-native-view-5"></sem>"#,
+        );
+        assert_eq!(view.get_attribute("aria-hidden"), None);
+        view.remove();
+    }),
+    (
+        "a placeholder that stops being one is a generic node again (Parallax)",
+        |t| {
+            t.platform_views(&[(0, "gpui-native-view-5")]);
+            apply(t, [(0, node(Role::Group, RECT, |n| n.set_label("Map")))]);
+            t.expect_semantics(
+                "",
+                r#"<sem aria-owns="gpui-native-view-5" aria-label="Map"></sem>"#,
+            );
+            t.platform_views(&[]);
+            apply(t, []);
+            t.expect_semantics("", "<sem aria-owns--missing><span>Map</span></sem>");
+        },
+    ),
+];
+
+/// A grafted tree (patch 0076's `NativeView::set_accessibility_tree`) reads as nodes under its placeholder, and its
+/// nodes' actions go to its tree (Parallax: Flutter has no grafts).
+#[wasm_bindgen_test]
+fn grafted_tree_renders_under_its_placeholder() {
+    use gpui::accesskit::{Tree, TreeId, TreeUpdate};
+    let mut t = SemanticsTester::new();
+    let graft = TreeId(gpui::accesskit::Uuid::from_u128(7));
+    apply(
+        &mut t,
+        [
+            (
+                0,
+                node(Role::Window, RECT, |n| n.set_children(vec![NodeId(1)])),
+            ),
+            (1, node(Role::Group, RECT, |n| n.set_tree_id(graft))),
+        ],
+    );
+    t.tree.update(TreeUpdate {
+        nodes: vec![
+            (
+                NodeId(0),
+                node(Role::Document, RECT, |n| n.set_children(vec![NodeId(1)])),
+            ),
+            (NodeId(1), button(|n| n.set_label("Inside"))),
+        ],
+        tree: Some(Tree::new(NodeId(0))),
+        tree_id: graft,
+        focus: NodeId(0),
+    });
+    let placeholder = t.element(1);
+    let inner = placeholder
+        .query_selector("[role=\"button\"]")
+        .unwrap()
+        .expect("the graft's button is under the placeholder");
+    assert_eq!(inner.text_content().as_deref(), Some("Inside"));
+    assert_ne!(
+        inner.id(),
+        "px-semantic-node-1",
+        "a graft's ids do not collide with the window's"
+    );
+    inner.unchecked_ref::<web_sys::HtmlElement>().click();
+    let requests: Vec<_> = t.actions.borrow_mut().drain(..).collect();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        (
+            requests[0].action,
+            requests[0].target_tree,
+            requests[0].target_node
+        ),
+        (Action::Click, graft, NodeId(1))
+    );
+}
+
+/// GPUI's root node has no bounds: its element takes the window's size, so screen readers that skip empty
+/// containers reach the tree (Parallax).
+#[wasm_bindgen_test]
+fn the_root_without_bounds_is_the_window() {
+    let mut t = SemanticsTester::new();
+    t.tree.set_window_size(800.0, 600.0);
+    let mut root = gpui::accesskit::Node::new(Role::Window);
+    root.set_children(vec![NodeId(1)]);
+    apply(&mut t, [(0, root), (1, button(|_| {}))]);
+    t.expect_semantics(
+        "",
+        r#"<sem style="width: 800px; height: 600px"><sem></sem></sem>"#,
+    );
+}
+
 #[wasm_bindgen_test]
 fn semantics_rows() {
-    for (name, case) in ROWS {
+    let tables = [ROWS, TEXT_FIELD_ROWS, ROLE_ROWS, PLATFORM_VIEW_ROWS];
+    for (name, case) in tables.into_iter().flatten() {
         web_sys::console::log_1(&format!("row: {name}").into());
         let mut tester = SemanticsTester::new();
         case(&mut tester);
@@ -934,6 +1982,7 @@ async fn live_regions_announce() {
     let env = Rc::new(parallax_web::semantics::owner::Env::new(
         Box::new(|_| {}),
         announcements,
+        None,
         false,
     ));
     let owner = parallax_web::semantics::owner::Owner::new(document.clone(), host.clone(), env);

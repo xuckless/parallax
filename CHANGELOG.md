@@ -54,6 +54,12 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
   `parallax_web::set_semantics_mode(cx, SemanticsMode::On | Off | Auto)` forces it. Buttons, check boxes, radio
   buttons, switches, headings, images, sliders, scroll views, live regions and focus (docs/web-a11y.md). Fork patch
   0077 hands gpui_web's accessibility calls to a host and builds the tree on wasm.
+- Web, the rest of Flutter's roles: text fields (the screen reader edits through gpui_web's IME mirror, labelled as
+  the field), dialogs (modal, focusing their first focusable node), links, headers, tabs, tables, lists and list items
+  (`aria-posinset` / `aria-setsize`), menus, alerts, status, progress bars, landmarks and forms; native views read in
+  the tree's order through `aria-owns`, a grafted tree's nodes under its placeholder; the root takes the window's
+  size (docs/web-a11y-roles.md). Fork patches 0085 (the IME mirror shares DOM focus with the semantics tree) and
+  0086 (native views' placeholders and elements for the host).
 - `parallax-platform::web_platform`: the web platform with a semantics host, which `current_platform` uses on wasm.
 - hello has an accessibility screen (buttons, check box, switch, slider, headings, a 60-row list, text field, live
   counter, image, modal dialog) with stable node ids, and `examples/hello/a11y/expected.json`, the expected tree and
@@ -63,6 +69,8 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
 
 ### Fixed
 
+- Web, touch browsers: a semantics element a screen reader focused after a text field no longer loses DOM focus to
+  gpui_web's IME mirror 30 ms later (fork patch 0085).
 - Security: a password field's text no longer reaches screen readers through AccessKit 0.24's adapters (UIA's Value
   pattern, AX's `AXValue`, AT-SPI's Text interface) (fork patch 0081, above).
 - Linux: screen readers get the window's extents and every element's screen position (AT-SPI's frame had none,

@@ -1,7 +1,8 @@
 // Ported from flutter/flutter engine/src/flutter/lib/web_ui/lib/src/engine/semantics/focusable.dart
 // (`Focusable`, `AccessibilityFocusManager`), live_region.dart, tappable.dart (`Tappable`), checkable.dart
-// (`Selectable`), expandable.dart and requirable.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
-// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+// (`Selectable`, `Checkable`), disable.dart (`CanDisable`), expandable.dart and requirable.dart @ 3.50.1
+// (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
+// third_party/flutter/LICENSE.
 
 //! The pieces of functionality roles share (Flutter's `SemanticBehavior`s). A behaviour never sets the `role`
 //! attribute; that is the role's job.
@@ -13,11 +14,12 @@
 use super::accessibility::Assertiveness;
 use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute};
 use super::label::LabelAndValue;
-use super::node::{SemanticsAction, SemanticsNodeUpdate, Tristate};
+use super::node::{
+    ActionTarget, CheckedState, SemanticsAction, SemanticsNodeUpdate, SemanticsRole, Tristate,
+};
 use super::object::{Dirty, Field};
 use super::owner::{Env, PostUpdate, UpdateCx};
 use super::role::Behavior;
-use gpui::accesskit::NodeId;
 use std::{cell::Cell, rc::Rc};
 
 /// One behaviour with its state (Flutter's `SemanticBehavior` subclasses).
@@ -32,6 +34,9 @@ pub enum SemanticBehavior {
     Requirable,
     /// Listening to `click` while the node is tappable and not disabled.
     Tappable(Option<Listener>),
+    Checkable,
+    CanDisable,
+    SetPosition,
 }
 
 impl SemanticBehavior {
@@ -50,6 +55,9 @@ impl SemanticBehavior {
             Behavior::Expandable => SemanticBehavior::Expandable,
             Behavior::Requirable => SemanticBehavior::Requirable,
             Behavior::Tappable => SemanticBehavior::Tappable(None),
+            Behavior::Checkable => SemanticBehavior::Checkable,
+            Behavior::CanDisable => SemanticBehavior::CanDisable,
+            Behavior::SetPosition => SemanticBehavior::SetPosition,
         }
     }
 
@@ -65,7 +73,7 @@ impl SemanticBehavior {
             SemanticBehavior::Focusable(focus_manager) => {
                 if node.is_focusable() {
                     if !focus_manager.is_managing() {
-                        focus_manager.manage(node.id, element, cx.env);
+                        focus_manager.manage(node.target, element, cx.env);
                     }
                     let enabled = node.flags.is_enabled != Tristate::IsFalse;
                     focus_manager.change_focus(node.has_focus() && enabled, cx);
@@ -95,14 +103,23 @@ impl SemanticBehavior {
                     cx.queue_size_update(resize);
                 }
             }
-            // `aria-selected` is for the roles that support it (rows, tabs: batch 2); others say `aria-current`.
+            // Do not use the Selectable behavior on checkables. Checkables use special ARIA roles and `aria-checked`.
+            // Adding `aria-selected` in addition to `aria-checked` would be confusing.
             SemanticBehavior::Selectable => {
                 if dirty.is(Field::Flags) {
                     match (node.flags.is_selected, node.is_checkable()) {
                         (Tristate::IsTrue | Tristate::IsFalse, false) => {
-                            remove_attribute(element, "aria-selected");
-                            let selected = node.flags.is_selected == Tristate::IsTrue;
-                            set_attribute(element, "aria-current", bool_text(selected));
+                            let selected = bool_text(node.flags.is_selected == Tristate::IsTrue);
+                            match ROLES_SUPPORTING_ARIA_SELECTED.contains(&node.role) {
+                                true => {
+                                    set_attribute(element, "aria-selected", selected);
+                                    remove_attribute(element, "aria-current");
+                                }
+                                false => {
+                                    remove_attribute(element, "aria-selected");
+                                    set_attribute(element, "aria-current", selected);
+                                }
+                            }
                         }
                         (Tristate::None, _) | (_, true) => {
                             remove_attribute(element, "aria-selected");
@@ -128,14 +145,52 @@ impl SemanticBehavior {
                     return;
                 }
                 if should_listen {
-                    let (env, id) = (cx.env.clone(), node.id);
+                    let (env, target) = (cx.env.clone(), node.target);
                     *listener = Some(Listener::new(element, "click", move |_| {
-                        env.invoke_on_semantics_action(id, SemanticsAction::Tap, None);
+                        env.invoke_on_semantics_action(target, SemanticsAction::Tap, None);
                     }));
                     set_attribute(element, "px-tappable", "");
                 } else {
                     *listener = None;
                     remove_attribute(element, "px-tappable");
+                }
+            }
+            SemanticBehavior::Checkable => {
+                if dirty.is(Field::Flags) {
+                    let checked = match (node.is_checkable(), node.flags.is_checked) {
+                        (false, _) => None,
+                        (true, CheckedState::Mixed) => Some("mixed"),
+                        (true, CheckedState::IsTrue) => Some("true"),
+                        (true, CheckedState::IsFalse | CheckedState::None) => {
+                            Some(bool_text(node.flags.is_toggled == Tristate::IsTrue))
+                        }
+                    };
+                    match checked {
+                        Some(checked) => set_attribute(element, "aria-checked", checked),
+                        None => remove_attribute(element, "aria-checked"),
+                    }
+                }
+            }
+            SemanticBehavior::CanDisable => {
+                if dirty.is(Field::Flags) {
+                    match node.flags.is_enabled {
+                        Tristate::IsFalse => set_attribute(element, "aria-disabled", "true"),
+                        Tristate::IsTrue | Tristate::None => {
+                            remove_attribute(element, "aria-disabled")
+                        }
+                    }
+                }
+            }
+            // ARIA counts from 1; the set's size matters for virtual lists, whose rows are only those shown.
+            SemanticBehavior::SetPosition => {
+                for (name, value) in [
+                    ("aria-posinset", node.position_in_set),
+                    ("aria-setsize", node.size_of_set),
+                ] {
+                    match value {
+                        Some(value) => set_attribute(element, name, &value.to_string()),
+                        None => remove_attribute(element, name),
+                    }
                 }
             }
         }
@@ -156,7 +211,10 @@ impl SemanticBehavior {
             SemanticBehavior::LiveRegion { .. }
             | SemanticBehavior::Selectable
             | SemanticBehavior::Expandable
-            | SemanticBehavior::Requirable => {}
+            | SemanticBehavior::Requirable
+            | SemanticBehavior::Checkable
+            | SemanticBehavior::CanDisable
+            | SemanticBehavior::SetPosition => {}
         }
     }
 
@@ -168,10 +226,47 @@ impl SemanticBehavior {
             | SemanticBehavior::Selectable
             | SemanticBehavior::Expandable
             | SemanticBehavior::Requirable
-            | SemanticBehavior::Tappable(_) => None,
+            | SemanticBehavior::Tappable(_)
+            | SemanticBehavior::Checkable
+            | SemanticBehavior::CanDisable
+            | SemanticBehavior::SetPosition => None,
+        }
+    }
+
+    pub fn label(&self) -> Option<&LabelAndValue> {
+        match self {
+            SemanticBehavior::LabelAndValue(label_and_value) => Some(label_and_value),
+            SemanticBehavior::Focusable(_)
+            | SemanticBehavior::LiveRegion { .. }
+            | SemanticBehavior::Selectable
+            | SemanticBehavior::Expandable
+            | SemanticBehavior::Requirable
+            | SemanticBehavior::Tappable(_)
+            | SemanticBehavior::Checkable
+            | SemanticBehavior::CanDisable
+            | SemanticBehavior::SetPosition => None,
+        }
+    }
+
+    pub fn focusable(&self) -> Option<&AccessibilityFocusManager> {
+        match self {
+            SemanticBehavior::Focusable(focus_manager) => Some(focus_manager),
+            SemanticBehavior::LiveRegion { .. }
+            | SemanticBehavior::LabelAndValue(_)
+            | SemanticBehavior::Selectable
+            | SemanticBehavior::Expandable
+            | SemanticBehavior::Requirable
+            | SemanticBehavior::Tappable(_)
+            | SemanticBehavior::Checkable
+            | SemanticBehavior::CanDisable
+            | SemanticBehavior::SetPosition => None,
         }
     }
 }
+
+/// Roles confirmed to support `aria-selected` according to ARIA (gridcell, option, row, tab; Flutter supports row
+/// and tab). Others say `aria-current`. Add a role when Flutter does.
+const ROLES_SUPPORTING_ARIA_SELECTED: [SemanticsRole; 2] = [SemanticsRole::Row, SemanticsRole::Tab];
 
 fn bool_text(value: bool) -> &'static str {
     match value {
@@ -234,7 +329,7 @@ impl AccessibilityFocusManager {
 
     /// Starts managing the focus of the given `element`: GPUI hears of DOM focus moving to it (unless the move was
     /// GPUI's own request).
-    pub fn manage(&mut self, id: NodeId, element: &web_sys::HtmlElement, env: &Rc<Env>) {
+    pub fn manage(&mut self, target: ActionTarget, element: &web_sys::HtmlElement, env: &Rc<Env>) {
         if self
             .target
             .as_ref()
@@ -247,7 +342,7 @@ impl AccessibilityFocusManager {
         let env = env.clone();
         let focus = Listener::new(element, "focus", move |_| {
             if last_event.get() != AccessibilityFocusManagerEvent::RequestedFocus {
-                env.invoke_on_semantics_action(id, SemanticsAction::Focus, None);
+                env.invoke_on_semantics_action(target, SemanticsAction::Focus, None);
             }
             last_event.set(AccessibilityFocusManagerEvent::ReceivedDomFocus);
         });
@@ -273,6 +368,18 @@ impl AccessibilityFocusManager {
         }
     }
 
+    /// `Focusable.focusAsRouteDefault`: a route looking for a node to focus focuses this one's element, if it is
+    /// managing one. Returns whether it took the focus.
+    pub fn focus_as_route_default(&self) -> bool {
+        let Some(target) = &self.target else {
+            return false;
+        };
+        self.last_event
+            .set(AccessibilityFocusManagerEvent::RequestedFocus);
+        focus_without_scroll(&target.element);
+        true
+    }
+
     /// Requests focus or blur on the DOM element: focus moves after the whole tree is updated, so it never lands on
     /// an element that the same update removes.
     pub fn change_focus(&mut self, value: bool, cx: &mut UpdateCx) {
@@ -284,10 +391,12 @@ impl AccessibilityFocusManager {
             return;
         }
         self.last_set_value = Some(value);
-        // Blur is not requested: the framework moves focus elsewhere, and that element takes it.
+        // Do not blur elements. Instead let the element be blurred by requesting focus elsewhere: blurring an
+        // element without focusing another confuses screen readers.
         if !value {
             return;
         }
+        cx.will_request_focus();
         cx.post.push(PostUpdate::Focus(FocusRequest {
             element: target.element.clone(),
             last_event: self.last_event.clone(),
