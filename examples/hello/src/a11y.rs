@@ -92,21 +92,6 @@ fn node(id: impl Into<SharedString>) -> Stateful<Div> {
     div().id(id.clone()).accessibility_id(id)
 }
 
-/// Runs `press` when a screen reader requests `action` on `element`.
-fn on_action(
-    element: Stateful<Div>,
-    action: AccessibleAction,
-    press: Press,
-    cx: &mut Context<A11yDemo>,
-) -> Stateful<Div> {
-    let demo = cx.entity().downgrade();
-    element.on_a11y_action(action, move |data, window, cx| {
-        if let Err(error) = demo.update(cx, |demo, cx| press(demo, data, window, cx)) {
-            log::error!("a11y screen gone: {error:#}");
-        }
-    })
-}
-
 /// A focusable control `press` runs for on a click or a tap; a screen reader's `Click` reaches it through GPUI's
 /// fallback, a mouse click at the node's bounds.
 fn pressable(element: Stateful<Div>, press: Press, cx: &mut Context<A11yDemo>) -> Stateful<Div> {
@@ -126,7 +111,8 @@ fn heading(id: &'static str, level: usize, text: &'static str, cx: &App) -> Stat
         .child(text)
 }
 
-fn button(id: &'static str, label: &'static str) -> Stateful<Div> {
+/// A button's look and node (the start screen's "Accessibility" button too).
+pub(crate) fn button(id: &'static str, label: &'static str) -> Stateful<Div> {
     node(id)
         .role(Role::Button)
         .aria_label(label)
@@ -137,34 +123,47 @@ fn button(id: &'static str, label: &'static str) -> Stateful<Div> {
         .child(label)
 }
 
+/// The two kinds of toggle the screen shows.
+#[derive(Clone, Copy)]
+enum Toggle {
+    CheckBox,
+    Switch,
+}
+
 /// A check box or switch: the control's look, then its label, the whole row one node.
-fn toggle(id: &'static str, role: Role, label: &'static str, on: bool) -> Stateful<Div> {
-    let look = match role {
-        Role::Switch => div()
-            .w(px(44.))
-            .h(px(24.))
-            .rounded_full()
-            .bg(rgb(if on { ON } else { BUTTON }))
-            .child(
-                div()
-                    .size(px(20.))
-                    .mt(px(2.))
-                    .ml(px(if on { 22. } else { 2. }))
-                    .rounded_full()
-                    .bg(rgb(0xcdd6f4)),
-            ),
-        _ => div()
-            .size(px(24.))
-            .rounded_sm()
-            .border_2()
-            .border_color(rgb(ON))
-            .flex()
-            .items_center()
-            .justify_center()
-            // A filled square, not a ✓: the web's embedded fonts have no check mark.
-            .when(on, |look| {
-                look.child(div().size(px(12.)).rounded_sm().bg(rgb(ON)))
-            }),
+fn toggle(id: &'static str, kind: Toggle, label: &'static str, on: bool) -> Stateful<Div> {
+    let (role, look) = match kind {
+        Toggle::Switch => (
+            Role::Switch,
+            div()
+                .w(px(44.))
+                .h(px(24.))
+                .rounded_full()
+                .bg(rgb(if on { ON } else { BUTTON }))
+                .child(
+                    div()
+                        .size(px(20.))
+                        .mt(px(2.))
+                        .ml(px(if on { 22. } else { 2. }))
+                        .rounded_full()
+                        .bg(rgb(0xcdd6f4)),
+                ),
+        ),
+        Toggle::CheckBox => (
+            Role::CheckBox,
+            div()
+                .size(px(24.))
+                .rounded_sm()
+                .border_2()
+                .border_color(rgb(ON))
+                .flex()
+                .items_center()
+                .justify_center()
+                // A filled square, not a ✓: the web's embedded fonts have no check mark.
+                .when(on, |look| {
+                    look.child(div().size(px(12.)).rounded_sm().bg(rgb(ON)))
+                }),
+        ),
     };
     node(id)
         .role(role)
@@ -209,7 +208,7 @@ impl Render for A11yDemo {
             .child(pressable(
                 toggle(
                     "a11y-checkbox",
-                    Role::CheckBox,
+                    Toggle::CheckBox,
                     "Send reports",
                     self.reports,
                 ),
@@ -220,7 +219,7 @@ impl Render for A11yDemo {
                 cx,
             ))
             .child(pressable(
-                toggle("a11y-switch", Role::Switch, "Dark mode", self.dark_mode),
+                toggle("a11y-switch", Toggle::Switch, "Dark mode", self.dark_mode),
                 |demo, _, _, cx| {
                     demo.dark_mode = !demo.dark_mode;
                     cx.notify();
@@ -363,7 +362,7 @@ impl A11yDemo {
                         ))
                     }),
                 ));
-        // (action, what it does): one row per action a screen reader may send.
+        // (action, what it does): one row per action a screen reader may send; each runs when it requests it.
         let actions: [(AccessibleAction, Press); 3] = [
             (AccessibleAction::Increment, |demo, _, _, cx| {
                 demo.set_volume(f64::from(demo.volume + VOLUME.2), cx)
@@ -378,7 +377,12 @@ impl A11yDemo {
             }),
         ];
         actions.into_iter().fold(slider, |slider, (action, press)| {
-            on_action(slider, action, press, cx)
+            let demo = cx.entity().downgrade();
+            slider.on_a11y_action(action, move |data, window, cx| {
+                if let Err(error) = demo.update(cx, |demo, cx| press(demo, data, window, cx)) {
+                    log::error!("a11y screen gone: {error:#}");
+                }
+            })
         })
     }
 

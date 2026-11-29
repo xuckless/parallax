@@ -17,7 +17,7 @@ pub mod text_field;
 
 use parallax::gpui::{
     AnyElement, App, Autocapitalize, AutofillHint, Bounds, ClickEvent, Context, Entity, KeyBinding,
-    KeyboardType, MouseButton, PinchEvent, Pixels, Role, Subscription, TextInputAction,
+    KeyboardType, MouseButton, PinchEvent, Pixels, Subscription, TextInputAction,
     TextInputConfiguration, TouchEvent, TouchPhase, TouchPinch, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, size,
 };
@@ -283,18 +283,9 @@ impl Render for Hello {
                     .child(shown.guide()),
             )
             .child(
-                div()
-                    .id("a11y-open")
-                    .accessibility_id("a11y-open")
-                    .role(Role::Button)
-                    .aria_label("Accessibility")
+                a11y::button("a11y-open", "Accessibility")
                     .focusable()
                     .tab_stop(true)
-                    .px(px(16.))
-                    .py(px(8.))
-                    .rounded_md()
-                    .bg(rgb(0x45475a))
-                    .child("Accessibility")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.screen = Screen::A11y;
                         // scripts/android-a11y.sh's `activate Accessibility` waits for it.
