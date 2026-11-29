@@ -103,15 +103,14 @@ fn on_action(
     })
 }
 
-/// A focusable control `press` runs for on a click, a tap, or a screen reader's `Click`. The `Click` is handled
-/// here, not by GPUI's fallback, which clicks the node's layout bounds and so misses once the screen has scrolled.
+/// A focusable control `press` runs for on a click or a tap; a screen reader's `Click` reaches it through GPUI's
+/// fallback, a mouse click at the node's bounds.
 fn pressable(element: Stateful<Div>, press: Press, cx: &mut Context<A11yDemo>) -> Stateful<Div> {
-    let element = element
+    element
         .focusable()
         .tab_stop(true)
         .cursor_pointer()
-        .on_click(cx.listener(move |demo, _, window, cx| press(demo, None, window, cx)));
-    on_action(element, AccessibleAction::Click, press, cx)
+        .on_click(cx.listener(move |demo, _, window, cx| press(demo, None, window, cx)))
 }
 
 fn heading(id: &'static str, level: usize, text: &'static str) -> Stateful<Div> {

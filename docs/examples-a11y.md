@@ -21,8 +21,8 @@ keyboard (Tab and Shift-Tab move focus) on every target, and with a screen reade
 Every id is the element's GPUI id **and** its `accessibility_id` (AccessKit's `author_id`: UIA `AutomationId`, macOS
 `AXIdentifier`, AT-SPI `AccessibleId`), so platform dumps can find each node by it. Ids are written out, never
 `text!()`: its ids come from the source location and change with every edit. Plain strings draw the text; `aria_label`
-names the node. Every control handles a screen reader's `Click` itself: GPUI's fallback clicks the node's layout
-bounds, which ignore scrolling ([ROADMAP.md](../ROADMAP.md#upstream-notes), Upstream notes).
+names the node. A screen reader's `Click` reaches a control's `on_click` through GPUI's fallback, a mouse click at
+the node's bounds.
 
 ## The expected tables
 
