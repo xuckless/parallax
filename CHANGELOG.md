@@ -4,7 +4,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break). Release lines: [ROADMAP.md](ROADMAP.md#releases).
 
-## [Unreleased]
+## [Unreleased] (0.2.0)
+
+### Added
+
+- `parallax-ios` (new crate): VoiceOver support's adapter, AccessKit's iOS adapter (`accesskit_ios` 0.1.2) ported to
+  objc2 0.6 on GPUI's AccessKit 0.24 pin, with AccessKit's later iOS fixes ported in (#782 live regions, #815 cursor
+  is not focus, #839 key-value observing, #862 hit testing, #873 focusable containers). Not wired into `gpui_ios` yet
+  (docs/ios-a11y.md, docs/ios-a11y-wiring.md).
 
 ## [0.1.12] - 2026-11-28 — GPUI synced to Zed main ec7624f
 
