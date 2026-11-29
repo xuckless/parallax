@@ -9,8 +9,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 Accessibility (ROADMAP.md, Phase 6): GPUI's AccessKit tree reaches screen readers on Android, iOS, the web and the
 desktop; core gains live regions, scrolling, native-view nodes, editable text fields and a whole tree at activation;
 desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*`
-0.3.15-parallax.0.zed.20261128.3.gec7624f (patches 0073–0094) and the new AccessKit fork crates
-`parallax-accesskit-macos` / `-windows` published with it.
+0.3.15-parallax.0.zed.20261128.3.gec7624f (patches 0073–0095) and the new AccessKit fork crates
+`parallax-accesskit-macos` / `-windows` / `-unix` / `-atspi-common` published with it.
 
 ### Breaking changes and migration
 
@@ -27,6 +27,9 @@ desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-
   `parallax-accesskit-windows` (`MIT OR Apache-2.0`, published with `parallax-gpui*`; fork patch 0090,
   docs/accesskit-fork-crates.md). Migration: none; an app that also depends on `accesskit_macos` / `_windows` itself
   gets two copies.
+- The fork's Linux backend uses `parallax-accesskit-unix` on `parallax-accesskit-atspi-common` (fork patch 0095,
+  AccessKit fork patch 0010), the same way. Migration: none; an app that also depends on `accesskit_unix` itself gets
+  two copies.
 - `aria_position_in_set` now takes ARIA's position, counting from 1, and an item's `aria_size_of_set` moves to its
   container, where AccessKit's adapters read it (fork patch 0080): screen readers on Windows and Linux announced a
   list's first item as "2" with no set size. Migration: code that passed AccessKit's 0-based index adds 1; set sizes
@@ -123,6 +126,10 @@ desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-
   longer reports the list's set size; a clickable spin button can be invoked; a range without a maximum is no longer
   0..0 (ARIA's default for sliders, unbounded for spin buttons).
 - macOS: live regions on labels and other non-value nodes are announced (AccessKit #782, AccessKit fork patch 0009).
+- Linux (AccessKit fork patches 0011-0014): headings say their level (AT-SPI's `level` attribute, an h1 is 1); a list
+  item's label no longer reads "of 3"; a disabled button is no longer read as available (AccessKit #788); a slider,
+  scroll bar or progress bar without bounds is 0..100 (ARIA's default) instead of unbounded; a closed window no
+  longer lingers in the tree when windows were activated out of order (AccessKit #821, patch 0016).
 
 ## [0.1.12] - 2026-11-28 — GPUI synced to Zed main ec7624f
 
