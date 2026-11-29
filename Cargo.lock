@@ -3684,6 +3684,8 @@ dependencies = [
 name = "parallax-android"
 version = "0.1.12"
 dependencies = [
+ "accesskit",
+ "accesskit_consumer",
  "android_logger",
  "anyhow",
  "cosmic-text",

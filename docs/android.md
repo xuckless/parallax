@@ -49,6 +49,8 @@
   `nativeDispatchKeyData` → [keys.rs](../crates/android/src/keys.rs): key, modifier and back events. Details: [android-keys.md](android-keys.md).
 - **OS settings.** Java's `AccessibilityInfoModule` (React Native's, ported) sends the animation scales;
   "Remove animations" becomes `App::reduce_motion` ([os-settings.md](os-settings.md)).
+- **Accessibility.** The view's `AccessibilityNodeProvider` and TalkBack's hovers → AccessKit's Android adapter (ported)
+  over GPUI's AccessKit tree; the font scale is GPUI's text scale factor. Details: [android-a11y.md](android-a11y.md).
 - **Text input.** Flutter's `TextInputPlugin` and `InputConnectionAdaptor` (ported Java) serve the IME; GPUI's `InputHandler` answers on the same thread
   ([text_input.rs](../crates/android/src/text_input.rs)), IME edits synchronously, GPUI's changes after each frame. Details: [android-text-input.md](android-text-input.md).
 

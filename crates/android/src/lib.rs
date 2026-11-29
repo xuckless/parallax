@@ -4,6 +4,12 @@
 //! Off Android this crate holds only [`android_main!`], which expands to nothing there.
 
 #[cfg(any(target_os = "android", test))]
+#[cfg_attr(
+    not(target_os = "android"),
+    allow(dead_code, reason = "host tests drive the adapter, not its JNI half")
+)]
+mod a11y;
+#[cfg(any(target_os = "android", test))]
 mod accessibility;
 #[cfg(target_os = "android")]
 mod activity_window;
@@ -119,7 +125,7 @@ pub enum Error {
     NoLooper,
     #[error("{0} failed: {1}")]
     Os(&'static str, #[source] std::io::Error),
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     #[error("JNI: {0}")]
     Jni(#[from] jni::errors::Error),
     #[error("no surface yet: GPUI opens its window once ParallaxSurfaceView has one")]

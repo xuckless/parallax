@@ -278,6 +278,15 @@ impl Platform for AndroidPlatform {
         Some(self.shell.accessibility_display.get())
     }
 
+    // Android's font scale (docs/android-a11y.md#text-scale).
+    fn text_scale_factor(&self) -> f32 {
+        self.shell.text_scale.get()
+    }
+
+    fn on_text_scale_factor_change(&self, callback: Box<dyn FnMut()>) {
+        self.shell.callbacks.text_scale_change.set(callback);
+    }
+
     fn on_accessibility_display_settings_change(
         &self,
         callback: Box<dyn FnMut(AccessibilityDisplaySettings)>,

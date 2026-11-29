@@ -91,6 +91,8 @@ How the code works:
 | [android.md](android.md) | The Android backend: Activity → JNI → Platform, Looper dispatcher, surface state machine, renderer table, the android_main! entry point, running on the emulator |
 | [android-stubs.md](android-stubs.md) | What GPUI asks of a platform that Android does not do yet, and what happens instead |
 | [android-touch.md](android-touch.md) | Android touch: ported AndroidTouchProcessor → JNI pointer packet → Rust decoder → TouchEvent per device route, what is not yet wired, following Flutter packet changes |
+| [android-a11y.md](android-a11y.md) | Android accessibility: AccessKit's ported adapter behind the view's node provider, hover routing under TalkBack, the window state machine, the native-view seam, text scale |
+| [android-a11y-checks.md](android-a11y-checks.md) | Checking Android accessibility: the TalkBack AVD, uiautomator dumps against tables, explore-and-activate, TalkBack on hello today, Flutter oracle rows |
 | [android-mouse.md](android-mouse.md) | Android mouse, trackpad and wheel: device-kind routes, mouse action and button tables, click counting, scroll signs |
 | [android-smoke.md](android-smoke.md) | android-smoke.sh: hello on an emulator, the step table (tap, type, rotate, background) |
 | [android-smoke-ci.md](android-smoke-ci.md) | android-smoke.sh: finding tap targets by colour, the CI job, limits |

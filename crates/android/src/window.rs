@@ -5,11 +5,11 @@ use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Rc, sync::Arc};
 
 use futures::channel::oneshot;
 use gpui::{
-    Bounds, Capslock, DispatchEventResult, GpuSpecs, Haptic, Modifiers, NativeViewId,
-    NativeViewInput, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler,
-    PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions, Scene, Size,
-    TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
-    WindowBounds, WindowControlArea, WindowInsets, WindowVisibility,
+    A11yCallbacks, Bounds, Capslock, DispatchEventResult, GpuSpecs, Haptic, Modifiers,
+    NativeViewId, NativeViewInput, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
+    PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions,
+    Scene, Size, TextInputConfiguration, TextInputStateChange, WindowAppearance,
+    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets, WindowVisibility,
 };
 use raw_window_handle as rwh;
 
@@ -339,5 +339,22 @@ impl PlatformWindow for AndroidWindow {
 
     fn on_insets_changed(&self, callback: Box<dyn FnMut(WindowInsets)>) {
         self.window.callbacks.insets_changed.set(callback);
+    }
+
+    // The view answers assistive services through AccessKit's adapter (docs/android-a11y.md).
+    fn a11y_init(&self, callbacks: A11yCallbacks) {
+        self.window.a11y.borrow_mut().bind(callbacks);
+    }
+
+    // Raised after the adapter's borrow ends: raising may ask the view's provider again.
+    fn a11y_tree_update(&self, tree_update: gpui::accesskit::TreeUpdate) {
+        let raised = self.window.a11y.borrow_mut().update(tree_update);
+        if let Some((events, host)) = raised {
+            crate::a11y::natives::raise_from(&self.shell.vm, events, &host);
+        }
+    }
+
+    fn a11y_update_window_bounds(&self) {
+        // Nothing to track: each node info adds the view's screen position when a service asks for it.
     }
 }

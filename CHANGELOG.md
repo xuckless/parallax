@@ -26,6 +26,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `ReplaceSelectedText`, `SetTextSelection`); password text is masked (AccessKit #841). hello's text fields use it.
 - `parallax-ext` is now `Apache-2.0 AND (MIT OR Apache-2.0) AND BSD-3-Clause` (AccessKit's masking rule).
 
+## Unreleased (0.2.0)
+
+### Added
+
+- `parallax-android`: accessibility. TalkBack, Switch Access and uiautomator read GPUI's accessibility tree through
+  AccessKit's Android adapter (`accesskit_android` 0.7.5, ported with the 0.25 line's fixes #841 password masking,
+  #813, #795 live regions, #806/#807 sliders, #800, #803, #798): node infos, focus, click, scroll, increment and
+  decrement, set progress, text selection, hover under touch exploration (docs/android-a11y.md).
+- `parallax-android`: `App::text_scale_factor` is Android's font scale, and `App::on_text_scale_factor_change` hears
+  it change.
+
 ## [0.1.12] - 2026-11-28 — GPUI synced to Zed main ec7624f
 
 Upstream sync: GPUI from Zed main `ec7624f` (2026-11-28) through the gpui-pre fallback (docs/vendor-zed.md; no
