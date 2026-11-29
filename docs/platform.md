@@ -13,11 +13,13 @@ that backend's `Status`.
 | macOS | `gpui_macos` | `Upstream` |
 | Windows | `gpui_windows` | `Upstream` |
 | Linux | `gpui_linux` | `Upstream` |
-| Web (wasm) | `gpui_web` | `Upstream` |
-| iOS | `gpui_ios` | `Upstream` |
+| Web (wasm) | `gpui_web` | `UpstreamWithHost { host: "parallax-web" }` |
+| iOS | `gpui_ios` | `UpstreamWithHost { host: "parallax-ios" }` |
 | Android | `parallax-android` | `Parallax` |
 
-`Upstream`: upstream `gpui_platform` builds it. `Parallax`: a Parallax crate builds it. `NotYet`: planned, not built
+`Upstream`: upstream `gpui_platform` builds it. `UpstreamWithHost`: upstream's backend, built here with the
+arguments `gpui_platform::current_platform` gives it, plus a Parallax crate as its accessibility host. `Parallax`: a
+Parallax crate builds it. `NotYet`: planned, not built
 (no row uses it today). `CURRENT_TARGET` is the only place that reads `cfg` to pick a target. `lookup(target)` is pure: it returns the row, or
 a typed `Error`, so the table is tested on any host.
 
@@ -34,7 +36,7 @@ On the web, call `parallax_platform::web_init()` first (upstream's panic hook an
 wasm only), as upstream's web examples do; [hello](../examples/hello/src/lib.rs) shows it. The web row's platform is
 built here rather than by `gpui_platform` (`web_platform`): the same `WebPlatform`, with parallax-web's semantics
 tree as its accessibility host; `parallax::run` makes it with the app's switch ([web-a11y.md](web-a11y.md)). The
-iOS row's platform is built here too: `gpui_ios::IosPlatform::new()` with parallax-ios as its accessibility host, so
+iOS row's platform is built here too (both are `UpstreamWithHost` rows): `gpui_ios::IosPlatform::new()` with parallax-ios as its accessibility host, so
 VoiceOver reads GPUI's tree ([ios-a11y-wiring.md](ios-a11y-wiring.md)); `gpui_platform` is not a dependency on iOS.
 
 `current_platform(headless)` looks up the current row. For `Upstream` rows it calls upstream
