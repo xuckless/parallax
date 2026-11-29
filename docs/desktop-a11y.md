@@ -28,8 +28,11 @@ What the patches fix:
 
 ## Gaps left (not GPUI's, or not worth a patch yet)
 
-- **Heading level on Linux:** `accesskit_atspi_common` (0.19 and 0.21) exposes no `level` attribute, so Orca says
-  "heading" without its level. Needs a fix in AccessKit (a fork crate, like batch 2's macOS and Windows ones).
+- **Heading level on Linux and Windows:** `accesskit_atspi_common` (0.19 and 0.21) exposes no `level` attribute and
+  `accesskit_windows` 0.34 no `HeadingLevel` property (a heading is UIA's plain `Text`), so Orca and Narrator don't
+  say the level. Needs a fix in AccessKit (fork crates, like batch 2's macOS and Windows ones).
+- **A range without a maximum reads 0..0 on Windows:** `accesskit_windows` reports a missing maximum as 0, so the
+  upstream counter (minimum 0, no maximum) is a range that can't grow. Apps set `aria_max_numeric_value`.
 - **Labels inherit set size on Linux and Windows:** AccessKit reads the size from any ancestor, so an item's child
   label reports "of 3" too. Screen readers speak it only for items.
 - **Spin buttons and sliders take `SetValue` only:** UIA gives a spin button no Invoke (AccessKit counts it a text
