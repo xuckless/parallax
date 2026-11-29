@@ -515,9 +515,9 @@ jobs:
           CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
             cargo test -p parallax-web --target wasm32-unknown-unknown --test semantics
           failed=0
+          # One profile per scale: the killed Chrome's helpers can still be writing the last one (rm -rf fails).
           for scale in 1 2; do
-            rm -rf "$RUNNER_TEMP/chrome"
-            google-chrome --headless=new --remote-debugging-port=9223 --user-data-dir="$RUNNER_TEMP/chrome" \
+            google-chrome --headless=new --remote-debugging-port=9223 --user-data-dir="$RUNNER_TEMP/chrome-a11y-$scale" \
               --window-size=800,900 --force-device-scale-factor=$scale about:blank > /dev/null 2>&1 &
             pid=$!
             for _ in $(seq 60); do curl -sf http://127.0.0.1:9223/json/version > /dev/null && break; sleep 0.5; done
