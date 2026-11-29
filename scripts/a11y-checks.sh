@@ -51,10 +51,17 @@ checks=(
 )
 # Which accessibility API each platform reads, and so which tables it compares with. To add a platform, add a row
 # and its functions below (<platform>_prepare, _start, _end, and its API's _dump and _do;
-# record-traces.sh, which Wayland and X11 source, owns the names <platform>_setup, _launch and _stop).
-declare -A apis=([wayland]=atspi [x11]=atspi [windows]=uia [macos]=ax)
-api=${apis[$platform]:?unknown platform $platform}
+# record-traces.sh, which Wayland and X11 source, owns the names <platform>_setup, _launch and _stop). A `case`, not
+# an associative array: macOS ships bash 3.2.
+case $platform in
+  wayland | x11) api=atspi ;;
+  windows) api=uia ;;
+  macos) api=ax ;;
+  *) echo "a11y-checks: unknown platform $platform" >&2; exit 2 ;;
+esac
 tables=$repo/scripts/a11y-expected/$api
+# Where cargo builds (the Mac's checkouts set CARGO_TARGET_DIR).
+target=${CARGO_TARGET_DIR:-$repo/target}
 out=$repo/target/a11y-checks/$platform
 mkdir -p "$tables" "$out"
 
@@ -75,7 +82,8 @@ x11_prepare() { linux_setup; }
 wayland_start() { env -u DISPLAY "${weston_env[@]}" "$@" 2>"$out/app.log" & app_pid=$!; }
 x11_start() {
   local display
-  display=$(grep -o 'xserver listening on display :[0-9]*' "$repo/target/record-traces/x11/weston.log" | grep -o ':[0-9]*$' | tail -1)
+  # Weston starts Xwayland on the first X client and names its display in its log (record-traces.sh's $work).
+  display=$(grep -o 'xserver listening on display :[0-9]*' "$work/weston.log" | grep -o ':[0-9]*$' | tail -1)
   env -u WAYLAND_DISPLAY DISPLAY="${display:?Weston logged no Xwayland display}" "$@" 2>"$out/app.log" &
   app_pid=$!
 }
@@ -100,18 +108,21 @@ uia() { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$
 uia_dump() { uia dump "$app_pid"; }
 uia_do() { uia do "$app_pid" "$1" "$2"; }
 
-# --- macOS: the app straight from cargo; the AX API through scripts/a11y-ax.swift.
-macos_prepare() { cargo build --quiet -p hello; }
+# --- macOS: the app straight from cargo; the AX API through scripts/a11y-ax.swift, compiled once.
+macos_prepare() {
+  cargo build --quiet -p hello
+  swiftc -O -o "$target/a11y-ax" "$repo/scripts/a11y-ax.swift"
+}
 macos_start() { "$@" 2>"$out/app.log" & app_pid=$!; }
 macos_end() { wayland_end; }
-ax_dump() { swift "$repo/scripts/a11y-ax.swift" dump "$app_pid"; }
-ax_do() { swift "$repo/scripts/a11y-ax.swift" do "$app_pid" "$1" "$2"; }
+ax_dump() { "$target/a11y-ax" dump "$app_pid"; }
+ax_do() { "$target/a11y-ax" do "$app_pid" "$1" "$2"; }
 
 # The binary of each example.
 example_bin() {
   case $1 in
     upstream) "$repo/scripts/a11y-upstream-example.sh" ;;
-    hello) local exe=$repo/target/debug/hello; [[ -f $exe ]] || exe=$exe.exe; echo "$exe" ;;
+    hello) local exe=$target/debug/hello; [[ -f $exe ]] || exe=$exe.exe; echo "$exe" ;;
   esac
 }
 
@@ -146,14 +157,16 @@ expect() {
 }
 
 "${platform}_prepare"
-declare -A bins=([upstream]=$(example_bin upstream) [hello]=$(example_bin hello))
+upstream_bin=$(example_bin upstream)
+hello_bin=$(example_bin hello)
 # Stops the app, then Weston, the bus and the registry where they run (the jobs of this shell).
 trap '"${platform}_end"; kill $(jobs -p) 2>/dev/null; rm -rf "${weston_runtime:-}"' EXIT
 wanted=("$@")
 for row in "${checks[@]}"; do
   IFS='|' read -r check example steps <<<"$row"
   ((${#wanted[@]} == 0)) || [[ " ${wanted[*]} " == *" $check "* ]] || continue
-  "${platform}_start" "${bins[$example]}"
+  bin=${example}_bin
+  "${platform}_start" "${!bin}"
   sleep 3
   IFS=';' read -ra list <<<"$steps"
   for step in "${list[@]}"; do

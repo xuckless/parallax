@@ -36,7 +36,8 @@ log = "0.4"
 [workspace]
 TOML
 cp "$repo/Cargo.lock" "$out/Cargo.lock"
-cargo build --quiet --manifest-path "$out/Cargo.toml" --target-dir "$repo/target"
-exe=$repo/target/debug/upstream-a11y
+target=${CARGO_TARGET_DIR:-$repo/target}
+cargo build --quiet --manifest-path "$out/Cargo.toml" --target-dir "$target"
+exe=$target/debug/upstream-a11y
 [[ -f $exe ]] || exe=$exe.exe
 echo "$exe"
