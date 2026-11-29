@@ -209,8 +209,8 @@ mod dom {
             match kind {
                 // The placeholder sits just outside the viewport so only AT can reach it.
                 EnablerKind::Desktop => append(&document.body()?, &placeholder),
-                // Before the canvas, so that the canvas stays on top of it; it covers the canvas so that the user
-                // can find it by touch exploration anywhere in the app.
+                // Before the canvas; it covers the canvas so that the user can find it by touch exploration
+                // anywhere in the app.
                 EnablerKind::Mobile { .. } => {
                     canvas
                         .parent_node()?
@@ -375,7 +375,11 @@ mod dom {
                     ("height", "1px"),
                 ]
             }
-            EnablerKind::Mobile { .. } => &[("position", "absolute")],
+            // Positioned, it paints above GPUI's (unpositioned) canvas whatever the order, so a finger's tap would
+            // land on it and never reach GPUI's listeners: it takes no pointer events. Touch exploration still finds
+            // it (assistive technology ignores `pointer-events`), and its activation is judged by where the tap
+            // lands, from the document's capture listener.
+            EnablerKind::Mobile { .. } => &[("position", "absolute"), ("pointer-events", "none")],
         };
         for (property, value) in styles {
             set_style(&placeholder, property, value);

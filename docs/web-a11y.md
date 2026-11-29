@@ -54,7 +54,7 @@ GPUI's key listeners (the IME mirror); a copy GPUI handled stops the original (T
 ## Turning it on
 
 `SemanticsMode::Auto` (default, Flutter's): the enabler ([helper.rs](../crates/web/src/semantics/helper.rs)) shows an
-"Enable accessibility" placeholder: desktop, a 1×1 button at (-1, -1); mobile, a button under the canvas, activated by
+"Enable accessibility" placeholder: desktop, a 1×1 button at (-1, -1); mobile, a button over the canvas taking no pointer events (a finger reaches GPUI), activated by
 a tap exactly at its centre. Once on, it stays on. Force it: `parallax::parallax_web::set_semantics_mode(cx,
 SemanticsMode::On)` (or `Off`, which tears the tree down and stops GPUI building it).
 
