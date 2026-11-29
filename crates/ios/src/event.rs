@@ -1,4 +1,5 @@
 // Ported from AccessKit/accesskit platforms/ios/src/event.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
+// Fixes from AccessKit main @ 0977e030: #782.
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -27,7 +28,11 @@ use objc2_ui_kit::UIAccessibilitySpeechAttributeQueueAnnouncement;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use crate::{context::Context, filters::filter, node::PlatformNode};
+use crate::{
+    context::Context,
+    filters::filter,
+    node::{NodeWrapper, PlatformNode},
+};
 
 pub(crate) enum QueuedEvent {
     Generic {
@@ -216,11 +221,11 @@ impl TreeChangeHandler for EventGenerator {
             return;
         }
         self.insert_layout_changed_event_if_needed();
-        if let Some(value) = node.value()
+        if let Some(label) = NodeWrapper(node).label()
             && node.live() != Live::Off
         {
             self.events
-                .push(QueuedEvent::live_region_announcement(value, node.live()));
+                .push(QueuedEvent::live_region_announcement(label, node.live()));
         }
     }
 
@@ -244,14 +249,14 @@ impl TreeChangeHandler for EventGenerator {
         }
 
         let was_filtered_out = old_filter_result != FilterResult::Include;
-        if let Some(value) = new_node.value()
+        if let Some(label) = NodeWrapper(new_node).label()
             && new_node.live() != Live::Off
-            && (Some(&value) != old_node.value().as_ref()
+            && (Some(&label) != NodeWrapper(old_node).label().as_ref()
                 || new_node.live() != old_node.live()
                 || was_filtered_out)
         {
             self.events.push(QueuedEvent::live_region_announcement(
-                value,
+                label,
                 new_node.live(),
             ));
         }

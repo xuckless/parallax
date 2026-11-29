@@ -1,4 +1,5 @@
 // Ported from AccessKit/accesskit platforms/ios/src/node.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
+// Fixes from AccessKit main @ 0977e030: #782.
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -65,8 +66,12 @@ enum FrameSource {
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
 
 impl NodeWrapper<'_> {
-    fn label(&self) -> Option<String> {
-        self.0.label()
+    pub(crate) fn label(&self) -> Option<String> {
+        if self.0.label_comes_from_value() {
+            self.0.value()
+        } else {
+            self.0.label()
+        }
     }
 
     fn hint(&self) -> Option<String> {
@@ -76,6 +81,9 @@ impl NodeWrapper<'_> {
     fn value(&self) -> Option<Value> {
         if let Some(toggled) = self.0.toggled() {
             return Some(Value::Bool(toggled != Toggled::False));
+        }
+        if self.0.label_comes_from_value() {
+            return None;
         }
         if let Some(value) = self.0.value() {
             return Some(Value::String(value));
@@ -565,10 +573,17 @@ mod tests {
     // ---- label ----
 
     #[test]
-    fn label_present() {
+    fn label_when_it_comes_from_label() {
         let mut node = NodeBuilder::new(Role::Button);
         node.set_label("OK");
         assert_eq!(wrapper_label(&node), Some("OK".into()));
+    }
+
+    #[test]
+    fn label_when_it_comes_from_value() {
+        let mut node = NodeBuilder::new(Role::Label);
+        node.set_value("Hello");
+        assert_eq!(wrapper_label(&node), Some("Hello".into()));
     }
 
     #[test]
@@ -617,9 +632,16 @@ mod tests {
 
     #[test]
     fn value_text_string() {
-        let mut node = NodeBuilder::new(Role::Label);
+        let mut node = NodeBuilder::new(Role::TextInput);
         node.set_value("hello");
         assert_eq!(wrapper_value(&node), Some(Value::String("hello".into())));
+    }
+
+    #[test]
+    fn value_is_none_when_value_is_for_label() {
+        let mut node = NodeBuilder::new(Role::Label);
+        node.set_value("hello");
+        assert!(wrapper_value(&node).is_none());
     }
 
     #[test]
@@ -640,7 +662,7 @@ mod tests {
 
     #[test]
     fn value_string_over_numeric() {
-        let mut node = NodeBuilder::new(Role::Label);
+        let mut node = NodeBuilder::new(Role::ProgressIndicator);
         node.set_value("text");
         node.set_numeric_value(1.0);
         assert_eq!(wrapper_value(&node), Some(Value::String("text".into())));
