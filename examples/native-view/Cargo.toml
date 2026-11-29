@@ -21,6 +21,10 @@ parallax = { path = "../../crates/parallax" }
 # The motion's clock, which works in the browser too.
 web-time = "1.1"
 
+# The grafted page's test plays the screen reader on GPUI's test platform (src/graft/tests.rs).
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
 # Desktop and iOS log to stderr (lib.rs `main`); Android logs to logcat and the web to the console.
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 env_logger = "0.11"

@@ -38,6 +38,7 @@ The same names everywhere: `--name [value]` on the desktop, intent extras on And
 | `clipped` | the moving slot in a container scrolled by half its height, in a see-through window |
 | `resize` | Wayland: the page switches its buffer size every 45 frames, each switch trailed by two old-size frames |
 | `stack` | Android: two overlapping tiles in place of the WebView (the one attached first is painted last) |
+| `graft` | the first view's accessibility is a grafted page ([below](#accessibility)) |
 | `no-view`, `fps N`, `seconds N` | the window without views (a cost baseline); Wayland's page rate; quit after N seconds |
 
 ## What it logs
@@ -63,5 +64,15 @@ alpha: [a-z]+`.
 | iOS | a bare .app, as [apple-native-view-checks.sh](../scripts/apple-native-view-checks.sh) builds it | [native-view-apple-checks.md](native-view-apple-checks.md) |
 | Android | `cargo parallax run android` in `examples/native-view` | [native-view-android-checks.md](native-view-android-checks.md) |
 | Web | [native-view-web-checks.md](native-view-web-checks.md#running-it) | the same |
+
+## Accessibility
+
+Each view is a placeholder node in the window's tree ([a11y-core.md](a11y-core.md#native-views-patch-0076)); a
+platform that stitches its own views in reads them there (Android's WebView: [android-a11y.md](android-a11y.md#native-views)).
+With `graft` the first view gets a grafted tree instead ([graft.rs](../examples/native-view/src/graft.rs)): a page,
+"Welcome to the example page" (heading), "Read the privacy notice" (link) and "Sign in" (button), standing in for what
+CEF's `CefAccessibilityHandler` hands over. It follows its view as it moves; activating the button relabels it "Signed
+in" and logs `native-view: page: sign in` (the link logs `native-view: page: privacy notice`). Its host test plays the
+screen reader on GPUI's test platform (`cargo test -p native-view`).
 
 WebView2's loader and bindings are credited in the example's [README.md](../examples/native-view/README.md).
