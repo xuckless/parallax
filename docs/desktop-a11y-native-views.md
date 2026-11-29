@@ -25,11 +25,12 @@ the desktop the view's own content gets there one of two ways, per OS (owner dec
   Automation Provider for the WebView", so examples/native-view does not stitch it; a WebView2 page needs a graft
   (its DevTools accessibility tree) or more work on how WebView2 expects to be hosted.
 - **Grafts:** pass the view's whole `TreeUpdate` each time it changes; actions come back through
-  `on_accessibility_action`. `native-view`'s Wayland page grafts a document and a line of text (`page_tree`).
+  `on_accessibility_action`. `native-view --graft` grafts the one demo page every target shares (a heading, a link,
+  a "Sign in" button; [examples-native-view.md](examples-native-view.md#accessibility)).
 
 ## Checked by
 
 [a11y-checks.sh](../scripts/a11y-checks.sh) ([a11y-checks.md](a11y-checks.md)): `native-view-graft` (Wayland, AT-SPI:
-the grafted document and its text in place, in CI's `linux-touch`), `native-view-stitched` (macOS: the `NSView` under
+`--graft`'s page in place, then its button's click relabelling it "Signed in", in CI's `linux-touch`), `native-view-stitched` (macOS: the `NSView` under
 its placeholder, recorded by the owner, [desktop-a11y.md](desktop-a11y.md#macos-owner-check)). Windows has no row
 until WebView2 fits.

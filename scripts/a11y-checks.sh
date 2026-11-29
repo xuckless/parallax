@@ -44,8 +44,9 @@ fi
 # `expect,<table>` (the tree must match the table within 10 s), `do,<node name>,<verb>` (the verbs of the platform's
 # tool: click, focus, set-value=N, …) or `heard,<text>` (the app announced <text> since it started, within 10 s: a
 # live region or `Window::announce`, through the platform's event, `<api>_listen`). Examples: `upstream` is upstream
-# GPUI's examples/a11y.rs (a11y-upstream-example.sh builds it), `hello` is examples/hello, `native-view` its Wayland
-# page (a grafted tree; macOS: its NSView, read in place, patch 0093). The counter takes only Increment / Decrement,
+# GPUI's examples/a11y.rs (a11y-upstream-example.sh builds it), `hello` is examples/hello, `native-view` examples/native-view
+# (macOS: its NSView, read in place, patch 0093), `native-view-graft` the same with `--graft`, the shared grafted page
+# (docs/examples-native-view.md#accessibility), whose button signs in. The counter takes only Increment / Decrement,
 # so `set-value` steps it once (patch 0092). Windows skips hello-live: its UIA listener (a11y-uia.ps1) hears no
 # LiveRegionChanged on CI yet (docs/a11y-checks.md#limits). To add a check, add a row and record its tables.
 checks=(
@@ -55,7 +56,7 @@ checks=(
   "upstream-a11y-focus|upstream|*|do,Reset counter,focus;expect,upstream-a11y-focus"
   "hello|hello|*|expect,hello"
   "hello-live|hello|wayland x11 macos|do,Accessibility,click;do,Add one,click;heard,Count: 1"
-  "native-view-graft|native-view|wayland|expect,native-view-graft"
+  "native-view-graft|native-view-graft|wayland|expect,native-view-graft;do,Sign in,click;expect,native-view-graft-signed-in"
   "native-view-stitched|native-view|macos|expect,native-view-stitched"
 )
 # Which accessibility API each platform reads, and so which tables it compares with. To add a platform, add a row
@@ -144,6 +145,7 @@ example_cmd() {
     upstream) cmd=("$upstream_bin") ;;
     hello) cmd=("$(exe hello)") ;;
     native-view) cmd=("$(exe native-view)") ;;
+    native-view-graft) cmd=("$(exe native-view)" --graft) ;;
   esac
 }
 

@@ -73,6 +73,7 @@ With `graft` the first view gets a grafted tree instead ([graft.rs](../examples/
 "Welcome to the example page" (heading), "Read the privacy notice" (link) and "Sign in" (button), standing in for what
 CEF's `CefAccessibilityHandler` hands over. It follows its view as it moves; activating the button relabels it "Signed
 in" and logs `native-view: page: sign in` (the link logs `native-view: page: privacy notice`). Its host test plays the
-screen reader on GPUI's test platform (`cargo test -p native-view`).
+screen reader on GPUI's test platform (`cargo test -p native-view`). It is the one graft demo on every target:
+AT-SPI reads it on Wayland (a11y-checks.sh `native-view-graft`), uiautomator on Android (`native-view-graft.tsv`).
 
 WebView2's loader and bindings are credited in the example's [README.md](../examples/native-view/README.md).
