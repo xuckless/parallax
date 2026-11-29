@@ -3,8 +3,8 @@
 Upstream GPUI builds an AccessKit tree from every element with an id and a role
 ([`window/a11y.rs`](../upstream/gpui-pre/src/window/a11y.rs), its `_accessibility` guide). Patches 0074–0076 and
 `parallax-ext`'s [`text_field_a11y`](../crates/ext/src/text_field_a11y.rs) fill four gaps. Platform adapters (Android,
-iOS, web, desktop) read the same tree; their docs say how each platform shows it. The plan is in
-[ROADMAP.md](../ROADMAP.md) Phase 6.
+iOS, web, desktop) read the same tree; their docs say how each platform shows it. Activation's answer (patch 0094)
+and the heading level rule (patch 0091): [a11y-activation.md](a11y-activation.md). The plan: [ROADMAP.md](../ROADMAP.md) Phase 6.
 
 ## Live regions and announcements (patch 0074)
 
@@ -42,10 +42,6 @@ node's numeric `SetValue`, GPUI sends it one `Increment` (a value above the curr
 Flutter's web engine does for its `<input type="range">` ([patch 0092](../patches/0092-a11y-set-value-steps.patch),
 `window/a11y/set_value.rs`). A widget that registers `SetValue` itself gets it unchanged.
 
-## Activation and heading levels
-
-Activation's answer (patch 0094) and the one heading level rule (patch 0091): [a11y-activation.md](a11y-activation.md).
-
 ## Native views (patch 0076)
 
 Each `NativeView`'s element is a placeholder node: id `("native-view", n)` under its parents, its bounds,
@@ -71,8 +67,7 @@ that implements `EntityInputHandler` makes it a `TextInput` (`MultilineTextInput
 `TextInputConfiguration::secure`) with its value, a `TextRun` per line and the selection. `SetValue`,
 `ReplaceSelectedText` and `SetTextSelection` go through the input handler. A password reads as one U+2022 per
 character, always: GPUI masks every tree before it leaves, the window's at the frame's end and each grafted tree when
-it is set ([patch 0081](../patches/0081-a11y-password-mask.patch)). hello's text fields
-use it.
+it is set ([patch 0081](../patches/0081-a11y-password-mask.patch)). hello's text fields use it.
 
 ## Tests
 
