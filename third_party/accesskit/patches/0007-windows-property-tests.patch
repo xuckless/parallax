@@ -19,10 +19,10 @@ index 10612da..78e689d 100644
  mod subclassed;
 diff --git a/accesskit_windows/src/tests/parallax.rs b/accesskit_windows/src/tests/parallax.rs
 new file mode 100644
-index 0000000..3919415
+index 0000000..ae5f6fe
 --- /dev/null
 +++ b/accesskit_windows/src/tests/parallax.rs
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,217 @@
 +// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
 +// option, as the rest of this crate.
 +
@@ -221,7 +221,12 @@ index 0000000..3919415
 +                    s.uia
 +                        .CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(*label))
 +                }?;
-+                let element = unsafe { root.FindFirst(TreeScope_Descendants, &condition) }?;
++                // windows-rs reads UIA's null (no such element) as an error.
++                let Ok(element) = (unsafe { root.FindFirst(TreeScope_Descendants, &condition) })
++                else {
++                    failures.push(format!("{name}: no element named {label:?}"));
++                    continue;
++                };
 +                let value = unsafe { element.GetCurrentPropertyValue(*property) }?;
 +                let actual = read(&value, expected);
 +                if actual != *expected {
