@@ -1,15 +1,16 @@
 Windows: a range without a minimum or maximum gets ARIA's default, or none, instead of 0.
 
 What: RangeValue's `Minimum` / `Maximum` for a node that does not set them come from one table,
-`ARIA_RANGE_DEFAULTS` (WAI-ARIA 1.2's implicit values: slider, scrollbar and progress bar 0..100); other roles, a
-spin button among them, are unbounded (`f64::MIN` / `f64::MAX`).
+`ARIA_RANGE_DEFAULTS` (WAI-ARIA 1.2's implicit values: slider, scrollbar and progress bar 0..100), widened to hold
+the node's value so a value never reads past its range; other roles, a spin button among them, are unbounded
+(`f64::MIN` / `f64::MAX`: UIA has no "no bound" value).
 
 Why: accesskit_windows 0.34 (and AccessKit main 0977e030) reported a missing bound as 0, so upstream GPUI's counter
 (minimum 0, no maximum) was a 0..0 range Narrator could not raise (docs/desktop-a11y.md). Test: 0007's
 `range_bounds` rows.
 
 diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
-index ec3d5e4..b805f69 100644
+index 297360f..adc0138 100644
 --- a/accesskit_windows/src/node.rs
 +++ b/accesskit_windows/src/node.rs
 @@ -37,6 +37,21 @@ use crate::{
@@ -34,23 +35,33 @@ index ec3d5e4..b805f69 100644
  fn runtime_id_from_node_id(id: NodeId) -> [i32; RUNTIME_ID_SIZE] {
      static_assertions::assert_eq_size!(NodeId, u128);
      let id: u128 = id.into();
-@@ -621,12 +636,18 @@ impl NodeWrapper<'_> {
+@@ -621,12 +636,28 @@ impl NodeWrapper<'_> {
          self.node.numeric_value().unwrap()
      }
  
-+    // Parallax: a bound the node does not give is its role's ARIA default (`ARIA_RANGE_DEFAULTS`), else unbounded.
-+    // AccessKit reported 0 for both, so a range with no maximum read as 0..0 and could not grow.
++    // Parallax: a bound the node does not give is its role's ARIA default (`ARIA_RANGE_DEFAULTS`), widened to hold
++    // the value (a slider at 150 with no maximum reads 0..150, never a value past its range), else unbounded:
++    // `f64::MIN` / `f64::MAX`, UIA having no "no bound" value. AccessKit reported 0 for both, so a range with no
++    // maximum read as 0..0 and could not grow.
      fn min_numeric_value(&self) -> f64 {
 -        self.node.min_numeric_value().unwrap_or(0.0)
 +        self.node.min_numeric_value().unwrap_or_else(|| {
-+            aria_range_default(self.node.role()).map_or(f64::MIN, |(min, _)| min)
++            aria_range_default(self.node.role()).map_or(f64::MIN, |(min, _)| {
++                self.node
++                    .numeric_value()
++                    .map_or(min, |value| min.min(value))
++            })
 +        })
      }
  
      fn max_numeric_value(&self) -> f64 {
 -        self.node.max_numeric_value().unwrap_or(0.0)
 +        self.node.max_numeric_value().unwrap_or_else(|| {
-+            aria_range_default(self.node.role()).map_or(f64::MAX, |(_, max)| max)
++            aria_range_default(self.node.role()).map_or(f64::MAX, |(_, max)| {
++                self.node
++                    .numeric_value()
++                    .map_or(max, |value| max.max(value))
++            })
 +        })
      }
  
