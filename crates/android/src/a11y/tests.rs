@@ -471,6 +471,13 @@ fn text_change_ranges() {
         ("replace middle", "abc", "aXc", change(1, 1, 1)),
         ("insert in a run", "aa", "aaa", change(2, 0, 1)),
         (
+            "AccessKit #813: typing into an empty field",
+            "",
+            "a",
+            change(0, 0, 1),
+        ),
+        ("clearing a field", "ab", "", change(0, 2, 0)),
+        (
             "emoji (two UTF-16 units)",
             "a",
             "a\u{1f44d}",

@@ -3,6 +3,8 @@
 // LICENSE-ACCESSKIT; derived from the Flutter engine, see LICENSE-ACCESSKIT-CHROMIUM. Parallax changes: JNI failures
 // return `Error` instead of panicking; `send_text_changed`'s index arithmetic is the pure `text_change`, so host tests
 // reach it; `QueuedEvent` derives `Debug` and `PartialEq` for those tests.
+//
+// Fixes from AccessKit main, one commit each: #813 (115887d, typing into an empty field crashed) in `text_change`.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -112,8 +114,8 @@ pub(crate) fn text_change(old_u16: &[u16], new_u16: &[u16]) -> Option<TextChange
     // Note: This algorithm, translated from code in Flutter, assumes
     // that the indices are signed.
     let first_difference = i as jint;
-    let mut old_index = (old_u16.len() - 1) as jint;
-    let mut new_index = (new_u16.len() - 1) as jint;
+    let mut old_index = old_u16.len() as jint - 1;
+    let mut new_index = new_u16.len() as jint - 1;
     while old_index >= first_difference && new_index >= first_difference {
         if old_u16[old_index as usize] != new_u16[new_index as usize] {
             break;
