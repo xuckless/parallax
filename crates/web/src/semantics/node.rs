@@ -7,6 +7,7 @@
 //! from the AccessKit node by [`SemanticsNodeUpdate::from_node`]. The rest of the port reads only these fields, so
 //! Flutter's role and behaviour code is kept as it is and the AccessKit glue is this file's tables.
 
+use gpui::Assertiveness;
 use gpui::accesskit::{Action, Live, NodeId, Role, Toggled, TreeId};
 
 /// Flutter's `ui.Tristate`: a flag the node may have no opinion on.
@@ -53,7 +54,8 @@ pub struct SemanticsFlags {
     pub is_hidden: bool,
     pub is_in_mutually_exclusive_group: bool,
     pub has_implicit_scrolling: bool,
-    pub is_live_region: bool,
+    /// A live region's politeness (AccessKit's `live`; Flutter's `isLiveRegion`, always polite there).
+    pub live: Option<Assertiveness>,
     pub is_text_field: bool,
     pub is_multiline: bool,
     pub is_obscured: bool,
@@ -418,8 +420,6 @@ pub struct SemanticsNodeUpdate {
     /// Nodes read as this node's children wherever they are in the tree (`aria-owns`): AccessKit's `owns`, the
     /// parent's side of Flutter's `traversalParent`.
     pub owns: Vec<NodeId>,
-    /// Whether a live region is assertive (AccessKit's `live`); Flutter's live regions are always polite.
-    pub assertive: bool,
     pub link_url: String,
     pub input_type: SemanticsInputType,
     /// A progress bar's range (Flutter's `minValue` / `maxValue`).
@@ -498,7 +498,6 @@ impl Default for SemanticsNodeUpdate {
             heading_level: 0,
             role: SemanticsRole::None,
             owns: Vec::new(),
-            assertive: false,
             link_url: String::new(),
             input_type: SemanticsInputType::None,
             min_value: String::new(),
@@ -609,7 +608,11 @@ impl SemanticsNodeUpdate {
                 has_implicit_scrolling: role_flags.has_implicit_scrolling
                     || data.scroll_y_max().is_some()
                     || data.scroll_x_max().is_some(),
-                is_live_region: data.live().is_some_and(|live| live != Live::Off),
+                live: match data.live() {
+                    None | Some(Live::Off) => None,
+                    Some(Live::Polite) => Some(Assertiveness::Polite),
+                    Some(Live::Assertive) => Some(Assertiveness::Assertive),
+                },
                 is_text_field: role_flags.text_field.is_some(),
                 is_multiline: matches!(role_flags.text_field, Some(TextField::Multiline)),
                 is_obscured: matches!(role_flags.text_field, Some(TextField::Obscured)),
@@ -654,7 +657,6 @@ impl SemanticsNodeUpdate {
                 .filter_map(|owned| state.node_by_tree_local_id(*owned, tree_id))
                 .map(|owned| semantics_id(owned.id()))
                 .collect(),
-            assertive: data.live() == Some(Live::Assertive),
             link_url: text(data.url()),
             input_type: match role_flags.text_field {
                 Some(TextField::SingleLine(input_type)) => input_type,
@@ -836,7 +838,7 @@ mod tests {
                 "polite live region",
                 node(Role::Label, |n| n.set_live(Live::Polite)),
                 false,
-                |u| u.flags.is_live_region && !u.assertive,
+                |u| u.flags.live == Some(Assertiveness::Polite),
             ),
             (
                 "heading: its level",

@@ -11,7 +11,6 @@
 //! (GPUI's own input listeners are on the canvas), so every click on one comes from assistive technology, and
 //! Flutter's `ClickDebouncer` (which tells those from a pointer's clicks) is not needed.
 
-use super::accessibility::Assertiveness;
 use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute};
 use super::label::LabelAndValue;
 use super::node::{
@@ -82,18 +81,14 @@ impl SemanticBehavior {
                 }
             }
             SemanticBehavior::LiveRegion { last_announcement } => {
-                if !node.is_live_region() {
+                let Some(assertiveness) = node.live_region() else {
                     return;
-                }
+                };
                 if last_announcement.as_deref() != Some(node.label.as_str()) {
                     *last_announcement = Some(node.label.clone());
                     if !node.label.is_empty()
                         && let Some(announcements) = &cx.env.announcements
                     {
-                        let assertiveness = match node.assertive {
-                            true => Assertiveness::Assertive,
-                            false => Assertiveness::Polite,
-                        };
                         announcements.announce(&node.label, assertiveness);
                     }
                 }

@@ -36,7 +36,7 @@ pub enum Field {
 type Changed = fn(&SemanticsNodeUpdate, &SemanticsNodeUpdate) -> bool;
 const FIELDS: [(Field, Changed); 19] = [
     (Field::Flags, |a, b| {
-        a.flags != b.flags || a.assertive != b.assertive || a.input_type != b.input_type
+        a.flags != b.flags || a.input_type != b.input_type
     }),
     (Field::Actions, |a, b| a.actions != b.actions),
     (Field::ScrollPosition, |a, b| {

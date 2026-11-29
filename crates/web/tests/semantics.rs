@@ -2036,7 +2036,6 @@ async fn live_regions_announce() {
         "announces the label after an update"
     );
 
-    // A second announcement would add a no-break space (`Repeated announcements are modified ...`).
     tree.update(update(with("This is a snackbar", Live::Polite), false));
     sleep(20).await;
     assert_eq!(
@@ -2056,20 +2055,21 @@ async fn live_regions_announce() {
     sleep(20).await;
     assert_eq!(
         announcement_text("assertive"),
-        "Saved\u{a0}",
+        "Saved",
         "an assertive region announces in the assertive element"
     );
     tree.reset();
     host.remove();
 }
 
-/// `semantics_announcement_test.dart`: the regions' attributes, and repeated messages changed so they are read again.
+/// `semantics_announcement_test.dart`: the regions' attributes and the modal dialog. `Repeated announcements are
+/// modified to ensure screen readers announce them` is GPUI's row (patch 0074): it alternates the message itself.
 #[wasm_bindgen_test]
 async fn announcements() {
     let document = web_sys::window().unwrap().document().unwrap();
     let announcements =
         parallax_web::semantics::accessibility::AccessibilityAnnouncements::new(&document).unwrap();
-    use parallax_web::semantics::accessibility::Assertiveness;
+    use gpui::Assertiveness;
     for (name, assertiveness, value) in [
         (
             "aria-live is polite when assertiveness is set to 0",
@@ -2092,13 +2092,6 @@ async fn announcements() {
     announcements.announce("Hello", Assertiveness::Polite);
     sleep(20).await;
     assert_eq!(announcement_text("polite"), "Hello", "announce() polite");
-    announcements.announce("Hello", Assertiveness::Polite);
-    sleep(20).await;
-    assert_eq!(
-        announcement_text("polite"),
-        "Hello\u{a0}",
-        "Repeated announcements are modified to ensure screen readers announce them"
-    );
     // `announcement is moved into modal dialog and back`.
     let dialog = document.create_element("div").unwrap();
     dialog.set_attribute("aria-modal", "true").unwrap();
