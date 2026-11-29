@@ -131,6 +131,11 @@ pub fn current_platform(headless: bool) -> Result<Rc<dyn Platform>, Error> {
         // gpui_platform is not a dependency on Android (see Cargo.toml): an Upstream row there has nothing to call.
         Status::Upstream => cfg_select! {
             target_os = "android" => Err(not_built_here),
+            // The web gets parallax-web's semantics tree in `Auto` mode; `parallax::run` keeps the switch for the app.
+            target_family = "wasm" => {{
+                let _ = headless;
+                Ok(web_platform(&parallax_web::Semantics::new()))
+            }},
             _ => Ok(gpui_platform::current_platform(headless)),
         },
         // parallax-android is a dependency only on Android. It has no headless mode: the Activity owns the window.
@@ -140,6 +145,16 @@ pub fn current_platform(headless: bool) -> Result<Rc<dyn Platform>, Error> {
         },
         Status::NotYet => Err(not_built_here),
     }
+}
+
+/// The web platform as `gpui_platform::current_platform` makes it, with `semantics` as its accessibility adapter
+/// (gpui_web's host, patch 0077): the hidden ARIA tree screen readers read (docs/web-a11y.md).
+#[cfg(target_family = "wasm")]
+pub fn web_platform(semantics: &parallax_web::Semantics) -> Rc<dyn Platform> {
+    let platform =
+        gpui_web::WebPlatform::new_with_backend(true, gpui_web::WebBackendPreference::Auto);
+    platform.set_a11y_host(semantics.host_factory());
+    Rc::new(platform)
 }
 
 #[cfg(test)]

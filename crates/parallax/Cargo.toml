@@ -19,3 +19,7 @@ log = "0.4"
 parallax-android.workspace = true
 parallax-ext.workspace = true
 parallax-platform.workspace = true
+
+# The web's semantics tree and its switch (`parallax::run` installs it, docs/web-a11y.md).
+[target.'cfg(target_family = "wasm")'.dependencies]
+parallax-web.workspace = true

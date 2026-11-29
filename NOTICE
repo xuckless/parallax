@@ -15,7 +15,7 @@ least-squares solver), 0012 (scroll simulations), 0013 (gesture constants, doubl
 recognizer test cases), 0015 (scale recognizer, overscroll physics and indicators) and 0018
 (haptic kinds); parallax-gpui-ios and parallax-gpui-web include Flutter's iOS and web haptic
 playback (patch 0018), parallax-gpui-web Flutter's web text-input rules (patch 0034), lifecycle
-mapping and keyboard inset (patch 0035), parallax-gpui-apple the iOS and macOS embedders' touch time stamps
+mapping and keyboard inset (patch 0035) and its text scale reading (patch 0078), parallax-gpui-apple the iOS and macOS embedders' touch time stamps
 (patch 0024, used by parallax-gpui-ios and parallax-gpui-macos), parallax-gpui-ios Flutter's
 pointer identifier per touch (patch 0027), and parallax-gpui-windows Flutter's Windows check for mouse messages made from touch and pen, and
 its pen hover (patch 0021).
@@ -61,8 +61,9 @@ wayland/touch.rs) and X11 XInput 2 touch handling (patch 0023). Copyright the wi
 
 This product includes code ported from Flutter (https://github.com/flutter/flutter),
 licensed under the BSD 3-Clause License. See third_party/flutter/LICENSE (LICENSE-FLUTTER
-in the parallax-android, parallax-platform, parallax-ext, parallax-gpui, parallax-gpui-ios, parallax-gpui-macos,
-parallax-gpui-web, parallax-gpui-windows and cargo-parallax packages).
+in the parallax-android, parallax-platform, parallax-ext, parallax-web, parallax-gpui, parallax-gpui-ios,
+parallax-gpui-macos, parallax-gpui-web, parallax-gpui-windows and cargo-parallax packages). parallax-web's semantics
+tree ports Flutter's web engine semantics (lib/web_ui/lib/src/engine/semantics/).
 Copyright 2014 The Flutter Authors. All rights reserved.
 Parallax is not affiliated with or endorsed by Google or the Flutter project.
 
