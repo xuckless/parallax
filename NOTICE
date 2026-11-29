@@ -59,6 +59,11 @@ parallax-gpui-linux includes code ported from winit (https://github.com/rust-win
 v0.30.13, licensed under the Apache License 2.0: its Wayland touch handling (patch 0022,
 wayland/touch.rs) and X11 XInput 2 touch handling (patch 0023). Copyright the winit contributors.
 
+parallax-gpui and parallax-gpui-linux include code ported from AccessKit (https://github.com/AccessKit/accesskit)
+accesskit_winit 0.34.2, its root window bounds on move and resize (platforms/winit/src/platform_impl/unix.rs,
+patch 0079), used under the Apache License 2.0 (AccessKit is MIT OR Apache-2.0; see
+third_party/accesskit/PORTED.md). Copyright The AccessKit Authors.
+
 This product includes code ported from Flutter (https://github.com/flutter/flutter),
 licensed under the BSD 3-Clause License. See third_party/flutter/LICENSE (LICENSE-FLUTTER
 in the parallax-android, parallax-platform, parallax-ext, parallax-gpui, parallax-gpui-ios, parallax-gpui-macos,

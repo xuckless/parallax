@@ -1,0 +1,116 @@
+Give the Linux accessibility adapters the window's bounds, and keep them current.
+
+What:
+- GPUI core calls `PlatformWindow::a11y_update_window_bounds` once after `a11y_init` and on every resize and move
+  (`Window::bounds_changed`), as accesskit_winit's adapters do on `WindowEvent::Moved` / `Resized`. Upstream defines
+  the hook but never calls it, so X11's implementation never ran.
+- Wayland fills the hook: the surface at the origin with its size in device px (Wayland hides window positions),
+  as accesskit_winit's Wayland adapter reports it (`outer_position().unwrap_or_default()`).
+- X11 reports the X window as both the outer and the inner rect: nodes are laid out from the X window's origin,
+  client decorations included, so an inner rect inset by the decorations shifted every node's screen position.
+- macOS and Windows keep their no-op hooks: their adapters read the bounds from the NSView and the HWND.
+
+Tests: scripts/a11y-checks.sh wayland and x11 (docs/desktop-a11y.md): the frame node had no extents (AT-SPI's -1
+rect) and every node now lies inside its window.
+
+Why: AT-SPI's root (frame) extents and every node's screen coordinates come from `set_root_window_bounds`; without
+it Orca's flat review, mouse review and the frame's extents were empty or wrong. The hook is GPUI's, private to its
+platform windows and core (no extension point).
+
+Ported from: accesskit_winit 0.34.2 src/platform_impl/unix.rs (`process_event`), MIT OR Apache-2.0, credited in NOTICE.
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
+index 63f2430..ec48b73 100644
+--- a/gpui-pre-linux/src/linux/wayland/window.rs
++++ b/gpui-pre-linux/src/linux/wayland/window.rs
+@@ -2326,7 +2326,23 @@ impl PlatformWindow for WaylandWindow {
+     }
+ 
+     fn a11y_update_window_bounds(&self) {
+-        // Wayland doesn't expose window position, so this is a no-op
++        // Wayland hides the window's position, so the window sits at the origin, as
++        // accesskit_winit's Wayland adapter has it (`outer_position().unwrap_or_default()`).
++        // The size gives the root node its extents. Nodes are laid out from the surface's
++        // origin, client decorations included, so the surface is both the outer and the inner
++        // rect.
++        let mut state = self.borrow_mut();
++        let size = state.bounds.size;
++        let scale = state.scale;
++        let surface = accesskit::Rect {
++            x0: 0.0,
++            y0: 0.0,
++            x1: (f32::from(size.width) * scale) as f64,
++            y1: (f32::from(size.height) * scale) as f64,
++        };
++        if let Some(adapter) = state.accesskit_adapter.as_mut() {
++            adapter.set_root_window_bounds(surface, surface);
++        }
+     }
+ }
+ 
+diff --git a/gpui-pre-linux/src/linux/x11/window.rs b/gpui-pre-linux/src/linux/x11/window.rs
+index a4db836..11cac70 100644
+--- a/gpui-pre-linux/src/linux/x11/window.rs
++++ b/gpui-pre-linux/src/linux/x11/window.rs
+@@ -2026,32 +2026,27 @@ impl PlatformWindow for X11Window {
+     }
+ 
+     fn a11y_update_window_bounds(&self) {
++        // Nodes are laid out from the X window's origin, client decorations (the insets)
++        // included, so the X window is both the outer and the inner rect: an inner rect inset
++        // by the decorations would shift every node's screen position by them.
+         let mut state = self.0.state.borrow_mut();
+         let scale = state.scale_factor;
+         let bounds = state.bounds;
+-        let [left, right, top, bottom] = state.last_insets;
+ 
+         let x = f32::from(bounds.origin.x);
+         let y = f32::from(bounds.origin.y);
+         let width = f32::from(bounds.size.width);
+         let height = f32::from(bounds.size.height);
+ 
+-        let outer = accesskit::Rect {
++        let window = accesskit::Rect {
+             x0: (x * scale) as f64,
+             y0: (y * scale) as f64,
+             x1: ((x + width) * scale) as f64,
+             y1: ((y + height) * scale) as f64,
+         };
+ 
+-        let inner = accesskit::Rect {
+-            x0: (x * scale) as f64 + left as f64,
+-            y0: (y * scale) as f64 + top as f64,
+-            x1: ((x + width) * scale) as f64 - right as f64,
+-            y1: ((y + height) * scale) as f64 - bottom as f64,
+-        };
+-
+         if let Some(adapter) = state.accesskit_adapter.as_mut() {
+-            adapter.set_root_window_bounds(outer, inner);
++            adapter.set_root_window_bounds(window, window);
+         }
+     }
+ }
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 617bae7..a096e74 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -1918,6 +1918,9 @@ impl Window {
+                     })
+                 },
+             });
++            // The adapter's root window bounds, which `bounds_changed` keeps current (as
++            // accesskit_winit does on every move and resize).
++            platform_window.a11y_update_window_bounds();
+ 
+             // A11y can be activated at any time, and so we cannot compute a
+             // correct `TreeUpdate` on-demand. When this happens, we return a
+@@ -3279,6 +3282,7 @@ impl Window {
+         }
+         self.viewport_size = self.platform_window.content_size();
+         self.last_window_bounds = self.platform_window.window_bounds();
++        self.platform_window.a11y_update_window_bounds();
+         cx.sync_window_update_entry(self);
+         self.mouse_position = self.platform_window.mouse_position();
+ 
