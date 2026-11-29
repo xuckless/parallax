@@ -4,13 +4,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 `parallax-web`, `parallax-ext`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break). Release lines: [ROADMAP.md](ROADMAP.md#releases).
 
-## [Unreleased] (0.2.0)
+## [Unreleased]
+
+## [0.2.0] - 2026-11-29 — Gate 6: accessibility on every target
 
 Accessibility (ROADMAP.md, Phase 6): GPUI's AccessKit tree reaches screen readers on Android, iOS, the web and the
 desktop; core gains live regions, scrolling, native-view nodes, editable text fields and a whole tree at activation;
 desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*`
 0.3.15-parallax.0.zed.20261128.3.gec7624f (patches 0073–0095) and the new AccessKit fork crates
-`parallax-accesskit-macos` / `-windows` / `-unix` / `-atspi-common` published with it.
+`parallax-accesskit-macos` / `-windows` / `-unix` / `-atspi-common` published with it. Crates: `parallax`,
+`parallax-platform`, `parallax-android`, `parallax-ext`, `parallax-web` (new), `parallax-ios` (new) and
+`cargo-parallax` 0.2.0.
 
 ### Breaking changes and migration
 
@@ -896,4 +900,5 @@ Verified on the Android emulator (no real-device testing yet).
 - `cargo parallax run android --release` still builds a debug-signed APK.
 - iOS builds in CI only; not run.
 
+[0.2.0]: https://github.com/xuckless/parallax/releases/tag/v0.2.0
 [0.1.1]: https://github.com/xuckless/parallax/releases/tag/v0.1.1
