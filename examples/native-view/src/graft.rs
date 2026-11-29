@@ -15,11 +15,13 @@ const HEADING: NodeId = NodeId(2);
 const LINK: NodeId = NodeId(3);
 const BUTTON: NodeId = NodeId(4);
 
-/// A node of the page: what a screen reader reads, and where (fractions of the view: left, top, right, bottom).
+/// A node of the page: what a screen reader reads (its label signed out, then signed in; its link's address), and
+/// where (fractions of the view: left, top, right, bottom).
 struct PageNode {
     id: NodeId,
     role: Role,
-    label: &'static str,
+    labels: [&'static str; 2],
+    url: Option<&'static str>,
     actions: &'static [Action],
     at: [f64; 4],
 }
@@ -29,31 +31,34 @@ const NODES: [PageNode; 3] = [
     PageNode {
         id: HEADING,
         role: Role::Heading,
-        label: "Welcome to the example page",
+        labels: ["Welcome to the example page"; 2],
+        url: None,
         actions: &[],
         at: [0.1, 0.1, 0.9, 0.3],
     },
     PageNode {
         id: LINK,
         role: Role::Link,
-        label: "Read the privacy notice",
+        labels: ["Read the privacy notice"; 2],
+        url: Some("https://example.com/privacy"),
         actions: &[Action::Click, Action::Focus],
         at: [0.1, 0.4, 0.9, 0.55],
     },
     PageNode {
         id: BUTTON,
         role: Role::Button,
-        label: "Sign in",
+        labels: ["Sign in", "Signed in"],
+        url: None,
         actions: &[Action::Click, Action::Focus],
         at: [0.1, 0.65, 0.6, 0.85],
     },
 ];
 
-/// What the page shows: before and after its button is activated.
+/// What the page shows: before and after its button is activated. The discriminant picks a node's label.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
-    SignedOut,
-    SignedIn,
+    SignedOut = 0,
+    SignedIn = 1,
 }
 
 /// The page's tree, its nodes placed in `bounds`: the view's, in the window's physical pixels, as GPUI's own nodes.
@@ -74,17 +79,13 @@ pub fn page(state: Page, bounds: Rect) -> TreeUpdate {
     let mut nodes = vec![(PAGE, document)];
     for row in &NODES {
         let mut node = Node::new(row.role);
-        let label = match (row.id, state) {
-            (BUTTON, Page::SignedIn) => "Signed in",
-            _ => row.label,
-        };
-        node.set_label(label);
+        node.set_label(row.labels[state as usize]);
         node.set_bounds(place(row.at));
         for action in row.actions {
             node.add_action(*action);
         }
-        if row.id == LINK {
-            node.set_url("https://example.com/privacy");
+        if let Some(url) = row.url {
+            node.set_url(url);
         }
         nodes.push((row.id, node));
     }
