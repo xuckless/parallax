@@ -33,7 +33,8 @@ What the patches fix:
 - **AccessKit patches 0003-0006** (Windows): a heading's level is UIA's `HeadingLevel` (Chromium's mapping); only sets
   and items have `SizeOfSet`, so a list item's label no longer says "of 3"; a clickable spin button has Invoke
   (AccessKit counted it a text input); a missing range bound is ARIA's default (slider, scrollbar, progress bar:
-  0..100) or unbounded, not 0, so the counter's range is no longer 0..0. AccessKit main 0977e030 has none of them.
+  0..100, widened to hold the value) or unbounded (`f64::MIN` / `f64::MAX`, UIA having no "none"), not 0, so the
+  counter's range is no longer 0..0. AccessKit main 0977e030 has none of them.
 - **AccessKit patches 0011-0014** (Linux, the same rules on AT-SPI): a node's level is the `level` object attribute
   Orca reads, an h1 is 1 (Chromium's mapping); only sets and items have `setsize`, so a list item's label no longer
   reads "of 3"; a disabled button is no longer `enabled` / `sensitive` (AccessKit #788, ported); a slider, scroll bar

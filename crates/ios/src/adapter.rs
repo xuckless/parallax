@@ -1,7 +1,8 @@
 // Ported from AccessKit/accesskit platforms/ios/src/adapter.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
 // Fixes from AccessKit main @ 0977e030: #862.
 // Parallax additions: `Embedded` carried through every state, `set_text_input_view`, `set_native_views`, and
-// native views stitched into `accessibility_elements` and `hit_test` (Flutter's platform view semantics container).
+// native views stitched into `accessibility_elements` and `hit_test` (Flutter's platform view semantics container),
+// and a root-only answer while the activation handler is busy drawing (`get_or_init_context`).
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -159,7 +160,14 @@ fn get_or_init_context(
         }
     };
 
-    let initial = activation_handler.borrow_mut().request_initial_tree();
+    // Parallax: `request_initial_tree` draws a frame (core patch 0094), during which UIKit may ask us again. The
+    // handler is then borrowed: that inner question gets a root-only answer from a placeholder context that is not
+    // kept, so the state stays `Inactive` for the outer call to commit its tree.
+    let Ok(mut handler) = activation_handler.try_borrow_mut() else {
+        return placeholder_context(view, mtm, embedded);
+    };
+    let initial = handler.request_initial_tree();
+    drop(handler);
 
     let mut state = state.borrow_mut();
     match &*state {
@@ -177,20 +185,7 @@ fn get_or_init_context(
                 result
             }
             None => {
-                let placeholder_update = TreeUpdate {
-                    nodes: vec![(PLACEHOLDER_ROOT_ID, NodeProvider::new(Role::Window))],
-                    tree: Some(TreeData::new(PLACEHOLDER_ROOT_ID)),
-                    tree_id: TreeId::ROOT,
-                    focus: PLACEHOLDER_ROOT_ID,
-                };
-                let placeholder_tree = Tree::new(placeholder_update, true);
-                let placeholder_context = Context::new(
-                    view,
-                    placeholder_tree,
-                    Rc::new(ActionHandlerWrapper::new(PlaceholderActionHandler {})),
-                    mtm,
-                    embedded,
-                );
+                let placeholder_context = placeholder_context(view, mtm, embedded);
                 let result = Rc::clone(&placeholder_context);
                 *state = State::Placeholder {
                     placeholder_context,
@@ -200,6 +195,27 @@ fn get_or_init_context(
             }
         },
     }
+}
+
+/// A context with only a root window node, for an app that has no tree yet.
+fn placeholder_context(
+    view: WeakId<UIView>,
+    mtm: MainThreadMarker,
+    embedded: Rc<Embedded>,
+) -> Rc<Context> {
+    let placeholder_update = TreeUpdate {
+        nodes: vec![(PLACEHOLDER_ROOT_ID, NodeProvider::new(Role::Window))],
+        tree: Some(TreeData::new(PLACEHOLDER_ROOT_ID)),
+        tree_id: TreeId::ROOT,
+        focus: PLACEHOLDER_ROOT_ID,
+    };
+    Context::new(
+        view,
+        Tree::new(placeholder_update, true),
+        Rc::new(ActionHandlerWrapper::new(PlaceholderActionHandler {})),
+        mtm,
+        embedded,
+    )
 }
 
 fn try_activate(

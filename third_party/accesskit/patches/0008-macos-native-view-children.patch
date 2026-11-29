@@ -4,8 +4,11 @@ What: new file `native_views.rs` and `SubclassingAdapter::set_native_views(&[(No
 `Adapter`'s): each placeholder node of the window's own tree (GPUI's `NativeView` element, core patch 0076) can carry
 the view's `NSView`. The placeholder's `accessibilityChildren` (and in navigation order) end with the view, whose
 `accessibilityParent` becomes the placeholder; `accessibilityHitTest:` over the placeholder and
-`accessibilityFocusedUIElement` while it is focused ask the view. Hooks into AccessKit's files: a field on `Adapter`
-and `Context`, the children's element type (`NSArray<NSObject>`: platform nodes and views), two checks in adapter.rs.
+`accessibilityFocusedUIElement` while it is focused ask the view. The view is never called under AccessKit's borrows:
+`focus` / `hit_test` decide an `Answer` under the tree borrow (and the subclass's state borrow), drop them, then ask
+the view, since its answer may ask our view again and a second `borrow_mut` would abort in an `extern "C"` method.
+Hooks into AccessKit's files: a field on `Adapter` and `Context`, the children's element type (`NSArray<NSObject>`:
+platform nodes and views), two checks in adapter.rs, the subclass's two trampolines.
 
 Why: AccessKit answers the subclassed content view's children from its tree only, so a native view (a WKWebView,
 CEF's NSView) was reachable only by pointing at it, never in reading order. AccessKit has no foreign-object node;
@@ -15,17 +18,26 @@ Not filed with AccessKit (owner decision, 2026-11-28: fork crates, no AccessKit 
 VoiceOver over examples/native-view is an owner check (no Accessibility grant over ssh).
 
 diff --git a/accesskit_macos/src/adapter.rs b/accesskit_macos/src/adapter.rs
-index 0f894ce..b1c0a0f 100644
+index 0f894ce..edf24d5 100644
 --- a/accesskit_macos/src/adapter.rs
 +++ b/accesskit_macos/src/adapter.rs
 @@ -7,6 +7,7 @@ use crate::{
      context::{ActionHandlerNoMut, ActionHandlerWrapper, Context},
      event::{EventGenerator, QueuedEvents, focus_event},
      filters::filter,
-+    native_views::{self, NativeViews},
++    native_views::{Answer, NativeViews},
      node::can_be_focused,
      util::*,
  };
+@@ -19,7 +20,7 @@ use objc2::rc::{Id, WeakId};
+ use objc2_app_kit::NSView;
+ use objc2_foundation::{MainThreadMarker, NSArray, NSObject, NSPoint};
+ use std::fmt::{Debug, Formatter};
+-use std::{ffi::c_void, ptr::null_mut, rc::Rc};
++use std::{ffi::c_void, rc::Rc};
+ 
+ const PLACEHOLDER_ROOT_ID: LocalNodeId = LocalNodeId(0);
+ 
 @@ -75,6 +76,8 @@ impl ActionHandler for PlaceholderActionHandler {
  #[derive(Debug)]
  pub struct Adapter {
@@ -96,29 +108,75 @@ index 0f894ce..b1c0a0f 100644
                      );
                      let result = Rc::clone(&placeholder_context);
                      self.state = State::Placeholder {
-@@ -253,6 +285,10 @@ impl Adapter {
+@@ -249,16 +281,29 @@ impl Adapter {
+         &mut self,
+         activation_handler: &mut H,
+     ) -> *mut NSObject {
++        self.focus_answer(activation_handler).resolve()
++    }
++
++    /// Parallax: `focus`, decided under the tree borrow; the subclass resolves it after dropping its own.
++    pub(crate) fn focus_answer<H: ActivationHandler + ?Sized>(
++        &mut self,
++        activation_handler: &mut H,
++    ) -> Answer {
+         let context = self.get_or_init_context(activation_handler);
          let tree = context.tree.borrow();
          let state = tree.state();
          if let Some(node) = state.focus() {
 +            // Parallax: focus on a native view is wherever the view has it (native_views.rs).
 +            if let Some(view) = context.native_views.view(&tree, &node) {
-+                return Id::autorelease_return(native_views::focus(view));
++                return Answer::Focus(view);
 +            }
              if can_be_focused(&node) {
-                 return Id::autorelease_return(context.get_or_create_platform_node(node.id()))
-                     as *mut _;
-@@ -288,8 +324,13 @@ impl Adapter {
+-                return Id::autorelease_return(context.get_or_create_platform_node(node.id()))
+-                    as *mut _;
++                return Answer::Element(Some(Id::into_super(Id::into_super(
++                    context.get_or_create_platform_node(node.id()),
++                ))));
+             }
+         }
+-        null_mut()
++        Answer::Element(None)
+     }
+ 
+     fn weak_view(&self) -> &WeakId<NSView> {
+@@ -277,10 +322,19 @@ impl Adapter {
+         point: NSPoint,
+         activation_handler: &mut H,
+     ) -> *mut NSObject {
++        self.hit_test_answer(point, activation_handler).resolve()
++    }
++
++    /// Parallax: `hit_test`, decided under the tree borrow; the subclass resolves it after dropping its own.
++    pub(crate) fn hit_test_answer<H: ActivationHandler + ?Sized>(
++        &mut self,
++        point: NSPoint,
++        activation_handler: &mut H,
++    ) -> Answer {
+         let view = match self.weak_view().load() {
+             Some(view) => view,
+             None => {
+-                return null_mut();
++                return Answer::Element(None);
+             }
+         };
+ 
+@@ -288,8 +342,15 @@ impl Adapter {
          let tree = context.tree.borrow();
          let state = tree.state();
          let root = state.root();
 +        let screen_point = point;
          let point = from_ns_point(&view, &root, point);
          let node = root.node_at_point(point, &filter).unwrap_or(root);
+-        Id::autorelease_return(context.get_or_create_platform_node(node.id())) as *mut _
 +        // Parallax: a point over a native view is the view's to resolve (native_views.rs).
 +        if let Some(view) = context.native_views.view(&tree, &node) {
-+            return Id::autorelease_return(native_views::hit_test(view, screen_point));
++            return Answer::HitTest(view, screen_point);
 +        }
-         Id::autorelease_return(context.get_or_create_platform_node(node.id())) as *mut _
++        Answer::Element(Some(Id::into_super(Id::into_super(
++            context.get_or_create_platform_node(node.id()),
++        ))))
      }
  }
 diff --git a/accesskit_macos/src/context.rs b/accesskit_macos/src/context.rs
@@ -173,10 +231,10 @@ index 8553214..7130e99 100644
  
 diff --git a/accesskit_macos/src/native_views.rs b/accesskit_macos/src/native_views.rs
 new file mode 100644
-index 0000000..662d84f
+index 0000000..3f95084
 --- /dev/null
 +++ b/accesskit_macos/src/native_views.rs
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,81 @@
 +// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
 +// option, as the rest of this crate.
 +
@@ -216,7 +274,7 @@ index 0000000..662d84f
 +}
 +
 +/// The view as a child of `placeholder` (its platform node): it becomes the view's accessibility parent, so
-+/// VoiceOver walks back up through the placeholder.
++/// VoiceOver walks back up through the placeholder. Call it with no AccessKit borrow held (see [`Answer`]).
 +pub(crate) fn as_child_of(view: Id<NSView>, placeholder: &AnyObject) -> Id<NSObject> {
 +    // SAFETY: `view` is a live NSView; `setAccessibilityParent:` is NSView's NSAccessibility setter and takes any
 +    // object (AppKit keeps it weakly).
@@ -224,22 +282,42 @@ index 0000000..662d84f
 +    Id::into_super(Id::into_super(view))
 +}
 +
-+/// What the view's own accessibility answers at screen point `point`, or the view itself.
-+pub(crate) fn hit_test(view: Id<NSView>, point: NSPoint) -> Id<NSObject> {
-+    // SAFETY: `accessibilityHitTest:` is NSView's NSAccessibility method; it returns an element or nil.
-+    let hit: Option<Id<NSObject>> = unsafe { msg_send_id![&*view, accessibilityHitTest: point] };
-+    hit.unwrap_or_else(|| Id::into_super(Id::into_super(view)))
++/// What `accessibilityFocusedUIElement` or `accessibilityHitTest:` answers. Decided under the adapter's borrows (the
++/// subclass's state and the tree); a native view is asked only once they are dropped, since its answer may ask our
++/// view again (a web view asks its parent), and a second `borrow_mut` there aborts in an `extern "C"` method.
++pub(crate) enum Answer {
++    /// One of ours, or nothing.
++    Element(Option<Id<NSObject>>),
++    /// Focus is on this native view: the element focused inside it, or the view.
++    Focus(Id<NSView>),
++    /// The point (screen coordinates) is over this native view: what it hit tests there, or the view.
++    HitTest(Id<NSView>, NSPoint),
 +}
 +
-+/// The element focused inside the view, or the view itself.
-+pub(crate) fn focus(view: Id<NSView>) -> Id<NSObject> {
-+    // SAFETY: `accessibilityFocusedUIElement` is NSView's NSAccessibility method; it returns an element or nil.
-+    let focused: Option<Id<NSObject>> =
-+        unsafe { msg_send_id![&*view, accessibilityFocusedUIElement] };
-+    focused.unwrap_or_else(|| Id::into_super(Id::into_super(view)))
++impl Answer {
++    /// The element, autoreleased for AppKit. Call it with no AccessKit borrow held.
++    pub(crate) fn resolve(self) -> *mut NSObject {
++        let (view, inside): (Id<NSView>, Option<Id<NSObject>>) = match self {
++            Self::Element(element) => {
++                return element.map_or(std::ptr::null_mut(), Id::autorelease_return);
++            }
++            // SAFETY: `accessibilityFocusedUIElement` is NSView's NSAccessibility method; it returns an element or
++            // nil.
++            Self::Focus(view) => {
++                let inside = unsafe { msg_send_id![&*view, accessibilityFocusedUIElement] };
++                (view, inside)
++            }
++            // SAFETY: `accessibilityHitTest:` is NSView's NSAccessibility method; it returns an element or nil.
++            Self::HitTest(view, point) => {
++                let inside = unsafe { msg_send_id![&*view, accessibilityHitTest: point] };
++                (view, inside)
++            }
++        };
++        Id::autorelease_return(inside.unwrap_or_else(|| Id::into_super(Id::into_super(view))))
++    }
 +}
 diff --git a/accesskit_macos/src/node.rs b/accesskit_macos/src/node.rs
-index 16314b5..bd3ff25 100644
+index 16314b5..1e79fe3 100644
 --- a/accesskit_macos/src/node.rs
 +++ b/accesskit_macos/src/node.rs
 @@ -421,12 +421,12 @@ declare_class!(
@@ -257,7 +335,7 @@ index 16314b5..bd3ff25 100644
              // For now, we assume the children are in navigation order.
              self.children_internal()
          }
-@@ -1326,13 +1326,21 @@ impl PlatformNode {
+@@ -1326,13 +1326,23 @@ impl PlatformNode {
          self.resolve_with_context(|node, _, _| f(node))
      }
  
@@ -265,31 +343,62 @@ index 16314b5..bd3ff25 100644
 -        self.resolve_with_context(|node, _, context| {
 -            let platform_nodes = node
 +    fn children_internal(&self) -> Option<Id<NSArray<NSObject>>> {
-+        self.resolve_with_context(|node, tree, context| {
-+            let mut children = node
++        let (mut children, view) = self.resolve_with_context(|node, tree, context| {
++            let children = node
                  .filtered_children(filter)
 -                .map(|child| context.get_or_create_platform_node(child.id()))
 -                .collect::<Vec<Id<PlatformNode>>>();
 -            NSArray::from_vec(platform_nodes)
+-        })
 +                .map(|child| {
 +                    Id::into_super(Id::into_super(
 +                        context.get_or_create_platform_node(child.id()),
 +                    ))
 +                })
 +                .collect::<Vec<Id<NSObject>>>();
-+            // Parallax: a native view's NSView is its placeholder's child (native_views.rs).
-+            if let Some(view) = context.native_views.view(tree, &node) {
-+                children.push(crate::native_views::as_child_of(view, self));
-+            }
-+            NSArray::from_vec(children)
-         })
++            (children, context.native_views.view(tree, node))
++        })?;
++        // Parallax: a native view's NSView is its placeholder's child (native_views.rs), told so once the tree
++        // borrow is dropped.
++        if let Some(view) = view {
++            children.push(crate::native_views::as_child_of(view, self));
++        }
++        Some(NSArray::from_vec(children))
      }
  }
 diff --git a/accesskit_macos/src/subclass.rs b/accesskit_macos/src/subclass.rs
-index a873f7c..4c89903 100644
+index a873f7c..c3fafe0 100644
 --- a/accesskit_macos/src/subclass.rs
 +++ b/accesskit_macos/src/subclass.rs
-@@ -207,6 +207,17 @@ impl SubclassingAdapter {
+@@ -102,16 +102,24 @@ unsafe extern "C" fn focus(this: &NSView, _cmd: Sel) -> *mut NSObject {
+     let associated = associated_object(this);
+     let mut state = associated.ivars().state.borrow_mut();
+     let state_mut = &mut *state;
+-    state_mut.adapter.focus(&mut *state_mut.activation_handler)
++    // Parallax: a native view is asked once the state borrow is dropped (native_views.rs's `Answer`).
++    let answer = state_mut
++        .adapter
++        .focus_answer(&mut *state_mut.activation_handler);
++    drop(state);
++    answer.resolve()
+ }
+ 
+ unsafe extern "C" fn hit_test(this: &NSView, _cmd: Sel, point: NSPoint) -> *mut NSObject {
+     let associated = associated_object(this);
+     let mut state = associated.ivars().state.borrow_mut();
+     let state_mut = &mut *state;
+-    state_mut
++    // Parallax: a native view is asked once the state borrow is dropped (native_views.rs's `Answer`).
++    let answer = state_mut
+         .adapter
+-        .hit_test(point, &mut *state_mut.activation_handler)
++        .hit_test_answer(point, &mut *state_mut.activation_handler);
++    drop(state);
++    answer.resolve()
+ }
+ 
+ /// Uses dynamic Objective-C subclassing to implement the `NSView`
+@@ -207,6 +215,17 @@ impl SubclassingAdapter {
          }
      }
  

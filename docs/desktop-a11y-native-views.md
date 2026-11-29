@@ -24,6 +24,11 @@ the desktop the view's own content gets there one of two ways, per OS (owner dec
   never ended: the provider navigates as if it were the HWND's own child. Microsoft documents only "returns the
   Automation Provider for the WebView", so examples/native-view does not stitch it; a WebView2 page needs a graft
   (its DevTools accessibility tree) or more work on how WebView2 expects to be hosted.
+- **Never under AccessKit's lock.** Both adapters decide under their own lock or borrow and call the view only
+  after dropping it (AccessKit patches 0002, 0008): a view's provider may marshal into the window's thread (Windows,
+  an STA blocked in a tree update) or ask our view back (macOS, a second `borrow_mut`). On Windows the
+  `native_view_outside_tree_lock` rows of patch 0007 check it on AccessKit's UIA harness; on macOS it is by
+  construction (`native_views::Answer`).
 - **Grafts:** pass the view's whole `TreeUpdate` each time it changes; actions come back through
   `on_accessibility_action`. `native-view --graft` grafts the one demo page every target shares (a heading, a link,
   a "Sign in" button; [examples-native-view.md](examples-native-view.md#accessibility)).

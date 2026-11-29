@@ -2,15 +2,96 @@ Windows: test the UIA properties patches 0003-0006 fix, through the UIA client.
 
 What: new test `tests::parallax::properties` on AccessKit's own harness (a real window, `IUIAutomation`): one tree,
 one row per property, each naming the patch's rows (`heading_level`, `size_of_set`, `spin_button_invoke`,
-`range_bounds`). CI's windows-touch job runs it (`cargo test -p parallax-accesskit-windows`).
+`range_bounds`). CI's windows-touch job runs it (`cargo test -p parallax-accesskit-windows`). Also
+`tests::parallax::native_view_outside_tree_lock` for patch 0002: a native view's provider that, whenever AccessKit
+relays `GetFocus` or `ElementProviderFromPoint` to it, has the window's thread update the tree (the harness's
+`run_on_window`, a `WM_APP + 1` message), which times out while a caller holds the tree lock. The root is asked
+directly (`Adapter::root_fragment_root`, a `cfg(test)` hook) with the window marked focused but never shown: a shown
+window that closes takes the foreground with it, and `simple::focus` after it then fails.
 
-Why: the rows are the spec for the four fixes; they fail on pristine accesskit_windows 0.34.
+Why: the rows are the spec for the four fixes; they fail on pristine accesskit_windows 0.34. The native-view rows
+fail on 0002 as first written, which called the view under the lock (a deadlock when the view lives in the window's
+STA).
 
+diff --git a/accesskit_windows/src/adapter.rs b/accesskit_windows/src/adapter.rs
+index 075f19a..e51353c 100644
+--- a/accesskit_windows/src/adapter.rs
++++ b/accesskit_windows/src/adapter.rs
+@@ -699,3 +699,22 @@ impl QueuedEvents {
+ // so implement Send even though windows-rs doesn't implement it for all
+ // contained types. This is safe because we're not using COM threading.
+ unsafe impl Send for QueuedEvents {}
++
++/// Parallax: a test hook, the root's fragment root once the tree is active, so a test can ask it directly
++/// (tests/parallax.rs).
++#[cfg(test)]
++impl Adapter {
++    pub(crate) fn root_fragment_root(&self) -> Option<IRawElementProviderFragmentRoot> {
++        match &self.state {
++            State::Active(context) => {
++                let root_id = context.read_tree().state().root_id();
++                Some(
++                    context
++                        .get_or_create_platform_node(root_id)
++                        .into_interface(),
++                )
++            }
++            State::Inactive { .. } | State::Placeholder(_) => None,
++        }
++    }
++}
 diff --git a/accesskit_windows/src/tests/mod.rs b/accesskit_windows/src/tests/mod.rs
-index 10612da..78e689d 100644
+index 10612da..f568994 100644
 --- a/accesskit_windows/src/tests/mod.rs
 +++ b/accesskit_windows/src/tests/mod.rs
-@@ -334,5 +334,6 @@ impl IUIAutomationFocusChangedEventHandler_Impl for FocusEventHandler_Impl {
+@@ -68,6 +68,33 @@ fn update_window_focus_state(window: HWND, is_focused: bool) {
+     }
+ }
+ 
++/// Parallax: the message `run_on_window` sends, in `WM_APP`'s range (never `WM_USER`'s, which controls use).
++const WM_PARALLAX_RUN: u32 = WM_APP + 1;
++
++type WindowTask = Box<dyn FnOnce(&mut Adapter) + Send>;
++
++/// Parallax: runs `task` on the window's thread with its adapter, waiting up to `timeout`. False when it timed out,
++/// such as when the thread is blocked; the task then runs once the thread is free.
++pub(crate) fn run_on_window(
++    window: WindowHandle,
++    timeout: Duration,
++    task: impl FnOnce(&mut Adapter) + Send + 'static,
++) -> bool {
++    let task: Box<WindowTask> = Box::new(Box::new(task));
++    let sent = unsafe {
++        SendMessageTimeoutW(
++            window.0,
++            WM_PARALLAX_RUN,
++            WPARAM(0),
++            LPARAM(Box::into_raw(task) as _),
++            SMTO_NORMAL,
++            timeout.as_millis() as u32,
++            None,
++        )
++    };
++    sent.0 != 0
++}
++
+ struct WindowCreateParams {
+     activation_handler: Box<dyn ActivationHandler>,
+     action_handler: Arc<dyn ActionHandlerNoMut + Send + Sync>,
+@@ -122,6 +149,12 @@ extern "system" fn wndproc(window: HWND, message: u32, wparam: WPARAM, lparam: L
+                 |result| result.into(),
+             )
+         }
++        WM_PARALLAX_RUN => {
++            let task: Box<WindowTask> = unsafe { Box::from_raw(lparam.0 as _) };
++            let state = unsafe { &*get_window_state(window) };
++            task(&mut state.adapter.borrow_mut());
++            LRESULT(0)
++        }
+         WM_SETFOCUS | WM_EXITMENULOOP | WM_EXITSIZEMOVE => {
+             update_window_focus_state(window, true);
+             LRESULT(0)
+@@ -334,5 +367,6 @@ impl IUIAutomationFocusChangedEventHandler_Impl for FocusEventHandler_Impl {
      }
  }
  
@@ -19,17 +100,20 @@ index 10612da..78e689d 100644
  mod subclassed;
 diff --git a/accesskit_windows/src/tests/parallax.rs b/accesskit_windows/src/tests/parallax.rs
 new file mode 100644
-index 0000000..f19dc34
+index 0000000..fa9ec9b
 --- /dev/null
 +++ b/accesskit_windows/src/tests/parallax.rs
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,439 @@
 +// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
 +// option, as the rest of this crate.
 +
-+//! Parallax: the UIA properties Parallax's patches 0003-0006 fix, read back through the UIA client, one row each.
++//! Parallax: the UIA properties Parallax's patches 0003-0006 fix, read back through the UIA client, one row each,
++//! and patch 0002's rule that a native view's provider is never called under AccessKit's tree lock.
 +
-+use accesskit::{Action, ActivationHandler, Node, NodeId, Role, Tree, TreeId, TreeUpdate};
-+use windows::Win32::System::Variant::VARIANT;
++use accesskit::{Action, ActivationHandler, Node, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
++use windows::Win32::{Graphics::Gdi::ClientToScreen, System::Variant::VARIANT};
++
++use crate::{util::safe_array_from_i32_slice, window_handle::WindowHandle};
 +
 +use super::*;
 +
@@ -69,8 +153,10 @@ index 0000000..f19dc34
 +    stepper.set_numeric_value(2.0);
 +    let mut slider = node(Role::Slider, "Slider");
 +    slider.set_numeric_value(20.0);
++    let mut volume = node(Role::Slider, "Volume");
++    volume.set_numeric_value(150.0);
 +    let mut root = Node::new(Role::Window);
-+    root.set_children((1..=10).map(NodeId).collect::<Vec<_>>());
++    root.set_children((1..=10).chain([13]).map(NodeId).collect::<Vec<_>>());
 +    TreeUpdate {
 +        nodes: vec![
 +            (NodeId(0), root),
@@ -86,6 +172,7 @@ index 0000000..f19dc34
 +            (NodeId(10), node(Role::Group, "Group")),
 +            (NodeId(11), item),
 +            (NodeId(12), label),
++            (NodeId(13), volume),
 +        ],
 +        tree: Some(Tree::new(NodeId(0))),
 +        tree_id: TreeId::ROOT,
@@ -201,6 +288,12 @@ index 0000000..f19dc34
 +        UIA_RangeValueMaximumPropertyId,
 +        Expected::Float(100.0),
 +    ),
++    (
++        "range_bounds: ARIA's maximum widens to hold the value",
++        "Volume",
++        UIA_RangeValueMaximumPropertyId,
++        Expected::Float(150.0),
++    ),
 +];
 +
 +fn read(value: &VARIANT, expected: &Expected) -> Expected {
@@ -237,6 +330,212 @@ index 0000000..f19dc34
 +                    failures.push(format!(
 +                        "{name}: {label} read {actual:?}, expected {expected:?}"
 +                    ));
++                }
++            }
++            assert!(failures.is_empty(), "{}", failures.join("\n"));
++            Ok(())
++        },
++    )
++}
++
++const NATIVE_VIEW_TITLE: &str = "Parallax native view test";
++const NATIVE_VIEW_ID: NodeId = NodeId(1);
++
++/// A window whose only child, focused, is a native view's placeholder over the client area's top left.
++fn native_view_tree() -> TreeUpdate {
++    let bounds = Rect::new(0.0, 0.0, 400.0, 400.0);
++    let mut placeholder = Node::new(Role::Group);
++    placeholder.set_label("Native view");
++    placeholder.set_bounds(bounds);
++    let mut root = Node::new(Role::Window);
++    root.set_bounds(bounds);
++    root.set_children(vec![NATIVE_VIEW_ID]);
++    TreeUpdate {
++        nodes: vec![(NodeId(0), root), (NATIVE_VIEW_ID, placeholder)],
++        tree: Some(Tree::new(NodeId(0))),
++        tree_id: TreeId::ROOT,
++        focus: NATIVE_VIEW_ID,
++    }
++}
++
++struct NativeViewHandler;
++
++impl ActivationHandler for NativeViewHandler {
++    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
++        Some(native_view_tree())
++    }
++}
++
++/// What the view's provider was asked: (method, whether the window's thread could update the tree meanwhile).
++type Calls = Arc<Mutex<Vec<(&'static str, bool)>>>;
++
++/// A native view's provider (a WebView2 page's, in an app) that checks, on every question AccessKit relays to it,
++/// that no caller up the stack holds AccessKit's tree lock: it has the window's thread update the tree.
++#[implement(
++    IRawElementProviderSimple,
++    IRawElementProviderFragment,
++    IRawElementProviderFragmentRoot
++)]
++struct NativeView {
++    window: WindowHandle,
++    calls: Calls,
++}
++
++impl NativeView {
++    fn record(&self, method: &'static str) {
++        let free = run_on_window(self.window, Duration::from_secs(2), |adapter| {
++            drop(adapter.update_if_active(native_view_tree));
++        });
++        self.calls.lock().unwrap().push((method, free));
++    }
++}
++
++#[allow(non_snake_case)]
++impl IRawElementProviderSimple_Impl for NativeView_Impl {
++    fn ProviderOptions(&self) -> Result<ProviderOptions> {
++        Ok(ProviderOptions_ServerSideProvider)
++    }
++
++    fn GetPatternProvider(&self, _pattern_id: UIA_PATTERN_ID) -> Result<IUnknown> {
++        Err(Error::empty())
++    }
++
++    fn GetPropertyValue(&self, _property_id: UIA_PROPERTY_ID) -> Result<VARIANT> {
++        Ok(VARIANT::default())
++    }
++
++    fn HostRawElementProvider(&self) -> Result<IRawElementProviderSimple> {
++        Err(Error::empty())
++    }
++}
++
++#[allow(non_snake_case)]
++impl IRawElementProviderFragment_Impl for NativeView_Impl {
++    fn Navigate(&self, _direction: NavigateDirection) -> Result<IRawElementProviderFragment> {
++        Err(Error::empty())
++    }
++
++    fn GetRuntimeId(&self) -> Result<*mut SAFEARRAY> {
++        Ok(safe_array_from_i32_slice(&[UiaAppendRuntimeId as i32, 1]))
++    }
++
++    fn BoundingRectangle(&self) -> Result<UiaRect> {
++        Ok(UiaRect::default())
++    }
++
++    fn GetEmbeddedFragmentRoots(&self) -> Result<*mut SAFEARRAY> {
++        Ok(std::ptr::null_mut())
++    }
++
++    fn SetFocus(&self) -> Result<()> {
++        Ok(())
++    }
++
++    fn FragmentRoot(&self) -> Result<IRawElementProviderFragmentRoot> {
++        Ok(self.to_interface())
++    }
++}
++
++#[allow(non_snake_case)]
++impl IRawElementProviderFragmentRoot_Impl for NativeView_Impl {
++    fn ElementProviderFromPoint(&self, _x: f64, _y: f64) -> Result<IRawElementProviderFragment> {
++        self.record("ElementProviderFromPoint");
++        Err(Error::empty())
++    }
++
++    fn GetFocus(&self) -> Result<IRawElementProviderFragment> {
++        self.record("GetFocus");
++        Err(Error::empty())
++    }
++}
++
++fn ask_focus(root: &IRawElementProviderFragmentRoot, _window: WindowHandle) {
++    let _ = unsafe { root.GetFocus() };
++}
++
++fn ask_point(root: &IRawElementProviderFragmentRoot, window: WindowHandle) {
++    let mut point = POINT { x: 20, y: 20 };
++    let _ = unsafe { ClientToScreen(window.0, &mut point) };
++    let _ = unsafe { root.ElementProviderFromPoint(point.x.into(), point.y.into()) };
++}
++
++/// A question to the window's root fragment, as UIA asks it.
++type Ask = fn(&IRawElementProviderFragmentRoot, WindowHandle);
++
++/// (row name, the view's method AccessKit relays to, the question). To extend: a row per relayed call.
++const NATIVE_VIEW_ROWS: &[(&str, &str, Ask)] = &[
++    (
++        "native_view: GetFocus asks the view outside the tree lock",
++        "GetFocus",
++        ask_focus,
++    ),
++    (
++        "native_view: ElementProviderFromPoint asks the view outside the tree lock",
++        "ElementProviderFromPoint",
++        ask_point,
++    ),
++];
++
++#[test]
++fn native_view_outside_tree_lock() -> Result<()> {
++    scope(
++        NATIVE_VIEW_TITLE,
++        NativeViewHandler,
++        super::simple::NullActionHandler,
++        |s| {
++            let calls = Calls::default();
++            let window = s.window;
++            let view_calls = Arc::clone(&calls);
++            let set = run_on_window(s.window, DEFAULT_TIMEOUT, move |adapter| {
++                // Agile references need COM on the window's thread, an STA as in an app.
++                let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
++                let view: IUnknown = NativeView {
++                    window,
++                    calls: Arc::clone(&view_calls),
++                }
++                .into();
++                let ok = adapter
++                    .set_native_views(vec![(NATIVE_VIEW_ID, view)])
++                    .is_ok();
++                view_calls.lock().unwrap().push(("set_native_views", ok));
++            });
++            assert!(set, "the window's thread ran no task");
++            assert_eq!(*calls.lock().unwrap(), [("set_native_views", true)]);
++            calls.lock().unwrap().clear();
++
++            // The UIA client activates the tree; the window counts as focused without being shown, so no other
++            // test's window loses the foreground. The root is asked directly, as UIA asks it from its own threads.
++            unsafe { s.uia.ElementFromHandle(s.window.0) }?;
++            let root: Arc<Mutex<Option<AgileReference<IRawElementProviderFragmentRoot>>>> =
++                Arc::default();
++            let root_out = Arc::clone(&root);
++            let focused = run_on_window(s.window, DEFAULT_TIMEOUT, move |adapter| {
++                drop(adapter.update_window_focus_state(true));
++                *root_out.lock().unwrap() = adapter
++                    .root_fragment_root()
++                    .and_then(|root| AgileReference::new(&root).ok());
++            });
++            assert!(focused, "the window's thread ran no task");
++            let root = root
++                .lock()
++                .unwrap()
++                .take()
++                .expect("an active tree")
++                .resolve()?;
++
++            let mut failures = Vec::new();
++            for (name, method, ask) in NATIVE_VIEW_ROWS {
++                ask(&root, s.window);
++                let calls = calls.lock().unwrap();
++                let relayed: Vec<bool> = calls
++                    .iter()
++                    .filter(|(m, _)| m == method)
++                    .map(|(_, free)| *free)
++                    .collect();
++                if relayed.is_empty() {
++                    failures.push(format!("{name}: the view was never asked"));
++                } else if relayed.contains(&false) {
++                    failures.push(format!("{name}: asked while the tree lock was held"));
 +                }
 +            }
 +            assert!(failures.is_empty(), "{}", failures.join("\n"));

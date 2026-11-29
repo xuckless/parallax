@@ -1,5 +1,7 @@
 // Ported from AccessKit/accesskit platforms/ios/src/event.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
 // Fixes from AccessKit main @ 0977e030: #782.
+// Parallax: a notification's argument is the node's element as UIKit has it (`Context::element`: a native view at its
+// placeholder).
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -28,11 +30,7 @@ use objc2_ui_kit::UIAccessibilitySpeechAttributeQueueAnnouncement;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use crate::{
-    context::Context,
-    filters::filter,
-    node::{NodeWrapper, PlatformNode},
-};
+use crate::{context::Context, filters::filter, node::NodeWrapper};
 
 pub(crate) enum QueuedEvent {
     Generic {
@@ -60,12 +58,19 @@ impl QueuedEvent {
                 node_id,
                 notification,
             } => {
-                let argument = node_id
-                    .and_then(|id| context.get_or_create_platform_node(id))
-                    .map(PlatformNode::into_any_object);
+                // Parallax: the node's element as UIKit has it among its parent's elements: at a native view's
+                // placeholder that is the view, never a placeholder element UIKit was not given.
+                let argument = node_id.and_then(|id| {
+                    let tree = context.tree.borrow();
+                    let node = tree.state().node_by_id(id)?;
+                    context.element(&node)
+                });
                 // SAFETY: layout and screen-changed notifications take an element (or nil) argument.
                 unsafe {
-                    UIAccessibilityPostNotification(notification, argument.as_deref());
+                    UIAccessibilityPostNotification(
+                        notification,
+                        argument.as_deref().map(|element| &**element),
+                    );
                 }
             }
             Self::NodeDestroyed(node_id) => {

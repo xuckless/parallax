@@ -11,6 +11,8 @@ window's thread ([patch 0094](../patches/0094-a11y-activation-whole-tree.patch))
 before the next frame. `DRAWS_ON_ACTIVATION` in `activation.rs` lists those targets: macOS, Windows and iOS ask from
 inside their adapter's borrow, which a frame takes again, and Linux from AccessKit's thread, so there, or
 mid-update, the root answers and the next frame brings the rest.
+A question that arrives while parallax-ios builds its first tree (UIKit re-entering) gets a root-only placeholder
+that is not kept, so the outer call still commits the whole tree ([adapter.rs](../crates/ios/src/adapter.rs)).
 
 To let another target draw on activation, check that its adapter's activation path holds no borrow a frame's
 `a11y_native_views` or tree update takes again, then add it to `DRAWS_ON_ACTIVATION`. A nested activation while the
