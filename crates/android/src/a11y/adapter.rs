@@ -603,7 +603,14 @@ impl Adapter {
         }
         let (focus, _) = tree_state.locate_node(tree_state.focus_id_in_tree())?;
         let mut predicted = node.data().clone();
-        predicted.set_value(text.clone());
+        // GPUI masks a password's value before it reaches the adapter; the prediction must not unmask it.
+        predicted.set_value(if node.role() == Role::PasswordInput {
+            text.chars()
+                .map(|_| gpui::PASSWORD_MASKING_CHARACTER)
+                .collect()
+        } else {
+            text.clone()
+        });
         let mut events = Vec::new();
         update_tree(
             &mut events,

@@ -893,6 +893,8 @@ const TEXT_FIELD_ROWS: &[Row] = &[
         t.expect_semantics("", r#"<sem><sem><input type="password" /></sem></sem>"#);
         let input: web_sys::HtmlInputElement = editable(t, 1).unchecked_into();
         assert!(!input.disabled());
+        // Parallax: an obscured field's `<input>` stays empty, as Flutter's always does.
+        assert_eq!(input.value(), "");
     }),
     ("renders text fields with input types", |t| {
         for (role, input_type) in [
