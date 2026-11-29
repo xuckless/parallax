@@ -4,8 +4,8 @@ description = "Extension traits on GPUI elements, and Flutter's text selection b
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-# The text selection engine ports code from Flutter (LICENSE-FLUTTER).
-license = "Apache-2.0 AND BSD-3-Clause"
+# The text selection engine ports code from Flutter (LICENSE-FLUTTER); the text-field a11y helper, AccessKit's password masking (LICENSE-ACCESSKIT-MIT).
+license = "Apache-2.0 AND (MIT OR Apache-2.0) AND BSD-3-Clause"
 repository.workspace = true
 readme = "README.md"
 keywords = ["gpui", "text-selection", "touch", "android", "flutter"]
@@ -17,3 +17,6 @@ workspace = true
 [dependencies]
 gpui.workspace = true
 parallax-platform.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }

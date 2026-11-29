@@ -17,6 +17,7 @@ use parallax::gpui::{
     UnderlineStyle, Window, actions, canvas, div, fill, hsla, point, prelude::*, px, relative, rgb,
     rgba, size,
 };
+use parallax::parallax_ext::text_field_a11y::TextFieldA11yExt as _;
 use parallax::parallax_ext::text_selection::{
     Affinity, Clipboard, Field, Handle, HandleGeometry, HandleType, Input, Lines,
     MagnifierGeometry, Selection, TextLayout, TextSelection, TextVisibility, ToolbarButton,
@@ -491,8 +492,14 @@ impl EntityInputHandler for TextField {
 }
 
 impl Render for TextField {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Its placeholder names it, as element id, accessibility id and label. `text_field_a11y` gives it its role,
+        // value (masked when secure), text runs and selection, and takes a screen reader's edits.
         div()
+            .id(self.placeholder.clone())
+            .accessibility_id(self.placeholder.clone())
+            .aria_label(self.placeholder.clone())
+            .text_field_a11y(self, Lines::Single, window, cx)
             .key_context("TextField")
             .track_focus(&self.focus_handle)
             .cursor(CursorStyle::IBeam)

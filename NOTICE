@@ -12,8 +12,8 @@ snapshot crates with Parallax's patches applied, under GPUI's Apache License 2.0
 (LICENSE-APACHE in each). Copyright 2022 - 2025 Zed Industries, Inc. parallax-gpui also includes
 code ported from Flutter, under Flutter's BSD 3-Clause License: patches 0011 (velocity trackers,
 least-squares solver), 0012 (scroll simulations), 0013 (gesture constants, double-tap rule,
-recognizer test cases), 0015 (scale recognizer, overscroll physics and indicators) and 0018
-(haptic kinds); parallax-gpui-ios and parallax-gpui-web include Flutter's iOS and web haptic
+recognizer test cases), 0015 (scale recognizer, overscroll physics and indicators), 0018
+(haptic kinds), 0073 (the web engine's accessibility announcements) and 0074 (scroll actions, showInViewport); parallax-gpui-ios and parallax-gpui-web include Flutter's iOS and web haptic
 playback (patch 0018), parallax-gpui-web Flutter's web text-input rules (patch 0034), lifecycle
 mapping and keyboard inset (patch 0035), parallax-gpui-apple the iOS and macOS embedders' touch time stamps
 (patch 0024, used by parallax-gpui-ios and parallax-gpui-macos), parallax-gpui-ios Flutter's
@@ -58,6 +58,11 @@ parallax-gpui-windows) and third_party/chromium/PORTED.md. Copyright The Chromiu
 parallax-gpui-linux includes code ported from winit (https://github.com/rust-windowing/winit)
 v0.30.13, licensed under the Apache License 2.0: its Wayland touch handling (patch 0022,
 wayland/touch.rs) and X11 XInput 2 touch handling (patch 0023). Copyright the winit contributors.
+
+parallax-ext ports AccessKit's password masking (https://github.com/AccessKit/accesskit, accesskit_consumer
+0.39.2, AccessKit #841; text_field_a11y.rs), licensed under the MIT License or the Apache License 2.0, at your
+option (LICENSE-ACCESSKIT-MIT and LICENSE in parallax-ext, third_party/accesskit/LICENSE-MIT and LICENSE-APACHE,
+third_party/accesskit/PORTED.md). Copyright 2021 The AccessKit Authors.
 
 This product includes code ported from Flutter (https://github.com/flutter/flutter),
 licensed under the BSD 3-Clause License. See third_party/flutter/LICENSE (LICENSE-FLUTTER
