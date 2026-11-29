@@ -4,7 +4,7 @@
 // return `Error` instead of panicking; `send_text_changed`'s index arithmetic is the pure `text_change`, so host tests
 // reach it; `QueuedEvent` derives `Debug` and `PartialEq` for those tests.
 //
-// Fixes from AccessKit main, one commit each: #813 (115887d, typing into an empty field crashed) in `text_change`.
+// Fixes from AccessKit main, one commit each: #813 (115887d, typing into an empty field crashed) in `text_change`; #806 (a63f202, integer range type) through `Range`.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -251,18 +251,16 @@ fn send_range_value_changed(
     host: &JObject,
     virtual_view_id: jint,
     event_type: jint,
-    current: f64,
-    min: f64,
-    max: f64,
+    range: Range,
 ) -> Result<(), Error> {
     let event = new_event(env, host, virtual_view_id, event_type)?;
-    let item_index = if max > min && current >= min && current <= max {
-        ((current - min) * 100.0 / (max - min)) as jint
-    } else {
-        0
-    };
     env.call_method(&event, "setItemCount", "(I)V", &[100i32.into()])?;
-    env.call_method(&event, "setCurrentItemIndex", "(I)V", &[item_index.into()])?;
+    env.call_method(
+        &event,
+        "setCurrentItemIndex",
+        "(I)V",
+        &[range.current_item_index().into()],
+    )?;
     send_completed_event(env, host, event)
 }
 
@@ -327,9 +325,7 @@ pub(crate) enum QueuedEvent {
     RangeValueChanged {
         virtual_view_id: jint,
         event_type: jint,
-        current: f64,
-        min: f64,
-        max: f64,
+        range: Range,
     },
     InvalidateHost,
 }
@@ -403,19 +399,9 @@ impl QueuedEvents {
                 QueuedEvent::RangeValueChanged {
                     virtual_view_id,
                     event_type,
-                    current,
-                    min,
-                    max,
+                    range,
                 } => {
-                    send_range_value_changed(
-                        env,
-                        host,
-                        virtual_view_id,
-                        event_type,
-                        current,
-                        min,
-                        max,
-                    )?;
+                    send_range_value_changed(env, host, virtual_view_id, event_type, range)?;
                 }
                 QueuedEvent::InvalidateHost => {
                     env.call_method(host, "invalidate", "()V", &[])?;

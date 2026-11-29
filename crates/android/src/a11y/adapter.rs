@@ -4,7 +4,7 @@
 // return `Error` instead of panicking; a node that vanished between lookups makes an action return `None` instead of
 // panicking (the same change as AccessKit #799); crate-private; no `InjectingAdapter` (dropped, see PORTED.md).
 //
-// Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `node_added`, `node_updated`.
+// Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `node_added`, `node_updated`; #806 (a63f202, integer range type) through `Range`.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -178,13 +178,8 @@ impl TreeChangeHandler for AdapterChangeHandler<'_> {
                 y: scroll_y,
             });
         }
-        if old_node.numeric_value() != new_node.numeric_value() && new_node.data().value().is_none()
-        {
-            if let (Some(current), Some(min), Some(max)) = (
-                new_node.numeric_value(),
-                new_node.min_numeric_value(),
-                new_node.max_numeric_value(),
-            ) {
+        if let Some(range) = new_wrapper.range() {
+            if old_node.numeric_value() != Some(range.current) {
                 let id = self.node_id_map.get_or_create_java_id(new_node);
                 let event_type = if self.accessibility_focus == Some(id) {
                     EVENT_VIEW_SELECTED
@@ -194,9 +189,7 @@ impl TreeChangeHandler for AdapterChangeHandler<'_> {
                 self.events.push(QueuedEvent::RangeValueChanged {
                     virtual_view_id: id,
                     event_type,
-                    current,
-                    min,
-                    max,
+                    range,
                 });
             }
         }

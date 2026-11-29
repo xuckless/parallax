@@ -182,9 +182,12 @@ fn tree_updates_queue_events() {
                 QueuedEvent::RangeValueChanged {
                     virtual_view_id: 1,
                     event_type: EVENT_VIEW_SCROLLED,
-                    current: 7.0,
-                    min: 0.0,
-                    max: 10.0,
+                    range: Range {
+                        current: 7.0,
+                        min: 0.0,
+                        max: 10.0,
+                        step: Some(1.0),
+                    },
                 },
             ],
         ),
@@ -490,6 +493,56 @@ fn password_text_is_masked() {
             Some(expected),
             "{name}"
         );
+    }
+}
+
+/// AccessKit #806: a slider whose values and step are all whole numbers is an integer `RangeInfo`, any other a float
+/// one; range events carry the value as a percentage.
+#[test]
+fn range_info_follows_the_values() {
+    let range = |current, min, max, step| Range {
+        current,
+        min,
+        max,
+        step,
+    };
+    // (name, range, RangeInfo type, current item index of 100).
+    let rows = [
+        (
+            "whole values and step",
+            range(7.0, 0.0, 10.0, Some(1.0)),
+            RANGE_TYPE_INT,
+            70,
+        ),
+        (
+            "whole values, no step",
+            range(3.0, 0.0, 4.0, None),
+            RANGE_TYPE_INT,
+            75,
+        ),
+        (
+            "fractional value",
+            range(0.5, 0.0, 1.0, None),
+            RANGE_TYPE_FLOAT,
+            50,
+        ),
+        (
+            "fractional step",
+            range(1.0, 0.0, 2.0, Some(0.5)),
+            RANGE_TYPE_FLOAT,
+            50,
+        ),
+        (
+            "value outside the range",
+            range(12.0, 0.0, 10.0, None),
+            RANGE_TYPE_INT,
+            0,
+        ),
+        ("empty range", range(1.0, 1.0, 1.0, None), RANGE_TYPE_INT, 0),
+    ];
+    for (name, range, range_type, item_index) in rows {
+        assert_eq!(range.range_type(), range_type, "{name}: type");
+        assert_eq!(range.current_item_index(), item_index, "{name}: item index");
     }
 }
 

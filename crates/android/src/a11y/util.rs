@@ -1,6 +1,8 @@
 // Ported from AccessKit/accesskit platforms/android/src/util.rs @ accesskit_android-v0.7.5
 // (c88605b96d04431f9c3c792464a0f2f253480e94). Copyright 2025 The AccessKit Authors. MIT OR Apache-2.0, see
 // LICENSE-ACCESSKIT. Parallax changes: JNI failures return `Error` instead of panicking.
+//
+// Fixes from AccessKit main, one commit each: #806 (a63f202, integer range type) through `Range`.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -63,7 +65,72 @@ pub(crate) const MOVEMENT_GRANULARITY_WORD: jint = 1 << 1;
 pub(crate) const MOVEMENT_GRANULARITY_LINE: jint = 1 << 2;
 pub(crate) const MOVEMENT_GRANULARITY_PARAGRAPH: jint = 1 << 3;
 
+pub(crate) const RANGE_TYPE_INT: jint = 0;
 pub(crate) const RANGE_TYPE_FLOAT: jint = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Range {
+    pub(crate) current: f64,
+    pub(crate) min: f64,
+    pub(crate) max: f64,
+    pub(crate) step: Option<f64>,
+}
+
+impl Range {
+    pub(crate) fn from_node(node: &Node) -> Option<Self> {
+        if node.has_value() {
+            return None;
+        }
+        Some(Self {
+            current: node.numeric_value()?,
+            min: node.min_numeric_value()?,
+            max: node.max_numeric_value()?,
+            step: node.numeric_value_step(),
+        })
+    }
+
+    pub(crate) fn range_type(&self) -> jint {
+        let is_integral = |value: f64| value.fract() == 0.0;
+        if is_integral(self.current)
+            && is_integral(self.min)
+            && is_integral(self.max)
+            && self.step.is_none_or(is_integral)
+        {
+            RANGE_TYPE_INT
+        } else {
+            RANGE_TYPE_FLOAT
+        }
+    }
+
+    pub(crate) fn current_item_index(&self) -> jint {
+        if self.max > self.min && self.current >= self.min && self.current <= self.max {
+            ((self.current - self.min) * 100.0 / (self.max - self.min)) as jint
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn to_java<'local>(
+        self,
+        env: &mut JNIEnv<'local>,
+    ) -> Result<JObject<'local>, Error> {
+        let range_info_class =
+            env.find_class("android/view/accessibility/AccessibilityNodeInfo$RangeInfo")?;
+        Ok(env
+            .call_static_method(
+                &range_info_class,
+                "obtain",
+                "(IFFF)Landroid/view/accessibility/AccessibilityNodeInfo$RangeInfo;",
+                &[
+                    self.range_type().into(),
+                    (self.min as f32).into(),
+                    (self.max as f32).into(),
+                    (self.current as f32).into(),
+                ],
+            )?
+            .l()?)
+    }
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct NodeIdMap {
