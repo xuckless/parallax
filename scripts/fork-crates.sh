@@ -51,7 +51,7 @@ zed_rev="$(sed -n 's/^Zed commit: *\([0-9a-f]\{40\}\).*/\1/p' upstream/UPSTREAM)
 
 # The AccessKit fork crates, one "crate vendored-version" line each (from its UPSTREAM file; lines, not an associative
 # array: macOS ships bash 3.2), and the "fork name=fork version;" pins rewrite_manifest gives GPUI's deps on them.
-accesskit_crates="$(sed -n -E 's/^(accesskit_[a-z]+) +([^ ]+) .*$/\1 \2/p' third_party/accesskit/upstream/UPSTREAM)"
+accesskit_crates="$(sed -n -E 's/^(accesskit_[a-z_]+) +([^ ]+) .*$/\1 \2/p' third_party/accesskit/upstream/UPSTREAM)"
 [[ -n $accesskit_crates ]] || die "no crates in third_party/accesskit/upstream/UPSTREAM"
 accesskit_pins=""
 while read -r crate crate_version; do
