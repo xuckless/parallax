@@ -11,18 +11,18 @@ license = "Apache-2.0"
 repository = "https://github.com/xuckless/parallax"
 
 [workspace.dependencies]
-gpui = { package = "parallax-gpui", version = "=0.3.15-parallax.0.zed.20261128.2.gec7624f" }
+gpui = { package = "parallax-gpui", version = "=0.3.15-parallax.0.zed.20261128.3.gec7624f" }
 # No default features: `multithreaded` (gpui_web threads) needs nightly and affects only wasm32. See AGENTS.md, Web threading.
 # `wayland` and `x11` are off by default upstream; without them Linux starts headless and draws nothing.
 # `font-kit` is off by default upstream too; without it macOS uses GPUI's NoopTextSystem and draws no text.
-gpui_platform = { package = "parallax-gpui-platform", version = "=0.3.15-parallax.0.zed.20261128.2.gec7624f", default-features = false, features = ["font-kit", "wayland", "x11"] }
-gpui_wgpu = { package = "parallax-gpui-wgpu", version = "=0.3.15-parallax.0.zed.20261128.2.gec7624f" }
+gpui_platform = { package = "parallax-gpui-platform", version = "=0.3.15-parallax.0.zed.20261128.3.gec7624f", default-features = false, features = ["font-kit", "wayland", "x11"] }
+gpui_wgpu = { package = "parallax-gpui-wgpu", version = "=0.3.15-parallax.0.zed.20261128.3.gec7624f" }
 # The web backend itself: parallax-web's semantics tree plugs into its accessibility host (patch 0077).
-gpui_web = { package = "parallax-gpui-web", version = "=0.3.15-parallax.0.zed.20261128.2.gec7624f" }
+gpui_web = { package = "parallax-gpui-web", version = "=0.3.15-parallax.0.zed.20261128.3.gec7624f" }
 # Linux only: a Wayland native view's buffers, `NativeViewBuffers` (examples/native-view).
-gpui_linux = { package = "parallax-gpui-linux", version = "=0.3.15-parallax.0.zed.20261128.2.gec7624f" }
+gpui_linux = { package = "parallax-gpui-linux", version = "=0.3.15-parallax.0.zed.20261128.3.gec7624f" }
 # Windows only: GPUI's DirectComposition device for hosted visuals (examples/native-view, `--view webview2`).
-gpui_windows = { package = "parallax-gpui-windows", version = "=0.3.15-parallax.0.zed.20261128.2.gec7624f" }
+gpui_windows = { package = "parallax-gpui-windows", version = "=0.3.15-parallax.0.zed.20261128.3.gec7624f" }
 parallax-android = { path = "crates/android", version = "0.1.12" }
 parallax-ext = { path = "crates/ext", version = "0.1.12" }
 parallax-platform = { path = "crates/platform", version = "0.1.12" }

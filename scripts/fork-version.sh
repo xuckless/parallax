@@ -47,19 +47,32 @@ fork_version() {
     fork_die "upstream/UPSTREAM's gpui-pre version '$upstream' matches no form in fork_forms"
 }
 
-# What a fork version is built from: upstream/UPSTREAM, then every patch in sorted order. A published version must
-# never change content, so FORK_REVISION records this hash next to the revision.
+# The AccessKit fork crates (parallax-accesskit-*, docs/accesskit-fork-crates.md) are published with the GPUI fork
+# and share its revision: <AccessKit version>-parallax.gpui.<the parallax-gpui version, "-parallax." made ".">, e.g.
+# 0.26.3-parallax.gpui.0.3.15.2 for parallax-gpui 0.3.15-parallax.2. Unique because the GPUI fork version is.
+fork_accesskit_version() {
+    local gpui
+    gpui="$(fork_version)"
+    echo "$1-parallax.gpui.${gpui/-parallax./.}"
+}
+
+# What a fork version is built from: upstream/UPSTREAM, then every patch in sorted order, then the same for the
+# AccessKit fork (third_party/accesskit/upstream/UPSTREAM and its patches). A published version must never change
+# content, so FORK_REVISION records this hash next to the revision.
 fork_content_hash() {
-    local patches
+    local patches accesskit_patches
     patches="$(cd "$fork_root" && find patches -maxdepth 1 -name '*.patch' | LC_ALL=C sort)"
-    (cd "$fork_root" && cat upstream/UPSTREAM $patches) | sha256sum | cut -d' ' -f1
+    accesskit_patches="$(cd "$fork_root" && find third_party/accesskit/patches -maxdepth 1 -name '*.patch' 2> /dev/null \
+        | LC_ALL=C sort)"
+    (cd "$fork_root" && cat upstream/UPSTREAM $patches third_party/accesskit/upstream/UPSTREAM $accesskit_patches) \
+        | sha256sum | cut -d' ' -f1
 }
 
 fork_recorded_hash() { sed -n 's/^content = \([0-9a-f]\{64\}\)$/\1/p' "$fork_root/patches/FORK_REVISION"; }
 
-# Fails when upstream/UPSTREAM or a patch changed since the revision was set.
+# Fails when an UPSTREAM file or a patch changed since the revision was set.
 fork_check() {
-    [[ $(fork_recorded_hash) == "$(fork_content_hash)" ]] || fork_die "upstream/UPSTREAM or patches/ changed since \
+    [[ $(fork_recorded_hash) == "$(fork_content_hash)" ]] || fork_die "an UPSTREAM file or a patch changed since \
 revision $(fork_revision) was recorded; a published version must not change: run scripts/fork-version.sh bump"
 }
 
