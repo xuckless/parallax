@@ -18,7 +18,7 @@ Not filed with AccessKit (owner decision, 2026-11-28: fork crates, no AccessKit 
 VoiceOver over examples/native-view is an owner check (no Accessibility grant over ssh).
 
 diff --git a/accesskit_macos/src/adapter.rs b/accesskit_macos/src/adapter.rs
-index 0f894ce..d3d1c26 100644
+index 0f894ce..edf24d5 100644
 --- a/accesskit_macos/src/adapter.rs
 +++ b/accesskit_macos/src/adapter.rs
 @@ -7,6 +7,7 @@ use crate::{
@@ -29,6 +29,15 @@ index 0f894ce..d3d1c26 100644
      node::can_be_focused,
      util::*,
  };
+@@ -19,7 +20,7 @@ use objc2::rc::{Id, WeakId};
+ use objc2_app_kit::NSView;
+ use objc2_foundation::{MainThreadMarker, NSArray, NSObject, NSPoint};
+ use std::fmt::{Debug, Formatter};
+-use std::{ffi::c_void, ptr::null_mut, rc::Rc};
++use std::{ffi::c_void, rc::Rc};
+ 
+ const PLACEHOLDER_ROOT_ID: LocalNodeId = LocalNodeId(0);
+ 
 @@ -75,6 +76,8 @@ impl ActionHandler for PlaceholderActionHandler {
  #[derive(Debug)]
  pub struct Adapter {
