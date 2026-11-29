@@ -18,6 +18,7 @@
 // BSD-3-Clause, see third_party/flutter/LICENSE), one commit each:
 // - `MenuRoleConfigurator`, `ComboBoxRoleConfigurator`: a menu is a `Spinner`; both can open a popup (`can_open_popup`).
 // - `ProgressBarRoleConfigurator`: a progress bar without bounds has open ends (`Range::from_node`, util.rs).
+// - `configureTappable`: a node with the click action is clickable (`has_click_action`).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -226,6 +227,18 @@ impl NodeWrapper<'_> {
         }
     }
 
+    fn can_focus(&self) -> bool {
+        self.is_focusable() && !self.0.is_focused()
+    }
+
+    /// Whether the node info gets the click action, and with it (Flutter's `configureTappable`) the clickable flag.
+    pub(crate) fn has_click_action(&self) -> bool {
+        // Without a click action, TalkBack handles a double-tap on a range
+        // control by tapping its center which can be useful to quickly
+        // set a slider value in the middle.
+        self.0.is_clickable(&filter) || (self.can_focus() && !self.is_range_control())
+    }
+
     /// Flutter's `ComboBoxRoleConfigurator` and `MenuRoleConfigurator`: a combo box or a menu opens a popup.
     pub(crate) fn can_open_popup(&self) -> bool {
         matches!(
@@ -421,12 +434,10 @@ impl NodeWrapper<'_> {
             &[(&class_name).into()],
         )?;
 
-        let can_focus = self.is_focusable() && !self.0.is_focused();
-        // Without a click action, TalkBack handles a double-tap on a range
-        // control by tapping its center which can be useful to quickly
-        // set a slider value in the middle.
-        if self.0.is_clickable(&filter) || (can_focus && !self.is_range_control()) {
+        let can_focus = self.can_focus();
+        if self.has_click_action() {
             add_action(env, node_info, ACTION_CLICK)?;
+            env.call_method(node_info, "setClickable", "(Z)V", &[true.into()])?;
         }
         if can_focus {
             add_action(env, node_info, ACTION_FOCUS)?;

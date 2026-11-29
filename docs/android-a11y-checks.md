@@ -68,11 +68,11 @@ emulator's dump checks. AccessKit's behaviour is the expected one where it diffe
   the middle).
 - **Filled from Flutter** (AccessKit sets none of it; ported from `BaseRoleConfigurator` and its role configurators,
   one commit each, listed in [a11y/node.rs](../crates/android/src/a11y/node.rs)'s header): `itAddsMenuToClassName`
-  and the popup flag, `itAddsRangeInfoToProgressBar_missingMinAndMaxValue`.
+  and the popup flag, `itAddsRangeInfoToProgressBar_missingMinAndMaxValue`, the
+  `clickable` flag with the click action (`configureTappable`).
 - **Gaps (AccessKit sets none of it):** `itDescribesTextFieldsWithTextAndHint` (hint), `itSetsHeadingWhenHeadingLevelIsPositive`,
   `itAddsCollectionInfoAPI32/33`, `itAddsCollectionItemInfoAPI32/33`, `itSetsExpandedStateBasedOnFlagsCorrectly`,
   expand/collapse, `itCanPerformSetText`, `itSetsNodeImportantForAccessibility*`, `itSetsTraversalAfter`,
-  `itSetsTooltipCorrectly`, `itSetsIdentifierCorrectly`, the API 36 checked/expanded content changes; nor the
-  `clickable` flag (uiautomator shows `clickable="false"`; TalkBack reads the click action).
+  `itSetsTooltipCorrectly`, `itSetsIdentifierCorrectly`, the API 36 checked/expanded content changes.
 - **Not applicable:** channels, routes and announcements, locale spans, OS flags (bold text, invert colours, high
   contrast, animations: [os-settings.md](os-settings.md)), release.

@@ -356,6 +356,26 @@ fn node_infos() {
                 })
             },
         },
+        InfoRow {
+            name: "configureTappable: a button with the click action is clickable",
+            node: || {
+                let mut node = Node::new(Role::Button);
+                node.add_action(Action::Click);
+                node
+            },
+            holds: |info| info.has_click_action(),
+        },
+        InfoRow {
+            // AccessKit #807, as itAddsClickActionToSliderNodeInfo differs: no click on a slider.
+            name: "configureTappable: a slider has no click action, so it is not clickable",
+            node: || {
+                let mut node = Node::new(Role::Slider);
+                node.add_action(Action::Focus);
+                node.add_action(Action::Increment);
+                node
+            },
+            holds: |info| !info.has_click_action(),
+        },
     ];
     for row in rows {
         let tree = accesskit_consumer::Tree::new(window(vec![(row.node)()], ROOT), true);
