@@ -37,8 +37,16 @@ lists put only the rows they show in the tree, and AccessKit 0.24 has no child c
 Orca (AT-SPI's Value) and Narrator (UIA's RangeValue) change a range only with `SetValue`. When no listener takes a
 node's numeric `SetValue`, GPUI sends it one `Increment` (a value above the current one) or `Decrement` (below), as
 Flutter's web engine does for its `<input type="range">` ([patch 0092](../patches/0092-a11y-set-value-steps.patch),
-`window/a11y/set_value.rs`). A widget that registers `SetValue` itself gets it unchanged. `aria_level` counts from 1,
-as ARIA does; AccessKit's level from 0 ([patch 0091](../patches/0091-a11y-level-from-one.patch)).
+`window/a11y/set_value.rs`). A widget that registers `SetValue` itself gets it unchanged.
+
+## Activation and heading levels
+
+- Activation answers with the whole tree, drawn on the spot on the window's thread
+  ([patch 0094](../patches/0094-a11y-activation-whole-tree.patch)), so a one-shot client (uiautomator without
+  TalkBack) reads every node. Off that thread (Linux's AccessKit thread) or mid-update the root answers, the next frame the rest.
+- One level rule: `aria_level(1)` is an h1 (ARIA); AccessKit stores it as 0 ([patch 0091](../patches/0091-a11y-level-from-one.patch)),
+  and an adapter that speaks a level adds 1 (web `<h1>`, UIA `HeadingLevel`). Android, iOS and AT-SPI have no level
+  API, only "heading"; each platform's tests pin AccessKit's 0 as the first level.
 
 ## Native views (patch 0076)
 

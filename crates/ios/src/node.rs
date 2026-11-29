@@ -913,6 +913,14 @@ mod tests {
         assert!(node_traits(&node) & unsafe { UIAccessibilityTraitHeader } != 0);
     }
 
+    /// An h1 (`aria_level(1)`) is AccessKit's level 0 (docs/a11y-core.md, one level rule): still a header.
+    #[test]
+    fn traits_heading_first_level() {
+        let mut node = NodeBuilder::new(Role::Heading);
+        node.set_level(0);
+        assert!(node_traits(&node) & unsafe { UIAccessibilityTraitHeader } != 0);
+    }
+
     #[test]
     fn traits_slider() {
         let node = NodeBuilder::new(Role::Slider);

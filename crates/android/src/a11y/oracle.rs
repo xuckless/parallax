@@ -380,8 +380,19 @@ fn node_infos() {
             name: "itSetsHeadingWhenHeadingLevelIsPositive",
             node: || {
                 let mut node = Node::new(Role::Heading);
-                node.set_level(2);
+                // Flutter's headingLevel 2: AccessKit counts from 0 (docs/a11y-core.md, one level rule).
+                node.set_level(1);
                 node.set_label("Level 2 heading");
+                node
+            },
+            holds: |info| info.is_heading(),
+        },
+        InfoRow {
+            name: "itSetsHeadingWhenHeadingLevelIsPositive: an h1, AccessKit's level 0, is a heading",
+            node: || {
+                let mut node = Node::new(Role::Heading);
+                node.set_level(0);
+                node.set_label("Level 1 heading");
                 node
             },
             holds: |info| info.is_heading(),
