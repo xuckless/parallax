@@ -2,15 +2,17 @@ Scroll containers in the accessibility tree: scroll position and range, and the 
 
 What: new file `window/a11y/scroll.rs`. A scroll container with an id and a role (an overflow-scroll `div`,
 `uniform_list`, `list`) writes `scroll_x/y` and their `_min`/`_max` (physical pixels, like bounds),
-`clips_children`, and the scroll actions it can do into its node while it prepaints: `ScrollUp`/`Left` only when it
-can go back, `ScrollDown`/`Right` only when it can go forward (Flutter's `ScrollPosition._updateSemanticActions`),
-and `SetScrollOffset`. The window's built-in action handling moves its offset (the `ScrollHandle`'s, or the
+and the scroll actions it can do into its node while it prepaints: `ScrollUp`/`Left` only when it can go back,
+`ScrollDown`/`Right` only when it can go forward (Flutter's `ScrollPosition._updateSemanticActions`), and
+`SetScrollOffset` and `clips_children` only on an axis with something to scroll (a container whose content fits
+offers no action, as Flutter's). Each action's axis and direction come from the one axis table. The window's built-in action handling moves its offset (the `ScrollHandle`'s, or the
 `ListState`): a page is 0.8 of the viewport (Flutter's `scrollFactor`), an item one line; `SetScrollOffset` is
 clamped; `ScrollIntoView` scrolls every container around the node, innermost first, with Flutter's
 `showInViewport` / `RevealedOffset.clampOffset` (no move when shown, else the nearer edge) or AccessKit's
 `ScrollHint` as Chromium aligns. A listener the app adds for an action still wins. `uniform_list` now forwards
 `role`/aria (it gets `StatefulInteractiveElement`), `list` gets `.id()`, `.role()`, `.aria_label()`. The builder
-records each node's parent per frame. `debug_a11y_tree_json` shows the scroll keys.
+records each node's parent per frame in `on_add`, the one hook every added node (pushed or a leaf) goes through,
+which later patches extend. `debug_a11y_tree_json` shows the scroll keys.
 
 Node bounds already follow scrolling (children prepaint inside their container's element offset); a test pins it.
 Virtual lists only put the rows they show in the tree: AccessKit 0.24 has no child count (Flutter's
@@ -21,7 +23,7 @@ Narrator's ScrollIntoView), and Android needs the scroll range for its scroll ev
 
 Tests: `window::a11y::scroll::clamp_tests` (clampOffset's branches, reveal per alignment) and
 `window::a11y::scroll::tests` through a test window for all three containers (0073's test screen reader): the
-range and actions, each action's result, node bounds after a scroll, and GPUI's `Click` fallback hitting a
+range and actions, a container that fits (no action), each action's result, node bounds after a scroll, and GPUI's `Click` fallback hitting a
 scrolled row.
 
 Upstream PR: not filed (filing paused, patch rule 14).
@@ -219,7 +221,7 @@ index d94ebd1..50ce941 100644
  mod test {
      use crate::TestAppContext;
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 0a02a5f..3ff49be 100644
+index fdf36d2..68f95c2 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -8204,6 +8204,20 @@ impl Window {
@@ -244,7 +246,7 @@ index 0a02a5f..3ff49be 100644
                  log::debug!(
                      "Unhandled a11y action: {:?} on {:?}",
 diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 66b78b2..32fc2ee 100644
+index 66b78b2..55a9f53 100644
 --- a/gpui-pre/src/window/a11y.rs
 +++ b/gpui-pre/src/window/a11y.rs
 @@ -102,6 +102,7 @@ use crate::*;
@@ -297,27 +299,45 @@ index 66b78b2..32fc2ee 100644
              focus: None,
              active_descendant: None,
              #[cfg(debug_assertions)]
-@@ -439,6 +447,9 @@ impl A11yNodeBuilder {
-         if let Some(parent) = self.nodes_stack.last_mut() {
-             parent.push_child(id);
-         }
-+        if let Some(parent) = self.ids_stack.last() {
-+            self.parents.insert(id, *parent);
-+        }
-         self.ids_stack.push(id);
-         self.nodes_stack.push(node);
-         true
-@@ -457,6 +468,9 @@ impl A11yNodeBuilder {
-         if let Some(parent) = self.nodes_stack.last_mut() {
-             parent.push_child(id);
-         }
-+        if let Some(parent) = self.ids_stack.last() {
-+            self.parents.insert(id, *parent);
-+        }
-         self.all_nodes.push((id, node));
+@@ -427,14 +435,23 @@ impl A11yNodeBuilder {
          true
      }
-@@ -481,6 +495,7 @@ impl A11yNodeBuilder {
+ 
++    /// What every node added this frame, pushed or a leaf, goes through once: the frame's records of it (its parent
++    /// here). To record more of a node, add a line.
++    fn on_add(&mut self, id: NodeId, _node: &mut accesskit::Node) {
++        if let Some(parent) = self.ids_stack.last() {
++            self.parents.insert(id, *parent);
++        }
++    }
++
+     /// Push a new node onto the stack. It becomes a child of the current
+     /// top-of-stack node.
+     ///
+     /// Returns `true` if the node was successfully pushed.
+-    pub(crate) fn push(&mut self, id: NodeId, node: accesskit::Node) -> bool {
++    pub(crate) fn push(&mut self, id: NodeId, mut node: accesskit::Node) -> bool {
+         if !self.can_push(id) {
+             return false;
+         }
++        self.on_add(id, &mut node);
+ 
+         if let Some(parent) = self.nodes_stack.last_mut() {
+             parent.push_child(id);
+@@ -449,10 +466,11 @@ impl A11yNodeBuilder {
+     /// followed by a [`Self::pop`].
+     ///
+     /// Returns `true` if the node was successfully pushed.
+-    pub(crate) fn push_leaf(&mut self, id: NodeId, node: accesskit::Node) -> bool {
++    pub(crate) fn push_leaf(&mut self, id: NodeId, mut node: accesskit::Node) -> bool {
+         if !self.can_push(id) {
+             return false;
+         }
++        self.on_add(id, &mut node);
+ 
+         if let Some(parent) = self.nodes_stack.last_mut() {
+             parent.push_child(id);
+@@ -481,6 +499,7 @@ impl A11yNodeBuilder {
          self.ids_stack.clear();
          self.nodes_stack.clear();
          self.seen_ids.clear();
@@ -353,10 +373,10 @@ index 8cdc427..9670b32 100644
      if let Some(v) = node.numeric_value() {
 diff --git a/gpui-pre/src/window/a11y/scroll.rs b/gpui-pre/src/window/a11y/scroll.rs
 new file mode 100644
-index 0000000..300a464
+index 0000000..4a39627
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/scroll.rs
-@@ -0,0 +1,408 @@
+@@ -0,0 +1,395 @@
 +//! Scroll containers in the accessibility tree: their scroll position and range, and the screen reader's scroll
 +//! actions (`ScrollUp` / `Down` / `Left` / `Right`, `SetScrollOffset`, `ScrollIntoView`).
 +//!
@@ -451,28 +471,16 @@ index 0000000..300a464
 +    Trailing,
 +}
 +
-+/// AccessKit's hint → (x, y) reveal, Chromium's alignments (an edge hint leaves the other axis at the nearest
-+/// edge). To add a hint: a row.
-+const HINTS: [(Option<ScrollHint>, Reveal, Reveal); 7] = [
-+    (None, Reveal::Nearest, Reveal::Nearest),
-+    (Some(ScrollHint::TopLeft), Reveal::Leading, Reveal::Leading),
-+    (
-+        Some(ScrollHint::BottomRight),
-+        Reveal::Trailing,
-+        Reveal::Trailing,
-+    ),
-+    (Some(ScrollHint::TopEdge), Reveal::Nearest, Reveal::Leading),
-+    (
-+        Some(ScrollHint::BottomEdge),
-+        Reveal::Nearest,
-+        Reveal::Trailing,
-+    ),
-+    (Some(ScrollHint::LeftEdge), Reveal::Leading, Reveal::Nearest),
-+    (
-+        Some(ScrollHint::RightEdge),
-+        Reveal::Trailing,
-+        Reveal::Nearest,
-+    ),
++/// AccessKit's hint → reveal per axis, in [`AXES`] order (x, y), Chromium's alignments (an edge hint leaves the other
++/// axis at the nearest edge). To add a hint: a row.
++const HINTS: [(Option<ScrollHint>, [Reveal; 2]); 7] = [
++    (None, [Reveal::Nearest, Reveal::Nearest]),
++    (Some(ScrollHint::TopLeft), [Reveal::Leading, Reveal::Leading]),
++    (Some(ScrollHint::BottomRight), [Reveal::Trailing, Reveal::Trailing]),
++    (Some(ScrollHint::TopEdge), [Reveal::Nearest, Reveal::Leading]),
++    (Some(ScrollHint::BottomEdge), [Reveal::Nearest, Reveal::Trailing]),
++    (Some(ScrollHint::LeftEdge), [Reveal::Leading, Reveal::Nearest]),
++    (Some(ScrollHint::RightEdge), [Reveal::Trailing, Reveal::Nearest]),
 +];
 +
 +/// Returns the offset that reveals the node, or `None` when it is between leading and trailing edge and hence
@@ -530,6 +538,7 @@ index 0000000..300a464
 +            return;
 +        };
 +        let physical = |value: Pixels| f64::from(value.0 * scale);
++        let mut scrolls = false;
 +        for (axis, backward, forward, set, set_min, set_max) in AXES {
 +            if !axes.along(axis) {
 +                continue;
@@ -538,6 +547,11 @@ index 0000000..300a464
 +            set(node, physical(position));
 +            set_min(node, 0.0);
 +            set_max(node, physical(max));
++            // Nothing to scroll (content no longer than the viewport): Flutter offers no action.
++            if max <= px(0.) {
++                continue;
++            }
++            scrolls = true;
 +            if position > px(0.) {
 +                node.add_action(backward);
 +            }
@@ -546,7 +560,9 @@ index 0000000..300a464
 +            }
 +            node.add_action(Action::SetScrollOffset);
 +        }
-+        node.set_clips_children();
++        if scrolls {
++            node.set_clips_children();
++        }
 +        self.scroll_containers.insert(
 +            node_id,
 +            ScrollContainer {
@@ -587,27 +603,23 @@ index 0000000..300a464
 +                let Some(container) = self.a11y.scroll_containers.get(&request.target_node) else {
 +                    return false;
 +                };
-+                // (action, x, y): the direction each action moves the position.
-+                let direction = [
-+                    (Action::ScrollUp, 0., -1.),
-+                    (Action::ScrollDown, 0., 1.),
-+                    (Action::ScrollLeft, -1., 0.),
-+                    (Action::ScrollRight, 1., 0.),
-+                ]
-+                .into_iter()
-+                .find(|(action, _, _)| *action == request.action)
-+                .map(|(_, x, y)| point(x, y))
-+                .unwrap_or_default();
-+                let page = container.bounds.size.map(|extent| extent * SCROLL_FACTOR);
-+                let step = match data {
-+                    Some(ActionData::ScrollUnit(ScrollUnit::Item)) => point(line, line),
-+                    _ => point(page.width, page.height),
++                // The axis and direction each action moves the position: its row in `AXES`.
++                let Some((axis, sign)) = AXES.iter().find_map(|(axis, backward, forward, ..)| {
++                    [(*backward, -1.), (*forward, 1.)]
++                        .into_iter()
++                        .find(|(action, _)| *action == request.action)
++                        .map(|(_, sign)| (*axis, sign))
++                }) else {
++                    return false;
 +                };
-+                let position = container.scroller.position();
-+                let to = point(
-+                    position.x + step.x * direction.x,
-+                    position.y + step.y * direction.y,
-+                );
++                let step = match data {
++                    Some(ActionData::ScrollUnit(ScrollUnit::Item)) => line,
++                    _ => container.bounds.size.along(axis) * SCROLL_FACTOR,
++                };
++                let to = container
++                    .scroller
++                    .position()
++                    .apply_along(axis, |position| position + step * sign);
 +                container.scroller.set_position(clamped(container, to));
 +                true
 +            }
@@ -624,37 +636,32 @@ index 0000000..300a464
 +        let Some(mut target) = self.a11y.node_bounds.get(&node).copied() else {
 +            return false;
 +        };
-+        let (_, reveal_x, reveal_y) = HINTS
++        let (_, reveals) = HINTS
 +            .into_iter()
-+            .find(|(row, _, _)| *row == hint)
++            .find(|(row, _)| *row == hint)
 +            .unwrap_or(HINTS[0]);
 +        let mut ancestor = self.a11y.nodes.parents.get(&node).copied();
 +        let mut moved = false;
 +        while let Some(id) = ancestor.filter(|id| *id != ROOT_NODE_ID) {
 +            if let Some(container) = self.a11y.scroll_containers.get(&id) {
 +                let current = container.scroller.position();
-+                let viewport = container.bounds;
-+                let x = if container.axes.x {
-+                    reveal(
-+                        reveal_x,
-+                        current.x.0,
-+                        (target.left().0, target.right().0),
-+                        (viewport.left().0, viewport.right().0),
-+                    )
-+                } else {
-+                    current.x.0
++                let span = |bounds: Bounds<Pixels>, axis: Axis| {
++                    let start = bounds.origin.along(axis);
++                    (start.0, (start + bounds.size.along(axis)).0)
 +                };
-+                let y = if container.axes.y {
-+                    reveal(
-+                        reveal_y,
-+                        current.y.0,
-+                        (target.top().0, target.bottom().0),
-+                        (viewport.top().0, viewport.bottom().0),
-+                    )
-+                } else {
-+                    current.y.0
-+                };
-+                let to = clamped(container, point(px(x), px(y)));
++                let mut to = current;
++                for ((axis, ..), how) in AXES.iter().zip(reveals) {
++                    if container.axes.along(*axis) {
++                        let at = reveal(
++                            how,
++                            current.along(*axis).0,
++                            span(target, *axis),
++                            span(container.bounds, *axis),
++                        );
++                        to = to.apply_along(*axis, |_| px(at));
++                    }
++                }
++                let to = clamped(container, to);
 +                container.scroller.set_position(to);
 +                // The node moves with its container's content.
 +                target.origin -= to - current;
@@ -767,10 +774,10 @@ index 0000000..300a464
 +}
 diff --git a/gpui-pre/src/window/a11y/scroll/tests.rs b/gpui-pre/src/window/a11y/scroll/tests.rs
 new file mode 100644
-index 0000000..1111111
+index 0000000..1bdc2d0
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/scroll/tests.rs
-@@ -0,0 +1,370 @@
+@@ -0,0 +1,402 @@
 +use crate::{
 +    Context, InteractiveElement as _, IntoElement, ListAlignment, ListState, ParentElement as _,
 +    Div, Render, Stateful, StatefulInteractiveElement as _, Styled as _, TestAppContext,
@@ -1140,4 +1147,36 @@ index 0000000..1111111
 +        cx.simulate_a11y_action(request(Action::Click, target, None));
 +        assert_eq!(*clicks.borrow(), vec![4], "{kind:?}");
 +    }
++}
++
++/// A container whose content fits has nothing to scroll: like Flutter's, it offers no scroll action and does not
++/// clip, while still reporting its (empty) range.
++#[crate::test]
++fn a_container_that_fits_offers_no_scroll_action(cx: &mut TestAppContext) {
++    struct Fits;
++    impl Render for Fits {
++        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++            div().w(px(200.)).h(px(VIEWPORT)).child(
++                div()
++                    .id("scroller")
++                    .role(Role::ScrollView)
++                    .size_full()
++                    .overflow_y_scroll()
++                    .child(row(0)),
++            )
++        }
++    }
++    let (_, cx) = cx.add_window_view(|_, _| Fits);
++    cx.simulate_a11y_activation();
++    let fits = frame(cx);
++    let scroller = &fits.scroller.1;
++    assert_eq!(
++        (
++            scroller.scroll_y_max(),
++            fits.offers(),
++            scroller.supports_action(Action::SetScrollOffset),
++            scroller.clips_children(),
++        ),
++        (Some(0.), (false, false), false, false)
++    );
 +}

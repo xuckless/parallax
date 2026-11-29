@@ -6,7 +6,7 @@ window's `a11y_tree_update` and `a11y_native_views`, plus GPUI's view's `isAcces
 `a11y_init`: GPUI's view, the text input view and GPUI's callbacks) and `A11yHostFactory`. `IosPlatform::set_a11y_host`
 installs the factory. A new file `window/a11y.rs` holds the window side: one enum (`Off`, `Ready(factory)`,
 `Hosted(host)`), `a11y_init` making the host (and, if the view is already in its window, telling it so), the tree and
-native views going to it with no borrow held, and the view's four forwards (UIKit's own answers without a host).
+native views (GPUI passes only placeholders without a graft) going to it with no borrow held, and the view's four forwards (UIKit's own answers without a host).
 GPUI's view gets four one-line methods, the window three, `native_views.rs` a lookup of a view's container. At
 `a11y_init` the host view (native views' superview, rotation.rs) offers only GPUI's view as its element: native
 views are read at their placeholder nodes, in the tree's order, not a second time as siblings.
@@ -217,10 +217,10 @@ index b6e69a1..51c1982 100644
      }
 diff --git a/gpui-pre-ios/src/ios/window/a11y.rs b/gpui-pre-ios/src/ios/window/a11y.rs
 new file mode 100644
-index 0000000..642db40
+index 0000000..2275fd0
 --- /dev/null
 +++ b/gpui-pre-ios/src/ios/window/a11y.rs
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,138 @@
 +//! GPUI's view as an accessibility container, kept out of upstream's window.rs behind one-line hooks: the window's
 +//! `PlatformWindow::a11y_*` calls and its view's UIKit accessibility methods go to the host the platform was given
 +//! (a11y_host.rs). The host is made at `a11y_init`, when GPUI hands over its callbacks.
@@ -303,12 +303,11 @@ index 0000000..642db40
 +        let Some(host) = self.a11y_host() else {
 +            return;
 +        };
-+        // A view with a grafted tree shows through the graft, not as itself.
++        // GPUI passes only placeholders without a graft: a grafted view shows through its graft.
 +        let views = {
 +            let native_views = self.native_views.borrow();
 +            nodes
 +                .iter()
-+                .filter(|node| node.tree_id.is_none())
 +                .filter_map(|node| Some((node.node_id, native_views.container(node.view)?)))
 +                .collect()
 +        };

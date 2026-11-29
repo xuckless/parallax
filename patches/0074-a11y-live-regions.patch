@@ -5,8 +5,9 @@ descendants inherit it, `Live::Off` stops that). `Window::announce(message, Asse
 `AccessibilityAnnouncements` (accessibility.dart @ 3.50.1) into the new file `window/a11y/announce.rs`: one hidden
 live region per `Assertiveness` (`Polite`, `Assertive`), here a `Role::Label` node with the message as its value and
 `set_live`, added under the root (or the topmost modal node, as Flutter moves its element into the topmost
-`aria-modal` dialog) for 300 ms (`liveMessageDuration`) and then removed, with Flutter's alternating trailing NBSP so
-VoiceOver reads a repeated message (flutter#142250). `debug_a11y_tree_json` shows `live` and `modal`. Hooks into
+`aria-modal` dialog) for 300 ms (`liveMessageDuration`, public as `gpui::LIVE_MESSAGE_DURATION` with
+`gpui::Assertiveness` for platform hosts that write announcements out themselves) and then removed, with Flutter's alternating trailing NBSP so
+VoiceOver reads a repeated message (flutter#142250), added here once for every platform. `debug_a11y_tree_json` shows `live` and `modal`. Hooks into
 upstream files: one `AriaProperties` field, its builder and setter line (div.rs), a field and one call in
 `window/a11y.rs`, a re-export (window.rs), two JSON keys (debug.rs).
 
@@ -58,14 +59,14 @@ index e0f29e2..db88cb6 100644
              node.add_action(accesskit::Action::Click);
          }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 617bae7..0a02a5f 100644
+index 617bae7..fdf36d2 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -78,6 +78,7 @@ mod native_view;
  mod prompts;
  
  pub use a11y::A11ySubtreeBuilder;
-+pub use a11y::announce::Assertiveness;
++pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
  use native_view::NativeViewState;
  pub use native_view::{NativeView, NativeViewId};
  mod native_view_input;
@@ -110,10 +111,10 @@ index 5b63821..66b78b2 100644
              self.nodes.focus,
 diff --git a/gpui-pre/src/window/a11y/announce.rs b/gpui-pre/src/window/a11y/announce.rs
 new file mode 100644
-index 0000000..224b9ac
+index 0000000..3758ae8
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/announce.rs
-@@ -0,0 +1,429 @@
+@@ -0,0 +1,433 @@
 +//! Ported from flutter/flutter engine/src/flutter/lib/web_ui/lib/src/engine/semantics/accessibility.dart @ 3.50.1.
 +//! Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 +//!
@@ -146,7 +147,11 @@ index 0000000..224b9ac
 +/// reader to announce it.
 +///
 +/// This was determined by trial and error with some extra buffer added.
-+pub(crate) const LIVE_MESSAGE_DURATION: Duration = Duration::from_millis(300);
++///
++/// Public for platform hosts that write announcements out themselves (the web's semantics DOM), so every platform
++/// clears a message after the same time. The trailing no-break space that makes a repeated message differ is added
++/// here, once, for every platform ([`Window::announce`]).
++pub const LIVE_MESSAGE_DURATION: Duration = Duration::from_millis(300);
 +
 +/// Each assertiveness's live region: its AccessKit politeness and fixed node id. Ids sit at the top of the
 +/// `u64` range, away from element-id hashes in practice. To add a level: a row here and an `Assertiveness` variant.

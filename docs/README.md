@@ -73,6 +73,7 @@ How the code works:
 | [haptics.md](haptics.md) | Patch 0018 and Android: `Window::perform_haptic`, the long-press haptic from the behaviour table, each kind per platform (Android, iOS, web), the Android pull, the tests |
 | [desktop-touch-behaviour.md](desktop-touch-behaviour.md) | Desktop touch on the macOS, Windows and Linux rows: Flutter's slops per pointer kind, drag devices, physics, touch target, what is not ported, the tests |
 | [a11y-core.md](a11y-core.md) | Patches 0074–0076 and `parallax-ext`'s `text_field_a11y`: `aria_live` and `Window::announce`, scroll containers' scroll state and actions, native views' placeholder, graft and node → view map, screen-reader editable text fields, their tests |
+| [a11y-activation.md](a11y-activation.md) | Patches 0094 and 0091: where activation answers with the whole tree (and why not on macOS, Windows, iOS, Linux), grafts after the answer; one heading level rule |
 | [text-selection.md](text-selection.md) | Flutter's text selection for Android and touch desktops (`parallax-ext`): the engine, how an app feeds it and draws its overlay, the per-platform rules |
 | [text-selection-tests.md](text-selection-tests.md) | Text selection's tests, live checks under Weston, what is not ported, other implementations |
 | [os-settings.md](os-settings.md) | Patches 0039–0043 and Android: the OS's reduce-motion and reduce-transparency settings as `App::reduce_motion` / `reduce_transparency`, what each target reads and how it follows changes, the app override, checking it |

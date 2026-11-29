@@ -2,7 +2,7 @@
   "_doc": "hello's accessibility screen as every adapter must expose it. Read by examples/hello/src/a11y/tests.rs and the platform dump checks; docs/examples-a11y.md explains each field. Add a row per new node or action.",
   "entry": {"id": "a11y-open", "role": "Button", "name": "Accessibility", "value": null, "states": {}, "actions": ["Click", "Focus"], "parent": "window"},
   "nodes": [
-    {"id": "a11y-screen", "role": "ScrollView", "name": "Accessibility", "value": null, "states": {"scroll_y": 0, "scroll_y_min": 0, "scroll_y_max": 0}, "actions": ["SetScrollOffset"], "parent": "window"},
+    {"id": "a11y-screen", "role": "ScrollView", "name": "Accessibility", "value": null, "states": {"scroll_y": 0, "scroll_y_min": 0, "scroll_y_max": 0}, "actions": [], "parent": "window"},
     {"id": "a11y-back", "role": "Button", "name": "Back", "value": null, "states": {}, "actions": ["Click", "Focus"], "parent": "a11y-screen"},
     {"id": "a11y-title", "role": "Heading", "name": "Accessibility", "value": null, "states": {"level": 0}, "actions": [], "parent": "a11y-screen"},
     {"id": "a11y-controls", "role": "Heading", "name": "Controls", "value": null, "states": {"level": 1}, "actions": [], "parent": "a11y-screen"},

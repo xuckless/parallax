@@ -1,19 +1,22 @@
 Desktop native views in the accessibility tree: macOS lists the NSView, Windows a view's UIA provider, in place.
 
 What: both backends implement core patch 0076's `PlatformWindow::a11y_native_views`, handing the adapter, before
-each tree update, the platform object of every placeholder without a grafted tree (a graft is the view's content):
+each tree update, the platform object of every placeholder GPUI passes (only those without a grafted tree: a graft is
+the view's content):
 - macOS: `NativeViews::a11y_views` (the attached `NSView`s) → `SubclassingAdapter::set_native_views`
   (parallax-accesskit-macos, AccessKit patch 0008): the placeholder lists the view as its child.
 - Windows: new file `a11y_native_views.rs`. `gpui_windows::set_native_view_automation_provider(&view, provider)`
   keeps a view's UIA provider until the view goes and, with the placeholders of the tree last sent, hands them to
-  `Adapter::set_native_views` (parallax-accesskit-windows, AccessKit patch 0002) at once and before each tree
-  update: the placeholder's fragment has it as its child. A swap chain has no provider: graft only. WebView2's
+  `Adapter::set_native_views` (parallax-accesskit-windows, AccessKit patch 0002) at once, when a view goes and before
+  each tree update: the placeholder's fragment has it as its child. While the adapter is mid-call the hand-over
+  waits for the next frame, and a nested `WM_GETOBJECT` goes to `DefWindowProc` (`try_borrow_mut`) instead of
+  panicking on the adapter's borrow. A swap chain has no provider: graft only. WebView2's
   provider (`ICoreWebView2CompositionController2::get_AutomationProvider`) does not fit yet: it navigates as the
   HWND's child (docs/desktop-a11y-native-views.md).
 Wayland needs nothing here: grafts reach AT-SPI through accesskit_unix (AT-SPI's Socket/Plug embedding is not in
 accesskit_unix).
 Hooks into upstream files: one trait method each in macOS and Windows window.rs, a field on `WindowsWindowState`,
-a module line and an export in gpui_windows.rs; `native_view_tree` becomes `pub(crate)`.
+a module line and an export in gpui_windows.rs, `try_borrow_mut` in events.rs's `handle_wm_getobject`; `native_view_tree` becomes `pub(crate)`.
 
 Why: a native view was outside reading order on macOS and unreachable on Windows (docs/desktop-a11y.md).
 
@@ -40,22 +43,21 @@ index 7cef815..13856d5 100644
  
  struct A11yActivationHandler {
 diff --git a/gpui-pre-macos/src/window/native_views.rs b/gpui-pre-macos/src/window/native_views.rs
-index b6b0ad9..3cb011b 100644
+index b6b0ad9..d27abb4 100644
 --- a/gpui-pre-macos/src/window/native_views.rs
 +++ b/gpui-pre-macos/src/window/native_views.rs
-@@ -108,6 +108,28 @@ impl NativeViews {
+@@ -108,6 +108,27 @@ impl NativeViews {
          })
      }
  
 +    /// The attached views at their placeholder nodes, for the accessibility adapter to list in reading order
-+    /// (parallax-accesskit-macos). A view with a grafted tree is left out: the graft is its content.
++    /// (parallax-accesskit-macos). GPUI passes only placeholders without a graft: a graft is its view's content.
 +    pub(super) fn a11y_views(
 +        &self,
 +        nodes: &[gpui::NativeViewA11yNode],
 +    ) -> Vec<(accesskit::NodeId, *mut c_void)> {
 +        nodes
 +            .iter()
-+            .filter(|node| node.tree_id.is_none())
 +            .filter_map(|node| {
 +                let attached = self
 +                    .views
@@ -74,10 +76,10 @@ index b6b0ad9..3cb011b 100644
              .iter()
 diff --git a/gpui-pre-windows/src/a11y_native_views.rs b/gpui-pre-windows/src/a11y_native_views.rs
 new file mode 100644
-index 0000000..8057ddd
+index 0000000..51bd1c5
 --- /dev/null
 +++ b/gpui-pre-windows/src/a11y_native_views.rs
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,81 @@
 +//! Native views' own UI Automation providers, stitched in at their placeholder nodes.
 +//!
 +//! A `NativeView` is a placeholder node in the window's accessibility tree (core's `native_view/a11y.rs`). A view
@@ -124,13 +126,14 @@ index 0000000..8057ddd
 +    true
 +}
 +
-+/// Forgets a dropped view's provider.
++/// Forgets a dropped view's provider, and takes it from the adapter at once.
 +pub(crate) fn remove(state: &WindowsWindowState, view: gpui::NativeViewId) {
 +    state
 +        .native_view_providers
 +        .borrow_mut()
 +        .providers
 +        .remove(&view);
++    hand_over(state);
 +}
 +
 +/// Records the placeholders of the tree about to be sent and hands their providers to the adapter.
@@ -139,19 +142,22 @@ index 0000000..8057ddd
 +    hand_over(state);
 +}
 +
-+/// Gives the adapter the providers of the placeholders in the tree. A view with a grafted tree is left out: the
-+/// graft is its content.
++/// Gives the adapter the providers of the placeholders in the tree (GPUI passes only those without a graft: a graft
++/// is its view's content). While the adapter is busy (inside its own call, as when it asks for the tree) the next
++/// frame's hand-over brings them.
 +fn hand_over(state: &WindowsWindowState) {
 +    let stitched = {
 +        let views = state.native_view_providers.borrow();
 +        views
 +            .nodes
 +            .iter()
-+            .filter(|node| node.tree_id.is_none())
 +            .filter_map(|node| Some((node.node_id, views.providers.get(&node.view)?.clone())))
 +            .collect()
 +    };
-+    if let Some(a11y) = state.a11y.borrow_mut().as_mut() {
++    let Ok(mut a11y) = state.a11y.try_borrow_mut() else {
++        return;
++    };
++    if let Some(a11y) = a11y.as_mut() {
 +        a11y.adapter.set_native_views(stitched).log_err();
 +    }
 +}
@@ -196,6 +202,23 @@ index f68f293..017f5ed 100644
          // At once, as a dropped `NSView` leaves its window; while the window draws (app code it runs, such as a
          // device-changed callback, may drop a view), at the start of the next frame.
          match window.state.renderer.try_borrow_mut() {
+diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
+index 59f9272..7c3ca71 100644
+--- a/gpui-pre-windows/src/events.rs
++++ b/gpui-pre-windows/src/events.rs
+@@ -1068,7 +1068,11 @@ impl WindowsWindowInner {
+ 
+     fn handle_wm_getobject(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+         let result = {
+-            let mut a11y = self.state.a11y.borrow_mut();
++            // A nested `WM_GETOBJECT` (sent while the adapter answers the outer one) goes to `DefWindowProc`: the
++            // adapter is mid-call.
++            let Ok(mut a11y) = self.state.a11y.try_borrow_mut() else {
++                return None;
++            };
+             let a11y = a11y.as_mut()?;
+             a11y.adapter.handle_wm_getobject(
+                 accesskit_windows::WPARAM(wparam.0),
 diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
 index 866e88b..2eb15a0 100644
 --- a/gpui-pre-windows/src/gpui_windows.rs

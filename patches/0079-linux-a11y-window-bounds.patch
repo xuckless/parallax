@@ -93,10 +93,10 @@ index a4db836..11cac70 100644
      }
  }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 617bae7..a096e74 100644
+index 120f57c..8f927b6 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -1918,6 +1918,9 @@ impl Window {
+@@ -1922,6 +1922,9 @@ impl Window {
                      })
                  },
              });
@@ -106,7 +106,7 @@ index 617bae7..a096e74 100644
  
              // A11y can be activated at any time, and so we cannot compute a
              // correct `TreeUpdate` on-demand. When this happens, we return a
-@@ -3279,6 +3282,7 @@ impl Window {
+@@ -3283,6 +3286,7 @@ impl Window {
          }
          self.viewport_size = self.platform_window.content_size();
          self.last_window_bounds = self.platform_window.window_bounds();

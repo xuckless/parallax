@@ -20,8 +20,9 @@ What the patches fix:
   calls it, and Wayland's was a no-op, so AT-SPI's frame had no extents (`-1` rect) and X11's screen coordinates were
   never set. Core now calls it after `a11y_init` and on every move and resize, as accesskit_winit does.
 - **[0081](../patches/0081-a11y-password-mask.patch)** (security): `accesskit_consumer` 0.38 hands a
-  `PasswordInput`'s value and text runs to every adapter unmasked. AccessKit #841 (0.39) is ported into the tree
-  builder; `gpui::PASSWORD_MASKING_CHARACTER` is the one mask character. Drop it once GPUI pins consumer 0.39+.
+  `PasswordInput`'s value and text runs to every adapter unmasked. AccessKit #841 (0.39) is ported: every tree is
+  masked as it leaves GPUI, grafts included, every character always; `gpui::PASSWORD_MASKING_CHARACTER` is the one
+  mask character. Drop it once GPUI pins consumer 0.39+.
 - **[0080](../patches/0080-a11y-aria-set-position.patch)**, **[0091](../patches/0091-a11y-level-from-one.patch)**:
   `aria_position_in_set` and `aria_level` count from 1 (ARIA), AccessKit from 0; an item's size moves to its
   container. Upstream's task list read "Write code, 2" and its `aria_level(1)` heading was level 2 to Narrator.

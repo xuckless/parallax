@@ -33,8 +33,8 @@ desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-
   can stay on each item.
 - Password text is masked in GPUI's tree: a `PasswordInput`'s value and text runs read as one U+2022
   (`gpui::PASSWORD_MASKING_CHARACTER`) per character for every adapter and in `Window::debug_a11y_tree_json` (fork
-  patch 0081, AccessKit #841 ported). Migration: none; code that masked its own password nodes can stop (a value of
-  one repeated character is taken as masked already, as AccessKit does).
+  patch 0081, AccessKit #841 ported), always, also when the app sets the value after pushing the node and in a native
+  view's grafted tree. Migration: none; code that masked its own password nodes can stop.
 - `App::text_scale_factor` is no longer 1.0 on Android (the system font scale), the web (the browser's font size,
   the root font size over 16 px, fork patch 0078) and iOS (Dynamic Type, fork patch 0083), and
   `on_text_scale_factor_change` fires there. Migration: apps that multiply text sizes by it get larger text where the
@@ -51,7 +51,9 @@ desktop fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-
   screen reader's scroll actions, `SetScrollOffset` and `ScrollIntoView` (`uniform_list` takes `.role(…)` and the
   aria builders; `list` gets `.id(…)`, `.role(…)`, `.aria_label(…)`); native views in the tree, a placeholder node
   per view (`set_accessibility_label`, `set_accessibility_role`), `set_accessibility_tree` to graft the view's own
-  tree, `on_accessibility_action`, and `PlatformWindow::a11y_native_views` for adapters.
+  tree (it returns `Result<(), InvalidGraft>`: a tree without its root, or naming a node it lacks, is refused),
+  `on_accessibility_action`, and `PlatformWindow::a11y_native_views` for adapters (placeholders without a graft
+  only). `gpui::LIVE_MESSAGE_DURATION` (300 ms) is public for hosts that write announcements out.
 - GPUI's test platform plays a screen reader (`simulate_a11y_activation`, `simulate_a11y_action`,
   `a11y_tree_updates`; fork patch 0073), so apps can test their accessibility tree on the host.
 - `parallax_ext::text_field_a11y`: any `EntityInputHandler` field becomes screen-reader editable (`SetValue`,

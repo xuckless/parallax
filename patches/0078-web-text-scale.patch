@@ -5,7 +5,8 @@ text-scale hook, ec7624f, filled only on Linux) from a new file `text_scale.rs`,
 platform_dispatcher.dart: the factor is the computed font size of `<html>` over 16 px (`findBrowserTextScaleFactor`,
 `parseFontSize`: `computedStyleMap` where the browser has it, else `getComputedStyle`), and an off-screen paragraph
 hidden from screen readers, watched by a `ResizeObserver`, rereads it when the font size changes and calls GPUI's
-callback when it moved (`_addTypographySettingsObserver`, `_updateTextScaleFactor`). Not ported: the paragraph's
+callback when it moved (`_addTypographySettingsObserver`, `_updateTextScaleFactor`); observing again disconnects the
+old observer before its callback is dropped. Not ported: the paragraph's
 line-height, letter-, word- and paragraph-spacing overrides (GPUI has nothing to take them).
 
 Why: the browser's font size setting (Chrome: Settings > Appearance > Font size; Firefox: Default font size) is how a
@@ -77,10 +78,10 @@ index 3b513f9..4580859 100644
      }
 diff --git a/gpui-pre-web/src/text_scale.rs b/gpui-pre-web/src/text_scale.rs
 new file mode 100644
-index 0000000..b3b2262
+index 0000000..cc02cbf
 --- /dev/null
 +++ b/gpui-pre-web/src/text_scale.rs
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,148 @@
 +// `find_browser_text_scale_factor`, `parse_font_size` and `TypographyObserver::new` are ported from flutter/flutter
 +// engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher.dart (`findBrowserTextScaleFactor`,
 +// `_addTypographySettingsObserver`, `_updateTextScaleFactor`) and safe_browser_api.dart (`parseFontSize`) @ 3.50.1
@@ -131,12 +132,17 @@ index 0000000..b3b2262
 +    })
 +}
 +
-+/// The text scale GPUI reads and the hidden paragraph that tells it about changes.
++/// The text scale GPUI reads, and the hidden paragraph that tells it about changes once [`Self::observe`] started.
 +pub(crate) struct TypographyObserver {
 +    factor: Rc<Cell<f32>>,
-+    element: Option<web_sys::HtmlElement>,
-+    observer: Option<web_sys::ResizeObserver>,
-+    _closure: Option<Closure<dyn FnMut(js_sys::Array)>>,
++    following: Option<Following>,
++}
++
++/// The paragraph whose size follows the font size, the observer watching it and the observer's callback.
++struct Following {
++    element: web_sys::HtmlElement,
++    observer: web_sys::ResizeObserver,
++    _closure: Closure<dyn FnMut(js_sys::Array)>,
 +}
 +
 +impl TypographyObserver {
@@ -144,9 +150,7 @@ index 0000000..b3b2262
 +    pub(crate) fn new(browser_window: &web_sys::Window) -> Self {
 +        Self {
 +            factor: Rc::new(Cell::new(find_browser_text_scale_factor(browser_window))),
-+            element: None,
-+            observer: None,
-+            _closure: None,
++            following: None,
 +        }
 +    }
 +
@@ -156,12 +160,15 @@ index 0000000..b3b2262
 +
 +    /// `_addTypographySettingsObserver`: a paragraph off screen above the window, hidden from screen readers, whose
 +    /// size follows the font size; each resize rereads the factor and calls `changed` when it moved
-+    /// (`_updateTextScaleFactor`, then `invokeOnTextScaleFactorChanged`).
++    /// (`_updateTextScaleFactor`, then `invokeOnTextScaleFactorChanged`). Observing again replaces the old paragraph
++    /// and callback.
 +    pub(crate) fn observe(
 +        &mut self,
 +        browser_window: &web_sys::Window,
 +        mut changed: Box<dyn FnMut()>,
 +    ) {
++        // Disconnected before its callback is dropped: the browser must never call a dropped closure.
++        self.following = None;
 +        let Some(document) = browser_window.document() else {
 +            return;
 +        };
@@ -208,20 +215,18 @@ index 0000000..b3b2262
 +            return;
 +        };
 +        observer.observe(&element);
-+        self.element = Some(element);
-+        self.observer = Some(observer);
-+        self._closure = Some(closure);
++        self.following = Some(Following {
++            element,
++            observer,
++            _closure: closure,
++        });
 +    }
 +}
 +
-+impl Drop for TypographyObserver {
++impl Drop for Following {
 +    /// `_disconnectTypographySettingsObserver`.
 +    fn drop(&mut self) {
-+        if let Some(observer) = &self.observer {
-+            observer.disconnect();
-+        }
-+        if let Some(element) = &self.element {
-+            element.remove();
-+        }
++        self.observer.disconnect();
++        self.element.remove();
 +    }
 +}

@@ -4,7 +4,7 @@ What:
 - `aria_position_in_set` takes ARIA's position, from 1 (`aria-posinset`), and writes AccessKit's index, from 0.
 - A node with a position in its set (an item) gives its set size to its container, the node AccessKit's adapters
   read it from (`Node::size_of_set_from_container`), unless the container has its own; the item keeps none, so its
-  children no longer inherit it. New file `window/a11y/aria_sets.rs`; `A11yNodeBuilder::push` and `push_leaf` call it.
+  children no longer inherit it. New file `window/a11y/aria_sets.rs`; the builder's `on_add` hook (0075) calls it.
 - The two builders' docs say which terms they take.
 
 Tests: `window::a11y::aria_sets::tests` (one row per case) and `test_write_a11y_info_aria_position_counts_from_one`
@@ -67,7 +67,7 @@ index 28405c2..dfdb717 100644
      /// Enter/Space -> synthesized click press/release pairing.
      struct KeyboardActivationTest {
 diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 1ef1d5f..9cc6ea1 100644
+index f2a2863..904477e 100644
 --- a/gpui-pre/src/window/a11y.rs
 +++ b/gpui-pre/src/window/a11y.rs
 @@ -101,6 +101,7 @@
@@ -78,32 +78,18 @@ index 1ef1d5f..9cc6ea1 100644
  pub(crate) mod debug;
  pub(crate) mod scroll;
  
-@@ -446,10 +447,11 @@ impl A11yNodeBuilder {
-     /// top-of-stack node.
-     ///
-     /// Returns `true` if the node was successfully pushed.
--    pub(crate) fn push(&mut self, id: NodeId, node: accesskit::Node) -> bool {
-+    pub(crate) fn push(&mut self, id: NodeId, mut node: accesskit::Node) -> bool {
-         if !self.can_push(id) {
-             return false;
-         }
-+        self.lift_set_size(&mut node);
+@@ -452,8 +453,9 @@ impl A11yNodeBuilder {
+     }
  
-         if let Some(parent) = self.nodes_stack.last_mut() {
-             parent.push_child(id);
-@@ -467,10 +469,11 @@ impl A11yNodeBuilder {
-     /// followed by a [`Self::pop`].
-     ///
-     /// Returns `true` if the node was successfully pushed.
--    pub(crate) fn push_leaf(&mut self, id: NodeId, node: accesskit::Node) -> bool {
-+    pub(crate) fn push_leaf(&mut self, id: NodeId, mut node: accesskit::Node) -> bool {
-         if !self.can_push(id) {
-             return false;
+     /// What every node added this frame, pushed or a leaf, goes through once: the frame's records of it (its parent
+-    /// here). To record more of a node, add a line.
+-    fn on_add(&mut self, id: NodeId, _node: &mut accesskit::Node) {
++    /// here) and what GPUI fills in (its set size). To record more of a node, add a line.
++    fn on_add(&mut self, id: NodeId, node: &mut accesskit::Node) {
++        self.lift_set_size(node);
+         if let Some(parent) = self.ids_stack.last() {
+             self.parents.insert(id, *parent);
          }
-+        self.lift_set_size(&mut node);
- 
-         if let Some(parent) = self.nodes_stack.last_mut() {
-             parent.push_child(id);
 diff --git a/gpui-pre/src/window/a11y/aria_sets.rs b/gpui-pre/src/window/a11y/aria_sets.rs
 new file mode 100644
 index 0000000..5cdf686

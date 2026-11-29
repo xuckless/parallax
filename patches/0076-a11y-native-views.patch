@@ -7,9 +7,15 @@ focused the placeholder is the tree's focus). `set_accessibility_tree(Some(TreeU
 tree (a web view's, from CEF's accessibility handler): the placeholder gets AccessKit's `set_tree_id` (only where the
 view shows; one graft node per tree) and the view's tree goes to the adapter after the window's, with a `TreeId`
 GPUI picks per view, whenever it changed or its graft node came back. Actions on its nodes reach
-`on_accessibility_action`. `PlatformWindow::a11y_native_views(&[NativeViewA11yNode])` (default: nothing) tells the
-adapter, before each tree update, which nodes are native views, for Android `addChild`, iOS `accessibilityElements`,
-web `aria-owns`; `Window::a11y_native_view_nodes()` returns the same. `debug_a11y_tree_json` shows `tree_id`.
+`on_accessibility_action`. A tree AccessKit's consumer would panic on (no `tree`, or a root, focus or child that is
+not among its nodes) is refused with `InvalidGraft`. While the adapter lacks a focused view's grafted tree (the first
+frame, the node coming back, a new adapter tree) the root stands focused, and a focus-only update moves the focus to
+the graft node once the tree is sent: the consumer panics on a focused graft node without its tree.
+`PlatformWindow::a11y_native_views(&[NativeViewA11yNode])` (default: nothing) tells the adapter, before each tree
+update, which nodes are native views without a graft (a graft is its view's content, so grafted placeholders are
+never passed), for Android `addChild`, iOS `accessibilityElements`, web `aria-owns`;
+`Window::a11y_native_view_nodes()` returns the same. `debug_a11y_tree_json` shows `tree_id`. A dev-dependency on
+`accesskit_consumer` 0.38 (the version GPUI's adapters use) lets the tests play every update through it.
 Hooks into upstream files: one trait method (platform.rs), three lines around the tree update and one at the top
 of `handle_a11y_action` (window.rs), two fields and an accessor (a11y.rs), a JSON key; native_view.rs gets a field
 and its element's id, role and prepaint call.
@@ -18,11 +24,27 @@ Why: AccessKit has no foreign-view node; a placeholder plus grafts (`accesskit_c
 platform's own stitching are the two ways a screen reader reaches a native view in reading order.
 
 Tests: `window::native_view::a11y::tests` through a test window (0073's test screen reader): placeholder, graft
-lifecycle rows (set, unchanged, changed, unpainted, painted again, removed; each graft after its graft node), an
-action on a grafted node, focus.
+lifecycle rows (set, unchanged, changed, unpainted, painted again, removed; each graft after its graft node; only
+ungrafted placeholders listed), an action on a grafted node, focus, refused trees (one row per `InvalidGraft`), and a
+focused graft through `accesskit_consumer::Tree` (activated focused, changed, unpainted, painted again,
+reactivated), which panicked before the focus rule.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
+diff --git a/gpui-pre/Cargo.toml b/gpui-pre/Cargo.toml
+index c9ab2ca..db8e2fe 100644
+--- a/gpui-pre/Cargo.toml
++++ b/gpui-pre/Cargo.toml
+@@ -586,6 +586,9 @@ version = "1.2.0"
+ version = "1.1.0"
+ optional = true
+ 
++[dev-dependencies.accesskit_consumer]
++version = "0.38"
++
+ [build-dependencies.embed-resource]
+ version = "3.0"
+ optional = true
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
 index 0a6d773..bb969d6 100644
 --- a/gpui-pre/src/platform.rs
@@ -40,19 +62,19 @@ index 0a6d773..bb969d6 100644
      fn as_test(&mut self) -> Option<&mut TestWindow> {
          None
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 3ff49be..92c3692 100644
+index 68f95c2..2d05bb6 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -80,7 +80,7 @@ mod prompts;
  pub use a11y::A11ySubtreeBuilder;
- pub use a11y::announce::Assertiveness;
+ pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
  use native_view::NativeViewState;
 -pub use native_view::{NativeView, NativeViewId};
-+pub use native_view::{NativeView, NativeViewA11yNode, NativeViewId};
++pub use native_view::{InvalidGraft, NativeView, NativeViewA11yNode, NativeViewId};
  mod native_view_input;
  pub mod native_view_placement;
  use native_view_input::Occlusion;
-@@ -4515,7 +4515,13 @@ impl Window {
+@@ -4515,7 +4515,10 @@ impl Window {
                      "Sending a11y tree update: {} nodes",
                      tree_update.nodes.len()
                  );
@@ -60,13 +82,10 @@ index 3ff49be..92c3692 100644
 +                    .a11y_native_views(&self.a11y.native_view_nodes);
                  self.platform_window.a11y_tree_update(tree_update);
 +                self.send_native_view_trees();
-+            } else {
-+                // The adapter's tree is gone or stale: every graft goes out again with the next update.
-+                self.a11y.grafts_sent.clear();
              }
          }
      }
-@@ -8153,6 +8159,9 @@ impl Window {
+@@ -8153,6 +8156,9 @@ impl Window {
  
      #[cfg(not(target_family = "wasm"))]
      pub(crate) fn handle_a11y_action(&mut self, request: accesskit::ActionRequest, cx: &mut App) {
@@ -77,38 +96,54 @@ index 3ff49be..92c3692 100644
          // mutably, then restore them afterward.
          if let Some(mut listeners) = self.a11y.action_listeners.remove(&request.target_node) {
 diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 32fc2ee..1ef1d5f 100644
+index 55a9f53..f2a2863 100644
 --- a/gpui-pre/src/window/a11y.rs
 +++ b/gpui-pre/src/window/a11y.rs
-@@ -153,6 +153,10 @@ pub(crate) struct A11y {
+@@ -153,6 +153,13 @@ pub(crate) struct A11y {
      pub(crate) action_listeners: FxHashMap<NodeId, Vec<(Action, A11yActionListener)>>,
      /// This frame's scroll containers, for the scroll actions ([`scroll`]).
      pub(crate) scroll_containers: FxHashMap<NodeId, scroll::ScrollContainer>,
-+    /// This frame's native-view placeholders (window/native_view/a11y.rs).
++    /// This frame's native-view placeholders for the platform to stitch its views in at (window/native_view/a11y.rs).
 +    pub(crate) native_view_nodes: Vec<crate::NativeViewA11yNode>,
-+    /// The grafted trees sent with the last tree update, so one is resent when its graft node comes back.
++    /// This frame's graft nodes: each placeholder whose view's own tree is grafted there, and its view.
++    pub(crate) native_view_grafts: Vec<(NodeId, crate::NativeViewId)>,
++    /// The grafted trees the adapter holds: sent since its tree was last new. Cleared whenever a frame's tree is not
++    /// sent, so every graft goes out again with the next one.
 +    pub(crate) grafts_sent: FxHashSet<accesskit::TreeId>,
      /// The window's title, used to label the root node so assistive
      /// technology can tell windows apart.
      window_title: Option<SharedString>,
-@@ -184,6 +188,8 @@ impl A11y {
+@@ -184,6 +191,9 @@ impl A11y {
              node_bounds: FxHashMap::default(),
              action_listeners: FxHashMap::default(),
              scroll_containers: FxHashMap::default(),
 +            native_view_nodes: Vec::new(),
++            native_view_grafts: Vec::new(),
 +            grafts_sent: FxHashSet::default(),
              window_title,
              last_focus_without_node: None,
              debug: debug::A11yDebug::default(),
-@@ -285,6 +291,7 @@ impl A11y {
+@@ -219,6 +229,10 @@ impl A11y {
+     /// for more commentary.
+     pub(crate) fn sync_active_flag(&mut self) {
+         self.active_this_frame = self.is_enabled() && self.active_flag.load(Ordering::SeqCst);
++        if !self.active_this_frame {
++            // No tree goes out: the adapter's tree, if any, is gone or stale by the next one.
++            self.grafts_sent.clear();
++        }
+     }
+ 
+     pub(crate) fn is_enabled(&self) -> bool {
+@@ -285,6 +299,8 @@ impl A11y {
          self.node_bounds.clear();
          self.action_listeners.clear();
          self.scroll_containers.clear();
 +        self.native_view_nodes.clear();
++        self.native_view_grafts.clear();
          self.nodes.begin_frame(self.window_title.as_ref());
      }
  
-@@ -475,6 +482,10 @@ impl A11yNodeBuilder {
+@@ -479,6 +495,10 @@ impl A11yNodeBuilder {
          true
      }
  
@@ -134,7 +169,7 @@ index 9670b32..2c78f65 100644
          aria.insert("clips_children".into(), json!(true));
      }
 diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
-index dfe048b..8a6fe0e 100644
+index dfe048b..2061c8b 100644
 --- a/gpui-pre/src/window/native_view.rs
 +++ b/gpui-pre/src/window/native_view.rs
 @@ -5,6 +5,9 @@ use crate::{
@@ -143,7 +178,7 @@ index dfe048b..8a6fe0e 100644
  use anyhow::{Context as _, Result};
 +
 +mod a11y;
-+pub use a11y::NativeViewA11yNode;
++pub use a11y::{InvalidGraft, NativeViewA11yNode};
  use collections::HashSet;
  use std::{
      any::{Any, TypeId},
@@ -208,10 +243,10 @@ index dfe048b..8a6fe0e 100644
  
 diff --git a/gpui-pre/src/window/native_view/a11y.rs b/gpui-pre/src/window/native_view/a11y.rs
 new file mode 100644
-index 0000000..eab61f5
+index 0000000..c422c47
 --- /dev/null
 +++ b/gpui-pre/src/window/native_view/a11y.rs
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,277 @@
 +//! Native views in the accessibility tree.
 +//!
 +//! AccessKit has no node for a foreign view, so each native view's element is a placeholder node: a stable id (from
@@ -222,24 +257,41 @@ index 0000000..eab61f5
 +//!   [`NativeView::set_accessibility_tree`]. The placeholder becomes an AccessKit graft node (`Node::set_tree_id`)
 +//!   and the view's tree is sent after the window's own, as its own [`TreeUpdate`] with that [`TreeId`];
 +//!   `accesskit_consumer` 0.38 stitches it in and routes its actions back here ([`NativeView::on_accessibility_action`]).
-+//! - **Platform stitching.** Each frame the window tells its platform which nodes are native views
++//! - **Platform stitching.** Each frame the window tells its platform which nodes are native views without a graft
 +//!   ([`PlatformWindow::a11y_native_views`](crate::PlatformWindow::a11y_native_views)), so an adapter can put the
-+//!   platform's own view there: Android `addChild(View)`, iOS `accessibilityElements`, the web `aria-owns`.
++//!   platform's own view there: Android `addChild(View)`, iOS `accessibilityElements`, the web `aria-owns`. A grafted
++//!   placeholder is never passed: its graft is its content.
 +
 +use super::{NativeView, NativeViewId, NativeViewState};
 +use crate::{App, GlobalElementId, SharedString, Window};
 +use accesskit::{ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate, Uuid};
 +use std::rc::{Rc, Weak};
 +
-+/// A native view's placeholder node in the frame last built: what platform adapters stitch the view in by.
++/// A native view's placeholder node in the frame last built, with no tree grafted there: what platform adapters
++/// stitch the platform's view in by.
 +#[derive(Clone, Debug, PartialEq)]
 +pub struct NativeViewA11yNode {
 +    /// The placeholder's node in the window's tree.
 +    pub node_id: NodeId,
 +    /// The view, as the platform window's `attach_native_view` was given it.
 +    pub view: NativeViewId,
-+    /// The tree grafted at the node, when the app gave the view one.
-+    pub tree_id: Option<TreeId>,
++}
++
++/// Why [`NativeView::set_accessibility_tree`] refused a tree: AccessKit's consumer, in every platform adapter, would
++/// panic on it.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
++pub enum InvalidGraft {
++    /// The update has no `tree`: a graft is the view's whole tree, its root included.
++    #[error("a grafted tree needs `tree` set to its root: pass the view's whole tree")]
++    NoTree,
++    /// The root, the focus or a child names a node the update does not hold.
++    #[error("the grafted tree's {what} {node:?} is not among its nodes")]
++    MissingNode {
++        /// Which reference: "root", "focus" or "child".
++        what: &'static str,
++        /// The node it names.
++        node: NodeId,
++    },
 +}
 +
 +/// Handles an action a screen reader sent to a node of a native view's grafted tree.
@@ -280,6 +332,22 @@ index 0000000..eab61f5
 +    }
 +}
 +
++/// Refuses a grafted tree AccessKit's consumer would panic on: one without its root, or naming a node it lacks.
++fn check_graft(update: &TreeUpdate) -> Result<(), InvalidGraft> {
++    let tree = update.tree.as_ref().ok_or(InvalidGraft::NoTree)?;
++    let has = |id: &NodeId| update.nodes.iter().any(|(node_id, _)| node_id == id);
++    let children = update.nodes.iter().flat_map(|(_, node)| node.children());
++    let named = [("root", &tree.root), ("focus", &update.focus)]
++        .into_iter()
++        .chain(children.map(|child| ("child", child)));
++    for (what, node) in named {
++        if !has(node) {
++            return Err(InvalidGraft::MissingNode { what, node: *node });
++        }
++    }
++    Ok(())
++}
++
 +/// The high half of every graft's [`TreeId`] ("parallax" in ASCII); the low half is the view's id, unique per window.
 +const GRAFT_TREE_NAMESPACE: u64 = 0x7061_7261_6c6c_6178;
 +
@@ -302,17 +370,31 @@ index 0000000..eab61f5
 +    ///
 +    /// Pass the view's whole tree each time (`tree` set to its root); GPUI sets the update's `tree_id` to the
 +    /// view's own and sends it after the next frame's window tree. Node ids are the view's, separate from the
-+    /// window's. Actions on its nodes go to [`on_accessibility_action`](Self::on_accessibility_action).
-+    pub fn set_accessibility_tree(&self, update: Option<TreeUpdate>, cx: &mut App) {
-+        let tree_id = tree_id(self.0.id);
-+        self.0.a11y.borrow_mut().graft = update.map(|update| Graft {
-+            update: TreeUpdate { tree_id, ..update },
-+            delivery: Delivery::Pending,
-+        });
++    /// window's. Actions on its nodes go to [`on_accessibility_action`](Self::on_accessibility_action). A tree
++    /// AccessKit could not take (no root, or a root, focus or child that is not among its nodes) is refused and the
++    /// graft stays as it was.
++    pub fn set_accessibility_tree(
++        &self,
++        update: Option<TreeUpdate>,
++        cx: &mut App,
++    ) -> Result<(), InvalidGraft> {
++        let graft = match update {
++            Some(update) => {
++                check_graft(&update)?;
++                let tree_id = tree_id(self.0.id);
++                Some(Graft {
++                    update: TreeUpdate { tree_id, ..update },
++                    delivery: Delivery::Pending,
++                })
++            }
++            None => None,
++        };
++        self.0.a11y.borrow_mut().graft = graft;
 +        let window = self.0.window;
 +        cx.defer(move |cx| {
 +            window.update(cx, |_, window, _| window.refresh()).ok();
 +        });
++        Ok(())
 +    }
 +
 +    /// Handles the screen reader's actions on nodes of the grafted tree (a click in a web page, say).
@@ -336,8 +418,8 @@ index 0000000..eab61f5
 +        node.add_action(accesskit::Action::Focus);
 +    }
 +
-+    /// Records the placeholder while it prepaints, on top of the node stack: its focus, its graft (only where the
-+    /// view shows: AccessKit allows one graft node per tree), and the node for the platform.
++    /// Records the placeholder while it prepaints, on top of the node stack: its focus, and either its graft (only
++    /// where the view shows: AccessKit allows one graft node per tree) or the node for the platform to stitch.
 +    pub(super) fn prepaint_a11y(
 +        &self,
 +        id: Option<&GlobalElementId>,
@@ -352,18 +434,27 @@ index 0000000..eab61f5
 +            return;
 +        }
 +        window.a11y.set_focusable(node_id, self.focus_handle.id);
-+        if self.focus_handle.is_focused(window) {
++        let tree_id = (shows_view && self.a11y.borrow().graft.is_some()).then(|| tree_id(self.id));
++        // accesskit_consumer follows a focused graft node into its tree and panics when the adapter has none: until
++        // the adapter holds the tree the root stands focused, and the focus follows the tree
++        // (`send_native_view_trees`).
++        let adapter_has_tree =
++            tree_id.is_none_or(|tree_id| window.a11y.grafts_sent.contains(&tree_id));
++        if self.focus_handle.is_focused(window) && adapter_has_tree {
 +            window.a11y.set_focus(node_id);
 +        }
-+        let tree_id = (shows_view && self.a11y.borrow().graft.is_some()).then(|| tree_id(self.id));
-+        if let (Some(tree_id), Some(node)) = (tree_id, window.a11y.nodes.current_node_mut()) {
-+            node.set_tree_id(tree_id);
++        match tree_id {
++            Some(tree_id) => {
++                if let Some(node) = window.a11y.nodes.current_node_mut() {
++                    node.set_tree_id(tree_id);
++                }
++                window.a11y.native_view_grafts.push((node_id, self.id));
++            }
++            None => window.a11y.native_view_nodes.push(NativeViewA11yNode {
++                node_id,
++                view: self.id,
++            }),
 +        }
-+        window.a11y.native_view_nodes.push(NativeViewA11yNode {
-+            node_id,
-+            view: self.id,
-+            tree_id,
-+        });
 +    }
 +}
 +
@@ -373,32 +464,39 @@ index 0000000..eab61f5
 +        &self.a11y.native_view_nodes
 +    }
 +
-+    /// Sends the grafted trees whose graft nodes the window's tree just sent: a tree that changed, or one whose
-+    /// node is back after a frame without it.
++    /// Sends the grafted trees whose graft nodes the window's tree just sent: a tree that changed, or one the adapter
++    /// lacks (new, or its node is back after a frame without it). A focused view's graft node gets the focus once
++    /// the adapter holds its tree, in a focus-only update.
 +    pub(crate) fn send_native_view_trees(&mut self) {
-+        let grafted: Vec<(NodeId, NativeViewId, TreeId)> = self
-+            .a11y
-+            .native_view_nodes
-+            .iter()
-+            .filter_map(|node| {
-+                node.tree_id
-+                    .map(|tree_id| (node.node_id, node.view, tree_id))
-+            })
-+            .collect();
 +        let sent_before = std::mem::take(&mut self.a11y.grafts_sent);
-+        for (_, view, tree_id) in grafted {
-+            let Some(state) = self.native_view_state(view) else {
++        for (node_id, view) in self.a11y.native_view_grafts.clone() {
++            let Some(state) = self
++                .native_views
++                .iter()
++                .filter_map(Weak::upgrade)
++                .find(|state| state.id == view)
++            else {
 +                continue;
 +            };
 +            let mut a11y = state.a11y.borrow_mut();
 +            let Some(graft) = a11y.graft.as_mut() else {
 +                continue;
 +            };
-+            if graft.delivery == Delivery::Pending || !sent_before.contains(&tree_id) {
++            let tree_id = tree_id(view);
++            let adapter_had_tree = sent_before.contains(&tree_id);
++            if graft.delivery == Delivery::Pending || !adapter_had_tree {
 +                self.platform_window.a11y_tree_update(graft.update.clone());
 +                graft.delivery = Delivery::Delivered;
 +            }
 +            self.a11y.grafts_sent.insert(tree_id);
++            if !adapter_had_tree && state.focus_handle.is_focused(self) {
++                self.platform_window.a11y_tree_update(TreeUpdate {
++                    nodes: Vec::new(),
++                    tree: None,
++                    tree_id: TreeId::ROOT,
++                    focus: node_id,
++                });
++            }
 +        }
 +    }
 +
@@ -422,28 +520,22 @@ index 0000000..eab61f5
 +        }
 +        true
 +    }
-+
-+    fn native_view_state(&self, view: NativeViewId) -> Option<Rc<NativeViewState>> {
-+        self.native_views
-+            .iter()
-+            .filter_map(Weak::upgrade)
-+            .find(|state| state.id == view)
-+    }
 +}
 +
 +#[cfg(test)]
 +mod tests;
 diff --git a/gpui-pre/src/window/native_view/a11y/tests.rs b/gpui-pre/src/window/native_view/a11y/tests.rs
 new file mode 100644
-index 0000000..fc34f6e
+index 0000000..ab2260c
 --- /dev/null
 +++ b/gpui-pre/src/window/native_view/a11y/tests.rs
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,379 @@
 +use super::tree_id;
 +use crate::{
 +    Context, IntoElement, NativeView, ParentElement as _, Render, Styled as _, TestAppContext,
 +    VisualTestContext, Window, div, px,
 +};
++use super::InvalidGraft;
 +use accesskit::{Action, ActionRequest, Node, NodeId, Role, Tree, TreeId, TreeUpdate};
 +use std::{cell::RefCell, ptr::NonNull, rc::Rc};
 +
@@ -541,6 +633,7 @@ index 0000000..fc34f6e
 +                        .view
 +                        .clone()
 +                        .set_accessibility_tree(Some(page("Home")), cx)
++                        .expect("a whole tree")
 +                })
 +            }),
 +            Some(true),
@@ -560,6 +653,7 @@ index 0000000..fc34f6e
 +                        .view
 +                        .clone()
 +                        .set_accessibility_tree(Some(page("News")), cx)
++                        .expect("a whole tree")
 +                })
 +            }),
 +            Some(true),
@@ -594,7 +688,7 @@ index 0000000..fc34f6e
 +        (
 +            "removing the tree removes the graft",
 +            Box::new(|host, cx| {
-+                cx.update(|_, cx| host.read(cx).view.clone().set_accessibility_tree(None, cx))
++                cx.update(|_, cx| host.read(cx).view.clone().set_accessibility_tree(None, cx).expect("no tree"))
 +            }),
 +            Some(false),
 +            vec![],
@@ -611,6 +705,9 @@ index 0000000..fc34f6e
 +            grafted.map(|grafted| grafted.then_some(graft)),
 +            "{name}"
 +        );
++        // Only a placeholder without a graft is the platform's to stitch.
++        let stitched = cx.update(|window, _| window.a11y_native_view_nodes().len());
++        assert_eq!(stitched, usize::from(grafted == Some(false)), "{name}: stitched");
 +        let grafts: Vec<&TreeUpdate> = updates
 +            .iter()
 +            .filter(|update| update.tree_id != TreeId::ROOT)
@@ -644,7 +741,8 @@ index 0000000..fc34f6e
 +        let view = host.read(cx).view.clone();
 +        let heard = heard.clone();
 +        view.on_accessibility_action(move |request, _, _| heard.borrow_mut().push(request));
-+        view.set_accessibility_tree(Some(page("Home")), cx);
++        view.set_accessibility_tree(Some(page("Home")), cx)
++            .expect("a whole tree");
 +    });
 +    cx.simulate_a11y_activation();
 +    let view_id = cx.update(|_, cx| host.read(cx).view.0.id);
@@ -676,4 +774,138 @@ index 0000000..fc34f6e
 +    assert!(focused, "the view's focus handle");
 +    let update = cx.a11y_tree_updates().pop().expect("a tree update");
 +    assert_eq!(update.focus, node, "the placeholder is the tree's focus");
++}
++
++/// Feeds updates through AccessKit's consumer, as every platform adapter does: the first one (an activation's
++/// answer) makes the tree. The consumer panics on an update it cannot take, which aborts a platform adapter.
++fn consume(updates: &[TreeUpdate]) -> accesskit_consumer::Tree {
++    struct Changes;
++    impl accesskit_consumer::TreeChangeHandler for Changes {
++        fn node_added(&mut self, _: &accesskit_consumer::Node) {}
++        fn node_updated(&mut self, _: &accesskit_consumer::Node, _: &accesskit_consumer::Node) {}
++        fn focus_moved(
++            &mut self,
++            _: Option<&accesskit_consumer::Node>,
++            _: Option<&accesskit_consumer::Node>,
++        ) {
++        }
++        fn node_removed(&mut self, _: &accesskit_consumer::Node) {}
++    }
++    let (answer, rest) = updates.split_first().expect("an activation's answer");
++    let mut tree = accesskit_consumer::Tree::new(answer.clone(), true);
++    for update in rest {
++        tree.update_and_process_changes(update.clone(), &mut Changes);
++    }
++    tree
++}
++
++/// A focused native view with a grafted tree: AccessKit's consumer takes every update a screen reader gets (a focused
++/// graft node whose tree the adapter lacks panics it), and focus ends in the graft whenever the view shows.
++#[crate::test]
++fn a_focused_graft_reaches_the_screen_reader(cx: &mut TestAppContext) {
++    let (host, cx) = open(cx);
++    cx.update(|window, cx| {
++        let view = host.read(cx).view.clone();
++        view.set_accessibility_label("Browser");
++        view.set_accessibility_tree(Some(page("Home")), cx)
++            .expect("a whole tree");
++        window.focus(&crate::Focusable::focus_handle(&view, cx), cx);
++    });
++    cx.run_until_parked();
++    fn show(host: &crate::Entity<Host>, cx: &mut VisualTestContext, shown: bool) {
++        cx.update(|_, cx| {
++            host.update(cx, |host, cx| {
++                host.shown = shown;
++                cx.notify()
++            })
++        });
++        cx.run_until_parked();
++    }
++    // (row, step, whether the adapter starts a new tree with it)
++    type Step = Box<dyn Fn(&crate::Entity<Host>, &mut VisualTestContext)>;
++    let rows: Vec<(&str, Step, bool)> = vec![
++        (
++            "activated while the view is focused",
++            Box::new(|_, cx| cx.simulate_a11y_activation()),
++            true,
++        ),
++        (
++            "its tree changes",
++            Box::new(|host, cx| {
++                cx.update(|_, cx| {
++                    host.read(cx)
++                        .view
++                        .clone()
++                        .set_accessibility_tree(Some(page("News")), cx)
++                        .expect("a whole tree")
++                });
++                cx.run_until_parked();
++            }),
++            false,
++        ),
++        ("unpainted", Box::new(|host, cx| show(host, cx, false)), false),
++        ("painted again", Box::new(|host, cx| show(host, cx, true)), false),
++        (
++            "deactivated, then activated again",
++            Box::new(|_, cx| {
++                cx.simulate_a11y_deactivation();
++                cx.update(|window, _| window.refresh());
++                cx.run_until_parked();
++                cx.simulate_a11y_activation();
++            }),
++            true,
++        ),
++    ];
++    let mut tree_start = 0;
++    for (name, step, new_tree) in rows {
++        let before = cx.a11y_tree_updates().len();
++        step(&host, cx);
++        if new_tree {
++            tree_start = before;
++        }
++        let updates = cx.a11y_tree_updates();
++        let sent = &updates[tree_start..];
++        let tree = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| consume(sent)))
++            .unwrap_or_else(|_| panic!("{name}: the consumer refused an update: {sent:#?}"));
++        let focus = tree.state().focus().map(|node| node.role());
++        let shown = cx.update(|_, cx| host.read(cx).shown);
++        let want = if shown { Role::Document } else { Role::Window };
++        assert_eq!(focus, Some(want), "{name}");
++    }
++}
++
++/// A tree AccessKit's consumer would panic on is refused, and the graft stays as it was:
++/// (row, how the page's tree is broken, the error).
++#[crate::test]
++fn a_tree_accesskit_cannot_take_is_refused(cx: &mut TestAppContext) {
++    let (host, cx) = open(cx);
++    type Break = fn(&mut TreeUpdate);
++    let rows: [(&str, Break, InvalidGraft); 4] = [
++        ("no tree", |update| update.tree = None, InvalidGraft::NoTree),
++        (
++            "a root it lacks",
++            |update| update.tree = Some(Tree::new(NodeId(9))),
++            InvalidGraft::MissingNode { what: "root", node: NodeId(9) },
++        ),
++        (
++            "a focus it lacks",
++            |update| update.focus = NodeId(9),
++            InvalidGraft::MissingNode { what: "focus", node: NodeId(9) },
++        ),
++        (
++            "a child it lacks",
++            |update| update.nodes.truncate(1),
++            InvalidGraft::MissingNode { what: "child", node: NodeId(2) },
++        ),
++    ];
++    for (name, broken, error) in rows {
++        let result = cx.update(|_, cx| {
++            let mut update = page("Home");
++            broken(&mut update);
++            host.read(cx).view.clone().set_accessibility_tree(Some(update), cx)
++        });
++        assert_eq!(result, Err(error), "{name}");
++        let graft = cx.update(|_, cx| host.read(cx).view.0.a11y.borrow().graft.is_some());
++        assert!(!graft, "{name}: no graft");
++    }
 +}
