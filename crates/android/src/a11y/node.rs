@@ -2,6 +2,7 @@
 // (c88605b96d04431f9c3c792464a0f2f253480e94). Copyright 2025 The AccessKit Authors. MIT OR Apache-2.0, see
 // LICENSE-ACCESSKIT; derived from Chromium, see LICENSE-ACCESSKIT-CHROMIUM. Parallax changes: JNI failures return
 // `Error` instead of panicking; `is_checked` reads `toggled()` without unwrapping it.
+// Added: the `native_view` argument, a node's real Android View child (docs/android-a11y.md#native-views).
 //
 // AccessKit #841 (main d62a496, "Avoid disclosing the content of password inputs") masks password text inside
 // accesskit_consumer (0.39); this crate reads consumer 0.38, so the masking is ported here, onto the one place the
@@ -24,7 +25,11 @@
 
 use accesskit::{Action, Live, Role, Toggled};
 use accesskit_consumer::Node;
-use jni::{JNIEnv, objects::JObject, sys::jint};
+use jni::{
+    JNIEnv,
+    objects::{GlobalRef, JObject},
+    sys::jint,
+};
 
 use super::{filter, util::*};
 use crate::Error;
@@ -46,6 +51,9 @@ pub(crate) fn add_action(env: &mut JNIEnv, node_info: &JObject, action: jint) ->
     env.call_method(node_info, "addAction", "(I)V", &[action.into()])?;
     Ok(())
 }
+
+/// Parallax's seam for native views: the app's real Android `View` that a node stands for, if any.
+pub(crate) type NativeViewOf<'a> = &'a dyn Fn(&Node) -> Option<GlobalRef>;
 
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
 
@@ -238,8 +246,20 @@ impl NodeWrapper<'_> {
         host: &JObject,
         id_map: &mut NodeIdMap,
         node_info: &JObject,
+        native_view: NativeViewOf,
     ) -> Result<(), Error> {
         for child in self.0.filtered_children(&filter) {
+            // Parallax: a node that stands for a native view is that View itself, so services read the View's own
+            // tree in place (docs/android-a11y.md#native-views).
+            if let Some(view) = native_view(&child) {
+                env.call_method(
+                    node_info,
+                    "addChild",
+                    "(Landroid/view/View;)V",
+                    &[view.as_obj().into()],
+                )?;
+                continue;
+            }
             env.call_method(
                 node_info,
                 "addChild",

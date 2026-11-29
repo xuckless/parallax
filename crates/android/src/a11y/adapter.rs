@@ -3,6 +3,7 @@
 // LICENSE-ACCESSKIT; derived from the Flutter engine, see LICENSE-ACCESSKIT-CHROMIUM. Parallax changes: JNI failures
 // return `Error` instead of panicking; a node that vanished between lookups makes an action return `None` instead of
 // panicking (the same change as AccessKit #799); crate-private; no `InjectingAdapter` (dropped, see PORTED.md).
+// Added: the `native_view` argument, a node's real Android View child (docs/android-a11y.md#native-views).
 //
 // Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `node_added`, `node_updated`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #798 (8b751e7, events only when there are some) in `update_if_active`.
 
@@ -32,7 +33,7 @@ use super::{
     action::{PlatformAction, PlatformActionInner},
     event::{QueuedEvent, QueuedEvents, ScrollDimension},
     filter,
-    node::{NodeWrapper, add_action},
+    node::{NativeViewOf, NodeWrapper, add_action},
     util::*,
 };
 use crate::Error;
@@ -332,6 +333,7 @@ impl Adapter {
         env: &mut JNIEnv<'local>,
         host: &JObject,
         virtual_view_id: jint,
+        native_view: NativeViewOf,
     ) -> Result<JObject<'local>, Error> {
         let tree = self.state.get_or_init_tree(activation_handler);
         let tree_state = tree.state();
@@ -366,7 +368,7 @@ impl Adapter {
         )?;
 
         let wrapper = NodeWrapper(&node);
-        wrapper.populate_node_info(env, host, &mut self.node_id_map, &node_info)?;
+        wrapper.populate_node_info(env, host, &mut self.node_id_map, &node_info, native_view)?;
 
         let is_accessibility_focus = self.accessibility_focus == Some(virtual_view_id);
         env.call_method(
@@ -399,6 +401,7 @@ impl Adapter {
         env: &mut JNIEnv<'local>,
         host: &JObject,
         focus_type: jint,
+        native_view: NativeViewOf,
     ) -> Result<JObject<'local>, Error> {
         let virtual_view_id = match focus_type {
             FOCUS_INPUT => {
@@ -415,7 +418,13 @@ impl Adapter {
             }
             _ => return Ok(JObject::null()),
         };
-        self.create_accessibility_node_info(activation_handler, env, host, virtual_view_id)
+        self.create_accessibility_node_info(
+            activation_handler,
+            env,
+            host,
+            virtual_view_id,
+            native_view,
+        )
     }
 
     fn perform_simple_action<H: ActionHandler + ?Sized>(

@@ -65,12 +65,17 @@ fn with_adapter<'local, T>(
     env: &mut JNIEnv<'local>,
     activity: jint,
     host: &JObject,
-    answer: impl FnOnce(&mut JNIEnv<'local>, &mut super::Adapter, &mut super::Handlers) -> T,
+    answer: impl FnOnce(
+        &mut JNIEnv<'local>,
+        &mut super::Adapter,
+        &mut super::Handlers,
+        &ActivityWindow,
+    ) -> T,
 ) -> Option<T> {
     let window = window(activity)?;
     let mut a11y = window.a11y.borrow_mut();
     let (adapter, handlers) = a11y.serve(|| keep(env, host))?;
-    Some(answer(env, adapter, handlers))
+    Some(answer(env, adapter, handlers, &window))
 }
 
 /// `AccessibilityNodeProvider.createAccessibilityNodeInfo`: the node's info, or null.
@@ -81,9 +86,22 @@ pub(crate) extern "system" fn create_node_info<'local>(
     host: JObject<'local>,
     virtual_view_id: jint,
 ) -> jobject {
-    let info = with_adapter(&mut env, activity, &host, |env, adapter, handlers| {
-        adapter.create_accessibility_node_info(handlers, env, &host, virtual_view_id)
-    });
+    let info = with_adapter(
+        &mut env,
+        activity,
+        &host,
+        |env, adapter, handlers, window| {
+            let native_view =
+                |node: &accesskit_consumer::Node<'_>| window.native_views.a11y_view(node);
+            adapter.create_accessibility_node_info(
+                handlers,
+                env,
+                &host,
+                virtual_view_id,
+                &native_view,
+            )
+        },
+    );
     match info.map(|info| logged(&mut env, "node info", info)) {
         Some(Some(info)) => info.into_raw(),
         Some(None) | None => std::ptr::null_mut(),
@@ -98,9 +116,16 @@ pub(crate) extern "system" fn find_focus<'local>(
     host: JObject<'local>,
     focus_type: jint,
 ) -> jobject {
-    let info = with_adapter(&mut env, activity, &host, |env, adapter, handlers| {
-        adapter.find_focus(handlers, env, &host, focus_type)
-    });
+    let info = with_adapter(
+        &mut env,
+        activity,
+        &host,
+        |env, adapter, handlers, window| {
+            let native_view =
+                |node: &accesskit_consumer::Node<'_>| window.native_views.a11y_view(node);
+            adapter.find_focus(handlers, env, &host, focus_type, &native_view)
+        },
+    );
     match info.map(|info| logged(&mut env, "focus info", info)) {
         Some(Some(info)) => info.into_raw(),
         Some(None) | None => std::ptr::null_mut(),
@@ -121,7 +146,7 @@ pub(crate) extern "system" fn perform_action<'local>(
     let Some(Some(action)) = logged(&mut env, "reading the action", parsed) else {
         return JNI_FALSE;
     };
-    let events = with_adapter(&mut env, activity, &host, |_, adapter, handlers| {
+    let events = with_adapter(&mut env, activity, &host, |_, adapter, handlers, _| {
         adapter.perform_action(handlers, virtual_view_id, &action)
     });
     match events.flatten() {
@@ -144,7 +169,7 @@ pub(crate) extern "system" fn hover<'local>(
     x: jfloat,
     y: jfloat,
 ) -> jboolean {
-    let events = with_adapter(&mut env, activity, &host, |_, adapter, handlers| {
+    let events = with_adapter(&mut env, activity, &host, |_, adapter, handlers, _| {
         adapter.on_hover_event(handlers, action, x, y)
     });
     match events.flatten() {

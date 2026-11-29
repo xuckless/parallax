@@ -195,6 +195,14 @@ impl NativeViews {
 
     /// `PlatformWindow::set_focused_native_view`: Android focus (keys, Back, the IME) goes into view `id`'s View, or
     /// back to GPUI's view for `None`. Until GPUI focuses a view, a tap forwarded to it does not take focus.
+    /// The seam that puts native views in the accessibility tree (docs/android-a11y.md#native-views): the attached
+    /// View that accessibility `node` stands for, which the node info adds as a real child (`addChild(View)`), so
+    /// TalkBack reads the View's own tree in reading order. `None` for every node today: GPUI's tree has no node for
+    /// a native view yet. Wave 17 batch 2 maps the core's native-view placeholder node to its view here.
+    pub(crate) fn a11y_view(&self, _node: &accesskit_consumer::Node) -> Option<GlobalRef> {
+        None
+    }
+
     pub(crate) fn focus(&self, id: Option<NativeViewId>) {
         let Some(host) = self.host.get() else {
             return;
