@@ -27,14 +27,14 @@ any `parallax: accessibility: …` JNI failure.
 
 ## TalkBack on hello today (2026-11-28, wave-17)
 
-- hello sets no accessibility roles yet, so GPUI's tree is the window root alone: TalkBack finds one unnamed View and
-  has nothing to read or activate. Wave 17's hello accessibility screens add the nodes and expected tables.
-- With roles on hello's two buttons (a local, uncommitted check): the dump shows both as `android.widget.Button`
-  with their labels and screen bounds; exploring one gives hover enter and TalkBack's accessibility focus;
-  a double tap sends `ACTION_CLICK`, GPUI clicks the button (`trace: recording`). TalkBack off then on drops
-  and rebuilds the tree.
-- Cannot yet: anything GPUI's tree lacks (live regions and scroll actions wait for the core patches; text fields
-  expose no text ranges, so no cursor movement by granularity), and what AccessKit's adapter never sets (below).
+- hello's main screen (merged wave-17): its three text fields as `EditText` (the password one `password`) and the
+  **Accessibility** button. `activate Accessibility` (hover, TalkBack's focus, a double tap's `ACTION_CLICK`) opens
+  the accessibility screen, which dumps as a scrollable
+  `ListView` with every control of [examples-a11y.md](examples-a11y.md) (`Button`, `CheckBox`, `ToggleButton`,
+  `SeekBar`, `EditText`, `ImageView`, the `Rows` list as a scrollable `ListView`; uiautomator leaves out the rows
+  scrolled off screen). Headings, the counter and list rows are plain `View`s (AccessKit sets no heading or
+  collection item info, below). TalkBack off then on drops and rebuilds the tree.
+- Cannot yet: what AccessKit's adapter never sets (below).
 
 ## Flutter oracle rows (`AccessibilityBridgeTest`, 3.50.1)
 
