@@ -1,0 +1,63 @@
+Linux: a slider, scroll bar or progress bar without bounds gets ARIA's default range.
+
+What: the Value interface's `MinimumValue` / `MaximumValue` for a node that does not set them come from one table,
+`ARIA_RANGE_DEFAULTS` (WAI-ARIA 1.2's implicit values: slider, scrollbar and progress bar 0..100); other roles, a
+spin button among them, stay unbounded (`f64::MIN` / `f64::MAX`), as AccessKit had them. The same table as Windows
+patch 0006.
+
+Why: accesskit_atspi_common 0.19 (and AccessKit main 0977e030) made every missing bound unbounded, so a GPUI slider
+with only a value read as a range from -1.8e308 to 1.8e308, where ARIA (and Windows, with 0006) says 0..100.
+Test: 0015's `range_bounds` rows.
+
+diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
+index d171218..89ff6a6 100644
+--- a/accesskit_atspi_common/src/node.rs
++++ b/accesskit_atspi_common/src/node.rs
+@@ -32,6 +32,22 @@ use crate::{
+     util::*,
+ };
+ 
++/// Parallax: WAI-ARIA 1.2's implicit `aria-valuemin` and `aria-valuemax` per role, (minimum, maximum). A spin button
++/// has none: without them it is unbounded. To extend: a row per role ARIA gives defaults. The same table as
++/// parallax-accesskit-windows' (its patch 0006).
++const ARIA_RANGE_DEFAULTS: &[(Role, (f64, f64))] = &[
++    (Role::Slider, (0.0, 100.0)),
++    (Role::ScrollBar, (0.0, 100.0)),
++    (Role::ProgressIndicator, (0.0, 100.0)),
++];
++
++fn aria_range_default(role: Role) -> Option<(f64, f64)> {
++    ARIA_RANGE_DEFAULTS
++        .iter()
++        .find(|(row, _)| *row == role)
++        .map(|(_, bounds)| *bounds)
++}
++
+ pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
+ 
+ impl NodeWrapper<'_> {
+@@ -1658,12 +1674,22 @@ impl PlatformNode {
+         })
+     }
+ 
++    // Parallax: a bound the node does not give is its role's ARIA default (`ARIA_RANGE_DEFAULTS`), else unbounded, as
++    // AccessKit had it. AccessKit made every missing bound unbounded, so a slider with no maximum had no percentage.
+     pub fn minimum_value(&self) -> Result<f64> {
+-        self.resolve(|node| Ok(node.min_numeric_value().unwrap_or(f64::MIN)))
++        self.resolve(|node| {
++            Ok(node.min_numeric_value().unwrap_or_else(|| {
++                aria_range_default(node.role()).map_or(f64::MIN, |(min, _)| min)
++            }))
++        })
+     }
+ 
+     pub fn maximum_value(&self) -> Result<f64> {
+-        self.resolve(|node| Ok(node.max_numeric_value().unwrap_or(f64::MAX)))
++        self.resolve(|node| {
++            Ok(node.max_numeric_value().unwrap_or_else(|| {
++                aria_range_default(node.role()).map_or(f64::MAX, |(_, max)| max)
++            }))
++        })
+     }
+ 
+     pub fn minimum_increment(&self) -> Result<f64> {

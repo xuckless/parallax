@@ -51,7 +51,7 @@ zed_rev="$(sed -n 's/^Zed commit: *\([0-9a-f]\{40\}\).*/\1/p' upstream/UPSTREAM)
 
 # The AccessKit fork crates, one "crate vendored-version" line each (from its UPSTREAM file; lines, not an associative
 # array: macOS ships bash 3.2), and the "fork name=fork version;" pins rewrite_manifest gives GPUI's deps on them.
-accesskit_crates="$(sed -n -E 's/^(accesskit_[a-z]+) +([^ ]+) .*$/\1 \2/p' third_party/accesskit/upstream/UPSTREAM)"
+accesskit_crates="$(sed -n -E 's/^(accesskit_[a-z_]+) +([^ ]+) .*$/\1 \2/p' third_party/accesskit/upstream/UPSTREAM)"
 [[ -n $accesskit_crates ]] || die "no crates in third_party/accesskit/upstream/UPSTREAM"
 accesskit_pins=""
 while read -r crate crate_version; do
@@ -186,7 +186,7 @@ README
 done
 [[ ${#members[@]} -gt 0 ]] || die "no gpui-pre* crates in $in"
 
-# The AccessKit adapters GPUI's macOS and Windows backends use, with our hooks (docs/accesskit-fork-crates.md). They
+# The AccessKit adapters GPUI's desktop backends use, with our hooks (docs/accesskit-fork-crates.md). They
 # keep AccessKit's licence (MIT OR Apache-2.0) and ship its licence files.
 while read -r crate vendored; do
     dir="$accesskit_in/$crate"
@@ -225,7 +225,7 @@ README
 done <<<"$accesskit_crates"
 
 # Every fork crate a manifest depends on (optional ones too) must be one we build, or its publish cannot resolve.
-missing="$(sed -n 's/^package = "\(parallax-\(gpui\|accesskit\)[a-z-]*\)"$/\1/p' "$out"/*/Cargo.toml | sort -u \
+missing="$(sed -n -E 's/^package = "(parallax-(gpui|accesskit)[a-z-]*)"$/\1/p' "$out"/*/Cargo.toml | sort -u \
     | comm -23 - <(printf '%s\n' "${members[@]}" | sort))"
 [[ -z $missing ]] || die "these are depended on but not vendored (add a vendor root in sync-upstream.sh, or a crate to
 third_party/accesskit/upstream/):

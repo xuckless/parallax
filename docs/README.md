@@ -29,7 +29,7 @@ How the code works:
 | [upstream-drift.md](upstream-drift.md) | The weekly report-only CI job: Zed main vendored, every patch rebased onto it, the fork branch built, drift listed; how to read it |
 | [zed-fork.md](zed-fork.md) | Our Zed fork's `parallax` branch on xuckless/zed (patches in Zed's layout, for upstream PRs), rebuilding it with sync-fork.sh, and how it differs from the published fork crates |
 | [gpui-fork-crates.md](gpui-fork-crates.md) | The published `parallax-gpui*` fork crates: naming, fork-crates.sh, fork-version.sh, publish-fork.sh, CI checks |
-| [accesskit-fork-crates.md](accesskit-fork-crates.md) | The `parallax-accesskit-macos` / `-windows` fork crates: pristine copies and patches in third_party/accesskit/, versions, making a patch, sync |
+| [accesskit-fork-crates.md](accesskit-fork-crates.md) | The `parallax-accesskit-*` fork crates (macOS, Windows, Linux's unix and atspi-common): pristine copies and patches in third_party/accesskit/, versions, making a patch, sync |
 | [gpui-fork-versions.md](gpui-fork-versions.md) | Fork crate version scheme: gpui-pre and Zed-snapshot forms, their SemVer order, revision bumps, fork-version-order.py |
 | [patches.md](patches.md) | Writing, numbering and making patches |
 | [patch-list.md](patch-list.md) | The patch table: one row per patch |

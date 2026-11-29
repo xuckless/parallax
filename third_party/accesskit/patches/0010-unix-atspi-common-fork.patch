@@ -1,0 +1,24 @@
+Linux: accesskit_unix uses Parallax's accesskit_atspi_common fork, parallax-accesskit-atspi-common.
+
+What: accesskit_unix's `accesskit_atspi_common` dependency names the package `parallax-accesskit-atspi-common` 0.19.1
+(the version accesskit_unix 0.22.1 resolves), keeping the library name, so no code changes. fork-crates.sh pins it
+to its fork version and a sibling path, as for GPUI's dependencies on the fork crates (GPUI patch 0090).
+
+Why: the AT-SPI fixes (patches 0011-0014) live in accesskit_atspi_common, which gpui_linux reaches only through
+accesskit_unix. A `[patch]` does not reach crates.io users, so accesskit_unix is forked too and gpui_linux depends on
+it (GPUI patch 0095). Nothing else changes in it.
+
+diff --git a/accesskit_unix/Cargo.toml b/accesskit_unix/Cargo.toml
+index faf4e22..a220a2f 100644
+--- a/accesskit_unix/Cargo.toml
++++ b/accesskit_unix/Cargo.toml
+@@ -54,7 +54,8 @@ path = "src/lib.rs"
+ version = "0.24.1"
+ 
+ [dependencies.accesskit_atspi_common]
+-version = "0.19.1"
++version = "=0.19.1"
++package = "parallax-accesskit-atspi-common"
+ 
+ [dependencies.async-channel]
+ version = "2.1.1"

@@ -1,0 +1,40 @@
+Linux: a node's level is AT-SPI's `level` object attribute.
+
+What: `attributes()` gains `level`: the node's AccessKit level + 1 (AccessKit counts from 0, ARIA and AT-SPI from 1,
+GPUI patch 0091), for any node with a level, as Chromium's `AXPlatformNodeBase::ComputeAttributes` exposes
+`kHierarchicalLevel` as "level" (third_party/chromium).
+
+Why: accesskit_atspi_common 0.19 (and AccessKit main 0977e030) exposes no level at all, so Orca read a heading with
+no level (docs/desktop-a11y.md). Test: 0015's `level` rows.
+
+diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
+index ce197b1..2a869dd 100644
+--- a/accesskit_atspi_common/src/node.rs
++++ b/accesskit_atspi_common/src/node.rs
+@@ -397,6 +397,16 @@ impl NodeWrapper<'_> {
+             .map(|s| s.to_string())
+     }
+ 
++    // Parallax: a node's hierarchical level, AT-SPI's `level` object attribute (Orca reads a heading's level from it),
++    // as Chromium's `AXPlatformNodeBase::ComputeAttributes` exposes `kHierarchicalLevel`. AccessKit counts from 0,
++    // ARIA and AT-SPI from 1, so an h1 (level 0) is "1".
++    fn level(&self) -> Option<String> {
++        self.0
++            .level()
++            .and_then(|level| level.checked_add(1))
++            .map(|level| level.to_string())
++    }
++
+     fn braille_label(&self) -> Option<&str> {
+         self.0.braille_label()
+     }
+@@ -416,6 +426,9 @@ impl NodeWrapper<'_> {
+         if let Some(size_of_set) = self.size_of_set() {
+             attributes.insert("setsize", size_of_set);
+         }
++        if let Some(level) = self.level() {
++            attributes.insert("level", level);
++        }
+         if let Some(label) = self.braille_label() {
+             attributes.insert("braillelabel", label.to_string());
+         }

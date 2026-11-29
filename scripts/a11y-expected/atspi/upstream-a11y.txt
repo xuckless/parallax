@@ -1,6 +1,6 @@
 frame "GPUI Accessibility Demo"
   embedded "Accessibility Demo" [focusable focused]
-    heading "Accessibility Demo"
+    heading "Accessibility Demo" level=1
       label "Accessibility Demo"
     spin button "Counter: 0" [focusable editable] {click} value=0 [0..1.79769e+308]
       label "Count: 0"
@@ -8,10 +8,10 @@ frame "GPUI Accessibility Demo"
       label "Reset"
     toggle button "Enable feature" [focusable] {click}
     label "Enable feature"
-    list "Tasks"
+    list "Tasks" setsize=3
       list item "Write code" posinset=1 setsize=3
-        label "1. Write code" setsize=3
+        label "1. Write code"
       list item "Run tests" posinset=2 setsize=3
-        label "2. Run tests" setsize=3
+        label "2. Run tests"
       list item "Ship it" posinset=3 setsize=3
-        label "3. Ship it" setsize=3
+        label "3. Ship it"

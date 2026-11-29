@@ -1,0 +1,187 @@
+Linux: test the AT-SPI properties patches 0011-0014 fix, through PlatformNode.
+
+What: new test `parallax_tests::properties` on AccessKit's own adapter harness (adapter.rs' tests: an `Adapter`
+with a no-op callback): one tree, one row per property, read through `PlatformNode` (what accesskit_unix answers
+AT-SPI with) and named for the patch's rows (`level`, `size_of_set`, `enabled`, `range_bounds`). CI's linux row
+runs it (`cargo test -p parallax-accesskit-atspi-common`).
+
+Why: the rows are the spec for the four fixes; each fails on pristine accesskit_atspi_common 0.19.1.
+
+diff --git a/accesskit_atspi_common/src/lib.rs b/accesskit_atspi_common/src/lib.rs
+index f296305..18e41be 100644
+--- a/accesskit_atspi_common/src/lib.rs
++++ b/accesskit_atspi_common/src/lib.rs
+@@ -11,6 +11,9 @@ mod error;
+ mod events;
+ mod filters;
+ mod node;
++// Parallax: the rows for Parallax's patches (0015).
++#[cfg(test)]
++mod parallax_tests;
+ mod rect;
+ #[cfg(feature = "simplified-api")]
+ pub mod simplified;
+diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
+new file mode 100644
+index 0000000..79edf48
+--- /dev/null
++++ b/accesskit_atspi_common/src/parallax_tests.rs
+@@ -0,0 +1,158 @@
++// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
++// option, as the rest of this crate.
++
++//! Parallax: what Parallax's patches 0011-0014 fix, read back through `PlatformNode` (what accesskit_unix answers
++//! AT-SPI with), one row each. Built the way adapter.rs' tests build an adapter.
++
++use accesskit::{
++    ActionHandler, ActionRequest, Node, NodeId as LocalNodeId, Role, Tree, TreeId, TreeUpdate,
++};
++
++use crate::{
++    Adapter, AdapterCallback, AppContext, Event, InterfaceSet, NodeId, PlatformNode, State,
++    WindowBounds,
++};
++
++struct NoOpCallback;
++
++impl AdapterCallback for NoOpCallback {
++    fn register_interfaces(&self, _: &Adapter, _: NodeId, _: InterfaceSet) {}
++    fn unregister_interfaces(&self, _: &Adapter, _: NodeId, _: InterfaceSet) {}
++    fn emit_event(&self, _: &Adapter, _: Event) {}
++}
++
++struct NoOpActionHandler;
++
++impl ActionHandler for NoOpActionHandler {
++    fn do_action(&mut self, _: ActionRequest) {}
++}
++
++/// The tree every row reads: each node is found by its name.
++fn tree() -> TreeUpdate {
++    let node = |role: Role, label: &str| {
++        let mut node = Node::new(role);
++        node.set_label(label);
++        node
++    };
++    let mut heading_1 = node(Role::Heading, "Heading 1");
++    heading_1.set_level(0);
++    let mut heading_3 = node(Role::Heading, "Heading 3");
++    heading_3.set_level(2);
++    let mut tree_item = node(Role::TreeItem, "Tree item");
++    tree_item.set_level(0);
++    let mut list = node(Role::List, "List");
++    list.set_size_of_set(3);
++    list.set_children(vec![LocalNodeId(11)]);
++    let mut item = node(Role::ListItem, "Item");
++    item.set_position_in_set(0);
++    item.set_children(vec![LocalNodeId(12)]);
++    // A label's text is its value in AccessKit.
++    let mut label = Node::new(Role::Label);
++    label.set_value("Item label");
++    let button = node(Role::Button, "Button");
++    let mut disabled = node(Role::Button, "Disabled button");
++    disabled.set_disabled();
++    let mut counter = node(Role::SpinButton, "Counter");
++    counter.set_numeric_value(2.0);
++    counter.set_min_numeric_value(0.0);
++    let mut slider = node(Role::Slider, "Slider");
++    slider.set_numeric_value(20.0);
++    let mut short_slider = node(Role::Slider, "Short slider");
++    short_slider.set_numeric_value(20.0);
++    short_slider.set_max_numeric_value(50.0);
++    let mut root = Node::new(Role::Window);
++    root.set_children((1..=9).map(LocalNodeId).collect::<Vec<_>>());
++    TreeUpdate {
++        nodes: vec![
++            (LocalNodeId(0), root),
++            (LocalNodeId(1), heading_1),
++            (LocalNodeId(2), heading_3),
++            (LocalNodeId(3), tree_item),
++            (LocalNodeId(4), list),
++            (LocalNodeId(5), button),
++            (LocalNodeId(6), disabled),
++            (LocalNodeId(7), counter),
++            (LocalNodeId(8), slider),
++            (LocalNodeId(9), short_slider),
++            (LocalNodeId(11), item),
++            (LocalNodeId(12), label),
++        ],
++        tree: Some(Tree::new(LocalNodeId(0))),
++        tree_id: TreeId::ROOT,
++        focus: LocalNodeId(0),
++    }
++}
++
++/// The node named `name`, depth first through the children AT-SPI sees.
++fn find(adapter: &Adapter, id: NodeId, name: &str) -> Option<PlatformNode> {
++    let node = adapter.platform_node(id);
++    if node.name().ok()? == name {
++        return Some(node);
++    }
++    (0..)
++        .map_while(|i| node.child_at_index(i).ok().flatten())
++        .find_map(|child| find(adapter, child, name))
++}
++
++/// What a row reads from its node.
++enum Read {
++    /// An object attribute (`None`: absent).
++    Attribute(&'static str, Option<&'static str>),
++    /// Whether the node is `Enabled` and `Sensitive`.
++    Enabled(bool),
++    /// The Value interface's (minimum, maximum).
++    Range(f64, f64),
++}
++
++/// (row, node name, what it must read). The row names the patch's test rows. To extend: a node in `tree`, a row.
++#[rustfmt::skip]
++const ROWS: &[(&str, &str, Read)] = &[
++    ("level: an h1 is level 1", "Heading 1", Read::Attribute("level", Some("1"))),
++    ("level: an h3 is level 3", "Heading 3", Read::Attribute("level", Some("3"))),
++    ("level: a tree item's level counts from 1", "Tree item", Read::Attribute("level", Some("1"))),
++    ("level: a node without one has none", "Button", Read::Attribute("level", None)),
++    ("size_of_set: a set has its size", "List", Read::Attribute("setsize", Some("3"))),
++    ("size_of_set: an item has its set's size", "Item", Read::Attribute("setsize", Some("3"))),
++    ("size_of_set: an item has its position", "Item", Read::Attribute("posinset", Some("1"))),
++    ("size_of_set: an item's label has no size", "Item label", Read::Attribute("setsize", None)),
++    ("enabled: a button is enabled", "Button", Read::Enabled(true)),
++    ("enabled: a disabled button is not", "Disabled button", Read::Enabled(false)),
++    ("range_bounds: a spin button without a maximum is unbounded", "Counter", Read::Range(0.0, f64::MAX)),
++    ("range_bounds: a slider without bounds is 0..100", "Slider", Read::Range(0.0, 100.0)),
++    ("range_bounds: a slider's own bound wins", "Short slider", Read::Range(0.0, 50.0)),
++];
++
++#[test]
++fn properties() {
++    let app_context = AppContext::new(None);
++    let adapter = Adapter::new(
++        &app_context,
++        NoOpCallback,
++        tree(),
++        false,
++        WindowBounds::default(),
++        NoOpActionHandler,
++    );
++    for (row, name, want) in ROWS {
++        let node = find(&adapter, adapter.root_id(), name)
++            .unwrap_or_else(|| panic!("{row}: no node named {name:?}"));
++        match want {
++            Read::Attribute(key, value) => {
++                let attributes = node.attributes().expect("the node is in the tree");
++                assert_eq!(attributes.get(key).map(String::as_str), *value, "{row}");
++            }
++            Read::Enabled(enabled) => {
++                let state = node.state();
++                let got = state.contains(State::Enabled) && state.contains(State::Sensitive);
++                assert_eq!(got, *enabled, "{row}");
++            }
++            Read::Range(min, max) => {
++                let got = (
++                    node.minimum_value().expect("the node is in the tree"),
++                    node.maximum_value().expect("the node is in the tree"),
++                );
++                assert_eq!(got, (*min, *max), "{row}");
++            }
++        }
++    }
++}

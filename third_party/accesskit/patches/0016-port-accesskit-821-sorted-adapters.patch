@@ -1,0 +1,102 @@
+Port AccessKit #821: keep the Unix adapter lists sorted by id.
+
+What: AccessKit main's `adapters/atspi-common/src/context.rs` and `adapters/unix/src/context.rs` @ 0977e030 (commit
+fb7efa8, "fix: Keep Unix adapter lists sorted by ID (#821)"), verbatim: an adapter is inserted at its sorted place,
+not pushed. New test `parallax_tests::adapters_made_out_of_id_order_are_removed` (AccessKit's commit has none).
+
+Why: both lists are searched with `binary_search_by` on the id, but accesskit_unix 0.22 / accesskit_atspi_common 0.19
+appended adapters in the order they were added or activated, so with two windows activated out of id order (a
+screen reader starting after both opened) a window could not be found or removed: closing it left a dead frame in
+the app's AT-SPI children.
+
+diff --git a/accesskit_atspi_common/src/context.rs b/accesskit_atspi_common/src/context.rs
+index 79e5fd7..5c8d8bb 100644
+--- a/accesskit_atspi_common/src/context.rs
++++ b/accesskit_atspi_common/src/context.rs
+@@ -111,7 +111,8 @@ impl AppContext {
+     }
+ 
+     pub(crate) fn push_adapter(&mut self, id: usize, context: &Arc<Context>) {
+-        self.adapters.push((id, Arc::clone(context)));
++        let index = self.adapter_index(id).unwrap_or_else(|index| index);
++        self.adapters.insert(index, (id, Arc::clone(context)));
+     }
+ 
+     pub(crate) fn remove_adapter(&mut self, id: usize) {
+diff --git a/accesskit_atspi_common/src/lib.rs b/accesskit_atspi_common/src/lib.rs
+index 18e41be..c190498 100644
+--- a/accesskit_atspi_common/src/lib.rs
++++ b/accesskit_atspi_common/src/lib.rs
+@@ -11,7 +11,7 @@ mod error;
+ mod events;
+ mod filters;
+ mod node;
+-// Parallax: the rows for Parallax's patches (0015).
++// Parallax: the rows for Parallax's patches (0015, 0016).
+ #[cfg(test)]
+ mod parallax_tests;
+ mod rect;
+diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
+index 79edf48..a57abb7 100644
+--- a/accesskit_atspi_common/src/parallax_tests.rs
++++ b/accesskit_atspi_common/src/parallax_tests.rs
+@@ -156,3 +156,26 @@ fn properties() {
+         }
+     }
+ }
++
++/// Port AccessKit #821 (patch 0016): adapters made out of id order (accesskit_unix activates them when a screen reader
++/// appears) stay sorted, so dropping one removes it from the app's children.
++#[test]
++fn adapters_made_out_of_id_order_are_removed() {
++    let app_context = AppContext::new(None);
++    let adapter = |id| {
++        Adapter::with_id(
++            id,
++            &app_context,
++            NoOpCallback,
++            tree(),
++            false,
++            WindowBounds::default(),
++            NoOpActionHandler,
++        )
++    };
++    let second = adapter(2);
++    let first = adapter(1);
++    assert_eq!(first.platform_root().child_count().ok(), Some(2));
++    drop(second);
++    assert_eq!(first.platform_root().child_count().ok(), Some(1));
++}
+diff --git a/accesskit_unix/src/context.rs b/accesskit_unix/src/context.rs
+index 5a99088..e7985b7 100644
+--- a/accesskit_unix/src/context.rs
++++ b/accesskit_unix/src/context.rs
+@@ -222,15 +222,20 @@ async fn process_adapter_message(
+             deactivation_handler,
+             state,
+         } => {
+-            adapters.push(AdapterEntry {
+-                id,
+-                activation_handler,
+-                deactivation_handler,
+-                state,
+-            });
++            let index = adapters
++                .binary_search_by(|entry| entry.id.cmp(&id))
++                .unwrap_or_else(|index| index);
++            adapters.insert(
++                index,
++                AdapterEntry {
++                    id,
++                    activation_handler,
++                    deactivation_handler,
++                    state,
++                },
++            );
+             if atspi_bus.is_some() {
+-                let entry = adapters.last_mut().unwrap();
+-                activate_adapter(entry);
++                activate_adapter(&mut adapters[index]);
+             }
+         }
+         Message::RemoveAdapter { id } => {
