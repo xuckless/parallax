@@ -63,4 +63,4 @@ Java only when they change, and the background as a colour int (the rules are th
 [native-view-placement.md](native-view-placement.md)); [backend.rs](../crates/android/src/backend.rs): when a GL
 renderer moves to Vulkan (host `cargo test -p parallax-android`). Robolectric ([android-tests.md](android-tests.md)):
 `NativeViewTouchDispatcherTest`, one row per gesture and wheel rule per touch mode; `NativeViewsTest`, focus,
-stacking and clip rows.
+stacking, clip and accessibility-importance rows.
