@@ -74,6 +74,10 @@ final class ParallaxSurfaceView extends SurfaceView
   // per-language font order follows them. Named after Flutter's LocalizationPlugin.sendLocalesToFlutter.
   private static native void nativeLocalesChanged(int activity, String languageTags);
 
+  // Configuration.fontScale, when the view is made and after every configuration change: GPUI's
+  // text scale factor. As FlutterView.sendUserSettingsToFlutter's setTextScaleFactor.
+  static native void nativeTextScaleFactor(float fontScale);
+
   private static native void nativeSurfaceChanged(
       int activity, int width, int height, float density, int touchSlop);
 
@@ -242,6 +246,7 @@ final class ParallaxSurfaceView extends SurfaceView
     textInputChannel = new TextInputChannel(activity);
     textInputPlugin = new TextInputPlugin(this, textInputChannel);
     accessibilityManager = context.getSystemService(AccessibilityManager.class);
+    nativeTextScaleFactor(getResources().getConfiguration().fontScale);
     getHolder().addCallback(this);
     nativeViews = new NativeViews(context, this);
     nativeViewTouches =
@@ -300,6 +305,7 @@ final class ParallaxSurfaceView extends SurfaceView
   protected void onConfigurationChanged(Configuration newConfig) {
     super.onConfigurationChanged(newConfig);
     nativeLocalesChanged(activity, newConfig.getLocales().toLanguageTags());
+    nativeTextScaleFactor(newConfig.fontScale);
   }
 
   @Override

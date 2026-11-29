@@ -133,4 +133,8 @@ public class ShadowParallaxSurfaceView extends ShadowSurfaceView {
   protected static boolean nativeBoundsForRange(int activity, int start, int end, float[] ltrb) {
     return textInput.boundsForRange(start, end, ltrb);
   }
+
+  // The view sends its font scale when it is made; no test reads it.
+  @Implementation
+  protected static void nativeTextScaleFactor(float fontScale) {}
 }

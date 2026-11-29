@@ -1,6 +1,7 @@
 //! Android's "Remove animations" setting as GPUI's reduce motion. Java's `AccessibilityInfoModule` observes the two
 //! animation scales and sends their raw `Settings.Global` strings (`nativeAccessibilitySettings`); this decides.
-//! Android has no reduce-transparency setting. How it fits together: docs/os-settings.md.
+//! Android has no reduce-transparency setting. How it fits together: docs/os-settings.md. Also the font scale as
+//! GPUI's text scale factor (docs/android-a11y.md#text-scale).
 //!
 //! Ported from facebook/react-native
 //! packages/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/accessibilityinfo/AccessibilityInfoModule.kt
@@ -34,9 +35,33 @@ pub(crate) fn settings(
     }
 }
 
+/// Android's font scale (`Configuration.fontScale`, which Flutter sends as `textScaleFactor`) as GPUI's text scale
+/// factor: as it is, like Flutter, unless it is no scale at all. Android 14's non-linear scaling (Flutter's
+/// `SettingsChannel` configuration ids) is not ported: GPUI has one linear factor.
+pub(crate) fn text_scale_factor(font_scale: f32) -> Option<f32> {
+    (font_scale.is_finite() && font_scale > 0.0).then_some(font_scale)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_scale_from_font_scale() {
+        // (name, Configuration.fontScale, text scale factor). The scales are Android 14's font size steps.
+        let rows = [
+            ("default", 1.0, Some(1.0)),
+            ("smallest step", 0.85, Some(0.85)),
+            ("largest step", 2.0, Some(2.0)),
+            ("zero", 0.0, None),
+            ("negative", -1.0, None),
+            ("not a number", f32::NAN, None),
+            ("infinite", f32::INFINITY, None),
+        ];
+        for (name, font_scale, expected) in rows {
+            assert_eq!(text_scale_factor(font_scale), expected, "{name}");
+        }
+    }
 
     #[test]
     fn reduce_motion_from_animation_scales() {
