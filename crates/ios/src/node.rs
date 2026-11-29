@@ -1,5 +1,5 @@
 // Ported from AccessKit/accesskit platforms/ios/src/node.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
-// Fixes from AccessKit main @ 0977e030: #782, #815.
+// Fixes from AccessKit main @ 0977e030: #782, #815, #873.
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -63,6 +63,20 @@ enum FrameSource {
     Zero,
 }
 
+// Focus comes first so the other actions can be checked on their own.
+const NON_SCROLL_ACTIONS: [Action; 10] = [
+    Action::Focus,
+    Action::Click,
+    Action::Increment,
+    Action::Decrement,
+    Action::Expand,
+    Action::Collapse,
+    Action::CustomAction,
+    Action::ReplaceSelectedText,
+    Action::SetTextSelection,
+    Action::SetValue,
+];
+
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
 
 impl NodeWrapper<'_> {
@@ -104,17 +118,25 @@ impl NodeWrapper<'_> {
         }
     }
 
+    fn supports_any_action(&self, actions: &[Action]) -> bool {
+        let data = self.0.data();
+        if actions.iter().any(|&action| data.supports_action(action)) {
+            return true;
+        }
+        self.0.filtered_parent(&filter).is_some_and(|parent| {
+            let parent = parent.data();
+            actions
+                .iter()
+                .any(|&action| parent.child_supports_action(action))
+        })
+    }
+
     pub(crate) fn has_non_scroll_action(&self) -> bool {
-        self.0.supports_action(Action::Click, &filter)
-            || self.0.supports_action(Action::Focus, &filter)
-            || self.0.supports_action(Action::Increment, &filter)
-            || self.0.supports_action(Action::Decrement, &filter)
-            || self.0.supports_action(Action::Expand, &filter)
-            || self.0.supports_action(Action::Collapse, &filter)
-            || self.0.supports_action(Action::CustomAction, &filter)
-            || self.0.supports_action(Action::ReplaceSelectedText, &filter)
-            || self.0.supports_action(Action::SetTextSelection, &filter)
-            || self.0.supports_action(Action::SetValue, &filter)
+        self.supports_any_action(&NON_SCROLL_ACTIONS)
+    }
+
+    pub(crate) fn has_non_scroll_non_focus_action(&self) -> bool {
+        self.supports_any_action(&NON_SCROLL_ACTIONS[1..])
     }
 
     pub(crate) fn can_be_focused(&self) -> bool {
