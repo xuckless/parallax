@@ -9,7 +9,8 @@ use accesskit::{
 use jni::sys::jint;
 
 use super::{
-    Adapter, PlatformAction, PlatformActionInner,
+    Adapter, PlatformAction,
+    action::PlatformActionInner,
     event::{QueuedEvent, ScrollDimension, TextChange, text_change},
     util::*,
 };
@@ -412,7 +413,7 @@ fn text_change_ranges() {
             added_count,
         })
     };
-    // (name, old, new, change). Flutter's AccessibilityBridge.createTextChangedEvent cases.
+    // (name, old, new, change). The arithmetic is Flutter's AccessibilityBridge.createTextChangedEvent.
     let rows = [
         ("unchanged", "abc", "abc", None),
         ("append", "ab", "abc", change(2, 0, 1)),
@@ -428,5 +429,175 @@ fn text_change_ranges() {
     ];
     for (name, old, new, expected) in rows {
         assert_eq!(text_change(&utf16(old), &utf16(new)), expected, "{name}");
+    }
+}
+
+/// The window's accessibility state machine: one row per (state, event) → next, with how often GPUI's activation
+/// and deactivation callbacks ran. `Host` is a plain number here (a `GlobalRef` to the view on Android).
+#[test]
+fn window_accessibility_transitions() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use super::A11y;
+
+    #[derive(Clone, Copy)]
+    enum Event {
+        Bind,
+        /// A provider call; `false`: the view could not be kept.
+        Serve(bool),
+        Deactivate,
+        Update,
+    }
+    #[derive(Debug, PartialEq)]
+    enum State {
+        Unbound,
+        Inactive,
+        Active,
+    }
+    use Event::*;
+    // (name, events from Unbound, final state, activations, deactivations, whether the last event was answered:
+    // served, or raised on the kept host).
+    let rows = [
+        (
+            "unbound serves nothing",
+            vec![Serve(true)],
+            State::Unbound,
+            0,
+            0,
+            false,
+        ),
+        ("bind", vec![Bind], State::Inactive, 0, 0, false),
+        (
+            "first provider call activates",
+            vec![Bind, Serve(true)],
+            State::Active,
+            1,
+            0,
+            true,
+        ),
+        (
+            "later calls keep the tree",
+            vec![Bind, Serve(true), Serve(true)],
+            State::Active,
+            1,
+            0,
+            true,
+        ),
+        (
+            "view not kept: stays inactive",
+            vec![Bind, Serve(false)],
+            State::Inactive,
+            0,
+            0,
+            false,
+        ),
+        (
+            "accessibility off deactivates",
+            vec![Bind, Serve(true), Deactivate],
+            State::Inactive,
+            1,
+            1,
+            false,
+        ),
+        (
+            "off while inactive: nothing",
+            vec![Bind, Deactivate],
+            State::Inactive,
+            0,
+            0,
+            false,
+        ),
+        (
+            "off while unbound: nothing",
+            vec![Deactivate],
+            State::Unbound,
+            0,
+            0,
+            false,
+        ),
+        (
+            "on again reactivates",
+            vec![Bind, Serve(true), Deactivate, Serve(true)],
+            State::Active,
+            2,
+            1,
+            true,
+        ),
+        (
+            "update while inactive raises nothing",
+            vec![Bind, Update],
+            State::Inactive,
+            0,
+            0,
+            false,
+        ),
+        (
+            "update while active raises on the host",
+            vec![Bind, Serve(true), Update],
+            State::Active,
+            1,
+            0,
+            true,
+        ),
+    ];
+    for (name, events, expected, activations, deactivations, answered) in rows {
+        let counts = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
+        let mut a11y = A11y::<u8>::Unbound;
+        let mut last = false;
+        for event in events {
+            last = match event {
+                Bind => {
+                    let (on, off) = (counts.clone(), counts.clone());
+                    a11y.bind(gpui::A11yCallbacks {
+                        activation: Box::new(move || {
+                            on[0].fetch_add(1, Ordering::SeqCst);
+                            Some(tree(|_| {}, ROOT))
+                        }),
+                        action: Box::new(|_| {}),
+                        deactivation: Box::new(move || {
+                            off[1].fetch_add(1, Ordering::SeqCst);
+                        }),
+                    });
+                    false
+                }
+                // A provider call answers through the adapter; a hover is the one answer that needs no JNI.
+                Serve(kept) => match a11y.serve(|| kept.then_some(7)) {
+                    Some((adapter, handlers)) => {
+                        let hovered =
+                            adapter.on_hover_event(handlers, MOTION_ACTION_HOVER_MOVE, 1.0, 1.0);
+                        hovered.is_some()
+                    }
+                    None => false,
+                },
+                Deactivate => {
+                    a11y.deactivate();
+                    false
+                }
+                Update => {
+                    let changed = tree(|nodes| node(nodes, BUTTON).set_label("Cancel"), ROOT);
+                    a11y.update(changed).is_some_and(|(_, host)| host == 7)
+                }
+            };
+        }
+        let state = match a11y {
+            A11y::Unbound => State::Unbound,
+            A11y::Inactive(_) => State::Inactive,
+            A11y::Active { .. } => State::Active,
+        };
+        assert_eq!(state, expected, "{name}");
+        assert_eq!(
+            counts[0].load(Ordering::SeqCst),
+            activations,
+            "{name}: activations"
+        );
+        assert_eq!(
+            counts[1].load(Ordering::SeqCst),
+            deactivations,
+            "{name}: deactivations"
+        );
+        assert_eq!(last, answered, "{name}: answered");
     }
 }

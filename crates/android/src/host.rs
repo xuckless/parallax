@@ -40,7 +40,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 17] {
+fn natives() -> [NativeMethod; 22] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -123,6 +123,31 @@ fn natives() -> [NativeMethod; 17] {
             "nativeAccessibilitySettings",
             "(Ljava/lang/String;Ljava/lang/String;)V",
             accessibility_settings as *mut c_void,
+        ),
+        row(
+            "nativeA11yCreateNodeInfo",
+            "(ILandroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo;",
+            crate::a11y::natives::create_node_info as *mut c_void,
+        ),
+        row(
+            "nativeA11yFindFocus",
+            "(ILandroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo;",
+            crate::a11y::natives::find_focus as *mut c_void,
+        ),
+        row(
+            "nativeA11yPerformAction",
+            "(ILandroid/view/View;IILandroid/os/Bundle;)Z",
+            crate::a11y::natives::perform_action as *mut c_void,
+        ),
+        row(
+            "nativeA11yHover",
+            "(ILandroid/view/View;IFF)Z",
+            crate::a11y::natives::hover as *mut c_void,
+        ),
+        row(
+            "nativeA11yDisabled",
+            "(I)V",
+            crate::a11y::natives::disabled as *mut c_void,
         ),
     ]
 }
