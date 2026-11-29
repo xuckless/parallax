@@ -1,5 +1,5 @@
 // Ported from AccessKit/accesskit platforms/ios/src/node.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
-// Fixes from AccessKit main @ 0977e030: #782.
+// Fixes from AccessKit main @ 0977e030: #782, #815.
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -418,16 +418,17 @@ define_class!(
 
         #[unsafe(method(accessibilityElementDidBecomeFocused))]
         fn element_did_become_focused(&self) {
-            self.resolve_with_context(|node, tree, context| {
-                let node_id = node.id();
-                *context.platform_focus.borrow_mut() = Some(node_id);
-                if let Some((target_node, target_tree)) = tree.state().locate_node(node_id) {
-                    context.do_action(ActionRequest {
-                        action: Action::Focus,
-                        target_tree,
-                        target_node,
-                        data: None,
-                    });
+            self.resolve_with_context(|node, _, context| {
+                *context.platform_focus.borrow_mut() = Some(node.id());
+            });
+        }
+
+        #[unsafe(method(accessibilityElementDidLoseFocus))]
+        fn element_did_lose_focus(&self) {
+            self.resolve_with_context(|node, _, context| {
+                let mut platform_focus = context.platform_focus.borrow_mut();
+                if *platform_focus == Some(node.id()) {
+                    *platform_focus = None;
                 }
             });
         }
