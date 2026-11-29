@@ -163,8 +163,17 @@ expect() {
 "${platform}_prepare"
 upstream_bin=$(example_bin upstream)
 hello_bin=$(example_bin hello)
-# Stops the app, then Weston, the bus and the registry where they run (the jobs of this shell).
-trap '"${platform}_end"; kill $(jobs -p) 2>/dev/null; rm -rf "${weston_runtime:-}"' EXIT
+# Stops the app, then Weston, the bus and the registry where they run (the jobs of this shell), and keeps the
+# script's own exit status (Git Bash let the cleanup's replace it).
+cleanup() {
+  local status=$? running
+  "${platform}_end"
+  running=$(jobs -p)
+  [[ -z $running ]] || kill $running 2>/dev/null || true
+  [[ -z ${weston_runtime:-} ]] || rm -rf "$weston_runtime"
+  exit $status
+}
+trap cleanup EXIT
 wanted=("$@")
 for row in "${checks[@]}"; do
   IFS='|' read -r check example platforms steps <<<"$row"
