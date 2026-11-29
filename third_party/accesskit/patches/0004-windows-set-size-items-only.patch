@@ -6,7 +6,7 @@ What: `size_of_set` is the node's own set size (a set: its item count), else, fo
 
 Why: accesskit_windows 0.34 (and AccessKit main 0977e030) read `size_of_set_from_container` for every node, so the
 label inside a list item reported "of 3" as well (docs/desktop-a11y.md). The same walk is in accesskit_atspi_common,
-which Parallax does not fork. Test: 0007's `size_of_set` rows.
+fixed in Parallax's fork of it by patch 0012. Test: 0007's `size_of_set` rows.
 
 diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
 index fabc75a..444bdb1 100644
