@@ -1,0 +1,237 @@
+Accessibility activation answers with the window's whole tree, drawn on the spot.
+
+What: new file `window/a11y/activation.rs`. `Window::new`'s activation callback first tries
+`TreeOnActivation::get`: on the window's own thread, with the app and window free, it draws a frame now
+(`Window::a11y_tree_now`) whose tree is kept as the answer (`A11y::destination`, `Destination::Activation`) instead of
+being sent; anywhere else (Linux calls it from AccessKit's thread; a call from inside a GPUI update) the root alone
+answers, as before. The activation's refresh then sends the tree and every grafted tree (`grafts_sent` cleared) with
+the next frame. The test platform's `simulate_a11y_activation` calls the callback unlocked, since the window now draws
+inside it. Test: `activation_answers_with_the_whole_tree` (failed before: the answer was `[Window]`).
+
+Why: a one-shot client reads the activation's answer and leaves before the next frame: uiautomator without TalkBack
+(Android CI's google_apis image) connects, reads, disconnects, and saw only the root on every dump. Flutter's
+embedders answer the first query with the semantics they hold (Android `AccessibilityBridge.createAccessibilityNodeInfo`
+on a tree built since accessibility turned on); GPUI holds no tree before activation, so it draws one. The callback
+must be `Send` (AccessKit's Linux adapter), the app is not: `TreeOnActivation` touches its `AsyncApp` only on the
+thread that made it.
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre/src/platform/test/a11y.rs b/gpui-pre/src/platform/test/a11y.rs
+index cc214b0..837a433 100644
+--- a/gpui-pre/src/platform/test/a11y.rs
++++ b/gpui-pre/src/platform/test/a11y.rs
+@@ -18,10 +18,14 @@ pub(crate) struct TestA11y {
+ impl TestWindow {
+     /// Simulates a screen reader connecting: the window builds its accessibility tree from the next frame on.
+     pub fn simulate_a11y_activation(&self) {
++        // Unlocked while the window answers: it draws its tree then (patch 0094), which locks this window.
++        let Some(callbacks) = self.0.lock().a11y.callbacks.take() else {
++            return;
++        };
++        let initial = (callbacks.activation)();
+         let mut state = self.0.lock();
+-        let a11y = &mut state.a11y;
+-        let initial = a11y.callbacks.as_ref().and_then(|callbacks| (callbacks.activation)());
+-        a11y.tree_updates.extend(initial);
++        state.a11y.callbacks = Some(callbacks);
++        state.a11y.tree_updates.extend(initial);
+     }
+ 
+     /// Simulates the screen reader disconnecting.
+@@ -135,4 +139,27 @@ mod tests {
+         });
+         assert_eq!(presses.get(), 1, "the Click reached the listener");
+     }
++
++    /// A one-shot client (uiautomator without TalkBack) reads the activation's answer and leaves before the next
++    /// frame: that answer is the whole tree, not only the root (patch 0094).
++    #[gpui::test]
++    fn activation_answers_with_the_whole_tree(cx: &mut TestAppContext) {
++        let (_, cx) = cx.add_window_view(|_, _| Button(Rc::new(Cell::new(0))));
++        cx.run_until_parked();
++        cx.simulate_a11y_activation();
++        let updates = cx.a11y_tree_updates();
++        let answer = updates.first().map(|update| {
++            update
++                .nodes
++                .iter()
++                .map(|(_, node)| node.role())
++                .collect::<Vec<_>>()
++        });
++        assert!(
++            answer
++                .as_ref()
++                .is_some_and(|roles| roles.contains(&Role::Button)),
++            "the activation's answer holds the button: {answer:?}"
++        );
++    }
+ }
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index d27d28f..55aaa14 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -1868,6 +1868,7 @@ impl Window {
+                 tree_id: accesskit::TreeId::ROOT,
+                 focus: ROOT_NODE_ID,
+             };
++            let tree_now = a11y::activation::TreeOnActivation::new(handle, cx.to_async());
+             let (activation_sender, activation_receiver) = async_channel::unbounded::<()>();
+             let (deactivation_sender, deactivation_receiver) = async_channel::unbounded::<()>();
+             let (action_sender, action_receiver) =
+@@ -1889,7 +1890,8 @@ impl Window {
+                                 )
+                             })
+                             .log_err();
+-                        Some(initial_tree.clone())
++                        // The whole tree where it can be drawn now, else the root (patch 0094).
++                        tree_now.get().or_else(|| Some(initial_tree.clone()))
+                     })
+                 },
+                 action: Box::new(move |request| {
+@@ -4517,7 +4519,11 @@ impl Window {
+             // clear the builder state regardless
+             let tree_update = self.a11y.end_frame(frame_info);
+ 
+-            if should_send_a11y_update {
++            // The activation's frame keeps its tree as the answer (patch 0094).
++            let tree_update = should_send_a11y_update
++                .then(|| self.a11y.route(tree_update))
++                .flatten();
++            if let Some(tree_update) = tree_update {
+                 log::debug!(
+                     "Sending a11y tree update: {} nodes",
+                     tree_update.nodes.len()
+diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
+index 6323ad7..ad2a247 100644
+--- a/gpui-pre/src/window/a11y.rs
++++ b/gpui-pre/src/window/a11y.rs
+@@ -100,6 +100,7 @@
+ 
+ use crate::*;
+ 
++pub(crate) mod activation;
+ pub(crate) mod announce;
+ mod aria_sets;
+ mod password;
+@@ -161,6 +162,8 @@ pub(crate) struct A11y {
+     pub(crate) native_view_nodes: Vec<crate::NativeViewA11yNode>,
+     /// The grafted trees sent with the last tree update, so one is resent when its graft node comes back.
+     pub(crate) grafts_sent: FxHashSet<accesskit::TreeId>,
++    /// Where this frame's tree goes: the platform, or the activation's answer ([`activation`]).
++    pub(crate) destination: activation::Destination,
+     /// The window's title, used to label the root node so assistive
+     /// technology can tell windows apart.
+     window_title: Option<SharedString>,
+@@ -194,6 +197,7 @@ impl A11y {
+             scroll_containers: FxHashMap::default(),
+             native_view_nodes: Vec::new(),
+             grafts_sent: FxHashSet::default(),
++            destination: activation::Destination::default(),
+             window_title,
+             last_focus_without_node: None,
+             debug: debug::A11yDebug::default(),
+diff --git a/gpui-pre/src/window/a11y/activation.rs b/gpui-pre/src/window/a11y/activation.rs
+new file mode 100644
+index 0000000..532b92b
+--- /dev/null
++++ b/gpui-pre/src/window/a11y/activation.rs
+@@ -0,0 +1,98 @@
++//! Activation answers with the window's whole tree (patch 0094), as Flutter's embedders answer the first query with
++//! the semantics they have: a one-shot client (uiautomator without TalkBack, a dump tool) reads the activation's answer
++//! and leaves before the next frame, so a root-only answer was all it ever saw.
++//!
++//! The adapter asks from inside its own call, so the frame drawn for the answer is captured, not sent
++//! ([`Destination`]); the activation's refresh then sends the tree (and every grafted tree) as usual.
++
++use std::{
++    mem::ManuallyDrop,
++    thread::{self, ThreadId},
++};
++
++use accesskit::TreeUpdate;
++
++use crate::{AnyWindowHandle, App, AsyncApp, Window};
++
++/// Where a frame's tree goes. Transitions: [`Window::a11y_tree_now`] captures one frame's tree, every other frame
++/// sends it to the platform.
++#[derive(Default)]
++pub(crate) enum Destination {
++    /// The platform window's adapter (`PlatformWindow::a11y_tree_update`).
++    #[default]
++    Platform,
++    /// The activation's answer, while its frame draws: the tree, once drawn.
++    Activation(Option<TreeUpdate>),
++}
++
++/// The window's tree, drawn on demand, for AccessKit's activation callback. The callback must be `Send` (Linux calls it
++/// from AccessKit's own thread), the app it draws with is not: it is only touched on the thread that made it, the
++/// window's, and anywhere else the callback answers with the root alone.
++pub(crate) struct TreeOnActivation {
++    thread: ThreadId,
++    window: AnyWindowHandle,
++    cx: ManuallyDrop<AsyncApp>,
++}
++
++// SAFETY: `cx` (which holds `Rc`s) is only cloned, used or dropped on `thread`, the thread that made it (`get`, `Drop`
++// check it); dropped anywhere else it is leaked, never touched.
++unsafe impl Send for TreeOnActivation {}
++
++impl TreeOnActivation {
++    pub(crate) fn new(window: AnyWindowHandle, cx: AsyncApp) -> Self {
++        Self {
++            thread: thread::current().id(),
++            window,
++            cx: ManuallyDrop::new(cx),
++        }
++    }
++
++    /// The window's whole tree, drawn now; `None` off the window's thread, or while the app or the window is busy (the
++    /// adapter asked from inside a GPUI call), when the root alone answers and the next frame brings the rest.
++    pub(crate) fn get(&self) -> Option<TreeUpdate> {
++        if thread::current().id() != self.thread {
++            return None;
++        }
++        let mut cx = AsyncApp::clone(&self.cx);
++        self.window
++            .update(&mut cx, |_, window, cx| window.a11y_tree_now(cx))
++            .ok()
++            .flatten()
++    }
++}
++
++impl Drop for TreeOnActivation {
++    fn drop(&mut self) {
++        if thread::current().id() == self.thread {
++            // SAFETY: on the thread that made `cx`, and never used again.
++            unsafe { ManuallyDrop::drop(&mut self.cx) };
++        }
++    }
++}
++
++impl Window {
++    /// Draws a frame now and returns its tree instead of sending it: the adapter that asked is mid-call. Every grafted
++    /// tree goes to the adapter again with the next frame, as the adapter's tree is new.
++    pub(crate) fn a11y_tree_now(&mut self, cx: &mut App) -> Option<TreeUpdate> {
++        self.a11y.destination = Destination::Activation(None);
++        self.draw(cx).clear(cx);
++        self.a11y.grafts_sent.clear();
++        match std::mem::take(&mut self.a11y.destination) {
++            Destination::Activation(tree) => tree,
++            Destination::Platform => None,
++        }
++    }
++}
++
++impl super::A11y {
++    /// A finished frame's tree: back to be sent to the platform, or kept as the activation's answer (`None`).
++    pub(crate) fn route(&mut self, update: TreeUpdate) -> Option<TreeUpdate> {
++        match &mut self.destination {
++            Destination::Platform => Some(update),
++            Destination::Activation(tree) => {
++                *tree = Some(update);
++                None
++            }
++        }
++    }
++}
