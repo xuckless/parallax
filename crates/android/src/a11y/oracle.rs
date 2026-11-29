@@ -391,6 +391,31 @@ fn node_infos() {
             node: || Node::new(Role::Label),
             holds: |info| !info.is_heading(),
         },
+        InfoRow {
+            name: "itDescribesTextFieldsWithTextAndHint",
+            node: || {
+                let mut node = Node::new(Role::TextInput);
+                node.set_value("Hello, World");
+                node.set_label("some label");
+                node.set_placeholder("some hint");
+                node
+            },
+            holds: |info| {
+                info.text().as_deref() == Some("Hello, World")
+                    && info.hint().as_deref() == Some("some label, some hint")
+            },
+        },
+        InfoRow {
+            name: "itDescribesTextFieldsWithTextAndHint: other nodes have no hint",
+            node: || {
+                let mut node = Node::new(Role::Button);
+                node.set_label("OK");
+                node
+            },
+            holds: |info| {
+                info.hint().is_none() && info.content_description().as_deref() == Some("OK")
+            },
+        },
     ];
     for row in rows {
         let tree = accesskit_consumer::Tree::new(window(vec![(row.node)()], ROOT), true);

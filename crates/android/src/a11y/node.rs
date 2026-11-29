@@ -20,6 +20,7 @@
 // - `ProgressBarRoleConfigurator`: a progress bar without bounds has open ends (`Range::from_node`, util.rs).
 // - `configureTappable`: a node with the click action is clickable (`has_click_action`).
 // - `configureHeading`: a heading is one (`is_heading`).
+// - `configureLabelAndValue`, `SemanticsNode.getTextFieldHint`: a text field's label and placeholder are its hint, not its description (`hint`).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -228,6 +229,24 @@ impl NodeWrapper<'_> {
         }
     }
 
+    /// Flutter's `configureLabelAndValue`: a text field's hint is its label and placeholder, joined by ", "
+    /// (`getTextFieldHint`), in place of a content description. `None` for other nodes.
+    pub(crate) fn hint(&self) -> Option<String> {
+        if !self.0.is_text_input() {
+            return None;
+        }
+        let words = [
+            self.0.label(),
+            self.0.data().placeholder().map(str::to_string),
+        ];
+        let words: Vec<String> = words
+            .into_iter()
+            .flatten()
+            .filter(|word| !word.is_empty())
+            .collect();
+        (!words.is_empty()).then(|| words.join(", "))
+    }
+
     /// Flutter's `configureHeading` (`headingLevel > 0`): AccessKit's heading role.
     pub(crate) fn is_heading(&self) -> bool {
         self.0.role() == Role::Heading
@@ -386,7 +405,15 @@ impl NodeWrapper<'_> {
         )?;
         // TBD: When, if ever, should the visible-to-user property be false?
         env.call_method(node_info, "setVisibleToUser", "(Z)V", &[true.into()])?;
-        if let Some(desc) = self.content_description() {
+        if let Some(hint) = self.hint() {
+            let hint = env.new_string(hint)?;
+            env.call_method(
+                node_info,
+                "setHintText",
+                "(Ljava/lang/CharSequence;)V",
+                &[(&hint).into()],
+            )?;
+        } else if let Some(desc) = self.content_description() {
             let desc = env.new_string(desc)?;
             env.call_method(
                 node_info,
