@@ -376,6 +376,21 @@ fn node_infos() {
             },
             holds: |info| !info.has_click_action(),
         },
+        InfoRow {
+            name: "itSetsHeadingWhenHeadingLevelIsPositive",
+            node: || {
+                let mut node = Node::new(Role::Heading);
+                node.set_level(2);
+                node.set_label("Level 2 heading");
+                node
+            },
+            holds: |info| info.is_heading(),
+        },
+        InfoRow {
+            name: "itSetsHeadingWhenHeadingLevelIsPositive: other nodes are not headings",
+            node: || Node::new(Role::Label),
+            holds: |info| !info.is_heading(),
+        },
     ];
     for row in rows {
         let tree = accesskit_consumer::Tree::new(window(vec![(row.node)()], ROOT), true);

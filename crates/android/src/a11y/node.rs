@@ -19,6 +19,7 @@
 // - `MenuRoleConfigurator`, `ComboBoxRoleConfigurator`: a menu is a `Spinner`; both can open a popup (`can_open_popup`).
 // - `ProgressBarRoleConfigurator`: a progress bar without bounds has open ends (`Range::from_node`, util.rs).
 // - `configureTappable`: a node with the click action is clickable (`has_click_action`).
+// - `configureHeading`: a heading is one (`is_heading`).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -227,6 +228,11 @@ impl NodeWrapper<'_> {
         }
     }
 
+    /// Flutter's `configureHeading` (`headingLevel > 0`): AccessKit's heading role.
+    pub(crate) fn is_heading(&self) -> bool {
+        self.0.role() == Role::Heading
+    }
+
     fn can_focus(&self) -> bool {
         self.is_focusable() && !self.0.is_focused()
     }
@@ -422,6 +428,7 @@ impl NodeWrapper<'_> {
             )?;
         }
 
+        env.call_method(node_info, "setHeading", "(Z)V", &[self.is_heading().into()])?;
         if self.can_open_popup() {
             env.call_method(node_info, "setCanOpenPopup", "(Z)V", &[true.into()])?;
         }
