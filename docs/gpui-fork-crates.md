@@ -22,7 +22,8 @@ the licence term it adds, the licence file each ships, the README credit), read 
 | winit | `parallax-gpui-windows`, `-linux` | stays Apache-2.0 | none |
 | page-lifecycle | `parallax-gpui-web` | stays Apache-2.0 | none |
 
-Each crate credits its sources in its README.
+Each crate credits its sources in its README. Beside them the script builds the AccessKit fork crates
+(`parallax-accesskit-macos`, `-windows`) from `build/accesskit-patched/`, published with them: [accesskit-fork-crates.md](accesskit-fork-crates.md).
 
 ## Versioning
 
@@ -53,7 +54,7 @@ scripts/publish-fork.sh --published                             # 0 all on crate
 - The real publish goes in topological order computed from `cargo metadata` (`tsort`), skips any version already
   on the [sparse index](https://index.crates.io), and on HTTP 429 sleeps until crates.io's "try again after" time,
   then retries. crates.io lets few **new** crate names through at once, then about one per 10 minutes: the first
-  publish of all 22 names takes about 3 hours. Later versions of existing names go fast.
+  publish of all 24 names takes about 3 hours. Later versions of existing names go fast.
 
 ## CI
 

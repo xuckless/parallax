@@ -44,6 +44,13 @@ it). `gpui_windows::on_composition_device_changed(window, callback)` says so onc
 callback runs inside GPUI's recovery, so the example schedules (an `AsyncApp` spawn) making a new visual, controller
 and `NativeView` on the new device.
 
+## Accessibility
+
+The page's own UI Automation tree joins GPUI's under the view's placeholder: once the controller exists, the example
+hands `ICoreWebView2CompositionController2::AutomationProvider()` to `gpui_windows::set_native_view_automation_provider`
+(patch 0093, [desktop-a11y-native-views.md](desktop-a11y-native-views.md)); `a11y-checks.sh windows`'s
+`native-view-webview2` row reads it.
+
 ## Checks
 
 [windows-native-view-checks.sh](../scripts/windows-native-view-checks.sh) runs `native-view --view webview2` in CI's `windows-touch` job

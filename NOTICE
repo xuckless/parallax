@@ -43,6 +43,16 @@ accesskit_android 0.7.5 with fixes from AccessKit main @ 0977e030 (src/a11y/), l
 license in LICENSE-ACCESSKIT-CHROMIUM (third_party/accesskit/LICENSE.chromium). Copyright The Chromium Authors;
 Copyright 2013 The Flutter Authors. See third_party/accesskit/PORTED.md.
 
+parallax-accesskit-macos and parallax-accesskit-windows are builds of AccessKit's accesskit_macos 0.26.3 and
+accesskit_windows 0.34.0 (https://github.com/AccessKit/accesskit) with Parallax's patches
+(third_party/accesskit/patches/), under the MIT License or the Apache License 2.0, at your option (LICENSE-MIT and
+LICENSE-APACHE in each crate, third_party/accesskit/). Copyright The AccessKit Authors. Parts AccessKit derived from
+Chromium are under the BSD-style license in LICENSE.chromium (third_party/accesskit/LICENSE.chromium). Copyright The
+Chromium Authors. See docs/accesskit-fork-crates.md.
+
+parallax-gpui (patch 0092) includes a rule ported from Flutter's web engine (semantics/incrementable.dart, 3.50.1),
+under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
+
 parallax-gpui-windows includes code ported from winit (https://github.com/rust-windowing/winit)
 v0.30.13, its Windows touch and pen (WM_POINTER) handling (patch 0021), licensed under the Apache
 License 2.0. Copyright the winit contributors.

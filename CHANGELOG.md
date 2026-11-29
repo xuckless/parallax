@@ -27,6 +27,13 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
 - Licences: `parallax-android` is now `Apache-2.0 AND BSD-3-Clause AND MIT` (AccessKit's Android adapter, ported) and
   ships `LICENSE-ACCESSKIT` and `LICENSE-ACCESSKIT-CHROMIUM`; the new `parallax-ios` is `Apache-2.0 AND (MIT OR
   Apache-2.0) AND BSD-3-Clause`. `parallax-ext`'s licence is unchanged.
+- `aria_level` takes ARIA's level, counting from 1; GPUI hands AccessKit its 0-based level (fork patch 0091). It was
+  passed through, so Narrator read a level-1 heading as level 2. Migration: none for ARIA-style levels; code that
+  passed AccessKit's 0-based level adds 1.
+- The fork's macOS and Windows backends use Parallax's AccessKit fork crates, `parallax-accesskit-macos` and
+  `parallax-accesskit-windows` (`MIT OR Apache-2.0`, published with `parallax-gpui*`; fork patch 0090,
+  docs/accesskit-fork-crates.md). Migration: none; an app that also depends on `accesskit_macos` / `_windows` itself
+  gets two copies.
 
 ### Added
 
@@ -59,7 +66,12 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
   counter, image, modal dialog) with stable node ids, and `examples/hello/a11y/expected.json`, the expected tree and
   actions every adapter is checked against (docs/examples-a11y.md).
 - Desktop accessibility checks: `scripts/a11y-checks.sh` dumps and drives the tree through AT-SPI, UI Automation and
-  AX, against recorded tables (docs/a11y-checks.md, docs/desktop-a11y.md).
+  AX, against recorded tables, and listens for announcements (docs/a11y-checks.md, docs/desktop-a11y.md).
+- Native views on the desktop (fork patch 0093, docs/desktop-a11y-native-views.md): on macOS the view's `NSView` is
+  read in place, at its placeholder; on Windows `gpui_windows::set_native_view_automation_provider` puts a view's
+  UIA provider (a WebView2 page's) there; Wayland grafts reach AT-SPI. examples/native-view shows both.
+- A screen reader's `SetValue` on a widget that only takes `Increment` / `Decrement` steps it once toward the value
+  (fork patch 0092, Flutter's web incrementable rule), so Orca and Narrator can change such counters.
 
 ### Fixed
 
@@ -68,6 +80,10 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
 - Linux: screen readers get the window's extents and every element's screen position (AT-SPI's frame had none,
   X11's screen coordinates were never set): GPUI now reports window bounds to AccessKit on every move and resize
   (fork patch 0079).
+- Windows (AccessKit fork patches 0003-0006): headings say their level (UIA `HeadingLevel`); a list item's label no
+  longer reports the list's set size; a clickable spin button can be invoked; a range without a maximum is no longer
+  0..0 (ARIA's default for sliders, unbounded for spin buttons).
+- macOS: live regions on labels and other non-value nodes are announced (AccessKit #782, AccessKit fork patch 0009).
 
 ## [0.1.12] - 2026-11-28 — GPUI synced to Zed main ec7624f
 

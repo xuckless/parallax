@@ -21,11 +21,22 @@ scripts/a11y-checks.sh --record wayland        # rewrite the tables from what th
 | [a11y-upstream-example.sh](../scripts/a11y-upstream-example.sh) | builds upstream's [examples/a11y.rs](../upstream/gpui-pre/examples/a11y.rs) unchanged, as a scratch crate on the fork crates |
 | [a11y-expected/](../scripts/a11y-expected/) | the tables, one directory per API (`atspi`, `uia`, `ax`), one file per `expect` step |
 
-A step is `expect,<table>` (the dump must equal the table within 10 s) or `do,<node name>,<verb>`; verbs are each
-tool's table (`click`, `focus`, `scroll-into-view`, `set-value=N`, and `increment` / `decrement` on macOS). Every
-dump line is `role "name" [states] {actions} value=… @ x,y wxh`; the comparison drops the bounds after ` @ ` (fonts
-move them between machines), and a node whose bounds are empty or leave its window gets `BAD-BOUNDS`, which fails it.
-To add a check: a row in `checks`, then `--record` its tables and read them against the example.
+A step is `expect,<table>` (the dump must equal the table within 10 s), `do,<node name>,<verb>` (verbs are each
+tool's table: `click`, `focus`, `scroll-into-view`, `set-value=N`, and `increment` / `decrement` on macOS) or
+`heard,<text>` (an announcement of exactly that text within 10 s). Every dump line is
+`role "name" [states] {actions} value=… @ x,y wxh`; the comparison drops the bounds after ` @ ` (fonts move them
+between machines), and a node whose bounds are empty or leave its window gets `BAD-BOUNDS`, which fails it. UIA lines
+add `scroll=<h>,<v>` (ScrollPattern's percents) on a scrollable element; AT-SPI and AccessKit's AX have no scroll
+position to show. To add a check: a row in `checks`, then `--record` its tables and read them against the example.
+
+**Events.** Each tool's `listen <pid> <seconds>` prints `announcement <politeness> "text"` per announcement: AT-SPI's
+`object:announcement` (Orca), UIA's `LiveRegionChanged` (Narrator), `AXAnnouncementRequested` (VoiceOver). The script
+starts it when a check's app starts, into `target/a11y-checks/<platform>/<check>-events.txt`; `heard` reads that.
+
+**Rows** (the `checks` table): upstream's example (its tree, a toggle, reset, the counter by click and by
+`set-value` (patch 0092), focus), hello's start screen, hello's live counter (`heard,Count: 1`), `native-view`'s
+Wayland page graft and its WebView2 page on Windows ([desktop-a11y-native-views.md](desktop-a11y-native-views.md)).
+hello's accessibility screen has no table: its list scrolls past the window, which a dump marks `BAD-BOUNDS`.
 
 ## Running it
 
@@ -48,8 +59,7 @@ CI: `linux-touch` runs `wayland` and `x11`, `windows-touch` runs `windows` ([ci.
 ## Limits
 
 - **Windows dumps lack set position, set size and heading level:** `System.Windows.Automation` predates Windows 10
-  1809's `PositionInSet`, `SizeOfSet` and `Level` and has no `AutomationProperty` for them. Reading them needs the
-  COM client (`IUIAutomation`, e.g. a small Rust tool on the `windows` crate); until then 0080 rests on Linux's rows
-  and `accesskit_windows`' code (`node.rs`, `position_in_set` / `size_of_set`).
-- **No events yet:** live regions and focus events are not listened for; Lane A's live regions need it
-  ([desktop-a11y.md](desktop-a11y.md#batch-2-and-the-other-lanes)).
+  1809's `PositionInSet`, `SizeOfSet`, `Level` and `HeadingLevel` and has no `AutomationProperty` for them. They are
+  checked through the COM client instead, in parallax-accesskit-windows' own test (AccessKit patch 0007, CI's
+  `windows-touch`; [accesskit-fork-crates.md](accesskit-fork-crates.md)).
+- **Only announcements are listened for:** focus and value-change events are not.
