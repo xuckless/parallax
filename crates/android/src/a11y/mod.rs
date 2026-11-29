@@ -119,4 +119,6 @@ impl<Host: Clone> A11y<Host> {
 #[cfg(test)]
 mod oracle;
 #[cfg(test)]
+mod support;
+#[cfg(test)]
 mod tests;

@@ -9,17 +9,18 @@
 //! AccessKit's behaviour and says so. Add a row per Flutter test that becomes checkable.
 
 use accesskit::{
-    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, Node, NodeId, Rect, Role,
-    TextPosition, TextSelection, Toggled, Tree, TreeId, TreeUpdate, Uuid,
+    Action, ActionData, ActionRequest, Node, NodeId, Rect, Role, TextPosition, TextSelection,
+    Toggled, Tree, TreeId, TreeUpdate, Uuid,
 };
 use jni::sys::jint;
 
 use super::{
-    Adapter, PlatformAction,
+    Adapter,
     action::PlatformActionInner,
     event::QueuedEvent,
     node::{Collection, CollectionItem, IsNativeView, NodeWrapper},
     stitch::{Importance, Stitched},
+    support::*,
     util::*,
 };
 
@@ -47,25 +48,6 @@ fn bounded(role: Role, bounds: [f64; 4]) -> Node {
     node.set_bounds(Rect::new(x0, y0, x1, y1));
     node
 }
-
-struct Activation(TreeUpdate);
-
-impl ActivationHandler for Activation {
-    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        Some(self.0.clone())
-    }
-}
-
-#[derive(Default)]
-struct Actions(Vec<ActionRequest>);
-
-impl ActionHandler for Actions {
-    fn do_action(&mut self, request: ActionRequest) {
-        self.0.push(request);
-    }
-}
-
-const NO_NATIVE_VIEWS: IsNativeView = &|_| false;
 
 /// An adapter a service has started reading `update` through (a hover outside every node activated it).
 fn active(update: &TreeUpdate) -> Adapter {
@@ -97,18 +79,6 @@ fn hover(
             NO_NATIVE_VIEWS,
         )
         .map(|events| events.0)
-}
-
-fn perform(
-    adapter: &mut Adapter,
-    java_id: jint,
-    action: PlatformActionInner,
-) -> (Option<Vec<QueuedEvent>>, Vec<ActionRequest>) {
-    let mut actions = Actions::default();
-    let events = adapter
-        .perform_action(&mut actions, java_id, &PlatformAction(action))
-        .map(|events| events.0);
-    (events, actions.0)
 }
 
 fn simple(action: jint) -> PlatformActionInner {
