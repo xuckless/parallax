@@ -5,12 +5,41 @@ one row per property, each naming the patch's rows (`heading_level`, `size_of_se
 `range_bounds`). CI's windows-touch job runs it (`cargo test -p parallax-accesskit-windows`). Also
 `tests::parallax::native_view_outside_tree_lock` for patch 0002: a native view's provider that, whenever AccessKit
 relays `GetFocus` or `ElementProviderFromPoint` to it, has the window's thread update the tree (the harness's
-`run_on_window`, a `WM_APP + 1` message), which times out while a caller holds the tree lock.
+`run_on_window`, a `WM_APP + 1` message), which times out while a caller holds the tree lock. The root is asked
+directly (`Adapter::root_fragment_root`, a `cfg(test)` hook) with the window marked focused but never shown: a shown
+window that closes takes the foreground with it, and `simple::focus` after it then fails.
 
 Why: the rows are the spec for the four fixes; they fail on pristine accesskit_windows 0.34. The native-view rows
 fail on 0002 as first written, which called the view under the lock (a deadlock when the view lives in the window's
 STA).
 
+diff --git a/accesskit_windows/src/adapter.rs b/accesskit_windows/src/adapter.rs
+index 075f19a..e51353c 100644
+--- a/accesskit_windows/src/adapter.rs
++++ b/accesskit_windows/src/adapter.rs
+@@ -699,3 +699,22 @@ impl QueuedEvents {
+ // so implement Send even though windows-rs doesn't implement it for all
+ // contained types. This is safe because we're not using COM threading.
+ unsafe impl Send for QueuedEvents {}
++
++/// Parallax: a test hook, the root's fragment root once the tree is active, so a test can ask it directly
++/// (tests/parallax.rs).
++#[cfg(test)]
++impl Adapter {
++    pub(crate) fn root_fragment_root(&self) -> Option<IRawElementProviderFragmentRoot> {
++        match &self.state {
++            State::Active(context) => {
++                let root_id = context.read_tree().state().root_id();
++                Some(
++                    context
++                        .get_or_create_platform_node(root_id)
++                        .into_interface(),
++                )
++            }
++            State::Inactive { .. } | State::Placeholder(_) => None,
++        }
++    }
++}
 diff --git a/accesskit_windows/src/tests/mod.rs b/accesskit_windows/src/tests/mod.rs
 index 10612da..f568994 100644
 --- a/accesskit_windows/src/tests/mod.rs
@@ -71,10 +100,10 @@ index 10612da..f568994 100644
  mod subclassed;
 diff --git a/accesskit_windows/src/tests/parallax.rs b/accesskit_windows/src/tests/parallax.rs
 new file mode 100644
-index 0000000..0d680bc
+index 0000000..fa9ec9b
 --- /dev/null
 +++ b/accesskit_windows/src/tests/parallax.rs
-@@ -0,0 +1,427 @@
+@@ -0,0 +1,439 @@
 +// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
 +// option, as the rest of this crate.
 +
@@ -420,20 +449,20 @@ index 0000000..0d680bc
 +    }
 +}
 +
-+fn ask_focus(s: &Scope) {
-+    let _ = unsafe { s.uia.GetFocusedElement() };
++fn ask_focus(root: &IRawElementProviderFragmentRoot, _window: WindowHandle) {
++    let _ = unsafe { root.GetFocus() };
 +}
 +
-+fn ask_point(s: &Scope) {
++fn ask_point(root: &IRawElementProviderFragmentRoot, window: WindowHandle) {
 +    let mut point = POINT { x: 20, y: 20 };
-+    let _ = unsafe { ClientToScreen(s.window.0, &mut point) };
-+    let _ = unsafe { s.uia.ElementFromPoint(point) };
++    let _ = unsafe { ClientToScreen(window.0, &mut point) };
++    let _ = unsafe { root.ElementProviderFromPoint(point.x.into(), point.y.into()) };
 +}
 +
-+/// A UIA client question.
-+type Ask = fn(&Scope);
++/// A question to the window's root fragment, as UIA asks it.
++type Ask = fn(&IRawElementProviderFragmentRoot, WindowHandle);
 +
-+/// (row name, the view's method AccessKit relays to, the UIA client question). To extend: a row per relayed call.
++/// (row name, the view's method AccessKit relays to, the question). To extend: a row per relayed call.
 +const NATIVE_VIEW_ROWS: &[(&str, &str, Ask)] = &[
 +    (
 +        "native_view: GetFocus asks the view outside the tree lock",
@@ -473,18 +502,30 @@ index 0000000..0d680bc
 +            assert!(set, "the window's thread ran no task");
 +            assert_eq!(*calls.lock().unwrap(), [("set_native_views", true)]);
 +            calls.lock().unwrap().clear();
-+            s.show_and_focus_window();
++
++            // The UIA client activates the tree; the window counts as focused without being shown, so no other
++            // test's window loses the foreground. The root is asked directly, as UIA asks it from its own threads.
++            unsafe { s.uia.ElementFromHandle(s.window.0) }?;
++            let root: Arc<Mutex<Option<AgileReference<IRawElementProviderFragmentRoot>>>> =
++                Arc::default();
++            let root_out = Arc::clone(&root);
++            let focused = run_on_window(s.window, DEFAULT_TIMEOUT, move |adapter| {
++                drop(adapter.update_window_focus_state(true));
++                *root_out.lock().unwrap() = adapter
++                    .root_fragment_root()
++                    .and_then(|root| AgileReference::new(&root).ok());
++            });
++            assert!(focused, "the window's thread ran no task");
++            let root = root
++                .lock()
++                .unwrap()
++                .take()
++                .expect("an active tree")
++                .resolve()?;
 +
 +            let mut failures = Vec::new();
 +            for (name, method, ask) in NATIVE_VIEW_ROWS {
-+                // The window takes focus asynchronously: ask until AccessKit relays the question.
-+                for _ in 0..50 {
-+                    ask(s);
-+                    if calls.lock().unwrap().iter().any(|(m, _)| m == method) {
-+                        break;
-+                    }
-+                    thread::sleep(Duration::from_millis(100));
-+                }
++                ask(&root, s.window);
 +                let calls = calls.lock().unwrap();
 +                let relayed: Vec<bool> = calls
 +                    .iter()
