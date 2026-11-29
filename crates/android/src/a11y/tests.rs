@@ -270,9 +270,10 @@ fn tree_updates_queue_events() {
     for (name, change, focus, expected) in rows {
         let mut adapter = active_adapter();
         let events = adapter.update_if_active(|| tree(change, focus));
+        // AccessKit #798: an update that queues nothing returns no events at all.
         assert_eq!(
-            events.map(|events| events.0).unwrap_or_default(),
-            expected,
+            events.map(|events| events.0),
+            (!expected.is_empty()).then_some(expected),
             "{name}"
         );
     }
