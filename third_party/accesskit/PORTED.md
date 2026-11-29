@@ -15,10 +15,10 @@ source path from its row's tag or commit and port the fixes.
 | AccessKit path | Tag / commit | Parallax path | Kind (port / oracle) | Fixes from `main` | Dropped parts |
 |---|---|---|---|---|---|
 | `platforms/ios/src/lib.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/lib.rs` | port | — | nothing. Added: the crate's `Error` enum (AccessKit panics where Parallax returns it) |
-| `platforms/ios/src/adapter.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/adapter.rs` | port | — | nothing. Changed: `Adapter::new` returns `Result` (null view, off the main thread) |
+| `platforms/ios/src/adapter.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/adapter.rs` | port | #862 `432d066` (hit test returns accessibility elements only) | nothing. Changed: `Adapter::new` returns `Result` (null view, off the main thread) |
 | `platforms/ios/src/context.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/context.rs` | port | — | nothing |
 | `platforms/ios/src/event.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/event.rs` | port | #782 `e6ae72f` (live-region text follows the label rule) | the dlsym lookups of the announcement priority constants (#729, iOS 15 and 16): Parallax's minimum is iOS 17, so the attributed announcement is always sent |
-| `platforms/ios/src/filters.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/filters.rs` | port | — | nothing |
+| `platforms/ios/src/filters.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/filters.rs` | port | #862 `432d066` (`element_at_point`, its 3 tests) | nothing |
 | `platforms/ios/src/node.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/node.rs` | port | #782 `e6ae72f` (label from value, no value then; its tests); #815 `466e24e` (VoiceOver cursor moves do not send `Focus`; lose-focus clears it) | the toggle-button trait's dlsym lookup (#729; iOS 17 has it). Changed: class name `ParallaxAccessKitNode` (coexists with AccessKit's own) |
 | `platforms/ios/src/subclass.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/subclass.rs` | port | #839 `9671c2d` (a view left subclassed under key-value observing keeps working; an observed view is refused) | nothing. Changed: `new` / `for_window` return `Result` (AccessKit panics); the associated object's class is named `ParallaxAccessKitSubclassAssociatedObject` and the dynamic subclass `ParallaxAccessKitSubclassOf<class>` (both coexist with AccessKit's own) |
 | `platforms/ios/src/util.rs` | `accesskit_ios-v0.1.2` | `crates/ios/src/util.rs` | port | — | `UIAccessibilityExpandedStatus` (objc2-ui-kit 0.3 has it, as its TODO said); the dlsym helpers (#729) |

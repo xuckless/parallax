@@ -1,4 +1,5 @@
 // Ported from AccessKit/accesskit platforms/ios/src/filters.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
+// Fixes from AccessKit main @ 0977e030: #862.
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -6,7 +7,9 @@
 // the LICENSE-APACHE file) or the MIT license (found in
 // the LICENSE-MIT file), at your option.
 
+use accesskit::Point;
 use accesskit_consumer::{FilterResult, Node};
+use std::iter::successors;
 
 pub(crate) use accesskit_consumer::common_filter as filter;
 
@@ -54,10 +57,20 @@ pub(crate) fn filter_for_is_accessibility_element(node: &Node) -> FilterResult {
     FilterResult::Include
 }
 
+/// Finds the accessibility element at a point, if any. Hit testing must only
+/// return accessibility elements: VoiceOver reads whatever it is given, then
+/// moves its cursor back to a real element.
+pub(crate) fn element_at_point<'a>(root: Node<'a>, point: Point) -> Option<Node<'a>> {
+    let hit = root.node_at_point(point, &filter).unwrap_or(root);
+    successors(Some(hit), |node| node.filtered_parent(&filter))
+        .filter(|node| filter_for_is_accessibility_element(node) == FilterResult::Include)
+        .last()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use accesskit::{Action, Node as NodeBuilder, NodeId, Role, Tree, TreeId, TreeUpdate};
+    use accesskit::{Action, Node as NodeBuilder, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
 
     const ROOT_ID: NodeId = NodeId(0);
     const CHILD_1_ID: NodeId = NodeId(1);
@@ -129,5 +142,49 @@ mod tests {
             ),
             FilterResult::Include,
         );
+    }
+
+    const CONTAINER_ID: NodeId = NodeId(1);
+    const BUTTON_ID: NodeId = NodeId(2);
+    const LABEL_ID: NodeId = NodeId(3);
+
+    // A container whose button covers only its right half, and whose button
+    // gets its label from a child.
+    fn hit_test(point: Point) -> Option<NodeId> {
+        let mut root = NodeBuilder::new(Role::Window);
+        root.set_bounds(Rect::new(0.0, 0.0, 200.0, 200.0));
+        root.set_children(vec![CONTAINER_ID]);
+        let mut container = NodeBuilder::new(Role::Group);
+        container.set_bounds(Rect::new(0.0, 0.0, 200.0, 100.0));
+        container.set_children(vec![BUTTON_ID]);
+        let mut button = NodeBuilder::new(Role::Button);
+        button.add_action(Action::Click);
+        button.set_bounds(Rect::new(100.0, 0.0, 200.0, 100.0));
+        button.set_children(vec![LABEL_ID]);
+        let mut label = NodeBuilder::new(Role::Label);
+        label.set_value("OK");
+        label.set_bounds(Rect::new(120.0, 20.0, 180.0, 80.0));
+        let tree = build_tree(vec![
+            (ROOT_ID, root),
+            (CONTAINER_ID, container),
+            (BUTTON_ID, button),
+            (LABEL_ID, label),
+        ]);
+        element_at_point(tree.state().root(), point).map(|node| node.locate().0)
+    }
+
+    #[test]
+    fn hit_test_skips_containers() {
+        assert_eq!(hit_test(Point::new(50.0, 50.0)), None);
+    }
+
+    #[test]
+    fn hit_test_finds_leaf() {
+        assert_eq!(hit_test(Point::new(110.0, 50.0)), Some(BUTTON_ID));
+    }
+
+    #[test]
+    fn hit_test_skips_children_of_leaf() {
+        assert_eq!(hit_test(Point::new(150.0, 50.0)), Some(BUTTON_ID));
     }
 }

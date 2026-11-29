@@ -1,4 +1,5 @@
 // Ported from AccessKit/accesskit platforms/ios/src/adapter.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
+// Fixes from AccessKit main @ 0977e030: #862.
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -48,7 +49,7 @@ use crate::{
     Error,
     context::{ActionHandlerNoMut, ActionHandlerWrapper, Context},
     event::{EventGenerator, QueuedEvents, layout_event, screen_changed_event},
-    filters::filter,
+    filters::{element_at_point, filter},
     node::PlatformNode,
     util::from_cg_point,
 };
@@ -502,7 +503,9 @@ impl Adapter {
         let Some(point) = from_cg_point(&view, &root, point) else {
             return null_mut();
         };
-        let node = root.node_at_point(point, &filter).unwrap_or(root);
+        let Some(node) = element_at_point(root, point) else {
+            return null_mut();
+        };
         match context.get_or_create_platform_node(node.id()) {
             Some(platform_node) => Retained::autorelease_return(platform_node) as *mut _,
             None => null_mut(),
