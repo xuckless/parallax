@@ -24,6 +24,8 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
 - `App::text_scale_factor` is no longer 1.0 on Android (the system font scale), the web (the browser's font size,
   the root font size over 16 px, fork patch 0078) and iOS (Dynamic Type, fork patch 0083), and `on_text_scale_factor_change` fires there. Migration: apps
   that multiply text sizes by it get larger text where the user asked for it; check layouts at 1.3 and 2.0.
+- Android: a text field's label is its node info's hint text, no longer its content description (Flutter's rule, as
+  an `EditText` reads). Migration: UI tests that find fields by `content-desc` find them by position or hint.
 - Licences: `parallax-android` is now `Apache-2.0 AND BSD-3-Clause AND MIT` (AccessKit's Android adapter, ported) and
   ships `LICENSE-ACCESSKIT` and `LICENSE-ACCESSKIT-CHROMIUM`; the new `parallax-ios` is `Apache-2.0 AND (MIT OR
   Apache-2.0) AND BSD-3-Clause`. `parallax-ext`'s licence is unchanged.
@@ -45,6 +47,17 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
   (`accesskit_android` 0.7.5, ported with the 0.25 line's fixes #841 password masking, #813, #795 live regions,
   #806/#807 sliders, #800, #803, #798): node infos, focus, click, scroll, increment and decrement, set progress, text
   selection, hover under touch exploration (docs/android-a11y.md).
+- `parallax-android`: native views in TalkBack's reading order. A `View` (a WebView, a map) is read in its
+  placeholder's place (`addChild(View)`, after Flutter's hybrid composition), hidden from accessibility while GPUI's
+  tree has no placeholder for it; a `SurfaceControl` or `in_surface` view is read through a graft
+  (`NativeView::set_accessibility_tree`), whose nodes TalkBack explores and activates like GPUI's.
+- `parallax-android`: what AccessKit's adapter leaves unset, ported from Flutter's role configurators: headings,
+  collection info for lists and their rows (from `aria_size_of_set` / `aria_position_in_set`), a text field's label
+  and placeholder as its hint, the clickable flag, a menu as a `Spinner` that opens a popup, a progress bar's open
+  ends, expanded state with expand and collapse (API 36), and `ACTION_SET_TEXT`. Flutter's `AccessibilityBridgeTest`
+  cases run as host rows (docs/android-a11y-oracle.md).
+- examples/native-view's `graft` option grafts a small page (heading, link, button) onto the first view, on every
+  target (docs/examples-native-view.md#accessibility).
 - `parallax-ios` (new crate): AccessKit's iOS adapter (`accesskit_ios` 0.1.2) ported to objc2 0.6 on GPUI's
   AccessKit 0.24 pin, with the later iOS fixes #782 live regions, #815 cursor is not focus, #839 key-value observing,
   #862 hit testing, #873 focusable containers.

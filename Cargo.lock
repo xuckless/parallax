@@ -3106,6 +3106,7 @@ dependencies = [
  "ndk-sys",
  "objc2 0.6.5",
  "parallax",
+ "parallax-gpui",
  "parallax-gpui-linux",
  "parallax-gpui-windows",
  "raw-window-handle",

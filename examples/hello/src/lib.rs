@@ -289,6 +289,8 @@ impl Render for Hello {
                     .child("Accessibility")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.screen = Screen::A11y;
+                        // scripts/android-a11y.sh's `activate Accessibility` waits for it.
+                        log::info!("hello: accessibility screen");
                         cx.notify();
                     })),
             )

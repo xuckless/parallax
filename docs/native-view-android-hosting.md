@@ -7,9 +7,9 @@ implementation and its row in `NativeViews.attach`.
 
 | Kind | Hosted as | Moves with | Input, focus, IME, accessibility |
 |---|---|---|---|
-| `View` | `ViewHosted`: a child of the underlay, a `FrameLayout` under GPUI's view | the window's next traversal: up to a frame behind GPUI's hole | forwarded touches and wheel; focus when GPUI focuses its handle; IME and accessibility as any View |
-| `SurfaceControl` (API 29+) | `ControlHosted`: a child of GPUI's surface, under its buffer | GPUI's buffer (API 34+, `applyTransactionToFrame`); at once on 29–33 | none: GPUI's element hears the touches |
-| `in_surface(view)` (API 34+) | `PackageHosted`: the View in a `SurfaceControlViewHost`, its `SurfacePackage`'s control placed as a `SurfaceControl` | GPUI's buffer; a new size is laid out in the host's next traversal | its own window: none from GPUI (no forwarding, no focus, no IME) |
+| `View` | `ViewHosted`: a child of the underlay, a `FrameLayout` under GPUI's view | the window's next traversal: up to a frame behind GPUI's hole | forwarded touches and wheel; focus when GPUI focuses its handle; IME as any View; accessibility read in its placeholder's place ([android-a11y.md](android-a11y.md#native-views)) |
+| `SurfaceControl` (API 29+) | `ControlHosted`: a child of GPUI's surface, under its buffer | GPUI's buffer (API 34+, `applyTransactionToFrame`); at once on 29–33 | none: GPUI's element hears the touches; accessibility only through a graft |
+| `in_surface(view)` (API 34+) | `PackageHosted`: the View in a `SurfaceControlViewHost`, its `SurfacePackage`'s control placed as a `SurfaceControl` | GPUI's buffer; a new size is laid out in the host's next traversal | its own window: none from GPUI (no forwarding, no focus, no IME, accessibility only through a graft) |
 
 `in_surface` is opt-in because of that last column: a WebView or anything with text keeps the `View` path. Below
 API 34 `SurfacePackage.getSurfaceControl` does not exist, so `in_surface` hosts the View as an ordinary one (logged).
