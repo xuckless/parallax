@@ -5,11 +5,14 @@
 // Usage:
 //   swift a11y-ax.swift dump <pid>              print the app's windows, one element a line
 //   swift a11y-ax.swift do <pid> <name> <verb>  perform <verb> (a `verbs` row) on the first element named <name>
+//   swift a11y-ax.swift listen <pid> <seconds>  print the app's announcements for <seconds>, one a line
 //
 // Dump line: two spaces of indent per depth, then `role "name" [states] {actions} value=… @ x,y wxh`, with only the
 // parts an element has; the name is AXTitle, else AXDescription (where AccessKit puts a label). Bounds come last,
 // after ` @ `, relative to the window: a11y-checks.sh compares the text before it, and the dump marks an element
 // whose bounds are empty or leave the window with `BAD-BOUNDS` before the ` @ `. Same format as a11y-atspi.py's.
+// Event line: `announcement <priority> "text"`: AXAnnouncementRequested, which VoiceOver speaks, raised by
+// accesskit_macos for a live region whose text changed and for `Window::announce` (patch 0074).
 import ApplicationServices
 import Foundation
 
@@ -113,11 +116,35 @@ let verbs: [String: (AXUIElement) -> AXError] = [
     "scroll-into-view": { AXUIElementPerformAction($0, "AXScrollToVisible" as CFString) },
 ]
 
+// NSAccessibilityPriorityLevel (the announcement's AXPriority), as event lines name it.
+let priorities: [Int: String] = [10: "low", 50: "polite", 90: "assertive"]
+
+func listen(_ pid: pid_t, _ seconds: Double) {
+    var observer: AXObserver?
+    let heard: AXObserverCallbackWithInfo = { _, _, _, info, _ in
+        let fields = info as? [String: Any] ?? [:]
+        let text = fields["AXAnnouncementKey"] as? String ?? ""
+        let priority = (fields["AXPriorityKey"] as? NSNumber).map { priorities[$0.intValue] ?? "\($0)" } ?? "polite"
+        print("announcement \(priority) \"\(text)\"")
+        fflush(stdout)
+    }
+    guard AXObserverCreateWithInfoCallback(pid, heard, &observer) == .success, let observer else {
+        fail("cannot observe pid \(pid) (is Accessibility access granted to this terminal?)")
+    }
+    let app = AXUIElementCreateApplication(pid)
+    let added = AXObserverAddNotification(observer, app, "AXAnnouncementRequested" as CFString, nil)
+    if added != .success { fail("cannot listen for announcements: AXError \(added.rawValue)") }
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
+    CFRunLoopRunInMode(.defaultMode, seconds, false)
+}
+
 let args = CommandLine.arguments
-guard args.count >= 3, let pid = pid_t(args[2]) else { fail("usage: a11y-ax.swift dump <pid> | do <pid> <name> <verb>") }
+guard args.count >= 3, let pid = pid_t(args[2]) else { fail("usage: a11y-ax.swift dump <pid> | do <pid> <name> <verb> | listen <pid> <seconds>") }
 switch (args[1], args.count) {
 case ("dump", 3):
     for window in windows(pid) { walk(window, 0, frame(window)) }
+case ("listen", 4):
+    listen(pid, Double(args[3]) ?? 10)
 case ("do", 5):
     guard let element = windows(pid).lazy.compactMap({ find($0, args[3]) }).first else {
         fail("no element named \"\(args[3])\"")
@@ -133,5 +160,5 @@ case ("do", 5):
     }
     if result != .success { fail("\"\(args[3])\" refused \(verb): AXError \(result.rawValue)") }
 default:
-    fail("usage: a11y-ax.swift dump <pid> | do <pid> <name> <verb>")
+    fail("usage: a11y-ax.swift dump <pid> | do <pid> <name> <verb> | listen <pid> <seconds>")
 }

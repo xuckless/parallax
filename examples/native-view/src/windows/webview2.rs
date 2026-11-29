@@ -9,8 +9,7 @@ use std::{cell::Cell, ptr::NonNull, rc::Rc};
 use parallax::gpui::{App, Context, Modifiers, MouseButton, NativeView, ScrollDelta, Window};
 use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_MOUSE_EVENT_KIND, COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE, ICoreWebView2CompositionController,
-    ICoreWebView2CompositionController2,
+    COREWEBVIEW2_MOUSE_EVENT_KIND, COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE,
     COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOWN, COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP,
     COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOWN,
     COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_UP, COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE,
@@ -20,7 +19,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON,
     COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON,
     COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE, COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_RIGHT_BUTTON,
-    COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT,
+    COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT, ICoreWebView2CompositionController,
+    ICoreWebView2CompositionController2,
 };
 use windows::{
     Win32::{Foundation::HWND, UI::Input::KeyboardAndMouse::SetFocus},

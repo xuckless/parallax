@@ -273,11 +273,16 @@ jobs:
       - if: ${{ !cancelled() }}
         run: scripts/windows-native-view-checks.sh
         timeout-minutes: 25
-      # Accessibility through UI Automation (docs/desktop-a11y.md): upstream's examples/a11y.rs and hello, read and
-      # driven with System.Windows.Automation.
+      # Accessibility through UI Automation (docs/desktop-a11y.md): upstream's examples/a11y.rs, hello and
+      # native-view's WebView2 page, read and driven with System.Windows.Automation, its events included.
       - if: ${{ !cancelled() }}
         run: scripts/a11y-checks.sh windows
         timeout-minutes: 20
+      # parallax-accesskit-windows' own tests (AccessKit's harness: a real window and the UIA client), Parallax's
+      # property rows among them (docs/accesskit-fork-crates.md).
+      - if: ${{ !cancelled() }}
+        run: cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-accesskit-windows --lib --target-dir target/parallax-gpui
+        timeout-minutes: 15
       # The fresh traces (commit them when they change) and every launch's log.
       - if: always()
         uses: actions/upload-artifact@v7.0.2
