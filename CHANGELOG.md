@@ -6,67 +6,68 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased] (0.2.0)
 
+Accessibility, batch 1 (ROADMAP.md, Phase 6): GPUI's AccessKit tree reaches screen readers on Android, the web and
+(ported, not wired yet) iOS; core gains live regions, scrolling, native-view nodes and editable text fields; desktop
+fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0.3.15-parallax.0.zed.20261128.2.gec7624f
+(patches 0073–0081).
+
+### Breaking changes and migration
+
+- `aria_position_in_set` now takes ARIA's position, counting from 1, and an item's `aria_size_of_set` moves to its
+  container, where AccessKit's adapters read it (fork patch 0080): screen readers on Windows and Linux announced a
+  list's first item as "2" with no set size. Migration: code that passed AccessKit's 0-based index adds 1; set sizes
+  can stay on each item.
+- Password text is masked in GPUI's tree: a `PasswordInput`'s value and text runs read as one U+2022
+  (`gpui::PASSWORD_MASKING_CHARACTER`) per character for every adapter and in `Window::debug_a11y_tree_json` (fork
+  patch 0081, AccessKit #841 ported). Migration: none; code that masked its own password nodes can stop (a value of
+  one repeated character is taken as masked already, as AccessKit does).
+- `App::text_scale_factor` is no longer 1.0 on Android (the system font scale) and the web (the browser's font size,
+  the root font size over 16 px, fork patch 0078), and `on_text_scale_factor_change` fires there. Migration: apps
+  that multiply text sizes by it get larger text where the user asked for it; check layouts at 1.3 and 2.0.
+- Licences: `parallax-android` is now `Apache-2.0 AND BSD-3-Clause AND MIT` (AccessKit's Android adapter, ported) and
+  ships `LICENSE-ACCESSKIT` and `LICENSE-ACCESSKIT-CHROMIUM`; the new `parallax-ios` is `Apache-2.0 AND (MIT OR
+  Apache-2.0) AND BSD-3-Clause`. `parallax-ext`'s licence is unchanged.
+
+### Added
+
+- Core (fork patches 0074–0076, docs/a11y-core.md): `aria_live(Live)` on elements and `Window::announce(message,
+  Assertiveness, cx)`, live regions and one-off announcements from Flutter's web engine; scroll containers (`div`
+  overflow scroll, `uniform_list`, `list`) with an id and a role report their scroll position and range and take the
+  screen reader's scroll actions, `SetScrollOffset` and `ScrollIntoView` (`uniform_list` takes `.role(…)` and the
+  aria builders; `list` gets `.id(…)`, `.role(…)`, `.aria_label(…)`); native views in the tree, a placeholder node
+  per view (`set_accessibility_label`, `set_accessibility_role`), `set_accessibility_tree` to graft the view's own
+  tree, `on_accessibility_action`, and `PlatformWindow::a11y_native_views` for adapters.
+- GPUI's test platform plays a screen reader (`simulate_a11y_activation`, `simulate_a11y_action`,
+  `a11y_tree_updates`; fork patch 0073), so apps can test their accessibility tree on the host.
+- `parallax_ext::text_field_a11y`: any `EntityInputHandler` field becomes screen-reader editable (`SetValue`,
+  `ReplaceSelectedText`, `SetTextSelection`, a text run per line, the selection). hello's text fields use it.
+- `parallax-android`: TalkBack, Switch Access and uiautomator read GPUI's tree through AccessKit's Android adapter
+  (`accesskit_android` 0.7.5, ported with the 0.25 line's fixes #841 password masking, #813, #795 live regions,
+  #806/#807 sliders, #800, #803, #798): node infos, focus, click, scroll, increment and decrement, set progress, text
+  selection, hover under touch exploration (docs/android-a11y.md).
+- `parallax-ios` (new crate): AccessKit's iOS adapter (`accesskit_ios` 0.1.2) ported to objc2 0.6 on GPUI's
+  AccessKit 0.24 pin, with the later iOS fixes #782 live regions, #815 cursor is not focus, #839 key-value observing,
+  #862 hit testing, #873 focusable containers. Not wired into `gpui_ios` yet (docs/ios-a11y.md,
+  docs/ios-a11y-wiring.md).
+- Web: `parallax-web`'s semantics tree, Flutter's web engine semantics ported over GPUI's AccessKit tree, installed
+  by `parallax::run`; screen readers turn it on through an "Enable accessibility" placeholder, and
+  `parallax_web::set_semantics_mode(cx, SemanticsMode::On | Off | Auto)` forces it. Buttons, check boxes, radio
+  buttons, switches, headings, images, sliders, scroll views, live regions and focus (docs/web-a11y.md). Fork patch
+  0077 hands gpui_web's accessibility calls to a host and builds the tree on wasm.
+- `parallax-platform::web_platform`: the web platform with a semantics host, which `current_platform` uses on wasm.
 - hello has an accessibility screen (buttons, check box, switch, slider, headings, a 60-row list, text field, live
   counter, image, modal dialog) with stable node ids, and `examples/hello/a11y/expected.json`, the expected tree and
-  actions every platform adapter is checked against (docs/examples-a11y.md).
-- GPUI's test platform can play a screen reader (`simulate_a11y_activation`, `simulate_a11y_action`,
-  `a11y_tree_updates`; patch 0073), so apps can test their accessibility tree on the host.
+  actions every adapter is checked against (docs/examples-a11y.md).
+- Desktop accessibility checks: `scripts/a11y-checks.sh` dumps and drives the tree through AT-SPI, UI Automation and
+  AX, against recorded tables (docs/a11y-checks.md, docs/desktop-a11y.md).
 
-### Added (0.2.0, accessibility core)
-
-- `aria_live(Live)` on elements and `Window::announce(message, Assertiveness, cx)`: live regions and one-off
-  announcements, from Flutter's web engine (patch 0074, docs/a11y-core.md).
-- Scroll containers (`div` overflow scroll, `uniform_list`, `list`) with an id and a role report their scroll
-  position and range and take the screen reader's scroll actions, `SetScrollOffset` and `ScrollIntoView` (patch
-  0075). `uniform_list` takes `.role(…)` and the aria builders; `list` gets `.id(…)`, `.role(…)`, `.aria_label(…)`.
-- Native views in the accessibility tree: a placeholder node per view (`set_accessibility_label`,
-  `set_accessibility_role`), `set_accessibility_tree` to graft the view's own tree, `on_accessibility_action`, and
-  `PlatformWindow::a11y_native_views` for adapters (patch 0076).
-- `parallax_ext::text_field_a11y`: any `EntityInputHandler` field becomes screen-reader editable (`SetValue`,
-  `ReplaceSelectedText`, `SetTextSelection`); password text is masked (AccessKit #841). hello's text fields use it.
-- `parallax-ext` is now `Apache-2.0 AND (MIT OR Apache-2.0) AND BSD-3-Clause` (AccessKit's masking rule).
-
-## Unreleased (0.2.0)
-
-### Added
-
-- `parallax-android`: accessibility. TalkBack, Switch Access and uiautomator read GPUI's accessibility tree through
-  AccessKit's Android adapter (`accesskit_android` 0.7.5, ported with the 0.25 line's fixes #841 password masking,
-  #813, #795 live regions, #806/#807 sliders, #800, #803, #798): node infos, focus, click, scroll, increment and
-  decrement, set progress, text selection, hover under touch exploration (docs/android-a11y.md).
-- `parallax-android`: `App::text_scale_factor` is Android's font scale, and `App::on_text_scale_factor_change` hears
-  it change.
-### Added
-
-- `parallax-ios` (new crate): VoiceOver support's adapter, AccessKit's iOS adapter (`accesskit_ios` 0.1.2) ported to
-  objc2 0.6 on GPUI's AccessKit 0.24 pin, with AccessKit's later iOS fixes ported in (#782 live regions, #815 cursor
-  is not focus, #839 key-value observing, #862 hit testing, #873 focusable containers). Not wired into `gpui_ios` yet
-  (docs/ios-a11y.md, docs/ios-a11y-wiring.md).
-
-## Unreleased (0.2.0)
-
-### Added
-
-- Web accessibility: `parallax-web`'s semantics tree, Flutter's web engine semantics ported over GPUI's AccessKit
-  tree. `parallax::run` installs it on the web; screen readers turn it on through an "Enable accessibility"
-  placeholder, and `parallax_web::set_semantics_mode(cx, SemanticsMode::On | Off | Auto)` forces it. Buttons, check
-  boxes, radio buttons, switches, headings, images, sliders, scroll views, live regions and focus
-  (docs/web-a11y.md). Patch 0077: gpui_web's accessibility host, and the AccessKit tree built on wasm.
-- Web text scale (patch 0078): `App::text_scale_factor` follows the browser's font size (the root font size over
-  16 px).
-- `parallax-platform::web_platform`: the web platform with a semantics host, which `current_platform` uses on wasm.
 ### Fixed
 
-- Security: a password field's text no longer reaches screen readers. AccessKit 0.24's adapters (UIA's Value
-  pattern, AX's `AXValue`, AT-SPI's Text interface) read a `PasswordInput`'s value and text runs as they are; GPUI
-  now masks them as it builds the tree, one U+2022 (`gpui::PASSWORD_MASKING_CHARACTER`) per character (fork patch
-  0081, AccessKit #841 ported).
+- Security: a password field's text no longer reaches screen readers through AccessKit 0.24's adapters (UIA's Value
+  pattern, AX's `AXValue`, AT-SPI's Text interface) (fork patch 0081, above).
 - Linux: screen readers get the window's extents and every element's screen position (AT-SPI's frame had none,
   X11's screen coordinates were never set): GPUI now reports window bounds to AccessKit on every move and resize
-  (fork patch 0079, docs/desktop-a11y.md).
-- `aria_position_in_set` counts from 1 and `aria_size_of_set` on an item reaches its list, as ARIA has them: screen
-  readers on Windows and Linux announced "2" with no set size for a list's first item (fork patch 0080). Code that
-  passed AccessKit's 0-based index adds 1.
+  (fork patch 0079).
 
 ## [0.1.12] - 2026-11-28 — GPUI synced to Zed main ec7624f
 
