@@ -1,0 +1,219 @@
+Desktop native views in the accessibility tree: macOS lists the NSView, Windows a view's UIA provider, in place.
+
+What: both backends implement core patch 0076's `PlatformWindow::a11y_native_views`, handing the adapter, before
+each tree update, the platform object of every placeholder without a grafted tree (a graft is the view's content):
+- macOS: `NativeViews::a11y_views` (the attached `NSView`s) → `SubclassingAdapter::set_native_views`
+  (parallax-accesskit-macos, AccessKit patch 0008): the placeholder lists the view as its child.
+- Windows: new file `a11y_native_views.rs`. `gpui_windows::set_native_view_automation_provider(&view, provider)`
+  keeps a view's UIA provider (a WebView2 page's `ICoreWebView2CompositionController2::get_AutomationProvider`)
+  until the view goes; `stitched` picks them → `Adapter::set_native_views` (parallax-accesskit-windows, AccessKit
+  patch 0002): the placeholder's fragment has it as its child. A swap chain has no provider: graft only.
+Wayland needs nothing here: grafts reach AT-SPI through accesskit_unix (AT-SPI's Socket/Plug embedding is not in
+accesskit_unix).
+Hooks into upstream files: one trait method each in macOS and Windows window.rs, a field on `WindowsWindowState`,
+a module line and an export in gpui_windows.rs; `native_view_tree` becomes `pub(crate)`.
+
+Why: a native view was outside reading order on macOS and unreachable on Windows (docs/desktop-a11y.md).
+
+Upstream PR: none; it needs the AccessKit fork crates (patch 0090).
+
+diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
+index 7cef815..13856d5 100644
+--- a/gpui-pre-macos/src/window.rs
++++ b/gpui-pre-macos/src/window.rs
+@@ -2616,6 +2616,15 @@ impl PlatformWindow for MacWindow {
+     fn a11y_update_window_bounds(&self) {
+         // macOS handles window bounds tracking automatically via NSAccessibility.
+     }
++
++    fn a11y_native_views(&self, nodes: &[gpui::NativeViewA11yNode]) {
++        let mut lock = self.0.lock();
++        let views = lock.native_views.a11y_views(nodes);
++        if let Some(adapter) = lock.accesskit_adapter.as_mut() {
++            // SAFETY: the views are attached, so `native_views` retains each one.
++            unsafe { adapter.set_native_views(&views) };
++        }
++    }
+ }
+ 
+ struct A11yActivationHandler {
+diff --git a/gpui-pre-macos/src/window/native_views.rs b/gpui-pre-macos/src/window/native_views.rs
+index b6b0ad9..3cb011b 100644
+--- a/gpui-pre-macos/src/window/native_views.rs
++++ b/gpui-pre-macos/src/window/native_views.rs
+@@ -108,6 +108,28 @@ impl NativeViews {
+         })
+     }
+ 
++    /// The attached views at their placeholder nodes, for the accessibility adapter to list in reading order
++    /// (parallax-accesskit-macos). A view with a grafted tree is left out: the graft is its content.
++    pub(super) fn a11y_views(
++        &self,
++        nodes: &[gpui::NativeViewA11yNode],
++    ) -> Vec<(accesskit::NodeId, *mut c_void)> {
++        nodes
++            .iter()
++            .filter(|node| node.tree_id.is_none())
++            .filter_map(|node| {
++                let attached = self
++                    .views
++                    .iter()
++                    .find(|attached| attached.id == node.view)?;
++                Some((
++                    node.node_id,
++                    Retained::as_ptr(&attached.view) as *mut c_void,
++                ))
++            })
++            .collect()
++    }
++
+     fn is_showing_any(&self) -> bool {
+         self.views
+             .iter()
+diff --git a/gpui-pre-windows/src/a11y_native_views.rs b/gpui-pre-windows/src/a11y_native_views.rs
+new file mode 100644
+index 0000000..ee28866
+--- /dev/null
++++ b/gpui-pre-windows/src/a11y_native_views.rs
+@@ -0,0 +1,46 @@
++//! Native views' own UI Automation providers, stitched in at their placeholder nodes.
++//!
++//! A `NativeView` is a placeholder node in the window's accessibility tree (core's `native_view/a11y.rs`). A view
++//! with its own UIA provider (a WebView2 page: `ICoreWebView2CompositionController2::get_AutomationProvider`) hands it
++//! to [`set_native_view_automation_provider`]; before each tree update the window gives parallax-accesskit-windows
++//! the providers of the placeholders in the tree, and Narrator reads the page in place. A view without one (a swap
++//! chain) can graft a tree instead (`NativeView::set_accessibility_tree`).
++
++use crate::WindowsWindowState;
++use crate::directx_renderer::native_view_tree::NativeViewAttachment;
++use gpui::{NativeView, NativeViewA11yNode};
++use windows::core::IUnknown;
++
++/// Sets (or, with `None`, removes) the UI Automation provider of `view`'s content, which screen readers then reach
++/// as the child of the view's placeholder node. Returns false when `view` is not attached to a Windows window.
++pub fn set_native_view_automation_provider(view: &NativeView, provider: Option<IUnknown>) -> bool {
++    let Some(attachment) = view
++        .platform_attachment()
++        .downcast_ref::<NativeViewAttachment>()
++    else {
++        return false;
++    };
++    let Some(window) = attachment.window.upgrade() else {
++        return false;
++    };
++    let mut providers = window.state.native_view_providers.borrow_mut();
++    match provider {
++        Some(provider) => providers.insert(attachment.id, provider),
++        None => providers.remove(&attachment.id),
++    };
++    true
++}
++
++/// The providers of the placeholders in the tree about to be sent. A view with a grafted tree is left out: the graft
++/// is its content.
++pub(crate) fn stitched(
++    state: &WindowsWindowState,
++    nodes: &[NativeViewA11yNode],
++) -> Vec<(accesskit::NodeId, IUnknown)> {
++    let providers = state.native_view_providers.borrow();
++    nodes
++        .iter()
++        .filter(|node| node.tree_id.is_none())
++        .filter_map(|node| Some((node.node_id, providers.get(&node.view)?.clone())))
++        .collect()
++}
+diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
+index 14e31b7..8345d05 100644
+--- a/gpui-pre-windows/src/directx_renderer.rs
++++ b/gpui-pre-windows/src/directx_renderer.rs
+@@ -26,7 +26,7 @@ use crate::*;
+ 
+ pub(crate) mod native_view_host;
+ mod native_view_surface;
+-mod native_view_tree;
++pub(crate) mod native_view_tree;
+ use gpui::*;
+ 
+ pub(crate) const DISABLE_DIRECT_COMPOSITION: &str = "GPUI_DISABLE_DIRECT_COMPOSITION";
+diff --git a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
+index f68f293..daea965 100644
+--- a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
++++ b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
+@@ -260,10 +260,11 @@ impl DirectComposition {
+     }
+ }
+ 
+-/// Keeps a native view in its window's visual tree; dropping it takes the view out and releases its content.
+-struct NativeViewAttachment {
+-    window: Weak<WindowsWindowInner>,
+-    id: NativeViewId,
++/// Keeps a native view in its window's visual tree; dropping it takes the view out and releases its content and its
++/// UI Automation provider (a11y_native_views.rs).
++pub(crate) struct NativeViewAttachment {
++    pub(crate) window: Weak<WindowsWindowInner>,
++    pub(crate) id: NativeViewId,
+     /// The renderer's [`NativeViews::detached`].
+     detached: Rc<RefCell<Vec<NativeViewId>>>,
+ }
+@@ -273,6 +274,7 @@ impl Drop for NativeViewAttachment {
+         let Some(window) = self.window.upgrade() else {
+             return;
+         };
++        window.state.native_view_providers.borrow_mut().remove(&self.id);
+         // At once, as a dropped `NSView` leaves its window; while the window draws (app code it runs, such as a
+         // device-changed callback, may drop a view), at the start of the next frame.
+         match window.state.renderer.try_borrow_mut() {
+diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
+index 866e88b..2eb15a0 100644
+--- a/gpui-pre-windows/src/gpui_windows.rs
++++ b/gpui-pre-windows/src/gpui_windows.rs
+@@ -1,5 +1,6 @@
+ #![cfg(target_os = "windows")]
+ 
++mod a11y_native_views;
+ mod accessibility_display;
+ mod clipboard;
+ mod destination_list;
+@@ -41,6 +42,7 @@ pub(crate) use vsync::*;
+ pub(crate) use window::*;
+ pub(crate) use wrapper::*;
+ 
++pub use a11y_native_views::set_native_view_automation_provider;
+ pub use directx_renderer::native_view_host::{composition_device, on_composition_device_changed};
+ pub use platform::WindowsPlatform;
+ 
+diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
+index 631db0d..1f1c523 100644
+--- a/gpui-pre-windows/src/window.rs
++++ b/gpui-pre-windows/src/window.rs
+@@ -90,6 +90,8 @@ pub struct WindowsWindowState {
+     initial_placement: Cell<Option<WindowOpenStatus>>,
+     hwnd: HWND,
+     pub(crate) a11y: RefCell<Option<A11yState>>,
++    /// Native views' own UI Automation providers (a11y_native_views.rs).
++    pub(crate) native_view_providers: RefCell<collections::HashMap<gpui::NativeViewId, IUnknown>>,
+     pub mouse_position: Cell<Point<Pixels>>,
+     /// The touches and pen strokes down in this window (pointer.rs).
+     pub(crate) pointer_contacts: RefCell<crate::pointer::Contacts>,
+@@ -196,6 +198,7 @@ impl WindowsWindowState {
+             draw_coordinator,
+             direct_manipulation,
+             a11y: RefCell::new(None),
++            native_view_providers: RefCell::default(),
+             mouse_position: Cell::new(Point::default()),
+             pointer_contacts: RefCell::new(crate::pointer::Contacts::default()),
+             touch_queue: RefCell::new(crate::pointer::TouchQueue::default()),
+@@ -1146,6 +1149,13 @@ impl PlatformWindow for WindowsWindow {
+     fn a11y_update_window_bounds(&self) {
+         // Windows UIA handles window bounds tracking automatically.
+     }
++
++    fn a11y_native_views(&self, nodes: &[gpui::NativeViewA11yNode]) {
++        let providers = crate::a11y_native_views::stitched(&self.state, nodes);
++        if let Some(a11y) = self.state.a11y.borrow_mut().as_mut() {
++            a11y.adapter.set_native_views(providers).log_err();
++        }
++    }
+ }
+ 
+ pub(crate) struct A11yState {
