@@ -514,6 +514,81 @@ fn password_is_never_exposed() {
     );
 }
 
+/// A native view's grafted password reaches the adapter masked: GPUI masks every grafted tree (patch 0076 runs
+/// patch 0081's rule on it), so the adapter, which keeps no masker of its own, holds only the mask. Drives GPUI's test
+/// platform end to end: the graft, TalkBack's activation, then every tree update GPUI sent, in order.
+#[gpui::test]
+fn a_grafted_password_reaches_the_adapter_masked(cx: &mut gpui::TestAppContext) {
+    struct Host(gpui::NativeView);
+    impl gpui::Render for Host {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            use gpui::{ParentElement as _, Styled as _};
+            gpui::div()
+                .w(gpui::px(100.))
+                .h(gpui::px(100.))
+                .child(self.0.clone())
+        }
+    }
+    let (host, cx) = cx.add_window_view(|window, cx| {
+        // SAFETY: The test platform never reads the view it is given.
+        Host(
+            unsafe { gpui::NativeView::new(std::ptr::NonNull::dangling(), window, cx) }
+                .expect("the test platform attaches native views"),
+        )
+    });
+    cx.update(|_, cx| {
+        let mut page = Node::new(Role::Document);
+        page.set_children(vec![FIELD]);
+        let mut field = Node::new(Role::PasswordInput);
+        field.set_value("hunter2");
+        field.add_action(Action::SetValue);
+        let graft = TreeUpdate {
+            nodes: vec![(ROOT, page), (FIELD, field)],
+            tree: Some(Tree::new(ROOT)),
+            tree_id: TreeId::ROOT,
+            focus: ROOT,
+        };
+        host.read(cx)
+            .0
+            .clone()
+            .set_accessibility_tree(Some(graft), cx)
+            .expect("a whole tree");
+    });
+    cx.simulate_a11y_activation();
+    let mut updates = cx.a11y_tree_updates().into_iter();
+    let answer = updates.next().expect("the activation's answer");
+    let mut adapter = Adapter::default();
+    adapter.on_hover_event(
+        &mut Activation(answer),
+        MOTION_ACTION_HOVER_ENTER,
+        -1.0,
+        -1.0,
+        NO_NATIVE_VIEWS,
+    );
+    let mut graft = None;
+    for update in updates {
+        if update.tree_id != TreeId::ROOT {
+            graft = Some(update.tree_id);
+        }
+        adapter.update_if_active(|| update);
+    }
+    let graft = graft.expect("GPUI sent the grafted tree");
+    let field = adapter.java_id(FIELD, graft).expect("the grafted field");
+    let set = PlatformActionInner::SetText { text: "x".into() };
+    let (events, _) = perform(&mut adapter, field, set);
+    assert!(
+        events.is_some_and(|events| events.iter().any(|event| matches!(
+            event,
+            QueuedEvent::TextChanged { old, .. } if *old == "\u{2022}".repeat(7)
+        ))),
+        "the adapter holds the grafted password as its mask"
+    );
+}
+
 /// AccessKit #806: a slider whose values and step are all whole numbers is an integer `RangeInfo`, any other a float
 /// one; range events carry the value as a percentage.
 #[test]

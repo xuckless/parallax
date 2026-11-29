@@ -51,7 +51,8 @@ uuid = "1"
 # The ported AccessKit adapter (src/a11y/) is driven by TreeUpdates on the host.
 accesskit = "0.24"
 accesskit_consumer = "0.38"
-gpui.workspace = true
+# GPUI's test platform drives a native view's graft end to end into the adapter (src/a11y/tests.rs).
+gpui = { workspace = true, features = ["test-support"] }
 jni = "0.21"
 roxmltree = "0.21"
 serde_json = "1"
