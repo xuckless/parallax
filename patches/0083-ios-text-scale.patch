@@ -1,0 +1,201 @@
+Fill the text scale on iOS from Dynamic Type.
+
+What: gpui_ios's `IosPlatform` answers `Platform::text_scale_factor` and `on_text_scale_factor_change` (upstream's
+text-scale hook, ec7624f, filled only on Linux) from a new file `text_scale.rs`, ported from Flutter's
+FlutterViewController.mm `-textScaleFactor` @ 3.50.1: the application's `preferredContentSizeCategory`, looked up in
+Flutter's table of "body" text sizes per category over Large's 17 pt (a category missing from the table is 1.0).
+`UIContentSizeCategoryDidChangeNotification`, which Flutter observes too, calls GPUI's callback (through the
+foreground executor, as the other notifications) and logs the new factor. Not ported: the app-extension branch (no
+shared application) and Flutter's settings channel.
+
+Why: Settings > Accessibility > Display & Text Size > Larger Text (Dynamic Type) is how an iOS user asks for larger
+text; GPUI apps on iOS ignored it.
+
+Tests: `text_scale::tests` (one row per category, run on the simulator with the crate's other tests); on the
+simulator `xcrun simctl ui <device> content_size accessibility-extra-large` logs "text scale factor 2.3529…" in
+hello's log (docs/ios-a11y.md).
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+index b3e35f4..96a0fe1 100644
+--- a/gpui-pre-ios/Cargo.toml
++++ b/gpui-pre-ios/Cargo.toml
+@@ -142,6 +142,7 @@ features = [
+     "UIAccessibility",
+     "UIApplication",
+     "UICommand",
++    "UIContentSizeCategory",
+     "UICornerConfiguration",
+     "UICornerRadius",
+     "UIDevice",
+diff --git a/gpui-pre-ios/src/ios.rs b/gpui-pre-ios/src/ios.rs
+index 425bcaa..41761aa 100644
+--- a/gpui-pre-ios/src/ios.rs
++++ b/gpui-pre-ios/src/ios.rs
+@@ -10,6 +10,7 @@ mod native_view_state;
+ mod platform;
+ mod spring_animation;
+ mod text_input;
++mod text_scale;
+ mod window;
+ 
+ use std::cell::{Cell, RefCell};
+diff --git a/gpui-pre-ios/src/ios/platform.rs b/gpui-pre-ios/src/ios/platform.rs
+index 9418a8d..0e6f8f6 100644
+--- a/gpui-pre-ios/src/ios/platform.rs
++++ b/gpui-pre-ios/src/ios/platform.rs
+@@ -34,7 +34,8 @@ use objc2_foundation::{
+ use objc2_ui_kit::{
+     UIAccessibilityIsReduceMotionEnabled, UIAccessibilityIsReduceTransparencyEnabled,
+     UIAccessibilityReduceMotionStatusDidChangeNotification,
+-    UIAccessibilityReduceTransparencyStatusDidChangeNotification, UIApplication, UIPasteboard,
++    UIAccessibilityReduceTransparencyStatusDidChangeNotification, UIApplication,
++    UIContentSizeCategoryDidChangeNotification, UIPasteboard,
+     UIScreenModeDidChangeNotification, UITextInputCurrentInputModeDidChangeNotification,
+     UITraitEnvironment, UIUserInterfaceStyle, UIViewController,
+ };
+@@ -64,6 +65,8 @@ pub(crate) struct IosPlatformState {
+     displays_changed_callback: CallbackSlot<Box<dyn FnMut()>>,
+     /// Observes the keyboard's input mode (a hardware layout or software keyboard language) changing.
+     keyboard_layout_observer: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
++    /// Observes the preferred content size category (Dynamic Type) changing, once the app asks.
++    text_scale_observer: RefCell<Option<ProcessInfoObserver>>,
+     /// Makes each window's accessibility adapter (`set_a11y_host`); none until the app's platform installs one.
+     pub(super) a11y_host: RefCell<Option<super::A11yHostFactory>>,
+ }
+@@ -92,6 +95,7 @@ impl IosPlatform {
+             display_task: RefCell::new(None),
+             displays_changed_callback: CallbackSlot::default(),
+             keyboard_layout_observer: RefCell::new(None),
++            text_scale_observer: RefCell::new(None),
+             a11y_host: RefCell::new(None),
+         });
+         let (sender, mut receiver) = mpsc::unbounded();
+@@ -535,6 +539,29 @@ impl Platform for IosPlatform {
+         }
+     }
+ 
++    fn text_scale_factor(&self) -> f32 {
++        main_thread_marker().map_or(1., super::text_scale::text_scale_factor)
++    }
++
++    fn on_text_scale_factor_change(&self, mut callback: Box<dyn FnMut()>) {
++        // Flutter's FlutterViewController observes the same notification (`onUserSettingsChanged:`). The observer
++        // defers to the foreground executor, as the notifications above.
++        let observer = process_info::observe_notification(
++            NSNotificationCenter::defaultCenter(),
++            // SAFETY: UIKit's notification name, an immutable static.
++            unsafe { UIContentSizeCategoryDidChangeNotification },
++            &self.0.foreground_executor,
++            Box::new(move || {
++                if let Some(main_thread) = main_thread_marker() {
++                    let factor = super::text_scale::text_scale_factor(main_thread);
++                    log::info!("text scale factor {factor} (Dynamic Type)");
++                }
++                callback();
++            }),
++        );
++        self.0.text_scale_observer.replace(Some(observer));
++    }
++
+     fn thermal_state(&self) -> ThermalState {
+         process_info::thermal_state()
+     }
+diff --git a/gpui-pre-ios/src/ios/text_scale.rs b/gpui-pre-ios/src/ios/text_scale.rs
+new file mode 100644
+index 0000000..b14942c
+--- /dev/null
++++ b/gpui-pre-ios/src/ios/text_scale.rs
+@@ -0,0 +1,91 @@
++//! Dynamic Type: the user's preferred text size (Settings > Accessibility > Display & Text Size > Larger Text) as
++//! GPUI's text scale factor (`Platform::text_scale_factor`, upstream's hook, filled only on Linux upstream).
++
++// Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController.mm
++// @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7), `-textScaleFactor`. Copyright 2014 The Flutter Authors.
++// BSD-3-Clause, see third_party/flutter/LICENSE.
++// Dropped: the app-extension branch (no shared application: Flutter logs and returns 1.0; GPUI apps are not
++// extensions), and the settings channel `onUserSettingsChanged:` sends it on (GPUI's callback instead).
++
++use objc2::MainThreadMarker;
++use objc2_ui_kit::{
++    UIApplication, UIContentSizeCategory, UIContentSizeCategoryAccessibilityExtraExtraExtraLarge,
++    UIContentSizeCategoryAccessibilityExtraExtraLarge, UIContentSizeCategoryAccessibilityExtraLarge,
++    UIContentSizeCategoryAccessibilityLarge, UIContentSizeCategoryAccessibilityMedium,
++    UIContentSizeCategoryExtraExtraExtraLarge, UIContentSizeCategoryExtraExtraLarge,
++    UIContentSizeCategoryExtraLarge, UIContentSizeCategoryExtraSmall, UIContentSizeCategoryLarge,
++    UIContentSizeCategoryMedium, UIContentSizeCategorySmall,
++};
++
++/// Each content size category's "body" text size in points. The delta is computed by approximating Apple's
++/// typography guidelines: https://developer.apple.com/ios/human-interface-guidelines/visual-design/typography/
++/// A new category gets a row here; one missing from it scales by 1.0, as in Flutter.
++fn body_sizes() -> [(&'static UIContentSizeCategory, f32); 12] {
++    // SAFETY: UIKit's content size category names, immutable statics.
++    unsafe {
++        [
++            // Non-accessibility sizes for "body" text are:
++            (UIContentSizeCategoryExtraSmall, 14.),
++            (UIContentSizeCategorySmall, 15.),
++            (UIContentSizeCategoryMedium, 16.),
++            (UIContentSizeCategoryLarge, LARGE_BODY_SIZE),
++            (UIContentSizeCategoryExtraLarge, 19.),
++            (UIContentSizeCategoryExtraExtraLarge, 21.),
++            (UIContentSizeCategoryExtraExtraExtraLarge, 23.),
++            // Accessibility sizes for "body" text are:
++            (UIContentSizeCategoryAccessibilityMedium, 28.),
++            (UIContentSizeCategoryAccessibilityLarge, 33.),
++            (UIContentSizeCategoryAccessibilityExtraLarge, 40.),
++            (UIContentSizeCategoryAccessibilityExtraExtraLarge, 47.),
++            (UIContentSizeCategoryAccessibilityExtraExtraExtraLarge, 53.),
++        ]
++    }
++}
++
++/// We compute the scale as relative difference from size L (large, the default size), where
++/// L is assumed to have scale 1.0.
++const LARGE_BODY_SIZE: f32 = 17.;
++
++/// The scale for `category`: its body size over Large's.
++fn scale_for(category: &UIContentSizeCategory) -> f32 {
++    body_sizes()
++        .into_iter()
++        .find(|(known, _)| *known == category)
++        .map_or(1., |(_, size)| size / LARGE_BODY_SIZE)
++}
++
++/// The text scale factor for the app's current content size category.
++pub(super) fn text_scale_factor(main_thread: MainThreadMarker) -> f32 {
++    scale_for(&UIApplication::sharedApplication(main_thread).preferredContentSizeCategory())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    // Flutter's table, row by row: (name, category, scale). FlutterViewControllerTest.mm has no rows for it.
++    #[test]
++    fn every_category_scales_from_large() {
++        // SAFETY: UIKit's content size category names, immutable statics.
++        let rows: [(&str, &UIContentSizeCategory, f32); 13] = unsafe {
++            [
++                ("extra_small", UIContentSizeCategoryExtraSmall, 14. / 17.),
++                ("small", UIContentSizeCategorySmall, 15. / 17.),
++                ("medium", UIContentSizeCategoryMedium, 16. / 17.),
++                ("large_is_one", UIContentSizeCategoryLarge, 1.),
++                ("extra_large", UIContentSizeCategoryExtraLarge, 19. / 17.),
++                ("extra_extra_large", UIContentSizeCategoryExtraExtraLarge, 21. / 17.),
++                ("extra_extra_extra_large", UIContentSizeCategoryExtraExtraExtraLarge, 23. / 17.),
++                ("accessibility_medium", UIContentSizeCategoryAccessibilityMedium, 28. / 17.),
++                ("accessibility_large", UIContentSizeCategoryAccessibilityLarge, 33. / 17.),
++                ("accessibility_extra_large", UIContentSizeCategoryAccessibilityExtraLarge, 40. / 17.),
++                ("accessibility_xxl", UIContentSizeCategoryAccessibilityExtraExtraLarge, 47. / 17.),
++                ("accessibility_xxxl", UIContentSizeCategoryAccessibilityExtraExtraExtraLarge, 53. / 17.),
++                ("unspecified_is_one", objc2_ui_kit::UIContentSizeCategoryUnspecified, 1.),
++            ]
++        };
++        for (name, category, scale) in rows {
++            assert_eq!(scale_for(category), scale, "{name}");
++        }
++    }
++}

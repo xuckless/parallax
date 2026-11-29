@@ -1,0 +1,16 @@
+Zed's manifest change for patches/0083-ios-text-scale.patch, which patch-paths.sh cannot translate.
+In Zed, gpui_ios's objc2-ui-kit features live in the workspace Cargo.toml.
+sync-fork.sh translates the patch with --drop-manifests and appends this file's diff
+(docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -720,6 +720,7 @@
+     "UIAccessibility",
+     "UIApplication",
+     "UICommand",
++    "UIContentSizeCategory",
+     "UICornerConfiguration",
+     "UICornerRadius",
+     "UIDevice",

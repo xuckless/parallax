@@ -5,7 +5,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # AccessKit's term (MIT OR Apache-2.0) stays visible, so its dual licence carries through; its node and adapter code
-# is derived from Flutter's iOS engine under the Chromium-style BSD licence (LICENSE-CHROMIUM). See NOTICE.
+# is derived from Flutter's iOS engine under the Chromium-style BSD licence (LICENSE-CHROMIUM), and text_input.rs and
+# parts of node.rs port Flutter's iOS engine under Flutter's BSD licence (LICENSE-FLUTTER). See NOTICE.
 license = "Apache-2.0 AND (MIT OR Apache-2.0) AND BSD-3-Clause"
 repository.workspace = true
 readme = "README.md"
@@ -23,6 +24,9 @@ workspace = true
 [target.'cfg(target_os = "ios")'.dependencies]
 accesskit = "0.24.1"
 accesskit_consumer = "0.38.0"
+# The accessibility host this crate fills (patch 0082).
+gpui_ios.workspace = true
+log = "0.4"
 # Same version and hasher as accesskit_consumer 0.38.
 hashbrown = { version = "0.16", default-features = false, features = ["default-hasher"] }
 objc2 = "0.6"
@@ -34,6 +38,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSAttributedString",
     "NSDictionary",
     "NSNotification",
+    "NSObjCRuntime",
+    "NSRange",
     "NSString",
     "NSValue",
     "NSThread",
@@ -49,6 +55,8 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
     "UIGeometry",
     "UIResponder",
     "UIScreen",
+    "UITextInput",
+    "UITextInputTraits",
     "UIView",
     "UIViewController",
     "UIWindow",

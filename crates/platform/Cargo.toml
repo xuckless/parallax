@@ -17,8 +17,9 @@ workspace = true
 gpui.workspace = true
 thiserror.workspace = true
 
-# Upstream gpui_platform has no Android arm and does not compile there; Android's backend is parallax-android.
-[target.'cfg(not(target_os = "android"))'.dependencies]
+# Upstream gpui_platform has no Android arm and does not compile there; Android's backend is parallax-android. iOS
+# builds gpui_ios itself (below).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 gpui_platform.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -30,6 +31,11 @@ parallax-android.workspace = true
 gpui_web = { workspace = true, default-features = false }
 parallax-web.workspace = true
 web-sys = { version = "0.3", features = ["Navigator", "Window"] }
+
+# The iOS platform is built here (not by gpui_platform) to plug parallax-ios's VoiceOver adapter into it.
+[target.'cfg(target_os = "ios")'.dependencies]
+gpui_ios.workspace = true
+parallax-ios.workspace = true
 
 # The trace replay test (tests/trace_replay.rs) drives GPUI's test platform.
 [dev-dependencies]

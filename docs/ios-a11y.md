@@ -1,8 +1,10 @@
 # iOS accessibility: parallax-ios
 
 [`crates/ios`](../crates/ios/) (`parallax-ios`) is AccessKit's iOS adapter, `accesskit_ios`, ported so VoiceOver can
-read GPUI's AccessKit tree. Wiring it into `gpui_ios` is Wave 17 batch 2: [ios-a11y-wiring.md](ios-a11y-wiring.md).
-Plan and decisions: [ROADMAP.md](../ROADMAP.md) Phase 6.
+read GPUI's AccessKit tree. It is gpui_ios's accessibility host (patch 0082), installed for every `parallax::run` app:
+[ios-a11y-wiring.md](ios-a11y-wiring.md), with Parallax's additions (text fields, native views, show on screen).
+Flutter's test rows: [ios-a11y-oracle.md](ios-a11y-oracle.md); live checks and Dynamic Type (patch 0083):
+[ios-a11y-checks.md](ios-a11y-checks.md). Plan: [ROADMAP.md](../ROADMAP.md) Phase 6.
 
 ## What was ported, and why a port
 
@@ -40,7 +42,8 @@ features, as `gpui_ios` does.
 
 - **`Adapter`** (low level): one per `UIView`. The view's owner forwards `isAccessibilityElement`,
   `accessibilityElements` and `accessibilityHitTest:` to it, calls `view_did_appear`, and sends each `TreeUpdate`
-  through `update_if_active`, raising the returned `QueuedEvents` with no borrow held.
+  through `update_if_active`, raising the returned `QueuedEvents` with no borrow held. gpui_ios's host uses it
+  (`host_factory`), giving it the text input view and native views (`set_text_input_view`, `set_native_views`).
 - **`SubclassingAdapter`**: the same without touching the view's class code: it subclasses the view at run time.
   It must exist before anything key-value observes the view (`Error::ObservedView` otherwise).
 - Activation: the app's tree is first requested when UIKit asks the view for its elements, or when the view
@@ -53,7 +56,8 @@ Off iOS the crate is empty (`#![cfg(target_os = "ios")]`), so the workspace buil
 
 AccessKit's ported tests are the spec: 65 unit tests (`node.rs`, `filters.rs`: labels, values, traits, containers,
 frames, focusability, hit testing) and its 9 `SubclassingAdapter` integration tests (`tests/integration`, a
-`harness = false` binary so UIKit runs on the main thread). They need UIKit, so they run on the iOS simulator, not
+`harness = false` binary so UIKit runs on the main thread), with Flutter's 35 oracle rows beside them
+([ios-a11y-oracle.md](ios-a11y-oracle.md)). They need UIKit, so they run on the iOS simulator, not
 the host: the pure rules (`NodeWrapper`, the filters) share files with UIKit code, and splitting them out would
 break AccessKit's file layout (AGENTS.md porting rule 2). On a Mac with a booted simulator:
 

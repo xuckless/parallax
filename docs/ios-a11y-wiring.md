@@ -1,72 +1,47 @@
-# iOS accessibility: wiring parallax-ios into gpui_ios (Wave 17 batch 2 plan)
+# iOS accessibility: how parallax-ios is wired into gpui_ios
 
-The sketch batch 2 builds from. Nothing here is code yet; [ios-a11y.md](ios-a11y.md) is what exists. The Flutter
-cases to port as oracle rows: [ios-a11y-oracle.md](ios-a11y-oracle.md).
+GPUI's core builds the AccessKit tree and calls `PlatformWindow::a11y_init`, `a11y_tree_update` and
+`a11y_native_views` ([platform.rs](../upstream/gpui-pre/src/platform.rs)). `gpui_ios` may not depend on
+`parallax-ios` (patch rule 2), so [patch 0082](../patches/0082-ios-a11y-host.patch) gives it a host to hand them to,
+as [0077](../patches/0077-web-a11y-host.patch) does on the web. The adapter itself: [ios-a11y.md](ios-a11y.md).
 
-## Shape
+## The hook (patch 0082, gpui_ios)
 
-GPUI's core already builds the AccessKit tree and calls three `PlatformWindow` hooks
-([platform.rs](../upstream/gpui-pre/src/platform.rs): `a11y_init(A11yCallbacks)`, `a11y_tree_update(TreeUpdate)`,
-`a11y_update_window_bounds()`). `gpui_ios` leaves them as no-ops. `gpui_macos` fills them with a
-`SubclassingAdapter` and three small handler structs ([window.rs](../upstream/gpui-pre-macos/src/window.rs),
-`A11yActivationHandler`, `A11yActionHandler`); iOS does the same, except that `gpui_ios` may not depend on
-`parallax-ios` (patch rule 2), so the hook is a trait `gpui_ios` defines and `parallax-ios` implements.
+- `a11y_host.rs`: `A11yHost` (one per window: `tree_update`, `native_views`, and GPUI's view's
+  `is_accessibility_element`, `accessibility_elements`, `hit_test`, `view_did_appear`), `A11yHostWindow` (GPUI's
+  view, the text input view, GPUI's `A11yCallbacks`) and `A11yHostFactory`. `IosPlatform::set_a11y_host` installs it.
+- `window/a11y.rs`: the window's `WindowA11y` enum, `Off` (no host: UIKit's own answers), `Ready(factory)` until
+  `a11y_init`, `Hosted(host)` after. `a11y_init` makes the host and, since GPUI's view joined its window before GPUI
+  asked, calls `view_did_appear` at once (VoiceOver already running at launch gets the tree).
+- GPUI's view (`GPUIMetalView`) forwards `isAccessibilityElement`, `accessibilityElements`, `accessibilityHitTest:`
+  and `didMoveToWindow`; the host is cloned out of its cell first, so nothing is borrowed while it runs: AccessKit's
+  events post UIKit notifications, and UIKit may ask the view again at once.
+- The host view (GPUI's view's superview, where native views sit beneath it, [rotation.rs](native-view-apple.md))
+  gets `accessibilityElements = [GPUI's view]`: native views are read at their placeholder nodes, not twice.
 
-**Patch to `gpui_ios`** (new file `a11y_host.rs`, small hooks in `window.rs`):
+The facade installs Parallax's host: [parallax-platform](../crates/platform/src/lib.rs) builds the iOS platform
+itself (`IosPlatform::new()` + `set_a11y_host(parallax_ios::host_factory())`), so `parallax::run` apps get VoiceOver
+with no code. The low-level `Adapter`, not `SubclassingAdapter`: gpui_ios defines GPUI's view, so four forwards are the
+whole change and no key-value observing hazard (#839) arises.
 
-```rust
-/// What gpui_ios needs from an accessibility backend; parallax-ios implements it. Main thread only.
-pub trait A11yHost: 'static {
-    /// One adapter per window, given the window's GPUIMetalView. None: no accessibility (logged).
-    fn create(&self, view: NonNull<c_void>, callbacks: gpui::A11yCallbacks) -> Option<Box<dyn WindowA11y>>;
-}
-pub trait WindowA11y {
-    fn tree_update(&self, update: accesskit::TreeUpdate);       // update_if_active, then raise
-    fn is_accessibility_element(&self) -> bool;                 // GPUIMetalView isAccessibilityElement
-    fn accessibility_elements(&self) -> *mut NSArray<NSObject>; // accessibilityElements (autoreleased)
-    fn hit_test(&self, point: CGPoint) -> *mut NSObject;        // accessibilityHitTest:
-    fn view_did_appear(&self);                                  // didMoveToWindow with a window
-}
-```
+## The host ([host.rs](../crates/ios/src/host.rs))
 
-The host is handed to the iOS platform when it is built (a field, not a global), by the facade's iOS entry point.
-`PlatformWindow::a11y_init` calls `create`; `a11y_tree_update` calls `tree_update` **after releasing the window
-state's lock**: `QueuedEvents::raise` posts UIKit notifications, and UIKit may call straight back into
-`accessibilityElements`. `GPUIMetalView` gains `isAccessibilityElement`, `accessibilityElements`,
-`accessibilityHitTest:` and `didMoveToWindow`, forwarding when a `WindowA11y` exists and calling `super` otherwise.
-`a11y_update_window_bounds` stays a no-op: frames are converted to screen space when VoiceOver asks
-(`UIAccessibilityConvertFrameToScreenCoordinates`).
+`host_factory()` makes one `Adapter` per window on GPUI's view; GPUI's three callbacks become AccessKit's activation,
+action and deactivation handlers (as gpui_macos's). An `Adapter::new` error is logged and the window runs without
+VoiceOver. Bounds: AccessKit's are GPUI's device pixels; the adapter divides by the view's `contentScaleFactor`, GPUI's
+scale factor, and converts to screen space when VoiceOver asks, so `a11y_update_window_bounds` stays a no-op.
 
-Why the low-level `Adapter`, not `SubclassingAdapter`: `gpui_ios` already defines `GPUIMetalView` with
-`define_class!`, so four forwarding methods are the whole view change; no run-time class swap, no key-value
-observing hazard (#839).
+## What parallax-ios adds on AccessKit's adapter
 
-**In `parallax-ios`** (new `gpui.rs`, `cfg(target_os = "ios")`):
+Each is listed in [PORTED.md](../third_party/accesskit/PORTED.md) and marked in the code.
 
-```rust
-pub struct GpuiA11yHost;                    // impl gpui_ios::A11yHost
-struct WindowAdapter(Adapter);              // impl gpui_ios::WindowA11y, each method forwards
-struct Activation(Box<dyn Fn() -> Option<TreeUpdate> + Send>); // impl ActivationHandler
-struct Actions(Box<dyn Fn(ActionRequest) + Send>);             // impl ActionHandler
-struct Deactivation(Box<dyn Fn() + Send>);                     // impl DeactivationHandler
-```
+| Addition | Source | Where |
+|---|---|---|
+| Text fields answer `UITextInput` through a surrogate: GPUI's text input view while focused, an inactive stand-in with the value otherwise | Flutter `TextInputSemanticsObject.mm` | [text_input.rs](../crates/ios/src/text_input.rs) |
+| A native view's container stands at its placeholder node, in order, and is what hit testing returns there | Flutter `FlutterPlatformViewSemanticsContainer` (`SemanticsObject.mm`) | `Embedded`, `Context::element` / `filter` ([context.rs](../crates/ios/src/context.rs)), `Adapter::hit_test` |
+| VoiceOver moving onto an element (`accessibilityScrollToVisible`, `…WithChild:`) or focusing a heading sends `ScrollIntoView` (core 0075) | Flutter `showOnScreen` | [node.rs](../crates/ios/src/node.rs) |
+| Radio buttons, sliders, labelled leaves, hit-test misses | Flutter oracle rows | [ios-a11y-oracle.md](ios-a11y-oracle.md) |
 
-as `gpui_macos`'s handler structs. An `Error` from `Adapter::new` becomes `None` and a log line. `parallax-ios`
-then depends on `gpui_ios` (fork crate) and `parallax-ios` becomes a dependency of the facade on iOS.
-
-## Checks to keep in mind
-
-- Units: AccessKit node bounds are GPUI's device pixels; `to_cg_rect` divides by the view's `contentScaleFactor`,
-  which must equal GPUI's window scale factor.
-- Activation re-enters GPUI: `request_initial_tree` runs inside UIKit's `accessibilityElements` query; the
-  activation callback must not need a borrow GPUI holds at that moment.
-- The unhandled `Click` fallback (core synthesizes a mouse click, `window.rs`) gives `accessibilityActivate` a
-  sensible default for nodes without their own handler.
-
-## Also batch 2
-
-- Text fields: port Flutter's `TextInputSemanticsObject` (`SemanticsObject.mm`) on `UITextInteraction`'s input.
-- Native views: `FlutterPlatformViewSemanticsContainer`'s rule: a placeholder node's element is the native `UIView`
-  (a node id → view map on the adapter's context, read by `accessibilityElements` and hit testing).
-- Dumps: `idb ui describe-all` on the simulator against the expected-tree tables; XCUITest
-  `performAccessibilityAudit`. Dynamic Type into `Platform::text_scale_factor`.
+Text fields edit through GPUI's own text input view (patches 0028–0038, `UITextInteraction`), so VoiceOver's rotor
+and typing reach the same `EntityInputHandler` as the keyboard; `parallax-ext`'s `text_field_a11y` gives the node its
+role, value and selection.
