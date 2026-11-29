@@ -39,11 +39,13 @@ at once.
 | background | Home | `parallax: lifecycle From(…, Stop)` |
 | resume | `am start` again | the first frame on a `portrait` surface |
 | tap the box again | taps the red box | `box colour 22c55e (touch click` |
+| open the accessibility screen | taps the node labelled Accessibility (`tap_node`, found in a uiautomator dump) | `hello: accessibility screen` |
+| dump the accessibility screen | `android-a11y.sh dump` against `hello-a11y.tsv`, no screen reader on ([android-a11y-checks.md](android-a11y-checks.md#the-tables-2026-11-28-wave-17)) | `Accessibility activated` |
 
 The rotate and resume steps wait for a frame drawn on the new surface, at the new orientation, not for the surface
 event: that line is logged before the surface is made, and a late `surfaceChanged` from the previous rotation could
 pass the next step. After the table it checks the whole log once more for crashes and that the app process is still
-alive. To add a step, add a `step` row; commands may call `on_device` (`adb shell`), `tap_colour`, `rotate`, `hello_android_run`.
+alive. To add a step, add a `step` row; commands may call `on_device` (`adb shell`), `tap_colour`, `tap_node`, `rotate`, `hello_android_run`.
 
 **Dialogs:** `hide_error_dialogs` stops new error dialogs but leaves one already up (a cached booted snapshot, or a
 launcher that stalled during boot, brings it), and it took the taps in CI. Before each step `dismiss_dialogs` reads

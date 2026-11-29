@@ -354,6 +354,11 @@ impl PlatformWindow for AndroidWindow {
         }
     }
 
+    // Before each tree update: the native views' placeholders, which their Views stand in for.
+    fn a11y_native_views(&self, nodes: &[gpui::NativeViewA11yNode]) {
+        self.window.native_views.set_a11y_nodes(nodes);
+    }
+
     fn a11y_update_window_bounds(&self) {
         // Nothing to track: each node info adds the view's screen position when a service asks for it.
     }

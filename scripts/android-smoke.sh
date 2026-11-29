@@ -57,6 +57,22 @@ tap_colour() {
   on_device input tap $point
 }
 
+# Taps the centre of the node whose content description or text is $1, as uiautomator dumps it (without a screen
+# reader: patch 0094 makes the dump hold the whole tree).
+tap_node() {
+  local point
+  point=$("$adb" -s "$serial" exec-out uiautomator dump /dev/tty | python3 -I -c '
+import re, sys
+for node in re.finditer(r"<node [^>]*>", sys.stdin.read()):
+    attrs = dict(re.findall(r"([a-z-]+)=\"([^\"]*)\"", node.group(0)))
+    if sys.argv[1] in (attrs.get("content-desc"), attrs.get("text")):
+        l, t, r, b = map(int, re.findall(r"-?\d+", attrs["bounds"]))
+        print((l + r) // 2, (t + b) // 2)
+        break
+' "$1") && [[ -n $point ]] || { echo "android-smoke: no node labelled '$1'" >&2; return 1; }
+  # Unquoted on purpose: $point is "x y", two arguments.
+  on_device input tap $point
+}
 # A system dialog over the app (another app's "isn't responding" or crash dialog) takes the taps meant for hello.
 # hide_error_dialogs (the settings table) stops new ones but does not close one already up: a booted snapshot or a
 # launcher that stalled while the emulator booted brings one along. Before each step: while a dialog has focus, stop
@@ -124,6 +140,12 @@ step "rotate to portrait" "rotate 0" "$drawn portrait surface" 30
 step "background" "on_device input keyevent KEYCODE_HOME" "parallax: lifecycle From\(.*, Stop\)" 20
 step "resume" "on_device am start -n $hello_component" "$drawn portrait surface" 20
 step "tap the box again" "tap_colour ef4444" "box colour 22c55e \(touch click" 20
+# The accessibility screen, opened and then read as uiautomator dumps it with no screen reader on (each dump connects,
+# reads and leaves): the tree must match its table (docs/android-a11y-checks.md).
+step "open the accessibility screen" "tap_node Accessibility" "hello: accessibility screen" 20
+step "dump the accessibility screen" \
+  "ANDROID_SERIAL=$serial APP=$app $repo/scripts/android-a11y.sh dump $repo/scripts/a11y-expected/android/hello-a11y.tsv" \
+  "Accessibility activated" 20
 
 # Lines that mean the app crashed, hung or cannot draw (host.rs and activity_window.rs log the last three), at any step.
 crashed="FATAL EXCEPTION|Fatal signal|ANR in $app|Process $app .* has died"

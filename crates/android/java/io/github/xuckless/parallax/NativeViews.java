@@ -2,8 +2,10 @@
 // engine/src/flutter/shell/platform/android/io/flutter/plugin/platform/PlatformViewsController2.java
 // @ 3.50.1 as reference: views laid out with FrameLayout params at the frame's bounds, hidden with
 // GONE, removed from their parent eagerly on dispose; SurfaceControls checked with isValid() and
-// reparented when the host surface is recreated; transactions applied with the frame. How it fits
-// together: docs/native-view-android.md.
+// reparented when the host surface is recreated; transactions applied with the frame. Accessibility
+// after Flutter's hybrid composition (AccessibilityBridge.java, PlatformViewsController2.java): a
+// View starts hidden from accessibility and becomes important while GPUI's tree has its placeholder
+// (docs/android-a11y.md#native-views). How it fits together: docs/native-view-android.md.
 package io.github.xuckless.parallax;
 
 import android.content.Context;
@@ -21,6 +23,7 @@ import android.view.SurfaceControlViewHost;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import java.util.ArrayList;
 
 /**
  * The app's native views of one Activity, shown below GPUI's {@link ParallaxSurfaceView} through
@@ -141,6 +144,9 @@ final class NativeViews {
       this.source = source;
       this.view = view;
       view.setVisibility(View.GONE);
+      // As PlatformViewsController2.createFlutterPlatformView: not read until GPUI's tree places it
+      // (setImportantForAccessibility below).
+      view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
       underlay.addView(view, new FrameLayout.LayoutParams(0, 0, Gravity.LEFT | Gravity.TOP));
     }
 
@@ -341,6 +347,11 @@ final class NativeViews {
             }
             return super.dispatchKeyEvent(event);
           }
+
+          // Its views are read only where GPUI's tree puts them (addChild(View) on their
+          // placeholder, in reading order), never a second time as this layout's children.
+          @Override
+          public void addChildrenForAccessibility(ArrayList<View> outChildren) {}
         };
     // Insets are GPUI's: without this, a view that fits system windows could consume them before
     // GPUI's view, the next sibling, sees them (API 28-29 stop at the first consumer).
@@ -438,6 +449,25 @@ final class NativeViews {
       }
     }
     return false;
+  }
+
+  /**
+   * The View accessibility reads in view `handle`'s placeholder's place: null for a SurfaceControl
+   * or an InSurface View, which only a graft makes readable.
+   */
+  View a11yView(int handle) {
+    return target(handle);
+  }
+
+  /**
+   * View `handle`'s View.IMPORTANT_FOR_ACCESSIBILITY_*: AUTO while GPUI's tree has its placeholder,
+   * NO_HIDE_DESCENDANTS otherwise (AccessibilityBridge.updateSemantics, removeSemanticsNode).
+   */
+  void setImportantForAccessibility(int handle, int mode) {
+    View target = target(handle);
+    if (target != null) {
+      target.setImportantForAccessibility(mode);
+    }
   }
 
   /** How touches starting on view `handle` (-1: none) go: TOUCHES_*. */

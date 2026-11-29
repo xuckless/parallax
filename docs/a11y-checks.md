@@ -34,10 +34,11 @@ position to show. To add a check: a row in `checks`, then `--record` its tables 
 starts it when a check's app starts, into `target/a11y-checks/<platform>/<check>-events.txt`; `heard` reads that.
 
 **Rows** (the `checks` table): upstream's example (its tree, a toggle, reset, the counter by click and by
-`set-value` (patch 0092), focus), hello's start screen, hello's live counter (`heard,Count: 1`), `native-view`'s
-Wayland page graft and its `NSView` on macOS ([desktop-a11y-native-views.md](desktop-a11y-native-views.md)). The
+`set-value` (patch 0092), focus), hello's start screen, hello's live counter (`heard,Count: 1`), `native-view --graft`'s
+page on Wayland (read, then its "Sign in" clicked) and the plain view's `NSView` on macOS ([desktop-a11y-native-views.md](desktop-a11y-native-views.md)). The
 UIA listener runs `-MTA`: in PowerShell's default STA thread, which pumps no messages, UIA calls no handler.
-hello's accessibility screen has no table: its list scrolls past the window, which a dump marks `BAD-BOUNDS`.
+hello's accessibility screen has no table: its list scrolls past the window, which a dump marks `BAD-BOUNDS`. The
+graft's nodes are `BAD-BOUNDS` too: the Wayland look's view (640×400 at 110,80) is wider than the harness's 400×700 output.
 
 ## Running it
 

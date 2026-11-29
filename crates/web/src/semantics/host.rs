@@ -5,20 +5,23 @@
 
 //! The glue between gpui_web and the semantics tree: one [`WindowSemantics`] per window, which gpui_web hands GPUI's
 //! accessibility calls (patch 0077's `A11yHost`). It shows the enabler, turns GPUI's tree on and off, follows the
-//! canvas, feeds AccessKit's updates through `accesskit_consumer` into the [`Owner`], and passes keys that land on
-//! focused semantics elements on to GPUI's keyboard listeners.
+//! canvas, feeds AccessKit's updates through `accesskit_consumer` into the [`Owner`] (with the native views'
+//! placeholders, patch 0086, and the window's size for the root), and passes keys that land on focused semantics
+//! elements on to GPUI's keyboard listeners.
 
 use super::accessibility::AccessibilityAnnouncements;
 use super::dom::{Listener, SEMANTICS_HOST_TAG, create, place_on_canvas, set_style};
 use super::helper::{EnablerKind, SemanticsEnabler};
 use super::mode::{HostEvent, Phase, SemanticsMode, next_phase};
-use super::node::SemanticsNodeUpdate;
+use super::node::{PlatformView, SemanticsNodeUpdate, semantics_id};
 use super::owner::{Env, Owner};
+use super::text_field::SemanticsTextEditingStrategy;
 use accesskit_consumer::{Node, Tree, TreeChangeHandler};
 use gpui::A11yCallbacks;
 use gpui::accesskit::{NodeId, TreeId, TreeUpdate};
-use gpui_web::{A11yHost, A11yHostFactory, A11yHostWindow};
+use gpui_web::{A11yHost, A11yHostFactory, A11yHostWindow, A11yNativeView};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
@@ -98,6 +101,10 @@ impl A11yHost for HostHandle {
     fn window_bounds_changed(&self) {
         self.0.follow_canvas();
     }
+
+    fn native_views(&self, views: Vec<A11yNativeView>) {
+        self.0.native_views(views);
+    }
 }
 
 /// The tree while it is on.
@@ -106,6 +113,19 @@ struct Enabled {
     tree: SemanticsTree,
     device_pixel_ratio: f64,
     _keys: [Listener; 2],
+}
+
+impl Enabled {
+    /// Places the host on the canvas again, and gives the root the canvas's box (the window; AccessKit's bounds are
+    /// device pixels).
+    fn follow_canvas(&mut self, canvas: &web_sys::HtmlCanvasElement) {
+        self.device_pixel_ratio = place_semantics_host(&self.host_element, canvas);
+        let canvas_box = canvas.get_bounding_client_rect();
+        self.tree.set_window_size(
+            canvas_box.width() * self.device_pixel_ratio,
+            canvas_box.height() * self.device_pixel_ratio,
+        );
+    }
 }
 
 /// A window's semantics, one variant per [`Phase`].
@@ -270,12 +290,14 @@ impl WindowSemantics {
         // Parallax's semantics elements take no pointer events: GPUI's listeners are on the canvas, and assistive
         // technology activates elements by dispatching events at them (its hit tests ignore `pointer-events`).
         set_style(&host_element, "pointer-events", "none");
-        let device_pixel_ratio = place_semantics_host(&host_element, canvas);
         let send_to = callbacks.clone();
         let os = self.window.os;
         let env = Rc::new(Env::new(
             Box::new(move |request| (send_to.action)(request)),
             AccessibilityAnnouncements::new(&document),
+            Some(SemanticsTextEditingStrategy::new(
+                self.window.key_target.clone(),
+            )),
             matches!(os, gpui::OperatingSystem::Mac | gpui::OperatingSystem::Ios),
         ));
         let owner = Owner::new(document, host_element.clone(), env);
@@ -285,12 +307,15 @@ impl WindowSemantics {
                 forward_key(&event, &key_target)
             })
         });
-        Some(Enabled {
+        let mut enabled = Enabled {
             host_element,
             tree: SemanticsTree::new(owner),
-            device_pixel_ratio,
+            // `follow_canvas` places the host and reads it.
+            device_pixel_ratio: 0.0,
             _keys: keys,
-        })
+        };
+        enabled.follow_canvas(canvas);
+        Some(enabled)
     }
 
     fn tree_update(&self, update: TreeUpdate) {
@@ -302,10 +327,33 @@ impl WindowSemantics {
         };
         let current_ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
         if current_ratio != enabled.device_pixel_ratio {
-            enabled.device_pixel_ratio =
-                place_semantics_host(&enabled.host_element, &self.window.canvas);
+            enabled.follow_canvas(&self.window.canvas);
         }
         enabled.tree.update(update);
+    }
+
+    /// The native views' placeholders for the next update: those without a graft read their view's element through
+    /// `aria-owns`; a grafted one's nodes are its children.
+    fn native_views(&self, views: Vec<A11yNativeView>) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            return;
+        };
+        let HostState::Enabled { enabled, .. } = &mut *state else {
+            return;
+        };
+        let views = views
+            .into_iter()
+            .filter(|view| view.tree_id.is_none())
+            .map(|view| {
+                (
+                    view.node_id,
+                    PlatformView {
+                        dom_id: view.element.id(),
+                    },
+                )
+            })
+            .collect();
+        enabled.tree.set_platform_views(views);
     }
 
     fn follow_canvas(&self) {
@@ -313,10 +361,7 @@ impl WindowSemantics {
             return;
         };
         match &mut *state {
-            HostState::Enabled { enabled, .. } => {
-                enabled.device_pixel_ratio =
-                    place_semantics_host(&enabled.host_element, &self.window.canvas);
-            }
+            HostState::Enabled { enabled, .. } => enabled.follow_canvas(&self.window.canvas),
             HostState::Waiting {
                 enabler: Some(enabler),
                 ..
@@ -369,11 +414,33 @@ fn forward_key(event: &web_sys::Event, key_target: &web_sys::EventTarget) {
 pub struct SemanticsTree {
     owner: Rc<RefCell<Owner>>,
     tree: Option<Tree>,
+    /// Nodes the next update must include although AccessKit did not change them: they became or stopped being a
+    /// native view's placeholder, or are the root, whose size is the window's.
+    pending: Vec<NodeId>,
 }
 
 impl SemanticsTree {
     pub fn new(owner: Rc<RefCell<Owner>>) -> Self {
-        Self { owner, tree: None }
+        Self {
+            owner,
+            tree: None,
+            pending: Vec::new(),
+        }
+    }
+
+    /// Which nodes (ids in the window's tree) are native views' placeholders, from the next update on.
+    pub fn set_platform_views(&mut self, views: HashMap<NodeId, PlatformView>) {
+        let changed = self.owner.borrow_mut().set_platform_views(views);
+        self.pending.extend(changed);
+    }
+
+    /// The window's size in device pixels: the root's rect when GPUI gives it none.
+    pub fn set_window_size(&mut self, width: f64, height: f64) {
+        if self.owner.borrow_mut().set_window_size(width, height)
+            && let Some(tree) = &self.tree
+        {
+            self.pending.push(tree.state().root().locate().0);
+        }
     }
 
     pub fn owner(&self) -> &Rc<RefCell<Owner>> {
@@ -383,7 +450,7 @@ impl SemanticsTree {
     /// Applies one AccessKit update (the first carries the whole tree): the nodes it added or changed, and those
     /// focus moved between, update their DOM.
     pub fn update(&mut self, update: TreeUpdate) {
-        let changed = match &mut self.tree {
+        let mut changed = match &mut self.tree {
             Some(tree) => {
                 let mut changes = Changes::default();
                 tree.update_and_process_changes(update, &mut changes);
@@ -395,15 +462,23 @@ impl SemanticsTree {
             return;
         };
         let state = tree.state();
+        // The pending ones are the window's nodes (placeholders, the root).
+        for id in self.pending.drain(..) {
+            if let Some(node) = state.node_by_tree_local_id(id, TreeId::ROOT)
+                && !changed.contains(&node.id())
+            {
+                changed.push(node.id());
+            }
+        }
         let updates: Vec<SemanticsNodeUpdate> = changed
             .iter()
-            .filter_map(|id| state.node_by_tree_local_id(*id, TreeId::ROOT))
-            .map(|node| SemanticsNodeUpdate::from_node(&node))
+            .filter_map(|id| state.node_by_id(*id))
+            .map(|node| SemanticsNodeUpdate::from_node(&node, state))
             .collect();
         if updates.is_empty() {
             return;
         }
-        let root_id = state.root().locate().0;
+        let root_id = semantics_id(state.root().id());
         let Ok(mut owner) = self.owner.try_borrow_mut() else {
             return log::warn!("semantics: the tree is busy (a scroll event); update dropped");
         };
@@ -417,13 +492,13 @@ impl SemanticsTree {
     }
 }
 
-/// Every node of a new tree, root first.
-fn all_ids(tree: &Tree) -> Vec<NodeId> {
+/// Every node of a new tree, root first (grafted trees' nodes under their graft nodes).
+fn all_ids(tree: &Tree) -> Vec<accesskit_consumer::NodeId> {
     let state = tree.state();
     let mut ids = Vec::new();
     let mut stack = vec![state.root()];
     while let Some(node) = stack.pop() {
-        ids.push(node.locate().0);
+        ids.push(node.id());
         stack.extend(node.children());
     }
     ids
@@ -432,14 +507,17 @@ fn all_ids(tree: &Tree) -> Vec<NodeId> {
 /// The nodes an AccessKit update changed: added, updated, and those focus moved from or to (their `isFocused`).
 #[derive(Default)]
 struct Changes {
-    ids: Vec<NodeId>,
+    ids: Vec<accesskit_consumer::NodeId>,
 }
 
 impl Changes {
+    /// The node, and the graft node above a grafted tree's root (its child is new).
     fn push(&mut self, node: &Node) {
-        let id = node.locate().0;
-        if !self.ids.contains(&id) {
-            self.ids.push(id);
+        let graft = node.parent().filter(Node::is_graft);
+        for id in std::iter::once(node.id()).chain(graft.map(|graft| graft.id())) {
+            if !self.ids.contains(&id) {
+                self.ids.push(id);
+            }
         }
     }
 }

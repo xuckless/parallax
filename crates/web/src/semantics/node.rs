@@ -7,7 +7,7 @@
 //! from the AccessKit node by [`SemanticsNodeUpdate::from_node`]. The rest of the port reads only these fields, so
 //! Flutter's role and behaviour code is kept as it is and the AccessKit glue is this file's tables.
 
-use gpui::accesskit::{Action, Live, NodeId, Role, Toggled};
+use gpui::accesskit::{Action, Live, NodeId, Role, Toggled, TreeId};
 
 /// Flutter's `ui.Tristate`: a flag the node may have no opinion on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,6 +54,13 @@ pub struct SemanticsFlags {
     pub is_in_mutually_exclusive_group: bool,
     pub has_implicit_scrolling: bool,
     pub is_live_region: bool,
+    pub is_text_field: bool,
+    pub is_multiline: bool,
+    pub is_obscured: bool,
+    pub is_link: bool,
+    pub is_header: bool,
+    /// The route names itself: a dialog (AccessKit's only routes) with a label.
+    pub names_route: bool,
 }
 
 /// Flutter's `ui.SemanticsAction`, the actions the ported roles send or read.
@@ -94,12 +101,59 @@ impl SemanticsAction {
     }
 }
 
-/// Flutter's `ui.SemanticsRole`, the roles that pick an `EngineSemanticsRole` before the flags do.
+/// Flutter's `ui.SemanticsRole`, the roles that pick an `EngineSemanticsRole` before the flags do. Dropped: the ones
+/// Flutter's web engine does not implement yet (`dragHandle`, `spinButton`, `comboBox`, `tooltip`, `hotKey`) and
+/// `loadingSpinner` (AccessKit has no spinner apart from its progress indicator).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SemanticsRole {
     #[default]
     None,
+    Tab,
+    TabPanel,
+    TabBar,
+    Dialog,
+    AlertDialog,
+    Table,
+    Cell,
+    Row,
+    ColumnHeader,
+    RadioGroup,
+    Menu,
+    MenuBar,
+    MenuItem,
+    MenuItemCheckbox,
+    MenuItemRadio,
+    Alert,
+    Status,
+    List,
+    ListItem,
+    Complementary,
+    ContentInfo,
+    Main,
+    Navigation,
+    Region,
+    Form,
+    ProgressBar,
     Slider,
+}
+
+/// Flutter's `ui.SemanticsInputType`: the kind of text a text field takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SemanticsInputType {
+    #[default]
+    None,
+    Search,
+    Url,
+    Phone,
+    Email,
+}
+
+/// The text field a role implies (Flutter's `isTextField`, `isMultiline`, `isObscured` and `inputType`).
+#[derive(Clone, Copy, Debug)]
+enum TextField {
+    SingleLine(SemanticsInputType),
+    Multiline,
+    Obscured,
 }
 
 /// What an AccessKit role says in Flutter's terms: the `ui.SemanticsRole` and the flags the role implies.
@@ -114,6 +168,10 @@ struct RoleFlags {
     has_implicit_scrolling: bool,
     /// Label nodes (GPUI's text) carry their text as `value`, which Flutter calls the label.
     label_from_value: bool,
+    text_field: Option<TextField>,
+    is_link: bool,
+    is_header: bool,
+    scopes_route: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -130,11 +188,127 @@ const NO_FLAGS: RoleFlags = RoleFlags {
     is_in_mutually_exclusive_group: false,
     has_implicit_scrolling: false,
     label_from_value: false,
+    text_field: None,
+    is_link: false,
+    is_header: false,
+    scopes_route: false,
 };
 
+/// A row whose AccessKit role is a `ui.SemanticsRole` and implies no flag.
+const fn role(role: SemanticsRole) -> RoleFlags {
+    RoleFlags { role, ..NO_FLAGS }
+}
+
+const fn text_field(text_field: TextField) -> RoleFlags {
+    RoleFlags {
+        text_field: Some(text_field),
+        ..NO_FLAGS
+    }
+}
+
 /// AccessKit role → Flutter role and flags. A role with no row has none (Flutter then picks by actions: tappable,
-/// incrementable, ...). Batch 2 adds text fields, links, dialogs, tabs, tables, menus, lists and landmarks as rows.
-const ROLES: [(Role, RoleFlags); 9] = [
+/// incrementable, ...). Add a row to give another AccessKit role its Flutter counterpart.
+const ROLES: [(Role, RoleFlags); 49] = [
+    (
+        Role::TextInput,
+        text_field(TextField::SingleLine(SemanticsInputType::None)),
+    ),
+    (
+        Role::SearchInput,
+        text_field(TextField::SingleLine(SemanticsInputType::Search)),
+    ),
+    (
+        Role::UrlInput,
+        text_field(TextField::SingleLine(SemanticsInputType::Url)),
+    ),
+    (
+        Role::PhoneNumberInput,
+        text_field(TextField::SingleLine(SemanticsInputType::Phone)),
+    ),
+    (
+        Role::EmailInput,
+        text_field(TextField::SingleLine(SemanticsInputType::Email)),
+    ),
+    (Role::MultilineTextInput, text_field(TextField::Multiline)),
+    (Role::PasswordInput, text_field(TextField::Obscured)),
+    (
+        Role::Link,
+        RoleFlags {
+            is_link: true,
+            ..NO_FLAGS
+        },
+    ),
+    // The `<header>` element is ARIA's banner.
+    (
+        Role::Banner,
+        RoleFlags {
+            is_header: true,
+            ..NO_FLAGS
+        },
+    ),
+    (
+        Role::Header,
+        RoleFlags {
+            is_header: true,
+            ..NO_FLAGS
+        },
+    ),
+    (
+        Role::Dialog,
+        RoleFlags {
+            role: SemanticsRole::Dialog,
+            scopes_route: true,
+            ..NO_FLAGS
+        },
+    ),
+    (
+        Role::AlertDialog,
+        RoleFlags {
+            role: SemanticsRole::AlertDialog,
+            scopes_route: true,
+            ..NO_FLAGS
+        },
+    ),
+    (Role::Tab, role(SemanticsRole::Tab)),
+    (Role::TabPanel, role(SemanticsRole::TabPanel)),
+    (Role::TabList, role(SemanticsRole::TabBar)),
+    (Role::Table, role(SemanticsRole::Table)),
+    (Role::Grid, role(SemanticsRole::Table)),
+    (Role::TreeGrid, role(SemanticsRole::Table)),
+    (Role::Cell, role(SemanticsRole::Cell)),
+    (Role::GridCell, role(SemanticsRole::Cell)),
+    (Role::Row, role(SemanticsRole::Row)),
+    (Role::ColumnHeader, role(SemanticsRole::ColumnHeader)),
+    (Role::RadioGroup, role(SemanticsRole::RadioGroup)),
+    (Role::Menu, role(SemanticsRole::Menu)),
+    (Role::MenuListPopup, role(SemanticsRole::Menu)),
+    (Role::MenuBar, role(SemanticsRole::MenuBar)),
+    (Role::MenuItem, role(SemanticsRole::MenuItem)),
+    (
+        Role::MenuItemCheckBox,
+        RoleFlags {
+            checked_from_toggled: Some(Checked::AsChecked),
+            ..role(SemanticsRole::MenuItemCheckbox)
+        },
+    ),
+    (
+        Role::MenuItemRadio,
+        RoleFlags {
+            checked_from_toggled: Some(Checked::AsChecked),
+            ..role(SemanticsRole::MenuItemRadio)
+        },
+    ),
+    (Role::Alert, role(SemanticsRole::Alert)),
+    (Role::Status, role(SemanticsRole::Status)),
+    (Role::List, role(SemanticsRole::List)),
+    (Role::ListItem, role(SemanticsRole::ListItem)),
+    (Role::Complementary, role(SemanticsRole::Complementary)),
+    (Role::ContentInfo, role(SemanticsRole::ContentInfo)),
+    (Role::Main, role(SemanticsRole::Main)),
+    (Role::Navigation, role(SemanticsRole::Navigation)),
+    (Role::Region, role(SemanticsRole::Region)),
+    (Role::Form, role(SemanticsRole::Form)),
+    (Role::ProgressIndicator, role(SemanticsRole::ProgressBar)),
     (
         Role::Button,
         RoleFlags {
@@ -246,6 +420,60 @@ pub struct SemanticsNodeUpdate {
     pub owns: Vec<NodeId>,
     /// Whether a live region is assertive (AccessKit's `live`); Flutter's live regions are always polite.
     pub assertive: bool,
+    pub link_url: String,
+    pub input_type: SemanticsInputType,
+    /// A progress bar's range (Flutter's `minValue` / `maxValue`).
+    pub min_value: String,
+    pub max_value: String,
+    /// The item's position in its set from 1 and the set's size (`aria-posinset`, `aria-setsize`): AccessKit counts
+    /// positions from 0 and may put the size on the set's container. Flutter has neither.
+    pub position_in_set: Option<usize>,
+    pub size_of_set: Option<usize>,
+    /// The native view this node is the placeholder of (Flutter's `platformViewId`): not AccessKit's, the platform
+    /// window says which nodes are ([`crate::semantics::host`]).
+    pub platform_view: Option<PlatformView>,
+    /// Where the node's actions go: its id in the AccessKit tree it belongs to (the window's, or a graft's).
+    pub target: ActionTarget,
+}
+
+/// A native view's element, which its placeholder's element `aria-owns` (Flutter's `getPlatformViewDomId`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlatformView {
+    pub dom_id: String,
+}
+
+/// A node as an AccessKit action request names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActionTarget {
+    pub node: NodeId,
+    pub tree: TreeId,
+}
+
+impl ActionTarget {
+    pub fn root(node: NodeId) -> Self {
+        Self {
+            node,
+            tree: TreeId::ROOT,
+        }
+    }
+}
+
+/// A node's id in the semantics tree, unique across the window's tree and the trees grafted into it: the window's
+/// nodes keep their AccessKit ids (so `px-semantic-node-N` is GPUI's id), a graft's are mixed with its tree's
+/// index. `accesskit_consumer`'s id is `local << 64 | tree index` as a `u128`.
+pub fn semantics_id(id: accesskit_consumer::NodeId) -> NodeId {
+    let id = u128::from(id);
+    let (local, tree_index) = ((id >> 64) as u64, id as u64);
+    match tree_index {
+        0 => NodeId(local),
+        // SplitMix64's finaliser: a graft's small ids land far from each other and from the window's.
+        _ => {
+            let mut z = local ^ tree_index.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            NodeId(z ^ (z >> 31))
+        }
+    }
 }
 
 /// Flutter's defaults (`SemanticsTester.updateNode`'s): empty strings, no flags, no children, a zero rect.
@@ -271,14 +499,25 @@ impl Default for SemanticsNodeUpdate {
             role: SemanticsRole::None,
             owns: Vec::new(),
             assertive: false,
+            link_url: String::new(),
+            input_type: SemanticsInputType::None,
+            min_value: String::new(),
+            max_value: String::new(),
+            position_in_set: None,
+            size_of_set: None,
+            platform_view: None,
+            target: ActionTarget::root(NodeId(0)),
         }
     }
 }
 
 impl SemanticsNodeUpdate {
-    /// Flutter's fields from AccessKit's node `node` of the consumer tree (bounds in window coordinates, focus from the
-    /// tree). The one place that reads AccessKit properties.
-    pub fn from_node(node: &accesskit_consumer::Node) -> Self {
+    /// Flutter's fields from AccessKit's node `node` of the consumer tree `state` (bounds in window coordinates, focus
+    /// from the tree; a graft node's child is its tree's root). The one place that reads AccessKit properties.
+    pub fn from_node(
+        node: &accesskit_consumer::Node,
+        state: &accesskit_consumer::TreeState,
+    ) -> Self {
         let data = node.data();
         let role_flags = ROLES
             .iter()
@@ -346,8 +585,11 @@ impl SemanticsNodeUpdate {
             let step = data.numeric_value_step().unwrap_or(1.0);
             Some(format_number(value + sign * step))
         };
+        let (local_id, tree_id) = node.locate();
+        let names_route = role_flags.scopes_route && !label.trim().is_empty();
+        let number = |value: Option<f64>| value.map(format_number).unwrap_or_default();
         Self {
-            id: node.locate().0,
+            id: semantics_id(node.id()),
             flags: SemanticsFlags {
                 is_checked,
                 is_toggled,
@@ -363,8 +605,17 @@ impl SemanticsNodeUpdate {
                 is_image: role_flags.is_image,
                 is_hidden: data.is_hidden(),
                 is_in_mutually_exclusive_group: role_flags.is_in_mutually_exclusive_group,
-                has_implicit_scrolling: role_flags.has_implicit_scrolling,
+                // A scroll container reports its range (patch 0075), whatever its role.
+                has_implicit_scrolling: role_flags.has_implicit_scrolling
+                    || data.scroll_y_max().is_some()
+                    || data.scroll_x_max().is_some(),
                 is_live_region: data.live().is_some_and(|live| live != Live::Off),
+                is_text_field: role_flags.text_field.is_some(),
+                is_multiline: matches!(role_flags.text_field, Some(TextField::Multiline)),
+                is_obscured: matches!(role_flags.text_field, Some(TextField::Obscured)),
+                is_link: role_flags.is_link,
+                is_header: role_flags.is_header,
+                names_route,
             },
             // Flutter can step a value when its framework names the next one; AccessKit, when the action is there
             // and the value is short of its limit.
@@ -387,7 +638,7 @@ impl SemanticsNodeUpdate {
             hint: text(data.description()),
             value,
             tooltip: text(data.tooltip()),
-            children: data.children().to_vec(),
+            children: node.child_ids().map(semantics_id).collect(),
             scroll_position: scroll_position.unwrap_or_default(),
             scroll_extent_max: scroll_extent_max.unwrap_or_default(),
             scroll_extent_min: scroll_extent_min.unwrap_or_default(),
@@ -397,8 +648,34 @@ impl SemanticsNodeUpdate {
                 _ => 0,
             },
             role: role_flags.role,
-            owns: data.owns().to_vec(),
+            owns: data
+                .owns()
+                .iter()
+                .filter_map(|owned| state.node_by_tree_local_id(*owned, tree_id))
+                .map(|owned| semantics_id(owned.id()))
+                .collect(),
             assertive: data.live() == Some(Live::Assertive),
+            link_url: text(data.url()),
+            input_type: match role_flags.text_field {
+                Some(TextField::SingleLine(input_type)) => input_type,
+                Some(TextField::Multiline | TextField::Obscured) | None => SemanticsInputType::None,
+            },
+            min_value: number(data.min_numeric_value()),
+            max_value: number(data.max_numeric_value()),
+            // An item names its set's size, or its container does (patch 0080 moves it there).
+            position_in_set: data.position_in_set().map(|index| index + 1),
+            size_of_set: data.position_in_set().and_then(|_| {
+                data.size_of_set().or_else(|| {
+                    node.size_of_set_from_container(&|_: &accesskit_consumer::Node| {
+                        accesskit_consumer::FilterResult::Include
+                    })
+                })
+            }),
+            platform_view: None,
+            target: ActionTarget {
+                node: local_id,
+                tree: tree_id,
+            },
         }
     }
 
@@ -444,7 +721,7 @@ mod tests {
         let node = state
             .node_by_tree_local_id(child, TreeId::ROOT)
             .expect("the child is in the tree");
-        SemanticsNodeUpdate::from_node(&node)
+        SemanticsNodeUpdate::from_node(&node, state)
     }
 
     fn node(role: Role, build: impl FnOnce(&mut Node)) -> Node {
@@ -457,7 +734,7 @@ mod tests {
     #[test]
     fn accesskit_nodes_read_as_flutter_fields() {
         type Check = fn(&SemanticsNodeUpdate) -> bool;
-        let rows: [(&str, Node, bool, Check); 15] = [
+        let rows: [(&str, Node, bool, Check); 22] = [
             ("button: isButton", node(Role::Button, |_| {}), false, |u| {
                 u.flags.is_button
             }),
@@ -566,6 +843,51 @@ mod tests {
                 node(Role::Heading, |n| n.set_level(2)),
                 false,
                 |u| u.heading_level == 3,
+            ),
+            (
+                "text input: a text field",
+                node(Role::TextInput, |_| {}),
+                false,
+                |u| u.flags.is_text_field && !u.flags.is_multiline && !u.flags.is_obscured,
+            ),
+            (
+                "password input: an obscured text field",
+                node(Role::PasswordInput, |_| {}),
+                false,
+                |u| u.flags.is_text_field && u.flags.is_obscured,
+            ),
+            (
+                "email input: a text field of the email type",
+                node(Role::EmailInput, |_| {}),
+                false,
+                |u| u.flags.is_text_field && u.input_type == SemanticsInputType::Email,
+            ),
+            (
+                "link: its url",
+                node(Role::Link, |n| n.set_url("https://example.com")),
+                false,
+                |u| u.flags.is_link && u.link_url == "https://example.com",
+            ),
+            (
+                "list item: ARIA's position (from 1) and its set's size",
+                node(Role::ListItem, |n| {
+                    n.set_position_in_set(0);
+                    n.set_size_of_set(3);
+                }),
+                false,
+                |u| u.position_in_set == Some(1) && u.size_of_set == Some(3),
+            ),
+            (
+                "a dialog with a label names its route",
+                node(Role::Dialog, |n| n.set_label("Close the dialog?")),
+                false,
+                |u| u.role == SemanticsRole::Dialog && u.flags.names_route,
+            ),
+            (
+                "a node in the window's tree keeps its id and targets the window's tree",
+                node(Role::Button, |_| {}),
+                false,
+                |u| u.id == NodeId(1) && u.target == ActionTarget::root(NodeId(1)),
             ),
         ];
         for (name, node, focused, check) in rows {

@@ -13,6 +13,18 @@
 //
 // Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `content_description`, `text`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders).
 
+// Gaps AccessKit leaves, from Flutter's engine/src/flutter/shell/platform/android/io/flutter/view/
+// BaseRoleConfigurator.java and its role configurators @ 3.50.1 (Copyright 2014 The Flutter Authors,
+// BSD-3-Clause, see third_party/flutter/LICENSE), one commit each:
+// - `MenuRoleConfigurator`, `ComboBoxRoleConfigurator`: a menu is a `Spinner`; both can open a popup (`can_open_popup`).
+// - `ProgressBarRoleConfigurator`: a progress bar without bounds has open ends (`Range::from_node`, util.rs).
+// - `configureTappable`: a node with the click action is clickable (`has_click_action`).
+// - `configureHeading`: a heading is one (`is_heading`).
+// - `configureLabelAndValue`, `SemanticsNode.getTextFieldHint`: a text field's label and placeholder are its hint, not its description (`hint`).
+// - `configureCollection`, `configureCollectionItem`: a set's container and items get collection info (`collection`, `collection_item`), from GPUI's set size and positions.
+// - `configureExpanded`, `performAction`'s `ACTION_EXPAND` / `ACTION_COLLAPSE`: an expandable node's state and actions from API 36 (`expanded_state`), and the actions reach GPUI (adapter.rs).
+// - `configureClipboard`, `performSetText`: an editable field takes `ACTION_SET_TEXT` (`supports_set_text`), which sets its value and is predicted in the adapter's tree (action.rs, adapter.rs).
+
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
 // the LICENSE-APACHE file) or the MIT license (found in
@@ -55,7 +67,31 @@ pub(crate) fn add_action(env: &mut JNIEnv, node_info: &JObject, action: jint) ->
 /// Parallax's seam for native views: the app's real Android `View` that a node stands for, if any.
 pub(crate) type NativeViewOf<'a> = &'a dyn Fn(&Node) -> Option<GlobalRef>;
 
+/// Parallax's seam for hovers: whether a node stands for a native `View` (whose own hover handling reads it).
+pub(crate) type IsNativeView<'a> = &'a dyn Fn(&Node) -> bool;
+
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
+
+/// A list's size in a node info's `CollectionInfo` (never hierarchical).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Collection {
+    pub(crate) rows: jint,
+    pub(crate) columns: jint,
+}
+
+/// An item's place in its list: a `CollectionItemInfo` spanning one row and one column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CollectionItem {
+    pub(crate) row: jint,
+    pub(crate) column: jint,
+}
+
+/// Whether `node` scrolls sideways only (Flutter: `SCROLL_LEFT` or `SCROLL_RIGHT`, no vertical scrolling).
+fn is_horizontal(node: &Node) -> bool {
+    let supports = |action| node.supports_action(action, &filter);
+    (supports(Action::ScrollLeft) || supports(Action::ScrollRight))
+        && !(supports(Action::ScrollUp) || supports(Action::ScrollDown))
+}
 
 impl NodeWrapper<'_> {
     fn is_editable(&self) -> bool {
@@ -66,7 +102,7 @@ impl NodeWrapper<'_> {
         !self.0.is_disabled()
     }
 
-    fn is_focusable(&self) -> bool {
+    pub(crate) fn is_focusable(&self) -> bool {
         self.0.is_focusable(&filter) && self.0.role() != Role::ScrollView
     }
 
@@ -78,11 +114,11 @@ impl NodeWrapper<'_> {
         self.0.role() == Role::PasswordInput
     }
 
-    fn is_checkable(&self) -> bool {
+    pub(crate) fn is_checkable(&self) -> bool {
         self.0.toggled().is_some()
     }
 
-    fn is_checked(&self) -> bool {
+    pub(crate) fn is_checked(&self) -> bool {
         match self.0.toggled() {
             None | Some(Toggled::False) => false,
             Some(Toggled::True) => true,
@@ -105,7 +141,7 @@ impl NodeWrapper<'_> {
         Range::from_node(self.0)
     }
 
-    fn supports_set_progress(&self) -> bool {
+    pub(crate) fn supports_set_progress(&self) -> bool {
         self.range().is_some() && self.0.supports_action(Action::SetValue, &filter)
     }
 
@@ -121,7 +157,7 @@ impl NodeWrapper<'_> {
         }
     }
 
-    fn url(&self) -> Option<&str> {
+    pub(crate) fn url(&self) -> Option<&str> {
         if self.0.supports_url() || self.0.role() == Role::Image {
             self.0.url()
         } else {
@@ -181,6 +217,7 @@ impl NodeWrapper<'_> {
             Role::Slider => "android.widget.SeekBar",
             Role::ColorWell
             | Role::ComboBox
+            | Role::Menu
             | Role::EditableComboBox
             | Role::DateInput
             | Role::DateTimeInput
@@ -214,6 +251,106 @@ impl NodeWrapper<'_> {
             Role::Label => "android.widget.TextView",
             _ => "android.view.View",
         }
+    }
+
+    /// Flutter's `configureLabelAndValue`: a text field's hint is its label and placeholder, joined by ", "
+    /// (`getTextFieldHint`), in place of a content description. `None` for other nodes.
+    pub(crate) fn hint(&self) -> Option<String> {
+        if !self.0.is_text_input() {
+            return None;
+        }
+        let words = [
+            self.0.label(),
+            self.0.data().placeholder().map(str::to_string),
+        ];
+        let words: Vec<String> = words
+            .into_iter()
+            .flatten()
+            .filter(|word| !word.is_empty())
+            .collect();
+        (!words.is_empty()).then(|| words.join(", "))
+    }
+
+    /// Flutter's `configureCollection`: a container of a set of more than one item (GPUI's set size, from
+    /// `aria_size_of_set`) is a one-column list, or a one-row one when it scrolls sideways.
+    pub(crate) fn collection(&self) -> Option<Collection> {
+        let count = self.0.size_of_set().filter(|count| *count > 1)? as jint;
+        Some(if is_horizontal(self.0) {
+            Collection {
+                rows: 1,
+                columns: count,
+            }
+        } else {
+            Collection {
+                rows: count,
+                columns: 1,
+            }
+        })
+    }
+
+    /// Flutter's `configureCollectionItem`: an item with a position in a container's set (`aria_position_in_set`)
+    /// is that row of a list, or that column of a sideways one.
+    pub(crate) fn collection_item(&self) -> Option<CollectionItem> {
+        let index = self.0.position_in_set()? as jint;
+        let mut parent = self.0.filtered_parent(&filter);
+        while let Some(container) = parent {
+            if let Some(collection) = NodeWrapper(&container).collection() {
+                return Some(if collection.rows == 1 {
+                    CollectionItem {
+                        row: 0,
+                        column: index,
+                    }
+                } else {
+                    CollectionItem {
+                        row: index,
+                        column: 0,
+                    }
+                });
+            }
+            parent = container.filtered_parent(&filter);
+        }
+        None
+    }
+
+    /// Flutter's `configureExpanded` (API 36): an expandable node's `EXPANDED_STATE_*`, `None` for one that is not.
+    pub(crate) fn expanded_state(&self) -> Option<jint> {
+        self.0.data().is_expanded().map(|expanded| {
+            if expanded {
+                EXPANDED_STATE_FULL
+            } else {
+                EXPANDED_STATE_COLLAPSED
+            }
+        })
+    }
+
+    /// Flutter's `configureClipboard` (`ACTION_SET_TEXT`): an editable field GPUI can set the value of.
+    pub(crate) fn supports_set_text(&self) -> bool {
+        self.is_editable() && self.0.supports_action(Action::SetValue, &filter)
+    }
+
+    /// Flutter's `configureHeading` (`headingLevel > 0`): AccessKit's heading role.
+    pub(crate) fn is_heading(&self) -> bool {
+        self.0.role() == Role::Heading
+    }
+
+    fn can_focus(&self) -> bool {
+        self.is_focusable() && !self.0.is_focused()
+    }
+
+    /// Whether the node info gets the click action, and with it (Flutter's `configureTappable`) the clickable flag.
+    pub(crate) fn has_click_action(&self) -> bool {
+        // Without a click action, TalkBack handles a double-tap on a range
+        // control by tapping its center which can be useful to quickly
+        // set a slider value in the middle.
+        self.0.is_clickable(&filter) || (self.can_focus() && !self.is_range_control())
+    }
+
+    /// Flutter's `ComboBoxRoleConfigurator` and `MenuRoleConfigurator`: a combo box or a menu opens a popup.
+    pub(crate) fn can_open_popup(&self) -> bool {
+        matches!(
+            self.0.role(),
+            Role::ComboBox | Role::EditableComboBox | Role::Menu
+        )
     }
 
     pub(crate) fn scroll_x(&self) -> Option<jint> {
@@ -349,7 +486,15 @@ impl NodeWrapper<'_> {
         )?;
         // TBD: When, if ever, should the visible-to-user property be false?
         env.call_method(node_info, "setVisibleToUser", "(Z)V", &[true.into()])?;
-        if let Some(desc) = self.content_description() {
+        if let Some(hint) = self.hint() {
+            let hint = env.new_string(hint)?;
+            env.call_method(
+                node_info,
+                "setHintText",
+                "(Ljava/lang/CharSequence;)V",
+                &[(&hint).into()],
+            )?;
+        } else if let Some(desc) = self.content_description() {
             let desc = env.new_string(desc)?;
             env.call_method(
                 node_info,
@@ -391,6 +536,67 @@ impl NodeWrapper<'_> {
             )?;
         }
 
+        env.call_method(node_info, "setHeading", "(Z)V", &[self.is_heading().into()])?;
+        let expanded_state = match self.expanded_state() {
+            Some(state) if sdk_int(env)? >= API_EXPANDED_STATE => Some(state),
+            Some(_) | None => None,
+        };
+        if let Some(state) = expanded_state {
+            env.call_method(node_info, "setExpandedState", "(I)V", &[state.into()])?;
+            if self.0.supports_action(Action::Expand, &filter) {
+                add_action(env, node_info, ACTION_EXPAND)?;
+            }
+            if self.0.supports_action(Action::Collapse, &filter) {
+                add_action(env, node_info, ACTION_COLLAPSE)?;
+            }
+        }
+        if let Some(Collection { rows, columns }) = self.collection() {
+            let class =
+                env.find_class("android/view/accessibility/AccessibilityNodeInfo$CollectionInfo")?;
+            let info = env
+                .call_static_method(
+                    &class,
+                    "obtain",
+                    "(IIZ)Landroid/view/accessibility/AccessibilityNodeInfo$CollectionInfo;",
+                    &[rows.into(), columns.into(), false.into()],
+                )?
+                .l()?;
+            env.call_method(
+                node_info,
+                "setCollectionInfo",
+                "(Landroid/view/accessibility/AccessibilityNodeInfo$CollectionInfo;)V",
+                &[(&info).into()],
+            )?;
+        }
+        if let Some(CollectionItem { row, column }) = self.collection_item() {
+            let class = env.find_class(
+                "android/view/accessibility/AccessibilityNodeInfo$CollectionItemInfo",
+            )?;
+            let info = env
+                .call_static_method(
+                    &class,
+                    "obtain",
+                    "(IIIIZ)Landroid/view/accessibility/AccessibilityNodeInfo$CollectionItemInfo;",
+                    &[
+                        row.into(),
+                        1.into(),
+                        column.into(),
+                        1.into(),
+                        self.is_heading().into(),
+                    ],
+                )?
+                .l()?;
+            env.call_method(
+                node_info,
+                "setCollectionItemInfo",
+                "(Landroid/view/accessibility/AccessibilityNodeInfo$CollectionItemInfo;)V",
+                &[(&info).into()],
+            )?;
+        }
+        if self.can_open_popup() {
+            env.call_method(node_info, "setCanOpenPopup", "(Z)V", &[true.into()])?;
+        }
+
         let class_name = env.new_string(self.class_name())?;
         env.call_method(
             node_info,
@@ -399,15 +605,16 @@ impl NodeWrapper<'_> {
             &[(&class_name).into()],
         )?;
 
-        let can_focus = self.is_focusable() && !self.0.is_focused();
-        // Without a click action, TalkBack handles a double-tap on a range
-        // control by tapping its center which can be useful to quickly
-        // set a slider value in the middle.
-        if self.0.is_clickable(&filter) || (can_focus && !self.is_range_control()) {
+        let can_focus = self.can_focus();
+        if self.has_click_action() {
             add_action(env, node_info, ACTION_CLICK)?;
+            env.call_method(node_info, "setClickable", "(Z)V", &[true.into()])?;
         }
         if can_focus {
             add_action(env, node_info, ACTION_FOCUS)?;
+        }
+        if self.supports_set_text() {
+            add_action(env, node_info, ACTION_SET_TEXT)?;
         }
         if self.0.supports_text_ranges() {
             add_action(env, node_info, ACTION_SET_SELECTION)?;

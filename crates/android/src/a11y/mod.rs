@@ -17,6 +17,7 @@ mod event;
 #[cfg(target_os = "android")]
 pub(crate) mod natives;
 mod node;
+mod stitch;
 mod util;
 
 use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
@@ -26,6 +27,8 @@ pub(crate) use accesskit_consumer::common_filter as filter;
 pub(crate) use action::PlatformAction;
 pub(crate) use adapter::Adapter;
 pub(crate) use event::QueuedEvents;
+#[cfg(target_os = "android")]
+pub(crate) use stitch::Stitched;
 
 /// GPUI's accessibility callbacks for one window (`PlatformWindow::a11y_init`), as AccessKit's handlers.
 pub(crate) struct Handlers(A11yCallbacks);
@@ -113,5 +116,7 @@ impl<Host: Clone> A11y<Host> {
     }
 }
 
+#[cfg(test)]
+mod oracle;
 #[cfg(test)]
 mod tests;

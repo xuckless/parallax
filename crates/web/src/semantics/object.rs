@@ -26,13 +26,17 @@ pub enum Field {
     HeadingLevel,
     Identifier,
     Owns,
+    LinkUrl,
+    PlatformView,
+    SetPosition,
+    Range,
 }
 
 /// Field → how to tell it changed. Add a row with each new [`Field`].
 type Changed = fn(&SemanticsNodeUpdate, &SemanticsNodeUpdate) -> bool;
-const FIELDS: [(Field, Changed); 15] = [
+const FIELDS: [(Field, Changed); 19] = [
     (Field::Flags, |a, b| {
-        a.flags != b.flags || a.assertive != b.assertive
+        a.flags != b.flags || a.assertive != b.assertive || a.input_type != b.input_type
     }),
     (Field::Actions, |a, b| a.actions != b.actions),
     (Field::ScrollPosition, |a, b| {
@@ -58,6 +62,16 @@ const FIELDS: [(Field, Changed); 15] = [
     }),
     (Field::Identifier, |a, b| a.identifier != b.identifier),
     (Field::Owns, |a, b| a.owns != b.owns),
+    (Field::LinkUrl, |a, b| a.link_url != b.link_url),
+    (Field::PlatformView, |a, b| {
+        a.platform_view != b.platform_view
+    }),
+    (Field::SetPosition, |a, b| {
+        a.position_in_set != b.position_in_set || a.size_of_set != b.size_of_set
+    }),
+    (Field::Range, |a, b| {
+        a.min_value != b.min_value || a.max_value != b.max_value
+    }),
 ];
 
 /// The fields the latest update changed. A new object has every field dirty (Flutter's `_dirtyFields = -1`).

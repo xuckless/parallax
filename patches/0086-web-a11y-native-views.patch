@@ -1,0 +1,146 @@
+Hand the web accessibility host each native view's placeholder node and the element hosting the view.
+
+What: `A11yHost` gets `native_views(Vec<A11yNativeView>)`: gpui_web's `PlatformWindow::a11y_native_views` (patch
+0076, sent before each tree update) maps each placeholder node to its view's slot and hands the host the node, the
+grafted tree id if any, and the `<gpui-native-view>` wrapper that hosts the view's content. The wrapper gets an `id`
+(`gpui-native-view-N`, a per-window count: Flutter's `getPlatformViewDomId`, slots.dart, which patch 0067 had left
+out with no semantics layer to use it).
+
+Why: parallax-web's semantics tree is the web's accessibility adapter (patch 0077). A native view on the web is DOM
+the browser already exposes, but outside the semantics tree, so a screen reader met it out of reading order; Flutter's
+platform_view.dart puts it in order with `aria-owns` on the placeholder's element, which needs the element's `id`, and
+the host needs to know which nodes are placeholders (AccessKit has no foreign-view node). The host lives in
+parallax-web, so gpui_web passes what it has (patch rule 2).
+
+Tests: parallax-web's wasm-bindgen platform view rows (Flutter's `platform view` group); scripts/web-a11y-checks.mjs
+on the native-view example (docs/web-a11y.md): the placeholder's element owns the view's wrapper.
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre-web/src/a11y_host.rs b/gpui-pre-web/src/a11y_host.rs
+index b382b62..e6763b1 100644
+--- a/gpui-pre-web/src/a11y_host.rs
++++ b/gpui-pre-web/src/a11y_host.rs
+@@ -23,6 +23,18 @@ pub trait A11yHost {
+     fn tree_update(&self, update: gpui::accesskit::TreeUpdate);
+     /// `PlatformWindow::a11y_update_window_bounds`.
+     fn window_bounds_changed(&self);
++    /// `PlatformWindow::a11y_native_views`, sent before each tree update: the placeholder nodes of the window's
++    /// native views, each with the element that hosts the view's content (its `id` is set), for `aria-owns`.
++    fn native_views(&self, views: Vec<A11yNativeView>);
++}
++
++/// A native view's placeholder node, and the element hosting the view (Flutter's `flt-platform-view`, here
++/// `<gpui-native-view id="gpui-native-view-N">`).
++pub struct A11yNativeView {
++    pub node_id: gpui::accesskit::NodeId,
++    /// The tree the app grafted at the node, if any.
++    pub tree_id: Option<gpui::accesskit::TreeId>,
++    pub element: web_sys::HtmlElement,
+ }
+ 
+ /// Makes the host for each window the platform opens.
+diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+index db15683..8130f73 100644
+--- a/gpui-pre-web/src/gpui_web.rs
++++ b/gpui-pre-web/src/gpui_web.rs
+@@ -53,7 +53,7 @@ mod webgpu_canvas_probe;
+ mod window;
+ 
+ #[cfg(target_family = "wasm")]
+-pub use a11y_host::{A11yHost, A11yHostFactory, A11yHostWindow};
++pub use a11y_host::{A11yHost, A11yHostFactory, A11yHostWindow, A11yNativeView};
+ #[cfg(target_family = "wasm")]
+ pub use dispatcher::WebDispatcher;
+ #[cfg(target_family = "wasm")]
+diff --git a/gpui-pre-web/src/native_views.rs b/gpui-pre-web/src/native_views.rs
+index 514659d..55fba4d 100644
+--- a/gpui-pre-web/src/native_views.rs
++++ b/gpui-pre-web/src/native_views.rs
+@@ -1,5 +1,6 @@
+-// `render_content`, `ensure_content_correctly_sized`, `create_slot`, `reset_anchor` and `detach_native_view` are
+-// ported from flutter/flutter engine/src/flutter/lib/web_ui/lib/src/engine/platform_views/content_manager.dart,
++// `render_content`, `ensure_content_correctly_sized`, `create_slot`, `reset_anchor`, `detach_native_view` and
++// `get_platform_view_dom_id` are ported from flutter/flutter
++// engine/src/flutter/lib/web_ui/lib/src/engine/platform_views/content_manager.dart,
+ // slots.dart and embedder.dart (`_resetAnchor`, `disposeView`) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
+ // Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+ 
+@@ -82,6 +83,8 @@ pub(crate) struct NativeViews {
+     hit_test: CallbackSlot<HitTest>,
+     occluders: CallbackSlot<Occluders>,
+     focused: Focused,
++    /// The number of views attached so far: the next wrapper's DOM id.
++    attached: Cell<u64>,
+ }
+ 
+ struct Layer {
+@@ -165,6 +168,12 @@ fn set_styles(element: &web_sys::HtmlElement, styles: &[(&str, &str)]) {
+     }
+ }
+ 
++/// Flutter's `getPlatformViewDomId` (slots.dart): the `id` of the wrapper that hosts a view's content, which the
++/// accessibility host's `aria-owns` points at.
++fn get_platform_view_dom_id(number: u64) -> String {
++    format!("gpui-native-view-{number}")
++}
++
+ fn create(document: &web_sys::Document, tag: &str) -> Option<web_sys::HtmlElement> {
+     document
+         .create_element(tag)
+@@ -457,6 +466,9 @@ impl WebWindowInner {
+         );
+         reset_anchor(&slot);
+         let wrapper = create(document, "gpui-native-view")?;
++        let number = self.native_views.attached.get();
++        self.native_views.attached.set(number + 1);
++        wrapper.set_id(&get_platform_view_dom_id(number));
+         reset_anchor(&wrapper);
+         ensure_content_correctly_sized(&content);
+         wrapper.append_child(&content).ok()?;
+@@ -477,6 +489,28 @@ impl WebWindowInner {
+         })
+     }
+ 
++    /// `PlatformWindow::a11y_native_views` for the accessibility host: each placeholder with its view's wrapper.
++    pub(crate) fn a11y_native_views(
++        &self,
++        nodes: &[gpui::NativeViewA11yNode],
++    ) -> Vec<crate::A11yNativeView> {
++        let layer = self.native_views.layer.borrow();
++        let Some(layer) = layer.as_ref() else {
++            return Vec::new();
++        };
++        nodes
++            .iter()
++            .filter_map(|node| {
++                let slot = layer.slots.iter().find(|slot| slot.id == node.view)?;
++                Some(crate::A11yNativeView {
++                    node_id: node.node_id,
++                    tree_id: node.tree_id,
++                    element: slot.wrapper.clone(),
++                })
++            })
++            .collect()
++    }
++
+     /// DOM focus moved: if it is inside a view's slot now, GPUI focuses that view's handle.
+     fn report_native_view_focus(&self) {
+         let focused = self.native_views.layer.borrow().as_ref().and_then(|layer| {
+diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+index f9a0fe5..bda6bac 100644
+--- a/gpui-pre-web/src/window.rs
++++ b/gpui-pre-web/src/window.rs
+@@ -1192,6 +1192,12 @@ impl PlatformWindow for WebWindow {
+         }
+     }
+ 
++    fn a11y_native_views(&self, nodes: &[gpui::NativeViewA11yNode]) {
++        if let Some(host) = &self.a11y_host {
++            host.native_views(self.inner.a11y_native_views(nodes));
++        }
++    }
++
+     fn gpu_specs(&self) -> Option<GpuSpecs> {
+         self.inner.state.borrow().renderer.gpu_specs()
+     }

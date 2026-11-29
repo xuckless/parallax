@@ -12,7 +12,7 @@ use super::{
     Adapter, PlatformAction,
     action::PlatformActionInner,
     event::{QueuedEvent, ScrollDimension, TextChange, text_change},
-    node::NodeWrapper,
+    node::{IsNativeView, NodeWrapper},
     util::*,
 };
 
@@ -112,6 +112,7 @@ fn active_adapter() -> Adapter {
         MOTION_ACTION_HOVER_ENTER,
         10.0,
         10.0,
+        NO_NATIVE_VIEWS,
     );
     assert_eq!(
         events.map(|events| events.0),
@@ -130,6 +131,9 @@ fn simple(virtual_view_id: jint, event_type: jint) -> QueuedEvent {
         event_type,
     }
 }
+
+/// A window without native views: no node stands for one.
+const NO_NATIVE_VIEWS: IsNativeView = &|_| false;
 
 const CONTENT_CHANGED: QueuedEvent = QueuedEvent::WindowContentChanged {
     virtual_view_id: HOST_VIEW_ID,
@@ -415,6 +419,7 @@ fn actions_reach_gpui() {
             MOTION_ACTION_HOVER_MOVE,
             10.0,
             y,
+            NO_NATIVE_VIEWS,
         );
         let java_id = if row.target == BUTTON { 0 } else { 1 };
         assert!(hovered.is_some(), "{}: hover", row.name);
@@ -465,12 +470,12 @@ fn hover_follows_touch_exploration() {
         ("leave again", MOTION_ACTION_HOVER_EXIT, 40.0, vec![]),
     ];
     for (name, action, y, expected) in rows {
-        let events = adapter.on_hover_event(&mut activation, action, 10.0, y);
+        let events = adapter.on_hover_event(&mut activation, action, 10.0, y, NO_NATIVE_VIEWS);
         assert_eq!(events.map(|events| events.0), Some(expected), "{name}");
     }
     assert!(
         adapter
-            .on_hover_event(&mut activation, 0, 0.0, 0.0)
+            .on_hover_event(&mut activation, 0, 0.0, 0.0, NO_NATIVE_VIEWS)
             .is_none(),
         "a non-hover motion action is not handled"
     );
@@ -745,8 +750,13 @@ fn window_accessibility_transitions() {
                 // A provider call answers through the adapter; a hover is the one answer that needs no JNI.
                 Serve(kept) => match a11y.serve(|| kept.then_some(7)) {
                     Some((adapter, handlers)) => {
-                        let hovered =
-                            adapter.on_hover_event(handlers, MOTION_ACTION_HOVER_MOVE, 1.0, 1.0);
+                        let hovered = adapter.on_hover_event(
+                            handlers,
+                            MOTION_ACTION_HOVER_MOVE,
+                            1.0,
+                            1.0,
+                            NO_NATIVE_VIEWS,
+                        );
                         hovered.is_some()
                     }
                     None => false,

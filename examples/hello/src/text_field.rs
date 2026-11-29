@@ -538,8 +538,8 @@ impl Render for TextField {
             .rounded_md()
             .bg(rgb(0xffffff))
             .text_color(rgb(0x1e1e2e))
-            .line_height(px(32.))
-            .text_size(px(22.))
+            .line_height(crate::text_px(32., cx))
+            .text_size(crate::text_px(22., cx))
             .child(TextElement { field: cx.entity() })
     }
 }

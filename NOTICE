@@ -92,9 +92,11 @@ third_party/accesskit/PORTED.md). Copyright The AccessKit Authors.
 
 This product includes code ported from Flutter (https://github.com/flutter/flutter),
 licensed under the BSD 3-Clause License. See third_party/flutter/LICENSE (LICENSE-FLUTTER
-in the parallax-android, parallax-platform, parallax-ext, parallax-web, parallax-gpui, parallax-gpui-ios,
-parallax-gpui-macos, parallax-gpui-web, parallax-gpui-windows and cargo-parallax packages). parallax-web's semantics
-tree ports Flutter's web engine semantics (lib/web_ui/lib/src/engine/semantics/).
+in the parallax-android, parallax-platform, parallax-ext, parallax-web, parallax-ios, parallax-gpui,
+parallax-gpui-ios, parallax-gpui-macos, parallax-gpui-web, parallax-gpui-windows and cargo-parallax packages).
+parallax-web's semantics tree ports Flutter's web engine semantics (lib/web_ui/lib/src/engine/semantics/);
+parallax-ios ports Flutter's iOS text field semantics (TextInputSemanticsObject.mm) and parts of SemanticsObject.mm,
+and parallax-gpui-ios its Dynamic Type text scale (FlutterViewController.mm, patch 0083).
 Copyright 2014 The Flutter Authors. All rights reserved.
 Parallax is not affiliated with or endorsed by Google or the Flutter project.
 

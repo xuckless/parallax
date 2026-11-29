@@ -9,8 +9,10 @@
 
 use gpui::accesskit::{ActionRequest, Node, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
 use parallax_web::semantics::host::SemanticsTree;
+use parallax_web::semantics::node::PlatformView;
 use parallax_web::semantics::owner::{Env, Owner};
-use std::{cell::RefCell, rc::Rc};
+use parallax_web::semantics::text_field::SemanticsTextEditingStrategy;
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use wasm_bindgen::JsCast;
 
 /// A node of `role` at `rect` (left, top, right, bottom), with `build` setting the rest.
@@ -31,6 +33,9 @@ pub struct SemanticsTester {
     pub tree: SemanticsTree,
     pub host: web_sys::HtmlElement,
     pub actions: Rc<RefCell<Vec<ActionRequest>>>,
+    /// A stand-in for gpui_web's IME mirror: its container (the key target) and the `<textarea>` in it.
+    mirror_container: web_sys::HtmlElement,
+    pub mirror: web_sys::HtmlElement,
     node_updates: Vec<(NodeId, Node)>,
     focus: NodeId,
     applied: bool,
@@ -46,9 +51,24 @@ impl SemanticsTester {
         document.body().unwrap().append_child(&host).unwrap();
         let actions = Rc::new(RefCell::new(Vec::new()));
         let log = actions.clone();
+        let mirror_container: web_sys::HtmlElement =
+            document.create_element("div").unwrap().unchecked_into();
+        let mirror: web_sys::HtmlElement = document
+            .create_element("textarea")
+            .unwrap()
+            .unchecked_into();
+        mirror_container.append_child(&mirror).unwrap();
+        document
+            .body()
+            .unwrap()
+            .append_child(&mirror_container)
+            .unwrap();
         let env = Rc::new(Env::new(
             Box::new(move |request| log.borrow_mut().push(request)),
             None,
+            Some(SemanticsTextEditingStrategy::new(
+                mirror_container.clone().into(),
+            )),
             false,
         ));
         let owner = Owner::new(document, host.clone(), env);
@@ -56,6 +76,8 @@ impl SemanticsTester {
             tree: SemanticsTree::new(owner),
             host,
             actions,
+            mirror_container,
+            mirror,
             node_updates: Vec::new(),
             focus: NodeId(0),
             applied: false,
@@ -85,6 +107,32 @@ impl SemanticsTester {
         self.applied = true;
         self.tree.update(update);
         self
+    }
+
+    /// The nodes that are native views' placeholders, each with its view's element `id`, from the next update.
+    pub fn platform_views(&mut self, views: &[(u64, &str)]) -> &mut Self {
+        let views: HashMap<NodeId, PlatformView> = views
+            .iter()
+            .map(|(id, dom_id)| {
+                (
+                    NodeId(*id),
+                    PlatformView {
+                        dom_id: dom_id.to_string(),
+                    },
+                )
+            })
+            .collect();
+        self.tree.set_platform_views(views);
+        self
+    }
+
+    /// The element `document.activeElement` is, if any.
+    pub fn active_element(&self) -> Option<web_sys::Element> {
+        web_sys::window()
+            .unwrap()
+            .document()
+            .unwrap()
+            .active_element()
     }
 
     /// The element of the node with `id`.
@@ -125,6 +173,7 @@ impl Drop for SemanticsTester {
     fn drop(&mut self) {
         self.tree.reset();
         self.host.remove();
+        self.mirror_container.remove();
     }
 }
 

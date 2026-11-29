@@ -1,3 +1,5 @@
 frame [focusable focused]
-  document frame "Native page"
-    label "Drawn by the page thread"
+  document frame "Example page" BAD-BOUNDS
+    heading "Welcome to the example page" BAD-BOUNDS
+    link "Read the privacy notice" [focusable] {click} BAD-BOUNDS
+    button "Sign in" [focusable] {click} BAD-BOUNDS

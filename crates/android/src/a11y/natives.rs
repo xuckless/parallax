@@ -169,8 +169,10 @@ pub(crate) extern "system" fn hover<'local>(
     x: jfloat,
     y: jfloat,
 ) -> jboolean {
-    let events = with_adapter(&mut env, activity, &host, |_, adapter, handlers, _| {
-        adapter.on_hover_event(handlers, action, x, y)
+    let events = with_adapter(&mut env, activity, &host, |_, adapter, handlers, window| {
+        let is_native_view =
+            |node: &accesskit_consumer::Node<'_>| window.native_views.a11y_view(node).is_some();
+        adapter.on_hover_event(handlers, action, x, y, &is_native_view)
     });
     match events.flatten() {
         Some(events) => {

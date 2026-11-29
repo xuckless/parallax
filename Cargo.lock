@@ -3046,6 +3046,7 @@ dependencies = [
  "ndk-sys",
  "objc2 0.6.5",
  "parallax",
+ "parallax-gpui",
  "parallax-gpui-linux",
  "parallax-gpui-windows",
  "raw-window-handle",
@@ -4188,10 +4189,12 @@ dependencies = [
  "accesskit_consumer",
  "hashbrown 0.16.1",
  "libtest-mimic",
+ "log",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "objc2-ui-kit",
+ "parallax-gpui-ios",
  "thiserror 2.0.21",
 ]
 
@@ -4201,8 +4204,10 @@ version = "0.1.12"
 dependencies = [
  "parallax-android",
  "parallax-gpui",
+ "parallax-gpui-ios",
  "parallax-gpui-platform",
  "parallax-gpui-web",
+ "parallax-ios",
  "parallax-web",
  "thiserror 2.0.21",
  "web-sys",
