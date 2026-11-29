@@ -2,6 +2,13 @@
 // (c88605b96d04431f9c3c792464a0f2f253480e94). Copyright 2025 The AccessKit Authors. MIT OR Apache-2.0, see
 // LICENSE-ACCESSKIT; derived from Chromium, see LICENSE-ACCESSKIT-CHROMIUM. Parallax changes: JNI failures return
 // `Error` instead of panicking; `is_checked` reads `toggled()` without unwrapping it.
+//
+// AccessKit #841 (main d62a496, "Avoid disclosing the content of password inputs") masks password text inside
+// accesskit_consumer (0.39); this crate reads consumer 0.38, so the masking is ported here, onto the one place the
+// adapter reads text (`text`): `PASSWORD_MASKING_CHARACTER` and `has_distinct_items` from consumer node.rs, the
+// already-masked check of `write_password_value`. Changed: a value is counted in chars, not text-run characters, and a
+// masked password with text ranges exposes no selection (its positions count unmasked text). GPUI's fields send
+// values, not text runs.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -19,6 +26,14 @@ use jni::{JNIEnv, objects::JObject, sys::jint};
 
 use super::{filter, util::*};
 use crate::Error;
+
+const PASSWORD_MASKING_CHARACTER: char = '\u{2022}';
+
+fn has_distinct_items<T: PartialEq>(mut items: impl Iterator<Item = T>) -> bool {
+    items
+        .next()
+        .is_some_and(|first| items.any(|item| item != first))
+}
 
 pub(crate) fn add_action(env: &mut JNIEnv, node_info: &JObject, action: jint) -> Result<(), Error> {
     // Note: We're using the deprecated addAction signature.
@@ -89,15 +104,29 @@ impl NodeWrapper<'_> {
     }
 
     pub(crate) fn text(&self) -> Option<String> {
-        self.0.value().or_else(|| {
+        let text = self.0.value().or_else(|| {
             self.0
                 .supports_text_ranges()
                 .then(|| self.0.document_range().text())
+        })?;
+        Some(if self.text_needs_masking(&text) {
+            text.chars().map(|_| PASSWORD_MASKING_CHARACTER).collect()
+        } else {
+            text
         })
+    }
+
+    /// #841: a password's text, unless the app already masked it (all one character).
+    fn text_needs_masking(&self, text: &str) -> bool {
+        self.is_password() && has_distinct_items(text.chars())
     }
 
     pub(crate) fn text_selection(&self) -> Option<(usize, usize)> {
         if !self.is_focused() {
+            return None;
+        }
+        if self.0.supports_text_ranges() && self.text_needs_masking(&self.0.document_range().text())
+        {
             return None;
         }
         self.0.text_selection().map(|range| {

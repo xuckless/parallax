@@ -16,7 +16,7 @@ port the fixes that apply. When GPUI moves to a newer AccessKit line, re-port fr
 | AccessKit path | Commit | Parallax path | Kind (port / oracle) | Fixes from `main` | Dropped parts |
 |---|---|---|---|---|---|
 | `platforms/android/src/adapter.rs` | `accesskit_android-v0.7.5` | `crates/android/src/a11y/adapter.rs` | port | | `InjectingAdapter` docs link. Changed: JNI failures return `Error`; a node that vanished between lookups returns `None` (the same change as #799); crate-private |
-| `platforms/android/src/node.rs` | `accesskit_android-v0.7.5` | `crates/android/src/a11y/node.rs` | port | | Changed: JNI failures return `Error`; `is_checked` matches `toggled()` without unwrapping |
+| `platforms/android/src/node.rs` | `accesskit_android-v0.7.5` | `crates/android/src/a11y/node.rs` | port | #841 (password masking, ported from `accesskit_consumer` node.rs/text.rs onto `text`: chars counted, not text-run characters; a masked text-range password exposes no selection) | Changed: JNI failures return `Error`; `is_checked` matches `toggled()` without unwrapping |
 | `platforms/android/src/event.rs` | `accesskit_android-v0.7.5` | `crates/android/src/a11y/event.rs` | port | | Changed: JNI failures return `Error`; `send_text_changed`'s index arithmetic is the pure `text_change` (host-tested); `QueuedEvent` derives `Debug`, `PartialEq` |
 | `platforms/android/src/action.rs` | `accesskit_android-v0.7.5` | `crates/android/src/a11y/action.rs` | port | | Changed: `from_java` returns `Result` (JNI failures) |
 | `platforms/android/src/util.rs` | `accesskit_android-v0.7.5` | `crates/android/src/a11y/util.rs` | port | | Changed: the bundle and package helpers return `Result` |

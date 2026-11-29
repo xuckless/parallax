@@ -12,6 +12,7 @@ use super::{
     Adapter, PlatformAction,
     action::PlatformActionInner,
     event::{QueuedEvent, ScrollDimension, TextChange, text_change},
+    node::NodeWrapper,
     util::*,
 };
 
@@ -401,6 +402,55 @@ fn hover_follows_touch_exploration() {
             .is_none(),
         "a non-hover motion action is not handled"
     );
+}
+
+/// AccessKit #841: what Android reads as a field's text. Rows: AccessKit main d62a496's accesskit_consumer tests
+/// (named), then Parallax's.
+#[test]
+fn password_text_is_masked() {
+    let rows = [
+        (
+            "masked_password_value_is_exposed_as_is",
+            Role::PasswordInput,
+            "***",
+            "***",
+        ),
+        (
+            "unmasked_password_value_is_masked",
+            Role::PasswordInput,
+            "a\u{1f44d}b",
+            "\u{2022}\u{2022}\u{2022}",
+        ),
+        (
+            "text_input_value_is_not_masked",
+            Role::TextInput,
+            "a\u{1f44d}b",
+            "a\u{1f44d}b",
+        ),
+        ("one-character password", Role::PasswordInput, "x", "x"),
+    ];
+    for (name, role, value, expected) in rows {
+        let update = tree(
+            |nodes| {
+                let field = node(nodes, FIELD);
+                field.set_role(role);
+                field.set_value(value);
+            },
+            ROOT,
+        );
+        let tree = accesskit_consumer::Tree::new(update, false);
+        let state = tree.state();
+        let field = state
+            .root()
+            .children()
+            .find(|node| node.role() == role)
+            .expect("the field is the root's only node with its role");
+        assert_eq!(
+            NodeWrapper(&field).text().as_deref(),
+            Some(expected),
+            "{name}"
+        );
+    }
 }
 
 #[test]
