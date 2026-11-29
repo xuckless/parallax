@@ -5,6 +5,8 @@ pub use gpui;
 pub use parallax_android;
 pub use parallax_ext;
 pub use parallax_platform;
+#[cfg(target_family = "wasm")]
+pub use parallax_web;
 
 use parallax_platform::behaviour::{TuningSource, current_behaviour};
 
@@ -87,9 +89,19 @@ pub fn device_touch_slop_changed(
 /// Desktop, iOS and web entry point: runs `launch` on the current target's GPUI platform, after applying its
 /// platform behaviour row. Returns when the app quits (on the web, once the browser runs it). Android starts from
 /// [`android_main!`] instead.
+///
+/// On the web the platform carries parallax-web's semantics tree, and its switch is the app's global
+/// (`parallax_web::set_semantics_mode`, docs/web-a11y.md).
 pub fn run(launch: impl FnOnce(&mut gpui::App) + 'static) -> Result<(), parallax_platform::Error> {
-    let platform = parallax_platform::current_platform(false)?;
+    #[cfg(target_family = "wasm")]
+    let semantics = parallax_web::Semantics::new();
+    let platform = cfg_select! {
+        target_family = "wasm" => parallax_platform::web_platform(&semantics),
+        _ => parallax_platform::current_platform(false)?,
+    };
     gpui::Application::with_platform(platform).run(move |cx| {
+        #[cfg(target_family = "wasm")]
+        cx.set_global(semantics);
         apply_platform_behaviour(cx);
         launch(cx)
     });

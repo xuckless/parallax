@@ -18,7 +18,8 @@ Chromium as in [web-text-input.md](web-text-input.md) with `--window-size=900,70
 
 ## What it checks
 
-- **Content, in every screenshot** (still, `?offset`, eight while every view moves and resizes), read back with
+- **Content, in every screenshot** (still, `?offset`, eight while every view moves and resizes, taken once the
+  same-origin iframe has painted: its `load`, then two of its animation frames), read back with
   [pixels.py](../scripts/pixels.py): no green (the page's gap colour: a hole with nothing under it); no magenta (GPUI's
   box under each view: a hole not cut); the four blue divs within 10 % of their area; GPUI's `#202020` over half of
   the canvas outside the views; each view's own colour at points clear of its div and text (the iframes' frame.html

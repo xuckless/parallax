@@ -25,7 +25,10 @@ gpui_platform.workspace = true
 parallax-android.workspace = true
 
 # The behaviour table reads navigator.platform, userAgent and maxTouchPoints to pick the browser host OS's row.
+# The web platform is built here (not by gpui_platform) to plug parallax-web's semantics tree into it.
 [target.'cfg(target_family = "wasm")'.dependencies]
+gpui_web = { workspace = true, default-features = false }
+parallax-web.workspace = true
 web-sys = { version = "0.3", features = ["Navigator", "Window"] }
 
 # The trace replay test (tests/trace_replay.rs) drives GPUI's test platform.

@@ -505,6 +505,21 @@ async function nativeViewChecks() {
   origin = [0, 0];
 
   await open("?animate");
+  // The same-origin iframe's first paint (its document loaded, then two of its animation frames) before the samples:
+  // CI's Chromium once showed the slot's white in the first sample, frame.html not drawn yet. The cross-origin one
+  // cannot be watched; the slot's colour covers its first frame (docs/native-view-web.md).
+  await js(`(() => {
+    window.sameOriginPainted = false;
+    const frame = [...document.querySelectorAll("iframe")].find((f) => { try { return !!f.contentDocument; } catch { return false; } });
+    if (!frame) return void (window.sameOriginPainted = true);
+    const painted = () => frame.contentWindow.requestAnimationFrame(() =>
+      frame.contentWindow.requestAnimationFrame(() => { window.sameOriginPainted = true; }));
+    // A new iframe's first document is a complete about:blank: wait for frame.html's.
+    const loaded = frame.contentDocument.readyState === "complete" && frame.contentWindow.location.href !== "about:blank";
+    if (loaded) painted(); else frame.addEventListener("load", painted, { once: true });
+  })()`);
+  for (const start = Date.now(); Date.now() - start < 10000 && !(await js("window.sameOriginPainted")); ) await sleep(100);
+  check("the same-origin iframe painted before the samples", await js("window.sameOriginPainted"), true);
   const moving = [];
   for (let i = 0; i < 8; i++) moving.push(await content(`animate-${i}`));
   check("while moving and resizing: holes cut, views, divs and GPUI drew, no gap", moving, Array(8).fill(drew()));

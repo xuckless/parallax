@@ -1,0 +1,464 @@
+// `place_semantics_host` ports `StyleManager.styleSemanticsHost` and `scaleSemanticsHost` from flutter/flutter
+// engine/src/flutter/lib/web_ui/lib/src/engine/view_embedder/style_manager.dart, and the mode switch follows
+// `EngineSemantics.semanticsEnabled` (semantics.dart) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
+// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+
+//! The glue between gpui_web and the semantics tree: one [`WindowSemantics`] per window, which gpui_web hands GPUI's
+//! accessibility calls (patch 0077's `A11yHost`). It shows the enabler, turns GPUI's tree on and off, follows the
+//! canvas, feeds AccessKit's updates through `accesskit_consumer` into the [`Owner`], and passes keys that land on
+//! focused semantics elements on to GPUI's keyboard listeners.
+
+use super::accessibility::AccessibilityAnnouncements;
+use super::dom::{Listener, SEMANTICS_HOST_TAG, create, place_on_canvas, set_style};
+use super::helper::{EnablerKind, SemanticsEnabler};
+use super::mode::{HostEvent, Phase, SemanticsMode, next_phase};
+use super::node::SemanticsNodeUpdate;
+use super::owner::{Env, Owner};
+use accesskit_consumer::{Node, Tree, TreeChangeHandler};
+use gpui::A11yCallbacks;
+use gpui::accesskit::{NodeId, TreeId, TreeUpdate};
+use gpui_web::{A11yHost, A11yHostFactory, A11yHostWindow};
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+
+/// The app's switch for the web semantics tree, shared by every window (a GPUI global: [`set_semantics_mode`]).
+#[derive(Clone, Default)]
+pub struct Semantics(Rc<Shared>);
+
+#[derive(Default)]
+struct Shared {
+    mode: Cell<SemanticsMode>,
+    windows: RefCell<Vec<Weak<WindowSemantics>>>,
+}
+
+impl gpui::Global for Semantics {}
+
+impl Semantics {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// What `gpui_web::WebPlatform::set_a11y_host` takes: a semantics tree for each window it opens.
+    pub fn host_factory(&self) -> A11yHostFactory {
+        let shared = self.0.clone();
+        Rc::new(move |window: A11yHostWindow| {
+            let semantics = WindowSemantics::new(window, Rc::downgrade(&shared));
+            shared.windows.borrow_mut().push(Rc::downgrade(&semantics));
+            Box::new(HostHandle(semantics)) as Box<dyn A11yHost>
+        })
+    }
+
+    pub fn mode(&self) -> SemanticsMode {
+        self.0.mode.get()
+    }
+
+    /// Sets the mode for every window, open and to come.
+    pub fn set_mode(&self, mode: SemanticsMode) {
+        self.0.mode.set(mode);
+        self.0
+            .windows
+            .borrow_mut()
+            .retain(|window| window.strong_count() > 0);
+        let windows: Vec<Rc<WindowSemantics>> = self
+            .0
+            .windows
+            .borrow()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect();
+        for window in windows {
+            window.handle(HostEvent::Mode(mode), None);
+        }
+    }
+}
+
+/// Forces the web semantics tree on or off, or back to `Auto` (on once a screen reader activates the placeholder).
+/// Does nothing (and logs) unless the app started through `parallax::run`, which installs [`Semantics`].
+pub fn set_semantics_mode(cx: &mut gpui::App, mode: SemanticsMode) {
+    match cx.try_global::<Semantics>() {
+        Some(semantics) => semantics.set_mode(mode),
+        None => log::warn!(
+            "semantics: no Semantics global (the app did not start through parallax::run)"
+        ),
+    }
+}
+
+struct HostHandle(Rc<WindowSemantics>);
+
+impl A11yHost for HostHandle {
+    fn init(&self, callbacks: A11yCallbacks) {
+        self.0.handle(HostEvent::Init, Some(Rc::new(callbacks)));
+    }
+
+    fn tree_update(&self, update: TreeUpdate) {
+        self.0.tree_update(update);
+    }
+
+    fn window_bounds_changed(&self) {
+        self.0.follow_canvas();
+    }
+}
+
+/// The tree while it is on.
+struct Enabled {
+    host_element: web_sys::HtmlElement,
+    tree: SemanticsTree,
+    device_pixel_ratio: f64,
+    _keys: [Listener; 2],
+}
+
+/// A window's semantics, one variant per [`Phase`].
+enum HostState {
+    Uninitialized,
+    Waiting {
+        callbacks: Rc<A11yCallbacks>,
+        enabler: Option<SemanticsEnabler>,
+    },
+    Off {
+        callbacks: Rc<A11yCallbacks>,
+    },
+    Enabled {
+        callbacks: Rc<A11yCallbacks>,
+        enabled: Box<Enabled>,
+    },
+}
+
+impl HostState {
+    fn phase(&self) -> Phase {
+        match self {
+            HostState::Uninitialized => Phase::Uninitialized,
+            HostState::Waiting { .. } => Phase::Waiting,
+            HostState::Off { .. } => Phase::Off,
+            HostState::Enabled { .. } => Phase::Enabled,
+        }
+    }
+
+    fn callbacks(&self) -> Option<Rc<A11yCallbacks>> {
+        match self {
+            HostState::Uninitialized => None,
+            HostState::Waiting { callbacks, .. }
+            | HostState::Off { callbacks }
+            | HostState::Enabled { callbacks, .. } => Some(callbacks.clone()),
+        }
+    }
+}
+
+/// The canvas's resize observer and its callback.
+type CanvasObserver = (web_sys::ResizeObserver, Closure<dyn FnMut(js_sys::Array)>);
+
+pub struct WindowSemantics {
+    window: A11yHostWindow,
+    shared: Weak<Shared>,
+    state: RefCell<HostState>,
+    this: Weak<WindowSemantics>,
+    _resize_observer: Option<CanvasObserver>,
+}
+
+impl WindowSemantics {
+    fn new(window: A11yHostWindow, shared: Weak<Shared>) -> Rc<Self> {
+        Rc::new_cyclic(|this: &Weak<Self>| {
+            let follow = this.clone();
+            let closure = Closure::wrap(Box::new(move |_: js_sys::Array| {
+                if let Some(semantics) = follow.upgrade() {
+                    semantics.follow_canvas();
+                }
+            }) as Box<dyn FnMut(js_sys::Array)>);
+            let resize_observer = web_sys::ResizeObserver::new(closure.as_ref().unchecked_ref())
+                .ok()
+                .map(|observer| {
+                    observer.observe(&window.canvas);
+                    (observer, closure)
+                });
+            Self {
+                window,
+                shared,
+                state: RefCell::new(HostState::Uninitialized),
+                this: this.clone(),
+                _resize_observer: resize_observer,
+            }
+        })
+    }
+
+    fn mode(&self) -> SemanticsMode {
+        self.shared
+            .upgrade()
+            .map_or_else(SemanticsMode::default, |shared| shared.mode.get())
+    }
+
+    /// The one place the window's semantics change phase: [`next_phase`] decides, this leaves the old phase and
+    /// enters the new one. `init` carries GPUI's callbacks with [`HostEvent::Init`].
+    fn handle(&self, event: HostEvent, init: Option<Rc<A11yCallbacks>>) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            return log::warn!("semantics: {event:?} while the tree is busy; ignored");
+        };
+        let current = state.phase();
+        let next = next_phase(current, event, self.mode());
+        if next == current {
+            return;
+        }
+        let Some(callbacks) = init.or_else(|| state.callbacks()) else {
+            return;
+        };
+        // Leaving: a waiting placeholder goes with its enabler; an enabled tree is torn down.
+        if let HostState::Enabled {
+            callbacks: old,
+            mut enabled,
+        } = std::mem::replace(&mut *state, HostState::Uninitialized)
+        {
+            // Flutter's `semanticsEnabled = false`: the tree goes, and GPUI stops building it.
+            enabled.tree.reset();
+            enabled.host_element.remove();
+            (old.deactivation)();
+        }
+        *state = match next {
+            Phase::Uninitialized => HostState::Uninitialized,
+            Phase::Off => HostState::Off { callbacks },
+            Phase::Waiting => HostState::Waiting {
+                enabler: self.show_enabler(),
+                callbacks,
+            },
+            Phase::Enabled => match self.enable(&callbacks) {
+                Some(enabled) => HostState::Enabled {
+                    callbacks: callbacks.clone(),
+                    enabled: Box::new(enabled),
+                },
+                None => HostState::Off { callbacks },
+            },
+        };
+        let activation = match &*state {
+            HostState::Enabled { callbacks, .. } => Some(callbacks.clone()),
+            HostState::Uninitialized | HostState::Waiting { .. } | HostState::Off { .. } => None,
+        };
+        drop(state);
+        // GPUI's activation returns a root-only tree and draws a frame, whose full tree arrives as an update.
+        if let Some(initial) = activation.and_then(|callbacks| (callbacks.activation)()) {
+            self.tree_update(initial);
+        }
+    }
+
+    fn show_enabler(&self) -> Option<SemanticsEnabler> {
+        // Flutter's `detectBrowserEngineByVendorAgent`: WebKit says so in `navigator.vendor`.
+        let webkit = web_sys::window()
+            .and_then(|window| {
+                js_sys::Reflect::get(&window.navigator(), &JsValue::from_str("vendor")).ok()
+            })
+            .and_then(|vendor| vendor.as_string())
+            .is_some_and(|vendor| vendor == "Apple Computer, Inc.");
+        let kind = EnablerKind::for_browser(self.window.os, webkit);
+        let this = self.this.clone();
+        SemanticsEnabler::new(
+            kind,
+            &self.window.canvas,
+            Rc::new(move || {
+                if let Some(semantics) = this.upgrade() {
+                    semantics.handle(HostEvent::PlaceholderActivated, None);
+                }
+            }),
+        )
+    }
+
+    /// The host element over the canvas, its tree, and the key listeners.
+    fn enable(&self, callbacks: &Rc<A11yCallbacks>) -> Option<Enabled> {
+        let canvas = &self.window.canvas;
+        let document = canvas.owner_document()?;
+        let host_element = create(&document, SEMANTICS_HOST_TAG)?;
+        canvas
+            .parent_node()?
+            .insert_before(&host_element, canvas.next_sibling().as_ref())
+            .ok()?;
+        // Parallax's semantics elements take no pointer events: GPUI's listeners are on the canvas, and assistive
+        // technology activates elements by dispatching events at them (its hit tests ignore `pointer-events`).
+        set_style(&host_element, "pointer-events", "none");
+        let device_pixel_ratio = place_semantics_host(&host_element, canvas);
+        let send_to = callbacks.clone();
+        let os = self.window.os;
+        let env = Rc::new(Env::new(
+            Box::new(move |request| (send_to.action)(request)),
+            AccessibilityAnnouncements::new(&document),
+            matches!(os, gpui::OperatingSystem::Mac | gpui::OperatingSystem::Ios),
+        ));
+        let owner = Owner::new(document, host_element.clone(), env);
+        let keys = ["keydown", "keyup"].map(|event_type| {
+            let key_target = self.window.key_target.clone();
+            Listener::new(&host_element, event_type, move |event| {
+                forward_key(&event, &key_target)
+            })
+        });
+        Some(Enabled {
+            host_element,
+            tree: SemanticsTree::new(owner),
+            device_pixel_ratio,
+            _keys: keys,
+        })
+    }
+
+    fn tree_update(&self, update: TreeUpdate) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            return log::warn!("semantics: a tree update while the tree is busy; dropped");
+        };
+        let HostState::Enabled { enabled, .. } = &mut *state else {
+            return;
+        };
+        let current_ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
+        if current_ratio != enabled.device_pixel_ratio {
+            enabled.device_pixel_ratio =
+                place_semantics_host(&enabled.host_element, &self.window.canvas);
+        }
+        enabled.tree.update(update);
+    }
+
+    fn follow_canvas(&self) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            return;
+        };
+        match &mut *state {
+            HostState::Enabled { enabled, .. } => {
+                enabled.device_pixel_ratio =
+                    place_semantics_host(&enabled.host_element, &self.window.canvas);
+            }
+            HostState::Waiting {
+                enabler: Some(enabler),
+                ..
+            } => enabler.follow_canvas(&self.window.canvas),
+            HostState::Waiting { enabler: None, .. }
+            | HostState::Uninitialized
+            | HostState::Off { .. } => {}
+        }
+    }
+}
+
+/// `styleSemanticsHost` and `scaleSemanticsHost`: the framework specifies semantics in physical pixels, but CSS uses
+/// logical pixels. To compensate, an inverse scale is injected at the root level. The host is anchored at the
+/// canvas's top left. Returns the device pixel ratio it scaled by.
+fn place_semantics_host(host: &web_sys::HtmlElement, canvas: &web_sys::HtmlCanvasElement) -> f64 {
+    let device_pixel_ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
+    set_style(host, "position", "absolute");
+    set_style(host, "transform-origin", "0 0 0");
+    set_style(
+        host,
+        "transform",
+        &format!("scale({})", 1.0 / device_pixel_ratio),
+    );
+    place_on_canvas(host, canvas);
+    device_pixel_ratio
+}
+
+/// Keys that land on a focused semantics element go to GPUI's keyboard listeners (on its IME mirror) as copies;
+/// a copy GPUI handled (`preventDefault`) stops the browser's own handling of the original (Tab moving DOM focus).
+fn forward_key(event: &web_sys::Event, key_target: &web_sys::EventTarget) {
+    let copy = js_sys::Reflect::get(event, &JsValue::from_str("constructor"))
+        .ok()
+        .and_then(|constructor| constructor.dyn_into::<js_sys::Function>().ok())
+        .and_then(|constructor| {
+            let arguments = js_sys::Array::of2(&JsValue::from(event.type_()), event);
+            js_sys::Reflect::construct(&constructor, &arguments).ok()
+        })
+        .and_then(|copy| copy.dyn_into::<web_sys::Event>().ok());
+    let Some(copy) = copy else {
+        return log::warn!("semantics: cannot copy a {} event", event.type_());
+    };
+    // `cancelable` is not part of the copied init dictionary's own properties, so it is set again.
+    js_sys::Reflect::set(&copy, &JsValue::from_str("cancelable"), &JsValue::TRUE).ok();
+    if !key_target.dispatch_event(&copy).unwrap_or(true) {
+        event.prevent_default();
+    }
+}
+
+/// GPUI's AccessKit tree, followed by `accesskit_consumer`, and the DOM it is mirrored into.
+pub struct SemanticsTree {
+    owner: Rc<RefCell<Owner>>,
+    tree: Option<Tree>,
+}
+
+impl SemanticsTree {
+    pub fn new(owner: Rc<RefCell<Owner>>) -> Self {
+        Self { owner, tree: None }
+    }
+
+    pub fn owner(&self) -> &Rc<RefCell<Owner>> {
+        &self.owner
+    }
+
+    /// Applies one AccessKit update (the first carries the whole tree): the nodes it added or changed, and those
+    /// focus moved between, update their DOM.
+    pub fn update(&mut self, update: TreeUpdate) {
+        let changed = match &mut self.tree {
+            Some(tree) => {
+                let mut changes = Changes::default();
+                tree.update_and_process_changes(update, &mut changes);
+                changes.ids
+            }
+            None => all_ids(self.tree.insert(Tree::new(update, true))),
+        };
+        let Some(tree) = &self.tree else {
+            return;
+        };
+        let state = tree.state();
+        let updates: Vec<SemanticsNodeUpdate> = changed
+            .iter()
+            .filter_map(|id| state.node_by_tree_local_id(*id, TreeId::ROOT))
+            .map(|node| SemanticsNodeUpdate::from_node(&node))
+            .collect();
+        if updates.is_empty() {
+            return;
+        }
+        let root_id = state.root().locate().0;
+        let Ok(mut owner) = self.owner.try_borrow_mut() else {
+            return log::warn!("semantics: the tree is busy (a scroll event); update dropped");
+        };
+        owner.update_semantics(root_id, updates);
+    }
+
+    /// Removes the DOM tree; the next update starts a new one.
+    pub fn reset(&mut self) {
+        self.owner.borrow_mut().reset();
+        self.tree = None;
+    }
+}
+
+/// Every node of a new tree, root first.
+fn all_ids(tree: &Tree) -> Vec<NodeId> {
+    let state = tree.state();
+    let mut ids = Vec::new();
+    let mut stack = vec![state.root()];
+    while let Some(node) = stack.pop() {
+        ids.push(node.locate().0);
+        stack.extend(node.children());
+    }
+    ids
+}
+
+/// The nodes an AccessKit update changed: added, updated, and those focus moved from or to (their `isFocused`).
+#[derive(Default)]
+struct Changes {
+    ids: Vec<NodeId>,
+}
+
+impl Changes {
+    fn push(&mut self, node: &Node) {
+        let id = node.locate().0;
+        if !self.ids.contains(&id) {
+            self.ids.push(id);
+        }
+    }
+}
+
+impl TreeChangeHandler for Changes {
+    fn node_added(&mut self, node: &Node) {
+        self.push(node);
+    }
+
+    fn node_updated(&mut self, _old_node: &Node, new_node: &Node) {
+        self.push(new_node);
+    }
+
+    fn focus_moved(&mut self, old_node: Option<&Node>, new_node: Option<&Node>) {
+        for node in [old_node, new_node].into_iter().flatten() {
+            self.push(node);
+        }
+    }
+
+    /// Removed nodes leave through their parents' children (`Owner::update_semantics` detaches them).
+    fn node_removed(&mut self, _node: &Node) {}
+}

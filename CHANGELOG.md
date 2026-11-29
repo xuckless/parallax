@@ -43,6 +43,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   is not focus, #839 key-value observing, #862 hit testing, #873 focusable containers). Not wired into `gpui_ios` yet
   (docs/ios-a11y.md, docs/ios-a11y-wiring.md).
 
+## Unreleased (0.2.0)
+
+### Added
+
+- Web accessibility: `parallax-web`'s semantics tree, Flutter's web engine semantics ported over GPUI's AccessKit
+  tree. `parallax::run` installs it on the web; screen readers turn it on through an "Enable accessibility"
+  placeholder, and `parallax_web::set_semantics_mode(cx, SemanticsMode::On | Off | Auto)` forces it. Buttons, check
+  boxes, radio buttons, switches, headings, images, sliders, scroll views, live regions and focus
+  (docs/web-a11y.md). Patch 0077: gpui_web's accessibility host, and the AccessKit tree built on wasm.
+- Web text scale (patch 0078): `App::text_scale_factor` follows the browser's font size (the root font size over
+  16 px).
+- `parallax-platform::web_platform`: the web platform with a semantics host, which `current_platform` uses on wasm.
+
 ## [0.1.12] - 2026-11-28 — GPUI synced to Zed main ec7624f
 
 Upstream sync: GPUI from Zed main `ec7624f` (2026-11-28) through the gpui-pre fallback (docs/vendor-zed.md; no
