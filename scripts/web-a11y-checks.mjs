@@ -223,7 +223,7 @@ if (existsSync(table)) {
     const ax = await axOf(row.id, web.inner);
     let ok = ax && ax.role === web.role && ax.name === row.name &&
       (!web.checked || ax.checked === web.checked(row.states)) &&
-      (row.states.level === undefined || ax.level === row.states.level) &&
+      (row.states.level === undefined || ax.level === row.states.level + 1) &&
       (row.states.modal === undefined || ax.modal === row.states.modal);
     let detail = JSON.stringify(ax);
     if (web.set) {

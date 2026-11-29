@@ -1,0 +1,54 @@
+aria_level counts from 1, as ARIA's aria-level: AccessKit's level counts from 0.
+
+What: `aria_level(n)` sets AccessKit's level `n - 1` (`saturating_sub`), next to 0080's same rule for set
+positions; its doc says "from 1". Test: `test_write_a11y_info_aria_level_counts_from_one`.
+
+Why: AccessKit documents `Node::level` as zero-based ("Difference with ARIA: aria-level is one-based, while this
+property is zero-based", accesskit lib.rs, AccessKit #757), and accesskit_windows adds 1 for UIA's Level (and,
+with parallax-accesskit-windows' AccessKit patch 0003, HeadingLevel). Upstream passed the ARIA number through, so
+upstream's example heading `aria_level(1)` was level 2 to Narrator.
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+index dfdb717..31f78cd 100644
+--- a/gpui-pre/src/elements/div.rs
++++ b/gpui-pre/src/elements/div.rs
+@@ -1530,7 +1530,7 @@ pub trait StatefulInteractiveElement: InteractiveElement {
+         self
+     }
+ 
+-    /// Set the heading level of this element.
++    /// Set the heading level of this element, from 1, as ARIA's `aria-level`.
+     fn aria_level(mut self, level: usize) -> Self {
+         self.interactivity().aria.level = Some(level);
+         self
+@@ -4030,10 +4030,10 @@ impl Interactivity {
+         if let Some(orientation) = self.aria.orientation {
+             node.set_orientation(orientation);
+         }
++        // ARIA counts from 1, AccessKit from 0.
+         if let Some(level) = self.aria.level {
+-            node.set_level(level);
++            node.set_level(level.saturating_sub(1));
+         }
+-        // ARIA counts from 1, AccessKit from 0.
+         if let Some(position) = self.aria.position_in_set {
+             node.set_position_in_set(position.saturating_sub(1));
+         }
+@@ -5844,6 +5844,15 @@ mod tests {
+         assert_eq!(node.position_in_set(), Some(0));
+     }
+ 
++    #[test]
++    fn test_write_a11y_info_aria_level_counts_from_one() {
++        let mut interactivity = Interactivity::default();
++        interactivity.aria.level = Some(1);
++        let mut node = accesskit::Node::new(accesskit::Role::Heading);
++        interactivity.write_a11y_info(&mut node);
++        assert_eq!(node.level(), Some(0));
++    }
++
+     /// Two focusable, clickable elements ("a" and "b") used to exercise the
+     /// Enter/Space -> synthesized click press/release pairing.
+     struct KeyboardActivationTest {

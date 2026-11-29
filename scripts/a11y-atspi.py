@@ -5,11 +5,15 @@ pyatspi, the library Orca itself uses.
 Usage (inside the check's private D-Bus session):
   a11y-atspi.py dump <pid>              print the app's tree, one node a line (format below)
   a11y-atspi.py do <pid> <name> <verb>  perform <verb> (a VERBS row) on the first node named <name>
+  a11y-atspi.py listen <pid> <seconds>  print the app's announcements for <seconds>, one a line (format below)
 
 Dump line: two spaces of indent per depth, then `role "name" [states] {actions} value=… @ x,y wxh`, with only the
 parts a node has. Bounds come last, after ` @ `, in window coordinates: a11y-checks.sh compares the text before it
 (fonts move bounds between machines) and the dump marks a node whose bounds are empty or leave its window with
 `BAD-BOUNDS` before the ` @ `, so a wrong rectangle still fails the comparison.
+
+Event line: `announcement <politeness> "text"`: AT-SPI's `object:announcement`, which Orca speaks, raised by
+accesskit_unix for a live region whose text changed and for `Window::announce` (patch 0074).
 """
 import sys
 
@@ -169,8 +173,27 @@ def do(pid, name, verb):
         sys.exit(f'a11y-atspi: "{name}" refused {verb}')
 
 
+# AT-SPI's politeness numbers (an announcement's detail1), as event lines name them.
+POLITENESS = {0: "none", 1: "polite", 2: "assertive"}
+
+
+def listen(pid, seconds):
+    from gi.repository import GLib
+
+    def heard(event):
+        app = event.source.get_application() if event.source else None
+        if app is not None and app.get_process_id() == pid:
+            politeness = POLITENESS.get(event.detail1, event.detail1)
+            print(f'announcement {politeness} "{event.any_data}"', flush=True)
+
+    pyatspi.Registry.registerEventListener(heard, "object:announcement")
+    GLib.timeout_add_seconds(seconds, lambda: pyatspi.Registry.stop() or False)
+    pyatspi.Registry.start()
+
+
 COMMANDS = {
     "dump": (1, lambda pid: dump(int(pid))),
+    "listen": (2, lambda pid, seconds: listen(int(pid), int(seconds))),
     "do": (3, lambda pid, name, verb: do(int(pid), name, verb)),
 }
 

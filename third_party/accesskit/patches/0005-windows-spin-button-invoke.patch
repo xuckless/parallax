@@ -1,0 +1,24 @@
+Windows: a clickable spin button has the Invoke pattern.
+
+What: `is_invoke_pattern_supported` is also true for a `Role::SpinButton` that takes `Click` (its own action or its
+parent's, `is_clickable`).
+
+Why: `accesskit_consumer::Node::is_invocable` leaves out text inputs, whose click only focuses them, and counts a spin
+button as one, so UIA gave upstream GPUI's counter (a spin button that steps up on click) no Invoke and Narrator could
+not press it (docs/desktop-a11y.md). AccessKit main 0977e030 still does. Test: 0007's `spin_button_invoke` rows.
+
+diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
+index 444bdb1..ec3d5e4 100644
+--- a/accesskit_windows/src/node.rs
++++ b/accesskit_windows/src/node.rs
+@@ -585,7 +585,10 @@ impl NodeWrapper<'_> {
+     }
+ 
+     fn is_invoke_pattern_supported(&self) -> bool {
++        // Parallax: a clickable spin button is invocable too. AccessKit counts it a text input, whose click only
++        // focuses it, but a spin button that takes `Click` does something (upstream GPUI's counter steps up).
+         self.node.is_invocable(&filter)
++            || (self.node.role() == Role::SpinButton && self.node.is_clickable(&filter))
+     }
+ 
+     fn is_value_pattern_supported(&self) -> bool {

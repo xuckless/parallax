@@ -40,16 +40,23 @@ if [[ $platform == wayland || $platform == x11 ]] && ! $session; then
   exit $status
 fi
 
-# The checks: name | example | platforms (`*`: all) | steps, `;` apart. A step is `expect,<table>` (the tree must
-# match the table within 10 s) or `do,<node name>,<verb>` (the verbs of the platform's tool: click, focus,
-# set-value=N, …). Examples: `upstream` is upstream GPUI's examples/a11y.rs (a11y-upstream-example.sh builds it),
-# `hello` is examples/hello. The counter is a spin button, which UIA gives no Invoke (AccessKit counts it a text
-# input), so Windows skips its row. To add a check, add a row and record its tables.
+# The checks: name | example (an `example_cmd` row) | platforms (`*`: all) | steps, `;` apart. A step is
+# `expect,<table>` (the tree must match the table within 10 s), `do,<node name>,<verb>` (the verbs of the platform's
+# tool: click, focus, set-value=N, …) or `heard,<text>` (the app announced <text> since it started, within 10 s: a
+# live region or `Window::announce`, through the platform's event, `<api>_listen`). Examples: `upstream` is upstream
+# GPUI's examples/a11y.rs (a11y-upstream-example.sh builds it), `hello` is examples/hello, `native-view` its Wayland
+# page (a grafted tree; macOS: its NSView, read in place, patch 0093). The counter takes only Increment / Decrement,
+# so `set-value` steps it once (patch 0092). Windows skips hello-live: its UIA listener (a11y-uia.ps1) hears no
+# LiveRegionChanged on CI yet (docs/a11y-checks.md#limits). To add a check, add a row and record its tables.
 checks=(
   "upstream-a11y|upstream|*|expect,upstream-a11y;do,Enable feature,click;expect,upstream-a11y-switched;do,Reset counter,click;expect,upstream-a11y-reset"
-  "upstream-a11y-counter|upstream|wayland x11 macos|do,Counter: 0,click;expect,upstream-a11y-counted"
+  "upstream-a11y-counter|upstream|*|do,Counter: 0,click;expect,upstream-a11y-counted"
+  "upstream-a11y-set-value|upstream|*|do,Counter: 0,set-value=5;expect,upstream-a11y-set"
   "upstream-a11y-focus|upstream|*|do,Reset counter,focus;expect,upstream-a11y-focus"
   "hello|hello|*|expect,hello"
+  "hello-live|hello|wayland x11 macos|do,Accessibility,click;do,Add one,click;heard,Count: 1"
+  "native-view-graft|native-view|wayland|expect,native-view-graft"
+  "native-view-stitched|native-view|macos|expect,native-view-stitched"
 )
 # Which accessibility API each platform reads, and so which tables it compares with. To add a platform, add a row
 # and its functions below (<platform>_prepare, _start, _end, and its API's _dump and _do;
@@ -74,6 +81,7 @@ linux_setup() {
   # shellcheck source=record-traces.sh
   source "$repo/scripts/record-traces.sh" "$platform"
   "${platform}_setup"
+  cargo build --quiet -p native-view
   /usr/libexec/at-spi-bus-launcher --launch-immediately --a11y=1 >"$out/bus.log" 2>&1 &
   sleep 1
   /usr/libexec/at-spi2-registryd >"$out/registry.log" 2>&1 &
@@ -93,15 +101,17 @@ wayland_end() { [[ -z ${app_pid:-} ]] || { kill "$app_pid" 2>/dev/null; wait "$a
 x11_end() { wayland_end; }
 atspi_dump() { python3 -I "$repo/scripts/a11y-atspi.py" dump "$app_pid" 2>>"$out/tool.log"; }
 atspi_do() { python3 -I "$repo/scripts/a11y-atspi.py" do "$app_pid" "$1" "$2" 2>>"$out/tool.log"; }
+# The listeners run in the background only: exec, so killing the job stops the tool itself.
+atspi_listen() { exec python3 -I "$repo/scripts/a11y-atspi.py" listen "$app_pid" "$1" 2>>"$out/tool.log"; }
 
 # --- Windows: touch-inject launches the app (its Windows pid) and raises it, so it has keyboard focus.
 windows_prepare() {
-  cargo build --quiet -p hello -p touch-inject
+  cargo build --quiet -p hello -p native-view -p touch-inject
 }
 windows_start() {
   local inject=$repo/target/debug/touch-inject.exe
   "$inject" park
-  "$inject" launch "$(cygpath -w "$1")" "$(cygpath -w "$out/app.log")" >"$out/pid"
+  "$inject" launch "$(cygpath -w "$1")" "$(cygpath -w "$out/app.log")" "${@:2}" >"$out/pid"
   app_pid=$(<"$out/pid")
   MSYS2_ARG_CONV_EXCL='*' "$inject" "$app_pid" raise
 }
@@ -109,22 +119,31 @@ windows_end() { [[ -z ${app_pid:-} ]] || taskkill //F //PID "$app_pid" >/dev/nul
 uia() { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$repo/scripts/a11y-uia.ps1")" "$@" | tr -d '\r'; }
 uia_dump() { uia dump "$app_pid"; }
 uia_do() { uia do "$app_pid" "$1" "$2"; }
+uia_listen() {
+  # -MTA: UIA calls event handlers only in a thread that pumps messages or a multithreaded apartment.
+  exec powershell.exe -MTA -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$repo/scripts/a11y-uia.ps1")" \
+    listen "$app_pid" "$1" 2>>"$out/tool.log"
+}
 
 # --- macOS: the app straight from cargo; the AX API through scripts/a11y-ax.swift, compiled once.
 macos_prepare() {
-  cargo build --quiet -p hello
+  cargo build --quiet -p hello -p native-view
   swiftc -O -o "$target/a11y-ax" "$repo/scripts/a11y-ax.swift"
 }
 macos_start() { "$@" 2>"$out/app.log" & app_pid=$!; }
 macos_end() { wayland_end; }
 ax_dump() { "$target/a11y-ax" dump "$app_pid"; }
 ax_do() { "$target/a11y-ax" do "$app_pid" "$1" "$2"; }
+ax_listen() { exec "$target/a11y-ax" listen "$app_pid" "$1" 2>>"$out/tool.log"; }
 
-# The binary of each example.
-example_bin() {
+# A cargo-built example's binary (Windows adds .exe).
+exe() { local exe=$target/debug/$1; [[ -f $exe ]] || exe=$exe.exe; echo "$exe"; }
+# The command line of each example, into `cmd`. To add an example, add a row.
+example_cmd() {
   case $1 in
-    upstream) "$repo/scripts/a11y-upstream-example.sh" ;;
-    hello) local exe=$target/debug/hello; [[ -f $exe ]] || exe=$exe.exe; echo "$exe" ;;
+    upstream) cmd=("$upstream_bin") ;;
+    hello) cmd=("$(exe hello)") ;;
+    native-view) cmd=("$(exe native-view)") ;;
   esac
 }
 
@@ -160,9 +179,21 @@ expect() {
   failures=$((failures + 1))
 }
 
+# Waits up to 10 s for an announcement of exactly <text> in the check's event log (the listener's lines end in
+# `"<text>"`). Recording has no table for it: it only reports what was heard.
+heard() {
+  local events=$out/$check-events.txt tries
+  for tries in {1..20}; do
+    grep -qF "\"$1\"" "$events" 2>/dev/null && { echo "pass [$check]: heard \"$1\""; return; }
+    sleep 0.5
+  done
+  echo "FAIL [$check]: never heard \"$1\"; heard:"
+  cat "$events" 2>/dev/null || true
+  $record || failures=$((failures + 1))
+}
+
 "${platform}_prepare"
-upstream_bin=$(example_bin upstream)
-hello_bin=$(example_bin hello)
+upstream_bin=$("$repo/scripts/a11y-upstream-example.sh")
 # Stops the app, then Weston, the bus and the registry where they run (the jobs of this shell), and keeps the
 # script's own exit status (Git Bash let the cleanup's replace it).
 cleanup() {
@@ -179,17 +210,24 @@ for row in "${checks[@]}"; do
   IFS='|' read -r check example platforms steps <<<"$row"
   ((${#wanted[@]} == 0)) || [[ " ${wanted[*]} " == *" $check "* ]] || continue
   [[ $platforms == "*" || " $platforms " == *" $platform "* ]] || continue
-  bin=${example}_bin
-  "${platform}_start" "${!bin}"
+  example_cmd "$example"
+  "${platform}_start" "${cmd[@]}"
   sleep 3
+  # The app's announcements, heard from the start for as long as a check may take.
+  "${api}_listen" 120 >"$out/$check-events.txt" &
+  listener=$!
+  sleep 1
   IFS=';' read -ra list <<<"$steps"
   for step in "${list[@]}"; do
     IFS=',' read -r verb a b <<<"$step"
     case $verb in
       expect) expect "$a" ;;
       do) "${api}_do" "$a" "$b" || { echo "FAIL [$check]: do $a $b"; failures=$((failures + 1)); } ;;
+      heard) heard "$a" ;;
     esac
   done
+  kill "$listener" 2>/dev/null || true
+  wait "$listener" 2>/dev/null || true
   "${platform}_end"
   app_pid=
 done

@@ -9,7 +9,8 @@ Pinned line: AccessKit 0.24 (`accesskit` 0.24.1, `accesskit_consumer` 0.38.0), t
 only shipped on the 0.25 line are ported from AccessKit's `main` @ `0977e030`, each as its own named commit
 ("Port AccessKit #NNN: …") and listed in its row. Per adapter crate: `accesskit_android` 0.7.5 (tag
 `accesskit_android-v0.7.5`, `c88605b96d04431f9c3c792464a0f2f253480e94`), `accesskit_ios` 0.1.2 (tag
-`accesskit_ios-v0.1.2`); `main` is `0977e030f2c162d52ec844335a5ea454b2cb4326`.
+`accesskit_ios-v0.1.2`), `accesskit_macos` 0.26.3 and `accesskit_windows` 0.34.0 (forked pristine, both at
+`c88605b`, docs/accesskit-fork-crates.md); `main` is `0977e030f2c162d52ec844335a5ea454b2cb4326`.
 
 Shipped licence files: each crate links to these copies (one copy each): parallax-android ships `LICENSE-MIT` as
 `LICENSE-ACCESSKIT` (it takes AccessKit as MIT) and `LICENSE.chromium` as `LICENSE-ACCESSKIT-CHROMIUM`; parallax-ios
@@ -45,3 +46,5 @@ Every iOS row is moved from objc2 0.5 to 0.6 (what `gpui_ios` uses): `declare_cl
 `#[method(..)]` → `#[unsafe(method(..))]`, `msg_send_id!` → `msg_send!`, `WeakId` → `Weak` (aliased `WeakId`),
 `mtm.alloc()` → `Self::alloc(mtm)`, `NSArray::from_vec` → `from_retained_slice`, CoreGraphics types from
 `objc2-core-foundation`, `ClassBuilder` from `objc2::runtime` with a `CStr` name.
+| `platforms/macos/` (the whole crate, crates.io `accesskit_macos` 0.26.3) | `accesskit_macos-v0.26.3` (`c88605b96d04431f9c3c792464a0f2f253480e94`) | `parallax-accesskit-macos`: `third_party/accesskit/upstream/accesskit_macos/` + `third_party/accesskit/patches/` 0001, 0008, 0009 (docs/accesskit-fork-crates.md) | fork (pristine + patches) | #782 `e6ae72f` (live updates for non-label nodes, patch 0009; its iOS half is parallax-ios's) | nothing. Added: OS gating (0001), native views at their placeholders (0008, new file `native_views.rs`) |
+| `platforms/windows/` (the whole crate, crates.io `accesskit_windows` 0.34.0) | `accesskit_windows-v0.34.0` (`c88605b96d04431f9c3c792464a0f2f253480e94`) | `parallax-accesskit-windows`: `third_party/accesskit/upstream/accesskit_windows/` + `third_party/accesskit/patches/` 0001-0007 | fork (pristine + patches) | — (main has none of the fixes) | nothing. Added: OS gating (0001), native views' UIA providers (0002, new file `native_views.rs`), HeadingLevel (0003, Chromium's mapping), set size for sets and items only (0004), spin button Invoke (0005), ARIA range defaults (0006), their test (0007, new file `tests/parallax.rs`) |

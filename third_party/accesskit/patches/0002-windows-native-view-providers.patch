@@ -1,0 +1,273 @@
+Windows: a native view's UI Automation provider is its placeholder node's child.
+
+What: new file `native_views.rs` and `Adapter::set_native_views(Vec<(NodeId, IUnknown)>)`: each placeholder node of
+the window's own tree (GPUI's `NativeView` element, core patch 0076) can carry the view's provider, such as a WebView2
+page's (`ICoreWebView2CompositionController2::get_AutomationProvider`). The placeholder's fragment answers
+`FirstChild` / `LastChild` with it; `ElementProviderFromPoint` over the placeholder and `GetFocus` while it is
+focused ask the view's fragment root, falling back to its root fragment. Providers are kept as agile references,
+since UIA calls providers on its own threads. Hooks into AccessKit's files: a field on `Adapter` and `Context`, three
+checks in node.rs.
+
+Why: UIA fragments stop at the HWND's provider, so a WebView2 page hosted through visual hosting (no child window)
+was unreachable for Narrator. AccessKit has no foreign-object node; this is the smallest stitch.
+
+Not filed with AccessKit (owner decision, 2026-11-28: fork crates, no AccessKit PR).
+
+diff --git a/accesskit_windows/src/adapter.rs b/accesskit_windows/src/adapter.rs
+index f1158fb..075f19a 100644
+--- a/accesskit_windows/src/adapter.rs
++++ b/accesskit_windows/src/adapter.rs
+@@ -19,6 +19,7 @@ use windows::Win32::{
+ use crate::{
+     context::{ActionHandlerNoMut, ActionHandlerWrapper, Context},
+     filters::filter,
++    native_views::NativeViews,
+     node::{NodeWrapper, PlatformNode},
+     util::{QueuedEvent, StringBuffer},
+     window_handle::WindowHandle,
+@@ -406,6 +407,8 @@ impl Debug for State {
+ #[derive(Debug)]
+ pub struct Adapter {
+     state: State,
++    /// Parallax: platform views at native-view placeholders (native_views.rs), shared with the context.
++    native_views: Arc<NativeViews>,
+ }
+ 
+ impl Adapter {
+@@ -446,7 +449,20 @@ impl Adapter {
+             is_window_focused,
+             action_handler,
+         };
+-        Self { state }
++        Self {
++            state,
++            native_views: Arc::default(),
++        }
++    }
++
++    /// Parallax: puts each native view's UI Automation provider (`IRawElementProviderSimple`, also a fragment, such
++    /// as a WebView2 page's `ICoreWebView2CompositionController2::get_AutomationProvider`) at its placeholder node
++    /// of the window's tree, replacing the last call's views. Call it before the tree update that has the nodes.
++    pub fn set_native_views(
++        &mut self,
++        views: Vec<(accesskit::NodeId, windows::core::IUnknown)>,
++    ) -> windows::core::Result<()> {
++        self.native_views.set(views)
+     }
+ 
+     /// If and only if the tree has been initialized, call the provided function
+@@ -556,7 +572,13 @@ impl Adapter {
+                 Some(initial_state) => {
+                     let hwnd = *hwnd;
+                     let tree = Tree::new(initial_state, *is_window_focused);
+-                    let context = Context::new(hwnd, tree, Arc::clone(action_handler), false);
++                    let context = Context::new(
++                        hwnd,
++                        tree,
++                        Arc::clone(action_handler),
++                        false,
++                        Arc::clone(&self.native_views),
++                    );
+                     let node_id = context.read_tree().state().root_id();
+                     let platform_node = context.get_or_create_platform_node(node_id);
+                     self.state = State::Active(context);
+@@ -571,8 +593,13 @@ impl Adapter {
+                         focus: PLACEHOLDER_ROOT_ID,
+                     };
+                     let placeholder_tree = Tree::new(placeholder_update, *is_window_focused);
+-                    let context =
+-                        Context::new(hwnd, placeholder_tree, Arc::clone(action_handler), true);
++                    let context = Context::new(
++                        hwnd,
++                        placeholder_tree,
++                        Arc::clone(action_handler),
++                        true,
++                        Arc::clone(&self.native_views),
++                    );
+                     let platform_node = PlatformNode::unspecified_root(&context);
+                     self.state = State::Placeholder(context);
+                     (hwnd, platform_node)
+diff --git a/accesskit_windows/src/context.rs b/accesskit_windows/src/context.rs
+index 72e5ce5..df3a421 100644
+--- a/accesskit_windows/src/context.rs
++++ b/accesskit_windows/src/context.rs
+@@ -10,7 +10,7 @@ use std::fmt::{Debug, Formatter};
+ use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, atomic::AtomicBool};
+ use windows::core::ComObject;
+ 
+-use crate::{node::PlatformNode, util::*, window_handle::WindowHandle};
++use crate::{native_views::NativeViews, node::PlatformNode, util::*, window_handle::WindowHandle};
+ 
+ pub(crate) trait ActionHandlerNoMut {
+     fn do_action(&self, request: ActionRequest);
+@@ -35,6 +35,8 @@ pub(crate) struct Context {
+     pub(crate) tree: RwLock<Tree>,
+     pub(crate) action_handler: Arc<dyn ActionHandlerNoMut + Send + Sync>,
+     pub(crate) is_placeholder: AtomicBool,
++    /// Parallax: platform views at native-view placeholders, shared with the adapter (native_views.rs).
++    pub(crate) native_views: Arc<NativeViews>,
+     platform_nodes: Mutex<HashMap<NodeId, ComObject<PlatformNode>>>,
+ }
+ 
+@@ -55,12 +57,14 @@ impl Context {
+         tree: Tree,
+         action_handler: Arc<dyn ActionHandlerNoMut + Send + Sync>,
+         is_placeholder: bool,
++        native_views: Arc<NativeViews>,
+     ) -> Arc<Self> {
+         Arc::new(Self {
+             hwnd,
+             tree: RwLock::new(tree),
+             action_handler,
+             is_placeholder: AtomicBool::new(is_placeholder),
++            native_views,
+             platform_nodes: Mutex::new(HashMap::new()),
+         })
+     }
+diff --git a/accesskit_windows/src/lib.rs b/accesskit_windows/src/lib.rs
+index cd1b646..1888e41 100644
+--- a/accesskit_windows/src/lib.rs
++++ b/accesskit_windows/src/lib.rs
+@@ -8,6 +8,7 @@
+ 
+ mod context;
+ mod filters;
++mod native_views;
+ mod node;
+ mod text;
+ mod util;
+diff --git a/accesskit_windows/src/native_views.rs b/accesskit_windows/src/native_views.rs
+new file mode 100644
+index 0000000..f3a5364
+--- /dev/null
++++ b/accesskit_windows/src/native_views.rs
+@@ -0,0 +1,67 @@
++// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
++// option, as the rest of this crate.
++
++//! Parallax: platform views at native-view placeholder nodes.
++//!
++//! A GPUI `NativeView` is a placeholder node in the window's tree (no children of its own). When the view brings its
++//! own UI Automation provider (a WebView2 page: `ICoreWebView2CompositionController2::get_AutomationProvider`), the
++//! app hands it to [`crate::Adapter::set_native_views`] and the placeholder's fragment answers `FirstChild` and
++//! `LastChild` with it, hit tests and focus inside it go to it, so Narrator reads the page in reading order. The
++//! provider's own fragments answer every other navigation, their parent included.
++
++use accesskit::{NodeId as LocalNodeId, TreeId};
++use accesskit_consumer::{Node, Tree};
++use hashbrown::HashMap;
++use std::sync::RwLock;
++use windows::{
++    Win32::UI::Accessibility::{IRawElementProviderFragment, IRawElementProviderFragmentRoot},
++    core::{AgileReference, IUnknown, Interface, Result},
++};
++
++/// Placeholder node in the window's own tree → the view's provider. UIA calls providers on its own threads, so each
++/// is kept as an agile reference and resolved on the calling thread.
++#[derive(Default)]
++pub(crate) struct NativeViews(RwLock<HashMap<LocalNodeId, AgileReference<IUnknown>>>);
++
++impl std::fmt::Debug for NativeViews {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_tuple("NativeViews")
++            .field(&self.0.read().map(|views| views.len()))
++            .finish()
++    }
++}
++
++impl NativeViews {
++    /// Replaces the views with `views`: the placeholder's node id and the view's provider.
++    pub(crate) fn set(&self, views: Vec<(LocalNodeId, IUnknown)>) -> Result<()> {
++        let views = views
++            .into_iter()
++            .map(|(node_id, provider)| Ok((node_id, AgileReference::new(&provider)?)))
++            .collect::<Result<HashMap<_, _>>>()?;
++        if let Ok(mut current) = self.0.write() {
++            *current = views;
++        }
++        Ok(())
++    }
++
++    /// The view's root fragment when `node` is a placeholder of the window's own tree with a view that has one.
++    pub(crate) fn fragment(&self, tree: &Tree, node: &Node) -> Option<IRawElementProviderFragment> {
++        let (local_id, tree_id) = tree.state().locate_node(node.id())?;
++        if tree_id != TreeId::ROOT {
++            return None;
++        }
++        let views = self.0.read().ok()?;
++        views.get(&local_id)?.resolve().ok()?.cast().ok()
++    }
++}
++
++/// What a fragment root inside the view answers for `ask`, or the view's root fragment when it is no fragment root.
++pub(crate) fn inside(
++    fragment: IRawElementProviderFragment,
++    ask: impl FnOnce(&IRawElementProviderFragmentRoot) -> Result<IRawElementProviderFragment>,
++) -> IRawElementProviderFragment {
++    fragment
++        .cast::<IRawElementProviderFragmentRoot>()
++        .and_then(|root| ask(&root))
++        .unwrap_or(fragment)
++}
+diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
+index 41cb62b..546de18 100644
+--- a/accesskit_windows/src/node.rs
++++ b/accesskit_windows/src/node.rs
+@@ -1071,7 +1071,17 @@ impl IRawElementProviderSimple_Impl for PlatformNode_Impl {
+ #[allow(non_snake_case)]
+ impl IRawElementProviderFragment_Impl for PlatformNode_Impl {
+     fn Navigate(&self, direction: NavigateDirection) -> Result<IRawElementProviderFragment> {
+-        self.resolve_with_context(|node, context| {
++        self.with_tree_and_context(|tree, context| {
++            let node = self.node(tree)?;
++            // Parallax: a native view's provider is its placeholder's only child (native_views.rs).
++            if matches!(
++                direction,
++                NavigateDirection_FirstChild | NavigateDirection_LastChild
++            ) {
++                if let Some(fragment) = context.native_views.fragment(tree, &node) {
++                    return Ok(fragment);
++                }
++            }
+             let result = match direction {
+                 NavigateDirection_Parent => node.filtered_parent(&filter_with_root_exception),
+                 NavigateDirection_NextSibling => node.following_filtered_siblings(&filter).next(),
+@@ -1146,13 +1156,20 @@ impl IRawElementProviderFragment_Impl for PlatformNode_Impl {
+ #[allow(non_snake_case)]
+ impl IRawElementProviderFragmentRoot_Impl for PlatformNode_Impl {
+     fn ElementProviderFromPoint(&self, x: f64, y: f64) -> Result<IRawElementProviderFragment> {
+-        self.resolve_with_context(|node, context| {
++        self.with_tree_and_context(|tree, context| {
++            let node = self.node(tree)?;
+             let client_top_left = context.client_top_left();
+             let point = Point::new(x - client_top_left.x, y - client_top_left.y);
+             let point = node.transform().inverse() * point;
+             node.node_at_point(point, &filter).map_or_else(
+                 || Err(Error::empty()),
+                 |node| {
++                    // Parallax: a point over a native view is the view's to resolve (native_views.rs).
++                    if let Some(fragment) = context.native_views.fragment(tree, &node) {
++                        return Ok(crate::native_views::inside(fragment, |root| unsafe {
++                            root.ElementProviderFromPoint(x, y)
++                        }));
++                    }
+                     Ok(context
+                         .get_or_create_platform_node(node.id())
+                         .into_interface())
+@@ -1162,8 +1179,15 @@ impl IRawElementProviderFragmentRoot_Impl for PlatformNode_Impl {
+     }
+ 
+     fn GetFocus(&self) -> Result<IRawElementProviderFragment> {
+-        self.with_tree_state_and_context(|state, context| {
++        self.with_tree_and_context(|tree, context| {
++            let state = tree.state();
+             if let Some(node) = state.focus() {
++                // Parallax: focus on a native view is wherever the view has it (native_views.rs).
++                if let Some(fragment) = context.native_views.fragment(tree, &node) {
++                    return Ok(crate::native_views::inside(fragment, |root| unsafe {
++                        root.GetFocus()
++                    }));
++                }
+                 let id = node.id();
+                 let self_id = if let Some(id) = self.node_id {
+                     id

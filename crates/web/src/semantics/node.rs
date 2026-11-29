@@ -642,8 +642,9 @@ impl SemanticsNodeUpdate {
             scroll_position: scroll_position.unwrap_or_default(),
             scroll_extent_max: scroll_extent_max.unwrap_or_default(),
             scroll_extent_min: scroll_extent_min.unwrap_or_default(),
+            // AccessKit counts a level from 0, Flutter's `headingLevel` (as ARIA) from 1.
             heading_level: match data.role() {
-                Role::Heading => data.level().unwrap_or(2),
+                Role::Heading => data.level().map_or(2, |level| level + 1),
                 _ => 0,
             },
             role: role_flags.role,
@@ -839,7 +840,7 @@ mod tests {
             ),
             (
                 "heading: its level",
-                node(Role::Heading, |n| n.set_level(3)),
+                node(Role::Heading, |n| n.set_level(2)),
                 false,
                 |u| u.heading_level == 3,
             ),

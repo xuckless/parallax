@@ -1,0 +1,3 @@
+frame [focusable focused]
+  document frame "Native page"
+    label "Drawn by the page thread"

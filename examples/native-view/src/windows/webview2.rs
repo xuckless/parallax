@@ -123,6 +123,7 @@ fn attach(
     let raw = NonNull::new(visual.as_raw()).ok_or("null visual")?;
     // SAFETY: `raw` is a live IDCompositionVisual on GPUI's device; GPUI takes a reference of its own.
     let view = unsafe { NativeView::new(raw, window, cx) }.map_err(|error| format!("{error:#}"))?;
+    view.set_accessibility_label("WebView2 page");
     let page =
         Page::start(hwnd, device, visual, frames.clone()).map_err(|error| error.to_string())?;
     let mut shown = Shown::new("view", view, ());

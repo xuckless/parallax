@@ -1,0 +1,309 @@
+macOS: a native view's NSView is its placeholder node's child, in reading order.
+
+What: new file `native_views.rs` and `SubclassingAdapter::set_native_views(&[(NodeId, *mut c_void)])` (and
+`Adapter`'s): each placeholder node of the window's own tree (GPUI's `NativeView` element, core patch 0076) can carry
+the view's `NSView`. The placeholder's `accessibilityChildren` (and in navigation order) end with the view, whose
+`accessibilityParent` becomes the placeholder; `accessibilityHitTest:` over the placeholder and
+`accessibilityFocusedUIElement` while it is focused ask the view. Hooks into AccessKit's files: a field on `Adapter`
+and `Context`, the children's element type (`NSArray<NSObject>`: platform nodes and views), two checks in adapter.rs.
+
+Why: AccessKit answers the subclassed content view's children from its tree only, so a native view (a WKWebView,
+CEF's NSView) was reachable only by pointing at it, never in reading order. AccessKit has no foreign-object node;
+this is the smallest stitch.
+
+Not filed with AccessKit (owner decision, 2026-11-28: fork crates, no AccessKit PR). Checked: cargo build on macOS;
+VoiceOver over examples/native-view is an owner check (no Accessibility grant over ssh).
+
+diff --git a/accesskit_macos/src/adapter.rs b/accesskit_macos/src/adapter.rs
+index 0f894ce..b1c0a0f 100644
+--- a/accesskit_macos/src/adapter.rs
++++ b/accesskit_macos/src/adapter.rs
+@@ -7,6 +7,7 @@ use crate::{
+     context::{ActionHandlerNoMut, ActionHandlerWrapper, Context},
+     event::{EventGenerator, QueuedEvents, focus_event},
+     filters::filter,
++    native_views::{self, NativeViews},
+     node::can_be_focused,
+     util::*,
+ };
+@@ -75,6 +76,8 @@ impl ActionHandler for PlaceholderActionHandler {
+ #[derive(Debug)]
+ pub struct Adapter {
+     state: State,
++    /// Parallax: platform views at native-view placeholders (native_views.rs), shared with the context.
++    native_views: Rc<NativeViews>,
+ }
+ 
+ impl Adapter {
+@@ -100,7 +103,28 @@ impl Adapter {
+             action_handler: Rc::new(ActionHandlerWrapper::new(action_handler)),
+             mtm,
+         };
+-        Self { state }
++        Self {
++            state,
++            native_views: Rc::default(),
++        }
++    }
++
++    /// Parallax: puts each native view's `NSView` at its placeholder node of the window's tree, replacing the last
++    /// call's views: the placeholder lists it as its child, and hit tests and focus there go into it. Call it before
++    /// the tree update that has the nodes.
++    ///
++    /// # Safety
++    ///
++    /// Every pointer must be a valid, unreleased `NSView`.
++    pub unsafe fn set_native_views(&mut self, views: &[(LocalNodeId, *mut c_void)]) {
++        let views = views
++            .iter()
++            .filter_map(|&(node_id, view)| {
++                // SAFETY: the caller guarantees a live NSView.
++                Some((node_id, unsafe { Id::retain(view as *mut NSView) }?))
++            })
++            .collect();
++        self.native_views.set(views);
+     }
+ 
+     /// If and only if the tree has been initialized, call the provided function
+@@ -128,6 +152,7 @@ impl Adapter {
+                     tree,
+                     Rc::clone(action_handler),
+                     placeholder_context.mtm,
++                    Rc::clone(&self.native_views),
+                 );
+                 let result = context.tree.borrow().state().focus().map(|node| {
+                     QueuedEvents::new(Rc::clone(&context), vec![focus_event(node.id())])
+@@ -184,7 +209,13 @@ impl Adapter {
+             } => match activation_handler.request_initial_tree() {
+                 Some(initial_state) => {
+                     let tree = Tree::new(initial_state, *is_view_focused);
+-                    let context = Context::new(view.clone(), tree, Rc::clone(action_handler), *mtm);
++                    let context = Context::new(
++                        view.clone(),
++                        tree,
++                        Rc::clone(action_handler),
++                        *mtm,
++                        Rc::clone(&self.native_views),
++                    );
+                     let result = Rc::clone(&context);
+                     self.state = State::Active(context);
+                     result
+@@ -202,6 +233,7 @@ impl Adapter {
+                         placeholder_tree,
+                         Rc::new(ActionHandlerWrapper::new(PlaceholderActionHandler {})),
+                         *mtm,
++                        Rc::clone(&self.native_views),
+                     );
+                     let result = Rc::clone(&placeholder_context);
+                     self.state = State::Placeholder {
+@@ -253,6 +285,10 @@ impl Adapter {
+         let tree = context.tree.borrow();
+         let state = tree.state();
+         if let Some(node) = state.focus() {
++            // Parallax: focus on a native view is wherever the view has it (native_views.rs).
++            if let Some(view) = context.native_views.view(&tree, &node) {
++                return Id::autorelease_return(native_views::focus(view));
++            }
+             if can_be_focused(&node) {
+                 return Id::autorelease_return(context.get_or_create_platform_node(node.id()))
+                     as *mut _;
+@@ -288,8 +324,13 @@ impl Adapter {
+         let tree = context.tree.borrow();
+         let state = tree.state();
+         let root = state.root();
++        let screen_point = point;
+         let point = from_ns_point(&view, &root, point);
+         let node = root.node_at_point(point, &filter).unwrap_or(root);
++        // Parallax: a point over a native view is the view's to resolve (native_views.rs).
++        if let Some(view) = context.native_views.view(&tree, &node) {
++            return Id::autorelease_return(native_views::hit_test(view, screen_point));
++        }
+         Id::autorelease_return(context.get_or_create_platform_node(node.id())) as *mut _
+     }
+ }
+diff --git a/accesskit_macos/src/context.rs b/accesskit_macos/src/context.rs
+index 687fcbc..d03f558 100644
+--- a/accesskit_macos/src/context.rs
++++ b/accesskit_macos/src/context.rs
+@@ -3,7 +3,7 @@
+ // the LICENSE-APACHE file) or the MIT license (found in
+ // the LICENSE-MIT file), at your option.
+ 
+-use crate::node::PlatformNode;
++use crate::{native_views::NativeViews, node::PlatformNode};
+ use accesskit::{ActionHandler, ActionRequest};
+ use accesskit_consumer::{NodeId, Tree};
+ use hashbrown::HashMap;
+@@ -37,6 +37,8 @@ pub(crate) struct Context {
+     pub(crate) action_handler: Rc<dyn ActionHandlerNoMut>,
+     platform_nodes: RefCell<HashMap<NodeId, Id<PlatformNode>>>,
+     pub(crate) mtm: MainThreadMarker,
++    /// Parallax: platform views at native-view placeholders, shared with the adapter (native_views.rs).
++    pub(crate) native_views: Rc<NativeViews>,
+ }
+ 
+ impl Debug for Context {
+@@ -57,6 +59,7 @@ impl Context {
+         tree: Tree,
+         action_handler: Rc<dyn ActionHandlerNoMut>,
+         mtm: MainThreadMarker,
++        native_views: Rc<NativeViews>,
+     ) -> Rc<Self> {
+         Rc::new(Self {
+             view,
+@@ -64,6 +67,7 @@ impl Context {
+             action_handler,
+             platform_nodes: RefCell::new(HashMap::new()),
+             mtm,
++            native_views,
+         })
+     }
+ 
+diff --git a/accesskit_macos/src/lib.rs b/accesskit_macos/src/lib.rs
+index 8553214..7130e99 100644
+--- a/accesskit_macos/src/lib.rs
++++ b/accesskit_macos/src/lib.rs
+@@ -9,6 +9,7 @@
+ 
+ mod context;
+ mod filters;
++mod native_views;
+ mod node;
+ mod util;
+ 
+diff --git a/accesskit_macos/src/native_views.rs b/accesskit_macos/src/native_views.rs
+new file mode 100644
+index 0000000..662d84f
+--- /dev/null
++++ b/accesskit_macos/src/native_views.rs
+@@ -0,0 +1,61 @@
++// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
++// option, as the rest of this crate.
++
++//! Parallax: platform views at native-view placeholder nodes.
++//!
++//! A GPUI `NativeView` is a placeholder node in the window's tree (no children of its own) for an `NSView` the app
++//! attached, which AppKit keeps outside GPUI's view, so VoiceOver met it out of reading order. Given to
++//! [`crate::SubclassingAdapter::set_native_views`], the placeholder lists the view as its child (and is its
++//! accessibility parent), and hit tests and focus on the placeholder go into the view. The view answers for its own
++//! content.
++
++use accesskit::{NodeId as LocalNodeId, TreeId};
++use accesskit_consumer::{Node, Tree};
++use hashbrown::HashMap;
++use objc2::{msg_send, msg_send_id, rc::Id, runtime::AnyObject};
++use objc2_app_kit::NSView;
++use objc2_foundation::{NSObject, NSPoint};
++use std::cell::RefCell;
++
++/// Placeholder node in the window's own tree → the view. AppKit asks on the main thread only.
++#[derive(Debug, Default)]
++pub(crate) struct NativeViews(RefCell<HashMap<LocalNodeId, Id<NSView>>>);
++
++impl NativeViews {
++    /// Replaces the views with `views`: the placeholder's node id and the view.
++    pub(crate) fn set(&self, views: Vec<(LocalNodeId, Id<NSView>)>) {
++        *self.0.borrow_mut() = views.into_iter().collect();
++    }
++
++    /// The view when `node` is a placeholder of the window's own tree that has one.
++    pub(crate) fn view(&self, tree: &Tree, node: &Node) -> Option<Id<NSView>> {
++        let (local_id, tree_id) = tree.state().locate_node(node.id())?;
++        (tree_id == TreeId::ROOT)
++            .then(|| self.0.borrow().get(&local_id).cloned())
++            .flatten()
++    }
++}
++
++/// The view as a child of `placeholder` (its platform node): it becomes the view's accessibility parent, so
++/// VoiceOver walks back up through the placeholder.
++pub(crate) fn as_child_of(view: Id<NSView>, placeholder: &AnyObject) -> Id<NSObject> {
++    // SAFETY: `view` is a live NSView; `setAccessibilityParent:` is NSView's NSAccessibility setter and takes any
++    // object (AppKit keeps it weakly).
++    let _: () = unsafe { msg_send![&*view, setAccessibilityParent: placeholder] };
++    Id::into_super(Id::into_super(view))
++}
++
++/// What the view's own accessibility answers at screen point `point`, or the view itself.
++pub(crate) fn hit_test(view: Id<NSView>, point: NSPoint) -> Id<NSObject> {
++    // SAFETY: `accessibilityHitTest:` is NSView's NSAccessibility method; it returns an element or nil.
++    let hit: Option<Id<NSObject>> = unsafe { msg_send_id![&*view, accessibilityHitTest: point] };
++    hit.unwrap_or_else(|| Id::into_super(Id::into_super(view)))
++}
++
++/// The element focused inside the view, or the view itself.
++pub(crate) fn focus(view: Id<NSView>) -> Id<NSObject> {
++    // SAFETY: `accessibilityFocusedUIElement` is NSView's NSAccessibility method; it returns an element or nil.
++    let focused: Option<Id<NSObject>> =
++        unsafe { msg_send_id![&*view, accessibilityFocusedUIElement] };
++    focused.unwrap_or_else(|| Id::into_super(Id::into_super(view)))
++}
+diff --git a/accesskit_macos/src/node.rs b/accesskit_macos/src/node.rs
+index 16314b5..bd3ff25 100644
+--- a/accesskit_macos/src/node.rs
++++ b/accesskit_macos/src/node.rs
+@@ -421,12 +421,12 @@ declare_class!(
+         }
+ 
+         #[method_id(accessibilityChildren)]
+-        fn children(&self) -> Option<Id<NSArray<PlatformNode>>> {
++        fn children(&self) -> Option<Id<NSArray<NSObject>>> {
+             self.children_internal()
+         }
+ 
+         #[method_id(accessibilityChildrenInNavigationOrder)]
+-        fn children_in_navigation_order(&self) -> Option<Id<NSArray<PlatformNode>>> {
++        fn children_in_navigation_order(&self) -> Option<Id<NSArray<NSObject>>> {
+             // For now, we assume the children are in navigation order.
+             self.children_internal()
+         }
+@@ -1326,13 +1326,21 @@ impl PlatformNode {
+         self.resolve_with_context(|node, _, _| f(node))
+     }
+ 
+-    fn children_internal(&self) -> Option<Id<NSArray<PlatformNode>>> {
+-        self.resolve_with_context(|node, _, context| {
+-            let platform_nodes = node
++    fn children_internal(&self) -> Option<Id<NSArray<NSObject>>> {
++        self.resolve_with_context(|node, tree, context| {
++            let mut children = node
+                 .filtered_children(filter)
+-                .map(|child| context.get_or_create_platform_node(child.id()))
+-                .collect::<Vec<Id<PlatformNode>>>();
+-            NSArray::from_vec(platform_nodes)
++                .map(|child| {
++                    Id::into_super(Id::into_super(
++                        context.get_or_create_platform_node(child.id()),
++                    ))
++                })
++                .collect::<Vec<Id<NSObject>>>();
++            // Parallax: a native view's NSView is its placeholder's child (native_views.rs).
++            if let Some(view) = context.native_views.view(tree, &node) {
++                children.push(crate::native_views::as_child_of(view, self));
++            }
++            NSArray::from_vec(children)
+         })
+     }
+ }
+diff --git a/accesskit_macos/src/subclass.rs b/accesskit_macos/src/subclass.rs
+index a873f7c..4c89903 100644
+--- a/accesskit_macos/src/subclass.rs
++++ b/accesskit_macos/src/subclass.rs
+@@ -207,6 +207,17 @@ impl SubclassingAdapter {
+         }
+     }
+ 
++    /// Parallax: see [`Adapter::set_native_views`].
++    ///
++    /// # Safety
++    ///
++    /// Every pointer must be a valid, unreleased `NSView`.
++    pub unsafe fn set_native_views(&mut self, views: &[(accesskit::NodeId, *mut c_void)]) {
++        let mut state = self.associated.ivars().state.borrow_mut();
++        // SAFETY: the caller guarantees live NSViews.
++        unsafe { state.adapter.set_native_views(views) };
++    }
++
+     /// Create an adapter that dynamically subclasses the content view
+     /// of the specified window.
+     ///

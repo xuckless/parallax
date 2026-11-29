@@ -29,6 +29,7 @@ How the code works:
 | [upstream-drift.md](upstream-drift.md) | The weekly report-only CI job: Zed main vendored, every patch rebased onto it, the fork branch built, drift listed; how to read it |
 | [zed-fork.md](zed-fork.md) | Our Zed fork's `parallax` branch on xuckless/zed (patches in Zed's layout, for upstream PRs), rebuilding it with sync-fork.sh, and how it differs from the published fork crates |
 | [gpui-fork-crates.md](gpui-fork-crates.md) | The published `parallax-gpui*` fork crates: naming, fork-crates.sh, fork-version.sh, publish-fork.sh, CI checks |
+| [accesskit-fork-crates.md](accesskit-fork-crates.md) | The `parallax-accesskit-macos` / `-windows` fork crates: pristine copies and patches in third_party/accesskit/, versions, making a patch, sync |
 | [gpui-fork-versions.md](gpui-fork-versions.md) | Fork crate version scheme: gpui-pre and Zed-snapshot forms, their SemVer order, revision bumps, fork-version-order.py |
 | [patches.md](patches.md) | Writing, numbering and making patches |
 | [patch-list.md](patch-list.md) | The patch table: one row per patch |
@@ -45,8 +46,9 @@ How the code works:
 | [native-view-web.md](native-view-web.md) | Patches 0066–0069: NativeView on the web, a DOM element (iframe, video, canvas) under GPUI's canvas, Flutter's slot lifecycle, the `pointer-events` toggle and shields, placement from the core, focus |
 | [native-view-web-checks.md](native-view-web-checks.md) | The web native-view checks (web-checks.mjs native-view suite): content per screenshot, input, focus, page around an offset canvas, results in Chromium and Firefox |
 | [web-webgpu.md](web-webgpu.md) | Patch 0072: the WebGPU canvas probe (a test clear read back) and the WebGL2 fallback, the Chromium/NVIDIA configurations that show WebGPU black |
-| [desktop-a11y.md](desktop-a11y.md) | Desktop accessibility audit: what upstream's AccessKit adapters do on Linux, Windows and macOS, patches 0079 (window bounds) and 0080 (set position), the gaps left, what batch 2 and the other lanes need |
-| [a11y-checks.md](a11y-checks.md) | `scripts/a11y-checks.sh`: AT-SPI (pyatspi), UI Automation and AX dumps of upstream's examples/a11y.rs and hello, compared with tables, with actions; private D-Bus and AT-SPI bus, CI rows |
+| [desktop-a11y.md](desktop-a11y.md) | Desktop accessibility: what the AccessKit adapters do on Linux, Windows and macOS, patches 0079-0081, 0091-0092 and the AccessKit fork's fixes, the gaps left, the macOS owner check |
+| [desktop-a11y-native-views.md](desktop-a11y-native-views.md) | Native views in the desktop accessibility tree: macOS's NSView in reading order, a WebView2 page's UIA provider, grafts on Wayland (patch 0093) |
+| [a11y-checks.md](a11y-checks.md) | `scripts/a11y-checks.sh`: AT-SPI (pyatspi), UI Automation and AX dumps of upstream's examples/a11y.rs, hello and native-view, compared with tables, with actions and announcement events; private D-Bus and AT-SPI bus, CI rows |
 | [native-view-wayland-checks.md](native-view-wayland-checks.md) | `scripts/wayland-native-view-checks.sh`: the Wayland NativeView acceptance checks in a private headless GNOME Shell (pixels, input, frame counts, in step while moving, clipped; `--mesa-compositor` puts the Shell on Mesa), locally and in CI's `linux-touch` |
 | [desktop-touch-linux.md](desktop-touch-linux.md) | Linux touchscreens: Wayland `wl_touch` (patch 0022) and X11 XInput 2 touch (patch 0023), both from winit, as `TouchEvent`s; the shared event clock, ids, selection by XInput version, emulated pointer events, cancels, seats, tests |
 | [touch-time-stamps.md](touch-time-stamps.md) | Patch 0020: `TouchEvent::time_stamp`, the platform's event time on GPUI's clock, how Android, iOS and the web fill it, what reads it (velocity tracking), the fallback to dispatch time |

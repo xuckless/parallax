@@ -2,7 +2,7 @@ Window "GPUI Accessibility Demo"
   Pane "Accessibility Demo" [focusable]
     Text "Accessibility Demo"
       Text "Accessibility Demo"
-    Spinner "Counter: 0" [focusable] {range-value} value=0 [0..0]
+    Spinner "Counter: 0" [focusable] {invoke range-value} value=0 [0..1.79769313486232E+308]
       Text "Count: 0"
     Button "Reset counter" [focusable focused] {invoke}
       Text "Reset"

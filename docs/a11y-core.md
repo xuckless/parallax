@@ -32,6 +32,14 @@ Node bounds, and the `Click` fallback that clicks a node's centre, already follo
 lists put only the rows they show in the tree, and AccessKit 0.24 has no child count, so rows carry
 `aria_position_in_set` / `aria_size_of_set`; `ScrollIntoView` reaches only rows in the tree.
 
+## SetValue on a stepper
+
+Orca (AT-SPI's Value) and Narrator (UIA's RangeValue) change a range only with `SetValue`. When no listener takes a
+node's numeric `SetValue`, GPUI sends it one `Increment` (a value above the current one) or `Decrement` (below), as
+Flutter's web engine does for its `<input type="range">` ([patch 0092](../patches/0092-a11y-set-value-steps.patch),
+`window/a11y/set_value.rs`). A widget that registers `SetValue` itself gets it unchanged. `aria_level` counts from 1,
+as ARIA does; AccessKit's level from 0 ([patch 0091](../patches/0091-a11y-level-from-one.patch)).
+
 ## Native views (patch 0076)
 
 Each `NativeView`'s element is a placeholder node: id `("native-view", n)` under its parents, its bounds,
@@ -43,7 +51,8 @@ the view's content gets in:
   it changes or its node comes back; `view.on_accessibility_action(|request, window, cx| …)` gets its actions.
 - **Platform stitching:** before each tree update the platform window gets
   `PlatformWindow::a11y_native_views(&[NativeViewA11yNode { node_id, view, tree_id }])`; an adapter puts the
-  platform view at `node_id` (Android `addChild`, iOS `accessibilityElements`, web `aria-owns`).
+  platform view at `node_id` (Android `addChild`, iOS `accessibilityElements`, web `aria-owns`, macOS and
+  Windows: [desktop-a11y-native-views.md](desktop-a11y-native-views.md)).
   `window.a11y_native_view_nodes()` returns the same list.
 
 ## Text fields (`parallax-ext`)
@@ -58,6 +67,6 @@ use it.
 ## Tests
 
 Host tests drive a test window through 0073's test screen reader (`cx.simulate_a11y_activation()`,
-`simulate_a11y_action`, `a11y_tree_updates()`): `announce::tests`, `scroll::tests`, `native_view::a11y::tests`
+`simulate_a11y_action`, `a11y_tree_updates()`): `announce::tests`, `scroll::tests`, `set_value::tests`, `native_view::a11y::tests`
 run with [patch-test.sh](patch-tests.md); `text_field_a11y::tests` with `cargo test -p parallax-ext`.
 `Window::debug_a11y_tree_json` shows `live`, `modal`, the scroll keys and `tree_id`.

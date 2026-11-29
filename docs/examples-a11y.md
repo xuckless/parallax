@@ -31,8 +31,9 @@ expose: Android (uiautomator), iOS (idb), web (CDP), Linux (AT-SPI), Windows (UI
 One row per line, so shell checks can grep it.
 
 - `entry`, `nodes`: per node, AccessKit's `role` and `name` (label), `value`, `states` (AccessKit property names:
-  `level`, `toggled`, `numeric_value` and its range and step, `position_in_set` (from 0, AccessKit's terms; hello
-  passes ARIA's 1-based position, [patch 0080](../patches/0080-a11y-aria-set-position.patch)), `size_of_set` (on the
+  `level` and `position_in_set` (both from 0, AccessKit's terms; hello passes ARIA's 1-based numbers,
+  [patches 0091](../patches/0091-a11y-level-from-one.patch) and [0080](../patches/0080-a11y-aria-set-position.patch)),
+  `toggled`, `numeric_value` and its range and step, `size_of_set` (on the
   list, where 0080 moves it), `modal`, `live`, `scroll_y` and its min and max in physical pixels), its exact
   `actions`, and `parent`: the nearest ancestor with an id, or `window`. Mapping a role to each platform's name is the
   adapter's job.

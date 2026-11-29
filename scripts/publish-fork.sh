@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Publish the parallax-gpui* fork crates in build/parallax-gpui/ (made by apply-patches.sh) to crates.io, each after
-# the fork crates it depends on. See docs/gpui-fork-crates.md.
+# Publish the fork crates in build/parallax-gpui/ (parallax-gpui* and parallax-accesskit-*, made by apply-patches.sh)
+# to crates.io, each after the fork crates it depends on. See docs/gpui-fork-crates.md.
 # Usage: scripts/publish-fork.sh [--dry-run | --published]
 #   (none)       publish every fork crate whose version is not on crates.io yet; waits out crates.io's new-crate rate
 #                limit (HTTP 429) and retries, which can take hours for a set of new names. Needs `cargo login`.
@@ -46,7 +46,7 @@ declare -A versions
 while read -r name version; do versions[$name]=$version; done \
     < <(jq -r '.packages[] | "\(.name) \(.version)"' <<< "$metadata")
 mapfile -t order < <(jq -r '.packages[] | .name as $crate | "\($crate) \($crate)",
-    (.dependencies[] | select(.name | startswith("parallax-gpui"))
+    (.dependencies[] | select(.name | startswith("parallax-gpui") or startswith("parallax-accesskit"))
         | select(.kind != "dev" or .req != "*") | "\(.name) \($crate)")' <<< "$metadata" | tsort)
 [[ ${#order[@]} == "${#versions[@]}" ]] || die "publish order has ${#order[@]} crates, the workspace ${#versions[@]}"
 

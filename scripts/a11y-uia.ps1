@@ -4,13 +4,17 @@
 # Usage:
 #   a11y-uia.ps1 dump <pid>              print the app's window and its control view, one element a line
 #   a11y-uia.ps1 do <pid> <name> <verb>  perform <verb> (a $verbs row) on the first element named <name>
+#   a11y-uia.ps1 listen <pid> <seconds>  print the app's live-region changes for <seconds>, one a line
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
 # with only the parts an element has. Bounds come last, after ` @ `, relative to the window: a11y-checks.sh compares
 # the text before it, and the dump marks an element whose bounds are empty or leave the window with `BAD-BOUNDS`
-# before the ` @ `, so a wrong rectangle still fails the comparison. Same format as a11y-atspi.py's.
+# before the ` @ `, so a wrong rectangle still fails the comparison. Same format as a11y-atspi.py's. A scrollable
+# element adds `scroll=<h>,<v>` (ScrollPattern's percents, -1 where it doesn't scroll that way).
+# Event line: `announcement <politeness> "text"`: UIA's LiveRegionChanged, which Narrator speaks, raised by
+# accesskit_windows for a live region whose name changed and for `Window::announce` (patch 0074).
 param(
-    [Parameter(Mandatory)] [ValidateSet('dump', 'do')] [string] $Command,
+    [Parameter(Mandatory)] [ValidateSet('dump', 'do', 'listen')] [string] $Command,
     [Parameter(Mandatory)] [int] $ProcessId,
     [string] $Name,
     [string] $Verb
@@ -66,6 +70,10 @@ function Line($element, $window) {
     if ($states) { $parts += '[' + ($states -join ' ') + ']' }
     $have = @($patterns.Keys | Where-Object { Has $element $patterns[$_] })
     if ($have) { $parts += '{' + ($have -join ' ') + '}' }
+    if (Has $element $patterns.scroll) {
+        $s = $element.GetCurrentPattern($patterns.scroll).Current
+        $parts += "scroll=$([int]$s.HorizontalScrollPercent),$([int]$s.VerticalScrollPercent)"
+    }
     if (Has $element $patterns['range-value']) {
         $r = $element.GetCurrentPattern($patterns['range-value']).Current
         $parts += "value=$($r.Value) [$($r.Minimum)..$($r.Maximum)]"
@@ -102,9 +110,45 @@ $verbs = @{
     'scroll-into-view' = { param($e) $e.GetCurrentPattern($patterns['scroll-item']).ScrollIntoView() }
 }
 
+# LiveRegionChanged events, queued from UIA's thread (a PowerShell script block cannot run there). Event and
+# property by id, as for the properties above: .NET's client names them only from 4.7.1.
+$listener = @'
+using System.Collections.Concurrent;
+using System.Windows.Automation;
+public static class LiveRegions {
+    public static readonly ConcurrentQueue<string> Heard = new ConcurrentQueue<string>();
+    static readonly string[] Politeness = { "off", "polite", "assertive" };
+    public static void Listen(AutomationElement window) {
+        AutomationEvent changed = AutomationEvent.LookupById(20024); // UIA_LiveRegionChangedEventId
+        AutomationProperty setting = AutomationProperty.LookupById(30135); // UIA_LiveSettingPropertyId
+        Automation.AddAutomationEventHandler(changed, window, TreeScope.Subtree, (sender, e) => {
+            // An element gone before its event is read is skipped: UIA's thread must not throw.
+            try {
+                AutomationElement element = (AutomationElement)sender;
+                int live = System.Convert.ToInt32(element.GetCurrentPropertyValue(setting));
+                string politeness = live >= 0 && live < 3 ? Politeness[live] : live.ToString();
+                Heard.Enqueue("announcement " + politeness + " \"" + element.Current.Name + "\"");
+            } catch (ElementNotAvailableException) {
+            }
+        });
+    }
+}
+'@
+
 $window = Window
 switch ($Command) {
     'dump' { Walk $window 0 $window }
+    'listen' {
+        Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition $listener
+        [LiveRegions]::Listen($window)
+        [Console]::Error.WriteLine("a11y-uia: listening to process $ProcessId")
+        $until = (Get-Date).AddSeconds([int]$Name)
+        while ((Get-Date) -lt $until) {
+            $line = $null
+            while ([LiveRegions]::Heard.TryDequeue([ref] $line)) { [Console]::Out.WriteLine($line); [Console]::Out.Flush() }
+            Start-Sleep -Milliseconds 100
+        }
+    }
     'do' {
         $condition = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $Name)
         $element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)

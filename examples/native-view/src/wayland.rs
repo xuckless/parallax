@@ -2,13 +2,18 @@
 //! and commits a new shm buffer to it about `--fps` times a second from its own thread, through the view's
 //! `NativeViewBuffers`. Options: `--fps N`, `--resize` (the page switches its buffer size every 45 frames, each switch
 //! trailed by two frames of the old size), and the shared ones (`--animate`, `--clipped`, `--no-view`, `--seconds`).
+//! The page grafts a small accessibility tree of its own at the view's placeholder (`page_tree`), which AT-SPI reads
+//! in place (docs/desktop-a11y.md): AT-SPI's Socket/Plug embedding is not in accesskit_unix, so a graft is the way in.
 
 mod page;
 
 use std::sync::atomic::Ordering;
 
 use gpui_linux::NativeViewBuffers;
-use parallax::gpui::{Context, NativeView, Window};
+use parallax::gpui::{
+    Context, NativeView, Window,
+    accesskit::{Node, NodeId, Role, Tree, TreeId, TreeUpdate},
+};
 use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 
 use crate::demo::{
@@ -69,10 +74,29 @@ fn make_view(
     // SAFETY: a live, role-less wl_surface made on the window's own display, kept alive by `page`, which `Shown`
     // drops after the view.
     let view = unsafe { NativeView::new(proxy, window, cx) }.map_err(|error| error.to_string())?;
+    view.set_accessibility_label("Wayland page");
+    view.set_accessibility_tree(Some(page_tree()), cx);
     let buffers = NativeViewBuffers::of(&view).ok_or("the view is not a Wayland one")?;
     page.start(buffers)?;
     let frames = page.frames.clone();
     Ok(Made::new(vec![Shown::new("view", view, page)], move || {
         frames.load(Ordering::Relaxed)
     }))
+}
+
+/// The page's own accessibility tree, as an app with a real one (CEF's accessibility handler) would graft it: a
+/// document and one line of text. GPUI sets the tree id. To extend: a node row and its id in the root's children.
+fn page_tree() -> TreeUpdate {
+    let mut root = Node::new(Role::Document);
+    root.set_label("Native page");
+    root.set_children(vec![NodeId(1)]);
+    let mut text = Node::new(Role::Label);
+    // A label's text is its value in AccessKit.
+    text.set_value("Drawn by the page thread");
+    TreeUpdate {
+        nodes: vec![(NodeId(0), root), (NodeId(1), text)],
+        tree: Some(Tree::new(NodeId(0))),
+        tree_id: TreeId::ROOT,
+        focus: NodeId(0),
+    }
 }

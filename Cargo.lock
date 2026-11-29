@@ -37,20 +37,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "accesskit_macos"
-version = "0.26.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce02dc63b43f0c9296af9ac946312a2dc8814427d7a64d2d600971dac55b6076"
-dependencies = [
- "accesskit",
- "accesskit_consumer",
- "hashbrown 0.16.1",
- "objc2 0.5.3",
- "objc2-app-kit 0.2.2",
- "objc2-foundation 0.2.2",
-]
-
-[[package]]
 name = "accesskit_unix"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -66,20 +52,6 @@ dependencies = [
  "futures-util",
  "serde",
  "zbus 5.19.0",
-]
-
-[[package]]
-name = "accesskit_windows"
-version = "0.34.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "106c2b961215864d1c2e703ee63269c25c4e80a577ffb2c1017b9c17dcdf83a1"
-dependencies = [
- "accesskit",
- "accesskit_consumer",
- "hashbrown 0.16.1",
- "static_assertions",
- "windows 0.62.2",
- "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -3735,6 +3707,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-accesskit-macos"
+version = "0.26.3-parallax.gpui.0.3.15.0.zed.20261128.3.gec7624f"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "hashbrown 0.16.1",
+ "objc2 0.5.3",
+ "objc2-app-kit 0.2.2",
+ "objc2-foundation 0.2.2",
+]
+
+[[package]]
+name = "parallax-accesskit-windows"
+version = "0.34.0-parallax.gpui.0.3.15.0.zed.20261128.3.gec7624f"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "hashbrown 0.16.1",
+ "static_assertions",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+]
+
+[[package]]
 name = "parallax-android"
 version = "0.1.12"
 dependencies = [
@@ -3988,7 +3984,6 @@ name = "parallax-gpui-macos"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
 dependencies = [
  "accesskit",
- "accesskit_macos",
  "anyhow",
  "block2 0.6.2",
  "core-foundation 0.10.1",
@@ -4008,6 +4003,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-uniform-type-identifiers",
  "objc2-user-notifications",
+ "parallax-accesskit-macos",
  "parallax-gpui",
  "parallax-gpui-apple",
  "parallax-gpui-collections",
@@ -4154,7 +4150,6 @@ name = "parallax-gpui-windows"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
 dependencies = [
  "accesskit",
- "accesskit_windows",
  "anyhow",
  "dunce",
  "etagere",
@@ -4162,6 +4157,7 @@ dependencies = [
  "image",
  "itertools 0.14.0",
  "log",
+ "parallax-accesskit-windows",
  "parallax-gpui",
  "parallax-gpui-collections",
  "parallax-gpui-scheduler",
