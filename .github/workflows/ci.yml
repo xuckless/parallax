@@ -485,6 +485,23 @@ jobs:
           done
           chrome 412,915 http://127.0.0.1:8766/ desktop || failed=1
           exit $failed
+      # The web semantics tree (docs/web-a11y.md): Flutter's semantics test rows in headless Chrome
+      # (wasm-bindgen-test, the runner's chromedriver), then hello's tree as Chromium's accessibility layer reads it,
+      # at scale 1 and 2.
+      - run: |
+          CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
+            cargo test -p parallax-web --target wasm32-unknown-unknown --test semantics
+          failed=0
+          for scale in 1 2; do
+            rm -rf "$RUNNER_TEMP/chrome"
+            google-chrome --headless=new --remote-debugging-port=9223 --user-data-dir="$RUNNER_TEMP/chrome" \
+              --window-size=800,900 --force-device-scale-factor=$scale about:blank > /dev/null 2>&1 &
+            pid=$!
+            for _ in $(seq 60); do curl -sf http://127.0.0.1:9223/json/version > /dev/null && break; sleep 0.5; done
+            node scripts/web-a11y-checks.mjs http://127.0.0.1:8765/ 9223 || failed=1
+            kill $pid; wait $pid 2>/dev/null
+          done
+          exit $failed
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
