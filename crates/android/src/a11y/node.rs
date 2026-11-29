@@ -21,6 +21,7 @@
 // - `configureTappable`: a node with the click action is clickable (`has_click_action`).
 // - `configureHeading`: a heading is one (`is_heading`).
 // - `configureLabelAndValue`, `SemanticsNode.getTextFieldHint`: a text field's label and placeholder are its hint, not its description (`hint`).
+// - `configureCollection`, `configureCollectionItem`: a set's container and items get collection info (`collection`, `collection_item`), from GPUI's set size and positions.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -68,6 +69,27 @@ pub(crate) type NativeViewOf<'a> = &'a dyn Fn(&Node) -> Option<GlobalRef>;
 pub(crate) type IsNativeView<'a> = &'a dyn Fn(&Node) -> bool;
 
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
+
+/// A list's size in a node info's `CollectionInfo` (never hierarchical).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Collection {
+    pub(crate) rows: jint,
+    pub(crate) columns: jint,
+}
+
+/// An item's place in its list: a `CollectionItemInfo` spanning one row and one column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CollectionItem {
+    pub(crate) row: jint,
+    pub(crate) column: jint,
+}
+
+/// Whether `node` scrolls sideways only (Flutter: `SCROLL_LEFT` or `SCROLL_RIGHT`, no vertical scrolling).
+fn is_horizontal(node: &Node) -> bool {
+    let supports = |action| node.supports_action(action, &filter);
+    (supports(Action::ScrollLeft) || supports(Action::ScrollRight))
+        && !(supports(Action::ScrollUp) || supports(Action::ScrollDown))
+}
 
 impl NodeWrapper<'_> {
     fn is_editable(&self) -> bool {
@@ -245,6 +267,47 @@ impl NodeWrapper<'_> {
             .filter(|word| !word.is_empty())
             .collect();
         (!words.is_empty()).then(|| words.join(", "))
+    }
+
+    /// Flutter's `configureCollection`: a container of a set of more than one item (GPUI's set size, from
+    /// `aria_size_of_set`) is a one-column list, or a one-row one when it scrolls sideways.
+    pub(crate) fn collection(&self) -> Option<Collection> {
+        let count = self.0.size_of_set().filter(|count| *count > 1)? as jint;
+        Some(if is_horizontal(self.0) {
+            Collection {
+                rows: 1,
+                columns: count,
+            }
+        } else {
+            Collection {
+                rows: count,
+                columns: 1,
+            }
+        })
+    }
+
+    /// Flutter's `configureCollectionItem`: an item with a position in a container's set (`aria_position_in_set`)
+    /// is that row of a list, or that column of a sideways one.
+    pub(crate) fn collection_item(&self) -> Option<CollectionItem> {
+        let index = self.0.position_in_set()? as jint;
+        let mut parent = self.0.filtered_parent(&filter);
+        while let Some(container) = parent {
+            if let Some(collection) = NodeWrapper(&container).collection() {
+                return Some(if collection.rows == 1 {
+                    CollectionItem {
+                        row: 0,
+                        column: index,
+                    }
+                } else {
+                    CollectionItem {
+                        row: index,
+                        column: 0,
+                    }
+                });
+            }
+            parent = container.filtered_parent(&filter);
+        }
+        None
     }
 
     /// Flutter's `configureHeading` (`headingLevel > 0`): AccessKit's heading role.
@@ -456,6 +519,49 @@ impl NodeWrapper<'_> {
         }
 
         env.call_method(node_info, "setHeading", "(Z)V", &[self.is_heading().into()])?;
+        if let Some(Collection { rows, columns }) = self.collection() {
+            let class =
+                env.find_class("android/view/accessibility/AccessibilityNodeInfo$CollectionInfo")?;
+            let info = env
+                .call_static_method(
+                    &class,
+                    "obtain",
+                    "(IIZ)Landroid/view/accessibility/AccessibilityNodeInfo$CollectionInfo;",
+                    &[rows.into(), columns.into(), false.into()],
+                )?
+                .l()?;
+            env.call_method(
+                node_info,
+                "setCollectionInfo",
+                "(Landroid/view/accessibility/AccessibilityNodeInfo$CollectionInfo;)V",
+                &[(&info).into()],
+            )?;
+        }
+        if let Some(CollectionItem { row, column }) = self.collection_item() {
+            let class = env.find_class(
+                "android/view/accessibility/AccessibilityNodeInfo$CollectionItemInfo",
+            )?;
+            let info = env
+                .call_static_method(
+                    &class,
+                    "obtain",
+                    "(IIIIZ)Landroid/view/accessibility/AccessibilityNodeInfo$CollectionItemInfo;",
+                    &[
+                        row.into(),
+                        1.into(),
+                        column.into(),
+                        1.into(),
+                        self.is_heading().into(),
+                    ],
+                )?
+                .l()?;
+            env.call_method(
+                node_info,
+                "setCollectionItemInfo",
+                "(Landroid/view/accessibility/AccessibilityNodeInfo$CollectionItemInfo;)V",
+                &[(&info).into()],
+            )?;
+        }
         if self.can_open_popup() {
             env.call_method(node_info, "setCanOpenPopup", "(Z)V", &[true.into()])?;
         }

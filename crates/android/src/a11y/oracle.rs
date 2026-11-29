@@ -18,7 +18,7 @@ use super::{
     Adapter, PlatformAction,
     action::PlatformActionInner,
     event::QueuedEvent,
-    node::{IsNativeView, NodeWrapper},
+    node::{Collection, CollectionItem, IsNativeView, NodeWrapper},
     stitch::{Importance, Stitched},
     util::*,
 };
@@ -747,6 +747,105 @@ fn with_native_view(graft: Option<TreeId>) -> TreeUpdate {
     let mut button = bounded(Role::Button, [0.0, 60.0, 100.0, 80.0]);
     button.set_label("OK");
     window(vec![placeholder, button], ROOT)
+}
+
+/// A scroll view with `count` rows in its set (GPUI's `aria_size_of_set`), each with its position.
+fn list(count: usize, sideways: bool) -> TreeUpdate {
+    let mut container = Node::new(Role::ScrollView);
+    let actions = if sideways {
+        [Action::ScrollLeft, Action::ScrollRight]
+    } else {
+        [Action::ScrollUp, Action::ScrollDown]
+    };
+    for action in actions {
+        container.add_action(action);
+    }
+    container.set_size_of_set(count);
+    let rows: Vec<NodeId> = (0..count as u64).map(|row| NodeId(10 + row)).collect();
+    container.set_children(rows.clone());
+    let mut update = window(vec![container], ROOT);
+    for (position, id) in rows.into_iter().enumerate() {
+        let mut row = Node::new(Role::ListItem);
+        row.set_label(format!("Test {}", position + 1));
+        row.set_position_in_set(position);
+        update.nodes.push((id, row));
+    }
+    update
+}
+
+/// Collection info on lists and their rows: (name, list, node, expected collection, expected item).
+#[test]
+fn collections() {
+    let rows = [
+        (
+            "itAddsCollectionInfoAPI32/33: one row is no collection",
+            list(1, false),
+            NodeId(1),
+            None,
+            None,
+        ),
+        (
+            "itAddsCollectionInfoAPI32/33: two rows",
+            list(2, false),
+            NodeId(1),
+            Some(Collection {
+                rows: 2,
+                columns: 1,
+            }),
+            None,
+        ),
+        (
+            "itAddsCollectionInfoAPI32/33: sideways, one row of columns",
+            list(2, true),
+            NodeId(1),
+            Some(Collection {
+                rows: 1,
+                columns: 2,
+            }),
+            None,
+        ),
+        (
+            "itAddsCollectionItemInfoAPI32/33: the first row",
+            list(2, false),
+            NodeId(10),
+            None,
+            Some(CollectionItem { row: 0, column: 0 }),
+        ),
+        (
+            "itAddsCollectionItemInfoAPI32/33: the second row",
+            list(2, false),
+            NodeId(11),
+            None,
+            Some(CollectionItem { row: 1, column: 0 }),
+        ),
+        (
+            "itAddsCollectionItemInfoAPI32/33: a sideways list's second column",
+            list(2, true),
+            NodeId(11),
+            None,
+            Some(CollectionItem { row: 0, column: 1 }),
+        ),
+        (
+            "itAddsCollectionItemInfoAPI32/33: a one-row list's row",
+            list(1, false),
+            NodeId(10),
+            None,
+            None,
+        ),
+    ];
+    for (name, update, id, collection, item) in rows {
+        let tree = accesskit_consumer::Tree::new(update, true);
+        let node = tree
+            .state()
+            .node_by_tree_local_id(id, TreeId::ROOT)
+            .expect("in the list");
+        let info = NodeWrapper(&node);
+        assert_eq!(
+            (info.collection(), info.collection_item()),
+            (collection, item),
+            "{name}"
+        );
+    }
 }
 
 /// Native views stitched in (Flutter's hybrid composition rows) and grafted.
