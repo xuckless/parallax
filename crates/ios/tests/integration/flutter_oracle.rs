@@ -143,6 +143,11 @@ pub const TESTS: &[Test] = &[
         name: "testTextInputSemanticsObject_editActions",
         run: text_field_forwards_edit_actions,
     },
+    // Parallax's addition (crates/ios/src/text_input.rs): VoiceOver reads an unfocused password field as secure.
+    Test {
+        name: "parallax: an unfocused password field's surrogate is secure entry",
+        run: unfocused_password_field_is_secure,
+    },
     Test {
         name: "testSliderSemanticsObject",
         run: slider_swallows_activate,
@@ -970,6 +975,16 @@ fn read_only_text_field_has_no_trait() {
             conforms.as_bool(),
             "a text field's element is a UITextInput"
         );
+    });
+}
+
+fn unfocused_password_field_is_secure() {
+    autoreleasepool(|_| {
+        for (role, secure) in [(Role::PasswordInput, true), (Role::TextInput, false)] {
+            let (_fixture, element) = single(labelled(role, "1", "foo"));
+            let is_secure: Bool = unsafe { msg_send![&*element, isSecureTextEntry] };
+            assert_eq!(is_secure.as_bool(), secure, "{role:?}");
+        }
     });
 }
 

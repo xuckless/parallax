@@ -10,6 +10,7 @@
 //! focus (it is the field GPUI is editing), else an `InactiveTextInput` holding the field's value. The surrogate's
 //! traits make VoiceOver call it a text field.
 
+use accesskit::Role;
 use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
     rc::{Allocated, Retained, Weak as WeakId},
@@ -22,7 +23,7 @@ use objc2_ui_kit::{
     UIAccessibilityElement, UIAccessibilityTraits, UIKeyInput, UIResponder, UITextInput,
     UITextInputTraits, UITextPosition, UITextRange, UIView,
 };
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::node::PlatformNode;
 
@@ -86,6 +87,8 @@ impl InactiveTextRange {
 #[derive(Default)]
 pub(crate) struct InactiveTextInputIvars {
     text: RefCell<Option<Retained<NSString>>>,
+    /// The field is a password (`Role::PasswordInput`): VoiceOver reads it as secure entry (Parallax's addition).
+    secure: Cell<bool>,
     // UITextInput's properties, which Flutter synthesizes: stored, never read by this class.
     selected_text_range: RefCell<Option<Retained<UITextRange>>>,
     marked_text_style: RefCell<Option<Retained<AnyObject>>>,
@@ -106,7 +109,12 @@ define_class!(
 
     unsafe impl NSObjectProtocol for InactiveTextInput {}
 
-    unsafe impl UITextInputTraits for InactiveTextInput {}
+    unsafe impl UITextInputTraits for InactiveTextInput {
+        #[unsafe(method(isSecureTextEntry))]
+        fn is_secure_text_entry(&self) -> bool {
+            self.ivars().secure.get()
+        }
+    }
 
     unsafe impl UIKeyInput for InactiveTextInput {
         #[unsafe(method(hasText))]
@@ -368,8 +376,10 @@ impl InactiveTextInput {
         unsafe { msg_send![super(this), init] }
     }
 
-    fn set_text(&self, text: Option<&str>) {
+    /// The unfocused field it stands in for: its value, and whether it is a password.
+    fn set_field(&self, text: Option<&str>, secure: bool) {
         *self.ivars().text.borrow_mut() = text.map(NSString::from_str);
+        self.ivars().secure.set(secure);
     }
 }
 
@@ -505,7 +515,15 @@ define_class!(
         }
     }
 
-    unsafe impl UITextInputTraits for TextInputNode {}
+    unsafe impl UITextInputTraits for TextInputNode {
+        // Parallax's addition: VoiceOver reads a password field as secure entry, focused (GPUI's text input view says
+        // so) or not (the inactive input).
+        #[unsafe(method(isSecureTextEntry))]
+        fn is_secure_text_entry(&self) -> bool {
+            self.forward(sel!(isSecureTextEntry), |surrogate| unsafe { msg_send![surrogate, isSecureTextEntry] })
+                .unwrap_or(false)
+        }
+    }
 
     // UIKeyInput overrides
 
@@ -792,7 +810,7 @@ impl TextInputNode {
             active.unwrap_or_else(|| {
                 embedded
                     .inactive_text_input
-                    .set_text(node.value().as_deref());
+                    .set_field(node.value().as_deref(), node.role() == Role::PasswordInput);
                 Retained::into_super(embedded.inactive_text_input.clone())
             })
         })
