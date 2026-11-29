@@ -121,7 +121,8 @@ uia() { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$
 uia_dump() { uia dump "$app_pid"; }
 uia_do() { uia do "$app_pid" "$1" "$2"; }
 uia_listen() {
-  exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$repo/scripts/a11y-uia.ps1")" listen "$app_pid" "$1"
+  exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$repo/scripts/a11y-uia.ps1")" listen "$app_pid" "$1" \
+    2>>"$out/tool.log"
 }
 
 # --- macOS: the app straight from cargo; the AX API through scripts/a11y-ax.swift, compiled once.
@@ -133,7 +134,7 @@ macos_start() { "$@" 2>"$out/app.log" & app_pid=$!; }
 macos_end() { wayland_end; }
 ax_dump() { "$target/a11y-ax" dump "$app_pid"; }
 ax_do() { "$target/a11y-ax" do "$app_pid" "$1" "$2"; }
-ax_listen() { exec "$target/a11y-ax" listen "$app_pid" "$1"; }
+ax_listen() { exec "$target/a11y-ax" listen "$app_pid" "$1" 2>>"$out/tool.log"; }
 
 # A cargo-built example's binary (Windows adds .exe).
 exe() { local exe=$target/debug/$1; [[ -f $exe ]] || exe=$exe.exe; echo "$exe"; }

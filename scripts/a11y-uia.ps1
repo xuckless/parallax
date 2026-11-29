@@ -141,6 +141,7 @@ switch ($Command) {
     'listen' {
         Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition $listener
         [LiveRegions]::Listen($window)
+        [Console]::Error.WriteLine("a11y-uia: listening to process $ProcessId")
         $until = (Get-Date).AddSeconds([int]$Name)
         while ((Get-Date) -lt $until) {
             $line = $null
