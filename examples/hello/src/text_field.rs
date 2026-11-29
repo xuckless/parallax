@@ -12,10 +12,10 @@ use parallax::gpui::{
     App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, DispatchPhase, ElementId,
     ElementInputHandler, Entity, EntityInputHandler, FocusHandle, GlobalElementId, Hsla,
     KeyBinding, LayoutId, LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, PaintQuad, Pixels, Point, PointerDevice, ShapedLine, SharedString, Size, Style,
-    TextInputConfiguration, TextRun, TouchDragEvent, TouchDragStart, TouchPhase, UTF16Selection,
-    UnderlineStyle, Window, actions, canvas, div, fill, hsla, point, prelude::*, px, relative, rgb,
-    rgba, size,
+    MouseUpEvent, PaintQuad, Pixels, Point, PointerDevice, Role, ShapedLine, SharedString, Size,
+    Style, TextInputConfiguration, TextRun, TouchDragEvent, TouchDragStart, TouchPhase,
+    UTF16Selection, UnderlineStyle, Window, actions, canvas, div, fill, hsla, point, prelude::*,
+    px, relative, rgb, rgba, size,
 };
 use parallax::parallax_ext::text_selection::{
     Affinity, Clipboard, Field, Handle, HandleGeometry, HandleType, Input, Lines,
@@ -492,7 +492,20 @@ impl EntityInputHandler for TextField {
 
 impl Render for TextField {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Its placeholder names it, as element id, accessibility id and label; a secure field's value stays hidden.
+        let (role, value) = match self.configuration.secure {
+            true => (Role::PasswordInput, None),
+            false => (
+                Role::TextInput,
+                Some(SharedString::from(self.content.clone())),
+            ),
+        };
         div()
+            .id(self.placeholder.clone())
+            .accessibility_id(self.placeholder.clone())
+            .role(role)
+            .aria_label(self.placeholder.clone())
+            .when_some(value, |field, value| field.aria_value(value))
             .key_context("TextField")
             .track_focus(&self.focus_handle)
             .cursor(CursorStyle::IBeam)
