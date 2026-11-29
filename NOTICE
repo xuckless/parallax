@@ -43,8 +43,9 @@ accesskit_android 0.7.5 with fixes from AccessKit main @ 0977e030 (src/a11y/), l
 license in LICENSE-ACCESSKIT-CHROMIUM (third_party/accesskit/LICENSE.chromium). Copyright The Chromium Authors;
 Copyright 2013 The Flutter Authors. See third_party/accesskit/PORTED.md.
 
-parallax-accesskit-macos and parallax-accesskit-windows are builds of AccessKit's accesskit_macos 0.26.3 and
-accesskit_windows 0.34.0 (https://github.com/AccessKit/accesskit) with Parallax's patches
+parallax-accesskit-macos, parallax-accesskit-windows, parallax-accesskit-unix and parallax-accesskit-atspi-common
+are builds of AccessKit's accesskit_macos 0.26.3, accesskit_windows 0.34.0, accesskit_unix 0.22.1 and
+accesskit_atspi_common 0.19.1 (https://github.com/AccessKit/accesskit) with Parallax's patches
 (third_party/accesskit/patches/), under the MIT License or the Apache License 2.0, at your option (LICENSE-MIT and
 LICENSE-APACHE in each crate, third_party/accesskit/). Copyright The AccessKit Authors. Parts AccessKit derived from
 Chromium are under the BSD-style license in LICENSE.chromium (third_party/accesskit/LICENSE.chromium). Copyright The

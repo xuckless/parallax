@@ -20,7 +20,7 @@ to `main` and manual runs; start them on a branch with `gh workflow run ci.yml -
 
 | Target | Runner | Runs |
 |---|---|---|
-| linux | ubuntu-latest | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo package -p cargo-parallax`, `scripts/publish-fork.sh --dry-run`, package of the published libraries |
+| linux | ubuntu-latest | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `parallax-accesskit-atspi-common`'s tests ([accesskit-fork-crates.md](accesskit-fork-crates.md)), `cargo package -p cargo-parallax`, `scripts/publish-fork.sh --dry-run`, package of the published libraries |
 | windows | windows-latest | clippy (`-D warnings`), `cargo test --workspace` |
 | macos | macos-latest | clippy (`-D warnings`), `cargo test --workspace` |
 | ios | macos-latest | `cargo check --workspace` for `aarch64-apple-ios` and `aarch64-apple-ios-sim`; parallax-ios's clippy, and its tests in a booted simulator ([ios-a11y.md](ios-a11y.md#tests)) |

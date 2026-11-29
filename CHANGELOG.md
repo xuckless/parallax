@@ -34,6 +34,9 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
   `parallax-accesskit-windows` (`MIT OR Apache-2.0`, published with `parallax-gpui*`; fork patch 0090,
   docs/accesskit-fork-crates.md). Migration: none; an app that also depends on `accesskit_macos` / `_windows` itself
   gets two copies.
+- The fork's Linux backend uses `parallax-accesskit-unix` on `parallax-accesskit-atspi-common` (fork patch 0095,
+  AccessKit fork patch 0010), the same way. Migration: none; an app that also depends on `accesskit_unix` itself gets
+  two copies.
 
 ### Added
 
@@ -84,6 +87,10 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
   longer reports the list's set size; a clickable spin button can be invoked; a range without a maximum is no longer
   0..0 (ARIA's default for sliders, unbounded for spin buttons).
 - macOS: live regions on labels and other non-value nodes are announced (AccessKit #782, AccessKit fork patch 0009).
+- Linux (AccessKit fork patches 0011-0014): headings say their level (AT-SPI's `level` attribute, an h1 is 1); a list
+  item's label no longer reads "of 3"; a disabled button is no longer read as available (AccessKit #788); a slider,
+  scroll bar or progress bar without bounds is 0..100 (ARIA's default) instead of unbounded; a closed window no
+  longer lingers in the tree when windows were activated out of order (AccessKit #821, patch 0016).
 
 ## [0.1.12] - 2026-11-28 — GPUI synced to Zed main ec7624f
 

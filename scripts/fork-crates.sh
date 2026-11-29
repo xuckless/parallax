@@ -186,7 +186,7 @@ README
 done
 [[ ${#members[@]} -gt 0 ]] || die "no gpui-pre* crates in $in"
 
-# The AccessKit adapters GPUI's macOS and Windows backends use, with our hooks (docs/accesskit-fork-crates.md). They
+# The AccessKit adapters GPUI's desktop backends use, with our hooks (docs/accesskit-fork-crates.md). They
 # keep AccessKit's licence (MIT OR Apache-2.0) and ship its licence files.
 while read -r crate vendored; do
     dir="$accesskit_in/$crate"
