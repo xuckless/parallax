@@ -10,27 +10,33 @@
 //! work (focus, span sizes, scroll positions, owned nodes) runs, once every node is in place.
 //!
 //! Dropped: hot restart, the multi-view view id, the debug consistency checks, `identifiersToIds` (only
-//! `controlsNodes`, batch 2, reads it) and `willRequestFocus` (only dialogs, batch 2, read it).
+//! `controlsNodes` reads it, and AccessKit's `controls` are not in GPUI's tree).
+//!
+//! Added: the platform views (which nodes are native views' placeholders, as the platform window says before each
+//! update, patch 0086) and the root's size (GPUI's root node has no bounds: the root element takes the window's).
 
 use super::accessibility::AccessibilityAnnouncements;
 use super::behaviors::FocusRequest;
 use super::children::plan_children;
 use super::dom::{append, set_attribute};
 use super::label::{SizedSpanResize, update_sizes};
-use super::node::{SemanticsAction, SemanticsNodeUpdate};
+use super::node::{ActionTarget, PlatformView, Rect, SemanticsAction, SemanticsNodeUpdate};
 use super::object::{Field, SemanticsObject, children_adjustment};
-use super::role::get_engine_semantics_role;
+use super::role::{EngineSemanticsRole, get_engine_semantics_role};
 use super::roles::{SemanticRole, get_id_attribute};
-use gpui::accesskit::{ActionData, ActionRequest, NodeId, TreeId};
+use super::text_field::{ActivateTextField, SemanticsTextEditingStrategy};
+use gpui::accesskit::{ActionData, ActionRequest, NodeId};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 use wasm_bindgen::JsCast;
 
-/// What DOM events need from outside the tree: where actions go, the announcements, and the browser's OS.
+/// What DOM events need from outside the tree: where actions go, the announcements, the IME mirror text fields
+/// edit in, and the browser's OS.
 pub struct Env {
     send: Box<dyn Fn(ActionRequest)>,
     pub announcements: Option<AccessibilityAnnouncements>,
+    pub text_editing: Option<SemanticsTextEditingStrategy>,
     /// VoiceOver needs `left: 0; top: 0` set explicitly on untransformed elements (macOS and iOS browsers).
     pub is_mac_or_ios: bool,
 }
@@ -39,11 +45,13 @@ impl Env {
     pub fn new(
         send: Box<dyn Fn(ActionRequest)>,
         announcements: Option<AccessibilityAnnouncements>,
+        text_editing: Option<SemanticsTextEditingStrategy>,
         is_mac_or_ios: bool,
     ) -> Self {
         Self {
             send,
             announcements,
+            text_editing,
             is_mac_or_ios,
         }
     }
@@ -51,7 +59,7 @@ impl Env {
     /// `EnginePlatformDispatcher.invokeOnSemanticsAction`: the action as GPUI's AccessKit request.
     pub fn invoke_on_semantics_action(
         &self,
-        id: NodeId,
+        target: ActionTarget,
         action: SemanticsAction,
         data: Option<ActionData>,
     ) {
@@ -60,8 +68,8 @@ impl Env {
         };
         (self.send)(ActionRequest {
             action,
-            target_tree: TreeId::ROOT,
-            target_node: id,
+            target_tree: target.tree,
+            target_node: target.node,
             data,
         });
     }
@@ -74,8 +82,16 @@ pub enum PostUpdate {
     UpdateSizes,
     /// Scroll a scrollable to its node's position and place its children.
     ScrollableSync(NodeId),
-    /// Point `aria-owns` at the owned nodes' elements.
+    /// Point `aria-owns` at the owned nodes' elements (and a platform view's element).
     Owns(NodeId),
+    /// A route just created focuses its first node that takes focus, unless a node requested focus.
+    RouteDefaultFocus(NodeId),
+    /// A menu container `aria-owns` its menu items.
+    MenuOwns(NodeId),
+    /// An unlabelled container inside a menu is `role="none"`.
+    MenuRole(NodeId),
+    /// The IME mirror edits a text field that has focus.
+    ActivateTextField(ActivateTextField),
 }
 
 /// What a role's update reaches outside its node.
@@ -85,9 +101,17 @@ pub struct UpdateCx<'a> {
     pub owner: &'a Weak<RefCell<Owner>>,
     pub post: &'a mut Vec<PostUpdate>,
     size_queue: &'a mut Vec<SizedSpanResize>,
+    has_node_requesting_focus: &'a mut bool,
 }
 
 impl UpdateCx<'_> {
+    /// Declares that a semantics node will explicitly request focus. This prevents others, dialogs in particular,
+    /// from requesting autofocus, as focus can only be taken by one element. Explicit focus has higher precedence
+    /// than autofocus.
+    pub fn will_request_focus(&mut self) {
+        *self.has_node_requesting_focus = true;
+    }
+
     pub fn queue_size_update(&mut self, resize: SizedSpanResize) {
         if self.size_queue.is_empty() {
             self.post.push(PostUpdate::UpdateSizes);
@@ -110,6 +134,12 @@ pub struct Owner {
     detachments: Vec<NodeId>,
     post_update: Vec<PostUpdate>,
     size_queue: Vec<SizedSpanResize>,
+    /// Whether a node will explicitly request focus in this update (reset after it).
+    has_node_requesting_focus: bool,
+    /// The placeholders of the window's native views (with no grafted tree), as the platform window last said.
+    platform_views: HashMap<NodeId, PlatformView>,
+    /// The root node's rect when GPUI gives it none: the window's.
+    window_rect: Rect,
     env: Rc<Env>,
     this: Weak<RefCell<Owner>>,
 }
@@ -131,6 +161,9 @@ impl Owner {
                 detachments: Vec::new(),
                 post_update: Vec::new(),
                 size_queue: Vec::new(),
+                has_node_requesting_focus: false,
+                platform_views: HashMap::new(),
+                window_rect: Rect::default(),
                 env,
                 this: this.clone(),
             })
@@ -151,14 +184,48 @@ impl Owner {
         self.tree.len()
     }
 
+    /// The native views' placeholders from now on; returns the nodes that became or stopped being one, which the
+    /// next update must include.
+    pub fn set_platform_views(&mut self, views: HashMap<NodeId, PlatformView>) -> Vec<NodeId> {
+        let old = std::mem::replace(&mut self.platform_views, views);
+        let changed =
+            |id: &NodeId, a: &HashMap<NodeId, PlatformView>, b: &HashMap<NodeId, PlatformView>| {
+                a.get(id) != b.get(id)
+            };
+        let mut ids: Vec<NodeId> = old
+            .keys()
+            .chain(self.platform_views.keys())
+            .filter(|id| changed(id, &old, &self.platform_views))
+            .copied()
+            .collect();
+        ids.sort_by_key(|id| id.0);
+        ids.dedup();
+        ids
+    }
+
+    /// The window's size, the root's rect when GPUI gives it none; returns whether it changed.
+    pub fn set_window_size(&mut self, width: f64, height: f64) -> bool {
+        let rect = Rect {
+            left: 0.0,
+            top: 0.0,
+            right: width,
+            bottom: height,
+        };
+        std::mem::replace(&mut self.window_rect, rect) != rect
+    }
+
     /// Updates the semantics tree from `updates` (each a node whose fields changed), `root_id` being the tree's root.
     pub fn update_semantics(&mut self, root_id: NodeId, updates: Vec<SemanticsNodeUpdate>) {
         self.root_id = Some(root_id);
         let ids: Vec<NodeId> = updates.iter().map(|update| update.id).collect();
         // First, update each object's information about itself. This information is later used to fix the
         // parent-child and sibling relationships between objects.
-        for update in updates {
+        for mut update in updates {
             let id = update.id;
+            update.platform_view = self.platform_views.get(&id).cloned();
+            if id == root_id && update.rect == Rect::default() {
+                update.rect = self.window_rect;
+            }
             self.tree
                 .entry(id)
                 .or_insert_with(|| SemanticsObject::new(id))
@@ -207,6 +274,7 @@ impl Owner {
             this,
             post_update,
             size_queue,
+            has_node_requesting_focus,
             ..
         } = self;
         let Some(object) = tree.get_mut(&id) else {
@@ -218,6 +286,7 @@ impl Owner {
             owner: this,
             post: post_update,
             size_queue,
+            has_node_requesting_focus,
         };
         let kind = get_engine_semantics_role(&object.node);
         if let Some(role) = &mut object.role {
@@ -228,7 +297,7 @@ impl Owner {
             }
             // Role changed. This should be avoided as much as possible, but the web engine will attempt a best
             // with the switch by cleaning old ARIA role data and start anew.
-            role.dispose();
+            role.dispose(id, env);
         }
         let previous = object.role.take();
         let previously_focused = document.active_element();
@@ -236,7 +305,7 @@ impl Owner {
             (Some(focused), Some(previous)) => previous.element.contains(Some(focused)),
             _ => false,
         };
-        let Some(mut role) = SemanticRole::new(kind, &object.node, is_root, &cx) else {
+        let Some(mut role) = SemanticRole::new(kind, &object.node, is_root, &mut cx) else {
             return;
         };
         // A new role takes every field as changed.
@@ -389,7 +458,7 @@ impl Owner {
                 .and_then(|mut object| object.role.take())
             {
                 role.element.remove();
-                role.dispose();
+                role.dispose(removal, &self.env);
             }
         }
         self.attachments.clear();
@@ -399,8 +468,99 @@ impl Owner {
                 PostUpdate::UpdateSizes => update_sizes(std::mem::take(&mut self.size_queue)),
                 PostUpdate::ScrollableSync(id) => self.scrollable_sync(id),
                 PostUpdate::Owns(id) => self.update_owns(id),
+                // Case 1: a node requested explicit focus. Nothing extra to do. Case 2: nothing requested
+                // explicit focus. Focus on the first descendant.
+                PostUpdate::RouteDefaultFocus(id) => {
+                    if !self.has_node_requesting_focus {
+                        self.set_default_focus(id);
+                    }
+                }
+                PostUpdate::MenuOwns(id) => self.update_menu_item_ids(id),
+                PostUpdate::MenuRole(id) => {
+                    let has_menu_ancestor = self.has_menu_ancestor(id);
+                    if let Some(object) = self.tree.get(&id)
+                        && let Some(role) = &object.role
+                    {
+                        role.update_menu_role(&object.node, has_menu_ancestor);
+                    }
+                }
+                PostUpdate::ActivateTextField(activation) => {
+                    if let Some(strategy) = &self.env.text_editing {
+                        activation.run(strategy);
+                    }
+                }
             }
         }
+        self.has_node_requesting_focus = false;
+    }
+
+    /// `_setDefaultFocus`: visits the route's nodes depth first in traversal order until one takes the focus.
+    fn set_default_focus(&self, route: NodeId) {
+        let mut stack = vec![route];
+        while let Some(id) = stack.pop() {
+            let Some(object) = self.tree.get(&id) else {
+                continue;
+            };
+            // A node without a role does not take focus; keep looking.
+            if object
+                .role
+                .as_ref()
+                .is_some_and(|role| role.focus_as_route_default(&object.node))
+            {
+                return;
+            }
+            stack.extend(object.current_children_in_render_order.iter().rev());
+        }
+    }
+
+    /// `hasMenuAncestor`: whether any ancestor is a menu or a menu bar.
+    fn has_menu_ancestor(&self, id: NodeId) -> bool {
+        let mut current = self.tree.get(&id).and_then(|object| object.parent);
+        while let Some(parent) = current.and_then(|id| self.tree.get(&id)) {
+            if parent
+                .role
+                .as_ref()
+                .is_some_and(|role| role.kind.engine_role().is_menu())
+            {
+                return true;
+            }
+            current = parent.parent;
+        }
+        false
+    }
+
+    /// `_updateMenuItemId`: starting from the menu's node, traverses the tree breadth first, collects the descendant
+    /// menu items (not looking inside them), and sets `aria-owns` to them.
+    fn update_menu_item_ids(&self, menu: NodeId) {
+        let Some(element) = self.tree.get(&menu).and_then(SemanticsObject::element) else {
+            return;
+        };
+        let is_menu_item = |object: &SemanticsObject| {
+            object.role.as_ref().is_some_and(|role| {
+                matches!(
+                    role.kind.engine_role(),
+                    EngineSemanticsRole::MenuItem
+                        | EngineSemanticsRole::MenuItemCheckbox
+                        | EngineSemanticsRole::MenuItemRadio
+                )
+            })
+        };
+        let mut ids = Vec::new();
+        let mut queue: std::collections::VecDeque<NodeId> = self
+            .tree
+            .get(&menu)
+            .map(|object| object.node.children.iter().copied().collect())
+            .unwrap_or_default();
+        while let Some(child) = queue.pop_front() {
+            let Some(object) = self.tree.get(&child) else {
+                continue;
+            };
+            match is_menu_item(object) {
+                true => ids.push(get_id_attribute(child)),
+                false => queue.extend(object.node.children.iter().copied()),
+            }
+        }
+        set_attribute(element, "aria-owns", &ids.join(" "));
     }
 
     /// The scrollable's post-update work: scroll the element to the node's position, size the overflow, place the
@@ -462,17 +622,19 @@ impl Owner {
                 y: 0.0,
             },
         };
+        let target = object.node.target;
         self.recompute_position_and_size(id);
         self.update_children_position_and_size(id);
         self.env.invoke_on_semantics_action(
-            id,
+            target,
             SemanticsAction::ScrollToOffset,
             Some(ActionData::SetScrollOffset(offset)),
         );
     }
 
     /// `aria-owns` from the node's owned ids, those that have elements (Flutter's `_updateTraversalParent`, from the
-    /// parent's side).
+    /// parent's side), after a platform view's element unless the view is hidden (platform_view.dart: the
+    /// traversal order; Safari has no `aria-owns`, webkit 223798, so there the view reads in DOM order).
     fn update_owns(&self, id: NodeId) {
         let Some(object) = self.tree.get(&id) else {
             return;
@@ -480,12 +642,22 @@ impl Owner {
         let Some(element) = object.element() else {
             return;
         };
-        let owned: Vec<String> = object
+        let platform_view = object
             .node
-            .owns
-            .iter()
-            .filter(|owned| self.tree.get(owned).is_some_and(|o| o.role.is_some()))
-            .map(|owned| get_id_attribute(*owned))
+            .platform_view
+            .as_ref()
+            .filter(|_| !object.node.flags.is_hidden)
+            .map(|view| view.dom_id.clone());
+        let owned: Vec<String> = platform_view
+            .into_iter()
+            .chain(
+                object
+                    .node
+                    .owns
+                    .iter()
+                    .filter(|owned| self.tree.get(owned).is_some_and(|o| o.role.is_some()))
+                    .map(|owned| get_id_attribute(*owned)),
+            )
             .collect();
         match owned.is_empty() {
             true => super::dom::remove_attribute(element, "aria-owns"),

@@ -518,7 +518,7 @@ jobs:
           exit $failed
       # The web semantics tree (docs/web-a11y.md): Flutter's semantics test rows in headless Chrome
       # (wasm-bindgen-test, the runner's chromedriver), then hello's tree as Chromium's accessibility layer reads it,
-      # at scale 1 and 2.
+      # at scale 1 and 2, and the native-view example's placeholders owning their views.
       - run: |
           CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
             cargo test -p parallax-web --target wasm32-unknown-unknown --test semantics
@@ -530,6 +530,7 @@ jobs:
             pid=$!
             for _ in $(seq 60); do curl -sf http://127.0.0.1:9223/json/version > /dev/null && break; sleep 0.5; done
             node scripts/web-a11y-checks.mjs http://127.0.0.1:8765/ 9223 || failed=1
+            if [ "$scale" = 1 ]; then node scripts/web-a11y-checks.mjs http://127.0.0.1:8770/ 9223 native-view || failed=1; fi
             kill $pid; wait $pid 2>/dev/null
           done
           exit $failed

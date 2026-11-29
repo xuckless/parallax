@@ -1,15 +1,19 @@
 // Ported from flutter/flutter engine/src/flutter/lib/web_ui/lib/src/engine/semantics/semantics.dart (`SemanticRole`,
-// `GenericRole`), tappable.dart (`SemanticButton`), checkable.dart (`SemanticCheckable`), heading.dart, image.dart,
-// incrementable.dart and scrollable.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The
-// Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+// `GenericRole`), tappable.dart (`SemanticButton`), checkable.dart (`SemanticCheckable`, `SemanticRadioGroup`),
+// heading.dart, image.dart, incrementable.dart, scrollable.dart, platform_view.dart, route.dart
+// (`SemanticRouteBase`, `SemanticDialog`, `SemanticAlertDialog`), link.dart, header.dart, tabs.dart, table.dart,
+// list.dart, menus.dart, alert.dart, landmarks.dart, form.dart and progress_bar.dart @ 3.50.1
+// (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
+// third_party/flutter/LICENSE.
 
 //! A node's role: its element, its ARIA role and its behaviours ([`EngineSemanticsRole::spec`]), plus the state of
 //! the roles that keep their own (the checkable's kind, the image's auxiliary element, the incrementable's
-//! `<input>`, the scrollable's overflow element).
+//! `<input>`, the scrollable's overflow element, the text field's `<input>`, the platform view's element).
 //!
 //! Dropped: gesture modes (Flutter's `GestureMode`, which turns the incrementable's `<input>` off and the
 //! scrollable's overflow to `hidden` while pointer events arrive): Parallax's semantics elements take no pointer
-//! events, so browser gestures on them always come from assistive technology.
+//! events, so browser gestures on them always come from assistive technology. `SemanticRoute` (AccessKit's only routes
+//! are dialogs) and `RouteName` (a dialog names itself by its label).
 
 use super::behaviors::{AccessibilityFocusManager, SemanticBehavior};
 use super::dom::{
@@ -17,10 +21,11 @@ use super::dom::{
     set_attribute, set_style,
 };
 use super::label::LabelRepresentation;
-use super::node::{SemanticsAction, SemanticsNodeUpdate, Tristate};
+use super::node::{ActionTarget, SemanticsAction, SemanticsNodeUpdate, SemanticsRole, Tristate};
 use super::object::{Dirty, Field};
-use super::owner::{PostUpdate, UpdateCx};
+use super::owner::{Env, PostUpdate, UpdateCx};
 use super::role::{ElementKind, EngineSemanticsRole};
+use super::text_field::TextField;
 use gpui::accesskit::NodeId;
 use std::{cell::Cell, rc::Rc};
 use wasm_bindgen::JsCast;
@@ -75,7 +80,8 @@ pub struct Scrollable {
     previous_dom_scroll_position: Rc<Cell<i32>>,
 }
 
-/// A role with its own state, one variant per [`EngineSemanticsRole`].
+/// A role with its own state, one variant per [`EngineSemanticsRole`] that has any (or that its code tells apart);
+/// the roles that are only their [`EngineSemanticsRole::spec`] are `Basic`.
 pub enum RoleKind {
     Generic,
     Button,
@@ -87,6 +93,19 @@ pub enum RoleKind {
     Incrementable(Box<Incrementable>),
     Slider(Box<Incrementable>),
     Scrollable(Scrollable),
+    TextField(Box<TextField>),
+    /// The element hosting the view's content, whose `aria-hidden` follows the node's hidden flag.
+    PlatformView {
+        hosted: Option<web_sys::HtmlElement>,
+    },
+    /// `SemanticRouteBase`: a dialog or an alert dialog.
+    Route(EngineSemanticsRole),
+    Link,
+    /// `_SemanticMenuContainerBase`: a menu or a menu bar.
+    MenuContainer(EngineSemanticsRole),
+    MenuItem,
+    ProgressBar,
+    Basic(EngineSemanticsRole),
 }
 
 impl RoleKind {
@@ -100,6 +119,12 @@ impl RoleKind {
             RoleKind::Incrementable(_) => EngineSemanticsRole::Incrementable,
             RoleKind::Slider(_) => EngineSemanticsRole::Slider,
             RoleKind::Scrollable(_) => EngineSemanticsRole::Scrollable,
+            RoleKind::TextField(_) => EngineSemanticsRole::TextField,
+            RoleKind::PlatformView { .. } => EngineSemanticsRole::PlatformView,
+            RoleKind::Link => EngineSemanticsRole::Link,
+            RoleKind::MenuItem => EngineSemanticsRole::MenuItem,
+            RoleKind::ProgressBar => EngineSemanticsRole::ProgressBar,
+            RoleKind::Route(role) | RoleKind::MenuContainer(role) | RoleKind::Basic(role) => *role,
         }
     }
 }
@@ -118,7 +143,7 @@ impl SemanticRole {
         engine_role: EngineSemanticsRole,
         node: &SemanticsNodeUpdate,
         is_root: bool,
-        cx: &UpdateCx,
+        cx: &mut UpdateCx,
     ) -> Option<Self> {
         let spec = engine_role.spec();
         let element = match spec.element {
@@ -130,15 +155,21 @@ impl SemanticRole {
                 set_style(&element, "font-size", "10px");
                 element
             }
+            ElementKind::Link => {
+                let element = create(cx.document, "a")?;
+                set_style(&element, "display", "block");
+                element
+            }
+            ElementKind::Header => create(cx.document, "header")?,
+            ElementKind::Form => create(cx.document, "form")?,
         };
         init_element(&element, node.id, is_root);
         if let Some(aria_role) = spec.aria_role {
             set_attribute(&element, "role", aria_role);
         }
         let behaviors = spec
-            .behaviors
-            .iter()
-            .copied()
+            .all_behaviors()
+            .into_iter()
             .map(SemanticBehavior::new)
             .collect();
         let kind = match engine_role {
@@ -152,10 +183,10 @@ impl SemanticRole {
                 auxiliary_image_element: None,
             },
             EngineSemanticsRole::Incrementable => {
-                RoleKind::Incrementable(Box::new(Incrementable::new(&element, node.id, cx)?))
+                RoleKind::Incrementable(Box::new(Incrementable::new(&element, node.target, cx)?))
             }
             EngineSemanticsRole::Slider => {
-                RoleKind::Slider(Box::new(Incrementable::new(&element, node.id, cx)?))
+                RoleKind::Slider(Box::new(Incrementable::new(&element, node.target, cx)?))
             }
             EngineSemanticsRole::Scrollable => {
                 // `initState`: the scrollbar must not show, and `overflow` is set per update.
@@ -167,6 +198,45 @@ impl SemanticRole {
                     previous_dom_scroll_position: Rc::new(Cell::new(0)),
                 })
             }
+            EngineSemanticsRole::TextField => {
+                RoleKind::TextField(Box::new(TextField::new(node, &element, cx)?))
+            }
+            EngineSemanticsRole::PlatformView => RoleKind::PlatformView { hosted: None },
+            EngineSemanticsRole::Dialog | EngineSemanticsRole::AlertDialog => {
+                set_attribute(&element, "aria-modal", "true");
+                // When a route is pushed it is expected that the screen reader will focus on something inside it:
+                // a node the framework focused (it requests focus itself), or else the first in traversal order
+                // that takes it, once the DOM tree is established.
+                cx.post.push(PostUpdate::RouteDefaultFocus(node.id));
+                RoleKind::Route(engine_role)
+            }
+            EngineSemanticsRole::Link => RoleKind::Link,
+            EngineSemanticsRole::Menu | EngineSemanticsRole::MenuBar => {
+                RoleKind::MenuContainer(engine_role)
+            }
+            EngineSemanticsRole::MenuItem => RoleKind::MenuItem,
+            EngineSemanticsRole::ProgressBar => RoleKind::ProgressBar,
+            EngineSemanticsRole::Header
+            | EngineSemanticsRole::Tab
+            | EngineSemanticsRole::TabList
+            | EngineSemanticsRole::TabPanel
+            | EngineSemanticsRole::Table
+            | EngineSemanticsRole::Cell
+            | EngineSemanticsRole::Row
+            | EngineSemanticsRole::ColumnHeader
+            | EngineSemanticsRole::RadioGroup
+            | EngineSemanticsRole::Status
+            | EngineSemanticsRole::Alert
+            | EngineSemanticsRole::List
+            | EngineSemanticsRole::ListItem
+            | EngineSemanticsRole::MenuItemCheckbox
+            | EngineSemanticsRole::MenuItemRadio
+            | EngineSemanticsRole::Complementary
+            | EngineSemanticsRole::ContentInfo
+            | EngineSemanticsRole::Main
+            | EngineSemanticsRole::Navigation
+            | EngineSemanticsRole::Region
+            | EngineSemanticsRole::Form => RoleKind::Basic(engine_role),
         };
         Some(Self {
             element,
@@ -188,8 +258,9 @@ impl SemanticRole {
                 // - If a node has a label and no children, assume is a paragraph of text. In HTML text has no ARIA
                 //   role. It's just a DOM node with text inside it.
                 //
-                // A node with no label is there for positioning its children: no role (`role="none"` inside a menu
-                // is batch 2).
+                // A node with no label is there for positioning its children: no role, except `role="none"` inside
+                // a menu, where the browser would expose it as an extra generic child of the menu (decided once the
+                // tree is established: [`SemanticRole::update_menu_role`]).
                 let representation = match (node.label.is_empty(), node.has_children()) {
                     (true, _) => None,
                     (false, true) => Some(LabelRepresentation::AriaLabel),
@@ -199,9 +270,10 @@ impl SemanticRole {
                     Some(LabelRepresentation::AriaLabel) => {
                         set_attribute(&self.element, "role", "group")
                     }
-                    Some(LabelRepresentation::SizedSpan | LabelRepresentation::DomText) | None => {
+                    Some(LabelRepresentation::SizedSpan | LabelRepresentation::DomText) => {
                         remove_attribute(&self.element, "role")
                     }
+                    None => cx.post.push(PostUpdate::MenuRole(node.id)),
                 }
                 if let Some(representation) = representation {
                     self.set_preferred_label_representation(representation);
@@ -254,6 +326,64 @@ impl SemanticRole {
                 self.base_update(node, dirty, cx);
                 self.update_scrollable(node, cx);
             }
+            RoleKind::TextField(_) => {
+                self.base_update(node, dirty, cx);
+                if let RoleKind::TextField(text_field) = &mut self.kind {
+                    text_field.update(node, &self.element, dirty, cx);
+                }
+            }
+            RoleKind::PlatformView { hosted } => {
+                let element = node
+                    .platform_view
+                    .as_ref()
+                    .and_then(|view| cx.document.get_element_by_id(&view.dom_id))
+                    .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok());
+                // `updatePlatformViewAccessibility`: a hidden view is not part of the accessibility tree (its
+                // `aria-owns` goes too, in the owned nodes).
+                match (&element, node.flags.is_hidden) {
+                    (Some(element), true) => set_attribute(element, "aria-hidden", "true"),
+                    (Some(element), false) => remove_attribute(element, "aria-hidden"),
+                    (None, _) => {}
+                }
+                *hosted = element;
+                self.base_update(node, dirty, cx);
+            }
+            RoleKind::Route(_) => {
+                self.base_update(node, dirty, cx);
+                // If the node corresponding to the route also provides the label for itself it is applied as
+                // `aria-label`.
+                match node.flags.names_route {
+                    true => set_attribute(&self.element, "aria-label", &node.label),
+                    false => remove_attribute(&self.element, "aria-label"),
+                }
+            }
+            RoleKind::Link => {
+                self.base_update(node, dirty, cx);
+                if dirty.is(Field::LinkUrl) {
+                    match node.link_url.is_empty() {
+                        true => remove_attribute(&self.element, "href"),
+                        false => set_attribute(&self.element, "href", &node.link_url),
+                    }
+                }
+            }
+            RoleKind::MenuContainer(_) => {
+                self.base_update(node, dirty, cx);
+                // Menu items are not always immediate children of the menu container, so set `aria-owns` after the
+                // semantics tree is finalized.
+                cx.post.push(PostUpdate::MenuOwns(node.id));
+            }
+            RoleKind::MenuItem => {
+                self.base_update(node, dirty, cx);
+                match node.has_expanded_state() {
+                    true => set_attribute(&self.element, "aria-haspopup", "menu"),
+                    false => remove_attribute(&self.element, "aria-haspopup"),
+                }
+            }
+            RoleKind::ProgressBar => {
+                self.base_update(node, dirty, cx);
+                self.update_progress_bar(node);
+            }
+            RoleKind::Basic(_) => self.base_update(node, dirty, cx),
         }
     }
 
@@ -268,7 +398,9 @@ impl SemanticRole {
                 false => set_attribute(&self.element, "px-semantics-identifier", &node.identifier),
             }
         }
-        if dirty.is(Field::Owns) {
+        // A platform view's `aria-owns` also follows its hidden flag.
+        let platform_view_flags = node.platform_view.is_some() && dirty.is(Field::Flags);
+        if dirty.is(Field::Owns) || dirty.is(Field::PlatformView) || platform_view_flags {
             cx.post.push(PostUpdate::Owns(node.id));
         }
     }
@@ -280,6 +412,115 @@ impl SemanticRole {
             .find_map(SemanticBehavior::label_and_value)
         {
             label_and_value.preferred_representation = representation;
+        }
+    }
+
+    /// `role="none"` for a container without a label inside a menu (a generic's, also untappable, or a
+    /// scrollable's), run once the tree is established (`hasMenuAncestor` walks the parents).
+    pub fn update_menu_role(&self, node: &SemanticsNodeUpdate, has_menu_ancestor: bool) {
+        let none = !node.has_label() && has_menu_ancestor;
+        match &self.kind {
+            RoleKind::Generic => match none && !node.is_tappable() {
+                true => set_attribute(&self.element, "role", "none"),
+                false => remove_attribute(&self.element, "role"),
+            },
+            RoleKind::Scrollable(_) => match none {
+                true => set_attribute(&self.element, "role", "none"),
+                false => set_attribute(&self.element, "role", scrollable_aria_role(node)),
+            },
+            RoleKind::Button
+            | RoleKind::Checkable(_)
+            | RoleKind::Heading
+            | RoleKind::Image { .. }
+            | RoleKind::Incrementable(_)
+            | RoleKind::Slider(_)
+            | RoleKind::TextField(_)
+            | RoleKind::PlatformView { .. }
+            | RoleKind::Route(_)
+            | RoleKind::Link
+            | RoleKind::MenuContainer(_)
+            | RoleKind::MenuItem
+            | RoleKind::ProgressBar
+            | RoleKind::Basic(_) => {}
+        }
+    }
+
+    /// `focusAsRouteDefault`: transfers the accessibility focus to the element managed by this role as a result of
+    /// this node taking focus by default (a dialog popping up focuses one of its nodes). Returns whether it took
+    /// the focus.
+    pub fn focus_as_route_default(&self, node: &SemanticsNodeUpdate) -> bool {
+        let focusable = || {
+            self.behaviors
+                .iter()
+                .find_map(SemanticBehavior::focusable)
+                .is_some_and(AccessibilityFocusManager::focus_as_route_default)
+        };
+        let label = || {
+            self.behaviors
+                .iter()
+                .find_map(SemanticBehavior::label)
+                .map(|label_and_value| label_and_value.focus_as_route_default(&self.element))
+                .is_some()
+        };
+        match &self.kind {
+            // Case 1: the node has input focus: the input focus system decides. Case 2: a container of other nodes,
+            // or no label: let the search continue. Case 3: visual or informational: move only the accessibility
+            // focus.
+            RoleKind::Generic => match node.is_focusable() {
+                true => focusable(),
+                false if node.has_children() || !node.has_label() => false,
+                false => label(),
+            },
+            RoleKind::Heading => match node.is_focusable() {
+                true => focusable(),
+                false => label(),
+            },
+            RoleKind::Incrementable(incrementable) | RoleKind::Slider(incrementable) => {
+                super::dom::focus_without_scroll(&incrementable.element);
+                true
+            }
+            RoleKind::TextField(text_field) => text_field.focus_as_route_default(),
+            // Routes look inside themselves; nothing is known to focus inside a platform view.
+            RoleKind::Route(_) | RoleKind::PlatformView { .. } => false,
+            RoleKind::Button
+            | RoleKind::Checkable(_)
+            | RoleKind::Image { .. }
+            | RoleKind::Scrollable(_)
+            | RoleKind::Link
+            | RoleKind::MenuContainer(_)
+            | RoleKind::MenuItem
+            | RoleKind::ProgressBar
+            | RoleKind::Basic(_) => focusable(),
+        }
+    }
+
+    /// `SemanticsProgressBar._updateAriaAttributes`: the range and the value, a percentage as a value in the range.
+    fn update_progress_bar(&self, node: &SemanticsNodeUpdate) {
+        if !node.min_value.is_empty() {
+            set_attribute(&self.element, "aria-valuemin", &node.min_value);
+        }
+        if !node.max_value.is_empty() {
+            set_attribute(&self.element, "aria-valuemax", &node.max_value);
+        }
+        if node.value.is_empty() {
+            return;
+        }
+        let value = &node.value;
+        if value.parse::<f64>().is_ok() {
+            set_attribute(&self.element, "aria-valuenow", value);
+        } else if let Some(percentage) = value.strip_suffix('%') {
+            let range = (node.min_value.parse::<f64>(), node.max_value.parse::<f64>());
+            if let (Ok(percentage), (Ok(min), Ok(max))) = (percentage.parse::<f64>(), range) {
+                let calculated_value = min + (percentage / 100.0) * (max - min);
+                set_attribute(
+                    &self.element,
+                    "aria-valuenow",
+                    &calculated_value.to_string(),
+                );
+            }
+            set_attribute(&self.element, "aria-valuetext", value);
+        } else {
+            set_attribute(&self.element, "aria-valuetext", value);
         }
     }
 
@@ -360,8 +601,11 @@ impl SemanticRole {
         let RoleKind::Scrollable(scrollable) = &mut self.kind else {
             return;
         };
-        // `role="none"` for an unlabelled scrollable inside a menu is batch 2.
-        set_attribute(&self.element, "role", "group");
+        // An unlabelled scrollable inside a menu is `role="none"`, once the tree is established.
+        set_attribute(&self.element, "role", scrollable_aria_role(node));
+        if !node.has_label() {
+            cx.post.push(PostUpdate::MenuRole(node.id));
+        }
         let can_scroll =
             node.is_vertical_scroll_container() || node.is_horizontal_scroll_container();
         if !can_scroll {
@@ -410,7 +654,15 @@ impl SemanticRole {
             | RoleKind::Heading
             | RoleKind::Image { .. }
             | RoleKind::Incrementable(_)
-            | RoleKind::Slider(_) => None,
+            | RoleKind::Slider(_)
+            | RoleKind::TextField(_)
+            | RoleKind::PlatformView { .. }
+            | RoleKind::Route(_)
+            | RoleKind::Link
+            | RoleKind::MenuContainer(_)
+            | RoleKind::MenuItem
+            | RoleKind::ProgressBar
+            | RoleKind::Basic(_) => None,
         }
     }
 
@@ -463,8 +715,8 @@ impl SemanticRole {
         }
     }
 
-    /// Called when the node is removed, or changes its role.
-    pub fn dispose(&mut self) {
+    /// Called when the node `id` is removed, or changes its role.
+    pub fn dispose(&mut self, id: NodeId, env: &Env) {
         remove_attribute(&self.element, "role");
         for behavior in &mut self.behaviors {
             behavior.dispose(&self.element);
@@ -488,8 +740,33 @@ impl SemanticRole {
                 incrementable.element.remove();
             }
             RoleKind::Scrollable(scrollable) => scrollable.clean_up(&self.element),
-            RoleKind::Generic | RoleKind::Button | RoleKind::Heading => {}
+            RoleKind::TextField(text_field) => text_field.dispose(id, env.text_editing.as_ref()),
+            RoleKind::PlatformView { hosted } => {
+                if let Some(hosted) = hosted.take() {
+                    remove_attribute(&hosted, "aria-hidden");
+                }
+            }
+            RoleKind::Route(_) => {
+                remove_attribute(&self.element, "aria-modal");
+                remove_attribute(&self.element, "aria-label");
+            }
+            RoleKind::MenuContainer(_) => remove_attribute(&self.element, "aria-owns"),
+            RoleKind::MenuItem => remove_attribute(&self.element, "aria-haspopup"),
+            RoleKind::Generic
+            | RoleKind::Button
+            | RoleKind::Heading
+            | RoleKind::Link
+            | RoleKind::ProgressBar
+            | RoleKind::Basic(_) => {}
         }
+    }
+}
+
+/// The scrollable's ARIA role: a group, or AccessKit's list when the list scrolls itself.
+fn scrollable_aria_role(node: &SemanticsNodeUpdate) -> &'static str {
+    match node.role == SemanticsRole::List {
+        true => "list",
+        false => "group",
     }
 }
 
@@ -542,7 +819,7 @@ impl Scrollable {
 }
 
 impl Incrementable {
-    fn new(element: &web_sys::HtmlElement, id: NodeId, cx: &UpdateCx) -> Option<Self> {
+    fn new(element: &web_sys::HtmlElement, target: ActionTarget, cx: &UpdateCx) -> Option<Self> {
         let input: web_sys::HtmlInputElement =
             cx.document.create_element("input").ok()?.dyn_into().ok()?;
         append(element, &input);
@@ -564,16 +841,16 @@ impl Incrementable {
                 };
                 if new_input_value > current.get() {
                     current.set(current.get() + 1);
-                    env.invoke_on_semantics_action(id, SemanticsAction::Increase, None);
+                    env.invoke_on_semantics_action(target, SemanticsAction::Increase, None);
                 } else if new_input_value < current.get() {
                     current.set(current.get() - 1);
-                    env.invoke_on_semantics_action(id, SemanticsAction::Decrease, None);
+                    env.invoke_on_semantics_action(target, SemanticsAction::Decrease, None);
                 }
             })
         };
         let mut focus_manager = AccessibilityFocusManager::default();
         let input_element: &web_sys::HtmlElement = input.unchecked_ref();
-        focus_manager.manage(id, input_element, cx.env);
+        focus_manager.manage(target, input_element, cx.env);
         Some(Self {
             element: input,
             focus_manager,

@@ -25,6 +25,8 @@ pub mod host;
 pub mod owner;
 #[cfg(target_family = "wasm")]
 pub mod roles;
+#[cfg(target_family = "wasm")]
+pub mod text_field;
 
 pub use mode::SemanticsMode;
 
