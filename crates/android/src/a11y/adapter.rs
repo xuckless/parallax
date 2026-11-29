@@ -4,7 +4,8 @@
 // return `Error` instead of panicking; a node that vanished between lookups makes an action return `None` instead of
 // panicking (the same change as AccessKit #799); crate-private; no `InjectingAdapter` (dropped, see PORTED.md).
 // Added: the `native_view` argument, a node's real Android View child, and `on_hover_event`'s `is_native_view`, a
-// hover over one left to that View (docs/android-a11y.md#native-views).
+// hover over one left to that View (docs/android-a11y.md#native-views). From Flutter (BSD-3-Clause, see
+// third_party/flutter/LICENSE): `ACTION_EXPAND` / `ACTION_COLLAPSE` in `perform_simple_action` (node.rs header).
 //
 // Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `node_added`, `node_updated`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #798 (8b751e7, events only when there are some) in `update_if_active`.
 
@@ -515,6 +516,17 @@ impl Adapter {
                     data: (!is_range_control).then_some(ActionData::ScrollUnit(ScrollUnit::Page)),
                 }
             }
+            // Parallax, from Flutter's AccessibilityBridge.performAction: expand and collapse go to GPUI.
+            ACTION_EXPAND | ACTION_COLLAPSE => ActionRequest {
+                action: if action == ACTION_EXPAND {
+                    Action::Expand
+                } else {
+                    Action::Collapse
+                },
+                target_tree,
+                target_node,
+                data: None,
+            },
             ACTION_ACCESSIBILITY_FOCUS => {
                 self.accessibility_focus = Some(virtual_view_id);
                 events.push(QueuedEvent::InvalidateHost);

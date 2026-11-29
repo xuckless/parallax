@@ -72,10 +72,10 @@ emulator's dump checks. AccessKit's behaviour is the expected one where it diffe
   `clickable` flag with the click action (`configureTappable`), `itSetsHeadingWhenHeadingLevelIsPositive`,
   `itDescribesTextFieldsWithTextAndHint` (a field's label is its hint, as an `EditText`'s), `itAddsCollectionInfoAPI32/33`
   and `itAddsCollectionItemInfoAPI32/33` (from GPUI's set size and positions; Flutter's rule for nested scroll views,
-  which keys off the accessibility focus, is not ported).
+  which keys off the accessibility focus, is not ported), `itSetsExpandedStateBasedOnFlagsCorrectly` and expand / collapse
+  (from API 36, as Flutter: the emulator's API 35 shows none).
 - **Gaps (AccessKit sets none of it):**
-  `itSetsExpandedStateBasedOnFlagsCorrectly`,
-  expand/collapse, `itCanPerformSetText`, `itSetsNodeImportantForAccessibility*`, `itSetsTraversalAfter`,
+  `itCanPerformSetText`, `itSetsNodeImportantForAccessibility*`, `itSetsTraversalAfter`,
   `itSetsTooltipCorrectly`, `itSetsIdentifierCorrectly`, the API 36 checked/expanded content changes.
 - **Not applicable:** channels, routes and announcements, locale spans, OS flags (bold text, invert colours, high
   contrast, animations: [os-settings.md](os-settings.md)), release.

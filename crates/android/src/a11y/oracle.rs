@@ -416,6 +416,29 @@ fn node_infos() {
                 info.hint().is_none() && info.content_description().as_deref() == Some("OK")
             },
         },
+        InfoRow {
+            name: "itSetsExpandedStateBasedOnFlagsCorrectly: not expandable",
+            node: || Node::new(Role::Button),
+            holds: |info| info.expanded_state().is_none(),
+        },
+        InfoRow {
+            name: "itSetsExpandedStateBasedOnFlagsCorrectly: collapsed",
+            node: || {
+                let mut node = Node::new(Role::Button);
+                node.set_expanded(false);
+                node
+            },
+            holds: |info| info.expanded_state() == Some(EXPANDED_STATE_COLLAPSED),
+        },
+        InfoRow {
+            name: "itSetsExpandedStateBasedOnFlagsCorrectly: expanded",
+            node: || {
+                let mut node = Node::new(Role::Button);
+                node.set_expanded(true);
+                node
+            },
+            holds: |info| info.expanded_state() == Some(EXPANDED_STATE_FULL),
+        },
     ];
     for row in rows {
         let tree = accesskit_consumer::Tree::new(window(vec![(row.node)()], ROOT), true);
@@ -553,6 +576,30 @@ fn accessibility_focus() {
         ]),
         "itClearsFocusedNodeBeforeSendingEvent"
     );
+}
+
+/// AccessibilityBridge.performAction's ACTION_EXPAND and ACTION_COLLAPSE go to GPUI.
+#[test]
+fn expand_and_collapse() {
+    let mut node = bounded(Role::Button, [0.0, 0.0, 20.0, 20.0]);
+    node.set_expanded(false);
+    node.add_action(Action::Expand);
+    let update = window(vec![node], ROOT);
+    for (name, action, expected) in [
+        ("performAction ACTION_EXPAND", ACTION_EXPAND, Action::Expand),
+        (
+            "performAction ACTION_COLLAPSE",
+            ACTION_COLLAPSE,
+            Action::Collapse,
+        ),
+    ] {
+        let mut adapter = active(&update);
+        let id = adapter.java_id(NodeId(1), TreeId::ROOT).expect("node 1");
+        let (events, requests) = perform(&mut adapter, id, simple(action));
+        assert!(events.is_some(), "{name}");
+        let asked: Vec<Action> = requests.iter().map(|request| request.action).collect();
+        assert_eq!(asked, vec![expected], "{name}");
+    }
 }
 
 /// sendFocusAccessibilityEvent: GPUI moving input focus (Flutter's `focus` message) raises `TYPE_VIEW_FOCUSED`.

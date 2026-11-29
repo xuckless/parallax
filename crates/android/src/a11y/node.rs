@@ -22,6 +22,7 @@
 // - `configureHeading`: a heading is one (`is_heading`).
 // - `configureLabelAndValue`, `SemanticsNode.getTextFieldHint`: a text field's label and placeholder are its hint, not its description (`hint`).
 // - `configureCollection`, `configureCollectionItem`: a set's container and items get collection info (`collection`, `collection_item`), from GPUI's set size and positions.
+// - `configureExpanded`, `performAction`'s `ACTION_EXPAND` / `ACTION_COLLAPSE`: an expandable node's state and actions from API 36 (`expanded_state`), and the actions reach GPUI (adapter.rs).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -310,6 +311,17 @@ impl NodeWrapper<'_> {
         None
     }
 
+    /// Flutter's `configureExpanded` (API 36): an expandable node's `EXPANDED_STATE_*`, `None` for one that is not.
+    pub(crate) fn expanded_state(&self) -> Option<jint> {
+        self.0.data().is_expanded().map(|expanded| {
+            if expanded {
+                EXPANDED_STATE_FULL
+            } else {
+                EXPANDED_STATE_COLLAPSED
+            }
+        })
+    }
+
     /// Flutter's `configureHeading` (`headingLevel > 0`): AccessKit's heading role.
     pub(crate) fn is_heading(&self) -> bool {
         self.0.role() == Role::Heading
@@ -519,6 +531,19 @@ impl NodeWrapper<'_> {
         }
 
         env.call_method(node_info, "setHeading", "(Z)V", &[self.is_heading().into()])?;
+        let expanded_state = match self.expanded_state() {
+            Some(state) if sdk_int(env)? >= API_EXPANDED_STATE => Some(state),
+            Some(_) | None => None,
+        };
+        if let Some(state) = expanded_state {
+            env.call_method(node_info, "setExpandedState", "(I)V", &[state.into()])?;
+            if self.0.supports_action(Action::Expand, &filter) {
+                add_action(env, node_info, ACTION_EXPAND)?;
+            }
+            if self.0.supports_action(Action::Collapse, &filter) {
+                add_action(env, node_info, ACTION_COLLAPSE)?;
+            }
+        }
         if let Some(Collection { rows, columns }) = self.collection() {
             let class =
                 env.find_class("android/view/accessibility/AccessibilityNodeInfo$CollectionInfo")?;

@@ -1,7 +1,8 @@
 // Ported from AccessKit/accesskit platforms/android/src/util.rs @ accesskit_android-v0.7.5
 // (c88605b96d04431f9c3c792464a0f2f253480e94). Copyright 2025 The AccessKit Authors. MIT OR Apache-2.0, see
 // LICENSE-ACCESSKIT. Parallax changes: JNI failures return `Error` instead of panicking.
-// From Flutter (BSD-3-Clause, see third_party/flutter/LICENSE): `Range::from_node`'s open ends for a progress bar (node.rs header).
+// From Flutter (BSD-3-Clause, see third_party/flutter/LICENSE): `Range::from_node`'s open ends for a progress bar, the
+// expand and collapse constants, `sdk_int` (node.rs header).
 //
 // Fixes from AccessKit main, one commit each: #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #803 (c4e9eeb) `is_accessibility_enabled`, asked per raise rather than kept in a global.
 
@@ -30,6 +31,9 @@ pub(crate) const ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY: jint = 1 << 9;
 pub(crate) const ACTION_SCROLL_FORWARD: jint = 1 << 12;
 pub(crate) const ACTION_SCROLL_BACKWARD: jint = 1 << 13;
 pub(crate) const ACTION_SET_SELECTION: jint = 1 << 17;
+// Parallax, from Flutter: expand and collapse.
+pub(crate) const ACTION_EXPAND: jint = 1 << 18;
+pub(crate) const ACTION_COLLAPSE: jint = 1 << 19;
 pub(crate) const ACTION_SET_PROGRESS: jint = 0x0102003d;
 
 pub(crate) const ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT: &str =
@@ -73,6 +77,12 @@ pub(crate) const MOVEMENT_GRANULARITY_CHARACTER: jint = 1 << 0;
 pub(crate) const MOVEMENT_GRANULARITY_WORD: jint = 1 << 1;
 pub(crate) const MOVEMENT_GRANULARITY_LINE: jint = 1 << 2;
 pub(crate) const MOVEMENT_GRANULARITY_PARAGRAPH: jint = 1 << 3;
+
+// Parallax, from Flutter: `AccessibilityNodeInfo.EXPANDED_STATE_*` (API 36).
+pub(crate) const EXPANDED_STATE_COLLAPSED: jint = 1;
+pub(crate) const EXPANDED_STATE_FULL: jint = 3;
+/// The first API level with `AccessibilityNodeInfo.setExpandedState`.
+pub(crate) const API_EXPANDED_STATE: jint = 36;
 
 pub(crate) const RANGE_TYPE_INT: jint = 0;
 pub(crate) const RANGE_TYPE_FLOAT: jint = 1;
@@ -232,6 +242,13 @@ fn get_context<'local>(env: &mut JNIEnv<'local>, view: &JObject) -> Result<JObje
     Ok(env
         .call_method(view, "getContext", "()Landroid/content/Context;", &[])?
         .l()?)
+}
+
+/// `Build.VERSION.SDK_INT`.
+pub(crate) fn sdk_int(env: &mut JNIEnv) -> Result<jint, Error> {
+    Ok(env
+        .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
+        .i()?)
 }
 
 pub(crate) fn get_package_name<'local>(
