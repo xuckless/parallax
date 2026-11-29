@@ -31,14 +31,15 @@ expose: Android (uiautomator), iOS (idb), web (CDP), Linux (AT-SPI), Windows (UI
 One row per line, so shell checks can grep it.
 
 - `entry`, `nodes`: per node, AccessKit's `role` and `name` (label), `value`, `states` (AccessKit property names:
-  `level`, `toggled`, `numeric_value` and its range and step, `position_in_set`, `size_of_set`, `modal`), its exact
+  `level`, `toggled`, `numeric_value` and its range and step, `position_in_set` (from 0, AccessKit's terms; hello
+  passes ARIA's 1-based position, [patch 0080](../patches/0080-a11y-aria-set-position.patch)), `size_of_set` (on the
+  list, where 0080 moves it), `modal`, `live`, `scroll_y` and its min and max in physical pixels), its exact
   `actions`, and `parent`: the nearest ancestor with an id, or `window`. Mapping a role to each platform's name is the
   adapter's job.
-- `actions`: `(id, action, data)` sent on a fresh screen after the `given` actions, then the rows in `expect` (only
+- `actions`: `(id, action, data)` (`data`: `numeric_value` or `value`) sent on a fresh screen after the `given` actions, then the rows in `expect` (only
   the keys each names; `"present": false` means the node is gone) and the `focus`.
-- `todo` on a row names what a Wave 17 lane still adds there (live regions, scroll, text-field actions); the test
-  ignores it. When that lands, move it into the row. `pending_nodes` and `pending_actions` wait the same way (the
-  native-view placeholder belongs to [examples/native-view](examples-native-view.md)).
+- `pending_nodes` names nodes another example owns (the native-view placeholder belongs to
+  [examples/native-view](examples-native-view.md)); the test ignores it.
 
 To add a control: add it to a11y.rs with an id, add its row (and an action row if it acts), run the host test.
 

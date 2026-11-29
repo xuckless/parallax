@@ -18,14 +18,14 @@ use crate::Hello;
 
 const EXPECTED: &str = include_str!("../../a11y/expected.json");
 
-/// Row keys that are not node properties: what the row is about, or notes for later.
-const NOT_PROPERTIES: [&str; 3] = ["id", "todo", "present"];
+/// Row keys that are not node properties: what the row is about.
+const NOT_PROPERTIES: [&str; 2] = ["id", "present"];
 
 /// Reads one state off a node.
 type ReadState = fn(&Node) -> Value;
 
 /// State name → its value on a node, as the table writes it. Add a row to check another AccessKit property.
-const STATES: [(&str, ReadState); 9] = [
+const STATES: [(&str, ReadState); 13] = [
     ("level", |node| json!(node.level())),
     ("toggled", |node| {
         json!(node.toggled().map(|toggled| format!("{toggled:?}")))
@@ -39,6 +39,12 @@ const STATES: [(&str, ReadState); 9] = [
     ("position_in_set", |node| json!(node.position_in_set())),
     ("size_of_set", |node| json!(node.size_of_set())),
     ("modal", |node| json!(node.is_modal())),
+    ("live", |node| {
+        json!(node.live().map(|live| format!("{live:?}")))
+    }),
+    ("scroll_y", |node| json!(node.scroll_y())),
+    ("scroll_y_min", |node| json!(node.scroll_y_min())),
+    ("scroll_y_max", |node| json!(node.scroll_y_max())),
 ];
 
 /// The last tree the window sent, by accessibility id.
@@ -203,11 +209,16 @@ fn press(cx: &mut VisualTestContext, request: &Value) {
             .as_str()
             .expect("an action names its action"),
     );
-    let data = request
-        .get("data")
+    let data = request.get("data");
+    let numeric = data
         .and_then(|data| data.get("numeric_value"))
         .and_then(Value::as_f64)
         .map(ActionData::NumericValue);
+    let text = data
+        .and_then(|data| data.get("value"))
+        .and_then(Value::as_str)
+        .map(|value| ActionData::Value(value.into()));
+    let data = numeric.or(text);
     cx.simulate_a11y_action(ActionRequest {
         action,
         target_tree: TreeId::ROOT,

@@ -9,7 +9,11 @@
 
 use parallax::gpui::{
     AccessibleAction, Context, Div, EventEmitter, FocusHandle, IntoElement, Role, SharedString,
-    Stateful, Toggled, Window, accesskit::ActionData, div, prelude::*, px, relative, rgb, rgba,
+    Stateful, Toggled, Window,
+    accesskit::{ActionData, Live},
+    div,
+    prelude::*,
+    px, relative, rgb, rgba,
 };
 
 use crate::text_field::TextField;
@@ -192,12 +196,12 @@ impl Render for A11yDemo {
                         },
                         cx,
                     ))
-                    // TODO(lane A, aria_live): `.aria_live(Polite)` once the core patch lands; expected.json's row
-                    // carries it under "todo".
+                    // A polite live region: screen readers read the new count without moving focus (patch 0074).
                     .child({
                         let count = format!("Count: {}", self.count);
                         node("a11y-counter")
                             .role(Role::Status)
+                            .aria_live(Live::Polite)
                             .aria_label(count.clone())
                             .child(count)
                     }),

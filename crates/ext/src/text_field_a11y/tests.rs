@@ -4,9 +4,9 @@ use gpui::accesskit::{
     Action, ActionData, ActionRequest, Node, NodeId, Role, TextPosition, TextSelection, TreeId,
 };
 use gpui::{
-    Bounds, Context, EntityInputHandler, FocusHandle, InteractiveElement as _, IntoElement, Pixels,
-    PASSWORD_MASKING_CHARACTER, Point, Render, StatefulInteractiveElement as _, TestAppContext, TextInputConfiguration,
-    UTF16Selection, VisualTestContext, Window, div,
+    Bounds, Context, EntityInputHandler, FocusHandle, InteractiveElement as _, IntoElement,
+    PASSWORD_MASKING_CHARACTER, Pixels, Point, Render, StatefulInteractiveElement as _,
+    TestAppContext, TextInputConfiguration, UTF16Selection, VisualTestContext, Window, div,
 };
 
 use super::{FieldText, TextFieldA11yExt as _};
