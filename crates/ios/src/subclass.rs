@@ -206,7 +206,11 @@ impl SubclassingAdapter {
         let subclass = match subclasses.iter().find(|entry| entry.0 == prev_class) {
             Some(entry) => entry.1,
             None => {
-                let name = format!("AccessKitSubclassOf{}", prev_class.name().to_string_lossy());
+                // Parallax prefix: our subclass can coexist with AccessKit's own `AccessKitSubclassOf…` in one app.
+                let name = format!(
+                    "ParallaxAccessKitSubclassOf{}",
+                    prev_class.name().to_string_lossy()
+                );
                 let builder = CString::new(name.clone())
                     .ok()
                     .and_then(|c_name| ClassBuilder::new(&c_name, prev_class));
