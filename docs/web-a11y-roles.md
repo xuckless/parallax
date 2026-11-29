@@ -35,7 +35,7 @@ role's element, ARIA role and behaviours (`EngineSemanticsRole::spec` in
 GPUI's text input on the web runs through gpui_web's IME mirror, a hidden `<textarea>` that holds DOM focus while a
 field has GPUI's focus ([web-text-input.md](web-text-input.md)). The field's `<input>`
 ([text_field.rs](../crates/web/src/semantics/text_field.rs)) is what a screen reader finds and reads (label, value,
-hint, required, type). Focusing it sends `Focus`; GPUI focuses the field, gpui_web gives the mirror DOM focus, and
+hint, required, type; a password's `<input>` stays empty, as Flutter's). Focusing it sends `Focus`; GPUI focuses the field, gpui_web gives the mirror DOM focus, and
 the next update hands the field over: the mirror gets `id="px-text-editing-element"`, the field's `aria-label`,
 `aria-description` and `aria-required`, the field's element `aria-owns` it and its own `<input>` is `hidden`. Typing,
 IMEs and software keyboards then work as they do without a screen reader. When GPUI's focus leaves, the mirror loses

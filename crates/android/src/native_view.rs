@@ -222,12 +222,17 @@ impl NativeViews {
     /// went is hidden again ([`Stitched::importance_changes`]).
     pub(crate) fn set_a11y_nodes(&self, nodes: &[NativeViewA11yNode]) {
         let views = self.attached();
-        let next = Stitched::of(nodes.iter().filter_map(|node| {
-            let view = views
+        let next = Stitched(
+            nodes
                 .iter()
-                .find(|view| view.id == node.view && view.a11y_view.is_some())?;
-            Some((node.node_id, view.handle, node.tree_id.is_some()))
-        }));
+                .filter_map(|node| {
+                    let view = views
+                        .iter()
+                        .find(|view| view.id == node.view && view.a11y_view.is_some())?;
+                    Some((node.node_id, view.handle))
+                })
+                .collect(),
+        );
         let changes = self.stitched.borrow().importance_changes(&next);
         self.stitched.replace(next);
         let Some(host) = self.host.get() else {

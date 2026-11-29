@@ -11,8 +11,8 @@
 //! Dropped: the editing strategy's own editing (`enable`, `addEventHandlers`, the `input` / `selectionchange` /
 //! `keydown` handlers, the editing state, autofill forms, the framework's style; the mirror has them), the blur rule
 //! (the field deactivates when GPUI's focus leaves it), `SemanticsValidationResult` (`aria-invalid`: AccessKit's
-//! `invalid` is not in GPUI's tree), `hitTestBehavior`. Changed: the `<input>`'s value is the node's value (Flutter
-//! leaves it empty, flutter#147200), and its font is 16 px everywhere (`_applyIosMinimumFontSize`: invisible, and
+//! `invalid` is not in GPUI's tree), `hitTestBehavior`. Changed: the `<input>`'s value is the node's value unless the field
+//! is obscured (Flutter leaves every one empty, flutter#147200), and its font is 16 px everywhere (`_applyIosMinimumFontSize`: invisible, and
 //! no framework style ever comes).
 
 use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute, set_style};
@@ -242,7 +242,13 @@ impl TextField {
         }
         self.update_input_type(node);
         if dirty.is(Field::Value) {
-            self.set_value(&node.value);
+            // An obscured field's `<input>` stays empty, as Flutter's always does: no value of a password, even a
+            // masked one, reaches the DOM.
+            self.set_value(if node.flags.is_obscured {
+                ""
+            } else {
+                &node.value
+            });
         }
         if node.has_focus() && node.is_enabled() {
             cx.will_request_focus();

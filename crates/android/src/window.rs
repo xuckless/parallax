@@ -1,5 +1,5 @@
 //! GPUI's `PlatformWindow` on Android: one Activity's window, filling it. State lives in its [`ActivityWindow`] (and
-//! the Activity's stage in the app's [`Shell`]); this type answers GPUI from them. Stubs are marked "Not yet on Android" and listed in `docs/android.md`.
+//! the Activity's stage in the app's [`Shell`]); this type answers GPUI from them. Stubs are marked "Not yet on Android" and listed in `docs/android-stubs.md`.
 
 use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Rc, sync::Arc};
 

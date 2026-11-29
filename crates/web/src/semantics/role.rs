@@ -11,6 +11,7 @@
 
 use super::label::LabelRepresentation;
 use super::node::{CheckedState, SemanticsAction, SemanticsNodeUpdate, SemanticsRole, Tristate};
+use gpui::Assertiveness;
 
 /// Flutter's `EngineSemanticsRole`. Dropped: `route` (AccessKit's only routes are dialogs) and `loadingSpinner`
 /// (AccessKit has no spinner).
@@ -329,8 +330,9 @@ impl SemanticsNodeUpdate {
         self.flags.is_focused == Tristate::IsTrue
     }
 
-    pub fn is_live_region(&self) -> bool {
-        self.flags.is_live_region && !self.flags.is_hidden
+    /// A shown live region's politeness.
+    pub fn live_region(&self) -> Option<Assertiveness> {
+        self.flags.live.filter(|_| !self.flags.is_hidden)
     }
 
     pub fn is_enabled(&self) -> bool {

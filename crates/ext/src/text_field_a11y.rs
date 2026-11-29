@@ -18,14 +18,6 @@ use gpui::{Context, EntityInputHandler, StatefulInteractiveElement, Window};
 
 use crate::text_selection::Lines;
 
-/// (password, lines) → role. To add a kind of field: a row.
-const ROLES: [(bool, Lines, Role); 4] = [
-    (false, Lines::Single, Role::TextInput),
-    (false, Lines::Multi, Role::MultilineTextInput),
-    (true, Lines::Single, Role::PasswordInput),
-    (true, Lines::Multi, Role::PasswordInput),
-];
-
 /// What a field shows assistive technology in one frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldText {
@@ -61,11 +53,13 @@ impl FieldText {
         }
     }
 
+    /// (password, lines) → role. To add a kind of field: an arm.
     pub fn role(&self) -> Role {
-        ROLES
-            .iter()
-            .find(|(password, lines, _)| *password == self.password && *lines == self.lines)
-            .map_or(Role::TextInput, |(_, _, role)| *role)
+        match (self.password, self.lines) {
+            (false, Lines::Single) => Role::TextInput,
+            (false, Lines::Multi) => Role::MultilineTextInput,
+            (true, Lines::Single | Lines::Multi) => Role::PasswordInput,
+        }
     }
 
     /// The field's lines as AccessKit text runs (each keeps its line break); an empty last line is a run too, so the

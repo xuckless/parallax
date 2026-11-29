@@ -3,34 +3,28 @@
 // (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
 // third_party/flutter/LICENSE.
 
-//! Verbal announcements through two hidden `aria-live` regions, polite and assertive. Dropped: `handleMessage` (the
+//! Verbal announcements through two hidden `aria-live` regions, polite and assertive: the DOM writer only. GPUI owns
+//! the rest (patch 0074's `announce.rs`): `Assertiveness`, and the non-breaking space that makes a repeated message
+//! a change (its live node's text alternates, so the live region here sees a new label). Dropped: `handleMessage` (the
 //! `flutter/accessibility` channel); live regions call [`AccessibilityAnnouncements::announce`] directly.
 
 use super::dom::{append, create, set_attribute, set_style};
+use gpui::Assertiveness;
 use std::time::Duration;
 use wasm_bindgen::{JsCast, closure::Closure};
 
 /// The tag name for the accessibility announcements host.
 pub const ANNOUNCEMENTS_HOST_TAG: &str = "px-announcement-host";
 
-/// Determines the assertiveness level of the accessibility announcement.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Assertiveness {
-    Polite,
-    Assertive,
-}
-
-/// Duration for which a live message will be present in the DOM for the screen reader to announce it.
-pub const LIVE_MESSAGE_DURATION: Duration = Duration::from_millis(300);
+/// Duration for which a live message will be present in the DOM for the screen reader to announce it: GPUI's
+/// `LIVE_MESSAGE_DURATION` (patch 0074), crate-private there; use it once GPUI exports it.
+const LIVE_MESSAGE_DURATION: Duration = Duration::from_millis(300);
 
 /// Makes accessibility announcements using `aria-live` DOM elements.
 pub struct AccessibilityAnnouncements {
     host: web_sys::HtmlElement,
     polite_element: web_sys::HtmlElement,
     assertive_element: web_sys::HtmlElement,
-    /// Whether to append a space at the end of the message, so that the same message announced twice still changes
-    /// the region's text (a screen reader reads changes only).
-    append_space: std::cell::Cell<bool>,
 }
 
 impl AccessibilityAnnouncements {
@@ -46,7 +40,6 @@ impl AccessibilityAnnouncements {
             host,
             polite_element,
             assertive_element,
-            append_space: std::cell::Cell::new(false),
         })
     }
 
@@ -71,12 +64,7 @@ impl AccessibilityAnnouncements {
         if let (Some(modal_dialog), Some(_)) = (&modal_dialog, &original_parent) {
             append(modal_dialog, &aria_live_element);
         }
-        let append_space = self.append_space.get();
-        let message_text = match append_space {
-            true => format!("{message}\u{00A0}"),
-            false => message.to_string(),
-        };
-        self.append_space.set(!append_space);
+        let message_text = message.to_string();
         // Set the text in a separate task, so the screen reader sees a change after the region exists.
         let element = aria_live_element.clone();
         set_timeout(&window, Duration::ZERO, move || {

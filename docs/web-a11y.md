@@ -49,7 +49,7 @@ Text scale ([patch 0078](../patches/0078-web-text-scale.patch)): `App::text_scal
   `CHROMEDRIVER=<chromedriver> CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner cargo test -p
   parallax-web --target wasm32-unknown-unknown --test semantics` (wasm-bindgen-test-runner at the lock file's
   version, a chromedriver matching the browser) ([tests/semantics.rs](../crates/web/tests/semantics.rs)).
-- hello: [web-a11y-checks.mjs](../scripts/web-a11y-checks.mjs) `<hello url> <chromium port>` (`--dump` prints the tree):
+- hello: [web-a11y-checks.mjs](../scripts/web-a11y-checks.mjs) `<hello url> <chromium port>` (`--dump` prints the tree; CDP client: [cdp.mjs](../scripts/cdp.mjs)):
   the placeholder, activation, the host's box and scale, every row of hello's
   [expected table](../examples/hello/a11y/expected.json) as Chromium's accessibility layer reads it (the dialog's
   after opening it), Click, the check box and the slider reaching GPUI, the text field handing focus to the IME mirror

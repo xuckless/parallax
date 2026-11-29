@@ -9,7 +9,8 @@ and the tables it is matched against. Flutter's `AccessibilityBridgeTest` rows: 
 
 TalkBack ships only in Google Play system images: AVD `parallax_talkback_35` (`system-images;android-35;google_apis_playstore;x86_64`,
 Pixel 7). Start it headless, as [gate-1.md](gate-1.md) does, then `cargo parallax run android`. With the app running,
-[`scripts/android-a11y.sh`](../scripts/android-a11y.sh):
+[`scripts/android-a11y.sh`](../scripts/android-a11y.sh) (adb helpers shared with android-smoke.sh:
+[adb-helpers.sh](../scripts/adb-helpers.sh)):
 
 - `talkback on|off`: TalkBack through `settings put secure enabled_accessibility_services` (grants its notification
   permission first, whose prompt would cover the app).

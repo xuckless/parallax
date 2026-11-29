@@ -60,7 +60,8 @@ position and element, types into the password field and submits it, moves the se
 Android phone (touch, its user agent) in `mobile`. Browsers:
 
 - `<port>`: headless Chromium started as [record-traces.sh](../scripts/record-traces.sh)'s `web_setup` does, over
-  the DevTools Protocol, no deps. Only it composes (`Input.imeSetComposition`).
+  the DevTools Protocol ([cdp.mjs](../scripts/cdp.mjs), the client web-a11y-checks.mjs and cdp-touch.mjs share),
+  no deps. Only it composes (`Input.imeSetComposition`).
 - `firefox`, `webkit`: [Playwright](https://playwright.dev)'s builds. Install both under the scratchpad or
   `target/`, never system-wide (`npm install playwright`, `npx playwright install firefox webkit` with
   `PLAYWRIGHT_BROWSERS_PATH` set), then pass `PLAYWRIGHT_DIR` (the folder holding `node_modules`) and the same

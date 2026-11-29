@@ -9,7 +9,7 @@ use jni::{
     sys::{JNI_FALSE, JNI_TRUE, jboolean, jfloat, jint, jobject},
 };
 
-use super::{PlatformAction, QueuedEvents};
+use super::{Hover, PlatformAction, QueuedEvents, util::MOTION_ACTION_HOVER_EXIT};
 use crate::{Error, activity_window::ActivityWindow, host, lifecycle::ActivityId};
 
 /// `activity`'s window; `None` (logged) once the Activity is destroyed, or before the host exists.
@@ -50,6 +50,14 @@ pub(crate) fn raise_from(vm: &JavaVM, events: QueuedEvents, host: &GlobalRef) {
     match vm.get_env() {
         Ok(mut env) => raise(&mut env, events, host.as_obj()),
         Err(error) => log::error!("parallax: accessibility: no JNI env to raise events: {error}"),
+    }
+}
+
+/// A node info from the adapter as Java takes it: the info, or null (failures logged).
+fn info_or_null(env: &mut JNIEnv, what: &str, info: Option<Result<JObject, Error>>) -> jobject {
+    match info.map(|info| logged(env, what, info)) {
+        Some(Some(info)) => info.into_raw(),
+        Some(None) | None => std::ptr::null_mut(),
     }
 }
 
@@ -102,10 +110,7 @@ pub(crate) extern "system" fn create_node_info<'local>(
             )
         },
     );
-    match info.map(|info| logged(&mut env, "node info", info)) {
-        Some(Some(info)) => info.into_raw(),
-        Some(None) | None => std::ptr::null_mut(),
-    }
+    info_or_null(&mut env, "node info", info)
 }
 
 /// `AccessibilityNodeProvider.findFocus`: the input or accessibility focus's info, or null.
@@ -126,10 +131,7 @@ pub(crate) extern "system" fn find_focus<'local>(
             adapter.find_focus(handlers, env, &host, focus_type, &native_view)
         },
     );
-    match info.map(|info| logged(&mut env, "focus info", info)) {
-        Some(Some(info)) => info.into_raw(),
-        Some(None) | None => std::ptr::null_mut(),
-    }
+    info_or_null(&mut env, "focus info", info)
 }
 
 /// `AccessibilityNodeProvider.performAction`: whether the adapter took it (its events raised).
@@ -158,8 +160,14 @@ pub(crate) extern "system" fn perform_action<'local>(
     }
 }
 
-/// `dispatchHoverEvent` while touch exploration is on: whether the adapter took the hover (its events raised). Java
-/// hands an untaken one on to GPUI's pointer path.
+/// `nativeA11yHover`'s answers, `ParallaxSurfaceView.HOVER_*`: what the view does with the hover.
+const HOVER_TAKEN: jint = 0;
+const HOVER_NATIVE_VIEW: jint = 1;
+const HOVER_NOT_TAKEN: jint = 2;
+
+/// `dispatchHoverEvent` while touch exploration is on: `HOVER_TAKEN` (the adapter's events raised),
+/// `HOVER_NATIVE_VIEW` (over a stitched native View: the view declines it, so Android offers it to the View below)
+/// or `HOVER_NOT_TAKEN` (Java hands it on to GPUI's pointer path).
 pub(crate) extern "system" fn hover<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -168,18 +176,42 @@ pub(crate) extern "system" fn hover<'local>(
     action: jint,
     x: jfloat,
     y: jfloat,
-) -> jboolean {
-    let events = with_adapter(&mut env, activity, &host, |_, adapter, handlers, window| {
+) -> jint {
+    let hover = with_adapter(&mut env, activity, &host, |_, adapter, handlers, window| {
         let is_native_view =
             |node: &accesskit_consumer::Node<'_>| window.native_views.a11y_view(node).is_some();
         adapter.on_hover_event(handlers, action, x, y, &is_native_view)
     });
-    match events.flatten() {
-        Some(events) => {
-            raise(&mut env, events, &host);
-            JNI_TRUE
-        }
-        None => JNI_FALSE,
+    let (events, answer) = match hover.flatten() {
+        Some(Hover::Taken(events)) => (events, HOVER_TAKEN),
+        Some(Hover::NativeView(events)) => (events, HOVER_NATIVE_VIEW),
+        None => return HOVER_NOT_TAKEN,
+    };
+    raise(&mut env, events, &host);
+    answer
+}
+
+/// `onTouchExplorationStateChanged(false)`: the hover ends (the last hovered node gets its hover exit), on an
+/// active adapter only. Touch exploration going off is no service asking for the tree, so it never activates.
+pub(crate) extern "system" fn touch_exploration_ended<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    activity: jint,
+    host: JObject<'local>,
+) {
+    let Some(window) = window(activity) else {
+        return;
+    };
+    let hover = window
+        .a11y
+        .borrow_mut()
+        .active()
+        .and_then(|(adapter, handlers)| {
+            adapter.on_hover_event(handlers, MOTION_ACTION_HOVER_EXIT, 0.0, 0.0, &|_| false)
+        });
+    match hover {
+        Some(Hover::Taken(events) | Hover::NativeView(events)) => raise(&mut env, events, &host),
+        None => {}
     }
 }
 

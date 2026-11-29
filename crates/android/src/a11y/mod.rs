@@ -25,7 +25,7 @@ use gpui::A11yCallbacks;
 
 pub(crate) use accesskit_consumer::common_filter as filter;
 pub(crate) use action::PlatformAction;
-pub(crate) use adapter::Adapter;
+pub(crate) use adapter::{Adapter, Hover};
 pub(crate) use event::QueuedEvents;
 #[cfg(target_os = "android")]
 pub(crate) use stitch::Stitched;
@@ -47,7 +47,7 @@ impl ActionHandler for Handlers {
 
 /// One window's accessibility. `Host` is the view assistive services read through (a `GlobalRef` to
 /// `ParallaxSurfaceView` on Android). Transitions: [`A11y::bind`], [`A11y::serve`], [`A11y::deactivate`];
-/// [`A11y::update`] reads it.
+/// [`A11y::update`] and [`A11y::active`] read it.
 pub(crate) enum A11y<Host> {
     /// GPUI has not bound its callbacks yet, or never will (its accessibility is force-disabled): the view has no
     /// nodes to give.
@@ -86,6 +86,12 @@ impl<Host: Clone> A11y<Host> {
             },
             state @ (Self::Unbound | Self::Active { .. }) => state,
         };
+        self.active()
+    }
+
+    /// The adapter and GPUI's callbacks while a service reads the tree, without activating: for calls that only end
+    /// what an active adapter does (touch exploration going off). `None` unless active.
+    pub(crate) fn active(&mut self) -> Option<(&mut Adapter, &mut Handlers)> {
         match self {
             Self::Unbound | Self::Inactive(_) => None,
             Self::Active {
@@ -118,5 +124,7 @@ impl<Host: Clone> A11y<Host> {
 
 #[cfg(test)]
 mod oracle;
+#[cfg(test)]
+mod support;
 #[cfg(test)]
 mod tests;

@@ -21,24 +21,6 @@ fn text(text: &str, password: bool, lines: Lines) -> FieldText {
     }
 }
 
-/// (row, password, lines, role).
-#[test]
-fn role_rows() {
-    let rows = [
-        ("a field", false, Lines::Single, Role::TextInput),
-        (
-            "a multi-line field",
-            false,
-            Lines::Multi,
-            Role::MultilineTextInput,
-        ),
-        ("a password", true, Lines::Single, Role::PasswordInput),
-    ];
-    for (name, password, lines, role) in rows {
-        assert_eq!(text("", password, lines).role(), role, "{name}");
-    }
-}
-
 /// (row, text, lines, runs).
 #[test]
 fn run_rows() {

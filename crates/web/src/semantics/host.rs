@@ -303,8 +303,26 @@ impl WindowSemantics {
         let owner = Owner::new(document, host_element.clone(), env);
         let keys = ["keydown", "keyup"].map(|event_type| {
             let key_target = self.window.key_target.clone();
+            // Keys that land on a focused semantics element go to GPUI's keyboard listeners (on its IME mirror) as
+            // copies; a copy GPUI handled (`preventDefault`) stops the browser's own handling of the original (Tab
+            // moving DOM focus).
             Listener::new(&host_element, event_type, move |event| {
-                forward_key(&event, &key_target)
+                let copy = js_sys::Reflect::get(&event, &JsValue::from_str("constructor"))
+                    .ok()
+                    .and_then(|constructor| constructor.dyn_into::<js_sys::Function>().ok())
+                    .and_then(|constructor| {
+                        let arguments = js_sys::Array::of2(&JsValue::from(event.type_()), &event);
+                        js_sys::Reflect::construct(&constructor, &arguments).ok()
+                    })
+                    .and_then(|copy| copy.dyn_into::<web_sys::Event>().ok());
+                let Some(copy) = copy else {
+                    return log::warn!("semantics: cannot copy a {} event", event.type_());
+                };
+                // `cancelable` is not part of the copied init dictionary's own properties, so it is set again.
+                js_sys::Reflect::set(&copy, &JsValue::from_str("cancelable"), &JsValue::TRUE).ok();
+                if !key_target.dispatch_event(&copy).unwrap_or(true) {
+                    event.prevent_default();
+                }
             })
         });
         let mut enabled = Enabled {
@@ -332,8 +350,8 @@ impl WindowSemantics {
         enabled.tree.update(update);
     }
 
-    /// The native views' placeholders for the next update: those without a graft read their view's element through
-    /// `aria-owns`; a grafted one's nodes are its children.
+    /// The native views' placeholders for the next update, each reading its view's element through `aria-owns`
+    /// (GPUI leaves grafted placeholders out: a grafted one's nodes are its children).
     fn native_views(&self, views: Vec<A11yNativeView>) {
         let Ok(mut state) = self.state.try_borrow_mut() else {
             return;
@@ -343,7 +361,6 @@ impl WindowSemantics {
         };
         let views = views
             .into_iter()
-            .filter(|view| view.tree_id.is_none())
             .map(|view| {
                 (
                     view.node_id,
@@ -387,27 +404,6 @@ fn place_semantics_host(host: &web_sys::HtmlElement, canvas: &web_sys::HtmlCanva
     );
     place_on_canvas(host, canvas);
     device_pixel_ratio
-}
-
-/// Keys that land on a focused semantics element go to GPUI's keyboard listeners (on its IME mirror) as copies;
-/// a copy GPUI handled (`preventDefault`) stops the browser's own handling of the original (Tab moving DOM focus).
-fn forward_key(event: &web_sys::Event, key_target: &web_sys::EventTarget) {
-    let copy = js_sys::Reflect::get(event, &JsValue::from_str("constructor"))
-        .ok()
-        .and_then(|constructor| constructor.dyn_into::<js_sys::Function>().ok())
-        .and_then(|constructor| {
-            let arguments = js_sys::Array::of2(&JsValue::from(event.type_()), event);
-            js_sys::Reflect::construct(&constructor, &arguments).ok()
-        })
-        .and_then(|copy| copy.dyn_into::<web_sys::Event>().ok());
-    let Some(copy) = copy else {
-        return log::warn!("semantics: cannot copy a {} event", event.type_());
-    };
-    // `cancelable` is not part of the copied init dictionary's own properties, so it is set again.
-    js_sys::Reflect::set(&copy, &JsValue::from_str("cancelable"), &JsValue::TRUE).ok();
-    if !key_target.dispatch_event(&copy).unwrap_or(true) {
-        event.prevent_default();
-    }
 }
 
 /// GPUI's AccessKit tree, followed by `accesskit_consumer`, and the DOM it is mirrored into.
@@ -456,7 +452,17 @@ impl SemanticsTree {
                 tree.update_and_process_changes(update, &mut changes);
                 changes.ids
             }
-            None => all_ids(self.tree.insert(Tree::new(update, true))),
+            // Every node of a new tree, root first (grafted trees' nodes under their graft nodes).
+            None => {
+                let state = self.tree.insert(Tree::new(update, true)).state();
+                let mut ids = Vec::new();
+                let mut stack = vec![state.root()];
+                while let Some(node) = stack.pop() {
+                    ids.push(node.id());
+                    stack.extend(node.children());
+                }
+                ids
+            }
         };
         let Some(tree) = &self.tree else {
             return;
@@ -490,18 +496,6 @@ impl SemanticsTree {
         self.owner.borrow_mut().reset();
         self.tree = None;
     }
-}
-
-/// Every node of a new tree, root first (grafted trees' nodes under their graft nodes).
-fn all_ids(tree: &Tree) -> Vec<accesskit_consumer::NodeId> {
-    let state = tree.state();
-    let mut ids = Vec::new();
-    let mut stack = vec![state.root()];
-    while let Some(node) = stack.pop() {
-        ids.push(node.id());
-        stack.extend(node.children());
-    }
-    ids
 }
 
 /// The nodes an AccessKit update changed: added, updated, and those focus moved from or to (their `isFocused`).

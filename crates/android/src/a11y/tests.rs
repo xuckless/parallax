@@ -3,16 +3,16 @@
 //! (scripts/android-a11y-dump.sh). Each table names its rows; extend a table with a row per new case.
 
 use accesskit::{
-    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, Live, Node, NodeId,
-    Orientation, Rect, Role, ScrollUnit, Tree, TreeId, TreeUpdate,
+    Action, ActionData, ActionRequest, Live, Node, NodeId, Orientation, Rect, Role, ScrollUnit,
+    Tree, TreeId, TreeUpdate,
 };
 use jni::sys::jint;
 
 use super::{
-    Adapter, PlatformAction,
+    Adapter, Hover,
     action::PlatformActionInner,
-    event::{QueuedEvent, ScrollDimension, TextChange, text_change},
-    node::{IsNativeView, NodeWrapper},
+    event::{QueuedEvent, QueuedEvents, ScrollDimension, TextChange, text_change},
+    support::*,
     util::*,
 };
 
@@ -84,25 +84,6 @@ fn node(nodes: &mut [(NodeId, Node)], id: NodeId) -> &mut Node {
     node
 }
 
-/// GPUI's activation callback: the window's current tree.
-struct Activation(TreeUpdate);
-
-impl ActivationHandler for Activation {
-    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        Some(self.0.clone())
-    }
-}
-
-/// GPUI's action callback, recording what it was asked.
-#[derive(Default)]
-struct Actions(Vec<ActionRequest>);
-
-impl ActionHandler for Actions {
-    fn do_action(&mut self, request: ActionRequest) {
-        self.0.push(request);
-    }
-}
-
 /// An adapter TalkBack has started reading: touch exploration over the button activated it (its tree is the base
 /// one) and gave the button Java id 0. Every Java id after that is handed out in the order the adapter meets nodes.
 fn active_adapter() -> Adapter {
@@ -115,11 +96,11 @@ fn active_adapter() -> Adapter {
         NO_NATIVE_VIEWS,
     );
     assert_eq!(
-        events.map(|events| events.0),
-        Some(vec![QueuedEvent::Simple {
+        events,
+        Some(Hover::Taken(QueuedEvents(vec![QueuedEvent::Simple {
             virtual_view_id: 0,
             event_type: EVENT_VIEW_HOVER_ENTER
-        }]),
+        }]))),
         "touch exploration activates the adapter"
     );
     adapter
@@ -131,9 +112,6 @@ fn simple(virtual_view_id: jint, event_type: jint) -> QueuedEvent {
         event_type,
     }
 }
-
-/// A window without native views: no node stands for one.
-const NO_NATIVE_VIEWS: IsNativeView = &|_| false;
 
 const CONTENT_CHANGED: QueuedEvent = QueuedEvent::WindowContentChanged {
     virtual_view_id: HOST_VIEW_ID,
@@ -423,9 +401,8 @@ fn actions_reach_gpui() {
         );
         let java_id = if row.target == BUTTON { 0 } else { 1 };
         assert!(hovered.is_some(), "{}: hover", row.name);
-        let mut actions = Actions::default();
-        let events = adapter.perform_action(&mut actions, java_id, &PlatformAction(row.action));
-        assert_eq!(events.map(|events| events.0), row.events, "{}", row.name);
+        let (events, requests) = perform(&mut adapter, java_id, row.action);
+        assert_eq!(events, row.events, "{}", row.name);
         let expected: Vec<ActionRequest> = row
             .requests
             .into_iter()
@@ -436,7 +413,7 @@ fn actions_reach_gpui() {
                 data,
             })
             .collect();
-        assert_eq!(actions.0, expected, "{}", row.name);
+        assert_eq!(requests, expected, "{}", row.name);
     }
 }
 
@@ -471,7 +448,7 @@ fn hover_follows_touch_exploration() {
     ];
     for (name, action, y, expected) in rows {
         let events = adapter.on_hover_event(&mut activation, action, 10.0, y, NO_NATIVE_VIEWS);
-        assert_eq!(events.map(|events| events.0), Some(expected), "{name}");
+        assert_eq!(events, Some(Hover::Taken(QueuedEvents(expected))), "{name}");
     }
     assert!(
         adapter
@@ -481,53 +458,60 @@ fn hover_follows_touch_exploration() {
     );
 }
 
-/// AccessKit #841: what Android reads as a field's text. Rows: AccessKit main d62a496's accesskit_consumer tests
-/// (named), then Parallax's.
+/// AccessKit #841: GPUI masks a password's value before the adapter sees it (patch 0081), and the adapter never
+/// unmasks one: it reads the masked value as is, and its SET_TEXT prediction masks the text TalkBack or voice access
+/// typed. Only GPUI's request carries the real text.
 #[test]
-fn password_text_is_masked() {
-    let rows = [
-        (
-            "masked_password_value_is_exposed_as_is",
-            Role::PasswordInput,
-            "***",
-            "***",
-        ),
-        (
-            "unmasked_password_value_is_masked",
-            Role::PasswordInput,
-            "a\u{1f44d}b",
-            "\u{2022}\u{2022}\u{2022}",
-        ),
-        (
-            "text_input_value_is_not_masked",
-            Role::TextInput,
-            "a\u{1f44d}b",
-            "a\u{1f44d}b",
-        ),
-        ("one-character password", Role::PasswordInput, "x", "x"),
-    ];
-    for (name, role, value, expected) in rows {
-        let update = tree(
-            |nodes| {
-                let field = node(nodes, FIELD);
-                field.set_role(role);
-                field.set_value(value);
-            },
-            ROOT,
-        );
-        let tree = accesskit_consumer::Tree::new(update, false);
-        let state = tree.state();
-        let field = state
-            .root()
-            .children()
-            .find(|node| node.role() == role)
-            .expect("the field is the root's only node with its role");
-        assert_eq!(
-            NodeWrapper(&field).text().as_deref(),
-            Some(expected),
-            "{name}"
-        );
-    }
+fn password_is_never_exposed() {
+    let masked = "\u{2022}".repeat(3);
+    let update = tree(
+        |nodes| {
+            let field = node(nodes, FIELD);
+            field.set_role(Role::PasswordInput);
+            field.set_value(masked.as_str());
+            field.add_action(Action::SetValue);
+        },
+        FIELD,
+    );
+    let mut adapter = Adapter::default();
+    let hovered = adapter.on_hover_event(
+        &mut Activation(update),
+        MOTION_ACTION_HOVER_ENTER,
+        10.0,
+        40.0,
+        NO_NATIVE_VIEWS,
+    );
+    assert!(
+        hovered.is_some(),
+        "touch exploration over the field activates the adapter"
+    );
+    let field = adapter.java_id(FIELD, TreeId::ROOT).expect("the field");
+    let set = PlatformActionInner::SetText {
+        text: "hunter2".into(),
+    };
+    let (events, requests) = perform(&mut adapter, field, set);
+    assert_eq!(
+        requests,
+        vec![ActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: FIELD,
+            data: Some(ActionData::Value("hunter2".into())),
+        }],
+        "GPUI gets the real text"
+    );
+    assert_eq!(
+        events,
+        Some(vec![
+            CONTENT_CHANGED,
+            QueuedEvent::TextChanged {
+                virtual_view_id: field,
+                old: masked,
+                new: "\u{2022}".repeat(7),
+            }
+        ]),
+        "the prediction is masked"
+    );
 }
 
 /// AccessKit #806: a slider whose values and step are all whole numbers is an integer `RangeInfo`, any other a float
@@ -632,6 +616,8 @@ fn window_accessibility_transitions() {
         Bind,
         /// A provider call; `false`: the view could not be kept.
         Serve(bool),
+        /// Touch exploration going off: the hover ends on an active adapter only.
+        TouchExplorationEnded,
         Deactivate,
         Update,
     }
@@ -711,6 +697,22 @@ fn window_accessibility_transitions() {
             true,
         ),
         (
+            "touch exploration off while inactive does not activate",
+            vec![Bind, TouchExplorationEnded],
+            State::Inactive,
+            0,
+            0,
+            false,
+        ),
+        (
+            "touch exploration off while active ends the hover",
+            vec![Bind, Serve(true), TouchExplorationEnded],
+            State::Active,
+            1,
+            0,
+            true,
+        ),
+        (
             "update while inactive raises nothing",
             vec![Bind, Update],
             State::Inactive,
@@ -761,6 +763,17 @@ fn window_accessibility_transitions() {
                     }
                     None => false,
                 },
+                TouchExplorationEnded => a11y.active().is_some_and(|(adapter, handlers)| {
+                    adapter
+                        .on_hover_event(
+                            handlers,
+                            MOTION_ACTION_HOVER_EXIT,
+                            0.0,
+                            0.0,
+                            NO_NATIVE_VIEWS,
+                        )
+                        .is_some()
+                }),
                 Deactivate => {
                     a11y.deactivate();
                     false

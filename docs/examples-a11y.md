@@ -39,8 +39,8 @@ One row per line, so shell checks can grep it.
   adapter's job.
 - `actions`: `(id, action, data)` (`data`: `numeric_value` or `value`) sent on a fresh screen after the `given` actions, then the rows in `expect` (only
   the keys each names; `"present": false` means the node is gone) and the `focus`.
-- `pending_nodes` names nodes another example owns (the native-view placeholder belongs to
-  [examples/native-view](examples-native-view.md)); the test ignores it.
+- Native views' nodes are not here: [examples/native-view](examples-native-view.md)'s graft table
+  ([graft/tests.rs](../examples/native-view/src/graft/tests.rs)) checks its placeholder and grafted page.
 
 To add a control: add it to a11y.rs with an id, add its row (and an action row if it acts), run the host test.
 

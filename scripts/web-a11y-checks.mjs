@@ -7,6 +7,7 @@
 // --dump prints the reduced tree (role, name, properties) to stdout instead of checking it. native-view checks the
 // native-view example (its url) instead of hello: each view's placeholder owns the view's element.
 // Prints each check; exits 1 if any fails.
+import { connect } from "./cdp.mjs";
 
 const [url, port, flag] = process.argv.slice(2);
 // An Android phone: touch input, and the user agent that makes gpui_web treat the browser as mobile (web-checks.mjs).
@@ -14,24 +15,7 @@ const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KH
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const logs = [];
 
-const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
-const socket = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-let nextId = 0;
-const pending = new Map();
-socket.onmessage = (message) => {
-  const reply = JSON.parse(message.data);
-  if (reply.method === "Runtime.consoleAPICalled") logs.push(reply.params.args.map((a) => a.value ?? "").join(" "));
-  if (!pending.has(reply.id)) return;
-  const { resolve, reject } = pending.get(reply.id);
-  pending.delete(reply.id);
-  reply.error ? reject(new Error(reply.error.message)) : resolve(reply.result);
-};
-const send = (method, params = {}) => new Promise((resolve, reject) => {
-  const id = ++nextId;
-  pending.set(id, { resolve, reject });
-  socket.send(JSON.stringify({ id, method, params }));
-});
+const { send, close } = await connect(port, (line) => logs.push(line));
 const js = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
 const waitFor = async (expression, ms = 20000) => {
   for (const start = Date.now(); Date.now() - start < ms; await sleep(100)) if (await js(expression)) return true;
@@ -128,7 +112,7 @@ if (flag === "native-view") {
   const { nodes } = await send("Accessibility.getPartialAXTree", { objectId: result.objectId, fetchRelatives: true });
   const placeholder = nodes.find((n) => n.backendDOMNodeId && !n.ignored && n.childIds?.length);
   check("the placeholder's accessibility node has the view under it", !!placeholder, JSON.stringify(nodes.map((n) => n.role?.value)));
-  socket.close();
+  close();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);
 }
@@ -136,7 +120,7 @@ if (flag === "native-view") {
 const tree = await axTree();
 if (flag === "--dump") {
   console.log(print(tree).join("\n"));
-  socket.close();
+  close();
   process.exit(0);
 }
 
@@ -315,6 +299,6 @@ await js(`document.querySelector('[px-semantics-identifier="a11y-increment"]').f
 await sleep(800);
 check("touch: a semantics element focused after the field keeps DOM focus", (await focused()) === "a11y-increment", await focused());
 
-socket.close();
+close();
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

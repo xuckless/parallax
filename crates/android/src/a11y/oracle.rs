@@ -9,17 +9,18 @@
 //! AccessKit's behaviour and says so. Add a row per Flutter test that becomes checkable.
 
 use accesskit::{
-    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, Node, NodeId, Rect, Role,
-    TextPosition, TextSelection, Toggled, Tree, TreeId, TreeUpdate, Uuid,
+    Action, ActionData, ActionRequest, Node, NodeId, Rect, Role, TextPosition, TextSelection,
+    Toggled, Tree, TreeId, TreeUpdate, Uuid,
 };
 use jni::sys::jint;
 
 use super::{
-    Adapter, PlatformAction,
+    Adapter, Hover,
     action::PlatformActionInner,
-    event::QueuedEvent,
+    event::{QueuedEvent, QueuedEvents},
     node::{Collection, CollectionItem, IsNativeView, NodeWrapper},
     stitch::{Importance, Stitched},
+    support::*,
     util::*,
 };
 
@@ -47,25 +48,6 @@ fn bounded(role: Role, bounds: [f64; 4]) -> Node {
     node.set_bounds(Rect::new(x0, y0, x1, y1));
     node
 }
-
-struct Activation(TreeUpdate);
-
-impl ActivationHandler for Activation {
-    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        Some(self.0.clone())
-    }
-}
-
-#[derive(Default)]
-struct Actions(Vec<ActionRequest>);
-
-impl ActionHandler for Actions {
-    fn do_action(&mut self, request: ActionRequest) {
-        self.0.push(request);
-    }
-}
-
-const NO_NATIVE_VIEWS: IsNativeView = &|_| false;
 
 /// An adapter a service has started reading `update` through (a hover outside every node activated it).
 fn active(update: &TreeUpdate) -> Adapter {
@@ -96,19 +78,10 @@ fn hover(
             y,
             NO_NATIVE_VIEWS,
         )
-        .map(|events| events.0)
-}
-
-fn perform(
-    adapter: &mut Adapter,
-    java_id: jint,
-    action: PlatformActionInner,
-) -> (Option<Vec<QueuedEvent>>, Vec<ActionRequest>) {
-    let mut actions = Actions::default();
-    let events = adapter
-        .perform_action(&mut actions, java_id, &PlatformAction(action))
-        .map(|events| events.0);
-    (events, actions.0)
+        .and_then(|hover| match hover {
+            Hover::Taken(events) => Some(events.0),
+            Hover::NativeView(_) => None,
+        })
 }
 
 fn simple(action: jint) -> PlatformActionInner {
@@ -967,7 +940,7 @@ fn collections() {
 fn native_views() {
     // itProducesPlatformViewNodeForHybridComposition: the placeholder stands for the View (its parent's node info
     // adds the View in its place: addChild(View), JNI).
-    let stitched = Stitched::of([(PLACEHOLDER, VIEW, false)]);
+    let stitched = Stitched(vec![(PLACEHOLDER, VIEW)]);
     let tree = accesskit_consumer::Tree::new(with_native_view(None), true);
     let state = tree.state();
     let node = |id| {
@@ -986,9 +959,9 @@ fn native_views() {
         "itProducesPlatformViewNodeForHybridComposition: other nodes"
     );
     // itDoesNotCrashWhenEmbeddedViewIsNull: a view without a View (a SurfaceControl) is not stitched: its
-    // placeholder stays a virtual node. NativeViews leaves such views out of `Stitched::of`.
+    // placeholder stays a virtual node. NativeViews leaves such views out of `Stitched`.
     assert_eq!(
-        Stitched::of([]).view_at(&node(PLACEHOLDER)),
+        Stitched::default().view_at(&node(PLACEHOLDER)),
         None,
         "itDoesNotCrashWhenEmbeddedViewIsNull"
     );
@@ -1019,14 +992,8 @@ fn native_views() {
         (
             "a placeholder that moves to a new node keeps its View important",
             stitched.clone(),
-            Stitched::of([(NodeId(9), VIEW, false)]),
+            Stitched(vec![(NodeId(9), VIEW)]),
             vec![],
-        ),
-        (
-            "a grafted placeholder's View is not read: the graft is",
-            stitched.clone(),
-            Stitched::of([(PLACEHOLDER, VIEW, true)]),
-            vec![(VIEW, Importance::NoHideDescendants)],
         ),
     ];
     for (name, before, after, changes) in rows {
@@ -1037,37 +1004,50 @@ fn native_views() {
     let update = with_native_view(None);
     let mut adapter = active(&update);
     let is_native_view: IsNativeView = &|node| stitched.view_at(node).is_some();
-    let hovered = adapter.on_hover_event(
-        &mut Activation(update.clone()),
+    let hover = |adapter: &mut Adapter, action, y, is_native_view| {
+        adapter.on_hover_event(
+            &mut Activation(update.clone()),
+            action,
+            50.0,
+            y,
+            is_native_view,
+        )
+    };
+    let entered = hover(
+        &mut adapter,
         MOTION_ACTION_HOVER_ENTER,
-        50.0,
-        25.0,
-        is_native_view,
-    );
-    assert!(
-        hovered.is_none(),
-        "itIgnoresPlatformViewsDuringHoverIfRequested"
-    );
-    let hovered = adapter.on_hover_event(
-        &mut Activation(update.clone()),
-        MOTION_ACTION_HOVER_ENTER,
-        50.0,
         70.0,
         is_native_view,
     );
-    assert!(
-        hovered.is_some(),
-        "itIgnoresPlatformViewsDuringHoverIfRequested: GPUI's own nodes"
+    let left = adapter
+        .java_id(NodeId(2), TreeId::ROOT)
+        .expect("the button");
+    assert_eq!(
+        entered,
+        Some(Hover::Taken(QueuedEvents(vec![QueuedEvent::Simple {
+            virtual_view_id: left,
+            event_type: EVENT_VIEW_HOVER_ENTER,
+        }]))),
+        "itIgnoresPlatformViewsDuringHoverIfRequested: GPUI's own nodes are hovered"
     );
-    let hovered = adapter.on_hover_event(
-        &mut Activation(update.clone()),
-        MOTION_ACTION_HOVER_MOVE,
-        50.0,
-        25.0,
-        NO_NATIVE_VIEWS,
+    assert_eq!(
+        hover(&mut adapter, MOTION_ACTION_HOVER_MOVE, 25.0, is_native_view),
+        Some(Hover::NativeView(QueuedEvents(vec![QueuedEvent::Simple {
+            virtual_view_id: left,
+            event_type: EVENT_VIEW_HOVER_EXIT,
+        }]))),
+        "itIgnoresPlatformViewsDuringHoverIfRequested: the View gets it, the node left gets its hover exit"
+    );
+    assert_eq!(
+        hover(&mut adapter, MOTION_ACTION_HOVER_MOVE, 25.0, is_native_view),
+        Some(Hover::NativeView(QueuedEvents(vec![]))),
+        "itIgnoresPlatformViewsDuringHoverIfRequested: moving inside the View"
     );
     assert!(
-        hovered.is_some_and(|events| !events.0.is_empty()),
+        matches!(
+            hover(&mut adapter, MOTION_ACTION_HOVER_MOVE, 25.0, NO_NATIVE_VIEWS),
+            Some(Hover::Taken(events)) if !events.0.is_empty()
+        ),
         "itFindsPlatformViewsDuringHoverByDefault: a placeholder without a View is hovered"
     );
 }

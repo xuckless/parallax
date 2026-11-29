@@ -11,6 +11,11 @@ the topmost band of rows where at least a quarter of the pixels have that colour
 channel within 8, because an emulator's GL draws to a 16-bit RGB565 surface (Vulkan is exact), and retries for 10 s
 while a splash screen, the keyboard or a rotation settles. Status bar icons and glyphs never fill a quarter of a row.
 
+Once hello's accessibility tree is up, `tap_node <label>` taps a node by its content description or text instead:
+`node_centre` in [adb-helpers.sh](../scripts/adb-helpers.sh), the helpers (device choice, `on_device`, node centres)
+android-smoke.sh shares with [android-a11y.sh](../scripts/android-a11y.sh) and
+[android-native-view-checks.sh](../scripts/android-native-view-checks.sh).
+
 ## In CI
 
 The [`android-smoke` job](../.github/workflows/ci.yml) runs the script inside
