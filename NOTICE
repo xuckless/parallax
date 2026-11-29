@@ -36,6 +36,13 @@ gesture tracking (NativeViewTouchDispatcher.java), all licensed under the MIT
 License (LICENSE-REACT-NATIVE in parallax-gpui-ios and parallax-android, third_party/react-native/LICENSE).
 Copyright (c) Meta Platforms, Inc. and affiliates.
 
+parallax-android includes code ported from AccessKit (https://github.com/AccessKit/accesskit): its Android adapter,
+accesskit_android 0.7.5 with fixes from AccessKit main @ 0977e030 (src/a11y/), licensed under the MIT License
+(LICENSE-ACCESSKIT in parallax-android, third_party/accesskit/LICENSE-MIT; AccessKit is MIT OR Apache-2.0). Copyright
+2025 The AccessKit Authors. Parts AccessKit derived from Chromium and the Flutter engine are under the BSD-style
+license in LICENSE-ACCESSKIT-CHROMIUM (third_party/accesskit/LICENSE.chromium). Copyright The Chromium Authors;
+Copyright 2013 The Flutter Authors. See third_party/accesskit/PORTED.md.
+
 parallax-gpui-windows includes code ported from winit (https://github.com/rust-windowing/winit)
 v0.30.13, its Windows touch and pen (WM_POINTER) handling (patch 0021), licensed under the Apache
 License 2.0. Copyright the winit contributors.
