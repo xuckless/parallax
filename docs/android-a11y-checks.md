@@ -49,7 +49,7 @@ emulator's dump checks. AccessKit's behaviour is the expected one where it diffe
   GPUI's focus action), `itSetsFocusedNodeBeforeSendingEvent`, `itClearsFocusedNodeBeforeSendingEvent`,
   `sendFocusAccessibilityEvent`, `itSetsCheckedStateBasedOnFlagsCorrectly` (mixed reads checked before API 36), the
   class-name rows (`itAddsScrollViewToClassName`: AccessKit's `ListView`; `ProgressBar`, `ComboBox`, `MenuItem`,
-  `MenuItemCheckbox`, `MenuItemRadio`, `ListView`, `RadioGroup`), `itAddsRangeInfoToProgressBar`,
+  `MenuItemCheckbox`, `MenuItemRadio`, `ListView`, `RadioGroup`; `Menu` and the popup flag from Flutter, below), `itAddsRangeInfoToProgressBar`,
   `itAddsRangeInfoToSlider_withPercentage` (numbers, not strings), `itAddsActionSetProgressForSlider`,
   `itOmitsActionSetProgressForProgressBar`, `itCreatesURLSpanForlinkURL` (AccessKit: the `targetUrl` extra).
 - **Text runs** (GPUI's fields send one `TextRun` per line, `text_field_a11y`): `itCanPredictSetSelection`,
@@ -66,6 +66,9 @@ emulator's dump checks. AccessKit's behaviour is the expected one where it diffe
   `activate` lands on the node), `SetSourceAndPackageNameForAccessibilityEvent` (event.rs sets both on every event).
 - **Differs by design:** `itAddsClickActionToSliderNodeInfo` (AccessKit #807 omits it: TalkBack's double tap then sets
   the middle).
+- **Filled from Flutter** (AccessKit sets none of it; ported from `BaseRoleConfigurator` and its role configurators,
+  one commit each, listed in [a11y/node.rs](../crates/android/src/a11y/node.rs)'s header): `itAddsMenuToClassName`
+  and the popup flag.
 - **Gaps (AccessKit sets none of it):** `itDescribesTextFieldsWithTextAndHint` (hint), `itSetsHeadingWhenHeadingLevelIsPositive`,
   `itAddsCollectionInfoAPI32/33`, `itAddsCollectionItemInfoAPI32/33`, `itSetsExpandedStateBasedOnFlagsCorrectly`,
   expand/collapse, `itCanPerformSetText`, `itSetsNodeImportantForAccessibility*`, `itSetsTraversalAfter`,

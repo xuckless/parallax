@@ -13,6 +13,11 @@
 //
 // Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `content_description`, `text`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders).
 
+// Gaps AccessKit leaves, from Flutter's engine/src/flutter/shell/platform/android/io/flutter/view/
+// BaseRoleConfigurator.java and its role configurators @ 3.50.1 (Copyright 2014 The Flutter Authors,
+// BSD-3-Clause, see third_party/flutter/LICENSE), one commit each:
+// - `MenuRoleConfigurator`, `ComboBoxRoleConfigurator`: a menu is a `Spinner`; both can open a popup (`can_open_popup`).
+
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
 // the LICENSE-APACHE file) or the MIT license (found in
@@ -184,6 +189,7 @@ impl NodeWrapper<'_> {
             Role::Slider => "android.widget.SeekBar",
             Role::ColorWell
             | Role::ComboBox
+            | Role::Menu
             | Role::EditableComboBox
             | Role::DateInput
             | Role::DateTimeInput
@@ -217,6 +223,14 @@ impl NodeWrapper<'_> {
             Role::Label => "android.widget.TextView",
             _ => "android.view.View",
         }
+    }
+
+    /// Flutter's `ComboBoxRoleConfigurator` and `MenuRoleConfigurator`: a combo box or a menu opens a popup.
+    pub(crate) fn can_open_popup(&self) -> bool {
+        matches!(
+            self.0.role(),
+            Role::ComboBox | Role::EditableComboBox | Role::Menu
+        )
     }
 
     pub(crate) fn scroll_x(&self) -> Option<jint> {
@@ -392,6 +406,10 @@ impl NodeWrapper<'_> {
                 "(Ljava/lang/String;Ljava/lang/String;)V",
                 &[(&key).into(), (&value).into()],
             )?;
+        }
+
+        if self.can_open_popup() {
+            env.call_method(node_info, "setCanOpenPopup", "(Z)V", &[true.into()])?;
         }
 
         let class_name = env.new_string(self.class_name())?;

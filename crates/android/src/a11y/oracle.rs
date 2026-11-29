@@ -236,7 +236,12 @@ fn node_infos() {
         InfoRow {
             name: "itAddsComboBoxToClassName",
             node: || Node::new(Role::ComboBox),
-            holds: |info| info.class_name() == "android.widget.Spinner",
+            holds: |info| info.class_name() == "android.widget.Spinner" && info.can_open_popup(),
+        },
+        InfoRow {
+            name: "itAddsMenuToClassName",
+            node: || Node::new(Role::Menu),
+            holds: |info| info.class_name() == "android.widget.Spinner" && info.can_open_popup(),
         },
         InfoRow {
             name: "itAddsMenuItemToClassName",
