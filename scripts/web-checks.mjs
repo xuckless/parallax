@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { connect } from "./cdp.mjs";
 
 const [url, mode, browser, suite, scale = "1"] = process.argv.slice(2);
 if (!["desktop", "mobile"].includes(mode)) throw new Error("web-checks: mode is desktop or mobile");
@@ -32,24 +33,7 @@ const logs = [];
 
 // The page, over the DevTools Protocol. Optional steps (compose, hide, show, freeze, resume) exist only here.
 const chromium = async (port) => {
-  const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  let nextId = 0;
-  const pending = new Map();
-  socket.onmessage = (message) => {
-    const reply = JSON.parse(message.data);
-    if (reply.method === "Runtime.consoleAPICalled") logs.push(reply.params.args.map((a) => a.value ?? "").join(" "));
-    if (!pending.has(reply.id)) return;
-    const { resolve, reject } = pending.get(reply.id);
-    pending.delete(reply.id);
-    reply.error ? reject(new Error(reply.error.message)) : resolve(reply.result);
-  };
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++nextId;
-    pending.set(id, { resolve, reject });
-    socket.send(JSON.stringify({ id, method, params }));
-  });
+  const { page, send, close } = await connect(port, (line) => logs.push(line));
   await send("Runtime.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   if (mode === "mobile") {
@@ -123,7 +107,7 @@ const chromium = async (port) => {
     },
     freeze: () => send("Page.setWebLifecycleState", { state: "frozen" }),
     resume: () => send("Page.setWebLifecycleState", { state: "active" }),
-    close: () => socket.close(),
+    close,
   };
 };
 
