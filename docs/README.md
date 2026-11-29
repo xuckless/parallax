@@ -112,6 +112,9 @@ How the code works:
 | [android-fonts.md](android-fonts.md) | Android system fonts: fonts.xml parser, fallback table, runtime locale changes, the FontSystem from patch 0002 |
 | [ios-text-selection.md](ios-text-selection.md) | Patch 0038: UIKit's own selection UI on iOS (`UITextInteraction`): what each gesture does, how the text input view covers GPUI's view and claims only touches on the text, geometry from the input handler, checks, what is not done |
 | [ios-text-input.md](ios-text-input.md) | Patches 0028–0030, 0036, 0037: Flutter's `FlutterTextInputPluginTest.mm` cases as a table against gpui_ios's `UITextInput` view on the simulator (ios-text-oracle.sh), the failures and Flutter's fixes (edit actions, content type), cases left out, the size limit |
+| [ios-a11y.md](ios-a11y.md) | parallax-ios: AccessKit's iOS adapter ported to objc2 0.6 on the 0.24 line, the 0.25 fixes ported in (#782, #815, #839, #862, #873), its two adapters, running its tests on the simulator |
+| [ios-a11y-wiring.md](ios-a11y-wiring.md) | Batch 2 plan: the `gpui_ios` hook trait and `GPUIMetalView` forwards, parallax-ios's handlers, text fields and native views |
+| [ios-a11y-oracle.md](ios-a11y-oracle.md) | Flutter's `SemanticsObjectTest` and `accessibility_bridge_test` cases sorted into usable, differs, gap and dropped |
 | [android-text-input.md](android-text-input.md) | Android text input: ported TextInputPlugin/InputConnectionAdaptor, the Java↔GPUI sync protocol, configuration tables, limits |
 | [android-clipboard.md](android-clipboard.md) | Android clipboard: GPUI's clipboard calls → the ported PlatformPlugin clipboard methods over JNI, plain text only |
 | [android-autofill.md](android-autofill.md) | Android autofill: GPUI's hint → Flutter's `Configuration.Autofill`, the field id, AutofillManager calls, filled values through the merge path, the hint table |

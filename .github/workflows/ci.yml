@@ -74,6 +74,12 @@ jobs:
             checks: |
               cargo check --workspace --target aarch64-apple-ios
               cargo check --workspace --target aarch64-apple-ios-sim
+              cargo clippy -p parallax-ios --target aarch64-apple-ios-sim --all-targets -- -D warnings
+              # parallax-ios's tests drive UIKit, so they run inside a booted simulator (docs/ios-a11y.md#tests).
+              udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')
+              xcrun simctl boot "$udid"
+              IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER="xcrun simctl spawn booted" \
+                cargo test -p parallax-ios --target aarch64-apple-ios-sim
           - target: android
             os: ubuntu-latest
             checks: |
