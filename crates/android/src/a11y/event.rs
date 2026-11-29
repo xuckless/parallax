@@ -4,7 +4,7 @@
 // return `Error` instead of panicking; `send_text_changed`'s index arithmetic is the pure `text_change`, so host tests
 // reach it; `QueuedEvent` derives `Debug` and `PartialEq` for those tests.
 //
-// Fixes from AccessKit main, one commit each: #813 (115887d, typing into an empty field crashed) in `text_change`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders).
+// Fixes from AccessKit main, one commit each: #813 (115887d, typing into an empty field crashed) in `text_change`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #800 (4897f13, no events on a detached host view) in `send_completed_event`.
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -56,6 +56,11 @@ fn send_completed_event(env: &mut JNIEnv, host: &JObject, event: JObject) -> Res
     let parent = env
         .call_method(host, "getParent", "()Landroid/view/ViewParent;", &[])?
         .l()?;
+    // The host may have been detached from its window by the time
+    // a posted event is raised, in which case there's nothing to send it to.
+    if parent.is_null() {
+        return Ok(());
+    }
     env.call_method(
         &parent,
         "requestSendAccessibilityEvent",
