@@ -12,18 +12,14 @@
 # TalkBack ignores `adb shell input`, which bypasses its touch explorer).
 set -euo pipefail
 
-adb="${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}/platform-tools/adb"
+# shellcheck source=adb-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/adb-helpers.sh"
 app=${APP:-io.github.xuckless.parallax.hello}
 talkback=com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService
 
 die() { echo "android-a11y: $*" >&2; exit 1; }
 serial=${ANDROID_SERIAL:-}
-if [[ -z $serial ]]; then
-  devices=$("$adb" devices | awk 'NR > 1 && $2 == "device" { print $1 }')
-  [[ $(wc -w <<<"$devices") == 1 ]] || die "need exactly one adb device, or ANDROID_SERIAL; found: ${devices:-none}"
-  serial=$devices
-fi
-on_device() { "$adb" -s "$serial" shell "$@"; }
+[[ -n $serial ]] || serial=$(only_device android-a11y ANDROID_SERIAL) || exit 1
 
 # The app's nodes, one row each in document order: class, content description, text, then the flags that are set
 # (checkable, checked, clickable, focusable, focused, password, scrollable, selected), tab-separated. Only nodes of
@@ -39,19 +35,6 @@ for node in tree.parse(sys.stdin).iter("node"):
     set_flags = " ".join(flag for flag in flags if node.get(flag) == "true")
     print("\t".join([node.get("class", ""), node.get("content-desc", ""), node.get("text", ""), set_flags]))
 ' "$app"
-}
-
-# The center of the first node labelled `$1`, in device pixels: "x y".
-center_of() {
-  on_device uiautomator dump /sdcard/parallax-a11y.xml >/dev/null
-  on_device cat /sdcard/parallax-a11y.xml | python3 -I -c '
-import re, sys, xml.etree.ElementTree as tree
-for node in tree.parse(sys.stdin).iter("node"):
-    if node.get("content-desc") == sys.argv[1] or node.get("text") == sys.argv[1]:
-        l, t, r, b = map(int, re.findall(r"-?\d+", node.get("bounds")))
-        print((l + r) // 2, (t + b) // 2)
-        break
-' "$1"
 }
 
 # One finger on the touchscreen through the emulator console: `touch X Y DOWN` (1) or up (0).
@@ -83,7 +66,7 @@ case ${1:-} in
     ;;
   activate)
     [[ -n ${3:-} ]] || die "activate <label> <log line>"
-    read -r x y < <(center_of "$2") || die "no node labelled '$2'"
+    read -r x y < <(node_centre "$2") || die "no node labelled '$2'"
     on_device logcat -c
     # Held for a second: TalkBack's touch explorer turns it into hover events (the adapter's on_hover_event), and
     # TalkBack puts accessibility focus on the node there.

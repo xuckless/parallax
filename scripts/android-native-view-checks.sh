@@ -9,19 +9,15 @@
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-adb="${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}/platform-tools/adb"
+# shellcheck source=adb-helpers.sh
+source "$repo/scripts/adb-helpers.sh"
 app=io.github.xuckless.parallax.nativeview
 component=$app/io.github.xuckless.parallax.ParallaxActivity
 out=$repo/target/android-native-view
 mkdir -p "$out"
 
 serial=${1:-}
-if [[ -z $serial ]]; then
-  devices=$("$adb" devices | awk 'NR > 1 && $2 == "device" { print $1 }')
-  [[ $(wc -w <<<"$devices") == 1 ]] || { echo "android-native-view-checks: need exactly one adb device, or pass its serial; found: ${devices:-none}" >&2; exit 1; }
-  serial=$devices
-fi
-on_device() { "$adb" -s "$serial" shell "$@"; }
+[[ -n $serial ]] || serial=$(only_device android-native-view-checks "pass its serial") || exit 1
 px() { python3 -I "$repo/scripts/pixels.py" "$@"; }
 
 # The example's once-a-second line and the renderers' alpha lines: the same two regexes in every native-view check
