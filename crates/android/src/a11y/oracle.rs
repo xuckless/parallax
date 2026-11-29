@@ -937,7 +937,7 @@ fn collections() {
 fn native_views() {
     // itProducesPlatformViewNodeForHybridComposition: the placeholder stands for the View (its parent's node info
     // adds the View in its place: addChild(View), JNI).
-    let stitched = Stitched::of([(PLACEHOLDER, VIEW, false)]);
+    let stitched = Stitched(vec![(PLACEHOLDER, VIEW)]);
     let tree = accesskit_consumer::Tree::new(with_native_view(None), true);
     let state = tree.state();
     let node = |id| {
@@ -956,9 +956,9 @@ fn native_views() {
         "itProducesPlatformViewNodeForHybridComposition: other nodes"
     );
     // itDoesNotCrashWhenEmbeddedViewIsNull: a view without a View (a SurfaceControl) is not stitched: its
-    // placeholder stays a virtual node. NativeViews leaves such views out of `Stitched::of`.
+    // placeholder stays a virtual node. NativeViews leaves such views out of `Stitched`.
     assert_eq!(
-        Stitched::of([]).view_at(&node(PLACEHOLDER)),
+        Stitched::default().view_at(&node(PLACEHOLDER)),
         None,
         "itDoesNotCrashWhenEmbeddedViewIsNull"
     );
@@ -989,14 +989,8 @@ fn native_views() {
         (
             "a placeholder that moves to a new node keeps its View important",
             stitched.clone(),
-            Stitched::of([(NodeId(9), VIEW, false)]),
+            Stitched(vec![(NodeId(9), VIEW)]),
             vec![],
-        ),
-        (
-            "a grafted placeholder's View is not read: the graft is",
-            stitched.clone(),
-            Stitched::of([(PLACEHOLDER, VIEW, true)]),
-            vec![(VIEW, Importance::NoHideDescendants)],
         ),
     ];
     for (name, before, after, changes) in rows {

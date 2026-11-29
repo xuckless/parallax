@@ -49,7 +49,8 @@ Its content reaches TalkBack one of two ways, after Flutter's hybrid composition
 - **Grafted**: a view without a View of its own (a `SurfaceControl`, an `in_surface` View: its own window, which
   Android only embeds through `SurfaceView.setChildSurfacePackage`) or one whose app has its tree (CEF) gives GPUI
   that tree (`NativeView::set_accessibility_tree`). The graft's nodes are virtual nodes like GPUI's; their actions go
-  to the view's `on_accessibility_action`. A grafted placeholder's View is not stitched.
+  to the view's `on_accessibility_action`. A grafted placeholder's View is not stitched (GPUI leaves it out of
+  `a11y_native_views`).
 
 Without either, the placeholder is one virtual node with the view's label and role.
 

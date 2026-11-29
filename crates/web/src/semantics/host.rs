@@ -332,8 +332,8 @@ impl WindowSemantics {
         enabled.tree.update(update);
     }
 
-    /// The native views' placeholders for the next update: those without a graft read their view's element through
-    /// `aria-owns`; a grafted one's nodes are its children.
+    /// The native views' placeholders for the next update, each reading its view's element through `aria-owns`
+    /// (GPUI leaves grafted placeholders out: a grafted one's nodes are its children).
     fn native_views(&self, views: Vec<A11yNativeView>) {
         let Ok(mut state) = self.state.try_borrow_mut() else {
             return;
@@ -343,7 +343,6 @@ impl WindowSemantics {
         };
         let views = views
             .into_iter()
-            .filter(|view| view.tree_id.is_none())
             .map(|view| {
                 (
                     view.node_id,

@@ -17,23 +17,13 @@ pub(crate) enum Importance {
     NoHideDescendants = 4,
 }
 
-/// The placeholders GPUI's last tree update has for Views, by the View's handle in Java's `NativeViews`. A grafted
-/// placeholder is not here: its content is the graft (`NativeView::set_accessibility_tree`).
+/// The placeholders GPUI's last tree update has for Views, by the View's handle in Java's `NativeViews`: from
+/// `PlatformWindow::a11y_native_views`, which leaves grafted placeholders out (their content is the graft,
+/// `NativeView::set_accessibility_tree`).
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Stitched(Vec<(NodeId, i32)>);
+pub(crate) struct Stitched(pub(crate) Vec<(NodeId, i32)>);
 
 impl Stitched {
-    /// From `PlatformWindow::a11y_native_views`: `(placeholder, handle, grafted)` per native view that has a View.
-    pub(crate) fn of(nodes: impl IntoIterator<Item = (NodeId, i32, bool)>) -> Self {
-        Self(
-            nodes
-                .into_iter()
-                .filter(|(_, _, grafted)| !grafted)
-                .map(|(node, handle, _)| (node, handle))
-                .collect(),
-        )
-    }
-
     /// The handle of the View `node` stands for: a placeholder of the window's own tree (not a grafted tree's node).
     pub(crate) fn view_at(&self, node: &Node) -> Option<i32> {
         let (id, tree) = node.locate();
