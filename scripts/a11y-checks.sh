@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Live accessibility checks on the desktop (docs/desktop-a11y.md): runs an example, reads its accessibility tree the
+# way a screen reader does (AT-SPI on Linux, UI Automation on Windows, the AX API on macOS), compares it with an
+# expected table, performs actions through the same API and compares again. Wayland and X11 run in Weston's headless
+# backend (as record-traces.sh does) inside a private D-Bus session with its own AT-SPI bus, switched on
+# (org.a11y.Status.IsEnabled), so nothing reaches the desktop the script runs on.
+#
+# Usage: scripts/a11y-checks.sh [--record] <wayland|x11|windows|macos> [check…]   (default: every row of `checks`)
+#   --record writes each table from what the platform shows instead of comparing: review the diff before committing.
+# Needs: wayland, x11: what record-traces.sh wayland needs (WESTON_RUN too), dbus-run-session, at-spi2-core
+#        (at-spi-bus-launcher, at-spi2-registryd) and pyatspi. windows: Git Bash and Windows PowerShell, as
+#        windows-touch-checks.sh. macos: swift and Accessibility access for the terminal (System Settings → Privacy &
+#        Security → Accessibility), so it runs on the owner's Mac, not over ssh.
+# Tables: scripts/a11y-expected/<api>/<table>.txt; a failed comparison leaves what the platform showed beside the
+# log in target/a11y-checks/<platform>/.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+# Wayland and X11 run inside a private D-Bus session, with a private runtime directory (as linux-run-check.sh), so the
+# services the app starts (portals, the bus) never touch the user's session: the script runs itself again inside one,
+# marked by --session. WESTON_RUN tools that need the user's runtime directory (podman) name it themselves
+# (docs/desktop-a11y.md#running-it).
+session=false
+[[ ${1:-} == --session ]] && { session=true; shift; }
+record=false
+[[ ${1:-} == --record ]] && { record=true; shift; }
+platform=${1:?usage: a11y-checks.sh [--record] <wayland|x11|windows|macos> [check…]}
+shift
+
+if [[ $platform == wayland || $platform == x11 ]] && ! $session; then
+  args=("$platform" "$@")
+  $record && args=(--record "${args[@]}")
+  run=$(mktemp -d /tmp/a11y-checks-XXXXXX)
+  chmod 700 "$run"
+  status=0
+  XDG_RUNTIME_DIR=$run env -u DBUS_SESSION_BUS_ADDRESS -u AT_SPI_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
+    dbus-run-session -- "$0" --session "${args[@]}" || status=$?
+  for m in "$run"/doc "$run"/gvfs; do fusermount3 -u "$m" 2>/dev/null || true; done
+  rm -rf "$run" 2>/dev/null
+  exit $status
+fi
+
+# The checks: name | example | steps, `;` apart. A step is `expect,<table>` (the tree must match the table within
+# 10 s) or `do,<node name>,<verb>` (the verbs of the platform's tool: click, focus, set-value=N, …). Examples: `upstream`
+# is upstream GPUI's examples/a11y.rs (a11y-upstream-example.sh builds it), `hello` is examples/hello. To add a check,
+# add a row and record its tables.
+checks=(
+  "upstream-a11y|upstream|expect,upstream-a11y;do,Counter: 0,click;expect,upstream-a11y-counted;do,Enable feature,click;expect,upstream-a11y-switched;do,Reset counter,click;expect,upstream-a11y-reset"
+  "upstream-a11y-focus|upstream|do,Reset counter,focus;expect,upstream-a11y-focus"
+  "hello|hello|expect,hello"
+)
+# Which accessibility API each platform reads, and so which tables it compares with. To add a platform, add a row
+# and its functions below (<platform>_prepare, _start, _end, and its API's _dump and _do;
+# record-traces.sh, which Wayland and X11 source, owns the names <platform>_setup, _launch and _stop).
+declare -A apis=([wayland]=atspi [x11]=atspi [windows]=uia [macos]=ax)
+api=${apis[$platform]:?unknown platform $platform}
+tables=$repo/scripts/a11y-expected/$api
+out=$repo/target/a11y-checks/$platform
+mkdir -p "$tables" "$out"
+
+# --- Wayland and X11: Weston from record-traces.sh (its setup builds hello), the bus launcher with --a11y=1 (which
+# sets IsEnabled) and the registry, started by hand: some distributions start them through systemd, which a private
+# session lacks.
+linux_setup() {
+  # shellcheck source=record-traces.sh
+  source "$repo/scripts/record-traces.sh" "$platform"
+  "${platform}_setup"
+  /usr/libexec/at-spi-bus-launcher --launch-immediately --a11y=1 >"$out/bus.log" 2>&1 &
+  sleep 1
+  /usr/libexec/at-spi2-registryd >"$out/registry.log" 2>&1 &
+  sleep 1
+}
+wayland_prepare() { linux_setup; }
+x11_prepare() { linux_setup; }
+wayland_start() { env -u DISPLAY "${weston_env[@]}" "$@" 2>"$out/app.log" & app_pid=$!; }
+x11_start() {
+  local display
+  display=$(grep -o 'xserver listening on display :[0-9]*' "$repo/target/record-traces/x11/weston.log" | grep -o ':[0-9]*$' | tail -1)
+  env -u WAYLAND_DISPLAY DISPLAY="${display:?Weston logged no Xwayland display}" "$@" 2>"$out/app.log" &
+  app_pid=$!
+}
+wayland_end() { [[ -z ${app_pid:-} ]] || { kill "$app_pid" 2>/dev/null; wait "$app_pid" 2>/dev/null || true; }; }
+x11_end() { wayland_end; }
+atspi_dump() { python3 -I "$repo/scripts/a11y-atspi.py" dump "$app_pid" 2>>"$out/tool.log"; }
+atspi_do() { python3 -I "$repo/scripts/a11y-atspi.py" do "$app_pid" "$1" "$2" 2>>"$out/tool.log"; }
+
+# --- Windows: touch-inject launches the app (its Windows pid) and raises it, so it has keyboard focus.
+windows_prepare() {
+  cargo build --quiet -p hello -p touch-inject
+}
+windows_start() {
+  local inject=$repo/target/debug/touch-inject.exe
+  "$inject" park
+  "$inject" launch "$(cygpath -w "$1")" "$(cygpath -w "$out/app.log")" >"$out/pid"
+  app_pid=$(<"$out/pid")
+  MSYS2_ARG_CONV_EXCL='*' "$inject" "$app_pid" raise
+}
+windows_end() { [[ -z ${app_pid:-} ]] || taskkill //F //PID "$app_pid" >/dev/null 2>&1 || true; }
+uia() { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$repo/scripts/a11y-uia.ps1")" "$@" | tr -d '\r'; }
+uia_dump() { uia dump "$app_pid"; }
+uia_do() { uia do "$app_pid" "$1" "$2"; }
+
+# --- macOS: the app straight from cargo; the AX API through scripts/a11y-ax.swift.
+macos_prepare() { cargo build --quiet -p hello; }
+macos_start() { "$@" 2>"$out/app.log" & app_pid=$!; }
+macos_end() { wayland_end; }
+ax_dump() { swift "$repo/scripts/a11y-ax.swift" dump "$app_pid"; }
+ax_do() { swift "$repo/scripts/a11y-ax.swift" do "$app_pid" "$1" "$2"; }
+
+# The binary of each example.
+example_bin() {
+  case $1 in
+    upstream) "$repo/scripts/a11y-upstream-example.sh" ;;
+    hello) local exe=$repo/target/debug/hello; [[ -f $exe ]] || exe=$exe.exe; echo "$exe" ;;
+  esac
+}
+
+# The tree without bounds (everything from " @ "), which fonts move between machines.
+shown() { "${api}_dump" | sed 's/ @ .*//'; }
+
+failures=0
+expect() {
+  local table=$tables/$1.txt actual=$out/$check-$1.txt tries
+  if $record; then
+    # Two equal dumps a second apart, after the first frame with accessibility on: the tree has settled.
+    sleep 3
+    shown >"$actual" || true
+    for tries in {1..10}; do
+      sleep 1
+      shown >"$actual.next" || true
+      cmp -s "$actual" "$actual.next" && break
+      mv "$actual.next" "$actual"
+    done
+    mv "$actual" "$table" && rm -f "$actual.next"
+    echo "recorded $table"
+    return
+  fi
+  for tries in {1..20}; do
+    shown >"$actual" 2>/dev/null || true
+    cmp -s "$table" "$actual" && { rm -f "$actual"; echo "pass [$check]: $1"; return; }
+    sleep 0.5
+  done
+  echo "FAIL [$check]: $1 (diff expected → shown):"
+  diff "$table" "$actual" || true
+  failures=$((failures + 1))
+}
+
+"${platform}_prepare"
+declare -A bins=([upstream]=$(example_bin upstream) [hello]=$(example_bin hello))
+# Stops the app, then Weston, the bus and the registry where they run (the jobs of this shell).
+trap '"${platform}_end"; kill $(jobs -p) 2>/dev/null; rm -rf "${weston_runtime:-}"' EXIT
+wanted=("$@")
+for row in "${checks[@]}"; do
+  IFS='|' read -r check example steps <<<"$row"
+  ((${#wanted[@]} == 0)) || [[ " ${wanted[*]} " == *" $check "* ]] || continue
+  "${platform}_start" "${bins[$example]}"
+  sleep 3
+  IFS=';' read -ra list <<<"$steps"
+  for step in "${list[@]}"; do
+    IFS=',' read -r verb a b <<<"$step"
+    case $verb in
+      expect) expect "$a" ;;
+      do) "${api}_do" "$a" "$b" || { echo "FAIL [$check]: do $a $b"; failures=$((failures + 1)); } ;;
+    esac
+  done
+  "${platform}_end"
+  app_pid=
+done
+((failures == 0)) || { echo "a11y-checks: $failures failed; logs in $out" >&2; exit 1; }
+echo "a11y-checks: all passed on $platform"

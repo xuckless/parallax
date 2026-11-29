@@ -199,6 +199,16 @@ jobs:
           sudo apt-get install -y --no-install-recommends gnome-shell dbus-user-session fuse3
           scripts/wayland-native-view-checks.sh
         timeout-minutes: 15
+      # Accessibility through AT-SPI (docs/desktop-a11y.md): upstream's examples/a11y.rs and hello in Weston, read and
+      # driven with pyatspi in a private D-Bus session, on Wayland and X11. Both run even when the first fails.
+      - if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get install -y --no-install-recommends at-spi2-core python3-pyatspi dbus-daemon
+          status=0
+          scripts/a11y-checks.sh wayland || status=1
+          scripts/a11y-checks.sh x11 || status=1
+          exit $status
+        timeout-minutes: 20
       # The fresh recordings, to compare with or replace the committed fixtures.
       - if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -210,6 +220,7 @@ jobs:
             target/record-traces/*/*.log
             target/record-traces/wayland/selection/*.log
             target/native-view-wayland/
+            target/a11y-checks/
 
   # Gate 3 on Windows (docs/windows-touch-harness.md): examples/hello's desktop bin gets synthetic touch and pen
   # (crates/touch-inject), records the gesture traces, runs the runtime checks of patch 0021, then replays the fresh
@@ -256,6 +267,11 @@ jobs:
       - if: ${{ !cancelled() }}
         run: scripts/windows-native-view-checks.sh
         timeout-minutes: 25
+      # Accessibility through UI Automation (docs/desktop-a11y.md): upstream's examples/a11y.rs and hello, read and
+      # driven with System.Windows.Automation.
+      - if: ${{ !cancelled() }}
+        run: scripts/a11y-checks.sh windows
+        timeout-minutes: 20
       # The fresh traces (commit them when they change) and every launch's log.
       - if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -265,6 +281,7 @@ jobs:
             crates/platform/tests/traces/windows/
             target/record-traces/windows/
             target/native-view-windows/
+            target/a11y-checks/
 
   # examples/hello on an API 35 emulator: scripts/android-smoke.sh builds, installs and drives it (docs/android-smoke.md).
   # It boots an emulator and builds a whole APK, so it runs on main, pull requests and manual runs, not on every
