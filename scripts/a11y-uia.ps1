@@ -5,7 +5,7 @@
 #   a11y-uia.ps1 dump <pid>              print the app's window and its control view, one element a line
 #   a11y-uia.ps1 do <pid> <name> <verb>  perform <verb> (a $verbs row) on the first element named <name>
 #
-# Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… pos=i/n level=l @ x,y wxh`,
+# Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
 # with only the parts an element has. Bounds come last, after ` @ `, relative to the window: a11y-checks.sh compares
 # the text before it, and the dump marks an element whose bounds are empty or leave the window with `BAD-BOUNDS`
 # before the ` @ `, so a wrong rectangle still fails the comparison. Same format as a11y-atspi.py's.
@@ -19,12 +19,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
 
-# UIA properties newer than .NET's client (Windows 10 1809's PositionInSet, SizeOfSet, Level): the client passes any
-# id through to UIAutomationCore, so these are built from their ids. To show another, add a row (UIAutomationClient.h).
-$ctor = [System.Windows.Automation.AutomationProperty].GetConstructor(
-    [Reflection.BindingFlags]'NonPublic,Instance', $null, [Type[]]@([int], [Guid], [string]), $null)
-$newer = [ordered]@{ pos = 30152; size = 30153; level = 30154 }
-foreach ($key in @($newer.Keys)) { $newer[$key] = $ctor.Invoke(@($newer[$key], [Guid]::Empty, $key)) }
+# Not shown: UIA properties newer than .NET's client (Windows 10 1809's PositionInSet, SizeOfSet, Level), which it
+# has no AutomationProperty for and refuses (docs/a11y-checks.md#limits).
 
 # The patterns a dump shows, in this order: the ones a screen reader acts through. To show another, add a row.
 $patterns = [ordered]@{
@@ -76,11 +72,6 @@ function Line($element, $window) {
     } elseif ((Has $element $patterns.value) -and $element.GetCurrentPattern($patterns.value).Current.Value) {
         $parts += 'value="' + $element.GetCurrentPattern($patterns.value).Current.Value + '"'
     }
-    $pos = $element.GetCurrentPropertyValue($newer.pos)
-    $size = $element.GetCurrentPropertyValue($newer.size)
-    if ($pos -is [int] -and $pos -gt 0) { $parts += "pos=$pos/$size" }
-    $level = $element.GetCurrentPropertyValue($newer.level)
-    if ($level -is [int] -and $level -gt 0) { $parts += "level=$level" }
     $box = $c.BoundingRectangle
     $frame = $window.Current.BoundingRectangle
     if ($box.IsEmpty -or $box.Width -le 0 -or $box.Height -le 0 -or -not $frame.Contains($box)) { $parts += 'BAD-BOUNDS' }

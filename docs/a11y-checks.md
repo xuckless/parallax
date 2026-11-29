@@ -44,3 +44,12 @@ To add a check: a row in `checks`, then `--record` its tables and read them agai
 - Logs, the tools' stderr and each failed dump land in `target/a11y-checks/<platform>/` (CI uploads them).
 
 CI: `linux-touch` runs `wayland` and `x11`, `windows-touch` runs `windows` ([ci.md](ci.md)).
+
+## Limits
+
+- **Windows dumps lack set position, set size and heading level:** `System.Windows.Automation` predates Windows 10
+  1809's `PositionInSet`, `SizeOfSet` and `Level` and has no `AutomationProperty` for them. Reading them needs the
+  COM client (`IUIAutomation`, e.g. a small Rust tool on the `windows` crate); until then 0080 rests on Linux's rows
+  and `accesskit_windows`' code (`node.rs`, `position_in_set` / `size_of_set`).
+- **No events yet:** live regions and focus events are not listened for; Lane A's live regions need it
+  ([desktop-a11y.md](desktop-a11y.md#batch-2-and-the-other-lanes)).
