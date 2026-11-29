@@ -21,8 +21,8 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
   (`gpui::PASSWORD_MASKING_CHARACTER`) per character for every adapter and in `Window::debug_a11y_tree_json` (fork
   patch 0081, AccessKit #841 ported). Migration: none; code that masked its own password nodes can stop (a value of
   one repeated character is taken as masked already, as AccessKit does).
-- `App::text_scale_factor` is no longer 1.0 on Android (the system font scale) and the web (the browser's font size,
-  the root font size over 16 px, fork patch 0078), and `on_text_scale_factor_change` fires there. Migration: apps
+- `App::text_scale_factor` is no longer 1.0 on Android (the system font scale), the web (the browser's font size,
+  the root font size over 16 px, fork patch 0078) and iOS (Dynamic Type, fork patch 0083), and `on_text_scale_factor_change` fires there. Migration: apps
   that multiply text sizes by it get larger text where the user asked for it; check layouts at 1.3 and 2.0.
 - Licences: `parallax-android` is now `Apache-2.0 AND BSD-3-Clause AND MIT` (AccessKit's Android adapter, ported) and
   ships `LICENSE-ACCESSKIT` and `LICENSE-ACCESSKIT-CHROMIUM`; the new `parallax-ios` is `Apache-2.0 AND (MIT OR
@@ -47,8 +47,15 @@ fixes from an audit with AT-SPI and UI Automation dumps. Fork `parallax-gpui*` 0
   selection, hover under touch exploration (docs/android-a11y.md).
 - `parallax-ios` (new crate): AccessKit's iOS adapter (`accesskit_ios` 0.1.2) ported to objc2 0.6 on GPUI's
   AccessKit 0.24 pin, with the later iOS fixes #782 live regions, #815 cursor is not focus, #839 key-value observing,
-  #862 hit testing, #873 focusable containers. Not wired into `gpui_ios` yet (docs/ios-a11y.md,
-  docs/ios-a11y-wiring.md).
+  #862 hit testing, #873 focusable containers.
+- iOS: VoiceOver reads and drives GPUI apps. Fork patch 0082 hands gpui_ios's accessibility calls to a host and makes
+  GPUI's view the accessibility container; `parallax-platform` builds the iOS platform with `parallax-ios` as that
+  host, so every `parallax::run` app gets it. Text fields read and edit through UIKit's text input (Flutter's
+  `TextInputSemanticsObject`), native views are read at their place in the tree, VoiceOver moving onto an element
+  scrolls it into view, and Flutter's rules for radio buttons, sliders and hit testing apply (docs/ios-a11y-wiring.md,
+  docs/ios-a11y-oracle.md). `scripts/ios-a11y-checks.sh` checks hello's elements through idb (docs/ios-a11y-checks.md).
+- iOS: `App::text_scale_factor` follows Dynamic Type (Settings > Accessibility > Larger Text; Flutter's table), and
+  `on_text_scale_factor_change` fires when it changes (fork patch 0083).
 - Web: `parallax-web`'s semantics tree, Flutter's web engine semantics ported over GPUI's AccessKit tree, installed
   by `parallax::run`; screen readers turn it on through an "Enable accessibility" placeholder, and
   `parallax_web::set_semantics_mode(cx, SemanticsMode::On | Off | Auto)` forces it. Buttons, check boxes, radio

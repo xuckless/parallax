@@ -1,5 +1,10 @@
 // Ported from AccessKit/accesskit platforms/ios/src/node.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
 // Fixes from AccessKit main @ 0977e030: #782, #815, #873.
+// Parallax changes, each marked "Flutter:" and ported from flutter/flutter engine/src/flutter/shell/platform/darwin/
+// ios/framework/Source/SemanticsObject.mm @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7), Copyright 2014 The
+// Flutter Authors, BSD-3-Clause, see third_party/flutter/LICENSE: scroll to visible and show on screen, a radio
+// button as a button without a value, a slider swallowing activation; plus native views in `accessibilityElements`
+// and the text field element class (text_input.rs).
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -15,7 +20,7 @@
 use accesskit::{Action, ActionRequest, Live, Rect, Role, Toggled};
 use accesskit_consumer::{FilterResult, Node, NodeId, Tree};
 use objc2::{
-    DefinedClass, MainThreadOnly, define_class, msg_send,
+    ClassType, DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, Bool},
 };
@@ -35,6 +40,7 @@ use std::rc::{Rc, Weak};
 use crate::{
     context::Context,
     filters::{filter, filter_for_is_accessibility_element},
+    text_input::TextInputNode,
     util::{to_cg_rect, to_screen_rect},
 };
 
@@ -77,6 +83,12 @@ const NON_SCROLL_ACTIONS: [Action; 10] = [
     Action::SetValue,
 ];
 
+/// Flutter: the roles iOS shows as a radio button (a button, selected when checked). Add a role here to give it
+/// the same reading.
+fn is_radio(role: Role) -> bool {
+    matches!(role, Role::RadioButton | Role::MenuItemRadio)
+}
+
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
 
 impl NodeWrapper<'_> {
@@ -93,6 +105,11 @@ impl NodeWrapper<'_> {
     }
 
     fn value(&self) -> Option<Value> {
+        // Flutter (`testFlutterSemanticsObjectOfRadioButton`): a radio button is a button with no value; "0"/"1"
+        // would make VoiceOver call it a switch. Its checked state reads as selected (`traits`).
+        if is_radio(self.0.role()) {
+            return None;
+        }
         if let Some(toggled) = self.0.toggled() {
             return Some(Value::Bool(toggled != Toggled::False));
         }
@@ -173,8 +190,10 @@ impl NodeWrapper<'_> {
             traits |= unsafe { UIAccessibilityTraitNotEnabled };
         }
 
-        if self.0.toggled().is_some() {
-            traits |= unsafe { UIAccessibilityTraitToggleButton };
+        match (is_radio(self.0.role()), self.0.toggled()) {
+            (true, Some(Toggled::True)) => traits |= unsafe { UIAccessibilityTraitSelected },
+            (true, _) | (false, None) => {}
+            (false, Some(_)) => traits |= unsafe { UIAccessibilityTraitToggleButton },
         }
 
         if self.0.is_selected() == Some(true) {
@@ -187,6 +206,16 @@ impl NodeWrapper<'_> {
 
         if self.0.is_touch_transparent() {
             traits |= unsafe { UIAccessibilityTraitAllowsDirectInteraction };
+        }
+
+        // Flutter (`testPlainSemanticsObjectWithLabelHasStaticTextTrait`): a labelled leaf with no other trait,
+        // not a text field, reads as static text.
+        if traits == unsafe { UIAccessibilityTraitNone }
+            && self.0.filtered_children(&filter).next().is_none()
+            && self.0.has_label()
+            && !self.0.is_text_input()
+        {
+            traits = unsafe { UIAccessibilityTraitStaticText };
         }
 
         traits
@@ -325,7 +354,9 @@ define_class!(
         fn activate(&self) -> bool {
             self.resolve_with_context(|node, tree, context| {
                 if !node.is_clickable(&filter) {
-                    return false;
+                    // Flutter: prevent sliders to receive a regular tap which will change the value (UIKit's
+                    // fallback taps the element's centre, which moves a slider to the middle).
+                    return node.role() == Role::Slider;
                 }
                 let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
                     return false;
@@ -420,10 +451,10 @@ define_class!(
                 if filter_for_is_accessibility_element(node) == FilterResult::Include {
                     return NSArray::new();
                 }
+                // Parallax: a native view stands at its placeholder (Flutter's platform view semantics container).
                 let children: Vec<Retained<NSObject>> = node
-                    .filtered_children(&filter)
-                    .filter_map(|child| context.get_or_create_platform_node(child.id()))
-                    .map(PlatformNode::into_ns_object)
+                    .filtered_children(|child| context.filter(child))
+                    .filter_map(|child| context.element(&child))
                     .collect();
                 NSArray::from_retained_slice(&children)
             })
@@ -440,9 +471,36 @@ define_class!(
 
         #[unsafe(method(accessibilityElementDidBecomeFocused))]
         fn element_did_become_focused(&self) {
-            self.resolve_with_context(|node, _, context| {
-                *context.platform_focus.borrow_mut() = Some(node.id());
-            });
+            let heading = self
+                .resolve_with_context(|node, _, context| {
+                    *context.platform_focus.borrow_mut() = Some(node.id());
+                    node.role() == Role::Heading
+                })
+                .unwrap_or(false);
+            // Flutter: a focused header shows on screen (`testShouldDispatchShowOnScreenActionForHeader`). Its
+            // hidden case has no AccessKit match: a hidden node is never an element.
+            if heading {
+                self.show_on_screen();
+            }
+        }
+
+        // Flutter: iOS calls this method when this item is swipe-to-focusd in VoiceOver.
+        #[unsafe(method(accessibilityScrollToVisible))]
+        fn scroll_to_visible(&self) -> bool {
+            self.show_on_screen();
+            true
+        }
+
+        // Flutter: iOS calls this method when this item is swipe-to-focusd in VoiceOver.
+        #[unsafe(method(accessibilityScrollToVisibleWithChild:))]
+        fn scroll_to_visible_with_child(&self, child: &AnyObject) -> bool {
+            match child.downcast_ref::<PlatformNode>() {
+                Some(child) => {
+                    child.show_on_screen();
+                    true
+                }
+                None => false,
+            }
         }
 
         #[unsafe(method(accessibilityElementDidLoseFocus))]
@@ -474,7 +532,11 @@ impl PlatformNode {
         Retained::into_super(Self::into_ns_object(this))
     }
 
-    pub(crate) fn new(context: &Rc<Context>, node_id: NodeId) -> Option<Retained<Self>> {
+    pub(crate) fn new(
+        context: &Rc<Context>,
+        node_id: NodeId,
+        text_input: bool,
+    ) -> Option<Retained<Self>> {
         // UIAccessibilityElement's designated initializer is
         // `initWithAccessibilityContainer:`; plain `init` raises
         // NSInvalidArgumentException at runtime. Following Flutter's iOS
@@ -483,7 +545,12 @@ impl PlatformNode {
         // actual parent dynamically via the `accessibilityContainer` override.
         let view = context.view.load()?;
         let container = Retained::into_super(Retained::into_super(Retained::into_super(view)));
-        let this = Self::alloc(context.mtm).set_ivars(PlatformNodeIvars {
+        // Parallax: a text field's element is the `TextInputNode` subclass (text_input.rs), which adds no ivars.
+        let this = match text_input {
+            true => TextInputNode::alloc_node(context.mtm),
+            false => Self::alloc(context.mtm),
+        }
+        .set_ivars(PlatformNodeIvars {
             context: Rc::downgrade(context),
             node_id,
         });
@@ -491,7 +558,27 @@ impl PlatformNode {
         Some(unsafe { msg_send![super(this), initWithAccessibilityContainer: &*container] })
     }
 
-    fn resolve<F, T>(&self, f: F) -> Option<T>
+    /// Parallax: whether this element is a text field's (`TextInputNode`).
+    pub(crate) fn is_text_input(&self) -> bool {
+        self.isKindOfClass(TextInputNode::class())
+    }
+
+    /// Flutter's `showOnScreen`: asks the app to scroll the node into view (GPUI's `ScrollIntoView`, patch 0075).
+    pub(crate) fn show_on_screen(&self) {
+        self.resolve_with_context(|node, tree, context| {
+            let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
+                return;
+            };
+            context.do_action(ActionRequest {
+                action: Action::ScrollIntoView,
+                target_tree,
+                target_node,
+                data: None,
+            });
+        });
+    }
+
+    pub(crate) fn resolve<F, T>(&self, f: F) -> Option<T>
     where
         F: FnOnce(&Node) -> T,
     {
@@ -502,7 +589,7 @@ impl PlatformNode {
         Some(f(&node))
     }
 
-    fn resolve_with_context<F, T>(&self, f: F) -> Option<T>
+    pub(crate) fn resolve_with_context<F, T>(&self, f: F) -> Option<T>
     where
         F: FnOnce(&Node, &Tree, &Rc<Context>) -> T,
     {

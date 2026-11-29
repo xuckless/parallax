@@ -11,6 +11,8 @@
 
 // UIKit exists only on iOS: elsewhere this test binary is empty.
 #[cfg(target_os = "ios")]
+mod flutter_oracle;
+#[cfg(target_os = "ios")]
 mod harness;
 #[cfg(target_os = "ios")]
 mod subclassing_adapter;
@@ -19,7 +21,10 @@ mod util;
 
 #[cfg(target_os = "ios")]
 fn main() -> std::process::ExitCode {
-    harness::run(&[("subclassing_adapter", subclassing_adapter::TESTS)])
+    harness::run(&[
+        ("subclassing_adapter", subclassing_adapter::TESTS),
+        ("flutter_oracle", flutter_oracle::TESTS),
+    ])
 }
 
 #[cfg(not(target_os = "ios"))]

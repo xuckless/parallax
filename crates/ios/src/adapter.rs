@@ -1,5 +1,7 @@
 // Ported from AccessKit/accesskit platforms/ios/src/adapter.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
 // Fixes from AccessKit main @ 0977e030: #862.
+// Parallax additions: `Embedded` carried through every state, `set_text_input_view`, `set_native_views`, and
+// native views stitched into `accessibility_elements` and `hit_test` (Flutter's platform view semantics container).
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -47,10 +49,10 @@ use std::{ffi::c_void, ptr::null_mut};
 
 use crate::{
     Error,
-    context::{ActionHandlerNoMut, ActionHandlerWrapper, Context},
+    context::{ActionHandlerNoMut, ActionHandlerWrapper, Context, Embedded},
     event::{EventGenerator, QueuedEvents, layout_event, screen_changed_event},
-    filters::{element_at_point, filter},
-    node::PlatformNode,
+    filters::element_at_point,
+    node::NodeWrapper,
     util::from_cg_point,
 };
 
@@ -61,6 +63,7 @@ enum State {
         view: WeakId<UIView>,
         action_handler: Rc<dyn ActionHandlerNoMut>,
         mtm: MainThreadMarker,
+        embedded: Rc<Embedded>,
     },
     Placeholder {
         placeholder_context: Rc<Context>,
@@ -76,6 +79,7 @@ impl Debug for State {
                 view,
                 action_handler: _,
                 mtm,
+                embedded: _,
             } => f
                 .debug_struct("Inactive")
                 .field("view", view)
@@ -133,7 +137,7 @@ fn get_or_init_context(
     state: &RefCell<State>,
     activation_handler: &ActivationHandlerCell,
 ) -> Rc<Context> {
-    let (view, action_handler, mtm) = {
+    let (view, action_handler, mtm, embedded) = {
         let state = state.borrow();
         match &*state {
             State::Active(context) => return Rc::clone(context),
@@ -145,7 +149,13 @@ fn get_or_init_context(
                 view,
                 action_handler,
                 mtm,
-            } => (view.clone(), Rc::clone(action_handler), *mtm),
+                embedded,
+            } => (
+                view.clone(),
+                Rc::clone(action_handler),
+                *mtm,
+                Rc::clone(embedded),
+            ),
         }
     };
 
@@ -161,7 +171,7 @@ fn get_or_init_context(
         State::Inactive { .. } => match initial {
             Some(initial_state) => {
                 let tree = Tree::new(initial_state, true);
-                let context = Context::new(view, tree, action_handler, mtm);
+                let context = Context::new(view, tree, action_handler, mtm, embedded);
                 let result = Rc::clone(&context);
                 *state = State::Active(context);
                 result
@@ -179,6 +189,7 @@ fn get_or_init_context(
                     placeholder_tree,
                     Rc::new(ActionHandlerWrapper::new(PlaceholderActionHandler {})),
                     mtm,
+                    embedded,
                 );
                 let result = Rc::clone(&placeholder_context);
                 *state = State::Placeholder {
@@ -212,7 +223,7 @@ fn try_activate(
 fn try_deactivate(state: &RefCell<State>, deactivation_handler: &DeactivationHandlerCell) {
     let transitioned = {
         let mut state = state.borrow_mut();
-        let (view, action_handler, mtm) = match &*state {
+        let (view, action_handler, mtm, embedded) = match &*state {
             State::Inactive { .. } => return,
             State::Placeholder {
                 placeholder_context,
@@ -221,17 +232,20 @@ fn try_deactivate(state: &RefCell<State>, deactivation_handler: &DeactivationHan
                 placeholder_context.view.clone(),
                 Rc::clone(action_handler),
                 placeholder_context.mtm,
+                Rc::clone(&placeholder_context.embedded),
             ),
             State::Active(context) => (
                 context.view.clone(),
                 Rc::clone(&context.action_handler),
                 context.mtm,
+                Rc::clone(&context.embedded),
             ),
         };
         *state = State::Inactive {
             view,
             action_handler,
             mtm,
+            embedded,
         };
         true
     };
@@ -323,6 +337,7 @@ pub struct Adapter {
     #[allow(dead_code)]
     deactivation_handler: Rc<DeactivationHandlerCell>,
     status_observer: Retained<StatusObserver>,
+    embedded: Rc<Embedded>,
 }
 
 impl Debug for Adapter {
@@ -357,11 +372,13 @@ impl Adapter {
         let view = unsafe { Retained::retain(view as *mut UIView) }.ok_or(Error::NullView)?;
         let view = WeakId::from_retained(&view);
         let mtm = MainThreadMarker::new().ok_or(Error::NotMainThread)?;
+        let embedded = Embedded::new(mtm);
 
         let state = Rc::new(RefCell::new(State::Inactive {
             view,
             action_handler: Rc::new(ActionHandlerWrapper::new(action_handler)),
             mtm,
+            embedded: Rc::clone(&embedded),
         }));
         let activation_handler: Rc<ActivationHandlerCell> =
             Rc::new(RefCell::new(Box::new(activation_handler)));
@@ -392,7 +409,21 @@ impl Adapter {
             activation_handler,
             deactivation_handler,
             status_observer,
+            embedded,
         })
+    }
+
+    /// Parallax: the view UIKit's text input talks to. While a text field node has focus, its element answers
+    /// `UITextInput` through this view, so VoiceOver edits the field GPUI is editing (text_input.rs).
+    pub fn set_text_input_view(&self, view: &UIView) {
+        *self.embedded.text_input_view.borrow_mut() = Some(WeakId::new(view));
+    }
+
+    /// Parallax: the native views GPUI's window shows, each `(placeholder node, view)`. VoiceOver reads each view in
+    /// its placeholder's place, in the tree's order (Flutter's `FlutterPlatformViewSemanticsContainer`). Call it
+    /// before the tree update the placeholders arrive in.
+    pub fn set_native_views(&self, views: Vec<(NodeId, Retained<UIView>)>) {
+        *self.embedded.native_views.borrow_mut() = views;
     }
 
     /// If and only if the tree has been initialized, call the provided function
@@ -424,6 +455,7 @@ impl Adapter {
                     tree,
                     Rc::clone(action_handler),
                     placeholder_context.mtm,
+                    Rc::clone(&placeholder_context.embedded),
                 );
                 let focus_id = context.tree.borrow().state().focus().map(|node| node.id());
                 let queued_events = focus_id.map(|id| {
@@ -470,16 +502,14 @@ impl Adapter {
         let state = tree.state();
         let node = state.root();
 
-        let platform_nodes = if filter(&node) == FilterResult::Include {
+        let platform_nodes = if context.filter(&node) == FilterResult::Include {
             context
-                .get_or_create_platform_node(node.id())
-                .map(PlatformNode::into_ns_object)
+                .element(&node)
                 .into_iter()
                 .collect::<Vec<Retained<NSObject>>>()
         } else {
-            node.filtered_children(filter)
-                .filter_map(|node| context.get_or_create_platform_node(node.id()))
-                .map(PlatformNode::into_ns_object)
+            node.filtered_children(|node| context.filter(node))
+                .filter_map(|node| context.element(&node))
                 .collect::<Vec<Retained<NSObject>>>()
         };
 
@@ -503,9 +533,21 @@ impl Adapter {
         let Some(point) = from_cg_point(&view, &root, point) else {
             return null_mut();
         };
+        // Parallax: a native view under the point is the element, as Flutter's hit test returns its platform view.
+        if let Some(view) = root
+            .node_at_point(point, &|node| context.filter(node))
+            .and_then(|node| context.native_view(&node))
+        {
+            return Retained::autorelease_return(view) as *mut _;
+        }
         let Some(node) = element_at_point(root, point) else {
             return null_mut();
         };
+        // Flutter (`testAccessibilityHitTestNoFocusableItem`, `…OutOfRect`): nothing VoiceOver could focus is a
+        // miss, not the window.
+        if !NodeWrapper(&node).can_be_focused() {
+            return null_mut();
+        }
         match context.get_or_create_platform_node(node.id()) {
             Some(platform_node) => Retained::autorelease_return(platform_node) as *mut _,
             None => null_mut(),

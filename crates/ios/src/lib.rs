@@ -34,6 +34,7 @@
 mod context;
 mod filters;
 mod node;
+mod text_input;
 mod util;
 
 mod adapter;
@@ -44,6 +45,9 @@ pub use event::QueuedEvents;
 
 mod subclass;
 pub use subclass::SubclassingAdapter;
+
+mod host;
+pub use host::host_factory;
 
 pub use objc2_core_foundation::CGPoint;
 pub use objc2_foundation::{NSArray, NSInteger, NSObject};

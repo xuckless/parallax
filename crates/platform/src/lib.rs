@@ -136,6 +136,14 @@ pub fn current_platform(headless: bool) -> Result<Rc<dyn Platform>, Error> {
                 let _ = headless;
                 Ok(web_platform(&parallax_web::Semantics::new()))
             }},
+            // iOS gets parallax-ios, AccessKit's iOS adapter, as gpui_ios's accessibility host (patch 0082): VoiceOver
+            // reads GPUI's tree (docs/ios-a11y.md).
+            target_os = "ios" => {{
+                let _ = headless;
+                let platform = gpui_ios::IosPlatform::new();
+                platform.set_a11y_host(parallax_ios::host_factory());
+                Ok(Rc::new(platform))
+            }},
             _ => Ok(gpui_platform::current_platform(headless)),
         },
         // parallax-android is a dependency only on Android. It has no headless mode: the Activity owns the window.
