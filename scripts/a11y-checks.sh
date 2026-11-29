@@ -46,14 +46,15 @@ fi
 # live region or `Window::announce`, through the platform's event, `<api>_listen`). Examples: `upstream` is upstream
 # GPUI's examples/a11y.rs (a11y-upstream-example.sh builds it), `hello` is examples/hello, `native-view` its Wayland
 # page (a grafted tree; macOS: its NSView, read in place, patch 0093). The counter takes only Increment / Decrement,
-# so `set-value` steps it once (patch 0092). To add a check, add a row and record its tables.
+# so `set-value` steps it once (patch 0092). Windows skips hello-live: its UIA listener (a11y-uia.ps1) hears no
+# LiveRegionChanged on CI yet (docs/a11y-checks.md#limits). To add a check, add a row and record its tables.
 checks=(
   "upstream-a11y|upstream|*|expect,upstream-a11y;do,Enable feature,click;expect,upstream-a11y-switched;do,Reset counter,click;expect,upstream-a11y-reset"
   "upstream-a11y-counter|upstream|*|do,Counter: 0,click;expect,upstream-a11y-counted"
   "upstream-a11y-set-value|upstream|*|do,Counter: 0,set-value=5;expect,upstream-a11y-set"
   "upstream-a11y-focus|upstream|*|do,Reset counter,focus;expect,upstream-a11y-focus"
   "hello|hello|*|expect,hello"
-  "hello-live|hello|*|do,Accessibility,click;do,Add one,click;heard,Count: 1"
+  "hello-live|hello|wayland x11 macos|do,Accessibility,click;do,Add one,click;heard,Count: 1"
   "native-view-graft|native-view|wayland|expect,native-view-graft"
   "native-view-stitched|native-view|macos|expect,native-view-stitched"
 )

@@ -64,3 +64,6 @@ CI: `linux-touch` runs `wayland` and `x11`, `windows-touch` runs `windows` ([ci.
   checked through the COM client instead, in parallax-accesskit-windows' own test (AccessKit patch 0007, CI's
   `windows-touch`; [accesskit-fork-crates.md](accesskit-fork-crates.md)).
 - **Only announcements are listened for:** focus and value-change events are not.
+- **Windows hears no announcement yet:** on CI (runs 46224569430, 46227067485) `a11y-uia.ps1 listen` registers its
+  `LiveRegionChanged` handler (it logs "listening") but receives nothing for hello's live counter, in STA or `-MTA`;
+  whether accesskit_windows raises it there or .NET's client misses it is open, so Windows skips `hello-live`.
