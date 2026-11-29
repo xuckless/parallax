@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.Choreographer;
@@ -23,6 +24,9 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewStructure;
 import android.view.WindowInsets;
+import android.view.accessibility.AccessibilityManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.autofill.AutofillValue;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -39,10 +43,15 @@ import org.json.JSONObject;
  * nativeDispatchPointerDataPacket (see docs/android-touch.md, docs/android-mouse.md). Keys:
  * dispatchKeyEvent → the ported KeyboardManager → nativeDispatchKeyData (see docs/android-keys.md).
  * Text input: the ported TextInputPlugin, synced with GPUI over the natives below (see
- * docs/android-text-input.md).
+ * docs/android-text-input.md). Accessibility: getAccessibilityNodeProvider and dispatchHoverEvent →
+ * AccessKit's ported adapter in Rust, over the nativeA11y* natives (see docs/android-a11y.md).
  */
 final class ParallaxSurfaceView extends SurfaceView
-    implements SurfaceHolder.Callback, Choreographer.FrameCallback, KeyboardManager.ViewDelegate {
+    implements SurfaceHolder.Callback,
+        Choreographer.FrameCallback,
+        KeyboardManager.ViewDelegate,
+        AccessibilityManager.AccessibilityStateChangeListener,
+        AccessibilityManager.TouchExplorationStateChangeListener {
   private static final String TAG = "ParallaxSurfaceView";
 
   // Bound by JNI_OnLoad (RegisterNatives, the `natives` table in host.rs). Sizes and insets in pixels.
@@ -64,6 +73,10 @@ final class ParallaxSurfaceView extends SurfaceView
   // The app's locales after a configuration change (system or per-app language), as above; the
   // per-language font order follows them. Named after Flutter's LocalizationPlugin.sendLocalesToFlutter.
   private static native void nativeLocalesChanged(int activity, String languageTags);
+
+  // Configuration.fontScale, when the view is made and after every configuration change: GPUI's
+  // text scale factor. As FlutterView.sendUserSettingsToFlutter's setTextScaleFactor.
+  static native void nativeTextScaleFactor(float fontScale);
 
   private static native void nativeSurfaceChanged(
       int activity, int width, int height, float density, int touchSlop);
@@ -145,6 +158,34 @@ final class ParallaxSurfaceView extends SurfaceView
   // topmost there (no GPUI element over it), else -1 (NativeViewTouchDispatcher).
   static native int nativeHitTestNativeView(int activity, float x, float y);
 
+  // Accessibility (docs/android-a11y.md): the AccessibilityNodeProvider's calls, answered by
+  // AccessKit's ported Android adapter (crates/android/src/a11y/). `host` is this view; the first
+  // call after the window opened (or after accessibility went off) activates GPUI's tree.
+  static native AccessibilityNodeInfo nativeA11yCreateNodeInfo(
+      int activity, View host, int virtualViewId);
+
+  static native AccessibilityNodeInfo nativeA11yFindFocus(int activity, View host, int focusType);
+
+  // Whether the adapter took the action (performAction's return value).
+  static native boolean nativeA11yPerformAction(
+      int activity, View host, int virtualViewId, int action, Bundle arguments);
+
+  // A hover event while touch exploration is on (MotionEvent's action, x and y in view pixels):
+  // whether the adapter took it. AccessKit's Adapter.on_hover_event.
+  // nativeA11yHover's answers: the adapter took the hover; it is over a stitched native View, which
+  // this view leaves it to (its parent then offers it to the View below, in NativeViews' underlay);
+  // the adapter did not take it.
+  static final int HOVER_TAKEN = 0;
+  static final int HOVER_NATIVE_VIEW = 1;
+  static final int HOVER_NOT_TAKEN = 2;
+
+  static native int nativeA11yHover(int activity, View host, int action, float x, float y);
+
+  static native void nativeA11yTouchExplorationEnded(int activity, View host);
+
+  // Android's accessibility went off: Rust drops its copy of the tree and GPUI stops building it.
+  static native void nativeA11yDisabled(int activity);
+
   // Both tag what they send with `activity`, so they are built once it is set.
   private final AndroidTouchProcessor touchProcessor;
 
@@ -161,6 +202,29 @@ final class ParallaxSurfaceView extends SurfaceView
   final NativeViews nativeViews;
 
   private final NativeViewTouchDispatcher nativeViewTouches;
+
+  private final AccessibilityManager accessibilityManager;
+
+  // As AccessibilityBridge: one provider for the view's life, returned only while accessibility is
+  // on (FlutterView.getAccessibilityNodeProvider).
+  private final AccessibilityNodeProvider accessibilityNodeProvider =
+      new AccessibilityNodeProvider() {
+        @Override
+        public AccessibilityNodeInfo createAccessibilityNodeInfo(int virtualViewId) {
+          return nativeA11yCreateNodeInfo(activity, ParallaxSurfaceView.this, virtualViewId);
+        }
+
+        @Override
+        public AccessibilityNodeInfo findFocus(int focusType) {
+          return nativeA11yFindFocus(activity, ParallaxSurfaceView.this, focusType);
+        }
+
+        @Override
+        public boolean performAction(int virtualViewId, int action, Bundle arguments) {
+          return nativeA11yPerformAction(
+              activity, ParallaxSurfaceView.this, virtualViewId, action, arguments);
+        }
+      };
 
   /** Whether a Choreographer callback is posted: between onResume and onPause. */
   private boolean framesRunning;
@@ -190,6 +254,8 @@ final class ParallaxSurfaceView extends SurfaceView
         };
     textInputChannel = new TextInputChannel(activity);
     textInputPlugin = new TextInputPlugin(this, textInputChannel);
+    accessibilityManager = context.getSystemService(AccessibilityManager.class);
+    nativeTextScaleFactor(getResources().getConfiguration().fontScale);
     getHolder().addCallback(this);
     nativeViews = new NativeViews(context, this);
     nativeViewTouches =
@@ -248,6 +314,7 @@ final class ParallaxSurfaceView extends SurfaceView
   protected void onConfigurationChanged(Configuration newConfig) {
     super.onConfigurationChanged(newConfig);
     nativeLocalesChanged(activity, newConfig.getLocales().toLanguageTags());
+    nativeTextScaleFactor(newConfig.fontScale);
   }
 
   @Override
@@ -276,7 +343,8 @@ final class ParallaxSurfaceView extends SurfaceView
   // As FlutterView.onGenericMotionEvent: mouse hover moves and wheel turns (the processor takes
   // pointer-class hover moves and scrolls, and leaves the rest to Android). Hover events reach here
   // because this view's onHoverEvent does not take them (it is not clickable), as in FlutterView
-  // without accessibility.
+  // without accessibility, and dispatchHoverEvent passes on those the accessibility adapter did not
+  // take.
   @Override
   public boolean onGenericMotionEvent(MotionEvent event) {
     if (nativeViewTouches.handleGenericMotionEvent(event)) {
@@ -293,6 +361,64 @@ final class ParallaxSurfaceView extends SurfaceView
   protected void onAttachedToWindow() {
     super.onAttachedToWindow();
     requestFocus();
+    accessibilityManager.addAccessibilityStateChangeListener(this);
+    accessibilityManager.addTouchExplorationStateChangeListener(this);
+  }
+
+  // As AccessibilityBridge.release.
+  @Override
+  protected void onDetachedFromWindow() {
+    accessibilityManager.removeAccessibilityStateChangeListener(this);
+    accessibilityManager.removeTouchExplorationStateChangeListener(this);
+    super.onDetachedFromWindow();
+  }
+
+  // As AccessibilityBridge's accessibilityStateChangeListener: accessibility going off drops Rust's
+  // tree (onAndroidAccessibilityDisabled); going on needs nothing, the provider's first call
+  // activates it.
+  @Override
+  public void onAccessibilityStateChanged(boolean enabled) {
+    if (!enabled) {
+      nativeA11yDisabled(activity);
+    }
+  }
+
+  // As AccessibilityBridge's touchExplorationStateChangeListener: touch exploration going off ends
+  // the hover (onTouchExplorationExit), so the last hovered node gets its hover exit. Only on an
+  // adapter a service already reads: this never activates one.
+  @Override
+  public void onTouchExplorationStateChanged(boolean enabled) {
+    if (!enabled) {
+      nativeA11yTouchExplorationEnded(activity, this);
+    }
+  }
+
+  // As FlutterView.getAccessibilityNodeProvider: the provider only while accessibility is on, so
+  // nothing asks Rust for a tree (and GPUI builds none) otherwise.
+  @Override
+  public AccessibilityNodeProvider getAccessibilityNodeProvider() {
+    return accessibilityManager.isEnabled() ? accessibilityNodeProvider : null;
+  }
+
+  // As FlutterView.onHoverEvent → AccessibilityBridge.onAccessibilityHoverEvent: with touch
+  // exploration on (TalkBack), hovers are a finger exploring and go to the adapter first. One over a
+  // stitched native View is declined outright, never offered to GPUI's pointer path, so the parent
+  // offers it to that View (Flutter's PlatformOverlayView, ignorePlatformViews). One the adapter
+  // does not take, and every hover without touch exploration (a mouse), goes on to Android's
+  // dispatch, which hands it to onGenericMotionEvent and GPUI's pointer path.
+  @Override
+  public boolean dispatchHoverEvent(MotionEvent event) {
+    if (!accessibilityManager.isTouchExplorationEnabled()) {
+      return super.dispatchHoverEvent(event);
+    }
+    switch (nativeA11yHover(activity, this, event.getAction(), event.getX(), event.getY())) {
+      case HOVER_TAKEN:
+        return true;
+      case HOVER_NATIVE_VIEW:
+        return false;
+      default:
+        return super.dispatchHoverEvent(event);
+    }
   }
 
   // As FlutterView.dispatchKeyEvent: KeyboardManager answers every event it has not redispatched

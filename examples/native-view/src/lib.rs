@@ -11,9 +11,11 @@
 //! | Web | `dom` | two iframes, an animated canvas and a form, made by index.html |
 //!
 //! Once a second it logs `native-view: gpui frames/s N, view frames/s M` (N is 0 while only the views change), and
-//! every pointer event over a view as `native-view: <view> pointer <kind> at (x, y)`, relative to the view.
+//! every pointer event over a view as `native-view: <view> pointer <kind> at (x, y)`, relative to the view. With
+//! `graft`, the first view's accessibility is a grafted page (graft.rs).
 
 pub mod demo;
+mod graft;
 
 #[cfg(target_os = "android")]
 mod android;

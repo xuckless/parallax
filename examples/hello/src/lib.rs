@@ -4,28 +4,32 @@
 //! as a tooltip, and a long press plays the platform's long-press haptic (docs/haptics.md). Tapping outside a field
 //! blurs it (Android hides the keyboard). A button swaps the box for a grid of `EMOJI_GRID` and back, logging how long
 //! the frame that draws the grid took; tapping a grid row logs it. Another swaps the whole window for a trace pad that logs every touch as a
-//! `touch(…)` line, the recorder for gesture traces (docs/traces.md). It logs each app lifecycle phase and each change
+//! `touch(…)` line, the recorder for gesture traces (docs/traces.md). "Accessibility", last on the screen so nothing
+//! above it moves, opens the accessibility screen (`a11y`, docs/examples-a11y.md); its Back returns. It logs each app lifecycle phase and each change
 //! of the keyboard inset and of the OS's reduce-motion and reduce-transparency settings (docs/os-settings.md).
 //! Ctrl-W closes the window `CLOSE_DELAY` later (on Android its Activity finishes, docs/android-multi-window.md).
 //! `launch` and `open_window` run on every target: `main.rs` on desktop, `android_main!` on Android, `start` on the web.
 
+/// The accessibility screen: one of each control, with stable ids (docs/examples-a11y.md).
+pub mod a11y;
 /// Also used by examples/native-view (its iOS keyboard focus check).
 pub mod text_field;
 
 use parallax::gpui::{
     AnyElement, App, Autocapitalize, AutofillHint, Bounds, ClickEvent, Context, Entity, KeyBinding,
-    KeyboardType, MouseButton, PinchEvent, Pixels, TextInputAction, TextInputConfiguration,
-    TouchEvent, TouchPhase, TouchPinch, Window, WindowBounds, WindowOptions, div, prelude::*, px,
-    rgb, size,
+    KeyboardType, MouseButton, PinchEvent, Pixels, Subscription, TextInputAction,
+    TextInputConfiguration, TouchEvent, TouchPhase, TouchPinch, Window, WindowBounds,
+    WindowOptions, div, prelude::*, px, rgb, size,
 };
 use web_time::{Duration, Instant};
 
+use a11y::{A11yDemo, Back};
 use text_field::TextField;
 
 // `actions!` expands to paths through a crate named `gpui`; through the facade it is `parallax::gpui`.
 use parallax::gpui;
 
-gpui::actions!(hello, [CloseWindow]);
+gpui::actions!(hello, [CloseWindow, FocusNext, FocusPrevious]);
 
 /// How long after Ctrl-W the window closes: time to send the app to the background first, so the Android check
 /// closes a window whose Activity is stopped (docs/android-multi-window-check.md).
@@ -47,6 +51,12 @@ const EMOJI_GRID: [std::ops::Range<u32>; 2] = [0x1F600..0x1F650, 0x1F680..0x1F69
 
 /// Emoji per grid row.
 const GRID_COLUMNS: usize = 10;
+
+/// A text size in logical px times the OS's text scale (Android's font scale, iOS Dynamic Type, the browser's font
+/// size, GNOME's text scaling: `Platform::text_scale_factor`), so hello's text follows it (docs/os-settings.md).
+pub(crate) fn text_px(size: f32, cx: &App) -> Pixels {
+    px(size * cx.text_scale_factor())
+}
 
 /// The guide lines' text: dimmer than the rest, a colour none of the checks look for.
 const GUIDE_TEXT: u32 = 0x9399b2;
@@ -71,6 +81,12 @@ struct Hello {
     keyboard: Pixels,
     /// `(reduce_motion, reduce_transparency)` last drawn, logged when they change; `None` before the first frame.
     os_settings: Option<(bool, bool)>,
+    /// The accessibility screen, kept while hidden so its state survives a visit to the main screen.
+    a11y: Entity<A11yDemo>,
+    /// Its Back button shows the main screen.
+    _back: Subscription,
+    /// Redraws every text size when the OS's text scale changes.
+    _text_scale: Subscription,
 }
 
 /// What the window shows.
@@ -81,6 +97,8 @@ enum Screen {
     /// A trace pad: it takes every touch raw (no taps, scrolls or long presses) and logs each one, timed by its
     /// platform time stamp from the first (`None` until then). Only a relaunch leaves it.
     TracePad(Option<Instant>),
+    /// The accessibility screen; its Back button leaves it.
+    A11y,
 }
 
 /// What sits under the button.
@@ -97,6 +115,7 @@ impl Render for Hello {
         let shown = match self.screen {
             Screen::Main(shown) => shown,
             Screen::TracePad(_) => return trace_pad(cx),
+            Screen::A11y => return self.a11y_screen(window, cx),
         };
         // Inside the status and navigation bars and any cutout on every side (in landscape the navigation bar sits
         // left or right); the keyboard covers the bottom, so the field sits at the top.
@@ -127,7 +146,7 @@ impl Render for Hello {
             .pl(safe.left + px(24.))
             .bg(rgb(0x1e1e2e))
             .text_color(rgb(0xcdd6f4))
-            .text_size(px(20.))
+            .text_size(text_px(20., cx))
             .on_mouse_down(MouseButton::Left, |_, window, cx| window.blur(cx))
             .child(self.prose.clone())
             .child(self.email.clone())
@@ -193,7 +212,7 @@ impl Render for Hello {
                         .id("emoji-grid")
                         .h(px(300.))
                         .overflow_y_scroll()
-                        .text_size(px(28.))
+                        .text_size(text_px(28., cx))
                         .children(emoji.chunks(GRID_COLUMNS).enumerate().map(|(index, row)| {
                             // A tap picks from the row; a swipe (sideways too) never does (docs/touch-drag.md).
                             div()
@@ -258,11 +277,104 @@ impl Render for Hello {
             })
             .child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(text_px(14., cx))
                     .text_color(rgb(GUIDE_TEXT))
                     .text_center()
                     .child(shown.guide()),
             )
+            .child(
+                a11y::button("a11y-open", "Accessibility")
+                    .focusable()
+                    .tab_stop(true)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.screen = Screen::A11y;
+                        // scripts/android-a11y.sh's `activate Accessibility` waits for it.
+                        log::info!("hello: accessibility screen");
+                        cx.notify();
+                    })),
+            )
+            .into_any_element()
+    }
+}
+
+impl Hello {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let a11y = cx.new(A11yDemo::new);
+        let back = cx.subscribe(&a11y, |this, _, _: &Back, cx| {
+            this.screen = Screen::Main(Shown::Box);
+            cx.notify();
+        });
+        Self {
+            colour: 0,
+            zoom: 1.,
+            rotation: 0.,
+            // Prose: the keyboard may suggest, correct and capitalize (GPUI's default turns all of that off).
+            prose: cx.new(|cx| {
+                TextField::new(
+                    "Type here",
+                    TextInputConfiguration {
+                        autocorrect: true,
+                        autocapitalize: Autocapitalize::Sentences,
+                        suggestions: true,
+                        input_action: TextInputAction::Done,
+                        ..TextInputConfiguration::default()
+                    },
+                    cx,
+                )
+            }),
+            // The platform's autofill may offer the user's addresses.
+            email: cx.new(|cx| {
+                TextField::new(
+                    "Email",
+                    TextInputConfiguration {
+                        keyboard_type: KeyboardType::Email,
+                        autofill: Some(AutofillHint::Email),
+                        input_action: TextInputAction::Done,
+                        ..TextInputConfiguration::default()
+                    },
+                    cx,
+                )
+            }),
+            password: cx.new(|cx| {
+                TextField::new(
+                    "Password",
+                    TextInputConfiguration {
+                        secure: true,
+                        autofill: Some(AutofillHint::Password),
+                        input_action: TextInputAction::Done,
+                        ..TextInputConfiguration::default()
+                    },
+                    cx,
+                )
+            }),
+            screen: Screen::Main(Shown::Box),
+            keyboard: px(0.),
+            os_settings: None,
+            a11y,
+            _back: back,
+            _text_scale: cx.on_text_scale_factor_change(|cx| {
+                log::info!("text scale {}", cx.text_scale_factor());
+                cx.refresh_windows();
+            }),
+        }
+    }
+
+    /// The accessibility screen inside the safe area; Tab and Shift-Tab move focus through its controls.
+    fn a11y_screen(&self, window: &Window, cx: &App) -> AnyElement {
+        let safe = window.insets().safe_area;
+        div()
+            .size_full()
+            .pt(safe.top)
+            .pr(safe.right)
+            .pb(safe.bottom)
+            .pl(safe.left)
+            .bg(rgb(0x1e1e2e))
+            .text_color(rgb(0xcdd6f4))
+            .text_size(text_px(18., cx))
+            .key_context("A11yScreen")
+            .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
+            .child(self.a11y.clone())
             .into_any_element()
     }
 }
@@ -311,7 +423,7 @@ fn trace_pad(cx: &mut Context<Hello>) -> AnyElement {
         .child("Recording touches")
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(text_px(14., cx))
                 .text_color(rgb(GUIDE_TEXT))
                 .child("Each touch is logged · Relaunch to leave"),
         )
@@ -359,7 +471,11 @@ fn trace_pad(cx: &mut Context<Hello>) -> AnyElement {
 /// (docs/android-multi-window.md).
 pub fn launch(cx: &mut App) {
     text_field::bind_keys(cx);
-    cx.bind_keys([KeyBinding::new("ctrl-w", CloseWindow, None)]);
+    cx.bind_keys([
+        KeyBinding::new("ctrl-w", CloseWindow, None),
+        KeyBinding::new("tab", FocusNext, Some("A11yScreen")),
+        KeyBinding::new("shift-tab", FocusPrevious, Some("A11yScreen")),
+    ]);
     cx.on_action(|_: &CloseWindow, cx| {
         let Some(window) = cx.active_window() else {
             return;
@@ -386,55 +502,7 @@ pub fn open_window(cx: &mut App) {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         ..Default::default()
     };
-    let opened = cx.open_window(options, |_, cx| {
-        cx.new(|cx| Hello {
-            colour: 0,
-            zoom: 1.,
-            rotation: 0.,
-            // Prose: the keyboard may suggest, correct and capitalize (GPUI's default turns all of that off).
-            prose: cx.new(|cx| {
-                TextField::new(
-                    "Type here",
-                    TextInputConfiguration {
-                        autocorrect: true,
-                        autocapitalize: Autocapitalize::Sentences,
-                        suggestions: true,
-                        input_action: TextInputAction::Done,
-                        ..TextInputConfiguration::default()
-                    },
-                    cx,
-                )
-            }),
-            // The platform's autofill may offer the user's addresses.
-            email: cx.new(|cx| {
-                TextField::new(
-                    "Email",
-                    TextInputConfiguration {
-                        keyboard_type: KeyboardType::Email,
-                        autofill: Some(AutofillHint::Email),
-                        input_action: TextInputAction::Done,
-                        ..TextInputConfiguration::default()
-                    },
-                    cx,
-                )
-            }),
-            password: cx.new(|cx| {
-                TextField::new(
-                    "Password",
-                    TextInputConfiguration {
-                        secure: true,
-                        autofill: Some(AutofillHint::Password),
-                        input_action: TextInputAction::Done,
-                        ..TextInputConfiguration::default()
-                    },
-                    cx,
-                )
-            }),
-            screen: Screen::Main(Shown::Box),
-            keyboard: px(0.),
-            os_settings: None,
-        })
-    });
+    let opened = cx.open_window(options, |_, cx| cx.new(Hello::new));
     match opened {
         // One per Android Activity (docs/android-multi-window.md): the count shows a destroyed one's window closed.
         Ok(_) => log::info!("window open, {} in all", cx.windows().len()),

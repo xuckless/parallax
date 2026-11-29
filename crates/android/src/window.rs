@@ -1,15 +1,15 @@
 //! GPUI's `PlatformWindow` on Android: one Activity's window, filling it. State lives in its [`ActivityWindow`] (and
-//! the Activity's stage in the app's [`Shell`]); this type answers GPUI from them. Stubs are marked "Not yet on Android" and listed in `docs/android.md`.
+//! the Activity's stage in the app's [`Shell`]); this type answers GPUI from them. Stubs are marked "Not yet on Android" and listed in `docs/android-stubs.md`.
 
 use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Rc, sync::Arc};
 
 use futures::channel::oneshot;
 use gpui::{
-    Bounds, Capslock, DispatchEventResult, GpuSpecs, Haptic, Modifiers, NativeViewId,
-    NativeViewInput, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler,
-    PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions, Scene, Size,
-    TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
-    WindowBounds, WindowControlArea, WindowInsets, WindowVisibility,
+    A11yCallbacks, Bounds, Capslock, DispatchEventResult, GpuSpecs, Haptic, Modifiers,
+    NativeViewId, NativeViewInput, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
+    PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions,
+    Scene, Size, TextInputConfiguration, TextInputStateChange, WindowAppearance,
+    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets, WindowVisibility,
 };
 use raw_window_handle as rwh;
 
@@ -339,5 +339,33 @@ impl PlatformWindow for AndroidWindow {
 
     fn on_insets_changed(&self, callback: Box<dyn FnMut(WindowInsets)>) {
         self.window.callbacks.insets_changed.set(callback);
+    }
+
+    // The view answers assistive services through AccessKit's adapter (docs/android-a11y.md).
+    fn a11y_init(&self, callbacks: A11yCallbacks) {
+        self.window.a11y.borrow_mut().bind(callbacks);
+    }
+
+    // Raised after the adapter's borrow ends: raising may ask the view's provider again.
+    fn a11y_tree_update(&self, tree_update: gpui::accesskit::TreeUpdate) {
+        let raised = self.window.a11y.borrow_mut().update(tree_update);
+        if let Some((events, host)) = raised {
+            crate::a11y::natives::raise_from(&self.shell.vm, events, &host);
+        }
+    }
+
+    // Before each tree update: the native views' placeholders, which their Views stand in for.
+    fn a11y_native_views(&self, nodes: &[gpui::NativeViewA11yNode]) {
+        self.window.native_views.set_a11y_nodes(nodes);
+    }
+
+    fn a11y_update_window_bounds(&self) {
+        // Nothing to track: each node info adds the view's screen position when a service asks for it.
+    }
+
+    // The provider asks holding no borrow the frame takes again, so activation answers with the whole tree, which
+    // uiautomator without TalkBack reads and leaves on (patch 0094, docs/a11y-activation.md).
+    fn a11y_draws_on_activation(&self) -> bool {
+        true
     }
 }

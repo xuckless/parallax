@@ -1,12 +1,55 @@
 [package]
 name = "parallax-web"
-description = "Gaps on top of upstream gpui_web: semantics DOM for screen readers and anything gpui_web lacks."
+description = "Gaps on top of upstream gpui_web: the semantics DOM for screen readers, ported from Flutter's web engine."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-license.workspace = true
-# Stub: not published yet (0.0.0 name placeholder on crates.io).
-publish = false
+license = "Apache-2.0 AND BSD-3-Clause"
+repository.workspace = true
+readme = "README.md"
+keywords = ["gpui", "accessibility", "wasm", "screen-reader", "aria"]
+categories = ["gui", "accessibility", "wasm"]
 
 [lints]
 workspace = true
+
+[dependencies]
+# GPUI's AccessKit types (gpui re-exports accesskit 0.24) and the consumer that tracks the tree and its changes.
+gpui.workspace = true
+accesskit_consumer = "0.38"
+log = "0.4"
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+gpui_web = { workspace = true, default-features = false }
+js-sys = "0.3"
+wasm-bindgen = "0.2.120"
+web-sys = { version = "0.3", features = [
+    "CssStyleDeclaration",
+    "Document",
+    "DomRect",
+    "Element",
+    "Event",
+    "EventTarget",
+    "FocusOptions",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlInputElement",
+    "HtmlTextAreaElement",
+    "KeyboardEvent",
+    "MouseEvent",
+    "Navigator",
+    "Node",
+    "NodeList",
+    "ResizeObserver",
+    "Text",
+    "Touch",
+    "TouchEvent",
+    "TouchList",
+    "Window",
+] }
+
+# tests/semantics.rs: Flutter's test cases in a headless browser (docs/web-a11y.md).
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+wasm-bindgen-futures = "0.4"
+wasm-bindgen-test = "0.3"
+web-sys = { version = "0.3", features = ["DocumentFragment", "HtmlTemplateElement", "console"] }

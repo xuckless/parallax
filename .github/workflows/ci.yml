@@ -20,7 +20,7 @@ env:
   LINUX_PACKAGES: libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
   # The library crates published to crates.io. `cargo package` builds each from its packaged tarball against the
   # parallax-gpui* fork crates on crates.io, without the workspace [patch] (docs/ci.md). Add a row when a crate goes public.
-  PUBLISHED_LIBS: -p parallax-android -p parallax-platform -p parallax-ext -p parallax
+  PUBLISHED_LIBS: -p parallax-platform -p parallax-ext -p parallax-web -p parallax-ios -p parallax-android -p parallax
   # The Android emulator of android-smoke and gate5-android. Each job has two runner steps: the first creates and caches
   # the AVD with a booted snapshot, the second runs the checks. `-gpu auto` picks lavapipe (Vulkan) on the GPU-less
   # runner; on SwiftShader's Vulkan (`swiftshader_indirect`, `swangle_indirect`) the renderer never finishes creating
@@ -56,6 +56,9 @@ jobs:
               cargo fmt --all --check
               cargo clippy --workspace --all-targets -- -D warnings
               cargo test --workspace
+              # parallax-accesskit-atspi-common's tests: AccessKit's adapter harness, Parallax's property rows among
+              # them (docs/accesskit-fork-crates.md).
+              cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-accesskit-atspi-common --lib --target-dir target/parallax-gpui
               cargo package -p cargo-parallax
               scripts/publish-fork.sh --dry-run
             package_target: x86_64-unknown-linux-gnu
@@ -74,6 +77,12 @@ jobs:
             checks: |
               cargo check --workspace --target aarch64-apple-ios
               cargo check --workspace --target aarch64-apple-ios-sim
+              cargo clippy -p parallax-ios --target aarch64-apple-ios-sim --all-targets -- -D warnings
+              # parallax-ios's tests drive UIKit, so they run inside a booted simulator (docs/ios-a11y.md#tests).
+              udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')
+              xcrun simctl boot "$udid"
+              IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER="xcrun simctl spawn booted" \
+                cargo test -p parallax-ios --target aarch64-apple-ios-sim
           - target: android
             os: ubuntu-latest
             checks: |
@@ -199,6 +208,16 @@ jobs:
           sudo apt-get install -y --no-install-recommends gnome-shell dbus-user-session fuse3
           scripts/wayland-native-view-checks.sh
         timeout-minutes: 15
+      # Accessibility through AT-SPI (docs/desktop-a11y.md): upstream's examples/a11y.rs and hello in Weston, read and
+      # driven with pyatspi in a private D-Bus session, on Wayland and X11. Both run even when the first fails.
+      - if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get install -y --no-install-recommends at-spi2-core python3-pyatspi dbus-daemon
+          status=0
+          scripts/a11y-checks.sh wayland || status=1
+          scripts/a11y-checks.sh x11 || status=1
+          exit $status
+        timeout-minutes: 20
       # The fresh recordings, to compare with or replace the committed fixtures.
       - if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -210,6 +229,7 @@ jobs:
             target/record-traces/*/*.log
             target/record-traces/wayland/selection/*.log
             target/native-view-wayland/
+            target/a11y-checks/
 
   # Gate 3 on Windows (docs/windows-touch-harness.md): examples/hello's desktop bin gets synthetic touch and pen
   # (crates/touch-inject), records the gesture traces, runs the runtime checks of patch 0021, then replays the fresh
@@ -256,6 +276,16 @@ jobs:
       - if: ${{ !cancelled() }}
         run: scripts/windows-native-view-checks.sh
         timeout-minutes: 25
+      # Accessibility through UI Automation (docs/desktop-a11y.md): upstream's examples/a11y.rs, hello and
+      # native-view's WebView2 page, read and driven with System.Windows.Automation, its events included.
+      - if: ${{ !cancelled() }}
+        run: scripts/a11y-checks.sh windows
+        timeout-minutes: 20
+      # parallax-accesskit-windows' own tests (AccessKit's harness: a real window and the UIA client), Parallax's
+      # property rows among them (docs/accesskit-fork-crates.md).
+      - if: ${{ !cancelled() }}
+        run: cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-accesskit-windows --lib --target-dir target/parallax-gpui
+        timeout-minutes: 15
       # The fresh traces (commit them when they change) and every launch's log.
       - if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -265,6 +295,7 @@ jobs:
             crates/platform/tests/traces/windows/
             target/record-traces/windows/
             target/native-view-windows/
+            target/a11y-checks/
 
   # examples/hello on an API 35 emulator: scripts/android-smoke.sh builds, installs and drives it (docs/android-smoke.md).
   # It boots an emulator and builds a whole APK, so it runs on main, pull requests and manual runs, not on every
@@ -415,13 +446,21 @@ jobs:
       - run: |
           scripts/run-check.sh --log native-view-ios.log examples/native-view "native-view: window open" \
             "no native view: no-view" -- cargo parallax run ios --simulator "$SIMULATOR" -- --no-view
+      # VoiceOver's elements for hello's Accessibility screen against expected.json, read through idb
+      # (docs/ios-a11y-checks.md).
+      - run: |
+          brew install facebook/fb/idb-companion
+          python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
+          IDB="$RUNNER_TEMP/idb/bin/idb" scripts/ios-a11y-checks.sh "$SIMULATOR"
       - if: always()
         run: xcrun simctl shutdown all
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: gate5-ios
-          path: "*-ios.log"
+          path: |
+            *-ios.log
+            target/ios-a11y-checks/
 
   gate5-web:
     name: gate5 web
@@ -484,6 +523,24 @@ jobs:
             xvfb-run -a node scripts/web-checks.mjs http://127.0.0.1:8770/ $mode firefox native-view || failed=1
           done
           chrome 412,915 http://127.0.0.1:8766/ desktop || failed=1
+          exit $failed
+      # The web semantics tree (docs/web-a11y.md): Flutter's semantics test rows in headless Chrome
+      # (wasm-bindgen-test, the runner's chromedriver), then hello's tree as Chromium's accessibility layer reads it,
+      # at scale 1 and 2, and the native-view example's placeholders owning their views.
+      - run: |
+          CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
+            cargo test -p parallax-web --target wasm32-unknown-unknown --test semantics
+          failed=0
+          # One profile per scale: the killed Chrome's helpers can still be writing the last one (rm -rf fails).
+          for scale in 1 2; do
+            google-chrome --headless=new --remote-debugging-port=9223 --user-data-dir="$RUNNER_TEMP/chrome-a11y-$scale" \
+              --window-size=800,900 --force-device-scale-factor=$scale about:blank > /dev/null 2>&1 &
+            pid=$!
+            for _ in $(seq 60); do curl -sf http://127.0.0.1:9223/json/version > /dev/null && break; sleep 0.5; done
+            node scripts/web-a11y-checks.mjs http://127.0.0.1:8765/ 9223 || failed=1
+            if [ "$scale" = 1 ]; then node scripts/web-a11y-checks.mjs http://127.0.0.1:8770/ 9223 native-view || failed=1; fi
+            kill $pid; wait $pid 2>/dev/null
+          done
           exit $failed
       - if: always()
         uses: actions/upload-artifact@v7.0.2

@@ -1,0 +1,41 @@
+Windows: a heading's level is UIA's HeadingLevel property.
+
+What: `UIA_HeadingLevelPropertyId` joins the property table: `HeadingLevel1` + the node's level (AccessKit counts
+from 0) for a `Role::Heading`, `HeadingLevel_None` past 9, as Chromium's `AXPlatformNodeWin` maps `aria-level` on a
+heading (third_party/chromium). Nothing for other roles.
+
+Why: accesskit_windows 0.34 (and AccessKit main 0977e030) only sets `UIA_LevelPropertyId`, which Narrator reads for
+tree items, so a heading was "heading" with no level (docs/desktop-a11y.md). Test: 0007's `heading_level` rows.
+
+diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
+index 546de18..fabc75a 100644
+--- a/accesskit_windows/src/node.rs
++++ b/accesskit_windows/src/node.rs
+@@ -698,6 +698,19 @@ impl NodeWrapper<'_> {
+             .and_then(|level| level.try_into().ok())
+     }
+ 
++    // Parallax: a heading's level (AccessKit's counts from 0) as UIA's HeadingLevel1..HeadingLevel9, as Chromium's
++    // `AXPlatformNodeWin` maps `aria-level` on a heading; a level past 9 is UIA's HeadingLevel_None, as there.
++    fn heading_level(&self) -> Option<i32> {
++        let level = self
++            .node
++            .level()
++            .filter(|_| self.node.role() == Role::Heading)?;
++        Some(match i32::try_from(level) {
++            Ok(level @ 0..=8) => HeadingLevel1.0 + level,
++            _ => HeadingLevel_None.0,
++        })
++    }
++
+     fn is_selection_pattern_supported(&self) -> bool {
+         self.node.is_container_with_selectable_children()
+     }
+@@ -1346,6 +1359,7 @@ properties! {
+     (UIA_IsRequiredForFormPropertyId, is_required),
+     (UIA_IsPasswordPropertyId, is_password),
+     (UIA_LevelPropertyId, level),
++    (UIA_HeadingLevelPropertyId, heading_level),
+     (UIA_PositionInSetPropertyId, position_in_set),
+     (UIA_SizeOfSetPropertyId, size_of_set),
+     (UIA_AriaPropertiesPropertyId, aria_properties),

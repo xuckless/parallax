@@ -17,3 +17,6 @@ workspace = true
 [dependencies]
 gpui.workspace = true
 parallax-platform.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }

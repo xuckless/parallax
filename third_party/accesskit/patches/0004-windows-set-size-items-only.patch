@@ -1,0 +1,32 @@
+Windows: only a set and its items report SizeOfSet.
+
+What: `size_of_set` is the node's own set size (a set: its item count), else, for a node with a position in its set
+(an item), the nearest container's, as Chromium's `AXNode::GetSetSize` answers only for ordered sets and their items
+(third_party/chromium). Every other node has none.
+
+Why: accesskit_windows 0.34 (and AccessKit main 0977e030) read `size_of_set_from_container` for every node, so the
+label inside a list item reported "of 3" as well (docs/desktop-a11y.md). The same walk is in accesskit_atspi_common,
+fixed in Parallax's fork of it by patch 0012. Test: 0007's `size_of_set` rows.
+
+diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
+index fabc75a..444bdb1 100644
+--- a/accesskit_windows/src/node.rs
++++ b/accesskit_windows/src/node.rs
+@@ -685,9 +685,16 @@ impl NodeWrapper<'_> {
+             .map(|p: i32| p + 1)
+     }
+ 
++    // Parallax: only a set and its items have a set size, as Chromium's `AXNode::GetSetSize` (an ordered set or an
++    // ordered-set item); an item is a node with a position in its set. AccessKit read the size from any ancestor, so
++    // an item's label said "of N" too.
+     fn size_of_set(&self) -> Option<i32> {
+         self.node
+-            .size_of_set_from_container(&filter)
++            .size_of_set()
++            .or_else(|| {
++                self.node.position_in_set()?;
++                self.node.size_of_set_from_container(&filter)
++            })
+             .and_then(|s| s.try_into().ok())
+     }
+ 

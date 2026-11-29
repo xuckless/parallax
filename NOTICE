@@ -12,10 +12,10 @@ snapshot crates with Parallax's patches applied, under GPUI's Apache License 2.0
 (LICENSE-APACHE in each). Copyright 2022 - 2025 Zed Industries, Inc. parallax-gpui also includes
 code ported from Flutter, under Flutter's BSD 3-Clause License: patches 0011 (velocity trackers,
 least-squares solver), 0012 (scroll simulations), 0013 (gesture constants, double-tap rule,
-recognizer test cases), 0015 (scale recognizer, overscroll physics and indicators) and 0018
-(haptic kinds); parallax-gpui-ios and parallax-gpui-web include Flutter's iOS and web haptic
+recognizer test cases), 0015 (scale recognizer, overscroll physics and indicators), 0018
+(haptic kinds), 0074 (the web engine's accessibility announcements) and 0075 (scroll actions, showInViewport); parallax-gpui-ios and parallax-gpui-web include Flutter's iOS and web haptic
 playback (patch 0018), parallax-gpui-web Flutter's web text-input rules (patch 0034), lifecycle
-mapping and keyboard inset (patch 0035), parallax-gpui-apple the iOS and macOS embedders' touch time stamps
+mapping and keyboard inset (patch 0035) and its text scale reading (patch 0078), parallax-gpui-apple the iOS and macOS embedders' touch time stamps
 (patch 0024, used by parallax-gpui-ios and parallax-gpui-macos), parallax-gpui-ios Flutter's
 pointer identifier per touch (patch 0027), and parallax-gpui-windows Flutter's Windows check for mouse messages made from touch and pen, and
 its pen hover (patch 0021).
@@ -35,6 +35,24 @@ packages/react-native/ReactAndroid/src/main/java/com/facebook/react/uimanager/JS
 gesture tracking (NativeViewTouchDispatcher.java), all licensed under the MIT
 License (LICENSE-REACT-NATIVE in parallax-gpui-ios and parallax-android, third_party/react-native/LICENSE).
 Copyright (c) Meta Platforms, Inc. and affiliates.
+
+parallax-android includes code ported from AccessKit (https://github.com/AccessKit/accesskit): its Android adapter,
+accesskit_android 0.7.5 with fixes from AccessKit main @ 0977e030 (src/a11y/), licensed under the MIT License
+(LICENSE-ACCESSKIT in parallax-android, third_party/accesskit/LICENSE-MIT; AccessKit is MIT OR Apache-2.0). Copyright
+2025 The AccessKit Authors. Parts AccessKit derived from Chromium and the Flutter engine are under the BSD-style
+license in LICENSE-ACCESSKIT-CHROMIUM (third_party/accesskit/LICENSE.chromium). Copyright The Chromium Authors;
+Copyright 2013 The Flutter Authors. See third_party/accesskit/PORTED.md.
+
+parallax-accesskit-macos, parallax-accesskit-windows, parallax-accesskit-unix and parallax-accesskit-atspi-common
+are builds of AccessKit's accesskit_macos 0.26.3, accesskit_windows 0.34.0, accesskit_unix 0.22.1 and
+accesskit_atspi_common 0.19.1 (https://github.com/AccessKit/accesskit) with Parallax's patches
+(third_party/accesskit/patches/), under the MIT License or the Apache License 2.0, at your option (LICENSE-MIT and
+LICENSE-APACHE in each crate, third_party/accesskit/). Copyright The AccessKit Authors. Parts AccessKit derived from
+Chromium are under the BSD-style license in LICENSE.chromium (third_party/accesskit/LICENSE.chromium). Copyright The
+Chromium Authors. See docs/accesskit-fork-crates.md.
+
+parallax-gpui (patch 0092) includes a rule ported from Flutter's web engine (semantics/incrementable.dart, 3.50.1),
+under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
 
 parallax-gpui-windows includes code ported from winit (https://github.com/rust-windowing/winit)
 v0.30.13, its Windows touch and pen (WM_POINTER) handling (patch 0021), licensed under the Apache
@@ -59,10 +77,26 @@ parallax-gpui-linux includes code ported from winit (https://github.com/rust-win
 v0.30.13, licensed under the Apache License 2.0: its Wayland touch handling (patch 0022,
 wayland/touch.rs) and X11 XInput 2 touch handling (patch 0023). Copyright the winit contributors.
 
+parallax-ios ports AccessKit's iOS adapter (https://github.com/AccessKit/accesskit, accesskit_ios 0.1.2 with
+fixes from main @ 0977e030), licensed under the MIT License or the Apache License 2.0, at your option
+(LICENSE-ACCESSKIT-MIT and LICENSE in parallax-ios, third_party/accesskit/LICENSE-MIT and LICENSE-APACHE,
+third_party/accesskit/PORTED.md). Copyright 2026 The AccessKit Authors. Its node and adapter code is derived from
+the Flutter engine under the Chromium BSD licence (LICENSE-CHROMIUM in parallax-ios,
+third_party/accesskit/LICENSE.chromium). Copyright 2013 The Flutter Authors; Copyright 2015 The Chromium Authors.
+
+parallax-gpui and parallax-gpui-linux include code ported from AccessKit (https://github.com/AccessKit/accesskit)
+accesskit_winit 0.34.2, its root window bounds on move and resize (platforms/winit/src/platform_impl/unix.rs,
+patch 0079), and accesskit_consumer 0.39.2, its password masking (AccessKit #841, consumer/src/node.rs and
+text.rs, patch 0081), used under the Apache License 2.0 (AccessKit is MIT OR Apache-2.0; see
+third_party/accesskit/PORTED.md). Copyright The AccessKit Authors.
+
 This product includes code ported from Flutter (https://github.com/flutter/flutter),
 licensed under the BSD 3-Clause License. See third_party/flutter/LICENSE (LICENSE-FLUTTER
-in the parallax-android, parallax-platform, parallax-ext, parallax-gpui, parallax-gpui-ios, parallax-gpui-macos,
-parallax-gpui-web, parallax-gpui-windows and cargo-parallax packages).
+in the parallax-android, parallax-platform, parallax-ext, parallax-web, parallax-ios, parallax-gpui,
+parallax-gpui-ios, parallax-gpui-macos, parallax-gpui-web, parallax-gpui-windows and cargo-parallax packages).
+parallax-web's semantics tree ports Flutter's web engine semantics (lib/web_ui/lib/src/engine/semantics/);
+parallax-ios ports Flutter's iOS text field semantics (TextInputSemanticsObject.mm) and parts of SemanticsObject.mm,
+and parallax-gpui-ios its Dynamic Type text scale (FlutterViewController.mm, patch 0083).
 Copyright 2014 The Flutter Authors. All rights reserved.
 Parallax is not affiliated with or endorsed by Google or the Flutter project.
 

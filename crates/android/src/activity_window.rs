@@ -19,7 +19,7 @@ use jni::objects::GlobalRef;
 use serde_json::Value;
 
 use crate::{
-    Error,
+    Error, a11y,
     backend::{self, Device},
     gpui_window::{Gpui, GpuiEffect, GpuiEvent},
     haptics, keys,
@@ -154,6 +154,8 @@ pub(crate) struct ActivityWindow {
     /// The app's native views under GPUI's surface (docs/native-view-android.md).
     pub(crate) native_views: NativeViews,
     views_backend: Cell<ViewsBackend>,
+    /// Accessibility: GPUI's callbacks and, while a service reads it, AccessKit's adapter (docs/android-a11y.md).
+    pub(crate) a11y: RefCell<a11y::A11y<GlobalRef>>,
 }
 
 impl ActivityWindow {
@@ -180,6 +182,7 @@ impl ActivityWindow {
             first_frame: Cell::new(FirstFrame::Pending),
             native_views: NativeViews::default(),
             views_backend: Cell::new(ViewsBackend::Unchecked),
+            a11y: RefCell::new(a11y::A11y::Unbound),
         }
     }
 

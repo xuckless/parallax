@@ -9,33 +9,11 @@
 //   swipe <x1> <y1> <x2> <y2> <ms>      one finger moved in a line over <ms>, a move per 16 ms frame
 //   pinch <x> <y> <radius> <scale> <ms> two fingers <radius> either side of x, spread to <radius>·<scale>
 import { writeFileSync } from "node:fs";
+import { connect } from "./cdp.mjs";
 
 const [port, command, ...args] = process.argv.slice(2);
 const FRAME_MS = 16;
-const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-const page = targets.find((target) => target.type === "page");
-if (!page) throw new Error("cdp-touch: no page in the browser");
-
-const socket = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((resolve, reject) => {
-  socket.onopen = resolve;
-  socket.onerror = reject;
-});
-let nextId = 0;
-const pending = new Map();
-socket.onmessage = (message) => {
-  const reply = JSON.parse(message.data);
-  if (!pending.has(reply.id)) return;
-  const { resolve, reject } = pending.get(reply.id);
-  pending.delete(reply.id);
-  reply.error ? reject(new Error(`${reply.error.message}`)) : resolve(reply.result);
-};
-const send = (method, params = {}) =>
-  new Promise((resolve, reject) => {
-    const id = ++nextId;
-    pending.set(id, { resolve, reject });
-    socket.send(JSON.stringify({ id, method, params }));
-  });
+const { send, close } = await connect(port);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Each finger is { x, y, id }; an event lists the fingers still down (touchEnd: none). `at` (performance.now() ms) is
 // when the fingers were there: the event's time stamp, as a touchscreen stamps its samples, not when the page got it.
@@ -99,4 +77,4 @@ const commands = {
 };
 if (!commands[command]) throw new Error(`cdp-touch: unknown command ${command}`);
 await commands[command]();
-socket.close();
+close();

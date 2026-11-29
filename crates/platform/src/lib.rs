@@ -28,6 +28,9 @@ pub enum Target {
 pub enum Status {
     /// Upstream `gpui_platform::current_platform` builds it.
     Upstream,
+    /// Upstream's backend, built with the arguments `gpui_platform::current_platform` gives it, with a Parallax crate
+    /// installed as its accessibility host (gpui_web's and gpui_ios's host hook, patches 0077 and 0082).
+    UpstreamWithHost { host: &'static str },
     /// A Parallax crate builds it (`parallax_android::current_platform`).
     Parallax,
     /// Planned, not built yet: [`current_platform`] returns [`Error::NotYet`].
@@ -62,12 +65,16 @@ pub const TABLE: [Row; 6] = [
     Row {
         target: Target::Web,
         backend: "gpui_web",
-        status: Status::Upstream,
+        status: Status::UpstreamWithHost {
+            host: "parallax-web",
+        },
     },
     Row {
         target: Target::Ios,
         backend: "gpui_ios",
-        status: Status::Upstream,
+        status: Status::UpstreamWithHost {
+            host: "parallax-ios",
+        },
     },
     Row {
         target: Target::Android,
@@ -110,7 +117,7 @@ pub fn lookup(target: Option<Target>) -> Result<&'static Row, Error> {
         .find(|row| Some(row.target) == target)
         .ok_or(Error::UnsupportedTarget)?;
     match row.status {
-        Status::Upstream | Status::Parallax => Ok(row),
+        Status::Upstream | Status::UpstreamWithHost { .. } | Status::Parallax => Ok(row),
         Status::NotYet => Err(Error::NotYet {
             target: row.target,
             backend: row.backend,
@@ -128,10 +135,27 @@ pub fn current_platform(headless: bool) -> Result<Rc<dyn Platform>, Error> {
         backend: row.backend,
     };
     match row.status {
-        // gpui_platform is not a dependency on Android (see Cargo.toml): an Upstream row there has nothing to call.
+        // gpui_platform is not a dependency on Android or iOS (see Cargo.toml): an Upstream row there has nothing to
+        // call.
         Status::Upstream => cfg_select! {
-            target_os = "android" => Err(not_built_here),
+            any(target_os = "android", target_os = "ios") => Err(not_built_here),
             _ => Ok(gpui_platform::current_platform(headless)),
+        },
+        // The web gets parallax-web's semantics tree in `Auto` mode; `parallax::run` keeps the switch for the app.
+        // iOS gets parallax-ios, AccessKit's iOS adapter: VoiceOver reads GPUI's tree (docs/ios-a11y.md). Both
+        // backends ignore `headless`, as upstream's `current_platform` does.
+        Status::UpstreamWithHost { .. } => cfg_select! {
+            target_family = "wasm" => {{
+                let _ = headless;
+                Ok(web_platform(&parallax_web::Semantics::new()))
+            }},
+            target_os = "ios" => {{
+                let _ = headless;
+                let platform = gpui_ios::IosPlatform::new();
+                platform.set_a11y_host(parallax_ios::host_factory());
+                Ok(Rc::new(platform))
+            }},
+            _ => Err(not_built_here),
         },
         // parallax-android is a dependency only on Android. It has no headless mode: the Activity owns the window.
         Status::Parallax => cfg_select! {
@@ -140,6 +164,16 @@ pub fn current_platform(headless: bool) -> Result<Rc<dyn Platform>, Error> {
         },
         Status::NotYet => Err(not_built_here),
     }
+}
+
+/// The web platform as `gpui_platform::current_platform` makes it, with `semantics` as its accessibility adapter
+/// (gpui_web's host, patch 0077): the hidden ARIA tree screen readers read (docs/web-a11y.md).
+#[cfg(target_family = "wasm")]
+pub fn web_platform(semantics: &parallax_web::Semantics) -> Rc<dyn Platform> {
+    let platform =
+        gpui_web::WebPlatform::new_with_backend(true, gpui_web::WebBackendPreference::Auto);
+    platform.set_a11y_host(semantics.host_factory());
+    Rc::new(platform)
 }
 
 #[cfg(test)]
@@ -157,8 +191,8 @@ mod tests {
                 Ok("gpui_windows"),
             ),
             ("linux_upstream", Some(Target::Linux), Ok("gpui_linux")),
-            ("web_upstream", Some(Target::Web), Ok("gpui_web")),
-            ("ios_upstream", Some(Target::Ios), Ok("gpui_ios")),
+            ("web_upstream_with_host", Some(Target::Web), Ok("gpui_web")),
+            ("ios_upstream_with_host", Some(Target::Ios), Ok("gpui_ios")),
             (
                 "android_parallax",
                 Some(Target::Android),

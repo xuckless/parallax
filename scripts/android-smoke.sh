@@ -12,7 +12,8 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=hello-android.sh
 source "$repo/scripts/hello-android.sh"
-adb="${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}/platform-tools/adb"
+# shellcheck source=adb-helpers.sh
+source "$repo/scripts/adb-helpers.sh"
 app=$hello_app
 # Typed into the prose field; the app logs only its length, never the text (docs/examples.md).
 typed=smoke
@@ -20,19 +21,13 @@ typed=smoke
 release=''
 if [[ ${1:-} == --release ]]; then release=--release; shift; fi
 serial=${1:-}
-if [[ -z $serial ]]; then
-  devices=$("$adb" devices | awk 'NR > 1 && $2 == "device" { print $1 }')
-  [[ $(wc -w <<<"$devices") == 1 ]] || { echo "android-smoke: need exactly one adb device, or pass its serial; found: ${devices:-none}" >&2; exit 1; }
-  serial=$devices
-fi
+[[ -n $serial ]] || serial=$(only_device android-smoke "pass its serial") || exit 1
 
 # The run's logcat, and the screen when a step fails; kept after the run (CI uploads it on failure).
 out=$repo/target/android-smoke
 log=$out/logcat.txt
 mkdir -p "$out"
 rm -f "$out/failure.png"
-
-on_device() { "$adb" -s "$serial" shell "$@"; }
 
 # Logcat is polled, never streamed: a streaming `adb logcat` stalled for good on a CI runner. A mark is the time of
 # the newest line ("MM-DD hh:mm:ss.mmm"); log_since prints the lines logged at or after it. At, not only after: lines
@@ -57,6 +52,13 @@ tap_colour() {
   on_device input tap $point
 }
 
+# Taps the centre of the node whose content description or text is $1 (node_centre, adb-helpers.sh).
+tap_node() {
+  local point
+  point=$(node_centre "$1") && [[ -n $point ]] || { echo "android-smoke: no node labelled '$1'" >&2; return 1; }
+  # Unquoted on purpose: $point is "x y", two arguments.
+  on_device input tap $point
+}
 # A system dialog over the app (another app's "isn't responding" or crash dialog) takes the taps meant for hello.
 # hide_error_dialogs (the settings table) stops new ones but does not close one already up: a booted snapshot or a
 # launcher that stalled while the emulator booted brings one along. Before each step: while a dialog has focus, stop
@@ -124,6 +126,12 @@ step "rotate to portrait" "rotate 0" "$drawn portrait surface" 30
 step "background" "on_device input keyevent KEYCODE_HOME" "parallax: lifecycle From\(.*, Stop\)" 20
 step "resume" "on_device am start -n $hello_component" "$drawn portrait surface" 20
 step "tap the box again" "tap_colour ef4444" "box colour 22c55e \(touch click" 20
+# The accessibility screen, opened and then read as uiautomator dumps it with no screen reader on (each dump connects,
+# reads and leaves): the tree must match its table (docs/android-a11y-checks.md).
+step "open the accessibility screen" "tap_node Accessibility" "hello: accessibility screen" 20
+step "dump the accessibility screen" \
+  "ANDROID_SERIAL=$serial APP=$app $repo/scripts/android-a11y.sh dump $repo/scripts/a11y-expected/android/hello-a11y.tsv" \
+  "Accessibility activated" 20
 
 # Lines that mean the app crashed, hung or cannot draw (host.rs and activity_window.rs log the last three), at any step.
 crashed="FATAL EXCEPTION|Fatal signal|ANR in $app|Process $app .* has died"

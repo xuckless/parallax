@@ -1,0 +1,5 @@
+Window [focusable focused]
+  Edit "Type here" [focusable] {value}
+  Edit "Email" [focusable] {value}
+  Edit "Password" [focusable] {value}
+  Button "Accessibility" [focusable] {invoke}

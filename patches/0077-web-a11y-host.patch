@@ -1,0 +1,244 @@
+Hand GPUI's accessibility tree to a host on the web.
+
+What: gpui_web gets an accessibility host: a new file `a11y_host.rs` defines `A11yHost` (GPUI's three
+`PlatformWindow` accessibility calls: `init` with the `A11yCallbacks`, `tree_update`, `window_bounds_changed`),
+`A11yHostWindow` (what a host is given: the canvas, the IME mirror's key target and the browser's OS) and
+`A11yHostFactory`. `WebPlatform::set_a11y_host` installs the factory; each window it opens makes its host and forwards
+`a11y_init`, `a11y_tree_update` and `a11y_update_window_bounds` to it (without a host: the old no-ops). In the core,
+`Window::new` stops skipping the accessibility setup on wasm (`#[cfg(not(target_family = "wasm"))]` on the setup,
+`ROOT_NODE_ID` and `handle_a11y_action`), and its three channel sends use `try_send`, which wasm has (async-channel has
+no `send_blocking` there; the channels are unbounded, so it never blocks or fails but on a closed channel, as before).
+
+Why: GPUI builds an AccessKit tree on every desktop target, but on the web nothing ever turned it on: the core skipped
+it on wasm and gpui_web had no adapter. parallax-web's semantics DOM (Flutter's web engine semantics, ported) is that
+adapter; gpui_web cannot depend on it (patch rule 2), so gpui_web takes it as a host. Twenty-nine lines of new file and
+small hooks: the host is the whole adapter.
+
+Tests: parallax-web's wasm-bindgen tests drive the host's tree; scripts/web-a11y-checks.mjs runs hello in headless
+Chromium, turns semantics on through the placeholder and checks Chromium's accessibility tree (docs/web-a11y.md).
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre-web/src/a11y_host.rs b/gpui-pre-web/src/a11y_host.rs
+new file mode 100644
+index 0000000..b382b62
+--- /dev/null
++++ b/gpui-pre-web/src/a11y_host.rs
+@@ -0,0 +1,29 @@
++//! The window's accessibility adapter on the web: gpui_web has none of its own, so it hands GPUI's AccessKit tree
++//! to a host the app's platform installs (`WebPlatform::set_a11y_host`; Parallax's is parallax-web's semantics DOM).
++//! Without a host the window keeps the trait's no-op defaults, as before.
++
++use std::rc::Rc;
++
++/// What a host gets for the window it serves: the canvas GPUI draws into (the host lays its DOM over the canvas's
++/// box) and the element GPUI's keyboard listeners sit on (the IME mirror), so key events that land on the host's
++/// focused elements can reach GPUI.
++pub struct A11yHostWindow {
++    pub canvas: web_sys::HtmlCanvasElement,
++    pub key_target: web_sys::EventTarget,
++    /// The browser's OS (`navigator`), as gpui_web reads it.
++    pub os: gpui::OperatingSystem,
++}
++
++/// One window's accessibility adapter: GPUI's three `PlatformWindow` accessibility calls, forwarded unchanged.
++pub trait A11yHost {
++    /// `PlatformWindow::a11y_init`: the callbacks to call when assistive technology turns the tree on or off, and
++    /// with each action it requests.
++    fn init(&self, callbacks: gpui::A11yCallbacks);
++    /// `PlatformWindow::a11y_tree_update`: the frame's tree, sent while the tree is on.
++    fn tree_update(&self, update: gpui::accesskit::TreeUpdate);
++    /// `PlatformWindow::a11y_update_window_bounds`.
++    fn window_bounds_changed(&self);
++}
++
++/// Makes the host for each window the platform opens.
++pub type A11yHostFactory = Rc<dyn Fn(A11yHostWindow) -> Box<dyn A11yHost>>;
+diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+index c586b9b..95a8602 100644
+--- a/gpui-pre-web/src/gpui_web.rs
++++ b/gpui-pre-web/src/gpui_web.rs
+@@ -3,6 +3,8 @@
+ //! force either backend with `WebBackendPreference`. Opening a second top-level window, or
+ //! reopening one after it closes, returns `WebWindowError`.
+ 
++#[cfg(target_family = "wasm")]
++mod a11y_host;
+ pub mod canvas_fallback;
+ 
+ pub use canvas_fallback::CanvasFontFallback;
+@@ -48,6 +50,8 @@ mod webgpu_canvas_probe;
+ #[cfg(target_family = "wasm")]
+ mod window;
+ 
++#[cfg(target_family = "wasm")]
++pub use a11y_host::{A11yHost, A11yHostFactory, A11yHostWindow};
+ #[cfg(target_family = "wasm")]
+ pub use dispatcher::WebDispatcher;
+ #[cfg(target_family = "wasm")]
+diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+index d7b3470..3b513f9 100644
+--- a/gpui-pre-web/src/platform.rs
++++ b/gpui-pre-web/src/platform.rs
+@@ -53,6 +53,8 @@ pub struct WebPlatform {
+     _lifecycle_listeners: Vec<EventListenerHandle>,
+     /// `change` on each of [`ACCESSIBILITY_DISPLAY_QUERIES`], once the app asks.
+     accessibility_display_listeners: RefCell<Vec<EventListenerHandle>>,
++    /// Makes each window's accessibility adapter (`set_a11y_host`); none until the app's platform installs one.
++    a11y_host: RefCell<Option<crate::A11yHostFactory>>,
+ }
+ 
+ /// The CSS media queries that carry the OS's settings: (reduce motion, reduce transparency). Browsers without
+@@ -248,9 +250,16 @@ impl WebPlatform {
+             lifecycle,
+             _lifecycle_listeners: lifecycle_listeners,
+             accessibility_display_listeners: RefCell::new(Vec::new()),
++            a11y_host: RefCell::new(None),
+         }
+     }
+ 
++    /// Installs the accessibility adapter for windows opened afterwards: gpui_web hands each one GPUI's AccessKit
++    /// tree, its actions and its window ([`crate::A11yHost`]).
++    pub fn set_a11y_host(&self, factory: crate::A11yHostFactory) {
++        *self.a11y_host.borrow_mut() = Some(factory);
++    }
++
+     /// Returns an HTTP client that runs browser Fetch operations on this platform's main thread.
+     pub fn fetch_http_client(&self) -> FetchHttpClient {
+         FetchHttpClient::new(self.foreground_executor.to_send())
+@@ -481,6 +490,7 @@ impl Platform for WebPlatform {
+             self.browser_window.clone(),
+             self.window_lifecycle.clone(),
+             self.active_window.clone(),
++            self.a11y_host.borrow().clone(),
+         );
+         match window {
+             Ok(window) => {
+diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+index 041cfc0..3cabe21 100644
+--- a/gpui-pre-web/src/window.rs
++++ b/gpui-pre-web/src/window.rs
+@@ -112,6 +112,7 @@ pub struct WebWindow {
+     _safe_area_observer: Option<web_sys::ResizeObserver>,
+     _safe_area_observer_closure: Closure<dyn FnMut(js_sys::Array)>,
+     _event_listeners: WebEventListeners,
++    a11y_host: Option<Box<dyn crate::A11yHost>>,
+ }
+ 
+ impl WebWindow {
+@@ -161,6 +162,7 @@ impl WebWindow {
+         browser_window: web_sys::Window,
+         lifecycle: Rc<Cell<WebWindowLifecycle>>,
+         active_window: Rc<RefCell<Option<AnyWindowHandle>>>,
++        a11y_host: Option<crate::A11yHostFactory>,
+     ) -> anyhow::Result<Self> {
+         let document = browser_window
+             .document()
+@@ -281,6 +283,14 @@ impl WebWindow {
+                 }
+             };
+ 
++        let a11y_host = a11y_host.map(|factory| {
++            factory(crate::A11yHostWindow {
++                canvas: inner.canvas.clone(),
++                key_target: inner.ime_mirror.event_target().clone(),
++                os: inner.os,
++            })
++        });
++
+         Ok(Self {
+             inner,
+             display,
+@@ -292,6 +302,7 @@ impl WebWindow {
+             _event_listeners: event_listeners,
+             _safe_area_observer: safe_area_observer,
+             _safe_area_observer_closure: safe_area_observer_closure,
++            a11y_host,
+         })
+     }
+ 
+@@ -1160,6 +1171,24 @@ impl PlatformWindow for WebWindow {
+             .supports_dual_source_blending()
+     }
+ 
++    fn a11y_init(&self, callbacks: gpui::A11yCallbacks) {
++        if let Some(host) = &self.a11y_host {
++            host.init(callbacks);
++        }
++    }
++
++    fn a11y_tree_update(&self, tree_update: gpui::accesskit::TreeUpdate) {
++        if let Some(host) = &self.a11y_host {
++            host.tree_update(tree_update);
++        }
++    }
++
++    fn a11y_update_window_bounds(&self) {
++        if let Some(host) = &self.a11y_host {
++            host.window_bounds_changed();
++        }
++    }
++
+     fn gpu_specs(&self) -> Option<GpuSpecs> {
+         self.inner.state.borrow().renderer.gpu_specs()
+     }
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 2d05bb6..120f57c 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -87,7 +87,6 @@ use native_view_input::Occlusion;
+ pub use native_view_input::NativeViewInput;
+ 
+ use self::a11y::A11y;
+-#[cfg(not(target_family = "wasm"))]
+ use self::a11y::ROOT_NODE_ID;
+ use crate::util::{
+     atomic_incr_if_not_zero, ceil_to_device_pixel, floor_to_device_pixel, round_half_toward_zero,
+@@ -1856,7 +1855,8 @@ impl Window {
+         let accessibility_force_disabled = cx.accessibility_force_disabled;
+         let a11y_active_flag = Arc::new(AtomicBool::new(false));
+ 
+-        #[cfg(not(target_family = "wasm"))]
++        // The web's adapter is the host gpui_web hands the tree to (parallax-web's semantics DOM), so the tree is
++        // built there too; `try_send` because wasm has no `send_blocking` (the channels are unbounded).
+         if !accessibility_force_disabled {
+             let mut initial_root_node = accesskit::Node::new(accesskit::Role::Window);
+             if let Some(title) = &initial_window_title {
+@@ -1880,7 +1880,8 @@ impl Window {
+                         log::info!("Accessibility activated");
+                         active_flag.store(true, SeqCst);
+                         activation_sender
+-                            .send_blocking(())
++                            .try_send(())
++                            .map_err(|error| anyhow!("{error}"))
+                             .with_context(|| {
+                                 format!(
+                                     "queuing accessibility activation for window {:?}",
+@@ -1893,7 +1894,8 @@ impl Window {
+                 },
+                 action: Box::new(move |request| {
+                     action_sender
+-                        .send_blocking(request)
++                        .try_send(request)
++                        .map_err(|error| anyhow!("{error}"))
+                         .with_context(|| {
+                             format!(
+                                 "queuing accessibility action for window {:?}",
+@@ -1908,7 +1910,8 @@ impl Window {
+                         log::info!("Accessibility deactivated");
+                         active_flag.store(false, SeqCst);
+                         deactivation_sender
+-                            .send_blocking(())
++                            .try_send(())
++                            .map_err(|error| anyhow!("{error}"))
+                             .with_context(|| {
+                                 format!(
+                                     "queuing accessibility deactivation for window {:?}",
+@@ -8154,7 +8157,6 @@ impl Window {
+             .push((action, Box::new(listener)));
+     }
+ 
+-    #[cfg(not(target_family = "wasm"))]
+     pub(crate) fn handle_a11y_action(&mut self, request: accesskit::ActionRequest, cx: &mut App) {
+         if self.route_a11y_action_to_native_view(&request, cx) {
+             return;

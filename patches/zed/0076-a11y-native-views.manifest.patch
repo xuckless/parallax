@@ -1,0 +1,16 @@
+Zed's manifest change for patches/0076-a11y-native-views.patch, which patch-paths.sh cannot translate.
+gpui's tests play the tree updates through accesskit_consumer, at the version GPUI's adapters resolve (0.38); Zed's
+workspace has no accesskit_consumer entry, so the dev-dependency names its version.
+sync-fork.sh translates the patch with --drop-manifests and appends this file's diff
+(docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
+--- a/crates/gpui/Cargo.toml
++++ b/crates/gpui/Cargo.toml
+@@ -175,5 +175,6 @@
+ 
+ [dev-dependencies]
++accesskit_consumer = "0.38"
+ backtrace.workspace = true
+ collections = { workspace = true, features = ["test-support"] }
+ env_logger.workspace = true

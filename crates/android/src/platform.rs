@@ -1,5 +1,5 @@
 //! GPUI's `Platform` on Android. Started by `Application::run_embedded`: the Android main Looper owns the loop.
-//! Stubs are marked "Not yet on Android" (a no-op or [`Error::NotYet`]) and listed in `docs/android.md`.
+//! Stubs are marked "Not yet on Android" (a no-op or [`Error::NotYet`]) and listed in `docs/android-stubs.md`.
 
 use std::{
     ffi::OsString,
@@ -276,6 +276,15 @@ impl Platform for AndroidPlatform {
 
     fn accessibility_display_settings(&self) -> Option<AccessibilityDisplaySettings> {
         Some(self.shell.accessibility_display.get())
+    }
+
+    // Android's font scale (docs/android-a11y.md#text-scale).
+    fn text_scale_factor(&self) -> f32 {
+        self.shell.text_scale.get()
+    }
+
+    fn on_text_scale_factor_change(&self, callback: Box<dyn FnMut()>) {
+        self.shell.callbacks.text_scale_change.set(callback);
     }
 
     fn on_accessibility_display_settings_change(

@@ -2,6 +2,8 @@
 //! and commits a new shm buffer to it about `--fps` times a second from its own thread, through the view's
 //! `NativeViewBuffers`. Options: `--fps N`, `--resize` (the page switches its buffer size every 45 frames, each switch
 //! trailed by two frames of the old size), and the shared ones (`--animate`, `--clipped`, `--no-view`, `--seconds`).
+//! With `--graft` the view carries the shared grafted page (graft.rs), which AT-SPI reads in place
+//! (docs/desktop-a11y.md): AT-SPI's Socket/Plug embedding is not in accesskit_unix, so a graft is the way in.
 
 mod page;
 
@@ -69,6 +71,7 @@ fn make_view(
     // SAFETY: a live, role-less wl_surface made on the window's own display, kept alive by `page`, which `Shown`
     // drops after the view.
     let view = unsafe { NativeView::new(proxy, window, cx) }.map_err(|error| error.to_string())?;
+    view.set_accessibility_label("Wayland page");
     let buffers = NativeViewBuffers::of(&view).ok_or("the view is not a Wayland one")?;
     page.start(buffers)?;
     let frames = page.frames.clone();

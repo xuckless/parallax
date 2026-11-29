@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { connect } from "./cdp.mjs";
 
 const [url, mode, browser, suite, scale = "1"] = process.argv.slice(2);
 if (!["desktop", "mobile"].includes(mode)) throw new Error("web-checks: mode is desktop or mobile");
@@ -32,24 +33,7 @@ const logs = [];
 
 // The page, over the DevTools Protocol. Optional steps (compose, hide, show, freeze, resume) exist only here.
 const chromium = async (port) => {
-  const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  let nextId = 0;
-  const pending = new Map();
-  socket.onmessage = (message) => {
-    const reply = JSON.parse(message.data);
-    if (reply.method === "Runtime.consoleAPICalled") logs.push(reply.params.args.map((a) => a.value ?? "").join(" "));
-    if (!pending.has(reply.id)) return;
-    const { resolve, reject } = pending.get(reply.id);
-    pending.delete(reply.id);
-    reply.error ? reject(new Error(reply.error.message)) : resolve(reply.result);
-  };
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++nextId;
-    pending.set(id, { resolve, reject });
-    socket.send(JSON.stringify({ id, method, params }));
-  });
+  const { page, send, close } = await connect(port, (line) => logs.push(line));
   await send("Runtime.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   if (mode === "mobile") {
@@ -123,7 +107,7 @@ const chromium = async (port) => {
     },
     freeze: () => send("Page.setWebLifecycleState", { state: "frozen" }),
     resume: () => send("Page.setWebLifecycleState", { state: "active" }),
-    close: () => socket.close(),
+    close,
   };
 };
 
@@ -505,6 +489,21 @@ async function nativeViewChecks() {
   origin = [0, 0];
 
   await open("?animate");
+  // The same-origin iframe's first paint (its document loaded, then two of its animation frames) before the samples:
+  // CI's Chromium once showed the slot's white in the first sample, frame.html not drawn yet. The cross-origin one
+  // cannot be watched; the slot's colour covers its first frame (docs/native-view-web.md).
+  await js(`(() => {
+    window.sameOriginPainted = false;
+    const frame = [...document.querySelectorAll("iframe")].find((f) => { try { return !!f.contentDocument; } catch { return false; } });
+    if (!frame) return void (window.sameOriginPainted = true);
+    const painted = () => frame.contentWindow.requestAnimationFrame(() =>
+      frame.contentWindow.requestAnimationFrame(() => { window.sameOriginPainted = true; }));
+    // A new iframe's first document is a complete about:blank: wait for frame.html's.
+    const loaded = frame.contentDocument.readyState === "complete" && frame.contentWindow.location.href !== "about:blank";
+    if (loaded) painted(); else frame.addEventListener("load", painted, { once: true });
+  })()`);
+  for (const start = Date.now(); Date.now() - start < 10000 && !(await js("window.sameOriginPainted")); ) await sleep(100);
+  check("the same-origin iframe painted before the samples", await js("window.sameOriginPainted"), true);
   const moving = [];
   for (let i = 0; i < 8; i++) moving.push(await content(`animate-${i}`));
   check("while moving and resizing: holes cut, views, divs and GPUI drew, no gap", moving, Array(8).fill(drew()));

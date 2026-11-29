@@ -2,6 +2,7 @@
 package io.github.xuckless.parallax;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import android.app.Activity;
@@ -10,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import java.util.ArrayList;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -18,8 +20,8 @@ import org.robolectric.annotation.Config;
 
 /**
  * NativeViews' View hosting: Android focus follows GPUI's focused native view (a forwarded tap
- * never takes it), Views stack in GPUI's paint order, and a clip reaches the View. One row per
- * rule.
+ * never takes it), Views stack in GPUI's paint order, a clip reaches the View, and accessibility
+ * reads a View only where GPUI's tree stitches it in. One row per rule.
  */
 @Config(shadows = {ShadowParallaxSurfaceView.class})
 @RunWith(AndroidJUnit4.class)
@@ -149,6 +151,58 @@ public class NativeViewsTest {
       nativeViews.place(0, (int[]) row[1]);
       assertEquals(name, (float) row[2], view.getZ(), 0f);
       assertEquals(name, row[3], view.getClipBounds());
+    }
+  }
+
+  @Test
+  public void accessibilityReadsAViewOnlyWhereGpuiStitchesIt() {
+    // {name, steps, the View's importance for accessibility}
+    Object[][] rows = {
+      {
+        "attached: hidden with its descendants until GPUI's tree has its placeholder",
+        (Steps) (nativeViews, view) -> {},
+        View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+      },
+      {
+        "its placeholder came: read (Flutter's itMakesPlatformViewImportantForAccessibility)",
+        (Steps)
+            (nativeViews, view) ->
+                nativeViews.setImportantForAccessibility(
+                    HANDLE, View.IMPORTANT_FOR_ACCESSIBILITY_AUTO),
+        View.IMPORTANT_FOR_ACCESSIBILITY_AUTO,
+      },
+      {
+        "its placeholder went: hidden again",
+        (Steps)
+            (nativeViews, view) -> {
+              nativeViews.setImportantForAccessibility(
+                  HANDLE, View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+              nativeViews.setImportantForAccessibility(
+                  HANDLE, View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            },
+        View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+      },
+      {
+        "a handle not attached changes nothing",
+        (Steps)
+            (nativeViews, view) ->
+                nativeViews.setImportantForAccessibility(
+                    99, View.IMPORTANT_FOR_ACCESSIBILITY_AUTO),
+        View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+      },
+    };
+    for (Object[] row : rows) {
+      String name = (String) row[0];
+      ParallaxSurfaceView surfaceView = inWindow();
+      NativeViews nativeViews = surfaceView.nativeViews;
+      View view = focusable(surfaceView);
+      nativeViews.attach(HANDLE, view);
+      ((Steps) row[1]).run(nativeViews, view);
+      assertEquals(name, row[2], view.getImportantForAccessibility());
+      assertEquals(name, view, nativeViews.a11yView(HANDLE));
+      ArrayList<View> children = new ArrayList<>();
+      nativeViews.underlay.addChildrenForAccessibility(children);
+      assertTrue(name + ": the underlay lists no children for accessibility", children.isEmpty());
     }
   }
 }

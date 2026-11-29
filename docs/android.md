@@ -49,31 +49,9 @@
   `nativeDispatchKeyData` → [keys.rs](../crates/android/src/keys.rs): key, modifier and back events. Details: [android-keys.md](android-keys.md).
 - **OS settings.** Java's `AccessibilityInfoModule` (React Native's, ported) sends the animation scales;
   "Remove animations" becomes `App::reduce_motion` ([os-settings.md](os-settings.md)).
+- **Accessibility.** The view's `AccessibilityNodeProvider` and TalkBack's hovers → AccessKit's Android adapter (ported)
+  over GPUI's AccessKit tree; the font scale is GPUI's text scale factor. Details: [android-a11y.md](android-a11y.md).
 - **Text input.** Flutter's `TextInputPlugin` and `InputConnectionAdaptor` (ported Java) serve the IME; GPUI's `InputHandler` answers on the same thread
   ([text_input.rs](../crates/android/src/text_input.rs)), IME edits synchronously, GPUI's changes after each frame. Details: [android-text-input.md](android-text-input.md).
 
-## The app entry point
-
-An app is a `cdylib` crate depending on `parallax`. It writes two functions and one macro line:
-
-```rust
-fn launch(cx: &mut parallax::gpui::App) { /* bind keys, set globals */ }
-fn open_window(cx: &mut parallax::gpui::App) { /* cx.open_window(...) */ }
-parallax::android_main!(launch, open_window);
-```
-
-`android_main!` defines `JNI_OnLoad` on Android (logging to logcat, tag `parallax`; panics logged there too) and
-nothing elsewhere. Both functions are required, so no Activity is left without a window by default. `launch` runs
-once per process, when the first Activity's first surface exists (GPUI needs one to open a window); `open_window`
-runs on every Activity's first surface, the first one's right after `launch`
-([android-multi-window.md](android-multi-window.md)).
-Apps that pick a platform themselves call `parallax_platform::current_platform`, which routes Android to
-`parallax_android::current_platform` ([platform.md](platform.md)).
-
-`Error` is public and exhaustive on 0.1.x, so variants are only added or deprecated (`AddFonts`, unused since patch 0002); it becomes `#[non_exhaustive]`, and deprecated variants go, on the next breaking line.
-
-What GPUI asks of a platform that Android does not do yet: [android-stubs.md](android-stubs.md).
-
-## Run it on the emulator
-
-`cargo parallax run android --device <serial>` ([cli-android.md](cli-android.md)) on an emulator started with `-gpu host`; then `adb logcat -s parallax` shows the font and renderer load times, the renderer backend, surface events, insets and `parallax: first frame drawn on a WxH portrait|landscape surface` (once per surface, when its first scene reaches the screen).
+The app's entry point and running it on the emulator: [android-entry-point.md](android-entry-point.md).

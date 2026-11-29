@@ -1,0 +1,76 @@
+# examples/native-view started with `--ez graft true` as uiautomator dumps it under TalkBack on parallax_talkback_35
+# (Pixel 7): the surface's grafted page (graft.rs), then the WebView stitched in its placeholder's place with its
+# own page; the underlay last, with no children of its own. Class, content description, text, set flags.
+android.widget.FrameLayout			
+android.widget.LinearLayout			
+android.widget.FrameLayout			
+android.widget.FrameLayout			
+android.view.View			focusable focused
+android.view.View	Example page		
+android.view.View	Welcome to the example page		
+android.view.View	Read the privacy notice		clickable focusable
+android.widget.Button	Sign in		clickable focusable
+android.webkit.WebView			
+android.webkit.WebView			focusable focused scrollable
+android.widget.Button		Tap me	clickable focusable
+android.widget.TextView		Row 1 of a local page in a WebView	
+android.widget.TextView		Row 2 of a local page in a WebView	
+android.widget.TextView		Row 3 of a local page in a WebView	
+android.widget.TextView		Row 4 of a local page in a WebView	
+android.widget.TextView		Row 5 of a local page in a WebView	
+android.widget.TextView		Row 6 of a local page in a WebView	
+android.widget.TextView		Row 7 of a local page in a WebView	
+android.widget.TextView		Row 8 of a local page in a WebView	
+android.widget.TextView		Row 9 of a local page in a WebView	
+android.widget.TextView		Row 10 of a local page in a WebView	
+android.widget.TextView		Row 11 of a local page in a WebView	
+android.widget.TextView		Row 12 of a local page in a WebView	
+android.widget.TextView		Row 13 of a local page in a WebView	
+android.widget.TextView		Row 14 of a local page in a WebView	
+android.widget.TextView		Row 15 of a local page in a WebView	
+android.widget.TextView		Row 16 of a local page in a WebView	
+android.widget.TextView		Row 17 of a local page in a WebView	
+android.widget.TextView		Row 18 of a local page in a WebView	
+android.widget.TextView		Row 19 of a local page in a WebView	
+android.widget.TextView		Row 20 of a local page in a WebView	
+android.widget.TextView		Row 21 of a local page in a WebView	
+android.widget.TextView		Row 22 of a local page in a WebView	
+android.widget.TextView		Row 23 of a local page in a WebView	
+android.widget.TextView		Row 24 of a local page in a WebView	
+android.widget.TextView		Row 25 of a local page in a WebView	
+android.widget.TextView		Row 26 of a local page in a WebView	
+android.widget.TextView		Row 27 of a local page in a WebView	
+android.widget.TextView		Row 28 of a local page in a WebView	
+android.widget.TextView		Row 29 of a local page in a WebView	
+android.widget.TextView		Row 30 of a local page in a WebView	
+android.widget.TextView		Row 31 of a local page in a WebView	
+android.widget.TextView		Row 32 of a local page in a WebView	
+android.widget.TextView		Row 33 of a local page in a WebView	
+android.widget.TextView		Row 34 of a local page in a WebView	
+android.widget.TextView		Row 35 of a local page in a WebView	
+android.widget.TextView		Row 36 of a local page in a WebView	
+android.widget.TextView		Row 37 of a local page in a WebView	
+android.widget.TextView		Row 38 of a local page in a WebView	
+android.widget.TextView		Row 39 of a local page in a WebView	
+android.widget.TextView		Row 40 of a local page in a WebView	
+android.widget.TextView		Row 41 of a local page in a WebView	
+android.widget.TextView		Row 42 of a local page in a WebView	
+android.widget.TextView		Row 43 of a local page in a WebView	
+android.widget.TextView		Row 44 of a local page in a WebView	
+android.widget.TextView		Row 45 of a local page in a WebView	
+android.widget.TextView		Row 46 of a local page in a WebView	
+android.widget.TextView		Row 47 of a local page in a WebView	
+android.widget.TextView		Row 48 of a local page in a WebView	
+android.widget.TextView		Row 49 of a local page in a WebView	
+android.widget.TextView		Row 50 of a local page in a WebView	
+android.widget.TextView		Row 51 of a local page in a WebView	
+android.widget.TextView		Row 52 of a local page in a WebView	
+android.widget.TextView		Row 53 of a local page in a WebView	
+android.widget.TextView		Row 54 of a local page in a WebView	
+android.widget.TextView		Row 55 of a local page in a WebView	
+android.widget.TextView		Row 56 of a local page in a WebView	
+android.widget.TextView		Row 57 of a local page in a WebView	
+android.widget.TextView		Row 58 of a local page in a WebView	
+android.widget.TextView		Row 59 of a local page in a WebView	
+android.widget.TextView		Row 60 of a local page in a WebView	
+android.widget.FrameLayout			

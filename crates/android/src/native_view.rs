@@ -12,7 +12,7 @@ use std::{
 };
 
 use gpui::{
-    NativeViewId, Scene, Window,
+    NativeViewA11yNode, NativeViewId, Scene, Window,
     native_view_placement::{background, visible},
 };
 use jni::{
@@ -22,6 +22,7 @@ use jni::{
 
 use crate::{
     Error,
+    a11y::Stitched,
     activity_window::ActivityWindow,
     native_view_placement::{self, Placement},
 };
@@ -48,6 +49,9 @@ struct AttachedView {
     /// Activity must not keep the Activity alive (Java's `NativeViews` holds it).
     host: Weak<GlobalRef>,
     placement: Cell<Placement>,
+    /// The Android `View` accessibility services read in its placeholder's place (docs/android-a11y.md#native-views);
+    /// `None` for a `SurfaceControl` or an `in_surface` View, which only a graft makes readable.
+    a11y_view: Option<GlobalRef>,
 }
 
 /// Removing the view from the Activity's hierarchy is freeing what `attach` added. Nothing to remove once the
@@ -80,6 +84,8 @@ pub(crate) struct NativeViews {
     next_handle: Cell<i32>,
     /// The underlay's colour as Java last set it ([`native_view_placement::argb`]).
     background: Cell<i32>,
+    /// The Views GPUI's last accessibility tree stitches in, by placeholder node.
+    stitched: RefCell<Stitched>,
 }
 
 impl NativeViews {
@@ -117,11 +123,29 @@ impl NativeViews {
             }
         }
         log::info!("parallax: native view {handle} attached");
+        let a11y_view = with_env(|env| {
+            let view = env
+                .call_method(
+                    host.as_obj(),
+                    "a11yView",
+                    "(I)Landroid/view/View;",
+                    &[JValue::Int(handle)],
+                )?
+                .l()?;
+            (!view.is_null())
+                .then(|| env.new_global_ref(view))
+                .transpose()
+        });
+        let a11y_view = a11y_view.unwrap_or_else(|error| {
+            log::error!("parallax: native view {handle} stays out of accessibility: {error}");
+            None
+        });
         let view = Rc::new(AttachedView {
             id,
             handle,
             host: Rc::downgrade(host),
             placement: Cell::new(Placement::Hidden),
+            a11y_view,
         });
         self.views.borrow_mut().push(Rc::downgrade(&view));
         Some(Box::new(view))
@@ -191,6 +215,63 @@ impl NativeViews {
             .filter_map(Weak::upgrade)
             .find(|view| Some(view.id) == id)
             .map_or(-1, |view| view.handle)
+    }
+
+    /// `PlatformWindow::a11y_native_views`, before each accessibility tree update: the placeholders that stand for
+    /// Views from now on. A View whose placeholder came is made important for accessibility, one whose placeholder
+    /// went is hidden again ([`Stitched::importance_changes`]).
+    pub(crate) fn set_a11y_nodes(&self, nodes: &[NativeViewA11yNode]) {
+        let views = self.attached();
+        let next = Stitched(
+            nodes
+                .iter()
+                .filter_map(|node| {
+                    let view = views
+                        .iter()
+                        .find(|view| view.id == node.view && view.a11y_view.is_some())?;
+                    Some((node.node_id, view.handle))
+                })
+                .collect(),
+        );
+        let changes = self.stitched.borrow().importance_changes(&next);
+        self.stitched.replace(next);
+        let Some(host) = self.host.get() else {
+            return;
+        };
+        for (handle, importance) in changes {
+            let set = with_env(|env| {
+                let args = [JValue::Int(handle), JValue::Int(importance as i32)];
+                env.call_method(
+                    host.as_obj(),
+                    "setImportantForAccessibility",
+                    "(II)V",
+                    &args,
+                )?
+                .v()
+            });
+            if let Err(error) = set {
+                log::error!("parallax: cannot set native view {handle}'s accessibility: {error}");
+            }
+        }
+    }
+
+    /// The View accessibility `node` stands for, which its parent's node info adds as a real child
+    /// (`addChild(View)`), so TalkBack reads the View's own tree in reading order (docs/android-a11y.md#native-views).
+    pub(crate) fn a11y_view(&self, node: &accesskit_consumer::Node) -> Option<GlobalRef> {
+        let handle = self.stitched.borrow().view_at(node)?;
+        self.attached()
+            .into_iter()
+            .find(|view| view.handle == handle)?
+            .a11y_view
+            .clone()
+    }
+
+    fn attached(&self) -> Vec<Rc<AttachedView>> {
+        self.views
+            .borrow()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect()
     }
 
     /// `PlatformWindow::set_focused_native_view`: Android focus (keys, Back, the IME) goes into view `id`'s View, or

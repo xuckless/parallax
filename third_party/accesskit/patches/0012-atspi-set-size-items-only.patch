@@ -1,0 +1,32 @@
+Linux: only a set and its items have the `setsize` object attribute.
+
+What: `size_of_set` is the node's own set size (a set: its item count), else, for a node with a position in its set
+(an item), the nearest container's, as Chromium's `AXNode::GetSetSize` answers only for ordered sets and their items
+(third_party/chromium). Every other node has none. The same change as Windows patch 0004.
+
+Why: accesskit_atspi_common 0.19 (and AccessKit main 0977e030) read `size_of_set_from_container` for every node, so
+the label inside a list item had `setsize=3` and Orca read "of 3" on it (docs/desktop-a11y.md). Test: 0015's
+`size_of_set` rows.
+
+diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
+index 2a869dd..f720eee 100644
+--- a/accesskit_atspi_common/src/node.rs
++++ b/accesskit_atspi_common/src/node.rs
+@@ -391,9 +391,16 @@ impl NodeWrapper<'_> {
+         self.0.position_in_set().map(|p| (p + 1).to_string())
+     }
+ 
++    // Parallax: only a set and its items have a set size, as Chromium's `AXNode::GetSetSize` (an ordered set or an
++    // ordered-set item); an item is a node with a position in its set. AccessKit read the size from any ancestor, so
++    // an item's label said "of N" too.
+     fn size_of_set(&self) -> Option<String> {
+         self.0
+-            .size_of_set_from_container(&filter)
++            .size_of_set()
++            .or_else(|| {
++                self.0.position_in_set()?;
++                self.0.size_of_set_from_container(&filter)
++            })
+             .map(|s| s.to_string())
+     }
+ 

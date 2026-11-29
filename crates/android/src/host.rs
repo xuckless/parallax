@@ -40,7 +40,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 17] {
+fn natives() -> [NativeMethod; 24] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -123,6 +123,41 @@ fn natives() -> [NativeMethod; 17] {
             "nativeAccessibilitySettings",
             "(Ljava/lang/String;Ljava/lang/String;)V",
             accessibility_settings as *mut c_void,
+        ),
+        row(
+            "nativeTextScaleFactor",
+            "(F)V",
+            text_scale_factor as *mut c_void,
+        ),
+        row(
+            "nativeA11yCreateNodeInfo",
+            "(ILandroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo;",
+            crate::a11y::natives::create_node_info as *mut c_void,
+        ),
+        row(
+            "nativeA11yFindFocus",
+            "(ILandroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo;",
+            crate::a11y::natives::find_focus as *mut c_void,
+        ),
+        row(
+            "nativeA11yPerformAction",
+            "(ILandroid/view/View;IILandroid/os/Bundle;)Z",
+            crate::a11y::natives::perform_action as *mut c_void,
+        ),
+        row(
+            "nativeA11yHover",
+            "(ILandroid/view/View;IFF)I",
+            crate::a11y::natives::hover as *mut c_void,
+        ),
+        row(
+            "nativeA11yTouchExplorationEnded",
+            "(ILandroid/view/View;)V",
+            crate::a11y::natives::touch_exploration_ended as *mut c_void,
+        ),
+        row(
+            "nativeA11yDisabled",
+            "(I)V",
+            crate::a11y::natives::disabled as *mut c_void,
         ),
     ]
 }
@@ -502,6 +537,18 @@ extern "system" fn accessibility_settings(
     with_host(|host| host.shell.follow_accessibility_display(settings));
 }
 
+/// The view's font scale (`Configuration.fontScale`), when it is made and on every configuration change, as
+/// Flutter's `FlutterView.sendUserSettingsToFlutter` sends `textScaleFactor`. The app's setting, not one Activity's.
+/// GPUI hears only a change ([`Shell::follow_text_scale`]).
+extern "system" fn text_scale_factor(_env: JNIEnv, _class: JClass, font_scale: jfloat) {
+    match crate::accessibility::text_scale_factor(font_scale) {
+        Some(factor) => with_host(|host| host.shell.follow_text_scale(factor)),
+        None => {
+            log::error!("parallax: font scale {font_scale} is not a scale; text scale unchanged")
+        }
+    }
+}
+
 /// Every vsync: GPUI draws if anything changed. Java then asks for GPUI's framework calls ([`framework_calls`]) and
 /// runs them after this returns, outside GPUI's draw.
 extern "system" fn frame(_env: JNIEnv, _class: JClass, activity: jint) {
@@ -724,6 +771,7 @@ pub(crate) struct AppCallbacks {
     pub(crate) app_lifecycle: Slot<dyn FnMut(AppLifecyclePhase)>,
     pub(crate) memory_warning: Slot<dyn FnMut()>,
     pub(crate) accessibility_display_change: Slot<dyn FnMut(AccessibilityDisplaySettings)>,
+    pub(crate) text_scale_change: Slot<dyn FnMut()>,
 }
 
 /// What [`Shell::lifecycle`] takes: a lifecycle event, with the Java objects that come with it. `onCreate` brings the
@@ -749,6 +797,8 @@ pub(crate) struct Shell {
     pub(crate) callbacks: AppCallbacks,
     /// As Java last sent them; GPUI's app reads them when it starts, after the first Activity's create.
     pub(crate) accessibility_display: Cell<AccessibilityDisplaySettings>,
+    /// GPUI's text scale factor: the font scale Java last sent (1 until it does).
+    pub(crate) text_scale: Cell<f32>,
 }
 
 impl Shell {
@@ -761,6 +811,7 @@ impl Shell {
             windows: RefCell::new(BTreeMap::new()),
             callbacks: AppCallbacks::default(),
             accessibility_display: Cell::new(crate::accessibility::settings(None, None)),
+            text_scale: Cell::new(1.0),
         }
     }
 
@@ -772,6 +823,15 @@ impl Shell {
             self.callbacks
                 .accessibility_display_change
                 .with(|callback| callback(settings));
+        }
+    }
+
+    /// Java's font scale: GPUI's callback runs when it moved. From a configuration change or a new view, never inside
+    /// GPUI, so the callback runs at once.
+    fn follow_text_scale(&self, factor: f32) {
+        if self.text_scale.replace(factor) != factor {
+            log::info!("parallax: text scale factor {factor}");
+            self.callbacks.text_scale_change.with(|callback| callback());
         }
     }
 

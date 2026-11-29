@@ -53,7 +53,8 @@ Frames that change no placement call nothing, so the view's own frames never wak
   (`in_surface` hosting moves in step, at the cost of focus and the IME).
 - A `SurfaceControl` clipped by a content mask shows whole on API 29–32 (no crop before 33).
 - While a `View` has focus, keys reach it directly: GPUI's key bindings don't see them (Back excepted).
-- Accessibility of embedded views: 0.2.x.
+- Accessibility: a `View` is read in place by TalkBack; a `SurfaceControl` or an `in_surface` View only through a
+  graft ([android-a11y.md](android-a11y.md#native-views)).
 
 ## Tests
 
@@ -62,4 +63,4 @@ Java only when they change, and the background as a colour int (the rules are th
 [native-view-placement.md](native-view-placement.md)); [backend.rs](../crates/android/src/backend.rs): when a GL
 renderer moves to Vulkan (host `cargo test -p parallax-android`). Robolectric ([android-tests.md](android-tests.md)):
 `NativeViewTouchDispatcherTest`, one row per gesture and wheel rule per touch mode; `NativeViewsTest`, focus,
-stacking and clip rows.
+stacking, clip and accessibility-importance rows.

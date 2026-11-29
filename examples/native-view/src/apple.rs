@@ -102,6 +102,17 @@ fn new_view() -> Retained<AnyObject> {
         let view: Retained<AnyObject> = msg_send![class, new];
         #[cfg(target_os = "macos")]
         let _: () = msg_send![&*view, setWantsLayer: true];
+        // On macOS VoiceOver reads the view itself in place, at its placeholder (patch 0093): an image with a label.
+        #[cfg(target_os = "macos")]
+        {
+            let label: Retained<AnyObject> =
+                msg_send![class!(NSString), stringWithUTF8String: c"Colour view".as_ptr()];
+            let role: Retained<AnyObject> =
+                msg_send![class!(NSString), stringWithUTF8String: c"AXImage".as_ptr()];
+            let _: () = msg_send![&*view, setAccessibilityElement: true];
+            let _: () = msg_send![&*view, setAccessibilityLabel: &*label];
+            let _: () = msg_send![&*view, setAccessibilityRole: &*role];
+        }
         let timer: Retained<AnyObject> = msg_send![
             class!(NSTimer),
             timerWithTimeInterval: 1. / NATIVE_FPS,

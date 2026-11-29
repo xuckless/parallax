@@ -1,0 +1,13 @@
+# examples/hello's main screen as uiautomator dumps it under TalkBack on parallax_talkback_35 (Pixel 7):
+# class, content description, text, set flags; tab-separated (scripts/android-a11y.sh dump,
+# docs/android-a11y-checks.md). The fields' labels are their hint text, which uiautomator does not dump.
+android.widget.FrameLayout			
+android.widget.LinearLayout			
+android.widget.FrameLayout			
+android.widget.FrameLayout			
+android.widget.FrameLayout			
+android.view.View			focusable focused
+android.widget.EditText			clickable focusable
+android.widget.EditText			clickable focusable
+android.widget.EditText			clickable focusable password
+android.widget.Button	Accessibility		clickable focusable

@@ -1,0 +1,65 @@
+# AccessKit fork crates
+
+GPUI's desktop backends use AccessKit's adapters, and native views in the accessibility tree need hooks inside them
+([desktop-a11y.md](desktop-a11y.md)). The owner chose fork crates over an AccessKit PR (2026-11-28):
+Parallax publishes `parallax-accesskit-macos` and `parallax-accesskit-windows`, built the way the
+[GPUI fork crates](gpui-fork-crates.md) are, pristine source plus patches, and `parallax-gpui-macos` / `-windows` depend
+on them ([patch 0090](../patches/0090-desktop-accesskit-fork-crates.patch)). Linux too (owner, 2026-11-29): its AT-SPI
+fixes live in `accesskit_atspi_common`, which gpui_linux reaches only through `accesskit_unix`, and a `[patch]` never
+reaches crates.io users, so both are forked: `parallax-accesskit-unix` depends on `parallax-accesskit-atspi-common`
+(AccessKit patch 0010) and `parallax-gpui-linux` on `parallax-accesskit-unix`
+([patch 0095](../patches/0095-linux-accesskit-fork-crates.patch)).
+
+## Layout
+
+| Path | What |
+|---|---|
+| [`third_party/accesskit/upstream/`](../third_party/accesskit/upstream/) | `accesskit_macos` 0.26.3, `accesskit_windows` 0.34.0, `accesskit_unix` 0.22.1 and `accesskit_atspi_common` 0.19.1 as crates.io ships them (the versions upstream GPUI's lock resolves), and `UPSTREAM`: each crate's version, `.crate` sha256 and tag. Never hand-edited |
+| [`third_party/accesskit/patches/`](../third_party/accesskit/patches/) | `NNNN-*.patch`, paths relative to `upstream/` (`a/accesskit_macos/src/node.rs`), applied in order. A series of its own: never filed with Zed, numbered apart from `patches/` |
+| `build/accesskit-patched/` | pristine + patches, made by [apply-patches.sh](../scripts/apply-patches.sh) (generated) |
+| `build/parallax-gpui/parallax-accesskit-*` | the fork crates, made by [fork-crates.sh](../scripts/fork-crates.sh) beside `parallax-gpui*`, one workspace, so [publish-fork.sh](../scripts/publish-fork.sh) packages and publishes them in dependency order |
+
+The patches (headers say why; ported AccessKit fixes are named "Port AccessKit #NNN"):
+
+| Patch | Does |
+|---|---|
+| 0001 | dependencies and code gated on the crate's OS, so the fork workspace packages on Linux |
+| 0002 | Windows: a native view's UIA provider (a WebView2 page) is its placeholder's child |
+| 0003-0006 | Windows: UIA `HeadingLevel`; `SizeOfSet` only for sets and items; a clickable spin button has Invoke; a missing range bound is ARIA's default or unbounded, not 0 |
+| 0007 | Windows: those four as rows of a test on AccessKit's own harness (CI's windows-touch runs it) |
+| 0008 | macOS: a native view's `NSView` is its placeholder's child, in reading order |
+| 0009 | Port AccessKit #782: live updates for non-label nodes on macOS |
+| 0010 | Linux: accesskit_unix depends on `parallax-accesskit-atspi-common` (a manifest change only) |
+| 0011-0014 | Linux (atspi_common): a node's level is the `level` attribute (+1, an h1 is 1); only sets and items have `setsize`; Port AccessKit #788: a disabled node is not enabled; a slider, scroll bar or progress bar without bounds is 0..100 (Windows 0006's table) |
+| 0015 | Linux: those four as rows of a test on AccessKit's adapter harness (CI's linux row runs it) |
+| 0016 | Port AccessKit #821: both crates keep their adapter lists sorted by id, so a window activated out of order is found and removed |
+
+Hooks follow the GPUI rule ([AGENTS.md](../AGENTS.md#upstream-and-patch-rules), patch rule 4): new code in new files
+(`native_views.rs`), small hooks into AccessKit's. Licence: AccessKit's `MIT OR Apache-2.0`, unchanged; each crate
+ships `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE.chromium` (AccessKit's node code derives from Chromium's). Ledger:
+[third_party/accesskit/PORTED.md](../third_party/accesskit/PORTED.md).
+
+## Versions
+
+`<AccessKit version>-parallax.gpui.<the parallax-gpui version, "-parallax." made ".">`, e.g.
+`0.26.3-parallax.gpui.0.3.15.0.zed.20261128.3.gec7624f`: one revision for the whole fork
+([fork-version.sh](../scripts/fork-version.sh) `fork_accesskit_version`). The fork's content hash covers
+`third_party/accesskit/upstream/UPSTREAM` and these patches too, so changing one means `fork-version.sh bump`, as for
+a GPUI patch ([gpui-fork-versions.md](gpui-fork-versions.md)). The GPUI crates pin them exactly; Zed's manifest change
+([patches/zed/0090](../patches/zed/0090-desktop-accesskit-fork-crates.manifest.patch)) takes any revision's build.
+
+## Making a patch
+
+As for GPUI ([patches.md](patches.md)), in `build/accesskit-patched/`: run `apply-patches.sh`, `git init` and commit
+there, edit, `fork-crates.sh`, check (macOS: `cargo check` on the Mac; Windows: `cargo check --target
+x86_64-pc-windows-gnu -p parallax-accesskit-windows --manifest-path build/parallax-gpui/Cargo.toml`; Linux: `cargo
+test -p parallax-accesskit-atspi-common` with the same manifest), then
+`git diff` into the next numbered patch, header first.
+
+## Sync
+
+When upstream GPUI moves to a new `accesskit_macos` / `accesskit_windows` / `accesskit_unix` version, patch 0090's or
+0095's manifest hunks stop applying: run `scripts/sync-accesskit.sh <crate> <version>` (crates.io, checked against the
+index's checksum; with accesskit_unix, also the `accesskit_atspi_common` its lock resolves, and patch 0010's pin),
+rebase the patches, drop any AccessKit itself now has, and update the ledger's tags. When GPUI moves to the AccessKit
+0.25 line, port the fixes AccessKit main has for files our patches touch, and check each hook still fits.

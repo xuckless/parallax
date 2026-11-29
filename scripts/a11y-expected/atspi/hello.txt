@@ -1,0 +1,5 @@
+frame [focusable focused]
+  entry "Type here" [focusable editable] text=""
+  entry "Email" [focusable editable] text=""
+  password text "Password" [focusable editable] text=""
+  button "Accessibility" [focusable] {click}

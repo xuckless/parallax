@@ -12,6 +12,8 @@ use parallax::gpui::{
 };
 use web_time::Instant;
 
+use crate::graft::Graft;
+
 /// How a target's window looks: every colour, place and motion the checks look for. One `Look` per target.
 pub struct Look {
     /// The desktop window's size in logical px; `None` takes the platform's (phones, the browser).
@@ -140,6 +142,8 @@ pub struct Options {
     pub fps: u32,
     /// Quit after this many seconds.
     pub seconds: Option<u64>,
+    /// The first view gets a grafted accessibility tree, a small page (graft.rs).
+    pub graft: bool,
 }
 
 impl Options {
@@ -155,6 +159,7 @@ impl Options {
             no_view: flag("no-view"),
             fps: value("fps").and_then(|fps| fps.parse().ok()).unwrap_or(60),
             seconds: value("seconds").and_then(|seconds| seconds.parse().ok()),
+            graft: flag("graft"),
         }
     }
 }
@@ -260,6 +265,8 @@ pub struct Demo {
     scroll: Option<ScrollHandle>,
     /// The button pressed on a view, while it is held (`capture`).
     held: Option<(&'static str, MouseButton)>,
+    /// `--graft`: the first view's grafted page, by the view's name.
+    graft: Option<(&'static str, Rc<Graft>)>,
 }
 
 impl Demo {
@@ -290,6 +297,11 @@ impl Demo {
         for shown in &made.views {
             shown.view.set_background(rgb(look.underlay), cx);
         }
+        let graft = made
+            .views
+            .first()
+            .filter(|_| options.graft)
+            .map(|shown| (shown.name, Graft::new(&shown.view)));
         // Scrolled by half the slot: its top half is clipped away.
         let scroll = options.clipped.then(|| {
             let height = look
@@ -342,6 +354,7 @@ impl Demo {
             hidden: false,
             scroll,
             held: None,
+            graft,
         }
     }
 
@@ -553,6 +566,21 @@ impl Demo {
             .left_0()
             .size_full()
         });
+        // `--graft`: the page follows its view, placed in this frame's layout.
+        let grafted = shown
+            .and(self.graft.as_ref())
+            .filter(|(grafted, _)| *grafted == place.name)
+            .map(|(_, graft)| {
+                let graft = graft.clone();
+                canvas(
+                    move |bounds, window, cx| graft.place(bounds, window, cx),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+            });
         let name = place.name;
         let cover = &look.cover;
         let over = div()
@@ -641,6 +669,7 @@ impl Demo {
                 element
             }))
             .children(placement)
+            .children(grafted)
             .when(place.cover, |this| this.child(over));
         // `--clipped`: inside a scrolled container of half its height.
         match (&self.scroll, place.moves) {

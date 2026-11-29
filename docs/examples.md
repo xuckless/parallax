@@ -26,6 +26,8 @@ that logs every touch in the trace format ([traces.md](traces.md)). `hello: life
 phase and `hello: keyboard inset …` each change of the keyboard's inset ([web-lifecycle.md](web-lifecycle.md)).
 `hello::text_field: text field selection: base..extent` logs each selection the selection engine sets, offsets only
 ([text-selection-tests.md](text-selection-tests.md#live-checks)).
+"Accessibility", last on the main screen, opens a screen with one of each control a screen reader reads, every node
+with a stable id, and the tables every adapter checks against ([examples-a11y.md](examples-a11y.md)).
 
 The field ([text_field.rs](../examples/hello/src/text_field.rs), configured per instance) is example-local:
 upstream GPUI has no text field outside Zed's editor (GPL, never copied), so it is upstream's `examples/input.rs`
@@ -39,7 +41,7 @@ point per target, all through the `parallax` facade.
 | Target | Entry point | How it starts |
 |---|---|---|
 | Desktop | [main.rs](../examples/hello/src/main.rs) | `parallax::run`, then `launch` and `open_window`: the platform ([platform.md](platform.md)) with its behaviour row ([behaviour.md](behaviour.md)) |
-| Android | `parallax::android_main!(launch, open_window)` in lib.rs: `open_window` per Activity | `ParallaxActivity` loads the `cdylib` ([android.md](android.md)) |
+| Android | `parallax::android_main!(launch, open_window)` in lib.rs: `open_window` per Activity | `ParallaxActivity` loads the `cdylib` ([android-entry-point.md](android-entry-point.md)) |
 | Web | `start` (`#[wasm_bindgen(start)]`) in lib.rs: `parallax::run` | `cargo parallax run web`: cargo-parallax's [host page](../crates/cli/templates/web/index.html) imports the wasm-bindgen module; `app.icon` (the brand icon in [assets/brand/](../assets/brand/)) is its favicon ([cli-web.md](cli-web.md)) |
 | iOS | [main.rs](../examples/hello/src/main.rs), the desktop one: `parallax::run` on UIKit | `cargo parallax run ios`: the bin inside a generated Xcode project's `Runner.app`, launched by `simctl` or `devicectl` ([cli-ios.md](cli-ios.md)) |
 

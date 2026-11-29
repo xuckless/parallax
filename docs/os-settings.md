@@ -59,3 +59,10 @@ several Activities send the same values.
   `prefers-reduced-transparency`.
 - Linux: `gsettings set org.gnome.desktop.interface enable-animations false` (GNOME).
 - macOS / iOS: System Settings > Accessibility > Display; on the simulator, Settings > Accessibility > Motion.
+
+## Text scale in hello
+
+`App::text_scale_factor` (Android's font scale, iOS Dynamic Type, the browser's font size, GNOME's text scaling) only
+reports the setting; an app scales its own text. examples/hello does, as the demo: every text size and the fields'
+line height go through `text_px` ([lib.rs](../examples/hello/src/lib.rs)), and `on_text_scale_factor_change` logs
+`text scale <f>` and redraws every window. Android: `adb shell settings put system font_scale 1.3`.

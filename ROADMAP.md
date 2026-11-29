@@ -23,7 +23,7 @@ no fixed schedule and no planned last number.
 - Every gate that passes ships a release. Merged, verified work between gates may ship one too.
 - The v0.1.x line ends when Gate 5 passes; v0.2.x starts then. v0.3.x starts when Gate 6 passes (owner decision,
   2026-11-27). Gate 5 passed on 2026-11-28, so v0.1.x is closed at 0.1.11; 0.1.12 only syncs GPUI to Zed main
-  `ec7624f`. v0.2.x (accessibility, Phase 6) is next.
+  `ec7624f`. v0.2.x (accessibility, Phase 6) opens with 0.2.0 = Gate 6.
 - Every release: CI green on all six targets, `NOTICE` and `third_party/flutter/PORTED.md` current, crate license
   fields right, no GPL editor code, a `CHANGELOG.md` entry.
 
@@ -52,7 +52,7 @@ phase ports a lot of it.
 | 14 | 4 | Text input + selection: Flutter's iOS `UITextInput` cases + fixes, web `text_editing.dart` vs `ime_mirror`, Flutter's selection behaviour, native `UITextInteraction` | 0.1.9 = **Gate 4** |
 | 15 | NativeView | Native views under GPUI: Wayland subsurface, wgpu hole, Windows DirectComposition, iOS, Android, web (from Chromium and Flutter) | 0.1.10 = **NativeView gate** |
 | 16 | 5 | Tooling + docs: `cargo parallax run ios` / `run web`, Android release signing + App Bundle (from `flutter_tools`), getting-started docs | 0.1.11 = **Gate 5**, closes v0.1.x |
-| 17 | 6 | Accessibility: AccessKit adapters (Android, iOS), web semantics DOM | first 0.2.x |
+| 17 | 6 | Accessibility: AccessKit adapters (Android, iOS, ported 0.24 + fixes), web semantics DOM (from Flutter), native views in the tree, desktop gaps, text scale | 0.2.0 = **Gate 6** |
 | 18 | 7 | Motion library: retargetable values, drivers (curves, springs, decay, gestures, app-supplied), chains as data, page transitions (from Flutter, flutter_animate, Reanimated) | 0.3.0 = **Gate 7** |
 | 19 | 8 | Stylable widgets: dropdown, popover, text field, date picker and friends, theme as data (from gpui-component) | 0.3.1 = **Gate 8** |
 | 20 | 9 | Real OS UI: menus, alerts, pickers, share, file dialogs on every OS (from React Native, Expo, react-native-macos/-windows, upstream GPUI) | 0.3.2 = **Gate 9** |
@@ -428,18 +428,51 @@ and Windows, plus release signing. Owner checks owed: iOS device run, macOS wind
 
 ## Phase 6: Accessibility (v0.2.x)
 
-Wave 17. Each adapter ships as the next 0.2.x release when it lands. Sources: AccessKit's adapters
-(`accesskit_android`, `accesskit_ios`) and a web semantics DOM; Flutter's `AccessibilityBridge` and `SemanticsObject`
-tests are the oracle.
+Wave 17, two batches, ships 0.2.0 = Gate 6. Sources: AccessKit's adapters (MIT OR Apache-2.0, plus `LICENSE.chromium`)
+at the 0.24 line upstream GPUI pins, Flutter's web engine semantics (BSD-3), Flutter's `AccessibilityBridgeTest` and
+`SemanticsObjectTest` as the oracle. Owner decisions, 2026-11-28:
 
-- [ ] Android: `accesskit_android` in `parallax-android`, at the version matching upstream's AccessKit (0.24 today → 0.7.x).
-- [ ] Web: `parallax-web` semantics DOM (upstream web has no screen-reader output).
-- [ ] iOS: new `parallax-ios` crate wiring `accesskit_ios` (0.1.0 matches AccessKit 0.24), plus a small patch adding the
-      hook `gpui_ios` needs to hand over its view and tree. Note: `accesskit_ios` uses objc2 0.5, `gpui_ios` 0.6.
-- [ ] macOS, Windows, Linux: upstream already has AccessKit adapters; check them with VoiceOver, Narrator/NVDA and
-      Orca, and patch the gaps.
+- **AccessKit stays on 0.24** (upstream's pin, jni 0.21). The 0.25-only fixes are ported as named commits into our
+  copies: Android #841 (password text not hidden, security), #813, #795, #807, #803/#800; iOS #782, #815, #839.
+  Ledger: `third_party/accesskit/PORTED.md`.
+- **iOS:** `accesskit_ios` ported into a new `parallax-ios` crate and moved to objc2 0.6 (what `gpui_ios` uses).
+- **Web:** Flutter's `lib/web_ui/lib/src/engine/semantics` ported as a hidden ARIA DOM driven by GPUI's AccessKit
+  tree, turned on by Flutter's `semantics_helper` enabler; apps can force it on or off.
+- **Native views are stitched into the tree on every target:** a placeholder node per native view (stable id, bounds,
+  app label), or a graft of the view's own tree. In-order desktop reading needs hooks in AccessKit's macOS and Windows
+  adapters: published as fork crates `parallax-accesskit-macos` / `-windows`, no upstream AccessKit PR.
+- **Text scale:** upstream's `Platform::text_scale_factor` is filled on Android (font scale), iOS (Dynamic Type) and
+  web (root font size), from Flutter's readers.
 
-**Gate 6:** VoiceOver, TalkBack and a desktop screen reader can operate the example app.
+Batch 1:
+
+- [x] Core patches: `aria_live` and announcements; scroll a11y (scroll x/y and ranges, `Scroll` / `ScrollIntoView`
+      actions); native-view placeholder node, graft API and node → view map for adapters. parallax-ext text-field
+      helper (`SetTextSelection`, `ReplaceSelectedText`, `SetValue` → `EntityInputHandler`).
+- [x] Android: `accesskit_android` 0.7.5 ported into `parallax-android` with the 0.25 fixes; `getAccessibilityNodeProvider`
+      and hover routing in `ParallaxSurfaceView`; uiautomator dumps; font scale.
+- [x] iOS: `accesskit_ios` ported to objc2 0.6 in `parallax-ios`.
+- [x] Web: semantics tester, object/owner glue, label/value, tappable, focusable, checkable, incrementable, scrollable,
+      live regions, enabler + app switch, `gpui_web` hook, CDP tree dumps, text scale.
+- [x] macOS, Windows, Linux: audit upstream's adapters; AT-SPI and UIA dump scripts with CI rows; gap patches.
+- [x] hello a11y screens with explicit ids and shared expected-tree tables.
+
+Batch 2:
+
+- [x] iOS wiring: `gpui_ios` hook, `TextInputSemanticsObject` port, platform-view container, idb/XCUITest dumps,
+      Dynamic Type.
+- [x] Web rest: text field with `ime_mirror`, platform views (`aria-owns`), dialog, tabs, table, menus, landmarks.
+- [x] Native views in the tree on Android, iOS and web, plus a graft demo.
+- [x] Native views in the tree on desktop: `parallax-accesskit-macos` / `-windows`, WebView2 UIA fragment, Wayland graft.
+- [x] Flutter oracle rows on the emulator and simulator, CI rows, docs.
+
+**Gate 6:** tree dumps match the expected tables on every target; actions change state; live regions raise events;
+native views are reachable in reading order or by graft; the Flutter oracle rows pass; CI green on six targets; the
+owner's screen-reader runs (VoiceOver on iPad and Mac, TalkBack, Orca, Narrator/NVDA, VoiceOver/Safari, NVDA/Chrome).
+
+**Gate 6, automated part passed 2026-11-29** ([gate-6.md](docs/gate-6.md)): dump tables, actions, live regions, native
+views and Flutter oracle rows pass on every target, CI 18/18 green. The owner's screen-reader runs are owed (owner:
+test later, move on); 0.2.0 ships with them recorded as owed, like Gates 4 and 5's device runs.
 
 ## Phase 7: Motion library (v0.3.x)
 
@@ -581,3 +614,4 @@ Facts about upstream (GPUI and Flutter) that shaped this plan. Add a line when u
 | 2026-11-28 | zed `ec7624f` | New `Platform::text_scale_factor` / `on_text_scale_factor_change` and `App::text_scale_factor` / `on_text_scale_factor_change` (text scale on top of the window's scale), filled on Linux only (GNOME's portal `text-scaling-factor`). Android's `fontScale`, iOS Dynamic Type, Windows and the web could fill it; no Parallax patch duplicates it. |
 | 2026-11-28 | zed `ec7624f` | Taffy layout nodes now persist across frames, keyed by element-id path; `Window::request_keyed_measured_layout` keeps a measured node while its key is equal (`list`, `uniform_list` use it). Parallax's elements and patches 0017/0045 pass unchanged. |
 | 2026-11-28 | zed `ec7624f` | Windows took `WM_USER + 11` (`WM_GPUI_PRESENTABILITY_CHANGED`, cloaking reports visibility); patch 0042's message stays at `WM_APP + 1`, out of upstream's range. |
+| 2026-11-28 | zed `ec7624f` | The test platform's windows keep the default no-op `a11y_init`, so a host test never gets an accessibility tree or sends an action; patch 0073 adds a test screen reader. |
