@@ -52,6 +52,12 @@ const EMOJI_GRID: [std::ops::Range<u32>; 2] = [0x1F600..0x1F650, 0x1F680..0x1F69
 /// Emoji per grid row.
 const GRID_COLUMNS: usize = 10;
 
+/// A text size in logical px times the OS's text scale (Android's font scale, iOS Dynamic Type, the browser's font
+/// size, GNOME's text scaling: `Platform::text_scale_factor`), so hello's text follows it (docs/os-settings.md).
+pub(crate) fn text_px(size: f32, cx: &App) -> Pixels {
+    px(size * cx.text_scale_factor())
+}
+
 /// The guide lines' text: dimmer than the rest, a colour none of the checks look for.
 const GUIDE_TEXT: u32 = 0x9399b2;
 
@@ -79,6 +85,8 @@ struct Hello {
     a11y: Entity<A11yDemo>,
     /// Its Back button shows the main screen.
     _back: Subscription,
+    /// Redraws every text size when the OS's text scale changes.
+    _text_scale: Subscription,
 }
 
 /// What the window shows.
@@ -107,7 +115,7 @@ impl Render for Hello {
         let shown = match self.screen {
             Screen::Main(shown) => shown,
             Screen::TracePad(_) => return trace_pad(cx),
-            Screen::A11y => return self.a11y_screen(window),
+            Screen::A11y => return self.a11y_screen(window, cx),
         };
         // Inside the status and navigation bars and any cutout on every side (in landscape the navigation bar sits
         // left or right); the keyboard covers the bottom, so the field sits at the top.
@@ -138,7 +146,7 @@ impl Render for Hello {
             .pl(safe.left + px(24.))
             .bg(rgb(0x1e1e2e))
             .text_color(rgb(0xcdd6f4))
-            .text_size(px(20.))
+            .text_size(text_px(20., cx))
             .on_mouse_down(MouseButton::Left, |_, window, cx| window.blur(cx))
             .child(self.prose.clone())
             .child(self.email.clone())
@@ -204,7 +212,7 @@ impl Render for Hello {
                         .id("emoji-grid")
                         .h(px(300.))
                         .overflow_y_scroll()
-                        .text_size(px(28.))
+                        .text_size(text_px(28., cx))
                         .children(emoji.chunks(GRID_COLUMNS).enumerate().map(|(index, row)| {
                             // A tap picks from the row; a swipe (sideways too) never does (docs/touch-drag.md).
                             div()
@@ -269,7 +277,7 @@ impl Render for Hello {
             })
             .child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(text_px(14., cx))
                     .text_color(rgb(GUIDE_TEXT))
                     .text_center()
                     .child(shown.guide()),
@@ -353,11 +361,15 @@ impl Hello {
             os_settings: None,
             a11y,
             _back: back,
+            _text_scale: cx.on_text_scale_factor_change(|cx| {
+                log::info!("text scale {}", cx.text_scale_factor());
+                cx.refresh_windows();
+            }),
         }
     }
 
     /// The accessibility screen inside the safe area; Tab and Shift-Tab move focus through its controls.
-    fn a11y_screen(&self, window: &Window) -> AnyElement {
+    fn a11y_screen(&self, window: &Window, cx: &App) -> AnyElement {
         let safe = window.insets().safe_area;
         div()
             .size_full()
@@ -367,7 +379,7 @@ impl Hello {
             .pl(safe.left)
             .bg(rgb(0x1e1e2e))
             .text_color(rgb(0xcdd6f4))
-            .text_size(px(18.))
+            .text_size(text_px(18., cx))
             .key_context("A11yScreen")
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
@@ -420,7 +432,7 @@ fn trace_pad(cx: &mut Context<Hello>) -> AnyElement {
         .child("Recording touches")
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(text_px(14., cx))
                 .text_color(rgb(GUIDE_TEXT))
                 .child("Each touch is logged · Relaunch to leave"),
         )

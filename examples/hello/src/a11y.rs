@@ -8,15 +8,15 @@
 //! against it (docs/examples-a11y.md).
 
 use parallax::gpui::{
-    AccessibleAction, Context, Div, EventEmitter, FocusHandle, IntoElement, Role, SharedString,
-    Stateful, Toggled, Window,
+    AccessibleAction, App, Context, Div, EventEmitter, FocusHandle, IntoElement, Role,
+    SharedString, Stateful, Toggled, Window,
     accesskit::{ActionData, Live},
     div,
     prelude::*,
     px, relative, rgb, rgba,
 };
 
-use crate::text_field::TextField;
+use crate::{text_field::TextField, text_px};
 
 #[cfg(test)]
 mod tests;
@@ -117,12 +117,12 @@ fn pressable(element: Stateful<Div>, press: Press, cx: &mut Context<A11yDemo>) -
         .on_click(cx.listener(move |demo, _, window, cx| press(demo, None, window, cx)))
 }
 
-fn heading(id: &'static str, level: usize, text: &'static str) -> Stateful<Div> {
+fn heading(id: &'static str, level: usize, text: &'static str, cx: &App) -> Stateful<Div> {
     node(id)
         .role(Role::Heading)
         .aria_level(level)
         .aria_label(text)
-        .text_size(px(HEADING_SIZES[level - 1]))
+        .text_size(text_px(HEADING_SIZES[level - 1], cx))
         .child(text)
 }
 
@@ -254,13 +254,13 @@ impl Render for A11yDemo {
                         |_, _, _, cx| cx.emit(Back),
                         cx,
                     ))
-                    .child(heading("a11y-title", 1, "Accessibility")),
+                    .child(heading("a11y-title", 1, "Accessibility", cx)),
             )
-            .child(heading("a11y-controls", 2, "Controls"))
+            .child(heading("a11y-controls", 2, "Controls", cx))
             .child(controls)
-            .child(heading("a11y-text", 2, "Text"))
+            .child(heading("a11y-text", 2, "Text", cx))
             .child(self.name.clone())
-            .child(heading("a11y-image-heading", 2, "Image"))
+            .child(heading("a11y-image-heading", 2, "Image", cx))
             .child(
                 // The image is drawn, not loaded: three offset squares, Parallax's mark.
                 node("a11y-image")
@@ -281,7 +281,7 @@ impl Render for A11yDemo {
                         }),
                     ),
             )
-            .child(heading("a11y-list-heading", 2, "List"))
+            .child(heading("a11y-list-heading", 2, "List", cx))
             .child(
                 node("a11y-list")
                     .role(Role::List)
