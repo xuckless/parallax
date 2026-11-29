@@ -4,7 +4,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break). Release lines: [ROADMAP.md](ROADMAP.md#releases).
 
-## [Unreleased]
+## [Unreleased] (0.2.0)
+
+- hello has an accessibility screen (buttons, check box, switch, slider, headings, a 60-row list, text field, live
+  counter, image, modal dialog) with stable node ids, and `examples/hello/a11y/expected.json`, the expected tree and
+  actions every platform adapter is checked against (docs/examples-a11y.md).
+- GPUI's test platform can play a screen reader (`simulate_a11y_activation`, `simulate_a11y_action`,
+  `a11y_tree_updates`; patch 0083), so apps can test their accessibility tree on the host.
 
 ### Added (0.2.0, accessibility core)
 

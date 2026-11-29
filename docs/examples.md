@@ -26,6 +26,8 @@ that logs every touch in the trace format ([traces.md](traces.md)). `hello: life
 phase and `hello: keyboard inset …` each change of the keyboard's inset ([web-lifecycle.md](web-lifecycle.md)).
 `hello::text_field: text field selection: base..extent` logs each selection the selection engine sets, offsets only
 ([text-selection-tests.md](text-selection-tests.md#live-checks)).
+"Accessibility", last on the main screen, opens a screen with one of each control a screen reader reads, every node
+with a stable id, and the tables every adapter checks against ([examples-a11y.md](examples-a11y.md)).
 
 The field ([text_field.rs](../examples/hello/src/text_field.rs), configured per instance) is example-local:
 upstream GPUI has no text field outside Zed's editor (GPL, never copied), so it is upstream's `examples/input.rs`

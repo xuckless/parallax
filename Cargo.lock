@@ -2233,6 +2233,7 @@ dependencies = [
  "log",
  "parallax",
  "parallax-gpui",
+ "serde_json",
  "unicode-segmentation",
  "wasm-bindgen",
  "web-time",
