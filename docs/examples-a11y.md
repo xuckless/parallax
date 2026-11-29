@@ -1,0 +1,57 @@
+# hello's accessibility screen
+
+The **Accessibility** button, last on hello's main screen so nothing above it moves for the
+[smoke and trace scripts](examples-run.md), opens a screen with one of each control a screen reader has to read and
+drive: [a11y.rs](../examples/hello/src/a11y.rs). **Back** returns to the main screen. It works by touch, mouse and
+keyboard (Tab and Shift-Tab move focus) on every target, and with a screen reader where the target has an adapter
+([ROADMAP.md](../ROADMAP.md), Phase 6).
+
+| Id | What it is |
+|---|---|
+| `a11y-open` | the entry button on the main screen |
+| `a11y-screen`, `a11y-back`, `a11y-title` | the scrolling screen, Back, the level-1 heading |
+| `a11y-controls`, `a11y-text`, `a11y-image-heading`, `a11y-list-heading` | level-2 headings |
+| `a11y-increment`, `a11y-counter` | "Add one" and the polite live counter it changes |
+| `a11y-checkbox`, `a11y-switch`, `a11y-slider` | a check box, a switch, a 0–100 slider in steps of 10 |
+| `Name` | a text field: a field's id and label are its placeholder ([text_field.rs](../examples/hello/src/text_field.rs)) |
+| `a11y-image` | an image drawn as shapes, labelled |
+| `a11y-list`, `a11y-row-1` … `a11y-row-60` | a list taller than its box, each row with its position and set size |
+| `a11y-open-dialog`, `a11y-dialog`, `a11y-dialog-close` | a modal dialog; its Close button takes focus |
+
+Every id is the element's GPUI id **and** its `accessibility_id` (AccessKit's `author_id`: UIA `AutomationId`, macOS
+`AXIdentifier`, AT-SPI `AccessibleId`), so platform dumps can find each node by it. Ids are written out, never
+`text!()`: its ids come from the source location and change with every edit. Plain strings draw the text; `aria_label`
+names the node. Every control handles a screen reader's `Click` itself: GPUI's fallback clicks the node's layout
+bounds, which ignore scrolling ([ROADMAP.md](../ROADMAP.md#upstream-notes), Upstream notes).
+
+## The expected tables
+
+[a11y/expected.json](../examples/hello/a11y/expected.json) is the one source of truth for what every adapter must
+expose: Android (uiautomator), iOS (idb), web (CDP), Linux (AT-SPI), Windows (UIA) and macOS map their dumps to it.
+One row per line, so shell checks can grep it.
+
+- `entry`, `nodes`: per node, AccessKit's `role` and `name` (label), `value`, `states` (AccessKit property names:
+  `level`, `toggled`, `numeric_value` and its range and step, `position_in_set`, `size_of_set`, `modal`), its exact
+  `actions`, and `parent`: the nearest ancestor with an id, or `window`. Mapping a role to each platform's name is the
+  adapter's job.
+- `actions`: `(id, action, data)` sent on a fresh screen after the `given` actions, then the rows in `expect` (only
+  the keys each names; `"present": false` means the node is gone) and the `focus`.
+- `todo` on a row names what a Wave 17 lane still adds there (live regions, scroll, text-field actions); the test
+  ignores it. When that lands, move it into the row. `pending_nodes` and `pending_actions` wait the same way (the
+  native-view placeholder belongs to [examples/native-view](examples-native-view.md)).
+
+To add a control: add it to a11y.rs with an id, add its row (and an action row if it acts), run the host test.
+
+## Host test
+
+[a11y/tests.rs](../examples/hello/src/a11y/tests.rs) runs on GPUI's test platform with a test screen reader
+([patch 0083](../patches/0083-test-platform-a11y.patch): `simulate_a11y_activation`, `simulate_a11y_action`,
+`a11y_tree_updates`). It opens hello, presses `entry`, checks every `nodes` row against the last tree update, then
+replays each `actions` row on a fresh window:
+
+```sh
+cargo test -p hello a11y
+```
+
+The rows check AccessKit's `TreeUpdate`, not `Window::debug_a11y_tree_json`: the JSON dump leaves out
+`author_id` and `modal`.
