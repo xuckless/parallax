@@ -1,13 +1,19 @@
 // Ported from AccessKit/accesskit platforms/android/src/action.rs @ accesskit_android-v0.7.5
 // (c88605b96d04431f9c3c792464a0f2f253480e94). Copyright 2025 The AccessKit Authors. MIT OR Apache-2.0, see
 // LICENSE-ACCESSKIT. Parallax changes: JNI failures return `Error` instead of panicking.
+//
+// Fixes from AccessKit main, one commit each: #807 (d5abbd7, adjusting sliders).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
 // the LICENSE-APACHE file) or the MIT license (found in
 // the LICENSE-MIT file), at your option.
 
-use jni::{JNIEnv, objects::JObject, sys::jint};
+use jni::{
+    JNIEnv,
+    objects::JObject,
+    sys::{jfloat, jint},
+};
 
 use super::util::*;
 use crate::Error;
@@ -26,6 +32,9 @@ pub(crate) enum PlatformActionInner {
         granularity: jint,
         forward: bool,
         extend_selection: bool,
+    },
+    SetProgress {
+        value: jfloat,
     },
 }
 
@@ -73,6 +82,15 @@ impl PlatformAction {
                     forward,
                     extend_selection,
                 })))
+            }
+            ACTION_SET_PROGRESS => {
+                if arguments.is_null()
+                    || !bundle_contains_key(env, arguments, ACTION_ARGUMENT_PROGRESS_VALUE)?
+                {
+                    return Ok(None);
+                }
+                let value = bundle_get_float(env, arguments, ACTION_ARGUMENT_PROGRESS_VALUE)?;
+                Ok(Some(Self(PlatformActionInner::SetProgress { value })))
             }
             _ => Ok(Some(Self(PlatformActionInner::Simple { action }))),
         }

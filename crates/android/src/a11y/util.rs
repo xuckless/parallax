@@ -2,7 +2,7 @@
 // (c88605b96d04431f9c3c792464a0f2f253480e94). Copyright 2025 The AccessKit Authors. MIT OR Apache-2.0, see
 // LICENSE-ACCESSKIT. Parallax changes: JNI failures return `Error` instead of panicking.
 //
-// Fixes from AccessKit main, one commit each: #806 (a63f202, integer range type) through `Range`.
+// Fixes from AccessKit main, one commit each: #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -10,7 +10,11 @@
 // the LICENSE-MIT file), at your option.
 
 use accesskit_consumer::{Node, NodeId};
-use jni::{JNIEnv, objects::JObject, sys::jint};
+use jni::{
+    JNIEnv,
+    objects::JObject,
+    sys::{jfloat, jint},
+};
 use std::collections::HashMap;
 
 use crate::Error;
@@ -24,6 +28,7 @@ pub(crate) const ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY: jint = 1 << 9;
 pub(crate) const ACTION_SCROLL_FORWARD: jint = 1 << 12;
 pub(crate) const ACTION_SCROLL_BACKWARD: jint = 1 << 13;
 pub(crate) const ACTION_SET_SELECTION: jint = 1 << 17;
+pub(crate) const ACTION_SET_PROGRESS: jint = 0x0102003d;
 
 pub(crate) const ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT: &str =
     "ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT";
@@ -31,6 +36,8 @@ pub(crate) const ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN: &str =
     "ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN";
 pub(crate) const ACTION_ARGUMENT_SELECTION_START_INT: &str = "ACTION_ARGUMENT_SELECTION_START_INT";
 pub(crate) const ACTION_ARGUMENT_SELECTION_END_INT: &str = "ACTION_ARGUMENT_SELECTION_END_INT";
+pub(crate) const ACTION_ARGUMENT_PROGRESS_VALUE: &str =
+    "android.view.accessibility.action.ARGUMENT_PROGRESS_VALUE";
 
 pub(crate) const CONTENT_CHANGE_TYPE_SUBTREE: jint = 1 << 0;
 
@@ -181,6 +188,22 @@ pub(crate) fn bundle_get_int(env: &mut JNIEnv, bundle: &JObject, key: &str) -> R
     Ok(env
         .call_method(bundle, "getInt", "(Ljava/lang/String;)I", &[(&key).into()])?
         .i()?)
+}
+
+pub(crate) fn bundle_get_float(
+    env: &mut JNIEnv,
+    bundle: &JObject,
+    key: &str,
+) -> Result<jfloat, Error> {
+    let key = env.new_string(key)?;
+    Ok(env
+        .call_method(
+            bundle,
+            "getFloat",
+            "(Ljava/lang/String;)F",
+            &[(&key).into()],
+        )?
+        .f()?)
 }
 
 pub(crate) fn bundle_get_bool(

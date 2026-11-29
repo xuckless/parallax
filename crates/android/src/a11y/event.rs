@@ -4,7 +4,7 @@
 // return `Error` instead of panicking; `send_text_changed`'s index arithmetic is the pure `text_change`, so host tests
 // reach it; `QueuedEvent` derives `Debug` and `PartialEq` for those tests.
 //
-// Fixes from AccessKit main, one commit each: #813 (115887d, typing into an empty field crashed) in `text_change`; #806 (a63f202, integer range type) through `Range`.
+// Fixes from AccessKit main, one commit each: #813 (115887d, typing into an empty field crashed) in `text_change`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -346,6 +346,9 @@ impl QueuedEvents {
     /// any locks required by the host view's implementations of Android
     /// framework callbacks.
     pub(crate) fn raise(self, env: &mut JNIEnv, host: &JObject) -> Result<(), Error> {
+        if self.0.is_empty() {
+            return Ok(());
+        }
         for event in self.0 {
             match event {
                 QueuedEvent::Simple {
