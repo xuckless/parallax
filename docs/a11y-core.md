@@ -44,6 +44,8 @@ Flutter's web engine does for its `<input type="range">` ([patch 0092](../patche
 - Activation answers with the whole tree, drawn on the spot on the window's thread
   ([patch 0094](../patches/0094-a11y-activation-whole-tree.patch)), so a one-shot client (uiautomator without
   TalkBack) reads every node. Off that thread (Linux's AccessKit thread) or mid-update the root answers, the next frame the rest.
+  A question that arrives while that frame draws (UIKit re-entering parallax-ios) gets a root-only placeholder that
+  is not kept, so the drawing call still commits the whole tree ([adapter.rs](../crates/ios/src/adapter.rs)).
 - One level rule: `aria_level(1)` is an h1 (ARIA); AccessKit stores it as 0 ([patch 0091](../patches/0091-a11y-level-from-one.patch)),
   and an adapter that speaks a level adds 1 (web `<h1>`, UIA `HeadingLevel`). Android, iOS and AT-SPI have no level
   API, only "heading"; each platform's tests pin AccessKit's 0 as the first level.
