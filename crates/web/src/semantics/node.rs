@@ -564,7 +564,15 @@ impl SemanticsNodeUpdate {
         let text = |value: Option<&str>| value.unwrap_or_default().to_string();
         let (label, value) = match role_flags.label_from_value {
             true => (text(data.value().or(data.label())), String::new()),
-            false => (text(data.label()), numeric_or_text_value(data)),
+            // The text value, else the numeric one (a slider's).
+            false => (
+                text(data.label()),
+                match (data.value(), data.numeric_value()) {
+                    (Some(value), _) => value.to_string(),
+                    (None, Some(number)) => format_number(number),
+                    (None, None) => String::new(),
+                },
+            ),
         };
         // Vertical scrolling wins, as in Flutter's `isVerticalScrollContainer` checks.
         let vertical = data.scroll_y_max().is_some()
@@ -683,15 +691,6 @@ impl SemanticsNodeUpdate {
 
     pub fn has_action(&self, action: SemanticsAction) -> bool {
         self.actions.contains(&action)
-    }
-}
-
-/// The text value, else the numeric one (a slider's).
-fn numeric_or_text_value(data: &gpui::accesskit::Node) -> String {
-    match (data.value(), data.numeric_value()) {
-        (Some(value), _) => value.to_string(),
-        (None, Some(number)) => format_number(number),
-        (None, None) => String::new(),
     }
 }
 
