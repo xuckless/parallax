@@ -36,6 +36,11 @@ fn tree(change: impl FnOnce(&mut Vec<(NodeId, Node)>), focus: NodeId) -> TreeUpd
     button.set_bounds(bounds(0.0, 20.0));
     button.add_action(Action::Click);
     button.add_action(Action::Focus);
+    button.add_action(Action::CustomAction);
+    button.push_custom_action(accesskit::CustomAction {
+        id: 1,
+        description: "Delete".into(),
+    });
     let mut field = Node::new(Role::TextInput);
     field.set_label("Name");
     field.set_value("ab");
@@ -362,6 +367,27 @@ fn actions_reach_gpui() {
             name: "AccessKit #807: set progress on a node without a value is not handled",
             target: LIST,
             action: PlatformActionInner::SetProgress { value: 3.0 },
+            requests: vec![],
+            events: None,
+        },
+        ActionRow {
+            name: "a custom action's Android id asks GPUI for it",
+            target: BUTTON,
+            action: simple_action(FIRST_RESOURCE_ID + 1),
+            requests: vec![(Action::CustomAction, Some(ActionData::CustomAction(1)))],
+            events: Some(vec![]),
+        },
+        ActionRow {
+            name: "a custom action the node lacks is not handled",
+            target: BUTTON,
+            action: simple_action(FIRST_RESOURCE_ID + 2),
+            requests: vec![],
+            events: None,
+        },
+        ActionRow {
+            name: "another node's custom action is not handled",
+            target: FIELD,
+            action: simple_action(FIRST_RESOURCE_ID + 1),
             requests: vec![],
             events: None,
         },
@@ -943,5 +969,46 @@ fn form_states_reach_the_node_info() {
             .node_by_tree_local_id(BUTTON, TreeId::ROOT)
             .expect("the window has its button");
         assert!(holds(&super::node::NodeWrapper(&node)), "{name}");
+    }
+}
+
+/// GPUI patch 0120's custom actions as node-info actions (Flutter's `configureCustomActions` id scheme): one row per
+/// custom id, with the Android action id the node info lists for it (`None`: left out).
+#[test]
+fn custom_actions_reach_the_node_info() {
+    let rows = [
+        ("id 0 is the first resource id", 0, Some(FIRST_RESOURCE_ID)),
+        ("id 7 sits 7 above it", 7, Some(FIRST_RESOURCE_ID + 7)),
+        ("a negative id would collide: left out", -1, None),
+        ("an id past jint's end: left out", jint::MAX, None),
+    ];
+    for (name, id, expected) in rows {
+        let mut node = Node::new(Role::Button);
+        node.push_custom_action(accesskit::CustomAction {
+            id,
+            description: "Delete".into(),
+        });
+        let mut root = Node::new(Role::Window);
+        root.set_children(vec![BUTTON]);
+        let update = TreeUpdate {
+            nodes: vec![(ROOT, root), (BUTTON, node)],
+            tree: Some(Tree::new(ROOT)),
+            tree_id: TreeId::ROOT,
+            focus: ROOT,
+        };
+        let tree = accesskit_consumer::Tree::new(update, true);
+        let node = tree
+            .state()
+            .node_by_tree_local_id(BUTTON, TreeId::ROOT)
+            .expect("the window has its button");
+        let listed: Vec<(jint, String)> = super::node::NodeWrapper(&node)
+            .custom_actions()
+            .map(|(android, label)| (android, label.to_owned()))
+            .collect();
+        let expected: Vec<(jint, String)> = expected
+            .map(|android| (android, "Delete".to_owned()))
+            .into_iter()
+            .collect();
+        assert_eq!(listed, expected, "{name}");
     }
 }

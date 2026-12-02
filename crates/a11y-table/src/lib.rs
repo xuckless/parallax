@@ -31,7 +31,7 @@ const NOT_PROPERTIES: [&str; 3] = ["id", "present", "screen"];
 type ReadState = fn(&Node) -> Value;
 
 /// State name → its value on a node, as the table writes it. Add a row to check another AccessKit property.
-const STATES: [(&str, ReadState); 16] = [
+const STATES: [(&str, ReadState); 18] = [
     ("level", |node| json!(node.level())),
     ("toggled", |node| {
         json!(node.toggled().map(|toggled| format!("{toggled:?}")))
@@ -56,6 +56,8 @@ const STATES: [(&str, ReadState); 16] = [
     ("has_popup", |node| {
         json!(node.has_popup().map(|popup| format!("{popup:?}")))
     }),
+    ("invalid", |node| json!(node.invalid().is_some())),
+    ("required", |node| json!(node.is_required())),
 ];
 
 /// The last tree the window sent, by accessibility id.
@@ -230,9 +232,22 @@ fn same(a: &Value, b: &Value) -> bool {
 }
 
 /// Sends one screen reader action the way an adapter does: AccessKit's action named `action` to the node with
-/// accessibility id `id`, with `data`, if any: `{"numeric_value": n}` or `{"value": "text"}`.
+/// accessibility id `id`, with `data`, if any: `{"numeric_value": n}`, `{"value": "text"}` or, for a
+/// `CustomAction`, `{"label": "…"}` (the node's custom action with that description).
 pub fn press(cx: &mut VisualTestContext, id: &str, action_name: &str, data: Option<&Value>) {
-    let target_node = Tree::last(cx).node_id(id);
+    let tree = Tree::last(cx);
+    let target_node = tree.node_id(id);
+    let custom = data
+        .and_then(|data| data.get("label"))
+        .and_then(Value::as_str)
+        .map(|label| {
+            let actions = tree.nodes[&target_node].custom_actions();
+            let found = actions
+                .iter()
+                .find(|action| &*action.description == label)
+                .unwrap_or_else(|| panic!("{id} has no custom action {label}"));
+            ActionData::CustomAction(found.id)
+        });
     let numeric = data
         .and_then(|data| data.get("numeric_value"))
         .and_then(Value::as_f64)
@@ -245,6 +260,6 @@ pub fn press(cx: &mut VisualTestContext, id: &str, action_name: &str, data: Opti
         action: action(action_name),
         target_tree: TreeId::ROOT,
         target_node,
-        data: numeric.or(text),
+        data: numeric.or(text).or(custom),
     });
 }

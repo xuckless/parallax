@@ -7,7 +7,8 @@ shared pieces live in [state_style.rs](../crates/widgets/src/state_style.rs): `S
 ## Layering (one fixed order)
 
 theme defaults → instance style (GPUI `Styled` on the widget) → part style → active state styles in `State` order
-(`Hovered`, `Pressed`, `FocusVisible`, `Selected`, `Checked`, `Mixed`, `Open`, `Invalid`, `Busy`) → `Disabled` last. A later
+(`Hovered`, `Pressed`, `Focused`, `FocusVisible`, `Selected`, `Checked`, `Mixed`, `Open`, `Invalid`, `Busy`, `ReadOnly`) →
+`Disabled` last. A later
 layer wins only for the fields it sets.
 
 ## What an app can change

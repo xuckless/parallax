@@ -28,8 +28,8 @@ use crate::{
     StateStyle, StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     select_list::{
-        ClearAction, Filter, ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup,
-        ListSurface, OPEN_CONTEXT, RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, Target,
+        ClearAction, Filter, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT,
+        RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
         anchored_list, contains, matches, trailing, transition,
     },
     text_field::{Editing, TextField, TextFieldEvent},
@@ -117,7 +117,7 @@ impl ComboboxState {
             cx.subscribe_in(&field, window, |this, _, event, window, cx| match event {
                 TextFieldEvent::Change => this.text_changed(window, cx),
                 TextFieldEvent::Submit => this.submit(window, cx),
-                TextFieldEvent::Select(_) => {}
+                TextFieldEvent::Select(_) | TextFieldEvent::Focus | TextFieldEvent::Blur => {}
             });
         let blur = cx.on_blur(&field.focus_handle(cx), window, |this, window, cx| {
             this.leave(window, cx)
@@ -431,8 +431,8 @@ pub struct Combobox {
     render_item: Option<RenderItem>,
     loading_label: SharedString,
     clear_label: SharedString,
-    styles: PartStyles<ListPart>,
-    motion: Option<Customize<ListMotion>>,
+    styles: PartStyles<SelectPart>,
+    motion: Option<Customize<SelectMotion>>,
     style: StyleRefinement,
 }
 
@@ -522,7 +522,7 @@ impl Combobox {
 
     /// Refines one part of the list in every state (theme → this → state styles; docs/widgets-styling.md). The
     /// field is a [`TextField`], styled through [`ComboboxState::field`].
-    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+    pub fn part(mut self, part: SelectPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
         self.styles = self.styles.part(part, build);
         self
     }
@@ -530,7 +530,7 @@ impl Combobox {
     /// Refines one part while it is in `state`.
     pub fn part_state(
         mut self,
-        part: ListPart,
+        part: SelectPart,
         state: State,
         build: impl FnOnce(StateStyle) -> StateStyle,
     ) -> Self {
@@ -539,7 +539,7 @@ impl Combobox {
     }
 
     /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY))`.
-    pub fn motion(mut self, motion: impl FnOnce(ListMotion) -> ListMotion + 'static) -> Self {
+    pub fn motion(mut self, motion: impl FnOnce(SelectMotion) -> SelectMotion + 'static) -> Self {
         self.motion = Some(Box::new(motion));
         self
     }
@@ -580,7 +580,7 @@ impl RenderOnce for Combobox {
             loading_label: self.loading_label,
             styles: Rc::new(self.styles),
             motion: {
-                let theme = ListMotion::from_theme(&cx.theme().motion);
+                let theme = SelectMotion::from_theme(&cx.theme().motion);
                 match self.motion {
                     Some(customize) => customize(theme),
                     None => theme,

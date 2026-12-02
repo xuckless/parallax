@@ -11,7 +11,7 @@ use gpui::{
 
 use super::*;
 use crate::{
-    LayoutDirection, ListPart, State,
+    LayoutDirection, SelectPart, State,
     button::tests::{tap, touch},
     test_support::init_with_theme,
 };
@@ -886,9 +886,9 @@ fn the_list_keeps_clear_of_the_keyboard(cx: &mut TestAppContext) {
 #[gpui::test]
 fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
     let wide: Configure = |select| select.w(px(300.));
-    let surface: Configure = |select| select.part(ListPart::Surface, |style| style.w(px(260.)));
+    let surface: Configure = |select| select.part(SelectPart::Surface, |style| style.w(px(260.)));
     let open_trigger: Configure =
-        |select| select.part_state(ListPart::Trigger, State::Open, |style| style.h(px(64.)));
+        |select| select.part_state(SelectPart::Trigger, State::Open, |style| style.h(px(64.)));
     // (name, configure, keys, node, its width (else height), expected)
     #[rustfmt::skip]
     let rows: [(&str, Configure, &str, A11yRole, bool, f64); 4] = [

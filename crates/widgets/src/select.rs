@@ -24,8 +24,8 @@ use crate::{
     StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     select_list::{
-        ClearAction, ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup, ListSurface,
-        OPEN_CONTEXT, Outline, RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, Target,
+        ClearAction, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline,
+        RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
         TypeAhead, TypeSpace, anchored_list, resolve, trailing, transition, trigger_box,
         trigger_states, type_ahead, typed_text,
     },
@@ -267,8 +267,8 @@ pub struct Select {
     error: Option<SharedString>,
     invalid: bool,
     required: bool,
-    styles: PartStyles<ListPart>,
-    motion: Option<Customize<ListMotion>>,
+    styles: PartStyles<SelectPart>,
+    motion: Option<Customize<SelectMotion>>,
     render_value: Option<RenderValue>,
     style: StyleRefinement,
 }
@@ -384,7 +384,7 @@ impl Select {
     }
 
     /// Refines one part in every state (theme → this → state styles; docs/widgets-styling.md).
-    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+    pub fn part(mut self, part: SelectPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
         self.styles = self.styles.part(part, build);
         self
     }
@@ -392,7 +392,7 @@ impl Select {
     /// Refines one part while it is in `state`.
     pub fn part_state(
         mut self,
-        part: ListPart,
+        part: SelectPart,
         state: State,
         build: impl FnOnce(StateStyle) -> StateStyle,
     ) -> Self {
@@ -401,7 +401,7 @@ impl Select {
     }
 
     /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY).highlight(Transition::INSTANT))`.
-    pub fn motion(mut self, motion: impl FnOnce(ListMotion) -> ListMotion + 'static) -> Self {
+    pub fn motion(mut self, motion: impl FnOnce(SelectMotion) -> SelectMotion + 'static) -> Self {
         self.motion = Some(Box::new(motion));
         self
     }
@@ -469,7 +469,7 @@ impl RenderOnce for Select {
             loading_label: self.loading_label,
             styles: Rc::new(self.styles),
             motion: {
-                let theme = ListMotion::from_theme(&cx.theme().motion);
+                let theme = SelectMotion::from_theme(&cx.theme().motion);
                 match self.motion {
                     Some(customize) => customize(theme),
                     None => theme,
@@ -504,7 +504,7 @@ impl RenderOnce for Select {
             cx,
         );
         let help_style = look.styles.resolve(
-            ListPart::HelpText,
+            SelectPart::HelpText,
             &trigger_states([
                 (false, State::FocusVisible),
                 (false, State::Open),

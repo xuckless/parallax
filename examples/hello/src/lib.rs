@@ -19,7 +19,7 @@ use parallax::gpui::{
     TextInputConfiguration, TouchEvent, TouchPhase, TouchPinch, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, size,
 };
-use parallax::parallax_widgets::text_field::{TextField, TextFieldEvent};
+use parallax::parallax_widgets::text_field::{CursorBlink, TextField, TextFieldEvent};
 use parallax::parallax_widgets::{Appearance, ControlMetrics, ControlSize, Theme};
 use web_time::{Duration, Instant};
 
@@ -83,6 +83,8 @@ fn hello_theme(behaviour: &parallax::parallax_platform::behaviour::Behaviour) ->
         gap: theme.size.control(ControlSize::Medium).gap,
         font_size: px(22.),
     };
+    // A steady caret: the pixel checks look for it at any moment, never between blinks.
+    theme.motion.caret_blink = CursorBlink::steady();
     theme
 }
 
@@ -118,7 +120,7 @@ pub fn watch_field<V: 'static>(field: &Entity<TextField>, cx: &mut Context<V>) -
                 field.read(cx).text().len()
             );
         }
-        TextFieldEvent::Change => {}
+        TextFieldEvent::Change | TextFieldEvent::Focus | TextFieldEvent::Blur => {}
     })
 }
 

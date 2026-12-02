@@ -32,6 +32,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod context;
+mod custom_action;
 mod filters;
 mod node;
 mod text_input;

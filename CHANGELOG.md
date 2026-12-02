@@ -23,6 +23,53 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets` dialog styling: `Styled` on `Dialog`, `DialogPart` × `State` styles, `DialogMotion`
   (`enter`, `exit`, `snap`).
 
+- `parallax-widgets` lists and scrolling (docs/widgets-lists.md, widgets-scroll-view.md, widgets-card-avatar.md):
+  `ScrollView` (a keyboard-scrollable Tab stop on GPUI's scroll container) with pull to refresh (`on_refresh` returns
+  the work's `Task`; one `RefreshState` machine with Flutter's Material and Cupertino rules, picked per target by
+  `RefreshStyle::of`; touch and trackpad pulls, F5 and Ctrl/Cmd+R, a screen reader's Refresh button, reduce motion);
+  `List`, `ListSection`, `ListRow` (plain, grouped and inset-grouped looks; leading, title, subtitle, trailing and
+  accessory slots; separators; selected and disabled rows) with swipe actions (`SwipeAction`: the touch arena against
+  the list's scroll, React Native Gesture Handler's release rule, Flutter's full swipe, destructive styling, and a
+  context menu for mouse, keyboard and screen readers); `VirtualList` + `VirtualListState` (GPUI list virtualization,
+  sections with sticky headers, single or multiple selection, listbox keys with the row as active descendant,
+  `VirtualListEvent`); `Card` (header, media, content and footer slots; pressable as one button); `Avatar` and
+  `AvatarGroup` (image with initials or icon fallback, sizes, status dot or slot, "+N"). Every one follows the styling
+  contract (`ListPart`, `ScrollViewPart`, `CardPart`, `AvatarPart`; `ListMotion`, `ScrollViewMotion`, `CardMotion`).
+  Theme: a `lists` token group (`ListTokens`) and `motion.swipe`, `motion.refresh_snap`, `motion.refresh_dismiss`.
+- `parallax-widgets` `Scrollbar` (ported from gpui-kit; docs/widgets-scrollbar.md): track and thumb on the trailing
+  edge (left in RTL) and the bottom, thumb drag by mouse or finger, track click pages, least thumb length, hover
+  expansion; auto-hiding for a finger and always shown for a mouse (`ScrollbarMode::for_pointer`), or a mode picked
+  with `.scrollbar(Scrollbars::…)` on `ScrollView`, `VirtualList` and multi-line `TextField`; menus and Select/Combobox
+  lists show one. Hidden from screen readers. `ScrollbarPart`, `ScrollbarMotion`; tokens in `theme.lists`.
+- `parallax-widgets` reorder: `ListSection::on_reorder` and `VirtualList::on_reorder(from, to)`. A grip on each row
+  (mouse or finger), rows sliding aside and the drop landing (`ListMotion::reorder`, Flutter's
+  `SliverReorderableList` rule), edge auto-scroll (gpui-kit's speed), Alt/Option+Up/Down, and "Move up"/"Move down"
+  screen-reader actions (`move_labels`). Swipe actions are now also screen-reader custom actions.
+- `parallax-widgets` `VirtualList`: type to find (`text_value`; React Aria's `useTypeSelect`, 1 s) and range
+  selection (Shift+click, Shift+arrows/Home/End/Page; React Stately's selection manager).
+- `examples/widgets`: a Lists screen (settings list, card, avatars, a 503-row inbox with pull to refresh, swipe
+  actions, type to find and reordering, reorderable favourites) and its check rows; the checks drive custom actions.
+- Accessibility custom actions (`aria_custom_action`, GPUI patch 0120) reach screen readers on Android, iOS, macOS
+  (AccessKit fork patch 0021), Linux (0020) and the web (a button each); docs/widgets-a11y-props.md#custom-actions.
+- `parallax-widgets` `TextField`: the text sits in a GPUI scroll view, so a finger drag scrolls overflowing text
+  (vertical in a text area, horizontal in a single line) with the platform's physics and flings, long press,
+  double tap and handles still select, and at the text's edge the drag goes on to the page (patch 0111 now also
+  chains scrolls: the innermost view that moves takes a scroll event). The Android selection toolbar offers Share
+  (Flutter's `PlatformPlugin.share`, `parallax_android::share_text`; `text_field::ShareText` is the hook the facade
+  sets). `parallax-ext`: `ToolbarButton::Share` and `toolbar_buttons`' new `Share` argument (breaking).
+- `parallax-widgets` `TextField` (fix round): a multi-line mode (`multi_line(min_rows, max_rows, submit)`: wraps,
+  grows between its rows then scrolls, Enter breaks the line, a chosen Enter chord submits, Up/Down by visual line,
+  page keys, one accessibility run per line); the text scrolls inside the field so long text and the caret stay in
+  view; Flutter's per-platform key table (`text_field::keys`, chosen by the host OS, a browser on a Mac included):
+  word, line and document moves, Shift to extend, Cmd/Ctrl/Alt deletes, the Cocoa Ctrl keys on Apple hosts,
+  clipboard, Shift+Delete / Shift+Insert / Ctrl+Insert, undo and redo (Flutter's `UndoHistory`); a blinking caret
+  (gpui-base's, the theme's new `motion.caret_blink`); `Focus` and `Blur` events, `focus`, `set_selection`,
+  `selection`; `description` (helper text), `invalid` / `set_invalid` (danger outline, the message under the field,
+  AccessKit `invalid`) and `required`; `set_secure` / `set_configuration` (a password reveal button); at least the
+  touch-target minimum tall; parts, part states and `TextFieldMotion` (docs/widgets-styling.md). A focused field
+  asks the scroll views around it to show it above the on-screen keyboard.
+- GPUI fork patch 0111: a scrolling `Div` reveals bounds a descendant asks for with `Window::request_autoscroll`
+  (Flutter's `showOnScreen`), as `List` did.
 - `parallax-widgets`: the theme as data (`Theme`: colour roles, control sizes, the touch-target minimum from the
   platform behaviour table, radius, shadow, motion and material tokens; the neutral light and dark preset, set with
   `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),
@@ -150,6 +197,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `DateTime`); `DatePickerState::date()` takes no `cx`; `CalendarState::month_days` and `days` take the
   first day of the week; `prev_month` / `next_month` return whether they moved; a day cell's accessible name is its
   full date, not its ISO string.
+- `parallax-widgets`: `Theme` has a new field, `lists` (`ListTokens::neutral(target)`), and `MotionTokens` three,
+  `swipe`, `refresh_snap` and `refresh_dismiss`: a theme built field by field sets them (`Theme::neutral` does).
 - `parallax-ext`: `TextFieldA11yExt::text_field_a11y` takes an `Editing` after `lines`: pass
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.
@@ -183,9 +232,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `set_selected_value`, `clear_selection`, a finger's tap on the field opens the list, a touch-sized caret.
 - Screen readers: `has_popup` listbox, `controls` the listbox, a combobox's `autocomplete` list, and its highlighted
   option announced through patch 0109's active-descendant claim.
-- Styling (docs/widgets-styling.md): `ListPart` part and `State` part-state styles and `ListMotion` (open, close,
+- Styling (docs/widgets-styling.md): `SelectPart` part and `State` part-state styles and `SelectMotion` (open, close,
   highlight) overrides on both; `render_value` slot on `Select`.
   docs/widgets-select.md, docs/widgets-select-parity.md.
+### Changed (text field)
+
+- `parallax-widgets` `text_field`: the old `Backspace`, `Delete`, `Left`, `Right`, `Home`, `End`, `SelectAll` and
+  `Submit` actions are replaced by one `keys::Command` action (breaking; nothing is published yet);
+  `TextFieldEvent` gained `Focus` and `Blur`. `text_field::bind_keys` now runs first in `parallax_widgets::init`, so
+  a combobox's arrows still move its list.
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
 

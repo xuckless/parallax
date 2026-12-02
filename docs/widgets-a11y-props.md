@@ -28,6 +28,9 @@ what is painted under it). How the tree is built: [a11y-core.md](a11y-core.md). 
 | Dialog, sheets (fix-dialog) | dialog node | `aria_modal(true)` in place of `a11y_synthetic_children(…set_modal())`; 0110 then hides the page under it |
 | DatePicker (fix-dates) | trigger | `aria_has_popup(Dialog)` (APG date picker dialog), `aria_expanded`, `aria_controls(calendar)` |
 | TextField (fix-text) | field | `aria_required`, `aria_invalid` with the message as `aria_description` |
+| ScrollView, VirtualList (lists) | Refresh button | `aria_busy` while refreshing |
+| VirtualList (lists) | highlighted row | `aria_active_descendant_for(&list_focus)`; the sticky header copy `aria_hidden(true)` |
+| ListRow, Avatar (lists) | subtitle, value; a nameless avatar | `aria_description`, `aria_value`; `aria_hidden(true)` (decorative) |
 | Popover (fix-overlay-core) | trigger | `aria_has_popup(Dialog)`, `aria_expanded`, `aria_controls` |
 | Popover (fix-overlay-core) | content | `aria_hidden(true)` while it fades out closed (audit's DEFER row) |
 | Button, toggles (fix-overlay-core, toggles) | control | `aria_disabled` can replace the `A11yDisabled` wrapper; Checkbox, Radio: `aria_required` / `aria_invalid` once forms have validation |
@@ -63,11 +66,23 @@ tooltip, grid and gridcell are Parallax's rows (Flutter's engine has none); a `S
 `android.app.Dialog`, options and cells read their place from collection info; a tooltip node has no class. iOS:
 combo boxes, menu items and clickable options and grid cells carry the Button trait; a tab list has no tab-bar
 trait (an owner check by ear before adding one).
+## Custom actions
+
+`aria_custom_action(id, label, listener)` ([0120](../patches/0120-a11y-custom-actions.patch)): a row's Delete, Archive.
+
+| Platform | What the screen reader gets | How to invoke |
+|---|---|---|
+| Android | an `AccessibilityAction(id + FIRST_RESOURCE_ID, label)` each (Flutter's id scheme, `node.rs`) | TalkBack menu › Actions |
+| iOS | a `UIAccessibilityCustomAction` each ([custom_action.rs](../crates/ios/src/custom_action.rs), Flutter's) | swipe up or down to it, double-tap |
+| macOS | an `NSAccessibilityCustomAction` each (AK 0021) | VO-Command-Space |
+| Linux | AT-SPI Action entries after click, named by the label (AK 0020) | Orca's actions list, Accerciser |
+| Web | a `<button aria-label=label>` each inside the element, none while disabled ([behaviors.rs](../crates/web/src/semantics/behaviors.rs); Flutter's web engine shows none) | browse to the button, activate it |
+| Windows | — UIA has no custom actions | the app's context menu (Shift+F10) |
 
 ## Tests and owner checks
 
 Setters: `form_tests`, `relations::tests`, `modal::tests` ([patch-test.sh](patch-tests.md)). Adapters: AT-SPI
 `properties` (`cargo test -p parallax-accesskit-atspi-common --manifest-path build/parallax-gpui/Cargo.toml`),
 Windows `properties` (CI), Android `form_states_reach_the_node_info`, web `aria_states` and the text field rows
-([web-a11y.md](web-a11y.md)). Owed by ear: VoiceOver (macOS, iOS), Narrator/NVDA, Orca, TalkBack on a combobox
-(option announced while typing), an invalid required field and a modal dialog (page unreachable).
+([web-a11y.md](web-a11y.md)); custom actions: `custom_actions*` rows (macOS only built). Owed by ear: VoiceOver,
+Narrator/NVDA, Orca, TalkBack on a combobox, an invalid required field, a modal dialog and a row's custom actions.

@@ -177,6 +177,11 @@ pub const TESTS: &[Test] = &[
         name: "testAccessibilityObjectDidBecomeFocused",
         run: focus_moves_no_keyboard_focus,
     },
+    // accessibility_bridge.mm's custom actions and `onCustomAccessibilityAction:` (Flutter has no test for them).
+    Test {
+        name: "parallax: custom actions are UIAccessibilityCustomActions",
+        run: custom_actions,
+    },
 ];
 
 // ---- fixture ----
@@ -1028,5 +1033,62 @@ fn text_field_forwards_edit_actions() {
                 sel!(delete:)
             ]
         );
+    });
+}
+
+// ---- custom actions ----
+
+/// A row with GPUI's custom actions lists one `UIAccessibilityCustomAction` each, named by its description and
+/// targeting the row's element; performing one sends GPUI `CustomAction` with its id. A node without any lists none.
+fn custom_actions() {
+    autoreleasepool(|_| {
+        let mut row = labelled(Role::ListItem, "1", "Message");
+        row.add_action(Action::CustomAction);
+        for (id, description) in [(1, "Delete"), (2, "Archive")] {
+            row.push_custom_action(accesskit::CustomAction {
+                id,
+                description: description.into(),
+            });
+        }
+        let (fixture, element) = single(row);
+        let actions: Option<Retained<NSArray<NSObject>>> =
+            unsafe { msg_send![&*element, accessibilityCustomActions] };
+        let actions = array_items(&actions.expect("a row with custom actions lists them"));
+        let names: Vec<String> = actions
+            .iter()
+            .map(|action| {
+                let name: Retained<NSString> = unsafe { msg_send![&**action, name] };
+                name.to_string()
+            })
+            .collect();
+        assert_eq!(names, ["Delete", "Archive"]);
+        for action in &actions {
+            let target: Option<Retained<AnyObject>> = unsafe { msg_send![&**action, target] };
+            let selector: Sel = unsafe { msg_send![&**action, selector] };
+            let target = target.expect("the row's element is alive");
+            assert!(same(&target, &element), "the action targets its element");
+            assert_eq!(selector, sel!(onCustomAccessibilityAction:));
+            let performed: Bool =
+                unsafe { msg_send![&*target, onCustomAccessibilityAction: &**action] };
+            assert!(performed.as_bool());
+        }
+        let sent: Vec<(Action, Option<accesskit::ActionData>)> = fixture
+            .actions
+            .borrow()
+            .iter()
+            .map(|request| (request.action, request.data.clone()))
+            .collect();
+        assert_eq!(
+            sent,
+            [1, 2].map(|id| (
+                Action::CustomAction,
+                Some(accesskit::ActionData::CustomAction(id))
+            ))
+        );
+
+        let (_fixture, plain) = single(labelled(Role::ListItem, "1", "Message"));
+        let none: Option<Retained<NSArray<NSObject>>> =
+            unsafe { msg_send![&*plain, accessibilityCustomActions] };
+        assert_eq!(none.map(|actions| actions.count()), Some(0));
     });
 }

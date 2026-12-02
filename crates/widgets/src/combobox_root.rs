@@ -37,6 +37,11 @@ pub(crate) fn init(cx: &mut App) {
             Some(CONTEXT),
         ),
         KeyBinding::new("escape", Cancel, Some(CONTEXT)),
+        // The combobox's field binds the arrows to caret moves (text_field::keys); in a combobox they move the
+        // list (APG). Bound after the field's keys (crate::init), so these win at the field's depth.
+        KeyBinding::new("up", SelectUp, Some("Combobox > TextField")),
+        KeyBinding::new("down", SelectDown, Some("Combobox > TextField")),
+        KeyBinding::new("alt-down", SelectDown, Some("Combobox > TextField")),
     ]);
 }
 

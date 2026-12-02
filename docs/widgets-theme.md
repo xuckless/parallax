@@ -13,8 +13,9 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 | `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, font size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, `toggles` (one row per control size, read with `toggle(size)`: check box and radio box, mark, switch track, slider track and thumb), a list's max height, a tooltip's max width |
 | `radius` | `RadiusTokens` | `sm`, `md`, `lg`, `full` |
 | `shadow` | `ShadowTokens` | `sm`, `md`, `lg` elevations |
-| `motion` | `MotionTokens` | `open`, `close`, `hover`, `toggle` (a switch's or slider's thumb) as `parallax_motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`) |
+| `motion` | `MotionTokens` | `open`, `close`, `hover`, `toggle` (a switch's or slider's thumb) as `parallax_motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`); `swipe` (a swiped row settling), `refresh_snap`, `refresh_dismiss` (the refresh indicator) |
 | `material` | `MaterialTokens` | `surface` and `scrim` as `Material::Solid(tint)`; Phase 10 adds OS materials as new variants |
+| `lists` | `ListTokens` ([theme_lists.rs](../crates/widgets/src/theme_lists.rs)) | row height, padding and gap, leading size, separators, section spacing, swipe action width and full-swipe rule, the pull-to-refresh style (`RefreshStyle::of(target)`: Material or Cupertino, [widgets-scroll-view.md](widgets-scroll-view.md)), spinner, avatar and card sizes |
 
 ## The neutral preset
 

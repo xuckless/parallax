@@ -1,0 +1,201 @@
+Nested scroll views: a scroll container reveals what a descendant asks for (`Window::request_autoscroll`), and a
+scroll event chains from the innermost view it moves outwards.
+
+What (gpui core):
+- `elements/reveal.rs` (new): Flutter's `RenderObject.showOnScreen` / `Scrollable.ensureVisible` for a `Div` with
+  overflow scroll. After its children prepaint, `take_reveal` takes a request one of them made with
+  `Window::request_autoscroll(bounds)`, works out the least scroll that shows `bounds` (`reveal_offset`: the leading
+  edge wins when they are larger than the view; clamped to the scroll range, measured as `clamp_scroll_position`
+  does), stores it and asks for the next frame (an element prepaints once per frame, so the children move then),
+  and passes `bounds`, moved by the scroll, on to the containers around it, so nested scroll views all reveal it
+  (as `showOnScreen` walks every ancestor viewport).
+- Scroll chaining (Android's nested scrolling, a browser's scroll chaining): the scroll listener of a `Div` stops a
+  scroll event's propagation when it moved its offset within its range (`moved_within`); a view at its edge, or only
+  overscrolling, leaves the event to the scroll views around it. Upstream moved every scroll view under the pointer
+  at once, so a drag in a scrolled text area also scrolled the page.
+- `elements/div.rs`: `Div::prepaint` calls `take_reveal` when it scrolls (a few lines after its children); the scroll
+  listener measures its range (`scroll_max`) and stops a scroll it took.
+
+Why: upstream's `request_autoscroll` is honoured only by `List`; a focused text field in an ordinary scrolling
+column could not bring itself (or its caret) into view, e.g. above the on-screen keyboard. Parallax's text field
+asks for its caret's bounds plus Flutter's `scrollPadding`, grown by the keyboard's overlap (`window.insets().ime`),
+when it gains focus, is edited, or the keyboard's inset changes (parallax-widgets, text_field); its text sits in a
+scroll view of its own, which a finger drag scrolls and hands on to the page at its edge, as Android's `EditText`
+and iOS's `UITextView` do. Upstream-able as is.
+
+Test: `elements::reveal::tests::reveal_offset_rows` (scripts/patch-test.sh reveal); the text field's
+`a_focused_field_is_scrolled_into_view` and `text_field::tests::touch_scroll` (parallax-widgets: drag scrolls the
+text, at the edge the page, flings, long press still selects) on GPUI's test platform.
+
+Upstream PR: not filed (patch rule 14).
+diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+index b009668..2c80fe7 100644
+--- a/gpui-pre/src/elements/div.rs
++++ b/gpui-pre/src/elements/div.rs
+@@ -2250,6 +2250,7 @@ impl Element for Div {
+         };
+ 
+         let overscroll_position = self.interactivity.overscroll_position.clone();
++        let scroll_cell = self.interactivity.scroll_offset.clone();
+         let child_layout_ids = &request_layout.child_layout_ids;
+         self.interactivity.prepaint(
+             global_id,
+@@ -2309,6 +2310,12 @@ impl Element for Div {
+                             }
+                         }
+                     });
++                    // A scroll container reveals what a descendant asked for (reveal.rs).
++                    if let Some(cell) = &scroll_cell {
++                        let max = super::reveal::scroll_max(content_size, bounds, style, window);
++                        *cell.borrow_mut() =
++                            super::reveal::take_reveal(bounds, scroll_offset, max, window);
++                    }
+ 
+                     if let Some(listener) = self.prepaint_listener.as_ref() {
+                         listener(children_bounds, window, cx);
+@@ -3818,6 +3825,8 @@ impl Interactivity {
+             let line_height = window.line_height();
+             let hitbox = hitbox.clone();
+             let current_view = window.current_view();
++            // Its scroll range, for chaining (reveal.rs).
++            let max = super::reveal::scroll_max(self.content_size, hitbox.bounds, style, window);
+             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+                     let mut scroll_offset = scroll_offset.borrow_mut();
+@@ -3937,6 +3946,11 @@ impl Interactivity {
+                     if *scroll_offset != old_scroll_offset {
+                         cx.notify(current_view);
+                     }
++                    // Scroll chaining (reveal.rs): the innermost view that moved within its range takes the scroll;
++                    // one at its edge (or only overscrolling) leaves it to the views around it.
++                    if super::reveal::moved_within(old_scroll_offset, *scroll_offset, max) {
++                        cx.stop_propagation();
++                    }
+                 }
+             });
+         }
+diff --git a/gpui-pre/src/elements/mod.rs b/gpui-pre/src/elements/mod.rs
+index 8a2a1b7..77a2756 100644
+--- a/gpui-pre/src/elements/mod.rs
++++ b/gpui-pre/src/elements/mod.rs
+@@ -7,6 +7,7 @@ mod div;
+ mod image_cache;
+ mod img;
+ mod list;
++mod reveal;
+ mod surface;
+ mod svg;
+ mod text;
+diff --git a/gpui-pre/src/elements/reveal.rs b/gpui-pre/src/elements/reveal.rs
+new file mode 100644
+index 0000000..3faa320
+--- /dev/null
++++ b/gpui-pre/src/elements/reveal.rs
+@@ -0,0 +1,107 @@
++//! Nested scroll views. A scroll container reveals a descendant that asked for it with
++//! [`Window::request_autoscroll`] (a focused text field, its caret): Flutter's `RenderObject.showOnScreen` /
++//! `Scrollable.ensureVisible`. The nearest scroll container scrolls the least that shows the asked bounds (from the
++//! next frame), then passes them on, moved, so the containers around it reveal them too. Upstream only `List`
++//! honoured the request. And a scroll event chains (Android's nested scrolling, a browser's scroll chaining): the
++//! innermost view it moves takes it (div.rs's scroll listener stops it there); one at its edge leaves it to the views
++//! around it, where upstream moved every view under the pointer at once.
++
++use crate::{Bounds, Pixels, Point, Size, Style, Window, px, size};
++
++/// How far a container's content may scroll: as `Interactivity::clamp_scroll_position` measures it.
++pub(crate) fn scroll_max(
++    content_size: Size<Pixels>,
++    bounds: Bounds<Pixels>,
++    style: &Style,
++    window: &Window,
++) -> Point<Pixels> {
++    let padding = style
++        .padding
++        .to_pixels(bounds.size.into(), window.rem_size())
++        .map(|edge| window.pixel_snap(*edge));
++    let padded = content_size + size(padding.left + padding.right, padding.top + padding.bottom);
++    Point::from(padded - bounds.size).max(&Point::default())
++}
++
++/// Whether a scroll moved a view from `old` to `new` within its range (offsets are zero or negative down to
++/// `-max`): what it takes from a chain of nested views.
++pub(crate) fn moved_within(old: Point<Pixels>, new: Point<Pixels>, max: Point<Pixels>) -> bool {
++    let clamp = |offset: Point<Pixels>| offset.clamp(&-max, &Point::default());
++    clamp(old) != clamp(new)
++}
++
++/// The scroll offset (content moved by it, so it is zero or negative) that shows `target` in `bounds`, moving as
++/// little as it can from `offset`; the leading edge wins when `target` is larger than `bounds`.
++pub(crate) fn reveal_offset(
++    bounds: Bounds<Pixels>,
++    target: Bounds<Pixels>,
++    offset: Point<Pixels>,
++    max: Point<Pixels>,
++) -> Point<Pixels> {
++    // (target start, target end, view start, view end) → how far the content moves on that axis.
++    let axis = |start: Pixels, end: Pixels, view_start: Pixels, view_end: Pixels| {
++        if start < view_start || end - start > view_end - view_start {
++            view_start - start
++        } else if end > view_end {
++            view_end - end
++        } else {
++            px(0.)
++        }
++    };
++    let moved = Point::new(
++        offset.x + axis(target.left(), target.right(), bounds.left(), bounds.right()),
++        offset.y + axis(target.top(), target.bottom(), bounds.top(), bounds.bottom()),
++    );
++    moved.clamp(&-max, &Point::default())
++}
++
++/// Takes what a scroll container's children asked to reveal while they prepainted, and returns the offset that
++/// shows it, `offset` when nothing asked or it already shows. A changed offset applies on the next frame (the
++/// children are prepainted once per frame), which this asks for; the bounds go on, moved by the scroll, to the
++/// containers around this one.
++pub(crate) fn take_reveal(
++    bounds: Bounds<Pixels>,
++    offset: Point<Pixels>,
++    max: Point<Pixels>,
++    window: &mut Window,
++) -> Point<Pixels> {
++    let Some(target) = window.take_autoscroll() else {
++        return offset;
++    };
++    let moved = reveal_offset(bounds, target, offset, max);
++    if moved != offset {
++        window.request_animation_frame();
++    }
++    window.request_autoscroll(Bounds::new(target.origin + (moved - offset), target.size));
++    moved
++}
++
++#[cfg(test)]
++mod tests {
++    use super::reveal_offset;
++    use crate::{Bounds, point, px, size};
++
++    /// (row, target top, target height, offset y, max y) → offset y, in a 100 px tall view at y 0.
++    #[test]
++    fn reveal_offset_rows() {
++        let rows = [
++            ("already shown: no move", 10., 20., 0., 500., 0.),
++            ("below: its bottom meets the view's", 150., 20., 0., 500., -70.),
++            ("above: its top meets the view's", -40., 20., -100., 500., -60.),
++            ("taller than the view: its top", 150., 300., 0., 500., -150.),
++            ("past the end: clamped to the max", 650., 20., 0., 500., -500.),
++            ("before the start: clamped to zero", -40., 20., 0., 500., 0.),
++        ];
++        let view = Bounds::new(point(px(0.), px(0.)), size(px(100.), px(100.)));
++        for (row, top, height, offset, max, expected) in rows {
++            let target = Bounds::new(point(px(10.), px(top)), size(px(10.), px(height)));
++            let moved = reveal_offset(
++                view,
++                target,
++                point(px(0.), px(offset)),
++                point(px(0.), px(max)),
++            );
++            assert_eq!(moved, point(px(0.), px(expected)), "{row}");
++        }
++    }
++}

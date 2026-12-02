@@ -12,6 +12,8 @@ use std::time::Duration;
 use gpui::{BoxShadow, Hsla, Pixels, hsla, point, px};
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
+use crate::text_field::CursorBlink;
+
 /// Colour roles. Widgets name a role, never a colour; a preset fills every role.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ColorTokens {
@@ -358,11 +360,19 @@ pub struct MotionTokens {
     pub tooltip_grace_period: Duration,
     /// How long a tooltip a long press showed stays after the finger lifts (Flutter's `Tooltip` show duration).
     pub tooltip_touch_duration: Duration,
+    /// A swiped row settling open, closed or off its edge after the finger lifts (keeps the fling's velocity).
+    pub swipe: Transition,
+    /// A refresh indicator moving to where it rests while refreshing (Flutter's `_kIndicatorSnapDuration`).
+    pub refresh_snap: Transition,
+    /// A refresh indicator going away when the refresh is done or cancelled (`_kIndicatorScaleDuration`).
+    pub refresh_dismiss: Transition,
+    /// A focused text field's caret blink (gpui-base's `CursorBlink`): `CursorBlink::steady()` for none.
+    pub caret_blink: CursorBlink,
 }
 
 impl MotionTokens {
     /// The neutral preset: short timed fades (Material's 150 ms in, 75–100 ms out), following the OS; gpui-base's
-    /// tooltip delays (500 ms to show, 300 ms grace) and Flutter's 1.5 s touch tooltip.
+    /// tooltip delays (500 ms to show, 300 ms grace), Flutter's 1.5 s touch tooltip and its 500 ms caret blink.
     pub fn neutral() -> Self {
         MotionTokens {
             open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
@@ -380,6 +390,10 @@ impl MotionTokens {
             tooltip_show_delay: Duration::from_millis(500),
             tooltip_grace_period: Duration::from_millis(300),
             tooltip_touch_duration: Duration::from_millis(1500),
+            swipe: Spring::SNAPPY.into(),
+            refresh_snap: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
+            refresh_dismiss: Timing::new(Duration::from_millis(200), Curves::EASE_IN).into(),
+            caret_blink: CursorBlink::default(),
         }
     }
 }

@@ -40,6 +40,9 @@ SemanticsMode::On)` (or `Off`, which tears the tree down and stops GPUI building
 Text scale ([patch 0078](../patches/0078-web-text-scale.patch)): `App::text_scale_factor` is the root font size over
 16 px (the browser's font size setting), followed by a hidden paragraph's `ResizeObserver`, logged on change.
 
+Custom actions (GPUI patch 0120) are Parallax's: each is a transparent `<button>` inside its node's element, named by
+the action, whose click sends AccessKit `CustomAction` ([widgets-a11y-props.md](widgets-a11y-props.md#custom-actions)).
+
 ## Tests
 
 - Host: `cargo test -p parallax-web` (role precedence, AccessKit → Flutter fields, child moves, placements, the

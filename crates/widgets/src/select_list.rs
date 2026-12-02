@@ -63,6 +63,11 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("alt-down", SelectDown, Some("Select")),
         KeyBinding::new("alt-down", SelectDown, Some("Combobox")),
         KeyBinding::new("alt-up", Confirm { secondary: false }, Some(OPEN_CONTEXT)),
+        KeyBinding::new(
+            "alt-up",
+            Confirm { secondary: false },
+            Some("ListOpen > TextField"),
+        ),
         KeyBinding::new("tab", SelectAndTab, Some(OPEN_CONTEXT)),
         KeyBinding::new("shift-tab", SelectAndTabPrev, Some(OPEN_CONTEXT)),
         KeyBinding::new("space", TypeSpace, Some(TYPING_CONTEXT)),
@@ -144,12 +149,12 @@ impl SelectItem {
 /// the list's, and the label stays the option's accessibility name.
 pub type RenderItem = Rc<dyn Fn(&SelectItem, &mut Window, &mut App) -> AnyElement>;
 
-/// The visible pieces of a select or combobox, each styled with `.part(ListPart::…, |s| …)` and
+/// The visible pieces of a select or combobox, each styled with `.part(SelectPart::…, |s| …)` and
 /// `.part_state(part, State::…, |s| …)` (docs/widgets-styling.md). States set: a trigger's `FocusVisible`, `Open`,
 /// `Invalid`, `Disabled`; an option's `Hovered` (pointer), `Selected` (the highlighted one), `Checked` (the chosen
 /// one), `Disabled`; the surface's and loading row's `Busy` (loading).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ListPart {
+pub enum SelectPart {
     /// The select's trigger box (a combobox's field draws itself).
     Trigger,
     /// The chosen label or placeholder in a select's trigger.
@@ -180,7 +185,7 @@ pub enum ListPart {
 /// `motion.hover`), so an app restyles every list with the theme; one widget overrides with `.motion(|m| …)`.
 /// Reduced motion still applies (parallax-motion's `MotionKind` table).
 #[derive(Clone)]
-pub struct ListMotion {
+pub struct SelectMotion {
     /// The list appearing (its opacity 0 → 1).
     pub open: Transition,
     /// The list going away.
@@ -189,10 +194,10 @@ pub struct ListMotion {
     pub highlight: Transition,
 }
 
-impl ListMotion {
+impl SelectMotion {
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
-        ListMotion {
+        SelectMotion {
             open: motion.open.clone(),
             close: motion.close.clone(),
             highlight: motion.hover.clone(),
@@ -486,10 +491,10 @@ fn line_of(lines: &[Line], row: usize) -> Option<usize> {
 pub(crate) struct ListSurface {
     popup: ListPopup,
     reveal: Motion<f32>,
-    /// The active option's highlight: 0 → 1 by `ListMotion::highlight` each time another option becomes active.
+    /// The active option's highlight: 0 → 1 by `SelectMotion::highlight` each time another option becomes active.
     highlight: Motion<f32>,
     /// The widget's transitions (the theme's with its override), from its last frame.
-    pub motion: Option<ListMotion>,
+    pub motion: Option<SelectMotion>,
     /// Held while open, so a popover around the select knows a popup opened from inside it.
     deferred: Option<DeferredPopover>,
     pub scroll: UniformListScrollHandle,
@@ -534,10 +539,10 @@ impl ListSurface {
     }
 
     /// The transitions in force: the theme's, with the widget's override.
-    pub fn motion(&self, cx: &App) -> ListMotion {
+    pub fn motion(&self, cx: &App) -> SelectMotion {
         self.motion
             .clone()
-            .unwrap_or_else(|| ListMotion::from_theme(&cx.theme().motion))
+            .unwrap_or_else(|| SelectMotion::from_theme(&cx.theme().motion))
     }
 
     /// Moves to `next`; a new active option is scrolled into view when `reveal` (see [`ListInput::reveals`]).
@@ -609,9 +614,9 @@ pub(crate) struct ListLook {
     /// What the loading row says.
     pub loading_label: SharedString,
     /// The app's part styles.
-    pub styles: Rc<PartStyles<ListPart>>,
+    pub styles: Rc<PartStyles<SelectPart>>,
     /// The transitions: the theme's with the widget's override.
-    pub motion: ListMotion,
+    pub motion: SelectMotion,
 }
 
 /// The trigger's visible box: input-like (gpui-kit's select look) — `colors.input` outline, `colors.ring` while
@@ -660,11 +665,11 @@ pub(crate) fn trigger_box(
                 .text_ellipsis()
                 .when(rtl, |this| this.text_right())
                 .when(placeholder, |this| this.text_color(colors.muted_foreground))
-                .refine_style(&look.styles.resolve(ListPart::Value, states))
+                .refine_style(&look.styles.resolve(SelectPart::Value, states))
                 .child(text),
         )
         .child(trailing)
-        .refine_style(&look.styles.resolve(ListPart::Trigger, states))
+        .refine_style(&look.styles.resolve(SelectPart::Trigger, states))
 }
 
 /// The states a trigger is in (each flag names its state).
@@ -739,11 +744,11 @@ pub(crate) fn trailing(
                 clear(window, cx);
             })
             .child(CLEAR)
-            .refine_style(&styles.resolve(ListPart::Clear, &[]))
+            .refine_style(&styles.resolve(SelectPart::Clear, &[]))
             .into_any_element(),
         None => slot
             .child(CARET)
-            .refine_style(&styles.resolve(ListPart::Caret, &[]))
+            .refine_style(&styles.resolve(SelectPart::Caret, &[]))
             .into_any_element(),
     }
 }
@@ -839,190 +844,191 @@ pub(crate) fn anchored_list<S: ListOwner>(
     let max_height = look.max_height.unwrap_or(size.list_max_height);
     let scroll = read.surface().scroll.clone();
 
-    let draw_lines = {
-        let state = state.clone();
-        // A select focuses its list; a combobox keeps focus in its field (`focus_handle`).
-        let descendant_of = look.list_focus.is_none().then(|| focus_handle.clone());
-        let (lines, accessibility_id, render_item, loading_label, styles) = (
-            lines.clone(),
-            look.accessibility_id.clone(),
-            look.render_item.clone(),
-            look.loading_label.clone(),
-            look.styles.clone(),
-        );
-        move |range: Range<usize>, window: &mut Window, cx: &mut App| -> Vec<AnyElement> {
-            // The options these lines draw, copied out so `render_item` can borrow the app.
-            let read = state.read(cx);
-            let rows = read.rows();
-            // (line index, line, the option it draws: index and a copy)
-            type Visible = (usize, Line, Option<(usize, SelectItem)>);
-            let visible: Vec<Visible> = range
-                .filter_map(|ix| lines.get(ix).map(|line| (ix, line)))
-                .map(|(ix, line)| {
-                    let option = match line {
-                        Line::Option { row, .. } => rows
-                            .get(*row)
-                            .map(|(item_ix, item)| (*item_ix, (*item).clone())),
-                        Line::Header { .. } | Line::Loading { .. } => None,
-                    };
-                    (ix, line.clone(), option)
-                })
-                .collect();
-            let theme = cx.theme();
-            let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-            let row = |divider: bool| {
-                div()
-                    .flex()
-                    .when(rtl, |this| this.flex_row_reverse())
-                    .items_center()
-                    .flex_shrink_0()
-                    .gap(metrics.gap)
-                    .h(row_height)
-                    .px(metrics.padding_x)
-                    .text_size(metrics.font_size)
-                    .line_height(relative(1.))
-                    .when(divider, |this| {
-                        this.border_t(size.border_width).border_color(colors.border)
+    let draw_lines =
+        {
+            let state = state.clone();
+            // A select focuses its list; a combobox keeps focus in its field (`focus_handle`).
+            let descendant_of = look.list_focus.is_none().then(|| focus_handle.clone());
+            let (lines, accessibility_id, render_item, loading_label, styles) = (
+                lines.clone(),
+                look.accessibility_id.clone(),
+                look.render_item.clone(),
+                look.loading_label.clone(),
+                look.styles.clone(),
+            );
+            move |range: Range<usize>, window: &mut Window, cx: &mut App| -> Vec<AnyElement> {
+                // The options these lines draw, copied out so `render_item` can borrow the app.
+                let read = state.read(cx);
+                let rows = read.rows();
+                // (line index, line, the option it draws: index and a copy)
+                type Visible = (usize, Line, Option<(usize, SelectItem)>);
+                let visible: Vec<Visible> = range
+                    .filter_map(|ix| lines.get(ix).map(|line| (ix, line)))
+                    .map(|(ix, line)| {
+                        let option = match line {
+                            Line::Option { row, .. } => rows
+                                .get(*row)
+                                .map(|(item_ix, item)| (*item_ix, (*item).clone())),
+                            Line::Header { .. } | Line::Loading { .. } => None,
+                        };
+                        (ix, line.clone(), option)
                     })
-            };
-            let text = || {
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .when(rtl, |this| this.text_right())
-            };
-            let apply = |input: fn(usize) -> ListInput| {
-                let state = state.clone();
-                move |row: usize, window: &mut Window, cx: &mut App| {
-                    state.update(cx, |state, cx| state.apply(input(row), window, cx))
-                }
-            };
-            visible
-                .into_iter()
-                .map(|line| match line {
-                    (ix, Line::Header { title, divider }, _) => row(divider)
-                        .id(("line", ix))
-                        .role(Role::Group)
-                        .aria_label(title.clone())
-                        .text_color(colors.muted_foreground)
-                        .child(text().flex_1().child(title))
-                        .refine_style(&styles.resolve(ListPart::GroupHeader, &[]))
-                        .into_any_element(),
-                    (ix, Line::Loading { divider }, _) => row(divider)
-                        .id(("line", ix))
-                        .role(Role::ProgressIndicator)
-                        .aria_label(loading_label.clone())
-                        .text_color(colors.muted_foreground)
-                        .child(text().flex_1().child(loading_label.clone()))
-                        .refine_style(&styles.resolve(ListPart::Loading, &[State::Busy]))
-                        .into_any_element(),
-                    (_, Line::Option { row: at, divider }, Some((item_ix, item))) => {
-                        let is_active = active == Some(at);
-                        let chosen = selected == Some(item_ix);
-                        let (hover, pick) = (apply(ListInput::Hover), apply(ListInput::Pick));
-                        let states: Vec<State> = [
-                            (is_active, State::Selected),
-                            (chosen, State::Checked),
-                            (item.disabled, State::Disabled),
-                        ]
-                        .into_iter()
-                        .filter_map(|(on, state)| on.then_some(state))
-                        .collect();
-                        let content = match &render_item {
-                            Some(render) => render(&item, window, cx),
-                            None => div()
-                                .flex()
-                                .flex_col()
-                                .gap(size.border_width)
-                                .child(text().child(item.label.clone()))
+                    .collect();
+                let theme = cx.theme();
+                let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+                let row = |divider: bool| {
+                    div()
+                        .flex()
+                        .when(rtl, |this| this.flex_row_reverse())
+                        .items_center()
+                        .flex_shrink_0()
+                        .gap(metrics.gap)
+                        .h(row_height)
+                        .px(metrics.padding_x)
+                        .text_size(metrics.font_size)
+                        .line_height(relative(1.))
+                        .when(divider, |this| {
+                            this.border_t(size.border_width).border_color(colors.border)
+                        })
+                };
+                let text = || {
+                    div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .when(rtl, |this| this.text_right())
+                };
+                let apply = |input: fn(usize) -> ListInput| {
+                    let state = state.clone();
+                    move |row: usize, window: &mut Window, cx: &mut App| {
+                        state.update(cx, |state, cx| state.apply(input(row), window, cx))
+                    }
+                };
+                visible
+                    .into_iter()
+                    .map(|line| match line {
+                        (ix, Line::Header { title, divider }, _) => row(divider)
+                            .id(("line", ix))
+                            .role(Role::Group)
+                            .aria_label(title.clone())
+                            .text_color(colors.muted_foreground)
+                            .child(text().flex_1().child(title))
+                            .refine_style(&styles.resolve(SelectPart::GroupHeader, &[]))
+                            .into_any_element(),
+                        (ix, Line::Loading { divider }, _) => row(divider)
+                            .id(("line", ix))
+                            .role(Role::ProgressIndicator)
+                            .aria_label(loading_label.clone())
+                            .text_color(colors.muted_foreground)
+                            .child(text().flex_1().child(loading_label.clone()))
+                            .refine_style(&styles.resolve(SelectPart::Loading, &[State::Busy]))
+                            .into_any_element(),
+                        (_, Line::Option { row: at, divider }, Some((item_ix, item))) => {
+                            let is_active = active == Some(at);
+                            let chosen = selected == Some(item_ix);
+                            let (hover, pick) = (apply(ListInput::Hover), apply(ListInput::Pick));
+                            let states: Vec<State> = [
+                                (is_active, State::Selected),
+                                (chosen, State::Checked),
+                                (item.disabled, State::Disabled),
+                            ]
+                            .into_iter()
+                            .filter_map(|(on, state)| on.then_some(state))
+                            .collect();
+                            let content = match &render_item {
+                                Some(render) => render(&item, window, cx),
+                                None => div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(size.border_width)
+                                    .child(text().child(item.label.clone()))
+                                    .when_some(item.description.clone(), |this, description| {
+                                        this.child(
+                                            text()
+                                                .text_size(small_font)
+                                                .text_color(colors.muted_foreground)
+                                                .child(description)
+                                                .refine_style(&styles.resolve(
+                                                    SelectPart::OptionDescription,
+                                                    &states,
+                                                )),
+                                        )
+                                    })
+                                    .into_any_element(),
+                            };
+                            row(divider)
+                                .id(("option", item_ix))
+                                .role(Role::ListBoxOption)
+                                .when_some(accessibility_id.as_ref(), |this, id| {
+                                    this.accessibility_id(format!("{id}-option-{item_ix}"))
+                                })
+                                .aria_label(item.label.clone())
                                 .when_some(item.description.clone(), |this, description| {
-                                    this.child(
-                                        text()
-                                            .text_size(small_font)
-                                            .text_color(colors.muted_foreground)
-                                            .child(description)
-                                            .refine_style(
-                                                &styles
-                                                    .resolve(ListPart::OptionDescription, &states),
-                                            ),
+                                    this.aria_description(description)
+                                })
+                                .aria_selected(is_active)
+                                .aria_position_in_set(at + 1)
+                                .aria_size_of_set(count)
+                                // The active option is the focus screen readers report: of the focused listbox (a
+                                // select), or of the field that keeps focus (a combobox, patch 0109's claim).
+                                .when(is_active, |this| match &descendant_of {
+                                    None => this.aria_active_descendant(),
+                                    Some(field) => this.aria_active_descendant_for(field),
+                                })
+                                .rounded(radius.sm)
+                                // Row look by state: disabled, active, chosen, plain.
+                                .map(|this| match (item.disabled, is_active, chosen) {
+                                    (true, _, _) => this.text_color(colors.muted_foreground),
+                                    (false, true, _) => this
+                                        .bg(colors.accent.opacity(highlight))
+                                        .text_color(colors.accent_foreground),
+                                    (false, false, true) => this.bg(colors.muted),
+                                    (false, false, false) => this,
+                                })
+                                .when(!item.disabled, |this| {
+                                    this.on_hover(move |hovered, window, cx| {
+                                        if *hovered {
+                                            hover(at, window, cx);
+                                        }
+                                    })
+                                    .on_click(
+                                        move |_, window, cx| {
+                                            cx.stop_propagation();
+                                            pick(at, window, cx);
+                                        },
                                     )
                                 })
-                                .into_any_element(),
-                        };
-                        row(divider)
-                            .id(("option", item_ix))
-                            .role(Role::ListBoxOption)
-                            .when_some(accessibility_id.as_ref(), |this, id| {
-                                this.accessibility_id(format!("{id}-option-{item_ix}"))
-                            })
-                            .aria_label(item.label.clone())
-                            .when_some(item.description.clone(), |this, description| {
-                                this.aria_description(description)
-                            })
-                            .aria_selected(is_active)
-                            .aria_position_in_set(at + 1)
-                            .aria_size_of_set(count)
-                            // The active option is the focus screen readers report: of the focused listbox (a
-                            // select), or of the field that keeps focus (a combobox, patch 0109's claim).
-                            .when(is_active, |this| match &descendant_of {
-                                None => this.aria_active_descendant(),
-                                Some(field) => this.aria_active_descendant_for(field),
-                            })
-                            .rounded(radius.sm)
-                            // Row look by state: disabled, active, chosen, plain.
-                            .map(|this| match (item.disabled, is_active, chosen) {
-                                (true, _, _) => this.text_color(colors.muted_foreground),
-                                (false, true, _) => this
-                                    .bg(colors.accent.opacity(highlight))
-                                    .text_color(colors.accent_foreground),
-                                (false, false, true) => this.bg(colors.muted),
-                                (false, false, false) => this,
-                            })
-                            .when(!item.disabled, |this| {
-                                this.on_hover(move |hovered, window, cx| {
-                                    if *hovered {
-                                        hover(at, window, cx);
-                                    }
+                                .when_some(item.icon.clone(), |this, icon| {
+                                    this.child(div().flex_shrink_0().child(icon).refine_style(
+                                        &styles.resolve(SelectPart::OptionIcon, &states),
+                                    ))
                                 })
-                                .on_click(move |_, window, cx| {
-                                    cx.stop_propagation();
-                                    pick(at, window, cx);
+                                .child(div().flex_1().min_w_0().child(content))
+                                .when(chosen, |this| {
+                                    this.child(
+                                        div().flex_shrink_0().child(CHECK).refine_style(
+                                            &styles.resolve(SelectPart::Check, &states),
+                                        ),
+                                    )
                                 })
-                            })
-                            .when_some(item.icon.clone(), |this, icon| {
-                                this.child(
-                                    div().flex_shrink_0().child(icon).refine_style(
-                                        &styles.resolve(ListPart::OptionIcon, &states),
-                                    ),
-                                )
-                            })
-                            .child(div().flex_1().min_w_0().child(content))
-                            .when(chosen, |this| {
-                                this.child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .child(CHECK)
-                                        .refine_style(&styles.resolve(ListPart::Check, &states)),
-                                )
-                            })
-                            .refine_style(&styles.resolve(ListPart::Option, &states))
-                            .when(!item.disabled, |this| {
-                                let hovered = styles.state_style(ListPart::Option, State::Hovered);
-                                this.hover(move |mut style| {
-                                    style.refine(&hovered);
-                                    style
+                                .refine_style(&styles.resolve(SelectPart::Option, &states))
+                                .when(!item.disabled, |this| {
+                                    let hovered =
+                                        styles.state_style(SelectPart::Option, State::Hovered);
+                                    this.hover(move |mut style| {
+                                        style.refine(&hovered);
+                                        style
+                                    })
                                 })
-                            })
-                            .a11y_disabled(item.disabled)
-                            .into_any_element()
-                    }
-                    (_, Line::Option { .. }, None) => div().into_any_element(),
-                })
-                .collect()
-        }
-    };
+                                .a11y_disabled(item.disabled)
+                                .into_any_element()
+                        }
+                        (_, Line::Option { .. }, None) => div().into_any_element(),
+                    })
+                    .collect()
+            }
+        };
 
     let list = div()
         .id("listbox")
@@ -1051,7 +1057,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
         .shadow(shadow)
         .p(size.border_width)
         .refine_style(&look.styles.resolve(
-            ListPart::Surface,
+            SelectPart::Surface,
             &trigger_states([
                 (false, State::FocusVisible),
                 (true, State::Open),
@@ -1074,6 +1080,14 @@ pub(crate) fn anchored_list<S: ListOwner>(
                 .min_h_0()
                 .max_h(max_height),
         );
+    let list = div()
+        .relative()
+        .child(list)
+        .children(crate::Scrollbars::Auto.bar(
+            "listbox-scrollbar",
+            &scroll,
+            crate::ScrollbarAxis::Vertical,
+        ));
     popup.content(list)
 }
 

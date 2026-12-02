@@ -61,10 +61,10 @@ claims it with patch 0109's `aria_active_descendant_for`, so it is announced. Id
 
 Theme defaults are as gpui-kit's look (`input`/`ring`/`danger` outline, `material.surface`, `accent` active row,
 `muted` chosen row with a ✓). The contract is in [widgets-styling.md](widgets-styling.md): `.w(…)` etc. style the
-outer box; `.part(ListPart::…, |s| …)` and `.part_state(part, State::…, |s| …)` (the shared `State`) layer over the
-theme; `.motion(|m| …)` overrides `ListMotion`. One `Option` style row height sets every row (a uniform list).
+outer box; `.part(SelectPart::…, |s| …)` and `.part_state(part, State::…, |s| …)` (the shared `State`) layer over the
+theme; `.motion(|m| …)` overrides `SelectMotion`. One `Option` style row height sets every row (a uniform list).
 
-| Parts | States set | Motion (`ListMotion`, theme default) | Slots |
+| Parts | States set | Motion (`SelectMotion`, theme default) | Slots |
 |---|---|---|---|
 | `Trigger`, `Value`, `Caret`, `Clear`, `Surface`, `Option`, `OptionIcon`, `OptionDescription`, `Check`, `GroupHeader`, `Loading`, `HelpText` | trigger: `FocusVisible`, `Open`, `Invalid`, `Disabled`; option: `Hovered` (pointer), `Selected` (highlighted), `Checked` (chosen), `Disabled`; surface, loading row: `Busy` | `open` (`motion.open`), `close` (`motion.close`), `highlight` (`motion.hover`) | `render_item` (row content), `render_value` (a select's trigger value) |
 

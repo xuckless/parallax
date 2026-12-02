@@ -14,6 +14,7 @@
 //   ["key", "Enter"]           a key press (Playwright's key names)    ["type", "Ada"]   text typed
 //   ["a11y", id, "Click"]      a screen reader's activation of the element: a click on it
 //   ["a11y", id, "SetValue", {"value": "Ada"}]   a screen reader user's entry: focus the field's input, type
+//   ["a11y", id, "CustomAction", {"label": "Move down"}]   a screen reader's custom action: its button's click
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 
@@ -52,7 +53,7 @@ page.on("pageerror", (error) => logs.push(`page error: ${error.message}`));
 // The element a screen reader reads for a node: the node's own, or the input inside it (text fields, sliders).
 const element = (id) => `(() => {
   const e = document.querySelector('[px-semantics-identifier="${id}"]');
-  return e?.querySelector(":scope > input") ?? e;
+  return e?.querySelector(":scope > input, :scope > textarea") ?? e;
 })()`;
 
 const commands = {
@@ -71,7 +72,7 @@ const commands = {
   dump: () =>
     page.evaluate(() =>
       [...document.querySelectorAll("[px-semantics-identifier]")].map((node) => {
-        const input = node.querySelector(":scope > input");
+        const input = node.querySelector(":scope > input, :scope > textarea");
         const read = input ?? node;
         const box = node.getBoundingClientRect();
         return {
@@ -100,6 +101,11 @@ const commands = {
       await page.evaluate(`${element(id)}.focus()`);
       await sleep(200);
       return page.keyboard.insertText(data.value);
+    }
+    if (action === "CustomAction") {
+      // A custom action is a labelled button inside the node's element (patch 0120, web-a11y.md).
+      const button = `${element(id)}.querySelector(${JSON.stringify(`button[aria-label="${data.label}"]`)})`;
+      return page.evaluate(`${button}.click()`);
     }
     throw new Error(`widgets-web: no screen reader action ${action}`);
   },

@@ -22,6 +22,8 @@ pub enum State {
     Hovered,
     /// A pointer or finger is pressing it.
     Pressed,
+    /// It has focus, from any input (a text field's caret shows).
+    Focused,
     /// It has keyboard focus, shown with a ring.
     FocusVisible,
     /// Chosen or toggled on (a toggle button, the active row).
@@ -36,6 +38,8 @@ pub enum State {
     Invalid,
     /// Waiting on work it started (a loading button): inert but focusable.
     Busy,
+    /// It shows its value but takes no edits (a read-only text field).
+    ReadOnly,
     /// It ignores input.
     Disabled,
 }

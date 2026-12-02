@@ -49,13 +49,27 @@ pub mod select_root;
 pub mod dialog;
 pub mod menu;
 pub mod tooltip;
+// Lists and scrolling (Wave 19 batch 3): scroll view with pull to refresh, list rows and sections, virtual list,
+// card, avatar (docs/widgets-lists.md).
+pub mod avatar;
+pub mod card;
+pub mod list;
+pub mod refresh;
+pub mod reorder;
+pub mod scroll_view;
+pub mod scrollbar;
+pub mod swipe;
+pub mod theme_lists;
+pub mod virtual_list;
 
 pub use a11y_disabled::A11yDisabledExt;
+pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
     CalendarView, Date, DateBounds, DayCell, Matcher,
 };
+pub use card::{Card, CardMotion, CardPart};
 pub use checkbox::{Checkbox, CheckboxState};
 pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
 pub use combobox_root::ComboboxRoot;
@@ -74,6 +88,9 @@ pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
+pub use list::{
+    Accessory, List, ListMotion, ListPart, ListRow, ListSection, ListStyle, Separators, SwipeAction,
+};
 pub use menu::{
     ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
 };
@@ -81,18 +98,28 @@ pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
 pub use radio::{Radio, RadioGroup};
+pub use refresh::{RefreshEffect, RefreshInput, RefreshState};
 pub use root::{Root, RootPlugin};
+pub use scroll_view::{
+    IndicatorSlot, RefreshHandler, ScrollView, ScrollViewMotion, ScrollViewPart,
+};
+pub use scrollbar::{
+    Scrollbar, ScrollbarAxis, ScrollbarHandle, ScrollbarMode, ScrollbarMotion, ScrollbarPart,
+    Scrollbars,
+};
 pub use select::{RenderValue, Select, SelectEvent, SelectState};
 pub use select_list::{
-    Filter, ListInput, ListMotion, ListPart, ListPopup, RenderItem, SelectItem, Target, contains,
-    starts_with,
+    Filter, ListInput, ListPopup, RenderItem, SelectItem, SelectMotion, SelectPart, Target,
+    contains, starts_with,
 };
 pub use select_root::SelectRoot;
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 pub use state_style::{Customize, PartStyles, State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
+pub use swipe::{Swipe, SwipeSide};
 pub use switch::Switch;
 pub use theme::{ActiveTheme, Appearance, Theme};
+pub use theme_lists::{ListTokens, RefreshRule, RefreshStyle, Trigger};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
     MotionTokens, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
@@ -104,6 +131,7 @@ pub use time_field::{
 pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
 pub use value_mapping::ValueMapping;
+pub use virtual_list::{RowIndex, SelectionMode, VirtualList, VirtualListEvent, VirtualListState};
 
 use gpui::App;
 
@@ -121,6 +149,8 @@ pub enum Error {
 /// Binds the widgets' keys and creates the globals their behaviour keeps (open popups, focus traps). Call once at
 /// start-up, with [`Theme::set`], before opening a window.
 pub fn init(cx: &mut App) {
+    // First: composite widgets bind over the field's keys where they hold a field (combobox_root).
+    text_field::bind_keys(cx);
     GlobalState::init(cx);
     focus_trap::init(cx);
     root::init(cx);
@@ -128,13 +158,15 @@ pub fn init(cx: &mut App) {
     select_root::init(cx);
     combobox_root::init(cx);
     select_list::init(cx);
-    text_field::bind_keys(cx);
     tooltip::init(cx);
     dialog::init(cx);
     menu::init(cx);
     time_field::init(cx);
     calendar::init(cx);
     date_picker::init(cx);
+    scroll_view::init(cx);
+    list::init(cx);
+    virtual_list::init(cx);
 }
 
 #[cfg(test)]

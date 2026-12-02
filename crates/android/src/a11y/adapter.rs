@@ -5,8 +5,8 @@
 // panicking (the same change as AccessKit #799); crate-private; no `InjectingAdapter` (dropped, see PORTED.md).
 // Added: the `native_view` argument, a node's real Android View child, and `on_hover_event`'s `is_native_view`, a
 // hover over one left to that View (docs/android-a11y.md#native-views). From Flutter (BSD-3-Clause, see
-// third_party/flutter/LICENSE): `ACTION_EXPAND` / `ACTION_COLLAPSE` in `perform_simple_action`, `set_text` (node.rs
-// header).
+// third_party/flutter/LICENSE): `ACTION_EXPAND` / `ACTION_COLLAPSE` and custom actions in `perform_simple_action`,
+// `set_text` (node.rs header).
 //
 // Fixes from AccessKit main, one commit each: #795 (c978212, live regions) in `node_added`, `node_updated`; #806 (a63f202, integer range type) through `Range`; #807 (d5abbd7, adjusting sliders); #798 (8b751e7, events only when there are some) in `update_if_active`.
 
@@ -560,8 +560,19 @@ impl Adapter {
                 });
                 return Some(QueuedEvents(events));
             }
+            // Parallax, from Flutter's AccessibilityBridge.performAction default branch: an id `custom_actions` gave
+            // is that custom action.
             _ => {
-                return None;
+                let node = tree_state.node_by_id(target)?;
+                let (android, _) = NodeWrapper(&node)
+                    .custom_actions()
+                    .find(|(android, _)| *android == action)?;
+                ActionRequest {
+                    action: Action::CustomAction,
+                    target_tree,
+                    target_node,
+                    data: Some(ActionData::CustomAction(android - FIRST_RESOURCE_ID)),
+                }
             }
         };
         action_handler.do_action(request);

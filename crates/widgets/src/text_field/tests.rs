@@ -11,11 +11,15 @@ use gpui::{
     TestAppContext, TextInputConfiguration, TouchEvent, TouchId, TouchPhase, VisualTestContext,
     Window, div, point, prelude::*, px,
 };
-use parallax_ext::text_selection::{Selection, TextSelection};
+use parallax_ext::text_selection::{Selection, TextLayout as _, TextSelection};
 use parallax_platform::behaviour::MaxLengthEnforcement::{
     self, Enforced, TruncateAfterCompositionEnds,
 };
 use parallax_platform::{Target, behaviour::behaviour};
+
+mod behaviour;
+mod keys;
+mod touch_scroll;
 
 use super::{Editing, EntityInputHandler as _, MaskPattern, MaxLength, TextField, TextFieldEvent};
 
@@ -49,6 +53,8 @@ fn open(
             _events: events,
         }
     });
+    // An active window, as on a device: focus events reach the field only in one.
+    cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     let field = form.read_with(cx, |form, _| form.field.clone());
     cx.update(|window, cx| {
@@ -348,7 +354,12 @@ fn event_rows(cx: &mut TestAppContext) {
         let events: Vec<TextFieldEvent> = form.read_with(cx, |form, _| {
             form.events
                 .iter()
-                .filter(|event| !matches!(event, TextFieldEvent::Select(_)))
+                .filter(|event| {
+                    !matches!(
+                        event,
+                        TextFieldEvent::Select(_) | TextFieldEvent::Focus | TextFieldEvent::Blur
+                    )
+                })
                 .cloned()
                 .collect()
         });
@@ -361,7 +372,12 @@ fn node(cx: &mut VisualTestContext) -> Node {
     let nodes = cx.a11y_tree_updates().pop().expect("a tree update").nodes;
     nodes
         .into_iter()
-        .find(|(_, node)| matches!(node.role(), Role::TextInput | Role::PasswordInput))
+        .find(|(_, node)| {
+            matches!(
+                node.role(),
+                Role::TextInput | Role::MultilineTextInput | Role::PasswordInput
+            )
+        })
         .map(|(_, node)| node)
         .expect("the field's node")
 }
@@ -483,7 +499,7 @@ fn a_secure_field_draws_masks_and_copies_nothing(cx: &mut TestAppContext) {
     run(&form, cx, &[Step::Type("pässword"), Step::Keys("ctrl-a")]);
     let field = field(&form, cx);
     let drawn = field.read_with(cx, |field, _| {
-        field.last_layout.as_ref().map(|line| line.text.to_string())
+        field.last_layout.as_ref().map(|shaped| shaped.text())
     });
     let masked: String = std::iter::repeat_n(PASSWORD_MASKING_CHARACTER, 8).collect();
     assert_eq!(drawn, Some(masked));
@@ -510,9 +526,10 @@ fn click(offset: usize, count: usize) -> [Mouse; 2] {
 /// Where `offset` sits in the drawn `field`: on its caret, mid-line.
 fn at(field: &Entity<TextField>, cx: &mut VisualTestContext, offset: usize) -> Point<Pixels> {
     field.read_with(cx, |field, _| {
-        let bounds = field.last_bounds.expect("the field was drawn");
-        let line = field.last_layout.as_ref().expect("the field has text");
-        point(bounds.left() + line.x_for_index(offset), bounds.center().y)
+        let caret = field
+            .layout()
+            .caret_rect(offset, parallax_ext::text_selection::Affinity::Downstream);
+        point(caret.left(), caret.center().y)
     })
 }
 

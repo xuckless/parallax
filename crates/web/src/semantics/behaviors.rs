@@ -10,8 +10,13 @@
 //! Tappable sends the DOM `click` straight to GPUI as a click: Parallax's semantics elements take no pointer events
 //! (GPUI's own input listeners are on the canvas), so every click on one comes from assistive technology, and
 //! Flutter's `ClickDebouncer` (which tells those from a pointer's clicks) is not needed.
+//!
+//! `CustomActions` is Parallax's: Flutter's web engine shows no custom actions, so each becomes a `<button>` in the
+//! node's element that a screen reader lists and activates.
 
-use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute};
+use super::dom::{
+    Listener, append, create, focus_without_scroll, remove_attribute, set_attribute, set_style,
+};
 use super::label::LabelAndValue;
 use super::node::{
     ActionTarget, CheckedState, SemanticsAction, SemanticsNodeUpdate, SemanticsRole, Tristate,
@@ -19,6 +24,7 @@ use super::node::{
 use super::object::{Dirty, Field};
 use super::owner::{Env, PostUpdate, UpdateCx};
 use super::role::Behavior;
+use gpui::accesskit::{ActionData, CustomAction};
 use std::{cell::Cell, rc::Rc};
 
 /// One behaviour with its state (Flutter's `SemanticBehavior` subclasses).
@@ -36,6 +42,8 @@ pub enum SemanticBehavior {
     Checkable,
     CanDisable,
     SetPosition,
+    /// The buttons shown for the node's custom actions, in its order.
+    CustomActions(Vec<CustomActionButton>),
 }
 
 impl SemanticBehavior {
@@ -57,6 +65,7 @@ impl SemanticBehavior {
             Behavior::Checkable => SemanticBehavior::Checkable,
             Behavior::CanDisable => SemanticBehavior::CanDisable,
             Behavior::SetPosition => SemanticBehavior::SetPosition,
+            Behavior::CustomActions => SemanticBehavior::CustomActions(Vec::new()),
         }
     }
 
@@ -188,6 +197,23 @@ impl SemanticBehavior {
                     }
                 }
             }
+            // A disabled node offers none. The list is rebuilt whenever it changes: rows offer one or two.
+            SemanticBehavior::CustomActions(buttons) => {
+                let wanted: &[CustomAction] = match node.flags.is_enabled {
+                    Tristate::IsFalse => &[],
+                    Tristate::IsTrue | Tristate::None => &node.custom_actions,
+                };
+                if buttons.iter().map(|button| &button.action).eq(wanted) {
+                    return;
+                }
+                for button in buttons.drain(..) {
+                    button.element.remove();
+                }
+                *buttons = wanted
+                    .iter()
+                    .filter_map(|action| CustomActionButton::new(action, node.target, element, cx))
+                    .collect();
+            }
         }
     }
 
@@ -201,6 +227,11 @@ impl SemanticBehavior {
             SemanticBehavior::Tappable(listener) => {
                 if listener.take().is_some() {
                     remove_attribute(element, "px-tappable");
+                }
+            }
+            SemanticBehavior::CustomActions(buttons) => {
+                for button in buttons.drain(..) {
+                    button.element.remove();
                 }
             }
             SemanticBehavior::LiveRegion { .. }
@@ -224,7 +255,8 @@ impl SemanticBehavior {
             | SemanticBehavior::Tappable(_)
             | SemanticBehavior::Checkable
             | SemanticBehavior::CanDisable
-            | SemanticBehavior::SetPosition => None,
+            | SemanticBehavior::SetPosition
+            | SemanticBehavior::CustomActions(_) => None,
         }
     }
 
@@ -239,7 +271,8 @@ impl SemanticBehavior {
             | SemanticBehavior::Tappable(_)
             | SemanticBehavior::Checkable
             | SemanticBehavior::CanDisable
-            | SemanticBehavior::SetPosition => None,
+            | SemanticBehavior::SetPosition
+            | SemanticBehavior::CustomActions(_) => None,
         }
     }
 
@@ -254,8 +287,54 @@ impl SemanticBehavior {
             | SemanticBehavior::Tappable(_)
             | SemanticBehavior::Checkable
             | SemanticBehavior::CanDisable
-            | SemanticBehavior::SetPosition => None,
+            | SemanticBehavior::SetPosition
+            | SemanticBehavior::CustomActions(_) => None,
         }
+    }
+}
+
+/// A custom action's `<button>` inside its node's element: the node's box (the tree is transparent), named by the
+/// action's description; a click (a screen reader activating it) sends AccessKit's `CustomAction` with its id.
+pub struct CustomActionButton {
+    action: CustomAction,
+    element: web_sys::HtmlElement,
+    _click: Listener,
+}
+
+impl CustomActionButton {
+    fn new(
+        action: &CustomAction,
+        target: ActionTarget,
+        parent: &web_sys::HtmlElement,
+        cx: &UpdateCx,
+    ) -> Option<Self> {
+        let element = create(cx.document, "button")?;
+        set_attribute(&element, "aria-label", &action.description);
+        for (property, value) in [
+            ("position", "absolute"),
+            ("top", "0"),
+            ("left", "0"),
+            ("width", "100%"),
+            ("height", "100%"),
+        ] {
+            set_style(&element, property, value);
+        }
+        append(parent, &element);
+        let (env, id) = (cx.env.clone(), action.id);
+        let click = Listener::new(&element, "click", move |event| {
+            // The button sits inside its node's element: the click is the action's alone, not also the node's tap.
+            event.stop_propagation();
+            env.invoke_on_semantics_action(
+                target,
+                SemanticsAction::CustomAction,
+                Some(ActionData::CustomAction(id)),
+            );
+        });
+        Some(Self {
+            action: action.clone(),
+            element,
+            _click: click,
+        })
     }
 }
 
