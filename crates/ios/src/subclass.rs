@@ -365,8 +365,8 @@ impl SubclassingAdapter {
         action_handler: impl 'static + ActionHandler,
         deactivation_handler: impl 'static + DeactivationHandler,
     ) -> Result<Self, Error> {
-        // SAFETY: the caller passes a valid `UIWindow` pointer.
-        let window = unsafe { &*(window as *const UIWindow) };
+        // SAFETY: the caller passes a valid `UIWindow` pointer (or null, refused here).
+        let window = unsafe { (window as *const UIWindow).as_ref() }.ok_or(Error::NullView)?;
         let root_view_controller = window
             .rootViewController()
             .ok_or(Error::NoRootViewController)?;

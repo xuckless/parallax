@@ -26,7 +26,12 @@ pub(crate) fn to_screen_rect(view: &UIView, rect: CGRect) -> CGRect {
 }
 
 pub(crate) fn to_cg_rect(view: &UIView, rect: accesskit::Rect) -> CGRect {
-    let factor = view.contentScaleFactor();
+    let raw_factor = view.contentScaleFactor();
+    let factor = if raw_factor > 0.0 && raw_factor.is_finite() {
+        raw_factor
+    } else {
+        1.0
+    };
     let local_rect = CGRect {
         origin: CGPoint {
             x: rect.x0 / factor,
