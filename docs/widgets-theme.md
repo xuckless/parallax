@@ -13,7 +13,7 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 | `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, font size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding |
 | `radius` | `RadiusTokens` | `sm`, `md`, `lg`, `full` |
 | `shadow` | `ShadowTokens` | `sm`, `md`, `lg` elevations |
-| `motion` | `MotionTokens` | `open`, `close`, `hover` as `parallax_motion::Transition`s (timed or spring), `reduce_motion` |
+| `motion` | `MotionTokens` | `open`, `close`, `hover` as `parallax_motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`) |
 | `material` | `MaterialTokens` | `surface` and `scrim` as `Material::Solid(tint)`; Phase 10 adds OS materials as new variants |
 
 ## The neutral preset
