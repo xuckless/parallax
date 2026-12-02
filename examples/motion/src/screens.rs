@@ -1,8 +1,8 @@
 //! The demo's screens, one row of `SCREENS` each, on parallax-motion: its curves, `Motion` values with springs and
-//! decay, and the navigator. GPUI's own animation element still plays the curves and the chain. Each `// batch 2:`
-//! marks the spot a Phase 7 batch 2 API takes over (docs/examples-motion.md).
+//! decay, chains as data with entering and exiting presets, and the navigator. GPUI's own animation element still
+//! plays the curves. Each `// batch 2:` marks the spot a Phase 7 batch 2 API takes over (docs/examples-motion.md).
 
-use std::time::Duration;
+use std::{rc::Rc, time::Duration};
 
 use parallax::gpui::{
     Animation, AnimationExt, AnyElement, App, Context, Div, ElementId, Entity, MouseButton,
@@ -10,7 +10,9 @@ use parallax::gpui::{
     rgb,
 };
 use parallax::parallax_motion::{
-    Curve, Curves, Decay, Motion, MotionExt, Release, Spring,
+    AnimateExt, AnimateListExt, Chain, Curve, Curves, Decay, Motion, MotionExt, Presence, Release,
+    Spring,
+    chain::{AnimationBuilder, Builder, Preset::*},
     navigator::{EdgeSwipe, Navigator, Route},
 };
 
@@ -39,6 +41,9 @@ pub struct Screens {
     /// Which row of `RELEASES` letting go of the ball runs.
     release: usize,
     chains_played: usize,
+    /// The chains screen's presence items, by number, and the next number.
+    items: Vec<usize>,
+    next_item: usize,
     wide: bool,
     width: Entity<Motion<Pixels>>,
     hero: Option<usize>,
@@ -54,6 +59,8 @@ impl Screens {
             grab: Grab::Free,
             release: 0,
             chains_played: 0,
+            items: vec![1, 2],
+            next_item: 3,
             wide: false,
             width: cx.new(|_| Motion::new(px(NARROW))),
             hero: None,
@@ -149,6 +156,8 @@ const RELEASES: [(&str, OnRelease); 2] = [
     }),
 ];
 
+/// Rows of the chains screen's staggered list.
+const ROWS: usize = 5;
 const NARROW: f32 = 80.;
 const WIDE: f32 = 300.;
 const TILE: f32 = 80.;
@@ -273,38 +282,90 @@ fn springs(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .into_any_element()
 }
 
-/// A chain: fade in, slide right, grow, played one after another.
-/// batch 2: chains — flutter_animate's `.fade_in().slide_x().then().scale()` as data replaces this hand-made one.
+/// Chains as data (flutter_animate on parallax-motion): a box fades in, then slides right, then grows; a list
+/// staggers in, one row every 80 ms; "Add" and "Remove" show Reanimated's entering and exiting presets on a
+/// `Presence`, which keeps a removed item until its exit ends.
 fn chains(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
-    let chain = vec![
-        Animation::new(Duration::from_millis(300)),
-        Animation::new(Duration::from_millis(400)).with_easing(Curves::EASE_IN_OUT.easing()),
-        Animation::new(Duration::from_millis(300)).with_easing(Curves::EASE_OUT_QUINT.easing()),
-    ];
+    let played = demo.screens.chains_played;
     let boxed = div()
         .size(px(60.))
         .rounded_md()
         .bg(rgb(0xd05080))
-        .with_animations(
-            ("chain", demo.screens.chains_played),
-            chain,
-            |boxed, step, t| match step {
-                0 => boxed.opacity(t),
-                1 => boxed.ml(px(t * 160.)),
-                _ => boxed.ml(px(160.)).size(px(60. + t * 40.)),
-            },
-        );
+        .animate(("chain", played))
+        .fade_in()
+        .duration(Duration::from_millis(300))
+        .then()
+        .move_x(px(0.), px(160.))
+        .duration(Duration::from_millis(400))
+        .curve(Curves::EASE_IN_OUT)
+        .then()
+        .scale(1., 1.6)
+        .duration(Duration::from_millis(300))
+        .curve(Curves::EASE_OUT_QUINT);
+    let rows = (0..ROWS).map(|row| {
+        div()
+            .w(px(TRACK))
+            .px_2()
+            .rounded_md()
+            .bg(rgb(0x2a3a5a))
+            .child(format!("Row {}", row + 1))
+    });
+    let items = demo.screens.items.iter().map(|&item| {
+        let build: Builder = Rc::new(move |_, _| {
+            div()
+                .w(px(TRACK))
+                .px_2()
+                .rounded_md()
+                .bg(rgb(0x40c080))
+                .child(format!("Item {item}"))
+                .into_any_element()
+        });
+        (ElementId::from(("item", item)), build)
+    });
     div()
         .flex()
         .flex_col()
         .gap_2()
         .child(
-            button("play-chain", "Play").on_click(cx.listener(|demo, _, _, cx| {
-                demo.screens.chains_played += 1;
-                cx.notify();
-            })),
+            div()
+                .flex()
+                .gap_2()
+                .child(
+                    button("play-chain", "Play").on_click(cx.listener(|demo, _, _, cx| {
+                        demo.screens.chains_played += 1;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    button("add-item", "Add").on_click(cx.listener(|demo, _, _, cx| {
+                        demo.screens.items.push(demo.screens.next_item);
+                        demo.screens.next_item += 1;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    button("remove-item", "Remove").on_click(cx.listener(|demo, _, _, cx| {
+                        if !demo.screens.items.is_empty() {
+                            demo.screens.items.remove(0);
+                        }
+                        cx.notify();
+                    })),
+                ),
         )
         .child(boxed)
+        .child(
+            div().flex().flex_col().gap_1().children(
+                rows.animate_list(("rows", played), Duration::from_millis(80))
+                    .fade_in()
+                    .move_x(px(-40.), px(0.)),
+            ),
+        )
+        .child(
+            Presence::new("items", div().flex().flex_col().gap_1())
+                .entering(FadeInRight.springify())
+                .exiting(ZoomOut.duration(250))
+                .children(items),
+        )
         .into_any_element()
 }
 
