@@ -23,7 +23,8 @@ List::new("settings").list_style(ListStyle::InsetGrouped).section(
   `destructive()`, `tint`). A horizontal drag competes with the list's vertical pan through GPUI's touch arena
   (`TouchDragKind::Horizontal`: the behaviour table's touch slop decides), so a vertical drag still scrolls and a tap
   still taps. On release, React Native Gesture Handler's rule opens past half the actions; past them and 40% of the
-  row (or flung) a full swipe slides the row out and runs the outermost action (Flutter's `Dismissible`). A tap on an
+  row (or flung mostly along it) a full swipe slides the row out and runs the outermost action (Flutter's
+  `Dismissible`, one rule with the toast's: `swipe::Dismiss`, theme `lists.swipe_dismiss`). A tap on an
   open row or anywhere else closes it. Every action is also a **context-menu item** on the row (right click, long
   press, Shift+F10, the Menu key, a screen reader's "show context menu") and a **screen-reader custom action**
   (patch 0120: TalkBack's and VoiceOver's actions menus, AT-SPI actions, buttons on the web).
@@ -39,7 +40,9 @@ List::new("settings").list_style(ListStyle::InsetGrouped).section(
   descendant, patch 0109), Space chooses (toggles in multiple), Enter acts, Ctrl/Cmd+A selects all, Shift+F10 opens
   the highlighted row's actions; `VirtualListEvent::{Activate, SelectionChange}`. Its rows' own `on_click` is
   replaced by the list's. **Type to find** (`text_value`): letters typed within 1 s join a search that moves the
-  highlight to the next row starting with it (React Aria's `useTypeSelect`). **Range selection** (multiple): Shift+click
+  highlight to the next row starting with it (React Aria's `useTypeSelect`; a repeated letter cycles, as in menus and
+  selects: [type_ahead.rs](../crates/widgets/src/type_ahead.rs)). **Range selection** (multiple): Shift+click
+
   and Shift+arrows/Home/End/Page keys extend from the anchor, replacing the last range (React Stately's selection
   manager). A scrollbar: `.scrollbar(Scrollbars::…)` ([widgets-scrollbar.md](widgets-scrollbar.md)).
 
