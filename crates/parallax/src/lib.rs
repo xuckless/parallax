@@ -4,6 +4,7 @@
 pub use gpui;
 pub use parallax_android;
 pub use parallax_ext;
+pub use parallax_motion;
 pub use parallax_platform;
 #[cfg(target_family = "wasm")]
 pub use parallax_web;

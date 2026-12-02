@@ -476,23 +476,40 @@ test later, move on); 0.2.0 ships with them recorded as owed, like Gates 4 and 5
 
 ## Phase 7: Motion library (v0.3.x)
 
-Wave 18. A programmable, general-purpose motion library with platform defaults, where the app can replace every part
-(owner, 2026-11-27). Built on GPUI's own animation element, never a second system beside it. Sources: Flutter's
-`curves.dart`, `tween.dart`, `animation_controller.dart` (BSD-3); flutter_animate's chains (MIT); React Native
-Reanimated's presets (`FadeIn.duration(300).delay(100).springify()`), `withSpring`, `withDecay`, layout and
-shared-element transitions (MIT); our ported springs and friction (Waves 11–12).
+Wave 18, two batches, ships 0.3.0 = Gate 7. A programmable, general-purpose motion library with platform defaults,
+where the app can replace every part (owner, 2026-11-27). Built on GPUI's own animation element and spring
+(`elements/animation.rs`, `spring.rs`), never a second system beside it. Sources: Flutter 3.50.1's `curves.dart`,
+`tween.dart`, `animation_controller.dart`, `navigator.dart`, `routes.dart`, `page_transitions_theme.dart`,
+Cupertino's page route and back gesture, `heroes.dart`, `implicit_animations.dart` (BSD-3); flutter_animate's effects
+and chains (MIT); React Native Reanimated's `withSpring` / `withDecay`, entering/exiting presets and layout transitions
+(MIT); our ported velocity tracker, springs and friction (Waves 11–12). Owner decisions, 2026-12-01:
 
-- [ ] Animated values that retarget mid-flight and keep their velocity.
-- [ ] Drivers: time and curve (every `curves.dart` curve, or any function), spring, decay, gesture and scroll position
-      (velocity handed over from the velocity tracker), or a driver trait the app implements.
-- [ ] Chains as data (`.fade_in().slide_x().then().scale()`), app-defined effects, stagger.
-- [ ] Implicit animation when a value changes; layout and shared-element transitions.
-- [ ] Page transitions per platform as behaviour-table rows (iOS slide with swipe back, Android predictive back via patch
-      0008).
-- [ ] Obeys the OS reduce-motion setting (Phase 4); schedules no frames while nothing animates.
+- **New crate `parallax-motion`**, re-exported by the `parallax` facade; GPUI patches only for small hooks.
+- **A small page stack (navigator) ships in this phase**, ported from Flutter's `Navigator` core, so per-platform page
+  transitions and swipe-back work out of the box; apps can still drive pages themselves.
 
-**Gate 7** (0.3.0): the ported curve, tween and simulation tables pass; the motion demo runs on every target with no
-frames while idle.
+Batch 1:
+
+- [ ] Curves and tweens: every `curves.dart` curve, `tween.dart`, `Lerp` for GPUI's types; Flutter's tests as tables.
+- [ ] Animated values that retarget mid-flight and keep their velocity; drivers: time and curve (or any function),
+      spring, decay, gesture and scroll position (velocity handed over from the velocity tracker), or a driver trait
+      the app implements; `animation_controller.dart` semantics; ticking only while something moves; reduce motion.
+- [ ] Layout hook (patch): an element's previous and current bounds, and a layer to draw a moving element above the
+      tree, for layout and shared-element transitions.
+- [ ] Page stack: push, pop, replace, routes with their own controllers, pop guards, back button and gesture hooks
+      (Android back and predictive back via patch 0008, iOS edge swipe).
+- [ ] Motion demo (`examples/motion`) and a no-idle-frames check on every target in CI.
+
+Batch 2:
+
+- [ ] Chains as data (`.fade_in().slide_x().then().scale()`) from flutter_animate, Reanimated's entering/exiting
+      presets, app-defined effects, stagger.
+- [ ] Implicit animation when a value changes; layout transitions; shared-element (hero) transitions.
+- [ ] Page transitions per platform as behaviour-table rows: iOS slide with parallax and swipe back, Android predictive
+      back and zoom, fades on desktop and web.
+
+**Gate 7** (0.3.0): the ported curve, tween, controller, navigator and simulation tables pass; the motion demo runs on
+every target with no frames while idle; page transitions and swipe-back work on every target; reduce motion is obeyed.
 
 ## Phase 8: Stylable widgets (v0.3.x)
 

@@ -1,0 +1,23 @@
+[package]
+name = "parallax-motion"
+description = "Motion for GPUI: retargetable animated values, curves, springs, chains, implicit and layout transitions, a page stack with per-platform transitions."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Ports code from Flutter (BSD-3-Clause, LICENSE-FLUTTER), flutter_animate and React Native Reanimated (MIT, credited
+# in NOTICE; each lane adds its licence file when its port lands).
+license = "Apache-2.0 AND BSD-3-Clause AND MIT"
+repository.workspace = true
+readme = "README.md"
+keywords = ["gpui", "animation", "motion", "spring", "transition"]
+categories = ["gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui.workspace = true
+parallax-platform.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
