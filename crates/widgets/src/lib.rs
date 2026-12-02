@@ -41,6 +41,10 @@ pub mod combobox_root;
 pub mod select;
 pub mod select_list;
 pub mod select_root;
+// Overlays lane (Wave 19 batch 2): tooltip, menu, dialog and sheet.
+pub mod dialog;
+pub mod menu;
+pub mod tooltip;
 
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonStyles, ButtonVariant};
@@ -52,11 +56,13 @@ pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
 pub use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
 pub use date_picker::{DatePicker, DatePickerEvent, DatePickerState};
+pub use dialog::{CloseReason, DIALOG_PRIORITY, Dialog, DialogKind, Modals, Presentation};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
+pub use menu::{ContextMenu, DropdownMenu, MenuItem, MenuState};
 pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition};
@@ -75,6 +81,7 @@ pub use theme_tokens::{
     ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use toggle_control::ToggleStyles;
+pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer};
 
 use gpui::App;
 
@@ -100,6 +107,9 @@ pub fn init(cx: &mut App) {
     combobox_root::init(cx);
     select_list::init(cx);
     text_field::bind_keys(cx);
+    tooltip::init(cx);
+    dialog::init(cx);
+    menu::init(cx);
 }
 
 #[cfg(test)]

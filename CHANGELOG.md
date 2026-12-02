@@ -35,6 +35,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `Calendar` and `DatePicker` ported from gpui-base (single dates and ranges, disabled dates and
   min/max, the WAI-ARIA date picker grid keys, screen-reader grid, touch-sized days, labels for other languages).
   Docs: docs/widgets-calendar.md.
+- `parallax-widgets`: `Tooltip` (hover and keyboard-focus delay, long press on touch, Escape, described-by),
+  `DropdownMenu` and `ContextMenu` (submenus, check and radio rows, separators, labels, shortcut hints; WAI-ARIA menu
+  keys with type-ahead, mirrored in RTL; right click, long press, Shift+F10), `Modals` with `Dialog` (modal and alert
+  dialogs and edge sheets: focus trapped and returned, Escape and scrim, the modal flag; a bottom sheet dragged or
+  flung down closes by Flutter's `BottomSheet` rule). Theme: tooltip timing tokens. Docs: docs/widgets-tooltip.md,
+  docs/widgets-menu.md, docs/widgets-dialog.md.
 
 ### Breaking changes and migration
 
