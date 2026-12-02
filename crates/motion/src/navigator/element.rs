@@ -369,8 +369,12 @@ impl Render for Navigator {
                         });
                         window.on_mouse_event(
                             move |event: &BackGestureEvent, phase, window, cx| {
+                                // Only a start is hit-tested: later steps go to the navigator that took the start
+                                // (`takes_back`), even when a hero shuttle now covers where the gesture began.
+                                let starts = event.phase == BackGesturePhase::Started;
                                 if phase != DispatchPhase::Bubble
-                                    || !hitbox.is_hovered_at(event.start_position, window)
+                                    || (starts
+                                        && !hitbox.is_hovered_at(event.start_position, window))
                                 {
                                     return;
                                 }

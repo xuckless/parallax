@@ -54,7 +54,8 @@ view whose render is reused (they don't register that frame). Details: the ledge
 Gap: `IgnorePointer` on the shuttle. GPUI has no pointer-ignoring subtree, so the shuttle is covered by the
 navigator's occluding layer (`div().absolute().inset_0().occlude()`, as moving routes are,
 [motion-page-transitions.md](motion-page-transitions.md)): it can't be tapped, but input under it is blocked during a
-flight rather than passed through, as Flutter's is.
+flight rather than passed through, as Flutter's is (a back swipe starting under a shuttle too; one already
+under way keeps going, since only its start is hit-tested).
 
 ## Tests
 
