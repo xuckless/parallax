@@ -1,7 +1,11 @@
 // Ported from longbridge/gpui-kit crates/base/src/popup.rs @ 57db94a. Copyright 2024 - 2026 Longbridge. Apache-2.0,
 // see third_party/gpui-kit/LICENSE.
 //
-// Changed: the window margin (`WINDOW_MARGIN`, 8 px) is the theme's `size.overlay_margin`.
+// Changed: the window margin (`WINDOW_MARGIN`, 8 px) is the theme's `size.overlay_margin`. The popup is placed on a
+// side of its trigger and flips (`Positioner::side`, as gpui-kit crates/component/src/popover.rs
+// `dropdown_positioner` does) instead of corner-clamping, keeps clear of the window insets, and caps its content at
+// the room left (`positioner::max_size`), so long content scrolls. `follow_active_item` keeps a list's active row in
+// view.
 
 //! An anchored popup host: measures its trigger, places the popup with [`crate::Positioner`] and paints it above
 //! the window's content (GPUI's `deferred`). Popover, and batch 2's select, combobox, menu and tooltip, build on it.
@@ -10,11 +14,15 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     Anchor, AnyElement, App, Bounds, Div, ElementId, InteractiveElement, Interactivity,
-    IntoElement, ParentElement, Pixels, Point, RenderOnce, StatefulInteractiveElement,
-    StyleRefinement, Styled, Window, canvas, deferred, div, point, px,
+    IntoElement, ParentElement, Pixels, Point, RenderOnce, ScrollHandle,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, deferred, div, px,
 };
 
-use crate::{ActiveTheme as _, LayoutDirection, Positioner, ResolvedPosition, StyledExt as _};
+use crate::{
+    ActiveTheme as _, Align, LayoutDirection, Placement, Positioner, ResolvedPosition,
+    StyledExt as _,
+    positioner::{max_size, window_margin},
+};
 
 /// Deferred paint priority for interactive surfaces that must appear above dialogs.
 pub const POPUP_PRIORITY: usize = 100;
@@ -62,6 +70,9 @@ impl Popup {
         }
     }
 
+    /// Which corner of the popup hangs from the trigger, and so the side it opens on: `TopLeft` opens below the
+    /// trigger, aligned with its start edge; `BottomCenter` opens above it, centred. It flips to the other side when
+    /// it does not fit (see [`Positioner::side`]).
     pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
         self.anchor = anchor.into();
         self
@@ -89,6 +100,8 @@ impl Popup {
         self
     }
 
+    /// The popup's content, capped at the room beside the trigger (the larger of the preferred side and the other
+    /// one): a surface that may be taller than that should `overflow_y_scroll()` so it shrinks and scrolls.
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.content = Some(content.into_any_element());
         self
@@ -136,17 +149,34 @@ pub fn logical_anchor(anchor: Anchor, direction: LayoutDirection) -> Anchor {
     }
 }
 
-/// Match the popup's anchor to the opposite edge of the measured trigger.
-fn anchor_position(anchor: Anchor, trigger: Bounds<Pixels>, offset: Pixels) -> Point<Pixels> {
-    match anchor {
-        Anchor::TopLeft => trigger.bottom_left() + point(px(0.), offset),
-        Anchor::TopCenter => trigger.bottom_center() + point(px(0.), offset),
-        Anchor::TopRight => trigger.bottom_right() + point(px(0.), offset),
-        Anchor::BottomLeft => trigger.origin - point(px(0.), offset),
-        Anchor::BottomCenter => trigger.top_center() - point(px(0.), offset),
-        Anchor::BottomRight => trigger.top_right() - point(px(0.), offset),
-        Anchor::LeftCenter => trigger.right_center() + point(offset, px(0.)),
-        Anchor::RightCenter => trigger.left_center() - point(offset, px(0.)),
+/// The side of the trigger a popup hanging by `anchor` opens on, and its alignment along that side.
+///
+/// The side is physical, so it comes from the anchor mirrored for `direction`; the alignment stays logical, since
+/// [`Positioner`] mirrors `Start` and `End` itself.
+fn anchor_side(anchor: Anchor, direction: LayoutDirection) -> (Placement, Align) {
+    let placement = match logical_anchor(anchor, direction) {
+        Anchor::TopLeft | Anchor::TopCenter | Anchor::TopRight => Placement::Bottom,
+        Anchor::BottomLeft | Anchor::BottomCenter | Anchor::BottomRight => Placement::Top,
+        Anchor::LeftCenter => Placement::Right,
+        Anchor::RightCenter => Placement::Left,
+    };
+    let align = match anchor {
+        Anchor::TopLeft | Anchor::BottomLeft => Align::Start,
+        Anchor::TopRight | Anchor::BottomRight => Align::End,
+        Anchor::TopCenter | Anchor::BottomCenter | Anchor::LeftCenter | Anchor::RightCenter => {
+            Align::Center
+        }
+    };
+    (placement, align)
+}
+
+/// Keeps a popup list's active row in view: call it whenever the active row may change, with the row before and
+/// after. Rows are the direct children of the element that `.track_scroll(handle)`s; GPUI scrolls the least that
+/// shows the row, at the next prepaint. An unchanged row leaves the scroll alone, so a wheel or finger scroll is not
+/// undone.
+pub fn follow_active_item(handle: &ScrollHandle, previous: Option<usize>, next: Option<usize>) {
+    if let Some(active) = next.filter(|_| next != previous) {
+        handle.scroll_to_item(active);
     }
 }
 
@@ -168,15 +198,10 @@ impl RenderOnce for Popup {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state =
             window.use_keyed_state((self.id, "anchor"), cx, |_, _| PopupAnchorState::default());
-        let anchor = logical_anchor(self.anchor, LayoutDirection::global(cx));
-        let window_margin = cx.theme().size.overlay_margin;
+        let (placement, align) = anchor_side(self.anchor, LayoutDirection::global(cx));
+        let overlay_margin = cx.theme().size.overlay_margin;
         let trigger_bounds = Rc::new(Cell::new(state.read(cx).bounds));
         let offset = self.offset;
-        let position = Rc::new(Cell::new(anchor_position(
-            anchor,
-            state.read(cx).bounds,
-            offset,
-        )));
 
         // A closed popup places nothing: it notes its trigger's bounds, for when
         // it opens, without asking for another frame.
@@ -188,11 +213,9 @@ impl RenderOnce for Popup {
                 canvas(
                     {
                         let state = state.clone();
-                        let position = position.clone();
                         let trigger_bounds = trigger_bounds.clone();
                         move |bounds, window, cx| {
                             trigger_bounds.set(bounds);
-                            position.set(anchor_position(anchor, bounds, offset));
                             let first = state.update(cx, |state, _| {
                                 let first = !state.captured;
                                 state.bounds = bounds;
@@ -220,8 +243,20 @@ impl RenderOnce for Popup {
             return root;
         }
 
-        let positioner =
-            Positioner::corner(anchor, position.get()).tracked_corner_position(position);
+        // Capped before it is measured, from the trigger's last bounds, so the content can shrink and scroll in this
+        // frame: on the side the positioner then picks, it fits.
+        let max = max_size(
+            state.read(cx).bounds,
+            placement,
+            offset,
+            window.viewport_size(),
+            window_margin(window, overlay_margin, self.boundary),
+        );
+        let positioner = Positioner::side(trigger_bounds.get())
+            .placement(placement)
+            .align(align)
+            .offset(offset)
+            .tracked_trigger_bounds(trigger_bounds.clone());
         let positioner = match self.boundary {
             Some(boundary) => positioner.boundary(boundary),
             None => positioner,
@@ -234,11 +269,18 @@ impl RenderOnce for Popup {
         root.child(
             deferred(
                 positioner
-                    .margin(window_margin)
+                    .margin(overlay_margin)
                     // The host blocks the mouse, so no caller has to remember:
                     // what a popup covers belongs to the popup.
                     .occlude()
-                    .child(content),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .max_w(max.width)
+                            .max_h(max.height)
+                            .child(content),
+                    ),
             )
             .with_priority(POPUP_PRIORITY),
         )
@@ -284,16 +326,19 @@ mod tests {
 
     impl Render for Harness {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            Popup::new(
-                "popup",
-                div()
-                    .debug_selector(|| "popup-trigger".into())
-                    .size(px(100.)),
-            )
-            .content(
-                div()
-                    .debug_selector(|| "popup-content".into())
-                    .size(px(20.)),
+            // In a block, so the trigger is its own size and not the whole window.
+            div().child(
+                Popup::new(
+                    "popup",
+                    div()
+                        .debug_selector(|| "popup-trigger".into())
+                        .size(px(100.)),
+                )
+                .content(
+                    div()
+                        .debug_selector(|| "popup-content".into())
+                        .size(px(20.)),
+                ),
             )
         }
     }
@@ -380,7 +425,7 @@ mod tests {
                     .debug_selector(|| "popup-trigger".into())
                     .size(px(100.)),
             );
-            if self.open {
+            div().child(if self.open {
                 popup.content(
                     div()
                         .debug_selector(|| "popup-content".into())
@@ -388,7 +433,7 @@ mod tests {
                 )
             } else {
                 popup
-            }
+            })
         }
     }
 
@@ -416,6 +461,124 @@ mod tests {
                 .size,
             gpui::Size::new(px(20.), px(20.))
         );
+    }
+
+    /// A 100 × 40 trigger `top` px down a 1920 × 1080 window, its popup a scrolling surface over content
+    /// `content_height` tall.
+    struct PlacedHarness {
+        top: f32,
+        content_height: f32,
+    }
+
+    impl Render for PlacedHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().pt(px(self.top)).child(
+                Popup::new(
+                    "popup",
+                    div()
+                        .debug_selector(|| "popup-trigger".into())
+                        .w(px(100.))
+                        .h(px(40.)),
+                )
+                .content(
+                    div()
+                        .id("surface")
+                        .debug_selector(|| "popup-content".into())
+                        .overflow_y_scroll()
+                        .child(div().w(px(80.)).h(px(self.content_height))),
+                ),
+            )
+        }
+    }
+
+    /// Placement and size of a popup by where its trigger sits: it opens below, flips above when only that side has
+    /// room (it was pushed up over its own trigger before), and a surface taller than the room is capped there and
+    /// scrolls instead of running off the window. The theme's overlay margin is 8 px.
+    #[gpui::test]
+    fn the_popup_flips_and_caps_its_content_at_the_room_left(cx: &mut gpui::TestAppContext) {
+        cx.update(init_with_theme);
+        // (name, trigger top, content height, expected content top, expected content height)
+        let rows = [
+            ("room below: opens below", 100., 200., 140., 200.),
+            ("no room below: flips above", 1000., 200., 800., 200.),
+            (
+                "too tall for either side: capped below",
+                500.,
+                2000.,
+                540.,
+                532.,
+            ),
+            (
+                "too tall, more room above: capped above",
+                700.,
+                2000.,
+                8.,
+                692.,
+            ),
+        ];
+        for (name, top, content_height, content_top, height) in rows {
+            let (_, window) = cx.add_window_view(move |_, _| PlacedHarness {
+                top,
+                content_height,
+            });
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            let content = window.debug_bounds("popup-content").expect("content drawn");
+            assert_eq!(content.top(), px(content_top), "{name}");
+            assert_eq!(content.size.height, px(height), "{name}");
+        }
+    }
+
+    /// The on-screen keyboard covers the bottom 400 px: a dropdown under a field it would cover flips above it, and
+    /// opens below again once the keyboard goes.
+    #[gpui::test]
+    fn the_popup_opens_above_the_on_screen_keyboard(cx: &mut gpui::TestAppContext) {
+        cx.update(init_with_theme);
+        let (_, window) = cx.add_window_view(|_, _| PlacedHarness {
+            top: 600.,
+            content_height: 200.,
+        });
+        let keyboard = |bottom: f32| gpui::WindowInsets {
+            ime: gpui::Edges {
+                bottom: px(bottom),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        // (keyboard height, expected content top)
+        for (height, top) in [(0., 640.), (400., 400.), (0., 640.)] {
+            window.simulate_insets_change(keyboard(height));
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            let content = window.debug_bounds("popup-content").expect("content drawn");
+            assert_eq!(content.top(), px(top), "keyboard {height}");
+        }
+    }
+
+    #[test]
+    fn the_anchor_names_the_side_and_the_alignment() {
+        use LayoutDirection::{Ltr, Rtl};
+        // (anchor, direction, side, alignment): RTL mirrors the side, the positioner mirrors the alignment.
+        let rows = [
+            (Anchor::TopLeft, Ltr, Placement::Bottom, Align::Start),
+            (Anchor::TopCenter, Ltr, Placement::Bottom, Align::Center),
+            (Anchor::TopRight, Ltr, Placement::Bottom, Align::End),
+            (Anchor::BottomLeft, Ltr, Placement::Top, Align::Start),
+            (Anchor::BottomCenter, Ltr, Placement::Top, Align::Center),
+            (Anchor::BottomRight, Ltr, Placement::Top, Align::End),
+            (Anchor::LeftCenter, Ltr, Placement::Right, Align::Center),
+            (Anchor::RightCenter, Ltr, Placement::Left, Align::Center),
+            (Anchor::TopLeft, Rtl, Placement::Bottom, Align::Start),
+            (Anchor::LeftCenter, Rtl, Placement::Left, Align::Center),
+            (Anchor::RightCenter, Rtl, Placement::Right, Align::Center),
+        ];
+        for (anchor, direction, side, align) in rows {
+            assert_eq!(
+                anchor_side(anchor, direction),
+                (side, align),
+                "{anchor:?} {direction:?}"
+            );
+        }
     }
 
     #[gpui::test]
