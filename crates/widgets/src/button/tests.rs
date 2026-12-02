@@ -515,7 +515,7 @@ impl Render for A11yProbe {
 
 /// gpui-base's `accessibility_role_label_and_disabled_action_surface`, read from the window's accessibility tree:
 /// (label, disabled, offers Click, expanded, toggled). A toggle button reads as pressed or not (gpui-kit's
-/// `toggled`, APG `aria-pressed`); a loading one is not disabled but offers no Click while busy.
+/// `toggled`, APG `aria-pressed`); a loading one is busy (`aria-busy`), not disabled, and offers no Click.
 #[gpui::test]
 fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
@@ -542,6 +542,7 @@ fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext)
         assert_eq!(node.supports_action(Action::Click), click, "{label}");
         assert_eq!(node.is_expanded(), expanded, "{label}");
         assert_eq!(node.toggled(), toggled, "{label}");
+        assert_eq!(node.is_busy(), label == "Upload", "{label}");
     }
 
     view.update(cx, |probe, cx| {

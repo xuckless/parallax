@@ -57,7 +57,7 @@ visible box's height is a minimum and its label follows the OS text scale.
 | Feature | gpui-kit | Flutter | React Aria / RN | Parallax |
 |---|---|---|---|---|
 | Toggle (`aria-pressed`) | `toggled` | `ToggleButtons` | `useToggleButton` | present |
-| Loading / pending | `loading` | — | `isPending` | present; screen readers hear busy once the a11y lane adds a busy setter |
+| Loading / pending | `loading` | — | `isPending` | present (`aria-busy`) |
 | App hover handler | `on_hover` | `onHover` | `onHoverChange` | present |
 | No hover after a tap | — | no hover on touch | `useHover` | present |
 | OS text scale | — | `textScaler` | `allowFontScaling` | present |

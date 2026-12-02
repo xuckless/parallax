@@ -560,6 +560,8 @@ impl RenderOnce for Button {
                 })
             })
             .when_some(self.expanded, |this, expanded| this.aria_expanded(expanded))
+            // Loading: screen readers hear it is busy (`aria-busy`, React Aria's pending button).
+            .aria_busy(activity == Activity::Busy)
             // Keep the current focus in the dispatch tree when activation
             // disables this button, so Tab can still leave it in either direction.
             .map(|this| {
