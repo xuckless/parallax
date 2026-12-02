@@ -18,7 +18,9 @@ use std::{rc::Rc, time::Duration};
 use gpui::{SpringConfig, physics::Simulation};
 use web_time::Instant;
 
-use super::{AnimationController, AnimationStatus, ControllerEvent, Fling, ReduceMotion, Repeat};
+use super::{
+    AnimationController, AnimationStatus, ControllerEvent, Fling, MotionKind, ReduceMotion, Repeat,
+};
 use crate::{Curves, Error};
 
 use AnimationStatus::{Completed, Dismissed, Forward, Reverse};
@@ -68,7 +70,7 @@ enum Step {
     Stop,
     Reset,
     SetValue(f64),
-    /// `debugSemanticsDisableAnimations`.
+    /// `debugSemanticsDisableAnimations`: the OS setting every later `Tick` passes.
     OsReduce(bool),
     /// `tick(Duration(microseconds: n))`.
     Tick(u64),
@@ -178,7 +180,6 @@ fn run(row: Row) -> Result<(), String> {
             }
             OsReduce(reduce) => {
                 os_reduce = *reduce;
-                controller.set_os_reduce_motion(*reduce);
                 Ok(())
             }
             Tick(micros) => {
@@ -1072,6 +1073,152 @@ fn animation_controller_test() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Parallax's rows on the same runner: reduce motion decided on the first tick, its `MotionKind` rows, and inputs
+/// Flutter's `Duration *` would throw on.
+#[test]
+fn parallax_controller_rows() {
+    let chain = || millis(1000).with_kind(MotionKind::Chain);
+    let rows = vec![
+        row(
+            "forward before the first tick, the OS reduces: 5% of the duration",
+            millis(1000),
+            vec![
+                ForwardFrom(None),
+                OsReduce(true),
+                ms(0),
+                ms(51),
+                Value(1.0),
+                Status(Completed),
+            ],
+        ),
+        row(
+            "a fling before the first tick, the OS reduces: thrown 200 times harder",
+            millis(1000),
+            vec![
+                Fling(super::Fling::default()),
+                OsReduce(true),
+                ms(0),
+                ms(50),
+                ValueIn(0.9, 1.0),
+            ],
+        ),
+        row(
+            "a jumping kind lands on its first tick",
+            chain(),
+            vec![
+                OsReduce(true),
+                ForwardFrom(None),
+                Status(Forward),
+                ms(0),
+                Value(1.0),
+                Status(Completed),
+                Animating(false),
+            ],
+        ),
+        row(
+            "a jumping kind's reverse lands at the lower bound",
+            chain(),
+            vec![
+                OsReduce(true),
+                ReverseFrom(Some(1.0)),
+                ms(0),
+                Value(0.0),
+                Status(Dismissed),
+            ],
+        ),
+        row(
+            "a jumping kind's repeat lands at its upper end and stops",
+            chain(),
+            vec![
+                OsReduce(true),
+                Repeat(super::Repeat {
+                    reverse: true,
+                    ..Default::default()
+                }),
+                ms(0),
+                Value(1.0),
+                Animating(false),
+            ],
+        ),
+        row(
+            "a jumping kind that never reduces runs",
+            chain().with_reduce_motion(ReduceMotion::Never),
+            vec![
+                OsReduce(true),
+                ForwardFrom(None),
+                ms(0),
+                ms(500),
+                Value(0.5),
+            ],
+        ),
+        row(
+            "equal bounds: forward completes at once",
+            AnimationController::with_bounds(1.0, 1.0).with_duration(Duration::from_millis(100)),
+            vec![ForwardFrom(None), Value(1.0), Status(Completed)],
+        ),
+        row(
+            "a target far past the bounds jumps to the bound",
+            millis(100),
+            vec![AnimateTo(1e30, None), Value(1.0), Status(Completed)],
+        ),
+    ];
+    let failures: Vec<String> = rows.into_iter().filter_map(|row| run(row).err()).collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// `ReverseAnimation`'s status: each status and its reversal.
+#[test]
+fn status_reversed_table() {
+    let rows = [
+        (Forward, Reverse),
+        (Reverse, Forward),
+        (Completed, Dismissed),
+        (Dismissed, Completed),
+    ];
+    for (status, reversed) in rows {
+        assert_eq!(status.reversed(), reversed, "{status:?}");
+    }
+}
+
+/// Calls Parallax rejects where Flutter would run on NaN or forever.
+#[test]
+fn invalid_calls_are_errors() {
+    let curve = || Rc::new(Curves::LINEAR);
+    // (name, the call's result, the error)
+    let rows: [(&str, Result<(), Error>, &str); 4] = [
+        (
+            "animateTo NaN",
+            millis(100).animate_to(f64::NAN, None, curve()),
+            "AnimationController.animateTo() target NaN is not finite",
+        ),
+        (
+            "animateTo infinity",
+            millis(100).animate_to(f64::INFINITY, Some(Duration::from_millis(10)), curve()),
+            "AnimationController.animateTo() target inf is not finite",
+        ),
+        (
+            "animateBack NaN",
+            millis(100).animate_back(f64::NAN, None, curve()),
+            "AnimationController.animateBack() target NaN is not finite",
+        ),
+        (
+            "repeat with a zero period",
+            millis(100).repeat(super::Repeat {
+                period: Some(Duration::ZERO),
+                ..Default::default()
+            }),
+            "AnimationController.repeat() period shall be greater than zero",
+        ),
+    ];
+    for (name, result, error) in rows {
+        assert_eq!(
+            result.map_err(|error| error.to_string()),
+            Err(error.to_string()),
+            "{name}"
+        );
+    }
+}
+
 /// Flutter tests that compare two controllers after `tick(0)` and `tick(50 ms)`: the first's value is below the
 /// second's.
 #[test]
@@ -1105,7 +1252,6 @@ fn animation_controller_comparisons() {
         let start = Instant::now();
         let values = [slower, faster].map(|fling| {
             let mut controller = AnimationController::new();
-            controller.set_os_reduce_motion(os_reduce);
             controller.fling(fling);
             controller.tick(start, os_reduce);
             controller.tick(start + Duration::from_millis(50), os_reduce);

@@ -96,14 +96,8 @@ impl Transition {
     ) -> Box<dyn Driver<T>> {
         match self {
             Transition::Timing(timing) => Box::new(TimingDriver {
-                progress: InterpolationSimulation::new(
-                    0.0,
-                    1.0,
-                    timing.duration,
-                    timing.curve,
-                    1.0,
-                ),
-                zero_duration: timing.duration.is_zero(),
+                progress: (!timing.duration.is_zero())
+                    .then(|| InterpolationSimulation::new(0.0, 1.0, timing.duration, timing.curve)),
                 from,
                 target,
             }),
@@ -112,24 +106,24 @@ impl Transition {
     }
 }
 
-/// Flutter's `_InterpolationSimulation` from 0 to 1 as progress, `Lerp`ed from `from` to `target`.
+/// Flutter's `_InterpolationSimulation` from 0 to 1 as progress, `Lerp`ed from `from` to `target`; no progress (a
+/// zero duration) is at the target at once.
 struct TimingDriver<T> {
-    progress: InterpolationSimulation,
-    zero_duration: bool,
+    progress: Option<InterpolationSimulation>,
     from: T,
     target: T,
 }
 
 impl<T: MotionValue> TimingDriver<T> {
     fn value_at(&self, seconds: f64) -> T {
-        if self.zero_duration {
-            return self.target.clone();
+        match &self.progress {
+            None => self.target.clone(),
+            Some(progress) => T::lerp(
+                self.from.clone(),
+                self.target.clone(),
+                progress.x(seconds) as f32,
+            ),
         }
-        T::lerp(
-            self.from.clone(),
-            self.target.clone(),
-            self.progress.x(seconds) as f32,
-        )
     }
 }
 
@@ -147,7 +141,10 @@ impl<T: MotionValue> Driver<T> for TimingDriver<T> {
         Frame {
             value: self.value_at(seconds),
             velocity: T::from_components(velocity),
-            done: self.zero_duration || self.progress.is_done(seconds),
+            done: self
+                .progress
+                .as_ref()
+                .is_none_or(|progress| progress.is_done(seconds)),
         }
     }
 

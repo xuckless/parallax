@@ -29,7 +29,7 @@ use super::{
 use crate::{
     Error,
     hero::HeroScope,
-    motion::{AnimationController, AnimationStatus, latch_direction},
+    motion::{AnimationController, AnimationStatus, MotionKind, latch_direction},
     transitions::{PageTransitions, TextDirection},
 };
 
@@ -641,17 +641,10 @@ impl History {
         self.settle();
     }
 
-    /// Sets the OS reduce-motion setting (`App::reduce_motion`) for every controller and the ones installed later:
-    /// transitions then run at 5% of their duration (Flutter's `AnimationBehavior.normal`, motion's one rule).
+    /// Sets the OS reduce-motion setting (`App::reduce_motion`) the next `tick` passes every controller: a run starting
+    /// then answers it by the `MotionKind::Route` row (5% of its duration).
     pub(crate) fn set_reduce_motion(&mut self, reduce_motion: bool) {
         self.reduce_motion = reduce_motion;
-        for controller in self
-            .entries
-            .iter_mut()
-            .filter_map(|entry| entry.controller.as_mut())
-        {
-            controller.set_os_reduce_motion(reduce_motion);
-        }
     }
 
     pub(crate) fn is_animating(&self) -> bool {
@@ -973,10 +966,10 @@ impl History {
             .route
             .durations
             .unwrap_or_else(|| entry.transition.durations());
-        let mut controller = AnimationController::new()
+        let controller = AnimationController::new()
             .with_duration(duration)
-            .with_reverse_duration(reverse_duration);
-        controller.set_os_reduce_motion(self.reduce_motion);
+            .with_reverse_duration(reverse_duration)
+            .with_kind(MotionKind::Route);
         self.entries[i].controller = Some(controller);
         self.log(i, |_| "install".into());
     }

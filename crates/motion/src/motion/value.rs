@@ -1,6 +1,8 @@
 //! [`Motion`]: an animated value that can be retargeted mid-flight and keeps its velocity (Reanimated's shared value
 //! with `withTiming`, `withSpring` and `withDecay`: a new animation starts from the current value and velocity).
 
+use std::time::Duration;
+
 use gpui::{VelocityTracker, VelocityTrackerKind, point, px};
 use web_time::Instant;
 
@@ -8,7 +10,7 @@ use super::{
     components::{Components, MAX_COMPONENTS, MotionValue, zero},
     decay::Decay,
     driver::{Driver, Release, Transition},
-    reduce::ReduceMotion,
+    reduce::{MotionKind, REDUCED_DURATION_SCALE, ReduceMotion, Reduced},
     ticker::Ticker,
 };
 
@@ -37,6 +39,7 @@ pub struct Motion<T: MotionValue> {
     velocity: T,
     state: State<T>,
     reduce_motion: ReduceMotion,
+    kind: MotionKind,
 }
 
 impl<T: MotionValue> Motion<T> {
@@ -47,13 +50,21 @@ impl<T: MotionValue> Motion<T> {
             velocity: zero(),
             state: State::Rest,
             reduce_motion: ReduceMotion::System,
+            kind: MotionKind::Motion,
         }
     }
 
-    /// Sets how this motion answers the OS reduce-motion setting: when reduced, a started animation jumps to where
-    /// its driver ends.
+    /// Sets how this motion answers the OS reduce-motion setting: when reduced, a started animation does what its
+    /// kind's row says (a `Motion` jumps to where its driver ends).
     pub fn with_reduce_motion(mut self, reduce_motion: ReduceMotion) -> Self {
         self.reduce_motion = reduce_motion;
+        self
+    }
+
+    /// Sets whose row of the reduce-motion table ([`MotionKind::reduced`]) this motion follows (default
+    /// [`MotionKind::Motion`]).
+    pub fn with_kind(mut self, kind: MotionKind) -> Self {
+        self.kind = kind;
         self
     }
 
@@ -154,12 +165,20 @@ impl<T: MotionValue> Motion<T> {
             // At rest or tracking a gesture: nothing moves on its own.
             return false;
         };
-        if self.reduce_motion.resolve(os_reduce_motion) {
-            self.value = driver.reduced(&self.value);
-            self.stop();
-            return false;
-        }
-        let frame = driver.frame(ticker.elapsed(now));
+        let elapsed = ticker.elapsed(now);
+        let elapsed = match self.reduce_motion.reaction(self.kind, os_reduce_motion) {
+            None => elapsed,
+            Some(Reduced::Faster) => {
+                Duration::try_from_secs_f64(elapsed.as_secs_f64() / REDUCED_DURATION_SCALE)
+                    .unwrap_or(Duration::MAX)
+            }
+            Some(Reduced::Jump) => {
+                self.value = driver.reduced(&self.value);
+                self.stop();
+                return false;
+            }
+        };
+        let frame = driver.frame(elapsed);
         self.value = frame.value;
         self.velocity = frame.velocity;
         if frame.done {
@@ -171,7 +190,6 @@ impl<T: MotionValue> Motion<T> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
 
     use gpui::{Pixels, px};
 
@@ -327,6 +345,16 @@ mod tests {
             motion.tick(Instant::now(), os);
             assert_eq!(motion.value(), value, "{name}");
         }
+        // A kind whose row runs faster (`Reduced::Faster`): 300 ms at 5% is done in 15 ms.
+        let start = Instant::now();
+        let mut motion = Motion::new(0.0_f32)
+            .with_reduce_motion(ReduceMotion::Always)
+            .with_kind(MotionKind::Controller);
+        motion.to(100.0, Timing::new(ms(300), |t| t));
+        assert!(motion.tick(start, false));
+        assert!(motion.tick(start + ms(10), false) && motion.value() > 50.0);
+        assert!(!motion.tick(start + ms(16), false));
+        assert_eq!(motion.value(), 100.0);
         // A decay has no target: it clamps into its bounds and stops.
         let mut motion = Motion::new(150.0_f32).with_reduce_motion(ReduceMotion::Always);
         let released = fling(&mut motion, 1000.0, Instant::now());

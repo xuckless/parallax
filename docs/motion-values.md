@@ -18,6 +18,8 @@
 
 `T: MotionValue`: a `Lerp` (curves) split into up to four `f32` components (`f32`, `Pixels`, `Point`, `Size`,
 `Bounds`, `Edges`, `Corners`, `Hsla`, `Rgba`; add a type with one row in [components.rs](../crates/motion/src/motion/components.rs)).
+A timed transition lerps (`Hsla` per RGB channel, Flutter's `Color.lerp`); springs and decay run per component, so
+an `Hsla` springs in HSL with a hue that does not wrap. For RGB springs animate an `Rgba`.
 Velocities are `T`s in units per second. `track` feeds each pair of components to a `gpui::VelocityTracker` (public
 since [patch 0099](../patches/0099-public-velocity-tracker.patch)); a value held still 40 ms releases at rest. `set(v)`
 jumps without tracking.
@@ -25,7 +27,9 @@ jumps without tracking.
 Reanimated's `withSpring` names: `stiffness`/`damping` or `duration`/`dampingRatio` → `SpringForm`, `mass`,
 `overshootClamping`, `energyThreshold` (Reanimated 4 replaced `restDisplacementThreshold`/`restSpeedThreshold` with
 it); presets `GENTLE` (default), `WIGGLY`, `SNAPPY`, `REANIMATED_3`, each also `_WITH_DURATION`; `From<SpringConfig>`.
-`withDecay`: `deceleration` (velocity kept per ms; drag per second is its 1000th power), `clamp`, `rubberBandEffect`.
+An invalid config (`checkIfConfigIsValid`: a field at or below zero, or NaN) skips to the target, as in Reanimated.
+`withDecay`: `deceleration` (velocity kept per ms; drag per second is its 1000th power; outside 0..1 the decay stops
+at once), `clamp`, `rubberBandEffect`.
 What each port changed or dropped is in its file header and the [Reanimated ledger](../third_party/reanimated/PORTED.md).
 
 ## `AnimationController`
@@ -33,6 +37,9 @@ What each port changed or dropped is in its file header and the [Reanimated ledg
 [controller.rs](../crates/motion/src/motion/controller.rs): Flutter's controller as a state machine: `forward`,
 `reverse`, `toggle`, `animate_to`, `animate_back`, `repeat(Repeat { min, max, reverse, period, count })`,
 `fling(Fling)`, `animate_with`, `stop`, `reset`, `set_value`, bounds, `status()`, `velocity()`, `drive(&tween)`.
+Where Flutter asserts or would run on NaN, it returns an `Error`: no duration, a repeat range, count or period of zero,
+an `animate_to`/`animate_back` target that is not finite. A remaining duration no `Duration` holds (equal bounds, a
+target far past them) is zero: the value jumps there. `AnimationStatus::reversed()` is `ReverseAnimation`'s status.
 Listeners are queued `ControllerEvent`s (`Value`, `Status`); `CurvedAnimation`
 ([curved.rs](../crates/motion/src/motion/curved.rs)) adds a reverse curve. Flutter's
 `animation_controller_test.dart` is the table in [controller_tests.rs](../crates/motion/src/motion/controller_tests.rs),
@@ -50,16 +57,17 @@ Flutter's `timeDilation` global is not ported.
 
 ## Reduce motion
 
-`ReduceMotion` (`System` default, `Always`, `Never`) resolves against `App::reduce_motion`; reduced means, per kind:
+`ReduceMotion` (`System` default, `Always`, `Never`) resolves against `App::reduce_motion`; what reduced does is one
+table, `MotionKind::reduced` ([reduce.rs](../crates/motion/src/motion/reduce.rs)): each kind of animation → a
+`Reduced` reaction. `ReduceMotion::reaction(kind, os)` reads it (`None`: run as is). `Motion` and
+`AnimationController` both carry a `kind` (`with_kind`) and implement both reactions; a controller decides on a run's
+first tick, the first time it sees the OS setting.
 
-| Kind | When reduced | Source |
-|---|---|---|
-| `Motion` with a target (timed, spring) | jumps to the target on its next frame | Reanimated |
-| `Motion` decay | clamps into its bounds and stops | Reanimated `withDecay` |
-| `Motion` app driver / simulation | `Driver::reduced(current)` (simulations stop in place) | Reanimated |
-| `AnimationController` timed (`forward`, `animate_to`, …) | runs at 5% of the duration | Flutter `AnimationBehavior.normal` |
-| `AnimationController::fling` | velocity × 200 | Flutter |
-| `AnimationController::repeat`, `animate_with` | unchanged | Flutter |
-| Hero flight ([motion-hero.md](motion-hero.md)) | no flight: heroes move with their pages | Parallax (Flutter flies at 5% speed) |
+| `MotionKind` | `Reduced` | What happens | Source |
+|---|---|---|---|
+| `Motion`, `Implicit`, `LayoutTransition`, `AnimatedSize` | `Jump` | to the target on the next frame; a decay clamps into its bounds; a simulation or app driver stops where `Driver::reduced` says | Reanimated |
+| `Chain`, `Presence` | `Jump` | the chain's controller lands where it heads (end, `target`, a repeat's upper end), `on_complete` fires | Reanimated |
+| `Controller`, `Route` | `Faster` | timed runs at 5% of the duration, flings × 200 velocity, `repeat`/`animate_with` unchanged | Flutter `AnimationBehavior.normal` |
+| `Hero` ([motion-hero.md](motion-hero.md)) | `Jump` | no flight: heroes show in their pages | Parallax (Flutter flies at 5% speed) |
 
-To change a row, change its file's code and this table together.
+To change a row: its arm in `MotionKind::reduced` and this table, together.
