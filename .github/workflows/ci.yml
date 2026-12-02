@@ -443,6 +443,15 @@ jobs:
           app=$(ls -d ../../target/parallax/macos/hello/*.app)
           plutil -lint "$app/Contents/Info.plist"
           codesign --verify --strict --verbose=2 "$app"
+      # The Developer ID + notarize + dmg path without credentials: a placeholder identity, printed not run
+      # (docs/cli-macos-signing.md). The runner's checkout is thrown away, so the key is appended in place.
+      - run: |
+          cd examples/hello
+          printf '\n[macos]\nsigning_identity = "Developer ID Application: CI Dry Run (ABCDE12345)"\ndmg = true\n' >> parallax.toml
+          cargo parallax build macos --notarize ci-profile --dry-run | tee dry-run.log
+          grep -q "xcrun notarytool submit .*Hello.zip --keychain-profile ci-profile --wait" dry-run.log
+          grep -q "spctl --assess --type open --context context:primary-signature -vv .*Hello.dmg" dry-run.log
+          git checkout parallax.toml
       # Launched from inside the bundle (the runner has a window server): hello until its line, native-view by itself.
       - run: scripts/run-check.sh --log hello-macos.log examples/hello "window open" -- cargo parallax run macos
       - run: |
