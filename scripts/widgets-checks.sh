@@ -4,37 +4,45 @@
 # touch-inject, adb input, idb, Playwright) and reads each result through its screen-reader API (AT-SPI, UI
 # Automation, uiautomator, idb, parallax-web's semantics DOM).
 #
-# Usage: scripts/widgets-checks.sh wayland | x11            Weston headless, AT-SPI (as a11y-checks.sh)
-#        scripts/widgets-checks.sh windows                  Git Bash on a desktop session (as windows-touch-checks.sh)
-#        scripts/widgets-checks.sh android [<serial>]       a running emulator (ANDROID_SERIAL or the only device)
-#        scripts/widgets-checks.sh ios [<simulator>]        macOS: an iOS simulator (default: the first iPhone)
-#        scripts/widgets-checks.sh web chromium|firefox|firefox-touch   the demo served by `cargo parallax run web`
-#   Any further arguments pick checks: rows whose "widget/input/name" contains one ("popover", "touch").
-#   --port <base> (before the target) moves the local ports so parallel runs don't collide: web serves on <base> and
-#   Chromium's debugging port is <base>+1 (default 8790 and 9240); ios's idb companion listens on <base> (default 10883).
+# Usage: scripts/widgets-checks.sh [--port <base>] [--device <id>] [--browser <name>] <target> [check…]
+#   target: wayland | x11      Weston headless, AT-SPI (as a11y-checks.sh)
+#           windows            Git Bash on a desktop session (as windows-touch-checks.sh)
+#           android            a running emulator: --device <serial>, else ANDROID_SERIAL or the only device
+#           ios                macOS: an iOS simulator: --device <name or udid>, else the first iPhone
+#           web                the demo served by `cargo parallax run web` in --browser chromium (default), firefox or
+#                              firefox-touch
+#   check: run only rows whose "widget/input/name" contains one ("popover", "touch").
+#   --port <base> moves the local ports so parallel runs don't collide: web serves on <base> and Chromium's debugging
+#   port is <base>+1 (default 8790 and 9240); ios's idb companion listens on <base> (default 10883).
 # Needs: cargo-parallax on PATH for android, ios and web; wayland, x11: what a11y-checks.sh needs; android:
 #        ANDROID_HOME; ios: idb and idb_companion (IDB, IDB_COMPANION_BIN as ios-a11y-checks.sh); web: Node 22,
 #        Playwright in PLAYWRIGHT_DIR (docs/web-text-input.md), Chromium (CHROMIUM names it). macOS has no automated
 #        run: the AX API needs Accessibility access, so it is an owner check (docs/widgets-checks.md#owner-checks).
-# Output: target/widgets-checks/<target>/ (the app's log, each failed check's dump).
+# Output: target/widgets-checks/<target>/, web-<browser>/ for web (the app's log, each failed check's dump).
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=atspi-session.sh
 source "$repo/scripts/atspi-session.sh"
-session=false port_base=''
+# Flags, then the target, then check filters. The flags are kept whole for the Wayland/X11 re-run in a private session.
+args=("$@") session=false port_base='' device='' browser=chromium
 while [[ ${1:-} == --* ]]; do
   case $1 in
     --session) session=true; shift ;;
     --port) port_base=${2:?--port takes a base port}; shift 2 ;;
+    --device) device=${2:?--device takes a serial, simulator name or udid}; shift 2 ;;
+    --browser) browser=${2:?--browser takes chromium, firefox or firefox-touch}; shift 2 ;;
     *) echo "widgets-checks: unknown option $1" >&2; exit 2 ;;
   esac
 done
-target=${1:?usage: scripts/widgets-checks.sh <wayland|x11|windows|android|ios|web> [args] [check…]}
+target=${1:?usage: scripts/widgets-checks.sh [--port <base>] [--device <id>] [--browser <name>] <wayland|x11|windows|android|ios|web> [check…]}
 shift
 if [[ $target == wayland || $target == x11 ]] && ! $session; then
-  atspi_private_session "$0" "$target" "$@"
+  atspi_private_session "$0" "${args[@]}"
 fi
-export WIDGETS_OUT=$repo/target/widgets-checks/$target
+# One folder per target; web's per browser.
+out=$target
+[[ $target != web ]] || out=web-$browser
+export WIDGETS_OUT=$repo/target/widgets-checks/$out
 mkdir -p "$WIDGETS_OUT"
 python=${PYTHON:-python3}
 checks() { "$python" -I "$repo/scripts/widgets-checks.py" "$@"; }
@@ -66,17 +74,19 @@ case $target in
   android)
     # shellcheck source=adb-helpers.sh
     source "$repo/scripts/adb-helpers.sh"
-    serial=${1:-${ANDROID_SERIAL:-}}
-    [[ $# == 0 ]] || shift
+    serial=${device:-${ANDROID_SERIAL:-}}
     [[ -n $serial ]] || serial=$(only_device widgets-checks ANDROID_SERIAL)
     (cd "$repo/examples/widgets" && cargo parallax build android) | tee "$WIDGETS_OUT/build.log"
     "$adb" -s "$serial" install -r "$(sed -n 's/^cargo parallax: built //p' "$WIDGETS_OUT/build.log")" >/dev/null
+    # uiautomator dumps only what is on screen and the harness does not scroll: a display as tall as the longest
+    # screen (the Dates screen ends near 2200 px) shows every row. The device's own size comes back on exit.
+    "$adb" -s "$serial" shell wm size 1080x4200
+    trap '"$adb" -s "$serial" shell wm size reset' EXIT
     ADB=$adb ANDROID_SERIAL=$serial WIDGETS_COMPONENT=io.github.xuckless.parallax.widgets/io.github.xuckless.parallax.ParallaxActivity \
       checks android "$@"
     ;;
   ios)
-    simulator=${1:-$(xcrun simctl list devices available --json | "$python" -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')}
-    [[ $# == 0 ]] || shift
+    simulator=${device:-$(xcrun simctl list devices available --json | "$python" -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')}
     udid=$(xcrun simctl list devices available --json | "$python" -c '
 import json, sys
 want = sys.argv[1]
@@ -95,8 +105,6 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
     IDB=${IDB:-idb} IOS_UDID=$udid WIDGETS_BUNDLE=io.github.xuckless.parallax.widgets checks idb "$@"
     ;;
   web)
-    browser=${1:?usage: scripts/widgets-checks.sh web chromium|firefox|firefox-touch [check…]}
-    shift
     http=${port_base:-8790} cdp=$(( ${port_base:-9239} + 1 ))
     "$repo/scripts/run-check.sh" --detach --log "$WIDGETS_OUT/server.log" "$repo/examples/widgets" \
       "at http://127.0.0.1:$http/ " -- cargo parallax run web --port "$http" | tee "$WIDGETS_OUT/run-check.txt"
@@ -112,7 +120,7 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
         for _ in $(seq 60); do curl -sf "http://127.0.0.1:$cdp/json/version" >/dev/null && break; sleep 0.5; done
         WIDGETS_BROWSER=chromium:$cdp ;;
       firefox | firefox-touch) WIDGETS_BROWSER=$browser ;;
-      *) echo "widgets-checks: web takes chromium, firefox or firefox-touch" >&2; exit 2 ;;
+      *) echo "widgets-checks: --browser takes chromium, firefox or firefox-touch" >&2; exit 2 ;;
     esac
     WIDGETS_URL=http://127.0.0.1:$http/ WIDGETS_BROWSER=$WIDGETS_BROWSER checks web "$@"
     ;;

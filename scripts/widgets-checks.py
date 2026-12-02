@@ -29,46 +29,107 @@ EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks"))
 
 # AccessKit role (the table's) → the role each API reports for it; "" where the API shows no node for it (its rows
-# are skipped there, its children still checked). A role missing for an API fails its rows with "add a ROLES row":
-# when a widget brings a new role, add it for every API.
+# are skipped there, its children still checked). "<Role>/toggled" is the role for a node of that role with a toggled
+# state, where the API names it apart (a toggle button). A role missing for an API fails its rows with "add a ROLES
+# row": when a widget brings a new role, add it for every API. Each value was read from a run of the demo on that
+# API (CI, an emulator, a simulator), except the ones listed as unverified below the table, taken from the adapter's
+# role mapping (accesskit_atspi_common, accesskit_windows, crates/android/src/a11y/node.rs `class_name`,
+# crates/ios/src/node.rs traits as idb names them); a run that shows one takes it off that list.
 ROLES = {
-    "atspi": {"MultilineTextInput": "text", "PasswordInput": "password text", "Button": "button", "Dialog": "dialog", "Group": "panel", "Status": "status bar",
-              "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TextInput": "entry", "EditableComboBox": "combo box",
-              "ComboBox": "combo box", "ListBox": "list box", "ListBoxOption": "list item",
-              "AlertDialog": "alert", "Menu": "menu", "MenuItem": "menu item", "MenuItemCheckBox": "check menu item",
-              "MenuItemRadio": "radio menu item", "Tooltip": "tool tip", "Slider": "slider", "SpinButton": "spin button", "ScrollView": "scroll pane", "List": "list", "ListItem": "list item", "Image": "image", "RadioGroup": "panel", "RadioButton": "radio button", "TabPanel": "scroll pane", "Heading": "heading", "ProgressIndicator": "progress bar"},
-    "uia": {"MultilineTextInput": "Edit", "PasswordInput": "Edit", "Button": "Button", "Dialog": "Window", "Group": "Group", "Status": "StatusBar", "Switch": "Button",
-            "Tab": "TabItem", "TabList": "Tab", "TextInput": "Edit", "ComboBox": "ComboBox", "EditableComboBox": "ComboBox", "ListBox": "List",
-            "ListBoxOption": "ListItem", "AlertDialog": "Window", "Menu": "Menu", "MenuItem": "MenuItem",
-            "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "RadioButton", "Tooltip": "ToolTip", "Slider": "Slider", "SpinButton": "Spinner", "ScrollView": "Pane", "List": "List", "ListItem": "ListItem", "Image": "Image", "RadioGroup": "Group", "RadioButton": "RadioButton", "TabPanel": "Pane", "Heading": "Text", "ProgressIndicator": "ProgressBar"},
-    "android": {"MultilineTextInput": "android.widget.EditText", "PasswordInput": "android.widget.EditText", "Button": "android.widget.Button", "Dialog": "android.view.View", "Group": "android.view.View",
-                "Status": "android.view.View", "Switch": "android.widget.ToggleButton", "Tab": "android.view.View",
-                "TabList": "android.widget.TabWidget", "TextInput": "android.widget.EditText", "EditableComboBox": "android.widget.EditText",
-                "AlertDialog": "android.view.View", "Menu": "android.widget.Spinner", "MenuItem": "android.view.MenuItem",
-                "MenuItemCheckBox": "android.view.MenuItem", "MenuItemRadio": "android.view.MenuItem",
-                "Tooltip": "android.view.View", "Slider": "android.widget.SeekBar", "SpinButton": "android.view.View", "ScrollView": "android.widget.ListView", "List": "android.widget.ListView", "ListBox": "android.widget.ListView", "ListItem": "android.view.View", "ListBoxOption": "android.view.View", "Image": "android.widget.ImageView", "RadioGroup": "android.widget.RadioGroup", "RadioButton": "android.widget.RadioButton", "TabPanel": "android.view.View", "Heading": "android.view.View", "ProgressIndicator": "android.widget.ProgressBar"},
-    "idb": {"MultilineTextInput": "TextField", "PasswordInput": "TextField", "Button": "Button", "Dialog": "GenericElement", "Group": "Group", "Status": "GenericElement",
-            "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TextInput": "TextField", "EditableComboBox": "TextField", "AlertDialog": "",
-            "Menu": "", "MenuItem": "", "MenuItemCheckBox": "", "MenuItemRadio": "", "Tooltip": "", "Slider": "Slider", "SpinButton": "", "ScrollView": "", "List": "", "ListBox": "", "ListItem": "", "ListBoxOption": "", "Image": "Image", "RadioGroup": "", "RadioButton": "Button", "TabPanel": "", "Heading": "Heading", "ProgressIndicator": ""},
-    "web": {"MultilineTextInput": "textbox", "PasswordInput": "textbox", "Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
-            "Tab": "tab", "TabList": "tablist", "TextInput": "textbox", "ComboBox": "combobox", "EditableComboBox": "textbox", "ListBox": "listbox",
-            "ListBoxOption": "option", "AlertDialog": "alertdialog", "Menu": "menu", "MenuItem": "menuitem",
-            "MenuItemCheckBox": "menuitemcheckbox", "MenuItemRadio": "menuitemradio", "Tooltip": "",
-            "CheckBox": "checkbox", "RadioGroup": "radiogroup", "RadioButton": "radio", "Slider": "slider",
-            "SpinButton": "slider", "Grid": "grid", "GridCell": "gridcell", "ScrollView": "group", "List": "list", "ListItem": "listitem", "Image": "img", "TabPanel": "tabpanel", "Heading": "heading", "ProgressIndicator": "progressbar"},
+    "atspi": {
+        "AlertDialog": "alert", "Button": "button", "Button/toggled": "toggle button", "CheckBox": "check box",
+        "ComboBox": "combo box", "Dialog": "dialog", "EditableComboBox": "combo box", "Grid": "table", "GridCell": "table cell", "Group": "panel",
+        "Heading": "heading", "Image": "image", "List": "list", "ListBox": "list box", "ListBoxOption": "list item",
+        "ListItem": "list item", "Menu": "menu", "MenuItem": "menu item", "MenuItemCheckBox": "check menu item",
+        "MenuItemRadio": "radio menu item", "MultilineTextInput": "entry", "PasswordInput": "password text",
+        "ProgressIndicator": "progress bar", "RadioButton": "radio button", "RadioGroup": "panel",
+        "ScrollView": "panel", "Slider": "slider", "SpinButton": "spin button", "Status": "status bar",
+        "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TabPanel": "scroll pane",
+        "TextInput": "entry", "Tooltip": "tool tip",
+    },
+    "uia": {
+        "AlertDialog": "Window", "Button": "Button", "CheckBox": "CheckBox", "ComboBox": "ComboBox",
+        "Dialog": "Window", "EditableComboBox": "ComboBox", "Grid": "DataGrid", "GridCell": "DataItem", "Group": "Group", "Heading": "Text",
+        "Image": "Image", "List": "List", "ListBox": "List", "ListBoxOption": "ListItem", "ListItem": "ListItem",
+        "Menu": "Menu", "MenuItem": "MenuItem", "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "RadioButton",
+        "MultilineTextInput": "Edit", "PasswordInput": "Edit", "ProgressIndicator": "ProgressBar",
+        "RadioButton": "RadioButton", "RadioGroup": "Group", "ScrollView": "Pane", "Slider": "Slider",
+        "SpinButton": "Spinner", "Status": "StatusBar", "Switch": "Button", "Tab": "TabItem", "TabList": "Tab",
+        "TabPanel": "Pane", "TextInput": "Edit", "Tooltip": "ToolTip",
+    },
+    "android": {
+        "AlertDialog": "android.app.Dialog", "Button": "android.widget.Button",
+        "Button/toggled": "android.widget.ToggleButton", "CheckBox": "android.widget.CheckBox",
+        "ComboBox": "android.widget.Spinner", "Dialog": "android.app.Dialog",
+        "EditableComboBox": "android.widget.Spinner", "Grid": "android.widget.GridView",
+        "GridCell": "android.view.View", "Group": "android.view.View", "Heading": "android.view.View",
+        "Image": "android.widget.ImageView", "List": "android.widget.ListView", "ListBox": "android.widget.ListView",
+        "ListBoxOption": "android.view.View", "ListItem": "android.view.View", "Menu": "android.widget.Spinner",
+        "MenuItem": "android.view.MenuItem", "MenuItemCheckBox": "android.view.MenuItem",
+        "MenuItemRadio": "android.view.MenuItem", "MultilineTextInput": "android.widget.EditText",
+        "PasswordInput": "android.widget.EditText", "ProgressIndicator": "android.widget.ProgressBar",
+        "RadioButton": "android.widget.RadioButton", "RadioGroup": "android.widget.RadioGroup",
+        "ScrollView": "android.widget.ListView", "Slider": "android.widget.SeekBar", "SpinButton": "android.view.View",
+        "Status": "android.view.View", "Switch": "android.widget.ToggleButton", "Tab": "android.view.View",
+        "TabList": "android.widget.TabWidget", "TabPanel": "android.view.View", "TextInput": "android.widget.EditText",
+        "Tooltip": "android.view.View",
+    },
+    # idb lists accessibility elements only: a container VoiceOver walks into is "" (not listed), and its type comes
+    # from the traits (a button trait is "Button", a toggle "CheckBox", adjustable "Slider").
+    "idb": {
+        "AlertDialog": "", "Button": "Button", "Button/toggled": "CheckBox", "CheckBox": "CheckBox",
+        "ComboBox": "Button", "Dialog": "GenericElement", "EditableComboBox": "TextField", "Grid": "", "GridCell": "Button", "Group": "Group",
+        "Heading": "Heading", "Image": "Image", "List": "", "ListBox": "", "ListBoxOption": "Button", "ListItem": "",
+        "Menu": "", "MenuItem": "Button", "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "Button",
+        "MultilineTextInput": "TextField", "PasswordInput": "TextField", "ProgressIndicator": "GenericElement",
+        "RadioButton": "Button", "RadioGroup": "", "ScrollView": "", "Slider": "Slider", "SpinButton": "TextField",
+        "Status": "GenericElement", "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TabPanel": "",
+        "TextInput": "TextField", "Tooltip": "",
+    },
+    "web": {
+        "AlertDialog": "alertdialog", "Button": "button", "CheckBox": "checkbox", "ComboBox": "combobox",
+        "Dialog": "dialog", "EditableComboBox": "combobox", "Grid": "grid", "GridCell": "gridcell", "Group": "group", "Heading": "heading",
+        "Image": "img", "List": "list", "ListBox": "listbox", "ListBoxOption": "option", "ListItem": "listitem",
+        "Menu": "menu", "MenuItem": "menuitem", "MenuItemCheckBox": "menuitemcheckbox",
+        "MenuItemRadio": "menuitemradio", "MultilineTextInput": "textbox", "PasswordInput": "textbox",
+        "ProgressIndicator": "progressbar", "RadioButton": "radio", "RadioGroup": "radiogroup", "ScrollView": "group",
+        "Slider": "slider", "SpinButton": "slider", "Status": "status", "Switch": "switch", "Tab": "tab",
+        "TabList": "tablist", "TabPanel": "tabpanel", "TextInput": "textbox", "Tooltip": "",
+    },
 }
+# Unverified (from the adapter's mapping, no run has shown them yet): every API's EditableComboBox; atspi
+# AlertDialog, Menu, MenuItem, MenuItemCheckBox, MenuItemRadio, Tooltip; uia all; android all; idb AlertDialog, Grid,
+# List, ListBox, ListBoxOption, ListItem, Menu, MenuItem, MenuItemCheckBox, MenuItemRadio, MultilineTextInput,
+# PasswordInput, ProgressIndicator, RadioGroup, ScrollView, TabPanel, Tooltip; web none.
 
-# APIs whose name for a range (progress bar) is its label then its value: Flutter's web `computeDomSemanticsLabel`
-# joins them ("Upload 0"). Add an API here when its names carry the value.
+# APIs whose name for a node with a value ARIA gives no place (a progress bar without a number, a switch row) is its
+# label then its value: Flutter's web `computeDomSemanticsLabel` joins them ("Upload 0", "Bluetooth On"); a screen
+# reader reads that name, so the row's value is in it. Add an API here when its names carry the value.
 NAME_WITH_VALUE = {"web"}
+# APIs whose dump has a value for text fields only (uiautomator dumps no range or selection value): other values are
+# not compared there, and TalkBack's reading of them is an owner check.
+VALUES_OF_FIELDS_ONLY = {"android"}
+# APIs whose checked state has no "mixed" (uiautomator's `checked` is a bool): a mixed check box reads as checked.
+MIXED_AS_CHECKED = {"android"}
 # APIs that write a labelled group with no children it shows (a skeleton's busy group) as text with no role:
 # Flutter's web `GenericRole` is a "group" only when it has children.
 LEAF_GROUP_AS_TEXT = {"web"}
 
 
+def api_role(api, role, states=None):
+    """The API's role for a row's AccessKit role (a `/toggled` row first when the row has a toggled state), or None."""
+    toggled = f"{role}/toggled"
+    return ROLES[api].get(toggled if "toggled" in (states or {}) and toggled in ROLES[api] else role)
+
+
 def same_name(api, found, expected):
     """Whether `found` is the row's name, or, where the API joins a value to it, the name and then a value."""
     return found == expected or (api in NAME_WITH_VALUE and found.startswith(expected + " "))
+
+
+def value_in_name(api, node, name, value):
+    """Whether the API shows no value for the node but joins it to its name (NAME_WITH_VALUE)."""
+    return api in NAME_WITH_VALUE and node.get("value") is None and node.get("name") == f"{name} {value}"
 
 
 # Key (GPUI's keystroke syntax, as the table writes it) → each tool's name or codes for it: Playwright's key name,
@@ -98,14 +159,24 @@ KEYS = {
                   "vk": [16, 121]},
     "f6": {"web": "F6", "evdev": [64], "android": ["KEYCODE_F6"], "hid": [63], "vk": [117]},
 }
-# Lower-case letters' evdev codes (QWERTY rows), for typing through Weston: the table types lower-case text.
-EVDEV_LETTERS = {letter: row + i for keys, row in [("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)]
-                 for i, letter in enumerate(keys)}
+# Lower-case letters' and digits' evdev codes (QWERTY rows), for typing through Weston: the table types lower-case
+# text and numbers. A character without a code fails its row.
+EVDEV_CHARS = {char: row + i for keys, row in [("1234567890", 2), ("qwertyuiop", 16), ("asdfghjkl", 30),
+                                                ("zxcvbnm", 44)]
+               for i, char in enumerate(keys)}
+# Characters typed with Shift held (US layout), their key's evdev code. Add a character as a row.
+EVDEV_SHIFTED = {"@": 3}
+# How long one tool call may take, seconds: a hung tool (a UI Automation call into a busy app) fails its row instead
+# of the run.
+TOOL_TIMEOUT = 120
 
 
 def run(command, **kwargs):
-    """A tool's stdout; a failing tool raises with its stderr."""
-    done = subprocess.run(command, capture_output=True, text=True, **kwargs)
+    """A tool's stdout; a failing or hung tool raises with its stderr."""
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=TOOL_TIMEOUT, **kwargs)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"{shlex.join(command)}: no answer in {TOOL_TIMEOUT} s") from None
     if done.returncode != 0:
         raise RuntimeError(f"{shlex.join(command)}: {done.stderr.strip() or done.stdout.strip()}")
     return done.stdout
@@ -121,8 +192,8 @@ class Atspi:
     weston-touch.py. Bounds are window px = Weston's logical px (kiosk shell, scale 1)."""
     api, match, open_verb = "atspi", "id", "click"
     keys = "evdev"
-    a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}",
-                  "CustomAction": lambda data: f"action={data['label']}"}
+    # No SetValue: AccessKit's AT-SPI adapter has no EditableText interface (Orca edits by typing).
+    a11y_verbs = {"Click": lambda data: "click", "CustomAction": lambda data: f"action={data['label']}"}
 
     def __init__(self):
         self.app = None
@@ -161,7 +232,16 @@ class Atspi:
         self.input(*[f"20 key:{code}:down" for code in codes], *[f"20 key:{code}:up" for code in reversed(codes)])
 
     def type(self, text):
-        self.input(*[f"20 key:{EVDEV_LETTERS[c]}:{state}" for c in text for state in ("down", "up")])
+        missing = sorted(set(text) - set(EVDEV_CHARS) - set(EVDEV_SHIFTED))
+        if missing:
+            raise RuntimeError(f"type: no evdev code for {missing}: add it to EVDEV_CHARS or EVDEV_SHIFTED")
+        shift = 42
+        frames = []
+        for c in text:
+            code = EVDEV_CHARS.get(c, EVDEV_SHIFTED.get(c))
+            held = [shift] if c in EVDEV_SHIFTED else []
+            frames += [f"20 key:{k}:down" for k in [*held, code]] + [f"20 key:{k}:up" for k in [code, *held]]
+        self.input(*frames)
 
     def a11y(self, node, action, data):
         run([sys.executable, "-I", os.path.join(REPO, "scripts", "a11y-atspi.py"), "do", str(self.app.pid),
@@ -453,26 +533,38 @@ class Run:
         return named
 
     def problems(self, nodes, row):
-        if ROLES[self.backend.api].get(row.get("role", self.roles.get(row["id"]))) == "":
+        if api_role(self.backend.api, row.get("role", self.roles.get(row["id"])), row.get("states")) == "":
+            return []
+        # A name-matched API cannot find a node the table gives no name (the calendar's unnamed group).
+        if self.backend.match == "name" and row.get("name", self.names.get(row["id"])) is None:
             return []
         node = self.find(nodes, row)
         present = row.get("present", True)
+        # A name-matched API finds an absent node's name on another (a popover's trigger shares its dialog's): only
+        # a node of the row's own role shows it present.
+        if not present and node is not None and self.backend.match == "name" \
+                and node.get("role") != api_role(self.backend.api, self.roles.get(row["id"])):
+            node = None
         if node is None or not present:
             return [] if (node is None) != present else [f"{row['id']} {'missing' if present else 'present'}"]
         out = []
         api = self.backend.api
         if "role" in row:
-            want = ROLES[api].get(row["role"])
+            want = api_role(api, row["role"], row.get("states"))
             if want is None:
                 out.append(f"{row['id']}: no {api} role for {row['role']}: add a ROLES row")
             elif node.get("role") != want and not (api in LEAF_GROUP_AS_TEXT and want == "group" and node.get("role") is None):
                 out.append(f"{row['id']}: role {node.get('role')!r}, expected {want!r} ({row['role']})")
         if "name" in row and node.get("name") is not None and not same_name(api, node["name"], row["name"]):
             out.append(f"{row['id']}: name {node.get('name')!r}, expected {row['name']!r}")
-        if row.get("value") is not None and (node.get("value") or "") != row["value"]:
+        name = row.get("name", self.names.get(row["id"]))
+        if row.get("value") is not None and (node.get("value") or "") != row["value"] \
+                and not value_in_name(api, node, name, row["value"]) \
+                and not (api in VALUES_OF_FIELDS_ONLY and node.get("value") is None):
             out.append(f"{row['id']}: value {node.get('value')!r}, expected {row['value']!r}")
         toggled = row.get("states", {}).get("toggled")
-        if toggled is not None and node.get("toggled") is not None and node["toggled"] != (toggled == "True"):
+        if toggled is not None and node.get("toggled") is not None and node["toggled"] != (toggled == "True") \
+                and not (api in MIXED_AS_CHECKED and toggled == "Mixed" and node["toggled"]):
             out.append(f"{row['id']}: toggled {node['toggled']}, expected {toggled}")
         bounds = node.get("bounds")
         if not bounds or bounds[2] <= 0 or bounds[3] <= 0:

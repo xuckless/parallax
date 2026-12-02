@@ -84,6 +84,31 @@ const NON_SCROLL_ACTIONS: [Action; 10] = [
     Action::SetValue,
 ];
 
+/// When a role gets the button trait.
+enum ButtonTrait {
+    Always,
+    /// Parallax: only when the user picks it (a list box's option, a calendar's day).
+    WhenClickable,
+}
+
+/// Role → when it is a button to VoiceOver. To make a role a button, add a row.
+const BUTTON_ROLES: [(Role, ButtonTrait); 13] = [
+    (Role::Button, ButtonTrait::Always),
+    (Role::DefaultButton, ButtonTrait::Always),
+    (Role::DisclosureTriangle, ButtonTrait::Always),
+    (Role::CheckBox, ButtonTrait::Always),
+    (Role::RadioButton, ButtonTrait::Always),
+    (Role::Switch, ButtonTrait::Always),
+    (Role::MenuItemCheckBox, ButtonTrait::Always),
+    (Role::MenuItemRadio, ButtonTrait::Always),
+    (Role::Tab, ButtonTrait::Always),
+    // Parallax: a select's trigger and a menu item act as buttons (VoiceOver otherwise read them as plain text).
+    (Role::ComboBox, ButtonTrait::Always),
+    (Role::MenuItem, ButtonTrait::Always),
+    (Role::ListBoxOption, ButtonTrait::WhenClickable),
+    (Role::GridCell, ButtonTrait::WhenClickable),
+];
+
 /// Flutter: the roles iOS shows as a radio button (a button, selected when checked). Add a role here to give it
 /// the same reading.
 fn is_radio(role: Role) -> bool {
@@ -169,19 +194,6 @@ impl NodeWrapper<'_> {
     fn traits(&self) -> UIAccessibilityTraits {
         // SAFETY (every block in this function): reading UIKit's constant traits, all present from iOS 17.
         let mut traits = match self.0.role() {
-            Role::Button
-            | Role::DefaultButton
-            | Role::DisclosureTriangle
-            | Role::CheckBox
-            | Role::RadioButton
-            | Role::Switch
-            | Role::MenuItemCheckBox
-            | Role::MenuItemRadio
-            | Role::Tab
-            // Parallax: a select's trigger and a menu item act as buttons (VoiceOver otherwise read them as plain
-            // text).
-            | Role::ComboBox
-            | Role::MenuItem => unsafe { UIAccessibilityTraitButton },
             Role::Link => unsafe { UIAccessibilityTraitLink },
             Role::Image => unsafe { UIAccessibilityTraitImage },
             Role::Label => unsafe { UIAccessibilityTraitStaticText },
@@ -191,10 +203,14 @@ impl NodeWrapper<'_> {
             _ => unsafe { UIAccessibilityTraitNone },
         };
 
-        // Parallax: an option or grid cell the user picks (a list box's, a calendar's) is a button too.
-        if matches!(self.0.role(), Role::ListBoxOption | Role::GridCell)
-            && self.0.is_clickable(&filter)
-        {
+        let button = BUTTON_ROLES
+            .iter()
+            .find(|(role, _)| *role == self.0.role())
+            .is_some_and(|(_, when)| match when {
+                ButtonTrait::Always => true,
+                ButtonTrait::WhenClickable => self.0.is_clickable(&filter),
+            });
+        if button {
             traits |= unsafe { UIAccessibilityTraitButton };
         }
 

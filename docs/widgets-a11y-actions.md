@@ -11,7 +11,7 @@ properties: [widgets-a11y-props.md](widgets-a11y-props.md); the lists that use t
 | iOS | a `UIAccessibilityCustomAction` each ([custom_action.rs](../crates/ios/src/custom_action.rs), Flutter's) | swipe up or down to it, double-tap |
 | macOS | an `NSAccessibilityCustomAction` each (AK 0021) | VO-Command-Space |
 | Linux | AT-SPI Action entries after click, named by the label (AK 0020) | Orca's actions list, Accerciser |
-| Web | a `<button aria-label=label>` each inside the element, none while disabled ([behaviors.rs](../crates/web/src/semantics/behaviors.rs); Flutter's web engine shows none) | browse to the button, activate it |
+| Web | a `<button aria-label=label>` each, the node element's next siblings over its rect (a `role="button"` row's children are presentational), none while disabled ([behaviors.rs](../crates/web/src/semantics/behaviors.rs); Flutter's web engine shows none) | browse to the button, activate it |
 | Windows | — UIA has no custom actions | the app's context menu (Shift+F10) |
 
 ## Tests and owner checks

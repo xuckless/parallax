@@ -240,11 +240,14 @@ const ROLES: [(Role, RoleFlags); 54] = [
         Role::TextInput,
         text_field(TextField::SingleLine(SemanticsInputType::None)),
     ),
-    // An editable combobox is its text input (APG puts the combobox role on the input). Flutter's role table gives a
-    // `ComboBox` role no `<input>`, so it stays a text field here (the input's own `role="combobox"`: a follow-up).
+    // An editable combobox is its text input (APG puts the combobox role on the input): a text field whose role is
+    // the combo box's, which its `<input>` (and the IME mirror while editing) carries as `role="combobox"`.
     (
         Role::EditableComboBox,
-        text_field(TextField::SingleLine(SemanticsInputType::None)),
+        RoleFlags {
+            role: SemanticsRole::ComboBox,
+            ..text_field(TextField::SingleLine(SemanticsInputType::None))
+        },
     ),
     (
         Role::SearchInput,

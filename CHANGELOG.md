@@ -253,6 +253,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   nowhere. A page's element state is now keyed by its route (each page's root has an element id).
 - `parallax-widgets` `TabStacks`: each tab is a focus scope; switching tabs while focus is in the shown tab moves
   it to the other tab's last focused element or first control (focus on the tab bar stays there).
+- Web: Enter and Tab carry a `key_char` ("\n", "\t", as on macOS; patch 0122), so GPUI no longer reads every Enter
+  and Tab as an IME composition; neither is inserted as text.
+- Web screen readers: a combo box is named by its label and shows its value as its content (APG's select-only
+  combo box) instead of "Fruit Cherry"; custom action buttons are the row's siblings, no longer buttons nested in a
+  `role="button"` row, which browsers may prune.
+- Widget checks (`scripts/widgets-checks.sh`): `--device` and `--browser` flags replace the positional device and
+  browser (check filters always follow the target); `--port` survives the Wayland/X11 re-run; X11 clicks land where
+  aimed (the Weston harness ends each pointer event with a frame).
 
 ### Breaking changes and migration
 

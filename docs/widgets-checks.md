@@ -31,35 +31,41 @@ of [examples/widgets](examples-widgets.md):
 
 **Adding a widget is one row per input kind plus its node rows** (and its screen, [examples-widgets.md](examples-widgets.md)).
 A new step verb is a row in `STEPS` (checks.rs) and a method on each backend; a new key a row in `KEYS`; a new
-role a row per API in `ROLES` (widgets-checks.py), else its rows fail with "add a ROLES row".
+role a row per API in `ROLES` (widgets-checks.py, with `<Role>/toggled` where an API names a toggled node apart),
+else its rows fail with "add a ROLES row"; a value no run has shown yet is listed as unverified under the table.
 
 ## Per target
 
 ```sh
 scripts/widgets-checks.sh wayland | x11          # Weston headless, Weston's test plugin, AT-SPI (as a11y-checks.sh)
 scripts/widgets-checks.sh windows                # touch-inject, UI Automation
-scripts/widgets-checks.sh android [<serial>]     # adb input (touchscreen, keyevent, text), uiautomator
-scripts/widgets-checks.sh ios [<simulator>]      # macOS: idb (tap, key, text), idb describe-all
-scripts/widgets-checks.sh web chromium|firefox|firefox-touch   # Playwright (widgets-web.mjs), the semantics DOM
-scripts/widgets-checks.sh web chromium popover   # only rows whose widget/input/name contains "popover"
-scripts/widgets-checks.sh --port 8800 web chromium   # web on 8800, Chromium's debugging port 8801
+scripts/widgets-checks.sh android                # adb input (touchscreen, keyevent, text), uiautomator
+scripts/widgets-checks.sh ios                    # macOS: idb (tap, key, text), idb describe-all
+scripts/widgets-checks.sh web                    # Playwright (widgets-web.mjs) in Chromium, the semantics DOM
+scripts/widgets-checks.sh --browser firefox web popover   # Firefox, only rows whose widget/input/name has "popover"
+scripts/widgets-checks.sh --device emulator-5556 android   # that device (an iOS simulator's name or udid for ios)
+scripts/widgets-checks.sh --port 8800 web        # web on 8800, Chromium's debugging port 8801
 ```
 
-`--port <base>` (before the target) moves the local ports so parallel runs don't collide: the web server on `<base>`
-and Chromium's debugging port on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883).
+Flags come before the target, check filters after it. `--browser` is `chromium` (default), `firefox` or
+`firefox-touch`; `--device` defaults to ANDROID_SERIAL or the only device, or the first iPhone simulator; `--port
+<base>` moves the local ports so parallel runs don't collide: the web server on `<base>` and Chromium's debugging port
+on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883).
 
-Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s. Compared per
+Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s, and a tool
+call that hangs fails its row after 120 s. Compared per
 target: presence, role (`ROLES`), name, a text field's value (a slider's value text on the web), a toggle's state, non-empty bounds, and focus where
-the API reports it (AT-SPI, UIA, uiautomator). The web, as Flutter's web engine, names a range by its label and value
-("Upload 0") and writes a group with no shown children as text with no role; `NAME_WITH_VALUE` and
-`LEAF_GROUP_AS_TEXT` in widgets-checks.py accept those. A row a target cannot drive prints `skip` with why: Android and iOS
+the API reports it (AT-SPI, UIA, uiautomator). The web reads values as a screen reader does (an
+input's value, a range's `aria-valuetext`, a combo box's content); for a role ARIA gives no value it names the node by
+its label and value, as Flutter's web engine ("Upload 0", "Bluetooth On"), and writes a group with no shown
+children as text with no role; `NAME_WITH_VALUE` and `LEAF_GROUP_AS_TEXT` in widgets-checks.py accept those. A row a target cannot drive prints `skip` with why: Android and iOS
 have no screen-reader steps (TalkBack and VoiceOver are run by ear), Playwright's Firefox page has a mouse or a touchscreen, not
 both (with touch on, its mouse reaches no pointer listener), so `firefox` runs the mouse rows and `firefox-touch`
 the touch rows; idb sends no chords (`shift-tab`), iOS has no mouse, and Android's `input mouse` sends no button (Flutter's processor reads it as a trackpad pan,
 [android-mouse.md](android-mouse.md)), so Android's mouse is left to parallax-android's host tests. uiautomator has no author ids, so Android finds nodes by name (a field, whose label is a hint uiautomator does
 not dump, by being the only one of its class, or, with several fields on a screen, by its place in the screen's rows); idb stops at a labelled group, so its frame is probed with
 `describe-point`. Every target's SetValue types text, so a slider's numeric SetValue row is the host's only. Logs and failed dumps:
-`target/widgets-checks/<target>/`. Needs: as [a11y-checks.md](a11y-checks.md) (Linux, Windows),
+`target/widgets-checks/<target>/` (`web-<browser>/`). Needs: as [a11y-checks.md](a11y-checks.md) (Linux, Windows),
 [ios-a11y-checks.md](ios-a11y-checks.md) (idb), [web-text-input.md](web-text-input.md) (Playwright), and
 cargo-parallax on PATH.
 
@@ -67,7 +73,7 @@ cargo-parallax on PATH.
 [a11y-checks.md](a11y-checks.md)). Owner checks below.
 
 CI ([ci.md](ci.md)): `linux-touch` runs `wayland` and `x11`, `windows-touch` runs `windows`, `gate5-web` runs
-`web chromium`, `web firefox` and `web firefox-touch`, `gate5-ios` runs `ios`, `gate5-android` runs `android`.
+`web` with `--browser chromium`, `firefox` and `firefox-touch`, `gate5-ios` runs `ios`, `gate5-android` runs `android`.
 
 ## Owner checks
 

@@ -451,12 +451,18 @@ impl Owner {
                 }
             }
         }
+        // Parallax: DOM focus inside a removed element (a closed dialog's button, a deleted row) would fall to
+        // <body>, where no key reaches GPUI's listeners; it goes back to GPUI's IME mirror below, unless the update
+        // focuses something else.
+        let focused = self.document.active_element();
+        let mut focus_removed = false;
         for removal in removals {
             if let Some(mut role) = self
                 .tree
                 .remove(&removal)
                 .and_then(|mut object| object.role.take())
             {
+                focus_removed |= role.element.contains(focused.as_ref().map(AsRef::as_ref));
                 role.element.remove();
                 role.dispose(removal, &self.env);
             }
@@ -492,6 +498,20 @@ impl Owner {
             }
         }
         self.has_node_requesting_focus = false;
+        let stranded = self
+            .document
+            .active_element()
+            .is_none_or(|active| Some(active) == self.document.body().map(Into::into));
+        if focus_removed
+            && stranded
+            && let Some(text_editing) = &self.env.text_editing
+        {
+            text_editing.focus_mirror();
+        }
+        // Last, once every element is in place and placed: custom action buttons follow their node's element.
+        for role in self.tree.values().filter_map(|object| object.role.as_ref()) {
+            role.place_custom_actions();
+        }
     }
 
     /// `_setDefaultFocus`: visits the route's nodes depth first in traversal order until one takes the focus.

@@ -16,7 +16,9 @@
 //! no framework style ever comes).
 
 use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute, set_style};
-use super::node::{SemanticsAction, SemanticsInputType, SemanticsNodeUpdate, Tristate};
+use super::node::{
+    SemanticsAction, SemanticsInputType, SemanticsNodeUpdate, SemanticsRole, Tristate,
+};
 use super::object::{Dirty, Field};
 use super::owner::{PostUpdate, UpdateCx};
 use super::roles::{ARIA_STATES, AttributeRow, write_attributes};
@@ -33,8 +35,12 @@ const IOS_MINIMUM_EDITABLE_FONT_SIZE: &str = "16px";
 /// The attributes a field puts on its `<input>` and, while it is active, on the mirror (which clears them after),
 /// besides the `id` and the [`ARIA_STATES`]: name → value from the node, `None` removes it. Flutter's label,
 /// description (the hint, so validation errors passed as hints are read) and required state; Parallax's
-/// `aria-expanded` (a combobox's field, whose popup the mirror must announce). Add a row to forward another.
-const FIELD_ATTRIBUTES: [AttributeRow; 4] = [
+/// `aria-expanded` (a combobox's field, whose popup the mirror must announce) and `role="combobox"` (an editable
+/// combo box, APG's: the role on the input). Add a row to forward another.
+const FIELD_ATTRIBUTES: [AttributeRow; 5] = [
+    ("role", |n| {
+        (n.role == SemanticsRole::ComboBox).then(|| "combobox".to_string())
+    }),
     ("aria-label", |n| n.has_label().then(|| n.label.clone())),
     ("aria-description", |n| {
         (!n.hint.trim().is_empty()).then(|| n.hint.clone())
@@ -94,6 +100,14 @@ impl SemanticsTextEditingStrategy {
             .first_element_child()?
             .dyn_into()
             .ok()
+    }
+
+    /// Gives DOM focus back to GPUI's IME mirror, whose keys GPUI's listeners read (after the focused semantics
+    /// element was removed).
+    pub fn focus_mirror(&self) {
+        if let Some(mirror) = self.mirror() {
+            focus_without_scroll(&mirror);
+        }
     }
 
     /// Attaches the field to the mirror: the mirror takes its label, description and required state and DOM focus,

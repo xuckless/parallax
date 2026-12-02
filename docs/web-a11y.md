@@ -16,7 +16,9 @@ built from GPUI's AccessKit tree: Flutter's web engine semantics (`lib/web_ui/li
   those focus moved between) to the owner, and calls deactivation when forced off.
 - **Owner** ([owner.rs](../crates/web/src/semantics/owner.rs)): Flutter's update loop. Nodes update themselves and
   their roles, then children (the longest run that did not move stays put, [children.rs](../crates/web/src/semantics/children.rs)),
-  then positions; unreachable nodes go; then focus, span sizes, scroll positions and `aria-owns`.
+  then positions; unreachable nodes go (DOM focus inside one goes back to GPUI's IME mirror unless the update focuses
+  something, so keys keep reaching GPUI); then focus, span sizes, scroll positions and `aria-owns`; custom action
+  buttons follow their node last.
 - **Nodes** ([node.rs](../crates/web/src/semantics/node.rs)): the one place that reads AccessKit: role → Flutter
   flags (`ROLES`), actions both ways (`ACTIONS`). [role.rs](../crates/web/src/semantics/role.rs) picks the role by
   Flutter's precedence and says what each is made of (element, ARIA role, behaviours).

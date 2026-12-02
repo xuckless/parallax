@@ -270,9 +270,12 @@ impl EngineSemanticsRole {
             EngineSemanticsRole::Navigation => semantics(Some("navigation"), AriaLabel, &[]),
             EngineSemanticsRole::Region => semantics(Some("region"), AriaLabel, &[]),
             EngineSemanticsRole::Form => spec(ElementKind::Form, None, Some(AriaLabel), &[]),
-            // Parallax's. A combo box reads its label and value (the chosen option) as its name, as Flutter labels
-            // every node; its popup, expanded state and active option come from `ARIA_STATES` and the basics.
-            EngineSemanticsRole::ComboBox => semantics(Some("combobox"), AriaLabel, &[Tappable]),
+            // Parallax's. A combo box is named by its label and shows its value (the chosen option) as its content,
+            // as APG's select-only combo box; its popup, expanded state and active option come from `ARIA_STATES`
+            // and the basics.
+            EngineSemanticsRole::ComboBox => {
+                semantics(Some("combobox"), AriaLabelValueAsText, &[Tappable])
+            }
             EngineSemanticsRole::ListBox => semantics(Some("listbox"), AriaLabel, &[]),
             EngineSemanticsRole::ListBoxOption => semantics(
                 Some("option"),
@@ -410,6 +413,8 @@ pub fn get_engine_semantics_role(node: &SemanticsNodeUpdate) -> EngineSemanticsR
         SemanticsRole::Form => Some(EngineSemanticsRole::Form),
         SemanticsRole::ProgressBar => Some(EngineSemanticsRole::ProgressBar),
         SemanticsRole::Slider => Some(EngineSemanticsRole::Slider),
+        // An editable combo box is a text field (its `<input>` says combobox, text_field.rs).
+        SemanticsRole::ComboBox if node.flags.is_text_field => None,
         SemanticsRole::ComboBox => Some(EngineSemanticsRole::ComboBox),
         // A list box or grid that scrolls is a scrollable with its role, as the list is.
         SemanticsRole::ListBox | SemanticsRole::Grid if node.is_scroll_container() => None,

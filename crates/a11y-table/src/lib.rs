@@ -6,7 +6,9 @@
 //!
 //! A row is `{id, role, name, value, states, actions, parent}` (any subset), or `{id, present: false}` for a node
 //! that must be gone. `states` holds AccessKit property names (`STATES`); `parent` is the nearest ancestor with an
-//! accessibility id, or `window`.
+//! accessibility id, or `window`. A node the platform adapters drop is absent here too: hidden, with everything inside
+//! it, unless it has focus (accesskit_consumer's `common_filter`: patch 0110's covered pages and content behind a
+//! modal).
 
 #![cfg(not(target_family = "wasm"))]
 #![allow(
@@ -82,13 +84,14 @@ impl Tree {
             .iter()
             .flat_map(|(id, node)| node.children().iter().map(move |child| (*child, *id)))
             .collect();
-        let ids = update
-            .nodes
+        let nodes: HashMap<NodeId, Node> = update.nodes.into_iter().collect();
+        let ids = nodes
             .iter()
+            .filter(|(id, _)| !dropped(&nodes, &parents, update.focus, **id))
             .filter_map(|(id, node)| Some((node.author_id()?.to_string(), *id)))
             .collect();
         Tree {
-            nodes: update.nodes.into_iter().collect(),
+            nodes,
             parents,
             ids,
             focus: update.focus,
@@ -201,6 +204,18 @@ impl Tree {
     }
 }
 
+/// Whether the adapters drop the node: it or an ancestor is hidden and not the focused node (accesskit_consumer's
+/// `common_filter` excludes a hidden node's subtree, but includes a focused node).
+fn dropped(
+    nodes: &HashMap<NodeId, Node>,
+    parents: &HashMap<NodeId, NodeId>,
+    focus: NodeId,
+    id: NodeId,
+) -> bool {
+    std::iter::successors(Some(id), |node| parents.get(node).copied())
+        .any(|node| node != focus && nodes.get(&node).is_some_and(Node::is_hidden))
+}
+
 fn actions() -> impl Iterator<Item = Action> {
     (0..).map_while(Action::n)
 }
@@ -269,4 +284,47 @@ pub fn press(cx: &mut VisualTestContext, id: &str, action_name: &str, data: Opti
         target_node,
         data: numeric.or(text).or(custom),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::accesskit::Role;
+
+    /// Which nodes the adapters drop: (name, hidden nodes, focus, node) → dropped. The tree is 1 → 2 → 3.
+    #[test]
+    fn dropped_nodes() {
+        let rows: [(&str, &[u64], u64, u64, bool); 6] = [
+            ("nothing hidden", &[], 1, 3, false),
+            ("a hidden node", &[3], 1, 3, true),
+            ("inside a hidden node (a covered page)", &[2], 1, 3, true),
+            ("the hidden node's parent stays", &[2], 1, 1, false),
+            ("a focused hidden node stays", &[3], 3, 3, false),
+            (
+                "focus inside a hidden node does not keep it",
+                &[2],
+                3,
+                3,
+                true,
+            ),
+        ];
+        for (name, hidden, focus, node, expected) in rows {
+            let nodes: HashMap<NodeId, Node> = [1, 2, 3]
+                .into_iter()
+                .map(|id| {
+                    let mut node = Node::new(Role::GenericContainer);
+                    if hidden.contains(&id) {
+                        node.set_hidden();
+                    }
+                    (NodeId(id), node)
+                })
+                .collect();
+            let parents = HashMap::from([(NodeId(2), NodeId(1)), (NodeId(3), NodeId(2))]);
+            assert_eq!(
+                dropped(&nodes, &parents, NodeId(focus), NodeId(node)),
+                expected,
+                "{name}"
+            );
+        }
+    }
 }
