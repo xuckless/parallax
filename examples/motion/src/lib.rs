@@ -14,7 +14,6 @@ use parallax::gpui::{
     App, Bounds, Context, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px,
     rgb, size,
 };
-use parallax::parallax_motion::navigator::bind_back_keys;
 use screens::{SCREENS, Screens};
 
 /// How long the meter waits after the last press or release: longer than any animation in screens.rs runs.
@@ -104,10 +103,9 @@ impl Render for Demo {
     }
 }
 
-/// Setup once per process: Escape goes back in the navigator (Pages).
-pub fn launch(cx: &mut App) {
-    bind_back_keys(cx);
-}
+/// Setup once per process: none beyond the facade's, which applies the behaviour row (gesture tuning, page
+/// transitions) and binds the navigator's back keys (Escape) before this runs.
+pub fn launch(_: &mut App) {}
 
 /// Opens one window. Android and the web size it themselves and ignore the bounds.
 pub fn open_window(cx: &mut App) {

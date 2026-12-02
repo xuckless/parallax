@@ -12,7 +12,8 @@ use parallax::gpui::{
 use parallax::parallax_motion::{
     AnimateExt, AnimateListExt, Chain, Curve, CurvedTransition, Curves, Decay, EntryExitTransition,
     FadingTransition, ImplicitExt, JumpingTransition, LayoutExt, LayoutTransition, LinearTransition,
-    Motion, MotionExt, Presence, Release, SequencedTransition, Spring, Timing,
+    Motion, MotionExt, PageTransition, PageTransitions, Presence, Release, SequencedTransition,
+    Spring, Timing,
     chain::{AnimationBuilder, Builder, Preset::*},
     navigator::{EdgeSwipe, Navigator, Route},
 };
@@ -54,6 +55,8 @@ pub struct Screens {
     hero: Option<usize>,
     hero_height: Entity<Motion<Pixels>>,
     navigator: Entity<Navigator>,
+    /// The Pages screen's pick: a row of `TRANSITIONS`.
+    transition: usize,
 }
 
 impl Screens {
@@ -72,11 +75,8 @@ impl Screens {
             layout: 0,
             hero: None,
             hero_height: cx.new(|_| Motion::new(px(TILE))),
-            navigator: cx.new(|cx| {
-                let mut navigator = Navigator::new([page(0)], cx);
-                navigator.set_edge_swipe(EdgeSwipe::Cupertino, cx);
-                navigator
-            }),
+            navigator: cx.new(|cx| Navigator::new([page(0)], cx)),
+            transition: 0,
         }
     }
 }
@@ -518,20 +518,81 @@ fn hero(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .into_any_element()
 }
 
-/// A page stack on parallax-motion's navigator: "Push" pushes a page, "Back" (or Escape, the mouse back button, a
-/// swipe from the left edge on touch) pops it.
-fn pages(demo: &Demo, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
+/// The Pages screen's transition picker: the platform's (its row of the behaviour table) or one to try on any target.
+/// To add one: a row.
+const TRANSITIONS: [(&str, Option<PageTransition>); 6] = [
+    ("Platform", None),
+    ("Cupertino", Some(PageTransition::Cupertino)),
+    ("Zoom", Some(PageTransition::Zoom)),
+    ("Fade forwards", Some(PageTransition::FadeForwards)),
+    ("Fade upwards", Some(PageTransition::FadeUpwards)),
+    ("Predictive back", Some(PageTransition::PredictiveBack)),
+];
+
+/// The navigator's defaults for a pick: the platform's row with the picked transition. A picked Cupertino brings its
+/// edge drag where the platform has no swipe of its own (iOS keeps UIKit's).
+fn picked(choice: Option<PageTransition>, cx: &App) -> PageTransitions {
+    let platform = PageTransitions::current(cx);
+    let Some(transition) = choice else {
+        return platform;
+    };
+    let edge_swipe = match (transition, platform.transition) {
+        (PageTransition::Cupertino, PageTransition::Cupertino) => platform.edge_swipe,
+        (PageTransition::Cupertino, _) => EdgeSwipe::Cupertino,
+        (_, _) => EdgeSwipe::Off,
+    };
+    PageTransitions {
+        transition,
+        edge_swipe,
+        ..platform
+    }
+}
+
+/// A page stack on parallax-motion's navigator with the platform's page transition, or the one picked: "Push" pushes a
+/// page, "Back" (or Escape, the mouse back button, the platform's back gesture, a swipe from the start edge on touch
+/// where the transition is Cupertino's) pops it.
+fn pages(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let picker = TRANSITIONS
+        .iter()
+        .enumerate()
+        .map(|(index, (name, choice))| {
+            let choice = *choice;
+            div()
+                .id(("transition", index))
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .bg(rgb(if index == demo.screens.transition {
+                    0x3a5bd0
+                } else {
+                    0x2a2a2a
+                }))
+                .child(*name)
+                .on_click(cx.listener(move |demo, _, _, cx| {
+                    demo.screens.transition = index;
+                    let transitions = picked(choice, cx);
+                    demo.screens.navigator.update(cx, |navigator, cx| {
+                        navigator.set_page_transitions(transitions, cx)
+                    });
+                    cx.notify();
+                }))
+        });
     div()
-        .h(px(320.))
-        .w_full()
-        .overflow_hidden()
-        .child(demo.screens.navigator.clone())
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(div().flex().flex_wrap().gap_2().children(picker))
+        .child(
+            div()
+                .h(px(320.))
+                .w_full()
+                .overflow_hidden()
+                .child(demo.screens.navigator.clone()),
+        )
         .into_any_element()
 }
 
-/// The route of the page at `depth` (0 is the first).
-/// batch 2: page transitions — the platform's transition (iOS slide and swipe back, Android zoom and predictive
-/// back, desktop and web fade) from the behaviour table replaces this slide.
+/// The route of the page at `depth` (0 is the first), with the navigator's transition.
 fn page(depth: usize) -> Route {
     Route::new(move |route, _, _| {
         let navigator = route.navigator.clone();
@@ -571,17 +632,4 @@ fn page(depth: usize) -> Route {
             .into_any_element()
     })
     .name(format!("page {}", depth + 1))
-    .transitions(|route, page, window, _| {
-        // A back gesture moves the page with the finger: no curve then (Flutter's `userGestureInProgress`).
-        let t = match route.user_gesture_in_progress {
-            true => route.animation,
-            false => Curves::FAST_OUT_SLOW_IN.transform(route.animation),
-        };
-        let width = f32::from(window.viewport_size().width);
-        div()
-            .size_full()
-            .ml(px((1. - t) * width))
-            .child(page)
-            .into_any_element()
-    })
 }

@@ -15,13 +15,14 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
 - **Operations** (`Navigator`): `push`, `pop`, `pop_with(result)`, `maybe_pop` (consults pop guards), `can_pop`,
   `push_replacement`, `push_and_remove_until`, `replace`, `pop_until`, `remove_route`, `remove_route_below`. A result
   of another type than the route was pushed with is refused (`Error::ResultType`, the crate's one error enum).
-- **A route** (`Route`, `PageRouteBuilder`'s defaults): a page builder, optional `transitions` (`buildTransitions`),
-  300 ms both ways, `opaque`, `maintain_state`, `can_pop` + `on_pop_invoked` (`PopScope`; change with
-  `Navigator::set_can_pop`), `back_gesture` style. With no transition a page appears as its push starts and stays
-  painted until its pop animation ends, as in Flutter.
-- **What a page sees** (`RouteContext`): `animation` (its own controller, 0–1, uncurved), `secondary_animation` (the
-  route above's), `user_gesture_in_progress` (transitions go linear), `back_gesture` (system swipe progress and edge),
-  the navigator. Page transitions (Phase 7 batch 2) are built from these values.
+- **A route** (`Route`): a page builder, its transition (the navigator's `PageTransitions`, the platform's row:
+  [motion-page-transitions.md](motion-page-transitions.md); or `page_transition`, or the app's own `transitions`,
+  300 ms) with that transition's durations unless `transition_duration` sets them, `opaque`, `maintain_state`,
+  `can_pop` + `on_pop_invoked` (`PopScope`; change with `Navigator::set_can_pop`), `back_gesture` style (the
+  navigator's unless set).
+- **What a page sees** (`RouteContext`): `animation` and `secondary_animation` (`RouteAnimation`: value 0–1, status,
+  latched direction), the route above's `secondary_transition`, `opaque`, `user_gesture_in_progress` (transitions go
+  linear), `back_gesture` (`PopGesture`: a system swipe tracking or committed), `text_direction`, the navigator.
 - **Observers**: the entity emits `NavigatorEvent` (`didPush`, `didPop`, `didRemove`, `didReplace`, `didChangeTop`,
   `didStartUserGesture`, `didStopUserGesture`); `cx.subscribe` to it.
 
@@ -36,7 +37,8 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
   controller and ticks them at the frame time.
 - [element.rs](../crates/motion/src/navigator/element.rs): the `Render`: Flutter's `Overlay` rule (routes onstage
   from the top down to the first opaque route whose push finished; below it `maintain_state` routes are built
-  invisible), the frame ticker (frames only while a controller runs), and the input listeners.
+  invisible), each route's modal barrier and input blocking while it moves, the frame ticker (frames only while a
+  controller runs), and the input listeners (on the navigator's own hitbox above the pages).
 - [back.rs](../crates/motion/src/navigator/back.rs): one `BackGesture` state machine (state × input → next, action).
 
 ## Back
@@ -44,9 +46,9 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
 | Input | Where it comes from | What it does |
 |---|---|---|
 | Back press | Android back key ([android-keys.md](android-keys.md#back)), `BackGestureSource::Key` | claimed when `handles_back` (can pop, or the top route vetoes); commit → `maybe_pop`; unclaimed → the platform (Activity finishes) |
-| System back swipe | iOS edge swipe (upstream `UIScreenEdgePanGestureRecognizer`) | top route follows `1 - progress`; the platform's commit pops, cancel returns |
-| Cupertino edge drag | `Navigator::set_edge_swipe(EdgeSwipe::Cupertino)`: a touch drag from the 20 px left strip | `dragUpdate`/`dragEnd`: fling ≥ 1 width/s decides by direction, else past halfway pops; 350 ms release |
-| Escape | `bind_back_keys(cx)` binds `BACK_KEYS` to `navigator::Back` | `maybe_pop` (the navigator must be in the focus path) |
+| System back swipe | iOS edge swipe (upstream `UIScreenEdgePanGestureRecognizer`) | claimed only when the top route may be swiped (`popGestureEnabled`; a `Predictive` route claims as a press); top route follows `1 - progress`; the platform's commit pops, cancel returns |
+| Cupertino edge drag | the row's `edge_swipe` or `Navigator::set_edge_swipe(EdgeSwipe::Cupertino)`: a touch drag from the 20 px start strip (right edge with `set_text_direction(Rtl)`) | `dragUpdate`/`dragEnd`: fling ≥ 1 width/s decides by direction, else past halfway pops; 350 ms release |
+| Escape | `bind_back_keys(cx)` (the facade calls it) binds `BACK_KEYS` to `navigator::Back` | `maybe_pop` (the navigator must be in the focus path) |
 | Mouse back button | `MouseButton::Navigate(Back)` (desktop, web) | `maybe_pop` |
 
 `BackGestureStyle::Follow` ends as Cupertino's controller (animate from where the page is, 350 ms); `Predictive` as
@@ -59,8 +61,8 @@ Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duratio
 - **Android predictive back**: Android sends back as a key press only ([android-keys.md](android-keys.md#not-yet)).
   When it sends `OnBackAnimationCallback` progress as `BackGesturePhase::Progressed`, routes follow it unchanged.
 - **Browser back** (`popstate`): gpui_web has no history hook; the mouse back button works.
-- Right-to-left edge drags, train hopping of secondary animations, input blocked under moving routes, named routes,
-  the pages API and restoration (see the ledger's dropped parts).
+- Train hopping of secondary animations, named routes, the pages API and restoration (see the ledger's dropped
+  parts). GPUI has no layout direction: right to left is the app's `Navigator::set_text_direction`.
 
 ## Tests
 

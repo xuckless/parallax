@@ -13,6 +13,7 @@ upstream's `AnimationElement` uses them.
 | [`implicit`](../crates/motion/src/implicit.rs) | Values that animate when their target changes (Flutter's implicit animations), layout transitions (Reanimated's presets), `animate_size` (Flutter's `AnimatedSize`) | [motion-implicit.md](motion-implicit.md), [motion-layout-transitions.md](motion-layout-transitions.md) |
 | [`navigator`](../crates/motion/src/navigator.rs) | The page stack: Flutter's `Navigator` core, routes on `AnimationController`, back keys and gestures | [motion-navigator.md](motion-navigator.md) |
 | [`chain`](../crates/motion/src/chain.rs) | flutter_animate's chains as data (`.animate(id).fade_in().then().scale(..)`, `AnimateList`), Reanimated's entering and exiting presets, `Presence` (keeps a removed child while it exits) | [motion-chains.md](motion-chains.md) |
+| [`transitions`](../crates/motion/src/transitions.rs) | Per-platform page transitions (Cupertino, Zoom, fade forwards and upwards, predictive back) from the behaviour table | [motion-page-transitions.md](motion-page-transitions.md) |
 
 Rules every module keeps:
 

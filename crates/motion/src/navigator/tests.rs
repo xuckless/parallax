@@ -8,7 +8,10 @@ use std::{any::TypeId, cell::RefCell, rc::Rc, time::Duration};
 use futures_channel::oneshot;
 use web_time::Instant;
 
-use crate::Error;
+use crate::{
+    Error,
+    transitions::{self, PageTransition, PageTransitions, TextDirection},
+};
 use gpui::{
     AppContext, BackGestureEvent, BackGesturePhase, BackGestureSource, Context, Empty, IntoElement,
     MouseButton, NavigationDirection, TestAppContext, VisualTestContext, point, px,
@@ -20,6 +23,9 @@ use super::{
     element::{Stage, visible_routes},
     history::{Effect, History, Lifecycle, LifecycleEvent, Payload},
 };
+
+mod transition_rows;
+mod transition_shell;
 
 fn route(name: &str) -> Route {
     Route::new(|_, _, _| Empty.into_any_element()).name(name.to_string())
@@ -150,11 +156,16 @@ fn back_gesture_transitions() {
         style: BackGestureStyle::Follow,
         progress: None,
     };
-    let end = |release| A::End {
+    let end = |release, progress| A::End {
         route: r,
         style: BackGestureStyle::Follow,
         release,
+        progress,
     };
+    let tracked = Some(super::BackGestureProgress {
+        progress: 0.25,
+        swipe_edge: SwipeEdge::Left,
+    });
     type Top = Option<(super::RouteId, BackGestureStyle)>;
     let rows: &[(&str, G, I, Top, G, A)] = &[
         (
@@ -231,7 +242,7 @@ fn back_gesture_transitions() {
             I::Commit,
             top,
             G::Idle,
-            end(Release::Commit),
+            end(Release::Commit, tracked),
         ),
         (
             "cancel_ends",
@@ -239,7 +250,7 @@ fn back_gesture_transitions() {
             I::Cancel,
             top,
             G::Idle,
-            end(Release::Cancel),
+            end(Release::Cancel, tracked),
         ),
         (
             "drag_end_flings",
@@ -247,7 +258,7 @@ fn back_gesture_transitions() {
             I::DragEnd { velocity: 2. },
             top,
             G::Idle,
-            end(Release::Fling(2.)),
+            end(Release::Fling(2.), None),
         ),
         (
             "button_commit_maybe_pops",
@@ -419,6 +430,9 @@ enum Op {
     Visible(&'static [(&'static str, Stage)]),
     Disposition(PopDisposition, bool),
     UserGesture(bool),
+    /// Where a route's page paints its left edge on an 800 px wide navigator, within 1 px (Flutter's `getTopLeft`
+    /// of a page at x 0, `moreOrLessEquals(x, epsilon: 1)`).
+    PageX(&'static str, f32),
 }
 
 struct Harness {
@@ -472,7 +486,7 @@ fn describe(event: &NavigatorEvent) -> String {
 
 impl Harness {
     fn new(initial: &[&'static str]) -> Self {
-        let mut history = History::new();
+        let mut history = History::new(PageTransitions::FALLBACK);
         history.add_initial(initial.iter().map(|name| route(name)));
         let mut harness = Self {
             history,
@@ -595,11 +609,13 @@ impl Harness {
                 // A frame now (time zero of the runs that just started, Flutter's `pump()`), then frames of 10 ms,
                 // as a display would tick.
                 self.history.tick(self.now);
+                self.history.observe_directions();
                 let mut left = ms;
                 while left > 0 {
                     let step = left.min(10);
                     self.now += Duration::from_millis(step);
                     self.history.tick(self.now);
+                    self.history.observe_directions();
                     left -= step;
                 }
             }
@@ -655,7 +671,7 @@ impl Harness {
                 let entry = &self.history.entries[index];
                 let actual = (
                     entry.controller.as_ref().map_or(0., |c| c.value() as f32),
-                    self.history.animation_value(entry.secondary),
+                    self.history.route_animation(entry.secondary).value,
                 );
                 assert!(
                     (actual.0 - animation).abs() < 1e-3 && (actual.1 - secondary).abs() < 1e-3,
@@ -689,6 +705,29 @@ impl Harness {
                     self.history.user_gesture_in_progress(),
                     expected,
                     "{row}: user gesture"
+                );
+            }
+            Op::PageX(name, expected) => {
+                let index = self
+                    .history
+                    .entries
+                    .iter()
+                    .position(|entry| entry.route.name.as_deref() == Some(name))
+                    .expect("the row names a route in the history");
+                let context = self.history.route_context(
+                    index,
+                    TextDirection::Ltr,
+                    gpui::WeakEntity::new_invalid(),
+                );
+                let transition = self.history.entries[index]
+                    .transition
+                    .builtin()
+                    .expect("a built-in transition");
+                let page = gpui::size(px(800.), px(600.));
+                let x = f32::from(transitions::frame(transition, &context, page).translation.x);
+                assert!(
+                    (x - expected).abs() <= 1.,
+                    "{row}: {name} at x {x}, expected {expected}"
                 );
             }
         }
@@ -1380,7 +1419,7 @@ fn routes_test_lifecycle_traces() {
         ),
     ];
     for (row, initial, ops) in rows {
-        let mut history = History::new();
+        let mut history = History::new(PageTransitions::FALLBACK);
         history.add_initial([instant(initial)]);
         let mut harness = Harness {
             history,

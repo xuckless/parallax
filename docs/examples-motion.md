@@ -19,7 +19,7 @@ comment marks where a Phase 7 batch 2 API takes over:
 | Chains | a chain as data (fade in, then slide, then grow; "Play" replays it), a list staggering in 80 ms apart, and "Add" / "Remove" items entering with `FadeInRight.springify()` and leaving with `ZoomOut` through a `Presence` ([motion-chains.md](motion-chains.md)) | done |
 | Implicit | "Toggle": implicit width (spring), colour and corner radius (timed), a label in `animate_size`; a list whose rows move with a layout transition on "Insert", "Rotate" or a tap (removes it); "Moves:" cycles Reanimated's presets (`LAYOUTS`) | done ([motion-implicit.md](motion-implicit.md)) |
 | Hero | a tile opens large, its height a `Motion` spring | the tile flies to its large place above the tree |
-| Pages | the `Navigator`: "Push" pushes a page that slides in, "Back" / Escape / the mouse back button / a left-edge touch swipe pops it | per-platform page transitions |
+| Pages | the `Navigator` with the platform's page transition, or one picked from `TRANSITIONS` (any target): "Push" pushes a page, "Back" / Escape / the mouse back button / the platform's back gesture / a start-edge touch swipe (Cupertino) pops it | — |
 
 To add a screen: a row in `SCREENS`, its function, and its state in `Screens`.
 

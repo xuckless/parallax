@@ -18,13 +18,18 @@ use std::{
 use futures_channel::oneshot;
 use web_time::Instant;
 
+use gpui::WeakEntity;
+
 use super::{
-    NavigatorEvent, PopDisposition, PopInvokedCallback, Route, RouteId, RouteRef,
+    BackGestureStyle, Navigator, NavigatorEvent, PopDisposition, PopInvokedCallback, Route,
+    RouteAnimation, RouteContext, RouteId, RouteRef,
     back::{BackGesture, Settling},
+    route::RouteTransition,
 };
 use crate::{
     Error,
-    motion::{AnimationController, AnimationStatus},
+    motion::{AnimationController, AnimationStatus, latch_direction},
+    transitions::{PageTransitions, TextDirection},
 };
 
 /// A pop result on its way to the pusher, type-erased; [`super::Popped`] downcasts it.
@@ -182,6 +187,11 @@ pub(crate) struct Entry {
     completer: Option<Completer>,
     /// The route whose animation is this route's `secondaryAnimation` (`_secondaryAnimation.parent`).
     pub(crate) secondary: Option<RouteId>,
+    /// The route's transition and back gesture style, its own or the navigator's when it was added.
+    pub(crate) transition: RouteTransition,
+    pub(crate) back_gesture: BackGestureStyle,
+    /// The controller's latched direction (`CurvedAnimation._curveDirection`), read once a frame.
+    direction: Option<AnimationStatus>,
     last_announced_previous: Announced,
     last_announced_next: Announced,
     last_announced_popped_next: Announced,
@@ -234,13 +244,16 @@ pub(crate) struct History {
     pub(crate) settling: Vec<Settling>,
     /// The OS asks for less motion (`App::reduce_motion`): every controller reads it, see [`Self::set_reduce_motion`].
     reduce_motion: bool,
+    /// The transition and back gesture style of routes added without their own.
+    pub(crate) defaults: PageTransitions,
     /// Flutter's route call log (`install`, `didPush`, …), the oracle `routes_test.dart` reads.
     #[cfg(test)]
     pub(crate) trace: Vec<String>,
 }
 
 impl History {
-    pub(crate) fn new() -> Self {
+    /// An empty history whose routes default to `defaults`.
+    pub(crate) fn new(defaults: PageTransitions) -> Self {
         Self {
             entries: Vec::new(),
             next_id: 0,
@@ -254,6 +267,7 @@ impl History {
             back_gesture: BackGesture::Idle,
             settling: Vec::new(),
             reduce_motion: false,
+            defaults,
             #[cfg(test)]
             trace: Vec::new(),
         }
@@ -295,6 +309,9 @@ impl History {
         self.next_id += 1;
         Entry {
             id: RouteId(self.next_id),
+            transition: route.transition.resolve(self.defaults.transition),
+            back_gesture: route.back_gesture.unwrap_or(self.defaults.back_gesture),
+            direction: None,
             route,
             state,
             controller: None,
@@ -707,10 +724,53 @@ impl History {
         self.entries[index].controller.as_ref()
     }
 
-    /// The value of `id`'s animation, or 0 once it is gone (`kAlwaysDismissedAnimation`).
-    pub(crate) fn animation_value(&self, id: Option<RouteId>) -> f32 {
-        id.and_then(|id| self.controller(id))
-            .map_or(0., |controller| controller.value() as f32)
+    /// `id`'s animation as transitions read it, or `kAlwaysDismissedAnimation` once it is gone.
+    pub(crate) fn route_animation(&self, id: Option<RouteId>) -> RouteAnimation {
+        let Some(index) = id.and_then(|id| self.index_of(id)) else {
+            return RouteAnimation::DISMISSED;
+        };
+        let entry = &self.entries[index];
+        let Some(controller) = &entry.controller else {
+            return RouteAnimation::DISMISSED;
+        };
+        RouteAnimation {
+            value: controller.value() as f32,
+            status: controller.status(),
+            direction: entry.direction.unwrap_or(controller.status()),
+        }
+    }
+
+    /// What the route at `index` and its transition see.
+    pub(crate) fn route_context(
+        &self,
+        index: usize,
+        text_direction: TextDirection,
+        navigator: WeakEntity<Navigator>,
+    ) -> RouteContext {
+        let entry = &self.entries[index];
+        let above = entry.secondary.and_then(|id| self.index_of(id));
+        RouteContext {
+            id: entry.id,
+            name: entry.route.name.clone(),
+            animation: self.route_animation(Some(entry.id)),
+            secondary_animation: self.route_animation(entry.secondary),
+            secondary_transition: above.and_then(|above| self.entries[above].transition.builtin()),
+            opaque: entry.route.opaque,
+            user_gesture_in_progress: self.user_gesture_in_progress(),
+            back_gesture: self.pop_gesture(entry.id),
+            text_direction,
+            navigator,
+        }
+    }
+
+    /// Latches each controller's direction as `CurvedAnimation` does when it reads its parent: once a frame, before
+    /// the pages build.
+    pub(crate) fn observe_directions(&mut self) {
+        for entry in &mut self.entries {
+            if let Some(controller) = &entry.controller {
+                entry.direction = latch_direction(entry.direction, controller.status());
+            }
+        }
     }
 
     pub(crate) fn status_of(&self, id: RouteId) -> Option<AnimationStatus> {
@@ -905,10 +965,14 @@ impl History {
 
     /// `TransitionRoute.install`: the route gets its controller.
     fn install(&mut self, i: usize) {
-        let route = &self.entries[i].route;
+        let entry = &self.entries[i];
+        let (duration, reverse_duration) = entry
+            .route
+            .durations
+            .unwrap_or_else(|| entry.transition.durations());
         let mut controller = AnimationController::new()
-            .with_duration(route.transition_duration)
-            .with_reverse_duration(route.reverse_transition_duration);
+            .with_duration(duration)
+            .with_reverse_duration(reverse_duration);
         controller.set_os_reduce_motion(self.reduce_motion);
         self.entries[i].controller = Some(controller);
         self.log(i, |_| "install".into());

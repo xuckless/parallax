@@ -4229,6 +4229,7 @@ dependencies = [
  "parallax-gpui-platform",
  "parallax-gpui-web",
  "parallax-ios",
+ "parallax-motion",
  "parallax-web",
  "thiserror 2.0.21",
  "web-sys",

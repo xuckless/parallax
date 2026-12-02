@@ -31,11 +31,14 @@ use gpui::{
 
 pub use back::{BACK_GESTURE_WIDTH, DROPPED_SWIPE_PAGE_ANIMATION_DURATION, MIN_FLING_VELOCITY};
 pub use route::{
-    BackGestureProgress, BackGestureStyle, PageBuilder, PopInvoked, PopInvokedCallback, Route,
-    RouteContext, SwipeEdge, TransitionBuilder,
+    BackGestureProgress, BackGestureStyle, PageBuilder, PopGesture, PopInvoked, PopInvokedCallback,
+    Route, RouteAnimation, RouteContext, SwipeEdge, TransitionBuilder,
 };
 
-use crate::Error;
+use crate::{
+    Error,
+    transitions::{PageTransitions, TextDirection},
+};
 use back::BackInput;
 use history::{Effect, History, Payload};
 
@@ -61,7 +64,7 @@ pub fn bind_back_keys(cx: &mut App) {
 
 /// A route in one navigator; stays unique for the navigator's life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct RouteId(u64);
+pub struct RouteId(pub(crate) u64);
 
 /// A route as observers and predicates see it: its id and name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,11 +153,11 @@ fn payload<R: 'static>(result: R) -> Option<Payload> {
 }
 
 /// Which edge drag starts Cupertino's swipe back inside the navigator. iOS's own edge swipe arrives as a system back
-/// gesture and needs none; which targets turn it on is page-transition data (Phase 7 batch 2).
+/// gesture and needs none; which targets turn it on is a row of the behaviour table (`PageTransitions::edge_swipe`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeSwipe {
     Off,
-    /// A touch drag from the left edge strip ([`BACK_GESTURE_WIDTH`]).
+    /// A touch drag from the start edge strip ([`BACK_GESTURE_WIDTH`]): the left one, the right one right to left.
     Cupertino,
 }
 
@@ -163,6 +166,7 @@ pub struct Navigator {
     history: History,
     focus: FocusHandle,
     edge_swipe: EdgeSwipe,
+    text_direction: TextDirection,
     frames: element::Frames,
     drag: element::EdgeDrag,
 }
@@ -172,14 +176,16 @@ impl EventEmitter<NavigatorEvent> for Navigator {}
 impl Navigator {
     /// A navigator showing `initial` (bottom first), added without a transition (Flutter's initial routes).
     pub fn new(initial: impl IntoIterator<Item = Route>, cx: &mut Context<Self>) -> Self {
-        let mut history = History::new();
+        let defaults = PageTransitions::current(cx);
+        let mut history = History::new(defaults);
         history.add_initial(initial);
         // The initial route's observer events have no listener yet; Flutter reports them to observers given up front.
         let _ = history.take_events();
         Self {
             history,
             focus: cx.focus_handle(),
-            edge_swipe: EdgeSwipe::Off,
+            edge_swipe: defaults.edge_swipe,
+            text_direction: TextDirection::Ltr,
             frames: element::Frames::default(),
             drag: element::EdgeDrag::default(),
         }
@@ -188,6 +194,20 @@ impl Navigator {
     /// Turns Cupertino's edge drag on or off.
     pub fn set_edge_swipe(&mut self, edge_swipe: EdgeSwipe, cx: &mut Context<Self>) {
         self.edge_swipe = edge_swipe;
+        cx.notify();
+    }
+
+    /// Replaces the navigator's page transition defaults (the platform's row, from [`PageTransitions::current`]): routes
+    /// pushed from now on without their own transition or back gesture style take these, and the edge drag follows.
+    pub fn set_page_transitions(&mut self, transitions: PageTransitions, cx: &mut Context<Self>) {
+        self.history.defaults = transitions;
+        self.set_edge_swipe(transitions.edge_swipe, cx);
+    }
+
+    /// The layout direction: right to left mirrors Cupertino's slides and moves its edge drag to the right edge.
+    /// GPUI has no layout direction of its own, so the app sets it (Flutter reads `Directionality`).
+    pub fn set_text_direction(&mut self, text_direction: TextDirection, cx: &mut Context<Self>) {
+        self.text_direction = text_direction;
         cx.notify();
     }
 
