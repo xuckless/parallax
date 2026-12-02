@@ -55,6 +55,15 @@ descendant as focused. Android, iOS and web code: [crates/android](../crates/and
 and controls on iOS (UIAccessibility has no such trait); autocomplete, busy and controls on Android; required on
 Android below API 36; `aria-modal` on a web node that is not a dialog. iOS has no tab-bar trait on tab lists yet.
 
+## Roles the widgets use
+
+Desktop adapters map every AccessKit role. Web ([web-a11y-roles.md](web-a11y-roles.md)): combobox, listbox, option,
+tooltip, grid and gridcell are Parallax's rows (Flutter's engine has none); a `SpinButton` is an
+`<input type="range">` and reads as a slider. Android: combo boxes and menus are `Spinner`s, dialogs (alert too)
+`android.app.Dialog`, options and cells read their place from collection info; a tooltip node has no class. iOS:
+combo boxes, menu items and clickable options and grid cells carry the Button trait; a tab list has no tab-bar
+trait (an owner check by ear before adding one).
+
 ## Tests and owner checks
 
 Setters: `form_tests`, `relations::tests`, `modal::tests` ([patch-test.sh](patch-tests.md)). Adapters: AT-SPI

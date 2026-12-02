@@ -222,7 +222,7 @@ impl NodeWrapper<'_> {
             Role::DescriptionList | Role::List | Role::ListBox | Role::ScrollView => {
                 "android.widget.ListView"
             }
-            Role::Dialog => "android.app.Dialog",
+            Role::Dialog | Role::AlertDialog => "android.app.Dialog",
             Role::RootWebArea => "android.webkit.WebView",
             Role::MenuItem | Role::MenuItemCheckBox | Role::MenuItemRadio => {
                 "android.view.MenuItem"

@@ -884,34 +884,50 @@ fn window_accessibility_transitions() {
 fn form_states_reach_the_node_info() {
     type Row = (
         &'static str,
+        Role,
         fn(&mut Node),
         fn(&super::node::NodeWrapper) -> bool,
     );
-    let rows: [Row; 5] = [
+    let rows: [Row; 6] = [
         (
             "has_popup: a button that opens a menu can open a popup",
+            Role::Button,
             |n| n.set_has_popup(accesskit::HasPopup::Menu),
             |info| info.can_open_popup(),
         ),
         (
             "a plain button cannot",
+            Role::Button,
             |_| {},
             |info| !info.can_open_popup(),
         ),
         (
             "invalid: content invalid",
+            Role::Button,
             |n| n.set_invalid(accesskit::Invalid::True),
             |info| info.is_content_invalid(),
         ),
-        ("valid: not", |_| {}, |info| !info.is_content_invalid()),
+        (
+            "valid: not",
+            Role::Button,
+            |_| {},
+            |info| !info.is_content_invalid(),
+        ),
         (
             "required: field required",
+            Role::Button,
             |n| n.set_required(),
             |info| info.is_field_required(),
         ),
+        (
+            "an alert dialog is a dialog",
+            Role::AlertDialog,
+            |_| {},
+            |info| info.class_name() == "android.app.Dialog",
+        ),
     ];
-    for (name, build, holds) in rows {
-        let mut node = Node::new(Role::Button);
+    for (name, role, build, holds) in rows {
+        let mut node = Node::new(role);
         build(&mut node);
         let mut root = Node::new(Role::Window);
         root.set_children(vec![BUTTON]);
