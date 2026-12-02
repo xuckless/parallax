@@ -40,15 +40,16 @@ scripts/widgets-checks.sh wayland | x11          # Weston headless, Weston's tes
 scripts/widgets-checks.sh windows                # touch-inject, UI Automation
 scripts/widgets-checks.sh android [<serial>]     # adb input (touchscreen, keyevent, text), uiautomator
 scripts/widgets-checks.sh ios [<simulator>]      # macOS: idb (tap, key, text), idb describe-all
-scripts/widgets-checks.sh web chromium|firefox   # Playwright (widgets-web.mjs), parallax-web's semantics DOM
+scripts/widgets-checks.sh web chromium|firefox|firefox-touch   # Playwright (widgets-web.mjs), the semantics DOM
 scripts/widgets-checks.sh web chromium popover   # only rows whose widget/input/name contains "popover"
 ```
 
 Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s. Compared per
 target: presence, role (`ROLES`), name, a text field's value, a toggle's state, non-empty bounds, and focus where
 the API reports it (AT-SPI, UIA, uiautomator). A row a target cannot drive prints `skip` with why: Android and iOS
-have no screen-reader steps (TalkBack and VoiceOver are run by ear), idb sends no chords (`shift-tab`), iOS has no
-mouse, and Android's `input mouse` sends no button (Flutter's processor reads it as a trackpad pan,
+have no screen-reader steps (TalkBack and VoiceOver are run by ear), Playwright's Firefox page has a mouse or a touchscreen, not
+both (with touch on, its mouse reaches no pointer listener), so `firefox` runs the mouse rows and `firefox-touch`
+the touch rows; idb sends no chords (`shift-tab`), iOS has no mouse, and Android's `input mouse` sends no button (Flutter's processor reads it as a trackpad pan,
 [android-mouse.md](android-mouse.md)), so Android's mouse is left to parallax-android's host tests. uiautomator has no author ids, so Android finds nodes by name (a field, whose label is a hint uiautomator does
 not dump, by being the only one of its class); idb stops at a labelled group, so its frame is probed with
 `describe-point`. Logs and failed dumps:
@@ -60,7 +61,7 @@ cargo-parallax on PATH.
 [a11y-checks.md](a11y-checks.md)). Owner checks below.
 
 CI ([ci.md](ci.md)): `linux-touch` runs `wayland` and `x11`, `windows-touch` runs `windows`, `gate5-web` runs
-`web chromium` and `web firefox`, `gate5-ios` runs `ios`, `gate5-android` runs `android`.
+`web chromium`, `web firefox` and `web firefox-touch`, `gate5-ios` runs `ios`, `gate5-android` runs `android`.
 
 ## Owner checks
 

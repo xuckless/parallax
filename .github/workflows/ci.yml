@@ -597,6 +597,7 @@ jobs:
           failed=0
           CHROMIUM=google-chrome scripts/widgets-checks.sh web chromium || failed=1
           xvfb-run -a scripts/widgets-checks.sh web firefox || failed=1
+          xvfb-run -a scripts/widgets-checks.sh web firefox-touch || failed=1
           exit $failed
       - if: always()
         uses: actions/upload-artifact@v7.0.2

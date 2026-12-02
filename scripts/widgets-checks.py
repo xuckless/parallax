@@ -298,13 +298,20 @@ class Idb:
 
 
 class Web:
-    """A browser through widgets-web.mjs: WIDGETS_URL, WIDGETS_BROWSER (`chromium:<debugging port>` or `firefox`),
-    PLAYWRIGHT_DIR. Bounds and input are CSS px; the nodes are parallax-web's semantics elements."""
+    """A browser through widgets-web.mjs: WIDGETS_URL, WIDGETS_BROWSER (`chromium:<debugging port>`, `firefox` or
+    `firefox-touch`), PLAYWRIGHT_DIR. Bounds and input are CSS px; the nodes are parallax-web's semantics elements.
+    Playwright's Firefox page has touch or a mouse, not both (with touch on, its mouse reaches no pointer listener):
+    `firefox` runs the mouse rows, `firefox-touch` the touch rows, both the keyboard and screen-reader rows."""
     api, match, open_verb = "web", "id", "click"
     keys = "web"
     a11y_verbs = {"Click": None, "SetValue": None}
 
     def __init__(self):
+        browser = os.environ["WIDGETS_BROWSER"]
+        if browser == "firefox":
+            self.tap = None
+        if browser == "firefox-touch":
+            self.click, self.open_verb = None, "tap"
         self.helper = subprocess.Popen(
             ["node", os.path.join(REPO, "scripts", "widgets-web.mjs"), os.environ["WIDGETS_URL"],
              os.environ["WIDGETS_BROWSER"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -355,7 +362,7 @@ def unsupported(backend, step):
     verb, *args = step
     if verb == "settle":
         return None
-    if not hasattr(backend, verb):
+    if getattr(backend, verb, None) is None:
         return f"no {verb} on {backend.api}"
     if verb == "key" and backend.keys not in KEYS[args[0]]:
         return f"no {args[0]} key on {backend.api}"
@@ -368,18 +375,22 @@ class Run:
     def __init__(self, backend, table):
         self.backend = backend
         self.table = table
-        # The table's names by id: a name-matched API finds a row without a name by the node's name in `nodes`.
-        self.names = {row["id"]: row["name"] for row in table["nodes"] if "name" in row}
-        self.roles = {row["id"]: row["role"] for row in table["nodes"] if "role" in row}
+        # The table's names and roles by id, from every row (a `nodes` row wins): a name-matched API finds a row
+        # without a name by them.
+        rows = table["nodes"] + [row for check in table["checks"] for row in check["expect"]]
+        self.names = {row["id"]: row["name"] for row in reversed(rows) if "name" in row}
+        self.roles = {row["id"]: row["role"] for row in reversed(rows) if "role" in row}
         self.failures = 0
 
     def find(self, nodes, row):
         if self.backend.match == "id":
             return next((n for n in nodes if n.get("id") == row["id"]), None)
         name = row.get("name", self.names.get(row["id"]))
-        named = next((n for n in nodes if n.get("name") == name), None)
-        # A node whose name the API cannot read: the only node of the row's role.
         role = ROLES[self.backend.api].get(row.get("role", self.roles.get(row["id"])))
+        # Of the nodes with that name (a popover's trigger and dialog share one), the one of the row's role first.
+        named = sorted((n for n in nodes if n.get("name") == name), key=lambda n: n.get("role") != role)
+        named = named[0] if named else None
+        # A node whose name the API cannot read: the only node of the row's role.
         unnamed = [n for n in nodes if n.get("name") is None and n.get("role") == role]
         return named or (unnamed[0] if len(unnamed) == 1 else None)
 

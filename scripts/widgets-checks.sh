@@ -8,7 +8,7 @@
 #        scripts/widgets-checks.sh windows                  Git Bash on a desktop session (as windows-touch-checks.sh)
 #        scripts/widgets-checks.sh android [<serial>]       a running emulator (ANDROID_SERIAL or the only device)
 #        scripts/widgets-checks.sh ios [<simulator>]        macOS: an iOS simulator (default: the first iPhone)
-#        scripts/widgets-checks.sh web chromium|firefox     the demo served by `cargo parallax run web`
+#        scripts/widgets-checks.sh web chromium|firefox|firefox-touch   the demo served by `cargo parallax run web`
 #   Any further arguments pick checks: rows whose "widget/input/name" contains one ("popover", "touch").
 # Needs: cargo-parallax on PATH for android, ios and web; wayland, x11: what a11y-checks.sh needs; android:
 #        ANDROID_HOME; ios: idb and idb_companion (IDB, IDB_COMPANION_BIN as ios-a11y-checks.sh); web: Node 22,
@@ -87,7 +87,7 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
     IDB=${IDB:-idb} IOS_UDID=$udid WIDGETS_BUNDLE=io.github.xuckless.parallax.widgets checks idb "$@"
     ;;
   web)
-    browser=${1:?usage: scripts/widgets-checks.sh web chromium|firefox [check…]}
+    browser=${1:?usage: scripts/widgets-checks.sh web chromium|firefox|firefox-touch [check…]}
     shift
     http=8790 cdp=9240
     "$repo/scripts/run-check.sh" --detach --log "$WIDGETS_OUT/server.log" "$repo/examples/widgets" \
@@ -103,8 +103,8 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
         pids="$pids $!"
         for _ in $(seq 60); do curl -sf "http://127.0.0.1:$cdp/json/version" >/dev/null && break; sleep 0.5; done
         WIDGETS_BROWSER=chromium:$cdp ;;
-      firefox) WIDGETS_BROWSER=firefox ;;
-      *) echo "widgets-checks: web takes chromium or firefox" >&2; exit 2 ;;
+      firefox | firefox-touch) WIDGETS_BROWSER=$browser ;;
+      *) echo "widgets-checks: web takes chromium, firefox or firefox-touch" >&2; exit 2 ;;
     esac
     WIDGETS_URL=http://127.0.0.1:$http/ WIDGETS_BROWSER=$WIDGETS_BROWSER checks web "$@"
     ;;

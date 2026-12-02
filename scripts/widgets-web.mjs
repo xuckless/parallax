@@ -1,9 +1,10 @@
 // The web side of scripts/widgets-checks.py (docs/widgets-checks.md): holds one page of examples/widgets in a
 // browser through Playwright and answers the driver's commands, one JSON array a line on stdin, one JSON reply a line
 // on stdout ({"ok": true, "result": …} or {"ok": false, "error": "…"}).
-// Usage: node scripts/widgets-web.mjs <widgets url> <chromium:<debugging port> | firefox>
+// Usage: node scripts/widgets-web.mjs <widgets url> <chromium:<debugging port> | firefox | firefox-touch>
 //   chromium: a Chromium started as web-checks.mjs's is (--headless=new --remote-debugging-port=<port>
-//   --touch-events=enabled), attached over CDP; firefox: Playwright's build, launched here. Playwright comes from
+//   --touch-events=enabled), attached over CDP; firefox (a mouse) and firefox-touch (a touchscreen): Playwright's
+//   build, launched here. Playwright comes from
 //   PLAYWRIGHT_DIR (a folder whose node_modules holds it), its browsers from PLAYWRIGHT_BROWSERS_PATH.
 // Commands (coordinates in CSS px):
 //   ["launch"]                 load the page afresh, wait for "window open", turn semantics on (the placeholder a
@@ -34,10 +35,12 @@ if (browser.startsWith("chromium:")) {
     await sleep(60);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
-} else if (browser === "firefox") {
+} else if (browser === "firefox" || browser === "firefox-touch") {
   // Firefox refuses WebGL on a software GL (a GPU-less CI runner's llvmpipe) unless forced; GPUI needs WebGL2 there.
+  // A page with touch on gets no pointer events from Playwright's mouse, so touch is its own mode.
   const instance = await playwright.firefox.launch({ firefoxUserPrefs: { "webgl.force-enabled": true } });
-  const context = await instance.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true });
+  const hasTouch = browser === "firefox-touch";
+  const context = await instance.newContext({ viewport: { width: 412, height: 915 }, hasTouch });
   page = await context.newPage();
   touch = (x, y) => page.touchscreen.tap(x, y);
 } else {
