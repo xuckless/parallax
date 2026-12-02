@@ -28,6 +28,9 @@ what is painted under it). How the tree is built: [a11y-core.md](a11y-core.md). 
 | Dialog, sheets (fix-dialog) | dialog node | `aria_modal(true)` in place of `a11y_synthetic_children(…set_modal())`; 0110 then hides the page under it |
 | DatePicker (fix-dates) | trigger | `aria_has_popup(Dialog)` (APG date picker dialog), `aria_expanded`, `aria_controls(calendar)` |
 | TextField (fix-text) | field | `aria_required`, `aria_invalid` with the message as `aria_description` |
+| ScrollView, VirtualList (lists) | Refresh button | `aria_busy` while refreshing |
+| VirtualList (lists) | highlighted row | `aria_active_descendant_for(&list_focus)`; the sticky header copy `aria_hidden(true)` |
+| ListRow, Avatar (lists) | subtitle, value; a nameless avatar | `aria_description`, `aria_value`; `aria_hidden(true)` (decorative) |
 | Popover (fix-overlay-core) | trigger | `aria_has_popup(Dialog)`, `aria_expanded`, `aria_controls` |
 | Popover (fix-overlay-core) | content | `aria_hidden(true)` while it fades out closed (audit's DEFER row) |
 | Button, toggles (fix-overlay-core, toggles) | control | `aria_disabled` can replace the `A11yDisabled` wrapper; Checkbox, Radio: `aria_required` / `aria_invalid` once forms have validation |

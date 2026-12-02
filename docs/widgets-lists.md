@@ -1,0 +1,65 @@
+# Lists, rows and swipe actions
+
+[`list.rs`](../crates/widgets/src/list.rs) draws short lists (settings screens), [`virtual_list.rs`](../crates/widgets/src/virtual_list.rs)
+long ones; both build their rows from [`ListRow`](../crates/widgets/src/list.rs). Scrolling and pull to refresh:
+[widgets-scroll-view.md](widgets-scroll-view.md). Cards and avatars: [widgets-card-avatar.md](widgets-card-avatar.md).
+Styling contract: [widgets-styling.md](widgets-styling.md).
+
+```rust
+List::new("settings").list_style(ListStyle::InsetGrouped).section(
+    ListSection::new("network").header("Network").footer("…")
+        .row(ListRow::new("wifi").title("Wi-Fi").trailing(wifi_switch))
+        .row(ListRow::new("bt").title("Bluetooth").accessory(Accessory::Value("On".into()))
+            .accessory(Accessory::Chevron).on_click(open_bluetooth)))
+```
+
+- **Looks** (`ListStyle`): `Plain`, `Grouped`, `InsetGrouped` (UIKit's table styles, Flutter's `CupertinoListSection`);
+  `Separators::{None, Full, Inset}` (inset starts where the text does). A section header is a level-2 heading.
+- **Row slots**: `leading`, `title` + `subtitle` (or a `content` element), `trailing`, accessories (`Chevron`,
+  mirrored in RTL; `Checkmark`; `Value(text)`). Its surface is at least `lists.row_min_height` and the touch target.
+- **A row with `on_click`** is a focusable button (Tab, Enter, Space, tap, a screen reader's Click); without, a list
+  item. `selected(bool)` sets the selected look and `aria-selected`; `disabled(true)` mutes it and skips it.
+- **Swipe actions**: `trailing_actions` / `leading_actions` ([`SwipeAction`](../crates/widgets/src/list.rs),
+  `destructive()`, `tint`). A horizontal drag competes with the list's vertical pan through GPUI's touch arena
+  (`TouchDragKind::Horizontal`: the behaviour table's touch slop decides), so a vertical drag still scrolls and a tap
+  still taps. On release, React Native Gesture Handler's rule opens past half the actions; past them and 40% of the
+  row (or flung) a full swipe slides the row out and runs the outermost action (Flutter's `Dismissible`). A tap on an
+  open row or anywhere else closes it. Every action is also a **context-menu item** on the row (right click, long
+  press, Shift+F10, the Menu key, a screen reader's "show context menu"), so mouse, keyboard and screen readers
+  reach them without swiping.
+- **`VirtualList`** + app-owned `VirtualListState`: rows per section built only while visible (GPUI's `list`,
+  variable heights), optional section headers that stick at the top, `SelectionMode::{None, Single, Multiple}`.
+  It is one Tab stop, a listbox: arrows, Home/End, Page Up/Down move the highlight (the row is the list's active
+  descendant, patch 0109), Space chooses (toggles in multiple), Enter acts, Ctrl/Cmd+A selects all, Shift+F10 opens
+  the highlighted row's actions; `VirtualListEvent::{Activate, SelectionChange}`. Its rows' own `on_click` is
+  replaced by the list's.
+
+## Parts, states, motion
+
+| Parts (`ListPart`) | States a row sets | Motion (`ListMotion`) |
+|---|---|---|
+| `List`, `Section`, `Header`, `Footer`, `Row` (surface; GPUI `Styled` on a row is the box around it), `Leading`, `Title`, `Subtitle`, `Trailing`, `Accessory`, `Separator`, `Action` | `Hovered`, `Pressed`, `FocusVisible`, `Selected`, `Open` (swiped open), `Disabled` | `highlight` (`theme.motion.hover`), `swipe` (`theme.motion.swipe`, a spring that keeps the fling) |
+
+A `List`'s `.part`/`.part_state`/`.motion` reach every section and row in it; a row's own come after. Sizes:
+`theme.lists` ([theme_lists.rs](../crates/widgets/src/theme_lists.rs)).
+
+## Parity
+
+| Feature | gpui-kit | Flutter | React Aria / RN | Parallax |
+|---|---|---|---|---|
+| Row slots, selected, disabled | `ListItem` | `ListTile`, `CupertinoListTile` | `GridListItem` | present |
+| Grouped and inset-grouped sections, footers | — | `CupertinoListSection` | RN `SectionList` | present |
+| Virtualization | `VirtualList` | `ListView.builder` | `FlatList` | present (GPUI `list`) |
+| Sticky section headers | — | `SliverPersistentHeader` | `stickySectionHeadersEnabled` | present (virtual list); headers swap, no push-up |
+| Single / multiple selection, listbox keys | `List` delegate | — | `useGridList`, selection | present; typeahead and Shift range selection deferred (a later batch) |
+| Swipe actions, full swipe, destructive | — | `Dismissible` | RNGH `Swipeable` | present |
+| Swipe actions by keyboard / screen reader | — | `CustomSemanticsAction` | `accessibilityActions` | context menu: the fork has no AccessKit custom actions yet |
+| Reorder by drag | — | `ReorderableListView` | `react-native-draggable-flatlist` | deferred: needs a drag-and-drop over GPUI's `list` and an a11y move action; own batch |
+| Swipe by trackpad / mouse drag | — | (desktop) | — | deferred: a mouse drag would fight text selection; the context menu covers it |
+
+## Tests
+
+[list/tests.rs](../crates/widgets/src/list/tests.rs) (tree, activation by every input, swipes, the context menu, the
+styling contract), [swipe.rs](../crates/widgets/src/swipe.rs) (release rule rows), [virtual_list.rs](../crates/widgets/src/virtual_list.rs)
+(items ↔ sections, keys, selection, windowing, sticky header, Shift+F10). Demo: the Lists screen
+([examples-widgets.md](examples-widgets.md)).

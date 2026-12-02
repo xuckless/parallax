@@ -8,6 +8,21 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-widgets` lists and scrolling (docs/widgets-lists.md, widgets-scroll-view.md, widgets-card-avatar.md):
+  `ScrollView` (a keyboard-scrollable Tab stop on GPUI's scroll container) with pull to refresh (`on_refresh` returns
+  the work's `Task`; one `RefreshState` machine with Flutter's Material and Cupertino rules, picked per target by
+  `RefreshStyle::of`; touch and trackpad pulls, F5 and Ctrl/Cmd+R, a screen reader's Refresh button, reduce motion);
+  `List`, `ListSection`, `ListRow` (plain, grouped and inset-grouped looks; leading, title, subtitle, trailing and
+  accessory slots; separators; selected and disabled rows) with swipe actions (`SwipeAction`: the touch arena against
+  the list's scroll, React Native Gesture Handler's release rule, Flutter's full swipe, destructive styling, and a
+  context menu for mouse, keyboard and screen readers); `VirtualList` + `VirtualListState` (GPUI list virtualization,
+  sections with sticky headers, single or multiple selection, listbox keys with the row as active descendant,
+  `VirtualListEvent`); `Card` (header, media, content and footer slots; pressable as one button); `Avatar` and
+  `AvatarGroup` (image with initials or icon fallback, sizes, status dot or slot, "+N"). Every one follows the styling
+  contract (`ListPart`, `ScrollViewPart`, `CardPart`, `AvatarPart`; `ListMotion`, `ScrollViewMotion`, `CardMotion`).
+  Theme: a `lists` token group (`ListTokens`) and `motion.swipe`, `motion.refresh_snap`, `motion.refresh_dismiss`.
+- `examples/widgets`: a Lists screen (settings list, card, avatars, a 503-row inbox with pull to refresh and swipe
+  actions) and its check rows.
 - `parallax-widgets`: the theme as data (`Theme`: colour roles, control sizes, the touch-target minimum from the
   platform behaviour table, radius, shadow, motion and material tokens; the neutral light and dark preset, set with
   `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),
@@ -92,6 +107,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `.part_state(ButtonPart::Surface, State::Selected, f).part_state(ButtonPart::Surface, State::Disabled, g)`.
   `ResolvedPosition` has a new field, `available`. `Popup` places by side and flips (its `anchor` names the side
   and alignment) instead of clamping a corner. `TooltipLayer::shown_text` takes `cx`.
+- `parallax-widgets`: `Theme` has a new field, `lists` (`ListTokens::neutral(target)`), and `MotionTokens` three,
+  `swipe`, `refresh_snap` and `refresh_dismiss`: a theme built field by field sets them (`Theme::neutral` does).
 - `parallax-ext`: `TextFieldA11yExt::text_field_a11y` takes an `Editing` after `lines`: pass
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.
