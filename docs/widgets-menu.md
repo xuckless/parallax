@@ -66,7 +66,7 @@ Slots: the dropdown's trigger (`Button`), a row's `leading` element and `content
 | Groups, set positions, has-popup | partial | yes | yes | yes |
 | Links and external-link icon, `check_side` | yes | — | — | deferred: `on_select` + `cx.open_url`; layout is theme data |
 | Scrollbar | yes | yes | native | deferred: Parallax has no scrollbar widget yet |
-| Press-drag-release, close when the trigger scrolls away | — | yes | yes | deferred (ROADMAP, desktop nicety / policy) |
+| Press-drag-release, close when the trigger scrolls away | — | yes | yes | deferred (desktop nicety / policy) |
 | Space extending type-ahead | — | — | yes | deferred (rare in menus) |
 | Any element as trigger, app menu bar, native menus | yes | yes | yes | deferred (Phase 9 real OS menus) |
 

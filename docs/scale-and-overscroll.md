@@ -53,7 +53,7 @@ One copy of each Flutter piece: the scale recognizer tracks velocity with [0011]
 [0013](gesture-recognizers.md)'s `gpui::slops` and `gpui::constants`; the stretch spring is
 [0012](scroll-physics.md)'s `SpringSimulation` (GPUI's `SpringConfig`), the metrics its `ScrollMetrics`.
 
-Wave 12 wires them: the scale recognizer into touch dispatch next to the upstream `TouchGestureRecognizer`
+Two patches wire them: the scale recognizer into touch dispatch next to the upstream `TouchGestureRecognizer`
 (patch 0016: claims as the arena, results to `on_pinch`; [pinch.md](pinch.md)); patch 0017 drives the bouncing
 physics and the indicators from `div`'s scroll containers, chosen per target from the platform behaviour table
 ([overscroll.md](overscroll.md)).

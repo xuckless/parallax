@@ -1,6 +1,6 @@
 # CI
 
-[ci.yml](../.github/workflows/ci.yml) builds Parallax for the six targets of [ROADMAP Phase 0](../ROADMAP.md):
+[ci.yml](../.github/workflows/ci.yml) builds Parallax for the six targets:
 one job per target, no feature variants, plus one job each for the Java tests, the patch tests, Linux touch, Windows
 touch and the Android smoke test, and the seven Gate 5 jobs that run every example through `cargo parallax` from a clean
 checkout ([ci-gate5.md](ci-gate5.md)). Runs: [GitHub Actions](https://github.com/xuckless/parallax/actions).

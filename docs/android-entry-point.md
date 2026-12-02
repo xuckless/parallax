@@ -20,7 +20,7 @@ runs on every Activity's first surface, the first one's right after `launch`
 Apps that pick a platform themselves call `parallax_platform::current_platform`, which routes Android to
 `parallax_android::current_platform` ([platform.md](platform.md)).
 
-`Error` is public and exhaustive on 0.1.x, so variants are only added or deprecated (`AddFonts`, unused since patch 0002); it becomes `#[non_exhaustive]`, and deprecated variants go, on the next breaking line.
+`Error` is public and exhaustive today, so variants are only added or deprecated (`AddFonts`, unused since patch 0002); it becomes `#[non_exhaustive]`, and deprecated variants go, on the next breaking line.
 
 What GPUI asks of a platform that Android does not do yet: [android-stubs.md](android-stubs.md).
 

@@ -36,7 +36,7 @@ ScrollView::new("feed").label("Feed")
 
 | Feature | gpui-kit | Flutter | React Native | Parallax |
 |---|---|---|---|---|
-| Physics, bounce, stretch | `scroll_bounce`, `overscroll` | `ScrollPhysics` | `ScrollView` | the fork's patches 0012/0017 (`uniform_list` and `list` stop hard: ROADMAP Phase 2) |
+| Physics, bounce, stretch | `scroll_bounce`, `overscroll` | `ScrollPhysics` | `ScrollView` | the fork's patches 0012/0017 (`uniform_list` and `list` stop hard: [known-gaps.md](known-gaps.md)) |
 | Pull to refresh, per-platform look | — | `RefreshIndicator(.adaptive)` | `RefreshControl` | present |
 | Refresh by keyboard and screen reader | — | `show()` | — | present (F5, Ctrl/Cmd+R, the Refresh button) |
 | Keyboard scrolling | `Scrollable` | `Scrollable` shortcuts | — | present |

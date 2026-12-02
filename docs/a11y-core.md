@@ -4,7 +4,7 @@ Upstream GPUI builds an AccessKit tree from every element with an id and a role
 ([`window/a11y.rs`](../upstream/gpui-pre/src/window/a11y.rs), its `_accessibility` guide). Patches 0074–0076 and
 `parallax-ext`'s [`text_field_a11y`](../crates/ext/src/text_field_a11y.rs) fill four gaps. Platform adapters (Android,
 iOS, web, desktop) read the same tree; their docs say how each platform shows it. Activation's answer (patch 0094)
-and the heading level rule (patch 0091): [a11y-activation.md](a11y-activation.md). The plan: [ROADMAP.md](../ROADMAP.md) Phase 6.
+and the heading level rule (patch 0091): [a11y-activation.md](a11y-activation.md). Gate: [gate-6.md](gate-6.md).
 
 ## Live regions and announcements (patch 0074)
 

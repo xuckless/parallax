@@ -1,6 +1,6 @@
 # NativeView gate (0.1.10)
 
-The gate ([ROADMAP.md, Phase: NativeView](../ROADMAP.md#phase-nativeview), issue #1): per target, an example view
+The gate ([issue #1](https://github.com/xuckless/parallax/issues/1)): per target, an example view
 that changes every frame with a div over part of it; moving and resizing keeps hole and view in step; pointer and
 scroll over the view arrive view-relative and the div keeps its own; 0 GPUI frames/s while only the view updates; the
 alpha mode logged; no seams at 1.0 and 1.25. Every target runs [examples/native-view](../examples/native-view/)

@@ -1,7 +1,7 @@
 # Native views: the hole
 
 Part of [native-view.md](native-view.md): how each renderer cuts the hole a native view shows through, and when the
-window's surface blends. Plan: [ROADMAP.md, Phase: NativeView](../ROADMAP.md#phase-nativeview).
+window's surface blends. Gate: [native-view-gate.md](native-view-gate.md).
 
 The renderer turns `PrimitiveBatch::NativeViews` into a hole: the view's bounds, clipped to its content mask, replace
 what was painted beneath with transparent black, in paint order (Chromium's `ReplaceExistingQuadWithHolePunch`,

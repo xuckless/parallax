@@ -3,7 +3,7 @@
 [apple-native-view-checks.sh](../scripts/apple-native-view-checks.sh) runs
 [examples/native-view](../examples/native-view/) ([native-view-apple.md](native-view-apple.md#the-example))
 on an iOS simulator on pixl-mac and checks the acceptance list of
-[ROADMAP.md, Phase: NativeView](../ROADMAP.md#phase-nativeview) for patches 0059–0064. It rsyncs the repo (with
+[native-view-gate.md](native-view-gate.md) for patches 0059–0064. It rsyncs the repo (with
 `build/parallax-gpui`, so run [apply-patches.sh](../scripts/apply-patches.sh) first), builds the example as a bare
 .app from upstream's example Info.plist, drives it with idb as [traces.md](traces.md) does, and shuts its simulator
 and idb companion down after.

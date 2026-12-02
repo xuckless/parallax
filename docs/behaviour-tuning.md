@@ -36,4 +36,4 @@ container may set its own): [overscroll.md](overscroll.md). `haptics.long_press`
 `touch_slop` ([pinch.md](pinch.md)). `haptics.selection_handle_drag` is what `parallax_ext::text_selection` asks the app to play while a handle moves
 ([text-selection.md](text-selection.md)). The other `haptics` rows (`tap`, `picker_item`: no
 GPUI widget plays them yet), `min_touch_target`, the pan and scale slops and `drag_start_distance_motion_threshold`
-are data GPUI doesn't take yet; the widgets that later waves wire read them (ROADMAP Phase 2).
+are data GPUI doesn't take yet; widgets that need them read them from the table ([known-gaps.md](known-gaps.md)).

@@ -62,6 +62,6 @@ every toast (`ToastConfig::part`, `.motion`). Contract: [widgets-styling.md](wid
 | Hotkey, Escape | — | — | alt+T / F8, Escape | present (F6) |
 | Live region, assertive for errors | alert role | `liveRegion` | `aria-live` / `type` | present |
 | Safe area and keyboard | — | `SafeArea`, `viewInsets` | `offset` / RN `keyboardOffset` | present |
-| OS notifications | system delivery | — | — | deferred: Phase 9 (real OS UI) |
+| OS notifications | system delivery | — | — | deferred: a later plugin crate (ROADMAP, Phase 9) |
 | Per-toast placement | `placement` | — | `position` per toaster | deferred: one region per window |
 | Two-way swipe | — | `horizontal` | several directions | deferred: one direction per window |
