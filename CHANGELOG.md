@@ -8,6 +8,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-widgets` `TextField`: the text sits in a GPUI scroll view, so a finger drag scrolls overflowing text
+  (vertical in a text area, horizontal in a single line) with the platform's physics and flings, long press,
+  double tap and handles still select, and at the text's edge the drag goes on to the page (patch 0111 now also
+  chains scrolls: the innermost view that moves takes a scroll event). The Android selection toolbar offers Share
+  (Flutter's `PlatformPlugin.share`, `parallax_android::share_text`; `text_field::ShareText` is the hook the facade
+  sets). `parallax-ext`: `ToolbarButton::Share` and `toolbar_buttons`' new `Share` argument (breaking).
 - `parallax-widgets` `TextField` (fix round): a multi-line mode (`multi_line(min_rows, max_rows, submit)`: wraps,
   grows between its rows then scrolls, Enter breaks the line, a chosen Enter chord submits, Up/Down by visual line,
   page keys, one accessibility run per line); the text scrolls inside the field so long text and the caret stay in

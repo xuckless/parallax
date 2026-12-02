@@ -14,7 +14,8 @@
 | Clipboard keys and toolbar | ✓ | all | |
 | Touch selection: tap, double tap word, long press, handles, magnifier | ✓ | Flutter, native | Android: Flutter's ported engine; iOS: UIKit's `UITextInteraction` |
 | Touch menu: Cut, Copy, Paste, Select all | ✓ | all | Android draws Flutter's toolbar; iOS shows UIKit's edit menu (also Delete, AutoFill, and Look Up / Translate / Share where UIKit offers them) |
-| Android toolbar Share, process-text, autofill items | — | Android `EditText` (ActionMode) | Flutter's toolbar has none by default; needs an ActionMode bridge |
+| Android toolbar Share | ✓ | Flutter (`shareEnabled`), Android `EditText` | Flutter's `PlatformPlugin.share` (an `ACTION_SEND` chooser) over JNI; only for a non-blank, unobscured selection |
+| Android process-text (Translate) and autofill toolbar items | — | Android `EditText` (ActionMode), Flutter (`ProcessTextService`) | needs a `PROCESS_TEXT` query and result bridge; Share covers sending text on |
 | Secure text, runtime show / hide | ✓ | all | Flutter's brief show of the last typed character: — (not ported) |
 | Placeholder, helper text, error message, required | ✓ | Flutter (`InputDecoration`), React Aria | |
 | Max length, input mask | ✓ | Flutter, gpui-kit | character counter: — the app draws it from `text()` |
