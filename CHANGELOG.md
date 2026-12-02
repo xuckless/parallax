@@ -28,6 +28,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (`can_pop`, `on_pop_invoked`); back from Android's back key, iOS's edge swipe, Cupertino's edge drag (opt-in,
   released along `fastEaseInToSlowEaseOut`), Escape and the mouse back button
   ([docs/motion-navigator.md](docs/motion-navigator.md)).
+- `parallax-motion` implicit animations (ported from Flutter 3.50.1's `implicit_animations.dart` and
+  `AnimatedSize`, and React Native Reanimated 4.8's layout transitions): `window.animated(key, target, transition,
+  cx)` and `Implicit<T>` animate a value to each new target from where it is (a spring keeps its velocity),
+  `Phase::Ended` as `onEnd`; `.layout(id, transition)` paints an element moving to its new layout with
+  `LinearTransition` (`.springify()`), `SequencedTransition`, `FadingTransition`, `JumpingTransition`,
+  `CurvedTransition` or `EntryExitTransition`; `.animate_size(id, transition)` animates a box to its child's size;
+  `Edges<Pixels>` and `Corners<Pixels>` are motion values. See [docs/motion-implicit.md](docs/motion-implicit.md).
 - `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator).
 - Fork patches for motion, fork revision 4 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
   ([motion-layout-hooks.md](docs/motion-layout-hooks.md)) `Window::record_bounds` / `previous_bounds` /

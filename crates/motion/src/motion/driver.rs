@@ -88,7 +88,7 @@ pub enum Release<T> {
 }
 
 impl Transition {
-    pub(super) fn driver<T: MotionValue>(
+    pub(crate) fn driver<T: MotionValue>(
         self,
         from: T,
         velocity: T,

@@ -4,12 +4,18 @@
 
 pub mod curves; // curves.dart + tween.dart: Curve, every Flutter curve, Lerp for GPUI types, Tween
 pub use curves::{Animatable, Curve, Curves, Lerp, Tween};
+pub mod implicit; // implicit_animations.dart + AnimatedSize + Reanimated layout transitions: values that animate on change
 pub mod motion; // animation_controller.dart + Reanimated: Motion<T>, drivers (time, spring, decay, gesture), ticking
 pub mod navigator; // navigator.dart core: page stack, routes, back gestures
 
 pub use motion::{
     AnimationController, AnimationStatus, ControllerEvent, Decay, Driver, Motion, MotionExt,
     ReduceMotion, Release, Spring, Timing, Transition,
+};
+
+pub use implicit::{
+    CurvedTransition, EntryExitTransition, FadingTransition, Implicit, ImplicitExt,
+    JumpingTransition, LayoutExt, LayoutTransition, LinearTransition, SequencedTransition,
 };
 
 /// Errors of parallax-motion: one enum for the crate (curves and tweens, controllers, the navigator).

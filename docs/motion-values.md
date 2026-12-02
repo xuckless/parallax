@@ -17,7 +17,7 @@
 | `drive(my_driver)` | the app's `Driver` (`frame(elapsed) -> Frame`, `reduced(current)`) | |
 
 `T: MotionValue`: a `Lerp` (curves) split into up to four `f32` components (`f32`, `Pixels`, `Point`, `Size`,
-`Bounds`, `Hsla`, `Rgba`; add a type with one row in [components.rs](../crates/motion/src/motion/components.rs)).
+`Bounds`, `Edges`, `Corners`, `Hsla`, `Rgba`; add a type with one row in [components.rs](../crates/motion/src/motion/components.rs)).
 Velocities are `T`s in units per second. `track` feeds each pair of components to a `gpui::VelocityTracker` (public
 since [patch 0099](../patches/0099-public-velocity-tracker.patch)); a value held still 40 ms releases at rest. `set(v)`
 jumps without tracking.
