@@ -55,7 +55,7 @@ ROLES = {
             "ListBoxOption": "option", "AlertDialog": "alertdialog", "Menu": "menu", "MenuItem": "menuitem",
             "MenuItemCheckBox": "menuitemcheckbox", "MenuItemRadio": "menuitemradio", "Tooltip": "",
             "CheckBox": "checkbox", "RadioGroup": "radiogroup", "RadioButton": "radio", "Slider": "slider",
-            "SpinButton": "slider"},
+            "SpinButton": "slider", "Grid": "grid", "GridCell": "gridcell"},
 }
 
 # Key (GPUI's keystroke syntax, as the table writes it) → each tool's name or codes for it: Playwright's key name,
