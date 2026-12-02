@@ -678,6 +678,11 @@ fn a_loading_list_shows_a_loading_row(cx: &mut TestAppContext) {
         })
     };
     assert!(has_loading_row(cx), "a loading row");
+    let busy = tree(cx)
+        .nodes
+        .iter()
+        .any(|(_, node)| node.role() == A11yRole::ListBox && node.is_busy());
+    assert!(busy, "the listbox reads as busy");
     assert!(state.read_with(cx, |state, _| state.is_open()));
     cx.update(|window, cx| {
         state.update(cx, |state, cx| {

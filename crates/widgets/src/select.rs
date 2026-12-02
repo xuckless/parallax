@@ -493,7 +493,7 @@ impl RenderOnce for Select {
             &states,
             shown,
             title.is_none(),
-            trailing(clear, &look.styles, cx),
+            trailing(clear, &look, cx),
             cx,
         );
         let help_style = look.styles.resolve(

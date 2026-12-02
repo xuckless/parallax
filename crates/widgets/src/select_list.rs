@@ -783,12 +783,14 @@ impl Outline {
 
 /// The trigger's trailing control: a ✕ button that runs `clear` (gpui-kit's `cleanable`) when given, else the ▾.
 /// Both are at least the touch-target minimum wide and tall (the extra is transparent and may overhang the visible
-/// box), so a finger can hit them. A press on the ✕ does not reach the trigger.
+/// box), so a finger can hit them. A press on the ✕ does not reach the trigger. The ✕'s accessibility id is
+/// `<id>-clear`.
 pub(crate) fn trailing(
     clear: Option<(SharedString, Rc<dyn Fn(&mut Window, &mut App)>)>,
-    styles: &ListStyles,
+    look: &ListLook,
     cx: &App,
 ) -> AnyElement {
+    let styles = &look.styles;
     let theme = cx.theme();
     let (touch, muted) = (theme.size.min_touch_target, theme.colors.muted_foreground);
     let slot = div()
@@ -804,6 +806,9 @@ pub(crate) fn trailing(
             .id("clear")
             .role(Role::Button)
             .aria_label(label)
+            .when_some(look.accessibility_id.as_ref(), |this, id| {
+                this.accessibility_id(format!("{id}-clear"))
+            })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
@@ -894,7 +899,8 @@ pub(crate) fn anchored_list<S: ListOwner>(
     let rows = read.rows();
     let (active, selected, count) = (read.surface().popup().active(), read.selected(), rows.len());
     let groups: Vec<Option<&str>> = rows.iter().map(|(_, item)| item.group.as_deref()).collect();
-    let lines = Rc::new(lines(&groups, read.surface().loading));
+    let loading = read.surface().loading;
+    let lines = Rc::new(lines(&groups, loading));
     if let Some(line) = scroll_to.and_then(|row| line_of(&lines, row)) {
         read.surface()
             .scroll
@@ -1088,6 +1094,8 @@ pub(crate) fn anchored_list<S: ListOwner>(
     let list = div()
         .id("listbox")
         .role(Role::ListBox)
+        // More options on their way (patch 0110): screen readers say the list is busy.
+        .aria_busy(loading)
         .when_some(look.list_focus, |this, focus| this.track_focus(&focus))
         .when(look.typing, |this| this.key_context(TYPING_CONTEXT))
         .when_some(look.label, |this, label| this.aria_label(label))

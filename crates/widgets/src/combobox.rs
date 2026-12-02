@@ -610,7 +610,7 @@ impl RenderOnce for Combobox {
                     })
                     .child(field),
             )
-            .child(trailing(clear, &look.styles, cx));
+            .child(trailing(clear, &look, cx));
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
 
         // The field holds focus, so the root takes none of its own.
