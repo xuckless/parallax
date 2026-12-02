@@ -17,7 +17,7 @@ another key: a row. Every row is driven through the test platform on every famil
 | extend (Shift +) | Shift+arrows; Option+Shift word / paragraph (stops at the base); Cmd+Shift line / document (expands); Shift+Home / End (document) | Shift+arrows, Ctrl+Shift word, Ctrl+Shift+↑ / ↓ paragraph, Shift+Home / End, Ctrl+Shift+Home / End, Alt+Shift line / document, Shift+Page Up / Down |
 | delete character | Backspace, Delete (fn+Backspace), Ctrl+H, Ctrl+D | Backspace, Delete |
 | delete word | Option+Backspace / Delete | Ctrl+Backspace / Delete |
-| delete to line start / end | Cmd+Backspace / Delete; Ctrl+K (to paragraph end) | Alt+Backspace / Delete |
+| delete to line start / end | Cmd+Backspace / Delete; Ctrl+K (to paragraph end; at its end, just the line break, as NSTextView) | Alt+Backspace / Delete |
 | transpose | Ctrl+T | — |
 | select all, cut, copy, paste | Cmd+A, X, C, V | Ctrl+A, X, C, V; Shift+Delete, Ctrl+Insert, Shift+Insert |
 | undo, redo | Cmd+Z, Cmd+Shift+Z | Ctrl+Z, Ctrl+Shift+Z; Ctrl+Y (Linux, Windows) |
@@ -37,6 +37,6 @@ Composite widgets bind over the field: a combobox's ↑ / ↓ / Alt+↓ move its
 ## Undo
 
 Flutter's `UndoHistory` ([undo.rs](../crates/widgets/src/text_field/undo.rs)): changes within 500 ms are one step;
-composing text is not history except on Android (Gboard composes whole words), where the composing range is
+composing text is not history except on Android (Gboard composes whole words; the behaviour table's `composing_undo`), where the composing range is
 dropped; selection-only changes are no step; `set_text` is one. Undo during an open 500 ms window restores the
 value before it.

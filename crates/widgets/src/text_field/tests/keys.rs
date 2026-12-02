@@ -16,7 +16,7 @@ fn every_binding_on_every_family(cx: &mut TestAppContext) {
     // Unit → where it reaches back and forward from offset 7.
     let reach = |unit: Unit| match unit {
         Unit::Character | Unit::Word => (6, 8),
-        Unit::LineBreak | Unit::Paragraph => (6, 11),
+        Unit::LineBreak | Unit::Paragraph | Unit::ParagraphOrBreak => (6, 11),
         // Up keeps the column (offset 1); down from the last line is the end (Flutter's vertical run).
         Unit::Line => (1, 11),
         // A page is the field's two rows: a page up from the second row passes the first, so the start.
@@ -131,7 +131,11 @@ fn families_bind_the_native_keys() {
         (Family::Apple, "cmd-shift-z", Some(Command::Redo)),
         (Family::Apple, "ctrl-a", Some(line_start)),
         (Family::Apple, "cmd-left", Some(line_start)),
-        (Family::Apple, "ctrl-k", Some(delete(Unit::Paragraph, true))),
+        (
+            Family::Apple,
+            "ctrl-k",
+            Some(delete(Unit::ParagraphOrBreak, true)),
+        ),
         (
             Family::Apple,
             "ctrl-h",
@@ -181,5 +185,233 @@ fn hosts_pick_their_family() {
     ];
     for (os, family) in rows {
         assert_eq!(Family::of(os), family, "{os:?}");
+    }
+}
+
+/// A multi-line field holding `text` with the caret at `caret`, its keys bound for `family`.
+fn field_at<'a>(
+    cx: &'a mut TestAppContext,
+    family: Family,
+    text: &'static str,
+    caret: usize,
+) -> (
+    gpui::Entity<super::TextField>,
+    &'a mut gpui::VisualTestContext,
+) {
+    let (form, cx) = open(cx, |field| field.multi_line(1, None, None));
+    cx.update(|_, cx| {
+        cx.clear_key_bindings();
+        super::super::keys::bind(family, cx);
+    });
+    run(&form, cx, &[Step::Set(text)]);
+    let field = field(&form, cx);
+    cx.update(|window, cx| {
+        field.update(cx, |field, cx| {
+            field.set_selection(Selection::collapsed(caret), window, cx)
+        })
+    });
+    cx.run_until_parked();
+    (field, cx)
+}
+
+/// Paragraph keys next to a character wider than a byte (the review's panic: "café" and ctrl-k before the é), and
+/// AppKit's ctrl-k at a line break: (row, family, text, caret, keys, expected text, expected (base, extent)).
+#[gpui::test]
+fn paragraph_keys_beside_wide_characters(cx: &mut TestAppContext) {
+    type Row = (
+        &'static str,
+        Family,
+        &'static str,
+        usize,
+        &'static str,
+        &'static str,
+        (usize, usize),
+    );
+    let rows: [Row; 10] = [
+        (
+            "mac ctrl-k before é deletes to the paragraph's end",
+            Family::Apple,
+            "café",
+            3,
+            "ctrl-k",
+            "caf",
+            (3, 3),
+        ),
+        (
+            "mac alt-shift-up after é extends to the paragraph's start",
+            Family::Apple,
+            "café",
+            5,
+            "alt-shift-up",
+            "café",
+            (5, 0),
+        ),
+        (
+            "linux ctrl-shift-up after é extends to the paragraph's start",
+            Family::Linux,
+            "café",
+            5,
+            "ctrl-shift-up",
+            "café",
+            (5, 0),
+        ),
+        (
+            "windows ctrl-shift-up after é",
+            Family::Windows,
+            "x\ncafé",
+            7,
+            "ctrl-shift-up",
+            "x\ncafé",
+            (7, 2),
+        ),
+        (
+            "android ctrl-shift-down before 日 extends to the paragraph's end",
+            Family::Android,
+            "日本\n語",
+            0,
+            "ctrl-shift-down",
+            "日本\n語",
+            (0, 6),
+        ),
+        (
+            "linux ctrl-shift-up at a paragraph's start, before an emoji, goes to the one before",
+            Family::Linux,
+            "a\n👍🏽",
+            2,
+            "ctrl-shift-up",
+            "a\n👍🏽",
+            (2, 0),
+        ),
+        (
+            "linux ctrl-shift-down before a line break after 語 goes on to the next paragraph's end",
+            Family::Linux,
+            "語\nאב",
+            3,
+            "ctrl-shift-down",
+            "語\nאב",
+            (3, 8),
+        ),
+        (
+            "mac ctrl-k at a line break deletes only it (NSTextView's deleteToEndOfParagraph:)",
+            Family::Apple,
+            "ab\ncd",
+            2,
+            "ctrl-k",
+            "abcd",
+            (2, 2),
+        ),
+        (
+            "mac ctrl-k mid-paragraph stops before its line break",
+            Family::Apple,
+            "ab\ncd",
+            1,
+            "ctrl-k",
+            "a\ncd",
+            (1, 1),
+        ),
+        (
+            "mac ctrl-k at the text's end deletes nothing",
+            Family::Apple,
+            "ab\né",
+            5,
+            "ctrl-k",
+            "ab\né",
+            (5, 5),
+        ),
+    ];
+    for (name, family, text, caret, keys, expected, (base, extent)) in rows {
+        let (field, cx) = field_at(cx, family, text, caret);
+        cx.simulate_keystrokes(keys);
+        let found = field.read_with(cx, |field, _| (field.content.clone(), field.selection));
+        assert_eq!(
+            found,
+            (expected.to_string(), Selection { base, extent }),
+            "{name}"
+        );
+    }
+}
+
+/// Every unit, both ways, from every grapheme boundary of text in several scripts (and with the text obscured):
+/// moving, extending and deleting never panic and always land on a grapheme boundary. (row = script, unit; CRLF is
+/// stored as `\n`, so its row checks the normalized text.)
+#[gpui::test]
+fn units_keep_grapheme_boundaries_in_every_script(cx: &mut TestAppContext) {
+    use unicode_segmentation::UnicodeSegmentation as _;
+    let scripts = [
+        ("ASCII", "ab cd\nef gh"),
+        ("accented", "café naïve\nde\u{301}ja\u{300} é"),
+        ("emoji", "👨‍👩‍👧 👍🏽 x\n🇫🇷é"),
+        ("CJK", "日本語 中文\n漢字です"),
+        ("RTL", "שלום עולם\nمرحبا بك"),
+        ("CRLF", "ab\r\ncd\r\né"),
+    ];
+    let units = [
+        Unit::Character,
+        Unit::Word,
+        Unit::LineBreak,
+        Unit::Paragraph,
+        Unit::ParagraphOrBreak,
+        Unit::Line,
+        Unit::Page,
+        Unit::Document,
+    ];
+    let commands = |unit, forward| {
+        [
+            Command::Move { unit, forward },
+            Command::Extend { unit, forward },
+            Command::ExtendToCaret { unit, forward },
+            Command::Expand { unit, forward },
+            Command::Delete { unit, forward },
+        ]
+    };
+    for (script, text) in scripts {
+        for secure in [false, true] {
+            let (field, cx) = field_at(cx, Family::Linux, text, 0);
+            cx.update(|window, cx| {
+                field.update(cx, |field, cx| field.set_secure(secure, window, cx))
+            });
+            cx.run_until_parked();
+            let stored = field.read_with(cx, |field, _| field.content.clone());
+            let carets: Vec<usize> = stored
+                .grapheme_indices(true)
+                .map(|(index, _)| index)
+                .chain([stored.len()])
+                .collect();
+            for unit in units {
+                for forward in [false, true] {
+                    for command in commands(unit, forward) {
+                        for &caret in &carets {
+                            let (content, selection) = cx.update(|window, cx| {
+                                field.update(cx, |field, cx| {
+                                    field.selection = Selection::collapsed(caret);
+                                    field.command(command, window, cx);
+                                    (field.content.clone(), field.selection)
+                                })
+                            });
+                            // A delete's range, in the text before it: from the caret it leaves, as long as what
+                            // went. (What is left may join clusters: a combining mark after the gap.)
+                            let removed = stored.len() - content.len();
+                            let ends = match removed {
+                                0 => [selection.base, selection.extent],
+                                _ => [selection.extent, selection.extent + removed],
+                            };
+                            assert!(
+                                ends.iter().all(|end| carets.contains(end)),
+                                "{script} {unit:?} (secure {secure}): {command:?} from {caret} gave \
+                                 {selection:?} in {content:?}"
+                            );
+                            if removed > 0 {
+                                // Back to the text, drawn again: the next command reads its layout.
+                                cx.update(|window, cx| {
+                                    field.update(cx, |field, _| field.content = stored.clone());
+                                    window.refresh();
+                                });
+                                cx.run_until_parked();
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -223,6 +223,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets` bottom sheets: a finger dragging a sheet across its largest undimmed detent keeps dragging it
   (the sheet no longer becomes a new element as it turns modal), and below that detent Tab can leave it again
   (the focus trap is released).
+- `parallax-widgets` text field: paragraph keys beside a character wider than a byte ("café": Ctrl+K before the é
+  on macOS, Ctrl+Shift+Up after it elsewhere) and a triple click past a wide last character no longer panic; Up,
+  Down and clicks never leave the caret inside a grapheme cluster; Ctrl+K at a paragraph's end on macOS deletes only
+  the line break (NSTextView); an IME ending its composition (Android `finishComposingText`, macOS `unmarkText`)
+  now applies the mask and max length; `share` never sends a secure field's text; a secure field is always one
+  line (`multi_line` is not in effect while it is secure, Flutter's `obscureText` ⇒ `maxLines == 1`).
 
 ### Breaking changes and migration
 
@@ -240,7 +246,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-ext`: `TextFieldA11yExt::text_field_a11y` takes an `Editing` after `lines`: pass
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.
-- `parallax-platform`: `Behaviour` has a new field, `max_length`; code building a row by hand sets it.
+- `parallax-platform`: `Behaviour` has new fields, `max_length` and `composing_undo` (`ComposingUndo`, Flutter's
+  `shouldChangeUndoStack`); code building a row by hand sets them.
+- `parallax-widgets`: `CursorBlink` is an enum, `Steady | Blinking { interval, idle_timeout }`: `CursorBlink::steady()`
+  becomes `CursorBlink::Steady`; `interval()`, `idle_timeout()` and `is_steady()` are gone (match the variant).
+  `blinking(Duration::ZERO)` is `Steady`.
 - `parallax-widgets`: `ToggleStyles` and `.styles(…)` are gone: `.styles(|s| s.checked(f))` becomes
   `.part_state(TogglePart::Indicator, State::Checked, f)` (likewise `mixed` → `State::Mixed`, `disabled`). `SizeTokens::toggles`
   is one row per `ControlSize` (read `size.toggle(size)`). The toggles' `size(ControlSize)` shadows `Styled::size`, as

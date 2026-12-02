@@ -84,7 +84,7 @@ fn hello_theme(behaviour: &parallax::parallax_platform::behaviour::Behaviour) ->
         font_size: px(22.),
     };
     // A steady caret: the pixel checks look for it at any moment, never between blinks.
-    theme.motion.caret_blink = CursorBlink::steady();
+    theme.motion.caret_blink = CursorBlink::Steady;
     theme
 }
 

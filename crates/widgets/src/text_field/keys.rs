@@ -52,8 +52,12 @@ pub enum Unit {
     Word,
     /// The visual line's start or end (`ToLineBreak`).
     LineBreak,
-    /// The paragraph's start or end: up to a hard line break (`ToNextParagraphBoundary`).
+    /// The paragraph's start or end: up to a hard line break, on to the next paragraph's from its edge
+    /// (`ToNextParagraphBoundary`).
     Paragraph,
+    /// The paragraph's start or end, or just its line break when already there (AppKit's
+    /// `deleteToEndOfParagraph:`, which stops at the break rather than passing it).
+    ParagraphOrBreak,
     /// The line above or below, keeping the column (`VerticallyToAdjacentLine`).
     Line,
     /// A viewport above or below (`VerticallyToAdjacentPage`).
@@ -120,7 +124,7 @@ pub enum Command {
 
 use Command::{Delete, Enter, Expand, Extend, ExtendToCaret, Move, Scroll};
 use Family::{Android, Apple, Linux, Windows};
-use Unit::{Character, Document, Line, LineBreak, Page, Paragraph, Word};
+use Unit::{Character, Document, Line, LineBreak, Page, Paragraph, ParagraphOrBreak, Word};
 
 const ALL: &[Family] = &[Apple, Android, Linux, Windows];
 /// Flutter's `_commonShortcuts` and `_clipboardShortcuts` hosts.
@@ -255,7 +259,7 @@ pub(super) const KEYS: &[(&[Family], &str, Command)] = &[
     (APPLE, "ctrl-p", cmd!(Move, Line, false)),
     (APPLE, "ctrl-h", cmd!(Delete, Character, false)),
     (APPLE, "ctrl-d", cmd!(Delete, Character, true)),
-    (APPLE, "ctrl-k", cmd!(Delete, Paragraph, true)),
+    (APPLE, "ctrl-k", cmd!(Delete, ParagraphOrBreak, true)),
     // Enter: a multi-line field's line break or submit.
     (ALL, "enter", Enter(Chord::Plain)),
     (ALL, "shift-enter", Enter(Chord::Shift)),

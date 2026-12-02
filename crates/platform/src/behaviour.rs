@@ -114,6 +114,9 @@ pub struct Behaviour {
     /// `LengthLimitingTextInputFormatter.getDefaultMaxLengthEnforcement`: how a text field with a max length treats
     /// an IME's composing text past it (`parallax_widgets::text_field`).
     pub max_length: MaxLengthEnforcement,
+    /// `EditableText`'s `shouldChangeUndoStack`: whether a text field's undo history records a change made while an
+    /// IME composes (`parallax_widgets::text_field`).
+    pub composing_undo: ComposingUndo,
 }
 
 /// Flutter's `MaxLengthEnforcement`, without `none` (a field that does not enforce has no max length).
@@ -123,6 +126,16 @@ pub enum MaxLengthEnforcement {
     Enforced,
     /// Composing text may pass the limit; the result is cut to it when composition ends.
     TruncateAfterCompositionEnds,
+}
+
+/// Whether a change while an IME composes is an undo step: Flutter's `shouldChangeUndoStack` per platform.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComposingUndo {
+    /// A change while composing is not pushed.
+    Skipped,
+    /// Pushed, its composing range dropped (`undoStackModifier`), so undo never restarts the IME: Android's
+    /// keyboards (Gboard) compose whole words, which would otherwise never be history.
+    Kept,
 }
 
 /// Who handles a text field's selection gestures (tap, double tap, long press, handles) on a target.
@@ -335,6 +348,7 @@ pub const TABLE: [Behaviour; 5] = [
             edge_swipe: EdgeSwipe::Off,
         },
         max_length: MaxLengthEnforcement::Enforced,
+        composing_undo: ComposingUndo::Kept,
     },
     Behaviour {
         target: Target::Ios,
@@ -355,6 +369,7 @@ pub const TABLE: [Behaviour; 5] = [
         // UIKit's own edge swipe (upstream's `UIScreenEdgePanGestureRecognizer`) stands in for Cupertino's drag.
         page_transitions: CUPERTINO_SWIPED_BY_THE_PLATFORM,
         max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
+        composing_undo: ComposingUndo::Skipped,
     },
     Behaviour {
         target: Target::MacOs,
@@ -383,6 +398,7 @@ pub const TABLE: [Behaviour; 5] = [
             ..CUPERTINO_SWIPED_BY_THE_PLATFORM
         },
         max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
+        composing_undo: ComposingUndo::Skipped,
     },
     Behaviour {
         target: Target::Windows,
@@ -395,6 +411,7 @@ pub const TABLE: [Behaviour; 5] = [
         text_selection: TextSelectionControls::Flutter(WINDOWS_SELECTION),
         page_transitions: ZOOM,
         max_length: MaxLengthEnforcement::Enforced,
+        composing_undo: ComposingUndo::Skipped,
     },
     Behaviour {
         target: Target::Linux,
@@ -411,6 +428,7 @@ pub const TABLE: [Behaviour; 5] = [
         }),
         page_transitions: ZOOM,
         max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
+        composing_undo: ComposingUndo::Skipped,
     },
 ];
 
@@ -490,6 +508,7 @@ pub fn web_behaviour(host: Target) -> Result<Behaviour, Error> {
         page_transitions: transitions.with_transition(transitions.transition, false),
         // `kIsWeb` wins over the host in `getDefaultMaxLengthEnforcement`.
         max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
+        // `shouldChangeUndoStack` follows `defaultTargetPlatform`: the host's row.
         ..*row
     })
 }
@@ -1067,6 +1086,33 @@ mod tests {
         for (name, row, expected) in rows {
             // `Error` is not comparable on Android (it carries OS errors), so compare the value only.
             assert_eq!(row.ok().map(|row| row.max_length), Some(expected), "{name}");
+        }
+    }
+
+    /// editable_text.dart's `shouldChangeUndoStack` (its switch on `defaultTargetPlatform`): composing text is history
+    /// on Android only; the web follows its host.
+    #[test]
+    fn composing_undo_table() {
+        use ComposingUndo::{Kept, Skipped};
+        let rows = [
+            ("android", behaviour(Some(Target::Android)).copied(), Kept),
+            ("ios", behaviour(Some(Target::Ios)).copied(), Skipped),
+            ("macos", behaviour(Some(Target::MacOs)).copied(), Skipped),
+            (
+                "windows",
+                behaviour(Some(Target::Windows)).copied(),
+                Skipped,
+            ),
+            ("linux", behaviour(Some(Target::Linux)).copied(), Skipped),
+            ("web on android", web_behaviour(Target::Android), Kept),
+            ("web on macos", web_behaviour(Target::MacOs), Skipped),
+        ];
+        for (name, row, expected) in rows {
+            assert_eq!(
+                row.ok().map(|row| row.composing_undo),
+                Some(expected),
+                "{name}"
+            );
         }
     }
 

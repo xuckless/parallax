@@ -12,20 +12,12 @@
 use std::time::Duration;
 
 use parallax_ext::text_formatter::TextEditingValue;
+use parallax_platform::behaviour::ComposingUndo;
 use web_time::Instant;
 
 /// `_kThrottleDuration`: "chosen as a best fit for the behavior of Mac, Linux, and Windows undo/redo state save
 /// durations".
 const THROTTLE: Duration = Duration::from_millis(500);
-
-/// Whether composing text goes into the history: Flutter's `shouldChangeUndoStack` per platform.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Composing {
-    /// iOS, macOS, Linux, Windows: a change while composing is not pushed.
-    Skipped,
-    /// Android: pushed, its composing range dropped (`undoStackModifier`), so undo never restarts the IME.
-    Kept,
-}
 
 /// A change waiting for its throttle window to close (`_throttle`'s timer and argument).
 #[derive(Debug, Clone, PartialEq)]
@@ -42,12 +34,12 @@ pub(super) struct UndoHistory {
     pending: Option<Pending>,
     /// `_lastValue`: the value last pushed or applied, so the same value is never pushed twice.
     last: TextEditingValue,
-    composing: Composing,
+    composing: ComposingUndo,
 }
 
 impl UndoHistory {
     /// A history holding `value` (Flutter pushes the first value at once: there is nothing to throttle against).
-    pub(super) fn new(value: TextEditingValue, composing: Composing) -> Self {
+    pub(super) fn new(value: TextEditingValue, composing: ComposingUndo) -> Self {
         Self {
             list: vec![value.clone()],
             index: 0,
@@ -67,18 +59,18 @@ impl UndoHistory {
             .composing
             .as_ref()
             .is_some_and(|range| !range.is_empty());
-        if composing && self.composing == Composing::Skipped {
+        if composing && self.composing == ComposingUndo::Skipped {
             return;
         }
         if value.text == self.last.text && value.composing == self.last.composing {
             return;
         }
         let value = match self.composing {
-            Composing::Kept => TextEditingValue {
+            ComposingUndo::Kept => TextEditingValue {
                 composing: None,
                 ..value.clone()
             },
-            Composing::Skipped => value.clone(),
+            ComposingUndo::Skipped => value.clone(),
         };
         if value == self.last {
             return;
@@ -175,10 +167,10 @@ mod tests {
     #[test]
     fn undo_history_rows() {
         use Step::{Push, Redo, Undo};
-        let rows: Vec<(&str, Composing, Vec<Step>)> = vec![
+        let rows: Vec<(&str, ComposingUndo, Vec<Step>)> = vec![
             (
                 "allows undo and redo to be called using the keyboard",
-                Composing::Skipped,
+                ComposingUndo::Skipped,
                 vec![
                     Push(0, value("1")),
                     Push(600, value("12")),
@@ -192,7 +184,7 @@ mod tests {
             ),
             (
                 "changes within the throttle window are one undo step",
-                Composing::Skipped,
+                ComposingUndo::Skipped,
                 vec![
                     Push(0, value("a")),
                     Push(100, value("ab")),
@@ -202,12 +194,12 @@ mod tests {
             ),
             (
                 "undo during the throttle window restores the current value",
-                Composing::Skipped,
+                ComposingUndo::Skipped,
                 vec![Push(0, value("a")), Undo(100, Some("")), Redo(100, None)],
             ),
             (
                 "a push after undo drops the redo branch",
-                Composing::Skipped,
+                ComposingUndo::Skipped,
                 vec![
                     Push(0, value("a")),
                     Push(600, value("ab")),
@@ -219,7 +211,7 @@ mod tests {
             ),
             (
                 "does not save composing changes (except Android)",
-                Composing::Skipped,
+                ComposingUndo::Skipped,
                 vec![
                     Push(0, composing("n")),
                     Push(100, composing("ni")),
@@ -230,7 +222,7 @@ mod tests {
             ),
             (
                 "saves composing changes on Android, without the composing range",
-                Composing::Kept,
+                ComposingUndo::Kept,
                 vec![
                     Push(0, composing("hel")),
                     Push(600, composing("hello")),
@@ -240,7 +232,7 @@ mod tests {
             ),
             (
                 "a selection-only change is not a step",
-                Composing::Skipped,
+                ComposingUndo::Skipped,
                 vec![
                     Push(0, value("ab")),
                     Push(

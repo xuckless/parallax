@@ -39,15 +39,24 @@ pub(super) fn shown_offset(visibility: TextVisibility, content: &str, offset: us
     }
 }
 
-/// A byte offset in the text drawn as one in the field's text.
+/// A byte offset in the text drawn as one in the field's text, at a grapheme boundary: the shaper's index for a
+/// point may fall inside a cluster (between a letter and its combining mark, inside a character's bytes), where no
+/// caret may stand. Inside one, its start.
 fn content_offset(visibility: TextVisibility, content: &str, shown: usize) -> usize {
-    match visibility {
+    let offset = match visibility {
         TextVisibility::Plain => shown.min(content.len()),
         TextVisibility::Obscured => content
             .char_indices()
             .nth(shown / MASK.len_utf8())
             .map_or(content.len(), |(index, _)| index),
-    }
+    };
+    content
+        .grapheme_indices(true)
+        .map(|(index, _)| index)
+        .chain([content.len()])
+        .take_while(|index| *index <= offset)
+        .last()
+        .unwrap_or(0)
 }
 
 /// The text drawn for `content`.
@@ -215,11 +224,12 @@ pub(super) struct ShapedField<'a> {
 }
 
 impl ShapedField<'_> {
+    /// `offset` may sit inside a character: Flutter's `_moveToTextBoundary` steps one unit back from the text's end.
     fn shown(&self, offset: usize) -> usize {
         shown_offset(
             self.visibility,
             self.content,
-            offset.min(self.content.len()),
+            self.content.floor_char_boundary(offset),
         )
     }
 
@@ -335,10 +345,12 @@ impl TextLayout for ShapedField<'_> {
     }
 
     fn paragraph_at(&self, offset: usize) -> Range<usize> {
-        let start = self.content[..offset.min(self.content.len())]
+        // Inside a character (see `shown`): its start.
+        let offset = self.content.floor_char_boundary(offset);
+        let start = self.content[..offset]
             .rfind('\n')
             .map_or(0, |index| index + 1);
-        let end = self.content[offset.min(self.content.len())..]
+        let end = self.content[offset..]
             .find('\n')
             .map_or(self.content.len(), |index| offset + index);
         start..end
@@ -497,7 +509,7 @@ impl Element for TextElement {
         let (text, runs) = text_and_runs(field, window, parts.placeholder);
         let font_size = window.text_style().font_size.to_pixels(window.rem_size());
         let mut style = Style::default();
-        if let LineMode::Single = field.lines {
+        if let LineMode::Single = field.line_mode() {
             // As wide as its text (at least the field): the scroll view clips and scrolls it.
             let shaped = Shaped::new(text, &runs, font_size, None, line_height, window);
             style.size.width = (shaped.width + parts.caret_width).into();
@@ -533,7 +545,7 @@ impl Element for TextElement {
         let visibility = field.visibility();
         let (text, runs) = text_and_runs(field, window, parts.placeholder);
         let font_size = window.text_style().font_size.to_pixels(window.rem_size());
-        let wrap_width = match field.lines {
+        let wrap_width = match field.line_mode() {
             LineMode::Single => None,
             LineMode::Multi { .. } => Some(bounds.size.width),
         };

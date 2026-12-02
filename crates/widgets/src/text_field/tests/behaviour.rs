@@ -184,7 +184,7 @@ fn the_caret_blinks(cx: &mut TestAppContext) {
         ("Flutter's 500 ms blink", None, false),
         (
             "a steady caret (motion override)",
-            Some(CursorBlink::steady()),
+            Some(CursorBlink::Steady),
             true,
         ),
     ];
@@ -398,7 +398,7 @@ fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
             .part_state(TextFieldPart::Selection, State::Focused, move |style| {
                 style.bg(red)
             })
-            .motion(|motion| motion.caret_blink(CursorBlink::steady()))
+            .motion(|motion| motion.caret_blink(CursorBlink::Steady))
     });
     run(&form, cx, &[Step::Type("ab")]);
     let field = field(&form, cx);
@@ -415,5 +415,5 @@ fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
     assert_eq!(looks.caret, red, "caret part");
     assert_eq!(looks.caret_width, px(5.), "caret part width");
     assert_eq!(looks.selection, red, "selection part while focused");
-    assert_eq!(policy, CursorBlink::steady(), "motion override");
+    assert_eq!(policy, CursorBlink::Steady, "motion override");
 }

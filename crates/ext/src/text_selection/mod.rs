@@ -72,9 +72,11 @@ pub trait TextLayout {
     fn position_for_point(&self, point: Point<Pixels>) -> usize;
     /// `getWordBoundary`: the word (or run of spaces) around `offset`.
     fn word_boundary(&self, offset: usize) -> Range<usize>;
-    /// `getLineAtOffset`: the line holding `offset`.
+    /// `getLineAtOffset`: the line holding `offset`. `offset` may sit inside a character (`_moveToTextBoundary`
+    /// steps one unit back from the text's end): the character's line.
     fn line_at(&self, offset: usize) -> Range<usize>;
-    /// `ParagraphBoundary`: the paragraph (up to a line break) holding `offset`.
+    /// `ParagraphBoundary`: the paragraph (up to a line break) holding `offset`, which may sit inside a character
+    /// as in `line_at`.
     fn paragraph_at(&self, offset: usize) -> Range<usize>;
     /// `getLocalRectForCaret`: the caret at `offset`, a line high. At a soft line wrap one offset has two carets:
     /// `Upstream` is the end of the line before the wrap, `Downstream` the start of the line after it (Flutter's

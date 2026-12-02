@@ -80,6 +80,8 @@ enum Step {
     Compose(&'static str),
     /// The IME commits `text` over its marked range.
     Commit(&'static str),
+    /// The IME ends its composition where it stands (Android's `finishComposingText`, macOS's `unmarkText`).
+    Unmark,
     /// A screen reader's or IME's `setSelectedRange`, in UTF-16.
     SelectUtf16(Range<usize>),
     /// The app replaces the text.
@@ -102,6 +104,9 @@ fn run(form: &Entity<Form>, cx: &mut VisualTestContext, steps: &[Step]) {
                     field.replace_text_in_range(None, text, window, cx)
                 })
             }),
+            Step::Unmark => {
+                cx.update(|window, cx| field.update(cx, |field, cx| field.unmark_text(window, cx)))
+            }
             Step::SelectUtf16(range) => cx.update(|window, cx| {
                 field.update(cx, |field, cx| {
                     field.set_selected_text_range(range, window, cx)
@@ -131,7 +136,7 @@ fn with_max_length(
 /// (row, field, steps, expected text, expected selection (base, extent)).
 #[gpui::test]
 fn editing_rows(cx: &mut TestAppContext) {
-    use Step::{Commit, Compose, Keys, SelectUtf16, Set, Type};
+    use Step::{Commit, Compose, Keys, SelectUtf16, Set, Type, Unmark};
     type Build = Box<dyn FnOnce(TextField) -> TextField>;
     let plain = || -> Build { Box::new(|field| field) };
     type Row = (&'static str, Build, Vec<Step>, &'static str, (usize, usize));
@@ -297,6 +302,48 @@ y"),
             "abc",
             (3, 3),
         ),
+        (
+            "truncate after composition ends: unmarking cuts to the limit too",
+            Box::new(with_max_length(3, TruncateAfterCompositionEnds)),
+            vec![Type("ab"), Compose("cde"), Unmark],
+            "abc",
+            (3, 3),
+        ),
+        (
+            "enforced: unmarking keeps the cut text",
+            Box::new(with_max_length(3, Enforced)),
+            vec![Type("ab"), Compose("cde"), Unmark],
+            "abc",
+            (3, 3),
+        ),
+        (
+            "a mask formats composing text once it is unmarked",
+            Box::new(|field: TextField| field.mask(MaskPattern::new("(999)999-9999"))),
+            vec![Compose("5551"), Unmark],
+            "(555)1",
+            (6, 6),
+        ),
+        (
+            "a secure field is one line: multi_line is not in effect, Enter breaks no line",
+            Box::new(|field: TextField| {
+                field
+                    .multi_line(2, None, None)
+                    .configuration(TextInputConfiguration {
+                        secure: true,
+                        ..TextInputConfiguration::default()
+                    })
+            }),
+            vec![Type("a"), Keys("enter"), Commit("b\nc")],
+            "ab c",
+            (4, 4),
+        ),
+        (
+            "unmarking with nothing to format leaves the text",
+            plain(),
+            vec![Type("a"), Compose("bc"), Unmark, Type("d")],
+            "abcd",
+            (4, 4),
+        ),
     ];
     for (name, build, steps, text, (base, extent)) in rows {
         let (form, cx) = open(cx, build);
@@ -308,6 +355,65 @@ y"),
             (text.to_string(), Selection { base, extent }),
             "{name}"
         );
+    }
+}
+
+/// Each target's max length enforcement (its behaviour row) cuts composing text to the limit once the IME unmarks
+/// it, whether it was cut while composing (`Enforced`) or only now (`TruncateAfterCompositionEnds`).
+#[gpui::test]
+fn unmarking_applies_each_targets_max_length(cx: &mut TestAppContext) {
+    use Step::{Compose, Type, Unmark};
+    for target in [
+        Target::Android,
+        Target::Ios,
+        Target::MacOs,
+        Target::Windows,
+        Target::Linux,
+    ] {
+        let enforcement = behaviour(Some(target)).expect("a row").max_length;
+        let (form, cx) = open(cx, with_max_length(3, enforcement));
+        run(&form, cx, &[Type("ab"), Compose("cde"), Unmark]);
+        let found = field(&form, cx).read_with(cx, |field, _| {
+            (field.content.clone(), field.selection, field.marked.clone())
+        });
+        assert_eq!(
+            found,
+            ("abc".to_string(), Selection::collapsed(3), None),
+            "{target:?} ({enforcement:?})"
+        );
+    }
+}
+
+thread_local! {
+    /// What `share` sent to the platform's share sheet: a `fn` global cannot capture, so the test's sheet writes here.
+    static SHARED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Share sends the selection, never a secure field's, even one made secure while its toolbar was up.
+#[gpui::test]
+fn share_never_sends_secure_text(cx: &mut TestAppContext) {
+    let rows = [
+        ("a plain field shares its selection", false, vec!["secret"]),
+        ("a secure field shares nothing", true, vec![]),
+    ];
+    for (name, secure, expected) in rows {
+        SHARED.with(|shared| shared.borrow_mut().clear());
+        let (form, cx) = open(cx, |field| field);
+        cx.update(|_, cx| {
+            cx.set_global(super::ShareText(|text| {
+                SHARED.with(|shared| shared.borrow_mut().push(text.to_string()))
+            }))
+        });
+        run(&form, cx, &[Step::Type("secret"), Step::Keys("ctrl-a")]);
+        let field = field(&form, cx);
+        cx.update(|window, cx| {
+            field.update(cx, |field, cx| {
+                field.set_secure(secure, window, cx);
+                field.share(window, cx);
+            })
+        });
+        let shared = SHARED.with(|shared| shared.borrow().clone());
+        assert_eq!(shared, expected, "{name}");
     }
 }
 
@@ -612,6 +718,55 @@ fn mouse_selects_by_the_desktop_row(cx: &mut TestAppContext) {
                     })
                 }
             }
+        }
+        let found = field.read_with(cx, |field, _| field.selection);
+        assert_eq!(found, Selection { base, extent }, "{name}");
+    }
+}
+
+/// A triple click past the end of a text area ending in a wide character selects its last paragraph or line
+/// (`_moveToTextBoundary` steps one byte back, inside the "é"): one row per desktop target's triple-click
+/// boundary, and an obscured one.
+#[gpui::test]
+fn triple_click_past_a_wide_last_character(cx: &mut TestAppContext) {
+    let rows = [
+        ("windows: the paragraph", Target::Windows, false, (3, 8)),
+        ("macos: the paragraph", Target::MacOs, false, (3, 8)),
+        ("linux: the line", Target::Linux, false, (3, 8)),
+        // A secure field is one line whatever `multi_line` said (Flutter's `obscureText` ⇒ `maxLines == 1`): a
+        // triple click selects all of it on every target.
+        ("linux, secure: all of it", Target::Linux, true, (0, 8)),
+        ("windows, secure: all of it", Target::Windows, true, (0, 8)),
+    ];
+    for (name, target, secure, (base, extent)) in rows {
+        cx.update(crate::test_support::init_with_theme);
+        let rules = behaviour(Some(target)).expect("a row");
+        let (field, cx) = cx.add_window_view(|_, cx| TextField {
+            content: "ab\ncafé".into(),
+            selection_ui: TextSelection::for_behaviour(rules),
+            ..TextField::new("field", cx)
+                .multi_line(2, None, None)
+                .configuration(TextInputConfiguration {
+                    secure,
+                    ..TextInputConfiguration::default()
+                })
+        });
+        cx.run_until_parked();
+        let end = at(&field, cx, 8);
+        for click_count in 1..=3 {
+            cx.simulate_event(MouseDownEvent {
+                button: MouseButton::Left,
+                position: end,
+                modifiers: Modifiers::default(),
+                click_count,
+                first_mouse: false,
+            });
+            cx.simulate_event(MouseUpEvent {
+                button: MouseButton::Left,
+                position: end,
+                modifiers: Modifiers::default(),
+                click_count,
+            });
         }
         let found = field.read_with(cx, |field, _| field.selection);
         assert_eq!(found, Selection { base, extent }, "{name}");
