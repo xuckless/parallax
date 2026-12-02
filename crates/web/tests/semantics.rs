@@ -1530,6 +1530,53 @@ fn label_and_value_per_role() {
     }
 }
 
+/// Parallax: removing the element that has DOM focus (a closed dialog's button, a deleted row) gives focus back to
+/// GPUI's IME mirror, where keys reach GPUI, instead of leaving it on <body>; focus elsewhere stays put.
+/// (name, focus the node's element before its removal) → focus lands on the mirror.
+const REMOVED_FOCUS_ROWS: [(&str, bool, bool); 2] = [
+    (
+        "the focused element removed: focus goes to the mirror",
+        true,
+        true,
+    ),
+    ("an unfocused element removed: focus stays", false, false),
+];
+
+#[wasm_bindgen_test]
+fn removed_focus_returns_to_the_mirror() {
+    let document = web_sys::window().unwrap().document().unwrap();
+    for (name, focus_node, on_mirror) in REMOVED_FOCUS_ROWS {
+        let mut t = SemanticsTester::new();
+        let outside: web_sys::HtmlElement =
+            document.create_element("input").unwrap().unchecked_into();
+        document.body().unwrap().append_child(&outside).unwrap();
+        outside.focus().unwrap();
+        apply(&mut t, root_with(button(|_| {})));
+        if focus_node {
+            let element = t.element(1);
+            element.set_tab_index(0);
+            element.focus().unwrap();
+        }
+        apply(
+            &mut t,
+            [(
+                0,
+                node(Role::Window, (0.0, 0.0, 20.0, 20.0), |n| {
+                    n.set_children(vec![])
+                }),
+            )],
+        );
+        let active = document.active_element();
+        assert_eq!(
+            active.as_ref() == Some(t.mirror.as_ref()),
+            on_mirror,
+            "{name}: focus on {:?}",
+            active.map(|e| e.tag_name())
+        );
+        outside.remove();
+    }
+}
+
 /// One row per Flutter `nodes with … role` case (semantics_test.dart's alert, tabs, table, list, menu, landmarks,
 /// forms, progressBar groups, and checkable.dart's radio group): AccessKit role → the element's tag and `role`.
 const ROLE_ELEMENTS: &[(&str, Role, &str, Option<&str>)] = &[

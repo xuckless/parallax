@@ -96,6 +96,14 @@ impl SemanticsTextEditingStrategy {
             .ok()
     }
 
+    /// Gives DOM focus back to GPUI's IME mirror, whose keys GPUI's listeners read (after the focused semantics
+    /// element was removed).
+    pub fn focus_mirror(&self) {
+        if let Some(mirror) = self.mirror() {
+            super::dom::focus_without_scroll(&mirror);
+        }
+    }
+
     /// Attaches the field to the mirror: the mirror takes its label, description and required state and DOM focus,
     /// and the field's element owns it in place of its own `<input>`.
     fn activate(&self, field: ActiveTextField, attributes: MirrorAttributes) {
