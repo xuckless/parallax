@@ -8,7 +8,9 @@
 //! Flutter's role and behaviour code is kept as it is and the AccessKit glue is this file's tables.
 
 use gpui::Assertiveness;
-use gpui::accesskit::{Action, AutoComplete, HasPopup, Live, NodeId, Role, Toggled, TreeId};
+use gpui::accesskit::{
+    Action, AutoComplete, CustomAction, HasPopup, Live, NodeId, Role, Toggled, TreeId,
+};
 
 /// Flutter's `ui.Tristate`: a flag the node may have no opinion on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -89,11 +91,13 @@ pub enum SemanticsAction {
     Decrease,
     Focus,
     ScrollToOffset,
+    /// `customAction`: one of the node's [`SemanticsNodeUpdate::custom_actions`], named by the request's data.
+    CustomAction,
 }
 
 /// Flutter action ↔ AccessKit action, both ways: a node supports the Flutter action when it supports the AccessKit
 /// one, and a DOM event that sends the Flutter action sends the AccessKit request. Add a row to map another action.
-pub const ACTIONS: [(SemanticsAction, Action); 9] = [
+pub const ACTIONS: [(SemanticsAction, Action); 10] = [
     (SemanticsAction::Tap, Action::Click),
     (SemanticsAction::ScrollLeft, Action::ScrollLeft),
     (SemanticsAction::ScrollRight, Action::ScrollRight),
@@ -103,6 +107,7 @@ pub const ACTIONS: [(SemanticsAction, Action); 9] = [
     (SemanticsAction::Decrease, Action::Decrement),
     (SemanticsAction::Focus, Action::Focus),
     (SemanticsAction::ScrollToOffset, Action::SetScrollOffset),
+    (SemanticsAction::CustomAction, Action::CustomAction),
 ];
 
 impl SemanticsAction {
@@ -457,6 +462,10 @@ pub struct SemanticsNodeUpdate {
     pub active_descendant: Option<NodeId>,
     pub has_popup: Option<HasPopup>,
     pub auto_complete: Option<AutoComplete>,
+    /// The node's custom actions (GPUI's `aria_custom_action`): Flutter's `additionalActions` holds their ids and
+    /// its custom action updates their labels; AccessKit's node carries both. Flutter's web engine shows none;
+    /// Parallax gives each a button (`SemanticBehavior::CustomActions`).
+    pub custom_actions: Vec<CustomAction>,
 }
 
 /// A native view's element, which its placeholder's element `aria-owns` (Flutter's `getPlatformViewDomId`).
@@ -534,6 +543,7 @@ impl Default for SemanticsNodeUpdate {
             active_descendant: None,
             has_popup: None,
             auto_complete: None,
+            custom_actions: Vec::new(),
         }
     }
 }
@@ -731,6 +741,7 @@ impl SemanticsNodeUpdate {
                 .map(|active| semantics_id(active.id())),
             has_popup: data.has_popup(),
             auto_complete: data.auto_complete(),
+            custom_actions: data.custom_actions().to_vec(),
         }
     }
 
@@ -780,7 +791,26 @@ mod tests {
     #[test]
     fn accesskit_nodes_read_as_flutter_fields() {
         type Check = fn(&SemanticsNodeUpdate) -> bool;
-        let rows: [(&str, Node, bool, Check); 27] = [
+        let rows: [(&str, Node, bool, Check); 28] = [
+            (
+                "custom actions: each with its id and label, and the customAction action",
+                node(Role::ListItem, |n| {
+                    n.add_action(Action::CustomAction);
+                    n.push_custom_action(CustomAction {
+                        id: 3,
+                        description: "Delete".into(),
+                    });
+                }),
+                false,
+                |u| {
+                    u.has_action(SemanticsAction::CustomAction)
+                        && u.custom_actions
+                            == [CustomAction {
+                                id: 3,
+                                description: "Delete".into(),
+                            }]
+                },
+            ),
             ("button: isButton", node(Role::Button, |_| {}), false, |u| {
                 u.flags.is_button
             }),
