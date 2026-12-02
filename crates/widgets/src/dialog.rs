@@ -1301,8 +1301,6 @@ struct SheetRow {
     layout: HostLayout,
     /// How far the closed surface sits from its place, as a fraction of its extent (x, y).
     slide: (f32, f32),
-    /// Whether its extent is a width.
-    along_x: bool,
     /// Border and rounded corners only on the edge facing the content (component's sheet.rs).
     inner: InnerEdge,
 }
@@ -1313,25 +1311,21 @@ fn sheet_row(edge: Placement) -> SheetRow {
         Placement::Bottom => SheetRow {
             layout: |host| host.flex_col().justify_end().items_center(),
             slide: (0., 1.),
-            along_x: false,
             inner: |surface, border, radius| surface.border_t(border).rounded_t(radius),
         },
         Placement::Top => SheetRow {
             layout: |host| host.flex_col().justify_start().items_center(),
             slide: (0., -1.),
-            along_x: false,
             inner: |surface, border, radius| surface.border_b(border).rounded_b(radius),
         },
         Placement::Left => SheetRow {
             layout: |host| host.flex_row().justify_start(),
             slide: (-1., 0.),
-            along_x: true,
             inner: |surface, border, radius| surface.border_r(border).rounded_r(radius),
         },
         Placement::Right => SheetRow {
             layout: |host| host.flex_row().justify_end(),
             slide: (1., 0.),
-            along_x: true,
             inner: |surface, border, radius| surface.border_l(border).rounded_l(radius),
         },
     }
@@ -1656,14 +1650,14 @@ impl LayerView {
         } else {
             px(0.)
         };
-        let (layout, slide, along_x) = match (&sheet, bottom) {
+        let (layout, slide) = match (&sheet, bottom) {
             (Some(row), true) => {
                 let below = if smallest > px(0.) {
                     (smallest - height).max(px(0.)) / smallest
                 } else {
                     hidden
                 };
-                (row.layout, point(px(0.), (smallest + gap) * below), false)
+                (row.layout, point(px(0.), (smallest + gap) * below))
             }
             (Some(row), false) => (
                 row.layout,
@@ -1671,12 +1665,10 @@ impl LayerView {
                     extent * (row.slide.0 * hidden),
                     extent * (row.slide.1 * hidden),
                 ),
-                row.along_x,
             ),
             (None, _) => (
                 (|host: gpui::Div| host.items_center().justify_center()) as HostLayout,
                 point(px(0.), px(0.)),
-                false,
             ),
         };
 
@@ -2035,7 +2027,6 @@ impl LayerView {
                 this.child(div().absolute().inset_0().occlude())
             })
             .track_focus(&focus);
-        let _ = along_x;
         // A non-modal sheet lets Tab leave it.
         let surface = if modal {
             surface
