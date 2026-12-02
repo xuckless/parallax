@@ -8,6 +8,20 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-widgets` feedback widgets (ROADMAP Phase 8 batch 3), ported from GPUI Kit, Flutter and Sonner's rules:
+  `Toasts` / `Toast` (a window-level host: `show`, update by id, `dismiss`, `dismiss_all`, `promise`, `configure`;
+  `ToastMode::Stack`, `Queue`, `Expanded`; info, success, warning and danger rows; an action and a close button;
+  pauses on hover, focus, a held pointer and a hidden window; swipe by touch and mouse on Flutter's `Dismissible`
+  rule; any corner, mirrored in right to left, inside the safe area and above the keyboard; F6 focuses, Escape
+  closes; a polite or assertive live region), `ProgressBar` (range, buffer, value text, Flutter's endless
+  animation), `Spinner` (Material circular and iOS spokes looks from the theme, endless or a value), `Skeleton` and
+  `SkeletonGroup` (rect, circle, text lines; pulse or shimmer; hidden in a busy group), `Badge` (count with a cap,
+  dot, text; a logical corner; read as its child's description). Each follows the styling contract (parts, states,
+  `<Widget>Motion`); endless animations ask for no frames when hidden or under reduced motion. New theme group
+  `theme.feedback` (`FeedbackTokens`: status colours, toast, progress, spinner, skeleton, badge rows): a `Theme`
+  built by hand needs the field (breaking; nothing is published yet). The widgets demo has a Feedback screen with
+  check rows; `a11y-table` reads `busy` and `description`. docs/widgets-toast.md, docs/widgets-feedback.md.
+
 - `parallax-widgets`: the theme as data (`Theme`: colour roles, control sizes, the touch-target minimum from the
   platform behaviour table, radius, shadow, motion and material tokens; the neutral light and dark preset, set with
   `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),

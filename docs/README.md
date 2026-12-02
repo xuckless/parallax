@@ -169,5 +169,7 @@ How the code works:
 | [widgets-a11y-props.md](widgets-a11y-props.md) | Which accessibility property each widget sets (popup, autocomplete, invalid, required, busy, modal, hidden, controls, active descendant) and what every platform's screen reader gets from it |
 | [widgets-tooltip.md](widgets-tooltip.md) | `Tooltip`: hover and keyboard-focus delay, grace switching, long press on touch, Escape, described-by, the window's tooltip layer |
 | [widgets-menu.md](widgets-menu.md) | `DropdownMenu` and `ContextMenu`: items as data (check, radio, separator, label, submenu, shortcut hint), WAI-ARIA menu keys, type-ahead, RTL, screen-reader roles |
+| [widgets-toast.md](widgets-toast.md) | `Toasts` and `Toast`: queue, stack or spread out, update by id, promise, pauses, swipe (Flutter's `Dismissible`), placement with insets, F6 and Escape, live regions |
+| [widgets-feedback.md](widgets-feedback.md) | `ProgressBar`, `Spinner` (circular and spokes), `Skeleton`, `Badge`: behaviour, screen readers, endless animations without idle frames, parts and motion, parity |
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, the bottom sheet's drag (Flutter's rule), the modal flag |
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |

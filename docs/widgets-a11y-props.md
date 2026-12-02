@@ -31,7 +31,10 @@ what is painted under it). How the tree is built: [a11y-core.md](a11y-core.md). 
 | Popover (fix-overlay-core) | trigger | `aria_has_popup(Dialog)`, `aria_expanded`, `aria_controls` |
 | Popover (fix-overlay-core) | content | `aria_hidden(true)` while it fades out closed (audit's DEFER row) |
 | Button, toggles (fix-overlay-core, toggles) | control | `aria_disabled` can replace the `A11yDisabled` wrapper; Checkbox, Radio: `aria_required` / `aria_invalid` once forms have validation |
-| Not built yet | toast / status, app bar, tabs, progress | `Role::Status` + `aria_live(Polite)` or `window.announce`; `Role::Heading` + `aria_level(1)`; `Role::TabList` / `Tab` (`aria_selected`, `aria_controls(panel)`) / `TabPanel`; `Role::ProgressIndicator` + `aria_numeric_value` / min / max (none: indeterminate) |
+| Toast (feedback) | toast | `Role::Status` + `aria_live(Polite)`, or `Role::Alert` + `Assertive` for danger; `aria_hidden` while it leaves |
+| ProgressBar, Spinner (feedback) | indicator | `Role::ProgressIndicator`, `aria_numeric_value` / min / max, `aria_value` (value text); `aria_busy` and no value while endless |
+| Skeleton, Badge (feedback) | shapes; the badge's child | `aria_hidden` shapes inside a busy group (`aria_busy`); the badge text as the child's `aria_description` |
+| Not built yet | app bar, tabs | `Role::Heading` + `aria_level(1)`; `Role::TabList` / `Tab` (`aria_selected`, `aria_controls(panel)`) / `TabPanel` |
 
 ## What each platform gets
 
