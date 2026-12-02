@@ -369,11 +369,13 @@ impl Platform for AndroidPlatform {
             if text.is_null() {
                 return Ok(None);
             }
-            let text = JString::from(
-                env.call_method(&text, "toString", "()Ljava/lang/String;", &[])?
-                    .l()?,
-            );
-            Ok(Some(String::from(env.get_string(&text)?)))
+            let text = env
+                .call_method(&text, "toString", "()Ljava/lang/String;", &[])?
+                .l()?;
+            if text.is_null() {
+                return Ok(None);
+            }
+            Ok(Some(String::from(env.get_string(&JString::from(text))?)))
         });
         match read {
             Ok(text) => text.flatten().map(ClipboardItem::new_string),

@@ -66,7 +66,10 @@ impl AndroidDispatcher {
             )
         };
         if added != 1 {
-            return Err(Error::Os("ALooper_addFd", std::io::Error::last_os_error()));
+            let error = std::io::Error::last_os_error();
+            // SAFETY: `main_wake` was opened by `eventfd` above and never registered with the Looper.
+            unsafe { libc::close(main_wake) };
+            return Err(Error::Os("ALooper_addFd", error));
         }
 
         let (background, background_receiver) = PriorityQueueReceiver::new();
@@ -177,10 +180,12 @@ impl PlatformDispatcher for AndroidDispatcher {
     }
 
     fn dispatch_after(&self, duration: Duration, runnable: RunnableVariant) {
-        let timer = Timer {
-            due: Instant::now() + duration,
-            runnable,
+        let Some(due) = Instant::now().checked_add(duration) else {
+            // Unreachable deadline (e.g. `Duration::MAX`): leak rather than panic or drop off-thread.
+            mem::forget(runnable);
+            return;
         };
+        let timer = Timer { due, runnable };
         if let Err(error) = self.timers.send(timer) {
             // The timer thread is gone (shutting down): leak, as upstream's Linux dispatcher does.
             mem::forget(error);
