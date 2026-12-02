@@ -45,12 +45,24 @@ pub mod select_root;
 pub mod dialog;
 pub mod menu;
 pub mod tooltip;
+// Lists and scrolling (Wave 19 batch 3): scroll view with pull to refresh, list rows and sections, virtual list,
+// card, avatar (docs/widgets-lists.md).
+pub mod avatar;
+pub mod card;
+pub mod list;
+pub mod refresh;
+pub mod scroll_view;
+pub mod swipe;
+pub mod theme_lists;
+pub mod virtual_list;
 
 pub use a11y_disabled::A11yDisabledExt;
+pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, Matcher,
 };
+pub use card::{Card, CardMotion, CardPart};
 pub use checkbox::{Checkbox, CheckboxState};
 pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
 pub use combobox_root::ComboboxRoot;
@@ -62,6 +74,9 @@ pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
+pub use list::{
+    Accessory, List, ListMotion, ListPart, ListRow, ListSection, ListStyle, Separators, SwipeAction,
+};
 pub use menu::{
     ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
 };
@@ -69,21 +84,28 @@ pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
 pub use radio::{Radio, RadioGroup};
+pub use refresh::{RefreshEffect, RefreshInput, RefreshState};
 pub use root::{Root, RootPlugin};
+pub use scroll_view::{
+    IndicatorSlot, RefreshHandler, ScrollView, ScrollViewMotion, ScrollViewPart,
+};
 pub use select::{Select, SelectEvent, SelectState};
 pub use select_list::{ListInput, ListPopup, SelectItem, Target};
 pub use select_root::SelectRoot;
 pub use slider::{Slider, SliderEvent, SliderState, SliderValue, Thumb};
 pub use state_style::{Customize, PartStyles, State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
+pub use swipe::{Swipe, SwipeSide};
 pub use switch::Switch;
 pub use theme::{ActiveTheme, Appearance, Theme};
+pub use theme_lists::{ListTokens, RefreshRule, RefreshStyle, Trigger};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, RadiusTokens,
     ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use toggle_control::ToggleStyles;
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
+pub use virtual_list::{RowIndex, SelectionMode, VirtualList, VirtualListEvent, VirtualListState};
 
 use gpui::App;
 
@@ -112,6 +134,8 @@ pub fn init(cx: &mut App) {
     tooltip::init(cx);
     dialog::init(cx);
     menu::init(cx);
+    scroll_view::init(cx);
+    virtual_list::init(cx);
 }
 
 #[cfg(test)]

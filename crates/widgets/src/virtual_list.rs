@@ -1,0 +1,1088 @@
+// Keyboard and selection after adobe/react-spectrum packages/@react-aria/gridlist (useGridList) and
+// packages/@react-stately/selection (single and multiple selection, Space toggles, Enter acts, Home/End/Page keys).
+// Copyright 2020 Adobe. Apache-2.0, see third_party/react-aria/LICENSE. React Native's `SectionList` (rows per
+// section, sticky section headers) is the behaviour reference only, no code. Virtualization is GPUI's `list`
+// (variable heights), as gpui-kit crates/base/src/virtual_list.rs builds on GPUI's lists (reference, not ported).
+//
+// Changed: focus stays on the list and the highlighted row is its active descendant (patch 0109), as a listbox, so a
+// virtualized row scrolled out of view never holds focus. Dropped: React Aria's focus-follows-row, typeahead,
+// Shift+arrow range selection and drag and drop (docs/widgets-lists.md, Parity).
+
+//! A long list: rows in sections drawn only while visible, sticky section headers, single or multiple selection,
+//! the keyboard of a listbox, pull to refresh and swipe actions on its rows. See docs/widgets-lists.md.
+
+use std::{collections::BTreeSet, rc::Rc};
+
+use gpui::{
+    AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    Focusable, InteractiveElement as _, IntoElement, KeyBinding, ListAlignment, ParentElement as _,
+    RenderOnce, Role, ScrollEvent, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Task, Window, actions, div, list, prelude::FluentBuilder as _, px,
+};
+
+use crate::{
+    ActiveTheme as _, ListRow, ListStyle, PartStyles, ScrollViewPart, Separators, StyledExt as _,
+    actions::{
+        Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
+    },
+    refresh::RefreshInput,
+    scroll_view::{IndicatorSlot, Refresh, RefreshHandler, Refresher, ScrollViewMotion, indicator},
+    select_list::PAGE_SIZE,
+};
+
+actions!(
+    virtual_list,
+    [
+        /// Selects every row of a multiple-selection list (Ctrl+A / Cmd+A).
+        SelectAll
+    ]
+);
+
+const CONTEXT: &str = "VirtualList";
+
+/// A virtual list's keys (React Aria's `useGridList` / `useSelectableList`): arrows move the highlight, Home/End and
+/// Page Up/Down jump, Space selects (toggles in a multiple-selection list), Enter acts on the row, Ctrl/Cmd+A
+/// selects all, F5 or Ctrl/Cmd+R refreshes.
+pub(crate) fn init(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("up", SelectUp, Some(CONTEXT)),
+        KeyBinding::new("down", SelectDown, Some(CONTEXT)),
+        KeyBinding::new("home", SelectFirst, Some(CONTEXT)),
+        KeyBinding::new("end", SelectLast, Some(CONTEXT)),
+        KeyBinding::new("pageup", SelectPageUp, Some(CONTEXT)),
+        KeyBinding::new("pagedown", SelectPageDown, Some(CONTEXT)),
+        KeyBinding::new("enter", Confirm { secondary: false }, Some(CONTEXT)),
+        KeyBinding::new("space", Confirm { secondary: true }, Some(CONTEXT)),
+        KeyBinding::new("ctrl-a", SelectAll, Some(CONTEXT)),
+        KeyBinding::new("cmd-a", SelectAll, Some(CONTEXT)),
+        KeyBinding::new("f5", Refresh, Some(CONTEXT)),
+        KeyBinding::new("ctrl-r", Refresh, Some(CONTEXT)),
+        KeyBinding::new("cmd-r", Refresh, Some(CONTEXT)),
+    ]);
+}
+
+/// A row by its section and its place in the section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RowIndex {
+    pub section: usize,
+    pub row: usize,
+}
+
+impl RowIndex {
+    pub fn new(section: usize, row: usize) -> Self {
+        Self { section, row }
+    }
+}
+
+/// How many rows can be chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectionMode {
+    /// Rows are acted on, never chosen.
+    None,
+    /// One row at a time; choosing another replaces it.
+    Single,
+    /// Any number; Space and a click toggle a row.
+    Multiple,
+}
+
+/// What a virtual list tells the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VirtualListEvent {
+    /// The row was clicked, tapped or had Enter pressed on it (React Aria's `onAction`).
+    Activate(RowIndex),
+    /// The chosen rows changed; read them with [`VirtualListState::selected`].
+    SelectionChange,
+}
+
+/// One drawn item: a section's header or a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Item {
+    Header(usize),
+    Row(RowIndex),
+}
+
+/// The sections' layout: rows per section and whether each section starts with a header item. Pure, so the item
+/// arithmetic is tested without a window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Layout {
+    rows: Vec<usize>,
+    headers: bool,
+}
+
+impl Layout {
+    fn header_items(&self) -> usize {
+        usize::from(self.headers)
+    }
+
+    fn len(&self) -> usize {
+        self.rows
+            .iter()
+            .map(|rows| rows + self.header_items())
+            .sum()
+    }
+
+    /// The item at flat index `index`.
+    fn item(&self, mut index: usize) -> Option<Item> {
+        for (section, &rows) in self.rows.iter().enumerate() {
+            match (self.headers, index) {
+                (true, 0) => return Some(Item::Header(section)),
+                (true, _) => index -= 1,
+                (false, _) => {}
+            }
+            if index < rows {
+                return Some(Item::Row(RowIndex::new(section, index)));
+            }
+            index -= rows;
+        }
+        None
+    }
+
+    /// The flat index of `item`.
+    fn index(&self, item: Item) -> Option<usize> {
+        let (section, offset) = match item {
+            Item::Header(section) if self.headers => (section, 0),
+            Item::Header(_) => return None,
+            Item::Row(row) if row.row < *self.rows.get(row.section)? => {
+                (row.section, self.header_items() + row.row)
+            }
+            Item::Row(_) => return None,
+        };
+        let before: usize = self.rows[..section]
+            .iter()
+            .map(|rows| rows + self.header_items())
+            .sum();
+        Some(before + offset)
+    }
+
+    /// Every row, in order.
+    fn rows(&self) -> impl Iterator<Item = RowIndex> + '_ {
+        self.rows
+            .iter()
+            .enumerate()
+            .flat_map(|(section, &rows)| (0..rows).map(move |row| RowIndex::new(section, row)))
+    }
+
+    /// Where a key moves the highlight from `from` (none: nothing highlighted yet).
+    fn moved(&self, from: Option<RowIndex>, key: Move) -> Option<RowIndex> {
+        let rows: Vec<RowIndex> = self.rows().collect();
+        let last = rows.len().checked_sub(1)?;
+        let at = from.and_then(|from| rows.iter().position(|row| *row == from));
+        // Key → new position (React Aria's keyboard delegate: arrows stop at the ends, pages move ten).
+        let to = match (key, at) {
+            (Move::First, _) | (Move::Down | Move::PageDown, None) => 0,
+            (Move::Last, _) | (Move::Up | Move::PageUp, None) => last,
+            (Move::Up, Some(at)) => at.saturating_sub(1),
+            (Move::Down, Some(at)) => (at + 1).min(last),
+            (Move::PageUp, Some(at)) => at.saturating_sub(PAGE_SIZE),
+            (Move::PageDown, Some(at)) => (at + PAGE_SIZE).min(last),
+        };
+        rows.get(to).copied()
+    }
+}
+
+/// A key that moves the highlight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Move {
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    First,
+    Last,
+}
+
+/// The chosen rows after the user chose `row` in `mode` (React Stately's `select` / `toggleSelection`).
+fn choose(mode: SelectionMode, selected: &BTreeSet<RowIndex>, row: RowIndex) -> BTreeSet<RowIndex> {
+    match mode {
+        SelectionMode::None => selected.clone(),
+        SelectionMode::Single => BTreeSet::from([row]),
+        SelectionMode::Multiple => {
+            let mut next = selected.clone();
+            if !next.remove(&row) {
+                next.insert(row);
+            }
+            next
+        }
+    }
+}
+
+/// A virtual list's state, owned by the app: rows per section, selection, the keyboard highlight, the scroll
+/// position and the pull to refresh.
+pub struct VirtualListState {
+    focus: FocusHandle,
+    list: gpui::ListState,
+    layout: Layout,
+    mode: SelectionMode,
+    selected: BTreeSet<RowIndex>,
+    active: Option<RowIndex>,
+    refresher: Entity<Refresher>,
+}
+
+impl EventEmitter<VirtualListEvent> for VirtualListState {}
+
+impl Focusable for VirtualListState {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl VirtualListState {
+    /// A list of sections with `rows` rows each, no headers, no selection.
+    pub fn new(rows: impl IntoIterator<Item = usize>, cx: &mut Context<Self>) -> Self {
+        let layout = Layout {
+            rows: rows.into_iter().collect(),
+            headers: false,
+        };
+        let tokens = cx.theme().motion.clone();
+        Self {
+            focus: cx.focus_handle().tab_stop(true),
+            list: gpui::ListState::new(layout.len(), ListAlignment::Top, px(200.)),
+            layout,
+            mode: SelectionMode::None,
+            selected: BTreeSet::new(),
+            active: None,
+            refresher: cx.new(|_| Refresher::new(&tokens)),
+        }
+    }
+
+    /// Starts each section with a header item (drawn by [`VirtualList::header`]).
+    pub fn with_headers(mut self, headers: bool) -> Self {
+        self.layout.headers = headers;
+        self.list.reset(self.layout.len());
+        self
+    }
+
+    pub fn selection_mode(mut self, mode: SelectionMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    /// Replaces the row counts (data changed); keeps the chosen rows that still exist.
+    pub fn set_rows(&mut self, rows: impl IntoIterator<Item = usize>, cx: &mut Context<Self>) {
+        self.layout.rows = rows.into_iter().collect();
+        self.list.reset(self.layout.len());
+        let layout = self.layout.clone();
+        let exists = |row: &RowIndex| layout.index(Item::Row(*row)).is_some();
+        self.selected.retain(exists);
+        self.active = self.active.filter(exists);
+        cx.notify();
+    }
+
+    /// The chosen rows, in order.
+    pub fn selected(&self) -> impl Iterator<Item = RowIndex> + '_ {
+        self.selected.iter().copied()
+    }
+
+    pub fn is_selected(&self, row: RowIndex) -> bool {
+        self.selected.contains(&row)
+    }
+
+    /// Sets the chosen rows (no event).
+    pub fn set_selected(
+        &mut self,
+        rows: impl IntoIterator<Item = RowIndex>,
+        cx: &mut Context<Self>,
+    ) {
+        self.selected = rows.into_iter().collect();
+        cx.notify();
+    }
+
+    /// The keyboard-highlighted row.
+    pub fn active(&self) -> Option<RowIndex> {
+        self.active
+    }
+
+    /// Scrolls so `row` shows.
+    pub fn scroll_to(&self, row: RowIndex) {
+        if let Some(index) = self.layout.index(Item::Row(row)) {
+            self.list.scroll_to_reveal_item(index);
+        }
+    }
+
+    fn highlight(&mut self, row: Option<RowIndex>, cx: &mut Context<Self>) {
+        self.active = row;
+        if let Some(row) = row {
+            self.scroll_to(row);
+        }
+        cx.notify();
+    }
+
+    fn move_highlight(&mut self, key: Move, cx: &mut Context<Self>) {
+        let to = self.layout.moved(self.active, key);
+        self.highlight(to, cx);
+    }
+
+    /// The user chose `row` (a click, a tap, Space; `activate`: a click or Enter also acts on it).
+    fn pick(&mut self, row: RowIndex, activate: bool, cx: &mut Context<Self>) {
+        self.active = Some(row);
+        let next = choose(self.mode, &self.selected, row);
+        if next != self.selected {
+            self.selected = next;
+            cx.emit(VirtualListEvent::SelectionChange);
+        }
+        if activate {
+            cx.emit(VirtualListEvent::Activate(row));
+        }
+        cx.notify();
+    }
+
+    fn select_all(&mut self, cx: &mut Context<Self>) {
+        if self.mode == SelectionMode::Multiple {
+            self.selected = self.layout.rows().collect();
+            cx.emit(VirtualListEvent::SelectionChange);
+            cx.notify();
+        }
+    }
+
+    /// Whether the list shows its first item from the top (where a pull to refresh starts).
+    fn at_top(&self) -> bool {
+        let top = self.list.logical_scroll_top();
+        top.item_ix == 0 && top.offset_in_item <= px(0.)
+    }
+
+    /// The section whose header sticks at the top: the one the first visible item belongs to, once its own header
+    /// has scrolled away.
+    fn sticky_section(&self) -> Option<usize> {
+        let top = self.list.logical_scroll_top();
+        match self.layout.item(top.item_ix)? {
+            Item::Header(_) if top.offset_in_item <= px(0.) => None,
+            Item::Header(section) | Item::Row(RowIndex { section, .. }) => Some(section),
+        }
+    }
+}
+
+type RowBuilder = Rc<dyn Fn(RowIndex, &mut Window, &mut App) -> ListRow>;
+type HeaderBuilder = Rc<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
+
+/// A long list drawn from a [`VirtualListState`]: only visible rows are built (`row` is called for each), section
+/// headers stick at the top, and with [`on_refresh`](Self::on_refresh) it pulls to refresh. The list is one Tab
+/// stop (a listbox); arrows move its highlight.
+///
+/// ```ignore
+/// VirtualList::new("inbox", &inbox)
+///     .row(move |ix, _, _| ListRow::new(ix.row).title(mail[ix.row].subject.clone()))
+///     .on_refresh(|_, cx| cx.spawn(async move |cx| fetch(cx).await))
+/// ```
+#[derive(IntoElement)]
+pub struct VirtualList {
+    id: ElementId,
+    state: Entity<VirtualListState>,
+    style: StyleRefinement,
+    parts: PartStyles<ScrollViewPart>,
+    motion: Option<crate::Customize<ScrollViewMotion>>,
+    row: Option<RowBuilder>,
+    header: Option<HeaderBuilder>,
+    sticky: bool,
+    list_style: ListStyle,
+    separators: Separators,
+    refresh: Option<RefreshHandler>,
+    indicator: Option<IndicatorSlot>,
+    label: Option<SharedString>,
+    refresh_label: SharedString,
+}
+
+impl VirtualList {
+    pub fn new(id: impl Into<ElementId>, state: &Entity<VirtualListState>) -> Self {
+        Self {
+            id: id.into(),
+            state: state.clone(),
+            style: StyleRefinement::default(),
+            parts: PartStyles::default(),
+            motion: None,
+            row: None,
+            header: None,
+            sticky: true,
+            list_style: ListStyle::Plain,
+            separators: Separators::Inset,
+            refresh: None,
+            indicator: None,
+            label: None,
+            refresh_label: "Refresh".into(),
+        }
+    }
+
+    /// Builds the row at an index; called only for rows on screen. Its id must be unique in the list.
+    pub fn row(
+        mut self,
+        build: impl Fn(RowIndex, &mut Window, &mut App) -> ListRow + 'static,
+    ) -> Self {
+        self.row = Some(Rc::new(build));
+        self
+    }
+
+    /// Builds a section's header (the state needs [`VirtualListState::with_headers`]).
+    pub fn header(
+        mut self,
+        build: impl Fn(usize, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.header = Some(Rc::new(build));
+        self
+    }
+
+    /// Whether a section's header sticks at the top while its rows scroll (default on, as `SectionList` on iOS).
+    pub fn sticky_headers(mut self, sticky: bool) -> Self {
+        self.sticky = sticky;
+        self
+    }
+
+    pub fn list_style(mut self, style: ListStyle) -> Self {
+        self.list_style = style;
+        self
+    }
+
+    pub fn separators(mut self, separators: Separators) -> Self {
+        self.separators = separators;
+        self
+    }
+
+    /// Turns pull to refresh on (as [`ScrollView::on_refresh`](crate::ScrollView::on_refresh)).
+    pub fn on_refresh(
+        mut self,
+        refresh: impl Fn(&mut Window, &mut App) -> Task<()> + 'static,
+    ) -> Self {
+        self.refresh = Some(Rc::new(refresh));
+        self
+    }
+
+    /// Draws the refresh indicator's content instead of the default spinner.
+    pub fn indicator(
+        mut self,
+        slot: impl Fn(crate::RefreshState, f32, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.indicator = Some(Rc::new(slot));
+        self
+    }
+
+    /// The list's accessible name.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// The refresh button's accessible name (default "Refresh").
+    pub fn refresh_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.refresh_label = label.into();
+        self
+    }
+
+    /// Refines a part of the list's frame (`Root`, `Indicator`, `Spinner`) in every state.
+    pub fn part(
+        mut self,
+        part: ScrollViewPart,
+        build: impl FnOnce(crate::StateStyle) -> crate::StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part(part, build);
+        self
+    }
+
+    /// Changes the refresh indicator's transitions, starting from the theme's.
+    pub fn motion(
+        mut self,
+        build: impl FnOnce(ScrollViewMotion) -> ScrollViewMotion + 'static,
+    ) -> Self {
+        self.motion = Some(Box::new(build));
+        self
+    }
+}
+
+impl Styled for VirtualList {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for VirtualList {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let rule = theme.lists.refresh.rule();
+        let spinner_size = theme.lists.spinner_size;
+        let background = theme.colors.background;
+        let (ring, ring_width) = (theme.colors.ring, theme.size.focus_ring_width);
+        let reduce = theme.motion.reduce_motion.resolve(cx.reduce_motion());
+        let motion = ScrollViewMotion::from_theme(&theme.motion);
+        let motion = match self.motion {
+            Some(build) => build(motion),
+            None => motion,
+        };
+        let state = self.state.clone();
+        let (focus, list_state, refresher, layout, mode) = {
+            let state = state.read(cx);
+            (
+                state.focus.clone(),
+                state.list.clone(),
+                state.refresher.clone(),
+                state.layout.clone(),
+                state.mode,
+            )
+        };
+        let viewport = list_state.viewport_bounds().size.height;
+        let frame = refresher.update(cx, |refresher, cx| {
+            refresher.frame(viewport, spinner_size, &rule, &motion, reduce, window, cx)
+        });
+        let (row, header) = (self.row.clone(), self.header.clone());
+        let (list_style, separators) = (self.list_style, self.separators);
+        let items = {
+            let (state, layout, focus) = (state.clone(), layout.clone(), focus.clone());
+            move |index: usize, window: &mut Window, cx: &mut App| -> AnyElement {
+                match layout.item(index) {
+                    Some(Item::Header(section)) => match &header {
+                        Some(header) => div()
+                            .id(("header", section))
+                            .role(Role::Heading)
+                            .aria_level(2)
+                            .child(header(section, window, cx))
+                            .into_any_element(),
+                        None => div().into_any_element(),
+                    },
+                    Some(Item::Row(ix)) => {
+                        let Some(row) = &row else {
+                            return div().into_any_element();
+                        };
+                        let (selected, active) = {
+                            let state = state.read(cx);
+                            (state.is_selected(ix), state.active == Some(ix))
+                        };
+                        let last = layout
+                            .rows
+                            .get(ix.section)
+                            .is_some_and(|rows| ix.row + 1 == *rows);
+                        let pick = state.clone();
+                        let focus = focus.clone();
+                        row(ix, window, cx)
+                            .listbox_option(active, &focus)
+                            .in_list(list_style, separators, last)
+                            .when(mode != SelectionMode::None, |row| row.selected(selected))
+                            .on_click(move |_, window, cx| {
+                                window.focus(&focus, cx);
+                                pick.update(cx, |state, cx| state.pick(ix, true, cx));
+                            })
+                            .into_any_element()
+                    }
+                    None => div().into_any_element(),
+                }
+            }
+        };
+        let sticky = (self.sticky && layout.headers)
+            .then(|| state.read(cx).sticky_section())
+            .flatten()
+            .and_then(|section| {
+                self.header
+                    .as_ref()
+                    .map(|header| header(section, window, cx))
+            })
+            .map(|header| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .bg(background)
+                    .id("sticky-header")
+                    // A copy of the header that scrolled away: screen readers read the real one.
+                    .aria_hidden(true)
+                    .child(header)
+            });
+        let request = {
+            let (refresher, refresh) = (refresher.clone(), self.refresh.clone());
+            move |window: &mut Window, cx: &mut App| {
+                refresher.update(cx, |refresher, cx| {
+                    refresher.input(RefreshInput::Request, refresh.as_ref(), &rule, window, cx)
+                })
+            }
+        };
+        let indicator = self.refresh.is_some().then(|| {
+            indicator(
+                &self.id,
+                frame,
+                self.refresh_label.clone(),
+                self.indicator.as_ref(),
+                &self.parts,
+                request.clone(),
+                window,
+                cx,
+            )
+        });
+        let on =
+            |state: &Entity<VirtualListState>,
+             step: fn(&mut VirtualListState, &mut Context<VirtualListState>)| {
+                let state = state.clone();
+                move |cx: &mut App| state.update(cx, step)
+            };
+
+        div()
+            .id(self.id.clone())
+            .relative()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .min_h_0()
+            .role(Role::ListBox)
+            .when_some(self.label, |this, label| this.aria_label(label))
+            .key_context(CONTEXT)
+            .track_focus(&focus)
+            .border(ring_width)
+            .border_color(gpui::transparent_black())
+            .focus_visible(move |style| style.border_color(ring))
+            .on_action({
+                let step = on(&state, |state, cx| state.move_highlight(Move::Up, cx));
+                move |_: &SelectUp, _, cx| step(cx)
+            })
+            .on_action({
+                let step = on(&state, |state, cx| state.move_highlight(Move::Down, cx));
+                move |_: &SelectDown, _, cx| step(cx)
+            })
+            .on_action({
+                let step = on(&state, |state, cx| state.move_highlight(Move::PageUp, cx));
+                move |_: &SelectPageUp, _, cx| step(cx)
+            })
+            .on_action({
+                let step = on(&state, |state, cx| state.move_highlight(Move::PageDown, cx));
+                move |_: &SelectPageDown, _, cx| step(cx)
+            })
+            .on_action({
+                let step = on(&state, |state, cx| state.move_highlight(Move::First, cx));
+                move |_: &SelectFirst, _, cx| step(cx)
+            })
+            .on_action({
+                let step = on(&state, |state, cx| state.move_highlight(Move::Last, cx));
+                move |_: &SelectLast, _, cx| step(cx)
+            })
+            .on_action({
+                let state = state.clone();
+                move |confirm: &Confirm, _, cx| {
+                    state.update(cx, |state, cx| {
+                        // Enter acts on the row (and chooses it in a single-selection list); Space chooses, or acts
+                        // in a list without selection.
+                        let Some(row) = state.active else { return };
+                        let activate = !confirm.secondary || state.mode == SelectionMode::None;
+                        let choose = confirm.secondary || state.mode == SelectionMode::Single;
+                        match choose {
+                            true => state.pick(row, activate, cx),
+                            false => cx.emit(VirtualListEvent::Activate(row)),
+                        }
+                    })
+                }
+            })
+            .on_action({
+                let step = on(&state, |state, cx| state.select_all(cx));
+                move |_: &SelectAll, _, cx| step(cx)
+            })
+            .when(self.refresh.is_some(), |this| {
+                let request = request.clone();
+                this.on_action(move |_: &Refresh, window, cx| request(window, cx))
+            })
+            .on_scroll({
+                let (refresher, refresh, state) =
+                    (refresher.clone(), self.refresh.clone(), state.clone());
+                move |event: &ScrollEvent, window, cx| {
+                    let at_top = state.read(cx).at_top();
+                    refresher.update(cx, |refresher, cx| {
+                        refresher.scroll(event, at_top, refresh.as_ref(), &rule, window, cx)
+                    })
+                }
+            })
+            .child(
+                list(list_state, items)
+                    .id(ElementId::Name(format!("{}-scroll", self.id).into()))
+                    .role(Role::ScrollView)
+                    .flex_grow(1.)
+                    .pt(frame.inset),
+            )
+            .children(sticky)
+            .children(indicator)
+            .refine_style(&self.style)
+            .refine_style(&self.parts.resolve(ScrollViewPart::Root, &[]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout(rows: &[usize], headers: bool) -> Layout {
+        Layout {
+            rows: rows.to_vec(),
+            headers,
+        }
+    }
+
+    /// Flat items ↔ sections: headers first in each section, empty sections keep their header.
+    #[test]
+    fn items_map_to_sections_and_back() {
+        let with = layout(&[2, 0, 1], true);
+        let without = layout(&[2, 0, 1], false);
+        // (name, layout, flat index, item)
+        let rows = [
+            ("first header", &with, 0, Some(Item::Header(0))),
+            ("first row", &with, 1, Some(Item::Row(RowIndex::new(0, 0)))),
+            ("an empty section's header", &with, 3, Some(Item::Header(1))),
+            (
+                "after an empty section",
+                &with,
+                5,
+                Some(Item::Row(RowIndex::new(2, 0))),
+            ),
+            ("past the end", &with, 6, None),
+            (
+                "no headers: rows only",
+                &without,
+                2,
+                Some(Item::Row(RowIndex::new(2, 0))),
+            ),
+            ("no headers: past the end", &without, 3, None),
+        ];
+        for (name, layout, index, item) in rows {
+            assert_eq!(layout.item(index), item, "{name}");
+            if let Some(item) = item {
+                assert_eq!(layout.index(item), Some(index), "{name}: back");
+            }
+        }
+        assert_eq!(with.len(), 6);
+        assert_eq!(without.index(Item::Header(0)), None);
+        assert_eq!(
+            with.index(Item::Row(RowIndex::new(1, 0))),
+            None,
+            "no such row"
+        );
+    }
+
+    /// The keyboard delegate: one row per (from, key) → to, across sections, stopping at the ends.
+    #[test]
+    fn keys_move_the_highlight_across_sections() {
+        let layout = layout(&[3, 0, 12], true);
+        let at = RowIndex::new;
+        let rows = [
+            (
+                "down from nothing: the first row",
+                None,
+                Move::Down,
+                Some(at(0, 0)),
+            ),
+            (
+                "up from nothing: the last row",
+                None,
+                Move::Up,
+                Some(at(2, 11)),
+            ),
+            (
+                "down crosses a section and skips headers",
+                Some(at(0, 2)),
+                Move::Down,
+                Some(at(2, 0)),
+            ),
+            ("up crosses back", Some(at(2, 0)), Move::Up, Some(at(0, 2))),
+            (
+                "down stops at the last row",
+                Some(at(2, 11)),
+                Move::Down,
+                Some(at(2, 11)),
+            ),
+            (
+                "up stops at the first row",
+                Some(at(0, 0)),
+                Move::Up,
+                Some(at(0, 0)),
+            ),
+            (
+                "page down moves ten",
+                Some(at(0, 0)),
+                Move::PageDown,
+                Some(at(2, 7)),
+            ),
+            (
+                "page down stops at the end",
+                Some(at(2, 5)),
+                Move::PageDown,
+                Some(at(2, 11)),
+            ),
+            (
+                "page up stops at the start",
+                Some(at(2, 2)),
+                Move::PageUp,
+                Some(at(0, 0)),
+            ),
+            ("home", Some(at(2, 5)), Move::First, Some(at(0, 0))),
+            ("end", Some(at(0, 1)), Move::Last, Some(at(2, 11))),
+        ];
+        for (name, from, key, to) in rows {
+            assert_eq!(layout.moved(from, key), to, "{name}");
+        }
+        assert_eq!(
+            super::Layout {
+                rows: vec![],
+                headers: true
+            }
+            .moved(None, Move::Down),
+            None,
+            "empty list"
+        );
+    }
+
+    /// React Stately's selection: (mode, chosen before, row chosen) → chosen after.
+    #[test]
+    fn choosing_follows_the_selection_mode() {
+        let (a, b) = (RowIndex::new(0, 0), RowIndex::new(0, 1));
+        let rows = [
+            (
+                "none never chooses",
+                SelectionMode::None,
+                vec![a],
+                b,
+                vec![a],
+            ),
+            (
+                "single replaces",
+                SelectionMode::Single,
+                vec![a],
+                b,
+                vec![b],
+            ),
+            (
+                "single keeps a re-chosen row",
+                SelectionMode::Single,
+                vec![a],
+                a,
+                vec![a],
+            ),
+            (
+                "multiple adds",
+                SelectionMode::Multiple,
+                vec![a],
+                b,
+                vec![a, b],
+            ),
+            (
+                "multiple toggles off",
+                SelectionMode::Multiple,
+                vec![a, b],
+                a,
+                vec![b],
+            ),
+        ];
+        for (name, mode, before, row, after) in rows {
+            let before: BTreeSet<RowIndex> = before.into_iter().collect();
+            let after: BTreeSet<RowIndex> = after.into_iter().collect();
+            assert_eq!(choose(mode, &before, row), after, "{name}");
+        }
+    }
+
+    use std::cell::{Cell, RefCell};
+
+    use gpui::{
+        Render, ScrollDelta, TestAppContext, TouchPhase, VisualTestContext,
+        accesskit::{Node, NodeId, Role as A11yRole},
+        point,
+    };
+
+    use crate::{
+        ListRow,
+        button::tests::{press, tap},
+        test_support::init_with_theme,
+    };
+
+    type Build = fn(VirtualList) -> VirtualList;
+
+    /// A 300 × 400 inbox: a "Pinned" section of 3 and an "All" section of 200, headers, multiple selection; counts
+    /// the rows it builds and the refreshes.
+    struct Inbox {
+        state: Entity<VirtualListState>,
+        built: Rc<Cell<usize>>,
+        refreshes: Rc<Cell<usize>>,
+        build: Build,
+    }
+
+    impl Render for Inbox {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (built, refreshes) = (self.built.clone(), self.refreshes.clone());
+            let list = VirtualList::new("inbox", &self.state)
+                .label("Inbox")
+                .size_full()
+                .row(move |ix, _, _| {
+                    built.set(built.get() + 1);
+                    ListRow::new(("mail", ix.section * 1000 + ix.row))
+                        .title(format!("Mail {}.{}", ix.section, ix.row))
+                })
+                .header(|section, _, _| ["Pinned", "All"][section].into_any_element())
+                .on_refresh(move |_, _| {
+                    refreshes.set(refreshes.get() + 1);
+                    Task::ready(())
+                });
+            div().size(px(300.)).h(px(400.)).child((self.build)(list))
+        }
+    }
+
+    type Events = Rc<RefCell<Vec<VirtualListEvent>>>;
+
+    struct Opened<'a> {
+        cx: &'a mut VisualTestContext,
+        state: Entity<VirtualListState>,
+        built: Rc<Cell<usize>>,
+        refreshes: Rc<Cell<usize>>,
+        events: Events,
+    }
+
+    fn open(cx: &mut TestAppContext, build: Build) -> Opened<'_> {
+        cx.update(init_with_theme);
+        let (built, refreshes) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+        let events: Events = Rc::default();
+        let state = cx.update(|cx| {
+            cx.new(|cx| {
+                VirtualListState::new([3, 200], cx)
+                    .with_headers(true)
+                    .selection_mode(SelectionMode::Multiple)
+            })
+        });
+        cx.update(|cx| {
+            let events = events.clone();
+            cx.subscribe(&state, move |_, event, _| events.borrow_mut().push(*event))
+                .detach();
+        });
+        let (_, cx) = cx.add_window_view({
+            let (state, built, refreshes) = (state.clone(), built.clone(), refreshes.clone());
+            move |_, _| Inbox {
+                state,
+                built,
+                refreshes,
+                build,
+            }
+        });
+        cx.simulate_a11y_activation();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        Opened {
+            cx,
+            state,
+            built,
+            refreshes,
+            events,
+        }
+    }
+
+    /// The window's tree now (GPUI sends the whole tree each frame).
+    fn live(cx: &mut VisualTestContext) -> Vec<(NodeId, Node)> {
+        cx.a11y_tree_updates().pop().expect("a tree update").nodes
+    }
+
+    /// Only the rows on screen are built, however long the list (React Native's `FlatList` windowing).
+    #[gpui::test]
+    fn only_visible_rows_are_built(cx: &mut TestAppContext) {
+        let opened = open(cx, |list| list);
+        let built = opened.built.get();
+        assert!(built > 3 && built < 40, "built {built} of 203 rows");
+    }
+
+    /// The keyboard of a listbox: arrows across sections, Enter acts, Space toggles, Ctrl+A selects all, F5
+    /// refreshes; the highlighted row is the focused list's active descendant.
+    #[gpui::test]
+    fn keys_move_choose_act_and_refresh(cx: &mut TestAppContext) {
+        let Opened {
+            cx,
+            state,
+            refreshes,
+            events,
+            ..
+        } = open(cx, |list| list);
+        let focus = state.read_with(cx, |state, _| state.focus.clone());
+        cx.update(|window, cx| window.focus(&focus, cx));
+        for _ in 0..4 {
+            press(cx, "down");
+        }
+        let row = RowIndex::new(1, 0);
+        assert_eq!(
+            state.read_with(cx, |state, _| state.active()),
+            Some(row),
+            "down crosses into All"
+        );
+        press(cx, "enter");
+        press(cx, "space");
+        assert_eq!(
+            &*events.borrow(),
+            &[
+                VirtualListEvent::Activate(row),
+                VirtualListEvent::SelectionChange
+            ]
+        );
+        assert!(state.read_with(cx, |state, _| state.is_selected(row)));
+        press(cx, "ctrl-a");
+        assert_eq!(
+            state.read_with(cx, |state, _| state.selected().count()),
+            203
+        );
+        press(cx, "f5");
+        assert_eq!(refreshes.get(), 1);
+
+        let nodes = live(cx);
+        let list = nodes
+            .iter()
+            .find(|(_, node)| node.role() == A11yRole::ListBox)
+            .map(|(_, node)| node.clone())
+            .expect("a listbox");
+        let (active, option) = nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("Mail 1.0"))
+            .map(|(id, node)| (*id, node.clone()))
+            .expect("the highlighted row");
+        assert_eq!(option.role(), A11yRole::ListBoxOption);
+        assert_eq!(option.is_selected(), Some(true));
+        assert_eq!(list.active_descendant(), Some(active));
+    }
+
+    /// A tap on a row chooses it and acts on it; tapping it again in a multiple-selection list unchooses it.
+    #[gpui::test]
+    fn a_tap_chooses_and_acts(cx: &mut TestAppContext) {
+        let Opened {
+            cx, state, events, ..
+        } = open(cx, |list| list);
+        let row = RowIndex::new(0, 1);
+        let at = cx
+            .update(|_, cx| {
+                state
+                    .read(cx)
+                    .list
+                    .bounds_for_item(2)
+                    .map(|bounds| bounds.center())
+            })
+            .expect("row 0.1 is drawn");
+        tap(cx, at);
+        assert!(state.read_with(cx, |state, _| state.is_selected(row)));
+        tap(cx, at);
+        assert!(!state.read_with(cx, |state, _| state.is_selected(row)));
+        let acted = events
+            .borrow()
+            .iter()
+            .filter(|event| **event == VirtualListEvent::Activate(row))
+            .count();
+        assert_eq!(acted, 2);
+    }
+
+    /// Scrolled into the "All" section, its header sticks; at the top none does.
+    #[gpui::test]
+    fn the_current_sections_header_sticks(cx: &mut TestAppContext) {
+        let Opened { cx, state, .. } = open(cx, |list| list);
+        assert_eq!(state.read_with(cx, |state, _| state.sticky_section()), None);
+        cx.simulate_event(gpui::ScrollEvent {
+            position: point(px(150.), px(150.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-600.))),
+            touch_phase: TouchPhase::Moved,
+            ..Default::default()
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert_eq!(
+            state.read_with(cx, |state, _| state.sticky_section()),
+            Some(1)
+        );
+    }
+
+    /// The styling contract for the list's frame: a root style takes effect (rows follow ListRow's own rows, the
+    /// refresh indicator ScrollView's).
+    #[gpui::test]
+    fn a_root_style_takes_effect(cx: &mut TestAppContext) {
+        let Opened { cx, .. } = open(cx, |list| list.w(px(200.)));
+        let scale = cx.update(|window, _| window.scale_factor()) as f64;
+        let width = live(cx)
+            .iter()
+            .find(|(_, node)| node.role() == A11yRole::ListBox)
+            .and_then(|(_, node)| node.bounds())
+            .map(|bounds| (bounds.x1 - bounds.x0) / scale);
+        assert_eq!(width, Some(200.));
+    }
+}

@@ -15,6 +15,7 @@ use parallax_platform::behaviour::Behaviour;
 
 use crate::{
     Error,
+    theme_lists::ListTokens,
     theme_tokens::{
         ColorTokens, MaterialTokens, MotionTokens, RadiusTokens, ShadowTokens, SizeTokens,
     },
@@ -48,6 +49,8 @@ pub struct Theme {
     pub shadow: ShadowTokens,
     pub motion: MotionTokens,
     pub material: MaterialTokens,
+    /// Lists, scroll views, cards and avatars (docs/widgets-lists.md).
+    pub lists: ListTokens,
 }
 
 impl Global for Theme {}
@@ -69,6 +72,7 @@ impl Theme {
             shadow: ShadowTokens::elevations(colors.shadow),
             motion: MotionTokens::neutral(),
             material: MaterialTokens::solid(&colors),
+            lists: ListTokens::neutral(behaviour.target),
         }
     }
 

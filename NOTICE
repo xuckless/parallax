@@ -163,17 +163,29 @@ scripts/vendor-zed.py (tooling, not in any published crate) is ported from GPUI 
 parallax-widgets includes code ported from GPUI Kit's gpui-base (https://github.com/longbridge/gpui-kit,
 crates/base @ 57db94a: theme tokens, root, positioner, popup, focus trap, popover, button, tooltip, dialog, alert
 dialog, sheet and their helpers; the text field's mask pattern) and its component crate's menus and window overlays
-(crates/component @ 57db94a), licensed under the Apache License 2.0 (LICENSE-GPUI-KIT in parallax-widgets,
+(crates/component @ 57db94a; avatars and list rows), licensed under the Apache License 2.0 (LICENSE-GPUI-KIT in parallax-widgets,
 third_party/gpui-kit/LICENSE, third_party/gpui-kit/PORTED.md). Copyright 2024 - 2026 Longbridge.
 
 parallax-widgets includes code ported from React Aria (https://github.com/adobe/react-spectrum, packages/react-aria
 @ 0621b6d: overlay available space and max height, overlays/calculatePosition.ts; hover rules,
-interactions/useHover.ts), licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets,
+interactions/useHover.ts; list keyboard and selection rules, gridlist/useGridList.ts and react-stately selection),
+licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets,
 third_party/react-aria/LICENSE, third_party/react-aria/PORTED.md). Copyright 2020 Adobe.
 
 parallax-widgets includes code ported from Radix UI Primitives (https://github.com/radix-ui/primitives,
 packages/react/menu/src/menu.tsx @ eb3a2b7: the submenu pointer grace area), licensed under the MIT License
 (LICENSE-RADIX in parallax-widgets, third_party/radix/LICENSE, third_party/radix/PORTED.md). Copyright (c) 2022 WorkOS.
+
+parallax-widgets includes code ported from React Native Gesture Handler
+(https://github.com/software-mansion/react-native-gesture-handler,
+packages/react-native-gesture-handler/src/components/ReanimatedSwipeable/ReanimatedSwipeable.tsx @ 8771eb9: the swipe
+release rule), licensed under the MIT License (LICENSE-RN-GESTURE-HANDLER in parallax-widgets,
+third_party/react-native-gesture-handler/LICENSE, third_party/react-native-gesture-handler/PORTED.md). Copyright (c)
+2016 Software Mansion.
+
+parallax-widgets ports Flutter's pull to refresh (packages/flutter/lib/src/material/refresh_indicator.dart,
+cupertino/refresh.dart) and full-swipe rule (widgets/dismissible.dart), 3.50.1, under the BSD 3-Clause License
+(LICENSE-FLUTTER in parallax-widgets, third_party/flutter/LICENSE). Copyright 2014 The Flutter Authors.
 
 parallax-ext and parallax-platform port Flutter's LengthLimitingTextInputFormatter
 (packages/flutter/lib/src/services/text_formatter.dart, 3.50.1, with text_formatter_test.dart), under the BSD

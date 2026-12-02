@@ -1,12 +1,14 @@
 [package]
 name = "parallax-widgets"
-description = "Stylable widgets for GPUI: select, combobox, popover, tooltip, menu, dialog, sheet, text field, date picker, slider, switch, checkbox, radio; theme as data."
+description = "Stylable widgets for GPUI: select, combobox, popover, tooltip, menu, dialog, sheet, text field, date picker, slider, switch, checkbox, radio, lists, scroll view, card, avatar; theme as data."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Ports code from GPUI Kit's gpui-base (Apache-2.0, LICENSE-GPUI-KIT), React Aria (Apache-2.0, LICENSE-REACT-ARIA) and
 # Flutter's bottom sheet drag rule
-# (BSD-3-Clause, LICENSE-FLUTTER), and Radix's menu pointer grace area (MIT, LICENSE-RADIX); credits in NOTICE.
+# (BSD-3-Clause, LICENSE-FLUTTER), and Radix's menu pointer grace area (MIT, LICENSE-RADIX); Flutter's pull to refresh
+# and full swipe (LICENSE-FLUTTER), React Native Gesture Handler's swipe release (MIT, LICENSE-RN-GESTURE-HANDLER);
+# credits in NOTICE.
 license = "Apache-2.0 AND BSD-3-Clause AND MIT"
 repository.workspace = true
 readme = "README.md"
