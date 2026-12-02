@@ -35,12 +35,21 @@ mod toggle_control;
 pub mod calendar;
 pub mod date_picker;
 
+// Select and combobox (docs/widgets-select.md).
+pub mod combobox;
+pub mod combobox_root;
+pub mod select;
+pub mod select_list;
+pub mod select_root;
+
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonStyles, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, Matcher,
 };
 pub use checkbox::{Checkbox, CheckboxState};
+pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
+pub use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
 pub use date_picker::{DatePicker, DatePickerEvent, DatePickerState};
 pub use focus_trap::FocusTrapElement;
@@ -53,6 +62,9 @@ pub use popup::{POPUP_PRIORITY, Popup, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition};
 pub use radio::{Radio, RadioGroup};
 pub use root::{Root, RootPlugin};
+pub use select::{Select, SelectEvent, SelectState};
+pub use select_list::{ListInput, ListPopup, SelectItem, Target};
+pub use select_root::SelectRoot;
 pub use slider::{Slider, SliderEvent, SliderState, SliderValue, Thumb};
 pub use state_style::StateStyle;
 pub use styled::{RoleOverride, StyledExt};
@@ -84,6 +96,9 @@ pub fn init(cx: &mut App) {
     focus_trap::init(cx);
     root::init(cx);
     popover::init(cx);
+    select_root::init(cx);
+    combobox_root::init(cx);
+    select_list::init(cx);
     text_field::bind_keys(cx);
 }
 

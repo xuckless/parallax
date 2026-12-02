@@ -15,6 +15,7 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 | [`popover`](../crates/widgets/src/popover.rs) | `Popover`: trigger plus a non-modal dialog | [widgets-overlays.md](widgets-overlays.md) |
 | [`slider`](../crates/widgets/src/slider.rs), [`switch`](../crates/widgets/src/switch.rs), [`checkbox`](../crates/widgets/src/checkbox.rs), [`radio`](../crates/widgets/src/radio.rs) | `Slider`, `Switch`, `Checkbox`, `Radio`, `RadioGroup` | [widgets-toggles.md](widgets-toggles.md) |
 | [`calendar`](../crates/widgets/src/calendar.rs), [`date_picker`](../crates/widgets/src/date_picker.rs) | `Calendar` (day, month, year views; single or range) and `DatePicker` (trigger plus a popover holding the calendar) | [widgets-calendar.md](widgets-calendar.md) |
+| [`select`](../crates/widgets/src/select.rs), [`combobox`](../crates/widgets/src/combobox.rs), [`select_list`](../crates/widgets/src/select_list.rs), `select_root`, `combobox_root` | `Select` (dropdown) and `Combobox` (editable, list autocomplete) | [widgets-select.md](widgets-select.md) |
 | `actions`, `component_traits`, `state_style`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `StateStyle`, `RoleOverride`, `Placement`, `LayoutDirection`, disabled semantics | in the code |
 
 ## Start-up

@@ -127,7 +127,8 @@ impl TextField {
     pub fn new(id: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             id: id.into(),
-            focus_handle: cx.focus_handle(),
+            // A tab stop: Tab reaches the field (a disabled one tracks no focus, so Tab skips it).
+            focus_handle: cx.focus_handle().tab_stop(true),
             content: String::new(),
             label: None,
             placeholder: SharedString::default(),
@@ -583,6 +584,13 @@ fn utf16_to_byte(text: &str, offset: usize) -> usize {
 }
 
 impl EventEmitter<TextFieldEvent> for TextField {}
+
+/// So an app or a composite widget (a combobox) can move focus into the field.
+impl gpui::Focusable for TextField {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
 
 impl EntityInputHandler for TextField {
     fn text_for_range(
