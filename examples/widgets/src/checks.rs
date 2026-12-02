@@ -121,7 +121,7 @@ fn open<'a>(cx: &'a mut TestAppContext, tab: &str) -> &'a mut VisualTestContext 
         Theme::neutral(Appearance::Light, &row).set(cx);
     });
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let demo = cx.new(|cx| Demo::new(row, cx));
+        let demo = cx.new(|cx| Demo::new(row, window, cx));
         Root::new(demo, window, cx)
     });
     cx.simulate_a11y_activation();

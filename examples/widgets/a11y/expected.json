@@ -18,7 +18,13 @@
     {"screen": "tab-text-field", "id": "tab-text-field", "states": {"selected": true}},
     {"screen": "tab-text-field", "id": "screen-text-field", "role": "Group", "name": "Text fields", "value": null, "states": {}, "actions": [], "parent": "window"},
     {"screen": "tab-text-field", "id": "field-name", "role": "TextInput", "name": "Name", "value": "", "states": {}, "parent": "screen-text-field"},
-    {"screen": "tab-select", "id": "screen-select", "name": "Select and Combobox", "value": null, "states": {}, "actions": [], "parent": "window"},
+    {"screen": "tab-select", "id": "tab-select", "states": {"selected": true}},
+    {"screen": "tab-select", "id": "screen-select", "role": "Group", "name": "Select and Combobox", "value": null, "states": {}, "actions": [], "parent": "window"},
+    {"screen": "tab-select", "id": "select-fruit", "role": "ComboBox", "name": "Fruit", "value": "Cherry", "states": {"expanded": false}, "actions": ["Click", "Focus"], "parent": "screen-select"},
+    {"screen": "tab-select", "id": "select-fruit-listbox", "present": false},
+    {"screen": "tab-select", "id": "combobox-language", "role": "ComboBox", "name": "Language", "value": "", "states": {"expanded": false}, "parent": "screen-select"},
+    {"screen": "tab-select", "id": "combobox-language-field", "role": "TextInput", "name": "Language", "value": "", "states": {}, "parent": "combobox-language"},
+    {"screen": "tab-select", "id": "combobox-language-listbox", "present": false},
     {"screen": "tab-overlays", "id": "screen-overlays", "name": "Tooltip, Menu, Dialog and Sheet", "value": null, "states": {}, "actions": [], "parent": "window"},
     {"screen": "tab-dates", "id": "screen-dates", "name": "Calendar and Date picker", "value": null, "states": {}, "actions": [], "parent": "window"},
     {"screen": "tab-controls", "id": "screen-controls", "name": "Slider, Switch, Checkbox and Radio", "value": null, "states": {}, "actions": [], "parent": "window"}
@@ -45,6 +51,15 @@
     {"widget": "theme", "input": "mouse", "name": "click", "screen": "tab-buttons", "steps": [["click", "theme"]], "expect": [{"id": "theme", "states": {"toggled": "True"}}]},
     {"widget": "theme", "input": "touch", "name": "tap", "screen": "tab-buttons", "steps": [["tap", "theme"]], "expect": [{"id": "theme", "states": {"toggled": "True"}}]},
     {"widget": "theme", "input": "keyboard", "name": "Shift-Tab, Space", "screen": "tab-buttons", "steps": [["key", "shift-tab"], ["key", "space"]], "expect": [{"id": "theme", "states": {"toggled": "True"}}], "focus": "theme"},
-    {"widget": "theme", "input": "screen-reader", "name": "Click", "screen": "tab-buttons", "steps": [["a11y", "theme", "Click"]], "expect": [{"id": "theme", "states": {"toggled": "True"}}]}
+    {"widget": "theme", "input": "screen-reader", "name": "Click", "screen": "tab-buttons", "steps": [["a11y", "theme", "Click"]], "expect": [{"id": "theme", "states": {"toggled": "True"}}]},
+    {"widget": "select", "input": "keyboard", "name": "Down opens on the chosen option", "screen": "tab-select", "steps": [["key", "down"]], "expect": [{"id": "select-fruit", "states": {"expanded": true}}, {"id": "select-fruit-listbox", "role": "ListBox", "name": "Fruit"}, {"id": "select-fruit-option-3", "role": "ListBoxOption", "name": "Cherry", "states": {"selected": true}, "parent": "select-fruit-listbox"}], "focus": "select-fruit-option-3"},
+    {"widget": "select", "input": "keyboard", "name": "Down, Down, Enter chooses the next", "screen": "tab-select", "steps": [["key", "down"], ["key", "down"], ["key", "enter"], ["settle"]], "expect": [{"id": "select-fruit", "value": "Grape", "states": {"expanded": false}}, {"id": "select-fruit-listbox", "present": false}], "focus": "select-fruit"},
+    {"widget": "select", "input": "mouse", "name": "click opens, click an option chooses", "screen": "tab-select", "steps": [["click", "select-fruit"], ["click", "select-fruit-option-1"], ["settle"]], "expect": [{"id": "select-fruit", "value": "Banana", "states": {"expanded": false}}, {"id": "select-fruit-listbox", "present": false}]},
+    {"widget": "select", "input": "touch", "name": "tap opens, tap an option chooses", "screen": "tab-select", "steps": [["tap", "select-fruit"], ["tap", "select-fruit-option-5"], ["settle"]], "expect": [{"id": "select-fruit", "value": "Kiwi", "states": {"expanded": false}}, {"id": "select-fruit-listbox", "present": false}]},
+    {"widget": "select", "input": "screen-reader", "name": "Click opens", "screen": "tab-select", "steps": [["a11y", "select-fruit", "Click"]], "expect": [{"id": "select-fruit", "states": {"expanded": true}}, {"id": "select-fruit-listbox", "role": "ListBox", "name": "Fruit"}]},
+    {"widget": "combobox", "input": "keyboard", "name": "Tab, type, Down, Enter", "screen": "tab-select", "steps": [["key", "tab"], ["type", "p"], ["key", "down"], ["key", "enter"], ["settle"]], "expect": [{"id": "combobox-language", "value": "Perl", "states": {"expanded": false}}, {"id": "combobox-language-field", "value": "Perl"}], "focus": "combobox-language-field"},
+    {"widget": "combobox", "input": "mouse", "name": "click the field, type, click an option", "screen": "tab-select", "steps": [["click", "combobox-language-field"], ["type", "r"], ["click", "combobox-language-option-1"], ["settle"]], "expect": [{"id": "combobox-language-field", "value": "Ruby"}, {"id": "combobox-language-listbox", "present": false}]},
+    {"widget": "combobox", "input": "touch", "name": "tap the field, type, tap an option", "screen": "tab-select", "steps": [["tap", "combobox-language-field"], ["type", "s"], ["tap", "combobox-language-option-5"], ["settle"]], "expect": [{"id": "combobox-language-field", "value": "Swift"}, {"id": "combobox-language-listbox", "present": false}]},
+    {"widget": "combobox", "input": "screen-reader", "name": "SetValue filters and opens", "screen": "tab-select", "steps": [["a11y", "combobox-language-field", "SetValue", {"value": "py"}]], "expect": [{"id": "combobox-language", "value": "py", "states": {"expanded": true}}, {"id": "combobox-language-option-2", "role": "ListBoxOption", "name": "Python"}]}
   ]
 }
