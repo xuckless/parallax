@@ -7,14 +7,19 @@ Ported from Flutter 3.50.1's FlutterActivity; ledger rows in [PORTED.md](../thir
 
 ## The path
 
-1. **The app says whether it handles back.** The navigator calls `Window::set_framework_handles_back(handles_back)`
-   on every render ([patch 0100](../patches/0100-framework-handles-back.patch); `handles_back`: it can pop, or the top
-   route vetoes pops). The window passes changes to `PlatformWindow::set_framework_handles_back`, which
+1. **The app says whether it handles back.** Every element that takes back calls
+   `Window::set_framework_handles_back(true)` while it draws: the navigator while it paints and can pop or its top
+   route vetoes pops, an app's own `on_back_gesture` element as [android-keys.md](android-keys.md#back) says
+   ([patch 0100](../patches/0100-framework-handles-back.patch)). The window ORs a draw's calls (an offstage navigator,
+   not painted, does not count) and passes the result, once per draw and only when it changed, to
+   `PlatformWindow::set_framework_handles_back`, which
    [window.rs](../crates/android/src/window.rs) sends over JNI to the ported
    [`PlatformPlugin.setFrameworkHandlesBack`](../crates/android/java/io/github/xuckless/parallax/PlatformPlugin.java)
    → its delegate, [`ParallaxActivity`](../crates/android/java/io/github/xuckless/parallax/ParallaxActivity.java).
 2. **Java, ported.** `setFrameworkHandlesBack` registers the Activity's `OnBackInvokedCallback` while the app handles
-   back and unregisters it otherwise (and in `onDestroy`). Unregistered, the system handles back itself: on the first
+   back and unregisters it otherwise (and in `onDestroy`; a finishing Activity registers nothing). An unregister posts a
+   cancel: Android sends the rest of a gesture in progress to the next callback, so the window's state would stay
+   claimed. Unregistered, the system handles back itself: on the first
    route it plays the back-to-home animation. On API 34+ the callback is an `OnBackAnimationCallback`, whose four steps
    send the `BackEvent`'s touch, progress and edge to `nativeBackGesture`; on API 33 it is a plain callback, whose one
    step is a commit with no start. The manifest opts in: `android:enableOnBackInvokedCallback="true"` in
@@ -24,7 +29,7 @@ Ported from Flutter 3.50.1's FlutterActivity; ledger rows in [PORTED.md](../thir
 3. **Rust.** [predictive_back.rs](../crates/android/src/predictive_back.rs): one `PredictiveBack` state enum and one
    `next(state, step) → (state, outcome)` table. A start is offered to GPUI as `Started`: an edge swipe at the
    finger (`source: EdgeSwipe`), a button (Flutter's `isButtonEvent`: no touch, or touch (0, 0) with no progress)
-   at the window's left edge, mid-height (`source: Key`), as the back key is. Claimed, progress goes as
+   at `BackGestureEvent::key_press_position` (`source: Key`), as the back key is. Claimed, progress goes as
    `Progressed`, the commit as `Committed`, a cancel as `Cancelled`, all at the start position. Unclaimed, or a
    commit with no start nobody claims, pops the system navigator (`PlatformPlugin.popSystemNavigator`: the Activity
    finishes), Flutter's `SystemNavigator.pop` after an unhandled `popRoute`.
@@ -32,8 +37,9 @@ Ported from Flutter 3.50.1's FlutterActivity; ledger rows in [PORTED.md](../thir
    commit is `maybe_pop` ([back.rs](../crates/motion/src/navigator/back.rs)). A system swipe that starts while
    Cupertino's own edge drag follows the same touches takes over that drag (Android takes the touches from the app).
 
-GPUI hit-tests back gestures: the page stack must cover the window's left edge at mid-height (back buttons) and the
-edges where swipes start. [examples/motion](examples-motion.md)'s Pages screen reaches the window's sides for this.
+GPUI hit-tests back gestures: a swipe's start must be on the page stack. A press without a position is tested at the
+navigator's centre (a sidebar over the window's edge does not stop it; a navigator under another's modal barrier lets
+it pass to the outer one), and nested navigators hear it innermost first.
 
 ## Checking it
 
@@ -52,5 +58,5 @@ parallax-android predictive_back` (a row per state and step), `scripts/java-test
 
 ## Not yet
 
-- Nested navigators each set the window's flag; the last rendered wins (Flutter combines them with `NavigationNotification`).
-- The `BackEvent`'s swipe edge is not passed on: the navigator reads the edge from the start position.
+- The `BackEvent`'s swipe edge is not passed on (GPUI's event has no field): the navigator reads it as the start's side
+  of the window, Android's own rule.

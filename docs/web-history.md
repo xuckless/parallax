@@ -7,14 +7,16 @@ into gpui_web by [patch 0101](../patches/0101-web-browser-history.patch). Ledger
 ## How it works
 
 - **Installed on demand.** The navigator calls `Window::set_framework_handles_back` ([patch 0100](../patches/0100-framework-handles-back.patch));
-  gpui_web's first `true` installs the history, as Flutter's Navigator selects the single-entry history. It stays for
-  the page's life: the app's answer to each back press decides whether the page leaves. An app without a page stack
+  gpui_web's `true` installs the history, as Flutter's Navigator selects the single-entry history. It stays while it
+  listens: the app's answer to each back press decides whether the page leaves. After an exit that could not leave
+  (the page was the tab's first entry) it is disposed, and the app's next `true` installs it again. A page loaded on
+  its flutter entry (a reload) installs it at once, so its first back press is the app's. An app without a page stack
   never installs it and the browser's history is untouched.
 - **The trap** (`browser_history.rs`, pure, in the patch): the entry the page landed on is marked
   `{origin: true, state}` and a `{flutter: true}` entry is pushed on top, at the same URL (no reload: a page reloaded
   on its flutter entry keeps it). The back button lands on the origin with a `popstate`.
-- **The question** (`url_strategy.rs`): `popRoute` is a back press, a `BackGestureEvent` with `source: Key` at the
-  window's left edge, mid-height (`Started`, then `Committed` when claimed). Claimed: the flutter entry is pushed
+- **The question** (`url_strategy.rs`): `popRoute` is a back press, a `BackGestureEvent` with `source: Key` at
+  `BackGestureEvent::key_press_position` (`Started`, then `Committed` when claimed). Claimed: the flutter entry is pushed
   again, ready for the next back. Not claimed (the first route): the origin's own state is restored and the browser
   goes back for real, leaving the app.
 - **A user-made entry** (the user edits the URL's hash): removed with `history.back()`, back to the flutter entry.
@@ -45,3 +47,5 @@ Behaviour as data: `setup` and `on_pop_state` return `HistoryCall` lists, one `r
 
 - The URL following the route (Flutter's `setRouteName`, the Router's multi-entry history) and typed URLs opening a
   route (`pushRoute`).
+- Same-document entries below the origin (an earlier hash change on the page) are walked back one by one on exit,
+  each a back press of its own; Flutter's single-entry history does the same.

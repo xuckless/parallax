@@ -32,7 +32,8 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
 
 - [history.rs](../crates/motion/src/navigator/history.rs): `_RouteEntry` and `_flushHistoryUpdates`, pure (no window).
   One `Lifecycle` enum (Flutter's `_RouteLifecycle` without `staging`/`disposing`) and one `Lifecycle::next(state,
-  event)` table. Operations queue observer events and `Effect`s (pop callbacks, results) for the shell.
+  event)` table with every pair a row, rejected ones included. Operations queue observer events and `Delivery`s (pop
+  callbacks, results) for the shell.
 - [route.rs](../crates/motion/src/navigator/route.rs): the route's configuration and `RouteContext`.
 - Each route runs on motion's `AnimationController` ([motion-values.md](motion-values.md#animationcontroller)): its
   reduce-motion rule (5% of the duration) is the navigator's too; the history passes the OS setting to every
@@ -40,21 +41,27 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
 - [element.rs](../crates/motion/src/navigator/element.rs): the `Render`: Flutter's `Overlay` rule (routes onstage
   from the top down to the first opaque route whose push finished; below it `maintain_state` routes are built
   invisible), each route's modal barrier and input blocking while it moves, the frame ticker (frames only while a
-  controller runs), and the input listeners (on the navigator's own hitbox above the pages).
+  controller runs), and the input listeners (on the navigator's own hitbox above the pages, registered before the
+  pages so a nested navigator hears input first; one that takes it stops it). A route takes no input while it moves
+  either way (a push paints it away from its hitboxes) or a user gesture runs. Cupertino's edge drag is one
+  `EdgeDrag::next(state, step)` table.
 - [back.rs](../crates/motion/src/navigator/back.rs): one `BackGesture` state machine (state × input → next, action).
+  A start that meets a gesture whose end never came (its navigator stopped drawing) cancels it and starts afresh.
 
 ## Back
 
 | Input | Where it comes from | What it does |
 |---|---|---|
-| Back press | Android back key and button ([android-keys.md](android-keys.md#back), [android-predictive-back.md](android-predictive-back.md)), the browser's back button ([web-history.md](web-history.md)), `BackGestureSource::Key` | claimed when `handles_back` (can pop, or the top route vetoes); commit → `maybe_pop`; unclaimed → the platform (Activity finishes, the page leaves) |
+| Back press | Android back key and button ([android-keys.md](android-keys.md#back), [android-predictive-back.md](android-predictive-back.md)), the browser's back button ([web-history.md](web-history.md)), `BackGestureSource::Key` | hit-tested at the navigator's centre (it has no position), innermost navigator first; claimed when `handles_back` (can pop, or the top route vetoes); commit → `maybe_pop`; unclaimed → the platform (Activity finishes, the page leaves) |
 | System back swipe | iOS edge swipe (upstream `UIScreenEdgePanGestureRecognizer`), Android 14+ predictive back | claimed only when the top route may be swiped (`popGestureEnabled`; a `Predictive` route claims as a press); top route follows `1 - progress`; the platform's commit pops, cancel returns; it takes over a Cupertino drag on the same touches |
-| Cupertino edge drag | the row's `edge_swipe` or `Navigator::set_edge_swipe(EdgeSwipe::Cupertino)`: a touch drag from the 20 px start strip (right edge with `set_text_direction(Rtl)`) | `dragUpdate`/`dragEnd`: fling ≥ 1 width/s decides by direction, else past halfway pops; 350 ms release |
-| Escape | `bind_back_keys(cx)` (the facade calls it) binds `BACK_KEYS` to `navigator::Back` | `maybe_pop` (the navigator must be in the focus path) |
+| Cupertino edge drag | the row's `edge_swipe` or `Navigator::set_edge_swipe(EdgeSwipe::Cupertino)`: a touch on the navigator within 20 px of its start edge (right edge with `set_text_direction(Rtl)`) that wins as a horizontal drag; innermost navigator first | `dragUpdate`/`dragEnd`: fling ≥ 1 width/s decides by direction, else past halfway pops; 350 ms release |
+| Back key | `bind_back_keys(cx)` (the facade calls it) binds `BACK_KEYS` (GPUI's `back`: a keyboard's Back key) to `navigator::Back`. Escape is not one (Flutter binds it to dismissing); an app opts in with its own binding, as the motion demo does | `maybe_pop` (the navigator must be in the focus path); on the first route the action propagates |
 | Mouse back button | `MouseButton::Navigate(Back)` (desktop, web) | `maybe_pop` |
 
-The render tells the platform whether the navigator handles back (`Window::set_framework_handles_back`, patch 0100,
-Flutter's `setFrameworkHandlesBack`): Android registers its back callback only then, the web installs its history trap.
+While it paints, the navigator tells the platform whether it handles back (`Window::set_framework_handles_back`, patch
+0100, Flutter's `setFrameworkHandlesBack`). The window ORs the answers of a draw's navigators (nested ones, side by
+side; an offstage page's is not painted) and passes changes on: Android registers its back callback only then, the web
+installs its history trap.
 
 `BackGestureStyle::Follow` ends as Cupertino's controller (animate from where the page is, 350 ms); `Predictive` as
 Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duration). Both release with
@@ -63,7 +70,6 @@ Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duratio
 
 ## Not yet
 
-- Nested navigators: each sets the window's handles-back flag (Flutter combines them with `NavigationNotification`).
 - Train hopping of secondary animations, named routes, the pages API and restoration (see the ledger's dropped
   parts). GPUI has no layout direction: right to left is the app's `Navigator::set_text_direction`.
 
@@ -72,3 +78,5 @@ Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duratio
 [tests.rs](../crates/motion/src/navigator/tests.rs): the lifecycle and back-gesture tables, rows named after
 navigator_test.dart, routes_test.dart (route call traces), pop_scope_test.dart and cupertino/route_test.dart, run on
 the pure history; and GPUI test-platform runs of the shell (back key, results, mouse back, `Back`, the edge drag).
+[tests/back_shell.rs](../crates/motion/src/navigator/tests/back_shell.rs): the edge drag's table, navigators drawn
+together and hidden, a key press beside a sidebar, `Back` propagating from the first route.

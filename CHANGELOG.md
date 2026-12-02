@@ -8,7 +8,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
-- Per-platform page transitions (ported from Flutter 3.50.1), `parallax_motion::transitions`: `PageTransition::{Cupertino, Zoom, FadeForwards, FadeUpwards, PredictiveBack}` (iOS slide with parallax, edge shadow and barrier; Android 10 zoom; Android 14 fade forwards; Android 8 fade upwards; Android predictive back, which shrinks and shifts the page under a system back gesture). The behaviour table gains `page_transitions` per target (Android predictive back, iOS and macOS Cupertino, Windows and Linux zoom, the web its host's); `parallax::run` and `android_main!` set it as every navigator's default and bind Escape to the navigator's back. Override per navigator (`Navigator::set_page_transitions`) or route (`Route::page_transition`, `Route::back_gesture`). The navigator blocks input to routes below a route's modal barrier and to routes while they pop or a back gesture runs; iOS's edge swipe is left to UIKit on a route that cannot pop; `Navigator::set_text_direction(Rtl)` mirrors Cupertino's slides and edge drag. `RouteContext`'s animations are now `RouteAnimation` (value, status, direction) and its `back_gesture` a `PopGesture`. The motion demo's Pages screen has a picker to try each transition. See [docs/motion-page-transitions.md](docs/motion-page-transitions.md).
+- Per-platform page transitions (ported from Flutter 3.50.1), `parallax_motion::transitions`: `PageTransition::{Cupertino, Zoom, FadeForwards, FadeUpwards, PredictiveBack}` (iOS slide with parallax, edge shadow and barrier; Android 10 zoom; Android 14 fade forwards; Android 8 fade upwards; Android predictive back, which shrinks and shifts the page under a system back gesture). The behaviour table gains `page_transitions` per target (Android predictive back, iOS and macOS Cupertino, Windows and Linux zoom, the web its host's); `parallax::run` and `android_main!` set it as every navigator's default and bind the platform's Back key to the navigator's back. Override per navigator (`Navigator::set_page_transitions`) or route (`Route::page_transition`, `Route::back_gesture`). The navigator blocks input to routes below a route's modal barrier and to routes while they pop or a back gesture runs; iOS's edge swipe is left to UIKit on a route that cannot pop; `Navigator::set_text_direction(Rtl)` mirrors Cupertino's slides and edge drag. `RouteContext`'s animations are now `RouteAnimation` (value, status, direction) and its `back_gesture` a `PopGesture`. The motion demo's Pages screen has a picker to try each transition. See [docs/motion-page-transitions.md](docs/motion-page-transitions.md).
 - `parallax-motion` (new crate, re-exported by `parallax`), curves and tweens (ported from Flutter 3.50.1): the
   `Curve` trait (any `Fn(f32) -> f32` is one, `curve.easing()` plugs into GPUI's `Animation::with_easing`), every
   `Curves::*` constant, `Cubic`, `ThreePointCubic`, `Interval`, `Split`, `Threshold`, `SawTooth`, `FlippedCurve`,
@@ -27,7 +27,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   typed result (a future), push replacement, push and remove until, replace, pop until, remove; routes on
   `AnimationController` with the next route's animation as secondary, opaque and maintain-state rules; pop guards
   (`can_pop`, `on_pop_invoked`); back from Android's back key, iOS's edge swipe, Cupertino's edge drag (opt-in,
-  released along `fastEaseInToSlowEaseOut`), Escape and the mouse back button
+  released along `fastEaseInToSlowEaseOut`), a keyboard's Back key and the mouse back button (Escape is the app's to
+  bind, as in Flutter)
   ([docs/motion-navigator.md](docs/motion-navigator.md)).
 - `parallax-motion` chains as data (`parallax_motion::chain`, ported from flutter_animate 4.5.2): `.animate(id)` on
   any element, rows with inherited delay, duration and curve, `then()`, fade, slide, move, uniform scale, tint, shake
@@ -53,7 +54,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   Android 14+'s predictive back progress moving the page ([docs/android-predictive-back.md](docs/android-predictive-back.md));
   the browser's back button pops the page on the web, through Flutter's single-entry browser history
   ([docs/web-history.md](docs/web-history.md)). `Window::set_framework_handles_back` (fork patch 0100) tells the
-  platform; the navigator calls it. cargo-parallax's Android manifest sets `android:enableOnBackInvokedCallback`.
+  platform, ORed over each draw; the navigator calls it while it paints. cargo-parallax's Android manifest sets
+  `android:enableOnBackInvokedCallback`.
+  **Migration (Android 13+):** with that flag the back key no longer reaches the view; it reaches the app only while
+  something calls `window.set_framework_handles_back(true)` during the draw. An app that claims back with
+  `on_back_gesture` without a navigator must call it every draw while it does (Flutter's model;
+  [docs/android-keys.md](docs/android-keys.md#back)), or back finishes the Activity.
 - `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator, heroes).
 - Fork patches for motion, fork revision 5 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
   ([motion-layout-hooks.md](docs/motion-layout-hooks.md)) `Window::record_bounds` / `previous_bounds` /

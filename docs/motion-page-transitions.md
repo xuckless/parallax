@@ -8,7 +8,9 @@ draws one from its `RouteContext`. Code: [transitions.rs](../crates/motion/src/t
 
 Each row of the [behaviour table](behaviour.md) has `page_transitions` (Flutter's `PageTransitionsTheme`
 defaults). `parallax::run` and `android_main!` set it as the `PageTransitions` global before app code, and bind the
-navigator's back keys (Escape). Every navigator created afterwards starts with it.
+navigator's back keys (the platform's Back key, not Escape). Every navigator created afterwards starts with it.
+`PageTransitions::with_transition(transition, platform_swipes_back)` is the one rule for a transition's edge drag:
+Cupertino's brings it unless the platform swipes back itself (iOS, Android); the web's rows and the demo's picker use it.
 
 | Target | `PageTransition` | Back gesture | Edge drag |
 |---|---|---|---|

@@ -22,7 +22,8 @@ navigator.set_hero_controller(HeroController::new().create_rect_tween(MaterialRe
   (motion's `Lerp`), not another rect tween.
 - Two heroes with one tag in a route: no flight that navigation, and `Navigator::take_hero_error` returns
   `Error::DuplicateHeroTag`. Tags that match nothing on the other route don't fly.
-- Reduce motion (`App::reduce_motion`): no flight; heroes move with their pages.
+- Reduce motion (`HeroController::reduce_motion`, a `ReduceMotion` resolved against `App::reduce_motion`, default
+  `System`): no flight; heroes move with their pages.
 
 ## How it works
 
@@ -35,14 +36,15 @@ navigator.set_hero_controller(HeroController::new().create_rect_tween(MaterialRe
   `didStopUserGesture`. A transition waits one frame, the new route built offstage (Flutter's
   `toRoute.offstage`), then pairs the heroes from what that frame built and measured. A route without heroes skips
   the offstage frame.
-- **Flying** ([flight.rs](../crates/motion/src/hero/flight.rs)): one `Flight` enum, `Flying` → `Diverted` (a push or
-  pop for the same tag retargets it: push→pop retraces the path backwards, pop→push restarts from where it is) →
-  `Landing` (stopped while a user gesture still holds the route) → removed. `Flight::next` is the one transition
+- **Flying** ([flight.rs](../crates/motion/src/hero/flight.rs)): one `Flight` enum, `Flying` (a push or pop for the
+  same tag retargets it: push→pop retraces the path backwards, pop→push restarts from where it is) → `Landing`
+  (stopped while a user gesture still holds the route) → removed. `Flight::next` is the one transition
   function; hero hide/show comes back as `HeroEffect`s. Each frame the flight follows its destination if it moved,
   and fades out over the rest of the flight once it is gone (Flutter's `onTick`).
 - **Painting** ([layer.rs](../crates/motion/src/hero/layer.rs)): each flight is a `deferred` element that lays its
-  shuttle out as a root at the tweened rect, under the flight's opacity (patch 0097), and records that rect under
-  `flight_bounds_id`. The heroes stay laid out at opacity 0 (or show their placeholder).
+  shuttle out as a root at the tweened rect, under the flight's opacity (patch 0097), placed in the navigator, whose
+  bounds it reads from the bounds history (patch 0096's `recorded_bounds`: the navigator records them earlier in the
+  same frame). The heroes stay laid out at opacity 0 (or show their placeholder).
 - **Gestures**: with `transition_on_user_gestures` on both heroes, a back swipe (system or Cupertino edge drag)
   starts a pop flight that follows the route's animation; it lands when the gesture's release ends.
 
