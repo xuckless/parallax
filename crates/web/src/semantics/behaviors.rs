@@ -321,7 +321,9 @@ impl CustomActionButton {
         }
         append(parent, &element);
         let (env, id) = (cx.env.clone(), action.id);
-        let click = Listener::new(&element, "click", move |_| {
+        let click = Listener::new(&element, "click", move |event| {
+            // The button sits inside its node's element: the click is the action's alone, not also the node's tap.
+            event.stop_propagation();
             env.invoke_on_semantics_action(
                 target,
                 SemanticsAction::CustomAction,
