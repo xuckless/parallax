@@ -31,10 +31,12 @@ implicit value instead.
 | `CurvedTransition` | per component easing (`easing_x`, `easing_y`, …) | 300 ms, in(ease), out(ease), in(exp), out(exp) |
 | `EntryExitTransition` | `FadeOut` while moving, then `FadeIn` | 300 + 300 ms |
 
-All take `.duration(d)` and `.delay(d)`. Each preset is a pure plan (`LayoutTransition::plan(current, target)`: one
+All take `.duration(d)` and `.delay(d)` (`BaseAnimationBuilder`, shared with the entering and exiting presets of
+[motion-chains.md](motion-chains.md); `TIMING_DURATION` is the one 300 ms default). Each preset is a pure plan (`LayoutTransition::plan(current, target)`: one
 sequence of `Step`s per x, y, width, height and opacity) run by the `Steps` driver
 ([steps.rs](../crates/motion/src/implicit/steps.rs), Reanimated's `withSequence` / `withDelay`) on a
-`Motion<Bounds<Pixels>>`. To add a preset: a struct with its `plan`, a variant, a row in `base_builder!`.
+`Motion<Bounds<Pixels>>`. To add a preset: a struct with a `base: Base` field and its `plan`, a variant and its arm
+in `LayoutTransition::plan`, a row in `base_builder!`.
 
 ## `.animate_size(id, transition)`: Flutter's `AnimatedSize`
 
@@ -46,7 +48,8 @@ next` table in [size.rs](../crates/motion/src/implicit/size.rs).
 
 ## Frames, reduce motion, tests
 
-Both ask for frames only while moving; reduced motion jumps to the new layout or size. Tests in
+Both ask for frames only while moving; reduced motion jumps to the new layout or size (the `LayoutTransition` and
+`AnimatedSize` rows of [the reduce-motion table](motion-values.md#reduce-motion)). Tests in
 [tests.rs](../crates/motion/src/implicit/tests.rs): each preset as bounds in, painted rect and opacity out per frame
 (Reanimated has no preset tests to port); a retargeted spring keeps its velocity; `animated_size_test.dart`'s rows
 (forwards then backwards, does not run unnecessarily, tracks an unstable child, zero size) and its state table; a

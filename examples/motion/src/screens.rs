@@ -15,7 +15,7 @@ use parallax::parallax_motion::{
     FadingTransition, Hero, HeroController, ImplicitExt, JumpingTransition, LayoutExt,
     LayoutTransition, LinearTransition, MaterialRectArcTween, Motion, MotionExt, PageTransition,
     PageTransitions, Presence, Release, SequencedTransition, Spring, Timing,
-    chain::{AnimationBuilder, Builder, Preset::*},
+    chain::{AnimationBuilder, BaseAnimationBuilder, Builder, Preset::*},
     navigator::{BackGestureStyle, EdgeSwipe, Navigator, NavigatorEvent, Route, RouteContext},
 };
 
@@ -384,7 +384,7 @@ fn chains(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .child(
             Presence::new("items", div().flex().flex_col().gap_1())
                 .entering(FadeInRight.springify())
-                .exiting(ZoomOut.duration(250))
+                .exiting(ZoomOut.duration(Duration::from_millis(250)))
                 .children(items),
         )
         .into_any_element()
