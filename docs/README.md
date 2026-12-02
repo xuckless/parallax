@@ -159,4 +159,5 @@ How the code works:
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, `Button`, how to add a widget |
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, sizes and the touch target, radius, shadow, motion, material), the neutral preset, reduce motion, adding a token |
 | [widgets-overlays.md](widgets-overlays.md) | The widget overlay layer: `Root` and its plugins, `Popup`, `Positioner` placement, focus traps, the open-popup registry, `Popover` (keyboard, touch, screen reader, motion) |
+| [widgets-toggles.md](widgets-toggles.md) | `Slider` (single and range, horizontal and vertical, steps), `Switch`, `Checkbox` (mixed), `Radio` and `RadioGroup`: WAI-ARIA keys, pointer and touch, screen reader nodes, look and thumb motion |
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |
