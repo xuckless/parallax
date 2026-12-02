@@ -1,0 +1,121 @@
+Windows: an invalid value and autocompletion.
+
+What: UIA's `IsDataValidForForm` is false while the node's AccessKit `invalid` is set (Narrator reads "invalid
+entry"), and `AriaProperties` gains "invalid=true" and "autocomplete=inline|list|both", as Chromium's
+`AXPlatformNodeWin` exposes them (third_party/chromium). `has_popup` and `required` are mapped already.
+
+Why: GPUI patch 0108 sets them on Parallax's widgets, and accesskit_windows 0.34 (and AccessKit main 0977e030) maps
+neither. Test: 0007's `properties`, `form_states` rows (CI's windows-touch runs it).
+
+diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
+index adc0138..e215837 100644
+--- a/accesskit_windows/src/node.rs
++++ b/accesskit_windows/src/node.rs
+@@ -11,7 +11,7 @@
+ #![allow(non_upper_case_globals)]
+ 
+ use accesskit::{
+-    Action, ActionData, ActionRequest, AriaCurrent, HasPopup, Live, NodeId as LocalNodeId,
++    Action, ActionData, ActionRequest, AriaCurrent, AutoComplete, HasPopup, Live, NodeId as LocalNodeId,
+     Orientation, Point, Role, SortDirection, Toggled, TreeId,
+ };
+ use accesskit_consumer::{FilterResult, Node, NodeId, Tree, TreeState};
+@@ -512,6 +512,25 @@ impl NodeWrapper<'_> {
+                 .unwrap();
+         }
+ 
++        // Parallax: `aria-invalid` and `aria-autocomplete`, which UIA has no property of its own for (its
++        // IsDataValidForForm, below, says only valid or not), as Chromium's `AXPlatformNodeWin` writes them.
++        if self.node.data().invalid().is_some() {
++            properties.write_property("invalid", "true").unwrap();
++        }
++
++        if let Some(auto_complete) = self.node.data().auto_complete() {
++            properties
++                .write_property(
++                    "autocomplete",
++                    match auto_complete {
++                        AutoComplete::Inline => "inline",
++                        AutoComplete::List => "list",
++                        AutoComplete::Both => "both",
++                    },
++                )
++                .unwrap();
++        }
++
+         if let Some(level) = self.node.level() {
+             properties.write_usize_property("level", level).unwrap();
+         }
+@@ -674,6 +693,12 @@ impl NodeWrapper<'_> {
+         self.node.is_required()
+     }
+ 
++    // Parallax: UIA's IsDataValidForForm, false while the node's value is invalid (`aria-invalid`): Narrator reads
++    // "invalid entry".
++    fn is_data_valid_for_form(&self) -> bool {
++        self.node.data().invalid().is_none()
++    }
++
+     fn is_scroll_item_pattern_supported(&self) -> bool {
+         self.node.supports_action(Action::ScrollIntoView, &filter)
+     }
+@@ -1405,6 +1430,7 @@ properties! {
+     (UIA_ClassNamePropertyId, class_name),
+     (UIA_OrientationPropertyId, orientation),
+     (UIA_IsRequiredForFormPropertyId, is_required),
++    (UIA_IsDataValidForFormPropertyId, is_data_valid_for_form),
+     (UIA_IsPasswordPropertyId, is_password),
+     (UIA_LevelPropertyId, level),
+     (UIA_HeadingLevelPropertyId, heading_level),
+diff --git a/accesskit_windows/src/tests/parallax.rs b/accesskit_windows/src/tests/parallax.rs
+index fa9ec9b..cd247db 100644
+--- a/accesskit_windows/src/tests/parallax.rs
++++ b/accesskit_windows/src/tests/parallax.rs
+@@ -1,7 +1,7 @@
+ // Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
+ // option, as the rest of this crate.
+ 
+-//! Parallax: the UIA properties Parallax's patches 0003-0006 fix, read back through the UIA client, one row each,
++//! Parallax: the UIA properties Parallax's patches 0003-0006 and 0018 fix, read back through the UIA client, one row each,
+ //! and patch 0002's rule that a native view's provider is never called under AccessKit's tree lock.
+ 
+ use accesskit::{Action, ActivationHandler, Node, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
+@@ -49,8 +49,10 @@ fn tree() -> TreeUpdate {
+     slider.set_numeric_value(20.0);
+     let mut volume = node(Role::Slider, "Volume");
+     volume.set_numeric_value(150.0);
++    let mut invalid_field = node(Role::TextInput, "Invalid field");
++    invalid_field.set_invalid(accesskit::Invalid::True);
+     let mut root = Node::new(Role::Window);
+-    root.set_children((1..=10).chain([13]).map(NodeId).collect::<Vec<_>>());
++    root.set_children((1..=10).chain([13, 14]).map(NodeId).collect::<Vec<_>>());
+     TreeUpdate {
+         nodes: vec![
+             (NodeId(0), root),
+@@ -67,6 +69,7 @@ fn tree() -> TreeUpdate {
+             (NodeId(11), item),
+             (NodeId(12), label),
+             (NodeId(13), volume),
++            (NodeId(14), invalid_field),
+         ],
+         tree: Some(Tree::new(NodeId(0))),
+         tree_id: TreeId::ROOT,
+@@ -188,6 +191,18 @@ const ROWS: &[(&str, &str, UIA_PROPERTY_ID, Expected)] = &[
+         UIA_RangeValueMaximumPropertyId,
+         Expected::Float(150.0),
+     ),
++    (
++        "form_states: an invalid field's data is not valid",
++        "Invalid field",
++        UIA_IsDataValidForFormPropertyId,
++        Expected::Bool(false),
++    ),
++    (
++        "form_states: other data is",
++        "Button",
++        UIA_IsDataValidForFormPropertyId,
++        Expected::Bool(true),
++    ),
+ ];
+ 
+ fn read(value: &VARIANT, expected: &Expected) -> Expected {

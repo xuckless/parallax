@@ -878,3 +878,54 @@ fn window_accessibility_transitions() {
         assert_eq!(last, answered, "{name}: answered");
     }
 }
+
+/// GPUI patch 0108's form setters as node-info decisions (Parallax's; no Flutter test): one row per setter.
+#[test]
+fn form_states_reach_the_node_info() {
+    type Row = (
+        &'static str,
+        fn(&mut Node),
+        fn(&super::node::NodeWrapper) -> bool,
+    );
+    let rows: [Row; 5] = [
+        (
+            "has_popup: a button that opens a menu can open a popup",
+            |n| n.set_has_popup(accesskit::HasPopup::Menu),
+            |info| info.can_open_popup(),
+        ),
+        (
+            "a plain button cannot",
+            |_| {},
+            |info| !info.can_open_popup(),
+        ),
+        (
+            "invalid: content invalid",
+            |n| n.set_invalid(accesskit::Invalid::True),
+            |info| info.is_content_invalid(),
+        ),
+        ("valid: not", |_| {}, |info| !info.is_content_invalid()),
+        (
+            "required: field required",
+            |n| n.set_required(),
+            |info| info.is_field_required(),
+        ),
+    ];
+    for (name, build, holds) in rows {
+        let mut node = Node::new(Role::Button);
+        build(&mut node);
+        let mut root = Node::new(Role::Window);
+        root.set_children(vec![BUTTON]);
+        let update = TreeUpdate {
+            nodes: vec![(ROOT, root), (BUTTON, node)],
+            tree: Some(Tree::new(ROOT)),
+            tree_id: TreeId::ROOT,
+            focus: ROOT,
+        };
+        let tree = accesskit_consumer::Tree::new(update, true);
+        let node = tree
+            .state()
+            .node_by_tree_local_id(BUTTON, TreeId::ROOT)
+            .expect("the window has its button");
+        assert!(holds(&super::node::NodeWrapper(&node)), "{name}");
+    }
+}

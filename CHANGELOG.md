@@ -58,6 +58,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `TooltipPart`, `TooltipMotion`; `Tooltip` styles the box around its trigger). `Tooltip` wraps at the new theme
   token `size.tooltip_max_width`, goes with a trigger removed while it shows, follows its trigger as it moves, stays
   while the pointer is on it (WCAG 1.4.13), and takes `.show_delay(Duration)` per trigger.
+- GPUI fork (patches 0108–0110): `aria_has_popup`, `aria_autocomplete`, `aria_invalid`, `aria_required`,
+  `aria_disabled`, `aria_busy`, `aria_modal`, `aria_hidden`; `aria_controls(id)` (names an `accessibility_id`) and
+  `aria_active_descendant_for(&FocusHandle)` (a combobox's highlighted option is announced while focus stays in its
+  field); the topmost modal node now hides what is painted under it from every screen reader, as Flutter's
+  `BlockSemantics`. Mapped on macOS, Windows and Linux (AccessKit fork patches 0017–0019), Android (popup, content
+  invalid, field required from API 36) and the web (`aria-haspopup`, `aria-autocomplete`, `aria-invalid`,
+  `aria-controls`, `aria-activedescendant`, `aria-busy`, `aria-hidden`, also on a focused field's IME mirror).
+  docs/widgets-a11y-props.md.
 
 ### Breaking changes and migration
 
