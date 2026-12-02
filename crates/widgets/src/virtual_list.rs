@@ -17,7 +17,8 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, KeyBinding, KeyDownEvent, ListAlignment,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Task, Window, actions, div, list, prelude::FluentBuilder as _, px,
+    StyleRefinement, Styled, Task, Window, actions, deferred, div, list,
+    prelude::FluentBuilder as _, px,
 };
 
 use web_time::Instant;
@@ -29,6 +30,9 @@ use crate::{
     },
     menu::ShowContextMenu,
     refresh::RefreshInput,
+    reorder::{
+        MoveRowDown, MoveRowUp, OnReorder, ReorderState, RowReorder, Shift, drag_layer, edge_scroll,
+    },
     scroll_view::{
         IndicatorSlot, Refresh, RefreshHandler, Refresher, ScrollViewMotion, indicator, pull_layer,
     },
@@ -69,6 +73,8 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("pagedown", SelectPageDown, Some(CONTEXT)),
         KeyBinding::new("enter", Confirm { secondary: false }, Some(CONTEXT)),
         KeyBinding::new("space", Confirm { secondary: true }, Some(CONTEXT)),
+        KeyBinding::new("alt-up", MoveRowUp, Some(CONTEXT)),
+        KeyBinding::new("alt-down", MoveRowDown, Some(CONTEXT)),
         KeyBinding::new("shift-up", ExtendSelection { to: Move::Up }, Some(CONTEXT)),
         KeyBinding::new(
             "shift-down",
@@ -261,6 +267,38 @@ pub enum Move {
     Last,
 }
 
+/// Where row `row` sits after the row at `from` moved to `to` (the ones between close up or make room).
+fn moved_index(row: usize, from: usize, to: usize) -> usize {
+    match (row == from, from < to) {
+        (true, _) => to,
+        (false, true) if row > from && row <= to => row - 1,
+        (false, false) if row >= to && row < from => row + 1,
+        (false, _) => row,
+    }
+}
+
+/// Alt+Up / Alt+Down on the list: moves the highlighted row within its section.
+fn move_active(
+    state: &Entity<VirtualListState>,
+    reorders: &[(Entity<ReorderState>, OnReorder)],
+    by: isize,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let (active, layout) = {
+        let state = state.read(cx);
+        (state.active, state.layout.clone())
+    };
+    let Some(active) = active else { return };
+    let to = active
+        .row
+        .checked_add_signed(by)
+        .filter(|to| *to < layout.rows.get(active.section).copied().unwrap_or(0));
+    if let (Some(to), Some((_, on_reorder))) = (to, reorders.get(active.section)) {
+        on_reorder(active.row, to, window, cx);
+    }
+}
+
 /// The chosen rows after extending from `anchor` to `to`, the last extension having reached `current` (React
 /// Stately's `extendSelection`: the old anchor..current range goes, the anchor..to range comes).
 fn extend(
@@ -341,6 +379,8 @@ pub struct VirtualListState {
     current: Option<RowIndex>,
     type_select: TypeSelect,
     refresher: Entity<Refresher>,
+    /// One reorder drag per section (rows move within their section).
+    reorders: Vec<Entity<ReorderState>>,
 }
 
 impl EventEmitter<VirtualListEvent> for VirtualListState {}
@@ -371,6 +411,7 @@ impl VirtualListState {
             current: None,
             type_select: TypeSelect::default(),
             refresher: cx.new(|_| Refresher::new(&tokens)),
+            reorders: Vec::new(),
         }
     }
 
@@ -504,6 +545,24 @@ impl VirtualListState {
         }
     }
 
+    /// After the app moved `from` to `to`: the highlight and the chosen rows follow the moved row, the moved rows are
+    /// measured again.
+    fn moved(&mut self, from: RowIndex, to: RowIndex, cx: &mut Context<Self>) {
+        let follow = |row: RowIndex| match row.section == from.section {
+            false => row,
+            true => RowIndex::new(row.section, moved_index(row.row, from.row, to.row)),
+        };
+        self.active = self.active.map(follow);
+        self.selected = self.selected.iter().copied().map(follow).collect();
+        if let (Some(a), Some(b)) = (
+            self.layout.index(Item::Row(from)),
+            self.layout.index(Item::Row(to)),
+        ) {
+            self.list.remeasure_items(a.min(b)..a.max(b) + 1);
+        }
+        cx.notify();
+    }
+
     fn select_all(&mut self, cx: &mut Context<Self>) {
         if self.mode == SelectionMode::Multiple {
             self.selected = self.layout.rows().collect();
@@ -532,6 +591,7 @@ impl VirtualListState {
 type RowBuilder = Rc<dyn Fn(RowIndex, &mut Window, &mut App) -> ListRow>;
 type HeaderBuilder = Rc<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
 type TextValue = Rc<dyn Fn(RowIndex, &App) -> SharedString>;
+type OnRowReorder = Rc<dyn Fn(RowIndex, RowIndex, &mut Window, &mut App)>;
 
 /// A long list drawn from a [`VirtualListState`]: only visible rows are built (`row` is called for each), section
 /// headers stick at the top, and with [`on_refresh`](Self::on_refresh) it pulls to refresh. The list is one Tab
@@ -552,6 +612,8 @@ pub struct VirtualList {
     row: Option<RowBuilder>,
     header: Option<HeaderBuilder>,
     text_value: Option<TextValue>,
+    on_reorder: Option<OnRowReorder>,
+    move_labels: [SharedString; 2],
     sticky: bool,
     list_style: ListStyle,
     separators: Separators,
@@ -573,6 +635,8 @@ impl VirtualList {
             row: None,
             header: None,
             text_value: None,
+            on_reorder: None,
+            move_labels: ["Move up".into(), "Move down".into()],
             sticky: true,
             list_style: ListStyle::Plain,
             separators: Separators::Inset,
@@ -597,6 +661,27 @@ impl VirtualList {
     /// whose text starts with them. Without it, typing finds nothing.
     pub fn text_value(mut self, text: impl Fn(RowIndex, &App) -> SharedString + 'static) -> Self {
         self.text_value = Some(Rc::new(text));
+        self
+    }
+
+    /// Makes rows reorderable within their section: a grip on each (mouse or finger; the list scrolls near its
+    /// edges), Alt+Up / Alt+Down (Option on a Mac) on the highlighted row, and screen-reader "Move up" / "Move down"
+    /// actions. `on_reorder(from, to)` says where the row ends up; the app moves its data (row counts stay).
+    pub fn on_reorder(
+        mut self,
+        on_reorder: impl Fn(RowIndex, RowIndex, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_reorder = Some(Rc::new(on_reorder));
+        self
+    }
+
+    /// The screen reader's move actions' names (default "Move up", "Move down").
+    pub fn move_labels(
+        mut self,
+        up: impl Into<SharedString>,
+        down: impl Into<SharedString>,
+    ) -> Self {
+        self.move_labels = [up.into(), down.into()];
         self
     }
 
@@ -716,11 +801,41 @@ impl RenderOnce for VirtualList {
         let frame = refresher.update(cx, |refresher, cx| {
             refresher.frame(viewport, spinner_size, &rule, &motion, reduce, window, cx)
         });
+        // Each section's drag, and its handler: the app's move, then the highlight follows the moved row.
+        let reorders: Vec<(Entity<ReorderState>, OnReorder)> = match self.on_reorder.clone() {
+            None => Vec::new(),
+            Some(on_reorder) => {
+                let sections = layout.rows.len();
+                let mut states = state.read(cx).reorders.clone();
+                states.resize_with(sections, || cx.new(|_| ReorderState::new()));
+                state.update(cx, |state, _| state.reorders = states.clone());
+                states
+                    .into_iter()
+                    .enumerate()
+                    .map(|(section, reorder)| {
+                        reorder
+                            .read(cx)
+                            .slots
+                            .borrow_mut()
+                            .resize(layout.rows[section], None);
+                        let (on_reorder, state) = (on_reorder.clone(), state.clone());
+                        let handler: OnReorder = Rc::new(move |from, to, window, cx| {
+                            let (from, to) =
+                                (RowIndex::new(section, from), RowIndex::new(section, to));
+                            on_reorder(from, to, window, cx);
+                            state.update(cx, |state, cx| state.moved(from, to, cx));
+                        });
+                        (reorder, handler)
+                    })
+                    .collect()
+            }
+        };
         let (row, header) = (self.row.clone(), self.header.clone());
         let (list_style, separators) = (self.list_style, self.separators);
         let items = {
             let (state, layout, focus) = (state.clone(), layout.clone(), focus.clone());
             let row_focus = row_focus.clone();
+            let (reorders, move_labels) = (reorders.clone(), self.move_labels.clone());
             move |index: usize, window: &mut Window, cx: &mut App| -> AnyElement {
                 match layout.item(index) {
                     Some(Item::Header(section)) => match &header {
@@ -746,7 +861,23 @@ impl RenderOnce for VirtualList {
                             .is_some_and(|rows| ix.row + 1 == *rows);
                         let pick = state.clone();
                         let focus = focus.clone();
-                        row(ix, window, cx)
+                        let reorder = reorders.get(ix.section).map(|(reorder, on_reorder)| {
+                            let shift = reorder.update(cx, |reorder, _| reorder.shift(ix.row));
+                            RowReorder {
+                                index: ix.row,
+                                count: layout.rows[ix.section],
+                                shift,
+                                state: reorder.clone(),
+                                on_reorder: on_reorder.clone(),
+                                labels: move_labels.clone(),
+                            }
+                        });
+                        let dragged = matches!(
+                            reorder.as_ref().map(|reorder| reorder.shift),
+                            Some(Shift::Follow(_))
+                        );
+                        let row = row(ix, window, cx)
+                            .when_some(reorder, |row, reorder| row.reorderable(reorder))
                             .when(active, |row| row.track_focus(&row_focus))
                             .listbox_option(active, &focus)
                             .in_list(list_style, separators, last)
@@ -757,8 +888,12 @@ impl RenderOnce for VirtualList {
                                     true => state.extend_to(ix, cx),
                                     false => state.pick(ix, true, cx),
                                 });
-                            })
-                            .into_any_element()
+                            });
+                        // The dragged row paints over the rows it passes.
+                        match dragged {
+                            true => deferred(row).with_priority(1).into_any_element(),
+                            false => row.into_any_element(),
+                        }
                     }
                     None => div().into_any_element(),
                 }
@@ -896,6 +1031,16 @@ impl RenderOnce for VirtualList {
                     window.dispatch_action(Box::new(ShowContextMenu), cx);
                 }
             })
+            .when(!reorders.is_empty(), |this| {
+                let (up, down) = (reorders.clone(), reorders.clone());
+                let (state_up, state_down) = (state.clone(), state.clone());
+                this.on_action(move |_: &MoveRowUp, window, cx| {
+                    move_active(&state_up, &up, -1, window, cx)
+                })
+                .on_action(move |_: &MoveRowDown, window, cx| {
+                    move_active(&state_down, &down, 1, window, cx)
+                })
+            })
             .on_action({
                 let state = state.clone();
                 move |extend: &ExtendSelection, _, cx| {
@@ -934,12 +1079,20 @@ impl RenderOnce for VirtualList {
                 this.on_action(move |_: &Refresh, window, cx| request(window, cx))
             })
             .child(
-                list(list_state, items)
+                list(list_state.clone(), items)
                     .id(ElementId::Name(format!("{}-scroll", self.id).into()))
                     .role(Role::ScrollView)
                     .flex_grow(1.)
                     .pt(frame.inset),
             )
+            .children(reorders.iter().map(|(reorder, on_reorder)| {
+                let list = list_state.clone();
+                drag_layer(reorder.clone(), on_reorder.clone(), move |pointer, _, _| {
+                    if let Some(delta) = edge_scroll(pointer.y, list.viewport_bounds()) {
+                        list.scroll_by(delta);
+                    }
+                })
+            }))
             .children(sticky)
             .children(self.refresh.is_some().then(|| {
                 let state = state.clone();
@@ -1150,6 +1303,7 @@ mod tests {
         built: Rc<Cell<usize>>,
         refreshes: Rc<Cell<usize>>,
         deleted: Rc<Cell<usize>>,
+        moves: Rc<RefCell<Vec<(RowIndex, RowIndex)>>>,
         build: Build,
     }
 
@@ -1172,6 +1326,10 @@ mod tests {
                 })
                 .header(|section, _, _| ["Pinned", "All"][section].into_any_element())
                 .text_value(|ix, _| format!("Mail {}.{}", ix.section, ix.row).into())
+                .on_reorder({
+                    let moves = self.moves.clone();
+                    move |from, to, _, _| moves.borrow_mut().push((from, to))
+                })
                 .on_refresh(move |_, _| {
                     refreshes.set(refreshes.get() + 1);
                     Task::ready(())
@@ -1188,6 +1346,7 @@ mod tests {
         built: Rc<Cell<usize>>,
         refreshes: Rc<Cell<usize>>,
         deleted: Rc<Cell<usize>>,
+        moves: Rc<RefCell<Vec<(RowIndex, RowIndex)>>>,
         events: Events,
     }
 
@@ -1199,6 +1358,7 @@ mod tests {
             Rc::new(Cell::new(0)),
         );
         let events: Events = Rc::default();
+        let moves: Rc<RefCell<Vec<(RowIndex, RowIndex)>>> = Rc::default();
         let state = cx.update(|cx| {
             cx.new(|cx| {
                 VirtualListState::new([3, 200], cx)
@@ -1214,11 +1374,13 @@ mod tests {
         let (_, cx) = cx.add_window_view({
             let (state, built, refreshes) = (state.clone(), built.clone(), refreshes.clone());
             let deleted = deleted.clone();
+            let moves = moves.clone();
             move |_, _| Inbox {
                 state,
                 built,
                 refreshes,
                 deleted,
+                moves,
                 build,
             }
         });
@@ -1230,6 +1392,7 @@ mod tests {
             built,
             refreshes,
             deleted,
+            moves,
             events,
         }
     }
@@ -1522,5 +1685,57 @@ mod tests {
             chosen, 5,
             "Shift+click: 0.1 to 1.2 (the anchor), replacing the old range"
         );
+    }
+
+    /// Alt+Down and Alt+Up move the highlighted row within its section, and the highlight follows it; the first
+    /// row of a section goes no higher.
+    #[gpui::test]
+    fn alt_arrows_move_the_highlighted_row(cx: &mut TestAppContext) {
+        let Opened {
+            cx, state, moves, ..
+        } = open(cx, |list| list);
+        let focus = state.read_with(cx, |state, _| state.focus.clone());
+        cx.update(|window, cx| window.focus(&focus, cx));
+        press(cx, "down");
+        press(cx, "alt-down");
+        press(cx, "alt-down");
+        press(cx, "alt-up");
+        press(cx, "home");
+        press(cx, "alt-up");
+        let at = RowIndex::new;
+        assert_eq!(
+            *moves.borrow(),
+            [
+                (at(0, 0), at(0, 1)),
+                (at(0, 1), at(0, 2)),
+                (at(0, 2), at(0, 1))
+            ]
+        );
+        assert_eq!(
+            state.read_with(cx, |state, _| state.active()),
+            Some(at(0, 0))
+        );
+    }
+
+    /// Where the other rows go after a move (they close up behind it or make room before it).
+    #[test]
+    fn rows_follow_a_move() {
+        // (row, from, to, after)
+        let rows = [
+            (2, 2, 5, 5),
+            (3, 2, 5, 2),
+            (5, 2, 5, 4),
+            (6, 2, 5, 6),
+            (1, 4, 1, 2),
+            (4, 4, 1, 1),
+            (0, 4, 1, 0),
+        ];
+        for (row, from, to, after) in rows {
+            assert_eq!(
+                moved_index(row, from, to),
+                after,
+                "row {row}: {from} → {to}"
+            );
+        }
     }
 }

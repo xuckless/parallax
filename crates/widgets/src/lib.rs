@@ -51,6 +51,7 @@ pub mod avatar;
 pub mod card;
 pub mod list;
 pub mod refresh;
+pub mod reorder;
 pub mod scroll_view;
 pub mod swipe;
 pub mod theme_lists;
@@ -136,6 +137,7 @@ pub fn init(cx: &mut App) {
     dialog::init(cx);
     menu::init(cx);
     scroll_view::init(cx);
+    list::init(cx);
     virtual_list::init(cx);
 }
 

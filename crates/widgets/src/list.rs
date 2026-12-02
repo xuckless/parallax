@@ -15,12 +15,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, HitboxBehavior, Hsla,
-    InteractiveElement as _, IntoElement, MouseButton, ParentElement, PathBuilder, Pixels, Point,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, VelocityTracker,
-    VelocityTrackerKind, Window, accesskit::Action, canvas, div, point,
-    prelude::FluentBuilder as _, px, transparent_black,
+    AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, HitboxBehavior, Hsla,
+    InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement, PathBuilder,
+    Pixels, Point, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
+    VelocityTracker, VelocityTrackerKind, Window, accesskit::Action, canvas, deferred, div, point,
+    prelude::FluentBuilder as _, px, size, transparent_black,
 };
 use parallax_motion::{Motion, Release, Transition};
 
@@ -29,10 +29,25 @@ use crate::{
     State, StateStyle, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     menu::{MenuBuilder as _, ShowContextMenu},
+    reorder::{
+        MoveRowDown, MoveRowUp, OnReorder, ReorderState, RowReorder, Shift, drag_layer, grip_lines,
+        release,
+    },
     swipe::{Settle, Swipe, SwipeGeometry, SwipeSide, side_on},
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// The key context of a reorderable row.
+const ROW_CONTEXT: &str = "ListRow";
+
+/// A reorderable row's keys: Alt+Up and Alt+Down (Option on a Mac) move it.
+pub(crate) fn init(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("alt-up", MoveRowUp, Some(ROW_CONTEXT)),
+        KeyBinding::new("alt-down", MoveRowDown, Some(ROW_CONTEXT)),
+    ]);
+}
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// The group name a row's surface reads its pressed state from.
@@ -135,6 +150,8 @@ pub enum ListPart {
     Separator,
     /// A swipe action's button.
     Action,
+    /// The grip a reorderable row is dragged by (its three lines' colour: `bg`).
+    Handle,
 }
 
 /// The transitions a row runs; defaults from `theme.motion`. Change them with `.motion` on [`List`] or [`ListRow`].
@@ -144,6 +161,8 @@ pub struct ListMotion {
     pub highlight: Transition,
     /// A swiped row settling open, closed or out after the finger lifts (`theme.motion.swipe`).
     pub swipe: Transition,
+    /// Rows making room for a dragged one, and a dropped row landing (`theme.motion.swipe`, a spring).
+    pub reorder: Transition,
 }
 
 impl ListMotion {
@@ -152,6 +171,7 @@ impl ListMotion {
         Self {
             highlight: motion.hover.clone(),
             swipe: motion.swipe.clone(),
+            reorder: motion.swipe.clone(),
         }
     }
 
@@ -164,6 +184,12 @@ impl ListMotion {
     /// A swiped row settling.
     pub fn swipe(mut self, transition: impl Into<Transition>) -> Self {
         self.swipe = transition.into();
+        self
+    }
+
+    /// Rows making room for a dragged one, and a dropped one landing.
+    pub fn reorder(mut self, transition: impl Into<Transition>) -> Self {
+        self.reorder = transition.into();
         self
     }
 }
@@ -335,6 +361,8 @@ pub struct ListSection {
     header: Option<AnyElement>,
     footer: Option<AnyElement>,
     rows: Vec<ListRow>,
+    on_reorder: Option<OnReorder>,
+    move_labels: [SharedString; 2],
     inherited: Option<Inherited>,
 }
 
@@ -347,6 +375,8 @@ impl ListSection {
             header: None,
             footer: None,
             rows: Vec::new(),
+            on_reorder: None,
+            move_labels: ["Move up".into(), "Move down".into()],
             inherited: None,
         }
     }
@@ -379,6 +409,27 @@ impl ListSection {
         self
     }
 
+    /// Makes the rows reorderable: each gets a grip (drag it with a mouse or a finger; the list scrolls near its
+    /// edges), Alt+Up / Alt+Down (Option on a Mac) moves the focused row, and screen readers get "Move up" and
+    /// "Move down" actions. `on_reorder(from, to)` is told where the row ends up; the app moves its data.
+    pub fn on_reorder(
+        mut self,
+        on_reorder: impl Fn(usize, usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_reorder = Some(Rc::new(on_reorder));
+        self
+    }
+
+    /// The screen reader's move actions' names (default "Move up", "Move down"), for the app's language.
+    pub fn move_labels(
+        mut self,
+        up: impl Into<SharedString>,
+        down: impl Into<SharedString>,
+    ) -> Self {
+        self.move_labels = [up.into(), down.into()];
+        self
+    }
+
     fn inherit(mut self, inherited: Inherited) -> Self {
         self.inherited = Some(inherited);
         self
@@ -392,7 +443,7 @@ impl Styled for ListSection {
 }
 
 impl RenderOnce for ListSection {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, lists, radius) = (theme.colors, theme.lists, theme.radius);
         let inherited = self.inherited.unwrap_or_else(Inherited::standalone);
@@ -431,10 +482,45 @@ impl RenderOnce for ListSection {
             .footer
             .map(|footer| text("footer", footer, ListPart::Footer));
         let count = self.rows.len();
-        let rows = self.rows.into_iter().enumerate().map(|(index, row)| {
-            row.inherit(Inherited {
-                last: index + 1 == count,
-                ..inherited.clone()
+        let reorder = self.on_reorder.clone().map(|on_reorder| {
+            let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ReorderState::new());
+            state.read(cx).slots.borrow_mut().resize(count, None);
+            (state, on_reorder)
+        });
+        let rows: Vec<AnyElement> = self
+            .rows
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| {
+                let row = row.inherit(Inherited {
+                    last: index + 1 == count,
+                    ..inherited.clone()
+                });
+                let Some((state, on_reorder)) = &reorder else {
+                    return row.into_any_element();
+                };
+                let shift = state.update(cx, |state, _| state.shift(index));
+                let row = row.reorderable(RowReorder {
+                    index,
+                    count,
+                    shift,
+                    state: state.clone(),
+                    on_reorder: on_reorder.clone(),
+                    labels: self.move_labels.clone(),
+                });
+                // The dragged row paints over the rows it passes.
+                match shift {
+                    Shift::Follow(_) => deferred(row).with_priority(1).into_any_element(),
+                    Shift::Rest | Shift::Aside(_) | Shift::Land(_) => row.into_any_element(),
+                }
+            })
+            .collect();
+        // While a mouse drags, follow it; near a scroll view's edge, ask it to scroll (patch 0111's reveal).
+        let drag = reorder.map(|(state, on_reorder)| {
+            drag_layer(state, on_reorder, |pointer, window, _| {
+                let near =
+                    Bounds::new(point(pointer.x, pointer.y - px(24.)), size(px(1.), px(48.)));
+                window.request_autoscroll(near);
             })
         });
         div()
@@ -452,6 +538,7 @@ impl RenderOnce for ListSection {
                     .overflow_hidden()
                     .bg(fill)
                     .children(rows)
+                    .children(drag)
                     .refine_style(&resolve(ListPart::Section)),
             )
             .children(footer)
@@ -471,6 +558,11 @@ struct RowState {
     width: f32,
     /// The touch the row competed for, by its start position, until it wins or loses.
     offered: Option<Point<Pixels>>,
+    /// How far a reorder moves the row from its place, and where it is headed.
+    shift: Motion<f32>,
+    shift_target: f32,
+    /// The touch the grip competed for, by its start position.
+    grip_offered: Option<Point<Pixels>>,
 }
 
 /// What a row does with input.
@@ -513,6 +605,8 @@ pub struct ListRow {
     focus: Option<FocusHandle>,
     /// In a virtual list: the list's focus handle, which this row is the active descendant of while highlighted.
     list_focus: Option<FocusHandle>,
+    /// In a reorderable group: its place, how it moves this frame, the group.
+    reorder: Option<RowReorder>,
     inherited: Option<Inherited>,
 }
 
@@ -541,6 +635,7 @@ impl ListRow {
             role: None,
             focus: None,
             list_focus: None,
+            reorder: None,
             inherited: None,
         }
     }
@@ -666,6 +761,12 @@ impl ListRow {
         self
     }
 
+    /// Set by a reorderable section or virtual list.
+    pub(crate) fn reorderable(mut self, reorder: RowReorder) -> Self {
+        self.reorder = Some(reorder);
+        self
+    }
+
     /// Set by the virtual list: the row is a listbox option, its keyboard highlight is on (`active`).
     pub(crate) fn listbox_option(mut self, active: bool, list: &FocusHandle) -> Self {
         self.role = Some(Role::ListBoxOption);
@@ -689,7 +790,7 @@ impl ListRow {
         let actions = !(self.leading_actions.is_empty() && self.trailing_actions.is_empty());
         match (
             self.disabled,
-            self.on_click.is_some() || self.role.is_some() || actions,
+            self.on_click.is_some() || self.role.is_some() || actions || self.reorder.is_some(),
         ) {
             (true, _) => Activity::Disabled,
             (false, true) => Activity::Interactive,
@@ -748,6 +849,130 @@ fn mark(accessory: &Accessory, size: Pixels, stroke: Pixels, color: Hsla, rtl: b
     .into_any_element()
 }
 
+/// Moves a reorderable row one place up (`by` -1) or down (+1), if it can.
+fn move_row(reorder: &RowReorder, by: isize, window: &mut Window, cx: &mut App) {
+    let to = reorder
+        .index
+        .checked_add_signed(by)
+        .filter(|to| *to < reorder.count);
+    if let Some(to) = to {
+        (reorder.on_reorder)(reorder.index, to, window, cx);
+    }
+}
+
+/// A reorderable row's keys (Alt+Up / Alt+Down) and screen-reader actions ("Move up", "Move down", patch 0120;
+/// ids 1000 on, clear of the swipe actions' indices).
+fn move_by_keys(row: Stateful<Div>, reorder: RowReorder) -> Stateful<Div> {
+    // (custom action id, step, label index, offered when): add a move with a row.
+    let moves = [
+        (1000, -1, 0, reorder.index > 0),
+        (1001, 1, 1, reorder.index + 1 < reorder.count),
+    ];
+    let row = row
+        .key_context(ROW_CONTEXT)
+        .on_action({
+            let reorder = reorder.clone();
+            move |_: &MoveRowUp, window, cx| move_row(&reorder, -1, window, cx)
+        })
+        .on_action({
+            let reorder = reorder.clone();
+            move |_: &MoveRowDown, window, cx| move_row(&reorder, 1, window, cx)
+        });
+    moves
+        .into_iter()
+        .filter(|(.., offered)| *offered)
+        .fold(row, |row, (id, by, label, _)| {
+            let reorder = reorder.clone();
+            row.aria_custom_action(id, reorder.labels[label].clone(), move |window, cx| {
+                move_row(&reorder, by, window, cx)
+            })
+        })
+}
+
+/// The grip: a mouse press starts a drag (the group's drag layer follows it); a finger on it claims the touch, so a
+/// drag on the grip moves the row instead of scrolling. Hidden from screen readers: they move rows with
+/// the row's own actions.
+fn grip(
+    reorder: RowReorder,
+    row: &Entity<RowState>,
+    style: StyleRefinement,
+    color: Hsla,
+    gap: Pixels,
+) -> impl IntoElement {
+    let lines = grip_lines(gap * 1.5, gap / 6., gap / 4., color);
+    let (mouse, touch) = (reorder.clone(), reorder);
+    let row = row.clone();
+    div()
+        .id("reorder-grip")
+        .aria_hidden(true)
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .min_w(gap * 2.5)
+        .self_stretch()
+        .cursor_grab()
+        .child(lines)
+        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+            cx.stop_propagation();
+            let index = mouse.index;
+            mouse
+                .state
+                .update(cx, |state, cx| state.grab(index, event.position, cx));
+        })
+        .child(
+            canvas(
+                |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+                move |_, hitbox, window, _| {
+                    let (touch, row) = (touch.clone(), row.clone());
+                    window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                        if !phase.bubble() {
+                            return;
+                        }
+                        let start = event.start_position;
+                        let offered = row.read(cx).grip_offered;
+                        match (event.phase, event.start) {
+                            // A finger on the grip claims the touch at once (a dedicated handle, as UIKit's
+                            // reorder control): no slop, no scrolling.
+                            (TouchPhase::Started, TouchDragStart::Down) => {
+                                let hit = hitbox.is_hovered(window) && !window.default_prevented();
+                                row.update(cx, |row, _| row.grip_offered = hit.then_some(start));
+                                if hit {
+                                    window.prevent_default();
+                                    cx.stop_propagation();
+                                    let index = touch.index;
+                                    touch
+                                        .state
+                                        .update(cx, |state, cx| state.grab(index, start, cx));
+                                }
+                            }
+                            (TouchPhase::Moved, _) if offered == Some(start) => {
+                                cx.stop_propagation();
+                                touch
+                                    .state
+                                    .update(cx, |state, cx| state.drag_to(event.position, cx));
+                            }
+                            (TouchPhase::Ended | TouchPhase::Cancelled, _)
+                                if offered == Some(start) =>
+                            {
+                                cx.stop_propagation();
+                                row.update(cx, |row, _| row.grip_offered = None);
+                                release(&touch.state, &touch.on_reorder, window, cx);
+                            }
+                            _ => {}
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .size_full()
+            .top_0()
+            .left_0(),
+        )
+        .refine_style(&style)
+}
+
 impl RenderOnce for ListRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         self.render_row(window, cx)
@@ -790,6 +1015,9 @@ impl ListRow {
             tracker: VelocityTracker::with_kind(VelocityTrackerKind::LeastSquares),
             width: 0.,
             offered: None,
+            shift: Motion::new(0.).with_reduce_motion(reduce_motion),
+            shift_target: 0.,
+            grip_offered: None,
         });
         let focus = self
             .focus
@@ -841,6 +1069,34 @@ impl ListRow {
             });
         }
         let open = matches!(swipe, Swipe::Open(_));
+        let reorder_transition = motion.reorder.clone();
+        let shift = state.update(cx, |state, cx| {
+            let shift = self
+                .reorder
+                .as_ref()
+                .map_or(Shift::Rest, |reorder| reorder.shift);
+            let target = match shift {
+                Shift::Rest | Shift::Land(_) => 0.,
+                Shift::Follow(by) | Shift::Aside(by) => f32::from(by),
+            };
+            match shift {
+                Shift::Follow(by) => state.shift.set(f32::from(by)),
+                Shift::Land(from) => {
+                    state.shift.set(f32::from(from));
+                    state.shift.to(0., reorder_transition);
+                }
+                Shift::Rest | Shift::Aside(_) if state.shift_target != target => {
+                    state.shift.to(target, reorder_transition)
+                }
+                Shift::Rest | Shift::Aside(_) => {}
+            }
+            state.shift_target = target;
+            state.shift.sample(window, cx)
+        });
+        let dragged = matches!(
+            self.reorder.as_ref().map(|reorder| reorder.shift),
+            Some(Shift::Follow(_))
+        );
 
         let states: Vec<State> = [
             hovered.then_some(State::Hovered),
@@ -1023,6 +1279,15 @@ impl ListRow {
             .child(div().flex_grow(1.).min_w_0().child(text))
             .children(trailing)
             .children(accessories)
+            .children(self.reorder.clone().map(|reorder| {
+                grip(
+                    reorder,
+                    &state,
+                    resolve(ListPart::Handle),
+                    colors.muted_foreground,
+                    lists.row_gap,
+                )
+            }))
             .children(separator)
             .refine_style(&resolve(ListPart::Row));
 
@@ -1189,10 +1454,34 @@ impl ListRow {
                 })
             }
         };
+        let slot = self.reorder.clone().map(|reorder| {
+            canvas(
+                move |bounds, _, cx| {
+                    let mut place = bounds;
+                    place.origin.y -= px(shift);
+                    if let Some(slot) = reorder
+                        .state
+                        .read(cx)
+                        .slots
+                        .borrow_mut()
+                        .get_mut(reorder.index)
+                    {
+                        *slot = Some(place);
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full()
+            .top_0()
+            .left_0()
+        });
         let row = div()
             .id(self.id.clone())
             .group(GROUP)
             .relative()
+            .top(px(shift))
+            .when(dragged, |this| this.shadow(cx.theme().shadow.md.clone()))
             .overflow_hidden()
             .role(role)
             .when_some(self.accessibility_id.clone(), |this, id| {
@@ -1221,6 +1510,7 @@ impl ListRow {
             .children(right_panel)
             .child(surface)
             .children(touch_layer)
+            .children(slot)
             .refine_style(&self.style)
             .when(interactive, |this| {
                 let state = state.clone();
@@ -1262,6 +1552,10 @@ impl ListRow {
             .into_iter()
             .chain(self.trailing_actions)
             .collect();
+        let row = match self.reorder.clone() {
+            Some(reorder) => move_by_keys(row, reorder),
+            None => row,
+        };
         if actions.is_empty() || activity == Activity::Disabled {
             return row
                 .a11y_disabled(activity == Activity::Disabled)
@@ -1306,3 +1600,6 @@ impl ListRow {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod reorder_tests;
