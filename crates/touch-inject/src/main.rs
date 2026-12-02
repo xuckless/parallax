@@ -19,7 +19,8 @@
 //!   click <x> <y>          a left mouse click there
 //!   move <x> <y>           the mouse cursor moved there
 //!   scroll <x> <y> <notches>  the mouse wheel turned there, positive away from the user
-//!   key <code>             press and release a virtual-key code (decimal), into the focused window
+//!   key <code>…            press and release virtual-key codes (decimal) as one chord (modifiers first), into the
+//!                          focused window
 
 #[cfg_attr(
     not(target_os = "windows"),
@@ -198,7 +199,10 @@ mod windows_tool {
                     std::fs::write(format!("{prefix}{}.raw", n + 1), shot)?;
                 }
             }
-            ("key", [code]) => key(code.parse()?)?,
+            ("key", codes) if !codes.is_empty() => key(&codes
+                .iter()
+                .map(|code| code.parse())
+                .collect::<Result<Vec<u16>, _>>()?)?,
             ("window-rect", []) => {
                 let mut rect = RECT::default();
                 // SAFETY: `window` is live and `rect` outlives the call.
@@ -600,9 +604,10 @@ mod windows_tool {
         send(&[button(MOUSEEVENTF_LEFTDOWN), button(MOUSEEVENTF_LEFTUP)])
     }
 
-    /// A press and release of virtual-key `code`, to whatever window has the keyboard focus.
-    fn key(code: u16) -> Result<(), Box<dyn Error>> {
-        let key = |flags| INPUT {
+    /// A chord of virtual keys `codes` (one key, or modifiers then a key): each pressed in order, then released in
+    /// reverse, to whatever window has the keyboard focus.
+    fn key(codes: &[u16]) -> Result<(), Box<dyn Error>> {
+        let key = |code, flags| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT {
@@ -612,7 +617,9 @@ mod windows_tool {
                 },
             },
         };
-        send(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)])
+        let presses = codes.iter().map(|code| key(*code, KEYBD_EVENT_FLAGS(0)));
+        let releases = codes.iter().rev().map(|code| key(*code, KEYEVENTF_KEYUP));
+        send(&presses.chain(releases).collect::<Vec<_>>())
     }
 
     fn send(inputs: &[INPUT]) -> Result<(), Box<dyn Error>> {
