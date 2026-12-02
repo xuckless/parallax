@@ -115,6 +115,13 @@ withSpring, withDecay and ReduceMotion rules (src/animation/spring/, src/animati
 the MIT License (LICENSE-REANIMATED in parallax-motion, third_party/reanimated/LICENSE, third_party/reanimated/PORTED.md).
 Copyright (c) 2016 Software Mansion.
 
+parallax-motion's chains port flutter_animate (https://github.com/gskinner/flutter_animate) v4.5.2: Animate,
+AnimateList, the effect list and timing rules, and its fade, slide, move, scale, tint, shake and custom effects
+(lib/src/), with its tests, under the BSD 3-Clause License (LICENSE-FLUTTER-ANIMATE in parallax-motion,
+third_party/flutter_animate/LICENSE, third_party/flutter_animate/PORTED.md). Copyright (c) 2022, Grant Skinner. Its
+entering and exiting presets port React Native Reanimated 4.8.0's layout animation presets and builder
+(src/layoutReanimation/defaultAnimations/, animationBuilder/, src/Easing.ts) under the MIT License above.
+
 cargo-parallax's generated Android build.gradle adapts the release signing sample of Flutter's Android
 deployment guide (https://github.com/flutter/website, sites/docs/src/content/deployment/android.md @ 7c32e59),
 whose code samples are licensed under the BSD 3-Clause License. See third_party/flutter-website/LICENSE

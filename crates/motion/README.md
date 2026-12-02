@@ -5,4 +5,4 @@ that retarget mid-flight and keep their velocity, every Flutter curve, springs a
 layout and shared-element transitions, and a small page stack with each platform's page transition. Built on GPUI's own
 animation element; schedules no frames while nothing moves; obeys the OS reduce-motion setting.
 
-Ports code from Flutter (BSD-3-Clause), flutter_animate and React Native Reanimated (MIT). See `NOTICE`.
+Ports code from Flutter and flutter_animate (BSD-3-Clause) and React Native Reanimated (MIT). See `NOTICE`.
