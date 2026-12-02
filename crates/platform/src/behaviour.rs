@@ -7,7 +7,8 @@
 // engine/src/flutter/lib/web_ui/lib/ui_web/src/ui_web/browser_detection.dart and foundation/_platform_web.dart; the
 // text selection rules of widgets/text_selection.dart (TextSelectionGestureDetectorBuilder,
 // TextSelectionGestureDetector, TextSelectionOverlay), material/text_selection.dart (_kHandleSize) and
-// material/magnifier.dart (TextMagnifier.adaptiveMagnifierConfiguration).
+// material/magnifier.dart (TextMagnifier.adaptiveMagnifierConfiguration); the max length enforcement of
+// services/text_formatter.dart (LengthLimitingTextInputFormatter.getDefaultMaxLengthEnforcement).
 // Ledger rows: third_party/flutter/PORTED.md.
 // Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
@@ -110,6 +111,18 @@ pub struct Behaviour {
     /// (the drag `CupertinoPageTransitionsBuilder` brings, unless the platform swipes itself: iOS's UIKit swipe).
     /// The facade sets it as `PageTransitions`' global; docs/motion-page-transitions.md.
     pub page_transitions: PageTransitions,
+    /// `LengthLimitingTextInputFormatter.getDefaultMaxLengthEnforcement`: how a text field with a max length treats
+    /// an IME's composing text past it (`parallax_widgets::text_field`).
+    pub max_length: MaxLengthEnforcement,
+}
+
+/// Flutter's `MaxLengthEnforcement`, without `none` (a field that does not enforce has no max length).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaxLengthEnforcement {
+    /// Never past the limit, composing or not.
+    Enforced,
+    /// Composing text may pass the limit; the result is cut to it when composition ends.
+    TruncateAfterCompositionEnds,
 }
 
 /// Who handles a text field's selection gestures (tap, double tap, long press, handles) on a target.
@@ -321,6 +334,7 @@ pub const TABLE: [Behaviour; 5] = [
             back_gesture: BackGestureStyle::Predictive,
             edge_swipe: EdgeSwipe::Off,
         },
+        max_length: MaxLengthEnforcement::Enforced,
     },
     Behaviour {
         target: Target::Ios,
@@ -340,6 +354,7 @@ pub const TABLE: [Behaviour; 5] = [
         text_selection: TextSelectionControls::Native,
         // UIKit's own edge swipe (upstream's `UIScreenEdgePanGestureRecognizer`) stands in for Cupertino's drag.
         page_transitions: CUPERTINO_SWIPED_BY_THE_PLATFORM,
+        max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
     },
     Behaviour {
         target: Target::MacOs,
@@ -367,6 +382,7 @@ pub const TABLE: [Behaviour; 5] = [
             edge_swipe: EdgeSwipe::Cupertino,
             ..CUPERTINO_SWIPED_BY_THE_PLATFORM
         },
+        max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
     },
     Behaviour {
         target: Target::Windows,
@@ -378,6 +394,7 @@ pub const TABLE: [Behaviour; 5] = [
         min_touch_target: kMinInteractiveDimension,
         text_selection: TextSelectionControls::Flutter(WINDOWS_SELECTION),
         page_transitions: ZOOM,
+        max_length: MaxLengthEnforcement::Enforced,
     },
     Behaviour {
         target: Target::Linux,
@@ -393,6 +410,7 @@ pub const TABLE: [Behaviour; 5] = [
             ..WINDOWS_SELECTION
         }),
         page_transitions: ZOOM,
+        max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
     },
 ];
 
@@ -470,6 +488,8 @@ pub fn web_behaviour(host: Target) -> Result<Behaviour, Error> {
     Ok(Behaviour {
         touch_slop: TouchSlop::Unset,
         page_transitions: transitions.with_transition(transitions.transition, false),
+        // `kIsWeb` wins over the host in `getDefaultMaxLengthEnforcement`.
+        max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
         ..*row
     })
 }
@@ -1005,6 +1025,47 @@ mod tests {
                     "{name}: only the touch slop changes"
                 );
             }
+        }
+    }
+
+    /// text_formatter_test.dart's "get enforcement from target platform" group, plus the rows it leaves implicit.
+    #[test]
+    fn max_length_table() {
+        use MaxLengthEnforcement::{Enforced, TruncateAfterCompositionEnds};
+        let rows = [
+            (
+                "with TargetPlatform.windows",
+                behaviour(Some(Target::Windows)).copied(),
+                Enforced,
+            ),
+            (
+                "with TargetPlatform.macOS",
+                behaviour(Some(Target::MacOs)).copied(),
+                TruncateAfterCompositionEnds,
+            ),
+            (
+                "android",
+                behaviour(Some(Target::Android)).copied(),
+                Enforced,
+            ),
+            (
+                "ios",
+                behaviour(Some(Target::Ios)).copied(),
+                TruncateAfterCompositionEnds,
+            ),
+            (
+                "linux",
+                behaviour(Some(Target::Linux)).copied(),
+                TruncateAfterCompositionEnds,
+            ),
+            (
+                "web on windows: kIsWeb wins",
+                web_behaviour(Target::Windows),
+                TruncateAfterCompositionEnds,
+            ),
+        ];
+        for (name, row, expected) in rows {
+            assert_eq!(row.map(|row| row.max_length), Ok(expected), "{name}");
         }
     }
 
