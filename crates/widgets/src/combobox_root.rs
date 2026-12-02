@@ -233,10 +233,23 @@ mod tests {
                 .open(self.open)
                 .focus_handle(&self.trigger_focus)
                 .content_focus_handle(&self.content_focus)
-                .on_confirm(move |_, _| confirm_events.lock().unwrap().push("confirm"))
-                .on_dismiss(move |_, _| dismiss_events.lock().unwrap().push("dismiss"))
+                .on_confirm(move |_, _| {
+                    confirm_events
+                        .lock()
+                        .expect("the lock is never poisoned")
+                        .push("confirm")
+                })
+                .on_dismiss(move |_, _| {
+                    dismiss_events
+                        .lock()
+                        .expect("the lock is never poisoned")
+                        .push("dismiss")
+                })
                 .on_open_change(move |open, _, cx| {
-                    open_events.lock().unwrap().push("close");
+                    open_events
+                        .lock()
+                        .expect("the lock is never poisoned")
+                        .push("close");
                     state.update(cx, |state, cx| {
                         state.open = open;
                         cx.notify();
@@ -268,7 +281,12 @@ mod tests {
             // Dismissal runs before the close request so a caller can still
             // commit its pending value.
             assert_eq!(
-                state.read(cx).events.lock().unwrap().as_slice(),
+                state
+                    .read(cx)
+                    .events
+                    .lock()
+                    .expect("the lock is never poisoned")
+                    .as_slice(),
                 &["dismiss", "close"]
             );
         });
@@ -282,7 +300,12 @@ mod tests {
         cx.update(|_, cx| {
             assert!(state.read(cx).open);
             assert_eq!(
-                state.read(cx).events.lock().unwrap().as_slice(),
+                state
+                    .read(cx)
+                    .events
+                    .lock()
+                    .expect("the lock is never poisoned")
+                    .as_slice(),
                 &["confirm"]
             );
         });

@@ -129,6 +129,8 @@ enum Focus {
     List,
     /// The next tab stop.
     Next,
+    /// None of those, or more than one: always a failure.
+    Elsewhere,
 }
 
 /// The select as a test reads it: open, active option, chosen option, change events, focus.
@@ -158,7 +160,7 @@ fn seen(cx: &mut VisualTestContext, view: &Entity<Harness>) -> Seen {
                 (true, false, false) => Focus::Select,
                 (false, true, false) => Focus::List,
                 (false, false, true) => Focus::Next,
-                other => panic!("focus is on one of the three: {other:?}"),
+                _ => Focus::Elsewhere,
             },
         }
     })
@@ -297,7 +299,7 @@ fn node_center(update: &gpui::accesskit::TreeUpdate, label: &str) -> Point<gpui:
         .iter()
         .find(|(_, node)| node.label() == Some(label))
         .and_then(|(_, node)| node.bounds())
-        .unwrap_or_else(|| panic!("a node labelled {label} with bounds"));
+        .expect("a node with that label, with bounds");
     // Node bounds are in device pixels; the test window's scale factor is 2.
     point(
         px(((bounds.x0 + bounds.x1) / 4.) as f32),
@@ -448,7 +450,7 @@ fn the_accessibility_tree(cx: &mut TestAppContext) {
                 .iter()
                 .find(|(_, node)| node.label() == Some(label))
                 .map(|(id, node)| (*id, node.clone()))
-                .unwrap_or_else(|| panic!("{label}"))
+                .expect("a node with that label")
         };
         assert_eq!(find("Fruit").1.is_expanded(), Some(true));
         let listbox = update

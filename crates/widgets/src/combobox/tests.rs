@@ -5,12 +5,12 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    AppContext as _, Context, FocusHandle, Point, Render, TestAppContext, VisualTestContext,
+    Context, FocusHandle, Point, Render, TestAppContext, VisualTestContext,
     accesskit::Role as A11yRole, point, px,
 };
 
 use super::*;
-use crate::{button::tests::tap, test_support::init_with_theme};
+use crate::{button::tests::tap, test_support::init_with_theme, text_field::TextField};
 
 /// Six languages; "Perl" (3) is disabled.
 fn languages() -> Vec<SelectItem> {
@@ -37,7 +37,6 @@ impl Render for Harness {
             .child(
                 Combobox::new("language", &self.state)
                     .label("Language")
-                    .placeholder("Type a language")
                     .accessibility_id("language")
                     .disabled(self.disabled)
                     .w(px(200.)),
@@ -60,8 +59,20 @@ fn harness(
     disabled: bool,
 ) -> (&mut VisualTestContext, Entity<Harness>) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(move |_, cx| {
-        let state = cx.new(|cx| ComboboxState::new(items, None, cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| {
+        let state = cx.new(|cx| {
+            ComboboxState::new(
+                items,
+                None,
+                |cx| {
+                    TextField::new("language-field", cx)
+                        .label("Language")
+                        .placeholder("Type a language")
+                },
+                window,
+                cx,
+            )
+        });
         let changes = Rc::new(RefCell::new(Vec::new()));
         let subscription = cx.subscribe(&state, {
             let changes = changes.clone();
@@ -111,13 +122,13 @@ fn seen(cx: &mut VisualTestContext, view: &Entity<Harness>) -> Seen {
         let state = harness.state.read(cx);
         let focus_moved_on = harness.after.is_focused(window);
         assert!(
-            focus_moved_on || state.focus_handle.is_focused(window),
+            focus_moved_on || state.focus_handle(cx).is_focused(window),
             "focus is on the combobox or the next stop"
         );
         Seen {
             open: state.is_open(),
             active: state.active_index(),
-            text: state.text().to_owned(),
+            text: state.text(cx).to_owned(),
             selected: state.selected_index(),
             changes: harness.changes.borrow().clone(),
             focus_moved_on,
@@ -158,7 +169,7 @@ fn apg_keyboard(cx: &mut TestAppContext) {
         ("down opens on the first option", "down", open(0, "")),
         ("alt+down opens on the first option", "alt-down", open(0, "")),
         ("up opens on the last option", "up", open(5, "")),
-        ("enter opens", "enter", open(0, "")),
+        ("enter while closed is the field's submit: rejected", "enter", closed("", None)),
         ("escape with no text is rejected", "escape", closed("", None)),
         ("typing filters and opens on the first match", "p", open(0, "p")),
         ("typing more narrows the list", "p y", open(0, "py")),
@@ -217,21 +228,28 @@ fn tree(cx: &mut VisualTestContext) -> gpui::accesskit::TreeUpdate {
     cx.a11y_tree_updates().pop().expect("a tree update")
 }
 
-fn node_center(update: &gpui::accesskit::TreeUpdate, label: &str) -> Point<gpui::Pixels> {
+/// Where to press for `target`: an option's centre, or (for "▾") just inside the combobox's right edge, where its
+/// button is.
+fn press_point(update: &gpui::accesskit::TreeUpdate, target: &str) -> Point<gpui::Pixels> {
+    let (role, label) = match target {
+        "▾" => (A11yRole::ComboBox, "Language"),
+        option => (A11yRole::ListBoxOption, option),
+    };
     let bounds = update
         .nodes
         .iter()
-        .find(|(_, node)| node.label() == Some(label))
+        .find(|(_, node)| node.role() == role && node.label() == Some(label))
         .and_then(|(_, node)| node.bounds())
-        .unwrap_or_else(|| panic!("a node labelled {label} with bounds"));
+        .expect("a node with that role and label, with bounds");
     // Node bounds are in device pixels; the test window's scale factor is 2.
-    point(
-        px(((bounds.x0 + bounds.x1) / 4.) as f32),
-        px(((bounds.y0 + bounds.y1) / 4.) as f32),
-    )
+    let x = match target {
+        "▾" => bounds.x1 / 2. - 6.,
+        _ => (bounds.x0 + bounds.x1) / 4.,
+    };
+    point(px(x as f32), px(((bounds.y0 + bounds.y1) / 4.) as f32))
 }
 
-/// Mouse and touch: a press on the field opens the list on the first option; on an option puts it in the field;
+/// Mouse and touch: a press on the ▾ button opens the list on the first option; on an option puts it in the field;
 /// on the disabled option does nothing. Rows run for a mouse click and a finger tap.
 #[gpui::test]
 fn presses_open_and_choose(cx: &mut TestAppContext) {
@@ -243,9 +261,10 @@ fn presses_open_and_choose(cx: &mut TestAppContext) {
     let presses: [(&str, Press); 2] = [("mouse", click), ("touch", tap)];
     #[rustfmt::skip]
     let rows: Vec<(&str, Vec<&str>, Seen)> = vec![
-        ("the field opens", vec!["Language"], open(0, "")),
-        ("an option chooses", vec!["Language", "Pascal"], closed("Pascal", Some(5))),
-        ("a disabled option is rejected", vec!["Language", "Perl"], open(0, "")),
+        ("the button opens", vec!["▾"], open(0, "")),
+        ("the button again closes", vec!["▾", "▾"], closed("", None)),
+        ("an option chooses", vec!["▾", "Pascal"], closed("Pascal", Some(5))),
+        ("a disabled option is rejected", vec!["▾", "Perl"], open(0, "")),
     ];
     for (device, press) in presses {
         for (name, labels, expected) in &rows {
@@ -253,7 +272,7 @@ fn presses_open_and_choose(cx: &mut TestAppContext) {
             cx.simulate_a11y_activation();
             draw(cx);
             for label in labels {
-                let at = node_center(&tree(cx), label);
+                let at = press_point(&tree(cx), label);
                 press(cx, at);
                 draw(cx);
             }
@@ -262,8 +281,8 @@ fn presses_open_and_choose(cx: &mut TestAppContext) {
     }
 }
 
-/// Screen readers: a combobox named "Language" whose value is the text, expanded while open, holding focus; a
-/// labelled listbox of the matching options with set size. (The active option is not yet reported as the focus:
+/// Screen readers: a combobox named "Language" whose value is the text, expanded while open, around the focused
+/// text field; a labelled listbox of the matching options with set size. (The active option is not yet reported as the focus:
 /// see docs/widgets-select.md, "Known gaps".)
 #[gpui::test]
 fn the_accessibility_tree(cx: &mut TestAppContext) {
@@ -271,7 +290,7 @@ fn the_accessibility_tree(cx: &mut TestAppContext) {
     cx.simulate_a11y_activation();
     press(cx, "p");
     let update = tree(cx);
-    let (combobox_id, combobox) = update
+    let (_, combobox) = update
         .nodes
         .iter()
         .find(|(_, node)| node.role() == A11yRole::ComboBox)
@@ -280,7 +299,16 @@ fn the_accessibility_tree(cx: &mut TestAppContext) {
     assert_eq!(combobox.value(), Some("p"));
     assert_eq!(combobox.is_expanded(), Some(true));
     assert_eq!(combobox.author_id(), Some("language"));
-    assert_eq!(update.focus, *combobox_id);
+    let (field_id, field) = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == update.focus)
+        .expect("the focused node");
+    assert_eq!(field.label(), Some("Language"), "the field has focus");
+    assert!(
+        combobox.children().contains(field_id),
+        "inside the combobox"
+    );
     let (_, listbox) = update
         .nodes
         .iter()

@@ -584,6 +584,13 @@ fn utf16_to_byte(text: &str, offset: usize) -> usize {
 
 impl EventEmitter<TextFieldEvent> for TextField {}
 
+/// So an app or a composite widget (a combobox) can move focus into the field.
+impl gpui::Focusable for TextField {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
 impl EntityInputHandler for TextField {
     fn text_for_range(
         &mut self,

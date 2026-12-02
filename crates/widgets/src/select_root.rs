@@ -3,7 +3,7 @@
 //
 // Renamed: `Select` → `SelectRoot` (the themed widget in select.rs takes the name, as gpui-kit's component crate
 // imports this one as `BaseSelect`). Dropped: the test-support observation wrapper. Added: `accessibility_id`.
-// Changed: Confirm on an open select no longer focuses the content after `on_confirm`, which may have closed it.
+// Changed: two nested `if`s collapsed (clippy). Confirm on an open select no longer focuses the content after `on_confirm`, which may have closed it.
 // Its search-input test drives a small test input (gpui-base's `InputState` is the code editor, not ported).
 
 //! The unstyled, controlled select root: combobox semantics, keyboard opening and dismissal, focus transfer. The
@@ -266,10 +266,8 @@ impl RenderOnce for SelectRoot {
                         return;
                     }
 
-                    if !open {
-                        if let Some(handler) = on_open_change.as_ref() {
-                            handler(true, window, cx);
-                        }
+                    if !open && let Some(handler) = on_open_change.as_ref() {
+                        handler(true, window, cx);
                     }
 
                     if let Some(handle) = content_focus_handle.as_ref() {
@@ -287,10 +285,8 @@ impl RenderOnce for SelectRoot {
                         return;
                     }
 
-                    if !open {
-                        if let Some(handler) = on_open_change.as_ref() {
-                            handler(true, window, cx);
-                        }
+                    if !open && let Some(handler) = on_open_change.as_ref() {
+                        handler(true, window, cx);
                     }
 
                     if let Some(handle) = content_focus_handle.as_ref() {
@@ -433,7 +429,9 @@ mod tests {
             let parent_confirms = self.parent_confirms.clone();
             let confirmations = self.confirmations.clone();
             div()
-                .on_action(move |_: &Confirm, _, _| *parent_confirms.lock().unwrap() += 1)
+                .on_action(move |_: &Confirm, _, _| {
+                    *parent_confirms.lock().expect("the lock is never poisoned") += 1
+                })
                 .child(
                     SelectRoot::new("select")
                         .open(self.open)
@@ -441,20 +439,31 @@ mod tests {
                         .focus_handle(&self.focus_handle)
                         .content_focus_handle(&self.content_focus_handle)
                         .on_open_change(move |open, _, cx| {
-                            changes.lock().unwrap().push(open);
+                            changes
+                                .lock()
+                                .expect("the lock is never poisoned")
+                                .push(open);
                             opened
                                 .lock()
-                                .unwrap()
+                                .expect("the lock is never poisoned")
                                 .push(if open { "open" } else { "close" });
                             state.update(cx, |state, cx| {
                                 state.open = open;
                                 cx.notify();
                             });
                         })
-                        .on_dismiss(move |_, _| dismissed.lock().unwrap().push("dismiss"))
+                        .on_dismiss(move |_, _| {
+                            dismissed
+                                .lock()
+                                .expect("the lock is never poisoned")
+                                .push("dismiss")
+                        })
                         .on_confirm(move |_, _| {
-                            confirmed.lock().unwrap().push("confirm");
-                            *confirmations.lock().unwrap() += 1;
+                            confirmed
+                                .lock()
+                                .expect("the lock is never poisoned")
+                                .push("confirm");
+                            *confirmations.lock().expect("the lock is never poisoned") += 1;
                         })
                         .when_some(self.search_input.clone(), |this, input| this.child(input))
                         .when(self.search_input.is_none(), |this| {
@@ -490,7 +499,7 @@ mod tests {
             &*state
                 .read_with(cx, |state, _| state.changes.clone())
                 .lock()
-                .unwrap(),
+                .expect("the lock is never poisoned"),
             &[true]
         );
     }
@@ -520,7 +529,7 @@ mod tests {
             &*state
                 .read_with(cx, |state, _| state.closing.clone())
                 .lock()
-                .unwrap(),
+                .expect("the lock is never poisoned"),
             &["open", "confirm"]
         );
     }
@@ -550,7 +559,7 @@ mod tests {
             &*state
                 .read_with(cx, |state, _| state.closing.clone())
                 .lock()
-                .unwrap(),
+                .expect("the lock is never poisoned"),
             &["open"]
         );
         assert!(state.read_with(cx, |state, _| state.open));
@@ -569,7 +578,7 @@ mod tests {
             &*state
                 .read_with(cx, |state, _| state.changes.clone())
                 .lock()
-                .unwrap(),
+                .expect("the lock is never poisoned"),
             &[true, false]
         );
     }
@@ -594,7 +603,7 @@ mod tests {
             &*state
                 .read_with(cx, |state, _| state.closing.clone())
                 .lock()
-                .unwrap(),
+                .expect("the lock is never poisoned"),
             &["open", "dismiss", "close"]
         );
     }
@@ -609,7 +618,7 @@ mod tests {
             state
                 .read_with(cx, |state, _| state.changes.clone())
                 .lock()
-                .unwrap()
+                .expect("the lock is never poisoned")
                 .is_empty()
         );
     }
@@ -657,8 +666,20 @@ mod tests {
         cx.simulate_keystrokes("enter");
         state.read_with(cx, |state, _| {
             assert!(state.open);
-            assert_eq!(*state.confirmations.lock().unwrap(), 1);
-            assert_eq!(*state.parent_confirms.lock().unwrap(), 0);
+            assert_eq!(
+                *state
+                    .confirmations
+                    .lock()
+                    .expect("the lock is never poisoned"),
+                1
+            );
+            assert_eq!(
+                *state
+                    .parent_confirms
+                    .lock()
+                    .expect("the lock is never poisoned"),
+                0
+            );
         });
     }
 }
