@@ -1,16 +1,16 @@
 [package]
 name = "gpui-pre-collections"
-version = "0.3.15-zed.20261128.gec7624f"
+version = "0.3.16-zed.20261202.ga95b361"
 edition = { workspace = true }
 publish = true
 license = "Apache-2.0"
-description = "Standard collection types used by Zed and GPUI (gpui-pre snapshot of zed@ec7624f)"
+description = "Standard collection types used by Zed and GPUI (gpui-pre snapshot of zed@a95b361)"
 repository = "https://github.com/zed-industries/zed"
 
 [package.metadata.gpui-pre]
 zed-crate = "collections"
 zed-version = "0.1.0"
-zed-rev = "ec7624f16526fe9756bcb9e097e6a38c4d919d23"
+zed-rev = "a95b361b224c3066dedbe6a08a55de2807076af7"
 
 [lib]
 path = "src/collections.rs"

@@ -5,8 +5,7 @@
 # (generated, git-ignored, rebuilt every run) with two test-only changes, and never touches build/parallax-gpui/:
 #   - stand-in fonts at the paths svg_renderer.rs and gpui_wgpu's cosmic_text_system.rs include from Zed's assets/,
 #     which is not vendored;
-#   - gpui_wgpu's `naga` dev-dependency (its shader tests), which the published crate drops;
-#   - #[test] for Zed's #[perf] in style.rs (#[perf] wraps #[test]; its util_macros is not vendored).
+#   - gpui_wgpu's `naga` dev-dependency (its shader tests), which the published crate drops.
 # Then it tests gpui_windows's and gpui_ios's pure modules (pure_crates below) on the host as scratch crates.
 # Usage: scripts/patch-test.sh [libtest args...]   e.g. scripts/patch-test.sh pointer_source
 # Needs GNU sed (sed -i). Run scripts/apply-patches.sh first. See docs/patch-tests.md.
@@ -33,11 +32,9 @@ for i in 0 1 2; do
     mkdir -p "$(dirname "$out/assets/fonts/${included[$i]}")"
     cp "${fonts[$i]}" "$out/assets/fonts/${included[$i]}"
 done
-style="$out/crates/parallax-gpui/src/style.rs"
-# Fails when upstream drops #[perf] or its import, so this edit can't silently stop applying.
-grep -Eq '^\s*#\[perf\]$' "$style" && grep -q '^\s*use util_macros::perf;$' "$style" \
-    || die "style.rs no longer has #[perf] tests and their util_macros import: update this script"
-sed -i -E 's/^(\s*)#\[perf\]$/\1#[test]/; /^\s*use util_macros::perf;$/d' "$style"
+# gpui_wgpu's cosmic_text_system.rs tests include "../../gpui/test_fonts/GpuiTestColor.ttf";
+# in the fork workspace the crate directory is parallax-gpui/.
+ln -s parallax-gpui "$out/crates/gpui"
 
 # Tests skipped by full name, one row each with the reason. Add a row only for a test this setup can't run, never
 # for a test a patch broke.

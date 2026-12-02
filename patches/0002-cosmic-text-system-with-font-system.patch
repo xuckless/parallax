@@ -14,7 +14,7 @@ parallax-android works around it on stock gpui_wgpu (docs/patches.md, "Published
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-wgpu/src/cosmic_text_system.rs b/gpui-pre-wgpu/src/cosmic_text_system.rs
-index eafe974..392c05c 100644
+index 8cb662d..6177509 100644
 --- a/gpui-pre-wgpu/src/cosmic_text_system.rs
 +++ b/gpui-pre-wgpu/src/cosmic_text_system.rs
 @@ -129,27 +129,22 @@ impl CosmicTextSystem {
@@ -27,10 +27,10 @@ index eafe974..392c05c 100644
 -            font_system,
 -            scratch: ShapeBuffer::default(),
 -            swash_scale_context: ScaleContext::new(),
--            pending_glyph_images: HashMap::default(),
+-            pending_glyph_images: FxHashMap::default(),
 -            loaded_fonts: Vec::new(),
--            loaded_font_ids_by_key: HashMap::default(),
--            font_ids_by_family_cache: HashMap::default(),
+-            loaded_font_ids_by_key: FxHashMap::default(),
+-            font_ids_by_family_cache: FxHashMap::default(),
 -            system_font_fallback: system_font_fallback.to_string(),
 -            missing_glyph_sink: None,
 -        }))

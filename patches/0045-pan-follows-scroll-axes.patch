@@ -31,10 +31,10 @@ tables how containers combine; `elements::list::test::test_list_scrolls_on_y_so_
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index c1446cd..e0f29e2 100644
+index 069f392..5511f62 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
-@@ -2851,6 +2851,7 @@ impl Interactivity {
+@@ -2863,6 +2863,7 @@ impl Interactivity {
                                              self.paint_mouse_listeners(
                                                  global_id,
                                                  hitbox,
@@ -42,7 +42,7 @@ index c1446cd..e0f29e2 100644
                                                  element_state.as_mut(),
                                                  window,
                                                  cx,
-@@ -3022,6 +3023,7 @@ impl Interactivity {
+@@ -3034,6 +3035,7 @@ impl Interactivity {
          &mut self,
          global_id: Option<&GlobalElementId>,
          hitbox: &Hitbox,
@@ -50,7 +50,7 @@ index c1446cd..e0f29e2 100644
          element_state: Option<&mut InteractiveElementState>,
          window: &mut Window,
          cx: &mut App,
-@@ -3058,6 +3060,11 @@ impl Interactivity {
+@@ -3070,6 +3072,11 @@ impl Interactivity {
          } else if handles_gestures || pinch_owner.is_some() {
              let (hitbox, pinch_owner) = (hitbox.clone(), pinch_owner.clone());
              let overscroll_position = self.overscroll_position.clone();
@@ -62,7 +62,7 @@ index c1446cd..e0f29e2 100644
              window.on_mouse_event(move |event: &TouchEvent, phase, window, _| {
                  if phase == DispatchPhase::Bubble
                      && event.phase == TouchPhase::Started
-@@ -3073,6 +3080,9 @@ impl Interactivity {
+@@ -3085,6 +3092,9 @@ impl Interactivity {
                      {
                          window.hold_scroll(event.id);
                      }
@@ -73,7 +73,7 @@ index c1446cd..e0f29e2 100644
              })
          }
 diff --git a/gpui-pre/src/elements/list.rs b/gpui-pre/src/elements/list.rs
-index eecfd76..3428b38 100644
+index 54862bd..0f2f21b 100644
 --- a/gpui-pre/src/elements/list.rs
 +++ b/gpui-pre/src/elements/list.rs
 @@ -11,7 +11,7 @@ use crate::{
@@ -83,9 +83,9 @@ index eecfd76..3428b38 100644
 -    Window, point, px, size,
 +    TouchEvent, TouchPhase, Window, point, px, size,
  };
- use collections::VecDeque;
  use refineable::Refineable as _;
-@@ -1628,6 +1628,20 @@ impl Element for List {
+ use std::{cell::RefCell, collections::VecDeque, ops::Range, rc::Rc};
+@@ -1627,6 +1627,20 @@ impl Element for List {
          let scroll_top = prepaint.layout.scroll_top;
          let hitbox_id = prepaint.hitbox.id;
          let mut accumulated_scroll_delta = ScrollDelta::default();
@@ -106,7 +106,7 @@ index eecfd76..3428b38 100644
          window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
              if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
                  accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
-@@ -1954,6 +1968,87 @@ mod test {
+@@ -1953,6 +1967,87 @@ mod test {
          assert_eq!(offset.offset_in_item, px(0.));
      }
  
@@ -1102,7 +1102,7 @@ index 057e537..733e360 100644
              trace: &[
                  touch(0, 1, Started, 10., 10.),
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index cc01888..3a0f18f 100644
+index af6f856..dc9028b 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -29,7 +29,8 @@ use crate::{
@@ -1115,7 +1115,7 @@ index cc01888..3a0f18f 100644
  };
  use crate::interactive::{
      PinchEvent, PointerDevice, PointerSource, TouchEvent, TouchId, TouchPhase,
-@@ -1660,9 +1661,12 @@ enum TouchRoute {
+@@ -1880,9 +1881,12 @@ enum TouchRoute {
      /// and the pinches of the elements that joined it, deepest first
      /// ([`Window::join_pinch`]). `holds_scroll`: it landed on a scroll
      /// container its overscroll physics is moving ([`Window::hold_scroll`]).
@@ -1128,7 +1128,7 @@ index cc01888..3a0f18f 100644
      },
      /// The element that claimed it: every later phase goes to its touch
      /// listeners wherever it is drawn now, and no events are synthesized.
-@@ -3907,6 +3911,7 @@ impl Window {
+@@ -4158,6 +4162,7 @@ impl Window {
              TouchRoute::Gestures {
                  pinch: SmallVec::new(),
                  holds_scroll: false,
@@ -1136,7 +1136,7 @@ index cc01888..3a0f18f 100644
              },
          );
      }
-@@ -3922,6 +3927,24 @@ impl Window {
+@@ -4173,6 +4178,24 @@ impl Window {
          }
      }
  
@@ -1161,7 +1161,7 @@ index cc01888..3a0f18f 100644
      /// Adds a touch to `owner`'s pinch while the touch's
      /// [`TouchPhase::Started`] is dispatched, and leaves its taps and pans to
      /// the gesture recognizer as [`Window::leave_touch_to_gestures`] does,
-@@ -3938,6 +3961,7 @@ impl Window {
+@@ -4189,6 +4212,7 @@ impl Window {
              TouchRoute::Gestures {
                  pinch: smallvec::smallvec![owner.clone()],
                  holds_scroll: false,
@@ -1169,7 +1169,7 @@ index cc01888..3a0f18f 100644
              },
          );
      }
-@@ -3956,6 +3980,7 @@ impl Window {
+@@ -4207,6 +4231,7 @@ impl Window {
                  TouchRoute::Gestures {
                      pinch: joins,
                      holds_scroll: _,
@@ -1177,7 +1177,7 @@ index cc01888..3a0f18f 100644
                  },
              ) => pinch.extend(joins),
              (TouchRoute::Gestures { .. } | TouchRoute::Claimed(_), _) => {}
-@@ -6670,13 +6695,16 @@ impl Window {
+@@ -6981,13 +7006,16 @@ impl Window {
              self.mouse_position = mouse_position;
              self.leave_touch_to_gestures(event.id);
          }
@@ -1198,7 +1198,7 @@ index cc01888..3a0f18f 100644
          };
          if claimed && event.phase != TouchPhase::Started {
              self.dispatch_mouse_event(event, cx);
-@@ -6725,6 +6753,9 @@ impl Window {
+@@ -7036,6 +7064,9 @@ impl Window {
          let mut recognized_gestures =
              self.touch_gestures
                  .handle_event(&event, cx.background_executor().now(), target);

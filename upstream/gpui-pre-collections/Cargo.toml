@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-pre-collections"
-version = "0.3.15-zed.20261128.gec7624f"
+version = "0.3.16-zed.20261202.ga95b361"
 build = false
 publish = true
 autolib = false
@@ -20,7 +20,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Standard collection types used by Zed and GPUI (gpui-pre snapshot of zed@ec7624f)"
+description = "Standard collection types used by Zed and GPUI (gpui-pre snapshot of zed@a95b361)"
 readme = false
 license = "Apache-2.0"
 repository = "https://github.com/zed-industries/zed"
@@ -29,7 +29,7 @@ resolver = "2"
 [package.metadata.gpui-pre]
 zed-crate = "collections"
 zed-version = "0.1.0"
-zed-rev = "ec7624f16526fe9756bcb9e097e6a38c4d919d23"
+zed-rev = "a95b361b224c3066dedbe6a08a55de2807076af7"
 
 [features]
 test-support = []
@@ -40,7 +40,7 @@ path = "src/collections.rs"
 doctest = false
 
 [dependencies.gpui_util]
-version = "=0.3.15-zed.20261128.gec7624f"
+version = "=0.3.16-zed.20261202.ga95b361"
 package = "gpui-pre-util"
 
 [dependencies.indexmap]

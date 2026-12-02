@@ -32,10 +32,10 @@ reactivated), which panicked before the focus rule.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/Cargo.toml b/gpui-pre/Cargo.toml
-index c9ab2ca..db8e2fe 100644
+index d8c2502..754bd15 100644
 --- a/gpui-pre/Cargo.toml
 +++ b/gpui-pre/Cargo.toml
-@@ -586,6 +586,9 @@ version = "1.2.0"
+@@ -581,6 +581,9 @@ version = "1.2.0"
  version = "1.1.0"
  optional = true
  
@@ -46,10 +46,10 @@ index c9ab2ca..db8e2fe 100644
  version = "3.0"
  optional = true
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 0a6d773..bb969d6 100644
+index a693ada..923a3d8 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
-@@ -1596,6 +1596,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1600,6 +1600,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      /// Inform the adapter of updated window bounds.
      fn a11y_update_window_bounds(&self) {}
  
@@ -62,10 +62,10 @@ index 0a6d773..bb969d6 100644
      fn as_test(&mut self) -> Option<&mut TestWindow> {
          None
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 68f95c2..2d05bb6 100644
+index a19ca4c..1b9edca 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -80,7 +80,7 @@ mod prompts;
+@@ -82,7 +82,7 @@ mod prompts;
  pub use a11y::A11ySubtreeBuilder;
  pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
  use native_view::NativeViewState;
@@ -74,7 +74,7 @@ index 68f95c2..2d05bb6 100644
  mod native_view_input;
  pub mod native_view_placement;
  use native_view_input::Occlusion;
-@@ -4515,7 +4515,10 @@ impl Window {
+@@ -4779,7 +4779,10 @@ impl Window {
                      "Sending a11y tree update: {} nodes",
                      tree_update.nodes.len()
                  );
@@ -85,7 +85,7 @@ index 68f95c2..2d05bb6 100644
              }
          }
      }
-@@ -8153,6 +8156,9 @@ impl Window {
+@@ -8464,6 +8467,9 @@ impl Window {
  
      #[cfg(not(target_family = "wasm"))]
      pub(crate) fn handle_a11y_action(&mut self, request: accesskit::ActionRequest, cx: &mut App) {
@@ -96,7 +96,7 @@ index 68f95c2..2d05bb6 100644
          // mutably, then restore them afterward.
          if let Some(mut listeners) = self.a11y.action_listeners.remove(&request.target_node) {
 diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 55a9f53..f2a2863 100644
+index 920cf90..4ce6789 100644
 --- a/gpui-pre/src/window/a11y.rs
 +++ b/gpui-pre/src/window/a11y.rs
 @@ -153,6 +153,13 @@ pub(crate) struct A11y {
@@ -155,7 +155,7 @@ index 55a9f53..f2a2863 100644
          self.nodes_stack.last_mut()
      }
 diff --git a/gpui-pre/src/window/a11y/debug.rs b/gpui-pre/src/window/a11y/debug.rs
-index 9670b32..2c78f65 100644
+index bde0d27..a930915 100644
 --- a/gpui-pre/src/window/a11y/debug.rs
 +++ b/gpui-pre/src/window/a11y/debug.rs
 @@ -277,6 +277,9 @@ fn node_to_json(
@@ -169,7 +169,7 @@ index 9670b32..2c78f65 100644
          aria.insert("clips_children".into(), json!(true));
      }
 diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
-index dfe048b..2061c8b 100644
+index ec3c64c..b39f137 100644
 --- a/gpui-pre/src/window/native_view.rs
 +++ b/gpui-pre/src/window/native_view.rs
 @@ -5,6 +5,9 @@ use crate::{
@@ -179,19 +179,19 @@ index dfe048b..2061c8b 100644
 +
 +mod a11y;
 +pub use a11y::{InvalidGraft, NativeViewA11yNode};
- use collections::HashSet;
+ use gpui_util::collections::FxHashSet;
  use std::{
      any::{Any, TypeId},
-@@ -107,6 +110,8 @@ pub(crate) struct NativeViewState {
+@@ -115,6 +118,8 @@ pub(crate) struct NativeViewState {
      /// painted first in a frame that paints the view more than once.
      shown_hitbox: Cell<Option<HitboxId>>,
-     reserved_actions: RefCell<HashSet<TypeId>>,
+     reserved_actions: RefCell<FxHashSet<TypeId>>,
 +    /// Its placeholder node and grafted tree (native_view/a11y.rs).
 +    a11y: RefCell<a11y::NativeViewA11y>,
      _attachment: Box<dyn Any>,
  }
  
-@@ -156,6 +161,7 @@ impl NativeView {
+@@ -164,6 +169,7 @@ impl NativeView {
              background: Cell::new(Hsla::transparent_black()),
              shown_hitbox: Cell::new(None),
              reserved_actions: RefCell::default(),
@@ -199,7 +199,7 @@ index dfe048b..2061c8b 100644
              _attachment: attachment,
          });
          window.native_views.push(Rc::downgrade(&state));
-@@ -244,14 +250,23 @@ impl Element for NativeViewElement {
+@@ -252,14 +258,23 @@ impl Element for NativeViewElement {
      /// `None` in a window other than the one the view is attached to.
      type PrepaintState = Option<Hitbox>;
  
@@ -224,7 +224,7 @@ index dfe048b..2061c8b 100644
      fn request_layout(
          &mut self,
          _id: Option<&GlobalElementId>,
-@@ -267,7 +282,7 @@ impl Element for NativeViewElement {
+@@ -275,7 +290,7 @@ impl Element for NativeViewElement {
  
      fn prepaint(
          &mut self,
@@ -233,7 +233,7 @@ index dfe048b..2061c8b 100644
          _inspector_id: Option<&InspectorElementId>,
          bounds: Bounds<Pixels>,
          _request_layout: &mut Self::RequestLayoutState,
-@@ -300,6 +315,7 @@ impl Element for NativeViewElement {
+@@ -308,6 +323,7 @@ impl Element for NativeViewElement {
          if shows_view {
              state.shown_hitbox.set(Some(hitbox.id));
          }

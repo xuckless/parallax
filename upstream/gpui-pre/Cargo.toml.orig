@@ -1,8 +1,8 @@
 [package]
 name = "gpui-pre"
-version = "0.3.15-zed.20261128.gec7624f"
+version = "0.3.16-zed.20261202.ga95b361"
 edition = { workspace = true }
-description = "Zed's GPU-accelerated UI framework (gpui-pre snapshot of zed@ec7624f)"
+description = "Zed's GPU-accelerated UI framework (gpui-pre snapshot of zed@a95b361)"
 repository = "https://github.com/zed-industries/zed"
 publish = true
 license = "Apache-2.0"
@@ -19,7 +19,7 @@ ignored-paths = ["src/_ownership_and_data_flow.rs", "benches/focus_cleanup.rs"]
 [package.metadata.gpui-pre]
 zed-crate = "gpui"
 zed-version = "0.2.2"
-zed-rev = "ec7624f16526fe9756bcb9e097e6a38c4d919d23"
+zed-rev = "a95b361b224c3066dedbe6a08a55de2807076af7"
 
 [lib]
 path = "src/gpui.rs"
@@ -29,7 +29,6 @@ name = "gpui"
 default = ["font-kit", "wayland", "x11", "windows-manifest"]
 test-support = [
     "bench_metrics?/test-support",
-    "collections/test-support",
     "http_client/test-support",
     "wayland",
     "x11",
@@ -63,7 +62,6 @@ anyhow = { workspace = true }
 async-task = { workspace = true }
 backtrace = { workspace = true }
 bitflags = { workspace = true }
-collections = { workspace = true }
 bench_metrics = { workspace = true, optional = true }
 criterion = { workspace = true, optional = true }
 derive_more = { workspace = true, features = ["add", "add_assign", "mul", "mul_assign", "not"] }

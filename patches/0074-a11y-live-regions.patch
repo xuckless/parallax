@@ -129,7 +129,7 @@ index 0000000..3758ae8
 +
 +use crate::{App, SharedString, Window};
 +use accesskit::{Live, Node, NodeId, Role, TreeUpdate};
-+use collections::FxHashMap;
++use gpui_util::collections::FxHashMap;
 +use std::time::Duration;
 +
 +/// Determines the assertiveness level of the accessibility announcement.

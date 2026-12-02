@@ -13,7 +13,7 @@ Why: 0068's shields stand over these regions, and the occluders need GPUI's hitb
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 2de5fba..0a6d773 100644
+index 1093847..a693ada 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
 @@ -1442,6 +1442,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
@@ -30,10 +30,10 @@ index 2de5fba..0a6d773 100644
      /// a native view through the platform, such as by clicking in it.
      fn on_native_view_focused(&self, _callback: Box<dyn FnMut(crate::NativeViewId)>) {}
 diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
-index 0b7b157..af08002 100644
+index f5c03cf..a7e48dd 100644
 --- a/gpui-pre/src/platform/test/window.rs
 +++ b/gpui-pre/src/platform/test/window.rs
-@@ -36,6 +36,7 @@ pub(crate) struct TestWindowState {
+@@ -37,6 +37,7 @@ pub(crate) struct TestWindowState {
      focused_native_view: Option<NativeViewId>,
      native_view_input: NativeViewInput,
      hit_test_native_view_callback: Option<Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>>,
@@ -41,7 +41,7 @@ index 0b7b157..af08002 100644
      native_view_focused_callback: Option<Box<dyn FnMut(NativeViewId)>>,
      key_down_before_native_view_callback: Option<Box<dyn FnMut(KeyDownEvent) -> bool>>,
      input_callback: Option<Box<dyn FnMut(PlatformInput) -> DispatchEventResult>>,
-@@ -137,6 +138,7 @@ impl TestWindow {
+@@ -139,6 +140,7 @@ impl TestWindow {
              focused_native_view: None,
              native_view_input: NativeViewInput::View,
              hit_test_native_view_callback: None,
@@ -49,7 +49,7 @@ index 0b7b157..af08002 100644
              native_view_focused_callback: None,
              key_down_before_native_view_callback: None,
              request_frame_callback: None,
-@@ -308,6 +310,17 @@ impl TestWindow {
+@@ -310,6 +312,17 @@ impl TestWindow {
          id
      }
  
@@ -67,7 +67,7 @@ index 0b7b157..af08002 100644
      /// Acts as if the user pressed a key while a native view had keyboard input,
      /// and returns whether the window used the key before the view saw it.
      pub fn simulate_key_down_before_native_view(&self, event: KeyDownEvent) -> bool {
-@@ -697,6 +710,10 @@ impl PlatformWindow for TestWindow {
+@@ -711,6 +724,10 @@ impl PlatformWindow for TestWindow {
          self.0.lock().hit_test_native_view_callback = Some(callback);
      }
  
@@ -79,10 +79,10 @@ index 0b7b157..af08002 100644
          self.0.lock().native_view_focused_callback = Some(callback);
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index e426132..617bae7 100644
+index 734d656..52bac7d 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -2433,6 +2433,14 @@ impl Window {
+@@ -2656,6 +2656,14 @@ impl Window {
                      .flatten()
              })
          });
@@ -98,18 +98,18 @@ index e426132..617bae7 100644
              let mut cx = cx.to_async();
              Box::new(move |event| {
 diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
-index 5f437e4..ae1bcfa 100644
+index d956e8f..5e51762 100644
 --- a/gpui-pre/src/window/native_view.rs
 +++ b/gpui-pre/src/window/native_view.rs
-@@ -368,6 +368,33 @@ impl Window {
+@@ -376,6 +376,39 @@ impl Window {
              .map(|view| view.id)
      }
  
 +    /// Where the window's own content takes mouse input over the shown native
-+    /// views: each hitbox inserted after a view's, clipped to that view. Every
-+    /// other point of a view is the view's (`hit_test_native_view`), so a
-+    /// platform whose views hit-test themselves (the web) keeps these regions
-+    /// for the window.
++    /// views: each mouse-blocking hitbox inserted after a view's, clipped to
++    /// that view. Every other point of a view is the view's
++    /// (`hit_test_native_view`), so a platform whose views hit-test themselves
++    /// (the web) keeps these regions for the window.
 +    pub(super) fn native_view_occluders(&self) -> Vec<Bounds<Pixels>> {
 +        let hitboxes = &self.rendered_frame.hitboxes;
 +        let clipped = |hitbox: &Hitbox| hitbox.bounds.intersect(&hitbox.content_mask.bounds);
@@ -126,16 +126,22 @@ index 5f437e4..ae1bcfa 100644
 +                let view = clipped(&hitboxes[index]);
 +                hitboxes[index + 1..]
 +                    .iter()
++                    .filter(|hitbox| match hitbox.behavior {
++                        crate::HitboxBehavior::Normal => false,
++                        crate::HitboxBehavior::BlockMouse
++                        | crate::HitboxBehavior::BlockMouseExceptScroll
++                        | crate::HitboxBehavior::BlockMouseExceptAncestors => true,
++                    })
 +                    .map(move |hitbox| clipped(hitbox).intersect(&view))
 +                    .filter(|occluder| !occluder.is_empty())
 +            })
 +            .collect()
 +    }
 +
-     /// The native view that a mouse event at this position reaches, if no
-     /// GPUI hitbox is above it there.
+     /// The native view that a mouse event at this position reaches, which is
+     /// the one whose hitbox is hovered there, as [`Hitbox::is_hovered`] has it.
      pub(super) fn hit_test_native_view(&self, position: Point<Pixels>) -> Option<NativeViewId> {
-@@ -473,7 +500,7 @@ mod tests {
+@@ -481,7 +514,7 @@ mod tests {
      use crate::{
          Context, Entity, FocusHandle, InputHandler, KeyBinding, Keystroke, Modifiers, MouseButton,
          MouseDownEvent, MouseMoveEvent, Render, ScaledPixels, ScrollEvent, TestAppContext,
@@ -144,21 +150,25 @@ index 5f437e4..ae1bcfa 100644
      };
      use std::ops::Range;
  
-@@ -678,6 +705,19 @@ mod tests {
-         assert_eq!(platform_window.hit_test_native_view(outside), None);
+@@ -697,6 +730,23 @@ mod tests {
+         );
      }
  
-+    /// The cover, painted after the view and taking input, is the window's over
-+    /// the view; nothing else is (the view is at (0, 10), the cover at (0, 0),
-+    /// both from the fixture).
++    /// Only mouse-blocking elements painted after the view (the cover and the
++    /// `block_mouse_except_scroll` box) are the window's over the view; the
++    /// non-blocking hover watcher leaves the view its input (from the fixture).
 +    #[gpui::test]
 +    fn native_view_occluders_are_the_hitboxes_painted_over_it(cx: &mut TestAppContext) {
 +        let window = open_window(cx);
 +        let platform_window = cx.test_window(window.into());
 +        cx.run_until_parked();
 +
++        let blocked_except_scroll = Bounds::new(point(px(80.), px(80.)), size(px(20.), px(20.)));
 +        let cover_over_view = Bounds::new(point(px(0.), px(10.)), size(px(50.), px(40.)));
-+        assert_eq!(platform_window.native_view_occluders(), [cover_over_view]);
++        assert_eq!(
++            platform_window.native_view_occluders(),
++            [blocked_except_scroll, cover_over_view]
++        );
 +    }
 +
      #[gpui::test]

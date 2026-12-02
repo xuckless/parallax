@@ -63,7 +63,7 @@ index 0000000..d527093
 +
 +use std::mem;
 +
-+use collections::{HashMap, HashSet, IndexMap};
++use gpui_util::collections::{FxHashMap as HashMap, FxHashSet as HashSet};
 +use scheduler::Instant;
 +
 +use super::constants::{kMaxFlingVelocity, kMinFlingVelocity};
@@ -214,7 +214,7 @@ index 0000000..d527093
 +    current_vertical_span: f32,
 +    initial_line: Option<LineBetweenPointers>,
 +    current_line: Option<LineBetweenPointers>,
-+    pointer_locations: IndexMap<TouchId, Point<f32>>,
++    pointer_locations: HashMap<TouchId, Point<f32>>,
 +    // A queue to sort pointers in order of entrance
 +    pointer_queue: Vec<TouchId>,
 +    velocity_trackers: HashMap<TouchId, VelocityTracker>,
@@ -245,7 +245,7 @@ index 0000000..d527093
 +            current_vertical_span: 0.0,
 +            initial_line: None,
 +            current_line: None,
-+            pointer_locations: IndexMap::default(),
++            pointer_locations: HashMap::default(),
 +            pointer_queue: Vec::new(),
 +            velocity_trackers: HashMap::default(),
 +            scale_velocity_tracker: None,
@@ -365,7 +365,7 @@ index 0000000..d527093
 +                should_start_if_accepted = true;
 +            }
 +            TouchPhase::Ended | TouchPhase::Cancelled => {
-+                self.pointer_locations.shift_remove(&event.id);
++                self.pointer_locations.remove(&event.id);
 +                self.pointer_queue.retain(|pointer| *pointer != event.id);
 +                did_change_configuration = true;
 +            }
@@ -670,7 +670,7 @@ index 0000000..d527093
 +    }
 +
 +    fn reject(&mut self, pointer: TouchId, out: &mut Vec<ScaleOutput>) {
-+        self.pointer_locations.shift_remove(&pointer);
++        self.pointer_locations.remove(&pointer);
 +        self.pointer_queue.retain(|queued| *queued != pointer);
 +        self.stop_tracking_pointer(pointer, out);
 +    }

@@ -51,10 +51,10 @@ two-finger tap, one finger left before the slop, two fingers on an element witho
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-linux/src/linux/wayland/client.rs b/gpui-pre-linux/src/linux/wayland/client.rs
-index 5fd2bd7..9b7ea37 100644
+index 955e8a4..3c48197 100644
 --- a/gpui-pre-linux/src/linux/wayland/client.rs
 +++ b/gpui-pre-linux/src/linux/wayland/client.rs
-@@ -2771,12 +2771,12 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()>
+@@ -2770,12 +2770,12 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()>
                  fingers: _,
              } => {
                  state.pinch_scale = 1.0;
@@ -73,7 +73,7 @@ index 5fd2bd7..9b7ea37 100644
                  drop(state);
                  window.handle_input(input);
              }
-@@ -2786,12 +2786,12 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()>
+@@ -2785,12 +2785,12 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()>
                  let zoom_delta = new_absolute_scale - previous_scale;
                  state.pinch_scale = new_absolute_scale;
  
@@ -92,7 +92,7 @@ index 5fd2bd7..9b7ea37 100644
                  drop(state);
                  window.handle_input(input);
              }
-@@ -2801,12 +2801,12 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()>
+@@ -2800,12 +2800,12 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()>
                  cancelled: _,
              } => {
                  state.pinch_scale = 1.0;
@@ -112,10 +112,10 @@ index 5fd2bd7..9b7ea37 100644
                  window.handle_input(input);
              }
 diff --git a/gpui-pre-linux/src/linux/x11/client.rs b/gpui-pre-linux/src/linux/x11/client.rs
-index 1a5fc8f..f4c36d9 100644
+index c5dae36..55f25d3 100644
 --- a/gpui-pre-linux/src/linux/x11/client.rs
 +++ b/gpui-pre-linux/src/linux/x11/client.rs
-@@ -1462,12 +1462,12 @@ impl X11Client {
+@@ -1464,12 +1464,12 @@ impl X11Client {
                      px(event.event_y as f32 / u16::MAX as f32 / state.scale_factor),
                  );
                  drop(state);
@@ -132,7 +132,7 @@ index 1a5fc8f..f4c36d9 100644
              }
              Event::XinputGesturePinchUpdate(event) => {
                  let window = self.get_window(event.event)?;
-@@ -1484,12 +1484,12 @@ impl X11Client {
+@@ -1486,12 +1486,12 @@ impl X11Client {
                  let zoom_delta = new_absolute_scale - previous_scale;
                  state.pinch_scale = new_absolute_scale;
                  drop(state);
@@ -149,7 +149,7 @@ index 1a5fc8f..f4c36d9 100644
              }
              Event::XinputGesturePinchEnd(event) => {
                  let window = self.get_window(event.event)?;
-@@ -1502,12 +1502,12 @@ impl X11Client {
+@@ -1504,12 +1504,12 @@ impl X11Client {
                      px(event.event_y as f32 / u16::MAX as f32 / state.scale_factor),
                  );
                  drop(state);
@@ -167,7 +167,7 @@ index 1a5fc8f..f4c36d9 100644
              _ => {}
          };
 diff --git a/gpui-pre-macos/src/events.rs b/gpui-pre-macos/src/events.rs
-index 89ae111..51131a6 100644
+index 029862d..a7ea4ba 100644
 --- a/gpui-pre-macos/src/events.rs
 +++ b/gpui-pre-macos/src/events.rs
 @@ -256,15 +256,15 @@ pub(crate) unsafe fn platform_input_from_native(
@@ -247,10 +247,10 @@ index 4ad4cc7..7d4b961 100644
              GestureKind::None => {}
          }
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index 6e4ff9f..7dbac06 100644
+index 25d6e8d..14f8640 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
-@@ -406,13 +406,20 @@ impl Interactivity {
+@@ -405,13 +405,20 @@ impl Interactivity {
          self.on_scroll(listener);
      }
  
@@ -273,7 +273,7 @@ index 6e4ff9f..7dbac06 100644
                      (listener)(event, window, cx);
                  }
              }));
-@@ -1115,7 +1122,8 @@ pub trait InteractiveElement: Sized {
+@@ -1114,7 +1121,8 @@ pub trait InteractiveElement: Sized {
          self.on_scroll(listener)
      }
  
@@ -283,7 +283,7 @@ index 6e4ff9f..7dbac06 100644
      /// The fluent API equivalent to [`Interactivity::on_pinch`].
      ///
      /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-@@ -2907,6 +2915,8 @@ impl Interactivity {
+@@ -2919,6 +2927,8 @@ impl Interactivity {
              || self.scroll_offset.is_some()
              || self.drag_listener.is_some();
          let touch_listeners = mem::take(&mut self.touch_listeners);
@@ -292,7 +292,7 @@ index 6e4ff9f..7dbac06 100644
          if let Some(owner) = global_id.filter(|_| !touch_listeners.is_empty()) {
              let (hitbox, owner) = (hitbox.clone(), owner.clone());
              window.on_mouse_event(move |event: &TouchEvent, phase, window, cx| {
-@@ -2923,14 +2933,17 @@ impl Interactivity {
+@@ -2935,14 +2945,17 @@ impl Interactivity {
                      }
                  }
              })
@@ -313,7 +313,7 @@ index 6e4ff9f..7dbac06 100644
                  }
              })
          }
-@@ -3009,9 +3022,21 @@ impl Interactivity {
+@@ -3021,9 +3034,21 @@ impl Interactivity {
          }
  
          for listener in self.pinch_listeners.drain(..) {
@@ -1360,11 +1360,11 @@ index ff33d63..f8323cb 100644
  
  impl Sealed for PinchEvent {}
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 1793b63..a1b2ab2 100644
+index f30142a..f9747b1 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -28,8 +28,12 @@ use crate::{
-     prelude::*, px, rems, size, transparent_black,
+     WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
  };
  
 -use crate::gestures::{BackGestureSource, RecognizedTouchGesture, TouchGestureRecognizer};
@@ -1376,9 +1376,9 @@ index 1793b63..a1b2ab2 100644
 +    PinchEvent, PointerDevice, PointerSource, TouchEvent, TouchId, TouchPhase,
 +};
  use anyhow::{Context as _, Result, anyhow};
- use collections::{FxHashMap, FxHashSet};
  use derive_more::{Deref, DerefMut};
-@@ -1305,6 +1309,8 @@ pub struct Window {
+ use futures::channel::oneshot;
+@@ -1525,6 +1529,8 @@ pub struct Window {
      pointer_source: Option<PointerSource>,
      /// Where each touch in progress goes, decided when it started.
      touch_routes: FxHashMap<TouchId, TouchRoute>,
@@ -1387,7 +1387,7 @@ index 1793b63..a1b2ab2 100644
      long_press_timer: Option<Task<()>>,
      long_press_capture: Option<EntityId>,
      pub(crate) refreshing: bool,
-@@ -1650,8 +1656,12 @@ fn default_bounds(
+@@ -1870,8 +1876,12 @@ fn default_bounds(
  enum TouchRoute {
      /// Its started event is being dispatched and nobody has decided yet.
      Deciding,
@@ -1402,7 +1402,7 @@ index 1793b63..a1b2ab2 100644
      /// The element that claimed it: every later phase goes to its touch
      /// listeners wherever it is drawn now, and no events are synthesized.
      Claimed(GlobalElementId),
-@@ -2550,6 +2560,7 @@ impl Window {
+@@ -2775,6 +2785,7 @@ impl Window {
              touch_prediction_enabled: true,
              pointer_source: None,
              touch_routes: FxHashMap::default(),
@@ -1410,7 +1410,7 @@ index 1793b63..a1b2ab2 100644
              long_press_timer: None,
              long_press_capture: None,
              refreshing: false,
-@@ -3878,7 +3889,7 @@ impl Window {
+@@ -4129,7 +4140,7 @@ impl Window {
      pub fn touch_owner(&self, touch: TouchId) -> Option<&GlobalElementId> {
          match self.touch_routes.get(&touch) {
              Some(TouchRoute::Claimed(owner)) => Some(owner),
@@ -1419,7 +1419,7 @@ index 1793b63..a1b2ab2 100644
          }
      }
  
-@@ -3889,13 +3900,46 @@ impl Window {
+@@ -4140,13 +4151,46 @@ impl Window {
      /// it: an ancestor's `on_touch` then cannot take the touch, as for a div
      /// with `on_click` or `on_scroll` (which calls this for you).
      pub fn leave_touch_to_gestures(&mut self, touch: TouchId) {
@@ -1470,7 +1470,7 @@ index 1793b63..a1b2ab2 100644
          }
      }
  
-@@ -6563,11 +6607,12 @@ impl Window {
+@@ -6874,11 +6918,12 @@ impl Window {
              let mouse_position = mem::replace(&mut self.mouse_position, event.position);
              self.dispatch_mouse_event(event, cx);
              self.mouse_position = mouse_position;
@@ -1487,7 +1487,7 @@ index 1793b63..a1b2ab2 100644
          };
          if claimed && event.phase != TouchPhase::Started {
              self.dispatch_mouse_event(event, cx);
-@@ -6581,6 +6626,25 @@ impl Window {
+@@ -6892,6 +6937,25 @@ impl Window {
              }
              return;
          }
@@ -1513,7 +1513,7 @@ index 1793b63..a1b2ab2 100644
          let mut event = event.clone();
          if !self.touch_prediction_enabled {
              event.predicted_position = None;
-@@ -6646,6 +6710,38 @@ impl Window {
+@@ -6957,6 +7021,38 @@ impl Window {
          }
      }
  
@@ -1552,7 +1552,7 @@ index 1793b63..a1b2ab2 100644
      /// `device` is that of the touch the gesture was recognized from, so a pen
      /// and a finger down together each label their own gestures.
      fn dispatch_recognized_touch_gesture(
-@@ -6709,6 +6805,10 @@ impl Window {
+@@ -7020,6 +7116,10 @@ impl Window {
                  }
              }
          }

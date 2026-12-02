@@ -392,7 +392,7 @@ index 0000000..5fe613b
 +
 +use std::time::Instant;
 +
-+use collections::HashMap;
++use std::collections::HashMap;
 +use gpui::{Pixels, Point, PointerDevice, TouchEvent, TouchId, TouchPhase};
 +
 +/// One `wl_touch` event that moves a touch point. `frame` groups events but winit (and GTK, under Flutter) delivers

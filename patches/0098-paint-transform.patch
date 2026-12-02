@@ -33,194 +33,11 @@ files (`scene.rs`, `window.rs`, `view.rs`, `path_builder.rs`) are about 50 lines
 
 Upstream could take it as is (no platform code). Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
-@@ -76,12 +76,15 @@
- pub(crate) mod a11y;
- mod bounds_history;
- mod native_view;
-+mod paint_transform;
- mod prompts;
- 
- pub use a11y::{A11ySubtreeBuilder, PASSWORD_MASKING_CHARACTER};
- pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
- use native_view::NativeViewState;
- pub use native_view::{InvalidGraft, NativeView, NativeViewA11yNode, NativeViewId};
-+pub(crate) use paint_transform::DevicePaintTransform;
-+pub use paint_transform::PaintTransform;
- mod native_view_input;
- pub mod native_view_placement;
- use native_view_input::Occlusion;
-@@ -5585,7 +5588,7 @@
-         self.invalidator.debug_assert_paint();
- 
-         let scale_factor = self.scale_factor();
--        let content_mask = self.content_mask();
-+        let (path, content_mask) = self.transform_path(path, self.content_mask());
-         let opacity = self.element_opacity();
-         let color: Background = color.into();
-         self.next_frame.scene.insert_primitive(PaintedPath::new(
-diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
---- a/gpui-pre/src/scene.rs
-+++ b/gpui-pre/src/scene.rs
-@@ -7,7 +7,7 @@
- use crate::{
-     AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, HitboxId, Hsla,
-     NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
--    bounds_tree::BoundsTree,
-+    bounds_tree::BoundsTree, window::DevicePaintTransform,
- };
- use smallvec::SmallVec;
- use std::{
-@@ -69,6 +69,8 @@
-     /// true, so a view that hides and shows again rebuilds nothing.
-     pub native_views_attached: bool,
-     animations: Vec<SpriteAnimation>,
-+    /// Where primitives inserted now are moved to (`Window::with_paint_transform`).
-+    pub(crate) paint_transform: Option<DevicePaintTransform>,
- }
- 
- #[expect(missing_docs)]
-@@ -99,6 +101,8 @@
-     ) {
-         sprite.animation = SpriteAnimationId(self.animations.len() as u32);
-         animation.base_color = sprite.color;
-+        // A replayed animation keeps the transform it was first inserted under.
-+        animation.paint_transform = self.paint_transform.or(animation.paint_transform);
-         if self.try_insert_primitive(sprite.into()) {
-             self.animations.push(animation);
-         }
-@@ -127,7 +131,10 @@
-                 continue;
-             };
-             let pose = animation.transformation.at(elapsed);
--            sprite.transformation = pose.into_matrix(animation.center, animation.scale_factor);
-+            let matrix = pose.into_matrix(animation.center, animation.scale_factor);
-+            sprite.transformation = animation
-+                .paint_transform
-+                .map_or(matrix, |transform| transform.matrix(matrix));
-             sprite.color = animation.base_color.opacity(pose.alpha_factor());
-         }
-     }
-@@ -226,7 +233,13 @@
-     }
- 
-     /// Returns whether the primitive was kept, rather than clipped away.
--    fn try_insert_primitive(&mut self, primitive: Primitive) -> bool {
-+    fn try_insert_primitive(&mut self, mut primitive: Primitive) -> bool {
-+        if let Some(transform) = &self.paint_transform {
-+            if !transform.transform.paints() {
-+                return false;
-+            }
-+            transform.apply(&mut primitive);
-+        }
-         let clipped_bounds = primitive.clipped_bounds();
-         if clipped_bounds.is_empty() {
-             return false;
-@@ -288,6 +301,8 @@
-     }
- 
-     pub fn replay(&mut self, range: Range<usize>, prev_scene: &Scene) {
-+        // Replayed primitives were moved by the paint transform when first inserted.
-+        let paint_transform = self.paint_transform.take();
-         for operation in &prev_scene.paint_operations[range] {
-             match operation {
-                 PaintOperation::Primitive(primitive) => {
-@@ -305,6 +320,7 @@
-                 PaintOperation::EndLayer => self.pop_layer(),
-             }
-         }
-+        self.paint_transform = paint_transform;
-     }
- 
-     pub fn finish(&mut self) {
-@@ -1105,6 +1121,7 @@
-     scale_factor: f32,
-     base_color: Hsla,
-     sprite_index: usize,
-+    paint_transform: Option<DevicePaintTransform>,
- }
- 
- impl SpriteAnimation {
-@@ -1119,6 +1136,7 @@
-             scale_factor,
-             base_color: Hsla::default(),
-             sprite_index: usize::MAX,
-+            paint_transform: None,
-         }
-     }
- }
-diff --git a/gpui-pre/src/view.rs b/gpui-pre/src/view.rs
---- a/gpui-pre/src/view.rs
-+++ b/gpui-pre/src/view.rs
-@@ -4,7 +4,7 @@
-     LayoutId, PaintIndex, Pixels, PrepaintStateIndex, Render, RenderOnce, Size, Style,
-     StyleRefinement, TextStyle, WeakEntity,
- };
--use crate::{Empty, Window};
-+use crate::{Empty, PaintTransform, Window};
- use anyhow::Result;
- use collections::FxHashSet;
- use refineable::Refineable;
-@@ -326,6 +326,7 @@
-     content_mask: ContentMask<Pixels>,
-     text_style: TextStyle,
-     opacity: f32,
-+    paint_transform: PaintTransform,
- }
- 
- #[cfg(not(gpui_hot_reload))]
-@@ -538,6 +539,7 @@
-                 let content_mask = window.content_mask();
-                 let text_style = window.text_style();
-                 let opacity = window.element_opacity();
-+                let paint_transform = window.paint_transform();
- 
-                 // Opacity is compared by bits so that a NaN opacity still matches itself
-                 // and the view keeps using its cache.
-@@ -546,6 +548,7 @@
-                     && element_state.cache_key.content_mask == content_mask
-                     && element_state.cache_key.text_style == text_style
-                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
-+                    && element_state.cache_key.paint_transform == paint_transform
-                     && !window.dirty_views.contains(&entity_id)
-                     && !window.refreshing
-                 {
-@@ -582,6 +585,7 @@
-                             content_mask,
-                             text_style,
-                             opacity,
-+                            paint_transform,
-                         },
-                     },
-                 )
-@@ -622,6 +626,7 @@
- 
-                     let paint_start = window.paint_index();
-                     let opacity = window.element_opacity();
-+                    let paint_transform = window.paint_transform();
- 
-                     // Prepaint can only predict the opacity paint applies: an ancestor's
-                     // hover or drag-over style depends on this frame's hit test, which
-@@ -635,9 +640,12 @@
-                         element_state.accessed_entities.extend(accessed_entities);
-                         window.refreshing = refreshing;
-                         element_state.cache_key.opacity = opacity;
-+                        element_state.cache_key.paint_transform = paint_transform;
-                     } else {
-                         window.reuse_paint(element_state.paint_range.clone());
--                        if element_state.cache_key.opacity.to_bits() != opacity.to_bits() {
-+                        if element_state.cache_key.opacity.to_bits() != opacity.to_bits()
-+                            || element_state.cache_key.paint_transform != paint_transform
-+                        {
-                             window.request_animation_frame();
-                         }
-                     }
 diff --git a/gpui-pre/src/path_builder.rs b/gpui-pre/src/path_builder.rs
+index 0e54d0b..54466e8 100644
 --- a/gpui-pre/src/path_builder.rs
 +++ b/gpui-pre/src/path_builder.rs
-@@ -407,6 +407,27 @@
+@@ -407,6 +407,27 @@ impl Path {
      pub(crate) fn bin(&self, scale: f32) -> PathTiles {
          crate::path_winding::bin(&self.curves, self.even_odd, scale)
      }
@@ -248,8 +65,196 @@ diff --git a/gpui-pre/src/path_builder.rs b/gpui-pre/src/path_builder.rs
  }
  
  /// A path's contours as monotone curves, collected by [`PathBuilder`].
+diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
+index 7f29057..cb95040 100644
+--- a/gpui-pre/src/scene.rs
++++ b/gpui-pre/src/scene.rs
+@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
+ use crate::{
+     AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, HitboxId, Hsla,
+     NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
+-    bounds_tree::BoundsTree,
++    bounds_tree::BoundsTree, window::DevicePaintTransform,
+ };
+ use smallvec::SmallVec;
+ use std::{
+@@ -69,6 +69,8 @@ pub struct Scene {
+     /// true, so a view that hides and shows again rebuilds nothing.
+     pub native_views_attached: bool,
+     animations: Vec<SpriteAnimation>,
++    /// Where primitives inserted now are moved to (`Window::with_paint_transform`).
++    pub(crate) paint_transform: Option<DevicePaintTransform>,
+ }
+ 
+ #[expect(missing_docs)]
+@@ -99,6 +101,8 @@ impl Scene {
+     ) {
+         sprite.animation = SpriteAnimationId(self.animations.len() as u32);
+         animation.base_color = sprite.color;
++        // A replayed animation keeps the transform it was first inserted under.
++        animation.paint_transform = self.paint_transform.or(animation.paint_transform);
+         if self.try_insert_primitive(sprite.into()) {
+             self.animations.push(animation);
+         }
+@@ -127,7 +131,10 @@ impl Scene {
+                 continue;
+             };
+             let pose = animation.transformation.at(elapsed);
+-            sprite.transformation = pose.into_matrix(animation.center, animation.scale_factor);
++            let matrix = pose.into_matrix(animation.center, animation.scale_factor);
++            sprite.transformation = animation
++                .paint_transform
++                .map_or(matrix, |transform| transform.matrix(matrix));
+             sprite.color = animation.base_color.opacity(pose.alpha_factor());
+         }
+     }
+@@ -226,7 +233,13 @@ impl Scene {
+     }
+ 
+     /// Returns whether the primitive was kept, rather than clipped away.
+-    fn try_insert_primitive(&mut self, primitive: Primitive) -> bool {
++    fn try_insert_primitive(&mut self, mut primitive: Primitive) -> bool {
++        if let Some(transform) = &self.paint_transform {
++            if !transform.transform.paints() {
++                return false;
++            }
++            transform.apply(&mut primitive);
++        }
+         let clipped_bounds = primitive.clipped_bounds();
+         if clipped_bounds.is_empty() {
+             return false;
+@@ -288,6 +301,8 @@ impl Scene {
+     }
+ 
+     pub fn replay(&mut self, range: Range<usize>, prev_scene: &Scene) {
++        // Replayed primitives were moved by the paint transform when first inserted.
++        let paint_transform = self.paint_transform.take();
+         for operation in &prev_scene.paint_operations[range] {
+             match operation {
+                 PaintOperation::Primitive(primitive) => {
+@@ -305,6 +320,7 @@ impl Scene {
+                 PaintOperation::EndLayer => self.pop_layer(),
+             }
+         }
++        self.paint_transform = paint_transform;
+     }
+ 
+     pub fn finish(&mut self) {
+@@ -1105,6 +1121,7 @@ pub(crate) struct SpriteAnimation {
+     scale_factor: f32,
+     base_color: Hsla,
+     sprite_index: usize,
++    paint_transform: Option<DevicePaintTransform>,
+ }
+ 
+ impl SpriteAnimation {
+@@ -1119,6 +1136,7 @@ impl SpriteAnimation {
+             scale_factor,
+             base_color: Hsla::default(),
+             sprite_index: usize::MAX,
++            paint_transform: None,
+         }
+     }
+ }
+diff --git a/gpui-pre/src/view.rs b/gpui-pre/src/view.rs
+index 8173b28..d8bae07 100644
+--- a/gpui-pre/src/view.rs
++++ b/gpui-pre/src/view.rs
+@@ -4,7 +4,7 @@ use crate::{
+     LayoutId, PaintIndex, Pixels, PrepaintStateIndex, Render, RenderOnce, Size, Style,
+     StyleRefinement, TextStyle, WeakEntity,
+ };
+-use crate::{Empty, Window};
++use crate::{Empty, PaintTransform, Window};
+ use anyhow::Result;
+ use gpui_util::collections::FxHashSet;
+ use refineable::Refineable;
+@@ -326,6 +326,7 @@ struct ViewElementCacheKey {
+     content_mask: ContentMask<Pixels>,
+     text_style: TextStyle,
+     opacity: f32,
++    paint_transform: PaintTransform,
+ }
+ 
+ #[cfg(not(gpui_hot_reload))]
+@@ -538,6 +539,7 @@ fn prepaint_view(
+                 let content_mask = window.content_mask();
+                 let text_style = window.text_style();
+                 let opacity = window.element_opacity();
++                let paint_transform = window.paint_transform();
+ 
+                 // Opacity is compared by bits so that a NaN opacity still matches itself
+                 // and the view keeps using its cache.
+@@ -546,6 +548,7 @@ fn prepaint_view(
+                     && element_state.cache_key.content_mask == content_mask
+                     && element_state.cache_key.text_style == text_style
+                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
++                    && element_state.cache_key.paint_transform == paint_transform
+                     && !window.dirty_views.contains(&entity_id)
+                     && !window.refreshing
+                 {
+@@ -582,6 +585,7 @@ fn prepaint_view(
+                             content_mask,
+                             text_style,
+                             opacity,
++                            paint_transform,
+                         },
+                     },
+                 )
+@@ -622,6 +626,7 @@ fn paint_view(
+ 
+                     let paint_start = window.paint_index();
+                     let opacity = window.element_opacity();
++                    let paint_transform = window.paint_transform();
+ 
+                     // Prepaint can only predict the opacity paint applies: an ancestor's
+                     // hover or drag-over style depends on this frame's hit test, which
+@@ -635,9 +640,12 @@ fn paint_view(
+                         element_state.accessed_entities.extend(accessed_entities);
+                         window.refreshing = refreshing;
+                         element_state.cache_key.opacity = opacity;
++                        element_state.cache_key.paint_transform = paint_transform;
+                     } else {
+                         window.reuse_paint(element_state.paint_range.clone());
+-                        if element_state.cache_key.opacity.to_bits() != opacity.to_bits() {
++                        if element_state.cache_key.opacity.to_bits() != opacity.to_bits()
++                            || element_state.cache_key.paint_transform != paint_transform
++                        {
+                             window.request_animation_frame();
+                         }
+                     }
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 8e12f28..2e6b9e9 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -78,12 +78,15 @@ use uuid::Uuid;
+ pub(crate) mod a11y;
+ mod bounds_history;
+ mod native_view;
++mod paint_transform;
+ mod prompts;
+ 
+ pub use a11y::{A11ySubtreeBuilder, PASSWORD_MASKING_CHARACTER};
+ pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
+ use native_view::NativeViewState;
+ pub use native_view::{InvalidGraft, NativeView, NativeViewA11yNode, NativeViewId};
++pub(crate) use paint_transform::DevicePaintTransform;
++pub use paint_transform::PaintTransform;
+ mod native_view_input;
+ pub mod native_view_placement;
+ use native_view_input::Occlusion;
+@@ -5854,7 +5857,7 @@ impl Window {
+         self.invalidator.debug_assert_paint();
+ 
+         let scale_factor = self.scale_factor();
+-        let content_mask = self.content_mask();
++        let (path, content_mask) = self.transform_path(path, self.content_mask());
+         let opacity = self.element_opacity();
+         let color: Background = color.into();
+         self.next_frame.scene.insert_primitive(PaintedPath::new(
 diff --git a/gpui-pre/src/window/paint_transform.rs b/gpui-pre/src/window/paint_transform.rs
 new file mode 100644
+index 0000000..a785f1b
 --- /dev/null
 +++ b/gpui-pre/src/window/paint_transform.rs
 @@ -0,0 +1,303 @@
@@ -558,6 +563,7 @@ new file mode 100644
 +mod tests;
 diff --git a/gpui-pre/src/window/paint_transform/tests.rs b/gpui-pre/src/window/paint_transform/tests.rs
 new file mode 100644
+index 0000000..9a4a7b7
 --- /dev/null
 +++ b/gpui-pre/src/window/paint_transform/tests.rs
 @@ -0,0 +1,358 @@

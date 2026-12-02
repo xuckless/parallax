@@ -25,11 +25,11 @@ opening the keyboard. No cfg: the override is core and the same on every platfor
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
-index ab56b28..d03b07b 100644
+index ce3f8b5..3e07a8d 100644
 --- a/gpui-pre-web/src/events.rs
 +++ b/gpui-pre-web/src/events.rs
-@@ -1,8 +1,8 @@
- use std::{collections::HashMap, rc::Rc};
+@@ -2,8 +2,8 @@ use gpui_util::collections::FxHashMap;
+ use std::rc::Rc;
  
  use gpui::{
 -    Capslock, ClipboardEntry, ClipboardItem, ClipboardString, DispatchEventResult, GestureTuning,
@@ -39,7 +39,7 @@ index ab56b28..d03b07b 100644
      MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
      Pixels, PlatformInput, Point, PointerDevice, ScrollDelta, ScrollEvent, ScrollSource,
      TouchEvent, TouchId, TouchPhase, point, px,
-@@ -589,8 +589,7 @@ impl WebWindowInner {
+@@ -590,8 +590,7 @@ impl WebWindowInner {
                  // pointerup handler.
                  if let Some((pointer_id, start_position)) = this.touch_tap_candidate.get()
                      && pointer_id == event.pointer_id()
@@ -50,10 +50,10 @@ index ab56b28..d03b07b 100644
                      this.touch_tap_candidate.set(None);
                  }
 diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index 9ccc7ff..34bca7d 100644
+index 6736508..41aca4d 100644
 --- a/gpui-pre-web/src/window.rs
 +++ b/gpui-pre-web/src/window.rs
-@@ -84,6 +84,10 @@ pub(crate) struct WebWindowInner {
+@@ -85,6 +85,10 @@ pub(crate) struct WebWindowInner {
      /// pans must leave them untouched, or scrolling over editable content
      /// flickers the keyboard and drags the caret around.
      pub(crate) touch_tap_candidate: Cell<Option<(i32, Point<Pixels>)>>,
@@ -64,7 +64,7 @@ index 9ccc7ff..34bca7d 100644
      mql_handle: RefCell<Option<MqlHandle>>,
      pending_physical_size: Cell<Option<(u32, u32)>>,
      raf_id: Cell<Option<i32>>,
-@@ -143,7 +147,7 @@ impl WebWindow {
+@@ -144,7 +148,7 @@ impl WebWindow {
  
      pub(crate) fn new(
          _handle: AnyWindowHandle,
@@ -73,7 +73,7 @@ index 9ccc7ff..34bca7d 100644
          context: &WgpuContext,
          canvas: web_sys::HtmlCanvasElement,
          surface: wgpu::Surface<'static>,
-@@ -223,6 +227,7 @@ impl WebWindow {
+@@ -225,6 +229,7 @@ impl WebWindow {
              suppress_focus_status_events: Cell::new(false),
              gesture_start_visual_viewport_height: Cell::new(0.0),
              touch_tap_candidate: Cell::new(None),
@@ -82,10 +82,10 @@ index 9ccc7ff..34bca7d 100644
              pending_physical_size: Cell::new(None),
              raf_id: Cell::new(None),
 diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
-index e017195..2cd1ee1 100644
+index a0a9de7..401b7ca 100644
 --- a/gpui-pre/src/app.rs
 +++ b/gpui-pre/src/app.rs
-@@ -49,14 +49,14 @@ use crate::{
+@@ -54,14 +54,14 @@ use crate::{
      AnyWindowHandle, AppContext, AppLifecyclePhase, Arena, ArenaBox, Asset, AssetSource,
      BackgroundExecutor, Bounds, ClipboardItem, ClipboardReadError, CursorStyle, DispatchPhase,
      DisplayChanges, DisplayEvent, DisplayId, EventEmitter, ExternalDragPayload, FocusHandle,
@@ -108,7 +108,7 @@ index e017195..2cd1ee1 100644
      colors::{Colors, GlobalColors},
      hash, init_app_menus,
  };
-@@ -976,6 +976,8 @@ pub struct App {
+@@ -1058,6 +1058,8 @@ pub struct App {
      pub(crate) mode: GpuiMode,
      pub(crate) cursor_hide_mode: CursorHideMode,
      pub(crate) reduce_motion: bool,
@@ -117,7 +117,7 @@ index e017195..2cd1ee1 100644
      /// Origin of the shared clock that phase-locks synced repeating animations.
      pub(crate) synced_animation_epoch: Instant,
      power_mode: PowerMode,
-@@ -1095,6 +1097,7 @@ impl App {
+@@ -1178,6 +1180,7 @@ impl App {
                  quitting: false,
                  cursor_hide_mode: CursorHideMode::default(),
                  reduce_motion: false,
@@ -125,7 +125,7 @@ index e017195..2cd1ee1 100644
                  synced_animation_epoch,
                  power_mode,
                  accessibility_force_disabled: false,
-@@ -1437,6 +1440,23 @@ impl App {
+@@ -1520,6 +1523,23 @@ impl App {
          self.reduce_motion
      }
  
@@ -234,7 +234,7 @@ index f165502..80748c7 100644
      fn slow_release_does_not_start_momentum() {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 1017fe9..9816595 100644
+index 5f6283f..9a33035 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
 @@ -39,11 +39,11 @@ pub(crate) type PlatformScreenCaptureFrame =
@@ -254,7 +254,7 @@ index 1017fe9..9816595 100644
  };
  #[cfg(any(target_os = "linux", target_os = "freebsd"))]
  use anyhow::bail;
-@@ -2929,6 +2929,10 @@ pub struct WindowParams {
+@@ -2981,6 +2981,10 @@ pub struct WindowParams {
  
      #[cfg(target_os = "macos")]
      pub use_display_p3: bool,
@@ -266,11 +266,11 @@ index 1017fe9..9816595 100644
  
  /// Represents the status of how a window should be opened.
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index b6ad55d..1793b63 100644
+index d85e2cd..f30142a 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -28,9 +28,7 @@ use crate::{
-     prelude::*, px, rems, size, transparent_black,
+     WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
  };
  
 -use crate::gestures::{
@@ -279,8 +279,8 @@ index b6ad55d..1793b63 100644
 +use crate::gestures::{BackGestureSource, RecognizedTouchGesture, TouchGestureRecognizer};
  use crate::interactive::{PointerDevice, PointerSource, TouchEvent, TouchId, TouchPhase};
  use anyhow::{Context as _, Result, anyhow};
- use collections::{FxHashMap, FxHashSet};
-@@ -1750,6 +1748,7 @@ impl Window {
+ use derive_more::{Deref, DerefMut};
+@@ -1970,6 +1968,7 @@ impl Window {
              .map(|(_, bounds)| bounds);
          let window_bounds = window_bounds
              .unwrap_or_else(|| default_bounds(active_window_bounds, display.as_deref()));
@@ -288,7 +288,7 @@ index b6ad55d..1793b63 100644
          let mut platform_window = cx.platform.open_window(
              handle,
              WindowParams {
-@@ -1770,6 +1769,7 @@ impl Window {
+@@ -1990,6 +1989,7 @@ impl Window {
                  tabbing_identifier,
                  #[cfg(target_os = "macos")]
                  use_display_p3,
@@ -296,7 +296,7 @@ index b6ad55d..1793b63 100644
              },
          )?;
  
-@@ -2546,11 +2546,7 @@ impl Window {
+@@ -2771,11 +2771,7 @@ impl Window {
              #[cfg(feature = "profiler")]
              window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
              last_input_modality: InputModality::Mouse,
@@ -309,7 +309,7 @@ index b6ad55d..1793b63 100644
              touch_prediction_enabled: true,
              pointer_source: None,
              touch_routes: FxHashMap::default(),
-@@ -3920,7 +3916,7 @@ impl Window {
+@@ -4171,7 +4167,7 @@ impl Window {
      /// Restarts touch recognition with the tuning a test passes, in place of
      /// the platform's.
      #[cfg(test)]
@@ -318,27 +318,16 @@ index b6ad55d..1793b63 100644
          self.touch_gestures = TouchGestureRecognizer::new(tuning);
      }
  
-@@ -8724,12 +8720,13 @@ mod tests {
-         AnyWindowHandle, AppContext as _, BackGestureEvent, BackGesturePhase, BackGestureSource,
-         Bounds, ContentMask, Context, CursorStyle, DispatchPhase, DragMoveEvent, Empty,
-         ExternalDragPayload, ExternalPaths, FileDragPaths, FileDropEvent, FocusHandle,
--        InputEvent as _, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
--        LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
--        Pixels, PlatformInput, Point, PointerDevice, PointerSource, Render, RequestFrameOptions,
--        ScaledPixels, ScrollEvent, StatefulInteractiveElement as _, Styled, TestAppContext,
--        ThermalState, TouchDragEvent, TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle,
--        Window, WindowAppearance, WindowOptions, canvas, div, hsla, point, px, size,
-+        GestureTuning, InputEvent as _, InteractiveElement as _, IntoElement, KeyDownEvent,
-+        Keystroke, LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-+        ParentElement, Pixels, PlatformInput, Point, PointerDevice, PointerSource, Render,
-+        RequestFrameOptions, ScaledPixels, ScrollEvent, StatefulInteractiveElement as _, Styled,
-+        TestAppContext, ThermalState, TouchDragEvent, TouchEvent, TouchId, TouchPhase, Underline,
-+        UnderlineStyle, Window, WindowAppearance, WindowOptions, canvas, div, hsla, point, px,
-+        size,
-     };
- 
-     #[gpui::test]
-@@ -10733,6 +10730,50 @@ mod tests {
+@@ -9040,7 +9036,7 @@ mod tests {
+         BackGestureSource, Bounds,
+         ContentMask, Context, Corners, CursorStyle, DevicePixels, DispatchPhase, DragMoveEvent,
+         Empty, Entity, ExternalDragPayload, ExternalPaths, FileDragPaths, FileDropEvent,
+-        FocusHandle, FontId, GlyphId, InputEvent as _, InteractiveElement as _, IntoElement,
++        FocusHandle, FontId, GestureTuning, GlyphId, InputEvent as _, InteractiveElement as _, IntoElement,
+         KeyDownEvent, Keystroke, LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+         MouseUpEvent, ParentElement, Pixels, PlatformAtlas as _, PlatformInput, Point,
+         PointerDevice, PointerSource, Render, RenderGlyphParams, RenderImage, RenderSvgParams,
+@@ -11052,6 +11048,50 @@ mod tests {
          }
      }
  

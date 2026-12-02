@@ -20,10 +20,10 @@ trait and `App` are core, so neither a Parallax crate nor an extension trait can
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
-index 2cd1ee1..4c02aca 100644
+index 401b7ca..42e15fd 100644
 --- a/gpui-pre/src/app.rs
 +++ b/gpui-pre/src/app.rs
-@@ -45,16 +45,16 @@ use crate::InspectorElementRegistry;
+@@ -50,16 +50,16 @@ use crate::InspectorElementRegistry;
  use crate::asset_cache::CachedLoad;
  use crate::subscription::SingleSubscriberSet;
  use crate::{
@@ -50,7 +50,7 @@ index 2cd1ee1..4c02aca 100644
      TextRenderingMode, TextSystem, ThermalState, Window, WindowAppearance, WindowBounds,
      WindowButtonLayout, WindowHandle, WindowId, WindowInvalidator, WindowingRequest,
      colors::{Colors, GlobalColors},
-@@ -976,6 +976,9 @@ pub struct App {
+@@ -1058,6 +1058,9 @@ pub struct App {
      pub(crate) mode: GpuiMode,
      pub(crate) cursor_hide_mode: CursorHideMode,
      pub(crate) reduce_motion: bool,
@@ -60,8 +60,8 @@ index 2cd1ee1..4c02aca 100644
      /// The app's override of the platform's gesture tuning, set by [`App::set_gesture_tuning`].
      gesture_tuning: Option<GestureTuning>,
      /// Origin of the shared clock that phase-locks synced repeating animations.
-@@ -1001,6 +1004,34 @@ pub(crate) struct WindowUpdateEntry {
-     display_id: Option<DisplayId>,
+@@ -1084,6 +1087,34 @@ pub(crate) struct WindowUpdateEntry {
+     pending_image_drops: Vec<Arc<RenderImage>>,
  }
  
 +/// Who last set one of the OS display settings the app follows (`App::reduce_motion`, `App::reduce_transparency`).
@@ -95,7 +95,7 @@ index 2cd1ee1..4c02aca 100644
  impl App {
      pub(crate) fn new_app(
          platform: Rc<dyn Platform>,
-@@ -1022,6 +1053,11 @@ impl App {
+@@ -1105,6 +1136,11 @@ impl App {
          let keyboard_layout = platform.keyboard_layout();
          let keyboard_mapper = platform.keyboard_mapper();
          let power_mode = platform.power_mode();
@@ -107,7 +107,7 @@ index 2cd1ee1..4c02aca 100644
  
          #[cfg(any(test, gpui_leak_detection))]
          let _ref_counts = entities.ref_counts_drop_handle();
-@@ -1096,7 +1132,13 @@ impl App {
+@@ -1179,7 +1215,13 @@ impl App {
                  quit_mode: QuitMode::default(),
                  quitting: false,
                  cursor_hide_mode: CursorHideMode::default(),
@@ -122,7 +122,7 @@ index 2cd1ee1..4c02aca 100644
                  gesture_tuning: None,
                  synced_animation_epoch,
                  power_mode,
-@@ -1224,6 +1266,15 @@ impl App {
+@@ -1307,6 +1349,15 @@ impl App {
              }
          }));
  
@@ -138,7 +138,7 @@ index 2cd1ee1..4c02aca 100644
          platform.on_quit(Box::new({
              let cx = Rc::downgrade(&app);
              move || {
-@@ -1435,7 +1486,8 @@ impl App {
+@@ -1518,7 +1569,8 @@ impl App {
      }
  
      /// Returns whether non-essential animations (e.g. loading spinners) should
@@ -148,7 +148,7 @@ index 2cd1ee1..4c02aca 100644
      pub fn reduce_motion(&self) -> bool {
          self.reduce_motion
      }
-@@ -1460,12 +1512,61 @@ impl App {
+@@ -1543,12 +1595,61 @@ impl App {
      /// Sets whether non-essential animations (e.g. loading spinners) should be
      /// rendered in a static state instead of animating.
      pub fn set_reduce_motion(&mut self, reduce_motion: bool) {
@@ -211,10 +211,10 @@ index 2cd1ee1..4c02aca 100644
      /// multiple times in an update cycle and still result in a single redraw.
      pub fn refresh_windows(&mut self) {
 diff --git a/gpui-pre/src/app/test_context.rs b/gpui-pre/src/app/test_context.rs
-index df3cce6..c72a663 100644
+index e4ac2b9..c596dc8 100644
 --- a/gpui-pre/src/app/test_context.rs
 +++ b/gpui-pre/src/app/test_context.rs
-@@ -1375,6 +1375,118 @@ mod tests {
+@@ -1388,6 +1388,118 @@ mod tests {
          assert_eq!(warnings.get(), 2);
      }
  
@@ -334,7 +334,7 @@ index df3cce6..c72a663 100644
      async fn test_system_notifications_require_identity_and_replace_matching_tags(
          cx: &mut TestAppContext,
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 0414256..73d1eda 100644
+index 2e7bb61..444b274 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
 @@ -562,6 +562,27 @@ pub trait Platform: 'static {
@@ -384,7 +384,7 @@ index 0414256..73d1eda 100644
  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
  pub enum PowerMode {
 diff --git a/gpui-pre/src/platform/test/platform.rs b/gpui-pre/src/platform/test/platform.rs
-index 04ebbe9..935956a 100644
+index 3820083..b868944 100644
 --- a/gpui-pre/src/platform/test/platform.rs
 +++ b/gpui-pre/src/platform/test/platform.rs
 @@ -57,6 +57,8 @@ pub(crate) struct TestPlatform {

@@ -1,10 +1,10 @@
 [package]
 name = "gpui-pre-windows"
-version = "0.3.15-zed.20261128.gec7624f"
+version = "0.3.16-zed.20261202.ga95b361"
 edition = { workspace = true }
 publish = true
 license = "Apache-2.0"
-description = "Zed's `gpui_windows` crate (gpui-pre snapshot of zed@ec7624f)"
+description = "Zed's `gpui_windows` crate (gpui-pre snapshot of zed@a95b361)"
 repository = "https://github.com/zed-industries/zed"
 
 [package.metadata.cargo-shear]
@@ -13,7 +13,7 @@ ignored = ["scap"]
 [package.metadata.gpui-pre]
 zed-crate = "gpui_windows"
 zed-version = "0.1.0"
-zed-rev = "ec7624f16526fe9756bcb9e097e6a38c4d919d23"
+zed-rev = "a95b361b224c3066dedbe6a08a55de2807076af7"
 
 [lib]
 path = "src/gpui_windows.rs"
@@ -29,7 +29,6 @@ screen-capture = ["gpui/screen-capture", "scap"]
 accesskit = { workspace = true }
 accesskit_windows = { workspace = true }
 anyhow = { workspace = true }
-collections = { workspace = true }
 dunce = { workspace = true }
 etagere = { workspace = true }
 futures = { workspace = true }
