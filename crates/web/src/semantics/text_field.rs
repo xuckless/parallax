@@ -15,7 +15,9 @@
 //! is obscured (Flutter leaves every one empty, flutter#147200), and its font is 16 px everywhere (`_applyIosMinimumFontSize`: invisible, and
 //! no framework style ever comes).
 
-use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute, set_style};
+use super::dom::{
+    Listener, focus_without_scroll, remove_attribute, remove_style, set_attribute, set_style,
+};
 use super::node::{SemanticsAction, SemanticsInputType, SemanticsNodeUpdate, Tristate};
 use super::object::{Dirty, Field};
 use super::owner::{PostUpdate, UpdateCx};
@@ -166,6 +168,10 @@ pub struct ActivateTextField {
 }
 
 impl ActivateTextField {
+    pub fn id(&self) -> NodeId {
+        self.field.id
+    }
+
     pub fn run(self, strategy: &SemanticsTextEditingStrategy) {
         strategy.activate(self.field, self.attributes);
     }
@@ -255,9 +261,9 @@ impl TextField {
         write_attributes(editable, &FIELD_ATTRIBUTES, node);
         write_attributes(editable, &ARIA_STATES, node);
         self.update_input_type(node);
-        if dirty.is(Field::Value) {
+        if dirty.is(Field::Value) || dirty.is(Field::Flags) {
             // An obscured field's `<input>` stays empty, as Flutter's always does: no value of a password, even a
-            // masked one, reaches the DOM.
+            // masked one, reaches the DOM (including when `is_obscured` toggles without the value changing).
             self.set_value(if node.flags.is_obscured {
                 ""
             } else {
@@ -296,8 +302,12 @@ impl TextField {
     }
 
     fn update_input_type(&self, node: &SemanticsNodeUpdate) {
-        // A text area can't be annotated with an input type.
+        // A text area has no `type` attribute, so update its obscurity style instead.
         let Some(input) = self.editable_element.dyn_ref::<web_sys::HtmlInputElement>() else {
+            match node.flags.is_obscured {
+                true => set_style(&self.editable_element, "-webkit-text-security", "circle"),
+                false => remove_style(&self.editable_element, "-webkit-text-security"),
+            }
             return;
         };
         if node.flags.is_obscured {
