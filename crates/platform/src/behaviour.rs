@@ -1065,7 +1065,8 @@ mod tests {
             ),
         ];
         for (name, row, expected) in rows {
-            assert_eq!(row.map(|row| row.max_length), Ok(expected), "{name}");
+            // `Error` is not comparable on Android (it carries OS errors), so compare the value only.
+            assert_eq!(row.ok().map(|row| row.max_length), Some(expected), "{name}");
         }
     }
 
