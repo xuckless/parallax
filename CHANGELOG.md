@@ -215,6 +215,16 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   Shift+F10 in RTL opens at the element's right edge; a second right click or Shift+F10 on an open menu gives focus
   back to the element, not the old menu; opening hides the element's tooltip. Menus: the highlight leaves with the
   pointer.
+- `parallax-widgets` date field: typing a year over 29 February no longer loses the 29th; the day is kept inside its
+  month once an entry is committed, never while a segment is half-typed (React Aria).
+- `parallax-widgets` calendar: a range can no longer span a disabled day (React Aria's default); `Matcher::is_match`
+  checks every day of a range.
+
+### Changed (calendar and date picker; nothing published yet)
+
+- `Date` and `DateTime` are now aliases of one `Picked<T>` (`Picked<civil::Date>`, `Picked<civil::DateTime>`); the
+  variants and methods are unchanged, `DateTime` gains `is_active`, `is_in_range`, `is_single`, and `format`
+  returns `None` for a format that doesn't fit instead of panicking.
 
 ### Breaking changes and migration
 
