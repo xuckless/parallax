@@ -614,10 +614,8 @@ fn prepare(
     state.update(cx, |state, cx| {
         state.items = items;
         let reveal = state.reveal.sample(window, cx);
-        if matches!(state.stage, Stage::Closing { .. })
-            && reveal <= 0.
-            && !state.reveal.is_animating()
-        {
+        // Drawn while closing until it has faded out (at once if it never showed).
+        if matches!(state.stage, Stage::Closing { .. }) && reveal <= 0. {
             state.stage = Stage::Closed;
         }
         // Items can change while open: drop levels whose submenu row is gone.

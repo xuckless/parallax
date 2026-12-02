@@ -494,16 +494,6 @@ impl RootPlugin for Modals {
 
 impl Render for Modals {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Drop layers whose exit finished; their focus went back when they began closing.
-        let before = self.layers.len();
-        self.layers.retain(|layer| {
-            layer.stage != Stage::Closing
-                || layer.reveal.is_animating()
-                || layer.reveal.value() > 0.
-        });
-        if self.layers.len() != before {
-            cx.notify();
-        }
         let top = self.top().map(|layer| layer.id);
         let entity = cx.entity();
         let mut rendered = Vec::with_capacity(self.layers.len());
@@ -513,6 +503,10 @@ impl Render for Modals {
                 Self::focus_first_control(layer.focus.clone(), window, cx);
             }
             let reveal = layer.reveal.sample(window, cx);
+            // A closing layer is drawn until it has faded or slid out (at once if it never showed).
+            if layer.stage == Stage::Closing && reveal <= 0. {
+                continue;
+            }
             rendered.push(LayerView {
                 index,
                 id: layer.id,
@@ -524,6 +518,9 @@ impl Render for Modals {
                 topmost: top == Some(layer.id),
             });
         }
+        // Drop the layers whose exit finished; their focus went back when they began closing.
+        self.layers
+            .retain(|layer| layer.stage != Stage::Closing || layer.reveal.value() > 0.);
         div().children(
             rendered
                 .into_iter()
