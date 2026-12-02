@@ -9,8 +9,7 @@
 //! Flutter joins a node's value to its label ("Bluetooth On"): ARIA gives most roles no value. Parallax adds one
 //! representation for the roles whose value ARIA reads from their content, the combo box (APG's select-only combo box:
 //! the name is the label, the value the chosen option written inside it): `aria-label` for the label, the value as
-//! DOM text; a combo box with children (an editable one's field shows the value) is named by its label alone.
-//! Incrementables keep showing their value in their `<input>`.
+//! DOM text. Incrementables keep showing their value in their `<input>`.
 //!
 //! Dropped: the `aria-describedby` fallback for browsers without `aria-description` (Safari before 17.4, Firefox before
 //! 119); every browser GPUI's web backend runs on has it.
@@ -305,14 +304,9 @@ mod dom {
         ) -> Option<SizedSpanResize> {
             let kind = self.effective_kind(node);
             let value = (!node.is_incrementable()).then_some(node.value.as_str());
-            // The preferred representation decides whether the value joins the label: a combo box with children (an
-            // editable one's field, which shows the value itself) keeps its label alone as a container.
-            let (label, value) = match (self.preferred_representation.joins_value(), kind) {
-                (true, _) => (computed_label(node, value), ""),
-                (false, LabelRepresentation::AriaLabelValueAsText) => {
-                    (computed_label(node, None), value.unwrap_or_default())
-                }
-                (false, _) => (computed_label(node, None), ""),
+            let (label, value) = match kind.joins_value() {
+                true => (computed_label(node, value), ""),
+                false => (computed_label(node, None), value.unwrap_or_default()),
             };
             if label.is_none() && value.is_empty() {
                 self.clean_up_dom(element);
