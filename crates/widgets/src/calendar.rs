@@ -1,0 +1,1094 @@
+// Ported from longbridge/gpui-kit crates/base/src/calendar.rs @ 57db94a. Copyright 2024 - 2026 Longbridge. Apache-2.0,
+// see third_party/gpui-kit/LICENSE.
+//
+// Dropped: the `item` slot, the public `CalendarItem` element and `CalendarItemState`'s builder (the theme draws
+// every item), the test-support observation. Added: the look from the theme (day tones, touch-target hit area per
+// day, header and picker items as `Button`s), the day keys as one table mirrored for right to left, grid / row /
+// column header / grid cell semantics (selected, today, disabled, the month heading as the grid's name, the keyboard
+// day as the active descendant), English default labels, `CalendarItemKind::Today`.
+
+//! A calendar: month grids with day, month and year views, single or range selection, disabled dates, and the
+//! WAI-ARIA date picker grid keys. See docs/widgets-calendar.md.
+
+use std::rc::Rc;
+
+use gpui::{
+    App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, relative, transparent_black,
+};
+use jiff::civil::{self, Weekday};
+
+use crate::{
+    ActiveTheme as _, Button, ButtonVariant, ColorTokens, ControlSize, LayoutDirection,
+    StyledExt as _, a11y_disabled::A11yDisabledExt as _,
+};
+
+/// A controlled calendar value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Date {
+    Single(Option<civil::Date>),
+    Range(Option<civil::Date>, Option<civil::Date>),
+}
+
+impl std::fmt::Display for Date {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Single(Some(date)) => write!(f, "{date}"),
+            Self::Single(None) | Self::Range(None, None) => write!(f, "nil"),
+            Self::Range(Some(start), Some(end)) => write!(f, "{start} - {end}"),
+            Self::Range(Some(start), None) => write!(f, "{start} - nil"),
+            Self::Range(None, Some(end)) => write!(f, "nil - {end}"),
+        }
+    }
+}
+
+impl From<civil::Date> for Date {
+    fn from(value: civil::Date) -> Self {
+        Self::Single(Some(value))
+    }
+}
+impl From<(civil::Date, civil::Date)> for Date {
+    fn from((start, end): (civil::Date, civil::Date)) -> Self {
+        Self::Range(Some(start), Some(end))
+    }
+}
+
+impl Date {
+    pub fn is_some(&self) -> bool {
+        matches!(self, Self::Single(Some(_)) | Self::Range(Some(_), _))
+    }
+    pub fn is_complete(&self) -> bool {
+        matches!(self, Self::Single(Some(_)) | Self::Range(Some(_), Some(_)))
+    }
+    pub fn start(&self) -> Option<civil::Date> {
+        match self {
+            Self::Single(Some(v)) | Self::Range(Some(v), _) => Some(*v),
+            _ => None,
+        }
+    }
+    pub fn end(&self) -> Option<civil::Date> {
+        match self {
+            Self::Range(_, Some(v)) => Some(*v),
+            _ => None,
+        }
+    }
+    /// The value in `format` (jiff's `strftime`), or `None` until it is complete.
+    pub fn format(&self, format: &str) -> Option<SharedString> {
+        match self {
+            Self::Single(Some(v)) => Some(v.strftime(format).to_string().into()),
+            Self::Range(Some(a), Some(b)) => {
+                Some(format!("{} - {}", a.strftime(format), b.strftime(format)).into())
+            }
+            _ => None,
+        }
+    }
+    pub fn is_active(&self, value: &civil::Date) -> bool {
+        match self {
+            Self::Single(v) => *v == Some(*value),
+            Self::Range(a, b) => *a == Some(*value) || *b == Some(*value),
+        }
+    }
+    pub fn is_single(&self) -> bool {
+        matches!(self, Self::Single(_))
+    }
+    pub fn is_in_range(&self, value: &civil::Date) -> bool {
+        matches!(self, Self::Range(Some(a), Some(b)) if value >= a && value <= b)
+    }
+}
+
+pub struct IntervalMatcher {
+    before: Option<civil::Date>,
+    after: Option<civil::Date>,
+}
+pub struct RangeMatcher {
+    from: Option<civil::Date>,
+    to: Option<civil::Date>,
+}
+/// Which dates are disabled. A minimum and maximum date is `Matcher::interval(Some(min), Some(max))`.
+pub enum Matcher {
+    /// Weekdays, Sunday = 0.
+    DayOfWeek(Vec<u32>),
+    /// Before `before` or after `after`.
+    Interval(IntervalMatcher),
+    /// From `from` to `to`, inclusive.
+    Range(RangeMatcher),
+    Custom(Box<dyn Fn(&civil::Date) -> bool + Send + Sync>),
+}
+impl From<Vec<u32>> for Matcher {
+    fn from(v: Vec<u32>) -> Self {
+        Self::DayOfWeek(v)
+    }
+}
+impl<F: Fn(&civil::Date) -> bool + Send + Sync + 'static> From<F> for Matcher {
+    fn from(v: F) -> Self {
+        Self::Custom(Box::new(v))
+    }
+}
+impl Matcher {
+    pub fn interval(before: Option<civil::Date>, after: Option<civil::Date>) -> Self {
+        Self::Interval(IntervalMatcher { before, after })
+    }
+    pub fn range(from: Option<civil::Date>, to: Option<civil::Date>) -> Self {
+        Self::Range(RangeMatcher { from, to })
+    }
+    pub fn custom<F: Fn(&civil::Date) -> bool + Send + Sync + 'static>(f: F) -> Self {
+        Self::Custom(Box::new(f))
+    }
+    pub fn is_match(&self, date: &Date) -> bool {
+        match date {
+            Date::Single(Some(v)) => self.matched(v),
+            Date::Range(Some(a), Some(b)) => self.matched(a) || self.matched(b),
+            _ => false,
+        }
+    }
+    pub fn matched(&self, date: &civil::Date) -> bool {
+        match self {
+            Self::DayOfWeek(days) => {
+                days.contains(&(date.weekday().to_sunday_zero_offset() as u32))
+            }
+            Self::Interval(v) => {
+                v.before.is_some_and(|x| date < &x) || v.after.is_some_and(|x| date > &x)
+            }
+            Self::Range(v) => {
+                !v.from.is_some_and(|x| date < &x) && !v.to.is_some_and(|x| date > &x)
+            }
+            Self::Custom(f) => f(date),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarView {
+    Day,
+    Month,
+    Year,
+}
+impl CalendarView {
+    pub fn is_day(self) -> bool {
+        self == Self::Day
+    }
+    pub fn is_month(self) -> bool {
+        self == Self::Month
+    }
+    pub fn is_year(self) -> bool {
+        self == Self::Year
+    }
+}
+
+/// View → columns of its picker grid (the day view is month grids, not a picker). The gap is the theme's.
+fn picker_grid_layout(view: CalendarView) -> Option<u16> {
+    match view {
+        CalendarView::Day => None,
+        CalendarView::Month => Some(3),
+        CalendarView::Year => Some(5),
+    }
+}
+
+pub enum CalendarEvent {
+    /// A complete value was picked: a day, or a range's second end.
+    Selected(Date),
+}
+
+pub struct CalendarState {
+    pub focus_handle: FocusHandle,
+    view: CalendarView,
+    date: Date,
+    current_year: i32,
+    current_month: u8,
+    years: Vec<Vec<i32>>,
+    year_page: i32,
+    number_of_months: usize,
+    disabled_matcher: Option<Rc<Matcher>>,
+    /// Day the keyboard cursor sits on (single tab stop, ARIA grid style).
+    focused_day: Option<civil::Date>,
+}
+
+impl CalendarState {
+    pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
+        let today = today();
+        Self {
+            // One tab stop for the whole grid (WAI-ARIA): Tab reaches it, arrows move inside.
+            focus_handle: cx.focus_handle().tab_stop(true),
+            view: CalendarView::Day,
+            date: Date::Single(None),
+            current_year: today.year().into(),
+            current_month: today.month() as u8,
+            years: vec![],
+            year_page: 0,
+            number_of_months: 1,
+            disabled_matcher: None,
+            focused_day: None,
+        }
+        .year_range((i32::from(today.year()) - 50, i32::from(today.year()) + 50))
+    }
+    pub fn disabled_matcher(mut self, matcher: impl Into<Matcher>) -> Self {
+        self.disabled_matcher = Some(Rc::new(matcher.into()));
+        self
+    }
+    pub fn set_disabled_matcher(
+        &mut self,
+        matcher: impl Into<Matcher>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.disabled_matcher = Some(Rc::new(matcher.into()));
+        cx.notify();
+    }
+    pub fn set_disabled_matcher_shared(&mut self, matcher: Option<Rc<Matcher>>) {
+        self.disabled_matcher = matcher;
+    }
+    pub fn disabled_matcher_ref(&self) -> Option<&Matcher> {
+        self.disabled_matcher.as_deref()
+    }
+    fn is_disabled(&self, date: &civil::Date) -> bool {
+        self.disabled_matcher
+            .as_ref()
+            .is_some_and(|m| m.matched(date))
+    }
+    pub fn set_date(&mut self, date: impl Into<Date>, _: &mut Window, cx: &mut Context<Self>) {
+        if self.apply_date(date.into()) {
+            cx.notify();
+        }
+    }
+    /// Sets the value and shows its month, unless the matcher disables it. Returns whether it was set.
+    pub fn apply_date(&mut self, date: Date) -> bool {
+        if self
+            .disabled_matcher
+            .as_ref()
+            .is_some_and(|m| m.is_match(&date))
+        {
+            return false;
+        }
+        self.date = date;
+        if let Some(v) = date.start() {
+            self.current_month = v.month() as u8;
+            self.current_year = v.year().into();
+        }
+        true
+    }
+    /// Picks `value`: the value for a single date, the next end for a range. Returns whether the value is complete.
+    pub fn select_date(&mut self, value: civil::Date) -> bool {
+        if self.is_disabled(&value) {
+            return false;
+        }
+        let next = match self.date {
+            Date::Single(_) => Date::Single(Some(value)),
+            Date::Range(None, None) | Date::Range(None, Some(_)) => Date::Range(Some(value), None),
+            Date::Range(Some(start), None) if value >= start => {
+                Date::Range(Some(start), Some(value))
+            }
+            Date::Range(Some(_), None) | Date::Range(Some(_), Some(_)) => {
+                Date::Range(Some(value), None)
+            }
+        };
+        self.apply_date(next);
+        self.date.is_complete()
+    }
+    /// Activates a day item and emits [`CalendarEvent::Selected`] once the
+    /// controlled value is complete. This is the single pointer/keyboard
+    /// activation path used by the calendar root.
+    pub fn activate_date(&mut self, value: civil::Date, cx: &mut Context<Self>) -> bool {
+        let complete = self.select_date(value);
+        if complete {
+            cx.emit(CalendarEvent::Selected(self.date()));
+        }
+        cx.notify();
+        complete
+    }
+    pub fn date(&self) -> Date {
+        self.date
+    }
+    pub fn set_number_of_months(&mut self, n: usize, _: &mut Window, cx: &mut Context<Self>) {
+        if self.number_of_months != n {
+            self.number_of_months = n;
+            cx.notify();
+        }
+    }
+    pub fn number_of_months(&self) -> usize {
+        self.number_of_months
+    }
+    pub fn year_range(mut self, range: (i32, i32)) -> Self {
+        self.apply_year_range(range);
+        self
+    }
+    pub fn set_year_range(&mut self, range: (i32, i32), cx: &mut Context<Self>) {
+        self.apply_year_range(range);
+        cx.notify();
+    }
+    fn apply_year_range(&mut self, range: (i32, i32)) {
+        self.years = (range.0..range.1)
+            .collect::<Vec<_>>()
+            .chunks(20)
+            .map(<[_]>::to_vec)
+            .collect();
+        self.year_page = self
+            .years
+            .iter()
+            .position(|v| v.contains(&self.current_year))
+            .unwrap_or(0) as i32;
+    }
+    pub fn offset_year_month(&self, offset: usize) -> (i32, u32) {
+        let n = self.current_month as i64 - 1 + offset as i64;
+        (
+            self.current_year + n.div_euclid(12) as i32,
+            n.rem_euclid(12) as u32 + 1,
+        )
+    }
+    pub fn days(&self) -> Vec<Vec<civil::Date>> {
+        self.month_days().into_iter().flatten().collect()
+    }
+    /// Calendar weeks grouped by visible month. This preserves six-week
+    /// months and is the preferred rendering API.
+    pub fn month_days(&self) -> Vec<Vec<Vec<civil::Date>>> {
+        (0..self.number_of_months)
+            .map(|n| {
+                days_in_month(
+                    self.current_year,
+                    self.current_month as u32 + n as u32,
+                    Weekday::Sunday,
+                )
+            })
+            .collect()
+    }
+    pub fn has_prev_year_page(&self) -> bool {
+        self.year_page > 0
+    }
+    pub fn has_next_year_page(&self) -> bool {
+        self.year_page < self.years.len() as i32 - 1
+    }
+    pub fn prev_year_page(&mut self) -> bool {
+        if !self.has_prev_year_page() {
+            false
+        } else {
+            self.year_page -= 1;
+            true
+        }
+    }
+    pub fn next_year_page(&mut self) -> bool {
+        if !self.has_next_year_page() {
+            false
+        } else {
+            self.year_page += 1;
+            true
+        }
+    }
+    pub fn prev_month(&mut self) {
+        if self.current_month == 1 {
+            self.current_year -= 1;
+            self.current_month = 12;
+        } else {
+            self.current_month -= 1;
+        }
+    }
+    pub fn next_month(&mut self) {
+        if self.current_month == 12 {
+            self.current_year += 1;
+            self.current_month = 1;
+        } else {
+            self.current_month += 1;
+        }
+    }
+    pub fn view(&self) -> CalendarView {
+        self.view
+    }
+    pub fn set_view(&mut self, view: CalendarView) {
+        self.view = view;
+    }
+    pub fn current_year(&self) -> i32 {
+        self.current_year
+    }
+    pub fn current_month(&self) -> u8 {
+        self.current_month
+    }
+    /// Today's date on the system clock, read on each call so that a
+    /// state kept open across midnight marks the new day.
+    pub fn today(&self) -> civil::Date {
+        today()
+    }
+    pub fn years_on_page(&self) -> &[i32] {
+        self.years
+            .get(self.year_page as usize)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+    pub fn select_month(&mut self, month: u8) {
+        self.current_month = month;
+        self.view = CalendarView::Day;
+    }
+    pub fn select_year(&mut self, year: i32) {
+        self.current_year = year;
+        self.view = CalendarView::Day;
+    }
+    /// Back to the day view at the value's month, the keyboard day on the value: what a date picker does on opening.
+    pub(crate) fn reset_cursor(&mut self) {
+        self.view = CalendarView::Day;
+        self.focused_day = None;
+        if let Some(v) = self.date.start() {
+            self.current_month = v.month() as u8;
+            self.current_year = v.year().into();
+        }
+    }
+}
+
+/// Today in the system time zone (on the web, the browser's: jiff's `js` feature).
+fn today() -> civil::Date {
+    jiff::ZonedDateTime::now().date()
+}
+
+/// What a day-view key does to the keyboard day (WAI-ARIA APG date picker dialog, grid keys).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KeyMove {
+    /// Along the week row in reading order (+1 = the next day): mirrored on screen for right to left.
+    Across(i64),
+    /// By days regardless of direction (a week up or down).
+    Days(i64),
+    /// To the first or last day of the keyboard day's week, by the calendar's first day of the week.
+    WeekStart,
+    WeekEnd,
+    /// By months, keeping the day of the month (clamped to the target month's last day).
+    Months(i32),
+    /// Selects the keyboard day.
+    Activate,
+}
+
+/// Day-view keys: (key, shift: `None` = either) → move. Add a key with a row.
+const DAY_KEYS: [(&str, Option<bool>, KeyMove); 12] = [
+    ("left", None, KeyMove::Across(-1)),
+    ("right", None, KeyMove::Across(1)),
+    ("up", None, KeyMove::Days(-7)),
+    ("down", None, KeyMove::Days(7)),
+    ("home", None, KeyMove::WeekStart),
+    ("end", None, KeyMove::WeekEnd),
+    ("pageup", Some(false), KeyMove::Months(-1)),
+    ("pagedown", Some(false), KeyMove::Months(1)),
+    ("pageup", Some(true), KeyMove::Months(-12)),
+    ("pagedown", Some(true), KeyMove::Months(12)),
+    ("enter", None, KeyMove::Activate),
+    ("space", None, KeyMove::Activate),
+];
+
+fn key_move(key: &str, shift: bool) -> Option<KeyMove> {
+    DAY_KEYS
+        .iter()
+        .find(|(k, s, _)| *k == key && s.is_none_or(|s| s == shift))
+        .map(|(_, _, mv)| *mv)
+}
+
+/// The day `mv` moves `day` to, or `None` past the ends of jiff's range (and for `Activate`, which moves nothing).
+fn moved_day(
+    day: civil::Date,
+    mv: KeyMove,
+    first_day: Weekday,
+    direction: LayoutDirection,
+) -> Option<civil::Date> {
+    let days = |n: i64| day.checked_add(jiff::Span::new().days(n)).ok();
+    let into_week = (day.weekday().to_sunday_zero_offset() as i64
+        - first_day.to_sunday_zero_offset() as i64)
+        .rem_euclid(7);
+    match mv {
+        KeyMove::Across(n) if direction.is_rtl() => days(-n),
+        KeyMove::Across(n) | KeyMove::Days(n) => days(n),
+        KeyMove::WeekStart => days(-into_week),
+        KeyMove::WeekEnd => days(6 - into_week),
+        KeyMove::Months(n) => day.checked_add(jiff::Span::new().months(n)).ok(),
+        KeyMove::Activate => None,
+    }
+}
+
+impl CalendarState {
+    /// The day the keyboard acts on: the moved-to day, else the selected
+    /// day, else today, else the first of the visible month.
+    pub(crate) fn keyboard_day(&self) -> civil::Date {
+        let first = civil::Date::new(self.current_year as i16, self.current_month as i8, 1)
+            .unwrap_or_else(|_| self.today());
+        self.focused_day
+            .or(self.date.start())
+            .or_else(|| Some(self.today()))
+            .filter(|d| self.is_visible(d))
+            .unwrap_or(first)
+    }
+
+    /// Whether `day` falls in one of the shown months.
+    fn is_visible(&self, day: &civil::Date) -> bool {
+        let n = (day.year() as i32 - self.current_year) * 12 + day.month() as i32
+            - self.current_month as i32;
+        n >= 0 && (n as usize) < self.number_of_months.max(1)
+    }
+
+    /// Moves the keyboard day and pages the view so it stays visible.
+    fn focus_day(&mut self, day: civil::Date) {
+        self.focused_day = Some(day);
+        if !self.is_visible(&day) {
+            self.current_year = day.year().into();
+            self.current_month = day.month() as u8;
+        }
+    }
+
+    /// Handles the WAI-ARIA date picker keys in the day view. Returns
+    /// whether the key was consumed.
+    fn handle_key(
+        &mut self,
+        key: &str,
+        shift: bool,
+        first_day: Weekday,
+        direction: LayoutDirection,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.view.is_day() {
+            return false;
+        }
+        let Some(mv) = key_move(key, shift) else {
+            return false;
+        };
+        let day = self.keyboard_day();
+        if mv == KeyMove::Activate {
+            self.focused_day = Some(day);
+            self.activate_date(day, cx);
+            return true;
+        }
+        let Some(target) = moved_day(day, mv, first_day, direction) else {
+            return false;
+        };
+        self.focus_day(target);
+        cx.notify();
+        true
+    }
+}
+
+impl Focusable for CalendarState {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl EventEmitter<CalendarEvent> for CalendarState {}
+impl Render for CalendarState {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        gpui::Empty
+    }
+}
+
+/// The semantic kind of a calendar control rendered by [`Calendar`]: what [`Calendar::label`] is asked to name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalendarItemKind {
+    /// The previous month (day view) or page of years: its accessible name.
+    Previous,
+    /// The month heading / month view toggle; value = month, 1 to 12.
+    MonthToggle,
+    /// The year view toggle; value = year.
+    YearToggle,
+    /// The next month or page of years: its accessible name.
+    Next,
+    /// A column header; value = weekday, Sunday = 0.
+    Weekday,
+    /// A day cell's text; value = day of the month.
+    Day,
+    /// A month in the month view; value = month, 1 to 12.
+    Month,
+    /// A year in the year view; value = year.
+    Year,
+    /// How screen readers describe today's cell; value unused.
+    Today,
+}
+
+/// One item's state: which [`DayTone`] a day cell takes.
+#[derive(Clone, Copy, Debug)]
+struct CalendarItemState {
+    active: bool,
+    in_range: bool,
+    /// Outside the shown month, or disabled.
+    muted: bool,
+    today: bool,
+}
+
+/// How a day cell looks, by priority: a picked end, inside a range, today, outside the month or disabled, plain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DayTone {
+    Active,
+    InRange,
+    Today,
+    Muted,
+    Plain,
+}
+
+impl CalendarItemState {
+    fn tone(self) -> DayTone {
+        match self {
+            Self { active: true, .. } => DayTone::Active,
+            Self { in_range: true, .. } => DayTone::InRange,
+            Self { muted: true, .. } => DayTone::Muted,
+            Self { today: true, .. } => DayTone::Today,
+            Self { .. } => DayTone::Plain,
+        }
+    }
+}
+
+impl DayTone {
+    /// Tone → (background, text) colour roles. Add a tone with a row.
+    fn colors(self, c: &ColorTokens) -> (Hsla, Hsla) {
+        match self {
+            DayTone::Active => (c.primary, c.primary_foreground),
+            DayTone::InRange => (c.accent, c.accent_foreground),
+            DayTone::Today => (c.secondary, c.secondary_foreground),
+            DayTone::Muted => (transparent_black(), c.muted_foreground),
+            DayTone::Plain => (transparent_black(), c.foreground),
+        }
+    }
+}
+
+type Labeler = Rc<dyn Fn(CalendarItemKind, i32) -> SharedString>;
+
+/// English month names, January first: the default labels ([`Calendar::label`] replaces them).
+const MONTH_NAMES: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// English weekday abbreviations, Sunday first.
+const WEEKDAY_NAMES: [&str; 7] = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+/// The default labels, in English. An app shows another language with [`Calendar::label`].
+fn english_label(kind: CalendarItemKind, value: i32) -> SharedString {
+    let name = |names: &[&'static str], index: i32| {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| names.get(i))
+            .map_or_else(|| value.to_string().into(), |name| (*name).into())
+    };
+    match kind {
+        CalendarItemKind::Previous => "Previous".into(),
+        CalendarItemKind::Next => "Next".into(),
+        CalendarItemKind::Today => "Today".into(),
+        CalendarItemKind::MonthToggle | CalendarItemKind::Month => name(&MONTH_NAMES, value - 1),
+        CalendarItemKind::Weekday => name(&WEEKDAY_NAMES, value),
+        CalendarItemKind::YearToggle | CalendarItemKind::Year | CalendarItemKind::Day => {
+            value.to_string().into()
+        }
+    }
+}
+
+/// The previous and next chevrons, by direction: in right to left the previous month sits on the right.
+fn chevrons(direction: LayoutDirection) -> (&'static str, &'static str) {
+    match direction {
+        LayoutDirection::Ltr => ("‹", "›"),
+        LayoutDirection::Rtl => ("›", "‹"),
+    }
+}
+
+/// The group a day cell's visible box reads its hover from.
+const DAY_GROUP: &str = "parallax-calendar-day";
+
+/// A calendar: header (previous, month and year toggles, next), then month grids, a month picker or a year picker.
+///
+/// The calendar is one tab stop. In the day view the WAI-ARIA date picker grid keys move the keyboard day
+/// (arrows by day and week, Home/End to the week's ends, PageUp/PageDown by month, with Shift by year) and Enter or
+/// Space select it. Clicks and taps select a day; every day's hit area is at least the theme's touch-target minimum.
+/// Every look comes from the theme.
+#[derive(IntoElement)]
+pub struct Calendar {
+    id: ElementId,
+    state: Entity<CalendarState>,
+    number_of_months: usize,
+    first_day_of_week: Weekday,
+    style: StyleRefinement,
+    label: Labeler,
+    accessibility_id: Option<SharedString>,
+}
+
+impl Calendar {
+    pub fn new(id: impl Into<ElementId>, state: &Entity<CalendarState>) -> Self {
+        Self {
+            id: id.into(),
+            state: state.clone(),
+            number_of_months: 1,
+            first_day_of_week: Weekday::Sunday,
+            style: StyleRefinement::default(),
+            label: Rc::new(english_label),
+            accessibility_id: None,
+        }
+    }
+    pub fn number_of_months(mut self, count: usize) -> Self {
+        self.number_of_months = count.max(1);
+        self
+    }
+    /// The column the weeks start in (Sunday until set); Home and End follow it.
+    pub fn first_day_of_week(mut self, day: Weekday) -> Self {
+        self.first_day_of_week = day;
+        self
+    }
+    /// Names each item (month and weekday names, the previous/next and today names): the calendar's locale.
+    /// Names the calendar's accessibility nodes for tests and automation: the root `id`, then `id-prev`,
+    /// `id-next`, `id-month`, `id-year`, `id-grid-<n>` (the n-th shown month), `id-<date>` (a day of a shown month),
+    /// `id-month-<m>` and `id-year-<y>` (the pickers).
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
+        self
+    }
+    pub fn label(
+        mut self,
+        label: impl Fn(CalendarItemKind, i32) -> SharedString + 'static,
+    ) -> Self {
+        self.label = Rc::new(label);
+        self
+    }
+}
+
+impl Styled for Calendar {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+/// Lays children out in a row in reading order.
+fn row(direction: LayoutDirection) -> gpui::Div {
+    match direction {
+        LayoutDirection::Ltr => div().flex().flex_row(),
+        LayoutDirection::Rtl => div().flex().flex_row_reverse(),
+    }
+}
+
+impl RenderOnce for Calendar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let count = self.number_of_months;
+        self.state
+            .update(cx, |s, cx| s.set_number_of_months(count, window, cx));
+        let direction = LayoutDirection::global(cx);
+        let theme = cx.theme();
+        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let metrics = size.control(ControlSize::Medium);
+        let label = self.label.clone();
+        let a11y_id = self.accessibility_id.clone();
+        let sub_id = |suffix: &dyn std::fmt::Display| -> Option<SharedString> {
+            a11y_id.as_ref().map(|id| format!("{id}-{suffix}").into())
+        };
+        let state = self.state.read(cx);
+        let view = state.view();
+        let (prev_glyph, next_glyph) = chevrons(direction);
+
+        let pager = |id: &'static str, kind, glyph: &'static str, disabled: bool| {
+            let entity = self.state.clone();
+            Button::new(id)
+                .debug_selector(move || id.to_string())
+                .when_some(sub_id(&id.trim_start_matches("calendar-")), |this, id| {
+                    this.accessibility_id(id)
+                })
+                .variant(ButtonVariant::Ghost)
+                .size(ControlSize::Small)
+                .accessibility_label(label(kind, 0))
+                .disabled(disabled)
+                .child(glyph)
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, |s, cx| {
+                        match (s.view(), kind) {
+                            (CalendarView::Day, CalendarItemKind::Previous) => s.prev_month(),
+                            (CalendarView::Day, _) => s.next_month(),
+                            (_, CalendarItemKind::Previous) => _ = s.prev_year_page(),
+                            (_, _) => _ = s.next_year_page(),
+                        }
+                        cx.notify();
+                    })
+                })
+        };
+        let mut header = row(direction)
+            .items_center()
+            .justify_between()
+            .gap(metrics.gap)
+            .child(pager(
+                "calendar-prev",
+                CalendarItemKind::Previous,
+                prev_glyph,
+                view.is_month() || (view.is_year() && !state.has_prev_year_page()),
+            ));
+        if count == 1 {
+            let (month, year) = (state.current_month() as i32, state.current_year());
+            for (kind, value, toggles_to, suffix) in [
+                (
+                    CalendarItemKind::MonthToggle,
+                    month,
+                    CalendarView::Month,
+                    "month",
+                ),
+                (
+                    CalendarItemKind::YearToggle,
+                    year,
+                    CalendarView::Year,
+                    "year",
+                ),
+            ] {
+                let entity = self.state.clone();
+                header = header.child(
+                    Button::new(ElementId::Name(format!("calendar-{kind:?}").into()))
+                        .debug_selector(move || format!("calendar-{kind:?}"))
+                        .when_some(sub_id(&suffix), |this, id| this.accessibility_id(id))
+                        .variant(ButtonVariant::Ghost)
+                        .size(ControlSize::Small)
+                        .selected(view == toggles_to)
+                        .accessibility_label(label(kind, value))
+                        .child(label(kind, value))
+                        .on_click(move |_, _, cx| {
+                            entity.update(cx, |s, cx| {
+                                let next = if s.view() == toggles_to {
+                                    CalendarView::Day
+                                } else {
+                                    toggles_to
+                                };
+                                s.set_view(next);
+                                cx.notify();
+                            })
+                        }),
+                );
+            }
+        } else {
+            for offset in 0..count {
+                let (y, m) = state.offset_year_month(offset);
+                header = header.child(div().text_size(metrics.font_size).child(format!(
+                    "{} {y}",
+                    label(CalendarItemKind::MonthToggle, m as i32)
+                )));
+            }
+        }
+        let header = header.child(pager(
+            "calendar-next",
+            CalendarItemKind::Next,
+            next_glyph,
+            view.is_month() || (view.is_year() && !state.has_next_year_page()),
+        ));
+
+        let focused = self.state.read(cx).focus_handle.is_focused(window);
+        let body = match picker_grid_layout(view) {
+            None => {
+                let state = self.state.read(cx);
+                let today = state.today();
+                let cursor = state.keyboard_day();
+                let mut months = row(direction).justify_around().gap(size.overlay_padding);
+                for offset in 0..count {
+                    let (year, month) = state.offset_year_month(offset);
+                    let mut weekdays = row(direction).id("weekdays").role(Role::Row);
+                    for column in 0..7 {
+                        let weekday =
+                            (column + self.first_day_of_week.to_sunday_zero_offset() as i32) % 7;
+                        weekdays = weekdays.child(
+                            div()
+                                .id(column as usize)
+                                .role(Role::ColumnHeader)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .min_w(size.min_touch_target)
+                                .text_size(metrics.font_size)
+                                .text_color(colors.muted_foreground)
+                                .child(label(CalendarItemKind::Weekday, weekday)),
+                        );
+                    }
+                    let heading: SharedString = format!(
+                        "{} {year}",
+                        label(CalendarItemKind::MonthToggle, month as i32)
+                    )
+                    .into();
+                    let mut grid = div()
+                        .id(offset)
+                        .when_some(sub_id(&format!("grid-{offset}")), |this, id| {
+                            this.accessibility_id(id)
+                        })
+                        .role(Role::Grid)
+                        .aria_label(heading)
+                        .flex()
+                        .flex_col()
+                        .child(weekdays);
+                    for (week_index, week) in days_in_month(year, month, self.first_day_of_week)
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let mut week_row = row(direction).id(week_index).role(Role::Row);
+                        for date in week {
+                            let disabled = state.is_disabled(&date);
+                            let item = CalendarItemState {
+                                active: state.date().is_active(&date),
+                                in_range: state.date().is_in_range(&date),
+                                muted: date.month() as u32 != month || disabled,
+                                today: date == today,
+                            };
+                            let is_cursor = date == cursor && date.month() as u32 == month;
+                            let (bg, fg) = item.tone().colors(&colors);
+                            let entity = self.state.clone();
+                            let visible = div()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(metrics.height)
+                                .rounded(radius.md)
+                                .border(size.focus_ring_width)
+                                .border_color(if is_cursor && focused {
+                                    colors.ring
+                                } else {
+                                    transparent_black()
+                                })
+                                .bg(bg)
+                                .text_color(fg)
+                                .text_size(metrics.font_size)
+                                .line_height(relative(1.))
+                                .when(item.tone() == DayTone::Plain && !disabled, |this| {
+                                    this.group_hover(DAY_GROUP, move |style| {
+                                        style.bg(colors.accent)
+                                    })
+                                })
+                                .child(label(CalendarItemKind::Day, date.day() as i32));
+                            week_row = week_row.child(
+                                div()
+                                    .id(ElementId::Name(format!("calendar-{date}").into()))
+                                    .debug_selector(|| format!("calendar-day-{date}"))
+                                    .when_some(
+                                        sub_id(&date).filter(|_| date.month() as u32 == month),
+                                        |this, id| this.accessibility_id(id),
+                                    )
+                                    .group(DAY_GROUP)
+                                    .role(Role::GridCell)
+                                    .aria_label(date.to_string())
+                                    .aria_selected(item.active || item.in_range)
+                                    .when(item.today, |this| {
+                                        this.aria_description(label(CalendarItemKind::Today, 0))
+                                    })
+                                    .when(is_cursor, |this| this.aria_active_descendant())
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .min_w(size.min_touch_target)
+                                    .min_h(size.min_touch_target)
+                                    .child(visible)
+                                    .when(!disabled, |this| {
+                                        this.on_click(move |_, _, cx| {
+                                            entity.update(cx, |s, cx| {
+                                                s.focused_day = Some(date);
+                                                s.activate_date(date, cx);
+                                            })
+                                        })
+                                    })
+                                    .a11y_disabled(disabled),
+                            );
+                        }
+                        grid = grid.child(week_row);
+                    }
+                    months = months.child(grid);
+                }
+                months
+            }
+            Some(columns) => {
+                let state = self.state.read(cx);
+                // (kind, value, current, accessibility id part) per picker item.
+                let items: Vec<(CalendarItemKind, i32, bool, &str)> = match view {
+                    CalendarView::Month => (1..=12)
+                        .map(|m| {
+                            let current = m == state.current_month() as i32;
+                            (CalendarItemKind::Month, m, current, "month")
+                        })
+                        .collect(),
+                    CalendarView::Year | CalendarView::Day => state
+                        .years_on_page()
+                        .iter()
+                        .map(|&y| (CalendarItemKind::Year, y, y == state.current_year(), "year"))
+                        .collect(),
+                };
+                let mut grid = div().grid().grid_cols(columns).gap(metrics.gap);
+                for (kind, value, current, suffix) in items {
+                    let entity = self.state.clone();
+                    grid = grid.child(
+                        Button::new(ElementId::Name(format!("calendar-{kind:?}-{value}").into()))
+                            .debug_selector(move || format!("calendar-{kind:?}-{value}"))
+                            .when_some(sub_id(&format!("{suffix}-{value}")), |this, id| {
+                                this.accessibility_id(id)
+                            })
+                            .variant(ButtonVariant::Ghost)
+                            .selected(current)
+                            .accessibility_label(label(kind, value))
+                            .child(label(kind, value))
+                            .on_click(move |_, _, cx| {
+                                entity.update(cx, |s, cx| {
+                                    match kind {
+                                        CalendarItemKind::Month => s.select_month(value as u8),
+                                        _ => s.select_year(value),
+                                    }
+                                    cx.notify();
+                                })
+                            }),
+                    );
+                }
+                grid
+            }
+        };
+
+        let entity = self.state.clone();
+        let first_day = self.first_day_of_week;
+        div()
+            .id(self.id)
+            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
+            .role(Role::Group)
+            .flex()
+            .flex_col()
+            .gap(metrics.gap)
+            .text_color(colors.foreground)
+            .track_focus(&self.state.read(cx).focus_handle)
+            .on_key_down(move |event, window, cx| {
+                let modifiers = event.keystroke.modifiers;
+                if window.default_prevented()
+                    || event.keystroke.is_ime_in_progress()
+                    || modifiers.control
+                    || modifiers.alt
+                    || modifiers.platform
+                {
+                    return;
+                }
+                let key = event.keystroke.key.clone();
+                let direction = LayoutDirection::global(cx);
+                let handled = entity.update(cx, |s, cx| {
+                    s.handle_key(&key, modifiers.shift, first_day, direction, cx)
+                });
+                if handled {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
+            .child(header)
+            .child(body)
+            .refine_style(&self.style)
+    }
+}
+
+/// The weeks shown for `month` of `year` (a month past 12 rolls into the next years), each starting on `first_day`;
+/// empty past the ends of jiff's range.
+fn days_in_month(year: i32, month: u32, first_day: Weekday) -> Vec<Vec<civil::Date>> {
+    let total = year as i64 * 12 + month as i64 - 1;
+    let Ok(year) = i16::try_from(total.div_euclid(12)) else {
+        return vec![];
+    };
+    let month = total.rem_euclid(12) as i8 + 1;
+    let Ok(first) = civil::Date::new(year, month, 1) else {
+        return vec![];
+    };
+    let offset = first.weekday().since(first_day);
+    let Ok(start) = first.checked_sub(jiff::Span::new().days(offset)) else {
+        return vec![];
+    };
+    let count = (first.days_in_month() + offset) as usize;
+    start
+        .series(jiff::Span::new().days(1))
+        .take(count.div_ceil(7) * 7)
+        .collect::<Vec<_>>()
+        .chunks(7)
+        .map(<[_]>::to_vec)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

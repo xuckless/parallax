@@ -26,6 +26,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   and touch drags past the platform's touch slop, screen reader nodes (slider value, Increment, Decrement, SetValue;
   toggled and mixed; radio set positions), thumbs sliding on the theme's new `motion.toggle`, sizes from the new
   `size.toggles`. Docs: docs/widgets-toggles.md.
+- `parallax-widgets`: `Calendar` and `DatePicker` ported from gpui-base (single dates and ranges, disabled dates and
+  min/max, the WAI-ARIA date picker grid keys, screen-reader grid, touch-sized days, labels for other languages).
+  Docs: docs/widgets-calendar.md.
 
 ### Breaking changes and migration
 

@@ -23,6 +23,12 @@ thiserror.workspace = true
 # The text field: paint errors (text_field/element.rs), grapheme moves and deletes (text_field.rs).
 log = "0.4"
 unicode-segmentation = "1"
+# Calendar dates (gpui-base's choice). MIT OR Unlicense.
+jiff = "1.0"
+
+# Today's date from the browser on the web, as gpui-base reads it.
+[target.'cfg(target_family = "wasm")'.dependencies]
+jiff = { version = "1.0", features = ["js"] }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
