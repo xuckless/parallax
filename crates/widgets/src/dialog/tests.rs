@@ -13,6 +13,8 @@ use gpui::{
 use super::*;
 use crate::{Button, button::tests::tap, test_support::init_with_theme};
 
+mod fixes;
+
 type Configure = Rc<dyn Fn(Dialog) -> Dialog>;
 
 /// App content: an "Open" button that opens the configured dialog, and a background control.
@@ -90,10 +92,11 @@ fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-/// Lets motion finish; a fit-content sheet measures its content over its first frames.
+/// Lets motion finish, a frame at a time (a spring advances at most one long frame per frame); a fit-content sheet
+/// measures its content over its first frames.
 fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..4 {
-        cx.executor().advance_clock(Duration::from_millis(400));
+    for _ in 0..30 {
+        cx.executor().advance_clock(Duration::from_millis(50));
         draw(cx);
     }
 }

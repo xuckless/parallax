@@ -44,18 +44,19 @@ use gpui::{
     DefiniteLength, Edges, Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyBinding,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, ParentElement,
     Pixels, Point, PointerDevice, Render, Role, ScrollEvent, ScrollHandle, ScrollSource,
-    SharedString, Size, StatefulInteractiveElement as _, Styled as _, TouchEvent, TouchId,
-    TouchPhase, WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, div, point,
-    prelude::FluentBuilder as _, px,
+    SharedString, Size, StatefulInteractiveElement as _, StyleRefinement, Styled as _, TouchEvent,
+    TouchId, TouchPhase, WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, div,
+    point, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
-    Motion, Release,
+    Motion, Release, Transition,
     navigator::{self, BACK_KEYS},
 };
 
 use crate::{
-    ActiveTheme as _, Button, ButtonVariant, ControlSize, Error, FocusTrapElement as _,
-    LayoutDirection, Placement, Root, RootPlugin,
+    ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, FocusTrapElement as _,
+    LayoutDirection, MotionTokens, PartStyles, Placement, Root, RootPlugin, State, StateStyle,
+    StyledExt as _,
     actions::{Cancel, Confirm},
 };
 
@@ -184,6 +185,71 @@ pub enum CloseReason {
     Back,
 }
 
+/// A dialog's or sheet's pieces, for [`Dialog::part`] and [`Dialog::part_state`] (docs/widgets-styling.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogPart {
+    /// The dimming layer over the window.
+    Scrim,
+    /// The dialog or sheet box: fill, border, radius, shadow, padding, size. GPUI's [`Styled`] on the [`Dialog`]
+    /// styles it too.
+    Surface,
+    /// A bottom sheet's grabber (its hit area; the bar is its child).
+    Grabber,
+    /// The fixed top: grabber, title row, description.
+    Header,
+    /// The title text.
+    Title,
+    /// The description text.
+    Description,
+    /// The close (×) button's box.
+    CloseButton,
+    /// The scrolling middle.
+    Body,
+    /// The fixed bottom row of controls.
+    Footer,
+}
+
+/// The transitions a dialog or sheet runs; defaults from `theme.motion`. Change them with [`Dialog::motion`]. Reduce
+/// motion still applies (parallax-motion's table).
+#[derive(Clone)]
+pub struct DialogMotion {
+    /// Appearing: a dialog's fade, a sheet's slide (`theme.motion.open`).
+    pub enter: Transition,
+    /// Leaving (`theme.motion.close`).
+    pub exit: Transition,
+    /// A bottom sheet settling at a detent after a drag, a snap or the keyboard (`theme.motion.sheet`).
+    pub snap: Transition,
+}
+
+impl DialogMotion {
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            enter: motion.open.clone(),
+            exit: motion.close.clone(),
+            snap: motion.sheet.clone(),
+        }
+    }
+
+    /// Appearing.
+    pub fn enter(mut self, transition: impl Into<Transition>) -> Self {
+        self.enter = transition.into();
+        self
+    }
+
+    /// Leaving.
+    pub fn exit(mut self, transition: impl Into<Transition>) -> Self {
+        self.exit = transition.into();
+        self
+    }
+
+    /// Settling at a detent.
+    pub fn snap(mut self, transition: impl Into<Transition>) -> Self {
+        self.snap = transition.into();
+        self
+    }
+}
+
 type Decision = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 type Closed = Rc<dyn Fn(CloseReason, &mut Window, &mut App)>;
 type DetentChanged = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -213,6 +279,11 @@ pub struct Dialog {
     detached: bool,
     children: Vec<AnyElement>,
     footer: Vec<AnyElement>,
+    header: Option<AnyElement>,
+    close_icon: Option<AnyElement>,
+    style: StyleRefinement,
+    parts: PartStyles<DialogPart>,
+    motion: Option<Customize<DialogMotion>>,
     on_ok: Decision,
     on_cancel: Decision,
     on_close: Closed,
@@ -241,6 +312,11 @@ impl Dialog {
             detached: false,
             children: Vec::new(),
             footer: Vec::new(),
+            header: None,
+            close_icon: None,
+            style: StyleRefinement::default(),
+            parts: PartStyles::default(),
+            motion: None,
             on_ok: Rc::new(|_, _| true),
             on_cancel: Rc::new(|_, _| true),
             on_close: Rc::new(|_, _, _| {}),
@@ -369,6 +445,43 @@ impl Dialog {
         self
     }
 
+    /// The app's own header content in place of the title text (the title still names the dialog for screen
+    /// readers); the close button stays at its end.
+    pub fn header(mut self, element: impl IntoElement) -> Self {
+        self.header = Some(element.into_any_element());
+        self
+    }
+
+    /// The close button's content in place of "×" (an icon).
+    pub fn close_icon(mut self, element: impl IntoElement) -> Self {
+        self.close_icon = Some(element.into_any_element());
+        self
+    }
+
+    /// Refines `part` in every state (docs/widgets-styling.md).
+    pub fn part(mut self, part: DialogPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.parts = self.parts.part(part, build);
+        self
+    }
+
+    /// Refines `part` while the dialog is in `state`: `Open` until it starts closing, `Pressed` while a bottom
+    /// sheet is dragged.
+    pub fn part_state(
+        mut self,
+        part: DialogPart,
+        state: State,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part_state(part, state, build);
+        self
+    }
+
+    /// Changes the dialog's transitions, starting from the theme's.
+    pub fn motion(mut self, build: impl FnOnce(DialogMotion) -> DialogMotion + 'static) -> Self {
+        self.motion = Some(Box::new(build));
+        self
+    }
+
     /// Runs on Enter or [`Confirm`]; returning `false` keeps the dialog open.
     pub fn on_ok(mut self, handler: impl Fn(&mut Window, &mut App) -> bool + 'static) -> Self {
         self.on_ok = Rc::new(handler);
@@ -399,6 +512,13 @@ impl Dialog {
     ) -> Self {
         self.on_detent_change = Some(Rc::new(handler));
         self
+    }
+}
+
+impl gpui::Styled for Dialog {
+    /// The surface's style ([`DialogPart::Surface`]), over the theme's.
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
     }
 }
 
@@ -439,6 +559,7 @@ struct Resolved {
     closable: bool,
     on_cancel: Decision,
     on_close: Closed,
+    motion: DialogMotion,
 }
 
 /// Sizes measured at the last paint: the surface (a side or top sheet's extent) and, for `Detent::FitContent`, the
@@ -570,7 +691,7 @@ impl Modals {
     }
 
     /// Moves the newest open bottom sheet to detent `index` (gorhom's `snapToIndex`; clamped to its detents),
-    /// springing by the theme's `motion.sheet`.
+    /// by its `DialogMotion::snap`.
     pub fn snap_to(window: &mut Window, cx: &mut App, index: usize) -> Result<(), Error> {
         let modals = Self::entity(window, cx)?;
         modals.update(cx, |modals, cx| {
@@ -622,10 +743,15 @@ impl Modals {
 
     /// Starts the layer's exit and gives focus back. The dialog's `on_close` runs after, from the caller.
     fn close_layer(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let close = cx.theme().motion.close.clone();
+        let theme_exit = cx.theme().motion.close.clone();
         let Some(layer) = self.layer_mut(id) else {
             return;
         };
+        let close = layer
+            .resolved
+            .borrow()
+            .as_ref()
+            .map_or(theme_exit, |resolved| resolved.motion.exit.clone());
         if layer.stage == Stage::Closing {
             return;
         }
@@ -730,11 +856,11 @@ impl Modals {
     /// Ends a drag: [`sheet_settle`] picks a detent, or closing, which goes through the dialog's `on_cancel` like
     /// Escape (vetoed, the sheet returns to its detent).
     fn drag_end(modals: &Entity<Self>, id: usize, now: Instant, window: &mut Window, cx: &mut App) {
-        let snap = cx.theme().motion.sheet.clone();
         let settle = modals.update(cx, |modals, cx| {
             let layer = modals.layer_mut(id)?;
             layer.drag.take()?;
             let resolved = layer.resolved.borrow().clone()?;
+            let snap = resolved.motion.snap.clone();
             let extent = resolved.extent.max(px(1.));
             // Measure the release velocity, heading back to the detent; another one below retargets with it.
             let detent = layer.detent.unwrap_or(0).min(resolved.snaps.len() - 1);
@@ -1337,17 +1463,18 @@ impl Render for Modals {
             visible: window.fully_visible_bounds(),
             safe_area: window.insets().safe_area,
         };
-        let (open, snap) = {
-            let motion = &cx.theme().motion;
-            (motion.open.clone(), motion.sheet.clone())
-        };
         let mut rendered = Vec::with_capacity(self.layers.len());
         for (index, layer) in self.layers.iter_mut().enumerate() {
             if layer.stage == Stage::Opening {
                 layer.stage = Stage::Open;
                 Self::focus_first_control(layer.focus.clone(), window, cx);
             }
-            let dialog = (layer.build)(Dialog::new(), window, cx);
+            let mut dialog = (layer.build)(Dialog::new(), window, cx);
+            let theme_motion = DialogMotion::from_theme(&cx.theme().motion);
+            let motion = match dialog.motion.take() {
+                Some(customize) => customize(theme_motion),
+                None => theme_motion,
+            };
             let geometry = Geometry::resolve(&dialog, layer, area, window, cx);
             let extent = geometry.extent();
             let closing = layer.stage == Stage::Closing;
@@ -1365,9 +1492,10 @@ impl Render for Modals {
                     .is_none_or(|current| (current - target).abs() > 1e-4)
                 {
                     layer.target = Some(target);
-                    layer
-                        .reveal
-                        .to(target, if first { open.clone() } else { snap.clone() });
+                    layer.reveal.to(
+                        target,
+                        if first { &motion.enter } else { &motion.snap }.clone(),
+                    );
                 }
                 if layer.detent.is_none() {
                     layer.detent = Some(geometry.resting);
@@ -1394,6 +1522,7 @@ impl Render for Modals {
                 closable,
                 on_cancel: dialog.on_cancel.clone(),
                 on_close: dialog.on_close.clone(),
+                motion,
             });
             let reveal = layer.reveal.sample(window, cx);
             // A closing layer is drawn until it has faded or slid out (at once if it never showed).
@@ -1411,6 +1540,7 @@ impl Render for Modals {
                 measured: layer.measured.clone(),
                 body: layer.body.clone(),
                 mouse_dragging: layer.drag.is_some() && layer.touch == SheetTouch::Idle,
+                dragging: layer.drag.is_some(),
                 topmost: top == Some(layer.id),
                 closing,
             });
@@ -1438,6 +1568,7 @@ struct LayerView {
     measured: Rc<Cell<Measured>>,
     body: ScrollHandle,
     mouse_dragging: bool,
+    dragging: bool,
     topmost: bool,
     closing: bool,
 }
@@ -1455,9 +1586,17 @@ impl LayerView {
             measured,
             body,
             mouse_dragging,
+            dragging,
             topmost,
             closing,
         } = self;
+        let parts = dialog.parts;
+        // The states the parts key on, one list for the whole dialog.
+        let states: Vec<State> = [(!closing, State::Open), (dragging, State::Pressed)]
+            .into_iter()
+            .filter_map(|(on, state)| on.then_some(state))
+            .collect();
+        let style = |part| parts.resolve(part, &states);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let (surface_fill, scrim, shadow) = (
@@ -1569,18 +1708,24 @@ impl LayerView {
             .inset_0()
             .bg(scrim)
             .opacity(reveal.min(1.) * dimmed)
+            .refine_style(&style(DialogPart::Scrim))
             .when(modal, |this| {
                 this.occlude()
                     .when_some(back.clone(), |this, back| this.on_back_gesture(back))
-                    .when_some(back_button.clone(), |this, listener| {
-                        this.on_mouse_down(navigate_back, listener)
-                    })
                     .on_any_mouse_down({
                         let close_with = close_with.clone();
                         move |event, window, cx| {
                             cx.stop_propagation();
-                            if scrim_closes && event.button == MouseButton::Left {
-                                close_with(CloseReason::ScrimPress, window, cx);
+                            // Button → why it closes, if it does.
+                            let reason = match event.button {
+                                MouseButton::Left if scrim_closes => Some(CloseReason::ScrimPress),
+                                MouseButton::Navigate(NavigationDirection::Back) if answers => {
+                                    Some(CloseReason::Back)
+                                }
+                                _ => None,
+                            };
+                            if let Some(reason) = reason {
+                                close_with(reason, window, cx);
                             }
                         }
                     })
@@ -1593,6 +1738,7 @@ impl LayerView {
                 (detent, snaps.len()),
                 dialog.accessibility_id.clone(),
                 mouse_dragging && draggable,
+                &style(DialogPart::Grabber),
                 cx,
             )
         });
@@ -1601,6 +1747,7 @@ impl LayerView {
             // A press here is the button's, not the start of a mouse drag on the header.
             div()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .refine_style(&style(DialogPart::CloseButton))
                 .child(
                     Button::new(("dialog-close", id))
                         .debug_selector(move || format!("dialog-close-{id}"))
@@ -1612,23 +1759,27 @@ impl LayerView {
                         .size(ControlSize::Small)
                         // Last in Tab order, as Radix places `Dialog.Close`: focus opens on the content.
                         .tab_index(1)
-                        .child("×")
+                        .child(dialog.close_icon.unwrap_or_else(|| "×".into_any_element()))
                         .on_click(move |_, window, cx| close_with(CloseReason::Cancel, window, cx)),
                 )
         });
-        let title_row = (dialog.title.is_some() || close.is_some()).then(|| {
+        let title = dialog.header.or_else(|| {
+            dialog.title.clone().map(|title| {
+                div()
+                    .text_size(title_metrics.font_size)
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .refine_style(&style(DialogPart::Title))
+                    .child(title)
+                    .into_any_element()
+            })
+        });
+        let title_row = (title.is_some() || close.is_some()).then(|| {
             div()
                 .flex()
                 .flex_row()
                 .items_start()
                 .gap(body_metrics.gap)
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(title_metrics.font_size)
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .children(dialog.title.clone()),
-                )
+                .child(div().flex_1().children(title))
                 .children(close)
         });
         // Title, close button and description stay put.
@@ -1640,8 +1791,14 @@ impl LayerView {
             .children(handle)
             .children(title_row)
             .when_some(dialog.description.clone(), |this, text| {
-                this.child(div().text_color(colors.muted_foreground).child(text))
+                this.child(
+                    div()
+                        .text_color(colors.muted_foreground)
+                        .refine_style(&style(DialogPart::Description))
+                        .child(text),
+                )
             })
+            .refine_style(&style(DialogPart::Header))
             .child(measure_height(&measured, |sizes, height| {
                 sizes.header = height
             }));
@@ -1692,6 +1849,7 @@ impl LayerView {
             .flex_grow(1.)
             .flex_shrink(1.)
             .min_h_0()
+            .refine_style(&style(DialogPart::Body))
             .child(
                 div()
                     .relative()
@@ -1713,6 +1871,7 @@ impl LayerView {
                 .justify_end()
                 .gap(body_metrics.gap)
                 .children(dialog.footer)
+                .refine_style(&style(DialogPart::Footer))
                 .child(measure_height(&measured, |sizes, height| {
                     sizes.footer = height
                 }))
@@ -1784,6 +1943,8 @@ impl LayerView {
             .pr(padding + pad.right)
             .pb(padding + if detached { px(0.) } else { pad.bottom })
             .pl(padding + pad.left)
+            .refine_style(&dialog.style)
+            .refine_style(&style(DialogPart::Surface))
             .occlude()
             .key_context(CONTEXT)
             .when_some(back, |this, back| this.on_back_gesture(back))
@@ -1989,6 +2150,7 @@ fn drag_handle(
     (detent, detents): (usize, usize),
     dialog_id: Option<SharedString>,
     mouse_dragging: bool,
+    style: &StyleRefinement,
     cx: &mut App,
 ) -> AnyElement {
     let theme = cx.theme();
@@ -2022,7 +2184,8 @@ fn drag_handle(
                 .h(size.focus_ring_width * 2.)
                 .rounded(radius.full)
                 .bg(colors.border),
-        );
+        )
+        .refine_style(style);
     let handle = steps.into_iter().fold(handle, |this, (action, to)| {
         let modals = modals.clone();
         this.on_a11y_action(action, move |_, _, cx| {
