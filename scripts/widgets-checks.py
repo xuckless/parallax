@@ -51,7 +51,7 @@ ROLES = {
             "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TextInput": "TextField", "EditableComboBox": "TextField", "AlertDialog": "",
             "Menu": "", "MenuItem": "", "MenuItemCheckBox": "", "MenuItemRadio": "", "Tooltip": "", "Slider": "Slider", "SpinButton": "", "ScrollView": "", "List": "", "ListBox": "", "ListItem": "", "ListBoxOption": "", "Image": "Image", "RadioGroup": "", "RadioButton": "Button", "TabPanel": "", "Heading": "Heading", "ProgressIndicator": ""},
     "web": {"MultilineTextInput": "textbox", "PasswordInput": "textbox", "Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
-            "Tab": "tab", "TabList": "tablist", "TextInput": "textbox", "ComboBox": "combobox", "EditableComboBox": "combobox", "ListBox": "listbox",
+            "Tab": "tab", "TabList": "tablist", "TextInput": "textbox", "ComboBox": "combobox", "EditableComboBox": "textbox", "ListBox": "listbox",
             "ListBoxOption": "option", "AlertDialog": "alertdialog", "Menu": "menu", "MenuItem": "menuitem",
             "MenuItemCheckBox": "menuitemcheckbox", "MenuItemRadio": "menuitemradio", "Tooltip": "",
             "CheckBox": "checkbox", "RadioGroup": "radiogroup", "RadioButton": "radio", "Slider": "slider",
