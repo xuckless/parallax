@@ -23,6 +23,8 @@
 // - `configureCustomActions`, `performAction`'s default branch, `FIRST_RESOURCE_ID` (AccessibilityBridge.java): each
 //   AccessKit custom action is an `AccessibilityAction(id + FIRST_RESOURCE_ID, description)`, and that id performed
 //   asks GPUI for the custom action (`custom_actions`, adapter.rs).
+// - `createAccessibilityNodeInfo`'s `setViewIdResourceName(semanticsNode.identifier)`: a node's author id is its
+//   resource id, which uiautomator and Espresso find it by (`view_id_resource_name`).
 // - `configureClipboard`, `performSetText`: an editable field takes `ACTION_SET_TEXT` (`supports_set_text`), which sets its value and is predicted in the adapter's tree (action.rs, adapter.rs).
 //
 // Parallax's, for GPUI patch 0108's setters (neither AccessKit nor Flutter maps them on Android): any node with
@@ -151,6 +153,11 @@ impl NodeWrapper<'_> {
         } else {
             self.0.label()
         }
+    }
+
+    /// Flutter's `setViewIdResourceName(identifier)`: the author id (GPUI's `accessibility_id`), empty without one.
+    pub(crate) fn view_id_resource_name(&self) -> &str {
+        self.0.author_id().unwrap_or_default()
     }
 
     pub(crate) fn url(&self) -> Option<&str> {
@@ -492,6 +499,13 @@ impl NodeWrapper<'_> {
         )?;
         // TBD: When, if ever, should the visible-to-user property be false?
         env.call_method(node_info, "setVisibleToUser", "(Z)V", &[true.into()])?;
+        let resource_name = env.new_string(self.view_id_resource_name())?;
+        env.call_method(
+            node_info,
+            "setViewIdResourceName",
+            "(Ljava/lang/String;)V",
+            &[(&resource_name).into()],
+        )?;
         if let Some(hint) = self.hint() {
             let hint = env.new_string(hint)?;
             env.call_method(
