@@ -36,14 +36,24 @@ Android: one emulator or device, `scripts/motion-idle-check.sh android [<serial>
 
 ## Results
 
-Measured on 2026-12-01 (batch 1, the demo on GPUI's own animation element and spring):
+Measured on 2026-12-01 (batch 1, the demo on GPUI's own animation element and spring). Local: Linux headless GNOME
+Shell (NVIDIA), headless Chromium, the API 33 emulator, an iPhone simulator (iOS 26.5) on the owner's Mac. CI: run
+[46792452428](https://github.com/xuckless/parallax/actions/runs/46792452428).
 
-| Target | Idle frames | Frames before (the animation) | Outside the app |
+| Target | Idle frames (local, CI) | Frames before: the animation (local, CI) | Outside the app |
 |---|---|---|---|
-| Wayland (headless GNOME Shell, NVIDIA) | 0 | 31 | 0 commits (31 in all: one per frame) |
-| X11 (its Xwayland) | 0 | 32 | — |
-| Web (headless Chromium) | 0 | 27 | 0 rAF callbacks (50 before) |
-| Android (API 33 emulator) | 0 | 51 | SurfaceFlinger `--latency`: 50 buffers, none after the animation |
+| Wayland | 0, 0 | 31, 23 | 0 commits (31 in all locally: one per frame) |
+| X11 (Xwayland) | 0, 0 | 32, 26 | — |
+| Web (headless Chromium) | 0, 0 | 27, 26 | 0 rAF callbacks (50 and 48 before) |
+| Android (emulator: API 33 local, API 35 CI) | 0, 0 | 51, 2 | SurfaceFlinger `--latency` locally: 50 buffers, none after the animation |
+| iOS simulator | 0, 0 | 56, 59 | — |
+| macOS | —, 0 | —, 3 | — |
+| Windows | —, 0 | —, 2 | — |
+
+Few frames before on CI's Android (lavapipe), macOS and Windows runners: their first frames are slow or their windows
+not shown, so the 1 s animation ends within a frame or two; the check still sees it ask for a next frame and stop.
+Launched over ssh on the owner's Mac, the macOS app never logs its window opening (no window server session), so macOS
+has no local row.
 
 hello, before any of this (the reproduction): on Wayland it commits 3 times while opening and then nothing for 18 s;
 on the web its page runs 2 rAF callbacks while loading and none over the next 3 s. Upstream GPUI already idles at 0
