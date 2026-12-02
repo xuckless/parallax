@@ -33,7 +33,9 @@ The field is one tab stop; one segment is selected. Keys are one table (`SEGMENT
 | Click or tap on a segment | Focuses the field and selects it; a second press on AM/PM toggles it |
 
 Typed text comes through GPUI's input handler, so touch keyboards open (number layout) and type digits. A day past
-the month's end is clamped (31 January → February: 28 or 29).
+the month's end is clamped (31 January → February: 28 or 29) once an entry is committed (completed, stepped, or
+left), never while a segment is half-typed (React Aria's rule), so `2024` typed over 29 February keeps the 29th; an
+empty month or year allows the most days it could.
 
 ## Screen readers
 

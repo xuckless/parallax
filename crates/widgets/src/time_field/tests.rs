@@ -282,6 +282,102 @@ fn typing_fills_date_segments() {
     }
 }
 
+/// The day is kept inside its month only once an entry is committed (React Aria constrains on commit), never while
+/// a segment is half-typed: (name, order, keys, (year, month, day) after). Keys: digits type, `<` / `>` move,
+/// `B` is Backspace.
+#[test]
+fn days_are_constrained_on_commit() {
+    let rows = [
+        (
+            "typing 2024 over 29 February keeps the 29th",
+            DateOrder::Ymd,
+            ">0229<<2024",
+            (Some(2024), Some(2), Some(29)),
+        ),
+        (
+            "2000 is a leap year",
+            DateOrder::Dmy,
+            "29022000",
+            (Some(2000), Some(2), Some(29)),
+        ),
+        (
+            "a committed non-leap year takes the 28th",
+            DateOrder::Dmy,
+            "29022026",
+            (Some(2026), Some(2), Some(28)),
+        ),
+        (
+            "a half-typed year keeps the 29th",
+            DateOrder::Dmy,
+            "2902202",
+            (Some(202), Some(2), Some(29)),
+        ),
+        (
+            "moving off a half-typed year commits it",
+            DateOrder::Dmy,
+            "2902202<",
+            (Some(202), Some(2), Some(28)),
+        ),
+        (
+            "31 into a 30-day month once the month completes",
+            DateOrder::Dmy,
+            "314",
+            (None, Some(4), Some(30)),
+        ),
+        (
+            "a half-typed month keeps the 31st",
+            DateOrder::Dmy,
+            "311",
+            (None, Some(1), Some(31)),
+        ),
+        (
+            "the completed month 11 takes the 30th",
+            DateOrder::Dmy,
+            "3111",
+            (None, Some(11), Some(30)),
+        ),
+        (
+            "a half-typed day waits for its second digit",
+            DateOrder::Mdy,
+            "021",
+            (None, Some(2), Some(1)),
+        ),
+        (
+            "Backspace on the year keeps the 29th",
+            DateOrder::Dmy,
+            "29022024B",
+            (None, Some(2), Some(29)),
+        ),
+        (
+            "a non-leap year retyped after Backspace takes the 28th",
+            DateOrder::Dmy,
+            "29022024B2023",
+            (Some(2023), Some(2), Some(28)),
+        ),
+    ];
+    for (name, order, keys, after) in rows {
+        let mut editor = date_editor(order);
+        for ch in keys.chars() {
+            match ch {
+                '<' => editor.move_segment(-1),
+                '>' => editor.move_segment(1),
+                'B' => editor.clear_segment(),
+                _ => editor.input_digit(ch.to_digit(10).expect("a digit")),
+            };
+        }
+        let value = |segment| editor.value(segment);
+        assert_eq!(
+            (
+                value(Segment::Year),
+                value(Segment::Month),
+                value(Segment::Day)
+            ),
+            after,
+            "{name}"
+        );
+    }
+}
+
 /// Date segment rules: an arrow on an empty segment takes the placeholder's value, days stay inside the month,
 /// Backspace empties a segment.
 #[test]
