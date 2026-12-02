@@ -12,8 +12,6 @@
 
 /// The accessibility screen: one of each control, with stable ids (docs/examples-a11y.md).
 pub mod a11y;
-/// Also used by examples/native-view (its iOS keyboard focus check).
-pub mod text_field;
 
 use parallax::gpui::{
     AnyElement, App, Autocapitalize, AutofillHint, Bounds, ClickEvent, Context, Entity, KeyBinding,
@@ -21,10 +19,11 @@ use parallax::gpui::{
     TextInputConfiguration, TouchEvent, TouchPhase, TouchPinch, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, size,
 };
+use parallax::parallax_widgets::text_field::{TextField, TextFieldEvent};
+use parallax::parallax_widgets::{Appearance, ControlMetrics, ControlSize, Theme};
 use web_time::{Duration, Instant};
 
 use a11y::{A11yDemo, Back};
-use text_field::TextField;
 
 // `actions!` expands to paths through a crate named `gpui`; through the facade it is `parallax::gpui`.
 use parallax::gpui;
@@ -58,6 +57,71 @@ pub(crate) fn text_px(size: f32, cx: &App) -> Pixels {
     px(size * cx.text_scale_factor())
 }
 
+/// A field labelled (and placeheld) `name`, with `name` as its id: how hello's checks find each field.
+pub(crate) fn field(name: &'static str, cx: &mut Context<TextField>) -> TextField {
+    TextField::new(name, cx).label(name).placeholder(name)
+}
+
+/// The neutral light theme in hello's own colours and field size, the look its fields had before they moved into
+/// parallax-widgets: the pixel checks find their glyphs where they always were (a 48 px field, text 8 px in).
+fn hello_theme(behaviour: &parallax::parallax_platform::behaviour::Behaviour) -> Theme {
+    let mut theme = Theme::neutral(Appearance::Light, behaviour);
+    // (token, colour). Add a row to recolour another part.
+    let colours = [
+        (&mut theme.colors.background, 0xffffff),
+        (&mut theme.colors.foreground, 0x1e1e2e),
+        (&mut theme.colors.primary, 0x3b82f6),
+        (&mut theme.colors.input, 0xffffff),
+        (&mut theme.colors.ring, 0x2563eb),
+    ];
+    for (token, colour) in colours {
+        *token = rgb(colour).into();
+    }
+    theme.size.controls[ControlSize::Medium as usize] = ControlMetrics {
+        height: px(48.),
+        padding_x: px(6.),
+        gap: theme.size.control(ControlSize::Medium).gap,
+        font_size: px(22.),
+    };
+    theme
+}
+
+/// The line height hello's fields draw their text at, around them (the theme has no line height): with the theme's
+/// 48 px field, the caret sits 8 px in, where the web checks find the IME mirror.
+pub(crate) fn fields_line(cx: &App) -> parallax::gpui::Div {
+    div().w_full().line_height(text_px(32., cx))
+}
+
+/// Sets [`hello_theme`] for this target. Also used by examples/native-view, whose iOS check shows a hello field.
+pub fn set_theme(cx: &mut App) {
+    match parallax::parallax_platform::behaviour::current_behaviour() {
+        Ok(behaviour) => hello_theme(&behaviour).set(cx),
+        Err(error) => log::error!("no behaviour row, so no theme: {error}"),
+    }
+}
+
+/// Logs what the smoke and selection checks read from `field`: each selection, offsets only, and each submit, its
+/// length only (a field may hold an email or a password, and logs are readable). Also used by examples/native-view
+/// (its iOS keyboard focus check).
+pub fn watch_field<V: 'static>(field: &Entity<TextField>, cx: &mut Context<V>) -> Subscription {
+    cx.subscribe(field, |_, field, event: &TextFieldEvent, cx| match event {
+        TextFieldEvent::Select(selection) => {
+            log::info!(
+                "text field selection: {}..{}",
+                selection.base,
+                selection.extent
+            );
+        }
+        TextFieldEvent::Submit => {
+            log::info!(
+                "text field submitted: {} bytes",
+                field.read(cx).text().len()
+            );
+        }
+        TextFieldEvent::Change => {}
+    })
+}
+
 /// The guide lines' text: dimmer than the rest, a colour none of the checks look for.
 const GUIDE_TEXT: u32 = 0x9399b2;
 
@@ -74,8 +138,10 @@ struct Hello {
     rotation: f32,
     prose: Entity<TextField>,
     email: Entity<TextField>,
-    /// Secure input: keyboards neither show nor learn it. Drawn in the clear (hello doesn't mask).
+    /// Secure input: keyboards neither show nor learn it, and it draws masked.
     password: Entity<TextField>,
+    /// Logs each field's selections and submits.
+    _fields: [Subscription; 3],
     screen: Screen,
     /// The keyboard's inset (`WindowInsets::ime`) last drawn, logged when it changes.
     keyboard: Pixels,
@@ -148,9 +214,10 @@ impl Render for Hello {
             .text_color(rgb(0xcdd6f4))
             .text_size(text_px(20., cx))
             .on_mouse_down(MouseButton::Left, |_, window, cx| window.blur(cx))
-            .child(self.prose.clone())
-            .child(self.email.clone())
-            .child(self.password.clone())
+            .children(
+                [&self.prose, &self.email, &self.password]
+                    .map(|field| fields_line(cx).child(field.clone())),
+            )
             .child(SCRIPTS)
             .child(
                 div()
@@ -304,49 +371,41 @@ impl Hello {
             this.screen = Screen::Main(Shown::Box);
             cx.notify();
         });
+        // Prose: the keyboard may suggest, correct and capitalize (GPUI's default turns all of that off).
+        let prose = cx.new(|cx| {
+            field("Type here", cx).configuration(TextInputConfiguration {
+                autocorrect: true,
+                autocapitalize: Autocapitalize::Sentences,
+                suggestions: true,
+                input_action: TextInputAction::Done,
+                ..TextInputConfiguration::default()
+            })
+        });
+        // The platform's autofill may offer the user's addresses.
+        let email = cx.new(|cx| {
+            field("Email", cx).configuration(TextInputConfiguration {
+                keyboard_type: KeyboardType::Email,
+                autofill: Some(AutofillHint::Email),
+                input_action: TextInputAction::Done,
+                ..TextInputConfiguration::default()
+            })
+        });
+        let password = cx.new(|cx| {
+            field("Password", cx).configuration(TextInputConfiguration {
+                secure: true,
+                autofill: Some(AutofillHint::Password),
+                input_action: TextInputAction::Done,
+                ..TextInputConfiguration::default()
+            })
+        });
         Self {
             colour: 0,
             zoom: 1.,
             rotation: 0.,
-            // Prose: the keyboard may suggest, correct and capitalize (GPUI's default turns all of that off).
-            prose: cx.new(|cx| {
-                TextField::new(
-                    "Type here",
-                    TextInputConfiguration {
-                        autocorrect: true,
-                        autocapitalize: Autocapitalize::Sentences,
-                        suggestions: true,
-                        input_action: TextInputAction::Done,
-                        ..TextInputConfiguration::default()
-                    },
-                    cx,
-                )
-            }),
-            // The platform's autofill may offer the user's addresses.
-            email: cx.new(|cx| {
-                TextField::new(
-                    "Email",
-                    TextInputConfiguration {
-                        keyboard_type: KeyboardType::Email,
-                        autofill: Some(AutofillHint::Email),
-                        input_action: TextInputAction::Done,
-                        ..TextInputConfiguration::default()
-                    },
-                    cx,
-                )
-            }),
-            password: cx.new(|cx| {
-                TextField::new(
-                    "Password",
-                    TextInputConfiguration {
-                        secure: true,
-                        autofill: Some(AutofillHint::Password),
-                        input_action: TextInputAction::Done,
-                        ..TextInputConfiguration::default()
-                    },
-                    cx,
-                )
-            }),
+            _fields: [&prose, &email, &password].map(|field| watch_field(field, cx)),
+            prose,
+            email,
+            password,
             screen: Screen::Main(Shown::Box),
             keyboard: px(0.),
             os_settings: None,
@@ -470,7 +529,8 @@ fn trace_pad(cx: &mut Context<Hello>) -> AnyElement {
 /// window: [`open_window`] does, once on desktop and the web, once per Activity on Android
 /// (docs/android-multi-window.md).
 pub fn launch(cx: &mut App) {
-    text_field::bind_keys(cx);
+    parallax::parallax_widgets::init(cx);
+    set_theme(cx);
     cx.bind_keys([
         KeyBinding::new("ctrl-w", CloseWindow, None),
         KeyBinding::new("tab", FocusNext, Some("A11yScreen")),

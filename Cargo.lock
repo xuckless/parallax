@@ -2195,7 +2195,6 @@ dependencies = [
  "parallax",
  "parallax-gpui",
  "serde_json",
- "unicode-segmentation",
  "wasm-bindgen",
  "web-time",
 ]
@@ -3769,6 +3768,7 @@ version = "0.3.0"
 dependencies = [
  "parallax-gpui",
  "parallax-platform",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -4255,11 +4255,13 @@ dependencies = [
 name = "parallax-widgets"
 version = "0.3.0"
 dependencies = [
+ "log",
  "parallax-ext",
  "parallax-gpui",
  "parallax-motion",
  "parallax-platform",
  "thiserror 2.0.21",
+ "unicode-segmentation",
 ]
 
 [[package]]

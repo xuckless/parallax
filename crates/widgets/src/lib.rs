@@ -16,6 +16,7 @@ pub mod positioner;
 pub mod root;
 pub mod state_style;
 pub mod styled;
+pub mod text_field;
 pub mod theme;
 pub mod theme_tokens;
 
@@ -77,6 +78,7 @@ pub fn init(cx: &mut App) {
     select_root::init(cx);
     combobox_root::init(cx);
     select_list::init(cx);
+    text_field::bind_keys(cx);
 }
 
 #[cfg(test)]

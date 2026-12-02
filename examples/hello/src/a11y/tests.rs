@@ -192,6 +192,14 @@ fn same(a: &Value, b: &Value) -> bool {
 
 /// hello's window with a screen reader on, on its accessibility screen (entered by the table's entry row).
 fn open<'a>(cx: &'a mut TestAppContext, table: &Value) -> &'a mut VisualTestContext {
+    // The theme hello's launch sets, with the Linux row: the tree does not depend on the host.
+    cx.update(|cx| {
+        let row = parallax::parallax_platform::behaviour::behaviour(Some(
+            parallax::parallax_platform::Target::Linux,
+        ))
+        .expect("Linux has a row");
+        crate::hello_theme(row).set(cx);
+    });
     let (_, cx) = cx.add_window_view(|_, cx| Hello::new(cx));
     cx.simulate_a11y_activation();
     let entry = &table["entry"];

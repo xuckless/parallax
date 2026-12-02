@@ -5,7 +5,8 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
     AppContext as _, Context, Render, TestAppContext, VisualTestContext,
-    accesskit::Role as A11yRole, point, px,
+    accesskit::{Action, ActionRequest, Role as A11yRole, TreeId},
+    point, px,
 };
 
 use super::*;
@@ -316,6 +317,7 @@ impl Render for KeyboardPopoverHarness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         Popover::new("keyboard-popover")
             .label("Filters")
+            .accessibility_id("filters-popover")
             .trigger(
                 Button::new("keyboard-trigger")
                     .track_focus(&self.trigger_focus)
@@ -406,4 +408,50 @@ fn the_accessibility_tree_shows_the_dialog_and_the_expanded_trigger(cx: &mut Tes
     cx.simulate_keystrokes("escape");
     settle(cx);
     assert_eq!(tree(cx), (Some(Some(false)), None), "closed again");
+}
+
+/// The trigger's and dialog's nodes: (trigger offers Click, trigger expanded, dialog's accessibility id).
+type TriggerAndDialog = (Option<(bool, Option<bool>)>, Option<Option<String>>);
+
+fn trigger_and_dialog(cx: &mut VisualTestContext) -> (gpui::accesskit::NodeId, TriggerAndDialog) {
+    let nodes = cx.a11y_tree_updates().pop().expect("a tree update").nodes;
+    let trigger = nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some("Open filters"))
+        .expect("the trigger's node");
+    let dialog = nodes
+        .iter()
+        .find(|(_, node)| node.role() == A11yRole::Dialog)
+        .map(|(_, node)| node.author_id().map(str::to_owned));
+    let state = (
+        trigger.1.supports_action(Action::Click),
+        trigger.1.is_expanded(),
+    );
+    (trigger.0, (Some(state), dialog))
+}
+
+/// Screen readers activate the trigger with Click (AT-SPI, UIA, Android, VoiceOver all send it): the trigger's node
+/// offers it, and each Click toggles the popover. Rows: (state before, after one Click).
+#[gpui::test]
+fn a_screen_reader_click_on_the_trigger_toggles_the_popover(cx: &mut TestAppContext) {
+    let (cx, _) = keyboard_harness(cx);
+    cx.simulate_a11y_activation();
+    draw(cx);
+    let (trigger, closed) = trigger_and_dialog(cx);
+    assert_eq!(closed, (Some((true, Some(false))), None), "closed");
+
+    let open = (
+        Some((true, Some(true))),
+        Some(Some("filters-popover".into())),
+    );
+    for (name, expected) in [("opens", open), ("closes", closed)] {
+        cx.simulate_a11y_action(ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: trigger,
+            data: None,
+        });
+        settle(cx);
+        assert_eq!(trigger_and_dialog(cx).1, expected, "{name}");
+    }
 }

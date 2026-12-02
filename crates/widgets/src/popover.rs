@@ -271,6 +271,7 @@ pub struct Popover {
     anchor: Anchor,
     offset: Option<gpui::Pixels>,
     label: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
     boundary: Option<gpui::Bounds<gpui::Pixels>>,
     on_position: Option<OnPosition>,
     default_open: bool,
@@ -291,6 +292,7 @@ impl Popover {
             anchor: Anchor::TopLeft,
             offset: None,
             label: None,
+            accessibility_id: None,
             boundary: None,
             on_position: None,
             default_open: false,
@@ -318,6 +320,13 @@ impl Popover {
     /// The name screen readers give the popover's dialog.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// A stable identifier for the popover's dialog node, visible outside the process (UIA `AutomationId`,
+    /// `AXIdentifier`, AT-SPI `AccessibleId`): what platform dumps and UI tests find it by.
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -474,6 +483,7 @@ impl RenderOnce for Popover {
             // technology to expect.
             .role(Role::Dialog)
             .when_some(self.label, |this, label| this.aria_label(label))
+            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .opacity(reveal)
             .bg(surface)
             .text_color(colors.surface_foreground)

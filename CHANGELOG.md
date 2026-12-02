@@ -13,6 +13,21 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),
   `Button` and `Popover` (keyboard, mouse, touch, screen reader, open and close on parallax-motion). Docs:
   docs/widgets.md.
+- `parallax-widgets`: `text_field::TextField`, the text field that was examples/hello's (IME, Flutter's
+  selection gestures and overlay, screen-reader editing), now with a label and placeholder (the placeholder is
+  the accessibility node's), secure input drawn masked, an `Editing` state (editable, read-only, disabled), a
+  max length, gpui-base's `MaskPattern`, leading and trailing slots and `TextFieldEvent` (change, submit,
+  select). Look values come from the theme. docs/widgets-text-field.md.
+- `parallax-ext`: `text_formatter`, Flutter's `LengthLimitingTextInputFormatter`.
+- `parallax-platform`: the behaviour table's `max_length` column (`MaxLengthEnforcement`, Flutter's
+  `getDefaultMaxLengthEnforcement`).
+
+### Breaking changes and migration
+
+- `parallax-ext`: `TextFieldA11yExt::text_field_a11y` takes an `Editing` after `lines`: pass
+  `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
+  a disabled one is `disabled` and offers no editing action.
+- `parallax-platform`: `Behaviour` has a new field, `max_length`; code building a row by hand sets it.
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
 

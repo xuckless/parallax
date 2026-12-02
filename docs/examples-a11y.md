@@ -13,7 +13,7 @@ keyboard (Tab and Shift-Tab move focus) on every target, and with a screen reade
 | `a11y-controls`, `a11y-text`, `a11y-image-heading`, `a11y-list-heading` | level-2 headings |
 | `a11y-increment`, `a11y-counter` | "Add one" and the polite live counter it changes |
 | `a11y-checkbox`, `a11y-switch`, `a11y-slider` | a check box, a switch, a 0–100 slider in steps of 10 |
-| `Name` | a text field: a field's id and label are its placeholder ([text_field.rs](../examples/hello/src/text_field.rs)) |
+| `Name` | a text field: its id, label and placeholder are all `Name` (parallax-widgets' [`TextField`](../crates/widgets/src/text_field.rs), [widgets-text-field.md](widgets-text-field.md)) |
 | `a11y-image` | an image drawn as shapes, labelled |
 | `a11y-list`, `a11y-row-1` … `a11y-row-60` | a list taller than its box, each row with its position and set size |
 | `a11y-open-dialog`, `a11y-dialog`, `a11y-dialog-close` | a modal dialog; its Close button takes focus |

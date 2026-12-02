@@ -43,6 +43,9 @@ deceleration), 50 / 8000 for `Clamping`; drag start threshold 3.5 for bouncing, 
   (`PageTransitionsTheme._defaultBuilders`): Android predictive back, iOS and macOS Cupertino (iOS swipes with
   UIKit, macOS with Cupertino's touch drag), Windows and Linux zoom; the web takes its host's, with the edge drag
   wherever it is Cupertino. [motion-page-transitions.md](motion-page-transitions.md).
+- **Max length:** `max_length` is `LengthLimitingTextInputFormatter.getDefaultMaxLengthEnforcement`: `Enforced` on
+  Android and Windows, `TruncateAfterCompositionEnds` (an IME's composing text may pass the limit until it commits) on
+  iOS, macOS, Linux and the web. [widgets-text-field.md](widgets-text-field.md).
 - **Not in the table:** reduce motion and reduce transparency are the user's OS settings, read at runtime on every
   target, not per-target defaults: [os-settings.md](os-settings.md).
 - The same everywhere (Flutter's `constants.dart`, `gpui::constants`): long press 500 ms, double tap within 300 ms,

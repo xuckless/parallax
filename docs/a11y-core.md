@@ -62,12 +62,14 @@ the view's content gets in:
 
 ## Text fields (`parallax-ext`)
 
-`div().id(…).track_focus(…).aria_label(…).text_field_a11y(self, Lines::Single, window, cx)` in the render of a view
+`div().id(…).track_focus(…).aria_label(…).text_field_a11y(self, Lines::Single, Editing::Editable, window, cx)` in the render of a view
 that implements `EntityInputHandler` makes it a `TextInput` (`MultilineTextInput`, or `PasswordInput` when
 `TextInputConfiguration::secure`) with its value, a `TextRun` per line and the selection. `SetValue`,
 `ReplaceSelectedText` and `SetTextSelection` go through the input handler. A password reads as one U+2022 per
 character, always: GPUI masks every tree before it leaves, the window's at the frame's end and each grafted tree when
-it is set ([patch 0081](../patches/0081-a11y-password-mask.patch)). hello's text fields use it.
+it is set ([patch 0081](../patches/0081-a11y-password-mask.patch)). `Editing::ReadOnly` marks the node `read_only` and
+offers only `SetTextSelection`; `Editing::Disabled` marks it `disabled` with no editing action. parallax-widgets'
+[text field](widgets-text-field.md) uses it.
 
 ## Tests
 
