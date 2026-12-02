@@ -11,6 +11,7 @@ upstream's `AnimationElement` uses them.
 | [`curves`](../crates/motion/src/curves.rs) | Every Flutter curve, `Lerp` for GPUI's types, tweens | [motion-curves.md](motion-curves.md) |
 | [`motion`](../crates/motion/src/motion.rs) | `Motion<T>` (retargetable, keeps velocity), drivers (timed, spring, decay, gesture, any simulation, the app's own), Flutter's `AnimationController`, ticking, reduce motion | [motion-values.md](motion-values.md) |
 | [`navigator`](../crates/motion/src/navigator.rs) | The page stack: Flutter's `Navigator` core, routes on `AnimationController`, back keys and gestures | [motion-navigator.md](motion-navigator.md) |
+| [`transitions`](../crates/motion/src/transitions.rs) | Per-platform page transitions (Cupertino, Zoom, fade forwards and upwards, predictive back) from the behaviour table | [motion-page-transitions.md](motion-page-transitions.md) |
 
 Rules every module keeps:
 

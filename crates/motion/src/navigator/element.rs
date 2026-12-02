@@ -1,11 +1,21 @@
-//! The navigator's rendering and input glue: routes stacked as Flutter's `Overlay` paints them, the frame ticker for
-//! their controllers, and the listeners that turn back buttons, back gestures and Cupertino's edge drag into
-//! navigator calls.
+// Input blocking ported from flutter/flutter packages/flutter/lib/src/widgets/routes.dart @ 3.50.1
+// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `_ModalScopeState._shouldIgnoreFocusRequest` (a route ignores
+// pointers while it pops or a user gesture runs) and `ModalRoute._buildModalBarrier` / `buildModalBarrier` (the
+// barrier under a route blocks the routes below while it heads forward or rests on top, coloured by `barrierColor`
+// through `barrierCurve`). Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
-use std::{cell::Cell, rc::Rc};
+//! The navigator's rendering and input glue: routes stacked as Flutter's `Overlay` paints them with their barriers,
+//! the frame ticker for their controllers, and the listeners that turn back buttons, back gestures and Cupertino's
+//! edge drag into navigator calls.
+
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use gpui::{
-    AnyElement, Bounds, Context, DispatchPhase, InteractiveElement, IntoElement, MouseButton,
+    AnyElement, BackGestureEvent, BackGesturePhase, Bounds, Context, DispatchPhase, Hitbox,
+    HitboxBehavior, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     NavigationDirection, ParentElement, Pixels, Render, Styled, TouchDragEvent, TouchDragKind,
     TouchDragStart, TouchPhase, VelocityTracker, VelocityTrackerKind, Window, canvas, div,
     prelude::FluentBuilder, px,
@@ -15,6 +25,12 @@ use super::{
     Back, EdgeSwipe, Navigator, RouteContext, SwipeEdge,
     back::{BACK_GESTURE_WIDTH, BackInput},
     history::History,
+    route::RouteTransition,
+};
+use crate::{
+    curves::{Curve, Curves},
+    motion::AnimationStatus,
+    transitions::TextDirection,
 };
 
 /// Whether a route's page is painted or only kept (Flutter's `Overlay` onstage and offstage children).
@@ -48,10 +64,42 @@ pub(crate) fn visible_routes(history: &History) -> Vec<(usize, Stage)> {
     visible
 }
 
-/// Where the navigator was laid out.
+/// How pointer input reaches one route's page, Flutter's rules as data.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PageInput {
+    /// The modal barrier under the page blocks the routes below it, painted in this colour.
+    pub(crate) barrier: Option<Hsla>,
+    /// The page takes no input (`IgnorePointer`). GPUI cannot pass input through a subtree, so the routes below are
+    /// blocked with it; they are under this page's barrier anyway, unless it pops.
+    pub(crate) ignore: bool,
+}
+
+/// [`PageInput`] for a route with `context`, its transition's barrier colour, and whether an onstage route lies below
+/// it.
+pub(crate) fn page_input(
+    context: &RouteContext,
+    barrier_color: Option<Hsla>,
+    covers_a_route: bool,
+) -> PageInput {
+    let animation = context.animation;
+    PageInput {
+        // `IgnorePointer(ignoring: !animation.isForwardOrCompleted)` around the barrier.
+        barrier: (covers_a_route && animation.status.is_forward_or_completed()).then(|| {
+            let color = barrier_color.unwrap_or_default();
+            // `ColorTween(begin: barrierColor.withAlpha(0), end: barrierColor)` through `barrierCurve`.
+            color.opacity(Curves::EASE.transform(animation.value))
+        }),
+        // `_shouldIgnoreFocusRequest`.
+        ignore: animation.status == AnimationStatus::Reverse || context.user_gesture_in_progress,
+    }
+}
+
+/// Where the navigator was laid out, and its hitbox for back buttons and gestures.
 #[derive(Default)]
 pub(crate) struct Frames {
     bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// Inserted above the pages (and their barriers), so back input reaches the navigator whatever blocks them.
+    hitbox: Rc<RefCell<Option<Hitbox>>>,
 }
 
 impl Frames {
@@ -93,14 +141,20 @@ impl Navigator {
         if self.history.is_animating() {
             window.request_animation_frame();
         }
+        self.history.observe_directions();
         self.after_frame(window, cx);
     }
 
-    /// One touch-drag step for Cupertino's edge drag.
+    /// One touch-drag step for Cupertino's edge drag, from the start edge (the right one, right to left).
     fn edge_drag(&mut self, event: &TouchDragEvent, window: &mut Window, cx: &mut Context<Self>) {
         let bounds = self.frames.bounds.get();
         let width = f32::from(bounds.size.width).max(1.);
-        let in_strip = event.start_position.x - bounds.origin.x < px(BACK_GESTURE_WIDTH);
+        let direction = self.text_direction;
+        let from_start_edge = match direction {
+            TextDirection::Ltr => event.start_position.x - bounds.left(),
+            TextDirection::Rtl => bounds.right() - event.start_position.x,
+        };
+        let in_strip = from_start_edge < px(BACK_GESTURE_WIDTH);
         let now = cx.background_executor().now();
         let drag = std::mem::take(&mut self.drag);
         let (drag, input) = match (drag, event.phase, event.start) {
@@ -128,7 +182,7 @@ impl Navigator {
                 _,
             ) => {
                 tracker.add_position(now, event.position);
-                let delta = f32::from(event.position.x - last_x) / width;
+                let delta = direction.mirror(f32::from(event.position.x - last_x)) / width;
                 let last_x = event.position.x;
                 (
                     EdgeDrag::Dragging { tracker, last_x },
@@ -136,7 +190,7 @@ impl Navigator {
                 )
             }
             (EdgeDrag::Dragging { tracker, .. }, TouchPhase::Ended, _) => {
-                let velocity = tracker.get_velocity(now).x / width;
+                let velocity = direction.mirror(tracker.get_velocity(now).x) / width;
                 (EdgeDrag::Idle, Some(BackInput::DragEnd { velocity }))
             }
             // This can be called even if start is not called, paired with the "down" event that we don't consider.
@@ -158,6 +212,23 @@ impl Navigator {
         }
     }
 
+    /// One step of a back gesture or back press under the navigator: taken when [`History::takes_back`] says so,
+    /// then not offered to the elements around the navigator (nor, unclaimed at its start, to the platform).
+    fn back_event(
+        &mut self,
+        event: &BackGestureEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let takes = self
+            .history
+            .takes_back(event.phase == BackGesturePhase::Started, event.source);
+        if takes {
+            self.handle_back_gesture(event, window, cx);
+        }
+        takes
+    }
+
     /// Runs what a frame's tick produced, without asking for another render.
     pub(crate) fn after_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for event in self.history.take_events() {
@@ -173,32 +244,31 @@ impl Navigator {
         }
     }
 
-    /// Builds the visible routes, each with its [`RouteContext`].
-    fn build_pages(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<(AnyElement, Stage)> {
+    /// Builds the visible routes, each with its [`RouteContext`] and how input reaches it.
+    fn build_pages(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<(AnyElement, Stage, PageInput)> {
         let navigator = cx.entity().downgrade();
         let history = &self.history;
         let mut pages = Vec::new();
+        let mut covers_a_route = false;
         for (index, stage) in visible_routes(history) {
             let entry = &history.entries[index];
-            let Some(controller) = &entry.controller else {
-                continue;
-            };
-            let context = RouteContext {
-                id: entry.id,
-                name: entry.route.name.clone(),
-                animation: controller.value() as f32,
-                animation_status: controller.status(),
-                secondary_animation: history.animation_value(entry.secondary),
-                user_gesture_in_progress: history.user_gesture_in_progress(),
-                back_gesture: history.back_gesture_progress(entry.id),
-                navigator: navigator.clone(),
-            };
+            let context = history.route_context(index, self.text_direction, navigator.clone());
             let page = (entry.route.page)(&context, window, cx);
-            let page = match &entry.route.transitions {
-                Some(transitions) => transitions(&context, page, window, cx),
-                None => page,
+            let (page, barrier_color) = match &entry.transition {
+                RouteTransition::Builtin(transition) => {
+                    (transition.build(&context, page), transition.barrier_color())
+                }
+                RouteTransition::Custom(transitions) => {
+                    (transitions(&context, page, window, cx), None)
+                }
             };
-            pages.push((page, stage));
+            let input = page_input(&context, barrier_color, covers_a_route);
+            covers_a_route |= stage == Stage::Onstage;
+            pages.push((page, stage, input));
         }
         pages
     }
@@ -208,12 +278,14 @@ impl Render for Navigator {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tick(window, cx);
         let pages = self.build_pages(window, cx);
-        let handles_back = self.history.handles_back();
         // Listen while a swipe could start, and through a drag in progress (its route is no longer at rest).
         let edge_drag = self.edge_swipe == EdgeSwipe::Cupertino
             && (self.history.gesture_target().is_some() || !matches!(self.drag, EdgeDrag::Idle));
         let bounds = self.frames.bounds.clone();
+        let hitbox = self.frames.hitbox.clone();
+        let listened = self.frames.hitbox.clone();
         let navigator = cx.entity().downgrade();
+        let back_navigator = navigator.clone();
         div()
             .key_context("Navigator")
             .track_focus(&self.focus)
@@ -222,29 +294,74 @@ impl Render for Navigator {
             .on_action(cx.listener(|this, _: &Back, window, cx| {
                 this.maybe_pop(window, cx);
             }))
-            .on_mouse_down(
-                MouseButton::Navigate(NavigationDirection::Back),
-                cx.listener(|this, _, window, cx| {
-                    this.maybe_pop(window, cx);
-                }),
+            // Back buttons and gestures, registered before the pages so a navigator inside a page hears them first,
+            // and hit-tested against the navigator's own hitbox, which the pages' barriers don't cover.
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |_, (), window, _| {
+                        let Some(hitbox) = listened.borrow().clone() else {
+                            return;
+                        };
+                        let mouse_hitbox = hitbox.clone();
+                        let mouse_navigator = back_navigator.clone();
+                        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                            let back = MouseButton::Navigate(NavigationDirection::Back);
+                            if phase != DispatchPhase::Bubble
+                                || event.button != back
+                                || !mouse_hitbox.is_hovered(window)
+                            {
+                                return;
+                            }
+                            let popped = mouse_navigator
+                                .update(cx, |navigator, cx| navigator.maybe_pop(window, cx));
+                            if popped.unwrap_or(false) {
+                                cx.stop_propagation();
+                            }
+                        });
+                        window.on_mouse_event(
+                            move |event: &BackGestureEvent, phase, window, cx| {
+                                if phase != DispatchPhase::Bubble
+                                    || !hitbox.is_hovered_at(event.start_position, window)
+                                {
+                                    return;
+                                }
+                                let taken = back_navigator.update(cx, |navigator, cx| {
+                                    navigator.back_event(event, window, cx)
+                                });
+                                // Taken, the gesture is the navigator's; at its start, that tells the platform so.
+                                if taken.unwrap_or(false) {
+                                    window.prevent_default();
+                                    cx.stop_propagation();
+                                }
+                            },
+                        );
+                    },
+                )
+                .absolute()
+                .size_0(),
             )
-            // Unclaimed, a back press goes to the platform (Android finishes the Activity).
-            .when(handles_back, |this| {
-                this.on_back_gesture(cx.listener(|this, event, window, cx| {
-                    this.handle_back_gesture(event, window, cx);
-                }))
-            })
-            .children(pages.into_iter().map(|(page, stage)| {
+            .children(pages.into_iter().map(|(page, stage, input)| {
                 div()
                     .absolute()
                     .inset_0()
                     .size_full()
                     .when(stage == Stage::Offstage, |this| this.invisible())
+                    .when_some(input.barrier, |this, color| {
+                        this.child(div().absolute().inset_0().bg(color).occlude())
+                    })
                     .child(page)
+                    .when(input.ignore, |this| {
+                        this.child(div().absolute().inset_0().occlude())
+                    })
             }))
             .child(
                 canvas(
-                    move |navigator_bounds, _, _| bounds.set(navigator_bounds),
+                    move |navigator_bounds, window, _| {
+                        bounds.set(navigator_bounds);
+                        *hitbox.borrow_mut() =
+                            Some(window.insert_hitbox(navigator_bounds, HitboxBehavior::Normal));
+                    },
                     move |_, (), window, _| {
                         if !edge_drag {
                             return;

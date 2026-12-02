@@ -21,6 +21,7 @@ pub use controller::{
     AnimationController, AnimationStatus, ControllerEvent, Fling, InterpolationSimulation, Repeat,
 };
 pub use curved::CurvedAnimation;
+pub(crate) use curved::{curve_value, latch_direction};
 pub use decay::{Decay, DecayBounds};
 pub use driver::{Driver, Frame, Release, Simulated, Timing, Transition};
 pub use element::{MotionElement, MotionExt};

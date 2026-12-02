@@ -14,7 +14,11 @@
 
 use std::{rc::Rc, time::Duration};
 
-use super::{BackGestureProgress, BackGestureStyle, RouteId, SwipeEdge, history::History};
+use gpui::BackGestureSource;
+
+use super::{
+    BackGestureProgress, BackGestureStyle, PopGesture, RouteId, SwipeEdge, history::History,
+};
 use crate::{curves::Curves, motion::AnimationStatus};
 
 /// `_kBackGestureWidth`: the leading-edge strip, in logical pixels, where Cupertino's drag starts.
@@ -99,6 +103,8 @@ pub(crate) enum BackAction {
         route: RouteId,
         style: BackGestureStyle,
         release: Release,
+        /// The system gesture's last progress (`None` for Cupertino's drag).
+        progress: Option<BackGestureProgress>,
     },
     MaybePop,
 }
@@ -173,28 +179,52 @@ impl BackGesture {
             (state @ G::Tracking { route, .. }, I::DragUpdate { delta }) => {
                 (state, A::Nudge { route, delta })
             }
-            (G::Tracking { route, style, .. }, I::Commit) => (
+            (
+                G::Tracking {
+                    route,
+                    style,
+                    progress,
+                },
+                I::Commit,
+            ) => (
                 G::Idle,
                 A::End {
                     route,
                     style,
                     release: Release::Commit,
+                    progress,
                 },
             ),
-            (G::Tracking { route, style, .. }, I::Cancel) => (
+            (
+                G::Tracking {
+                    route,
+                    style,
+                    progress,
+                },
+                I::Cancel,
+            ) => (
                 G::Idle,
                 A::End {
                     route,
                     style,
                     release: Release::Cancel,
+                    progress,
                 },
             ),
-            (G::Tracking { route, style, .. }, I::DragEnd { velocity }) => (
+            (
+                G::Tracking {
+                    route,
+                    style,
+                    progress,
+                },
+                I::DragEnd { velocity },
+            ) => (
                 G::Idle,
                 A::End {
                     route,
                     style,
                     release: Release::Fling(velocity),
+                    progress,
                 },
             ),
             (G::Button, I::Commit) => (G::Idle, A::MaybePop),
@@ -240,14 +270,39 @@ pub(crate) fn animate_forward(
 pub(crate) struct Settling {
     pub(crate) route: RouteId,
     pub(crate) status: AnimationStatus,
+    /// The system gesture committed here: its pop animation draws the commit (`_PredictiveBackPhase.commit`).
+    pub(crate) committed: Option<BackGestureProgress>,
 }
 
 impl History {
+    /// Whether the navigator takes a back event from `source`: its later steps when it took the start (a gesture is
+    /// followed), and a start by the rules below. Unclaimed at its start, the event goes to the platform (Android
+    /// finishes the Activity, iOS's UIKit cancels the swipe). A key press is taken when the navigator handles back,
+    /// so a vetoing route hears `on_pop_invoked(false)`. A Cupertino swipe starts only on a route a gesture may move
+    /// (`popGestureEnabled`: Flutter's detector stays off otherwise); a predictive swipe is taken as a key press,
+    /// since Android's framework gets every back event while it handles back. To add a source: a row here.
+    pub(crate) fn takes_back(&self, starts: bool, source: BackGestureSource) -> bool {
+        let top_style = self
+            .last_present()
+            .map(|top| self.entries[top].back_gesture);
+        match (starts, source, top_style) {
+            (false, _, _) => self.back_gesture != BackGesture::Idle,
+            (true, BackGestureSource::Key, _) => self.handles_back(),
+            (true, BackGestureSource::EdgeSwipe, Some(BackGestureStyle::Follow)) => {
+                self.gesture_target().is_some()
+            }
+            (true, BackGestureSource::EdgeSwipe, Some(BackGestureStyle::Predictive)) => {
+                self.handles_back()
+            }
+            (true, BackGestureSource::EdgeSwipe, None) => false,
+        }
+    }
+
     /// The top route, when a back gesture may move it.
     pub(crate) fn gesture_target(&self) -> Option<(RouteId, BackGestureStyle)> {
         let top = self.last_present()?;
         self.pop_gesture_enabled(top)
-            .then(|| (self.entries[top].id, self.entries[top].route.back_gesture))
+            .then(|| (self.entries[top].id, self.entries[top].back_gesture))
     }
 
     /// Feeds one back step through [`BackGesture::next`] and applies its action.
@@ -279,7 +334,8 @@ impl History {
                 route,
                 style,
                 release,
-            } => self.end_back_gesture(route, style, release),
+                progress,
+            } => self.end_back_gesture(route, style, release, progress),
             BackAction::MaybePop => {
                 // A press with no pop to make bubbles (`Ok(false)`); the shell claimed it only when the navigator
                 // handles back, so there is nothing more to do.
@@ -294,7 +350,13 @@ impl History {
         clippy::expect_used,
         reason = "install gives every route controller both durations"
     )]
-    fn end_back_gesture(&mut self, route: RouteId, style: BackGestureStyle, release: Release) {
+    fn end_back_gesture(
+        &mut self,
+        route: RouteId,
+        style: BackGestureStyle,
+        release: Release,
+        progress: Option<BackGestureProgress>,
+    ) {
         let is_current = self.is_current(route);
         let value = self.controller(route).map_or(0., |c| c.value() as f32);
         // This curve has been determined through rigorously eyeballing native iOS animations.
@@ -361,6 +423,7 @@ impl History {
             Some(controller) if controller.is_animating() => self.settling.push(Settling {
                 route,
                 status: controller.status(),
+                committed: progress.filter(|_| release == Release::Commit),
             }),
             _ => self.did_stop_user_gesture(),
         }
@@ -378,15 +441,26 @@ impl History {
         }
     }
 
-    /// The gesture progress the top route draws, when a system gesture moves it.
-    pub(crate) fn back_gesture_progress(&self, route: RouteId) -> Option<BackGestureProgress> {
-        match self.back_gesture {
+    /// What a system back gesture does to `route`: it tracks the top route, then draws the commit while that route's
+    /// pop animation runs.
+    pub(crate) fn pop_gesture(&self, route: RouteId) -> PopGesture {
+        let tracked = match self.back_gesture {
             BackGesture::Tracking {
                 route: tracked,
-                progress,
+                progress: Some(progress),
                 ..
-            } if tracked == route => progress,
+            } if tracked == route => Some(progress),
             BackGesture::Tracking { .. } | BackGesture::Idle | BackGesture::Button => None,
+        };
+        let committed = self
+            .settling
+            .iter()
+            .find(|settle| settle.route == route)
+            .and_then(|settle| settle.committed);
+        match (tracked, committed) {
+            (Some(progress), _) => PopGesture::Tracking(progress),
+            (None, Some(progress)) => PopGesture::Committed(progress),
+            (None, None) => PopGesture::None,
         }
     }
 }

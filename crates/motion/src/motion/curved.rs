@@ -35,30 +35,43 @@ impl CurvedAnimation {
         }
     }
 
-    fn update_curve_direction(&mut self, status: AnimationStatus) {
-        self.curve_direction = if status.is_animating() {
-            Some(self.curve_direction.unwrap_or(status))
-        } else {
-            None
-        };
-    }
-
     /// The parent's value through the active curve.
     pub fn value(&mut self, parent: &AnimationController) -> f64 {
-        self.update_curve_direction(parent.status());
-        let active_curve = match (
-            &self.reverse_curve,
-            self.curve_direction.unwrap_or(parent.status()),
-        ) {
-            (Some(reverse_curve), AnimationStatus::Reverse) => reverse_curve,
-            _ => &self.curve,
-        };
-        let t = parent.value();
-        if t == 0.0 || t == 1.0 {
-            return t;
-        }
-        f64::from(active_curve.transform(t as f32))
+        self.curve_direction = latch_direction(self.curve_direction, parent.status());
+        let direction = self.curve_direction.unwrap_or(parent.status());
+        f64::from(curve_value(
+            self.curve.as_ref(),
+            self.reverse_curve.as_deref(),
+            parent.value() as f32,
+            direction,
+        ))
     }
+}
+
+/// `_updateCurveDirection`: the status a running animation started with, held until it stops (`None` while stopped).
+/// `DualTransitionBuilder._calculateEffectiveAnimationStatus` is the same rule, so page transitions use it too.
+pub(crate) fn latch_direction(
+    latched: Option<AnimationStatus>,
+    status: AnimationStatus,
+) -> Option<AnimationStatus> {
+    status.is_animating().then(|| latched.unwrap_or(status))
+}
+
+/// `CurvedAnimation.value`: `t` through `curve`, or `reverse_curve` while `direction` is reverse; exact at 0 and 1.
+pub(crate) fn curve_value(
+    curve: &dyn Curve,
+    reverse_curve: Option<&dyn Curve>,
+    t: f32,
+    direction: AnimationStatus,
+) -> f32 {
+    let active_curve = match (reverse_curve, direction) {
+        (Some(reverse_curve), AnimationStatus::Reverse) => reverse_curve,
+        _ => curve,
+    };
+    if t == 0.0 || t == 1.0 {
+        return t;
+    }
+    active_curve.transform(t)
 }
 
 #[cfg(test)]

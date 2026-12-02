@@ -6,6 +6,8 @@ pub mod curves; // curves.dart + tween.dart: Curve, every Flutter curve, Lerp fo
 pub use curves::{Animatable, Curve, Curves, Lerp, Tween};
 pub mod motion; // animation_controller.dart + Reanimated: Motion<T>, drivers (time, spring, decay, gesture), ticking
 pub mod navigator; // navigator.dart core: page stack, routes, back gestures
+pub mod transitions; // page_transitions_theme.dart + cupertino/route.dart: per-platform page transitions
+pub use transitions::{PageTransition, PageTransitions};
 
 pub use motion::{
     AnimationController, AnimationStatus, ControllerEvent, Decay, Driver, Motion, MotionExt,
