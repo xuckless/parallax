@@ -25,7 +25,7 @@ use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, LayoutDirection, MotionTokens,
     PartStyles, State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    part_style::{Pointer, apply_part},
+    part_style::{Pointer, PointerStyle, apply_part, bare},
 };
 
 /// Runs when a toggle is activated (click, tap, Enter, Space).
@@ -92,10 +92,10 @@ impl Look {
         part: TogglePart,
         element: E,
     ) -> E {
-        let pointer: &[(State, Pointer)] = if self.interactive {
+        let pointer: &[PointerStyle] = if self.interactive {
             &[
-                (State::Hovered, Pointer::Hover),
-                (State::Pressed, Pointer::Press),
+                bare(State::Hovered, Pointer::Hover),
+                bare(State::Pressed, Pointer::Press),
             ]
         } else {
             &[]

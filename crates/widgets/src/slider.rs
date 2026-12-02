@@ -37,7 +37,7 @@ use crate::{
     ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, PartStyles, State,
     StateStyle, ValueMapping,
     a11y_disabled::A11yDisabledExt as _,
-    part_style::{Pointer, apply_part},
+    part_style::{Pointer, PointerStyle, apply_part, bare},
     toggle_control::{Hold, ThumbMotion, TouchStep, ink, touch_drag_layer},
 };
 
@@ -1106,10 +1106,10 @@ impl RenderOnce for Slider {
             .filter_map(|(on, state)| on.then_some(state))
             .collect()
         };
-        let hover: &[(State, Pointer)] = if disabled {
+        let hover: &[PointerStyle] = if disabled {
             &[]
         } else {
-            &[(State::Hovered, Pointer::Hover)]
+            &[bare(State::Hovered, Pointer::Hover)]
         };
         let bar_states = active(held_any, false);
         let parts = &self.parts;
