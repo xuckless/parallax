@@ -47,6 +47,11 @@ point per target, all through the `parallax` facade.
 
 How to build and run it on each target: [examples-run.md](examples-run.md).
 
+## Widgets
+
+[examples/widgets](../examples/widgets/): a screen per widget group of parallax-widgets and a light/dark theme
+switch, the app of Gate 8's per-widget checks ([examples-widgets.md](examples-widgets.md)).
+
 ## Native views
 
 The `native-view` example shows an OS-native view through GPUI's hole, one crate for every target:
