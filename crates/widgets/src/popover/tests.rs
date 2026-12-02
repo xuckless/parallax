@@ -157,27 +157,30 @@ struct NestedPopoverHarness;
 
 impl Render for NestedPopoverHarness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Popover::new("outer-popover")
-            .trigger_with(|_, _, _| div().size(px(40.)).child("Open").into_any_element())
-            .content(|_, _, _| {
-                div()
-                    .debug_selector(|| "outer-popover-content".into())
-                    .size(px(40.))
-                    .child(
-                        Popover::new("inner-popover")
-                            .trigger_with(|_, _, _| {
-                                div()
-                                    .debug_selector(|| "inner-popover-trigger".into())
-                                    .size(px(20.))
-                                    .into_any_element()
-                            })
-                            .content(|_, _, _| {
-                                div()
-                                    .debug_selector(|| "inner-popover-content".into())
-                                    .size(px(120.))
-                            }),
-                    )
-            })
+        // In a block, so the outer trigger is its own size and not the whole window: a popup opens beside its trigger.
+        div().child(
+            Popover::new("outer-popover")
+                .trigger_with(|_, _, _| div().size(px(40.)).child("Open").into_any_element())
+                .content(|_, _, _| {
+                    div()
+                        .debug_selector(|| "outer-popover-content".into())
+                        .size(px(40.))
+                        .child(
+                            Popover::new("inner-popover")
+                                .trigger_with(|_, _, _| {
+                                    div()
+                                        .debug_selector(|| "inner-popover-trigger".into())
+                                        .size(px(20.))
+                                        .into_any_element()
+                                })
+                                .content(|_, _, _| {
+                                    div()
+                                        .debug_selector(|| "inner-popover-content".into())
+                                        .size(px(120.))
+                                }),
+                        )
+                }),
+        )
     }
 }
 
@@ -453,5 +456,48 @@ fn a_screen_reader_click_on_the_trigger_toggles_the_popover(cx: &mut TestAppCont
         });
         settle(cx);
         assert_eq!(trigger_and_dialog(cx).1, expected, "{name}");
+    }
+}
+
+/// A popover whose 50 × 30 content may or may not draw the theme's surface.
+struct AppearanceHarness {
+    appearance: bool,
+}
+
+impl Render for AppearanceHarness {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().child(
+            Popover::new("appearance-popover")
+                .appearance(self.appearance)
+                .default_open(true)
+                .trigger_with(|_, _, _| div().size(px(40.)).into_any_element())
+                .content(|_, _, _| {
+                    div()
+                        .debug_selector(|| "panel".into())
+                        .w(px(50.))
+                        .h(px(30.))
+                }),
+        )
+    }
+}
+
+/// gpui-kit component `appearance(false)`: no themed surface, so the app's panel is the whole popover.
+#[gpui::test]
+fn appearance_false_drops_the_themed_surface(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let size = cx.update(|cx| cx.theme().size);
+    // (appearance, how far the panel sits below the trigger)
+    let rows = [
+        (
+            true,
+            size.overlay_offset + size.border_width + size.overlay_padding,
+        ),
+        (false, size.overlay_offset),
+    ];
+    for (appearance, gap) in rows {
+        let (_, cx) = cx.add_window_view(move |_, _| AppearanceHarness { appearance });
+        settle(cx);
+        let panel = cx.debug_bounds("panel").expect("the popover opens");
+        assert_eq!(panel.top(), px(40.) + gap, "appearance {appearance}");
     }
 }
