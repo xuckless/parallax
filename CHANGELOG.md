@@ -28,6 +28,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (`can_pop`, `on_pop_invoked`); back from Android's back key, iOS's edge swipe, Cupertino's edge drag (opt-in,
   released along `fastEaseInToSlowEaseOut`), Escape and the mouse back button
   ([docs/motion-navigator.md](docs/motion-navigator.md)).
+- Back navigation from the platforms for the page stack: Android 13+'s back callback, ported from Flutter's
+  FlutterActivity, registered only while the app handles back (the system's back-to-home animation otherwise), with
+  Android 14+'s predictive back progress moving the page ([docs/android-predictive-back.md](docs/android-predictive-back.md));
+  the browser's back button pops the page on the web, through Flutter's single-entry browser history
+  ([docs/web-history.md](docs/web-history.md)). `Window::set_framework_handles_back` (fork patch 0100) tells the
+  platform; the navigator calls it. cargo-parallax's Android manifest sets `android:enableOnBackInvokedCallback`.
 - `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator).
 - Fork patches for motion, fork revision 4 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
   ([motion-layout-hooks.md](docs/motion-layout-hooks.md)) `Window::record_bounds` / `previous_bounds` /
