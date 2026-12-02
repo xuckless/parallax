@@ -2,7 +2,9 @@
 // see third_party/gpui-kit/LICENSE.
 //
 // Renamed: `Select` → `SelectRoot` (the themed widget in select.rs takes the name, as gpui-kit's component crate
-// imports this one as `BaseSelect`). Dropped: the test-support observation wrapper. Added: `accessibility_id`, `accessibility_description`.
+// imports this one as `BaseSelect`). Dropped: the test-support observation wrapper. Added: `accessibility_id`, `accessibility_description`,
+// `accessibility_controls`, `accessibility_autocomplete`, `accessibility_invalid`, `accessibility_required`, and
+// `aria-haspopup="listbox"` on the combobox node.
 // Changed: two nested `if`s collapsed (clippy). Confirm on an open select no longer focuses the content after `on_confirm`, which may have closed it.
 // Its search-input test drives a small test input (gpui-base's `InputState` is the code editor, not ported).
 
@@ -137,6 +139,33 @@ impl SelectRoot {
         self
     }
 
+    /// Names the element this combobox controls (its listbox's `accessibility_id`: `aria-controls`).
+    pub fn accessibility_controls(mut self, id: impl Into<SharedString>) -> Self {
+        self.base = self.base.aria_controls(id);
+        self
+    }
+
+    /// How typing completes (`aria-autocomplete`): an editable combobox that filters its list says `List`.
+    pub fn accessibility_autocomplete(
+        mut self,
+        auto_complete: gpui::accesskit::AutoComplete,
+    ) -> Self {
+        self.base = self.base.aria_autocomplete(auto_complete);
+        self
+    }
+
+    /// Reads as invalid (`aria-invalid`).
+    pub fn accessibility_invalid(mut self, invalid: bool) -> Self {
+        self.base = self.base.aria_invalid(invalid);
+        self
+    }
+
+    /// Reads as required (`aria-required`).
+    pub fn accessibility_required(mut self, required: bool) -> Self {
+        self.base = self.base.aria_required(required);
+        self
+    }
+
     /// Sets the committed value exposed by the controlled root.
     ///
     /// Supply a readable selection title, not the current search query or cursor.
@@ -231,6 +260,7 @@ impl RenderOnce for SelectRoot {
 
         self.base
             .role(Role::ComboBox)
+            .aria_has_popup(gpui::accesskit::HasPopup::Listbox)
             .aria_expanded(open)
             .when_some(self.accessibility_label, |this, label| {
                 this.aria_label(label)

@@ -11,6 +11,7 @@ use gpui::{
 
 use super::*;
 use crate::{
+    LayoutDirection,
     button::tests::{tap, touch},
     test_support::init_with_theme,
 };
@@ -46,9 +47,14 @@ pub(crate) fn fruits() -> Vec<SelectItem> {
         .collect()
 }
 
+/// Builder steps a test adds to the select (cleanable, invalid, a menu height, ...).
+type Configure = fn(Select) -> Select;
+
 struct Harness {
     state: Entity<SelectState>,
-    disabled: bool,
+    configure: Configure,
+    /// Space above the select, to put it near the window's bottom.
+    top: gpui::Pixels,
     after: FocusHandle,
     changes: Rc<RefCell<Vec<Option<usize>>>>,
     _subscription: gpui::Subscription,
@@ -59,14 +65,14 @@ impl Render for Harness {
         div()
             .flex()
             .flex_col()
-            .child(
+            .pt(self.top)
+            .child((self.configure)(
                 Select::new("fruit", &self.state)
                     .label("Fruit")
                     .placeholder("Pick a fruit")
                     .accessibility_id("fruit")
-                    .disabled(self.disabled)
                     .w(px(200.)),
-            )
+            ))
             .child(
                 div()
                     .track_focus(&self.after.clone().tab_stop(true))
@@ -92,6 +98,20 @@ fn harness(
     items: Vec<SelectItem>,
     disabled: bool,
 ) -> (&mut VisualTestContext, Entity<Harness>) {
+    let configure: Configure = match disabled {
+        true => |select| select.disabled(true),
+        false => |select| select,
+    };
+    harness_with(cx, items, configure, px(0.))
+}
+
+/// [`harness`] with builder steps and space above the select.
+fn harness_with(
+    cx: &mut TestAppContext,
+    items: Vec<SelectItem>,
+    configure: Configure,
+    top: gpui::Pixels,
+) -> (&mut VisualTestContext, Entity<Harness>) {
     cx.update(init_with_theme);
     let selected = (!items.is_empty()).then_some(BANANA);
     let (view, cx) = cx.add_window_view(move |_, cx| {
@@ -105,7 +125,8 @@ fn harness(
         });
         Harness {
             state,
-            disabled,
+            configure,
+            top,
             after: cx.focus_handle(),
             changes,
             _subscription: subscription,
@@ -265,26 +286,21 @@ fn a_disabled_select_ignores_keys(cx: &mut TestAppContext) {
     }
 }
 
-/// An empty list opens with nothing active; moves stay; Enter closes without choosing.
+/// An empty list does not open (React Aria's `allowsEmptyCollection` false, Radix): no blank box, focus stays on
+/// the trigger. (It used to open an empty 2 px box.)
 #[gpui::test]
 fn an_empty_list(cx: &mut TestAppContext) {
-    let nothing = |open| Seen {
-        open,
+    let nothing = Seen {
+        open: false,
         active: None,
         selected: None,
         changes: vec![],
-        focus: if open { Focus::List } else { Focus::Select },
+        focus: Focus::Select,
     };
-    let rows = [
-        ("down opens", "down", nothing(true)),
-        ("end stays", "down end", nothing(true)),
-        ("a letter opens", "a", nothing(true)),
-        ("enter closes", "down enter", nothing(false)),
-    ];
-    for (name, keys, expected) in rows {
+    for keys in ["down", "enter", "space", "end", "a"] {
         let (cx, view) = harness(cx, vec![], false);
         press(cx, keys);
-        assert_eq!(seen(cx, &view), expected, "{name}");
+        assert_eq!(seen(cx, &view), nothing, "{keys}");
     }
 }
 
@@ -481,4 +497,381 @@ fn the_accessibility_tree(cx: &mut TestAppContext) {
 /// How far the list is scrolled (negative: down).
 fn scroll_offset(state: &SelectState) -> Point<gpui::Pixels> {
     state.surface.scroll.0.borrow().base_handle.offset()
+}
+
+/// APG and React Aria's `useTypeSelect`: Space while a type-ahead search runs is part of the search ("New York");
+/// after the pause, or with no search, Space chooses. (Space used to always choose.)
+#[gpui::test]
+fn space_extends_a_running_search(cx: &mut TestAppContext) {
+    let cities = || {
+        ["Newark", "New Delhi", "Nairobi", "New York"]
+            .map(SelectItem::new)
+            .to_vec()
+    };
+    #[rustfmt::skip]
+    let rows: Vec<(&str, &str, Seen)> = vec![
+        ("space within the search types", "n e w space y", open(3)),
+        ("then enter chooses the match", "n e w space y enter", closed(3, &[3])),
+        ("space with no search chooses", "down space", closed(BANANA, &[])),
+    ];
+    for (name, keys, expected) in rows {
+        let (cx, view) = harness(cx, cities(), false);
+        press(cx, keys);
+        assert_eq!(seen(cx, &view), expected, "{name}: {keys}");
+    }
+    let (cx, view) = harness(cx, cities(), false);
+    press(cx, "n");
+    cx.executor().advance_clock(Duration::from_millis(600));
+    press(cx, "space");
+    assert_eq!(
+        seen(cx, &view),
+        closed(0, &[0]),
+        "space after the pause chooses"
+    );
+}
+
+/// Keys and opening scroll the active option into view; hovering a half-visible row does not scroll the list
+/// under a still pointer (React Aria scrolls on keyboard moves only). The hover row failed before.
+#[gpui::test]
+fn only_keys_scroll_the_active_option_into_view(cx: &mut TestAppContext) {
+    let offset = |cx: &mut VisualTestContext, view: &Entity<Harness>| {
+        view.read_with(cx, |view, cx| scroll_offset(view.state.read(cx)).y)
+    };
+    // Down from Banana past the bottom of the 320 px list (rows are 48 px).
+    let (cx, view) = harness(cx, fruits(), false);
+    press(cx, "down");
+    settle(cx);
+    assert_eq!(offset(cx, &view), px(0.), "Banana is in view");
+    press(cx, "down down down down down down");
+    settle(cx);
+    assert!(offset(cx, &view) < px(0.), "Down past the bottom scrolls");
+
+    // End opens on the last option, scrolled to the bottom; the top row is cut off.
+    let (cx, view) = harness(cx, fruits(), false);
+    cx.simulate_a11y_activation();
+    press(cx, "end");
+    settle(cx);
+    let at_end = offset(cx, &view);
+    assert!(at_end < px(0.), "End scrolls the last option into view");
+    let update = tree(cx);
+    let listbox_top = update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == A11yRole::ListBox)
+        .and_then(|(_, node)| node.bounds())
+        .expect("the listbox's bounds")
+        .y0;
+    let (top_label, top) = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == A11yRole::ListBoxOption)
+        .filter_map(|(_, node)| Some((node.label()?.to_owned(), node.bounds()?)))
+        .filter(|(_, bounds)| bounds.y1 > listbox_top)
+        .min_by(|a, b| a.1.y0.total_cmp(&b.1.y0))
+        .expect("a visible option");
+    // Inside the visible part of the cut-off top row (bounds are device pixels, scale 2).
+    let y = (top.y1 + top.y0.max(listbox_top)) / 4.;
+    let x = (top.x0 + top.x1) / 4.;
+    cx.simulate_mouse_move(point(px(x as f32), px(y as f32)), None, Default::default());
+    settle(cx);
+    let active = view.read_with(cx, |view, cx| view.state.read(cx).active_index());
+    assert_eq!(
+        active.map(|ix| FRUITS[ix]),
+        Some(top_label.as_str()),
+        "hover moves the active option"
+    );
+    assert_eq!(offset(cx, &view), at_end, "hover does not scroll");
+}
+
+/// gpui-kit's `set_selected_value`: the choice is kept by value when the options change, and cleared when no option
+/// has it; no change events. (Kept by index, it used to land on another option.)
+#[gpui::test]
+fn the_choice_is_kept_by_value(cx: &mut TestAppContext) {
+    let mut reversed = fruits();
+    reversed.reverse();
+    let without_banana: Vec<SelectItem> = fruits()
+        .into_iter()
+        .filter(|item| item.label != "Banana")
+        .collect();
+    let rows: [(&str, Vec<SelectItem>, Option<usize>); 2] = [
+        ("reordered: follows Banana", reversed, Some(13 - BANANA)),
+        ("Banana gone: nothing chosen", without_banana, None),
+    ];
+    for (name, items, selected) in rows {
+        let (cx, view) = harness(cx, fruits(), false);
+        cx.update(|window, cx| {
+            let state = view.read(cx).state.clone();
+            state.update(cx, |state, cx| state.set_items(items, window, cx));
+        });
+        let now = view.read_with(cx, |view, cx| {
+            (
+                view.state.read(cx).selected_index(),
+                view.changes.borrow().clone(),
+            )
+        });
+        assert_eq!(now, (selected, vec![]), "{name}");
+    }
+    let (cx, view) = harness(cx, fruits(), false);
+    cx.update(|_, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |state, cx| state.set_selected_value("Kiwi", cx));
+    });
+    let value = view.read_with(cx, |view, cx| view.state.read(cx).selected_value().cloned());
+    assert_eq!(value.as_deref(), Some("Kiwi"), "set_selected_value");
+}
+
+/// gpui-kit's `cleanable`: a ✕ (a touch-sized button named "Clear") clears the choice and sends `Change(None)`, by
+/// mouse or touch, without opening the list.
+#[gpui::test]
+fn the_clear_button_clears(cx: &mut TestAppContext) {
+    type Press = fn(&mut VisualTestContext, Point<gpui::Pixels>);
+    let click: Press = |cx, at| {
+        cx.simulate_click(at, Default::default());
+        draw(cx);
+    };
+    let presses: [(&str, Press); 2] = [("mouse", click), ("touch", tap)];
+    for (device, press) in presses {
+        let (cx, view) = harness_with(cx, fruits(), |select| select.cleanable(true), px(0.));
+        cx.simulate_a11y_activation();
+        draw(cx);
+        let update = tree(cx);
+        let (_, button) = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("Clear"))
+            .expect("a Clear button");
+        assert_eq!(button.role(), A11yRole::Button, "{device}");
+        let bounds = button.bounds().expect("bounds");
+        assert!((bounds.x1 - bounds.x0) / 2. >= 48., "{device}: touch-sized");
+        press(cx, node_center(&update, "Clear"));
+        settle(cx);
+        let seen = seen(cx, &view);
+        assert_eq!(
+            (seen.open, seen.selected, seen.changes),
+            (false, None, vec![None]),
+            "{device}"
+        );
+        let update = tree(cx);
+        assert!(
+            !update
+                .nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some("Clear")),
+            "{device}: nothing left to clear"
+        );
+    }
+}
+
+/// gpui-kit's loading rows: a loading select opens even while empty and shows a "Loading…" progress row; when the
+/// options arrive it goes and the list stays open.
+#[gpui::test]
+fn a_loading_list_shows_a_loading_row(cx: &mut TestAppContext) {
+    let (cx, view) = harness(cx, vec![], false);
+    let state = view.read_with(cx, |view, _| view.state.clone());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.set_loading(true, window, cx)));
+    cx.simulate_a11y_activation();
+    press(cx, "down");
+    settle(cx);
+    let has_loading_row = |cx: &mut VisualTestContext| {
+        tree(cx).nodes.iter().any(|(_, node)| {
+            node.role() == A11yRole::ProgressIndicator && node.label() == Some("Loading…")
+        })
+    };
+    assert!(has_loading_row(cx), "a loading row");
+    assert!(state.read_with(cx, |state, _| state.is_open()));
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| {
+            state.set_items(fruits(), window, cx);
+            state.set_loading(false, window, cx);
+        })
+    });
+    settle(cx);
+    assert!(!has_loading_row(cx), "the loading row goes");
+    assert_eq!(seen(cx, &view).active, Some(0));
+}
+
+/// gpui-kit's `SelectGroup`: a group header (a labelled group, not an option) where a group starts; keys move over
+/// options only, positions count options only; a description is the option's description.
+#[gpui::test]
+fn groups_headers_and_descriptions(cx: &mut TestAppContext) {
+    let items = vec![
+        SelectItem::new("Apple").group("Fruit").description("Crisp"),
+        SelectItem::new("Banana").group("Fruit"),
+        SelectItem::new("Carrot").group("Vegetables").icon("🥕"),
+    ];
+    let (cx, view) = harness(cx, items, false);
+    cx.simulate_a11y_activation();
+    press(cx, "down down");
+    settle(cx);
+    assert_eq!(
+        seen(cx, &view).active,
+        Some(2),
+        "Down from Banana lands on Carrot"
+    );
+    let update = tree(cx);
+    let groups: Vec<&str> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == A11yRole::Group)
+        .filter_map(|(_, node)| node.label())
+        .collect();
+    assert!(
+        groups.contains(&"Fruit") && groups.contains(&"Vegetables"),
+        "{groups:?}"
+    );
+    let find = |label: &str| {
+        update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == A11yRole::ListBoxOption && node.label() == Some(label))
+            .map(|(_, node)| node.clone())
+            .expect("an option")
+    };
+    assert_eq!(find("Carrot").position_in_set(), Some(2));
+    assert_eq!(find("Apple").description(), Some("Crisp"));
+}
+
+/// Only the rows in view are built (GPUI's `uniform_list`): a thousand options make a few option nodes, numbered
+/// against the thousand; End reaches the last.
+#[gpui::test]
+fn a_long_list_builds_only_the_rows_in_view(cx: &mut TestAppContext) {
+    let items: Vec<SelectItem> = (0..1000)
+        .map(|n| SelectItem::new(format!("Item {n}")))
+        .collect();
+    let (cx, _) = harness(cx, items, false);
+    cx.simulate_a11y_activation();
+    press(cx, "end");
+    settle(cx);
+    let update = tree(cx);
+    let options: Vec<_> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == A11yRole::ListBoxOption)
+        .map(|(_, node)| node.clone())
+        .collect();
+    assert!(options.len() < 20, "{} option nodes", options.len());
+    let last = options
+        .iter()
+        .find(|node| node.label() == Some("Item 999"))
+        .expect("the last option is drawn");
+    assert_eq!(last.position_in_set(), Some(999));
+}
+
+/// The list's height: the theme's 320 px, a per-select `menu_max_height`, or the room left in the window, whichever
+/// is least; near the window's bottom it opens above the trigger.
+#[gpui::test]
+fn the_list_fits_the_room(cx: &mut TestAppContext) {
+    let short: Configure = |select| select.menu_max_height(px(150.));
+    let plain: Configure = |select| select;
+    // (name, configure, space above, at most this tall, opens above)
+    #[rustfmt::skip]
+    let rows: [(&str, Configure, f32, f64, bool); 3] = [
+        ("the theme's max height", plain, 0., 322., false),
+        ("a per-select max height", short, 0., 152., false),
+        ("near the bottom: above", plain, 900., 322., true),
+    ];
+    for (name, configure, top, at_most, above) in rows {
+        let (cx, _) = harness_with(cx, fruits(), configure, px(top));
+        cx.simulate_a11y_activation();
+        press(cx, "down");
+        settle(cx);
+        let update = tree(cx);
+        let bounds = |role| {
+            update
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == role)
+                .and_then(|(_, node)| node.bounds())
+                .expect("bounds")
+        };
+        let (list, combobox) = (bounds(A11yRole::ListBox), bounds(A11yRole::ComboBox));
+        let height = (list.y1 - list.y0) / 2.;
+        assert!(height <= at_most && height > 100., "{name}: {height}");
+        assert_eq!(list.y1 <= combobox.y0, above, "{name}");
+    }
+}
+
+/// React Aria's `useSelect` field: the description, or while invalid the error, is the combobox's description;
+/// invalid and required reach screen readers; the combobox says it opens a listbox and, while open, controls it.
+#[gpui::test]
+fn form_state_and_popup_relations(cx: &mut TestAppContext) {
+    let described: Configure = |select| select.description("Pick one").required(true);
+    let invalid: Configure = |select| {
+        select
+            .description("Pick one")
+            .invalid(true)
+            .error("Required")
+    };
+    #[rustfmt::skip]
+    let rows: [(&str, Configure, &str, bool, bool); 2] = [
+        ("description", described, "Pick one", false, true),
+        ("invalid: the error", invalid, "Required", true, false),
+    ];
+    for (name, configure, description, is_invalid, required) in rows {
+        let (cx, _) = harness_with(cx, fruits(), configure, px(0.));
+        cx.simulate_a11y_activation();
+        press(cx, "down");
+        settle(cx);
+        let update = tree(cx);
+        let (_, combobox) = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == A11yRole::ComboBox)
+            .expect("a combobox");
+        assert_eq!(combobox.description(), Some(description), "{name}");
+        assert_eq!(combobox.invalid().is_some(), is_invalid, "{name}");
+        assert_eq!(combobox.is_required(), required, "{name}");
+        assert_eq!(
+            combobox.has_popup(),
+            Some(gpui::accesskit::HasPopup::Listbox),
+            "{name}"
+        );
+        let listbox = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == A11yRole::ListBox)
+            .map(|(id, _)| *id)
+            .expect("a listbox");
+        assert_eq!(combobox.controls(), &[listbox], "{name}");
+    }
+}
+
+/// Right-to-left: the trigger is mirrored, so its ✕ sits at the start, on the left.
+#[gpui::test]
+fn right_to_left_mirrors_the_trigger(cx: &mut TestAppContext) {
+    for (direction, clear_left) in [(LayoutDirection::Ltr, false), (LayoutDirection::Rtl, true)] {
+        let (cx, _) = harness_with(cx, fruits(), |select| select.cleanable(true), px(0.));
+        cx.update(|_, cx| direction.set_global(cx));
+        cx.simulate_a11y_activation();
+        draw(cx);
+        let update = tree(cx);
+        let clear = node_center(&update, "Clear").x;
+        let trigger = node_center(&update, "Fruit").x;
+        assert_eq!(clear < trigger, clear_left, "{direction:?}");
+    }
+}
+
+/// The on-screen keyboard (window insets) leaves 232 px under the trigger: the list caps there and scrolls.
+#[gpui::test]
+fn the_list_keeps_clear_of_the_keyboard(cx: &mut TestAppContext) {
+    let (cx, _) = harness(cx, fruits(), false);
+    cx.simulate_insets_change(gpui::WindowInsets {
+        ime: gpui::Edges {
+            bottom: px(800.),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    cx.simulate_a11y_activation();
+    press(cx, "down");
+    settle(cx);
+    let update = tree(cx);
+    let list = update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == A11yRole::ListBox)
+        .and_then(|(_, node)| node.bounds())
+        .expect("a listbox");
+    assert!(list.y1 / 2. <= 280., "above the keyboard: {}", list.y1 / 2.);
+    assert!((list.y1 - list.y0) / 2. > 100., "still a list");
 }

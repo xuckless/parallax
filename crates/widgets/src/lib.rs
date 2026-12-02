@@ -69,7 +69,9 @@ pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_si
 pub use radio::{Radio, RadioGroup};
 pub use root::{Root, RootPlugin};
 pub use select::{Select, SelectEvent, SelectState};
-pub use select_list::{Filter, ListInput, ListPopup, RenderItem, SelectItem, Target, contains, starts_with};
+pub use select_list::{
+    Filter, ListInput, ListPopup, RenderItem, SelectItem, Target, contains, starts_with,
+};
 pub use select_root::SelectRoot;
 pub use slider::{Slider, SliderEvent, SliderState, SliderValue, Thumb};
 pub use state_style::StateStyle;

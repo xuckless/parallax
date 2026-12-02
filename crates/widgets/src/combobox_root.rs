@@ -2,7 +2,7 @@
 // Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
 // Renamed: `Combobox` → `ComboboxRoot` (the themed widget in combobox.rs takes the name). Added: the accessible
-// label, value and id, passed through to the select root.
+// label, value, id and controlled element, passed through to the select root, and `aria-autocomplete="list"`.
 
 //! The unstyled, controlled combobox root: [`SelectRoot`] in the `Combobox` key context. The themed
 //! [`crate::Combobox`] builds on it. See docs/widgets-select.md.
@@ -62,6 +62,7 @@ pub struct ComboboxRoot {
     accessibility_label: Option<SharedString>,
     accessibility_value: Option<SharedString>,
     accessibility_id: Option<SharedString>,
+    accessibility_controls: Option<SharedString>,
 }
 
 impl ComboboxRoot {
@@ -80,6 +81,7 @@ impl ComboboxRoot {
             accessibility_label: None,
             accessibility_value: None,
             accessibility_id: None,
+            accessibility_controls: None,
         }
     }
 
@@ -92,6 +94,12 @@ impl ComboboxRoot {
     /// Sets the accessible value: an editable combobox's text.
     pub fn accessibility_value(mut self, value: impl Into<SharedString>) -> Self {
         self.accessibility_value = Some(value.into());
+        self
+    }
+
+    /// Names the listbox this combobox controls. See [`SelectRoot::accessibility_controls`].
+    pub fn accessibility_controls(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_controls = Some(id.into());
         self
     }
 
@@ -169,6 +177,10 @@ impl RenderOnce for ComboboxRoot {
                 this.accessibility_value(value)
             })
             .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
+            .when_some(self.accessibility_controls, |this, id| {
+                this.accessibility_controls(id)
+            })
+            .accessibility_autocomplete(gpui::accesskit::AutoComplete::List)
             .disabled(self.disabled)
             .key_context(CONTEXT)
             .when_some(self.focus_handle, |this, handle| this.focus_handle(&handle))

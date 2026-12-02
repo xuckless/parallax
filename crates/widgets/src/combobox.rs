@@ -156,7 +156,12 @@ impl ComboboxState {
     /// Replaces the options. The choice is kept by value (cleared, without an event, when no option has it); the
     /// list refilters. An open list keeps its active row in range, or closes when nothing matches; a list that
     /// closed for want of matches reopens if the field has focus and some match now.
-    pub fn set_items(&mut self, items: Vec<SelectItem>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_items(
+        &mut self,
+        items: Vec<SelectItem>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let value = self.selected_value().cloned();
         self.selected = value.and_then(|value| items.iter().position(|item| item.value == value));
         self.items = items;
@@ -259,7 +264,11 @@ impl ComboboxState {
     /// After the options, the filter's input or loading changed: refilter; an open list keeps its active row in
     /// range or closes when it has nothing to show; a list closed for want of matches reopens (React Aria).
     fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.shown = matches(&self.items, self.field.read(cx).text(), self.filter.as_ref());
+        self.shown = matches(
+            &self.items,
+            self.field.read(cx).text(),
+            self.filter.as_ref(),
+        );
         let empty = self.shown.is_empty() && !self.surface.loading;
         let focused = self.field.focus_handle(cx).is_focused(window);
         match (self.surface.popup(), empty, self.draft, focused) {
@@ -542,9 +551,8 @@ impl RenderOnce for Combobox {
         };
         let clear = (self.cleanable && has_value && !disabled).then(|| {
             let state = state.clone();
-            let clear: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
-                state.update(cx, |state, cx| state.clear(window, cx))
-            });
+            let clear: Rc<dyn Fn(&mut Window, &mut App)> =
+                Rc::new(move |window, cx| state.update(cx, |state, cx| state.clear(window, cx)));
             (self.clear_label, clear)
         });
         // The field draws its own outline and text; the ▾ beside it opens the list (a mouse press on the field
@@ -580,7 +588,10 @@ impl RenderOnce for Combobox {
             .disabled(disabled)
             .when_some(self.label, |this, label| this.accessibility_label(label))
             .accessibility_value(text)
-            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
+            .when_some(self.accessibility_id, |this, id| {
+                this.accessibility_controls(format!("{id}-listbox"))
+                    .accessibility_id(id)
+            })
             .on_open_change({
                 let state = state.clone();
                 move |open, window, cx| {

@@ -23,9 +23,9 @@ use crate::{
     ActiveTheme as _, ControlSize, SelectRoot, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     select_list::{
-        ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline,
-        RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, Target, TypeAhead, TypeSpace,
-        anchored_list, resolve, trailing, transition, trigger_box, type_ahead, typed_text,
+        ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline, RenderItem,
+        SelectAndTab, SelectAndTabPrev, SelectItem, Target, TypeAhead, TypeSpace, anchored_list,
+        resolve, trailing, transition, trigger_box, type_ahead, typed_text,
     },
 };
 
@@ -69,7 +69,12 @@ impl SelectState {
     /// Replaces the options. The choice is kept by value: it moves to the option with the same value, or is
     /// cleared when none has it (no [`SelectEvent`] either way). An open list stays open on it; an emptied one
     /// closes.
-    pub fn set_items(&mut self, items: Vec<SelectItem>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_items(
+        &mut self,
+        items: Vec<SelectItem>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let value = self.selected_value().cloned();
         self.selected = value.and_then(|value| items.iter().position(|item| item.value == value));
         self.items = items;
@@ -259,6 +264,7 @@ pub struct Select {
     description: Option<SharedString>,
     error: Option<SharedString>,
     invalid: bool,
+    required: bool,
     style: StyleRefinement,
 }
 
@@ -281,6 +287,7 @@ impl Select {
             description: None,
             error: None,
             invalid: false,
+            required: false,
             style: StyleRefinement::default(),
         }
     }
@@ -365,6 +372,12 @@ impl Select {
         self
     }
 
+    /// Reads as required to screen readers (`aria-required`).
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
     /// The error message an invalid select shows (and screen readers read).
     pub fn error(mut self, error: impl Into<SharedString>) -> Self {
         self.error = Some(error.into());
@@ -395,6 +408,10 @@ impl RenderOnce for Select {
         let value = title.clone().or(self.placeholder.clone());
         let disabled = self.disabled;
         let typing = read.type_ahead.is_typing(cx.background_executor().now());
+        let (can_open, list_focus) = (
+            !read.items.is_empty() || read.surface.loading,
+            read.list_focus.clone(),
+        );
         let look = ListLook {
             label: self.label.clone(),
             accessibility_id: self.accessibility_id.clone(),
@@ -435,10 +452,16 @@ impl RenderOnce for Select {
             .open(open)
             .disabled(disabled)
             .focus_handle(&focus_handle)
-            .content_focus_handle(&state.read(cx).list_focus)
+            // Focus moves into the list only when it can open: an empty list (not loading) stays closed.
+            .when(can_open, |this| this.content_focus_handle(&list_focus))
             .when_some(self.label, |this, label| this.accessibility_label(label))
             .when_some(value, |this, value| this.accessibility_value(value))
-            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
+            .when_some(self.accessibility_id, |this, id| {
+                this.accessibility_controls(format!("{id}-listbox"))
+                    .accessibility_id(id)
+            })
+            .accessibility_invalid(self.invalid)
+            .accessibility_required(self.required)
             .when_some(help.clone(), |this, (text, _)| {
                 this.accessibility_description(text)
             })

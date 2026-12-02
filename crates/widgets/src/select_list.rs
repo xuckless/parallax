@@ -18,11 +18,10 @@ use std::{cell::Cell, ops::Range, rc::Rc, time::Duration};
 use web_time::Instant;
 
 use gpui::{
-    Anchor, AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, KeyBinding, ListSizingBehavior, MouseButton, ParentElement as _, Pixels, Role,
-    ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
-    UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder as _, relative,
-    uniform_list,
+    Anchor, AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyBinding, ListSizingBehavior, MouseButton, ParentElement as _, Pixels, Role, ScrollStrategy,
+    SharedString, StatefulInteractiveElement as _, Styled as _, UniformListScrollHandle, Window,
+    canvas, div, prelude::FluentBuilder as _, relative, uniform_list,
 };
 
 use parallax_motion::Motion;
@@ -720,6 +719,8 @@ pub(crate) fn anchored_list<S: ListOwner>(
 
     let draw_lines = {
         let state = state.clone();
+        // A select focuses its list; a combobox keeps focus in its field (`focus_handle`).
+        let descendant_of = look.list_focus.is_none().then(|| focus_handle.clone());
         let (lines, accessibility_id, render_item, loading_label) = (
             lines.clone(),
             look.accessibility_id.clone(),
@@ -824,7 +825,12 @@ pub(crate) fn anchored_list<S: ListOwner>(
                             .aria_selected(is_active)
                             .aria_position_in_set(at + 1)
                             .aria_size_of_set(count)
-                            .when(is_active, |this| this.aria_active_descendant())
+                            // The active option is the focus screen readers report: of the focused listbox (a
+                            // select), or of the field that keeps focus (a combobox, patch 0109's claim).
+                            .when(is_active, |this| match &descendant_of {
+                                None => this.aria_active_descendant(),
+                                Some(field) => this.aria_active_descendant_for(field),
+                            })
                             .rounded(radius.sm)
                             // Row look by state: disabled, active, chosen, plain.
                             .map(|this| match (item.disabled, is_active, chosen) {
@@ -850,7 +856,9 @@ pub(crate) fn anchored_list<S: ListOwner>(
                                 this.child(div().flex_shrink_0().child(icon))
                             })
                             .child(div().flex_1().min_w_0().child(content))
-                            .when(chosen, |this| this.child(div().flex_shrink_0().child(CHECK)))
+                            .when(chosen, |this| {
+                                this.child(div().flex_shrink_0().child(CHECK))
+                            })
                             .a11y_disabled(item.disabled)
                             .into_any_element()
                     }
@@ -871,6 +879,12 @@ pub(crate) fn anchored_list<S: ListOwner>(
         })
         .opacity(opacity)
         .when(width > Pixels::ZERO, |this| this.w(width))
+        // The popup caps its content at the room beside the trigger: the list shrinks to it and scrolls.
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .max_h(max_height)
+        .overflow_hidden()
         .bg(surface_fill)
         .text_color(colors.surface_foreground)
         .border(size.border_width)
@@ -890,6 +904,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
                 .track_scroll(&scroll)
                 .with_sizing_behavior(ListSizingBehavior::Infer)
                 .w_full()
+                .min_h_0()
                 .max_h(max_height),
         );
     popup.content(list)
@@ -1093,8 +1108,22 @@ mod tests {
             ),
             ("open cancel", open(3), Cancel, Some(0), Closed, None),
             ("closed rejects hover", Closed, Hover(1), None, Closed, None),
-            ("open hover an option", open(1), Hover(4), None, open(4), None),
-            ("open hover a disabled option: rejected", open(1), Hover(2), None, open(1), None),
+            (
+                "open hover an option",
+                open(1),
+                Hover(4),
+                None,
+                open(4),
+                None,
+            ),
+            (
+                "open hover a disabled option: rejected",
+                open(1),
+                Hover(2),
+                None,
+                open(1),
+                None,
+            ),
         ];
         for (name, state, input, selected, next, commit) in rows {
             assert_eq!(
@@ -1235,7 +1264,10 @@ mod tests {
             assert_eq!(buffer.push(text, now), query, "{name}");
         }
         let after = |ms: u64| start + Duration::from_millis(1400 + ms);
-        assert!(buffer.is_typing(after(500)), "still typing at the window's edge");
+        assert!(
+            buffer.is_typing(after(500)),
+            "still typing at the window's edge"
+        );
         assert!(!buffer.is_typing(after(501)), "the search ended");
         assert!(!TypeAhead::Idle.is_typing(start), "idle");
     }
