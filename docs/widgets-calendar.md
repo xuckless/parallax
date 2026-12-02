@@ -29,6 +29,9 @@ give the shown weeks.
 | Header buttons | Previous / next month (a page of years in the year view), month and year pickers |
 
 Keys are one table (`DAY_KEYS`). The keyboard day stays inside the bounds; moving past the shown month pages to it.
+In the month and year views the same keys move a cursor over the grid (arrows across and down, mirrored in right to
+left; Home/End the row; PageUp/PageDown a year or a page of years), Enter or Space picks, and Escape goes back to the
+days (a second Escape is the popup's). The toggles hand focus to the grid.
 The year view opens on the page holding the shown year; a month or year pick returns to the day view with focus on
 the grid and the keyboard day on the same day of the month. The month and year grids mirror in right to left. The
 calendar is one tab stop; header buttons are ordinary `Button`s, disabled at the bounds.
@@ -67,8 +70,8 @@ DayCell, …| …)` draws a day's content (marks, prices); the cell keeps its hi
 | Full-date cell names, localisable | no | yes | yes | yes (`day_name`) |
 | Month and year views | yes | year only | no (selects) | yes, mirrored in RTL |
 | Day content slot | `item` slot | `CalendarDatePicker` builder | `CalendarCell` render | yes (`day`) |
-| Arrow keys inside month/year pickers | no | yes | n/a | deferred: Tab works; a key table later |
-| Escape back to the day view | no | mode toggle | n/a | deferred: Escape closes the picker (APG) |
+| Arrow keys inside month/year pickers | no | yes | n/a | yes (the day table as grid moves, Enter picks) |
+| Escape back to the day view | no | mode toggle | n/a | yes (then the picker closes) |
 | Range across disabled days refused | no | no | `allowsNonContiguousRanges` | deferred: apps check in `Selected` |
 | Hover preview of a range | no | no | yes | deferred: pointer-only, cosmetic |
 | Swipe between months | no | `PageView` | no | deferred: needs the gesture table |

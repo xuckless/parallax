@@ -65,6 +65,8 @@ KEYS = {
     "down": {"web": "ArrowDown", "evdev": [108], "android": ["KEYCODE_DPAD_DOWN"], "hid": [81], "vk": [40]},
     "up": {"web": "ArrowUp", "evdev": [103], "android": ["KEYCODE_DPAD_UP"], "hid": [82], "vk": [38]},
     "right": {"web": "ArrowRight", "evdev": [106], "android": ["KEYCODE_DPAD_RIGHT"], "hid": [79], "vk": [39]},
+    "pagedown": {"web": "PageDown", "evdev": [109], "android": ["KEYCODE_PAGE_DOWN"], "hid": [78], "vk": [34]},
+    "pageup": {"web": "PageUp", "evdev": [104], "android": ["KEYCODE_PAGE_UP"], "hid": [75], "vk": [33]},
     "space": {"web": " ", "evdev": [57], "android": ["KEYCODE_SPACE"], "hid": [44], "vk": [32]},
     "tab": {"web": "Tab", "evdev": [15], "android": ["KEYCODE_TAB"], "hid": [43], "vk": [9]},
     "shift-tab": {"web": "Shift+Tab", "evdev": [42, 15], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_TAB"],

@@ -87,7 +87,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (`DateEntry::Field`, refused dates read invalid), `bounds` / `set_bounds` / `set_year_range`, `calendar_label`,
   `day_name`, `segment_label`, `clear_label`, `DatePickerPart` / `DatePickerMotion`, `value`, `calendar` and `field`
   customisers; the trigger says it opens a dialog (`has_popup`). docs/widgets-date-picker.md.
-- Widget checks: `up` and `right` keys; the web driver reads a range input's value text (spin buttons, sliders).
+- `parallax-widgets` `DatePicker`: date and time. `DateTime` (jiff `civil::DateTime`s), `Granularity` (day, hour,
+  minute, second; React Aria's), `hour_cycle`, `default_time`, `set_date_time`, a time row in the popup and a
+  `TimeField` beside typed fields, `time_label`, `time_field` customiser, `DatePickerPart::TimeRow`;
+  `TimePrecision::Hour`. On a compact window opened by touch the calendar shows in a bottom sheet fitting its content
+  (a visible table, `PickerPresentation::{Auto, Popover, Sheet}` forces one; `DatePickerState::panel`).
+- `parallax-widgets` `Calendar`: the arrow keys move inside the month and year views (Enter picks), the toggles hand
+  focus to the grid, and Escape steps back to the day view before a popup closes.
+- Widget checks: `up`, `right`, `pageup` and `pagedown` keys; the web driver reads a range input's value text (spin
+  buttons, sliders).
 
 ### Breaking changes and migration
 
@@ -95,7 +103,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `.part_state(ButtonPart::Surface, State::Selected, f).part_state(ButtonPart::Surface, State::Disabled, g)`.
   `ResolvedPosition` has a new field, `available`. `Popup` places by side and flips (its `anchor` names the side
   and alignment) instead of clamping a corner. `TooltipLayer::shown_text` takes `cx`.
-- `parallax-widgets` dates: `DatePickerState::date()` takes no `cx`; `CalendarState::month_days` and `days` take the
+- `parallax-widgets` dates: `DatePickerEvent::Change` carries a `DateTime` (its `.date()` is the old value);
+  `DatePickerState::clear` takes the window; `DatePicker::calendar` and `value` take `Fn` closures (`value` gets a
+  `DateTime`); `DatePickerState::date()` takes no `cx`; `CalendarState::month_days` and `days` take the
   first day of the week; `prev_month` / `next_month` return whether they moved; a day cell's accessible name is its
   full date, not its ISO string.
 - `parallax-ext`: `TextFieldA11yExt::text_field_a11y` takes an `Editing` after `lines`: pass

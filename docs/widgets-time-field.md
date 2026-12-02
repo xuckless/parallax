@@ -55,7 +55,7 @@ they have no motion. Slot: `render_segment(|cell: SegmentCell, …| …)` draws 
 
 | Feature | gpui-kit | Flutter | React Aria | Here |
 |---|---|---|---|---|
-| Segmented time entry, 12/24 h, seconds | yes | input mode | `TimeField` | yes |
+| Segmented time entry, 12/24 h; hour, minute or second precision | minute, second | input mode | `TimeField` | yes |
 | Segmented date entry, locale order | no | text field | `DateField` | yes (`DateOrder`) |
 | Page / Home / End keys | no | no | yes | yes |
 | Spin button per segment | no | no | yes | yes |
