@@ -101,33 +101,46 @@ diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_vie
 index 5f437e4..ae1bcfa 100644
 --- a/gpui-pre/src/window/native_view.rs
 +++ b/gpui-pre/src/window/native_view.rs
-@@ -368,6 +368,33 @@ impl Window {
+@@ -368,6 +368,46 @@ impl Window {
              .map(|view| view.id)
      }
  
 +    /// Where the window's own content takes mouse input over the shown native
-+    /// views: each hitbox inserted after a view's, clipped to that view. Every
++    /// views: each hitbox inserted after a view's, clipped to that view, that
++    /// is not itself a native view or covered by one painted after it. Every
 +    /// other point of a view is the view's (`hit_test_native_view`), so a
 +    /// platform whose views hit-test themselves (the web) keeps these regions
 +    /// for the window.
 +    pub(super) fn native_view_occluders(&self) -> Vec<Bounds<Pixels>> {
 +        let hitboxes = &self.rendered_frame.hitboxes;
 +        let clipped = |hitbox: &Hitbox| hitbox.bounds.intersect(&hitbox.content_mask.bounds);
-+        self.rendered_frame
++        let views: Vec<_> = self
++            .rendered_frame
 +            .scene
 +            .native_views
 +            .iter()
 +            .filter_map(|native_view| {
-+                hitboxes
++                let index = hitboxes
 +                    .iter()
-+                    .position(|hitbox| hitbox.id == native_view.hitbox_id)
++                    .position(|hitbox| hitbox.id == native_view.hitbox_id)?;
++                Some((index, clipped(&hitboxes[index])))
 +            })
-+            .flat_map(|index| {
-+                let view = clipped(&hitboxes[index]);
-+                hitboxes[index + 1..]
-+                    .iter()
-+                    .map(move |hitbox| clipped(hitbox).intersect(&view))
-+                    .filter(|occluder| !occluder.is_empty())
++            .collect();
++        views
++            .iter()
++            .flat_map(|&(index, view)| {
++                let views = &views;
++                hitboxes[index + 1..].iter().enumerate().filter_map(move |(offset, hitbox)| {
++                    let hb_index = index + 1 + offset;
++                    if views.iter().any(|&(view_index, _)| view_index == hb_index) {
++                        return None;
++                    }
++                    let occluder = clipped(hitbox).intersect(&view);
++                    let covered_by_later_view = views.iter().any(|&(later_index, later_view)| {
++                        later_index > hb_index && occluder.intersect(&later_view) == occluder
++                    });
++                    (!occluder.is_empty() && !covered_by_later_view).then_some(occluder)
++                })
 +            })
 +            .collect()
 +    }
@@ -144,7 +157,7 @@ index 5f437e4..ae1bcfa 100644
      };
      use std::ops::Range;
  
-@@ -678,6 +705,19 @@ mod tests {
+@@ -678,6 +705,56 @@ mod tests {
          assert_eq!(platform_window.hit_test_native_view(outside), None);
      }
  
@@ -159,6 +172,43 @@ index 5f437e4..ae1bcfa 100644
 +
 +        let cover_over_view = Bounds::new(point(px(0.), px(10.)), size(px(50.), px(40.)));
 +        assert_eq!(platform_window.native_view_occluders(), [cover_over_view]);
++    }
++
++    #[gpui::test]
++    fn overlapping_native_views_do_not_occlude_each_other(cx: &mut TestAppContext) {
++        struct TwoViews {
++            back: NativeView,
++            front: NativeView,
++        }
++        impl Render for TwoViews {
++            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++                div()
++                    .size(px(200.))
++                    .child(
++                        div()
++                            .absolute()
++                            .left(px(0.))
++                            .top(px(0.))
++                            .size(px(100.))
++                            .child(self.back.clone()),
++                    )
++                    .child(
++                        div()
++                            .absolute()
++                            .left(px(50.))
++                            .top(px(0.))
++                            .size(px(100.))
++                            .child(self.front.clone()),
++                    )
++            }
++        }
++        let window = cx.add_window(|window, cx| TwoViews {
++            back: new_native_view(window, cx),
++            front: new_native_view(window, cx),
++        });
++        let platform_window = cx.test_window(window.into());
++        cx.run_until_parked();
++        assert_eq!(platform_window.native_view_occluders(), []);
 +    }
 +
      #[gpui::test]

@@ -72,12 +72,19 @@ index 8dd174e..7e8a3cd 100644
      let mut path_paints = Vec::with_capacity(scene.paths.len());
      let mut path_curves = Vec::new();
      let mut path_tiles = Vec::new();
-@@ -1458,7 +1473,7 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
+@@ -1458,7 +1473,14 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
          }))?,
          native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
++            let inset_bounds = native_view.bounds.inset(native_view_hole_inset);
              SurfaceBounds {
 -                bounds: native_view.bounds,
-+                bounds: native_view.bounds.inset(native_view_hole_inset),
++                bounds: Bounds {
++                    origin: inset_bounds.origin,
++                    size: Size {
++                        width: inset_bounds.size.width.max(ScaledPixels(0.)),
++                        height: inset_bounds.size.height.max(ScaledPixels(0.)),
++                    },
++                },
                  content_mask: native_view.content_mask,
              }
          }))?,
