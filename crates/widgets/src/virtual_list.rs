@@ -11,7 +11,7 @@
 //! A long list: rows in sections drawn only while visible, sticky section headers, single or multiple selection,
 //! the keyboard of a listbox, pull to refresh and swipe actions on its rows. See docs/widgets-lists.md.
 
-use std::{collections::BTreeSet, rc::Rc, time::Duration};
+use std::{collections::BTreeSet, rc::Rc};
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
@@ -39,6 +39,7 @@ use crate::{
         IndicatorSlot, Refresh, RefreshHandler, Refresher, ScrollViewMotion, indicator, pull_layer,
     },
     select_list::LISTBOX,
+    type_ahead::{GRID_LIST_TIMEOUT, TypeAhead, type_ahead},
 };
 
 actions!(
@@ -56,9 +57,6 @@ actions!(
 pub struct ExtendSelection {
     to: Move,
 }
-
-/// How long typed letters keep adding to one search (React Aria's `TYPEAHEAD_DEBOUNCE_WAIT_MS`).
-pub const TYPE_SELECT_TIMEOUT: Duration = Duration::from_millis(1000);
 
 const CONTEXT: &str = "VirtualList";
 
@@ -223,21 +221,19 @@ impl Layout {
             .collect()
     }
 
-    /// Type-to-find: the first row from `from` on (then from the top) whose text starts with `search`, ignoring
-    /// case (React Aria's `getKeyForSearch`, tried from the focused key, then from the start).
+    /// Type-to-find: the row `search` lands on from `from`, by the one type-ahead rule (React Aria's
+    /// `getKeyForSearch` searches from the focused key, then from the start; a repeated letter cycles, as APG).
     fn find(
         &self,
         search: &str,
         from: Option<RowIndex>,
         text: &dyn Fn(RowIndex) -> SharedString,
     ) -> Option<RowIndex> {
-        let search = search.to_lowercase();
-        let matches = |row: &RowIndex| text(*row).to_lowercase().starts_with(&search);
-        let from = from.unwrap_or(RowIndex::new(0, 0));
-        self.rows()
-            .filter(|row| *row >= from)
-            .find(matches)
-            .or_else(|| self.rows().find(matches))
+        let rows: Vec<RowIndex> = self.rows().collect();
+        let texts: Vec<SharedString> = rows.iter().map(|row| text(*row)).collect();
+        let labels: Vec<(&str, bool)> = texts.iter().map(|text| (text.as_ref(), true)).collect();
+        let from = from.and_then(|from| rows.iter().position(|row| *row == from));
+        type_ahead(&labels, search, from).map(|ix| rows[ix])
     }
 
     /// Where a key moves the highlight from `from` (none: nothing highlighted yet).
@@ -317,38 +313,6 @@ fn extend(
     next
 }
 
-/// A type-to-find search: the letters typed so far and when the last came.
-#[derive(Clone, Debug, Default, PartialEq)]
-struct TypeSelect {
-    search: String,
-    last: Option<Instant>,
-}
-
-impl TypeSelect {
-    /// The search after typing `text` at `now`: a pause longer than the timeout starts a new one.
-    fn typed(&self, text: &str, now: Instant) -> TypeSelect {
-        let fresh = self
-            .last
-            .is_none_or(|last| now.duration_since(last) > TYPE_SELECT_TIMEOUT);
-        let search = match fresh {
-            true => text.to_string(),
-            false => format!("{}{text}", self.search),
-        };
-        TypeSelect {
-            search,
-            last: Some(now),
-        }
-    }
-
-    /// Whether a search is under way at `now` (a Space then types a space instead of choosing).
-    fn active(&self, now: Instant) -> bool {
-        !self.search.is_empty()
-            && self
-                .last
-                .is_some_and(|last| now.duration_since(last) <= TYPE_SELECT_TIMEOUT)
-    }
-}
-
 /// The chosen rows after the user chose `row` in `mode` (React Stately's `select` / `toggleSelection`).
 fn choose(mode: SelectionMode, selected: &BTreeSet<RowIndex>, row: RowIndex) -> BTreeSet<RowIndex> {
     match mode {
@@ -378,7 +342,7 @@ pub struct VirtualListState {
     /// Where a Shift range starts (the last row chosen without Shift) and where it last reached.
     anchor: Option<RowIndex>,
     current: Option<RowIndex>,
-    type_select: TypeSelect,
+    type_select: TypeAhead,
     refresher: Entity<Refresher>,
     /// One reorder drag per section (rows move within their section).
     reorders: Vec<Entity<ReorderState>>,
@@ -410,7 +374,7 @@ impl VirtualListState {
             active: None,
             anchor: None,
             current: None,
-            type_select: TypeSelect::default(),
+            type_select: TypeAhead::Idle,
             refresher: cx.new(|_| Refresher::new(&tokens)),
             reorders: Vec::new(),
         }
@@ -532,14 +496,16 @@ impl VirtualListState {
         text: &str,
         now: Instant,
         rows: &dyn Fn(RowIndex) -> SharedString,
-    ) -> (TypeSelect, Option<RowIndex>) {
-        let search = self.type_select.typed(text, now);
-        let row = self.layout.find(&search.search, self.active, rows);
+    ) -> (TypeAhead, Option<RowIndex>) {
+        let mut search = self.type_select.clone();
+        let row = self
+            .layout
+            .find(search.push(text, now, GRID_LIST_TIMEOUT), self.active, rows);
         (search, row)
     }
 
     /// Keeps the search and highlights the row it found.
-    fn found(&mut self, search: TypeSelect, row: Option<RowIndex>, cx: &mut Context<Self>) {
+    fn found(&mut self, search: TypeAhead, row: Option<RowIndex>, cx: &mut Context<Self>) {
         self.type_select = search;
         if row.is_some() {
             self.highlight(row, cx);
@@ -1007,7 +973,9 @@ impl RenderOnce for VirtualList {
                         return;
                     }
                     let now = cx.background_executor().now();
-                    if confirm.secondary && state.read(cx).type_select.active(now) {
+                    if confirm.secondary
+                        && state.read(cx).type_select.is_typing(now, GRID_LIST_TIMEOUT)
+                    {
                         if let Some(text) = text_for_space.clone() {
                             let (search, row) =
                                 state.read(cx).type_to_find(" ", now, &|row| text(row, cx));
@@ -1589,22 +1557,6 @@ mod tests {
         for (name, search, from, found) in rows {
             assert_eq!(layout.find(search, from, &text), found, "{name}");
         }
-    }
-
-    /// `TYPEAHEAD_DEBOUNCE_WAIT_MS`: letters within a second add to the search; a longer pause starts over.
-    #[test]
-    fn typed_letters_join_within_the_timeout() {
-        let start = Instant::now();
-        let first = TypeSelect::default().typed("c", start);
-        let rows = [
-            ("within the timeout", Duration::from_millis(900), "ch"),
-            ("after the timeout", Duration::from_millis(1100), "h"),
-        ];
-        for (name, after, search) in rows {
-            assert_eq!(first.typed("h", start + after).search, search, "{name}");
-        }
-        assert!(first.active(start + Duration::from_millis(500)));
-        assert!(!first.active(start + Duration::from_millis(1500)));
     }
 
     /// React Stately's `extendSelection`: (selected, anchor, current, to) → selected.

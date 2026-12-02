@@ -19,6 +19,7 @@ pub mod styled;
 pub mod text_field;
 pub mod theme;
 pub mod theme_tokens;
+pub mod type_ahead;
 
 // Foundation widgets.
 pub mod button;

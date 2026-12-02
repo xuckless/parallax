@@ -118,7 +118,11 @@ fn type_ahead_matches_label_starts() {
     let now = Instant::now();
     let later = |ms| now + Duration::from_millis(ms);
     // (name, highlighted, keys typed at times, expected row)
-    let rows: [TypeAheadRow; 6] = [
+    let labels: Vec<(&str, bool)> = menu
+        .iter()
+        .map(|item| (item.label.as_ref(), item.choosable()))
+        .collect();
+    let rows: [TypeAheadRow; 7] = [
         ("a letter finds the first match", None, &[("p", 0)], Some(2)),
         (
             "the same letter again moves to the next match",
@@ -145,20 +149,26 @@ fn type_ahead_matches_label_starts() {
             Some(2),
         ),
         ("upper case matches too", None, &[("P", 0)], Some(2)),
+        (
+            "the same letter typed quickly cycles (APG), as in a select",
+            Some(0),
+            &[("c", 0), ("c", 100)],
+            Some(1),
+        ),
     ];
     for (name, from, keys, expected) in rows {
-        let mut search = TypeAhead::default();
+        let mut search = TypeAhead::Idle;
         let mut found = None;
         for (key, at) in keys {
-            let query = search.push(key, later(*at)).to_owned();
-            found = type_ahead(&menu, from, &query);
+            let query = search.push(key, later(*at), MENU_TIMEOUT);
+            found = type_ahead(&labels, query, from);
         }
         assert_eq!(found, expected, "{name}");
     }
-    let mut search = TypeAhead::default();
-    let query = search.push("z", now).to_owned();
+    let mut search = TypeAhead::Idle;
+    let query = search.push("z", now, MENU_TIMEOUT);
     assert_eq!(
-        type_ahead(&menu, Some(0), &query),
+        type_ahead(&labels, query, Some(0)),
         None,
         "no match leaves it"
     );

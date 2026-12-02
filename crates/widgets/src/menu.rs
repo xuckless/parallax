@@ -64,6 +64,7 @@ use crate::{
     styled::StyledExt as _,
     theme_tokens::{ColorTokens, MotionTokens},
     tooltip::TooltipLayer,
+    type_ahead::{MENU_TIMEOUT, TypeAhead, type_ahead},
 };
 
 actions!(
@@ -78,9 +79,6 @@ actions!(
 const CONTEXT: &str = "Menu";
 const BUTTON_CONTEXT: &str = "MenuButton";
 const CONTEXT_MENU_CONTEXT: &str = "ContextMenu";
-
-/// How long typed characters keep adding to one type-ahead search (the WAI-ARIA menu example's 500 ms).
-const TYPE_AHEAD_RESET: Duration = Duration::from_millis(500);
 
 /// How many frames a row asked to scroll into view waits to be painted before it is given up (component's
 /// `SCROLL_TO_CHECKED_FRAMES`).
@@ -516,46 +514,6 @@ pub(crate) fn horizontal(right: bool, rtl: bool) -> Horizontal {
     }
 }
 
-/// Characters typed in a menu, matched against labels (WAI-ARIA menu: type-ahead).
-#[derive(Default)]
-pub(crate) struct TypeAhead {
-    query: String,
-    last: Option<Instant>,
-}
-
-impl TypeAhead {
-    /// Adds `text` typed at `now`, starting over after [`TYPE_AHEAD_RESET`]; the query so far.
-    pub(crate) fn push(&mut self, text: &str, now: Instant) -> &str {
-        if self
-            .last
-            .is_none_or(|last| now.saturating_duration_since(last) > TYPE_AHEAD_RESET)
-        {
-            self.query.clear();
-        }
-        self.last = Some(now);
-        self.query.push_str(&text.to_lowercase());
-        &self.query
-    }
-}
-
-/// The row a type-ahead `query` moves to: the next choosable row whose label starts with it. One character searches
-/// after the highlight (repeating it cycles through rows with that letter); more keep the highlight if it still
-/// matches. Wraps; `None` when nothing matches.
-pub(crate) fn type_ahead(items: &[MenuItem], from: Option<usize>, query: &str) -> Option<usize> {
-    let count = items.len();
-    let start = match from {
-        Some(from) if query.chars().count() > 1 => from,
-        Some(from) => from + 1,
-        None => 0,
-    };
-    (0..count)
-        .map(|offset| (start + offset) % count.max(1))
-        .find(|index| {
-            let item = &items[*index];
-            item.choosable() && item.label.to_lowercase().starts_with(query)
-        })
-}
-
 /// Where a row scrolled into view lands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScrollAlign {
@@ -933,7 +891,7 @@ impl MenuState {
             trigger: Rc::default(),
             region: Rc::default(),
             stage: Stage::Closed,
-            type_ahead: TypeAhead::default(),
+            type_ahead: TypeAhead::Idle,
             grace: None,
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
             motion: MenuMotion::from_theme(&cx.theme().motion),
@@ -1220,8 +1178,12 @@ impl MenuState {
             .levels_mut()
             .and_then(|levels| levels.get(depth))
             .and_then(|level| level.highlighted);
-        let query = self.type_ahead.push(text, now).to_owned();
-        if let Some(index) = type_ahead(&items, from, &query) {
+        let labels: Vec<(&str, bool)> = items
+            .iter()
+            .map(|item| (item.label.as_ref(), item.choosable()))
+            .collect();
+        let query = self.type_ahead.push(text, now, MENU_TIMEOUT);
+        if let Some(index) = type_ahead(&labels, query, from) {
             self.highlight_by_key(depth, Some(index), cx);
         }
     }

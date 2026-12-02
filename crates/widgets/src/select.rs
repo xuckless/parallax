@@ -29,6 +29,7 @@ use crate::{
         TypeAhead, TypeSpace, anchored_list, resolve, trailing, transition, trigger_box,
         trigger_states, type_ahead, typed_text,
     },
+    type_ahead::LISTBOX_TIMEOUT,
 };
 
 /// What a [`SelectState`] tells its subscribers.
@@ -157,7 +158,7 @@ impl SelectState {
             .iter()
             .map(|item| (item.label.as_ref(), !item.disabled))
             .collect();
-        let query = self.type_ahead.push(text, now);
+        let query = self.type_ahead.push(text, now, LISTBOX_TIMEOUT);
         let found = type_ahead(&labels, query, self.surface.popup().active());
         let input = match (self.surface.popup(), found) {
             (ListPopup::Closed, Some(ix)) => ListInput::Open(Target::Index(ix)),
@@ -171,7 +172,10 @@ impl SelectState {
     /// Space in an open list: part of a running type-ahead search, else it chooses (APG, React Aria's
     /// `useTypeSelect`).
     fn space(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.type_ahead.is_typing(cx.background_executor().now()) {
+        match self
+            .type_ahead
+            .is_typing(cx.background_executor().now(), LISTBOX_TIMEOUT)
+        {
             true => self.type_letter(" ", window, cx),
             false => self.apply(ListInput::Commit, window, cx),
         }
@@ -450,7 +454,9 @@ impl RenderOnce for Select {
             .map(|item| item.label.clone());
         let value = title.clone().or(self.placeholder.clone());
         let disabled = self.disabled;
-        let typing = read.type_ahead.is_typing(cx.background_executor().now());
+        let typing = read
+            .type_ahead
+            .is_typing(cx.background_executor().now(), LISTBOX_TIMEOUT);
         let (can_open, list_focus) = (
             !read.items.is_empty() || read.surface.loading,
             read.list_focus.clone(),

@@ -13,9 +13,7 @@
 //! (tested below, one row per state × input); the widgets only apply them. Behaviour follows the WAI-ARIA
 //! Authoring Practices' select-only and editable combobox patterns. See docs/widgets-select.md.
 
-use std::{cell::Cell, ops::Range, rc::Rc, time::Duration};
-
-use web_time::Instant;
+use std::{cell::Cell, ops::Range, rc::Rc};
 
 use gpui::{
     Anchor, AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
@@ -77,9 +75,6 @@ pub(crate) fn init(cx: &mut App) {
 
 /// APG: Page Up and Page Down jump ten options.
 pub const PAGE_SIZE: usize = 10;
-
-/// APG's type-ahead window: letters typed within it extend one search, a longer pause starts a new one.
-pub const TYPE_AHEAD_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// The glyphs the list draws: the trigger's caret, the clear button and the chosen row's check (gpui-kit's
 /// `IconName::ChevronDown`, `Close` and `Check`).
@@ -374,61 +369,7 @@ pub fn resolve(
     }
 }
 
-/// The option a type-ahead `query` lands on, searching from `from`: a new letter starts after the active option
-/// (so repeating it cycles), a longer query may stay on it. A query of one repeated letter cycles through the
-/// options starting with that letter. Case-insensitive; disabled options are skipped.
-pub fn type_ahead(labels: &[(&str, bool)], query: &str, from: Option<usize>) -> Option<usize> {
-    let query = query.to_lowercase();
-    let mut letters = query.chars();
-    let first_letter = letters.next()?;
-    let repeated = letters.all(|letter| letter == first_letter);
-    let (needle, start) = match (query.chars().count(), repeated) {
-        (1, _) | (_, true) => (first_letter.to_string(), from.map_or(0, |ix| ix + 1)),
-        _ => (query, from.unwrap_or(0)),
-    };
-    let len = labels.len();
-    (0..len)
-        .map(|offset| (start + offset) % len)
-        .find(|&ix| labels[ix].1 && labels[ix].0.to_lowercase().starts_with(&needle))
-}
-
-/// The type-ahead buffer: idle, or a query and when its last letter came.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TypeAhead {
-    Idle,
-    Typing { query: String, last: Instant },
-}
-
-impl TypeAhead {
-    /// Adds `text` typed at `now` and returns the query to search: the buffer starts over after
-    /// [`TYPE_AHEAD_TIMEOUT`].
-    pub fn push(&mut self, text: &str, now: Instant) -> &str {
-        let query = match std::mem::replace(self, TypeAhead::Idle) {
-            TypeAhead::Typing { mut query, last } if within(last, now) => {
-                query.push_str(text);
-                query
-            }
-            TypeAhead::Typing { .. } | TypeAhead::Idle => text.to_owned(),
-        };
-        *self = TypeAhead::Typing { query, last: now };
-        match self {
-            TypeAhead::Typing { query, .. } => query,
-            TypeAhead::Idle => "",
-        }
-    }
-
-    /// Whether a search is still running at `now`: a key typed now extends it.
-    pub fn is_typing(&self, now: Instant) -> bool {
-        match self {
-            TypeAhead::Typing { last, .. } => within(*last, now),
-            TypeAhead::Idle => false,
-        }
-    }
-}
-
-fn within(last: Instant, now: Instant) -> bool {
-    now.duration_since(last) <= TYPE_AHEAD_TIMEOUT
-}
+pub use crate::type_ahead::{TypeAhead, type_ahead};
 
 /// One line of the drawn list. Every line is one row tall (the list is a `uniform_list`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1457,57 +1398,6 @@ mod tests {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn type_ahead_rows() {
-        let labels = [
-            ("Apple", true),
-            ("Apricot", true),
-            ("Banana", true),
-            ("Blueberry", false),
-            ("Cherry", true),
-            ("avocado", true),
-        ];
-        #[rustfmt::skip]
-        let rows: &[(&str, &str, Option<usize>, Option<usize>)] = &[
-            ("a letter finds the first match", "b", None, Some(2)),
-            ("matching ignores case", "C", None, Some(4)),
-            ("a letter starts after the active option", "a", Some(0), Some(1)),
-            ("repeating a letter cycles and wraps", "aaa", Some(5), Some(0)),
-            ("a longer query may stay on the active option", "apr", Some(1), Some(1)),
-            ("a longer query", "av", Some(0), Some(5)),
-            ("disabled options are skipped", "bl", None, None),
-            ("no match", "z", Some(0), None),
-            ("an empty query", "", Some(0), None),
-        ];
-        for (name, query, from, found) in rows {
-            assert_eq!(type_ahead(&labels, query, *from), *found, "{name}");
-        }
-        assert_eq!(type_ahead(&[], "a", None), None, "an empty list");
-    }
-
-    #[test]
-    fn type_ahead_buffer_starts_over_after_a_pause() {
-        let start = Instant::now();
-        let mut buffer = TypeAhead::Idle;
-        let rows = [
-            ("first letter", "a", 0, "a"),
-            ("within the window", "p", 300, "ap"),
-            ("at the window's edge", "r", 800, "apr"),
-            ("after a pause", "b", 1400, "b"),
-        ];
-        for (name, text, at_ms, query) in rows {
-            let now = start + Duration::from_millis(at_ms);
-            assert_eq!(buffer.push(text, now), query, "{name}");
-        }
-        let after = |ms: u64| start + Duration::from_millis(1400 + ms);
-        assert!(
-            buffer.is_typing(after(500)),
-            "still typing at the window's edge"
-        );
-        assert!(!buffer.is_typing(after(501)), "the search ended");
-        assert!(!TypeAhead::Idle.is_typing(start), "idle");
     }
 
     /// The combobox filters: `contains` (the default, gpui-kit's) and `starts_with` (APG's example).
