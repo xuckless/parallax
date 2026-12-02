@@ -10,8 +10,8 @@ use parallax::gpui::{
 use parallax::parallax_widgets::{
     ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
     CloseReason, Combobox, ComboboxState, DatePicker, DatePickerState, Dialog, DropdownMenu,
-    LabelSide, MenuItem, Modals, Placement, Popover, Radio, RadioGroup, Select, SelectItem, SelectState,
-    Slider, SliderState, Switch, Tooltip,
+    LabelSide, MenuItem, Modals, Placement, Popover, Radio, RadioGroup, Select, SelectItem,
+    SelectState, Slider, SliderState, Switch, Tooltip,
     actions::{Cancel, Confirm},
     jiff::civil::date,
     text_field,
