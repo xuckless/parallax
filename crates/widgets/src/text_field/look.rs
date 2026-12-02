@@ -29,8 +29,9 @@ pub(crate) struct Tokens {
     pub magnifier_outline: Hsla,
     /// The medium control's font size, before the OS's text scale.
     pub text_size: Pixels,
-    /// The medium control's height less the outline: the text line's height, before the OS's text scale.
-    pub line_height: Pixels,
+    /// The medium control's height: the field's least height (a larger text scale or line height grows it). The
+    /// text line keeps the inherited line height, centred.
+    pub height: Pixels,
     /// The medium control's side padding.
     pub padding: Pixels,
     /// `radius.md`.
@@ -74,7 +75,7 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
         magnifier: colors.selection,
         magnifier_outline: colors.border,
         text_size: medium.font_size,
-        line_height: medium.height - size.focus_ring_width * 2.,
+        height: medium.height,
         padding: medium.padding_x,
         radius: theme.radius.md,
         border_width: size.focus_ring_width,

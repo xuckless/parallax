@@ -86,6 +86,12 @@ fn hello_theme(behaviour: &parallax::parallax_platform::behaviour::Behaviour) ->
     theme
 }
 
+/// The line height hello's fields draw their text at, around them (the theme has no line height): with the theme's
+/// 48 px field, the caret sits 8 px in, where the web checks find the IME mirror.
+pub(crate) fn fields_line(cx: &App) -> parallax::gpui::Div {
+    div().w_full().line_height(text_px(32., cx))
+}
+
 /// Sets [`hello_theme`] for this target. Also used by examples/native-view, whose iOS check shows a hello field.
 pub fn set_theme(cx: &mut App) {
     match parallax::parallax_platform::behaviour::current_behaviour() {
@@ -208,9 +214,10 @@ impl Render for Hello {
             .text_color(rgb(0xcdd6f4))
             .text_size(text_px(20., cx))
             .on_mouse_down(MouseButton::Left, |_, window, cx| window.blur(cx))
-            .child(self.prose.clone())
-            .child(self.email.clone())
-            .child(self.password.clone())
+            .children(
+                [&self.prose, &self.email, &self.password]
+                    .map(|field| fields_line(cx).child(field.clone())),
+            )
             .child(SCRIPTS)
             .child(
                 div()

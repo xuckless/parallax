@@ -59,8 +59,10 @@ Every colour and size is a token of the app's theme ([widgets-theme.md](widgets-
 `muted_foreground` when disabled, as a disabled button), placeholder `muted_foreground`, caret and handles `primary`,
 selection `selection`, outline `input` (`ring` while focused, always `focus_ring_width` wide so nothing shifts),
 toolbar `primary` / `primary_foreground`, magnifier `selection` outlined in `border`. Sizes are the medium control's
-(height, side padding, font size, the text scaled by the OS's text scale), `radius.md`, and the large control's height
-and padding for the toolbar. hello sets a theme in its old colours and a 48 px field, so its pixel checks did not move.
+(least height, side padding, font size scaled by the OS's text scale), `radius.md`, and the large control's height and
+padding for the toolbar. The text line keeps the inherited line height, centred (the theme has no line height). hello
+sets a theme in its old colours with a 48 px field and draws its fields at a 32 px line, so the caret, the IME mirror
+and the glyphs its pixel checks find did not move.
 
 ## Tests
 

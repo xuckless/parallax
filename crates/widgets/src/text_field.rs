@@ -775,6 +775,7 @@ impl Render for TextField {
             .w_full()
             .flex()
             .items_center()
+            .min_h(look.height)
             .px(look.padding)
             .border(look.border_width)
             .border_color(if focused {
@@ -785,7 +786,6 @@ impl Render for TextField {
             .rounded(look.radius)
             .bg(look.surface)
             .text_color(look.on_surface)
-            .line_height(px(f32::from(look.line_height) * scale))
             .text_size(px(f32::from(look.text_size) * scale))
             .children(leading)
             .child(

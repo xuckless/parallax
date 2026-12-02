@@ -264,7 +264,7 @@ impl Render for A11yDemo {
             .child(heading("a11y-controls", 2, "Controls", cx))
             .child(controls)
             .child(heading("a11y-text", 2, "Text", cx))
-            .child(self.name.clone())
+            .child(crate::fields_line(cx).child(self.name.clone()))
             .child(heading("a11y-image-heading", 2, "Image", cx))
             .child(
                 // The image is drawn, not loaded: three offset squares, Parallax's mark.
