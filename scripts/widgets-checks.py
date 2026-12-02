@@ -389,7 +389,7 @@ class Run:
         self.table = table
         # The table's names and roles by id, from every row (a `nodes` row wins): a name-matched API finds a row
         # without a name by them.
-        rows = table["nodes"] + [row for check in table["checks"] for row in check["expect"]]
+        rows = table["nodes"] + [row for check in table["checks"] for row in check.get("expect", [])]
         self.names = {row["id"]: row["name"] for row in reversed(rows) if "name" in row}
         self.roles = {row["id"]: row["role"] for row in reversed(rows) if "role" in row}
         self.failures = 0
@@ -515,7 +515,7 @@ class Run:
                     self.perform(step)
                     time.sleep(0.5)
                 focus = row.get("focus")
-                self.report(name, self.settle(row["expect"], focus))
+                self.report(name, self.settle(row.get("expect", []), focus))
             except RuntimeError as error:
                 self.report(name, [str(error)])
 
