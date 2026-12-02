@@ -13,8 +13,8 @@ if (!url || !port) {
   process.exit(2);
 }
 
-// Where the demo's buttons are at 500x600, in CSS pixels. To add a button: a row.
-const BUTTONS = { pages: [416, 29], push: [42, 121] };
+// Where the demo's buttons are at 500x600, in CSS pixels (Push under the transition picker). To add one: a row.
+const BUTTONS = { pages: [416, 29], push: [42, 205] };
 
 const lines = [];
 const { send, close } = await connect(port, (text) => {
