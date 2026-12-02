@@ -10,9 +10,9 @@
 //! A date picker: a trigger showing the value and a popover holding a [`Calendar`]. See docs/widgets-calendar.md.
 
 use gpui::{
-    App, AppContext as _, Context, ElementId, Entity, EventEmitter, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
+    App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
     prelude::FluentBuilder as _,
 };
 use jiff::civil::Weekday;
@@ -135,6 +135,7 @@ pub struct DatePicker {
     number_of_months: usize,
     first_day_of_week: Weekday,
     accessibility_id: Option<SharedString>,
+    focus_handle: Option<FocusHandle>,
     style: StyleRefinement,
 }
 
@@ -149,6 +150,7 @@ impl DatePicker {
             number_of_months: 1,
             first_day_of_week: Weekday::Sunday,
             accessibility_id: None,
+            focus_handle: None,
             style: StyleRefinement::default(),
         }
     }
@@ -172,6 +174,13 @@ impl DatePicker {
 
     pub fn number_of_months(mut self, count: usize) -> Self {
         self.number_of_months = count.max(1);
+        self
+    }
+
+    /// The trigger's focus handle, owned by the app (gpui-base's `DatePicker::new` takes one), so it can focus the
+    /// trigger itself.
+    pub fn track_focus(mut self, focus_handle: &FocusHandle) -> Self {
+        self.focus_handle = Some(focus_handle.clone());
         self
     }
 
@@ -220,6 +229,7 @@ impl RenderOnce for DatePicker {
             .track_focus(&focus)
             .trigger(
                 Button::new("trigger")
+                    .when_some(self.focus_handle, |this, focus| this.track_focus(&focus))
                     .debug_selector(|| "date-picker-trigger".into())
                     .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
                     .role(Role::ComboBox)

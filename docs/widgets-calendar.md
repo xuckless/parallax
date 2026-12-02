@@ -32,6 +32,11 @@ completes it, an earlier one restarts it.
 | Escape | Closes without picking; focus returns to the trigger |
 | Header buttons | Previous / next month (a page of years in the year view), month and year pickers |
 
+Automation and tests: `Calendar::accessibility_id("cal")` names the root `cal` and its parts `cal-prev`, `cal-next`,
+`cal-month`, `cal-year`, `cal-grid-<n>`, `cal-<date>` (days of a shown month), `cal-month-<m>`, `cal-year-<y>`;
+`DatePicker::accessibility_id("due")` names the trigger `due` and its calendar `due-calendar`. `DatePicker::track_focus`
+takes an app-owned focus handle for the trigger.
+
 Moving past the shown month pages to the keyboard day's month. Keys are one table (`DAY_KEYS`: key, shift → move);
 add a key with a row. The calendar is one tab stop; header buttons are ordinary `Button`s.
 

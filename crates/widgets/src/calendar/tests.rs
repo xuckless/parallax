@@ -298,6 +298,16 @@ fn day_keys_follow_the_wai_aria_table(cx: &mut TestAppContext) {
     }
 }
 
+/// The calendar is one tab stop: Tab reaches it (then the arrows move inside).
+#[gpui::test]
+fn tab_reaches_the_calendar(cx: &mut TestAppContext) {
+    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 9, 7))));
+    cx.update(|window, cx| window.blur(cx));
+    cx.update(|window, cx| window.focus_next(cx));
+    let focus = calendar.read_with(cx, |s, _| s.focus_handle.clone());
+    cx.update(|window, _| assert!(focus.is_focused(window)));
+}
+
 /// Enter and Space select the keyboard day and emit it; a disabled day is not selected.
 #[gpui::test]
 fn enter_and_space_select_the_keyboard_day(cx: &mut TestAppContext) {

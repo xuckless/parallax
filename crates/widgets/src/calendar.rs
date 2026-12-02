@@ -209,7 +209,8 @@ impl CalendarState {
     pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         let today = today();
         Self {
-            focus_handle: cx.focus_handle(),
+            // One tab stop for the whole grid (WAI-ARIA): Tab reaches it, arrows move inside.
+            focus_handle: cx.focus_handle().tab_stop(true),
             view: CalendarView::Day,
             date: Date::Single(None),
             current_year: today.year().into(),
