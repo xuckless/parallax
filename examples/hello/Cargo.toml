@@ -32,5 +32,6 @@ env_logger = "0.11"
 # The accessibility table test (src/a11y/tests.rs) drives GPUI's test platform; the table is JSON
 # (a11y/expected.json).
 [dev-dependencies]
+a11y-table = { path = "../../crates/a11y-table" }
 gpui = { workspace = true, features = ["test-support"] }
 serde_json = "1"
