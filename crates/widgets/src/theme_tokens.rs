@@ -10,7 +10,7 @@
 use std::time::Duration;
 
 use gpui::{BoxShadow, Hsla, Pixels, hsla, point, px};
-use parallax_motion::{Curves, ReduceMotion, Timing, Transition};
+use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
 /// Colour roles. Widgets name a role, never a colour; a preset fills every role.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -165,6 +165,19 @@ pub struct SizeTokens {
     pub list_max_height: Pixels,
     /// The widest a tooltip grows before its text wraps (gpui-kit's 200 px tooltip).
     pub tooltip_max_width: Pixels,
+    /// Dialog and sheet sizes.
+    pub dialogs: DialogMetrics,
+}
+
+/// Dialog and sheet sizes (dialog.rs); each still fits the window's visible area.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DialogMetrics {
+    /// A centred dialog's width (gpui-kit component `Dialog`'s 448 px).
+    pub width: Pixels,
+    /// A side sheet's width (gpui-kit component `Sheet`'s 350 px).
+    pub sheet_size: Pixels,
+    /// The widest a top or bottom sheet grows, centred beyond it (Flutter Material 3 `BottomSheet`'s 640 px).
+    pub sheet_max_width: Pixels,
 }
 
 /// The visible sizes of the toggles (checkbox.rs, radio.rs, switch.rs, slider.rs); each control's hit area is still at
@@ -222,6 +235,11 @@ impl SizeTokens {
             },
             list_max_height: px(320.),
             tooltip_max_width: px(200.),
+            dialogs: DialogMetrics {
+                width: px(448.),
+                sheet_size: px(350.),
+                sheet_max_width: px(640.),
+            },
         }
     }
 }
@@ -292,6 +310,8 @@ pub struct MotionTokens {
     pub open: Transition,
     /// A popup, popover or dialog going away.
     pub close: Transition,
+    /// A bottom sheet settling at a detent after a drag or `Modals::snap_to`, from the release velocity.
+    pub sheet: Transition,
     /// A control's colour following the pointer.
     pub hover: Transition,
     /// A switch's or slider's thumb moving to its new value (a drag follows the finger without it).
@@ -315,6 +335,13 @@ impl MotionTokens {
         MotionTokens {
             open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             close: Timing::new(Duration::from_millis(100), Curves::EASE_IN).into(),
+            // A critically damped spring that never overshoots, as UIKit's sheet and gorhom's
+            // (`overshootClamping`) settle; it keeps the release velocity.
+            sheet: Spring {
+                overshoot_clamping: true,
+                ..Spring::with_duration(Duration::from_millis(300), 1.)
+            }
+            .into(),
             hover: Timing::new(Duration::from_millis(100), Curves::EASE).into(),
             toggle: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             reduce_motion: ReduceMotion::System,

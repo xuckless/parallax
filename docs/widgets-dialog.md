@@ -1,61 +1,83 @@
 # Widget dialogs, alert dialogs and sheets
 
 [`dialog.rs`](../crates/widgets/src/dialog.rs): modal surfaces over the window, ported from gpui-base's dialog,
-alert dialog and sheet and GPUI Kit's window dialog stack ([ledger](../third_party/gpui-kit/PORTED.md)); the bottom
-sheet's drag is Flutter's `BottomSheet` rule ([Flutter ledger](../third_party/flutter/PORTED.md)). Keyboard follows
-the WAI-ARIA [dialog (modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) and
-[alert dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/) patterns. Overview: [widgets.md](widgets.md).
+alert dialog and sheet and GPUI Kit's component dialog and window stack ([ledger](../third_party/gpui-kit/PORTED.md));
+the bottom sheet's drag and detents are Flutter's ([Flutter ledger](../third_party/flutter/PORTED.md),
+[widgets-sheet.md](widgets-sheet.md)). Keyboard follows the WAI-ARIA [dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
+and [alert dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/) patterns. Overview: [widgets.md](widgets.md).
 
-`Modals` is a [`Root`](widgets-overlays.md) plugin that `parallax_widgets::init` registers: the window's stack of
-open dialogs, newest on top. Open one from any handler; the closure runs on every render.
+`Modals` is a [`Root`](widgets-overlays.md) plugin: the window's stack, newest on top. Open one from any handler;
+the closure runs on every render. `Modals::close` closes the newest, `close_all` all (neither asks nor tells).
 
 ```rust
-Button::new("delete").child("Delete…").on_click(|_, window, cx| {
-    Modals::open(window, cx, |dialog, _, _| {
-        dialog
-            .alert()                                   // Role::AlertDialog, the scrim does not close it
-            .title("Delete the file?")                 // heading and accessible name
-            .description("This cannot be undone.")    // accessible description
-            .accessibility_id("delete-dialog")
-            .footer(Button::new("cancel").child("Cancel").on_click(|_, w, cx| w.dispatch_action(Box::new(Cancel), cx)))
-            .footer(Button::new("ok").child("Delete").on_click(|_, w, cx| w.dispatch_action(Box::new(Confirm { secondary: false }), cx)))
-            .on_ok(|window, cx| { delete(); true })    // `false` keeps it open
-            .on_close(|reason, window, cx| …)          // Cancel, Confirm, ScrimPress or Drag
-    })?;                                               // Error::NoRoot when the root view is not a Root
-})
+Modals::open(window, cx, |dialog, _, _| {
+    dialog.alert()                                   // Role::AlertDialog: no scrim press, drag or close button
+        .title("Delete the file?").description("This cannot be undone.").accessibility_id("delete-dialog")
+        .footer(cancel_button).footer(delete_button)  // wrap onto rows on a narrow window
+        .on_ok(|window, cx| { delete(); true })       // `false` keeps it open; `on_cancel` likewise (PopScope)
+        .on_close(|reason, window, cx| …)             // Cancel, Confirm, ScrimPress, Drag or Back
+})?;                                                  // Error::NoRoot when the root view is not a Root
 ```
 
-`.sheet(Placement::Bottom)` presents it along a window edge instead (`Left`/`Right` are start/end, mirrored in RTL).
-`Modals::close(window, cx)` closes the newest without asking (no `on_close`); `.close_on_escape(false)` keeps Escape.
+Builders: `.sheet(Placement)` (`Left`/`Right` are start/end), `.width(px)` (centred; theme `size.dialogs.width`),
+`.size(len)` (a sheet across its edge), `.close_on_escape`, `.close_on_scrim_press`, `.close_button`, `.header(el)`,
+`.close_icon(el)`; a bottom sheet's detents and drag: [widgets-sheet.md](widgets-sheet.md).
 
 ## Input
 
 | Input | Result |
 |---|---|
-| Opening | Focus moves to the container, then after the first frame to its first control (unless the app focused one) |
-| Tab / Shift-Tab | Cycle inside the newest dialog (a focus trap) |
-| Escape, a control dispatching `Cancel` | `on_cancel` decides (default yes), then it closes: `CloseReason::Cancel` |
-| Enter, a control dispatching `Confirm` | `on_ok` decides, then `Confirm` (a focused button takes Enter itself) |
-| Press or tap on the scrim | Like Escape (`ScrimPress`); never for an alert dialog or a dialog under another |
-| Drag a bottom sheet's handle (touch or mouse) | The sheet follows; released, a downward fling over 700 px/s or a sheet less than half shown closes (`Drag`, through `on_cancel`), else it springs back |
+| Opening | Focus moves to the first control after the first frame; the close button is last in Tab order |
+| Tab / Shift-Tab | Cycle inside the newest modal dialog (a focus trap) |
+| Escape, close button, `Cancel` | `on_cancel` decides, then `CloseReason::Cancel` |
+| Enter, `Confirm` | `on_ok` decides, then `Confirm` |
+| Scrim press | `ScrimPress` if `close_on_scrim_press` (a dialog's default; an alert's is off). The scrim takes every press, wheel and hover: nothing behind scrolls or reacts |
+| Android back or predictive back, iOS edge swipe, browser back, Back key, mouse back | `on_cancel` decides, then `Back` (Flutter's `ModalRoute`): the top dialog claims back before a navigator and calls `set_framework_handles_back(true)` while open ([android-predictive-back.md](android-predictive-back.md)) |
+| A second Enter or click while it closes | Nothing: a closing dialog never answers again, and a shield takes presses during its exit |
 | Closing | Focus returns to what had it before opening |
+
+## Layout
+
+Title row (with the close button at its end), description, then the body, which scrolls between them and the
+footer (component's dialog layout). A dialog is `size.dialogs.width` wide, centred in the window's visible area
+(`Window::fully_visible_bounds`: safe area and on-screen keyboard out), at most that area less
+`size.overlay_margin`. A sheet reaches under the safe area on its own edge and pads its content by it; the keyboard
+lifts it. Sheets are bordered and rounded only on the edge facing the content.
 
 ## Screen readers
 
-The surface is `Role::Dialog` or `Role::AlertDialog`, named by the title, described by the description, with
-`.accessibility_id(…)`. The newest dialog is marked modal (`is_modal`), which tells screen readers the content
-behind it, and any dialog below, is inert; GPUI has no `aria-modal` setter, so it goes on the node directly.
+`Role::Dialog` or `Role::AlertDialog`, named by the title, described by the description, `.accessibility_id(…)`; the
+close button is `<id>-close` ("Close"). The newest modal dialog is marked modal (`is_modal`). Openers set
+`.aria_has_popup(HasPopup::Dialog)` (patch 0108), as the demo's do.
 
-## Look and motion
+## Styling and motion
 
-Scrim: `material.scrim`. Surface: `material.surface`, `colors.border`, `radius.lg`, `shadow.lg`,
-`size.overlay_padding`, at most the window less `size.overlay_margin` on each side (a sheet spans its edge); title
-in the large control font, description in `muted_foreground`. The bottom sheet's handle is a `size.min_touch_target`
-tall hit area. Opening runs `motion.open`, closing `motion.close`: a dialog fades, a sheet slides from its edge, the
-scrim fades with both; a closing dialog stays drawn until its motion ends. Reduced motion: one frame each way.
+[widgets-styling.md](widgets-styling.md). GPUI `Styled` on the `Dialog` styles the surface.
+
+| Parts (`DialogPart`) | States | Motion (`DialogMotion`) |
+|---|---|---|
+| `Scrim`, `Surface`, `Grabber`, `Header`, `Title`, `Description`, `CloseButton`, `Body`, `Footer` | `Open` until it starts closing; `Pressed` while a bottom sheet is dragged | `enter` (`motion.open`), `exit` (`motion.close`), `snap` (`motion.sheet`) |
+
+## Parity
+
+| Feature | gpui-kit | Flutter | Radix / React Aria | RN (gorhom, paper) | Parallax |
+|---|---|---|---|---|---|
+| Scrolling body, fixed header and footer | yes | `scrollable` | CSS | `BottomSheetScrollView` | yes |
+| Width, sheet size | yes | `constraints` | CSS | yes | yes |
+| Safe area, keyboard | `window_safe_insets` | `viewInsets` | visualViewport | `keyboardBehavior` | yes |
+| Scroll lock behind | occluding layer | `ModalBarrier` | `RemoveScroll` / `usePreventScroll` | yes | yes |
+| No double answer while closing | yes | route pops once | yes | yes | yes |
+| Platform back closes the top one | n/a | `ModalRoute` | browser only | `onRequestClose` | yes |
+| Scrim press opt-out, close button, footer wrap, close all | yes | `barrierDismissible`, `OverflowBar` | `Dialog.Close` | paper `Dialog.Actions` | yes |
+| Initial focus choice | `autofocus` | `autofocus` | `onOpenAutoFocus` | n/a | deferred: first control, close button last |
+| Default OK/Cancel footer, element title | yes | `AlertDialog` | n/a | paper | deferred: compose two Buttons; `.header(el)` slot |
+| Handle to close a non-top dialog, non-modal dialog | `DialogHandle`, `overlay_interactive` | routes | `isNonModal` | n/a | deferred (sheets: undimmed detents) |
 
 ## Tests
 
-`cargo test -p parallax-widgets dialog`: gpui-base's dialog, alert and sheet rows, Flutter's drag rule as a table and
-its bottom-sheet drag cases, focus in/trapped/returned, close reasons, stacking and the modal flag, sheet edges in
-both directions, touch, mouse drag and reduced motion.
+`cargo test -p parallax-widgets dialog`: gpui-base's rows ([tests.rs](../crates/widgets/src/dialog/tests.rs)) and
+one row per gap closed in the completeness round ([tests/fixes.rs](../crates/widgets/src/dialog/tests/fixes.rs)).
+Demo rows: examples/widgets' Overlays screen ([widgets-checks.md](widgets-checks.md)).
+Android back (API 35 emulator, 2026-12-02): with "Delete…" open, `adb shell input keyevent 4` closes it ("Last:
+Kept") and the Activity stays; on "Details" the first back hides the keyboard, the second closes the sheet, a third
+with nothing open finishes the Activity.

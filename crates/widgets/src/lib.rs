@@ -63,7 +63,10 @@ pub use date_picker::{
     DateEntry, DatePicker, DatePickerEvent, DatePickerMotion, DatePickerPart, DatePickerState,
     DatePresetValue, DateRangePreset,
 };
-pub use dialog::{CloseReason, DIALOG_PRIORITY, Dialog, DialogKind, Modals, Presentation};
+pub use dialog::{
+    CloseReason, DIALOG_PRIORITY, Detent, Dialog, DialogKind, DialogMotion, DialogPart,
+    KeyboardBehavior, Modals, Presentation,
+};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
@@ -84,8 +87,8 @@ pub use styled::{RoleOverride, StyledExt};
 pub use switch::Switch;
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_tokens::{
-    ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, RadiusTokens,
-    ShadowTokens, SizeTokens, ToggleMetrics,
+    ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
+    MotionTokens, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use time_field::{
     DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,

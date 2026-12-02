@@ -8,6 +8,21 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-widgets` dialogs and sheets: the body scrolls between a fixed header and footer; `Dialog::width`
+  (theme `size.dialogs`), `size`, `close_on_scrim_press`, `drag_to_close`, `close_button` (on for a dialog, last
+  in Tab order), `header`, `close_icon`; `Modals::close_all`; footer buttons wrap; dialogs keep inside the safe
+  area and above the on-screen keyboard, sheets reach under the safe area on their edge; the scrim takes the
+  wheel and hover; platform back (Android back and predictive back, iOS edge swipe, browser back, Back key, mouse
+  back) closes the top dialog through `on_cancel` (`CloseReason::Back`, new variant: breaking for exhaustive
+  matches); sheets bordered and rounded only on their inner edge. Fixed: a second Enter or click while a dialog
+  closed ran its `on_ok` and `on_close` again. docs/widgets-dialog.md.
+- `parallax-widgets` bottom sheets: detents (`Detent::{Fraction, Height, FitContent}`, `MEDIUM`, `LARGE`),
+  `start_detent`, `Modals::snap_to`/`detent`, `on_detent_change`, Flutter's snap rule and scroll hand-off, a drag
+  anywhere on the sheet, `largest_undimmed_detent` (non-modal below it), `KeyboardBehavior`, an adjustable grabber
+  (`grabber`), `detached`, a 640 px max width. Theme: `motion.sheet`. docs/widgets-sheet.md.
+- `parallax-widgets` dialog styling: `Styled` on `Dialog`, `DialogPart` × `State` styles, `DialogMotion`
+  (`enter`, `exit`, `snap`).
+
 - `parallax-widgets`: the theme as data (`Theme`: colour roles, control sizes, the touch-target minimum from the
   platform behaviour table, radius, shadow, motion and material tokens; the neutral light and dark preset, set with
   `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),
