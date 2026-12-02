@@ -157,27 +157,30 @@ struct NestedPopoverHarness;
 
 impl Render for NestedPopoverHarness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Popover::new("outer-popover")
-            .trigger_with(|_, _, _| div().size(px(40.)).child("Open").into_any_element())
-            .content(|_, _, _| {
-                div()
-                    .debug_selector(|| "outer-popover-content".into())
-                    .size(px(40.))
-                    .child(
-                        Popover::new("inner-popover")
-                            .trigger_with(|_, _, _| {
-                                div()
-                                    .debug_selector(|| "inner-popover-trigger".into())
-                                    .size(px(20.))
-                                    .into_any_element()
-                            })
-                            .content(|_, _, _| {
-                                div()
-                                    .debug_selector(|| "inner-popover-content".into())
-                                    .size(px(120.))
-                            }),
-                    )
-            })
+        // In a block, so the outer trigger is its own size and not the whole window: a popup opens beside its trigger.
+        div().child(
+            Popover::new("outer-popover")
+                .trigger_with(|_, _, _| div().size(px(40.)).child("Open").into_any_element())
+                .content(|_, _, _| {
+                    div()
+                        .debug_selector(|| "outer-popover-content".into())
+                        .size(px(40.))
+                        .child(
+                            Popover::new("inner-popover")
+                                .trigger_with(|_, _, _| {
+                                    div()
+                                        .debug_selector(|| "inner-popover-trigger".into())
+                                        .size(px(20.))
+                                        .into_any_element()
+                                })
+                                .content(|_, _, _| {
+                                    div()
+                                        .debug_selector(|| "inner-popover-content".into())
+                                        .size(px(120.))
+                                }),
+                        )
+                }),
+        )
     }
 }
 
@@ -453,5 +456,135 @@ fn a_screen_reader_click_on_the_trigger_toggles_the_popover(cx: &mut TestAppCont
         });
         settle(cx);
         assert_eq!(trigger_and_dialog(cx).1, expected, "{name}");
+    }
+}
+
+/// A popover whose 50 × 30 content may or may not draw the theme's surface.
+struct AppearanceHarness {
+    appearance: bool,
+}
+
+impl Render for AppearanceHarness {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().child(
+            Popover::new("appearance-popover")
+                .appearance(self.appearance)
+                .default_open(true)
+                .trigger_with(|_, _, _| div().size(px(40.)).into_any_element())
+                .content(|_, _, _| {
+                    div()
+                        .debug_selector(|| "panel".into())
+                        .w(px(50.))
+                        .h(px(30.))
+                }),
+        )
+    }
+}
+
+/// gpui-kit component `appearance(false)`: no themed surface, so the app's panel is the whole popover.
+#[gpui::test]
+fn appearance_false_drops_the_themed_surface(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let size = cx.update(|cx| cx.theme().size);
+    // (appearance, how far the panel sits below the trigger)
+    let rows = [
+        (
+            true,
+            size.overlay_offset + size.border_width + size.overlay_padding,
+        ),
+        (false, size.overlay_offset),
+    ];
+    for (appearance, gap) in rows {
+        let (_, cx) = cx.add_window_view(move |_, _| AppearanceHarness { appearance });
+        settle(cx);
+        let panel = cx.debug_bounds("panel").expect("the popover opens");
+        assert_eq!(panel.top(), px(40.) + gap, "appearance {appearance}");
+    }
+}
+
+/// An open popover built by `build`, over a 40 px trigger and a 50 × 30 panel.
+struct StyledPopover {
+    build: fn(Popover) -> Popover,
+}
+
+impl Render for StyledPopover {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().child((self.build)(
+            Popover::new("styled-popover")
+                .default_open(true)
+                .trigger_with(|_, _, _| div().size(px(40.)).into_any_element())
+                .content(|_, _, _| {
+                    div()
+                        .debug_selector(|| "panel".into())
+                        .w(px(50.))
+                        .h(px(30.))
+                }),
+        ))
+    }
+}
+
+/// The styling contract (docs/widgets-styling.md): a root style (the box around the trigger), a part style and a
+/// part × state style each move the panel. (name, build, panel top past the theme's offset and border)
+#[gpui::test]
+fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let size = cx.update(|cx| cx.theme().size);
+    type Build = fn(Popover) -> Popover;
+    let rows: [(&str, Build, gpui::Pixels); 4] = [
+        ("theme look", |p| p, px(40.) + size.overlay_padding),
+        (
+            "root style",
+            |p| p.pb(px(20.)),
+            px(60.) + size.overlay_padding,
+        ),
+        (
+            "part style",
+            |p| p.part(PopoverPart::Surface, |s| s.pt(px(30.))),
+            px(70.),
+        ),
+        (
+            "part in the open state",
+            |p| p.part_state(PopoverPart::Surface, State::Open, |s| s.pt(px(5.))),
+            px(45.),
+        ),
+    ];
+    for (name, build, top) in rows {
+        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build });
+        settle(cx);
+        let panel = cx.debug_bounds("panel").expect("the popover opens");
+        assert_eq!(
+            panel.top(),
+            top + size.overlay_offset + size.border_width,
+            "{name}"
+        );
+    }
+}
+
+/// `PopoverMotion`: closing runs the app's transition. (long close override, content still drawn after the theme's
+/// close would have finished)
+#[gpui::test]
+fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    type Build = fn(Popover) -> Popover;
+    let rows: [(Build, bool); 2] = [
+        (|p| p, false),
+        (
+            |p| {
+                p.motion(|m| {
+                    m.close(parallax_motion::Timing::new(
+                        Duration::from_secs(10),
+                        parallax_motion::Curves::LINEAR,
+                    ))
+                })
+            },
+            true,
+        ),
+    ];
+    for (build, lingers) in rows {
+        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build });
+        settle(cx);
+        cx.simulate_click(point(px(600.), px(600.)), Default::default());
+        settle(cx);
+        assert_eq!(cx.debug_bounds("panel").is_some(), lingers);
     }
 }
