@@ -629,7 +629,11 @@ impl RenderOnce for DatePicker {
         div()
             .id(self.id)
             .when(self.entry == DateEntry::Field, |this| {
-                this.role(Role::Group).aria_label(self.label.clone())
+                this.role(Role::Group)
+                    .aria_label(self.label.clone())
+                    .when_some(self.accessibility_id.clone(), |this, id| {
+                        this.accessibility_id(id)
+                    })
             })
             .flex()
             .items_center()
