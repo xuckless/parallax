@@ -63,7 +63,7 @@ pub use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
 pub use menu::{ContextMenu, DropdownMenu, MenuItem, MenuState};
-pub use popover::{Popover, PopoverState};
+pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
 pub use radio::{Radio, RadioGroup};
@@ -81,7 +81,7 @@ pub use theme_tokens::{
     ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use toggle_control::ToggleStyles;
-pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer};
+pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
 
 use gpui::App;
 
