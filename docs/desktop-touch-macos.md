@@ -3,7 +3,7 @@
 Patches [0025](../patches/0025-touch-macos-translation.patch) (the decisions, on plain values) and
 [0026](../patches/0026-touch-macos-recognizer.patch) (the AppKit glue) feed direct touches (a touchscreen Mac, or an
 iPad used as a Sidecar display) into GPUI as `TouchEvent`s, from macOS 27; [0024](../patches/0024-uptime-instant-apple.patch)
-moves the time stamp maths into gpui_apple for them and iOS. Phase 3 `touch-macos` in [ROADMAP.md](../ROADMAP.md).
+moves the time stamp maths into gpui_apple for them and iOS. Gate 3's traces: [traces-desktop.md](traces-desktop.md).
 
 ## How AppKit delivers touches (MacOSX27.2.sdk headers)
 

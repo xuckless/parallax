@@ -2,7 +2,7 @@
 
 Screen readers cannot read GPUI's canvas, so on the web [parallax-web](../crates/web/) keeps a hidden ARIA DOM over it,
 built from GPUI's AccessKit tree: Flutter's web engine semantics (`lib/web_ui/lib/src/engine/semantics/`), ported
-([PORTED.md](../third_party/flutter/PORTED.md)). Plan and owner decisions: [ROADMAP.md](../ROADMAP.md), Phase 6.
+([PORTED.md](../third_party/flutter/PORTED.md)). Owner decisions: [AGENTS.md](../AGENTS.md), Accessibility; gate: [gate-6.md](gate-6.md).
 
 ## How it fits
 

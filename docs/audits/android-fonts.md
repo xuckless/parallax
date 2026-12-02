@@ -76,5 +76,5 @@ thread at startup: measure, then lead decides caching/deferral. (3) OEM XML quir
 - [ ] Build `fontdb::Database` from listed files (by path), generic families from aliases, CBDT emoji preferred on API 33+.
 - [ ] Pass app locale from the Activity over JNI into `FontSystem`.
 - [ ] Verify emoji detection for `NotoColorEmojiLegacy`; patch `check_is_known_emoji_font` if needed.
-- [ ] Measure font-db startup time on a low-end device; record in ROADMAP "Upstream notes".
+- [ ] Measure font-db startup time on a low-end device; record in [upstream-notes.md](../upstream-notes.md).
 - [ ] Example screen: Latin, CJK (ja/zh), RTL, Indic, emoji; smoke on API 28, 33, 35 emulators.

@@ -4,7 +4,7 @@ The **Accessibility** button, last on hello's main screen so nothing above it mo
 [smoke and trace scripts](examples-run.md), opens a screen with one of each control a screen reader has to read and
 drive: [a11y.rs](../examples/hello/src/a11y.rs). **Back** returns to the main screen. It works by touch, mouse and
 keyboard (Tab and Shift-Tab move focus) on every target, and with a screen reader where the target has an adapter
-([ROADMAP.md](../ROADMAP.md), Phase 6).
+([gate-6.md](gate-6.md)).
 
 | Id | What it is |
 |---|---|

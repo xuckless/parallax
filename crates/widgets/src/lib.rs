@@ -1,7 +1,5 @@
 //! Stylable widgets for GPUI: behaviour ported from GPUI Kit's `gpui-base`, every look read from a [`theme`] given as
 //! data. See docs/widgets.md.
-//!
-//! Lanes fill the modules below (Wave 19); each module's doc names its owner until it lands.
 
 // Foundation: theme, overlay infrastructure and shared helpers (docs/widgets-theme.md, docs/widgets-overlays.md).
 mod a11y_disabled;
@@ -47,7 +45,7 @@ pub mod combobox_root;
 pub mod select;
 pub mod select_list;
 pub mod select_root;
-// Feedback (Wave 19 batch 3): toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
+// Feedback: toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
 mod animate;
 pub mod badge;
 pub mod progress;
@@ -55,11 +53,11 @@ pub mod skeleton;
 pub mod spinner;
 pub mod theme_feedback;
 pub mod toast;
-// Overlays lane (Wave 19 batch 2): tooltip, menu, dialog and sheet.
+// Overlays lane: tooltip, menu, dialog and sheet.
 pub mod dialog;
 pub mod menu;
 pub mod tooltip;
-// Lists and scrolling (Wave 19 batch 3): scroll view with pull to refresh, list rows and sections, virtual list,
+// Lists and scrolling: scroll view with pull to refresh, list rows and sections, virtual list,
 // card, avatar (docs/widgets-lists.md).
 pub mod avatar;
 pub mod card;
@@ -71,7 +69,7 @@ pub mod scrollbar;
 pub mod swipe;
 pub mod theme_lists;
 pub mod virtual_list;
-// Navigation chrome (Wave 19 batch 3): app bar, tab bar and tab stacks, tabs, segmented control
+// Navigation chrome: app bar, tab bar and tab stacks, tabs, segmented control
 // (docs/widgets-navigation.md).
 pub mod app_bar;
 mod indicator;

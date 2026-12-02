@@ -1,6 +1,6 @@
 # Android spike
 
-Phase 1 spike ([ROADMAP.md](../ROADMAP.md), "Spike"): throwaway code, kept only as this write-up. Result, on the
+Phase 1 spike: throwaway code, kept only as this write-up. Result, on the
 Android emulator (API 35, x86_64): **GPUI drew a box from the Android main thread through `gpui_wgpu`, and a tap
 changed its colour**, on both Vulkan and GL. Rules it was checked against: [AGENTS.md](../AGENTS.md) (Android glue,
 Android threading, Renderer). Pinned upstream: `gpui-pre` 0.3.14, wgpu 30.0.2.

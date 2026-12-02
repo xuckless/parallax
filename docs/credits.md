@@ -29,8 +29,8 @@ crates ([gpui-fork-crates.md](gpui-fork-crates.md)). Not affiliated with or endo
 
 Read, not copied: [gpui-component](https://github.com/longbridge/gpui-component) (Apache-2.0) for touch selection
 ([text-selection-tests.md](text-selection-tests.md)) and its `gpui-webview` crate for native views
-([ROADMAP.md](../ROADMAP.md)); its widgets are planned as ports (ROADMAP Wave 19). Flutter's `AccessibilityBridge.java`
-and `SemanticsObject.mm` are the oracle for accessibility (v0.2.x). Copyleft code (Zed's editor and text crates,
+([native-view.md](native-view.md)); its widgets, now GPUI Kit's `gpui-base`, are ported into [parallax-widgets](widgets.md). Flutter's `AccessibilityBridge.java`
+and `SemanticsObject.mm` are the oracle for accessibility. Copyleft code (Zed's editor and text crates,
 GPL) is never copied.
 
 ## Bundled files

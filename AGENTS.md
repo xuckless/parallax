@@ -19,10 +19,13 @@ Upstream GPUI already covers a lot. Parallax fills only the gaps:
 | Android | Nothing | `parallax-android`: whole backend, built on Flutter's ported Android embedding |
 | Desktop touch | Nothing on Windows, Linux, macOS | Patches feeding `TouchEvent` from each OS |
 | Accessibility | AccessKit tree in core; macOS, Windows and Linux adapters | Android adapter, iOS adapter (`parallax-ios`), web semantics DOM, gaps elsewhere |
-| Tooling | Nothing for mobile builds | `cargo-parallax` CLI |
+| Native views | macOS only | Native views under GPUI on Wayland, Windows, iOS, Android and the web (patches plus backend code) |
+| Motion | Animation element, `SpringConfig` | `parallax-motion`: retargetable values, drivers, chains, page stack and per-platform transitions |
+| Widgets | Nothing | `parallax-widgets`: stylable everyday widgets, theme as data; OS looks as presets over them |
+| Tooling | Nothing for mobile builds | `cargo-parallax` CLI, plugin template |
 
-Upstream also has a text-scale hook (`Platform::text_scale_factor`, Zed ec7624f) filled only on Linux; Android, iOS and web
-could fill it. Re-check this table against upstream at every sync. Upstream moves fast; never assume a gap is still a gap.
+Upstream's text-scale hook (`Platform::text_scale_factor`, Zed ec7624f) is filled by upstream on Linux and by Parallax
+on Android, iOS and the web. Re-check this table against upstream at every sync. Upstream moves fast; never assume a gap is still a gap.
 
 ## Flutter is the second source of truth
 
@@ -35,8 +38,8 @@ does not reinvent that. It ports Flutter's work, credits it, and keeps tracking 
 | Android embedding, engine-bound files: `FlutterActivity`, `FlutterView`, `FlutterSurfaceView` | **Reference only.** Parallax writes its own small Activity and View, reading Flutter's for lifecycle, surface and inset handling. |
 | iOS text input (`FlutterTextInputPlugin.mm` and its tests) | **Test oracle.** Its test cases become table-driven tests against upstream `gpui_ios`; failures get Flutter's fix as a patch to our fork. |
 | Web text editing (`text_editing.dart`: per-browser strategies) | Test oracle for upstream `gpui_web`; fixes as patches or in `parallax-web`. |
-| Framework algorithms (`velocity_tracker.dart`, `lsq_solver.dart`, `scroll_physics.dart`, `scroll_simulation.dart`, `friction_simulation.dart`, `scale.dart`, `overscroll_indicator.dart`, `constants.dart`) | Tests first run against upstream `gestures.rs` / `ScrollPhysics` / `SpringConfig`; where upstream fails or lacks the feature, Flutter's code is ported into the fork (Waves 11–12). Upstream's spring passed Flutter's cases, so it stays. |
-| Platform behaviour (`TargetPlatform` defaults, selection handles, magnifier, text toolbar, haptics, touch-target minimums) | Ported as behaviour plus one target → behaviour table. No Material or Cupertino widgets on v0.1.x and v0.2.x; v0.3.x's OS style presets draw each OS's look as theme data (owner decision, 2026-11-27). |
+| Framework algorithms (`velocity_tracker.dart`, `lsq_solver.dart`, `scroll_physics.dart`, `scroll_simulation.dart`, `friction_simulation.dart`, `scale.dart`, `overscroll_indicator.dart`, `constants.dart`) | Tests first run against upstream `gestures.rs` / `ScrollPhysics` / `SpringConfig`; where upstream fails or lacks the feature, Flutter's code is ported into the fork. Upstream's spring passed Flutter's cases, so it stays. |
+| Platform behaviour (`TargetPlatform` defaults, selection handles, magnifier, text toolbar, haptics, touch-target minimums) | Ported as behaviour plus one target → behaviour table. No Material or Cupertino widgets: `parallax-widgets` has no fixed look, and the OS style presets draw each OS's look as theme data over them (owner decision, 2026-11-27). |
 | Accessibility (`AccessibilityBridge.java`, `SemanticsObject.mm`) | Oracle only. Adapters come from AccessKit (`accesskit_android`, others). |
 
 Rules for ported code:
@@ -79,13 +82,16 @@ Rules for ported code:
 | Desktop touch | First-class and always compiled in. No `touch` cargo feature. Behaviour depends on pointer type at runtime, never on OS. |
 | Gesture parity | Checked by replaying recorded touch traces (Android emulator, iOS simulator, browser until the owner has devices) through the gesture and physics test tables; outcomes must match on every platform. |
 | iOS text input limit | Fixes go in as patches to `gpui_ios` until they total about 800 lines (ported test tables don't count) (the "Zed rejects 3" trigger returns if upstreaming resumes). Past that, iOS text input moves into its own Parallax crate. |
-| Releases | v0.1.x, v0.2.x and v0.3.x were rolling lines (owner decision, 2026-11-27). From 0.4.0 the API rule applies (owner decision, 2026-12-02): apps and plugins depend on the facade `parallax` only; Parallax's own API is source-compatible within a line (`cargo-semver-checks`, `#[deprecated]` shims for at least two lines); GPUI is re-exported as `parallax::gpui`, not wrapped; any breaking change opens the next 0.N line, patch releases only add or fix. See ROADMAP Releases. |
-| Accessibility | AccessKit adapters plus a web semantics DOM. Ships on the v0.2.x line, not in v0.1.x. iOS: a `parallax-ios` crate wires `accesskit_ios`, with a small hook patch to `gpui_ios`. |
+| Releases | The API rule (owner decision, 2026-12-02; from 0.4.0): apps and plugin crates depend on the facade `parallax` only; Parallax's own API (Tier A) is source-compatible within a line (`cargo-semver-checks` in CI, `#[deprecated]` shims living at least two lines); GPUI is re-exported as `parallax::gpui`, not wrapped; any breaking change opens the next 0.N line, patch releases only add or fix; a breaking line opens at most every 6–8 weeks; fixes for the current line ship from `release/0.N`. Details: ROADMAP, Releases and the API rule. |
+| Accessibility | AccessKit adapters plus a web semantics DOM, native views in the tree (a placeholder node per view, or a graft of its own tree) on every target. AccessKit stays on upstream's 0.24 line; 0.25-only fixes are ported as named commits (ledger `third_party/accesskit/PORTED.md`). iOS: `accesskit_ios` ported to objc2 0.6 in `parallax-ios`, with a small hook patch to `gpui_ios`. Web: Flutter's web engine semantics ported, turned on by Flutter's enabler, apps can force it. Desktop reading order: fork crates `parallax-accesskit-macos` / `-windows`. Text scale filled on Android, iOS and the web (owner decisions, 2026-11-28). |
+| Motion | `parallax-motion`, on GPUI's own animation element and springs, never beside them; GPUI patches only for small hooks. A small page stack (Flutter's `Navigator` core) gives per-platform page transitions and back; apps may drive pages themselves (owner decisions, 2026-12-01). |
+| Widgets | `parallax-widgets`: behaviour-only widgets ported from GPUI Kit's `gpui-base`, every look from a theme given as data. gpui-base's own motion, navigation and code editor are not ported (`parallax-motion` and the hello text field cover them) (owner decision, 2026-12-02). |
 | Gesture oracle tests | Drive GPUI through its test platform (events in, gestures and scroll offsets out). Pure maths (velocity, simulations) is tested in-crate inside its port patch; `scripts/patch-test.sh` runs them. |
 | Android fonts | Loaded on the main thread at startup. Measure; move off it only if startup exceeds the budget. |
 | Android renderer startup | The wgpu renderer is created on the main thread (about 0.5 s on the emulator). Same rule as fonts: measure, move only if over budget. |
 | Android emoji | Emoji glyphs are rasterized by Android itself (Canvas/Typeface over JNI) inside our Android text system and handed to GPUI's atlas, so every Android version draws its own colour emoji (COLRv1 included). |
 | iOS text selection | Native `UITextInteraction` on iOS. Flutter's selection behaviour is ported for Android and touch desktops. |
+| New features | Ship as plugin crates on the facade (`parallax-native-ui` is the first). After Gate 10 the core takes only bug fixes, upstream syncs, OS-release support and hooks a plugin provably can't do without (owner direction, 2026-12-02). |
 | Errors | Typed errors, no panics in library code (see below). |
 | Tests | Pure-logic unit tests plus example smoke runs (see below). |
 
@@ -101,15 +107,21 @@ crates/
   android/     parallax-android: Platform + PlatformWindow for Android
     java/      Flutter's Android embedding, ported as Java
     java-tests/ Flutter's Android tests, ported (Robolectric)
-  web/         parallax-web: gaps on top of gpui_web
-  ext/         parallax-ext: extension traits on GPUI elements
-  cli/         cargo-parallax: build/run on iOS, Android, web
-examples/      one app, built for every target
+  ios/         parallax-ios: accessibility on iOS (accesskit_ios ported to objc2 0.6)
+  web/         parallax-web: gaps on top of gpui_web (semantics DOM, …)
+  ext/         parallax-ext: extension traits on GPUI elements, the text selection engine
+  motion/      parallax-motion: motion library and page stack
+  widgets/     parallax-widgets: stylable widgets, theme as data
+  cli/         cargo-parallax: run and build on every target
+  a11y-table/  dev-only: checks an accessibility tree against an example's expected rows
+  touch-inject/ dev-only: synthetic touch, pen and mouse input on Windows
+examples/      built for every target: hello (the main app), motion, widgets, native-view
 docs/          how the code works: one lean file per topic, indexed in docs/README.md
 scripts/       upstream, patch, fork, Flutter, test and smoke tooling (see docs/)
-drafts/        git-ignored, owner-only: upstream drafts (patch rule 13)
+drafts/        git-ignored, owner-only: upstream/ drafts (patch rule 13), plans/ for waves, owner-checks.md
 third_party/
   flutter/     Flutter's LICENSE and PORTED.md (ledger of every ported file + pinned commit)
+  <source>/    the same (licence + PORTED.md) for every other ported source: accesskit, gpui-kit, react-native, …
 ```
 
 ## Upstream and patch rules
@@ -207,11 +219,10 @@ Hard rules:
 
 - Work from `ROADMAP.md`. Tick a box only when its work is merged and verified. A phase ends only when its gate passes.
 - Before finishing a change: `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `cargo test --workspace`.
-- New targets get a CI row (see ROADMAP Phase 0) in the same change.
+- New targets get a CI row ([ci.md](docs/ci.md)) in the same change.
 - Commits: one concern each, imperative subject line.
-- **Waves.** Work runs in waves of parallel agents, each in its own git worktree (and its own emulator port). Through
-  Wave 12: up to 5 agents per wave. After Wave 12 (owner decision, 2026-11-26): one wave per phase, up to 8 agents,
-  split into two batches where running all at once looks unsafe or overloading. Every wave gets two independent
+- **Waves.** Work runs in waves of parallel agents, each in its own git worktree (and its own emulator port): one wave
+  per phase, up to 8 agents (owner decision, 2026-11-26), split into two batches where running all at once looks unsafe or overloading. Every wave gets two independent
   reviews before merge: a Caveman Code review and a correctness review; their fixes land before the merge.
 - **Releases.** Every wave that changes what an app can see ships a release (dry-run, CI green, changelog, publish,
   tag): a patch on the current line if it only adds or fixes, the next 0.N line if it breaks anything. Internal-only
@@ -225,6 +236,6 @@ Hard rules:
   and each agent shuts its emulator down as soon as its check is done and stops its Gradle daemon (`./gradlew --stop`).
   Over budget, wait for another agent to finish rather than start more.
 - **Owner's Mac.** All files on `pixl-mac` live under `/Users/Shared/parallax/` (readable by the owner's account).
-  Waves that change iOS or macOS code `cargo check` there; once `cargo parallax run ios` exists they run `examples/hello`
-  on the iOS simulator. Interactive checks (IME, windows) are prepared there for the owner to run.
-- When upstream behaviour surprises you, write it down in `ROADMAP.md` under "Upstream notes" with the upstream commit.
+  Waves that change iOS or macOS code `cargo check` there and run `examples/hello` on the iOS simulator through
+  `cargo parallax run ios`. Interactive checks (IME, windows) are prepared there for the owner to run.
+- When upstream behaviour surprises you, add a row to [upstream-notes.md](docs/upstream-notes.md) with the upstream commit.

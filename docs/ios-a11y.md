@@ -4,7 +4,7 @@
 read GPUI's AccessKit tree. It is gpui_ios's accessibility host (patch 0082), installed for every `parallax::run` app:
 [ios-a11y-wiring.md](ios-a11y-wiring.md), with Parallax's additions (text fields, native views, show on screen).
 Flutter's test rows: [ios-a11y-oracle.md](ios-a11y-oracle.md); live checks and Dynamic Type (patch 0083):
-[ios-a11y-checks.md](ios-a11y-checks.md). Plan: [ROADMAP.md](../ROADMAP.md) Phase 6.
+[ios-a11y-checks.md](ios-a11y-checks.md). Gate: [gate-6.md](gate-6.md).
 
 ## What was ported, and why a port
 

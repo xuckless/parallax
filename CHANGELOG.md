@@ -2,7 +2,8 @@
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
 `parallax-web`, `parallax-ext`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
-[SemVer](https://semver.org/) (pre-1.0: a minor bump may break). Release lines: [ROADMAP.md](ROADMAP.md#releases).
+[SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
+[ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
 ## [Unreleased] (0.3.1)
 
@@ -1329,7 +1330,7 @@ Verified on the Android emulator (no real-device testing yet).
 ### Known limits
 
 - 53 Android platform methods are stubs (lifecycle, keys, clipboard, appearance, system services); see
-  [docs/android.md](docs/android.md#stubs-not-yet-on-android).
+  [docs/android-stubs.md](docs/android-stubs.md).
 - No text input or hardware keys on Android yet; no system fonts there yet.
 - The desktop tap → click in `hello` is checked by hand, not by a script.
 - `cargo parallax run android --release` still builds a debug-signed APK.

@@ -5,7 +5,7 @@ hands it to AccessKit's adapters, all Parallax fork crates ([accesskit-fork-crat
 `accesskit_unix` 0.22 on `accesskit_atspi_common` 0.19 on Linux (X11 and Wayland), `accesskit_macos` 0.26 on macOS
 and `accesskit_windows` 0.34 on Windows.
 Audited at Zed `ec7624f` (Wave 17) with [a11y-checks.md](a11y-checks.md)'s dumps; native views:
-[desktop-a11y-native-views.md](desktop-a11y-native-views.md). Plan: [ROADMAP.md, Phase 6](../ROADMAP.md#phase-6-accessibility-v02x).
+[desktop-a11y-native-views.md](desktop-a11y-native-views.md). Gate: [gate-6.md](gate-6.md).
 
 ## Per OS
 

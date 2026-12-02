@@ -3,7 +3,7 @@
 A `gpui::NativeView` shows an app's own `NSView` (macOS) or `UIView` (iOS) under GPUI's content: the Metal renderer
 in gpui_apple clears a transparent hole where the view's element paints, and the layer is non-opaque only while a
 view shows (opaque again with none). No copy of the view's content is made, and the view's own frames cause no GPUI
-frame. The plan and acceptance list: [ROADMAP.md, Phase: NativeView](../ROADMAP.md#phase-nativeview).
+frame. The acceptance list: [native-view-gate.md](native-view-gate.md).
 
 | | macOS | iOS |
 |---|---|---|
