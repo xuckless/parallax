@@ -68,9 +68,10 @@ pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
 pub use radio::{Radio, RadioGroup};
 pub use root::{Root, RootPlugin};
-pub use select::{Select, SelectEvent, SelectState};
+pub use select::{RenderValue, Select, SelectEvent, SelectState};
 pub use select_list::{
-    Filter, ListInput, ListPopup, RenderItem, SelectItem, Target, contains, starts_with,
+    Filter, ListInput, ListMotion, ListPart, ListPopup, ListState, ListStyles, RenderItem,
+    SelectItem, Target, contains, starts_with,
 };
 pub use select_root::SelectRoot;
 pub use slider::{Slider, SliderEvent, SliderState, SliderValue, Thumb};

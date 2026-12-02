@@ -23,12 +23,13 @@ use gpui::{
 };
 
 use crate::{
-    ComboboxRoot, ControlSize, LayoutDirection, StyledExt as _,
+    ComboboxRoot, ControlSize, LayoutDirection, StateStyle, StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     select_list::{
-        Filter, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, RenderItem,
-        SelectAndTab, SelectAndTabPrev, SelectItem, Target, anchored_list, contains, matches,
-        trailing, transition,
+        Filter, ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup, ListState,
+        ListStyles, ListSurface, MotionOverride, OPEN_CONTEXT, RenderItem, SelectAndTab,
+        SelectAndTabPrev, SelectItem, Target, anchored_list, contains, matches, trailing,
+        transition,
     },
     text_field::{Editing, TextField, TextFieldEvent},
 };
@@ -429,6 +430,8 @@ pub struct Combobox {
     render_item: Option<RenderItem>,
     loading_label: SharedString,
     clear_label: SharedString,
+    styles: ListStyles,
+    motion: Option<MotionOverride>,
     style: StyleRefinement,
 }
 
@@ -447,6 +450,8 @@ impl Combobox {
             render_item: None,
             loading_label: "Loading…".into(),
             clear_label: "Clear".into(),
+            styles: ListStyles::default(),
+            motion: None,
             style: StyleRefinement::default(),
         }
     }
@@ -513,6 +518,30 @@ impl Combobox {
         self.clear_label = label.into();
         self
     }
+
+    /// Refines one part of the list in every state (theme → this → state styles; docs/widgets-styling.md). The
+    /// field is a [`TextField`], styled through [`ComboboxState::field`].
+    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.styles = self.styles.part(part, build);
+        self
+    }
+
+    /// Refines one part while it is in `state`.
+    pub fn part_state(
+        mut self,
+        part: ListPart,
+        state: ListState,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.styles = self.styles.part_state(part, state, build);
+        self
+    }
+
+    /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY))`.
+    pub fn motion(mut self, motion: impl Fn(ListMotion) -> ListMotion + 'static) -> Self {
+        self.motion = Some(Rc::new(motion));
+        self
+    }
 }
 
 /// Styles the combobox's outer box.
@@ -548,6 +577,8 @@ impl RenderOnce for Combobox {
             max_height: self.menu_max_height,
             render_item: self.render_item,
             loading_label: self.loading_label,
+            styles: Rc::new(self.styles),
+            motion: self.motion,
         };
         let clear = (self.cleanable && has_value && !disabled).then(|| {
             let state = state.clone();
@@ -579,7 +610,7 @@ impl RenderOnce for Combobox {
                     })
                     .child(field),
             )
-            .child(trailing(clear, cx));
+            .child(trailing(clear, &look.styles, cx));
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
 
         // The field holds focus, so the root takes none of its own.

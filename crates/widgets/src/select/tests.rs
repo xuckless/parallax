@@ -11,7 +11,7 @@ use gpui::{
 
 use super::*;
 use crate::{
-    LayoutDirection,
+    LayoutDirection, ListPart, ListState,
     button::tests::{tap, touch},
     test_support::init_with_theme,
 };
@@ -874,4 +874,64 @@ fn the_list_keeps_clear_of_the_keyboard(cx: &mut TestAppContext) {
         .expect("a listbox");
     assert!(list.y1 / 2. <= 280., "above the keyboard: {}", list.y1 / 2.);
     assert!((list.y1 - list.y0) / 2. > 100., "still a list");
+}
+
+/// The styling contract (docs/widgets-styling.md): a root style, a part style, a part × state style and a motion
+/// override each take effect. Sizes are read from the accessibility tree's bounds.
+#[gpui::test]
+fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
+    let wide: Configure = |select| select.w(px(300.));
+    let surface: Configure = |select| select.part(ListPart::Surface, |style| style.w(px(260.)));
+    let open_trigger: Configure =
+        |select| select.part_state(ListPart::Trigger, ListState::Open, |style| style.h(px(64.)));
+    // (name, configure, keys, node, its width (else height), expected)
+    #[rustfmt::skip]
+    let rows: [(&str, Configure, &str, A11yRole, bool, f64); 4] = [
+        ("root: the outer box's width", wide, "escape", A11yRole::ComboBox, true, 300.),
+        ("part: the surface's width", surface, "down", A11yRole::ListBox, true, 260.),
+        ("part × state: the open trigger's height", open_trigger, "down", A11yRole::ComboBox, false, 64.),
+        ("part × state: not while closed", open_trigger, "escape", A11yRole::ComboBox, false, 48.),
+    ];
+    for (name, configure, keys, role, wide, expected) in rows {
+        let (cx, _) = harness_with(cx, fruits(), configure, px(0.));
+        cx.simulate_a11y_activation();
+        press(cx, keys);
+        settle(cx);
+        let bounds = tree(cx)
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == role)
+            .and_then(|(_, node)| node.bounds())
+            .expect("a node with bounds");
+        // Device pixels; the test window's scale factor is 2.
+        let measured = match wide {
+            true => (bounds.x1 - bounds.x0) / 2.,
+            false => (bounds.y1 - bounds.y0) / 2.,
+        };
+        assert_eq!(measured, expected, "{name}");
+    }
+
+    // Motion: a slow close keeps the list on screen past the theme's close.
+    let slow: Configure = |select| {
+        select.motion(|motion| {
+            motion.close(parallax_motion::Timing::new(
+                Duration::from_secs(2),
+                parallax_motion::Curves::LINEAR,
+            ))
+        })
+    };
+    let plain: Configure = |select| select;
+    for (name, configure, lingers) in [("theme close", plain, false), ("a 2 s close", slow, true)] {
+        let (cx, _) = harness_with(cx, fruits(), configure, px(0.));
+        cx.simulate_a11y_activation();
+        press(cx, "down");
+        settle(cx);
+        press(cx, "escape");
+        settle(cx);
+        let listbox = tree(cx)
+            .nodes
+            .iter()
+            .any(|(_, node)| node.role() == A11yRole::ListBox);
+        assert_eq!(listbox, lingers, "{name}");
+    }
 }

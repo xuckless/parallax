@@ -20,16 +20,18 @@ use web_time::Instant;
 use gpui::{
     Anchor, AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
     KeyBinding, ListSizingBehavior, MouseButton, ParentElement as _, Pixels, Role, ScrollStrategy,
-    SharedString, StatefulInteractiveElement as _, Styled as _, UniformListScrollHandle, Window,
-    canvas, div, prelude::FluentBuilder as _, relative, uniform_list,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _,
+    UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder as _, relative,
+    uniform_list,
 };
 
-use parallax_motion::Motion;
+use parallax_motion::{Motion, Transition};
 
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
-    LayoutDirection, Popup,
+    LayoutDirection, Popup, StateStyle, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
+    state_style::resolve_style,
 };
 
 /// The key context a select's or combobox's outer element takes while its list is open: Tab and Alt+Up commit then.
@@ -142,6 +144,153 @@ impl SelectItem {
 /// Draws an option's content in place of its label and description: the row (hit box, highlight, check) stays
 /// the list's, and the label stays the option's accessibility name.
 pub type RenderItem = Rc<dyn Fn(&SelectItem, &mut Window, &mut App) -> AnyElement>;
+
+/// The visible pieces of a select or combobox, each styled with `.part(ListPart::…, |s| …)` (docs/widgets-styling.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListPart {
+    /// The select's trigger box (a combobox's field draws itself).
+    Trigger,
+    /// The chosen label or placeholder in a select's trigger.
+    Value,
+    /// The ▾.
+    Caret,
+    /// The ✕ of a cleanable select or combobox.
+    Clear,
+    /// The list's surface.
+    Surface,
+    /// An option row.
+    Option,
+    /// An option's leading glyph.
+    OptionIcon,
+    /// An option's second line.
+    OptionDescription,
+    /// The chosen option's ✓.
+    Check,
+    /// A group's header row.
+    GroupHeader,
+    /// The loading row.
+    Loading,
+    /// The description or error line under a select.
+    HelpText,
+}
+
+/// States a part can be in. Their styles layer in this order over the part's own (later wins): [`STATE_ORDER`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListState {
+    /// The highlighted option (keyboard or pointer).
+    Active,
+    /// The chosen option.
+    Selected,
+    /// The trigger while it has keyboard focus.
+    Focused,
+    /// The trigger while its list is open.
+    Open,
+    /// The trigger and help text of an invalid select.
+    Invalid,
+    /// A disabled select, combobox or option: always last.
+    Disabled,
+}
+
+/// The layering order of state styles: the styling contract's (hover, focus, selected/open, invalid, then disabled
+/// last).
+const STATE_ORDER: [ListState; 6] = [
+    ListState::Active,
+    ListState::Focused,
+    ListState::Selected,
+    ListState::Open,
+    ListState::Invalid,
+    ListState::Disabled,
+];
+
+/// An app's styles for a list's parts: theme defaults → the part's style → its active states' styles, in
+/// [`STATE_ORDER`]. One row per (part, state); add rows with [`ListStyles::part`] and [`ListStyles::part_state`].
+#[derive(Clone, Default)]
+pub struct ListStyles {
+    rows: Vec<(ListPart, Option<ListState>, StyleRefinement)>,
+}
+
+impl ListStyles {
+    /// Refines `part` in every state.
+    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.rows
+            .push((part, None, build(StateStyle::default()).into_refinement()));
+        self
+    }
+
+    /// Refines `part` while it is in `state`.
+    pub fn part_state(
+        mut self,
+        part: ListPart,
+        state: ListState,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.rows.push((
+            part,
+            Some(state),
+            build(StateStyle::default()).into_refinement(),
+        ));
+        self
+    }
+
+    /// The app's refinement of `part` in the `active` states (laid over the theme's look by the caller).
+    pub fn resolve(&self, part: ListPart, active: &[ListState]) -> StyleRefinement {
+        let rows = |state: Option<ListState>| {
+            self.rows
+                .iter()
+                .filter(move |(at, on, _)| *at == part && *on == state)
+                .map(|(_, _, style)| style)
+        };
+        let base = resolve_style(&StyleRefinement::default(), rows(None));
+        let states = STATE_ORDER
+            .iter()
+            .filter(|state| active.contains(state))
+            .flat_map(|state| rows(Some(*state)));
+        resolve_style(&base, states)
+    }
+}
+
+/// Every transition a select's or combobox's list runs. Defaults are the theme's (`motion.open`, `motion.close`,
+/// `motion.hover`), so an app restyles every list with the theme; one widget overrides with `.motion(|m| …)`.
+/// Reduced motion still applies (parallax-motion's `MotionKind` table).
+#[derive(Clone)]
+pub struct ListMotion {
+    /// The list appearing (its opacity 0 → 1).
+    pub open: Transition,
+    /// The list going away.
+    pub close: Transition,
+    /// The highlight fading in on a newly active option.
+    pub highlight: Transition,
+}
+
+impl ListMotion {
+    /// The theme's transitions.
+    pub fn from_theme(cx: &App) -> Self {
+        let motion = &cx.theme().motion;
+        ListMotion {
+            open: motion.open.clone(),
+            close: motion.close.clone(),
+            highlight: motion.hover.clone(),
+        }
+    }
+
+    pub fn open(mut self, transition: impl Into<Transition>) -> Self {
+        self.open = transition.into();
+        self
+    }
+
+    pub fn close(mut self, transition: impl Into<Transition>) -> Self {
+        self.close = transition.into();
+        self
+    }
+
+    pub fn highlight(mut self, transition: impl Into<Transition>) -> Self {
+        self.highlight = transition.into();
+        self
+    }
+}
+
+/// A widget's motion override: applied to the theme's [`ListMotion`] when the list next moves.
+pub type MotionOverride = Rc<dyn Fn(ListMotion) -> ListMotion>;
 
 /// Whether a combobox shows `item` for the typed text.
 pub type Filter = Rc<dyn Fn(&SelectItem, &str) -> bool>;
@@ -414,6 +563,10 @@ fn line_of(lines: &[Line], row: usize) -> Option<usize> {
 pub(crate) struct ListSurface {
     popup: ListPopup,
     reveal: Motion<f32>,
+    /// The active option's highlight: 0 → 1 by `ListMotion::highlight` each time another option becomes active.
+    highlight: Motion<f32>,
+    /// The widget's motion override, from its last frame.
+    pub motion: Option<MotionOverride>,
     /// Held while open, so a popover around the select knows a popup opened from inside it.
     deferred: Option<DeferredPopover>,
     pub scroll: UniformListScrollHandle,
@@ -430,6 +583,8 @@ impl ListSurface {
         Self {
             popup: ListPopup::Closed,
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            highlight: Motion::new(1.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            motion: None,
             deferred: None,
             scroll: UniformListScrollHandle::new(),
             scroll_to: None,
@@ -447,15 +602,31 @@ impl ListSurface {
         self.popup.is_open() || self.reveal.value() > 0.
     }
 
-    /// The list's opacity this frame.
-    pub fn sample(&mut self, window: &mut gpui::Window, cx: &mut App) -> f32 {
-        self.reveal.sample(window, cx)
+    /// The list's opacity and the highlight's strength this frame.
+    pub fn sample(&mut self, window: &mut gpui::Window, cx: &mut App) -> (f32, f32) {
+        (
+            self.reveal.sample(window, cx),
+            self.highlight.sample(window, cx),
+        )
+    }
+
+    /// The transitions in force: the theme's, with the widget's override.
+    pub fn motion(&self, cx: &App) -> ListMotion {
+        let theme = ListMotion::from_theme(cx);
+        match &self.motion {
+            Some(override_motion) => override_motion(theme),
+            None => theme,
+        }
     }
 
     /// Moves to `next`; a new active option is scrolled into view when `reveal` (see [`ListInput::reveals`]).
     pub fn set(&mut self, next: ListPopup, reveal: bool, cx: &mut App) {
+        let motion = self.motion(cx);
+        if next.is_open() && next.active().is_some() && next.active() != self.popup.active() {
+            self.highlight.set(0.);
+            self.highlight.to(1., motion.highlight.clone());
+        }
         if next.is_open() != self.popup.is_open() {
-            let motion = &cx.theme().motion;
             let (target, transition) = match next {
                 ListPopup::Open { .. } => (1., motion.open.clone()),
                 ListPopup::Closed => (0., motion.close.clone()),
@@ -516,6 +687,10 @@ pub(crate) struct ListLook {
     pub render_item: Option<RenderItem>,
     /// What the loading row says.
     pub loading_label: SharedString,
+    /// The app's part styles.
+    pub styles: Rc<ListStyles>,
+    /// The app's motion override.
+    pub motion: Option<MotionOverride>,
 }
 
 /// The trigger's visible box: input-like (gpui-kit's select look) — `colors.input` outline, `colors.ring` while
@@ -525,7 +700,8 @@ pub(crate) struct ListLook {
 pub(crate) fn trigger_box(
     look: &ListLook,
     outline: Outline,
-    text: Option<SharedString>,
+    states: &[ListState],
+    text: AnyElement,
     placeholder: bool,
     trailing: AnyElement,
     cx: &App,
@@ -563,9 +739,19 @@ pub(crate) fn trigger_box(
                 .text_ellipsis()
                 .when(rtl, |this| this.text_right())
                 .when(placeholder, |this| this.text_color(colors.muted_foreground))
-                .children(text),
+                .refine_style(&look.styles.resolve(ListPart::Value, states))
+                .child(text),
         )
         .child(trailing)
+        .refine_style(&look.styles.resolve(ListPart::Trigger, states))
+}
+
+/// The states a trigger is in (each flag names its state).
+pub(crate) fn trigger_states(flags: [(bool, ListState); 4]) -> Vec<ListState> {
+    flags
+        .into_iter()
+        .filter_map(|(on, state)| on.then_some(state))
+        .collect()
 }
 
 /// A trigger's outline by state, strongest first: invalid, lit (focused or open), plain.
@@ -600,6 +786,7 @@ impl Outline {
 /// box), so a finger can hit them. A press on the ✕ does not reach the trigger.
 pub(crate) fn trailing(
     clear: Option<(SharedString, Rc<dyn Fn(&mut Window, &mut App)>)>,
+    styles: &ListStyles,
     cx: &App,
 ) -> AnyElement {
     let theme = cx.theme();
@@ -623,8 +810,12 @@ pub(crate) fn trailing(
                 clear(window, cx);
             })
             .child(CLEAR)
+            .refine_style(&styles.resolve(ListPart::Clear, &[]))
             .into_any_element(),
-        None => slot.child(CARET).into_any_element(),
+        None => slot
+            .child(CARET)
+            .refine_style(&styles.resolve(ListPart::Caret, &[]))
+            .into_any_element(),
     }
 }
 
@@ -642,8 +833,9 @@ pub(crate) fn anchored_list<S: ListOwner>(
     window: &mut Window,
     cx: &mut App,
 ) -> Popup {
-    let (opacity, scroll_to) = state.update(cx, |state, cx| {
+    let ((opacity, highlight), scroll_to) = state.update(cx, |state, cx| {
         let surface = state.surface_mut();
+        surface.motion = look.motion.clone();
         (surface.sample(window, cx), surface.scroll_to.take())
     });
     let theme = cx.theme();
@@ -721,11 +913,12 @@ pub(crate) fn anchored_list<S: ListOwner>(
         let state = state.clone();
         // A select focuses its list; a combobox keeps focus in its field (`focus_handle`).
         let descendant_of = look.list_focus.is_none().then(|| focus_handle.clone());
-        let (lines, accessibility_id, render_item, loading_label) = (
+        let (lines, accessibility_id, render_item, loading_label, styles) = (
             lines.clone(),
             look.accessibility_id.clone(),
             look.render_item.clone(),
             look.loading_label.clone(),
+            look.styles.clone(),
         );
         move |range: Range<usize>, window: &mut Window, cx: &mut App| -> Vec<AnyElement> {
             // The options these lines draw, copied out so `render_item` can borrow the app.
@@ -783,6 +976,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
                         .aria_label(title.clone())
                         .text_color(colors.muted_foreground)
                         .child(text().flex_1().child(title))
+                        .refine_style(&styles.resolve(ListPart::GroupHeader, &[]))
                         .into_any_element(),
                     (ix, Line::Loading { divider }, _) => row(divider)
                         .id(("line", ix))
@@ -790,11 +984,20 @@ pub(crate) fn anchored_list<S: ListOwner>(
                         .aria_label(loading_label.clone())
                         .text_color(colors.muted_foreground)
                         .child(text().flex_1().child(loading_label.clone()))
+                        .refine_style(&styles.resolve(ListPart::Loading, &[]))
                         .into_any_element(),
                     (_, Line::Option { row: at, divider }, Some((item_ix, item))) => {
                         let is_active = active == Some(at);
                         let chosen = selected == Some(item_ix);
                         let (hover, pick) = (apply(ListInput::Hover), apply(ListInput::Pick));
+                        let states: Vec<ListState> = [
+                            (is_active, ListState::Active),
+                            (chosen, ListState::Selected),
+                            (item.disabled, ListState::Disabled),
+                        ]
+                        .into_iter()
+                        .filter_map(|(on, state)| on.then_some(state))
+                        .collect();
                         let content = match &render_item {
                             Some(render) => render(&item, window, cx),
                             None => div()
@@ -807,7 +1010,11 @@ pub(crate) fn anchored_list<S: ListOwner>(
                                         text()
                                             .text_size(small_font)
                                             .text_color(colors.muted_foreground)
-                                            .child(description),
+                                            .child(description)
+                                            .refine_style(
+                                                &styles
+                                                    .resolve(ListPart::OptionDescription, &states),
+                                            ),
                                     )
                                 })
                                 .into_any_element(),
@@ -835,9 +1042,9 @@ pub(crate) fn anchored_list<S: ListOwner>(
                             // Row look by state: disabled, active, chosen, plain.
                             .map(|this| match (item.disabled, is_active, chosen) {
                                 (true, _, _) => this.text_color(colors.muted_foreground),
-                                (false, true, _) => {
-                                    this.bg(colors.accent).text_color(colors.accent_foreground)
-                                }
+                                (false, true, _) => this
+                                    .bg(colors.accent.opacity(highlight))
+                                    .text_color(colors.accent_foreground),
                                 (false, false, true) => this.bg(colors.muted),
                                 (false, false, false) => this,
                             })
@@ -853,12 +1060,22 @@ pub(crate) fn anchored_list<S: ListOwner>(
                                 })
                             })
                             .when_some(item.icon.clone(), |this, icon| {
-                                this.child(div().flex_shrink_0().child(icon))
+                                this.child(
+                                    div().flex_shrink_0().child(icon).refine_style(
+                                        &styles.resolve(ListPart::OptionIcon, &states),
+                                    ),
+                                )
                             })
                             .child(div().flex_1().min_w_0().child(content))
                             .when(chosen, |this| {
-                                this.child(div().flex_shrink_0().child(CHECK))
+                                this.child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .child(CHECK)
+                                        .refine_style(&styles.resolve(ListPart::Check, &states)),
+                                )
                             })
+                            .refine_style(&styles.resolve(ListPart::Option, &states))
                             .a11y_disabled(item.disabled)
                             .into_any_element()
                     }
@@ -892,6 +1109,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
         .rounded(radius.lg)
         .shadow(shadow)
         .p(size.border_width)
+        .refine_style(&look.styles.resolve(ListPart::Surface, &[]))
         .occlude()
         .on_mouse_down_out({
             let state = state.clone();
@@ -1155,6 +1373,31 @@ mod tests {
                 (*next, *commit),
                 "{name}"
             );
+        }
+    }
+
+    /// Part styles layer in one order whatever order states are listed in: part, then each active state in
+    /// `STATE_ORDER`, disabled last; other parts are untouched.
+    #[test]
+    fn part_styles_layer_in_order() {
+        use gpui::Styled as _;
+        let styles = ListStyles::default()
+            .part(ListPart::Option, |style| style.opacity(0.9))
+            .part_state(ListPart::Option, ListState::Disabled, |style| {
+                style.opacity(0.5)
+            })
+            .part_state(ListPart::Option, ListState::Active, |style| {
+                style.opacity(0.8)
+            });
+        #[rustfmt::skip]
+        let rows: [(&str, ListPart, &[ListState], Option<f32>); 4] = [
+            ("the part alone", ListPart::Option, &[], Some(0.9)),
+            ("a state over the part", ListPart::Option, &[ListState::Active], Some(0.8)),
+            ("disabled last", ListPart::Option, &[ListState::Disabled, ListState::Active], Some(0.5)),
+            ("another part", ListPart::Check, &[ListState::Active], None),
+        ];
+        for (name, part, states, opacity) in rows {
+            assert_eq!(styles.resolve(part, states).opacity, opacity, "{name}");
         }
     }
 

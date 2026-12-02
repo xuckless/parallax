@@ -20,12 +20,13 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, SelectRoot, StyledExt as _,
+    ActiveTheme as _, ControlSize, SelectRoot, StateStyle, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     select_list::{
-        ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline, RenderItem,
-        SelectAndTab, SelectAndTabPrev, SelectItem, Target, TypeAhead, TypeSpace, anchored_list,
-        resolve, trailing, transition, trigger_box, type_ahead, typed_text,
+        ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup, ListState, ListStyles,
+        ListSurface, MotionOverride, OPEN_CONTEXT, Outline, RenderItem, SelectAndTab,
+        SelectAndTabPrev, SelectItem, Target, TypeAhead, TypeSpace, anchored_list, resolve,
+        trailing, transition, trigger_box, trigger_states, type_ahead, typed_text,
     },
 };
 
@@ -265,8 +266,14 @@ pub struct Select {
     error: Option<SharedString>,
     invalid: bool,
     required: bool,
+    styles: ListStyles,
+    motion: Option<MotionOverride>,
+    render_value: Option<RenderValue>,
     style: StyleRefinement,
 }
+
+/// Draws the trigger's value from the chosen option (`None`: nothing chosen) in place of its label.
+pub type RenderValue = Rc<dyn Fn(Option<&SelectItem>, &mut Window, &mut App) -> AnyElement>;
 
 impl Select {
     pub fn new(id: impl Into<ElementId>, state: &Entity<SelectState>) -> Self {
@@ -288,6 +295,9 @@ impl Select {
             error: None,
             invalid: false,
             required: false,
+            styles: ListStyles::default(),
+            motion: None,
+            render_value: None,
             style: StyleRefinement::default(),
         }
     }
@@ -372,6 +382,38 @@ impl Select {
         self
     }
 
+    /// Refines one part in every state (theme → this → state styles; docs/widgets-styling.md).
+    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.styles = self.styles.part(part, build);
+        self
+    }
+
+    /// Refines one part while it is in `state`.
+    pub fn part_state(
+        mut self,
+        part: ListPart,
+        state: ListState,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.styles = self.styles.part_state(part, state, build);
+        self
+    }
+
+    /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY).highlight(Transition::INSTANT))`.
+    pub fn motion(mut self, motion: impl Fn(ListMotion) -> ListMotion + 'static) -> Self {
+        self.motion = Some(Rc::new(motion));
+        self
+    }
+
+    /// Draws the trigger's value (the chosen option, or `None`) in place of its label or placeholder.
+    pub fn render_value(
+        mut self,
+        render: impl Fn(Option<&SelectItem>, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.render_value = Some(Rc::new(render));
+        self
+    }
+
     /// Reads as required to screen readers (`aria-required`).
     pub fn required(mut self, required: bool) -> Self {
         self.required = required;
@@ -424,6 +466,13 @@ impl RenderOnce for Select {
             max_height: self.menu_max_height,
             render_item: self.render_item,
             loading_label: self.loading_label,
+            styles: Rc::new(self.styles),
+            motion: self.motion,
+        };
+        let chosen = read.selected.and_then(|ix| read.items.get(ix)).cloned();
+        let shown: AnyElement = match &self.render_value {
+            Some(render) => render(chosen.as_ref(), window, cx),
+            None => value.clone().unwrap_or_default().into_any_element(),
         };
         let lit = (open || focus_handle.is_focused(window)) && !disabled;
         let clear = (self.cleanable && title.is_some() && !disabled).then(|| {
@@ -432,13 +481,29 @@ impl RenderOnce for Select {
                 Rc::new(move |_, cx| state.update(cx, |state, cx| state.clear(cx)));
             (self.clear_label, clear)
         });
+        let states = trigger_states([
+            (focus_handle.is_focused(window), ListState::Focused),
+            (open, ListState::Open),
+            (self.invalid, ListState::Invalid),
+            (disabled, ListState::Disabled),
+        ]);
         let visual = trigger_box(
             &look,
             Outline::new(self.invalid, lit),
-            value.clone(),
+            &states,
+            shown,
             title.is_none(),
-            trailing(clear, cx),
+            trailing(clear, &look.styles, cx),
             cx,
+        );
+        let help_style = look.styles.resolve(
+            ListPart::HelpText,
+            &trigger_states([
+                (false, ListState::Focused),
+                (false, ListState::Open),
+                (self.invalid, ListState::Invalid),
+                (disabled, ListState::Disabled),
+            ]),
         );
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
         // The line under the trigger: the error while invalid, else the description (React Aria's `useField`).
@@ -564,7 +629,8 @@ impl RenderOnce for Select {
                     div()
                         .text_size(size.font_size)
                         .text_color(color)
-                        .child(text),
+                        .child(text)
+                        .refine_style(&help_style),
                 )
             })
             .refine_style(&self.style)
