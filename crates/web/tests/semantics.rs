@@ -12,7 +12,7 @@
 #[path = "support/tester.rs"]
 mod tester;
 
-use gpui::accesskit::{Action, Live, NodeId, Role, Toggled};
+use gpui::accesskit::{Action, AutoComplete, HasPopup, Invalid, Live, NodeId, Role, Toggled};
 use parallax_web::semantics::helper::{EnablerKind, SemanticsEnabler};
 use std::{cell::Cell, rc::Rc};
 use tester::{SemanticsTester, node};
@@ -1203,7 +1203,116 @@ const TEXT_FIELD_ROWS: &[Row] = &[
             assert_eq!(t.mirror.get_attribute("aria-label"), None);
         },
     ),
+    (
+        "the mirror takes a combobox field's states: popup, completion, expanded, controls, active option, invalid (Parallax)",
+        |t| {
+            t.focus(1);
+            apply(
+                t,
+                root_with(text_field(Role::TextInput, |n| {
+                    n.set_label("Fruit");
+                    n.set_has_popup(HasPopup::Listbox);
+                    n.set_auto_complete(AutoComplete::List);
+                    n.set_expanded(true);
+                    n.set_invalid(Invalid::True);
+                    n.set_controls(vec![NodeId(0)]);
+                    n.set_active_descendant(NodeId(0));
+                })),
+            );
+            let states = [
+                ("aria-haspopup", "listbox"),
+                ("aria-autocomplete", "list"),
+                ("aria-expanded", "true"),
+                ("aria-invalid", "true"),
+                ("aria-controls", "px-semantic-node-0"),
+                ("aria-activedescendant", "px-semantic-node-0"),
+            ];
+            for (name, value) in states {
+                assert_eq!(
+                    t.mirror.get_attribute(name).as_deref(),
+                    Some(value),
+                    "mirror {name}"
+                );
+            }
+            // The field's own `<input>` has them too (`updateValidationResult` puts `aria-invalid` there).
+            assert_eq!(
+                editable(t, 1).get_attribute("aria-invalid").as_deref(),
+                Some("true")
+            );
+            t.focus(0);
+            apply(t, [(0, node(Role::Window, RECT, |_| {}))]);
+            for (name, _) in states {
+                assert_eq!(t.mirror.get_attribute(name), None, "cleared {name}");
+            }
+        },
+    ),
 ];
+
+/// ARIA states on a role's own element (Flutter's `aria-invalid`, `aria-controls`; Parallax's others): one row per
+/// state, AccessKit node -> the attribute it must give, then cleared when the property goes.
+type StateRow = (
+    &'static str,
+    Role,
+    fn(&mut gpui::accesskit::Node),
+    &'static str,
+    &'static str,
+);
+const ARIA_STATE_ROWS: &[StateRow] = &[
+    (
+        "busy list",
+        Role::List,
+        |n| n.set_busy(),
+        "aria-busy",
+        "true",
+    ),
+    (
+        "menu button with a menu",
+        Role::Button,
+        |n| n.set_has_popup(HasPopup::Menu),
+        "aria-haspopup",
+        "menu",
+    ),
+    (
+        "date field with a dialog",
+        Role::Button,
+        |n| n.set_has_popup(HasPopup::Dialog),
+        "aria-haspopup",
+        "dialog",
+    ),
+    (
+        "invalid check box",
+        Role::CheckBox,
+        |n| n.set_invalid(Invalid::True),
+        "aria-invalid",
+        "true",
+    ),
+    (
+        "a list controlling the window",
+        Role::List,
+        |n| n.set_controls(vec![NodeId(0)]),
+        "aria-controls",
+        "px-semantic-node-0",
+    ),
+];
+
+#[wasm_bindgen_test]
+fn aria_states() {
+    for (name, role, build, attribute, value) in ARIA_STATE_ROWS {
+        let mut t = SemanticsTester::new();
+        apply(&mut t, root_with(node(*role, RECT, *build)));
+        assert_eq!(
+            t.element(1).get_attribute(attribute).as_deref(),
+            Some(*value),
+            "{name}"
+        );
+        apply(&mut t, root_with(node(*role, RECT, |_| {})));
+        assert_eq!(
+            t.element(1).get_attribute(attribute),
+            None,
+            "{name}: cleared"
+        );
+    }
+}
 
 /// One row per Flutter `nodes with … role` case (semantics_test.dart's alert, tabs, table, list, menu, landmarks,
 /// forms, progressBar groups, and checkable.dart's radio group): AccessKit role → the element's tag and `role`.
