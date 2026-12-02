@@ -44,8 +44,8 @@ use gpui::{
     HitboxBehavior, Hsla, InteractiveElement as _, IntoElement, KeyBinding, KeyContext,
     KeyDownEvent, LongPressEvent, Modifiers, MouseButton, OperatingSystem, ParentElement as _,
     Pixels, Point, Render, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, accesskit::Toggled, actions,
-    canvas, deferred, div, point, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, accesskit::HasPopup,
+    accesskit::Toggled, actions, canvas, deferred, div, point, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::Motion;
 
@@ -56,6 +56,7 @@ use crate::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
     logical_anchor,
+    positioner::window_margin,
     root::{Tab, TabPrev},
     theme_tokens::ColorTokens,
     tooltip::TooltipLayer,
@@ -363,12 +364,39 @@ pub(crate) fn section(rows: &[MenuItem]) -> Section {
     let labelled = rows
         .first()
         .is_some_and(|row| matches!(row.kind, ItemKind::Label));
-    let radios = rows.iter().any(|row| matches!(row.kind, ItemKind::Radio(_)));
+    let radios = rows
+        .iter()
+        .any(|row| matches!(row.kind, ItemKind::Radio(_)));
     match (labelled, radios) {
         (true, _) => Section::Labelled,
         (false, true) => Section::Group,
         (false, false) => Section::Plain,
     }
+}
+
+/// Each row's (position, set size) for screen readers ("2 of 3"): rows a group holds are numbered within it, the
+/// others across the menu; separators and labels are not numbered (component: numbered without separators).
+pub(crate) fn set_positions(items: &[MenuItem]) -> Vec<Option<(usize, usize)>> {
+    // Choosable rows keyed by their set: the group's first row, or `None` for the menu itself.
+    let mut members: Vec<(Option<usize>, usize)> = Vec::new();
+    for range in sections(items) {
+        let set = match section(&items[range.clone()]) {
+            Section::Plain => None,
+            Section::Group | Section::Labelled => Some(range.start),
+        };
+        members.extend(
+            range
+                .filter(|index| items[*index].kind.row().1)
+                .map(|index| (set, index)),
+        );
+    }
+    let mut numbers = vec![None; items.len()];
+    for (set, index) in &members {
+        let in_set = members.iter().filter(|(other, _)| other == set);
+        let position = in_set.clone().filter(|(_, row)| row <= index).count();
+        numbers[*index] = Some((position, in_set.count()));
+    }
+    numbers
 }
 
 /// A row's (text colour, background), from (muted: disabled or not choosable, danger, highlighted) (component's
@@ -647,7 +675,11 @@ struct Level {
 }
 
 impl Level {
-    fn new(cx: &mut App, highlighted: Option<usize>, scroll_to: Option<(usize, ScrollAlign)>) -> Self {
+    fn new(
+        cx: &mut App,
+        highlighted: Option<usize>,
+        scroll_to: Option<(usize, ScrollAlign)>,
+    ) -> Self {
         Self {
             focus: cx.focus_handle(),
             highlighted,
@@ -785,8 +817,8 @@ pub trait MenuBuilder: Sized {
         self
     }
 
-    /// The tallest the menu and its submenus get before they scroll (default: `size.menu_max_height` or half the
-    /// window, whichever is less).
+    /// The tallest the menu and its submenus get before they scroll (default `size.menu_max_height`); never taller
+    /// than the room the window leaves.
     fn max_h(mut self, height: impl Into<Pixels>) -> Self {
         self.options().max_height = Some(height.into());
         self
@@ -1109,14 +1141,18 @@ impl MenuState {
         cx: &mut Context<Self>,
     ) {
         let position = window.mouse_position();
-        if self
+        // GPUI may report entering this row before leaving the submenu's row, so the area can start here too.
+        let grace = self
             .grace
+            .take()
+            .or_else(|| self.grace_toward_submenu(depth, position, now));
+        if grace
             .as_ref()
             .is_some_and(|grace| grace.holds(depth, position, now))
         {
+            self.grace = grace;
             return;
         }
-        self.grace = None;
         self.highlight(depth, Some(index), cx);
         self.open_submenu(depth, false, window, cx);
         let focus = self
@@ -1130,6 +1166,17 @@ impl MenuState {
         }
     }
 
+    /// The grace area from `position` toward the submenu open at `depth + 1`, if one is.
+    fn grace_toward_submenu(
+        &mut self,
+        depth: usize,
+        position: Point<Pixels>,
+        now: Instant,
+    ) -> Option<Grace> {
+        let submenu = self.levels_mut()?.get(depth + 1)?.bounds.get();
+        Some(Grace::toward(depth, position, submenu, now))
+    }
+
     /// The pointer left row `index` at `depth`. Leaving the row of an open submenu starts the grace area toward it;
     /// leaving another highlighted row clears the highlight, unless a key press ended the hover (component's
     /// hover-out rule).
@@ -1141,17 +1188,15 @@ impl MenuState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(levels) = self.levels_mut() else {
-            return;
-        };
-        if levels.get(depth).and_then(|level| level.highlighted) != Some(index) {
+        let highlighted = self
+            .levels_mut()
+            .and_then(|levels| levels.get(depth))
+            .and_then(|level| level.highlighted);
+        if highlighted != Some(index) {
             return;
         }
-        match levels.get(depth + 1) {
-            Some(submenu) => {
-                let submenu = submenu.bounds.get();
-                self.grace = Some(Grace::toward(depth, window.mouse_position(), submenu, now));
-            }
+        match self.grace_toward_submenu(depth, window.mouse_position(), now) {
+            Some(grace) => self.grace = Some(grace),
             None if !window.last_input_was_keyboard() => self.highlight(depth, None, cx),
             None => {}
         }
@@ -1280,14 +1325,35 @@ fn render_menu(
                     .align(Align::Start)
                     .margin(margin)
                     .occlude()
-                    .child(surface),
+                    .child(room_cap(surface, window, cx)),
             )
             .with_priority(POPUP_PRIORITY + depth)
             .into_any_element(),
         );
     }
     let root = render_level(state, 0, label, accessibility_id, reveal, open, window, cx)?;
-    Some(div().child(root).children(submenus).into_any_element())
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .child(root)
+            .children(submenus)
+            .into_any_element(),
+    )
+}
+
+/// Caps a submenu or context menu at the window's height less its margins and insets (a dropdown's `Popup` caps
+/// its own, at the room on the side it opens): the menu shrinks into it and its rows scroll.
+fn room_cap(menu: AnyElement, window: &Window, cx: &App) -> AnyElement {
+    let margin = window_margin(window, cx.theme().size.overlay_margin, None);
+    let height = (window.viewport_size().height - margin.top - margin.bottom).max(px(0.));
+    div()
+        .flex()
+        .flex_col()
+        .max_h(height)
+        .child(menu)
+        .into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1352,7 +1418,7 @@ fn render_level(
     let max_width = max_width
         .unwrap_or(size.menu_max_width)
         .min(viewport.width - size.overlay_margin * 2.);
-    let max_height = max_height.unwrap_or_else(|| size.menu_max_height.min(viewport.height / 2.));
+    let max_height = max_height.unwrap_or(size.menu_max_height);
     let (highlighted, bounds, rows, scroll) = match &level {
         Some((_, highlighted, bounds, rows, scroll)) => (
             *highlighted,
@@ -1365,9 +1431,7 @@ fn render_level(
     if let Some(rows) = &rows {
         rows.borrow_mut().resize(items.len(), Bounds::default());
     }
-    // Rows are numbered for screen readers ("3 of 7"), separators and labels left out.
-    let set_size = items.iter().filter(|item| item.kind.row().1).count();
-    let mut position = 0;
+    let numbers = set_positions(&items);
 
     let mut row_element = |index: usize, item: &MenuItem, names_group: bool| {
         let (role, choosable_kind) = item.kind.row();
@@ -1375,10 +1439,7 @@ fn render_level(
         let role = role.filter(|_| !names_group);
         let is_highlighted = highlighted == Some(index);
         let choosable = choosable_kind && !item.disabled;
-        let in_set = choosable_kind.then(|| {
-            position += 1;
-            position
-        });
+        let in_set = numbers.get(index).copied().flatten();
         let expanded =
             matches!(item.kind, ItemKind::Submenu(_)).then(|| is_highlighted && !deepest && open);
         let indicator = match item.kind.checked() {
@@ -1397,9 +1458,10 @@ fn render_level(
             item.danger,
             is_highlighted && choosable,
         );
-        let shortcut = item.shortcut.clone().or_else(|| {
-            bound_shortcut(item.action_ref()?, &shortcut_handles, window, os)
-        });
+        let shortcut = item
+            .shortcut
+            .clone()
+            .or_else(|| bound_shortcut(item.action_ref()?, &shortcut_handles, window, os));
         let leading = item.leading.as_ref().map(|build| build(window, cx));
         let content = match &item.content {
             Some(build) => build(window, cx),
@@ -1421,10 +1483,11 @@ fn render_level(
                     Toggled::False
                 })
             })
-            .when_some(expanded, |this, expanded| this.aria_expanded(expanded))
-            .when_some(in_set, |this, position| {
-                this.aria_position_in_set(position)
-                    .aria_size_of_set(set_size)
+            .when_some(expanded, |this, expanded| {
+                this.aria_expanded(expanded).aria_has_popup(HasPopup::Menu)
+            })
+            .when_some(in_set, |this, (position, size)| {
+                this.aria_position_in_set(position).aria_size_of_set(size)
             })
             .when(choosable && is_highlighted && open, |this| {
                 this.aria_active_descendant()
@@ -1561,6 +1624,8 @@ fn render_level(
         .flex_col()
         .min_w(min_width)
         .max_w(max_width)
+        // Shrinks to the room the popup leaves (Popup caps a dropdown, `room_cap` the others); the rows scroll.
+        .min_h_0()
         .p(metrics.gap / 2.)
         .bg(surface)
         .text_color(colors.surface_foreground)
@@ -1575,6 +1640,7 @@ fn render_level(
                 .id(("menu-rows", depth))
                 .flex()
                 .flex_col()
+                .min_h_0()
                 .max_h(max_height)
                 .overflow_y_scroll()
                 .when_some(scroll, |this, scroll| this.track_scroll(&scroll))
@@ -1709,15 +1775,18 @@ impl RenderOnce for DropdownMenu {
         let content = render_menu(&state, reveal, window, cx);
         let trigger = self.trigger.map(|trigger| {
             let state = state.clone();
-            trigger.open(open).on_click(move |event, window, cx| {
-                let nav = event.is_keyboard().then_some(Nav::First);
-                state.update(cx, |state, cx| match state.is_open() {
-                    true => state.close(window, cx),
-                    false => {
-                        state.open(Placing::Trigger, nav, window, cx);
-                    }
-                });
-            })
+            trigger
+                .open(open)
+                .aria_has_popup(HasPopup::Menu)
+                .on_click(move |event, window, cx| {
+                    let nav = event.is_keyboard().then_some(Nav::First);
+                    state.update(cx, |state, cx| match state.is_open() {
+                        true => state.close(window, cx),
+                        false => {
+                            state.open(Placing::Trigger, nav, window, cx);
+                        }
+                    });
+                })
         });
         let trigger_bounds = state.read(cx).trigger.clone();
         let (down, up) = (state.clone(), state);
@@ -1871,7 +1940,7 @@ impl RenderOnce for ContextMenu {
                             Positioner::corner(anchor, point)
                                 .margin(margin)
                                 .occlude()
-                                .child(content),
+                                .child(room_cap(content, window, cx)),
                         )
                         .with_priority(POPUP_PRIORITY),
                     )

@@ -165,7 +165,7 @@ pub struct SizeTokens {
     pub list_max_height: Pixels,
     /// The widest a menu grows before its labels truncate (gpui-kit's 31.25 rem).
     pub menu_max_width: Pixels,
-    /// The tallest a menu grows before it scrolls, if half the window is taller (gpui-kit's 28.125 rem).
+    /// The tallest a menu grows before it scrolls, room allowing (gpui-kit's 28.125 rem).
     pub menu_max_height: Pixels,
 }
 
