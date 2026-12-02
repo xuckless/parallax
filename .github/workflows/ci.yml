@@ -373,12 +373,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES mesa-vulkan-drivers gnome-shell dbus-user-session fuse3
+      - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES mesa-vulkan-drivers gnome-shell dbus-user-session fuse3 xwayland
       - uses: ./.github/actions/gate5-setup
       # A private headless GNOME Shell (Wayland), the app on lavapipe, through run-check.sh (docs/ci-gate5.md).
       - run: scripts/linux-run-check.sh hello "window open"
       - run: |
           scripts/linux-run-check.sh native-view "native-view: window open" "no native view: no-view" -- --no-view
+      # Gate 7: the motion demo draws no frame while idle, on Wayland and on the Shell's Xwayland (docs/motion-idle-check.md).
+      - run: scripts/motion-idle-check.sh wayland
+      - run: scripts/motion-idle-check.sh x11
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -398,11 +401,15 @@ jobs:
       - run: |
           scripts/run-check.sh --log native-view-windows.log examples/native-view "native-view: window open" \
             "no native view: no-view" -- cargo parallax run windows -- --no-view --seconds 5
+      # Gate 7: the motion demo draws no frame while idle (docs/motion-idle-check.md).
+      - run: scripts/motion-idle-check.sh windows
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: gate5-windows
-          path: "*-windows.log"
+          path: |
+            *-windows.log
+            target/motion-idle-check/
 
   gate5-macos:
     name: gate5 macos
@@ -424,11 +431,15 @@ jobs:
       - run: |
           scripts/run-check.sh --log native-view-macos.log examples/native-view "native-view: window open" \
             "no native view: no-view" -- cargo parallax run macos -- --no-view --seconds 5
+      # Gate 7: the motion demo draws no frame while idle (docs/motion-idle-check.md).
+      - run: scripts/motion-idle-check.sh macos
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: gate5-macos
-          path: "*-macos.log"
+          path: |
+            *-macos.log
+            target/motion-idle-check/
 
   gate5-ios:
     name: gate5 ios
@@ -446,6 +457,8 @@ jobs:
       - run: |
           scripts/run-check.sh --log native-view-ios.log examples/native-view "native-view: window open" \
             "no native view: no-view" -- cargo parallax run ios --simulator "$SIMULATOR" -- --no-view
+      # Gate 7: the motion demo draws no frame while idle (docs/motion-idle-check.md).
+      - run: scripts/motion-idle-check.sh ios "$SIMULATOR"
       # VoiceOver's elements for hello's Accessibility screen against expected.json, read through idb
       # (docs/ios-a11y-checks.md).
       - run: |
@@ -461,6 +474,7 @@ jobs:
           path: |
             *-ios.log
             target/ios-a11y-checks/
+            target/motion-idle-check/
 
   gate5-web:
     name: gate5 web
@@ -487,7 +501,7 @@ jobs:
       # wasm-bindgen-cli at exactly the wasm-bindgen version in Cargo.lock (cargo parallax checks it).
       - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
       # The servers, left running for the checks: hello, native-view (`-- offset` checks the app-args query) and its
-      # second origin, then hello `--release`, whose wasm-opt must run (no "wasm-opt not found").
+      # second origin, hello `--release`, whose wasm-opt must run (no "wasm-opt not found"), then the motion demo.
       - run: |
           scripts/run-check.sh --detach --log hello-web.log examples/hello "at http://127.0.0.1:8765/ " -- \
             cargo parallax run web --port 8765
@@ -497,6 +511,10 @@ jobs:
           scripts/run-check.sh --detach --log hello-web-release.log examples/hello "at http://127.0.0.1:8766/ " -- \
             cargo parallax run web --release --port 8766
           if grep "wasm-opt not found" hello-web-release.log; then exit 1; fi
+          scripts/run-check.sh --detach --log motion-web.log examples/motion "at http://127.0.0.1:8772/ " -- \
+            cargo parallax run web --port 8772
+      # Gate 7: the motion demo draws no frame and runs no rAF callback while idle (docs/motion-idle-check.md).
+      - run: scripts/motion-idle-check.sh web http://127.0.0.1:8772/ google-chrome
       # Fresh headless browsers per suite (docs/web-text-input.md): Chromium over CDP, Firefox through Playwright.
       - run: |
           chrome() {
