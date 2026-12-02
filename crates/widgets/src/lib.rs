@@ -23,12 +23,21 @@ pub mod theme_tokens;
 pub mod button;
 pub mod popover;
 
+// Calendar and date picker (docs/widgets-calendar.md).
+pub mod calendar;
+pub mod date_picker;
+
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonStyles, ButtonVariant};
+pub use calendar::{
+    Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, Matcher,
+};
 pub use component_traits::{Disableable, Selectable};
+pub use date_picker::{DatePicker, DatePickerEvent, DatePickerState};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
+pub use jiff;
 pub use layout_direction::LayoutDirection;
 pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, logical_anchor};

@@ -20,6 +20,12 @@ parallax-ext.workspace = true
 parallax-motion.workspace = true
 parallax-platform.workspace = true
 thiserror.workspace = true
+# Calendar dates (gpui-base's choice). MIT OR Unlicense.
+jiff = "1.0"
+
+# Today's date from the browser on the web, as gpui-base reads it.
+[target.'cfg(target_family = "wasm")'.dependencies]
+jiff = { version = "1.0", features = ["js"] }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
