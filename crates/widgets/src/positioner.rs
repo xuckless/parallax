@@ -1,7 +1,11 @@
 // Ported from longbridge/gpui-kit crates/base/src/positioner.rs @ 57db94a. Copyright 2024 - 2026 Longbridge.
 // Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
-// Unchanged but for this header. Its tests are the spec: one row per source test.
+// Changed: the margin also keeps clear of the window's insets (safe area and on-screen keyboard), and the resolved
+// position reports the room on its side (`available`, `max_size`), ported from React Aria
+// packages/react-aria/src/overlays/calculatePosition.ts (`getAvailableSpace`, `getMaxHeight`) @ 0621b6d. Copyright
+// 2020 Adobe. Apache-2.0, see third_party/react-aria/LICENSE. A side-placed popup can follow a moving trigger
+// (`tracked_trigger_bounds`, in place of gpui-base's tracked corner). Its tests are the spec: one row per source test.
 
 //! Shared popup positioning: placement on a side of a trigger, flipping to the opposite side, alignment, and
 //! clamping into the window (or a boundary).
@@ -71,6 +75,10 @@ pub struct ResolvedPosition {
     /// The side the popup was placed on. `None` for corner positioning, which
     /// has no notion of a side.
     pub placement: Option<Placement>,
+    /// The room for the popup: along its side, from the trigger (plus the offset) to the margin; across it, the span
+    /// between the margins. A corner-placed popup gets the whole span inside the margins. Content taller or wider
+    /// than this scrolls (see [`crate::Popup`]).
+    pub available: Size<Pixels>,
 }
 
 /// An unstyled element that positions its children as an anchored popup.
@@ -80,7 +88,7 @@ pub struct ResolvedPosition {
 /// children.
 pub struct Positioner {
     strategy: Strategy,
-    corner_position: Option<Rc<Cell<Point<Pixels>>>>,
+    tracked: Option<Tracked>,
     on_position: Option<Box<dyn Fn(ResolvedPosition)>>,
     margin: Pixels,
     boundary: Option<Bounds<Pixels>>,
@@ -103,7 +111,7 @@ impl Positioner {
                 align: Align::Center,
                 offset: px(0.),
             },
-            corner_position: None,
+            tracked: None,
             on_position: None,
             margin: px(4.),
             boundary: None,
@@ -120,7 +128,7 @@ impl Positioner {
     pub fn corner(anchor: Anchor, position: Point<Pixels>) -> Self {
         Self {
             strategy: Strategy::Corner { anchor, position },
-            corner_position: None,
+            tracked: None,
             on_position: None,
             margin: px(4.),
             boundary: None,
@@ -173,8 +181,8 @@ impl Positioner {
     }
 
     // Read after trigger prepaint so an open popup follows a moving trigger.
-    pub(crate) fn tracked_corner_position(mut self, position: Rc<Cell<Point<Pixels>>>) -> Self {
-        self.corner_position = Some(position);
+    pub(crate) fn tracked_trigger_bounds(mut self, bounds: Rc<Cell<Bounds<Pixels>>>) -> Self {
+        self.tracked = Some(Tracked::TriggerBounds(bounds));
         self
     }
 
@@ -208,6 +216,97 @@ impl Positioner {
         self.boundary = Some(boundary);
         self
     }
+}
+
+/// A value of the strategy that a trigger's prepaint updates in the same frame, read when the popup is placed.
+enum Tracked {
+    TriggerBounds(Rc<Cell<Bounds<Pixels>>>),
+}
+
+/// The distance a popup keeps from each window edge: `margin` plus the window's frame (client-side decorations) and
+/// its insets (safe area, on-screen keyboard), grown to keep clear of what lies outside `boundary`.
+///
+/// React Aria bounds the overlay by the visual viewport, which shrinks under the on-screen keyboard; GPUI reports the
+/// keyboard as an inset instead, so it is one more margin here.
+pub(crate) fn window_margin(
+    window: &Window,
+    margin: Pixels,
+    boundary: Option<Bounds<Pixels>>,
+) -> Edges<Pixels> {
+    let frame = frame_insets(
+        window.window_decorations(),
+        window.client_inset().unwrap_or(px(0.)),
+    );
+    let margin = inset_margin(margin, frame, window.insets().effective());
+    match boundary {
+        Some(boundary) => boundary_margin(margin, boundary, window.viewport_size()),
+        None => margin,
+    }
+}
+
+/// `margin` on top of the window's frame and its insets, per edge.
+fn inset_margin(margin: Pixels, frame: Edges<Pixels>, insets: Edges<Pixels>) -> Edges<Pixels> {
+    Edges {
+        top: frame.top + insets.top + margin,
+        right: frame.right + insets.right + margin,
+        bottom: frame.bottom + insets.bottom + margin,
+        left: frame.left + insets.left + margin,
+    }
+}
+
+/// The room for a popup on `placement`'s side of `trigger_bounds`, `offset` away from it, inside `margin`.
+///
+/// Along the side it is React Aria's `getAvailableSpace` (trigger edge to boundary, less the offset); across it, the
+/// whole span between the margins, since the popup is shifted along that axis to fit.
+pub fn available_size(
+    trigger_bounds: Bounds<Pixels>,
+    placement: Placement,
+    offset: Pixels,
+    viewport_size: Size<Pixels>,
+    margin: Edges<Pixels>,
+) -> Size<Pixels> {
+    let inner = inner_size(viewport_size, margin);
+    let room = |space: Pixels| (space - offset).max(px(0.));
+    match placement {
+        Placement::Top => Size::new(inner.width, room(trigger_bounds.top() - margin.top)),
+        Placement::Bottom => Size::new(
+            inner.width,
+            room(viewport_size.height - margin.bottom - trigger_bounds.bottom()),
+        ),
+        Placement::Left => Size::new(room(trigger_bounds.left() - margin.left), inner.height),
+        Placement::Right => Size::new(
+            room(viewport_size.width - margin.right - trigger_bounds.right()),
+            inner.height,
+        ),
+    }
+}
+
+/// The largest popup that still fits beside `trigger_bounds` once placed: per axis, the roomier of `placement`'s
+/// side and the opposite one.
+///
+/// A popup capped at this before it is measured lands where the placement rule puts it with no overflow: on the
+/// preferred side when it fits there, else on the side it was capped to.
+pub fn max_size(
+    trigger_bounds: Bounds<Pixels>,
+    placement: Placement,
+    offset: Pixels,
+    viewport_size: Size<Pixels>,
+    margin: Edges<Pixels>,
+) -> Size<Pixels> {
+    let room = |placement| available_size(trigger_bounds, placement, offset, viewport_size, margin);
+    let (preferred, opposite) = (room(placement), room(placement.opposite()));
+    Size::new(
+        preferred.width.max(opposite.width),
+        preferred.height.max(opposite.height),
+    )
+}
+
+/// The viewport less the margins.
+fn inner_size(viewport_size: Size<Pixels>, margin: Edges<Pixels>) -> Size<Pixels> {
+    Size::new(
+        (viewport_size.width - margin.left - margin.right).max(px(0.)),
+        (viewport_size.height - margin.top - margin.bottom).max(px(0.)),
+    )
 }
 
 /// `margin` grown so that it also keeps clear of what lies outside
@@ -285,6 +384,7 @@ fn resolve_in(
                 margin,
             ),
             placement: None,
+            available: inner_size(viewport_size, margin),
         },
         Strategy::Side {
             trigger_bounds,
@@ -305,6 +405,7 @@ fn resolve_in(
             ResolvedPosition {
                 bounds: clamp(Bounds::new(origin, popup_size), viewport_size, margin),
                 placement: Some(placement),
+                available: available_size(trigger_bounds, placement, offset, viewport_size, margin),
             }
         }
     }
@@ -460,26 +561,18 @@ impl Element for Positioner {
         }
 
         let popup_size = (child_max - child_min).into();
-        let frame = frame_insets(
-            window.window_decorations(),
-            window.client_inset().unwrap_or(px(0.)),
-        );
         let mut strategy = self.strategy;
-        if let (Strategy::Corner { position, .. }, Some(tracked)) =
-            (&mut strategy, &self.corner_position)
-        {
-            *position = tracked.get();
+        match (&mut strategy, &self.tracked) {
+            (Strategy::Side { trigger_bounds, .. }, Some(Tracked::TriggerBounds(tracked))) => {
+                *trigger_bounds = tracked.get();
+            }
+            (Strategy::Corner { .. }, Some(Tracked::TriggerBounds(_))) | (_, None) => {}
         }
-        let viewport_size = window.viewport_size();
-        let margin = frame.map(|inset| *inset + self.margin);
         let position = resolve_in(
             strategy,
             popup_size,
-            viewport_size,
-            match self.boundary {
-                Some(boundary) => boundary_margin(margin, boundary, viewport_size),
-                None => margin,
-            },
+            window.viewport_size(),
+            window_margin(window, self.margin, self.boundary),
             LayoutDirection::global(cx),
         );
         if let Some(callback) = &self.on_position {
@@ -926,5 +1019,165 @@ mod tests {
         assert_eq!(position.1, Placement::Bottom);
         assert_eq!(position.0.top(), WINDOW_MARGIN);
         assert_eq!(position.0.left(), px(60.));
+    }
+
+    // Parallax rows: the room a popup has (React Aria's `getAvailableSpace`) and the window insets.
+
+    /// One row per side: the room beside a trigger at (200, 200, 40 × 20) in a 500 × 400 window, 4 px margin, 8 px
+    /// offset. Along the side: trigger edge to margin, less the offset; across: the span between the margins.
+    #[test]
+    fn available_size_is_the_room_on_each_side() {
+        // (side, expected width, expected height)
+        let rows = [
+            (Placement::Top, 492., 188.),
+            (Placement::Bottom, 492., 168.),
+            (Placement::Left, 188., 392.),
+            (Placement::Right, 248., 392.),
+        ];
+        for (placement, width, height) in rows {
+            assert_eq!(
+                available_size(
+                    trigger(200., 200., 40., 20.),
+                    placement,
+                    px(8.),
+                    viewport(),
+                    Edges::all(MARGIN)
+                ),
+                Size::new(px(width), px(height)),
+                "{placement:?}"
+            );
+        }
+    }
+
+    /// The cap is the roomier of the preferred side and its opposite, so a long list under a low trigger is capped at
+    /// the room above, where the placement rule then flips it.
+    #[test]
+    fn max_size_is_the_roomier_of_the_side_and_its_opposite() {
+        // (name, trigger top, preferred side, expected cap height)
+        let rows = [
+            (
+                "high trigger keeps the room below",
+                20.,
+                Placement::Bottom,
+                348.,
+            ),
+            (
+                "low trigger takes the room above",
+                300.,
+                Placement::Bottom,
+                288.,
+            ),
+            (
+                "preferring the top changes nothing",
+                300.,
+                Placement::Top,
+                288.,
+            ),
+        ];
+        for (name, top, placement, height) in rows {
+            let cap = max_size(
+                trigger(200., top, 40., 20.),
+                placement,
+                px(8.),
+                viewport(),
+                Edges::all(MARGIN),
+            );
+            assert_eq!(cap.height, px(height), "{name}");
+            let placed = resolve(
+                Strategy::Side {
+                    trigger_bounds: trigger(200., top, 40., 20.),
+                    placement: Some(placement),
+                    align: Align::Start,
+                    offset: px(8.),
+                },
+                Size::new(px(100.), cap.height),
+                viewport(),
+                Edges::all(MARGIN),
+            );
+            assert_eq!(
+                placed.available.height, cap.height,
+                "{name}: a capped popup lands on the side it was capped to"
+            );
+        }
+    }
+
+    #[test]
+    fn a_corner_popup_has_the_span_inside_the_margins() {
+        let position = resolve(
+            Strategy::Corner {
+                anchor: Anchor::TopLeft,
+                position: point(px(100.), px(100.)),
+            },
+            Size::new(px(40.), px(30.)),
+            viewport(),
+            Edges::all(MARGIN),
+        );
+        assert_eq!(position.available, Size::new(px(492.), px(392.)));
+    }
+
+    /// The window's insets are margins too: a popup flips above the on-screen keyboard and below a notch rather than
+    /// opening under them, and is clamped clear of a side cutout.
+    #[test]
+    fn window_insets_keep_popups_clear_of_the_keyboard_and_the_safe_area() {
+        let edges = |top, right, bottom, left| Edges {
+            top: px(top),
+            right: px(right),
+            bottom: px(bottom),
+            left: px(left),
+        };
+        // (name, insets, trigger, preferred side, expected side, expected bounds origin)
+        let rows = [
+            (
+                "keyboard: a dropdown flips above its field",
+                edges(0., 0., 150., 0.),
+                trigger(200., 200., 40., 20.),
+                Placement::Bottom,
+                Placement::Top,
+                point(px(200.), px(100.)),
+            ),
+            (
+                "notch: a tooltip flips below its trigger",
+                edges(20., 0., 0., 0.),
+                trigger(200., 40., 40., 20.),
+                Placement::Top,
+                Placement::Bottom,
+                point(px(200.), px(60.)),
+            ),
+            (
+                "side cutout: clamped right of it",
+                edges(0., 0., 0., 44.),
+                trigger(10., 200., 40., 20.),
+                Placement::Bottom,
+                Placement::Bottom,
+                point(px(48.), px(220.)),
+            ),
+        ];
+        for (name, insets, trigger_bounds, preferred, side, origin) in rows {
+            let position = resolve(
+                Strategy::Side {
+                    trigger_bounds,
+                    placement: Some(preferred),
+                    align: Align::Start,
+                    offset: px(0.),
+                },
+                Size::new(px(100.), px(100.)),
+                viewport(),
+                inset_margin(MARGIN, Edges::default(), insets),
+            );
+            assert_eq!(position.placement, Some(side), "{name}");
+            assert_eq!(position.bounds.origin, origin, "{name}");
+        }
+    }
+
+    #[test]
+    fn opposite_sides() {
+        for (side, opposite) in [
+            (Placement::Top, Placement::Bottom),
+            (Placement::Bottom, Placement::Top),
+            (Placement::Left, Placement::Right),
+            (Placement::Right, Placement::Left),
+        ] {
+            assert_eq!(side.opposite(), opposite);
+        }
     }
 }

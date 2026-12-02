@@ -3,7 +3,8 @@
 //
 // Added: the surface's look from the theme (material, border, radius, shadow, padding, the trigger gap), open and
 // close animated with parallax-motion (the content stays while it fades out; under reduced motion it lands at
-// once), an accessible label for the dialog node.
+// once), an accessible label for the dialog node, `appearance(false)` from gpui-kit crates/component/src/popover.rs
+// (unstyled surface), and a surface that scrolls when the popup caps it.
 
 //! A popover: a trigger and an anchored, non-modal dialog it opens. Enter and Space on the trigger toggle it, a
 //! press outside or Escape closes it and gives focus back to the trigger. See docs/widgets-overlays.md.
@@ -281,6 +282,7 @@ pub struct Popover {
     content: Option<ContentBuilder>,
     mouse_button: MouseButton,
     overlay_closable: bool,
+    appearance: bool,
     on_open_change: Option<OpenChangeHandler>,
 }
 
@@ -302,6 +304,7 @@ impl Popover {
             content: None,
             mouse_button: MouseButton::Left,
             overlay_closable: true,
+            appearance: true,
             on_open_change: None,
         }
     }
@@ -389,6 +392,14 @@ impl Popover {
 
     pub fn overlay_closable(mut self, closable: bool) -> Self {
         self.overlay_closable = closable;
+        self
+    }
+
+    /// Whether the popover draws its themed surface (fill, border, radius, shadow, padding); on by default. Off, the
+    /// content draws its own panel; the dialog role, focus, occlusion, scrolling and dismissal stay. (gpui-kit's
+    /// `appearance(false)` also stops a press outside from closing; here that is [`Popover::overlay_closable`].)
+    pub fn appearance(mut self, appearance: bool) -> Self {
+        self.appearance = appearance;
         self
     }
 
@@ -485,13 +496,17 @@ impl RenderOnce for Popover {
             .when_some(self.label, |this, label| this.aria_label(label))
             .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .opacity(reveal)
-            .bg(surface)
-            .text_color(colors.surface_foreground)
-            .border(size.border_width)
-            .border_color(colors.border)
-            .rounded(radius.lg)
-            .shadow(shadow)
-            .p(size.overlay_padding)
+            .when(self.appearance, |this| {
+                this.bg(surface)
+                    .text_color(colors.surface_foreground)
+                    .border(size.border_width)
+                    .border_color(colors.border)
+                    .rounded(radius.lg)
+                    .shadow(shadow)
+                    .p(size.overlay_padding)
+            })
+            // Shrinks to the room the popup leaves beside the trigger and scrolls the rest.
+            .overflow_y_scroll()
             .occlude()
             .tab_group()
             .track_focus(&focus_handle)
