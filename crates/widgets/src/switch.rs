@@ -16,14 +16,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, ClickEvent, Context, ElementId, Empty, InteractiveElement as _,
+    App, AppContext as _, ClickEvent, Context, Div, ElementId, Empty, InteractiveElement as _,
     IntoElement, MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent, ParentElement as _,
-    Pixels, Point, Render, RenderOnce, Role, StatefulInteractiveElement as _, Styled as _, Toggled,
-    TouchClickEvent, TouchDragKind, TouchPhase, Window, div, prelude::FluentBuilder as _,
+    Pixels, Point, Render, RenderOnce, Role, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Toggled, TouchClickEvent, TouchDragKind, TouchPhase, Window, div,
+    prelude::FluentBuilder as _,
 };
 
 use crate::{
-    ActiveTheme as _, LayoutDirection,
+    ActiveTheme as _, ControlSize, LayoutDirection,
     toggle_control::{
         ActivateHandler, Hold, ThumbMotion, ToggleCore, TogglePart, TouchStep, toggle_builders,
         touch_drag_layer,
@@ -142,11 +143,7 @@ impl RenderOnce for Switch {
         let look = self.core.look(toggled, window, cx);
         let transition = look.motion.thumb.clone();
         let theme = cx.theme();
-        let (colors, t, radius) = (
-            theme.colors,
-            theme.size.toggle(self.core.size),
-            theme.radius.full,
-        );
+        let t = theme.size.toggle(self.core.size);
         let reduce_motion = theme.motion.reduce_motion;
         let (checked, disabled) = (self.checked, self.core.disabled);
         let rtl = LayoutDirection::global(cx).is_rtl();
@@ -164,48 +161,19 @@ impl RenderOnce for Switch {
         });
         let position = thumb.update(cx, |thumb, cx| thumb.sample(target, transition, window, cx));
 
-        // (checked, disabled) → track colour; the thumb is always the background.
-        let track = match (checked, disabled) {
-            (true, false) => colors.primary,
-            (false, false) => colors.input,
-            (true, true) => colors.muted_foreground,
-            (false, true) => colors.muted,
-        };
-        let thumb_size = t.switch_height - t.switch_inset * 2.;
-        let offset = t.switch_inset + travel * position;
-        let indicator = div()
-            .id("track")
-            .debug_selector(|| "switch-track".into())
-            .relative()
-            .w(t.switch_width)
-            .h(t.switch_height)
-            .rounded(radius)
-            .bg(track)
-            .child(
-                look.part(
-                    TogglePart::Thumb,
-                    div()
-                        .id("thumb")
-                        .debug_selector(|| "switch-thumb".into())
-                        .absolute()
-                        .top(t.switch_inset)
-                        // Off rests on the start edge: the left, or the right in right to left.
-                        .map(|this| {
-                            if rtl {
-                                this.right(offset)
-                            } else {
-                                this.left(offset)
-                            }
-                        })
-                        .size(thumb_size)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(radius)
-                        .bg(colors.background)
-                        .children(self.core.slot.as_ref().map(|slot| slot(toggled))),
-                ),
-            );
+        let slot = self.core.slot.take();
+        let indicator = track(
+            checked,
+            disabled,
+            self.core.size,
+            position,
+            rtl,
+            cx,
+            |thumb| {
+                look.part(TogglePart::Thumb, thumb)
+                    .children(slot.as_ref().map(|slot| slot(toggled)))
+            },
+        );
 
         let on_change = self.on_change;
         let on_activate = on_change.clone().map(|on_change| {
@@ -230,6 +198,60 @@ impl RenderOnce for Switch {
             cx,
         )
     }
+}
+
+/// A switch's track with its thumb `position` along it (0 off, 1 on), off resting on the start edge: the switch's
+/// indicator, and a switch row's accessory ([`Accessory::Switch`](crate::Accessory::Switch)). `thumb` adds the
+/// thumb's part styles and slot.
+pub(crate) fn track(
+    checked: bool,
+    disabled: bool,
+    size: ControlSize,
+    position: f32,
+    rtl: bool,
+    cx: &App,
+    thumb: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let (colors, t, radius) = (theme.colors, theme.size.toggle(size), theme.radius.full);
+    // (checked, disabled) → track colour; the thumb is always the background.
+    let fill = match (checked, disabled) {
+        (true, false) => colors.primary,
+        (false, false) => colors.input,
+        (true, true) => colors.muted_foreground,
+        (false, true) => colors.muted,
+    };
+    let thumb_size = t.switch_height - t.switch_inset * 2.;
+    let offset = t.switch_inset + (t.switch_width - t.switch_height) * position;
+    div()
+        .id("track")
+        .debug_selector(|| "switch-track".into())
+        .relative()
+        .w(t.switch_width)
+        .h(t.switch_height)
+        .rounded(radius)
+        .bg(fill)
+        .child(thumb(
+            div()
+                .id("thumb")
+                .debug_selector(|| "switch-thumb".into())
+                .absolute()
+                .top(t.switch_inset)
+                // Off rests on the start edge: the left, or the right in right to left.
+                .map(|this| {
+                    if rtl {
+                        this.right(offset)
+                    } else {
+                        this.left(offset)
+                    }
+                })
+                .size(thumb_size)
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(radius)
+                .bg(colors.background),
+        ))
 }
 
 /// The thumb drag: a mouse drag (GPUI's `on_drag`, past its threshold, so a click stays a click) and a touch drag

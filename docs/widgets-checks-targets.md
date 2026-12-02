@@ -24,7 +24,7 @@ call that hangs fails its row after 120 s. Compared per
 target: presence, role (`ROLES`), name, a text field's value (a slider's value text on the web), a toggle's state, non-empty bounds, and focus where
 the API reports it (AT-SPI, UIA, uiautomator). The web reads values as a screen reader does (an
 input's value, a range's `aria-valuetext`, a combo box's content); for a role ARIA gives no value it names the node by
-its label and value, as Flutter's web engine ("Upload 0", "Bluetooth On"), and writes a group with no shown
+its label and value, as Flutter's web engine ("Upload 0"), and writes a group with no shown
 children as text with no role; `NAME_WITH_VALUE` and `LEAF_GROUP_AS_TEXT` in widgets-checks.py accept those. A row a target cannot drive prints `skip` with why: Android and iOS
 have no screen-reader steps (TalkBack and VoiceOver are run by ear), Playwright's Firefox page has a mouse or a touchscreen, not
 both (with touch on, its mouse reaches no pointer listener), so `firefox` runs the mouse rows and `firefox-touch`

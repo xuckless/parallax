@@ -28,7 +28,7 @@ struct Counters {
 }
 
 /// A 300 px wide inset-grouped list in a scroll view: a "Network" section (a clickable value row with a chevron, a
-/// static row, a disabled row) and a "Mail" section with one swipeable row, styled by `build`.
+/// switch row, a static row, a disabled row) and a "Mail" section with one swipeable row, styled by `build`.
 struct Harness {
     counters: Rc<Counters>,
     build: Build,
@@ -52,6 +52,12 @@ impl Render for Harness {
                             .accessory(Accessory::Chevron)
                             .on_click(move |_, _, _| open.opened.set(open.opened.get() + 1)),
                     ))
+                    .row(
+                        ListRow::new("wifi")
+                            .title("Wi-Fi")
+                            .accessory(Accessory::Switch(true))
+                            .on_click(|_, _, _| {}),
+                    )
                     .row(
                         ListRow::new("model")
                             .title("Model")
@@ -155,29 +161,40 @@ fn drag(
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-/// What screen readers get: a named list, section headings, a clickable row as a button with its value, a static
-/// row as a list item with its subtitle as description, a disabled row.
+/// What screen readers get: a named list, section headings, a clickable row as a button with its value, a switch
+/// row as one switch with its state (no value: AT-SPI reads no button's value), a static row as a list item with its
+/// subtitle as description, a disabled row.
 #[gpui::test]
 fn the_accessibility_tree_names_every_row(cx: &mut TestAppContext) {
     let (cx, _) = open(cx, |row| row);
-    // (label, role, value, description, disabled)
+    // (label, role, value, toggled, description, disabled)
     let rows = [
-        ("Settings", A11yRole::List, None, None, false),
-        ("Bluetooth", A11yRole::Button, Some("On"), None, false),
+        ("Settings", A11yRole::List, None, None, None, false),
+        ("Bluetooth", A11yRole::Button, Some("On"), None, None, false),
+        (
+            "Wi-Fi",
+            A11yRole::Switch,
+            None,
+            Some(Toggled::True),
+            None,
+            false,
+        ),
         (
             "Model",
             A11yRole::ListItem,
             None,
+            None,
             Some("Parallax One"),
             false,
         ),
-        ("VPN", A11yRole::Button, None, None, true),
-        ("Message", A11yRole::Button, None, None, false),
+        ("VPN", A11yRole::Button, None, None, None, true),
+        ("Message", A11yRole::Button, None, None, None, false),
     ];
-    for (label, role, value, description, disabled) in rows {
+    for (label, role, value, toggled, description, disabled) in rows {
         let node = find(cx, label).expect("a node for each row");
         assert_eq!(node.role(), role, "{label}");
         assert_eq!(node.value(), value, "{label}: value");
+        assert_eq!(node.toggled(), toggled, "{label}: toggled");
         assert_eq!(node.description(), description, "{label}: description");
         assert_eq!(node.is_disabled(), disabled, "{label}: disabled");
     }

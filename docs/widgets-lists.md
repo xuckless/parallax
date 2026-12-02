@@ -16,7 +16,10 @@ List::new("settings").list_style(ListStyle::InsetGrouped).section(
 - **Looks** (`ListStyle`): `Plain`, `Grouped`, `InsetGrouped` (UIKit's table styles, Flutter's `CupertinoListSection`);
   `Separators::{None, Full, Inset}` (inset starts where the text does). A section header is a level-2 heading.
 - **Row slots**: `leading`, `title` + `subtitle` (or a `content` element), `trailing`, accessories (`Chevron`,
-  mirrored in RTL; `Checkmark`; `Value(text)`). Its surface is at least `lists.row_min_height` and the touch target.
+  mirrored in RTL; `Checkmark`; `Value(text)`; `Switch(on)`). Its surface is at least `lists.row_min_height` and the
+  touch target. A `Switch(on)` row is one switch (Flutter's `SwitchListTile`): its click toggles it (the app flips
+  the value in `on_click`) and screen readers hear a switch and its state, not a button with a value; a `trailing`
+  switch is a control of its own in a list item.
 - **A row with `on_click`** is a focusable button (Tab, Enter, Space, tap, a screen reader's Click); without, a list
   item. `selected(bool)` sets the selected look and `aria-selected`; `disabled(true)` mutes it and skips it.
 - **Swipe actions**: `trailing_actions` / `leading_actions` ([`SwipeAction`](../crates/widgets/src/list.rs),

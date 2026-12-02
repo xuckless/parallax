@@ -1,4 +1,4 @@
-//! The Lists screen: a grouped settings list (a switch row, a chevron row, a plain row) in a scroll view, a card and
+//! The Lists screen: a grouped settings list (a row holding a switch, a row that is a switch, a plain row) in a scroll view, a card and
 //! avatars, then a long virtual inbox with sticky section headers, pull to refresh, swipe actions, reordering and
 //! type to find; scroll views and the inbox show scrollbars. What each
 //! did shows in the live status `lists-status` (docs/examples-widgets.md).
@@ -25,6 +25,7 @@ pub struct ListsScreen {
     /// The Bluetooth row's focus: the screen's first control.
     pub bluetooth: FocusHandle,
     airplane: bool,
+    bluetooth_on: bool,
     inbox: Entity<VirtualListState>,
     mail: Mail,
     /// The reorderable favourites, in the user's order.
@@ -68,6 +69,7 @@ impl ListsScreen {
         Self {
             bluetooth: cx.focus_handle(),
             airplane: false,
+            bluetooth_on: true,
             inbox,
             mail,
             favourites: ["Home", "Work", "Gym"].map(SharedString::from).to_vec(),
@@ -126,11 +128,12 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
                         .accessibility_id("row-bluetooth")
                         .title("Bluetooth")
                         .track_focus(&s.bluetooth)
-                        .accessory(Accessory::Value("On".into()))
-                        .accessory(Accessory::Chevron)
-                        .on_click(
-                            cx.listener(|demo, _, _, cx| record(demo, "Opened Bluetooth", cx)),
-                        ),
+                        .accessory(Accessory::Switch(s.bluetooth_on))
+                        .on_click(cx.listener(|demo, _, _, cx| {
+                            let on = !demo.screens.lists.bluetooth_on;
+                            demo.screens.lists.bluetooth_on = on;
+                            record(demo, if on { "Bluetooth on" } else { "Bluetooth off" }, cx);
+                        })),
                 ),
         )
         .section(

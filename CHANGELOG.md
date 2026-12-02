@@ -23,6 +23,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (`grabber`), `detached`, a 640 px max width. Theme: `motion.sheet`. docs/widgets-sheet.md.
 - `parallax-widgets` dialog styling: `Styled` on `Dialog`, `DialogPart` × `State` styles, `DialogMotion`
   (`enter`, `exit`, `snap`).
+- `parallax-widgets` switch rows: `Accessory::Switch(on)` makes a `ListRow` one switch (Flutter's `SwitchListTile`):
+  screen readers hear a switch and its state instead of a button with a value (new variant: breaking for
+  exhaustive matches on `Accessory`). docs/widgets-lists.md.
 
 - `parallax-widgets` lists and scrolling (docs/widgets-lists.md, widgets-scroll-view.md, widgets-card-avatar.md):
   `ScrollView` (a keyboard-scrollable Tab stop on GPUI's scroll container) with pull to refresh (`on_refresh` returns

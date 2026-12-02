@@ -18,8 +18,8 @@ use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, HitboxBehavior, Hsla,
     InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement, PathBuilder,
     Pixels, Point, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, Window,
-    accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
+    StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
+    Window, accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
     transparent_black,
 };
 use parallax_motion::{Motion, Release, Transition};
@@ -85,6 +85,10 @@ pub enum Accessory {
     Checkmark,
     /// A value in secondary text before any other accessory (UIKit's `value1` detail text).
     Value(SharedString),
+    /// The row is a switch, on or off: its click toggles it, and screen readers hear one switch with its state
+    /// (Flutter's `SwitchListTile`, which merges its switch into the tile), not a button with a value. The app
+    /// flips the value in [`ListRow::on_click`].
+    Switch(bool),
 }
 
 /// An action a swipe reveals on one side of a row; also a context-menu item, so a mouse, the keyboard and screen
@@ -794,7 +798,7 @@ fn mark(accessory: &Accessory, size: Pixels, stroke: Pixels, color: Hsla, rtl: b
     let points: &'static [(f32, f32)] = match accessory {
         Accessory::Chevron => &[(0.35, 0.2), (0.65, 0.5), (0.35, 0.8)],
         Accessory::Checkmark => &[(0.15, 0.55), (0.4, 0.8), (0.85, 0.25)],
-        Accessory::Value(_) => &[],
+        Accessory::Value(_) | Accessory::Switch(_) => &[],
     };
     let mirror = rtl && *accessory == Accessory::Chevron;
     canvas(
@@ -1160,7 +1164,14 @@ impl ListRow {
             .iter()
             .find_map(|accessory| match accessory {
                 Accessory::Value(value) => Some(value.clone()),
-                Accessory::Chevron | Accessory::Checkmark => None,
+                Accessory::Chevron | Accessory::Checkmark | Accessory::Switch(_) => None,
+            });
+        let switched = self
+            .accessories
+            .iter()
+            .find_map(|accessory| match accessory {
+                Accessory::Switch(on) => Some(*on),
+                Accessory::Chevron | Accessory::Checkmark | Accessory::Value(_) => None,
             });
         let accessories = self.accessories.iter().map(|accessory| {
             let content = match accessory {
@@ -1183,6 +1194,17 @@ impl ListRow {
                     colors.primary,
                     rtl,
                 ),
+                // Drawn at rest: the row, not the track, is the control.
+                Accessory::Switch(on) => crate::switch::track(
+                    *on,
+                    self.disabled,
+                    crate::ControlSize::Medium,
+                    if *on { 1. } else { 0. },
+                    rtl,
+                    cx,
+                    |thumb| thumb,
+                )
+                .into_any_element(),
             };
             div()
                 .flex()
@@ -1223,10 +1245,12 @@ impl ListRow {
             .clone()
             .or_else(|| self.title.clone());
         let clickable = self.on_click.is_some() || swipeable;
-        let role = match (self.role, clickable) {
-            (Some(role), _) => role,
-            (None, true) => Role::Button,
-            (None, false) => Role::ListItem,
+        // (set role, switch accessory, clickable) → the row's role. Add a row kind with a row.
+        let role = match (self.role, switched, clickable) {
+            (Some(role), _, _) => role,
+            (None, Some(_), _) => Role::Switch,
+            (None, None, true) => Role::Button,
+            (None, None, false) => Role::ListItem,
         };
         let surface = div()
             .id("row")
@@ -1480,6 +1504,9 @@ impl ListRow {
                 this.aria_description(subtitle)
             })
             .when_some(value, |this, value| this.aria_value(value))
+            .when_some(switched, |this, on| {
+                this.aria_toggled(if on { Toggled::True } else { Toggled::False })
+            })
             .when_some(self.selected, |this, selected| this.aria_selected(selected))
             .when_some(self.list_focus.filter(|_| self.active), |this, list| {
                 this.aria_active_descendant_for(&list)
