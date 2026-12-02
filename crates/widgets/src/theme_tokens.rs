@@ -159,8 +159,9 @@ pub struct SizeTokens {
     pub overlay_margin: Pixels,
     /// Inner padding of popovers, menus and dialogs.
     pub overlay_padding: Pixels,
-    /// Check boxes, radios, switches and sliders.
-    pub toggles: ToggleMetrics,
+    /// Check boxes, radios, switches and sliders: small, medium and large, in [`ControlSize`] order. Read with
+    /// [`SizeTokens::toggle`].
+    pub toggles: [ToggleMetrics; 3],
     /// The tallest a select's or combobox's list grows before it scrolls (gpui-kit's 20 rem menu).
     pub list_max_height: Pixels,
 }
@@ -193,6 +194,12 @@ impl SizeTokens {
         self.controls[size as usize]
     }
 
+    /// The toggle sizes of `size`.
+    pub fn toggle(&self, size: ControlSize) -> ToggleMetrics {
+        // The variants are the array's indices, in order.
+        self.toggles[size as usize]
+    }
+
     /// The neutral preset's sizes with `min_touch_target` from the platform behaviour row.
     pub const fn neutral(min_touch_target: Pixels) -> Self {
         SizeTokens {
@@ -207,19 +214,38 @@ impl SizeTokens {
             overlay_offset: px(4.),
             overlay_margin: px(8.),
             overlay_padding: px(12.),
-            // gpui-component's medium sizes: 16 px boxes, a 36 × 20 switch, a 6 px bar with a 16 px thumb.
-            toggles: ToggleMetrics {
-                indicator: px(16.),
-                mark: px(8.),
-                mark_stroke: px(2.),
-                switch_width: px(36.),
-                switch_height: px(20.),
-                switch_inset: px(2.),
-                slider_track: px(6.),
-                slider_thumb: px(16.),
-            },
+            // gpui-component's sizes (switch.rs:205-214): 28 × 16, 36 × 20 and 44 × 24 switches; boxes, marks and
+            // slider parts scaled to match.
+            toggles: [
+                toggle(14., 6., 2., 28., 16., 2., 4., 12.),
+                toggle(16., 8., 2., 36., 20., 2., 6., 16.),
+                toggle(20., 10., 2.5, 44., 24., 2., 8., 20.),
+            ],
             list_max_height: px(320.),
         }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+const fn toggle(
+    indicator: f32,
+    mark: f32,
+    mark_stroke: f32,
+    switch_width: f32,
+    switch_height: f32,
+    switch_inset: f32,
+    slider_track: f32,
+    slider_thumb: f32,
+) -> ToggleMetrics {
+    ToggleMetrics {
+        indicator: px(indicator),
+        mark: px(mark),
+        mark_stroke: px(mark_stroke),
+        switch_width: px(switch_width),
+        switch_height: px(switch_height),
+        switch_inset: px(switch_inset),
+        slider_track: px(slider_track),
+        slider_thumb: px(slider_thumb),
     }
 }
 

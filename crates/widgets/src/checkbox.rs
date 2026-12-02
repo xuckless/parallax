@@ -117,7 +117,7 @@ impl Checkbox {
 impl RenderOnce for Checkbox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let (colors, toggles) = (theme.colors, theme.size.toggles);
+        let (colors, toggles) = (theme.colors, theme.size.toggle(self.core.size));
         let (radius, border) = (theme.radius.sm, theme.size.border_width);
         let disabled = self.core.disabled;
         let state = self.state;

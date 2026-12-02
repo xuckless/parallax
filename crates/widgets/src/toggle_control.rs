@@ -2,7 +2,9 @@
 // 2026 Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
 // The parts the three files repeat word for word (focus handle, tab order, label, disabled semantics, activation,
-// semantic styles), gathered once. Added: the touch-target hit area and focus ring of `Button`.
+// semantic styles), gathered once. Added: the touch-target hit area and focus ring of `Button`. From
+// crates/component/src/{switch,checkbox,radio}.rs @ 57db94a: `size` (`Sizable`), `label_side` and the right-to-left
+// row (`flex_row_dir`, crates/base/src/layout_direction.rs).
 
 //! What check boxes, switches and radios share: one control box that takes focus, Enter and Space, pointer and touch
 //! activation, and carries the accessibility node; the widget supplies its role, toggle state and themed indicator.
@@ -10,16 +12,18 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Refineable as _, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Toggled, Window, div,
-    prelude::FluentBuilder as _, relative, transparent_black,
+    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, HitboxBehavior, Hsla,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Refineable as _,
+    SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled,
+    TouchDragEvent, TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _,
+    relative, transparent_black,
 };
 
 use parallax_motion::{Motion, ReduceMotion, Transition};
 
 use crate::{
-    ActiveTheme as _, ColorTokens, StateStyle, StyledExt as _, a11y_disabled::A11yDisabledExt as _,
+    ActiveTheme as _, ColorTokens, ControlSize, LayoutDirection, StateStyle, StyledExt as _,
+    a11y_disabled::A11yDisabledExt as _,
 };
 
 /// Runs when a toggle is activated (click, tap, Enter, Space).
@@ -115,6 +119,102 @@ impl ThumbMotion {
     }
 }
 
+/// What holds a thumb (a slider's, a switch's), if anything; `G` is what a held thumb carries.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Hold<G> {
+    Idle,
+    /// A mouse holds the thumb.
+    Pointer(G),
+    /// A touch on the control was offered as a drag and the control competes for it, until it travels past the
+    /// slop (so a tap stays a tap).
+    TouchOffered {
+        start_position: Point<Pixels>,
+    },
+    /// A touch drag won. Every event of one drag carries the same start.
+    Touch {
+        start_position: Point<Pixels>,
+        grip: G,
+    },
+}
+
+/// What a touch drag event means for a [`Hold`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TouchStep {
+    /// The offer at touch down: compete for the drag.
+    Offer,
+    /// The drag this control competed for won past the slop.
+    Win,
+    Move,
+    End,
+    /// Another drag's event, or one this control does not hold.
+    Ignore,
+}
+
+impl<G> Hold<G> {
+    /// What `event` does to this hold: (phase, start, hold) → step, for the drag this hold started only.
+    pub(crate) fn touch_step(&self, event: &TouchDragEvent) -> TouchStep {
+        let start = event.start_position;
+        match (event.phase, event.start, self) {
+            (TouchPhase::Started, TouchDragStart::Down, _) => TouchStep::Offer,
+            (
+                TouchPhase::Started,
+                TouchDragStart::PastSlop(_),
+                Hold::TouchOffered { start_position },
+            ) if *start_position == start => TouchStep::Win,
+            (TouchPhase::Moved, _, Hold::Touch { start_position, .. })
+                if *start_position == start =>
+            {
+                TouchStep::Move
+            }
+            (TouchPhase::Ended | TouchPhase::Cancelled, _, Hold::Touch { start_position, .. })
+                if *start_position == start =>
+            {
+                TouchStep::End
+            }
+            _ => TouchStep::Ignore,
+        }
+    }
+}
+
+/// A layer over a control that hears GPUI's touch drags (`on_drag` is mouse-only): `on_drag` gets each event and
+/// whether this layer is hit.
+pub(crate) fn touch_drag_layer(
+    on_drag: impl Fn(&TouchDragEvent, bool, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let on_drag = Rc::new(on_drag);
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            let on_drag = on_drag.clone();
+            window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                if phase.bubble() {
+                    let hit = hitbox.is_hovered(window);
+                    on_drag(event, hit, window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
+/// Which side of its indicator a toggle's label (its children) sits on, in the layout direction.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LabelSide {
+    /// Before the indicator: its left in left to right, its right in right to left (a settings row with the switch
+    /// at the end).
+    Start,
+    /// After the indicator, the default.
+    #[default]
+    End,
+}
+
+/// Whether a toggle's row runs reversed on screen (label left of the indicator): the label goes to the start, or
+/// the layout runs right to left, but not both.
+pub(crate) fn row_reversed(label_side: LabelSide, rtl: bool) -> bool {
+    (label_side == LabelSide::Start) != rtl
+}
+
 /// What every toggle holds besides its value.
 pub(crate) struct ToggleCore {
     pub(crate) id: ElementId,
@@ -127,6 +227,8 @@ pub(crate) struct ToggleCore {
     pub(crate) tab_index: isize,
     pub(crate) tab_stop: bool,
     pub(crate) focus_handle: Option<FocusHandle>,
+    pub(crate) size: ControlSize,
+    pub(crate) label_side: LabelSide,
 }
 
 impl ToggleCore {
@@ -143,6 +245,8 @@ impl ToggleCore {
             tab_index: 0,
             tab_stop: true,
             focus_handle: None,
+            size: ControlSize::Medium,
+            label_side: LabelSide::End,
         }
     }
 
@@ -156,8 +260,9 @@ impl ToggleCore {
         })
     }
 
-    /// The control: a box at least the touch-target minimum on each axis holding `indicator` then the children
-    /// (the label, so a click on it toggles too), with `toggled` on its node. `node` adds the widget's role and other
+    /// The control: a box at least the touch-target minimum on each axis holding `indicator` and the children (the
+    /// label, so a click on it toggles too), in the order `label_side` and the layout direction give, with
+    /// `toggled` on its node. `node` adds the widget's role and other
     /// semantics. Disabled, it takes no activation and keeps a press from reaching its parent.
     pub(crate) fn render(
         self,
@@ -171,12 +276,14 @@ impl ToggleCore {
         let focus_handle = self.focus_handle(window, cx);
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
-        let metrics = size.control(crate::ControlSize::Medium);
+        let metrics = size.control(self.size);
+        let reversed = row_reversed(self.label_side, LayoutDirection::global(cx).is_rtl());
         let disabled = self.disabled;
         let indicator_style = self.styles.resolve(toggled, disabled);
 
         node(self.base)
             .flex()
+            .when(reversed, |this| this.flex_row_reverse())
             .items_center()
             .gap(metrics.gap)
             .min_w(size.min_touch_target)
@@ -257,6 +364,19 @@ macro_rules! toggle_builders {
             /// Sets whether the control is a Tab stop. The default is `true`.
             pub fn tab_stop(mut self, tab_stop: bool) -> Self {
                 self.core.tab_stop = tab_stop;
+                self
+            }
+
+            /// Sets the size: the indicator (`size.toggle`) and the label (`size.control`). The default is medium.
+            pub fn size(mut self, size: $crate::ControlSize) -> Self {
+                self.core.size = size;
+                self
+            }
+
+            /// Sets which side of the indicator the label sits on. The default is after it
+            /// ([`LabelSide::End`]($crate::LabelSide::End)).
+            pub fn label_side(mut self, label_side: $crate::LabelSide) -> Self {
+                self.core.label_side = label_side;
                 self
             }
 

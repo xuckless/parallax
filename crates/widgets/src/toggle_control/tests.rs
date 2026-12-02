@@ -73,3 +73,17 @@ fn semantic_styles_follow_the_shared_priority() {
     assert_eq!(combined.border_color, Some(color));
     assert_eq!(combined.opacity, Some(0.5));
 }
+
+/// gpui-kit's logical `label_side` with `flex_row_dir`: (label side, right to left) → whether the row runs reversed.
+#[test]
+fn the_row_reverses_for_a_start_label_or_right_to_left() {
+    let rows = [
+        (LabelSide::End, false, false),
+        (LabelSide::Start, false, true),
+        (LabelSide::End, true, true),
+        (LabelSide::Start, true, false),
+    ];
+    for (side, rtl, reversed) in rows {
+        assert_eq!(row_reversed(side, rtl), reversed, "{side:?} rtl {rtl}");
+    }
+}

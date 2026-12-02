@@ -4,15 +4,15 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
-    ClickEvent, Context, Modifiers, Render, TestAppContext, VisualTestContext, accesskit::Action,
-    div, point, px,
+    ClickEvent, Context, Modifiers, MouseButton, Render, TestAppContext, TouchPhase,
+    VisualTestContext, accesskit::Action, div, point, px,
 };
 use parallax_motion::ReduceMotion;
 
 use super::*;
 use crate::{
-    Theme,
-    button::tests::{press, tap},
+    LabelSide, LayoutDirection, Theme,
+    button::tests::{press, tap, touch},
     test_support::init_with_theme,
     toggle_control::tests::{act, node},
 };
@@ -185,5 +185,165 @@ fn the_thumb_moves_with_the_theme_motion(cx: &mut TestAppContext) {
                 "{reduce:?} {ms} ms: {from_track:?} is on its way"
             ),
         }
+    }
+}
+
+/// Flutter's switch drag (`_handleDragUpdate`/`_handleDragEnd`), by mouse and by finger: (input, x positions after
+/// the press at the thumb, what the switch reported). The track starts at x 2 (the focus ring's border); the thumb
+/// rests at 4 off and travels 16 px, so letting go at or past 8 px of travel flips it. A mouse's first move past
+/// GPUI's 2 px threshold starts the drag; the moves after it move the thumb.
+#[gpui::test]
+fn dragging_the_thumb_past_halfway_flips_the_switch(cx: &mut TestAppContext) {
+    // (input, x positions, reports, clicks that reached the parent: a drag is the switch's alone).
+    let rows: [(&str, &[f32], &[(bool, bool)], usize); 6] = [
+        ("mouse", &[15., 30.], &[(true, false)], 0),
+        ("mouse", &[15., 19.], &[], 0),
+        ("mouse", &[15., 40., 13.], &[], 0),
+        ("touch", &[14., 40.], &[(true, false)], 0),
+        ("touch", &[14., 40., 14.], &[], 0),
+        // Inside the touch slop it stays a tap, which toggles and bubbles as any click.
+        ("touch", &[14., 16.], &[(true, false)], 1),
+    ];
+    for (input, xs, expected, parent) in rows {
+        let (cx, reports, parent_clicks) = harness(cx, false, false);
+        let at = |x: f32| point(px(x), px(50.));
+        let last = at(*xs.last().expect("a move"));
+        match input {
+            "mouse" => {
+                cx.simulate_mouse_down(at(12.), MouseButton::Left, Modifiers::default());
+                for &x in xs {
+                    cx.simulate_mouse_move(at(x), MouseButton::Left, Modifiers::default());
+                }
+                cx.simulate_mouse_up(last, MouseButton::Left, Modifiers::default());
+            }
+            _ => {
+                touch(cx, TouchPhase::Started, at(12.));
+                for &x in xs {
+                    touch(cx, TouchPhase::Moved, at(x));
+                }
+                touch(cx, TouchPhase::Ended, last);
+            }
+        }
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert_eq!(&*reports.borrow(), expected, "{input} {xs:?}");
+        assert_eq!(*parent_clicks.borrow(), parent, "{input} {xs:?}");
+    }
+}
+
+/// A drag on a disabled switch moves nothing and reports nothing.
+#[gpui::test]
+fn a_disabled_switch_cannot_be_dragged(cx: &mut TestAppContext) {
+    let (cx, reports, _) = harness(cx, false, true);
+    let at = |x: f32| point(px(x), px(50.));
+    cx.simulate_mouse_down(at(12.), MouseButton::Left, Modifiers::default());
+    for x in [15., 30.] {
+        cx.simulate_mouse_move(at(x), MouseButton::Left, Modifiers::default());
+    }
+    cx.simulate_mouse_up(at(30.), MouseButton::Left, Modifiers::default());
+    touch(cx, TouchPhase::Started, at(12.));
+    touch(cx, TouchPhase::Moved, at(40.));
+    touch(cx, TouchPhase::Ended, at(40.));
+    assert!(reports.borrow().is_empty());
+}
+
+/// A labelled switch laid out for the layout rows.
+struct Laid {
+    checked: bool,
+    side: LabelSide,
+    size: crate::ControlSize,
+}
+
+impl Render for Laid {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(200.)).child(
+            Switch::new("laid")
+                .checked(self.checked)
+                .label_side(self.side)
+                .size(self.size)
+                .child(
+                    div()
+                        .debug_selector(|| "switch-label".into())
+                        .child("Wi-Fi"),
+                ),
+        )
+    }
+}
+
+fn laid(
+    cx: &mut TestAppContext,
+    checked: bool,
+    side: LabelSide,
+    size: crate::ControlSize,
+    rtl: bool,
+) -> &mut VisualTestContext {
+    cx.update(|cx| {
+        init_with_theme(cx);
+        let direction = if rtl {
+            LayoutDirection::Rtl
+        } else {
+            LayoutDirection::Ltr
+        };
+        direction.set_global(cx);
+    });
+    let (_, cx) = cx.add_window_view(move |_, _| Laid {
+        checked,
+        side,
+        size,
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx
+}
+
+/// The thumb rests on the start edge (gpui-kit's `inset_s`, Flutter's text direction): (checked, rtl) → the thumb's
+/// distance from the track's left edge (inset 2, travel 16).
+#[gpui::test]
+fn the_thumb_rests_on_the_start_edge(cx: &mut TestAppContext) {
+    let rows = [
+        (false, false, px(2.)),
+        (true, false, px(18.)),
+        (false, true, px(18.)),
+        (true, true, px(2.)),
+    ];
+    for (checked, rtl, left) in rows {
+        let cx = laid(cx, checked, LabelSide::End, crate::ControlSize::Medium, rtl);
+        let track = cx.debug_bounds("switch-track").expect("track");
+        let thumb = cx.debug_bounds("switch-thumb").expect("thumb");
+        assert_eq!(
+            thumb.origin.x - track.origin.x,
+            left,
+            "checked {checked} rtl {rtl}"
+        );
+    }
+}
+
+/// gpui-kit's `label_side`, logical: (side, rtl) → whether the label sits left of the track.
+#[gpui::test]
+fn the_label_side_is_logical(cx: &mut TestAppContext) {
+    let rows = [
+        (LabelSide::End, false, false),
+        (LabelSide::Start, false, true),
+        (LabelSide::End, true, true),
+        (LabelSide::Start, true, false),
+    ];
+    for (side, rtl, label_left) in rows {
+        let cx = laid(cx, false, side, crate::ControlSize::Medium, rtl);
+        let track = cx.debug_bounds("switch-track").expect("track");
+        let label = cx.debug_bounds("switch-label").expect("label");
+        assert_eq!(
+            label.origin.x < track.origin.x,
+            label_left,
+            "{side:?} rtl {rtl}"
+        );
+    }
+}
+
+/// gpui-kit's `Sizable` switch sizes: (size) → the track's width and height.
+#[gpui::test]
+fn sizes_come_from_the_theme_table(cx: &mut TestAppContext) {
+    use crate::ControlSize::{Large, Medium, Small};
+    for (size, w, h) in [(Small, 28., 16.), (Medium, 36., 20.), (Large, 44., 24.)] {
+        let cx = laid(cx, false, LabelSide::End, size, false);
+        let track = cx.debug_bounds("switch-track").expect("track");
+        assert_eq!(track.size, gpui::size(px(w), px(h)), "{size:?}");
     }
 }
