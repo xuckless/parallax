@@ -23,8 +23,17 @@ pub mod theme_tokens;
 pub mod button;
 pub mod popover;
 
+// Select and combobox (docs/widgets-select.md).
+pub mod combobox;
+pub mod combobox_root;
+pub mod select;
+pub mod select_list;
+pub mod select_root;
+
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonStyles, ButtonVariant};
+pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
+pub use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
@@ -34,6 +43,9 @@ pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition};
 pub use root::{Root, RootPlugin};
+pub use select::{Select, SelectEvent, SelectState};
+pub use select_list::{ListInput, ListPopup, SelectItem, Target};
+pub use select_root::SelectRoot;
 pub use state_style::StateStyle;
 pub use styled::{RoleOverride, StyledExt};
 pub use theme::{ActiveTheme, Appearance, Theme};
@@ -62,6 +74,9 @@ pub fn init(cx: &mut App) {
     focus_trap::init(cx);
     root::init(cx);
     popover::init(cx);
+    select_root::init(cx);
+    combobox_root::init(cx);
+    select_list::init(cx);
 }
 
 #[cfg(test)]

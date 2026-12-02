@@ -159,6 +159,8 @@ pub struct SizeTokens {
     pub overlay_margin: Pixels,
     /// Inner padding of popovers, menus and dialogs.
     pub overlay_padding: Pixels,
+    /// The tallest a select's or combobox's list grows before it scrolls (gpui-kit's 20 rem menu).
+    pub list_max_height: Pixels,
 }
 
 impl SizeTokens {
@@ -182,6 +184,7 @@ impl SizeTokens {
             overlay_offset: px(4.),
             overlay_margin: px(8.),
             overlay_padding: px(12.),
+            list_max_height: px(320.),
         }
     }
 }

@@ -76,7 +76,11 @@ fn press(cx: &mut VisualTestContext, key: &str) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-fn touch(cx: &mut VisualTestContext, phase: TouchPhase, position: gpui::Point<gpui::Pixels>) {
+pub(crate) fn touch(
+    cx: &mut VisualTestContext,
+    phase: TouchPhase,
+    position: gpui::Point<gpui::Pixels>,
+) {
     cx.simulate_event(TouchEvent {
         id: TouchId(1),
         phase,
