@@ -5,13 +5,16 @@ use std::rc::Rc;
 
 use parallax::gpui::{
     Action, AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Role,
-    Stateful, Window, accesskit::Live, div, prelude::*,
+    Stateful, Window,
+    accesskit::{HasPopup, Live},
+    div,
+    prelude::*,
 };
 use parallax::parallax_widgets::{
     ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
-    CloseReason, Combobox, ComboboxState, DatePicker, DatePickerState, Dialog, DropdownMenu,
-    MenuItem, Modals, Placement, Popover, Radio, RadioGroup, Select, SelectItem, SelectState,
-    Slider, SliderState, Switch, Tooltip,
+    CloseReason, Combobox, ComboboxState, DatePicker, DatePickerState, Detent, Dialog,
+    DropdownMenu, KeyboardBehavior, MenuItem, Modals, Placement, Popover, Radio, RadioGroup,
+    Select, SelectItem, SelectState, Slider, SliderState, Switch, Tooltip,
     actions::{Cancel, Confirm},
     jiff::civil::date,
     text_field,
@@ -95,6 +98,8 @@ pub struct Screens {
     last: &'static str,
     wrap: bool,
     bold: FocusHandle,
+    /// The details sheet's note field.
+    note: Entity<text_field::TextField>,
 }
 
 impl Screens {
@@ -137,6 +142,7 @@ impl Screens {
                 )
             }),
             last: "none",
+            note: cx.new(|cx| text_field::TextField::new("sheet-note", cx).label("Note")),
             wrap: false,
             bold: cx.focus_handle().tab_stop(true),
         }
@@ -423,7 +429,10 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         Rc::new(move |reason: CloseReason, cx: &mut App| {
             let last = match reason {
                 CloseReason::Confirm => done,
-                CloseReason::Cancel | CloseReason::ScrimPress | CloseReason::Drag => kept,
+                CloseReason::Cancel
+                | CloseReason::ScrimPress
+                | CloseReason::Drag
+                | CloseReason::Back => kept,
             };
             record(&entity, last, cx);
         })
@@ -432,6 +441,7 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         let closed = closed("Kept", "Deleted");
         Button::new("dialog-open")
             .accessibility_id("dialog-open")
+            .aria_has_popup(HasPopup::Dialog)
             .accessibility_label("Delete")
             .variant(ButtonVariant::Danger)
             .child("Delete…")
@@ -461,6 +471,7 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         let closed = closed("Filters closed", "Filters applied");
         Button::new("sheet-open")
             .accessibility_id("sheet-open")
+            .aria_has_popup(HasPopup::Dialog)
             .accessibility_label("Filters")
             .variant(ButtonVariant::Secondary)
             .child("Filters")
@@ -485,6 +496,51 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 }
             })
     };
+    // A half and full height sheet (UIKit's medium and large detents) with a scrolling list and a text field: its
+    // body grows the sheet to full before it scrolls, and the keyboard raises it to full.
+    let details = {
+        let closed = closed("Details closed", "Details saved");
+        let note = demo.screens.note.clone();
+        Button::new("details-open")
+            .accessibility_id("details-open")
+            .accessibility_label("Details")
+            .aria_has_popup(HasPopup::Dialog)
+            .variant(ButtonVariant::Secondary)
+            .child("Details")
+            .on_click(move |_, window, cx| {
+                let (closed, note) = (closed.clone(), note.clone());
+                let opened = Modals::open(window, cx, move |dialog: Dialog, _, _| {
+                    let closed = closed.clone();
+                    (1usize..=30)
+                        .fold(
+                            dialog
+                                .sheet(Placement::Bottom)
+                                .detents([Detent::MEDIUM, Detent::LARGE])
+                                .keyboard_behavior(KeyboardBehavior::Extend)
+                                .title("Details")
+                                .accessibility_id("sheet-details")
+                                .child(note.clone()),
+                            |dialog, row| {
+                                dialog.child(
+                                    div()
+                                        .id(("details-row", row))
+                                        .py_2()
+                                        .child(format!("Item {row}")),
+                                )
+                            },
+                        )
+                        .footer(dispatching(
+                            "details-save",
+                            "Save",
+                            Confirm { secondary: false },
+                        ))
+                        .on_close(move |reason, _, cx| closed(reason, cx))
+                });
+                if let Err(error) = opened {
+                    log::error!("widgets: cannot open the dialog: {error}");
+                }
+            })
+    };
     let last = format!("Last: {}", demo.screens.last);
     let gap = cx.theme().size.overlay_padding;
     column("screen-overlays", "Tooltip, Menu, Dialog and Sheet", cx)
@@ -497,7 +553,8 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 .child(bold)
                 .child(menu)
                 .child(delete)
-                .child(sheet),
+                .child(sheet)
+                .child(details),
         )
         .child(
             node("overlay-status")
