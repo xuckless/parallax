@@ -215,6 +215,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   Shift+F10 in RTL opens at the element's right edge; a second right click or Shift+F10 on an open menu gives focus
   back to the element, not the old menu; opening hides the element's tooltip. Menus: the highlight leaves with the
   pointer.
+- Web: Enter and Tab carry a `key_char` ("\n", "\t", as on macOS; patch 0122), so GPUI no longer reads every Enter
+  and Tab as an IME composition; neither is inserted as text.
+- Web screen readers: a combo box is named by its label and shows its value as its content (APG's select-only
+  combo box) instead of "Fruit Cherry"; custom action buttons are the row's siblings, no longer buttons nested in a
+  `role="button"` row, which browsers may prune.
+- Widget checks (`scripts/widgets-checks.sh`): `--device` and `--browser` flags replace the positional device and
+  browser (check filters always follow the target); `--port` survives the Wayland/X11 re-run; X11 clicks land where
+  aimed (the Weston harness ends each pointer event with a frame).
 
 ### Breaking changes and migration
 
