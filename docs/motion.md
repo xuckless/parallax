@@ -11,6 +11,7 @@ upstream's `AnimationElement` uses them.
 | [`curves`](../crates/motion/src/curves.rs) | Every Flutter curve, `Lerp` for GPUI's types, tweens | [motion-curves.md](motion-curves.md) |
 | [`motion`](../crates/motion/src/motion.rs) | `Motion<T>` (retargetable, keeps velocity), drivers (timed, spring, decay, gesture, any simulation, the app's own), Flutter's `AnimationController`, ticking, reduce motion | [motion-values.md](motion-values.md) |
 | [`navigator`](../crates/motion/src/navigator.rs) | The page stack: Flutter's `Navigator` core, routes on `AnimationController`, back keys and gestures | [motion-navigator.md](motion-navigator.md) |
+| [`chain`](../crates/motion/src/chain.rs) | flutter_animate's chains as data (`.animate(id).fade_in().then().scale(..)`, `AnimateList`), Reanimated's entering and exiting presets, `Presence` (keeps a removed child while it exits) | [motion-chains.md](motion-chains.md) |
 
 Rules every module keeps:
 
@@ -18,6 +19,7 @@ Rules every module keeps:
   gets no frames. [element.rs](../crates/motion/src/motion/element.rs)'s test checks it with GPUI's test platform.
 - **Reduce motion is obeyed** through one table ([reduce.rs](../crates/motion/src/motion/reduce.rs)), default: follow
   the OS.
-- **Ported, credited.** Sources: Flutter 3.50.1, React Native Reanimated 4.8.0 (and, in later lanes,
-  flutter_animate). Ledgers: [Flutter](../third_party/flutter/PORTED.md), [Reanimated](../third_party/reanimated/PORTED.md).
+- **Ported, credited.** Sources: Flutter 3.50.1, React Native Reanimated 4.8.0, flutter_animate 4.5.2. Ledgers:
+  [Flutter](../third_party/flutter/PORTED.md), [Reanimated](../third_party/reanimated/PORTED.md),
+  [flutter_animate](../third_party/flutter_animate/PORTED.md).
 - **One error enum**, `parallax_motion::Error`.

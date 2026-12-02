@@ -28,6 +28,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (`can_pop`, `on_pop_invoked`); back from Android's back key, iOS's edge swipe, Cupertino's edge drag (opt-in,
   released along `fastEaseInToSlowEaseOut`), Escape and the mouse back button
   ([docs/motion-navigator.md](docs/motion-navigator.md)).
+- `parallax-motion` chains as data (`parallax_motion::chain`, ported from flutter_animate 4.5.2): `.animate(id)` on
+  any element, rows with inherited delay, duration and curve, `then()`, fade, slide, move, uniform scale, tint, shake
+  and custom effects, the `Effect` trait, `on_play` / `on_complete` / `auto_play` / `animate_delay` / `target` /
+  `value` / `repeat` controls, `AnimateList` / `animate_list` for staggered lists; React Native Reanimated 4.8's
+  entering and exiting presets (`FadeIn`, `SlideInLeft`, `ZoomOut`, `BounceIn`, … with `.duration()`, `.delay()`,
+  `.springify()`, `.easing()`, `.with_initial_values()`) as chains; `Presence`, which keeps a removed child while
+  its exiting chain plays. See [docs/motion-chains.md](docs/motion-chains.md).
 - `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator).
 - Fork patches for motion, fork revision 4 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
   ([motion-layout-hooks.md](docs/motion-layout-hooks.md)) `Window::record_bounds` / `previous_bounds` /

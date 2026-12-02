@@ -5,7 +5,7 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Ports code from Flutter (BSD-3-Clause, LICENSE-FLUTTER), the Dart SDK (BSD-3-Clause, LICENSE-DART), flutter_animate
-# and React Native Reanimated (MIT, credited in NOTICE; each lane adds its licence file when its port lands).
+# (BSD-3-Clause, LICENSE-FLUTTER-ANIMATE) and React Native Reanimated (MIT, LICENSE-REANIMATED); credits in NOTICE.
 license = "Apache-2.0 AND BSD-3-Clause AND MIT"
 repository.workspace = true
 readme = "README.md"
