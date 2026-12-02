@@ -3,15 +3,13 @@
 //! A deferred draw prepaints after the whole tree and paints above it; the shuttle is laid out as a root at the
 //! flight's rect each frame (not scaled), see docs/motion-layout-hooks.md.
 
-use std::{cell::Cell, rc::Rc};
-
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, EntityId, GlobalElementId, InspectorElementId,
     InteractiveElement as _, IntoElement as _, LayoutId, ParentElement, Pixels, Position, Style,
     Styled, Window, deferred, div,
 };
 
-use super::{FlightPaint, FlightShuttle, flight_bounds_id};
+use super::{FlightPaint, FlightShuttle, navigator_bounds_id};
 
 /// The deferred-draw priority of hero flights: above the pages, below popovers drawn at higher priorities.
 const HERO_FLIGHT_PRIORITY: usize = 1;
@@ -20,7 +18,6 @@ const HERO_FLIGHT_PRIORITY: usize = 1;
 pub(crate) fn flight_layer(
     flights: Vec<FlightPaint>,
     navigator: EntityId,
-    navigator_bounds: Rc<Cell<Bounds<Pixels>>>,
     window: &mut Window,
     cx: &mut App,
 ) -> Vec<AnyElement> {
@@ -42,10 +39,9 @@ pub(crate) fn flight_layer(
                 None => (shuttle.to)(window, cx),
             };
             deferred(FlightElement {
-                id: flight_bounds_id(navigator, &flight.tag),
+                navigator: navigator_bounds_id(navigator),
                 rect: flight.rect,
                 opacity: flight.opacity,
-                navigator_bounds: navigator_bounds.clone(),
                 // Flutter's `IgnorePointer` around the shuttle: the navigator's occluding layer for moving routes
                 // covers it, so the shuttle can't be tapped (input under it is blocked too, not passed through;
                 // docs/motion-hero.md).
@@ -68,11 +64,10 @@ pub(crate) fn flight_layer(
 /// A shuttle at its rect in the navigator, faded by the flight's opacity. It takes no space in the navigator's
 /// layout.
 struct FlightElement {
-    id: ElementId,
+    /// Where the navigator records its window bounds while it prepaints, earlier this frame (patch 0096).
+    navigator: ElementId,
     rect: Bounds<Pixels>,
     opacity: f32,
-    /// The navigator's window bounds, set by its own prepaint earlier this frame.
-    navigator_bounds: Rc<Cell<Bounds<Pixels>>>,
     shuttle: Option<AnyElement>,
 }
 
@@ -111,11 +106,12 @@ impl Element for FlightElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let rect = Bounds::new(
-            self.navigator_bounds.get().origin + self.rect.origin,
-            self.rect.size,
-        );
-        window.record_bounds(self.id.clone(), rect);
+        // The navigator always prepaints before its deferred flights; without its bounds there is nowhere to fly.
+        let Some(navigator) = window.recorded_bounds(&self.navigator) else {
+            self.shuttle = None;
+            return;
+        };
+        let rect = Bounds::new(navigator.origin + self.rect.origin, self.rect.size);
         if let Some(shuttle) = &mut self.shuttle {
             window.with_element_opacity(Some(self.opacity), |window| {
                 shuttle.prepaint_as_root(rect.origin, rect.size.into(), window, cx);

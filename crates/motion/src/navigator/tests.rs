@@ -20,11 +20,12 @@ use gpui::{
 
 use super::{
     BackGestureStyle, Navigator, NavigatorEvent, PopDisposition, Route, RouteRef, SwipeEdge,
-    back::{BackAction, BackGesture, BackInput, Release, animate_forward},
+    back::{BackAction, BackGesture, BackInput, BackRelease, animate_forward},
     element::{Stage, visible_routes},
-    history::{Effect, History, Lifecycle, LifecycleEvent, Payload},
+    history::{Delivery, History, Lifecycle, LifecycleEvent, Payload},
 };
 
+mod back_shell;
 mod transition_rows;
 mod transition_shell;
 
@@ -60,6 +61,39 @@ fn lifecycle_transitions() {
         ),
         ("pushing_push_done", L::Pushing, E::PushDone, Some(L::Idle)),
         ("idle_push_done_rejected", L::Idle, E::PushDone, None),
+        ("idle_handle_add_rejected", L::Idle, E::HandleAdd, None),
+        ("push_did_add_rejected", L::Push, E::DidAdd, None),
+        (
+            "pushing_handle_push_rejected",
+            L::Pushing,
+            E::HandlePush,
+            None,
+        ),
+        (
+            "popping_handle_pop_rejected",
+            L::Popping,
+            E::HandlePop,
+            None,
+        ),
+        (
+            "idle_handle_complete_rejected",
+            L::Idle,
+            E::HandleComplete,
+            None,
+        ),
+        (
+            "idle_handle_removal_rejected",
+            L::Idle,
+            E::HandleRemoval { installed: true },
+            None,
+        ),
+        (
+            "remove_removable_rejected",
+            L::Remove { replaced: false },
+            E::Removable,
+            None,
+        ),
+        ("dispose_pop_rejected", L::Dispose, E::Pop, None),
         ("idle_pop", L::Idle, E::Pop, Some(L::Pop)),
         ("pushing_pop", L::Pushing, E::Pop, Some(L::Pop)),
         ("popping_pop_rejected", L::Popping, E::Pop, None),
@@ -243,7 +277,7 @@ fn back_gesture_transitions() {
             I::Commit,
             top,
             G::Idle,
-            end(Release::Commit, tracked),
+            end(BackRelease::Commit, tracked),
         ),
         (
             "cancel_ends",
@@ -251,7 +285,7 @@ fn back_gesture_transitions() {
             I::Cancel,
             top,
             G::Idle,
-            end(Release::Cancel, tracked),
+            end(BackRelease::Cancel, tracked),
         ),
         (
             "drag_end_flings",
@@ -259,7 +293,7 @@ fn back_gesture_transitions() {
             I::DragEnd { velocity: 2. },
             top,
             G::Idle,
-            end(Release::Fling(2.), None),
+            end(BackRelease::Fling(2.), None),
         ),
         (
             "system_swipe_takes_over_the_edge_drag",
@@ -273,12 +307,14 @@ fn back_gesture_transitions() {
             },
         ),
         (
-            "button_during_the_edge_drag_ignored",
+            "button_during_the_edge_drag_cancels_the_drag_then_presses",
             dragging,
             key,
             None,
-            dragging,
-            A::None,
+            G::Idle,
+            A::Restart {
+                cancelled: Some((r, BackGestureStyle::Follow, None)),
+            },
         ),
         (
             "system_swipe_ignores_drag_update",
@@ -313,12 +349,32 @@ fn back_gesture_transitions() {
             A::None,
         ),
         (
-            "second_start_ignored",
+            "a_start_after_a_lost_end_cancels_the_stale_gesture",
             tracking,
             swipe,
             top,
-            tracking,
-            A::None,
+            G::Idle,
+            A::Restart {
+                cancelled: Some((r, BackGestureStyle::Follow, tracked)),
+            },
+        ),
+        (
+            "a_drag_start_after_a_lost_end_cancels_the_stale_drag",
+            dragging,
+            I::DragStart,
+            top,
+            G::Idle,
+            A::Restart {
+                cancelled: Some((r, BackGestureStyle::Follow, None)),
+            },
+        ),
+        (
+            "a_start_after_a_lost_button_commit_starts_afresh",
+            G::Button,
+            swipe,
+            top,
+            G::Idle,
+            A::Restart { cancelled: None },
         ),
         (
             "button_ignores_updates",
@@ -345,13 +401,13 @@ fn back_gesture_transitions() {
 #[test]
 fn cupertino_drag_end_direction() {
     // `_CupertinoBackGestureController.dragEnd`: (is_current, is_active, release, value) → animate forward.
-    let rows: &[(&str, bool, bool, Release, f32, bool)] = &[
+    let rows: &[(&str, bool, bool, BackRelease, f32, bool)] = &[
         // 'Snapped drags forwards and backwards should signal didStart/StopUserGesture': 100 of 800 px snaps back.
         (
             "short_slow_drag_snaps_back",
             true,
             true,
-            Release::Fling(0.),
+            BackRelease::Fling(0.),
             0.875,
             true,
         ),
@@ -360,7 +416,7 @@ fn cupertino_drag_end_direction() {
             "long_slow_drag_pops",
             true,
             true,
-            Release::Fling(0.),
+            BackRelease::Fling(0.),
             0.375,
             false,
         ),
@@ -368,7 +424,7 @@ fn cupertino_drag_end_direction() {
             "fling_toward_back_pops",
             true,
             true,
-            Release::Fling(1.),
+            BackRelease::Fling(1.),
             0.9,
             false,
         ),
@@ -376,7 +432,7 @@ fn cupertino_drag_end_direction() {
             "fling_away_stays",
             true,
             true,
-            Release::Fling(-1.),
+            BackRelease::Fling(-1.),
             0.2,
             true,
         ),
@@ -384,7 +440,7 @@ fn cupertino_drag_end_direction() {
             "slow_fling_uses_position",
             true,
             true,
-            Release::Fling(0.99),
+            BackRelease::Fling(0.99),
             0.6,
             true,
         ),
@@ -393,7 +449,7 @@ fn cupertino_drag_end_direction() {
             "interrupted_by_push_stays",
             false,
             true,
-            Release::Fling(5.),
+            BackRelease::Fling(5.),
             0.1,
             true,
         ),
@@ -402,7 +458,7 @@ fn cupertino_drag_end_direction() {
             "interrupted_by_pop_leaves",
             false,
             false,
-            Release::Fling(-5.),
+            BackRelease::Fling(-5.),
             0.9,
             false,
         ),
@@ -410,7 +466,7 @@ fn cupertino_drag_end_direction() {
             "platform_commit_pops",
             true,
             true,
-            Release::Commit,
+            BackRelease::Commit,
             0.9,
             false,
         ),
@@ -418,7 +474,7 @@ fn cupertino_drag_end_direction() {
             "platform_cancel_stays",
             true,
             true,
-            Release::Cancel,
+            BackRelease::Cancel,
             0.1,
             true,
         ),
@@ -556,9 +612,9 @@ impl Harness {
     fn deliver(&mut self) {
         self.events
             .extend(self.history.take_events().iter().map(describe));
-        for effect in self.history.take_effects() {
-            match effect {
-                Effect::Popped {
+        for delivery in self.history.take_effects() {
+            match delivery {
+                Delivery::Popped {
                     result, completer, ..
                 } => {
                     self.pop_invoked.push((true, text(&result)));
@@ -566,8 +622,8 @@ impl Harness {
                         let _ = completer.send(result);
                     }
                 }
-                Effect::PopVetoed { result, .. } => self.pop_invoked.push((false, text(&result))),
-                Effect::Completed { result, completer } => {
+                Delivery::PopVetoed { result, .. } => self.pop_invoked.push((false, text(&result))),
+                Delivery::Completed { result, completer } => {
                     if let Some(completer) = completer {
                         let _ = completer.send(result);
                     }
@@ -1703,7 +1759,12 @@ fn cupertino_edge_drag_pops_past_halfway_and_not_from_the_middle(cx: &mut TestAp
         })
     });
     settle(cx);
-    let width = navigator.read_with(cx, |n, _| f32::from(n.frames.bounds_width()));
+    let width = navigator.read_with(cx, |n, _| {
+        n.frames
+            .borrow()
+            .as_ref()
+            .map_or(0., |hitbox| f32::from(hitbox.bounds.size.width))
+    });
     assert!(width > 100., "the navigator was laid out");
     // A drag that starts mid-screen is not a back gesture.
     touch(cx, Started, width / 2.);

@@ -7,7 +7,7 @@
 // `didChangeNext`, `_handleStatusChanged`, `dispose`) and `ModalRoute.popDisposition`. Copyright 2014 The Flutter
 // Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
-//! The page stack itself: pure data and Flutter's rules, no window. Operations queue [`Effect`]s (observer events,
+//! The page stack itself: pure data and Flutter's rules, no window. Operations queue [`Delivery`]s (observer events,
 //! pop callbacks, results) that the [`super::Navigator`] shell runs.
 
 use std::{
@@ -96,7 +96,8 @@ pub(crate) enum LifecycleEvent {
 }
 
 impl Lifecycle {
-    /// The variant's place in Flutter's enum order, which its predicates compare.
+    /// The variant's place in Flutter's enum order, which its predicates compare. To add a variant: its row here at
+    /// its place in Flutter's `_RouteLifecycle`, renumbering the rows after it.
     fn rank(self) -> u8 {
         match self {
             Lifecycle::Add => 1,
@@ -140,7 +141,8 @@ impl Lifecycle {
     }
 
     /// The only place an entry's state changes: state × event → next, `None` when Flutter would assert or ignore.
-    /// To add a state or event, add its rows here and in `tests::lifecycle_transitions`.
+    /// Every pair is a row: the accepted ones, then each event's rejected states. To add a state or event, add its
+    /// rows here (the compiler lists the missing ones) and in `tests::lifecycle_transitions`.
     pub(crate) fn next(self, event: LifecycleEvent) -> Option<Lifecycle> {
         use Lifecycle as L;
         use LifecycleEvent as E;
@@ -150,19 +152,151 @@ impl Lifecycle {
             (L::Push | L::PushReplace, E::HandlePush) => Some(L::Pushing),
             (L::Replace, E::HandlePush) => Some(L::Idle),
             (L::Pushing, E::PushDone) => Some(L::Idle),
-            (state, E::Pop) if state.is_present() => Some(L::Pop),
+            (state, E::Pop) => state.is_present().then_some(L::Pop),
             (L::Pop, E::HandlePop) => Some(L::Popping),
             // `complete` ignores routes already removed (index >= remove).
-            (state, E::Complete { replaced }) if state.rank() < L::Remove { replaced }.rank() => {
-                Some(L::Complete { replaced })
+            (state, E::Complete { replaced }) => {
+                (state.rank() < L::Remove { replaced }.rank()).then_some(L::Complete { replaced })
             }
             (L::Complete { replaced }, E::HandleComplete) => Some(L::Remove { replaced }),
             (L::Remove { .. }, E::HandleRemoval { installed: true }) => Some(L::Removing),
             (L::Remove { .. }, E::HandleRemoval { installed: false }) => Some(L::Dispose),
             (L::Removing, E::Removable) => Some(L::Dispose),
-            (state, E::Finalize) if state != L::Dispose => Some(L::Dispose),
-            // Every other pair is one Flutter asserts against.
-            _ => None,
+            (L::Dispose, E::Finalize) => None,
+            (
+                L::Add
+                | L::Adding
+                | L::Push
+                | L::PushReplace
+                | L::Pushing
+                | L::Replace
+                | L::Idle
+                | L::Pop
+                | L::Complete { .. }
+                | L::Remove { .. }
+                | L::Popping
+                | L::Removing,
+                E::Finalize,
+            ) => Some(L::Dispose),
+            // Rejected: each event in the states Flutter asserts against.
+            (
+                L::Adding
+                | L::Push
+                | L::PushReplace
+                | L::Pushing
+                | L::Replace
+                | L::Idle
+                | L::Pop
+                | L::Complete { .. }
+                | L::Remove { .. }
+                | L::Popping
+                | L::Removing
+                | L::Dispose,
+                E::HandleAdd,
+            )
+            | (
+                L::Add
+                | L::Push
+                | L::PushReplace
+                | L::Pushing
+                | L::Replace
+                | L::Idle
+                | L::Pop
+                | L::Complete { .. }
+                | L::Remove { .. }
+                | L::Popping
+                | L::Removing
+                | L::Dispose,
+                E::DidAdd,
+            )
+            | (
+                L::Add
+                | L::Adding
+                | L::Pushing
+                | L::Idle
+                | L::Pop
+                | L::Complete { .. }
+                | L::Remove { .. }
+                | L::Popping
+                | L::Removing
+                | L::Dispose,
+                E::HandlePush,
+            )
+            | (
+                L::Add
+                | L::Adding
+                | L::Push
+                | L::PushReplace
+                | L::Replace
+                | L::Idle
+                | L::Pop
+                | L::Complete { .. }
+                | L::Remove { .. }
+                | L::Popping
+                | L::Removing
+                | L::Dispose,
+                E::PushDone,
+            )
+            | (
+                L::Add
+                | L::Adding
+                | L::Push
+                | L::PushReplace
+                | L::Pushing
+                | L::Replace
+                | L::Idle
+                | L::Complete { .. }
+                | L::Remove { .. }
+                | L::Popping
+                | L::Removing
+                | L::Dispose,
+                E::HandlePop,
+            )
+            | (
+                L::Add
+                | L::Adding
+                | L::Push
+                | L::PushReplace
+                | L::Pushing
+                | L::Replace
+                | L::Idle
+                | L::Pop
+                | L::Remove { .. }
+                | L::Popping
+                | L::Removing
+                | L::Dispose,
+                E::HandleComplete,
+            )
+            | (
+                L::Add
+                | L::Adding
+                | L::Push
+                | L::PushReplace
+                | L::Pushing
+                | L::Replace
+                | L::Idle
+                | L::Pop
+                | L::Complete { .. }
+                | L::Popping
+                | L::Removing
+                | L::Dispose,
+                E::HandleRemoval { .. },
+            )
+            | (
+                L::Add
+                | L::Adding
+                | L::Push
+                | L::PushReplace
+                | L::Pushing
+                | L::Replace
+                | L::Idle
+                | L::Pop
+                | L::Complete { .. }
+                | L::Remove { .. }
+                | L::Popping
+                | L::Dispose,
+                E::Removable,
+            ) => None,
         }
     }
 }
@@ -208,7 +342,7 @@ impl Entry {
 }
 
 /// A callback or result the shell must deliver after an operation, in order.
-pub(crate) enum Effect {
+pub(crate) enum Delivery {
     /// The route popped (`didPop` → `didComplete`, then `onPopInvokedWithResult(true, result)`): run the callback with
     /// the result, then hand the result to the pusher.
     Popped {
@@ -232,7 +366,7 @@ pub(crate) enum Effect {
 pub(crate) struct History {
     pub(crate) entries: Vec<Entry>,
     next_id: u64,
-    effects: Vec<Effect>,
+    effects: Vec<Delivery>,
     /// What observers hear (`NavigatorObserver`), in order.
     events: Vec<NavigatorEvent>,
     observed_additions: Vec<NavigatorEvent>,
@@ -292,7 +426,7 @@ impl History {
             .unwrap_or_else(|| format!("{id:?}"))
     }
 
-    pub(crate) fn take_effects(&mut self) -> Vec<Effect> {
+    pub(crate) fn take_effects(&mut self) -> Vec<Delivery> {
         std::mem::take(&mut self.effects)
     }
 
@@ -552,7 +686,7 @@ impl History {
             PopDisposition::Bubble => Ok(false),
             PopDisposition::Pop => self.pop(result).map(|()| true),
             PopDisposition::DoNotPop => {
-                self.effects.push(Effect::PopVetoed {
+                self.effects.push(Delivery::PopVetoed {
                     callback: self.entries[top].route.on_pop_invoked.clone(),
                     result,
                 });
@@ -674,7 +808,20 @@ impl History {
                 Lifecycle::Popping if controller.status().is_dismissed() => {
                     LifecycleEvent::Finalize
                 }
-                _ => continue,
+                // Still running, or a state no controller listener moves.
+                Lifecycle::Pushing
+                | Lifecycle::Popping
+                | Lifecycle::Add
+                | Lifecycle::Adding
+                | Lifecycle::Push
+                | Lifecycle::PushReplace
+                | Lifecycle::Replace
+                | Lifecycle::Idle
+                | Lifecycle::Pop
+                | Lifecycle::Complete { .. }
+                | Lifecycle::Remove { .. }
+                | Lifecycle::Removing
+                | Lifecycle::Dispose => continue,
             };
             if let Some(next) = entry.state.next(event) {
                 entry.state = next;
@@ -1096,17 +1243,21 @@ impl History {
                     .map_or("null", |result| result)
             )
         });
-        let entry = &mut self.entries[i];
-        if let Some(controller) = entry.controller.as_mut() {
-            controller
-                .reverse(None)
-                .expect("install sets the route's durations");
-            if controller.status().is_dismissed() {
-                // `_handleStatusChanged(dismissed)` → `finalizeRoute`, inline.
-                entry.state = Lifecycle::Dispose;
-            }
+        let dismissed = self.entries[i]
+            .controller
+            .as_mut()
+            .is_some_and(|controller| {
+                controller
+                    .reverse(None)
+                    .expect("install sets the route's durations");
+                controller.status().is_dismissed()
+            });
+        if dismissed {
+            // `_handleStatusChanged(dismissed)` → `finalizeRoute`, inline.
+            self.set_state(i, LifecycleEvent::Finalize);
         }
-        self.effects.push(Effect::Popped {
+        let entry = &mut self.entries[i];
+        self.effects.push(Delivery::Popped {
             callback: entry.route.on_pop_invoked.clone(),
             result,
             completer: entry.completer.take(),
@@ -1116,7 +1267,7 @@ impl History {
     /// `_RouteEntry.handleComplete`.
     fn handle_complete(&mut self, i: usize) {
         let entry = &mut self.entries[i];
-        self.effects.push(Effect::Completed {
+        self.effects.push(Delivery::Completed {
             result: entry.pending_result.take(),
             completer: entry.completer.take(),
         });

@@ -26,7 +26,7 @@ use std::{
 use futures_channel::oneshot;
 use gpui::{
     App, BackGestureEvent, BackGesturePhase, BackGestureSource, Context, EventEmitter, FocusHandle,
-    KeyBinding, SharedString, Window, actions,
+    KeyBinding, SharedString, VelocityTracker, VelocityTrackerKind, Window, actions,
 };
 
 pub use back::{BACK_GESTURE_WIDTH, DROPPED_SWIPE_PAGE_ANIMATION_DURATION, MIN_FLING_VELOCITY};
@@ -41,7 +41,7 @@ use crate::{
     transitions::{PageTransitions, TextDirection},
 };
 use back::BackInput;
-use history::{Effect, History, Payload};
+use history::{Delivery, History, Payload};
 
 actions!(
     navigator,
@@ -51,8 +51,11 @@ actions!(
     ]
 );
 
-/// Keys that go back on desktop and web, as data. To add one: a row here. Apps bind them with [`bind_back_keys`].
-pub const BACK_KEYS: &[&str] = &["escape"];
+/// The platform's back keys, as data: GPUI's `back` (a keyboard's Back key: X11's `XF86Back`, Windows'
+/// `VK_BROWSER_BACK`). Android's back key and the browser's back button arrive as back gestures instead. Escape is not
+/// one (Flutter binds it to `DismissIntent`, not to a pop); an app that wants it binds it to [`Back`] itself. To add
+/// one: a row here. The facade binds them with [`bind_back_keys`].
+pub const BACK_KEYS: &[&str] = &["back"];
 
 /// Binds [`BACK_KEYS`] to [`Back`] for every navigator.
 pub fn bind_back_keys(cx: &mut App) {
@@ -170,6 +173,8 @@ pub struct Navigator {
     text_direction: TextDirection,
     frames: element::Frames,
     drag: element::EdgeDrag,
+    /// The edge drag's velocity samples, fresh at each drag's start.
+    drag_velocity: VelocityTracker,
     /// Hero flights between this navigator's routes (Flutter's `HeroController` observer).
     heroes: HeroController,
     /// The heroes and routes the last frame built.
@@ -193,6 +198,7 @@ impl Navigator {
             text_direction: TextDirection::Ltr,
             frames: element::Frames::default(),
             drag: element::EdgeDrag::default(),
+            drag_velocity: VelocityTracker::with_kind(VelocityTrackerKind::LeastSquares),
             heroes: HeroController::new(),
             built: hero::Registry::default(),
         }
@@ -427,7 +433,12 @@ impl Navigator {
         let input = match event.phase {
             BackGesturePhase::Started => BackInput::Start {
                 progress: event.progress,
-                swipe_edge: self.frames.swipe_edge(event.start_position.x),
+                // The start's side of the window, as Android's `BackEvent.getSwipeEdge` reports it (an iOS swipe
+                // starts at the left edge).
+                swipe_edge: match event.start_position.x < window.viewport_size().width / 2. {
+                    true => SwipeEdge::Left,
+                    false => SwipeEdge::Right,
+                },
                 button: event.source == BackGestureSource::Key,
             },
             BackGesturePhase::Progressed => BackInput::Update {
@@ -449,15 +460,15 @@ impl Navigator {
 }
 
 /// Delivers one pop callback or result.
-fn run_effect(effect: Effect, window: &mut Window, cx: &mut App) {
-    let (callback, did_pop, result, completer) = match effect {
-        Effect::Popped {
+fn deliver(delivery: Delivery, window: &mut Window, cx: &mut App) {
+    let (callback, did_pop, result, completer) = match delivery {
+        Delivery::Popped {
             callback,
             result,
             completer,
         } => (callback, true, result, completer),
-        Effect::PopVetoed { callback, result } => (callback, false, result, None),
-        Effect::Completed { result, completer } => (None, false, result, completer),
+        Delivery::PopVetoed { callback, result } => (callback, false, result, None),
+        Delivery::Completed { result, completer } => (None, false, result, completer),
     };
     if let Some(callback) = callback {
         callback(

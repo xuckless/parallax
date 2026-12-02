@@ -57,6 +57,14 @@ fn covered_and_moving_routes_take_no_clicks(cx: &mut TestAppContext) {
             drop(n.push::<()>(counting("/dialog", top.clone()).opaque(false), window, cx))
         })
     });
+    // While it pushes, it paints away from its hitboxes (a paint transform), so it takes no click either.
+    frame(cx);
+    click(cx);
+    assert_eq!(
+        (home.get(), top.get()),
+        (0, 0),
+        "a pushing route ignores input"
+    );
     settle(cx);
     click(cx);
     assert_eq!(
@@ -174,7 +182,12 @@ fn cupertino_edge_drag_right_to_left_starts_at_the_right_edge(cx: &mut TestAppCo
         })
     });
     settle(cx);
-    let width = navigator.read_with(cx, |n, _| f32::from(n.frames.bounds_width()));
+    let width = navigator.read_with(cx, |n, _| {
+        n.frames
+            .borrow()
+            .as_ref()
+            .map_or(0., |hitbox| f32::from(hitbox.bounds.size.width))
+    });
     // From the right edge strip, slowly leftwards past halfway: the route pops.
     touch(cx, Started, width - 5.);
     for step in 1..=10 {

@@ -8,29 +8,25 @@
 //! the frame ticker for their controllers, and the listeners that turn back buttons, back gestures and Cupertino's
 //! edge drag into navigator calls.
 
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 use crate::hero::{self, HeroScope};
 use gpui::{
-    AnyElement, BackGestureEvent, BackGesturePhase, Bounds, Context, DispatchPhase, ElementId,
-    Hitbox, HitboxBehavior, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    NavigationDirection, ParentElement, Pixels, Render, Styled, TouchDragEvent, TouchDragKind,
-    TouchDragStart, TouchPhase, VelocityTracker, VelocityTrackerKind, Window, canvas, div,
-    prelude::FluentBuilder, px,
+    AnyElement, BackGestureEvent, BackGesturePhase, BackGestureSource, Bounds, Context,
+    DispatchPhase, ElementId, Hitbox, HitboxBehavior, Hsla, InteractiveElement, IntoElement,
+    MouseButton, MouseDownEvent, NavigationDirection, ParentElement, Pixels, Render, Styled,
+    TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, VelocityTracker,
+    VelocityTrackerKind, WeakEntity, Window, canvas, div, prelude::FluentBuilder, px,
 };
 
 use super::{
-    Back, EdgeSwipe, Navigator, RouteContext, RouteId, SwipeEdge,
+    Back, EdgeSwipe, Navigator, RouteContext, RouteId,
     back::{BACK_GESTURE_WIDTH, BackInput},
     history::History,
     route::RouteTransition,
 };
 use crate::{
     curves::{Curve, Curves},
-    motion::AnimationStatus,
     transitions::TextDirection,
 };
 
@@ -70,8 +66,9 @@ pub(crate) fn visible_routes(history: &History) -> Vec<(usize, Stage)> {
 pub(crate) struct PageInput {
     /// The modal barrier under the page blocks the routes below it, painted in this colour.
     pub(crate) barrier: Option<Hsla>,
-    /// The page takes no input (`IgnorePointer`). GPUI cannot pass input through a subtree, so the routes below are
-    /// blocked with it; they are under this page's barrier anyway, unless it pops.
+    /// The page takes no input (`IgnorePointer`): while it moves in either direction or a user gesture runs. GPUI
+    /// cannot pass input through a subtree, so the routes below are blocked with it; they are under this page's
+    /// barrier anyway, unless it pops.
     pub(crate) ignore: bool,
 }
 
@@ -90,46 +87,111 @@ pub(crate) fn page_input(
             // `ColorTween(begin: barrierColor.withAlpha(0), end: barrierColor)` through `barrierCurve`.
             color.opacity(Curves::EASE.transform(animation.value))
         }),
-        // `_shouldIgnoreFocusRequest`.
-        ignore: animation.status == AnimationStatus::Reverse || context.user_gesture_in_progress,
+        // `_shouldIgnoreFocusRequest`, and while the route pushes: its transition moves it by a paint transform, which
+        // leaves its hitboxes at their final place (Flutter hit-tests the moving page; GPUI cannot).
+        ignore: animation.status.is_animating() || context.user_gesture_in_progress,
     }
 }
 
-/// Where the navigator was laid out, and its hitbox for back buttons and gestures.
-#[derive(Default)]
-pub(crate) struct Frames {
-    bounds: Rc<Cell<Bounds<Pixels>>>,
-    /// Inserted above the pages (and their barriers), so back input reaches the navigator whatever blocks them.
-    hitbox: Rc<RefCell<Option<Hitbox>>>,
-}
+/// The navigator's hitbox, inserted above the pages (and their barriers) so back input reaches the navigator whatever
+/// blocks them; its bounds are where the navigator was laid out.
+pub(crate) type Frames = Rc<RefCell<Option<Hitbox>>>;
 
-impl Frames {
-    #[cfg(test)]
-    pub(crate) fn bounds_width(&self) -> Pixels {
-        self.bounds.get().size.width
-    }
-
-    /// The edge a system back swipe that started at `x` came from.
-    pub(crate) fn swipe_edge(&self, x: Pixels) -> SwipeEdge {
-        match x < self.bounds.get().center().x {
-            true => SwipeEdge::Left,
-            false => SwipeEdge::Right,
-        }
-    }
-}
-
-/// Cupertino's edge drag (`_CupertinoBackGestureDetectorState`), fed by GPUI's touch drags.
-#[derive(Default)]
+/// Cupertino's edge drag (`_CupertinoBackGestureDetectorState`), fed by GPUI's touch drags through
+/// [`EdgeDrag::next`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) enum EdgeDrag {
     #[default]
     Idle,
     /// A touch went down in the edge strip; the navigator competes for its horizontal drag.
     Competing,
-    /// The drag won: its velocity tracker and last x.
-    Dragging {
-        tracker: Box<VelocityTracker>,
-        last_x: Pixels,
+    /// The drag won; the touch's last x.
+    Dragging { last_x: Pixels },
+}
+
+/// One touch-drag step as the edge drag sees it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum DragStep {
+    /// A touch went down; `in_strip` when it is on the navigator (hit-tested) within [`BACK_GESTURE_WIDTH`] of its
+    /// start edge.
+    Down {
+        in_strip: bool,
     },
+    /// The touch passed its slop; `horizontal` when it did so as the horizontal drag the navigator competes for.
+    PastSlop {
+        horizontal: bool,
+        x: Pixels,
+    },
+    Moved {
+        x: Pixels,
+    },
+    Ended,
+    Cancelled,
+}
+
+/// What an edge drag step does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum DragAction {
+    None,
+    /// Compete for the touch's horizontal drag.
+    Compete,
+    /// The drag won: start following it (`BackInput::DragStart`).
+    Start,
+    /// It moved by `delta_x` (`BackInput::DragUpdate`).
+    Update {
+        delta_x: Pixels,
+    },
+    /// It ended: release at its velocity (`BackInput::DragEnd`).
+    End,
+    /// It was cancelled: release at rest.
+    Cancel,
+    /// A drag whose end never came (its listener stopped, say) meets a new touch in the strip: cancel it, then compete.
+    Restart,
+}
+
+impl EdgeDrag {
+    /// The only place the edge drag changes: state × step → next and its action. To add a step: its rows here and in
+    /// `tests::edge_drag_transitions`.
+    pub(crate) fn next(self, step: DragStep) -> (EdgeDrag, DragAction) {
+        use DragAction as A;
+        use DragStep as S;
+        use EdgeDrag as D;
+        match (self, step) {
+            (D::Idle | D::Competing, S::Down { in_strip: true }) => (D::Competing, A::Compete),
+            (D::Idle | D::Competing, S::Down { in_strip: false }) => (D::Idle, A::None),
+            (D::Dragging { .. }, S::Down { in_strip: true }) => (D::Competing, A::Restart),
+            (D::Dragging { .. }, S::Down { in_strip: false }) => (D::Idle, A::Cancel),
+            (
+                D::Competing,
+                S::PastSlop {
+                    horizontal: true,
+                    x,
+                },
+            ) => (D::Dragging { last_x: x }, A::Start),
+            // Won as a pan: not Cupertino's horizontal drag.
+            (
+                D::Competing,
+                S::PastSlop {
+                    horizontal: false, ..
+                },
+            ) => (D::Idle, A::None),
+            (D::Dragging { last_x }, S::Moved { x }) => (
+                D::Dragging { last_x: x },
+                A::Update {
+                    delta_x: x - last_x,
+                },
+            ),
+            (D::Dragging { .. }, S::Ended) => (D::Idle, A::End),
+            // This can be called even if start is not called, paired with the "down" event that we don't consider.
+            (D::Dragging { .. }, S::Cancelled) => (D::Idle, A::Cancel),
+            // A drag the navigator did not win, or one outside the strip.
+            (D::Idle | D::Competing, S::Ended | S::Cancelled) => (D::Idle, A::None),
+            // Steps of a drag that is not followed.
+            (D::Idle, S::PastSlop { .. } | S::Moved { .. }) => (D::Idle, A::None),
+            (D::Competing, S::Moved { .. }) => (D::Competing, A::None),
+            (state @ D::Dragging { .. }, S::PastSlop { .. }) => (state, A::None),
+        }
+    }
 }
 
 impl Navigator {
@@ -160,71 +222,71 @@ impl Navigator {
         self.heroes.frame(&self.history, &built, &locate);
     }
 
-    /// One touch-drag step for Cupertino's edge drag, from the start edge (the right one, right to left).
-    fn edge_drag(&mut self, event: &TouchDragEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let bounds = self.frames.bounds.get();
-        let width = f32::from(bounds.size.width).max(1.);
+    /// One touch-drag step for Cupertino's edge drag, from the start edge (the right one, right to left), through
+    /// [`EdgeDrag::next`]. `true` when the step was this navigator's (so not a navigator's around it).
+    fn edge_drag(
+        &mut self,
+        event: &TouchDragEvent,
+        hitbox: &Hitbox,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let bounds = hitbox.bounds;
         let direction = self.text_direction;
-        let from_start_edge = match direction {
-            TextDirection::Ltr => event.start_position.x - bounds.left(),
-            TextDirection::Rtl => bounds.right() - event.start_position.x,
+        let step = match (event.phase, event.start) {
+            (TouchPhase::Started, TouchDragStart::Down) => {
+                let from_start_edge = match direction {
+                    TextDirection::Ltr => event.start_position.x - bounds.left(),
+                    TextDirection::Rtl => bounds.right() - event.start_position.x,
+                };
+                DragStep::Down {
+                    in_strip: (px(0.)..px(BACK_GESTURE_WIDTH)).contains(&from_start_edge)
+                        && hitbox.is_hovered_at(event.start_position, window),
+                }
+            }
+            (TouchPhase::Started, TouchDragStart::PastSlop(kind)) => DragStep::PastSlop {
+                horizontal: kind == TouchDragKind::Horizontal,
+                x: event.position.x,
+            },
+            (TouchPhase::Moved, _) => DragStep::Moved {
+                x: event.position.x,
+            },
+            (TouchPhase::Ended, _) => DragStep::Ended,
+            (TouchPhase::Cancelled, _) => DragStep::Cancelled,
         };
-        let in_strip = from_start_edge < px(BACK_GESTURE_WIDTH);
-        let now = cx.background_executor().now();
-        let drag = std::mem::take(&mut self.drag);
-        let (drag, input) = match (drag, event.phase, event.start) {
-            (EdgeDrag::Idle, TouchPhase::Started, TouchDragStart::Down) if in_strip => {
-                window.compete_for_touch_drag(TouchDragKind::Horizontal);
-                (EdgeDrag::Competing, None)
-            }
-            (EdgeDrag::Competing, TouchPhase::Started, TouchDragStart::PastSlop(_)) => {
-                let mut tracker = Box::new(VelocityTracker::with_kind(
-                    VelocityTrackerKind::LeastSquares,
-                ));
-                tracker.add_position(now, event.position);
-                let last_x = event.position.x;
-                (
-                    EdgeDrag::Dragging { tracker, last_x },
-                    Some(BackInput::DragStart),
-                )
-            }
-            (
-                EdgeDrag::Dragging {
-                    mut tracker,
-                    last_x,
-                },
-                TouchPhase::Moved,
-                _,
-            ) => {
-                tracker.add_position(now, event.position);
-                let delta = direction.mirror(f32::from(event.position.x - last_x)) / width;
-                let last_x = event.position.x;
-                (
-                    EdgeDrag::Dragging { tracker, last_x },
-                    Some(BackInput::DragUpdate { delta }),
-                )
-            }
-            (EdgeDrag::Dragging { tracker, .. }, TouchPhase::Ended, _) => {
-                let velocity = direction.mirror(tracker.get_velocity(now).x) / width;
-                (EdgeDrag::Idle, Some(BackInput::DragEnd { velocity }))
-            }
-            // This can be called even if start is not called, paired with the "down" event that we don't consider.
-            (EdgeDrag::Dragging { .. }, TouchPhase::Cancelled, _) => {
-                (EdgeDrag::Idle, Some(BackInput::DragEnd { velocity: 0. }))
-            }
-            // A drag the navigator did not win, or one outside the strip.
-            (
-                EdgeDrag::Competing | EdgeDrag::Idle,
-                TouchPhase::Ended | TouchPhase::Cancelled,
-                _,
-            ) => (EdgeDrag::Idle, None),
-            (drag, _, _) => (drag, None),
-        };
+        let (drag, action) = self.drag.next(step);
         self.drag = drag;
-        if let Some(input) = input {
-            self.history.back(input);
-            self.after(window, cx);
-        }
+        let width = f32::from(bounds.size.width).max(1.);
+        let now = cx.background_executor().now();
+        let input = match action {
+            DragAction::None => return false,
+            DragAction::Compete => {
+                window.compete_for_touch_drag(TouchDragKind::Horizontal);
+                return false;
+            }
+            DragAction::Start => {
+                self.drag_velocity = VelocityTracker::with_kind(VelocityTrackerKind::LeastSquares);
+                self.drag_velocity.add_position(now, event.position);
+                BackInput::DragStart
+            }
+            DragAction::Update { delta_x } => {
+                self.drag_velocity.add_position(now, event.position);
+                BackInput::DragUpdate {
+                    delta: direction.mirror(f32::from(delta_x)) / width,
+                }
+            }
+            DragAction::End => BackInput::DragEnd {
+                velocity: direction.mirror(self.drag_velocity.get_velocity(now).x) / width,
+            },
+            DragAction::Cancel => BackInput::DragEnd { velocity: 0. },
+            DragAction::Restart => {
+                window.compete_for_touch_drag(TouchDragKind::Horizontal);
+                BackInput::DragEnd { velocity: 0. }
+            }
+        };
+        self.history.back(input);
+        self.after(window, cx);
+        true
     }
 
     /// One step of a back gesture or back press under the navigator: taken when [`History::takes_back`] says so,
@@ -258,8 +320,8 @@ impl Navigator {
         let effects = self.history.take_effects();
         if !effects.is_empty() {
             window.defer(cx, move |window, cx| {
-                for effect in effects {
-                    super::run_effect(effect, window, cx);
+                for delivery in effects {
+                    super::deliver(delivery, window, cx);
                 }
             });
         }
@@ -322,72 +384,41 @@ impl Render for Navigator {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tick(window, cx);
         let pages = self.build_pages(window, cx);
-        // Flutter's `Navigator._handleHistoryChanged` → `SystemNavigator.setFrameworkHandlesBack`: Android routes back
-        // to the app only while it handles back, the web traps the browser's back button (docs/android-predictive-back.md,
-        // docs/web-history.md). The window passes on changes only.
-        window.set_framework_handles_back(self.history.handles_back());
+        let handles_back = self.history.handles_back();
         // Listen while a swipe could start, and through a drag in progress (its route is no longer at rest).
         let edge_drag = self.edge_swipe == EdgeSwipe::Cupertino
-            && (self.history.gesture_target().is_some() || !matches!(self.drag, EdgeDrag::Idle));
-        let bounds = self.frames.bounds.clone();
-        let hitbox = self.frames.hitbox.clone();
-        let listened = self.frames.hitbox.clone();
+            && (self.history.gesture_target().is_some() || self.drag != EdgeDrag::Idle);
+        let hitbox = self.frames.clone();
+        let listened = self.frames.clone();
+        let navigator_id = cx.entity_id();
         let navigator = cx.entity().downgrade();
-        let back_navigator = navigator.clone();
         div()
             .key_context("Navigator")
             .track_focus(&self.focus)
             .relative()
             .size_full()
             .on_action(cx.listener(|this, _: &Back, window, cx| {
-                this.maybe_pop(window, cx);
+                // Unhandled (the first route), the action goes on to the elements around the navigator.
+                if !this.maybe_pop(window, cx) {
+                    cx.propagate();
+                }
             }))
             // Back buttons and gestures, registered before the pages so a navigator inside a page hears them first,
-            // and hit-tested against the navigator's own hitbox, which the pages' barriers don't cover.
+            // and hit-tested against the navigator's own hitbox, which the pages' barriers don't cover. Painted only
+            // while the navigator shows (an offstage page's navigator is not painted).
             .child(
                 canvas(
                     |_, _, _| (),
                     move |_, (), window, _| {
+                        // Flutter's `Navigator._handleHistoryChanged` → `SystemNavigator.setFrameworkHandlesBack`,
+                        // ORed over the frame's navigators (patch 0100): Android routes back to the app only while
+                        // it handles back, the web traps the browser's back button (docs/android-predictive-back.md,
+                        // docs/web-history.md).
+                        window.set_framework_handles_back(handles_back);
                         let Some(hitbox) = listened.borrow().clone() else {
                             return;
                         };
-                        let mouse_hitbox = hitbox.clone();
-                        let mouse_navigator = back_navigator.clone();
-                        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                            let back = MouseButton::Navigate(NavigationDirection::Back);
-                            if phase != DispatchPhase::Bubble
-                                || event.button != back
-                                || !mouse_hitbox.is_hovered(window)
-                            {
-                                return;
-                            }
-                            let popped = mouse_navigator
-                                .update(cx, |navigator, cx| navigator.maybe_pop(window, cx));
-                            if popped.unwrap_or(false) {
-                                cx.stop_propagation();
-                            }
-                        });
-                        window.on_mouse_event(
-                            move |event: &BackGestureEvent, phase, window, cx| {
-                                // Only a start is hit-tested: later steps go to the navigator that took the start
-                                // (`takes_back`), even when a hero shuttle now covers where the gesture began.
-                                let starts = event.phase == BackGesturePhase::Started;
-                                if phase != DispatchPhase::Bubble
-                                    || (starts
-                                        && !hitbox.is_hovered_at(event.start_position, window))
-                                {
-                                    return;
-                                }
-                                let taken = back_navigator.update(cx, |navigator, cx| {
-                                    navigator.back_event(event, window, cx)
-                                });
-                                // Taken, the gesture is the navigator's; at its start, that tells the platform so.
-                                if taken.unwrap_or(false) {
-                                    window.prevent_default();
-                                    cx.stop_propagation();
-                                }
-                            },
-                        );
+                        register_back_listeners(hitbox, navigator.clone(), edge_drag, window);
                     },
                 )
                 .absolute()
@@ -409,35 +440,87 @@ impl Render for Navigator {
             }))
             .children(hero::flight_layer(
                 self.heroes.flights(),
-                cx.entity_id(),
-                bounds.clone(),
+                navigator_id,
                 window,
                 cx,
             ))
             .child(
                 canvas(
                     move |navigator_bounds, window, _| {
-                        bounds.set(navigator_bounds);
+                        window.record_bounds(
+                            hero::navigator_bounds_id(navigator_id),
+                            navigator_bounds,
+                        );
                         *hitbox.borrow_mut() =
                             Some(window.insert_hitbox(navigator_bounds, HitboxBehavior::Normal));
                     },
-                    move |_, (), window, _| {
-                        if !edge_drag {
-                            return;
-                        }
-                        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-                            if phase != DispatchPhase::Bubble {
-                                return;
-                            }
-                            // The navigator is gone once its window closes; nothing to drag then.
-                            let _ = navigator
-                                .update(cx, |navigator, cx| navigator.edge_drag(event, window, cx));
-                        });
-                    },
+                    |_, (), _, _| {},
                 )
                 .absolute()
                 .inset_0()
                 .size_full(),
             )
+    }
+}
+
+/// The navigator's input listeners on its last frame's `hitbox`: the mouse's back button, back gestures and presses,
+/// and (when `edge_drag`) Cupertino's edge drag. Each stops propagation when the navigator took the input, so a
+/// navigator around this one never sees it.
+fn register_back_listeners(
+    hitbox: Hitbox,
+    navigator: WeakEntity<Navigator>,
+    edge_drag: bool,
+    window: &mut Window,
+) {
+    let (mouse_hitbox, mouse_navigator) = (hitbox.clone(), navigator.clone());
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        let back = MouseButton::Navigate(NavigationDirection::Back);
+        if phase != DispatchPhase::Bubble
+            || event.button != back
+            || !mouse_hitbox.is_hovered(window)
+        {
+            return;
+        }
+        let popped = mouse_navigator.update(cx, |navigator, cx| navigator.maybe_pop(window, cx));
+        if popped.unwrap_or(false) {
+            cx.stop_propagation();
+        }
+    });
+    let (back_hitbox, back_navigator) = (hitbox.clone(), navigator.clone());
+    window.on_mouse_event(move |event: &BackGestureEvent, phase, window, cx| {
+        // Only a start is hit-tested: later steps go to the navigator that took the start (`takes_back`), even when a
+        // hero shuttle now covers where the gesture began. A key press has no position: it is tested at the
+        // navigator's centre, so a navigator under another's barrier (in a covered page) lets it pass, and one beside
+        // a sidebar still takes it.
+        let at = match event.source {
+            BackGestureSource::EdgeSwipe => event.start_position,
+            BackGestureSource::Key => back_hitbox.bounds.center(),
+        };
+        if phase != DispatchPhase::Bubble
+            || (event.phase == BackGesturePhase::Started && !back_hitbox.is_hovered_at(at, window))
+        {
+            return;
+        }
+        let taken =
+            back_navigator.update(cx, |navigator, cx| navigator.back_event(event, window, cx));
+        // Taken, the gesture is the navigator's; at its start, that tells the platform so.
+        if taken.unwrap_or(false) {
+            window.prevent_default();
+            cx.stop_propagation();
+        }
+    });
+    if edge_drag {
+        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+            if phase != DispatchPhase::Bubble {
+                return;
+            }
+            // The navigator is gone once its window closes; nothing to drag then.
+            let taken = navigator.update(cx, |navigator, cx| {
+                navigator.edge_drag(event, &hitbox, window, cx)
+            });
+            if taken.unwrap_or(false) {
+                cx.stop_propagation();
+            }
+        });
     }
 }

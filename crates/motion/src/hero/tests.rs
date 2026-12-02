@@ -2,8 +2,8 @@
 // (ae9b586f34a8443573f82ef57c3bf914a908cbf7): the rows that apply to Parallax's navigator, each named after its
 // Flutter test. Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 //
-// They run the real navigator on GPUI's test platform: a flight's rect is read from the bounds history (the flight
-// records it under `flight_bounds_id`), a hero's hiding from the controller. Flutter's `pump()` is one frame at the
+// They run the real navigator on GPUI's test platform: a flight's rect is what the controller painted on the last
+// frame (the navigator fills the window, so its rects are window rects), a hero's hiding from the controller. Flutter's `pump()` is one frame at the
 // same time, `pump(d)` one frame `d` later.
 
 use std::{cell::Cell, rc::Rc, time::Duration};
@@ -14,7 +14,7 @@ use gpui::{
     VisualTestContext, Window, div, point, px, size,
 };
 
-use super::{Hero, HeroController, HeroFlightDirection, MaterialRectArcTween, flight_bounds_id};
+use super::{Hero, HeroController, HeroFlightDirection, MaterialRectArcTween};
 use crate::{
     Curve, Curves, Error, Lerp,
     navigator::{Navigator, Route, RouteContext},
@@ -120,8 +120,7 @@ fn flight(
     navigator: &Entity<Navigator>,
     tag: &'static str,
 ) -> Option<Bounds<Pixels>> {
-    let id = flight_bounds_id(navigator.entity_id(), &ElementId::from(tag));
-    cx.update(|window, _| window.previous_bounds(&id))
+    navigator.read_with(cx, |n, _| n.heroes().flight_rect(&ElementId::from(tag)))
 }
 
 /// Which routes' heroes tagged `tag` are hidden, by route name.

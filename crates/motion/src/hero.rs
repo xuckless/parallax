@@ -180,12 +180,9 @@ pub(crate) fn page_bounds_id(navigator: EntityId, route: RouteId) -> ElementId {
     ElementId::Name(format!("hero page {navigator} {route:?}").into())
 }
 
-/// The bounds-history id a flight records its window-space rect under each frame it paints.
-pub(crate) fn flight_bounds_id(navigator: EntityId, tag: &ElementId) -> ElementId {
-    ElementId::NamedChild(
-        Arc::new(tag.clone()),
-        format!("hero flight {navigator}").into(),
-    )
+/// The bounds-history id a navigator records its window bounds under each frame, where its hero flights read them.
+pub(crate) fn navigator_bounds_id(navigator: EntityId) -> ElementId {
+    ElementId::Name(format!("hero navigator {navigator}").into())
 }
 
 /// An element that records its parent's bounds under `id` (absolute, filling its parent).

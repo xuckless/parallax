@@ -73,7 +73,7 @@ pub(crate) enum BackInput {
 
 /// How a gesture ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Release {
+pub(crate) enum BackRelease {
     Commit,
     Cancel,
     /// Cupertino's drag let go at this velocity (screen widths per second).
@@ -102,11 +102,17 @@ pub(crate) enum BackAction {
     End {
         route: RouteId,
         style: BackGestureStyle,
-        release: Release,
+        release: BackRelease,
         /// The system gesture's last progress (`None` for Cupertino's drag).
         progress: Option<BackGestureProgress>,
     },
     MaybePop,
+    /// A start meets a gesture whose end never came (its navigator stopped drawing, so its listener missed it): end
+    /// that one as cancelled (`route` with its style and progress, if it moved a route), then take the start from
+    /// idle.
+    Restart {
+        cancelled: Option<(RouteId, BackGestureStyle, Option<BackGestureProgress>)>,
+    },
 }
 
 impl BackGesture {
@@ -196,7 +202,7 @@ impl BackGesture {
                 A::End {
                     route,
                     style,
-                    release: Release::Commit,
+                    release: BackRelease::Commit,
                     progress,
                 },
             ),
@@ -212,7 +218,7 @@ impl BackGesture {
                 A::End {
                     route,
                     style,
-                    release: Release::Cancel,
+                    release: BackRelease::Cancel,
                     progress,
                 },
             ),
@@ -228,7 +234,7 @@ impl BackGesture {
                 A::End {
                     route,
                     style,
-                    release: Release::Fling(velocity),
+                    release: BackRelease::Fling(velocity),
                     progress,
                 },
             ),
@@ -270,9 +276,23 @@ impl BackGesture {
                 },
                 I::DragUpdate { .. } | I::DragEnd { .. },
             ) => (state, A::None),
-            // A gesture is already in progress: a second start is ignored.
-            (state @ (G::Tracking { .. } | G::Button), I::Start { .. } | I::DragStart) => {
-                (state, A::None)
+            // A system gesture or Cupertino drag starts while another is followed: the platform ends a gesture
+            // before its next, so the old one is stale. It is cancelled and the new one starts.
+            (
+                G::Tracking {
+                    route,
+                    style,
+                    progress,
+                },
+                I::Start { .. } | I::DragStart,
+            ) => (
+                G::Idle,
+                A::Restart {
+                    cancelled: Some((route, style, progress)),
+                },
+            ),
+            (G::Button, I::Start { .. } | I::DragStart) => {
+                (G::Idle, A::Restart { cancelled: None })
             }
             // Steps of a gesture that is not being followed.
             (state @ G::Button, I::Update { .. } | I::DragUpdate { .. } | I::DragEnd { .. }) => {
@@ -290,19 +310,19 @@ impl BackGesture {
 pub(crate) fn animate_forward(
     is_current: bool,
     is_active: bool,
-    release: Release,
+    release: BackRelease,
     value: f32,
 ) -> bool {
     match release {
         // If the page has already been navigated away from, then the animation direction depends on whether or not
         // it's still in the navigation stack, regardless of velocity or drag position.
         _ if !is_current => is_active,
-        Release::Commit => false,
-        Release::Cancel => true,
+        BackRelease::Commit => false,
+        BackRelease::Cancel => true,
         // If the user releases the page before mid screen with sufficient velocity, or after mid screen, we should
         // animate the page out. Otherwise, the page should be animated back in.
-        Release::Fling(velocity) if velocity.abs() >= MIN_FLING_VELOCITY => velocity <= 0.,
-        Release::Fling(_) => value > 0.5,
+        BackRelease::Fling(velocity) if velocity.abs() >= MIN_FLING_VELOCITY => velocity <= 0.,
+        BackRelease::Fling(_) => value > 0.5,
     }
 }
 
@@ -382,6 +402,13 @@ impl History {
                 // handles back, so there is nothing more to do.
                 let _ = self.maybe_pop(None);
             }
+            BackAction::Restart { cancelled } => {
+                if let Some((route, style, progress)) = cancelled {
+                    self.end_back_gesture(route, style, BackRelease::Cancel, progress);
+                }
+                // From idle now, so this ends.
+                self.back(input);
+            }
         }
         self.settle();
     }
@@ -395,7 +422,7 @@ impl History {
         &mut self,
         route: RouteId,
         style: BackGestureStyle,
-        release: Release,
+        release: BackRelease,
         progress: Option<BackGestureProgress>,
     ) {
         let is_current = self.is_current(route);
@@ -435,7 +462,7 @@ impl History {
             }
             BackGestureStyle::Predictive => {
                 if is_current {
-                    if release == Release::Cancel {
+                    if release == BackRelease::Cancel {
                         // Typically, handleUpdateBackGestureProgress will have already completed the animation. If
                         // not, animate to completion.
                         if let Some(controller) = self.controller_mut(route)
@@ -464,7 +491,7 @@ impl History {
             Some(controller) if controller.is_animating() => self.settling.push(Settling {
                 route,
                 status: controller.status(),
-                committed: progress.filter(|_| release == Release::Commit),
+                committed: progress.filter(|_| release == BackRelease::Commit),
             }),
             _ => self.did_stop_user_gesture(),
         }
