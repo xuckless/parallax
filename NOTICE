@@ -121,6 +121,12 @@ AnimateList, the effect list and timing rules, and its fade, slide, move, scale,
 third_party/flutter_animate/LICENSE, third_party/flutter_animate/PORTED.md). Copyright (c) 2022, Grant Skinner. Its
 entering and exiting presets port React Native Reanimated 4.8.0's layout animation presets and builder
 (src/layoutReanimation/defaultAnimations/, animationBuilder/, src/Easing.ts) under the MIT License above.
+parallax-motion ports Flutter's implicit animations and animated size
+(packages/flutter/lib/src/widgets/implicit_animations.dart, rendering/animated_size.dart, 3.50.1, with their tests),
+under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors. It also ports React Native
+Reanimated 4.8.0's layout transitions, sequence and delay (src/layoutReanimation/defaultTransitions/,
+src/animation/sequence.ts, delay.ts, src/Easing.ts), under the MIT License (LICENSE-REANIMATED). Copyright (c) 2016
+Software Mansion.
 
 cargo-parallax's generated Android build.gradle adapts the release signing sample of Flutter's Android
 deployment guide (https://github.com/flutter/website, sites/docs/src/content/deployment/android.md @ 7c32e59),

@@ -2,7 +2,7 @@
 //! for springs and decay, which run per component (as Reanimated animates objects, arrays and colours, one scalar
 //! animation per key).
 
-use gpui::{Bounds, Hsla, Pixels, Point, Rgba, Size, point, px, size};
+use gpui::{Bounds, Corners, Edges, Hsla, Pixels, Point, Rgba, Size, point, px, size};
 
 use crate::curves::Lerp;
 
@@ -52,6 +52,12 @@ animatable! {
         |c| Bounds::new(point(px(c[0]), px(c[1])), size(px(c[2]), px(c[3])));
     Hsla, 4, |v| [v.h, v.s, v.l, v.a], |c| Hsla { h: c[0], s: c[1], l: c[2], a: c[3] };
     Rgba, 4, |v| [v.r, v.g, v.b, v.a], |c| Rgba { r: c[0], g: c[1], b: c[2], a: c[3] };
+    Edges<Pixels>, 4,
+        |v| [v.top.as_f32(), v.right.as_f32(), v.bottom.as_f32(), v.left.as_f32()],
+        |c| Edges { top: px(c[0]), right: px(c[1]), bottom: px(c[2]), left: px(c[3]) };
+    Corners<Pixels>, 4,
+        |v| [v.top_left.as_f32(), v.top_right.as_f32(), v.bottom_right.as_f32(), v.bottom_left.as_f32()],
+        |c| Corners { top_left: px(c[0]), top_right: px(c[1]), bottom_right: px(c[2]), bottom_left: px(c[3]) };
 }
 
 /// The zero of `T` (every component zero), the velocity of a value at rest.

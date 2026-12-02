@@ -17,7 +17,7 @@ comment marks where a Phase 7 batch 2 API takes over:
 | Curves | a dot per row of `CURVES` (every Flutter `Curves` constant) crossing its track in 4 s; "Play" replays | — |
 | Springs | a ball (`Motion<Pixels>`) dragged along a track; let go and the drag's velocity (`track` / `release`) goes to `SPRING` (`Spring::WIGGLY`) back to the middle or, toggled, a rubber-banded decay ("fling") | — |
 | Chains | a chain as data (fade in, then slide, then grow; "Play" replays it), a list staggering in 80 ms apart, and "Add" / "Remove" items entering with `FadeInRight.springify()` and leaving with `ZoomOut` through a `Presence` ([motion-chains.md](motion-chains.md)) | done |
-| Implicit | "Toggle width": a `Motion` springs to the new width, keeping its speed when toggled mid-flight | implicit and layout transitions (patch 0096's bounds) |
+| Implicit | "Toggle": implicit width (spring), colour and corner radius (timed), a label in `animate_size`; a list whose rows move with a layout transition on "Insert", "Rotate" or a tap (removes it); "Moves:" cycles Reanimated's presets (`LAYOUTS`) | done ([motion-implicit.md](motion-implicit.md)) |
 | Hero | a tile opens large, its height a `Motion` spring | the tile flies to its large place above the tree |
 | Pages | the `Navigator`: "Push" pushes a page that slides in, "Back" / Escape / the mouse back button / a left-edge touch swipe pops it | per-platform page transitions |
 
