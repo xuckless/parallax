@@ -529,7 +529,7 @@ class Run:
                     self.perform(step)
                     time.sleep(0.5)
                 focus = row.get("focus")
-                self.report(name, self.settle(row["expect"], focus))
+                self.report(name, self.settle(row.get("expect", []), focus))
             except RuntimeError as error:
                 self.report(name, [str(error)])
 

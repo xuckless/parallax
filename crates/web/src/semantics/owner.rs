@@ -10,7 +10,7 @@
 //! work (focus, span sizes, scroll positions, owned nodes) runs, once every node is in place.
 //!
 //! Dropped: hot restart, the multi-view view id, the debug consistency checks, `identifiersToIds` (only
-//! `controlsNodes` reads it, and AccessKit's `controls` are not in GPUI's tree).
+//! `controlsNodes` reads it, and GPUI resolves `controls` to node ids itself, patch 0109).
 //!
 //! Added: the platform views (which nodes are native views' placeholders, as the platform window says before each
 //! update, patch 0086) and the root's size (GPUI's root node has no bounds: the root element takes the window's).

@@ -10,7 +10,7 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 |---|---|---|
 | `appearance` | `Appearance` | `Light` or `Dark` |
 | `colors` | `ColorTokens` | Roles: background/foreground, surface (popovers, menus, dialogs), primary, secondary, danger (each with foreground, hover, active), muted, accent, border, input, ring (focus), overlay (scrim), selection, shadow |
-| `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, font size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, `toggles` (check box and radio box, mark, switch track, slider track and thumb), a list's max height |
+| `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, font size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, `toggles` (check box and radio box, mark, switch track, slider track and thumb), a list's max height, a tooltip's max width |
 | `radius` | `RadiusTokens` | `sm`, `md`, `lg`, `full` |
 | `shadow` | `ShadowTokens` | `sm`, `md`, `lg` elevations |
 | `motion` | `MotionTokens` | `open`, `close`, `hover`, `toggle` (a switch's or slider's thumb) as `parallax_motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`) |
@@ -69,5 +69,5 @@ preset (both palettes for a colour), and read it in the widget. A new palette is
 | Light and dark palettes | yes | `theme` / `darkTheme` | CSS / `useColorScheme` | present |
 | Follow the OS setting | `sync_system_appearance` | `ThemeMode.system` | `prefers-color-scheme` / `Appearance` | present (opt-in) |
 | Typography tokens | component theme | `TextTheme` | CSS | deferred: widgets inherit the window's text style until Phase 10's OS presets |
-| Status roles (success, warning, info) | yes | `ColorScheme` | CSS | deferred: with the presets; `.styles()` restyles today |
+| Status roles (success, warning, info) | yes | `ColorScheme` | CSS | deferred: with the presets; part styles restyle today |
 | Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |

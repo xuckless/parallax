@@ -165,6 +165,8 @@ pub struct SizeTokens {
     pub toggles: ToggleMetrics,
     /// The tallest a select's or combobox's list grows before it scrolls (gpui-kit's 20 rem menu).
     pub list_max_height: Pixels,
+    /// The widest a tooltip grows before its text wraps (gpui-kit's 200 px tooltip).
+    pub tooltip_max_width: Pixels,
 }
 
 /// The visible sizes of the toggles (checkbox.rs, radio.rs, switch.rs, slider.rs); each control's hit area is still at
@@ -221,6 +223,7 @@ impl SizeTokens {
                 slider_thumb: px(16.),
             },
             list_max_height: px(320.),
+            tooltip_max_width: px(200.),
         }
     }
 }
