@@ -1,0 +1,178 @@
+//! What moves a [`Motion`](super::Motion): the [`Driver`] trait (Reanimated's `onFrame`, given the time since the
+//! driver started) and the built-in timed driver. Springs are in spring.rs, decay in decay.rs.
+
+use std::{rc::Rc, time::Duration};
+
+use crate::curves::Curve;
+
+use gpui::physics::{Simulation, Tolerance};
+
+use super::{
+    components::{MAX_COMPONENTS, MotionValue},
+    controller::InterpolationSimulation,
+    decay::Decay,
+    spring::Spring,
+};
+
+/// One frame of a driver: where the value is, how fast it moves (value units per second), whether it has settled.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Frame<T> {
+    /// The value at this frame.
+    pub value: T,
+    /// Its velocity, per component, in value units per second.
+    pub velocity: T,
+    /// Whether the driver has settled; the motion then rests at `value` with zero velocity.
+    pub done: bool,
+}
+
+/// Moves a value over time. Implement it to drive a [`Motion`](super::Motion) with anything (a physics model, a
+/// recorded path, a value read from elsewhere) and start it with [`Motion::drive`](super::Motion::drive).
+pub trait Driver<T> {
+    /// The frame `elapsed` after the driver's first frame (zero on the first frame, then growing).
+    fn frame(&mut self, elapsed: Duration) -> Frame<T>;
+
+    /// Where the value goes at once when motion is reduced, from `current`: the driver's target, or `current` if it
+    /// has none (Reanimated: "if there is no `toValue`, then the base function is responsible for setting the
+    /// current value").
+    fn reduced(&self, current: &T) -> T;
+}
+
+/// A timed transition: `duration` along `curve` (Flutter's `AnimationController.animateTo`, Reanimated's
+/// `withTiming`). Starts from the current value; the current velocity is not carried (as `withTiming`).
+#[derive(Clone)]
+pub struct Timing {
+    /// How long the transition takes.
+    pub duration: Duration,
+    /// How progress maps to time (any `Fn(f32) -> f32` is a curve).
+    pub curve: Rc<dyn Curve>,
+}
+
+impl Timing {
+    /// A timed transition along `curve`.
+    pub fn new(duration: Duration, curve: impl Curve + 'static) -> Self {
+        Timing {
+            duration,
+            curve: Rc::new(curve),
+        }
+    }
+}
+
+/// How a [`Motion`](super::Motion) reaches a new target.
+#[derive(Clone)]
+pub enum Transition {
+    /// Over a duration along a curve.
+    Timing(Timing),
+    /// On a spring that keeps the current velocity.
+    Spring(Spring),
+}
+
+impl From<Timing> for Transition {
+    fn from(timing: Timing) -> Self {
+        Transition::Timing(timing)
+    }
+}
+
+impl From<Spring> for Transition {
+    fn from(spring: Spring) -> Self {
+        Transition::Spring(spring)
+    }
+}
+
+/// What a gesture hands over to when it lets go ([`Motion::release`](super::Motion::release)).
+#[derive(Clone)]
+pub enum Release<T> {
+    /// Go to a target (a spring keeps the release velocity).
+    To(T, Transition),
+    /// Coast to a stop from the release velocity.
+    Decay(Decay<T>),
+}
+
+impl Transition {
+    pub(super) fn driver<T: MotionValue>(
+        self,
+        from: T,
+        velocity: T,
+        target: T,
+    ) -> Box<dyn Driver<T>> {
+        match self {
+            Transition::Timing(timing) => Box::new(TimingDriver {
+                progress: InterpolationSimulation::new(
+                    0.0,
+                    1.0,
+                    timing.duration,
+                    timing.curve,
+                    1.0,
+                ),
+                zero_duration: timing.duration.is_zero(),
+                from,
+                target,
+            }),
+            Transition::Spring(spring) => Box::new(spring.driver(from, velocity, target)),
+        }
+    }
+}
+
+/// Flutter's `_InterpolationSimulation` from 0 to 1 as progress, `Lerp`ed from `from` to `target`.
+struct TimingDriver<T> {
+    progress: InterpolationSimulation,
+    zero_duration: bool,
+    from: T,
+    target: T,
+}
+
+impl<T: MotionValue> TimingDriver<T> {
+    fn value_at(&self, seconds: f64) -> T {
+        if self.zero_duration {
+            return self.target.clone();
+        }
+        T::lerp(
+            self.from.clone(),
+            self.target.clone(),
+            self.progress.x(seconds) as f32,
+        )
+    }
+}
+
+impl<T: MotionValue> Driver<T> for TimingDriver<T> {
+    fn frame(&mut self, elapsed: Duration) -> Frame<T> {
+        let seconds = elapsed.as_secs_f64();
+        // Flutter's `_InterpolationSimulation.dx`: a central difference, per component.
+        let epsilon = Tolerance::DEFAULT_TOLERANCE.time;
+        let after = self.value_at(seconds + epsilon).to_components();
+        let before = self.value_at(seconds - epsilon).to_components();
+        let mut velocity = [0.; MAX_COMPONENTS];
+        for i in 0..T::COMPONENTS {
+            velocity[i] = ((f64::from(after[i]) - f64::from(before[i])) / (2.0 * epsilon)) as f32;
+        }
+        Frame {
+            value: self.value_at(seconds),
+            velocity: T::from_components(velocity),
+            done: self.zero_duration || self.progress.is_done(seconds),
+        }
+    }
+
+    fn reduced(&self, _current: &T) -> T {
+        self.target.clone()
+    }
+}
+
+/// Drives a one-component value (`f32`, `f64`, `Pixels`) with any GPUI physics [`Simulation`] (patch 0012's ports
+/// of Flutter's friction, spring and scroll simulations, or the app's own). Under reduced motion it stops where it
+/// is, as Flutter's `animateWith` has no end to jump to.
+pub struct Simulated<S>(pub S);
+
+impl<T: MotionValue, S: Simulation> Driver<T> for Simulated<S> {
+    fn frame(&mut self, elapsed: Duration) -> Frame<T> {
+        let seconds = elapsed.as_secs_f64();
+        let scalar = |x: f64| T::from_components([x as f32, 0., 0., 0.]);
+        Frame {
+            value: scalar(self.0.x(seconds)),
+            velocity: scalar(self.0.dx(seconds)),
+            done: self.0.is_done(seconds),
+        }
+    }
+
+    fn reduced(&self, current: &T) -> T {
+        current.clone()
+    }
+}

@@ -4,8 +4,8 @@ description = "Motion for GPUI: retargetable animated values, curves, springs, c
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-# Ports code from Flutter (BSD-3-Clause, LICENSE-FLUTTER), flutter_animate and React Native Reanimated (MIT, credited
-# in NOTICE; each lane adds its licence file when its port lands).
+# Ports code from Flutter (BSD-3-Clause, LICENSE-FLUTTER), the Dart SDK (BSD-3-Clause, LICENSE-DART), flutter_animate
+# and React Native Reanimated (MIT, credited in NOTICE; each lane adds its licence file when its port lands).
 license = "Apache-2.0 AND BSD-3-Clause AND MIT"
 repository.workspace = true
 readme = "README.md"
@@ -18,6 +18,9 @@ workspace = true
 [dependencies]
 gpui.workspace = true
 parallax-platform.workspace = true
+thiserror.workspace = true
+# The Instant GPUI's clock returns (gpui-pre-scheduler's `web_time::Instant`).
+web-time = "1.1"
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

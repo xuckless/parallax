@@ -6,6 +6,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added (0.3.0)
+
+- `parallax-motion` motion values: `Motion<T>`, an animated value that retargets mid-flight and keeps its velocity,
+  driven by `Timing` (any curve), `Spring` (React Native Reanimated 4.8's `withSpring` config and presets on GPUI's
+  spring), `Decay` (Reanimated's `withDecay` on Flutter's friction and bounce simulations), a gesture's release
+  velocity (`set` / `release`), any `gpui::physics::Simulation`, or the app's own `Driver`; Flutter's
+  `AnimationController` (forward, reverse, toggle, animate to/back, repeat, fling, animate with a simulation, status
+  events) and `CurvedAnimation`; `sample(window, cx)` ticks on window frames only while something moves (no idle
+  frames); `div().with_motion(&entity, …)`; `ReduceMotion` (System, Always, Never) obeys the OS setting. See
+  [docs/motion-values.md](docs/motion-values.md).
+
 ## [0.2.0] - 2026-11-29 — Gate 6: accessibility on every target
 
 Accessibility (ROADMAP.md, Phase 6): GPUI's AccessKit tree reaches screen readers on Android, iOS, the web and the
