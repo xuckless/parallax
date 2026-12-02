@@ -28,6 +28,7 @@ gpui_windows = { package = "parallax-gpui-windows", version = "=0.3.15-parallax.
 parallax-android = { path = "crates/android", version = "0.3.0" }
 parallax-ext = { path = "crates/ext", version = "0.3.0" }
 parallax-motion = { path = "crates/motion", version = "0.3.0" }
+parallax-widgets = { path = "crates/widgets", version = "0.3.0" }
 parallax-ios = { path = "crates/ios", version = "0.3.0" }
 parallax-platform = { path = "crates/platform", version = "0.3.0" }
 parallax-web = { path = "crates/web", version = "0.3.0" }

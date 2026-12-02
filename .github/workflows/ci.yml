@@ -22,7 +22,7 @@ env:
   # parallax-gpui* fork crates on crates.io, without the workspace [patch] (docs/ci.md). Add a row when a crate goes public.
   # Listed in publish order, each after the crates it depends on (`cargo publish` takes them one by one); cargo-parallax
   # is published last.
-  PUBLISHED_LIBS: -p parallax-web -p parallax-ios -p parallax-android -p parallax-platform -p parallax-ext -p parallax-motion -p parallax
+  PUBLISHED_LIBS: -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-platform -p parallax-ext -p parallax-widgets -p parallax
   # The Android emulator of android-smoke and gate5-android. Each job has two runner steps: the first creates and caches
   # the AVD with a booted snapshot, the second runs the checks. `-gpu auto` picks lavapipe (Vulkan) on the GPU-less
   # runner; on SwiftShader's Vulkan (`swiftshader_indirect`, `swangle_indirect`) the renderer never finishes creating

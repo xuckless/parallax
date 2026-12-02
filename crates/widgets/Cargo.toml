@@ -1,0 +1,25 @@
+[package]
+name = "parallax-widgets"
+description = "Stylable widgets for GPUI: select, combobox, popover, tooltip, menu, dialog, sheet, text field, date picker, slider, switch, checkbox, radio; theme as data."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Ports code from GPUI Kit's gpui-base (Apache-2.0, LICENSE-GPUI-KIT); credits in NOTICE.
+license = "Apache-2.0"
+repository.workspace = true
+readme = "README.md"
+keywords = ["gpui", "widgets", "ui", "theme", "accessibility"]
+categories = ["gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui.workspace = true
+parallax-ext.workspace = true
+parallax-motion.workspace = true
+parallax-platform.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }

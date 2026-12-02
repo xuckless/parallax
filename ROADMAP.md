@@ -519,14 +519,28 @@ Android and Sidecar, browser back, Escape); 0.3.0 ships with them recorded as ow
 
 ## Phase 8: Stylable widgets (v0.3.x)
 
-Wave 19. Everyday widgets with no fixed look, so they fit any design. Ported from longbridge/gpui-component
-(Apache-2.0, built on `gpui-pre` 0.3.14 like our fork); keyboard behaviour from the WAI-ARIA Authoring Practices.
-Phase 4's selection engine is inside the text field, Phase 6's accessibility roles in every widget, Phase 7's motion
-in every open and close.
+Wave 19. Everyday widgets with no fixed look, so they fit any design, in a new crate `parallax-widgets` (re-exported by
+the facade; owner decision, 2026-12-02). Ported from GPUI Kit's `gpui-base` (longbridge/gpui-kit, formerly
+gpui-component, Apache-2.0, built on `gpui-pre` 0.3.15 like our fork): its behaviour-only layer, which leaves every look
+to the app. Keyboard behaviour from the WAI-ARIA Authoring Practices. Phase 4's selection engine is inside the text field,
+Phase 6's accessibility roles in every widget, Phase 7's motion in every open and close. gpui-base's own motion,
+navigation stack and reduce-motion code are not ported: `parallax-motion` already has them. Its code editor (`input/`)
+is not ported either: the text field grows from the one in `examples/hello`.
 
-- [ ] Dropdown and select, combobox, popover, tooltip, menu, dialog, sheet.
-- [ ] Text field, date picker and calendar, slider, switch, checkbox, radio.
-- [ ] Theme as data: colour, size, radius, motion and material tokens read by every widget.
+Batch 1:
+
+- [ ] Foundation: theme as data (colour, size, radius, motion and material tokens read by every widget), the overlay
+      root, positioner, popup and focus trap, popover, button.
+- [ ] Text field: `examples/hello`'s field moves into the crate (placeholder, password mask, disabled), hello uses it.
+- [ ] `examples/widgets` and the Gate 8 checks: every widget's screen-reader tree, keyboard, touch and mouse runs on
+      every target, in CI.
+
+Batch 2:
+
+- [ ] Dropdown and select, combobox.
+- [ ] Tooltip, menu, dialog, sheet.
+- [ ] Date picker and calendar.
+- [ ] Slider, switch, checkbox, radio.
 
 **Gate 8** (0.3.1): every widget works by keyboard, touch, mouse and screen reader on every target.
 
