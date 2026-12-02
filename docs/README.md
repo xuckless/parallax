@@ -24,6 +24,7 @@ How the code works:
 |---|---|
 | [flutter.md](flutter.md) | Recording Flutter ports in the ledger, port vs oracle, bumping the pinned tag with flutter-diff.sh |
 | [upstream.md](upstream.md) | upstream/ snapshot, apply-patches.sh, sync-upstream.sh, fixing patches that stop applying |
+| [upstream-notes.md](upstream-notes.md) | Facts about upstream GPUI, Flutter and their crates found along the way, with the commit; read at every sync |
 | [vendor-zed.md](vendor-zed.md) | The gpui-pre fallback: vendor-zed.py builds upstream/ from Zed's tree as gpui-pre does (`sync-upstream.sh --zed`) |
 | [upstream-rehearsal.md](upstream-rehearsal.md) | A rehearsed sync to Zed main through the fallback: per-patch results, drift found, script gaps, lessons |
 | [upstream-drift.md](upstream-drift.md) | The weekly report-only CI job: Zed main vendored, every patch rebased onto it, the fork branch built, drift listed; how to read it |
@@ -61,7 +62,7 @@ How the code works:
 | [windows-touch-harness.md](windows-touch-harness.md) | Gate 3 on Windows: touch-inject (synthetic touch and pen, mouse clicks, display scale), the Windows traces, windows-touch-checks.sh's runtime checks and what they found, the CI job |
 | [desktop-touch-macos.md](desktop-touch-macos.md) | Patches 0024–0026: direct touch on macOS 27 (touchscreen Macs, Sidecar iPads): the AppKit touch APIs, the touch recognizer on GPUIView, limits |
 | [desktop-touch-macos-emulation.md](desktop-touch-macos-emulation.md) | macOS touch without a touch Mac: emulation and `NSIsTouchNative` |
-| [scale-and-overscroll.md](scale-and-overscroll.md) | Patch 0015: Flutter's scale (pinch/rotate) recognizer and glow and stretch overscroll state on 0012's physics; how to drive them, and what Wave 12 wires |
+| [scale-and-overscroll.md](scale-and-overscroll.md) | Patch 0015: Flutter's scale (pinch/rotate) recognizer and glow and stretch overscroll state on 0012's physics; how to drive them, and how pinch and overscroll wire them |
 | [pinch.md](pinch.md) | Patch 0016: touch pinch through upstream's `on_pinch` / `PinchEvent`, the pinch arena's states (which element and fingers pinch), each platform's multi-touch path, the trace tests |
 | [overscroll.md](overscroll.md) | Patch 0017: bounce, stretch and glow in `div` scroll containers, chosen by `GestureTuning::overscroll` from the behaviour table, the per-container `.overscroll(..)`, the ported `ScrollPosition` glue, limits and tests |
 | [patch-tests.md](patch-tests.md) | patch-test.sh: running GPUI's own lib tests (every patch's tests) on the fork crate, stand-in fonts, skipped tests, the CI job |
@@ -155,9 +156,10 @@ How the code works:
 | [android-surface.md](android-surface.md) | Android surface: the surface state machine and device-loss recovery |
 | [android-multi-window.md](android-multi-window.md) | Android multi-window: one GPUI window per Activity, routing by Activity id, `launch` once per process and `open_window` per Activity, an app-closed window finishing its Activity at once |
 | [android-multi-window-check.md](android-multi-window-check.md) | Checking Android multi-window on an emulator: split screen, rotation, Back |
+| [known-gaps.md](known-gaps.md) | What the finished phases left open on purpose: deferred pointer, Android, desktop and web work, upstream behaviour kept, hardware-bound checks |
 | [gate-1.md](gate-1.md) | Gate 1 on the Android emulator (API 28, 33, 35, Gboard): the results matrix, the failures found, and how to rerun it |
 | [gate-4.md](gate-4.md) | Gate 4: the ported Flutter text-input tables per target with pass counts, the selection checks, and the owner's device checks still owed |
-| [gate-5.md](gate-5.md) | Gate 5 (0.1.11, closes v0.1.x): per target the gate5-* CI job, the log line it asserts, the passing runs and the getting-started page; the known emulator flake; the owner checks still owed |
+| [gate-5.md](gate-5.md) | Gate 5 (0.1.11, tooling): per target the gate5-* CI job, the log line it asserts, the passing runs and the getting-started page; the known emulator flake; the owner checks still owed |
 | [gate-6.md](gate-6.md) | Gate 6 (0.2.0, accessibility): each Phase 6 criterion with its evidence (dump tables, test rows, CI run) and verdict; the iOS check flake; the owner's screen-reader runs owed |
 | [gate-7.md](gate-7.md) | Gate 7 (0.3.0, motion): each Phase 7 criterion with its evidence (oracle tables, idle check per target, back on each target, reduce motion, CI run) and verdict; the API 33 native-view limit; the owner's runs owed |
 | [traces-desktop.md](traces-desktop.md) | Gate 3's desktop trace fixtures: the folders the replay reads, what a Windows, Wayland, X11 or macOS harness must write, the device column, the Weston headless harness for Wayland and X11, checking a harness |
