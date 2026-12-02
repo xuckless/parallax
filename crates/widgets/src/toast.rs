@@ -849,6 +849,9 @@ impl Toasts {
             for reason in [PauseReason::Hover, PauseReason::Hold] {
                 self.manager.pause(reason, false, now);
             }
+            // The next toast starts a new stack, from no height.
+            self.height.motion.set(px(0.));
+            self.height.target = px(0.);
         }
         self.schedule(window, cx);
     }

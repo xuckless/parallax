@@ -16,9 +16,9 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement, Pixels,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, relative,
+    AnyElement, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement, ParentElement,
+    Pixels, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement,
+    Styled, Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, relative,
     transparent_black,
 };
 use parallax_motion::{Curves, Timing};
@@ -290,7 +290,7 @@ fn band(left: f32, highlight: gpui::Hsla, style: &StyleRefinement) -> Div {
 /// profile"), not the shapes.
 #[derive(IntoElement)]
 pub struct SkeletonGroup {
-    id: ElementId,
+    base: Stateful<Div>,
     label: Option<SharedString>,
     style: StyleRefinement,
     children: Vec<AnyElement>,
@@ -299,7 +299,7 @@ pub struct SkeletonGroup {
 impl SkeletonGroup {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
-            id: id.into(),
+            base: div().id(id.into()),
             label: None,
             style: StyleRefinement::default(),
             children: Vec::new(),
@@ -312,6 +312,14 @@ impl SkeletonGroup {
         self
     }
 }
+
+impl InteractiveElement for SkeletonGroup {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for SkeletonGroup {}
 
 impl Styled for SkeletonGroup {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -327,8 +335,7 @@ impl ParentElement for SkeletonGroup {
 
 impl RenderOnce for SkeletonGroup {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        div()
-            .id(self.id)
+        self.base
             .role(Role::Group)
             .aria_busy(true)
             .when_some(self.label, |this, label| this.aria_label(label))

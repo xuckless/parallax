@@ -19,9 +19,9 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, relative,
+    App, Div, ElementId, InteractiveElement, Interactivity, IntoElement, ParentElement as _,
+    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
+    Window, div, prelude::FluentBuilder as _, relative,
 };
 use parallax_motion::{
     Curve as _, Transition,
@@ -113,6 +113,7 @@ const STILL: [(f32, f32); 2] = [(0.325, 0.675), (0., 0.)];
 #[derive(IntoElement)]
 pub struct ProgressBar {
     id: ElementId,
+    base: Stateful<Div>,
     style: StyleRefinement,
     parts: PartStyles<ProgressPart>,
     value: Option<f32>,
@@ -127,8 +128,10 @@ pub struct ProgressBar {
 impl ProgressBar {
     /// An endless bar in the range 0 to 100.
     pub fn new(id: impl Into<ElementId>) -> Self {
+        let id = id.into();
         Self {
-            id: id.into(),
+            base: div().id(id.clone()),
+            id,
             style: StyleRefinement::default(),
             parts: PartStyles::default(),
             value: None,
@@ -210,6 +213,14 @@ pub(crate) fn fraction(value: f32, min: f32, max: f32) -> f32 {
     }
 }
 
+impl InteractiveElement for ProgressBar {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for ProgressBar {}
+
 impl Styled for ProgressBar {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
@@ -235,6 +246,7 @@ impl RenderOnce for ProgressBar {
         let motion = ProgressMotion::from_theme(&theme.feedback.motion, tokens.period);
         let ProgressBar {
             id,
+            base,
             style,
             parts,
             value,
@@ -275,9 +287,7 @@ impl RenderOnce for ProgressBar {
             }
         };
 
-        div()
-            .id(id)
-            .role(Role::ProgressIndicator)
+        base.role(Role::ProgressIndicator)
             .when_some(label, |this, label| this.aria_label(label))
             .aria_min_numeric_value(f64::from(min))
             .aria_max_numeric_value(f64::from(max))

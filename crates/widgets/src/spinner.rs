@@ -20,9 +20,10 @@
 use std::{f32::consts::TAU, time::Duration};
 
 use gpui::{
-    App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, canvas, div, point, prelude::FluentBuilder as _,
+    App, Bounds, Div, ElementId, Hsla, InteractiveElement, Interactivity, IntoElement,
+    ParentElement as _, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, div, point,
+    prelude::FluentBuilder as _,
 };
 use parallax_motion::{
     Curve as _, Curves, Transition,
@@ -86,6 +87,7 @@ impl SpinnerMotion {
 #[derive(IntoElement)]
 pub struct Spinner {
     id: ElementId,
+    base: Stateful<Div>,
     style: StyleRefinement,
     parts: PartStyles<SpinnerPart>,
     look: Option<SpinnerLook>,
@@ -96,8 +98,10 @@ pub struct Spinner {
 
 impl Spinner {
     pub fn new(id: impl Into<ElementId>) -> Self {
+        let id = id.into();
         Self {
-            id: id.into(),
+            base: div().id(id.clone()),
+            id,
             style: StyleRefinement::default(),
             parts: PartStyles::default(),
             look: None,
@@ -131,7 +135,7 @@ impl Spinner {
         self
     }
 
-    /// The spinner sets no state; `part_state` is here for the shared contract (`State::Busy` while endless).
+    /// Refines `part` while the spinner is `Busy` (endless).
     pub fn part_state(
         mut self,
         part: SpinnerPart,
@@ -147,6 +151,14 @@ impl Spinner {
         self
     }
 }
+
+impl InteractiveElement for Spinner {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for Spinner {}
 
 impl Styled for Spinner {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -399,8 +411,7 @@ impl RenderOnce for Spinner {
             }),
         );
 
-        div()
-            .id(self.id)
+        self.base
             .role(Role::ProgressIndicator)
             .when_some(self.label, |this, label| this.aria_label(label))
             .aria_min_numeric_value(0.)
