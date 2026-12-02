@@ -180,7 +180,8 @@ jobs:
     # Builds and drives a compositor, so like android-smoke it runs on main, pull requests and manual runs (docs/ci.md).
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The widget checks take about 15 minutes per display server (a fresh app per row).
+    timeout-minutes: 90
     env:
       # Weston's build dependencies, Xwayland, Mesa's lavapipe for hello's wgpu renderer, meson and ninja.
       WESTON_PACKAGES: >-
@@ -228,7 +229,7 @@ jobs:
           scripts/widgets-checks.sh wayland || status=1
           scripts/widgets-checks.sh x11 || status=1
           exit $status
-        timeout-minutes: 25
+        timeout-minutes: 50
       # The fresh recordings, to compare with or replace the committed fixtures.
       - if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -253,7 +254,7 @@ jobs:
     # Drives a desktop session, so like android-smoke it runs on main, pull requests and manual runs (docs/ci.md).
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
       - run: rustup toolchain install
@@ -296,7 +297,7 @@ jobs:
       # Gate 8: every widget of examples/widgets through touch-inject and UI Automation (docs/widgets-checks.md).
       - if: ${{ !cancelled() }}
         run: scripts/widgets-checks.sh windows
-        timeout-minutes: 25
+        timeout-minutes: 45
       # parallax-accesskit-windows' own tests (AccessKit's harness: a real window and the UIA client), Parallax's
       # property rows among them (docs/accesskit-fork-crates.md).
       - if: ${{ !cancelled() }}
@@ -497,7 +498,7 @@ jobs:
           IDB="$RUNNER_TEMP/idb/bin/idb" scripts/ios-a11y-checks.sh "$SIMULATOR"
       # Gate 8: every widget of examples/widgets by touch and keyboard through idb (docs/widgets-checks.md).
       - if: ${{ !cancelled() }}
-        run: IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh ios "$SIMULATOR"
+        run: IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --device "$SIMULATOR" ios
       - if: always()
         run: xcrun simctl shutdown all
       - if: always()
@@ -608,9 +609,9 @@ jobs:
       - if: ${{ !cancelled() }}
         run: |
           failed=0
-          CHROMIUM=google-chrome scripts/widgets-checks.sh web chromium || failed=1
-          xvfb-run -a scripts/widgets-checks.sh web firefox || failed=1
-          xvfb-run -a scripts/widgets-checks.sh web firefox-touch || failed=1
+          CHROMIUM=google-chrome scripts/widgets-checks.sh --browser chromium web || failed=1
+          xvfb-run -a scripts/widgets-checks.sh --browser firefox web || failed=1
+          xvfb-run -a scripts/widgets-checks.sh --browser firefox-touch web || failed=1
           exit $failed
       - if: always()
         uses: actions/upload-artifact@v7.0.2

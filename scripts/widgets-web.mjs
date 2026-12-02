@@ -14,7 +14,8 @@
 //   ["key", "Enter"]           a key press (Playwright's key names)    ["type", "Ada"]   text typed
 //   ["a11y", id, "Click"]      a screen reader's activation of the element: a click on it
 //   ["a11y", id, "SetValue", {"value": "Ada"}]   a screen reader user's entry: focus the field's input, type
-//   ["a11y", id, "CustomAction", {"label": "Move down"}]   a screen reader's custom action: its button's click
+//   ["a11y", id, "CustomAction", {"label": "Move down"}]   a screen reader's custom action: its button's click (the
+//                              buttons follow the node's element, web-a11y.md)
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 
@@ -67,27 +68,45 @@ const commands = {
     await page.waitForSelector("px-semantics-host px-semantics", { state: "attached", timeout: 20000 });
     await sleep(500);
   },
-  // Names as a screen reader gets them: aria-label, else the element's text (parallax-web writes a leaf's label as
-  // text). Focus is not reported: GPUI's focus reaches the DOM only for text fields (their IME mirror).
+  // Names and values as a screen reader gets them (Chromium's accessibility layer reads the same, web-a11y.md):
+  // the name is aria-label, else the element's text (parallax-web writes a leaf's label as text). Focus is not
+  // reported: GPUI's focus reaches the DOM only for text fields (their IME mirror).
   dump: () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll("[px-semantics-identifier]")].map((node) => {
+    page.evaluate(() => {
+      const ownText = (element) =>
+        [...element.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE).map((child) => child.data).join("");
+      // Role → where ARIA reads its value from; a role without a row has none (a button's value is in its name, as
+      // Flutter writes it). Add a row when a role gains a value.
+      const VALUE = {
+        textbox: (input) => input.value,
+        // A range reads its aria-valuetext, else its number.
+        slider: (read) => read.getAttribute("aria-valuetext") ?? read.getAttribute("aria-valuenow"),
+        spinbutton: (read) => read.getAttribute("aria-valuetext") ?? read.getAttribute("aria-valuenow"),
+        progressbar: (read) => read.getAttribute("aria-valuetext") ?? read.getAttribute("aria-valuenow"),
+        // APG's select-only combo box: its content is its value, its label its name; an editable one's value is its
+        // field's, which the screen reader reads there.
+        combobox: (read) =>
+          "value" in read ? read.value : ownText(read) || (read.querySelector("input, textarea")?.value ?? ""),
+      };
+      return [...document.querySelectorAll("[px-semantics-identifier]")].map((node) => {
         const input = node.querySelector(":scope > input, :scope > textarea");
         const read = input ?? node;
         const box = node.getBoundingClientRect();
+        // An explicit role, else the element's own: a text field's input, a heading's <h1>…<h6>.
+        const role =
+          read.getAttribute("role") ?? (input ? "textbox" : /^H[1-6]$/.test(read.tagName) ? "heading" : null);
+        const label = read.getAttribute("aria-label") ?? node.getAttribute("aria-label");
         return {
           id: node.getAttribute("px-semantics-identifier"),
-          // An explicit role, else the element's own: a text field's input, a heading's <h1>…<h6>.
-          role: read.getAttribute("role") ?? (input ? "textbox" : /^H[1-6]$/.test(read.tagName) ? "heading" : null),
-          name: read.getAttribute("aria-label") ?? node.getAttribute("aria-label") ?? (node.textContent.trim() || null),
-          // A range input (a slider, a spin button) reads its aria-valuetext, as screen readers do.
-          value: input ? (input.getAttribute("aria-valuetext") ?? input.value) : null,
+          role,
+          name: label ?? (role === "combobox" ? null : node.textContent.trim() || null),
+          value: VALUE[role]?.(read) ?? (input ? input.value : null),
           toggled: read.getAttribute("aria-checked"),
           focused: null,
           bounds: [box.left, box.top, box.width, box.height],
         };
-      }),
-    ),
+      });
+    }),
   // Moved there first and held a moment, as a hand does: Firefox drops a press with no move before it.
   click: async (x, y) => {
     await page.mouse.move(x, y);
@@ -104,9 +123,13 @@ const commands = {
       return page.keyboard.insertText(data.value);
     }
     if (action === "CustomAction") {
-      // A custom action is a labelled button inside the node's element (patch 0120, web-a11y.md).
-      const button = `${element(id)}.querySelector(${JSON.stringify(`button[aria-label="${data.label}"]`)})`;
-      return page.evaluate(`${button}.click()`);
+      // A custom action is a labelled button among the ones right after the node's element (patch 0120, web-a11y.md).
+      return page.evaluate(([id, label]) => {
+        let next = document.querySelector(`[px-semantics-identifier="${id}"]`).nextElementSibling;
+        while (next?.tagName === "BUTTON" && next.getAttribute("aria-label") !== label) next = next.nextElementSibling;
+        if (next?.tagName !== "BUTTON") throw new Error(`no custom action ${label} on ${id}`);
+        next.click();
+      }, [id, data.label]);
     }
     throw new Error(`widgets-web: no screen reader action ${action}`);
   },
