@@ -8,9 +8,10 @@ How [text-selection.md](text-selection.md)'s engine is tested, checked live, and
 `text_selection_test.dart` and `text_field_test.dart`, on a 10 px monospace layout), handle geometry, `_getHandleDy`,
 toolbar anchors and placement, toolbar buttons (`editable_text_test.dart`), affinity at a soft wrap (a wrapped
 layout), the magnifier's positioning tests and `shiftWithinBounds`. `text_selection_table` in
-[behaviour.rs](../crates/platform/src/behaviour.rs) checks the rows. The text field's `mouse_selects_by_the_desktop_row`
-([tests.rs](../crates/widgets/src/text_field/tests.rs), `cargo test -p parallax-widgets`) drives the field through GPUI's test platform with mouse events, `touch_selects_by_the_android_row` with touches on
-Android's row (tap, long press, a horizontal finger drag moving the caret, a vertical drag left to the pan).
+[behaviour.rs](../crates/platform/src/behaviour.rs) checks the rows. The text field's
+`mouse_selects_by_the_desktop_row` ([tests.rs](../crates/widgets/src/text_field/tests.rs), `cargo test -p
+parallax-widgets`) drives the field through GPUI's test platform with mouse events, `touch_selects_by_the_android_row`
+with touches on Android's row (tap, long press, a horizontal finger drag moving the caret, a vertical drag left to the pan).
 
 ## Live checks
 

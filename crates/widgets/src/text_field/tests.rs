@@ -76,6 +76,8 @@ enum Step {
     Commit(&'static str),
     /// A screen reader's or IME's `setSelectedRange`, in UTF-16.
     SelectUtf16(Range<usize>),
+    /// The app replaces the text.
+    Set(&'static str),
 }
 
 fn run(form: &Entity<Form>, cx: &mut VisualTestContext, steps: &[Step]) {
@@ -99,6 +101,9 @@ fn run(form: &Entity<Form>, cx: &mut VisualTestContext, steps: &[Step]) {
                     field.set_selected_text_range(range, window, cx)
                 })
             }),
+            Step::Set(text) => cx.update(|window, cx| {
+                field.update(cx, |field, cx| field.set_text(text, window, cx))
+            }),
         }
         cx.run_until_parked();
     }
@@ -120,7 +125,7 @@ fn with_max_length(
 /// (row, field, steps, expected text, expected selection (base, extent)).
 #[gpui::test]
 fn editing_rows(cx: &mut TestAppContext) {
-    use Step::{Commit, Compose, Keys, SelectUtf16, Type};
+    use Step::{Commit, Compose, Keys, SelectUtf16, Set, Type};
     type Build = Box<dyn FnOnce(TextField) -> TextField>;
     let plain = || -> Build { Box::new(|field| field) };
     type Row = (&'static str, Build, Vec<Step>, &'static str, (usize, usize));
@@ -173,6 +178,18 @@ fn editing_rows(cx: &mut TestAppContext) {
             vec![Type("a"), Compose("ni"), Compose("に"), Commit("日")],
             "a日",
             (4, 4),
+        ),
+        (
+            "the app's text replaces the field's, the caret at its end",
+            plain(),
+            vec![
+                Type("abc"),
+                Keys("home"),
+                Set("x
+y"),
+            ],
+            "x y",
+            (3, 3),
         ),
         (
             "a line break becomes a space in a single-line field",
@@ -291,7 +308,7 @@ fn editing_rows(cx: &mut TestAppContext) {
 /// (row, field, steps, expected events, by kind: changes and submits; selections are counted apart).
 #[gpui::test]
 fn event_rows(cx: &mut TestAppContext) {
-    use Step::{Keys, Type};
+    use Step::{Keys, Set, Type};
     type Build = Box<dyn FnOnce(TextField) -> TextField>;
     let rows: Vec<(&str, Build, Vec<Step>, Vec<TextFieldEvent>)> = vec![
         (
@@ -311,6 +328,12 @@ fn event_rows(cx: &mut TestAppContext) {
             Box::new(|field: TextField| field.editing(Editing::ReadOnly)),
             vec![Type("a"), Keys("enter")],
             vec![TextFieldEvent::Submit],
+        ),
+        (
+            "the app's own text is no change",
+            Box::new(|field| field),
+            vec![Set("abc")],
+            vec![],
         ),
         (
             "a refused edit is no change",
