@@ -24,6 +24,8 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -196,14 +198,22 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
   }
 
   // Called by PlatformPlugin.setFrameworkHandlesBack (GPUI's PlatformWindow::set_framework_handles_back).
+  // Parallax changes: no registering once the Activity is finishing or destroyed (onDestroy has
+  // unregistered for good); and an unregister posts a cancel, since Android sends the rest of a
+  // gesture in progress to the next callback, so ours would never hear it end (Rust ignores the
+  // cancel when no gesture runs).
   @Override
   public void setFrameworkHandlesBack(boolean frameworkHandlesBack) {
-    if (frameworkHandlesBack && !hasRegisteredBackCallback) {
+    if (frameworkHandlesBack && !hasRegisteredBackCallback && !isFinishing() && !isDestroyed()) {
       registerOnBackInvokedCallback();
     } else if (!frameworkHandlesBack && hasRegisteredBackCallback) {
       unregisterOnBackInvokedCallback();
+      // Posted: GPUI is drawing now and cannot take an event.
+      mainHandler.post(this::cancelBackGesture);
     }
   }
+
+  private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
   // PlatformPluginDelegate: finishing is the default (PlatformPlugin.popSystemNavigator).
   @Override

@@ -505,8 +505,9 @@ extern "system" fn activity_event(
 }
 
 /// `ParallaxActivity`'s back callback (registered while the app handles back): a `BACK_*` step and the `BackEvent`'s
-/// touch in view pixels (NaN for none), progress and swipe edge. The edge is the touch's side, which GPUI's
-/// navigator reads from the start position, so it is not passed on.
+/// touch in view pixels (NaN for none), progress and swipe edge. GPUI's `BackGestureEvent` has no edge: the edge is
+/// the touch's side of the window, which parallax-motion's navigator reads from the start position by the same rule,
+/// so it is not passed on.
 extern "system" fn back_gesture(
     _env: JNIEnv,
     _class: JClass,

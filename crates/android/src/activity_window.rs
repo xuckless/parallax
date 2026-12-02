@@ -10,9 +10,9 @@ use std::{
 };
 
 use gpui::{
-    AnyWindowHandle, DevicePixels, DispatchEventResult, Edges, Haptic, NativeViewId, Pixels,
-    PlatformAtlas, PlatformInput, PlatformInputHandler, Point, RequestFrameOptions, Size,
-    WindowInsets, WindowVisibility, point, px,
+    AnyWindowHandle, BackGestureEvent, DevicePixels, DispatchEventResult, Edges, Haptic,
+    NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
+    RequestFrameOptions, Size, WindowInsets, WindowVisibility, point, px,
 };
 use gpui_wgpu::{GpuContext, WgpuRenderer};
 use jni::objects::GlobalRef;
@@ -520,9 +520,8 @@ impl ActivityWindow {
                 return false;
             }
         };
-        // GPUI hit-tests back gestures; Android's back key has none, so it starts at the left edge, mid-height,
-        // where an edge swipe would (iOS's back gesture comes from the leading edge).
-        let back_at = point(px(0.), self.metrics.get().bounds().size.height / 2.);
+        // GPUI hit-tests back gestures; Android's back key has no position (patch 0100's helper picks one).
+        let back_at = BackGestureEvent::key_press_position(self.metrics.get().bounds().size);
         let step = self.keyboard.borrow_mut().input(&data, extras, back_at);
         log::debug!("parallax: {data:?} → {step:?}");
         match step {
@@ -551,7 +550,7 @@ impl ActivityWindow {
     /// nobody handles back: the caller pops the system navigator (the Activity finishes).
     pub(crate) fn back_gesture(&self, callback: BackCallback) -> bool {
         // A button press has no touch: it is delivered where the back key's is ([`ActivityWindow::key`]).
-        let back_at = point(px(0.), self.metrics.get().bounds().size.height / 2.);
+        let back_at = BackGestureEvent::key_press_position(self.metrics.get().bounds().size);
         let dispatch = |gesture: Gesture| {
             self.callbacks
                 .input

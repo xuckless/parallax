@@ -16,7 +16,8 @@
 // Dropped: itUnregistersOnBackInvokedCallbackOnRelease
 // (release is onDestroy's first line, and onDestroy calls Rust), the predictive back state
 // saving cases (no cached engine), and every case about engines, intents, themes, splash and
-// lifecycle. io.flutter.Build.API_LEVELS -> Build.VERSION_CODES. Ledger:
+// lifecycle. io.flutter.Build.API_LEVELS -> Build.VERSION_CODES. One case of Parallax's own, marked.
+// Ledger:
 // third_party/flutter/PORTED.md.
 
 package io.github.xuckless.parallax;
@@ -30,8 +31,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.os.Build;
+import android.os.Looper;
 import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
@@ -127,6 +130,23 @@ public class ParallaxActivityTest {
     callback.onBackCancelled();
     assertEquals(
         "Expected cancelBackGesture to be called 1 times", 1, activity.cancelBackGestureCounter);
+  }
+
+  // Parallax's own (not ported): unregistering posts a cancel, since Android sends the rest of a
+  // gesture in progress to the next callback; a finishing Activity registers nothing.
+  @Test
+  @Config(sdk = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+  public void itCancelsOnUnregisterAndRegistersNothingWhenFinishing() {
+    ParallaxActivityWithMockBackInvokedHandling activity =
+        Robolectric.buildActivity(ParallaxActivityWithMockBackInvokedHandling.class).get();
+    activity.setFrameworkHandlesBack(true);
+    activity.setFrameworkHandlesBack(false);
+    assertEquals("the cancel is posted, not sent now", 0, activity.cancelBackGestureCounter);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals("the cancel arrives", 1, activity.cancelBackGestureCounter);
+    activity.finish();
+    activity.setFrameworkHandlesBack(true);
+    assertFalse("a finishing Activity registers nothing", activity.hasRegisteredBackCallback);
   }
 
   public static class ParallaxActivityWithMockBackInvokedHandling extends ParallaxActivity {
