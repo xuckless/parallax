@@ -41,6 +41,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   dialogs and edge sheets: focus trapped and returned, Escape and scrim, the modal flag; a bottom sheet dragged or
   flung down closes by Flutter's `BottomSheet` rule). Theme: tooltip timing tokens. Docs: docs/widgets-tooltip.md,
   docs/widgets-menu.md, docs/widgets-dialog.md.
+- `cargo-parallax`: macOS Developer ID signing and notarization, ported from Tauri's bundler: `[macos]
+  signing_identity` (hardened runtime, secure timestamp, nested code signed inside out, optional `entitlements`),
+  `build macos --notarize <keychain profile>` or `[macos] notarize = { keychain_profile = "…" }` (ditto zip,
+  `notarytool submit --wait`, its log on rejection, `stapler staple`, `stapler validate`, `spctl --assess`),
+  `[macos] dmg = true` (signed and notarized with the app), `build macos --dry-run` to print the steps. Ad-hoc stays
+  the default. Only certificate and keychain-profile names are read, never credentials. docs/cli-macos-signing.md.
 
 ### Breaking changes and migration
 
