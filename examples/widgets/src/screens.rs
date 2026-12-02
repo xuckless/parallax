@@ -5,7 +5,10 @@ use parallax::gpui::{
     AnyElement, Context, Div, Entity, FocusHandle, Role, Stateful, Window, accesskit::Live, div,
     prelude::*,
 };
-use parallax::parallax_widgets::{ActiveTheme, Button, ButtonVariant, Popover};
+use parallax::parallax_widgets::{
+    ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, DatePicker, DatePickerState,
+    Popover, jiff::civil::date,
+};
 
 use crate::{
     Demo,
@@ -56,8 +59,8 @@ pub const SCREENS: [Screen; 6] = [
     Screen {
         tab: "tab-dates",
         label: "Dates",
-        draw: |_, _, cx| coming("screen-dates", "Calendar and Date picker", cx),
-        first: |_, _| None,
+        draw: dates,
+        first: |screens, _| Some(screens.picker.clone()),
     },
     // batch 2: slider, switch, checkbox, radio (toggles lane).
     Screen {
@@ -75,6 +78,9 @@ pub struct Screens {
     save: FocusHandle,
     /// Text field.
     name: Entity<TextField>,
+    /// Dates: the date picker's trigger (the screen's first control) and the calendar's grid.
+    picker: FocusHandle,
+    calendar: FocusHandle,
 }
 
 impl Screens {
@@ -83,6 +89,8 @@ impl Screens {
             saved: 0,
             save: cx.focus_handle().tab_stop(true),
             name: cx.new(|cx| TextField::new("field-name", "Name", cx)),
+            picker: cx.focus_handle().tab_stop(true),
+            calendar: cx.focus_handle().tab_stop(true),
         }
     }
 }
@@ -174,5 +182,33 @@ fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
 fn text_field(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     column("screen-text-field", "Text fields", cx)
         .child(demo.screens.name.clone())
+        .into_any_element()
+}
+
+/// The date picker, then an inline calendar, both on 7 September 2026 so their ids hold still (today moves): a pick
+/// shows in the picker's trigger and as the calendar's selected cell.
+fn dates(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let picker = window.use_keyed_state("dates-picker", cx, |window, cx| {
+        let mut picker = DatePickerState::new(window, cx);
+        picker.set_date(date(2026, 9, 7), window, cx);
+        picker
+    });
+    let focus = demo.screens.calendar.clone();
+    let calendar = window.use_keyed_state("dates-calendar", cx, move |window, cx| {
+        let mut calendar = CalendarState::new(window, cx);
+        calendar.focus_handle = focus;
+        calendar.apply_date(date(2026, 9, 7).into());
+        calendar
+    });
+    column("screen-dates", "Calendar and Date picker", cx)
+        .child(
+            div().flex().child(
+                DatePicker::new("date-picker", &picker)
+                    .accessibility_id("date-picker")
+                    .label("Pick a date")
+                    .track_focus(&demo.screens.picker),
+            ),
+        )
+        .child(Calendar::new("calendar", &calendar).accessibility_id("calendar"))
         .into_any_element()
 }
