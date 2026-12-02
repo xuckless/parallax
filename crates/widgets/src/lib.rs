@@ -21,6 +21,7 @@ pub mod theme_tokens;
 
 // Foundation widgets.
 pub mod button;
+pub mod popover;
 
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonStyles, ButtonVariant};
@@ -29,6 +30,7 @@ pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
 pub use layout_direction::LayoutDirection;
+pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition};
 pub use root::{Root, RootPlugin};
@@ -59,6 +61,7 @@ pub fn init(cx: &mut App) {
     GlobalState::init(cx);
     focus_trap::init(cx);
     root::init(cx);
+    popover::init(cx);
 }
 
 #[cfg(test)]
