@@ -1336,6 +1336,12 @@ impl Render for TextField {
         // `text_field_a11y` gives it its role, value (masked when secure), text runs (one per line), selection and
         // editing state, and takes a screen reader's edits.
         let lines = self.engine_lines();
+        // A multi-line field's text is its value too (`text_field_a11y` gives only its line runs): the web's
+        // textarea and the checks read it there. Never a secure field's.
+        let field = match (lines, self.configuration.secure) {
+            (Lines::Multi, false) => field.aria_value(self.content.clone()),
+            (Lines::Multi, true) | (Lines::Single, _) => field,
+        };
         let field = field.text_field_a11y(self, lines, editing, window, cx);
         let field = if editing.selects() {
             field

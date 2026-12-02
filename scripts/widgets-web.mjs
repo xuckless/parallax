@@ -71,7 +71,7 @@ const commands = {
   dump: () =>
     page.evaluate(() =>
       [...document.querySelectorAll("[px-semantics-identifier]")].map((node) => {
-        const input = node.querySelector(":scope > input");
+        const input = node.querySelector(":scope > input, :scope > textarea");
         const read = input ?? node;
         const box = node.getBoundingClientRect();
         return {

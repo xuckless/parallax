@@ -76,8 +76,12 @@ pub struct Screens {
     /// Buttons: how often "Save" was pressed, and its focus (the screen's first control).
     saved: usize,
     save: FocusHandle,
-    /// Text field.
+    /// Text field: a name; an email checked when it loses focus (helper text, then an error); a password with a
+    /// Show / Hide button; notes in a multi-line field (3 to 6 rows, Ctrl/Cmd+Enter submits).
     name: Entity<text_field::TextField>,
+    email: Entity<text_field::TextField>,
+    password: Entity<text_field::TextField>,
+    notes: Entity<text_field::TextField>,
     /// Controls: the switch (and its focus, the screen's first control), the check box, the chosen size, the volume.
     wifi: bool,
     wifi_focus: FocusHandle,
@@ -106,6 +110,42 @@ impl Screens {
             saved: 0,
             save: cx.focus_handle().tab_stop(true),
             name: cx.new(|cx| text_field::TextField::new("field-name", cx).label("Name")),
+            email: {
+                let email = cx.new(|cx| {
+                    text_field::TextField::new("field-email", cx)
+                        .label("Email")
+                        .description("We reply here")
+                        .required(true)
+                });
+                // Validated on blur (and cleared on the next change), as forms do.
+                cx.subscribe(&email, |_, email, event, cx| {
+                    let check = match event {
+                        text_field::TextFieldEvent::Blur => true,
+                        text_field::TextFieldEvent::Change => false,
+                        _ => return,
+                    };
+                    email.update(cx, |email, cx| {
+                        let invalid = check && !email.text().contains('@');
+                        email.set_invalid(invalid.then(|| "Enter an email with an @".into()), cx);
+                    });
+                })
+                .detach();
+                email
+            },
+            password: cx.new(|cx| {
+                text_field::TextField::new("field-password", cx)
+                    .label("Password")
+                    .configuration(parallax::gpui::TextInputConfiguration {
+                        secure: true,
+                        ..Default::default()
+                    })
+            }),
+            notes: cx.new(|cx| {
+                text_field::TextField::new("field-notes", cx)
+                    .label("Notes")
+                    .placeholder("Several lines")
+                    .multi_line(3, Some(6), Some(text_field::keys::Chord::Secondary))
+            }),
             wifi: false,
             wifi_focus: cx.focus_handle(),
             files: CheckboxState::Indeterminate,
@@ -236,10 +276,28 @@ fn select(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .into_any_element()
 }
 
-/// The text field, alone: what is typed shows in it and is its accessible value.
+/// Text fields: what is typed shows in each and is its accessible value; the email turns invalid on blur without an
+/// @; "Show" reveals the password; the notes grow to six rows.
 fn text_field(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let s = &demo.screens;
+    let shown = !s.password.read(cx).secure();
+    let password = s.password.clone();
+    let reveal = Button::new("password-reveal")
+        .accessibility_id("password-reveal")
+        .variant(ButtonVariant::Ghost)
+        .accessibility_label(if shown { "Hide" } else { "Show" })
+        .child(if shown { "Hide" } else { "Show" })
+        .on_click(move |_, window, cx| {
+            password.update(cx, |password, cx| {
+                let secure = password.secure();
+                password.set_secure(!secure, window, cx)
+            })
+        });
     column("screen-text-field", "Text fields", cx)
-        .child(demo.screens.name.clone())
+        .child(s.name.clone())
+        .child(s.email.clone())
+        .child(div().flex().gap_2().child(s.password.clone()).child(reveal))
+        .child(s.notes.clone())
         .into_any_element()
 }
 
