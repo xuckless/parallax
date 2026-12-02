@@ -26,6 +26,7 @@ of [examples/widgets](examples-widgets.md):
 | `["tap", id]` | a finger down and up at the node's centre |
 | `["key", "enter"]` | a key pressed and released (GPUI's syntax: `enter`, `space`, `tab`, `shift-tab`, `escape`, `backspace`) |
 | `["type", "ada"]` | lower-case text typed into the focused control |
+| `["settle"]` | wait for running motion to finish (an overlay's close fade): 1 s of frames on the host, 1 s on a target; put it after an input that closes something before asserting `"present": false` |
 | `["a11y", id, "Click"]`, `["a11y", id, "SetValue", {"value": "ada"}]` | a screen reader's AccessKit action |
 
 **Adding a widget is one row per input kind plus its node rows** (and its screen, [examples-widgets.md](examples-widgets.md)).

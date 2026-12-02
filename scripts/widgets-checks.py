@@ -22,6 +22,8 @@ import subprocess
 import sys
 import time
 
+# How long a `settle` step waits for motion to finish (an overlay's close fade), seconds: as checks.rs's SETTLE.
+SETTLE = 1.0
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks"))
@@ -351,6 +353,8 @@ BACKENDS = {"atspi": Atspi, "uia": Uia, "android": Android, "idb": Idb, "web": W
 def unsupported(backend, step):
     """Why the backend cannot perform this step, or None."""
     verb, *args = step
+    if verb == "settle":
+        return None
     if not hasattr(backend, verb):
         return f"no {verb} on {backend.api}"
     if verb == "key" and backend.keys not in KEYS[args[0]]:
@@ -427,6 +431,8 @@ class Run:
 
     def perform(self, step):
         verb, *args = step
+        if verb == "settle":
+            return time.sleep(SETTLE)
         if verb in ("key", "type"):
             return getattr(self.backend, verb)(args[0])
         # The node may still be appearing (a popover fades in): looked for up to 10 s.

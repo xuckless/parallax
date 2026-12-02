@@ -26,12 +26,22 @@ const EXPECTED: &str = include_str!("../a11y/expected.json");
 /// The input kinds every widget must have a row for (Gate 8: keyboard, touch, mouse and screen reader).
 const INPUTS: [&str; 4] = ["keyboard", "mouse", "touch", "screen-reader"];
 
+/// How long a `settle` step lets motion run: longer than any theme transition.
+const SETTLE: Duration = Duration::from_millis(1000);
+
 /// One step: what it does on the test platform, given its arguments (the step's array after the verb).
 type Step = fn(&mut VisualTestContext, &[Value]);
 
 /// Step verb → how the test platform performs it. Each target's driver has the same verbs
 /// (scripts/widgets-checks.py, `STEPS`). To add a verb, add a row here and there.
-const STEPS: [(&str, Step); 5] = [
+const STEPS: [(&str, Step); 6] = [
+    // Let every running motion finish (an overlay's close fade): `SETTLE` of frames, 16 ms apart.
+    ("settle", |cx, _| {
+        for _ in 0..SETTLE.as_millis() / 16 {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+        }
+    }),
     // A left mouse click at the node's centre.
     ("click", |cx, args| {
         let at = centre(cx, id(args));
