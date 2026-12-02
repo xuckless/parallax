@@ -332,11 +332,11 @@ impl MotionTokens {
         MotionTokens {
             open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             close: Timing::new(Duration::from_millis(100), Curves::EASE_IN).into(),
-            // gorhom/react-native-bottom-sheet's iOS `ANIMATION_CONFIGS`: stiff, heavily damped, no overshoot.
+            // A critically damped spring that never overshoots, as UIKit's sheet and gorhom's
+            // (`overshootClamping`) settle; it keeps the release velocity.
             sheet: Spring {
-                mass: 3.,
                 overshoot_clamping: true,
-                ..Spring::with_stiffness(1000., 500.)
+                ..Spring::with_duration(Duration::from_millis(300), 1.)
             }
             .into(),
             hover: Timing::new(Duration::from_millis(100), Curves::EASE).into(),

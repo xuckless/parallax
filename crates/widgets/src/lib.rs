@@ -77,8 +77,8 @@ pub use styled::{RoleOverride, StyledExt};
 pub use switch::Switch;
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_tokens::{
-    ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens, MotionTokens, RadiusTokens,
-    ShadowTokens, SizeTokens, ToggleMetrics,
+    ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
+    MotionTokens, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use toggle_control::ToggleStyles;
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer};

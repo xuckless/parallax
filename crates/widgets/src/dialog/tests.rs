@@ -90,10 +90,12 @@ fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
+/// Lets motion finish; a fit-content sheet measures its content over its first frames.
 fn settle(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(400));
-    draw(cx);
-    draw(cx);
+    for _ in 0..4 {
+        cx.executor().advance_clock(Duration::from_millis(400));
+        draw(cx);
+    }
 }
 
 fn open(cx: &mut VisualTestContext) {
@@ -261,7 +263,14 @@ fn focus_moves_in_stays_in_and_returns(cx: &mut TestAppContext) {
     };
     cx.simulate_a11y_activation();
     assert_eq!(focus_label(cx).as_deref(), Some("First"), "first control");
-    for (keys, expected) in [("tab", "Second"), ("tab", "First"), ("shift-tab", "Second")] {
+    // The close button comes last (Radix's `Dialog.Close`), so focus opens on the content.
+    let rows = [
+        ("tab", "Second"),
+        ("tab", "Close"),
+        ("tab", "First"),
+        ("shift-tab", "Close"),
+    ];
+    for (keys, expected) in rows {
         cx.simulate_keystrokes(keys);
         assert_eq!(focus_label(cx).as_deref(), Some(expected), "{keys}");
     }
@@ -352,8 +361,9 @@ fn sheets_sit_along_their_edge(cx: &mut TestAppContext) {
         open(cx);
         let surface = bounds(cx, "dialog-0");
         let touches = match side {
-            "bottom" => surface.bottom() == px(600.) && surface.size.width == px(800.),
-            "top" => surface.top() == px(0.) && surface.size.width == px(800.),
+            // A top or bottom sheet grows to the theme's 640 px and centres beyond it (Material 3).
+            "bottom" => surface.bottom() == px(600.) && surface.size.width == px(640.),
+            "top" => surface.top() == px(0.) && surface.size.width == px(640.),
             "left" => surface.left() == px(0.) && surface.size.height == px(600.),
             _ => surface.right() == px(800.) && surface.size.height == px(600.),
         };
@@ -385,44 +395,19 @@ fn a_sheet_closes_from_its_scrim_unless_it_is_an_alert(cx: &mut TestAppContext) 
 /// Flutter `BottomSheet._handleDragEnd`, one row per branch (bottom_sheet_test.dart's drag and fling cases).
 #[test]
 fn bottom_sheet_drag_end() {
-    // (name, progress shown, downward velocity px/s, result)
+    // (name, progress shown, downward velocity px/s, closes)
     let rows = [
         (
             "a fast fling down closes, even barely moved",
             0.95,
             701.,
-            SheetSettle::Close,
+            true,
         ),
-        (
-            "a fling at the threshold does not count",
-            0.95,
-            700.,
-            SheetSettle::Open,
-        ),
-        (
-            "a slow release past half closes",
-            0.4,
-            100.,
-            SheetSettle::Close,
-        ),
-        (
-            "a slow release above half springs back",
-            0.6,
-            100.,
-            SheetSettle::Open,
-        ),
-        (
-            "a fling up below half still closes",
-            0.3,
-            -2000.,
-            SheetSettle::Close,
-        ),
-        (
-            "a fling up above half opens",
-            0.7,
-            -2000.,
-            SheetSettle::Open,
-        ),
+        ("a fling at the threshold does not count", 0.95, 700., false),
+        ("a slow release past half closes", 0.4, 100., true),
+        ("a slow release above half springs back", 0.6, 100., false),
+        ("a fling up below half still closes", 0.3, -2000., true),
+        ("a fling up above half opens", 0.7, -2000., false),
     ];
     for (name, progress, velocity, expected) in rows {
         assert_eq!(sheet_drag_end(progress, velocity), expected, "{name}");
@@ -501,10 +486,11 @@ fn a_bottom_sheet_follows_a_drag(cx: &mut TestAppContext) {
         let expected: &[CloseReason] = if closes { &[CloseReason::Drag] } else { &[] };
         assert_eq!(*events.borrow(), expected, "{name}");
         if !closes {
-            assert_eq!(
-                bounds(cx, "dialog-0").bottom(),
-                px(600.),
-                "{name}: back in place"
+            let bottom = bounds(cx, "dialog-0").bottom();
+            // Layout rounds to the half pixel.
+            assert!(
+                (bottom - px(600.)).abs() < px(1.),
+                "{name}: back in place ({bottom:?})"
             );
         }
     }
