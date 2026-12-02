@@ -10,6 +10,7 @@ use gpui::{Bounds, WeakEntity, point, px, size};
 
 use super::{PageFrame, PageTransition, SPECS, TextDirection, frame};
 use crate::{
+    hero::HeroScope,
     motion::AnimationStatus::{self, Completed, Dismissed, Forward, Reverse},
     navigator::{
         BackGestureProgress, PopGesture, RouteAnimation, RouteContext, RouteId, SwipeEdge,
@@ -38,6 +39,7 @@ fn route(animation: RouteAnimation, secondary: RouteAnimation) -> RouteContext {
         back_gesture: PopGesture::None,
         text_direction: TextDirection::Ltr,
         navigator: WeakEntity::new_invalid(),
+        heroes: HeroScope::detached(RouteId(1)),
     }
 }
 

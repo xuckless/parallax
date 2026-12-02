@@ -60,5 +60,6 @@ Flutter's `timeDilation` global is not ported.
 | `AnimationController` timed (`forward`, `animate_to`, …) | runs at 5% of the duration | Flutter `AnimationBehavior.normal` |
 | `AnimationController::fling` | velocity × 200 | Flutter |
 | `AnimationController::repeat`, `animate_with` | unchanged | Flutter |
+| Hero flight ([motion-hero.md](motion-hero.md)) | no flight: heroes move with their pages | Parallax (Flutter flies at 5% speed) |
 
 To change a row, change its file's code and this table together.

@@ -10,6 +10,7 @@ use web_time::Instant;
 
 use crate::{
     Error,
+    hero::HeroScope,
     transitions::{self, PageTransition, PageTransitions, TextDirection},
 };
 use gpui::{
@@ -718,6 +719,7 @@ impl Harness {
                     index,
                     TextDirection::Ltr,
                     gpui::WeakEntity::new_invalid(),
+                    HeroScope::detached(self.history.entries[index].id),
                 );
                 let transition = self.history.entries[index]
                     .transition

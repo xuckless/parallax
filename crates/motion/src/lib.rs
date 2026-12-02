@@ -8,6 +8,8 @@ pub mod chain; // flutter_animate chains as data + Reanimated entering/exiting p
 pub use chain::{
     Animate, AnimateExt, AnimateList, AnimateListExt, Chain, Controlled, Effects, Presence, Preset,
 };
+pub mod hero; // heroes.dart + material arc.dart: shared-element flights between a navigator's routes
+pub use hero::{Hero, HeroController, HeroFlightDirection, MaterialRectArcTween};
 pub mod implicit; // implicit_animations.dart + AnimatedSize + Reanimated layout transitions: values that animate on change
 pub mod motion; // animation_controller.dart + Reanimated: Motion<T>, drivers (time, spring, decay, gesture), ticking
 pub mod navigator; // navigator.dart core: page stack, routes, back gestures
@@ -74,5 +76,17 @@ pub enum Error {
     ResultType {
         /// The route popped.
         route: navigator::RouteRef,
+    },
+    /// Two heroes in one route share a tag (Flutter's "There are multiple heroes that share the same tag within a
+    /// subtree."): that navigation flies no heroes.
+    #[error(
+        "there are multiple heroes that share the same tag within a subtree: each hero in route {route:?} must have a \
+         unique tag; multiple heroes had the tag {tag}"
+    )]
+    DuplicateHeroTag {
+        /// The shared tag.
+        tag: gpui::ElementId,
+        /// The route with both heroes.
+        route: navigator::RouteId,
     },
 }

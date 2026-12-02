@@ -128,6 +128,9 @@ Reanimated 4.8.0's layout transitions, sequence and delay (src/layoutReanimation
 src/animation/sequence.ts, delay.ts, src/Easing.ts), under the MIT License (LICENSE-REANIMATED). Copyright (c) 2016
 Software Mansion.
 
+parallax-motion ports Flutter's hero transitions and Material arc paths (packages/flutter/lib/src/widgets/heroes.dart,
+material/arc.dart, 3.50.1, with heroes_test.dart and arc_test.dart), under the BSD 3-Clause License
+(LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
 cargo-parallax's generated Android build.gradle adapts the release signing sample of Flutter's Android
 deployment guide (https://github.com/flutter/website, sites/docs/src/content/deployment/android.md @ 7c32e59),
 whose code samples are licensed under the BSD 3-Clause License. See third_party/flutter-website/LICENSE

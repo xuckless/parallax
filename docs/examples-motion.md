@@ -18,7 +18,7 @@ comment marks where a Phase 7 batch 2 API takes over:
 | Springs | a ball (`Motion<Pixels>`) dragged along a track; let go and the drag's velocity (`track` / `release`) goes to `SPRING` (`Spring::WIGGLY`) back to the middle or, toggled, a rubber-banded decay ("fling") | — |
 | Chains | a chain as data (fade in, then slide, then grow; "Play" replays it), a list staggering in 80 ms apart, and "Add" / "Remove" items entering with `FadeInRight.springify()` and leaving with `ZoomOut` through a `Presence` ([motion-chains.md](motion-chains.md)) | done |
 | Implicit | "Toggle": implicit width (spring), colour and corner radius (timed), a label in `animate_size`; a list whose rows move with a layout transition on "Insert", "Rotate" or a tap (removes it); "Moves:" cycles Reanimated's presets (`LAYOUTS`) | done ([motion-implicit.md](motion-implicit.md)) |
-| Hero | a tile opens large, its height a `Motion` spring | the tile flies to its large place above the tree |
+| Hero | its own `Navigator`: tap a tile and a detail page is pushed while the tile flies there (a `Hero`, Material's arc path); tap it, Escape or the mouse back button, and it flies back | — |
 | Pages | the `Navigator` with the platform's page transition, or one picked from `TRANSITIONS` (any target): "Push" pushes a page, "Back" / Escape / the mouse back button / the platform's back gesture / a start-edge touch swipe (Cupertino) pops it | — |
 
 To add a screen: a row in `SCREENS`, its function, and its state in `Screens`.

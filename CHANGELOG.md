@@ -43,6 +43,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `LinearTransition` (`.springify()`), `SequencedTransition`, `FadingTransition`, `JumpingTransition`,
   `CurvedTransition` or `EntryExitTransition`; `.animate_size(id, transition)` animates a box to its child's size;
   `Edges<Pixels>` and `Corners<Pixels>` are motion values. See [docs/motion-implicit.md](docs/motion-implicit.md).
+- `parallax-motion` shared-element (hero) transitions, ported from Flutter's `Hero` and `HeroController`: `Hero` with
+  tags per route, flight shuttle and placeholder builders, curves, flights on back gestures
+  (`transition_on_user_gestures`), flights retargeted by a push or pop mid-flight; every `Navigator` flies them
+  (`set_hero_controller`); Material's `MaterialRectArcTween` paths; `Error::DuplicateHeroTag`. Reduce motion: no
+  flight. See [docs/motion-hero.md](docs/motion-hero.md).
 - `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator).
 - Fork patches for motion, fork revision 4 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
   ([motion-layout-hooks.md](docs/motion-layout-hooks.md)) `Window::record_bounds` / `previous_bounds` /

@@ -11,11 +11,11 @@ use parallax::gpui::{
 };
 use parallax::parallax_motion::{
     AnimateExt, AnimateListExt, Chain, Curve, CurvedTransition, Curves, Decay, EntryExitTransition,
-    FadingTransition, ImplicitExt, JumpingTransition, LayoutExt, LayoutTransition, LinearTransition,
-    Motion, MotionExt, PageTransition, PageTransitions, Presence, Release, SequencedTransition,
-    Spring, Timing,
+    FadingTransition, Hero, HeroController, ImplicitExt, JumpingTransition, LayoutExt,
+    LayoutTransition, LinearTransition, MaterialRectArcTween, Motion, MotionExt, PageTransition,
+    PageTransitions, Presence, Release, SequencedTransition, Spring, Timing,
     chain::{AnimationBuilder, Builder, Preset::*},
-    navigator::{EdgeSwipe, Navigator, Route},
+    navigator::{EdgeSwipe, Navigator, Route, RouteContext},
 };
 
 use crate::Demo;
@@ -52,8 +52,8 @@ pub struct Screens {
     next_row: usize,
     /// Which row of `LAYOUTS` the list moves with.
     layout: usize,
-    hero: Option<usize>,
-    hero_height: Entity<Motion<Pixels>>,
+    /// The hero screen's own page stack: the grid, then a tile's detail page.
+    heroes: Entity<Navigator>,
     navigator: Entity<Navigator>,
     /// The Pages screen's pick: a row of `TRANSITIONS`.
     transition: usize,
@@ -73,8 +73,14 @@ impl Screens {
             rows: (0..4).collect(),
             next_row: 4,
             layout: 0,
-            hero: None,
-            hero_height: cx.new(|_| Motion::new(px(TILE))),
+            heroes: cx.new(|cx| {
+                let mut heroes = Navigator::new([grid()], cx);
+                heroes.set_hero_controller(
+                    HeroController::new().create_rect_tween(MaterialRectArcTween::new),
+                    cx,
+                );
+                heroes
+            }),
             navigator: cx.new(|cx| Navigator::new([page(0)], cx)),
             transition: 0,
         }
@@ -477,45 +483,79 @@ fn implicit(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElem
         .into_any_element()
 }
 
-/// Tap a tile and it opens large; tap again to close.
-/// batch 2: hero — a shared-element transition flying the tile from its place to the large one, drawn above the
-/// tree (lane: layout's bounds and overlay layer); for now the large one only grows in place.
-fn hero(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
-    const TILES: [u32; 3] = [0xe0a030, 0x40c080, 0xd05080];
-    let tiles = TILES.iter().enumerate().map(|(index, colour)| {
-        div()
-            .id(("tile", index))
-            .size(px(TILE))
-            .rounded_md()
-            .bg(rgb(*colour))
-            .on_click(cx.listener(move |demo, _, _, cx| {
-                demo.screens.hero = Some(index);
-                demo.screens.hero_height.update(cx, |height, cx| {
-                    height.set(px(TILE));
-                    height.to(px(OPENED), SPRING);
-                    cx.notify();
-                });
-            }))
-    });
-    let opened = demo.screens.hero.map(|index| {
-        div()
-            .id(("opened", index))
-            .w(px(OPENED))
-            .rounded_md()
-            .bg(rgb(TILES[index]))
-            .on_click(cx.listener(|demo, _, _, cx| {
-                demo.screens.hero = None;
-                cx.notify();
-            }))
-            .with_motion(&demo.screens.hero_height, |opened, height| opened.h(height))
-    });
+/// Tap a tile: a detail page is pushed and the tile flies to its large place above both pages (a hero, Material's
+/// arc path); tap the large one, Escape or the mouse back button, and it flies back.
+fn hero(demo: &Demo, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
     div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(div().flex().gap_2().children(tiles))
-        .children(opened)
+        .h(px(320.))
+        .w_full()
+        .overflow_hidden()
+        .child(demo.screens.heroes.clone())
         .into_any_element()
+}
+
+/// The tiles' colours; a tile's index is its hero tag.
+const TILES: [u32; 3] = [0xe0a030, 0x40c080, 0xd05080];
+
+/// A tile's hero: the same tag on the grid and on the detail page.
+fn tile(route: &RouteContext, index: usize) -> Hero {
+    let colour = TILES[index];
+    Hero::new(route, ("tile", index), move |_, _| {
+        div()
+            .size_full()
+            .rounded_md()
+            .bg(rgb(colour))
+            .into_any_element()
+    })
+}
+
+/// The grid page: tap a tile to open it.
+fn grid() -> Route {
+    Route::new(|route, _, _| {
+        let tiles = (0..TILES.len()).map(|index| {
+            let navigator = route.navigator.clone();
+            div()
+                .id(("open", index))
+                .on_click(move |_, window, cx| {
+                    // The navigator is gone only with its window.
+                    let _ = navigator.update(cx, |navigator, cx| {
+                        navigator.push::<()>(detail(index), window, cx)
+                    });
+                })
+                .child(tile(route, index).size(px(TILE)))
+        });
+        div()
+            .size_full()
+            .flex()
+            .gap_2()
+            .children(tiles)
+            .into_any_element()
+    })
+    .name("grid")
+}
+
+/// A tile's detail page: the tile large; tap it to go back.
+fn detail(index: usize) -> Route {
+    Route::new(move |route, _, _| {
+        let navigator = route.navigator.clone();
+        div()
+            .size_full()
+            .flex()
+            .justify_center()
+            .bg(rgb(0x202020))
+            .child(
+                div()
+                    .id(("close", index))
+                    .mt(px(40.))
+                    .on_click(move |_, window, cx| {
+                        let _ =
+                            navigator.update(cx, |navigator, cx| navigator.maybe_pop(window, cx));
+                    })
+                    .child(tile(route, index).size(px(OPENED))),
+            )
+            .into_any_element()
+    })
+    .name(format!("tile {}", index + 1))
 }
 
 /// The Pages screen's transition picker: the platform's (its row of the behaviour table) or one to try on any target.

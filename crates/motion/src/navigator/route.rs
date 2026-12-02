@@ -13,6 +13,7 @@ use gpui::{AnyElement, App, SharedString, WeakEntity, Window};
 
 use super::{Navigator, RouteId};
 use crate::{
+    hero::HeroScope,
     motion::AnimationStatus,
     transitions::{PageTransition, TextDirection},
 };
@@ -138,6 +139,8 @@ pub struct RouteContext {
     pub text_direction: TextDirection,
     /// The navigator, to push and pop from the page.
     pub navigator: WeakEntity<Navigator>,
+    /// Where this page's [`Hero`](crate::hero::Hero)es register and which of them a flight hides.
+    pub(crate) heroes: HeroScope,
 }
 
 /// A route's transition as configured: the navigator's, a built-in one, or the app's own.

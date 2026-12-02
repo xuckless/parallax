@@ -28,6 +28,7 @@ use super::{
 };
 use crate::{
     Error,
+    hero::HeroScope,
     motion::{AnimationController, AnimationStatus, latch_direction},
     transitions::{PageTransitions, TextDirection},
 };
@@ -746,6 +747,7 @@ impl History {
         index: usize,
         text_direction: TextDirection,
         navigator: WeakEntity<Navigator>,
+        heroes: HeroScope,
     ) -> RouteContext {
         let entry = &self.entries[index];
         let above = entry.secondary.and_then(|id| self.index_of(id));
@@ -760,6 +762,7 @@ impl History {
             back_gesture: self.pop_gesture(entry.id),
             text_direction,
             navigator,
+            heroes,
         }
     }
 
