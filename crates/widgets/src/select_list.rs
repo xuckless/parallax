@@ -298,12 +298,7 @@ impl ListSurface {
                 .is_open()
                 .then(|| GlobalState::register_deferred_popover(cx));
         }
-        if let Some(active) = next
-            .active()
-            .filter(|_| next.active() != self.popup.active())
-        {
-            self.scroll.scroll_to_item(active);
-        }
+        crate::follow_active_item(&self.scroll, self.popup.active(), next.active());
         self.popup = next;
     }
 }
