@@ -76,7 +76,8 @@ const commands = {
         const box = node.getBoundingClientRect();
         return {
           id: node.getAttribute("px-semantics-identifier"),
-          role: read.getAttribute("role") ?? (input ? "textbox" : null),
+          // An explicit role, else the element's own: a text field's input, a heading's <h1>…<h6>.
+          role: read.getAttribute("role") ?? (input ? "textbox" : /^H[1-6]$/.test(read.tagName) ? "heading" : null),
           name: read.getAttribute("aria-label") ?? node.getAttribute("aria-label") ?? (node.textContent.trim() || null),
           value: input ? input.value : null,
           toggled: read.getAttribute("aria-checked"),
