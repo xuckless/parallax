@@ -551,6 +551,11 @@ class Run:
             name = f"{row['widget']}/{row['input']}/{row['name']}"
             if wanted and not any(w in name for w in wanted):
                 continue
+            # A key the table names but KEYS lacks is the table's mistake: a failure, not a skip.
+            unknown = [step[1] for step in row["steps"] if step[0] == "key" and step[1] not in KEYS]
+            if unknown:
+                self.report(name, [f"no KEYS row for key {key!r}: add one" for key in unknown])
+                continue
             why = next(filter(None, (unsupported(self.backend, step) for step in row["steps"])), None)
             if why:
                 print(f"skip [{name}]: {why}", flush=True)
