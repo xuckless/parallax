@@ -36,27 +36,40 @@ ROLES = {
               "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TextInput": "entry",
               "ComboBox": "combo box", "ListBox": "list box", "ListBoxOption": "list item",
               "AlertDialog": "alert", "Menu": "menu", "MenuItem": "menu item", "MenuItemCheckBox": "check menu item",
-              "MenuItemRadio": "radio menu item", "Tooltip": "tool tip", "Slider": "slider", "SpinButton": "spin button", "ScrollView": "scroll pane", "List": "list", "ListItem": "list item", "Image": "image", "RadioGroup": "panel", "RadioButton": "radio button", "TabPanel": "scroll pane", "Heading": "heading"},
+              "MenuItemRadio": "radio menu item", "Tooltip": "tool tip", "Slider": "slider", "SpinButton": "spin button", "ScrollView": "scroll pane", "List": "list", "ListItem": "list item", "Image": "image", "RadioGroup": "panel", "RadioButton": "radio button", "TabPanel": "scroll pane", "Heading": "heading", "ProgressIndicator": "progress bar"},
     "uia": {"MultilineTextInput": "Edit", "PasswordInput": "Edit", "Button": "Button", "Dialog": "Window", "Group": "Group", "Status": "StatusBar", "Switch": "Button",
             "Tab": "TabItem", "TabList": "Tab", "TextInput": "Edit", "ComboBox": "ComboBox", "ListBox": "List",
             "ListBoxOption": "ListItem", "AlertDialog": "Window", "Menu": "Menu", "MenuItem": "MenuItem",
-            "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "RadioButton", "Tooltip": "ToolTip", "Slider": "Slider", "SpinButton": "Spinner", "ScrollView": "Pane", "List": "List", "ListItem": "ListItem", "Image": "Image", "RadioGroup": "Group", "RadioButton": "RadioButton", "TabPanel": "Pane", "Heading": "Text"},
+            "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "RadioButton", "Tooltip": "ToolTip", "Slider": "Slider", "SpinButton": "Spinner", "ScrollView": "Pane", "List": "List", "ListItem": "ListItem", "Image": "Image", "RadioGroup": "Group", "RadioButton": "RadioButton", "TabPanel": "Pane", "Heading": "Text", "ProgressIndicator": "ProgressBar"},
     "android": {"MultilineTextInput": "android.widget.EditText", "PasswordInput": "android.widget.EditText", "Button": "android.widget.Button", "Dialog": "android.view.View", "Group": "android.view.View",
                 "Status": "android.view.View", "Switch": "android.widget.ToggleButton", "Tab": "android.view.View",
                 "TabList": "android.widget.TabWidget", "TextInput": "android.widget.EditText",
                 "AlertDialog": "android.view.View", "Menu": "android.widget.Spinner", "MenuItem": "android.view.MenuItem",
                 "MenuItemCheckBox": "android.view.MenuItem", "MenuItemRadio": "android.view.MenuItem",
-                "Tooltip": "android.view.View", "Slider": "android.widget.SeekBar", "SpinButton": "android.view.View", "ScrollView": "android.widget.ListView", "List": "android.widget.ListView", "ListBox": "android.widget.ListView", "ListItem": "android.view.View", "ListBoxOption": "android.view.View", "Image": "android.widget.ImageView", "RadioGroup": "android.widget.RadioGroup", "RadioButton": "android.widget.RadioButton", "TabPanel": "android.view.View", "Heading": "android.view.View"},
+                "Tooltip": "android.view.View", "Slider": "android.widget.SeekBar", "SpinButton": "android.view.View", "ScrollView": "android.widget.ListView", "List": "android.widget.ListView", "ListBox": "android.widget.ListView", "ListItem": "android.view.View", "ListBoxOption": "android.view.View", "Image": "android.widget.ImageView", "RadioGroup": "android.widget.RadioGroup", "RadioButton": "android.widget.RadioButton", "TabPanel": "android.view.View", "Heading": "android.view.View", "ProgressIndicator": "android.widget.ProgressBar"},
     "idb": {"MultilineTextInput": "TextField", "PasswordInput": "TextField", "Button": "Button", "Dialog": "GenericElement", "Group": "Group", "Status": "GenericElement",
             "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TextInput": "TextField", "AlertDialog": "",
-            "Menu": "", "MenuItem": "", "MenuItemCheckBox": "", "MenuItemRadio": "", "Tooltip": "", "Slider": "Slider", "SpinButton": "", "ScrollView": "", "List": "", "ListBox": "", "ListItem": "", "ListBoxOption": "", "Image": "Image", "RadioGroup": "", "RadioButton": "Button", "TabPanel": "", "Heading": "Heading"},
+            "Menu": "", "MenuItem": "", "MenuItemCheckBox": "", "MenuItemRadio": "", "Tooltip": "", "Slider": "Slider", "SpinButton": "", "ScrollView": "", "List": "", "ListBox": "", "ListItem": "", "ListBoxOption": "", "Image": "Image", "RadioGroup": "", "RadioButton": "Button", "TabPanel": "", "Heading": "Heading", "ProgressIndicator": ""},
     "web": {"MultilineTextInput": "textbox", "PasswordInput": "textbox", "Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
             "Tab": "tab", "TabList": "tablist", "TextInput": "textbox", "ComboBox": "combobox", "ListBox": "listbox",
             "ListBoxOption": "option", "AlertDialog": "alertdialog", "Menu": "menu", "MenuItem": "menuitem",
             "MenuItemCheckBox": "menuitemcheckbox", "MenuItemRadio": "menuitemradio", "Tooltip": "",
             "CheckBox": "checkbox", "RadioGroup": "radiogroup", "RadioButton": "radio", "Slider": "slider",
-            "SpinButton": "slider", "Grid": "grid", "GridCell": "gridcell", "ScrollView": "group", "List": "list", "ListItem": "listitem", "Image": "img", "TabPanel": "tabpanel", "Heading": "heading"},
+            "SpinButton": "slider", "Grid": "grid", "GridCell": "gridcell", "ScrollView": "group", "List": "list", "ListItem": "listitem", "Image": "img", "TabPanel": "tabpanel", "Heading": "heading", "ProgressIndicator": "progressbar"},
 }
+
+# APIs whose name for a range (progress bar) is its label then its value: Flutter's web `computeDomSemanticsLabel`
+# joins them ("Upload 0"). Add an API here when its names carry the value.
+NAME_WITH_VALUE = {"web"}
+# APIs that write a labelled group with no children it shows (a skeleton's busy group) as text with no role:
+# Flutter's web `GenericRole` is a "group" only when it has children.
+LEAF_GROUP_AS_TEXT = {"web"}
+
+
+def same_name(api, found, expected):
+    """Whether `found` is the row's name, or, where the API joins a value to it, the name and then a value."""
+    return found == expected or (api in NAME_WITH_VALUE and found.startswith(expected + " "))
+
 
 # Key (GPUI's keystroke syntax, as the table writes it) → each tool's name or codes for it: Playwright's key name,
 # Linux evdev codes (Weston's test plugin), Android key codes (`input keyevent` / `keycombination`), USB HID usages
@@ -83,6 +96,7 @@ KEYS = {
     "f5": {"web": "F5", "evdev": [63], "android": ["KEYCODE_F5"], "hid": [62], "vk": [116]},
     "shift-f10": {"web": "Shift+F10", "evdev": [42, 68], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_F10"],
                   "vk": [16, 121]},
+    "f6": {"web": "F6", "evdev": [64], "android": ["KEYCODE_F6"], "hid": [63], "vk": [117]},
 }
 # Lower-case letters' evdev codes (QWERTY rows), for typing through Weston: the table types lower-case text.
 EVDEV_LETTERS = {letter: row + i for keys, row in [("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)]
@@ -451,9 +465,9 @@ class Run:
             want = ROLES[api].get(row["role"])
             if want is None:
                 out.append(f"{row['id']}: no {api} role for {row['role']}: add a ROLES row")
-            elif node.get("role") != want:
+            elif node.get("role") != want and not (api in LEAF_GROUP_AS_TEXT and want == "group" and node.get("role") is None):
                 out.append(f"{row['id']}: role {node.get('role')!r}, expected {want!r} ({row['role']})")
-        if "name" in row and node.get("name") is not None and node.get("name") != row["name"]:
+        if "name" in row and node.get("name") is not None and not same_name(api, node["name"], row["name"]):
             out.append(f"{row['id']}: name {node.get('name')!r}, expected {row['name']!r}")
         if row.get("value") is not None and (node.get("value") or "") != row["value"]:
             out.append(f"{row['id']}: value {node.get('value')!r}, expected {row['value']!r}")

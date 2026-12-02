@@ -14,6 +14,7 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 | `radius` | `RadiusTokens` | `sm`, `md`, `lg`, `full` |
 | `shadow` | `ShadowTokens` | `sm`, `md`, `lg` elevations |
 | `motion` | `MotionTokens` | `open`, `close`, `hover`, `toggle` (a switch's or slider's thumb), `indicator` (a tab's underline, a segmented thumb, a tab bar pill), `bar` (an app bar's tint and title fade) as `parallax_motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`); `swipe` (a swiped row settling), `refresh_snap`, `refresh_dismiss` (the refresh indicator) |
+| `feedback` | `FeedbackTokens` | Status colours (neutral, info, success, warning, danger: fill and text), toast (width, stack gap and peek, max visible, duration), progress (height, endless period), spinner (look, size, stroke, periods), skeleton (effect, period, colours, line size), badge sizes and cap, their default transitions ([widgets-feedback.md](widgets-feedback.md)) |
 | `material` | `MaterialTokens` | `surface` and `scrim` as `Material::Solid(tint)`; Phase 10 adds OS materials as new variants |
 | `lists` | `ListTokens` ([theme_lists.rs](../crates/widgets/src/theme_lists.rs)) | row height, padding and gap, leading size, separators, section spacing, swipe action width and full-swipe rule, the pull-to-refresh style (`RefreshStyle::of(target)`: Material or Cupertino, [widgets-scroll-view.md](widgets-scroll-view.md)), spinner, avatar and card sizes |
 
@@ -70,5 +71,5 @@ preset (both palettes for a colour), and read it in the widget. A new palette is
 | Light and dark palettes | yes | `theme` / `darkTheme` | CSS / `useColorScheme` | present |
 | Follow the OS setting | `sync_system_appearance` | `ThemeMode.system` | `prefers-color-scheme` / `Appearance` | present (opt-in) |
 | Typography tokens | component theme | `TextTheme` | CSS | deferred: widgets inherit the window's text style until Phase 10's OS presets |
-| Status roles (success, warning, info) | yes | `ColorScheme` | CSS | deferred: with the presets; part styles restyle today |
+| Status roles (success, warning, info) | yes | `ColorScheme` | CSS | present: `theme.feedback.status` (toasts, badges) |
 | Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |

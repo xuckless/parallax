@@ -26,6 +26,8 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 | [`card`](../crates/widgets/src/card.rs), [`avatar`](../crates/widgets/src/avatar.rs) | `Card`, `Avatar`, `AvatarGroup` | [widgets-card-avatar.md](widgets-card-avatar.md) |
 | [`app_bar`](../crates/widgets/src/app_bar.rs), [`tab_bar`](../crates/widgets/src/tab_bar.rs) | `AppBar`, `TabBar` (and rail), `TabStacks`, `ScrollBehavior` | [widgets-navigation.md](widgets-navigation.md) |
 | [`tabs`](../crates/widgets/src/tabs.rs), [`segmented`](../crates/widgets/src/segmented.rs) | `Tabs`, `SegmentedControl` | [widgets-tabs.md](widgets-tabs.md) |
+| [`toast`](../crates/widgets/src/toast.rs) | `Toasts`, `Toast`: toasts and snack bars (queue or stack, swipe, live region) | [widgets-toast.md](widgets-toast.md) |
+| [`progress`](../crates/widgets/src/progress.rs), [`spinner`](../crates/widgets/src/spinner.rs), [`skeleton`](../crates/widgets/src/skeleton.rs), [`badge`](../crates/widgets/src/badge.rs), [`theme_feedback`](../crates/widgets/src/theme_feedback.rs) | `ProgressBar`, `Spinner` (circular and spokes looks), `Skeleton`, `SkeletonGroup`, `Badge`; `theme.feedback` | [widgets-feedback.md](widgets-feedback.md) |
 | [`state_style`](../crates/widgets/src/state_style.rs) | The styling contract: `State`, `PartStyles` (part × state styles), `StateStyle`, `Customize` (`<Widget>Motion` overrides) | [widgets-styling.md](widgets-styling.md) |
 | `actions`, `component_traits`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `RoleOverride`, `Placement`, `LayoutDirection`, disabled semantics | in the code |
 

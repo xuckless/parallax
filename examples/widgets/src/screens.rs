@@ -39,7 +39,7 @@ pub struct Screen {
 }
 
 /// The tabs, in order. Add a screen: a row, its function, its state in `Screens`, and its rows in a11y/expected.json.
-pub const SCREENS: [Screen; 8] = [
+pub const SCREENS: [Screen; 9] = [
     Screen {
         tab: "tab-buttons",
         label: "Buttons",
@@ -89,6 +89,12 @@ pub const SCREENS: [Screen; 8] = [
         // The segmented control's segments keep their own focus: Tab reaches it after the theme switch.
         first: |_, _| None,
     },
+    Screen {
+        tab: "tab-feedback",
+        label: "Feedback",
+        draw: crate::feedback::feedback,
+        first: |screens, _| Some(screens.feedback.first.clone()),
+    },
 ];
 
 /// Each screen's state.
@@ -130,6 +136,8 @@ pub struct Screens {
     view: usize,
     section: usize,
     stacks: Entity<TabStacks>,
+    /// Feedback: toasts, progress, spinners, a skeleton and a badge (feedback.rs).
+    pub(crate) feedback: crate::feedback::Feedback,
 }
 
 impl Screens {
@@ -241,6 +249,7 @@ impl Screens {
                 cx.observe(&stacks, |_, _, cx| cx.notify()).detach();
                 stacks
             },
+            feedback: crate::feedback::Feedback::new(cx),
         }
     }
 }

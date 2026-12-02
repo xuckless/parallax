@@ -208,6 +208,19 @@ and its text field's undo history, per-platform editing shortcuts and caret reve
 default_text_editing_shortcuts.dart, editable_text.dart, 3.50.1), under the BSD 3-Clause License (LICENSE-FLUTTER in parallax-widgets, third_party/flutter/LICENSE). Copyright 2014 The
 Flutter Authors.
 
+parallax-widgets' feedback widgets port Flutter's Dismissible swipe rule, SnackBar, progress indicators, Cupertino
+activity indicator and Material badge values (packages/flutter/lib/src/widgets/dismissible.dart,
+material/snack_bar.dart, material/progress_indicator.dart, cupertino/activity_indicator.dart, material/badge.dart,
+3.50.1), under the BSD 3-Clause License (LICENSE-FLUTTER in parallax-widgets, third_party/flutter/LICENSE). Copyright
+2014 The Flutter Authors. Their toasts, progress bar, spinner, skeleton and badge port GPUI Kit's toast, progress,
+spinner, skeleton, badge and notification code (crates/base and crates/component @ 57db94a, Apache-2.0, credited
+above). The skeleton's shimmer follows flutter_animate's ShimmerEffect (v4.5.2), under the BSD 3-Clause License
+(LICENSE-FLUTTER-ANIMATE in parallax-widgets, third_party/flutter_animate/LICENSE). Copyright (c) 2022, Grant Skinner.
+The toasts follow Sonner's behaviour (https://github.com/emilkowalski/sonner @ 8e4662b: pauses, update by id,
+promise), under the MIT License (LICENSE-SONNER in parallax-widgets, third_party/sonner/LICENSE,
+third_party/sonner/PORTED.md). Copyright (c) 2023 Emil Kowalski. The progress bar's range and value text follow React
+Aria's useProgressBar (Apache-2.0, credited above).
+
 examples/hello/fonts/ holds Noto Sans and Noto Sans Arabic (copied from the cosmic-text crate),
 licensed under the SIL Open Font License 1.1 (examples/hello/fonts/OFL.txt).
 Copyright 2015-2021 Google LLC. The hello example is not published.

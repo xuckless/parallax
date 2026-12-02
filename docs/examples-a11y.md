@@ -34,7 +34,8 @@ One row per line, so shell checks can grep it.
   `level` and `position_in_set` (both from 0, AccessKit's terms; hello passes ARIA's 1-based numbers,
   [patches 0091](../patches/0091-a11y-level-from-one.patch) and [0080](../patches/0080-a11y-aria-set-position.patch)),
   `toggled`, `numeric_value` and its range and step, `size_of_set` (on the
-  list, where 0080 moves it), `modal`, `live`, `scroll_y` and its min and max in physical pixels), its exact
+  list, where 0080 moves it), `modal`, `live`, `busy`, `description`, `scroll_y` and its min and max in physical
+  pixels), its exact
   `actions`, and `parent`: the nearest ancestor with an id, or `window`. Mapping a role to each platform's name is the
   adapter's job.
 - `actions`: `(id, action, data)` (`data`: `numeric_value` or `value`) sent on a fresh screen after the `given` actions, then the rows in `expect` (only

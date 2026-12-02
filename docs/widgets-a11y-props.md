@@ -38,7 +38,9 @@ what is painted under it). How the tree is built: [a11y-core.md](a11y-core.md). 
 | Tabs (nav) | tab list, tabs, panel | `Role::TabList` + `aria_orientation`; `Role::Tab` + `aria_selected`, `aria_position_in_set`, `aria_controls(panel)`; `Role::TabPanel` named by its tab |
 | TabBar (nav) | bar, items | `Role::TabList` + `aria_orientation` (vertical on a rail); `Role::Tab` + `aria_selected`, the badge as `aria_description` |
 | SegmentedControl (nav) | group, segments | `Role::RadioGroup`; `Role::RadioButton` + `aria_toggled`, `aria_selected`, `aria_position_in_set` |
-| Not built yet | toast / status, progress | `Role::Status` + `aria_live(Polite)` or `window.announce`; `Role::ProgressIndicator` + `aria_numeric_value` / min / max (none: indeterminate) |
+| Toast (feedback) | toast | `Role::Status` + `aria_live(Polite)`, or `Role::Alert` + `Assertive` for danger; `aria_hidden` while it leaves |
+| ProgressBar, Spinner (feedback) | indicator | `Role::ProgressIndicator`, `aria_numeric_value` / min / max, `aria_value` (value text); `aria_busy` and no value while endless |
+| Skeleton, Badge (feedback) | shapes; the badge's child | `aria_hidden` shapes inside a busy group (`aria_busy`); the badge text as the child's `aria_description` |
 
 ## What each platform gets
 

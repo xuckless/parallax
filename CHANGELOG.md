@@ -70,6 +70,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   asks the scroll views around it to show it above the on-screen keyboard.
 - GPUI fork patch 0111: a scrolling `Div` reveals bounds a descendant asks for with `Window::request_autoscroll`
   (Flutter's `showOnScreen`), as `List` did.
+- `parallax-widgets` feedback widgets (ROADMAP Phase 8 batch 3), ported from GPUI Kit, Flutter and Sonner's rules:
+  `Toasts` / `Toast` (a window-level host: `show`, update by id, `dismiss`, `dismiss_all`, `promise`, `configure`;
+  `ToastMode::Stack`, `Queue`, `Expanded`; info, success, warning and danger rows; an action and a close button;
+  pauses on hover, focus, a held pointer and a hidden window; swipe by touch and mouse on Flutter's `Dismissible`
+  rule; any corner, mirrored in right to left, inside the safe area and above the keyboard; F6 focuses, Escape
+  closes; a polite or assertive live region), `ProgressBar` (range, buffer, value text, Flutter's endless
+  animation), `Spinner` (Material circular and iOS spokes looks from the theme, endless or a value), `Skeleton` and
+  `SkeletonGroup` (rect, circle, text lines; pulse or shimmer; hidden in a busy group), `Badge` (count with a cap,
+  dot, text; a logical corner; read as its child's description). Each follows the styling contract (parts, states,
+  `<Widget>Motion`); endless animations ask for no frames when hidden or under reduced motion. New theme group
+  `theme.feedback` (`FeedbackTokens`: status colours, toast, progress, spinner, skeleton, badge rows): a `Theme`
+  built by hand needs the field (breaking; nothing is published yet). The widgets demo has a Feedback screen with
+  check rows; `a11y-table` reads `busy` and `description`. docs/widgets-toast.md, docs/widgets-feedback.md.
 - `parallax-widgets`: the theme as data (`Theme`: colour roles, control sizes, the touch-target minimum from the
   platform behaviour table, radius, shadow, motion and material tokens; the neutral light and dark preset, set with
   `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),
@@ -177,14 +190,6 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   focus to the grid, and Escape steps back to the day view before a popup closes.
 - Widget checks: `up`, `right`, `pageup` and `pagedown` keys; the web driver reads a range input's value text (spin
   buttons, sliders).
-
-### Fixed
-
-- `parallax-widgets` context menu: a long press on a nested context menu or on a text field inside one no longer
-  opens the outer menu; a long press on an element covered by another (a dialog) no longer opens its menu;
-  Shift+F10 in RTL opens at the element's right edge; a second right click or Shift+F10 on an open menu gives focus
-  back to the element, not the old menu; opening hides the element's tooltip. Menus: the highlight leaves with the
-  pointer.
 - `parallax-widgets` navigation chrome (docs/widgets-navigation.md, docs/widgets-tabs.md): `AppBar` (title as a
   heading, actions, a back button popping a parallax-motion `Navigator`, a large title collapsing as a linked
   `ScrollHandle` scrolls: `ScrollBehavior::Pinned`, `EnterAlways`, `ExitUntilCollapsed`; scrolled-under tint; top
@@ -196,6 +201,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `<Widget>Part`, `<Widget>Motion` and slots. Theme: `size.nav` (`NavMetrics`), `motion.indicator`,
   `motion.bar`; styling state `State::ScrolledUnder`.
 - examples/widgets: a Navigation screen and its check rows.
+
+### Fixed
+
+- `parallax-widgets` context menu: a long press on a nested context menu or on a text field inside one no longer
+  opens the outer menu; a long press on an element covered by another (a dialog) no longer opens its menu;
+  Shift+F10 in RTL opens at the element's right edge; a second right click or Shift+F10 on an open menu gives focus
+  back to the element, not the old menu; opening hides the element's tooltip. Menus: the highlight leaves with the
+  pointer.
 
 ### Breaking changes and migration
 

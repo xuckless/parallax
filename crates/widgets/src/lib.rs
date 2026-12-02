@@ -45,6 +45,14 @@ pub mod combobox_root;
 pub mod select;
 pub mod select_list;
 pub mod select_root;
+// Feedback (Wave 19 batch 3): toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
+mod animate;
+pub mod badge;
+pub mod progress;
+pub mod skeleton;
+pub mod spinner;
+pub mod theme_feedback;
+pub mod toast;
 // Overlays lane (Wave 19 batch 2): tooltip, menu, dialog and sheet.
 pub mod dialog;
 pub mod menu;
@@ -74,6 +82,7 @@ pub mod tabs;
 pub use a11y_disabled::A11yDisabledExt;
 pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
+pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
@@ -107,6 +116,7 @@ pub use menu::{
 pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
+pub use progress::{ProgressBar, ProgressMotion, ProgressPart};
 pub use radio::{Radio, RadioGroup};
 pub use refresh::{RefreshEffect, RefreshInput, RefreshState};
 pub use root::{Root, RootPlugin};
@@ -125,7 +135,9 @@ pub use select_list::{
     contains, starts_with,
 };
 pub use select_root::SelectRoot;
+pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
+pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
 pub use state_style::{Customize, PartStyles, State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::{Swipe, SwipeSide};
@@ -133,6 +145,10 @@ pub use switch::Switch;
 pub use tab_bar::{TabBar, TabBarItem, TabBarMotion, TabBarPart, TabStacks};
 pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
 pub use theme::{ActiveTheme, Appearance, Theme};
+pub use theme_feedback::{
+    BadgeTokens, FeedbackMotionTokens, FeedbackTokens, ProgressTokens, SkeletonEffect,
+    SkeletonTokens, SpinnerLook, SpinnerTokens, Status, StatusColor, StatusColors, ToastTokens,
+};
 pub use theme_lists::{ListTokens, RefreshRule, RefreshStyle, Trigger};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
@@ -141,6 +157,10 @@ pub use theme_tokens::{
 pub use time_field::{
     DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,
     TimeFieldState, TimePrecision,
+};
+pub use toast::{
+    TOAST_PRIORITY, Toast, ToastCloseReason, ToastConfig, ToastIcon, ToastId, ToastMode,
+    ToastMotion, ToastPart, ToastSwipe, ToastTimeout, Toasts,
 };
 pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
@@ -181,6 +201,7 @@ pub fn init(cx: &mut App) {
     scroll_view::init(cx);
     list::init(cx);
     virtual_list::init(cx);
+    toast::init(cx);
 }
 
 #[cfg(test)]
