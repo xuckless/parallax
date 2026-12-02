@@ -2,7 +2,7 @@
 // see third_party/gpui-kit/LICENSE.
 //
 // Renamed: `Select` → `SelectRoot` (the themed widget in select.rs takes the name, as gpui-kit's component crate
-// imports this one as `BaseSelect`). Dropped: the test-support observation wrapper. Added: `accessibility_id`.
+// imports this one as `BaseSelect`). Dropped: the test-support observation wrapper. Added: `accessibility_id`, `accessibility_description`.
 // Changed: two nested `if`s collapsed (clippy). Confirm on an open select no longer focuses the content after `on_confirm`, which may have closed it.
 // Its search-input test drives a small test input (gpui-base's `InputState` is the code editor, not ported).
 
@@ -128,6 +128,12 @@ impl SelectRoot {
     /// Sets the identifier screen-reader tooling sees (`accessibility_id` on the combobox node).
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.base = self.base.accessibility_id(id);
+        self
+    }
+
+    /// Sets the accessible description (help or error text) of the combobox node.
+    pub fn accessibility_description(mut self, description: impl Into<SharedString>) -> Self {
+        self.base = self.base.aria_description(description);
         self
     }
 

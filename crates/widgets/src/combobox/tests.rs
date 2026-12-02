@@ -25,7 +25,7 @@ struct Harness {
     state: Entity<ComboboxState>,
     disabled: bool,
     after: FocusHandle,
-    changes: Rc<RefCell<Vec<usize>>>,
+    changes: Rc<RefCell<Vec<Option<usize>>>>,
     _subscription: gpui::Subscription,
 }
 
@@ -78,6 +78,7 @@ fn harness(
             let changes = changes.clone();
             move |_, _, event: &ComboboxEvent, _| match event {
                 ComboboxEvent::Change(ix) => changes.borrow_mut().push(*ix),
+                ComboboxEvent::Query(_) => {}
             }
         });
         Harness {
@@ -112,7 +113,7 @@ struct Seen {
     active: Option<usize>,
     text: String,
     selected: Option<usize>,
-    changes: Vec<usize>,
+    changes: Vec<Option<usize>>,
     focus_moved_on: bool,
 }
 
@@ -153,7 +154,7 @@ fn closed(text: &str, chosen: Option<usize>) -> Seen {
         active: None,
         text: text.into(),
         selected: chosen,
-        changes: chosen.into_iter().collect(),
+        changes: chosen.into_iter().map(Some).collect(),
         focus_moved_on: false,
     }
 }

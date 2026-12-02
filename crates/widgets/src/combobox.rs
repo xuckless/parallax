@@ -1,29 +1,81 @@
+// Ports from longbridge/gpui-kit crates/component/src/combobox.rs @ 57db94a (Copyright 2024 - 2026 Longbridge.
+// Apache-2.0, see third_party/gpui-kit/LICENSE): `set_items`, `set_selected_index`, `set_selected_value`,
+// `clear_selection`, `cleanable`, `menu_width`, `menu_max_h`, the overridable match (`searchable_list/delegate.rs`,
+// default `contains`). From adobe/react-spectrum @ 0621b6d (Copyright 2020 Adobe. Apache-2.0, see
+// third_party/react-aria/LICENSE): `react-stately/src/combobox/useComboBoxState.ts`'s rules for typed text — clearing
+// the text clears the choice, leaving the field commits or reverts it (`commitValue`, `allowsCustomValue`), a list
+// closed for want of matches reopens when options arrive (`closedDueToEmpty`), `onInputChange` (our `Query` event).
+// From flutter/flutter `material/dropdown_menu.dart` @ 3.50.1 (BSD-3-Clause, see third_party/flutter/LICENSE): a tap
+// on the field opens the list (touch only here, so a mouse click still just places the caret).
+
 //! A themed combobox: the WAI-ARIA editable combobox with list autocomplete and automatic selection. Typing
-//! filters the options to those starting with the text and makes the first one active; Enter puts the active
-//! option's label in the field. Built on the ported [`ComboboxRoot`], the [`TextField`] and the list in
+//! filters the options (by default to those containing the text) and makes the first one active; Enter puts the
+//! active option's label in the field. Built on the ported [`ComboboxRoot`], the [`TextField`] and the list in
 //! [`crate::select_list`]. See docs/widgets-select.md.
 
+use std::rc::Rc;
+
 use gpui::{
-    App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, SharedString,
-    StyleRefinement, Styled, Subscription, Window, div, prelude::FluentBuilder as _,
+    AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, PointerDevice,
+    RenderOnce, SharedString, StyleRefinement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder as _,
 };
 
 use crate::{
-    ActiveTheme as _, ComboboxRoot, ControlSize, StyledExt as _,
+    ComboboxRoot, ControlSize, LayoutDirection, StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     select_list::{
-        ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, SelectAndTab,
-        SelectAndTabPrev, SelectItem, Target, anchored_list, matches, transition,
+        Filter, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, RenderItem,
+        SelectAndTab, SelectAndTabPrev, SelectItem, Target, anchored_list, contains, matches,
+        trailing, transition,
     },
     text_field::{Editing, TextField, TextFieldEvent},
 };
 
 /// What a [`ComboboxState`] tells its subscribers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ComboboxEvent {
-    /// The user chose an option (its index); the text is now its label.
-    Change(usize),
+    /// The choice changed: an option was chosen (its index; the text is now its label), or the choice was cleared
+    /// (`None`: the text was cleared, the clear button pressed, or custom text committed).
+    Change(Option<usize>),
+    /// The user changed the text (React Aria's `onInputChange`): load matching options here, with
+    /// [`ComboboxState::set_loading`] and [`ComboboxState::set_items`].
+    Query(SharedString),
+}
+
+/// The field's text against the choice (React Aria's `lastValue` and `closedDueToEmpty`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Draft {
+    /// The text is the chosen option's label, or was set from code: nothing to commit.
+    Synced,
+    /// The user typed since the last commit: leaving the field commits or reverts it.
+    Edited,
+    /// As `Edited`, and the list closed because nothing matched: it reopens when matching options arrive.
+    NoMatch,
+}
+
+/// What leaving the field (blur, or Enter while closed) does with edited text (React Aria's `commitValue`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Settle {
+    /// The text stands (it is the chosen label, or nothing is chosen and custom text is allowed).
+    Keep,
+    /// The text goes back to the chosen label (empty when nothing is chosen).
+    Revert(SharedString),
+    /// Custom text replaces the choice: the choice is cleared, the text stays.
+    ClearChoice,
+}
+
+/// The rule behind [`Settle`]: `chosen` is the chosen option's label; `custom` is
+/// [`ComboboxState::allows_custom_value`].
+pub(crate) fn settle(text: &str, chosen: Option<&SharedString>, custom: bool) -> Settle {
+    let matches_choice = chosen.map_or(text.is_empty(), |label| label.as_ref() == text);
+    match (matches_choice, custom, chosen) {
+        (true, _, _) => Settle::Keep,
+        (false, true, Some(_)) => Settle::ClearChoice,
+        (false, true, None) => Settle::Keep,
+        (false, false, chosen) => Settle::Revert(chosen.cloned().unwrap_or_default()),
+    }
 }
 
 /// A combobox's options, its field, the options matching the field's text, the chosen option and the popup.
@@ -34,10 +86,14 @@ pub struct ComboboxState {
     field: Entity<TextField>,
     /// Whether the field was last set disabled, so render only tells it when that changes.
     field_disabled: bool,
-    /// Indices of the options whose label starts with the field's text: the rows the list shows.
+    /// Indices of the options the filter keeps for the field's text: the rows the list shows.
     shown: Vec<usize>,
+    filter: Filter,
+    /// Whether text that is no option's label may stand (React Aria's `allowsCustomValue`).
+    custom_value: bool,
+    draft: Draft,
     surface: ListSurface,
-    _field_events: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl ComboboxState {
@@ -58,26 +114,99 @@ impl ComboboxState {
         let field_events =
             cx.subscribe_in(&field, window, |this, _, event, window, cx| match event {
                 TextFieldEvent::Change => this.text_changed(window, cx),
-                TextFieldEvent::Submit => this.apply(ListInput::Commit, window, cx),
+                TextFieldEvent::Submit => this.submit(window, cx),
                 TextFieldEvent::Select(_) => {}
             });
+        let blur = cx.on_blur(&field.focus_handle(cx), window, |this, window, cx| {
+            this.leave(window, cx)
+        });
+        let filter: Filter = Rc::new(contains);
         Self {
-            shown: matches(&items, &text),
+            shown: matches(&items, &text, filter.as_ref()),
             items,
             selected,
             field,
             field_disabled: false,
+            filter,
+            custom_value: false,
+            draft: Draft::Synced,
             surface: ListSurface::new(cx),
-            _field_events: field_events,
+            _subscriptions: [field_events, blur],
         }
+    }
+
+    /// Which options the list shows for the text ([`crate::select_list::contains`] by default; also
+    /// [`crate::select_list::starts_with`], or any function of the option and the text).
+    pub fn with_filter(mut self, filter: impl Fn(&SelectItem, &str) -> bool + 'static) -> Self {
+        self.filter = Rc::new(filter);
+        self
+    }
+
+    /// Lets text that is no option's label stand when the field is left (it clears the choice); by default such
+    /// text goes back to the chosen label.
+    pub fn allows_custom_value(mut self, allows: bool) -> Self {
+        self.custom_value = allows;
+        self
     }
 
     pub fn items(&self) -> &[SelectItem] {
         &self.items
     }
 
+    /// Replaces the options. The choice is kept by value (cleared, without an event, when no option has it); the
+    /// list refilters. An open list keeps its active row in range, or closes when nothing matches; a list that
+    /// closed for want of matches reopens if the field has focus and some match now.
+    pub fn set_items(&mut self, items: Vec<SelectItem>, window: &mut Window, cx: &mut Context<Self>) {
+        let value = self.selected_value().cloned();
+        self.selected = value.and_then(|value| items.iter().position(|item| item.value == value));
+        self.items = items;
+        self.refresh(window, cx);
+    }
+
     pub fn selected_index(&self) -> Option<usize> {
         self.selected
+    }
+
+    /// The chosen option's value.
+    pub fn selected_value(&self) -> Option<&SharedString> {
+        self.selected
+            .and_then(|ix| self.items.get(ix))
+            .map(|item| &item.value)
+    }
+
+    /// Chooses an option from code and puts its label in the field (empty for `None`): no [`ComboboxEvent`].
+    pub fn set_selected_index(
+        &mut self,
+        selected: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.selected = selected.filter(|&ix| ix < self.items.len());
+        let label = self
+            .selected
+            .map_or(SharedString::default(), |ix| self.items[ix].label.clone());
+        self.set_text(&label, window, cx);
+    }
+
+    /// Chooses the option with this value from code (none if no option has it), as [`Self::set_selected_index`].
+    pub fn set_selected_value(&mut self, value: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let selected = self.items.iter().position(|item| item.value == value);
+        self.set_selected_index(selected, window, cx);
+    }
+
+    /// Clears the choice and the text from code: no [`ComboboxEvent`].
+    pub fn clear_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_selected_index(None, window, cx);
+    }
+
+    /// Says whether more options are on their way: the open list shows a loading row, and opens while empty.
+    pub fn set_loading(&mut self, loading: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.surface.loading = loading;
+        self.refresh(window, cx);
+    }
+
+    pub fn is_loading(&self) -> bool {
+        self.surface.loading
     }
 
     /// The text field, to read or change at runtime.
@@ -99,24 +228,95 @@ impl ComboboxState {
         self.surface.popup().active()
     }
 
-    /// Replaces the text from code: the list filters, but does not open.
+    /// Replaces the text from code: the list filters, but does not open, and the choice stays.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.field
             .update(cx, |field, cx| field.set_text(text, window, cx));
-        self.shown = matches(&self.items, text);
+        self.shown = matches(&self.items, text, self.filter.as_ref());
+        self.draft = Draft::Synced;
         cx.notify();
     }
 
-    /// The user edited the text: the list filters to the matches, opens on the first (automatic selection), or
-    /// closes when nothing matches.
+    /// The user edited the text: [`ComboboxEvent::Query`]; an emptied field clears the choice (React Aria); the
+    /// list filters to the matches, opens on the first (automatic selection), or closes when nothing matches.
     fn text_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.shown = matches(&self.items, self.field.read(cx).text());
-        let input = match (self.shown.is_empty(), self.surface.popup()) {
+        let text: SharedString = self.field.read(cx).text().to_owned().into();
+        cx.emit(ComboboxEvent::Query(text.clone()));
+        if text.is_empty() && self.selected.take().is_some() {
+            cx.emit(ComboboxEvent::Change(None));
+        }
+        self.shown = matches(&self.items, &text, self.filter.as_ref());
+        let empty = self.shown.is_empty() && !self.surface.loading;
+        self.draft = if empty { Draft::NoMatch } else { Draft::Edited };
+        let input = match (empty, self.surface.popup()) {
             (true, _) => ListInput::Cancel,
             (false, ListPopup::Closed) => ListInput::Open(Target::First),
             (false, ListPopup::Open { .. }) => ListInput::Highlight(Target::First),
         };
         self.apply(input, window, cx);
+    }
+
+    /// After the options, the filter's input or loading changed: refilter; an open list keeps its active row in
+    /// range or closes when it has nothing to show; a list closed for want of matches reopens (React Aria).
+    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown = matches(&self.items, self.field.read(cx).text(), self.filter.as_ref());
+        let empty = self.shown.is_empty() && !self.surface.loading;
+        let focused = self.field.focus_handle(cx).is_focused(window);
+        match (self.surface.popup(), empty, self.draft, focused) {
+            (ListPopup::Open { .. }, true, _, _) => {
+                if self.draft == Draft::Edited {
+                    self.draft = Draft::NoMatch;
+                }
+                self.apply(ListInput::Cancel, window, cx);
+            }
+            (ListPopup::Open { active }, false, _, _) => {
+                let keep = active.filter(|&row| row < self.shown.len());
+                let target = keep.map_or(Target::First, Target::Index);
+                self.apply(ListInput::Highlight(target), window, cx);
+            }
+            (ListPopup::Closed, false, Draft::NoMatch, true) => {
+                self.draft = Draft::Edited;
+                self.apply(ListInput::Open(Target::First), window, cx);
+            }
+            (ListPopup::Closed, _, _, _) => {}
+        }
+        cx.notify();
+    }
+
+    /// Enter in the field: chooses the active option while open; while closed, settles the text as leaving does.
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.surface.popup() {
+            ListPopup::Open { .. } => self.apply(ListInput::Commit, window, cx),
+            ListPopup::Closed => self.leave(window, cx),
+        }
+    }
+
+    /// Focus left the field (or Enter while closed): close, and commit or revert edited text ([`settle`]).
+    fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply(ListInput::Cancel, window, cx);
+        if self.draft == Draft::Synced {
+            return;
+        }
+        let chosen = self.selected.map(|ix| self.items[ix].label.clone());
+        let text = self.field.read(cx).text().to_owned();
+        match settle(&text, chosen.as_ref(), self.custom_value) {
+            Settle::Keep => self.draft = Draft::Synced,
+            Settle::Revert(label) => self.set_text(&label, window, cx),
+            Settle::ClearChoice => {
+                self.selected = None;
+                self.draft = Draft::Synced;
+                cx.emit(ComboboxEvent::Change(None));
+            }
+        }
+        cx.notify();
+    }
+
+    /// The user cleared the field (the clear button, or Escape while closed): no text, no choice.
+    fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_text("", window, cx);
+        if self.selected.take().is_some() {
+            cx.emit(ComboboxEvent::Change(None));
+        }
     }
 
     fn set_disabled(&mut self, disabled: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -161,13 +361,21 @@ impl ListOwner for ComboboxState {
         let selected_row = self
             .selected
             .and_then(|ix| self.shown.iter().position(|&shown| shown == ix));
-        let (popup, commit) = transition(self.surface.popup(), input, selected_row, &enabled);
-        self.surface.set(popup, cx);
+        let (popup, commit) = transition(
+            self.surface.popup(),
+            input,
+            selected_row,
+            &enabled,
+            self.surface.loading,
+        );
+        self.surface.set(popup, input.reveals(), cx);
         if let Some(ix) = commit.and_then(|row| self.shown.get(row).copied()) {
             let label = self.items[ix].label.clone();
             self.set_text(&label, window, cx);
-            self.selected = Some(ix);
-            cx.emit(ComboboxEvent::Change(ix));
+            if self.selected != Some(ix) {
+                self.selected = Some(ix);
+                cx.emit(ComboboxEvent::Change(Some(ix)));
+            }
         }
         cx.notify();
     }
@@ -181,18 +389,23 @@ impl Focusable for ComboboxState {
 
 impl EventEmitter<ComboboxEvent> for ComboboxState {}
 
-/// The combobox element: its text field, a ▾ button, and the list of matching options.
+/// The combobox element: its text field, a ▾ (or ✕) button, and the list of matching options.
 ///
 /// | Input | Closed | Open |
 /// |---|---|---|
 /// | Typing, Backspace | edits the text; opens on the first match | edits; the first match is active; no match closes |
 /// | Down, Alt+Down | opens on the first match | next |
-/// | Enter | the field's submit | puts the active label in the field, closes |
+/// | Enter | settles the text, as leaving does | puts the active label in the field, closes |
 /// | Up | opens on the last match | previous |
-/// | Escape | clears the text | closes |
+/// | Escape | clears the text and the choice | closes |
 /// | Tab, Alt+Up | — | chooses, closes (Tab then moves focus on) |
 /// | Click or tap: the ▾ button, option, outside | opens | closes; chooses and closes; closes |
+/// | Tap on the field (touch) | opens | — |
+/// | Click or tap: the ✕ ([`Combobox::cleanable`]) | clears the text and the choice | the same |
 /// | Home, End, Left, Right | move the caret (the field's keys) | the same |
+///
+/// Leaving the field closes the list; edited text reverts to the chosen label, or with
+/// [`ComboboxState::allows_custom_value`] stands and clears the choice.
 #[derive(IntoElement)]
 pub struct Combobox {
     id: ElementId,
@@ -201,6 +414,12 @@ pub struct Combobox {
     accessibility_id: Option<SharedString>,
     size: ControlSize,
     disabled: bool,
+    cleanable: bool,
+    menu_width: Option<Pixels>,
+    menu_max_height: Option<Pixels>,
+    render_item: Option<RenderItem>,
+    loading_label: SharedString,
+    clear_label: SharedString,
     style: StyleRefinement,
 }
 
@@ -213,6 +432,12 @@ impl Combobox {
             accessibility_id: None,
             size: ControlSize::default(),
             disabled: false,
+            cleanable: false,
+            menu_width: None,
+            menu_max_height: None,
+            render_item: None,
+            loading_label: "Loading…".into(),
+            clear_label: "Clear".into(),
             style: StyleRefinement::default(),
         }
     }
@@ -240,6 +465,45 @@ impl Combobox {
         self.disabled = disabled;
         self
     }
+
+    /// While there is text or a choice, a ✕ button in place of the ▾ clears both.
+    pub fn cleanable(mut self, cleanable: bool) -> Self {
+        self.cleanable = cleanable;
+        self
+    }
+
+    /// The list's width (the combobox's by default); longer labels end in an ellipsis.
+    pub fn menu_width(mut self, width: Pixels) -> Self {
+        self.menu_width = Some(width);
+        self
+    }
+
+    /// The list's tallest before it scrolls (the theme's `size.list_max_height` by default).
+    pub fn menu_max_height(mut self, height: Pixels) -> Self {
+        self.menu_max_height = Some(height);
+        self
+    }
+
+    /// Draws each option's content (in place of its label and description).
+    pub fn render_item(
+        mut self,
+        render: impl Fn(&SelectItem, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.render_item = Some(Rc::new(render));
+        self
+    }
+
+    /// What the loading row says ("Loading…" by default).
+    pub fn loading_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.loading_label = label.into();
+        self
+    }
+
+    /// What screen readers call the clear button ("Clear" by default).
+    pub fn clear_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.clear_label = label.into();
+        self
+    }
 }
 
 /// Styles the combobox's outer box.
@@ -262,6 +526,7 @@ impl RenderOnce for Combobox {
         let (open, field) = (read.is_open(), read.field.clone());
         let focus_handle = field.focus_handle(cx);
         let text: SharedString = field.read(cx).text().to_owned().into();
+        let has_value = !text.is_empty() || read.selected.is_some();
         let look = ListLook {
             label: self.label.clone(),
             accessibility_id: self.accessibility_id.clone(),
@@ -269,20 +534,44 @@ impl RenderOnce for Combobox {
             disabled,
             opens_on: Target::First,
             list_focus: None,
+            typing: false,
+            width: self.menu_width,
+            max_height: self.menu_max_height,
+            render_item: self.render_item,
+            loading_label: self.loading_label,
         };
-        // The field draws its own outline and text; the ▾ beside it opens the list (a press on the field places the
-        // caret).
-        let theme = cx.theme();
-        let (caret_color, caret_padding) = (
-            theme.colors.muted_foreground,
-            theme.size.control(self.size).padding_x,
-        );
+        let clear = (self.cleanable && has_value && !disabled).then(|| {
+            let state = state.clone();
+            let clear: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
+                state.update(cx, |state, cx| state.clear(window, cx))
+            });
+            (self.clear_label, clear)
+        });
+        // The field draws its own outline and text; the ▾ beside it opens the list (a mouse press on the field
+        // places the caret, a finger's tap also opens the list).
+        let rtl = LayoutDirection::global(cx).is_rtl();
         let visual = div()
             .flex()
+            .when(rtl, |this| this.flex_row_reverse())
             .flex_grow(1.)
             .items_center()
-            .child(div().flex_1().child(field))
-            .child(div().px(caret_padding).text_color(caret_color).child("▾"));
+            .child(
+                div()
+                    .flex_1()
+                    .when(!disabled && !open, |this| {
+                        let state = state.clone();
+                        this.capture_any_mouse_down(move |_, window, cx| {
+                            let touch = window
+                                .pointer_source()
+                                .is_some_and(|source| source.device == PointerDevice::Touch);
+                            if touch {
+                                apply(&state, ListInput::Open(Target::Selected), window, cx);
+                            }
+                        })
+                    })
+                    .child(field),
+            )
+            .child(trailing(clear, cx));
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
 
         // The field holds focus, so the root takes none of its own.
@@ -346,7 +635,7 @@ impl RenderOnce for Combobox {
                 // The root closes an open list on Escape; a closed one lets it through: APG clears the field.
                 let state = state.clone();
                 this.on_action(move |_: &Cancel, window, cx| {
-                    state.update(cx, |state, cx| state.set_text("", window, cx));
+                    state.update(cx, |state, cx| state.clear(window, cx));
                 })
             })
             .child(root)

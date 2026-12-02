@@ -1,30 +1,39 @@
+// Ports from longbridge/gpui-kit crates/component/src/select.rs @ 57db94a (Copyright 2024 - 2026 Longbridge.
+// Apache-2.0, see third_party/gpui-kit/LICENSE): `set_selected_value` (a choice kept by value when the options
+// change), `cleanable` (a clear button that sends `Change(None)`), `menu_width`, `menu_max_h`. From adobe/react-spectrum
+// @ 0621b6d (Copyright 2020 Adobe. Apache-2.0, see third_party/react-aria/LICENSE):
+// `react-aria/src/selection/useTypeSelect.ts`'s Space-extends-a-running-search rule, and `useSelect`'s description
+// and error message (`isInvalid`, `errorMessage`).
+
 //! A themed select (dropdown): the WAI-ARIA select-only combobox. Built on the ported [`SelectRoot`], the
 //! [`crate::Popup`] and the list in [`crate::select_list`]; the look follows gpui-kit's component select, read from
 //! the theme. While the list is open, keyboard focus is on the listbox (gpui-base's content focus) and the active
 //! option is its accessibility active descendant; closing gives focus back to the trigger. See
 //! docs/widgets-select.md.
 
+use std::rc::Rc;
+
 use gpui::{
-    App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
-    IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, SharedString, StyleRefinement,
-    Styled, Window, div, prelude::FluentBuilder as _,
+    AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, RenderOnce,
+    SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::{
-    ControlSize, SelectRoot, StyledExt as _,
+    ActiveTheme as _, ControlSize, SelectRoot, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     select_list::{
-        ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, SelectAndTab,
-        SelectAndTabPrev, SelectItem, Target, TypeAhead, anchored_list, resolve, transition,
-        trigger_box, type_ahead, typed_text,
+        ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline,
+        RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, Target, TypeAhead, TypeSpace,
+        anchored_list, resolve, trailing, transition, trigger_box, type_ahead, typed_text,
     },
 };
 
 /// What a [`SelectState`] tells its subscribers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectEvent {
-    /// The user chose another option (its index).
-    Change(usize),
+    /// The user chose another option (its index), or cleared the choice (`None`).
+    Change(Option<usize>),
 }
 
 /// A select's options, its chosen option and its popup. Create it with `cx.new`, keep it in the view, and draw it
@@ -57,26 +66,47 @@ impl SelectState {
         &self.items
     }
 
-    /// Replaces the options; the chosen one is kept if it is still in range. An open list stays open on it.
-    pub fn set_items(&mut self, items: Vec<SelectItem>, cx: &mut Context<Self>) {
-        self.selected = self.selected.filter(|&ix| ix < items.len());
+    /// Replaces the options. The choice is kept by value: it moves to the option with the same value, or is
+    /// cleared when none has it (no [`SelectEvent`] either way). An open list stays open on it; an emptied one
+    /// closes.
+    pub fn set_items(&mut self, items: Vec<SelectItem>, window: &mut Window, cx: &mut Context<Self>) {
+        let value = self.selected_value().cloned();
+        self.selected = value.and_then(|value| items.iter().position(|item| item.value == value));
         self.items = items;
-        if self.is_open() {
-            let enabled: Vec<bool> = self.items.iter().map(|item| !item.disabled).collect();
-            let active = resolve(Target::Selected, None, self.selected, &enabled);
-            self.surface.set(ListPopup::Open { active }, cx);
-        }
-        cx.notify();
+        self.refresh(window, cx);
     }
 
     pub fn selected_index(&self) -> Option<usize> {
         self.selected
     }
 
+    /// The chosen option's value.
+    pub fn selected_value(&self) -> Option<&SharedString> {
+        self.selected
+            .and_then(|ix| self.items.get(ix))
+            .map(|item| &item.value)
+    }
+
     /// Chooses an option from code: no [`SelectEvent`] is sent.
     pub fn set_selected_index(&mut self, selected: Option<usize>, cx: &mut Context<Self>) {
         self.selected = selected.filter(|&ix| ix < self.items.len());
         cx.notify();
+    }
+
+    /// Chooses the option with this value from code (none if no option has it): no [`SelectEvent`] is sent.
+    pub fn set_selected_value(&mut self, value: &str, cx: &mut Context<Self>) {
+        self.selected = self.items.iter().position(|item| item.value == value);
+        cx.notify();
+    }
+
+    /// Says whether more options are on their way: the open list shows a loading row, and opens while empty.
+    pub fn set_loading(&mut self, loading: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.surface.loading = loading;
+        self.refresh(window, cx);
+    }
+
+    pub fn is_loading(&self) -> bool {
+        self.surface.loading
     }
 
     pub fn is_open(&self) -> bool {
@@ -86,6 +116,30 @@ impl SelectState {
     /// The option the keyboard is on while the list is open.
     pub fn active_index(&self) -> Option<usize> {
         self.surface.popup().active()
+    }
+
+    /// After the options or loading changed: an open list keeps its active option on the choice, or closes when
+    /// it has nothing left to show.
+    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_open() {
+            let enabled: Vec<bool> = self.items.iter().map(|item| !item.disabled).collect();
+            match enabled.is_empty() && !self.surface.loading {
+                true => self.apply(ListInput::Cancel, window, cx),
+                false => {
+                    let active = resolve(Target::Selected, None, self.selected, &enabled);
+                    self.surface.set(ListPopup::Open { active }, true, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// The user cleared the choice (the clear button).
+    fn clear(&mut self, cx: &mut Context<Self>) {
+        if self.selected.take().is_some() {
+            cx.emit(SelectEvent::Change(None));
+        }
+        cx.notify();
     }
 
     /// A typed letter: opens the list if closed and moves to the next option starting with what was typed.
@@ -105,6 +159,15 @@ impl SelectState {
             (ListPopup::Open { .. }, None) => return,
         };
         self.apply(input, window, cx);
+    }
+
+    /// Space in an open list: part of a running type-ahead search, else it chooses (APG, React Aria's
+    /// `useTypeSelect`).
+    fn space(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.type_ahead.is_typing(cx.background_executor().now()) {
+            true => self.type_letter(" ", window, cx),
+            false => self.apply(ListInput::Commit, window, cx),
+        }
     }
 }
 
@@ -129,7 +192,13 @@ impl ListOwner for SelectState {
     /// opens and back to the trigger as it closes (unless it already went elsewhere, as on a press outside).
     fn apply(&mut self, input: ListInput, window: &mut Window, cx: &mut Context<Self>) {
         let enabled: Vec<bool> = self.items.iter().map(|item| !item.disabled).collect();
-        let (popup, commit) = transition(self.surface.popup(), input, self.selected, &enabled);
+        let (popup, commit) = transition(
+            self.surface.popup(),
+            input,
+            self.selected,
+            &enabled,
+            self.surface.loading,
+        );
         match (self.surface.popup().is_open(), popup.is_open()) {
             (false, true) => self.list_focus.focus(window, cx),
             (true, false) => {
@@ -140,10 +209,10 @@ impl ListOwner for SelectState {
             }
             (false, false) | (true, true) => {}
         }
-        self.surface.set(popup, cx);
+        self.surface.set(popup, input.reveals(), cx);
         if let Some(ix) = commit.filter(|&ix| self.selected != Some(ix)) {
             self.selected = Some(ix);
-            cx.emit(SelectEvent::Change(ix));
+            cx.emit(SelectEvent::Change(Some(ix)));
         }
         cx.notify();
     }
@@ -157,7 +226,8 @@ impl Focusable for SelectState {
 
 impl EventEmitter<SelectEvent> for SelectState {}
 
-/// The select element: a trigger showing the chosen option (or the placeholder) and the list it opens.
+/// The select element: a trigger showing the chosen option (or the placeholder) and the list it opens, with an
+/// optional description or error line under it.
 ///
 /// | Input | Closed | Open |
 /// |---|---|---|
@@ -165,10 +235,12 @@ impl EventEmitter<SelectEvent> for SelectState {}
 /// | Up | opens on the first option | previous option |
 /// | Home, End | opens on the first, last option | first, last option |
 /// | Page Up, Page Down | — | ten options up, down |
-/// | Letters | opens on the next match | next match (type-ahead) |
+/// | Letters | opens on the next match | next match (type-ahead); Space within a search is a letter |
 /// | Escape | — | closes, nothing chosen |
 /// | Tab, Alt+Up | — | chooses, closes (Tab then moves focus on) |
-/// | Click or tap: trigger, option, outside | opens | closes; chooses and closes; closes |
+/// | Click or tap: trigger, option, ✕, outside | opens | closes; chooses and closes; —; closes |
+///
+/// An empty list does not open (unless loading). The ✕ of a [`Select::cleanable`] select clears the choice.
 #[derive(IntoElement)]
 pub struct Select {
     id: ElementId,
@@ -178,6 +250,15 @@ pub struct Select {
     accessibility_id: Option<SharedString>,
     size: ControlSize,
     disabled: bool,
+    cleanable: bool,
+    menu_width: Option<Pixels>,
+    menu_max_height: Option<Pixels>,
+    render_item: Option<RenderItem>,
+    loading_label: SharedString,
+    clear_label: SharedString,
+    description: Option<SharedString>,
+    error: Option<SharedString>,
+    invalid: bool,
     style: StyleRefinement,
 }
 
@@ -191,6 +272,15 @@ impl Select {
             accessibility_id: None,
             size: ControlSize::default(),
             disabled: false,
+            cleanable: false,
+            menu_width: None,
+            menu_max_height: None,
+            render_item: None,
+            loading_label: "Loading…".into(),
+            clear_label: "Clear".into(),
+            description: None,
+            error: None,
+            invalid: false,
             style: StyleRefinement::default(),
         }
     }
@@ -223,6 +313,63 @@ impl Select {
         self.disabled = disabled;
         self
     }
+
+    /// While something is chosen, a ✕ button in place of the ▾ clears it ([`SelectEvent::Change`] with `None`).
+    pub fn cleanable(mut self, cleanable: bool) -> Self {
+        self.cleanable = cleanable;
+        self
+    }
+
+    /// The list's width (the trigger's by default); longer labels end in an ellipsis.
+    pub fn menu_width(mut self, width: Pixels) -> Self {
+        self.menu_width = Some(width);
+        self
+    }
+
+    /// The list's tallest before it scrolls (the theme's `size.list_max_height` by default).
+    pub fn menu_max_height(mut self, height: Pixels) -> Self {
+        self.menu_max_height = Some(height);
+        self
+    }
+
+    /// Draws each option's content (in place of its label and description).
+    pub fn render_item(
+        mut self,
+        render: impl Fn(&SelectItem, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.render_item = Some(Rc::new(render));
+        self
+    }
+
+    /// What the loading row says ("Loading…" by default).
+    pub fn loading_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.loading_label = label.into();
+        self
+    }
+
+    /// What screen readers call the clear button ("Clear" by default).
+    pub fn clear_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.clear_label = label.into();
+        self
+    }
+
+    /// Help text under the select, also its accessibility description.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// An invalid select has a `danger` outline and shows its [`Select::error`] in place of its description.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// The error message an invalid select shows (and screen readers read).
+    pub fn error(mut self, error: impl Into<SharedString>) -> Self {
+        self.error = Some(error.into());
+        self
+    }
 }
 
 /// Styles the select's outer box.
@@ -247,6 +394,7 @@ impl RenderOnce for Select {
             .map(|item| item.label.clone());
         let value = title.clone().or(self.placeholder.clone());
         let disabled = self.disabled;
+        let typing = read.type_ahead.is_typing(cx.background_executor().now());
         let look = ListLook {
             label: self.label.clone(),
             accessibility_id: self.accessibility_id.clone(),
@@ -254,10 +402,34 @@ impl RenderOnce for Select {
             disabled,
             opens_on: Target::Selected,
             list_focus: Some(read.list_focus.clone()),
+            typing,
+            width: self.menu_width,
+            max_height: self.menu_max_height,
+            render_item: self.render_item,
+            loading_label: self.loading_label,
         };
         let lit = (open || focus_handle.is_focused(window)) && !disabled;
-        let visual = trigger_box(&look, lit, value.clone(), title.is_none(), cx);
+        let clear = (self.cleanable && title.is_some() && !disabled).then(|| {
+            let state = state.clone();
+            let clear: Rc<dyn Fn(&mut Window, &mut App)> =
+                Rc::new(move |_, cx| state.update(cx, |state, cx| state.clear(cx)));
+            (self.clear_label, clear)
+        });
+        let visual = trigger_box(
+            &look,
+            Outline::new(self.invalid, lit),
+            value.clone(),
+            title.is_none(),
+            trailing(clear, cx),
+            cx,
+        );
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
+        // The line under the trigger: the error while invalid, else the description (React Aria's `useField`).
+        let help = match (self.invalid, self.error, self.description) {
+            (true, Some(error), _) => Some((error, cx.theme().colors.danger)),
+            (_, _, Some(description)) => Some((description, cx.theme().colors.muted_foreground)),
+            (_, _, None) => None,
+        };
 
         let root = SelectRoot::new("root")
             .open(open)
@@ -267,6 +439,9 @@ impl RenderOnce for Select {
             .when_some(self.label, |this, label| this.accessibility_label(label))
             .when_some(value, |this, value| this.accessibility_value(value))
             .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
+            .when_some(help.clone(), |this, (text, _)| {
+                this.accessibility_description(text)
+            })
             .on_open_change({
                 let state = state.clone();
                 move |open, window, cx| {
@@ -312,9 +487,11 @@ impl RenderOnce for Select {
             }
         };
         let (tab_next, tab_prev) = (tab(true), tab(false));
+        let size = cx.theme().size.control(self.size);
         div()
             .id(self.id)
             .flex()
+            .flex_col()
             .when(open, |this| this.key_context(OPEN_CONTEXT))
             .on_action({
                 // The root opens a closed list on Up and Down (on the chosen option) and lets them through: Up
@@ -337,6 +514,12 @@ impl RenderOnce for Select {
                     }
                 }
             })
+            .on_action({
+                let state = state.clone();
+                move |_: &TypeSpace, window, cx| {
+                    state.update(cx, |state, cx| state.space(window, cx))
+                }
+            })
             .on_action(move |_: &SelectFirst, window, cx| first(window, cx))
             .on_action(move |_: &SelectLast, window, cx| last(window, cx))
             .on_action(move |_: &SelectPageUp, window, cx| page_up(window, cx))
@@ -353,6 +536,14 @@ impl RenderOnce for Select {
                 })
             })
             .child(root)
+            .when_some(help, |this, (text, color)| {
+                this.child(
+                    div()
+                        .text_size(size.font_size)
+                        .text_color(color)
+                        .child(text),
+                )
+            })
             .refine_style(&self.style)
     }
 }

@@ -50,7 +50,7 @@ struct Harness {
     state: Entity<SelectState>,
     disabled: bool,
     after: FocusHandle,
-    changes: Rc<RefCell<Vec<usize>>>,
+    changes: Rc<RefCell<Vec<Option<usize>>>>,
     _subscription: gpui::Subscription,
 }
 
@@ -139,7 +139,7 @@ struct Seen {
     open: bool,
     active: Option<usize>,
     selected: Option<usize>,
-    changes: Vec<usize>,
+    changes: Vec<Option<usize>>,
     focus: Focus,
 }
 
@@ -181,7 +181,7 @@ fn closed(selected: usize, changes: &[usize]) -> Seen {
         open: false,
         active: None,
         selected: Some(selected),
-        changes: changes.to_vec(),
+        changes: changes.iter().map(|&ix| Some(ix)).collect(),
         focus: Focus::Select,
     }
 }
@@ -362,7 +362,7 @@ fn a_drag_scrolls_the_list_without_choosing(cx: &mut TestAppContext) {
     }
     touch(cx, TouchPhase::Ended, start - point(px(0.), px(150.)));
     settle(cx);
-    let offset = view.read_with(cx, |view, cx| view.state.read(cx).surface.scroll.offset());
+    let offset = view.read_with(cx, |view, cx| scroll_offset(view.state.read(cx)));
     assert!(offset.y < px(0.), "the list scrolled: {offset:?}");
     // The finger's path may move the active option (hover), but nothing is chosen and the list stays open.
     let seen = seen(cx, &view);
@@ -476,4 +476,9 @@ fn the_accessibility_tree(cx: &mut TestAppContext) {
         assert_eq!(apple.author_id(), Some("fruit-option-0"));
         assert!(find("Blueberry").1.is_disabled());
     }
+}
+
+/// How far the list is scrolled (negative: down).
+fn scroll_offset(state: &SelectState) -> Point<gpui::Pixels> {
+    state.surface.scroll.0.borrow().base_handle.offset()
 }
