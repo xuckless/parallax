@@ -14,7 +14,8 @@ them as the usage text; change both together.
 | `build ios [--release]` | Device build, signed when `ios.team` is set | [cli-ios.md](cli-ios.md) |
 | `run web [--release] [--port <n>] [--host <address>] [--open]` | wasm32 build, wasm-bindgen, host page, local server | [cli-web.md](cli-web.md) |
 | `build web [--release]` | The deployable site only; `--release` runs wasm-opt when installed | [cli-web.md](cli-web.md) |
-| `run\|build macos [--release]` | A real `.app` (Info.plist, icon, ad-hoc signature), run from inside the bundle | [cli-desktop.md](cli-desktop.md) |
+| `run\|build macos [--release]` | A real `.app` (Info.plist, icon, ad-hoc or Developer ID signature), run from inside the bundle | [cli-desktop.md](cli-desktop.md) |
+| `build macos … [--notarize <keychain profile>] [--dry-run]` | Notarize, staple and check the Developer ID bundle (and dmg); `--dry-run` prints the steps | [cli-macos-signing.md](cli-macos-signing.md) |
 | `run\|build linux\|windows [--release]` | `cargo run` / `cargo build` of the app crate | [cli-desktop.md](cli-desktop.md) |
 | `run\|build [--release]` | No target: this machine's desktop | [cli-desktop.md](cli-desktop.md) |
 | `run <target> … -- <app args>` | The app's own arguments: desktop `cargo run -- …`, macOS and iOS process arguments, web the URL's query, Android `--name value` pairs as the Intent's string extras | each target's doc |

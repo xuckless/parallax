@@ -21,7 +21,9 @@ windows` on Linux is a `WrongHost` error. Args, `parallax.toml` and errors: [cli
    leading `.`, is `BadBundleName`, checked before the build): `Contents/Info.plist`,
    `Contents/Resources/AppIcon.icns`, `Contents/MacOS/<bin>` (copied for one arch; `lipo -create` for several, a
    universal binary).
-5. `codesign --force --sign -` (ad-hoc) unless `macos.codesign = false`.
+5. Signs it: ad-hoc (`codesign --force --sign -`, then `codesign --verify`) by default, a Developer ID with
+   `macos.signing_identity`, none with `macos.codesign = false`; `build` then notarizes and packs a dmg when asked.
+   Keys, flags and steps: [cli-macos-signing.md](cli-macos-signing.md).
 6. `run` then starts `Contents/MacOS/<bin>` directly (not `open`): AppKit still finds the bundle's Info.plist, the
    logs stream into the terminal and Ctrl-C stops the app.
 
@@ -44,7 +46,7 @@ windows` on Linux is a `WrongHost` error. Args, `parallax.toml` and errors: [cli
 |---|---|---|
 | `macos.touch_native` | `false` | `true`: direct touches reach GPUI only as `TouchEvent`s; `false`: AppKit's tap → click, pan → scroll emulation |
 | `macos.archs` | `["arm64"]` | Archs to build; two make a universal binary (`rustup target add x86_64-apple-darwin` first) |
-| `macos.codesign` | `true` | Ad-hoc sign the bundle, so Gatekeeper opens it without a "damaged" prompt. Not a Developer ID signature: a bundle downloaded on another Mac is still quarantined |
+| `macos.codesign` | `true` | Ad-hoc sign the bundle, so Gatekeeper opens it without a "damaged" prompt. Not a Developer ID signature: a bundle downloaded on another Mac is still quarantined. `signing_identity`, `entitlements`, `notarize`, `dmg`: [cli-macos-signing.md](cli-macos-signing.md) |
 
 Needs the Xcode command line tools (`xcrun metal` for GPUI's shaders, `lipo`, `codesign`): `xcode-select --install`.
 
