@@ -13,6 +13,7 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 | [`root`](../crates/widgets/src/root.rs), [`popup`](../crates/widgets/src/popup.rs), [`positioner`](../crates/widgets/src/positioner.rs), [`focus_trap`](../crates/widgets/src/focus_trap.rs) | The overlay layer, anchored popups, placement, focus traps | [widgets-overlays.md](widgets-overlays.md) |
 | [`button`](../crates/widgets/src/button.rs) | `Button`: variants, sizes, touch target, hover motion | below |
 | [`popover`](../crates/widgets/src/popover.rs) | `Popover`: trigger plus a non-modal dialog | [widgets-overlays.md](widgets-overlays.md) |
+| [`select`](../crates/widgets/src/select.rs), [`combobox`](../crates/widgets/src/combobox.rs), [`select_list`](../crates/widgets/src/select_list.rs), `select_root`, `combobox_root` | `Select` (dropdown) and `Combobox` (editable, list autocomplete) | [widgets-select.md](widgets-select.md) |
 | `actions`, `component_traits`, `state_style`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `StateStyle`, `RoleOverride`, `Placement`, `LayoutDirection`, disabled semantics | in the code |
 
 ## Start-up

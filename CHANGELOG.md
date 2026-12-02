@@ -18,6 +18,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   the accessibility node's), secure input drawn masked, an `Editing` state (editable, read-only, disabled), a
   max length, gpui-base's `MaskPattern`, leading and trailing slots and `TextFieldEvent` (change, submit,
   select). Look values come from the theme. docs/widgets-text-field.md.
+- `parallax-widgets`: `Select` (dropdown) and `Combobox` (editable, list autocomplete on `TextField`), on
+  gpui-base's ported `SelectRoot` and `ComboboxRoot`: WAI-ARIA APG keys (arrows, Home/End, Page Up/Down,
+  type-ahead, Enter/Space/Escape/Tab), mouse, touch (touch-target rows, a drag scrolls), screen readers (combobox,
+  expanded, listbox and options with position and set size, the active option as focus in a select), open and
+  close on the theme's motion. New theme token `size.list_max_height`; `TextField` is `Focusable`.
+  docs/widgets-select.md.
 - `parallax-ext`: `text_formatter`, Flutter's `LengthLimitingTextInputFormatter`.
 - `parallax-platform`: the behaviour table's `max_length` column (`MaxLengthEnforcement`, Flutter's
   `getDefaultMaxLengthEnforcement`).
