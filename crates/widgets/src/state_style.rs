@@ -10,7 +10,54 @@
 use gpui::{Refineable as _, StyleRefinement, Styled, prelude::FluentBuilder};
 
 /// An app's change to a widget value built from the theme (its `<Widget>Motion`): `.motion(|m| m.open(spring))`.
-pub type Customize<T> = Box<dyn FnOnce(T) -> T>;
+/// `Fn`, not `FnOnce`: a list or a toast host applies its one override to every row or toast it draws.
+pub type Customize<T> = std::rc::Rc<dyn Fn(T) -> T>;
+
+/// The styling contract's builders on a widget, one signature everywhere (docs/widgets-styling.md): `part`,
+/// `part_state` and, when the widget animates, `motion`. Arguments: the widget type, its part enum, the path of its
+/// `PartStyles` field, the `part_state` doc (which states the widget sets), then optionally its motion type, the path
+/// of its `Option<Customize<…>>` field and the `motion` doc.
+macro_rules! stylable {
+    ($ty:ty, $part:ty, $($parts:ident).+, $states:literal $(,)?) => {
+        impl $ty {
+            /// Styles `part` in every state, over the theme's look.
+            pub fn part(
+                mut self,
+                part: $part,
+                build: impl FnOnce($crate::StateStyle) -> $crate::StateStyle,
+            ) -> Self {
+                self.$($parts).+ = self.$($parts).+.part(part, build);
+                self
+            }
+
+            #[doc = $states]
+            pub fn part_state(
+                mut self,
+                part: $part,
+                state: $crate::State,
+                build: impl FnOnce($crate::StateStyle) -> $crate::StateStyle,
+            ) -> Self {
+                self.$($parts).+ = self.$($parts).+.part_state(part, state, build);
+                self
+            }
+        }
+    };
+    (
+        $ty:ty, $part:ty, $($parts:ident).+, $states:literal,
+        $motion_ty:ty, $($motion:ident).+, $motion_doc:literal $(,)?
+    ) => {
+        $crate::state_style::stylable!($ty, $part, $($parts).+, $states);
+
+        impl $ty {
+            #[doc = $motion_doc]
+            pub fn motion(mut self, build: impl Fn($motion_ty) -> $motion_ty + 'static) -> Self {
+                self.$($motion).+ = Some(std::rc::Rc::new(build));
+                self
+            }
+        }
+    };
+}
+pub(crate) use stylable;
 
 /// A state a part style can key on. One list for every widget; each widget documents which it sets.
 ///

@@ -23,8 +23,8 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, PartStyles, State,
-    StateStyle, StyledExt as _,
+    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, PartStyles,
+    StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     pointer::press_by_touch,
     select_list::{
@@ -519,31 +519,17 @@ impl Combobox {
         self.clear_label = label.into();
         self
     }
-
-    /// Refines one part of the list in every state (theme → this → state styles; docs/widgets-styling.md). The
-    /// field is a [`TextField`], styled through [`ComboboxState::field`].
-    pub fn part(mut self, part: SelectPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.styles = self.styles.part(part, build);
-        self
-    }
-
-    /// Refines one part while it is in `state`.
-    pub fn part_state(
-        mut self,
-        part: SelectPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.styles = self.styles.part_state(part, state, build);
-        self
-    }
-
-    /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY))`.
-    pub fn motion(mut self, motion: impl FnOnce(SelectMotion) -> SelectMotion + 'static) -> Self {
-        self.motion = Some(Box::new(motion));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    Combobox,
+    SelectPart,
+    styles,
+    "Refines one part while it is in `state`.",
+    SelectMotion,
+    motion,
+    "Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY))`.",
+);
 
 /// Styles the combobox's outer box.
 impl Styled for Combobox {

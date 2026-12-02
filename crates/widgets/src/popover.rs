@@ -22,7 +22,7 @@ use parallax_motion::{Motion, Transition};
 
 use crate::{
     ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, PartStyles, Popup,
-    ResolvedPosition, Selectable, State, StateStyle, StyledExt as _,
+    ResolvedPosition, Selectable, State, StyledExt as _,
     actions::{Cancel, Confirm},
     popup::OnPosition,
 };
@@ -449,29 +449,6 @@ impl Popover {
         self
     }
 
-    /// Refines `part` in every state, over the theme's look.
-    pub fn part(mut self, part: PopoverPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the popover is in `state`: `Open` (not while it fades out after closing).
-    pub fn part_state(
-        mut self,
-        part: PopoverPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the popover's transitions, starting from the theme's.
-    pub fn motion(mut self, build: impl FnOnce(PopoverMotion) -> PopoverMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
-
     pub fn on_open_change(
         mut self,
         callback: impl Fn(&bool, &mut Window, &mut App) + 'static,
@@ -491,6 +468,16 @@ impl Popover {
         self
     }
 }
+
+crate::state_style::stylable!(
+    Popover,
+    PopoverPart,
+    parts,
+    "Refines `part` while the popover is in `state`: `Open` (not while it fades out after closing).",
+    PopoverMotion,
+    motion,
+    "Changes the popover's transitions, starting from the theme's.",
+);
 
 /// Styles the trigger container: the element that takes part in the parent
 /// layout and whose bounds the popup is anchored to.

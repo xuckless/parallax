@@ -857,8 +857,8 @@ pub trait MenuBuilder: Sized {
     }
 
     /// Changes the menu's transitions, starting from the theme's (`.motion(|m| m.open(Spring::default()))`).
-    fn motion(mut self, motion: impl FnOnce(MenuMotion) -> MenuMotion + 'static) -> Self {
-        self.options().motion = Some(Box::new(motion));
+    fn motion(mut self, build: impl Fn(MenuMotion) -> MenuMotion + 'static) -> Self {
+        self.options().motion = Some(Rc::new(build));
         self
     }
 }

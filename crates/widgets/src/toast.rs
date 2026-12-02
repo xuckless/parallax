@@ -41,7 +41,7 @@ pub use manager::{
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection,
-    PartStyles, Root, RootPlugin, State, StateStyle, Status, StyledExt as _,
+    PartStyles, Root, RootPlugin, State, Status, StyledExt as _,
     animate::Tracked,
     logical_anchor,
     part_style::{apply_part, ring_and_press},
@@ -282,27 +282,6 @@ impl Toast {
         self
     }
 
-    pub fn part(mut self, part: ToastPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the toast is `Hovered`, `Pressed` (held or swiped) or `FocusVisible` (surface).
-    pub fn part_state(
-        mut self,
-        part: ToastPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    pub fn motion(mut self, build: impl FnOnce(ToastMotion) -> ToastMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
-
     /// Runs when it starts going, with why.
     pub fn on_close(
         mut self,
@@ -336,6 +315,16 @@ impl Toast {
         }
     }
 }
+
+crate::state_style::stylable!(
+    Toast,
+    ToastPart,
+    parts,
+    "Refines `part` while the toast is `Hovered`, `Pressed` (held or swiped) or `FocusVisible` (surface).",
+    ToastMotion,
+    motion,
+    "Changes its transitions, starting from the theme's.",
+);
 
 impl Styled for Toast {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -423,27 +412,6 @@ impl ToastConfig {
         self
     }
 
-    pub fn part(mut self, part: ToastPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    pub fn part_state(
-        mut self,
-        part: ToastPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Every toast's transitions, before a toast's own [`Toast::motion`].
-    pub fn motion(mut self, build: impl Fn(ToastMotion) -> ToastMotion + 'static) -> Self {
-        self.motion = Some(Rc::new(build));
-        self
-    }
-
     fn swipe_or_default(&self) -> ToastSwipe {
         self.swipe.unwrap_or(match self.placement {
             Anchor::TopLeft | Anchor::TopCenter | Anchor::TopRight => ToastSwipe::Up,
@@ -453,6 +421,16 @@ impl ToastConfig {
         })
     }
 }
+
+crate::state_style::stylable!(
+    ToastConfig,
+    ToastPart,
+    parts,
+    "Styles `part` of every toast while it is in `state` (the states [`Toast::part_state`] lists), under a toast's own styles.",
+    ToastMotion,
+    motion,
+    "Every toast's transitions, before a toast's own [`Toast::motion`].",
+);
 
 impl Styled for ToastConfig {
     fn style(&mut self) -> &mut StyleRefinement {

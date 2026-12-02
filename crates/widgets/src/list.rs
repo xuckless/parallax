@@ -26,7 +26,7 @@ use parallax_motion::{Motion, Release, Transition};
 
 use crate::{
     ActiveTheme as _, ContextMenu, Customize, LayoutDirection, MenuItem, MotionTokens, PartStyles,
-    State, StateStyle, StyledExt as _,
+    State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     menu::{MenuBuilder as _, ShowContextMenu},
     part_style::{Pointer, apply_part, apply_pointer},
@@ -289,31 +289,17 @@ impl List {
         self.sections.extend(sections);
         self
     }
-
-    /// Refines `part` in every state, for every section and row in the list.
-    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while a row is in `state`: `Hovered`, `Pressed`, `FocusVisible`, `Selected`, `Open` (swiped
-    /// open) or `Disabled`.
-    pub fn part_state(
-        mut self,
-        part: ListPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes every row's transitions, starting from the theme's.
-    pub fn motion(mut self, build: impl Fn(ListMotion) -> ListMotion + 'static) -> Self {
-        self.motion = Some(Rc::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    List,
+    ListPart,
+    parts,
+    "Refines `part` while a row is in `state`: `Hovered`, `Pressed`, `FocusVisible`, `Selected`, `Open` (swiped open) or `Disabled`.",
+    ListMotion,
+    motion,
+    "Changes every row's transitions, starting from the theme's.",
+);
 
 impl Styled for List {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -405,12 +391,6 @@ impl ListSection {
         self
     }
 
-    /// Refines `part` for this section (its surface, header and footer).
-    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
     /// Makes the rows reorderable: each gets a grip (drag it with a mouse or a finger; the list scrolls near its
     /// edges), Alt+Up / Alt+Down (Option on a Mac) moves the focused row, and screen readers get "Move up" and
     /// "Move down" actions. `on_reorder(from, to)` is told where the row ends up; the app moves its data.
@@ -437,6 +417,13 @@ impl ListSection {
         self
     }
 }
+
+crate::state_style::stylable!(
+    ListSection,
+    ListPart,
+    parts,
+    "A section sets no state of its own; here for the shared contract.",
+);
 
 impl Styled for ListSection {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -742,29 +729,6 @@ impl ListRow {
         self
     }
 
-    /// Refines `part` in every state, over the list's part styles.
-    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the row is in `state`.
-    pub fn part_state(
-        mut self,
-        part: ListPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the row's transitions, starting from the list's (or the theme's).
-    pub fn motion(mut self, build: impl FnOnce(ListMotion) -> ListMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
-
     fn inherit(mut self, inherited: Inherited) -> Self {
         self.inherited = Some(inherited);
         self
@@ -807,6 +771,16 @@ impl ListRow {
         }
     }
 }
+
+crate::state_style::stylable!(
+    ListRow,
+    ListPart,
+    parts,
+    "Refines `part` while the row is in `state`.",
+    ListMotion,
+    motion,
+    "Changes the row's transitions, starting from the list's (or the theme's).",
+);
 
 impl Styled for ListRow {
     fn style(&mut self) -> &mut StyleRefinement {

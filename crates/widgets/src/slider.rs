@@ -35,7 +35,7 @@ use gpui::{
 
 use crate::{
     ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, PartStyles, State,
-    StateStyle, ValueMapping,
+    ValueMapping,
     a11y_disabled::A11yDisabledExt as _,
     part_style::{Pointer, PointerStyle, apply_part, bare},
     toggle_control::{Hold, ThumbMotion, TouchStep, ink, touch_drag_layer},
@@ -852,35 +852,22 @@ impl Slider {
         self
     }
 
-    /// Styles `part` ([`SliderPart`]) in every state, over the theme's look (gpui-kit's bar and thumb colours).
-    pub fn part(mut self, part: SliderPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Styles `part` while it is in `state` (hovered, pressed, focus-visible, disabled), over its base style.
-    pub fn part_state(
-        mut self,
-        part: SliderPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the transitions it runs, over the theme's ([`SliderMotion`]).
-    pub fn motion(mut self, build: impl FnOnce(SliderMotion) -> SliderMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
-
     /// Draws `slot`'s element inside each thumb (an icon, the value), given the thumb and its value.
     pub fn thumb_slot(mut self, slot: impl Fn(Thumb, f32) -> AnyElement + 'static) -> Self {
         self.thumb_slot = Some(Rc::new(slot));
         self
     }
 }
+
+crate::state_style::stylable!(
+    Slider,
+    SliderPart,
+    parts,
+    "Styles `part` while it is in `state` (hovered, pressed, focus-visible, disabled), over its base style.",
+    SliderMotion,
+    motion,
+    "Changes the transitions it runs, over the theme's ([`SliderMotion`]).",
+);
 
 impl crate::Disableable for Slider {
     fn disabled(self, disabled: bool) -> Self {

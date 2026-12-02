@@ -20,8 +20,7 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, LayoutDirection, PartStyles, State, StateStyle, StyledExt as _,
-    theme_tokens::ColorTokens,
+    ActiveTheme as _, LayoutDirection, PartStyles, StyledExt as _, theme_tokens::ColorTokens,
 };
 
 /// How big an avatar is: a row of the theme's `lists.avatar_sizes`, or any size.
@@ -201,24 +200,14 @@ impl Avatar {
         self.accessibility_id = Some(id.into());
         self
     }
-
-    /// Refines `part`.
-    pub fn part(mut self, part: AvatarPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` in `state` (`Disabled` is the only state an avatar sets: never; for app-set looks only).
-    pub fn part_state(
-        mut self,
-        part: AvatarPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    Avatar,
+    AvatarPart,
+    parts,
+    "Refines `part` in `state` (`Disabled` is the only state an avatar sets: never; for app-set looks only).",
+);
 
 impl Styled for Avatar {
     fn style(&mut self) -> &mut StyleRefinement {

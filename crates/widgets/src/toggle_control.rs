@@ -459,36 +459,6 @@ macro_rules! toggle_builders {
                 self
             }
 
-            /// Styles `part` ([`TogglePart`]($crate::TogglePart)) in every state, over the theme's look.
-            pub fn part(
-                mut self,
-                part: $crate::TogglePart,
-                build: impl FnOnce($crate::StateStyle) -> $crate::StateStyle,
-            ) -> Self {
-                self.core.parts = self.core.parts.part(part, build);
-                self
-            }
-
-            /// Styles `part` while the toggle is in `state` (hovered, pressed, focus-visible, checked, mixed,
-            /// invalid, disabled), over its base style.
-            pub fn part_state(
-                mut self,
-                part: $crate::TogglePart,
-                state: $crate::State,
-                build: impl FnOnce($crate::StateStyle) -> $crate::StateStyle,
-            ) -> Self {
-                self.core.parts = self.core.parts.part_state(part, state, build);
-                self
-            }
-
-            /// Sets the transitions it runs over the theme's ([`ToggleMotion`]($crate::ToggleMotion)).
-            pub fn motion(
-                mut self,
-                build: impl FnOnce($crate::ToggleMotion) -> $crate::ToggleMotion + 'static,
-            ) -> Self {
-                self.core.motion = Some(Box::new(build));
-                self
-            }
 
             /// Marks the value invalid: screen readers hear it, and `State::Invalid` part styles apply.
             pub fn invalid(mut self, invalid: bool) -> Self {
@@ -575,6 +545,17 @@ macro_rules! toggle_builders {
         }
 
         impl gpui::StatefulInteractiveElement for $ty {}
+
+        $crate::state_style::stylable!(
+            $ty,
+            $crate::TogglePart,
+            core.parts,
+            "Styles `part` while the toggle is in `state` (hovered, pressed, focus-visible, checked, mixed, \
+             invalid, disabled), over its base style.",
+            $crate::ToggleMotion,
+            core.motion,
+            "Sets the transitions it runs over the theme's ([`ToggleMotion`](crate::ToggleMotion)).",
+        );
     };
 }
 

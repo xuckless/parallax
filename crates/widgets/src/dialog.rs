@@ -55,8 +55,7 @@ use parallax_motion::{
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, FocusTrapElement as _,
-    LayoutDirection, MotionTokens, PartStyles, Placement, Root, RootPlugin, State, StateStyle,
-    StyledExt as _,
+    LayoutDirection, MotionTokens, PartStyles, Placement, Root, RootPlugin, State, StyledExt as _,
     actions::{Cancel, Confirm},
     pointer::press_by_touch,
 };
@@ -459,30 +458,6 @@ impl Dialog {
         self
     }
 
-    /// Refines `part` in every state (docs/widgets-styling.md).
-    pub fn part(mut self, part: DialogPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the dialog is in `state`: `Open` until it starts closing, `Pressed` while a bottom
-    /// sheet is dragged.
-    pub fn part_state(
-        mut self,
-        part: DialogPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the dialog's transitions, starting from the theme's.
-    pub fn motion(mut self, build: impl FnOnce(DialogMotion) -> DialogMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
-
     /// Runs on Enter or [`Confirm`]; returning `false` keeps the dialog open.
     pub fn on_ok(mut self, handler: impl Fn(&mut Window, &mut App) -> bool + 'static) -> Self {
         self.on_ok = Rc::new(handler);
@@ -515,6 +490,16 @@ impl Dialog {
         self
     }
 }
+
+crate::state_style::stylable!(
+    Dialog,
+    DialogPart,
+    parts,
+    "Refines `part` while the dialog is in `state`: `Open` until it starts closing, `Pressed` while a bottom sheet is dragged.",
+    DialogMotion,
+    motion,
+    "Changes the dialog's transitions, starting from the theme's.",
+);
 
 impl gpui::Styled for Dialog {
     /// The surface's style ([`DialogPart::Surface`]), over the theme's.

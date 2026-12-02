@@ -20,7 +20,7 @@ use web_time::Instant;
 
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, PartStyles, ScrollbarAxis, Scrollbars, State,
-    StateStyle, StyledExt as _,
+    StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     part_style::{apply_pointer, ring_and_press},
     refresh::{RefreshEffect, RefreshInput, RefreshState},
@@ -556,37 +556,17 @@ impl ScrollView {
         self.focus = Some(focus.clone());
         self
     }
-
-    /// Refines `part` in every state.
-    pub fn part(
-        mut self,
-        part: ScrollViewPart,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the scroll view is in `state`: `FocusVisible` (root) or `Busy` (refreshing).
-    pub fn part_state(
-        mut self,
-        part: ScrollViewPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the scroll view's transitions, starting from the theme's.
-    pub fn motion(
-        mut self,
-        build: impl FnOnce(ScrollViewMotion) -> ScrollViewMotion + 'static,
-    ) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    ScrollView,
+    ScrollViewPart,
+    parts,
+    "Refines `part` while the scroll view is in `state`: `FocusVisible` (root) or `Busy` (refreshing).",
+    ScrollViewMotion,
+    motion,
+    "Changes the scroll view's transitions, starting from the theme's.",
+);
 
 impl Styled for ScrollView {
     fn style(&mut self) -> &mut StyleRefinement {

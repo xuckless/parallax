@@ -30,6 +30,7 @@ use crate::{
         Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
     },
     menu::ShowContextMenu,
+    part_style::{apply_part, ring_and_press},
     refresh::RefreshInput,
     reorder::{
         MoveRowDown, MoveRowUp, OnReorder, ReorderState, RowReorder, Shift, drag_layer, edge_scroll,
@@ -720,26 +721,17 @@ impl VirtualList {
         self.refresh_label = label.into();
         self
     }
-
-    /// Refines a part of the list's frame (`Root`, `Indicator`, `Spinner`) in every state.
-    pub fn part(
-        mut self,
-        part: ScrollViewPart,
-        build: impl FnOnce(crate::StateStyle) -> crate::StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Changes the refresh indicator's transitions, starting from the theme's.
-    pub fn motion(
-        mut self,
-        build: impl FnOnce(ScrollViewMotion) -> ScrollViewMotion + 'static,
-    ) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    VirtualList,
+    ScrollViewPart,
+    parts,
+    "Styles `part` while the list is in `state`: `FocusVisible` (`Root`, its keyboard ring), over its base style.",
+    ScrollViewMotion,
+    motion,
+    "Changes the refresh indicator's transitions, starting from the theme's.",
+);
 
 impl Styled for VirtualList {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -938,7 +930,6 @@ impl RenderOnce for VirtualList {
             .track_focus(&focus)
             .border(ring_width)
             .border_color(gpui::transparent_black())
-            .focus_visible(move |style| style.border_color(ring))
             .on_action({
                 let step = on(&state, |state, cx| state.move_highlight(Move::Up, cx));
                 move |_: &SelectUp, _, cx| step(cx)
@@ -1084,7 +1075,16 @@ impl RenderOnce for VirtualList {
             }))
             .children(indicator)
             .refine_style(&self.style)
-            .refine_style(&self.parts.resolve(ScrollViewPart::Root, &[]))
+            .map(|this| {
+                apply_part(
+                    &self.parts,
+                    ScrollViewPart::Root,
+                    this,
+                    &[],
+                    &ring_and_press(ring, None),
+                    None,
+                )
+            })
     }
 }
 

@@ -16,8 +16,7 @@ use gpui::{
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, MotionTokens, PartStyles, State, StateStyle,
-    StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, MotionTokens, PartStyles, State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
     part_style::{apply_part, ring_and_press},
@@ -257,38 +256,17 @@ impl SegmentedControl {
         self.on_change = Some(Rc::new(handler));
         self
     }
-
-    /// Refines `part` in every state, over the theme's look.
-    pub fn part(
-        mut self,
-        part: SegmentedPart,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while in `state`: a segment's `Selected`, `Pressed`, `FocusVisible` or `Disabled`; the
-    /// track's `Disabled`.
-    pub fn part_state(
-        mut self,
-        part: SegmentedPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the transitions, starting from the theme's.
-    pub fn motion(
-        mut self,
-        build: impl FnOnce(SegmentedMotion) -> SegmentedMotion + 'static,
-    ) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    SegmentedControl,
+    SegmentedPart,
+    parts,
+    "Refines `part` while in `state`: a segment's `Selected`, `Pressed`, `FocusVisible` or `Disabled`; the track's `Disabled`.",
+    SegmentedMotion,
+    motion,
+    "Changes the transitions, starting from the theme's.",
+);
 
 impl Styled for SegmentedControl {
     fn style(&mut self) -> &mut StyleRefinement {

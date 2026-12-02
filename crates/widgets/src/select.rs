@@ -20,8 +20,7 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, PartStyles, SelectRoot, State, StateStyle,
-    StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, PartStyles, SelectRoot, State, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     select_list::{
         ClearAction, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline,
@@ -387,29 +386,6 @@ impl Select {
         self
     }
 
-    /// Refines one part in every state (theme → this → state styles; docs/widgets-styling.md).
-    pub fn part(mut self, part: SelectPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.styles = self.styles.part(part, build);
-        self
-    }
-
-    /// Refines one part while it is in `state`.
-    pub fn part_state(
-        mut self,
-        part: SelectPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.styles = self.styles.part_state(part, state, build);
-        self
-    }
-
-    /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY).highlight(Transition::INSTANT))`.
-    pub fn motion(mut self, motion: impl FnOnce(SelectMotion) -> SelectMotion + 'static) -> Self {
-        self.motion = Some(Box::new(motion));
-        self
-    }
-
     /// Draws the trigger's value (the chosen option, or `None`) in place of its label or placeholder.
     pub fn render_value(
         mut self,
@@ -431,6 +407,16 @@ impl Select {
         self
     }
 }
+
+crate::state_style::stylable!(
+    Select,
+    SelectPart,
+    styles,
+    "Refines one part while it is in `state`.",
+    SelectMotion,
+    motion,
+    "Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY).highlight(Transition::INSTANT))`.",
+);
 
 /// Styles the select's outer box.
 impl Styled for Select {

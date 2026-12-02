@@ -424,7 +424,6 @@ mod tests {
     }
 
     /// gpui-base's `tab_enters_on_the_selected_tab_and_leaves_with_one_press` and
-
     /// `without_a_selection_the_first_enabled_tab_is_the_stop`: (name, disabled, selected, focused, stop).
     #[test]
     fn one_tab_stop_focused_then_selected_then_first_enabled() {

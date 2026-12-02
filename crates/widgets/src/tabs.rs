@@ -21,8 +21,7 @@ use gpui::{
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, MotionTokens, PartStyles, State, StateStyle,
-    StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, MotionTokens, PartStyles, State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
     part_style::{apply_part, ring_and_press},
@@ -208,30 +207,17 @@ impl Tabs {
         self.on_change = Some(Rc::new(handler));
         self
     }
-
-    /// Refines `part` in every state, over the theme's look.
-    pub fn part(mut self, part: TabsPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while in `state`: a tab's `Selected`, `Pressed`, `FocusVisible` or `Disabled`.
-    pub fn part_state(
-        mut self,
-        part: TabsPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the transitions, starting from the theme's.
-    pub fn motion(mut self, build: impl FnOnce(TabsMotion) -> TabsMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    Tabs,
+    TabsPart,
+    parts,
+    "Refines `part` while in `state`: a tab's `Selected`, `Pressed`, `FocusVisible` or `Disabled`.",
+    TabsMotion,
+    motion,
+    "Changes the transitions, starting from the theme's.",
+);
 
 impl Styled for Tabs {
     fn style(&mut self) -> &mut StyleRefinement {
