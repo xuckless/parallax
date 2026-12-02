@@ -47,7 +47,7 @@ pub mod menu;
 pub mod tooltip;
 
 pub use a11y_disabled::A11yDisabledExt;
-pub use button::{Button, ButtonStyles, ButtonVariant};
+pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, Matcher,
 };
@@ -72,7 +72,7 @@ pub use select::{Select, SelectEvent, SelectState};
 pub use select_list::{ListInput, ListPopup, SelectItem, Target};
 pub use select_root::SelectRoot;
 pub use slider::{Slider, SliderEvent, SliderState, SliderValue, Thumb};
-pub use state_style::StateStyle;
+pub use state_style::{Customize, PartStyles, State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
 pub use switch::Switch;
 pub use theme::{ActiveTheme, Appearance, Theme};
