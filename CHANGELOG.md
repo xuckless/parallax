@@ -6,6 +6,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+- parallax-motion: a page stack (`navigator::Navigator`) ported from Flutter's `Navigator` core: push, pop with a
+  typed result (a future), push replacement, push and remove until, replace, pop until, remove; routes with their own
+  animation and the next route's as secondary, opaque and maintain-state rules; pop guards (`can_pop`,
+  `on_pop_invoked`); back from Android's back key, iOS's edge swipe, Cupertino's edge drag (opt-in), Escape and the
+  mouse back button ([docs/motion-navigator.md](docs/motion-navigator.md)).
+- Fork: patch 0099 makes GPUI's velocity tracker public (fork revision 4).
+
 ## [0.2.0] - 2026-11-29 — Gate 6: accessibility on every target
 
 Accessibility (ROADMAP.md, Phase 6): GPUI's AccessKit tree reaches screen readers on Android, iOS, the web and the
