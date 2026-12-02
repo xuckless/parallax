@@ -1,8 +1,10 @@
-Linux: expose non-text controls' string values as the AT-SPI "valuetext" object attribute.
+Linux: expose range widgets' and combo boxes' string values as the AT-SPI "valuetext" object attribute.
 
-What: `NodeWrapper::attributes()` gains `"valuetext"` for any non-label, non-text-range node with a non-empty
-AccessKit `value` (`ComboBox`, `SpinButton`, `Slider`, `ProgressIndicator`, `Meter`, `Button`, etc.). Labels keep
-exposing their value as `name()`, and text inputs with `TextRun` children keep using the AT-SPI `Text` interface.
+What: `NodeWrapper::attributes()` gains `"valuetext"` for a node with a non-empty AccessKit `value` whose role is in
+`VALUETEXT_ROLES` (`Slider`, `SpinButton`, `ProgressIndicator`, `Meter`, `ScrollBar`, `ComboBox`: Core-AAM's range
+widgets plus the combo box). Other roles never get it: a button's value would be read on top of its state, labels
+keep exposing their value as `name()`, and text inputs (a password or one without `TextRun` children included) keep
+the AT-SPI `Text` interface, so a password's value can never leak through the attribute.
 Empty values are omitted because Orca's `_get_combo_box_value` checks key presence (`"valuetext" in attrs`) before
 falling back to a child entry or selected option. On updates, changing `valuetext` emits `ObjectEvent::AttributesChanged`
 (`org.a11y.atspi.Event.Object.AttributesChanged`, so Orca clears its attribute cache) and also emits
@@ -28,20 +30,40 @@ index aadc1a5..c9b677e 100644
      CaretMoved(i32),
      ChildAdded(usize, NodeId),
 diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
-index 6665313..f7e8840 100644
+index 6665313..dedcece 100644
 --- a/accesskit_atspi_common/src/node.rs
 +++ b/accesskit_atspi_common/src/node.rs
-@@ -461,6 +461,18 @@ impl NodeWrapper<'_> {
+@@ -41,6 +41,17 @@ const ARIA_RANGE_DEFAULTS: &[(Role, (f64, f64))] = &[
+     (Role::ProgressIndicator, (0.0, 100.0)),
+ ];
+ 
++/// Parallax: the roles whose string value is their AT-SPI "valuetext" (Core-AAM's range widgets and the combo box).
++/// To extend: a role.
++const VALUETEXT_ROLES: [Role; 6] = [
++    Role::Slider,
++    Role::SpinButton,
++    Role::ProgressIndicator,
++    Role::Meter,
++    Role::ScrollBar,
++    Role::ComboBox,
++];
++
+ fn aria_range_default(role: Role) -> Option<(f64, f64)> {
+     ARIA_RANGE_DEFAULTS
+         .iter()
+@@ -461,6 +472,20 @@ impl NodeWrapper<'_> {
          self.0.braille_role_description()
      }
  
-+    // Parallax: a non-text, non-label control's string value (`aria-valuetext`, a combobox's selected option, a
++    // Parallax: a range widget's or combo box's string value (`aria-valuetext`, a combobox's selected option, a
 +    // spin button's formatted segment), exposed as the AT-SPI "valuetext" object attribute (W3C Core-AAM; Orca's
-+    // `AXValue.get_current_value_text` and `_get_combo_box_value` both read it first). Empty strings are omitted
-+    // because Orca's `_get_combo_box_value` checks key presence (`"valuetext" in attrs`) before falling back to a
-+    // child entry or selected option.
++    // `AXValue.get_current_value_text` and `_get_combo_box_value` both read it first). Only the roles of
++    // `VALUETEXT_ROLES`: a button's value would be read on top of its state, and a text input's (a password
++    // without text runs included) never goes out this way. Empty strings are omitted because Orca's
++    // `_get_combo_box_value` checks key presence (`"valuetext" in attrs`) before falling back to a child entry or
++    // selected option.
 +    fn valuetext(&self) -> Option<&str> {
-+        if self.0.label_comes_from_value() || self.0.supports_text_ranges() {
++        if !VALUETEXT_ROLES.contains(&self.0.role()) {
 +            return None;
 +        }
 +        self.0.raw_value().filter(|value| !value.is_empty())
@@ -50,7 +72,7 @@ index 6665313..f7e8840 100644
      fn attributes(&self) -> HashMap<&'static str, String> {
          let mut attributes = HashMap::new();
          if let Some(placeholder) = self.placeholder() {
-@@ -501,6 +513,9 @@ impl NodeWrapper<'_> {
+@@ -501,6 +526,9 @@ impl NodeWrapper<'_> {
          if let Some(role_description) = self.braille_role_description() {
              attributes.insert("brailleroledescription", role_description.to_string());
          }
@@ -60,7 +82,7 @@ index 6665313..f7e8840 100644
  
          attributes
      }
-@@ -709,14 +724,18 @@ impl NodeWrapper<'_> {
+@@ -709,14 +737,18 @@ impl NodeWrapper<'_> {
                  ObjectEvent::PropertyChanged(Property::Role(role)),
              );
          }
@@ -81,7 +103,7 @@ index 6665313..f7e8840 100644
  
      fn notify_bounds_changes(
 diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
-index 02388a9..17c1abe 100644
+index 02388a9..4c288ab 100644
 --- a/accesskit_atspi_common/src/parallax_tests.rs
 +++ b/accesskit_atspi_common/src/parallax_tests.rs
 @@ -11,8 +11,8 @@ use accesskit::{
@@ -95,7 +117,7 @@ index 02388a9..17c1abe 100644
  };
  
  struct NoOpCallback;
-@@ -83,8 +83,29 @@ fn tree() -> TreeUpdate {
+@@ -83,8 +83,33 @@ fn tree() -> TreeUpdate {
      let mut clickable_row = node(Role::Button, "Clickable row");
      clickable_row.add_action(Action::Click);
      custom(&mut clickable_row, &[(5, "Share")]);
@@ -120,13 +142,17 @@ index 02388a9..17c1abe 100644
 +    let mut name_field = node(Role::TextInput, "Name");
 +    name_field.set_value("Ada");
 +    name_field.set_children(vec![LocalNodeId(24)]);
++    let mut pin = node(Role::PasswordInput, "PIN");
++    pin.set_value("1234");
++    let mut note = node(Role::TextInput, "Note");
++    note.set_value("draft");
      let mut root = Node::new(Role::Window);
 -    root.set_children((1..=9).chain(13..=16).map(LocalNodeId).collect::<Vec<_>>());
-+    root.set_children((1..=9).chain(13..=23).map(LocalNodeId).collect::<Vec<_>>());
++    root.set_children((1..=9).chain(13..=23).chain(25..=26).map(LocalNodeId).collect::<Vec<_>>());
      TreeUpdate {
          nodes: vec![
              (LocalNodeId(0), root),
-@@ -103,6 +124,14 @@ fn tree() -> TreeUpdate {
+@@ -103,6 +128,16 @@ fn tree() -> TreeUpdate {
              (LocalNodeId(14), busy_list),
              (LocalNodeId(15), row),
              (LocalNodeId(16), clickable_row),
@@ -138,10 +164,12 @@ index 02388a9..17c1abe 100644
 +            (LocalNodeId(22), bluetooth),
 +            (LocalNodeId(23), name_field),
 +            (LocalNodeId(24), name_run),
++            (LocalNodeId(25), pin),
++            (LocalNodeId(26), note),
          ],
          tree: Some(Tree::new(LocalNodeId(0))),
          tree_id: TreeId::ROOT,
-@@ -131,6 +160,8 @@ enum Read {
+@@ -131,6 +166,8 @@ enum Read {
      Range(f64, f64),
      /// Whether the node has the state.
      Has(State, bool),
@@ -150,7 +178,7 @@ index 02388a9..17c1abe 100644
  }
  
  /// (row, node name, what it must read). The row names the patch's test rows. To extend: a node in `tree`, a row.
-@@ -158,6 +189,17 @@ const ROWS: &[(&str, &str, Read)] = &[
+@@ -158,6 +195,19 @@ const ROWS: &[(&str, &str, Read)] = &[
      ("form_states: its kind", "Combobox", Read::Attribute("autocomplete", Some("list"))),
      ("form_states: busy", "Busy list", Read::Has(State::Busy, true)),
      ("form_states: not busy", "List", Read::Has(State::Busy, false)),
@@ -159,7 +187,9 @@ index 02388a9..17c1abe 100644
 +    ("valuetext: spin button formatted value", "Hour", Read::Attribute("valuetext", Some("09"))),
 +    ("valuetext: non-numeric spin button value", "Period", Read::Attribute("valuetext", Some("AM"))),
 +    ("valuetext: slider formatted value", "Volume", Read::Attribute("valuetext", Some("2 of 10"))),
-+    ("valuetext: button value", "Bluetooth", Read::Attribute("valuetext", Some("On"))),
++    ("valuetext: a button's value is not read on top of its state", "Bluetooth", Read::Attribute("valuetext", None)),
++    ("valuetext: a password without text runs never leaks its value", "PIN", Read::Attribute("valuetext", None)),
++    ("valuetext: a text input without text runs has none", "Note", Read::Attribute("valuetext", None)),
 +    ("valuetext: numeric-only slider has none", "Slider", Read::Attribute("valuetext", None)),
 +    ("valuetext: numeric-only spin button has none", "Counter", Read::Attribute("valuetext", None)),
 +    ("valuetext: label uses name, not valuetext", "Item label", Read::Attribute("valuetext", None)),
@@ -168,7 +198,7 @@ index 02388a9..17c1abe 100644
  ];
  
  #[test]
-@@ -194,6 +236,17 @@ fn properties() {
+@@ -194,6 +244,17 @@ fn properties() {
                  );
                  assert_eq!(got, (*min, *max), "{row}");
              }
@@ -186,7 +216,7 @@ index 02388a9..17c1abe 100644
          }
      }
  }
-@@ -309,3 +362,91 @@ fn custom_actions() {
+@@ -309,3 +370,91 @@ fn custom_actions() {
          assert_eq!(requests, *sent, "{row}: requests");
      }
  }
