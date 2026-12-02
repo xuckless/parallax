@@ -6,6 +6,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added (0.3.0)
+
+- `parallax-motion` curves and tweens (ported from Flutter 3.50.1): the `Curve` trait (any `Fn(f32) -> f32` is one,
+  `curve.easing()` plugs into GPUI's `Animation::with_easing`), every `Curves::*` constant, `Cubic`,
+  `ThreePointCubic`, `Interval`, `Split`, `Threshold`, `SawTooth`, `FlippedCurve`, `Bounce`, `Elastic`,
+  `CatmullRomSpline` / `CatmullRomCurve`; `Lerp` for `f32`, `i32` and GPUI's geometry, length and colour types;
+  `Animatable`, `Tween`, `ReverseTween`, `StepTween`, `ConstantTween`, `TweenSequence`, `chain`.
+  See [docs/motion-curves.md](docs/motion-curves.md).
+
 ## [0.2.0] - 2026-11-29 — Gate 6: accessibility on every target
 
 Accessibility (ROADMAP.md, Phase 6): GPUI's AccessKit tree reaches screen readers on Android, iOS, the web and the
