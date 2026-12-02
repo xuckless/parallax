@@ -1,0 +1,168 @@
+macOS: custom actions as NSAccessibilityCustomActions.
+
+What: `accessibilityCustomActions` lists one `NSAccessibilityCustomAction` per AccessKit custom action, named by its
+description and targeting the node's element; its `onCustomAccessibilityAction:` sends AccessKit `CustomAction` with
+the action's id (a `ParallaxAccessKitCustomAction` subclass carries it, custom_actions.rs: the shape of Flutter's
+iOS `FlutterCustomAccessibilityAction`, which parallax-ios ports). `isAccessibilitySelectorAllowed:` allows the
+selector when the node has custom actions.
+
+Why: GPUI patch 0120 (`aria_custom_action`) puts custom actions on a node (a list row's swipe actions), and
+accesskit_macos 0.26 (and AccessKit main 0977e030) lists none, so VoiceOver's actions menu (VO-Command-Space) never
+offered them. Checked: `cargo check` and clippy on macOS; VoiceOver by ear is an owner check (macOS Accessibility is
+not granted to ssh), docs/widgets-a11y-props.md.
+
+diff --git a/accesskit_macos/Cargo.toml b/accesskit_macos/Cargo.toml
+index 418bd38..cb89fa1 100644
+--- a/accesskit_macos/Cargo.toml
++++ b/accesskit_macos/Cargo.toml
+@@ -59,6 +59,7 @@ version = "0.2.0"
+ features = [
+     "NSAccessibility",
+     "NSAccessibilityConstants",
++    "NSAccessibilityCustomAction",
+     "NSAccessibilityElement",
+     "NSAccessibilityProtocols",
+     "NSColor",
+diff --git a/accesskit_macos/src/custom_actions.rs b/accesskit_macos/src/custom_actions.rs
+new file mode 100644
+index 0000000..172bff2
+--- /dev/null
++++ b/accesskit_macos/src/custom_actions.rs
+@@ -0,0 +1,55 @@
++// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
++// option, as the rest of this crate.
++
++//! Parallax: AccessKit custom actions as `NSAccessibilityCustomAction`s, VoiceOver's actions menu (VO-Command-Space).
++//!
++//! A node's `accessibilityCustomActions` (node.rs) lists one per custom action, named by its description and
++//! targeting the node's element, whose `onCustomAccessibilityAction:` sends AccessKit `CustomAction` with the id
++//! the action carries. The same shape as parallax-ios's port of Flutter's `FlutterCustomAccessibilityAction`.
++
++use objc2::{
++    ClassType, DeclaredClass, declare_class, msg_send_id, mutability::InteriorMutable, rc::Id, sel,
++};
++use objc2_app_kit::NSAccessibilityCustomAction;
++use objc2_foundation::{NSObject, NSString};
++
++use crate::node::PlatformNode;
++
++declare_class!(
++    pub(crate) struct CustomAction;
++
++    unsafe impl ClassType for CustomAction {
++        #[inherits(NSObject)]
++        type Super = NSAccessibilityCustomAction;
++        type Mutability = InteriorMutable;
++        const NAME: &'static str = "ParallaxAccessKitCustomAction";
++    }
++
++    impl DeclaredClass for CustomAction {
++        // The AccessKit custom action's id.
++        type Ivars = i32;
++    }
++);
++
++impl CustomAction {
++    /// An action named `name` whose activation calls `target`'s `onCustomAccessibilityAction:` with it. AppKit
++    /// holds the target weakly.
++    pub(crate) fn new(id: i32, name: &str, target: &PlatformNode) -> Id<Self> {
++        let this = Self::alloc().set_ivars(id);
++        let name = NSString::from_str(name);
++        // SAFETY: NSAccessibilityCustomAction's initializer, after the ivars are set; `target` answers
++        // `onCustomAccessibilityAction:` (node.rs), which takes the action and returns a BOOL.
++        unsafe {
++            msg_send_id![
++                super(this),
++                initWithName: &*name,
++                target: target,
++                selector: sel!(onCustomAccessibilityAction:)
++            ]
++        }
++    }
++
++    pub(crate) fn id(&self) -> i32 {
++        *self.ivars()
++    }
++}
+diff --git a/accesskit_macos/src/lib.rs b/accesskit_macos/src/lib.rs
+index 7130e99..f41f4d4 100644
+--- a/accesskit_macos/src/lib.rs
++++ b/accesskit_macos/src/lib.rs
+@@ -8,6 +8,8 @@
+ #![deny(unsafe_op_in_unsafe_fn)]
+ 
+ mod context;
++// Parallax: custom actions (patch 0021).
++mod custom_actions;
+ mod filters;
+ mod native_views;
+ mod node;
+diff --git a/accesskit_macos/src/node.rs b/accesskit_macos/src/node.rs
+index b79ee59..161d0d2 100644
+--- a/accesskit_macos/src/node.rs
++++ b/accesskit_macos/src/node.rs
+@@ -29,7 +29,7 @@ use objc2_foundation::{
+ };
+ use std::rc::{Rc, Weak};
+ 
+-use crate::{context::Context, filters::filter, util::*};
++use crate::{context::Context, custom_actions::CustomAction, filters::filter, util::*};
+ 
+ const SCROLL_TO_VISIBLE_ACTION: &str = "AXScrollToVisible";
+ 
+@@ -1214,6 +1214,44 @@ declare_class!(
+         // of the legacy methods below only needs to cover actions not already
+         // handled by the newer methods.
+ 
++        // Parallax: one NSAccessibilityCustomAction per AccessKit custom action (custom_actions.rs).
++        #[method_id(accessibilityCustomActions)]
++        fn custom_actions(&self) -> Id<NSArray<NSAccessibilityCustomAction>> {
++            let actions = self
++                .resolve(|node| {
++                    node.data()
++                        .custom_actions()
++                        .iter()
++                        .map(|action| {
++                            Id::into_super(CustomAction::new(action.id, &action.description, self))
++                        })
++                        .collect()
++                })
++                .unwrap_or_default();
++            NSArray::from_vec(actions)
++        }
++
++        // Parallax: the target of every custom action of this element.
++        #[method(onCustomAccessibilityAction:)]
++        fn on_custom_accessibility_action(&self, action: &CustomAction) -> bool {
++            self.resolve_with_context(|node, tree, context| {
++                if !node.supports_action(Action::CustomAction, &filter) {
++                    return false;
++                }
++                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
++                    return false;
++                };
++                context.do_action(ActionRequest {
++                    action: Action::CustomAction,
++                    target_tree,
++                    target_node,
++                    data: Some(ActionData::CustomAction(action.id())),
++                });
++                true
++            })
++            .unwrap_or(false)
++        }
++
+         #[method_id(accessibilityActionNames)]
+         fn action_names(&self) -> Id<NSArray<NSString>> {
+             let mut result = vec![];
+@@ -1309,6 +1347,10 @@ declare_class!(
+                 if selector == sel!(accessibilityURL) {
+                     return node.supports_url();
+                 }
++                // Parallax: custom actions (patch 0021).
++                if selector == sel!(accessibilityCustomActions) {
++                    return !node.data().custom_actions().is_empty();
++                }
+                 selector == sel!(accessibilityParent)
+                     || selector == sel!(accessibilityChildren)
+                     || selector == sel!(accessibilityChildrenInNavigationOrder)
