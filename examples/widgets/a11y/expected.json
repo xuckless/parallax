@@ -70,6 +70,7 @@
     {"screen": "tab-lists", "id": "switch-airplane", "role": "Switch", "name": "Airplane mode", "states": {"toggled": "False"}, "parent": "row-airplane"},
     {"screen": "tab-lists", "id": "row-bluetooth", "role": "Button", "name": "Bluetooth", "value": "On", "actions": ["Click", "Focus"]},
     {"screen": "tab-lists", "id": "row-model", "role": "ListItem", "name": "Model", "value": null},
+    {"screen": "tab-lists", "id": "fav-home", "role": "ListItem", "name": "Home", "value": null},
     {"screen": "tab-lists", "id": "card-trip", "role": "Button", "name": "Lisbon trip", "actions": ["Click", "Focus"]},
     {"screen": "tab-lists", "id": "avatars-team", "role": "Group", "name": "Team"},
     {"screen": "tab-lists", "id": "avatar-jason", "role": "Image", "name": "Jason Lee, online"},
@@ -197,6 +198,10 @@
     {"widget": "virtual-list", "input": "touch", "name": "tap", "screen": "tab-lists", "steps": [["tap", "mail-3"]], "expect": [{"id": "lists-status", "name": "Last: Opened Team lunch"}, {"id": "mail-3", "states": {"selected": true}}]},
     {"widget": "virtual-list", "input": "screen-reader", "name": "Click", "screen": "tab-lists", "steps": [["a11y", "mail-1", "Click"]], "expect": [{"id": "lists-status", "name": "Last: Opened Welcome"}]},
     {"widget": "virtual-list", "input": "screen-reader", "name": "Refresh button", "screen": "tab-lists", "steps": [["a11y", "inbox-refresh", "Click"], ["settle"]], "expect": [{"id": "lists-status", "name": "Last: Refreshed 1"}]},
-    {"widget": "virtual-list", "input": "screen-reader", "name": "context menu runs a swipe action", "screen": "tab-lists", "steps": [["a11y", "mail-2", "ShowContextMenu"], ["a11y", "mail-2-menu-1", "Click"], ["settle"]], "expect": [{"id": "lists-status", "name": "Last: Archived"}]}
+    {"widget": "virtual-list", "input": "screen-reader", "name": "context menu runs a swipe action", "screen": "tab-lists", "steps": [["a11y", "mail-2", "ShowContextMenu"], ["a11y", "mail-2-menu-1", "Click"], ["settle"]], "expect": [{"id": "lists-status", "name": "Last: Archived"}]},
+    {"widget": "virtual-list", "input": "keyboard", "name": "type to find", "screen": "tab-lists", "steps": [["key", "tab"], ["key", "tab"], ["type", "rel"], ["key", "enter"]], "expect": [{"id": "lists-status", "name": "Last: Opened Release notes"}], "focus": "inbox"},
+    {"widget": "virtual-list", "input": "keyboard", "name": "Alt+Down", "screen": "tab-lists", "steps": [["key", "tab"], ["key", "tab"], ["key", "down"], ["key", "alt-down"]], "expect": [{"id": "lists-status", "name": "Last: Moved to 2"}], "focus": "inbox"},
+    {"widget": "list-reorder", "input": "screen-reader", "name": "Move down", "screen": "tab-lists", "steps": [["a11y", "fav-home", "CustomAction", {"label": "Move down"}]], "expect": [{"id": "lists-status", "name": "Last: Moved Home to 2"}]},
+    {"widget": "list-row", "input": "screen-reader", "name": "Archive action", "screen": "tab-lists", "steps": [["a11y", "mail-1", "CustomAction", {"label": "Archive"}]], "expect": [{"id": "lists-status", "name": "Last: Archived"}]}
   ]
 }

@@ -1,5 +1,6 @@
 //! The Lists screen: a grouped settings list (a switch row, a chevron row, a plain row) in a scroll view, a card and
-//! avatars, then a long virtual inbox with sticky section headers, pull to refresh and swipe actions. What each
+//! avatars, then a long virtual inbox with sticky section headers, pull to refresh, swipe actions, reordering and
+//! type to find; scroll views and the inbox show scrollbars. What each
 //! did shows in the live status `lists-status` (docs/examples-widgets.md).
 
 use std::time::Duration;
@@ -26,6 +27,8 @@ pub struct ListsScreen {
     airplane: bool,
     inbox: Entity<VirtualListState>,
     mail: Mail,
+    /// The reorderable favourites, in the user's order.
+    favourites: Vec<SharedString>,
     refreshed: usize,
     last: SharedString,
 }
@@ -67,6 +70,7 @@ impl ListsScreen {
             airplane: false,
             inbox,
             mail,
+            favourites: ["Home", "Work", "Gym"].map(SharedString::from).to_vec(),
             refreshed: 0,
             last: "none".into(),
         }
@@ -140,6 +144,31 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
                         .subtitle("Parallax One"),
                 ),
         );
+    // After the inbox, so the rows above keep their Tab order.
+    let favourites = List::new("lists-favourites")
+        .label("Favourites")
+        .list_style(ListStyle::InsetGrouped)
+        .section(
+            ListSection::new("section-favourites")
+                .header("Favourites")
+                .rows(s.favourites.iter().map(|place| {
+                    ListRow::new(SharedString::from(format!("fav-{place}")))
+                        .accessibility_id(format!("fav-{}", place.to_lowercase()))
+                        .title(place.clone())
+                }))
+                .on_reorder({
+                    let demo = cx.entity().downgrade();
+                    move |from, to, _, cx| {
+                        demo.update(cx, |demo, cx| {
+                            let places = &mut demo.screens.lists.favourites;
+                            let place = places.remove(from);
+                            places.insert(to, place.clone());
+                            record(demo, format!("Moved {place} to {}", to + 1), cx);
+                        })
+                        .ok();
+                    }
+                }),
+        );
     let card = Card::new("card-trip")
         .accessibility_id("card-trip")
         .label("Lisbon trip")
@@ -178,6 +207,26 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
         .accessibility_id("inbox")
         .label("Inbox")
         .h(px(170.))
+        .text_value({
+            let mail = s.mail.clone();
+            move |ix, _| {
+                mail[ix.section]
+                    .get(ix.row)
+                    .map_or("".into(), |(_, subject)| subject.clone())
+            }
+        })
+        .on_reorder({
+            let demo = demo_entity.clone();
+            move |from, to, _, cx| {
+                demo.update(cx, |demo, cx| {
+                    let section = &mut demo.screens.lists.mail[from.section];
+                    let mail = section.remove(from.row);
+                    section.insert(to.row, mail);
+                    record(demo, format!("Moved to {}", to.row + 1), cx);
+                })
+                .ok();
+            }
+        })
         .header(|section, _, cx| {
             div()
                 .px(cx.theme().lists.row_padding_x)
@@ -255,6 +304,7 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
                 .child(avatars),
         )
         .child(inbox)
+        .child(favourites)
         .child(
             node("lists-status")
                 .role(Role::Status)

@@ -14,6 +14,7 @@
 //   ["key", "Enter"]           a key press (Playwright's key names)    ["type", "Ada"]   text typed
 //   ["a11y", id, "Click"]      a screen reader's activation of the element: a click on it
 //   ["a11y", id, "SetValue", {"value": "Ada"}]   a screen reader user's entry: focus the field's input, type
+//   ["a11y", id, "CustomAction", {"label": "Move down"}]   a screen reader's custom action: its button's click
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 
@@ -99,6 +100,11 @@ const commands = {
       await page.evaluate(`${element(id)}.focus()`);
       await sleep(200);
       return page.keyboard.insertText(data.value);
+    }
+    if (action === "CustomAction") {
+      // A custom action is a labelled button inside the node's element (patch 0120, web-a11y.md).
+      const button = `${element(id)}.querySelector(${JSON.stringify(`button[aria-label="${data.label}"]`)})`;
+      return page.evaluate(`${button}.click()`);
     }
     throw new Error(`widgets-web: no screen reader action ${action}`);
   },

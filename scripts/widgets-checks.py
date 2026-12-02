@@ -75,6 +75,8 @@ KEYS = {
                   "vk": [16, 9]},
     "escape": {"web": "Escape", "evdev": [1], "android": ["KEYCODE_ESCAPE"], "hid": [41], "vk": [27]},
     "backspace": {"web": "Backspace", "evdev": [14], "android": ["KEYCODE_DEL"], "hid": [42], "vk": [8]},
+    "alt-down": {"web": "Alt+ArrowDown", "evdev": [56, 108], "android": ["KEYCODE_ALT_LEFT", "KEYCODE_DPAD_DOWN"],
+                 "vk": [18, 40]},
     "f5": {"web": "F5", "evdev": [63], "android": ["KEYCODE_F5"], "hid": [62], "vk": [116]},
     "shift-f10": {"web": "Shift+F10", "evdev": [42, 68], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_F10"],
                   "vk": [16, 121]},
@@ -102,7 +104,8 @@ class Atspi:
     weston-touch.py. Bounds are window px = Weston's logical px (kiosk shell, scale 1)."""
     api, match, open_verb = "atspi", "id", "click"
     keys = "evdev"
-    a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}"}
+    a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}",
+                  "CustomAction": lambda data: f"action={data['label']}"}
 
     def __init__(self):
         self.app = None
@@ -327,7 +330,7 @@ class Web:
     `firefox` runs the mouse rows, `firefox-touch` the touch rows, both the keyboard and screen-reader rows."""
     api, match, open_verb = "web", "id", "click"
     keys = "web"
-    a11y_verbs = {"Click": None, "SetValue": None}
+    a11y_verbs = {"Click": None, "SetValue": None, "CustomAction": None}
 
     def __init__(self):
         browser = os.environ["WIDGETS_BROWSER"]

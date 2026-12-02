@@ -208,8 +208,15 @@ def do(pid, name, verb):
     if verb.startswith("set-text="):
         node.queryEditableText().setTextContents(verb.split("=", 1)[1])
         return
+    if verb.startswith("action="):
+        # A custom action (patch 0120) is an Action-interface action named by its label.
+        action, label = node.queryAction(), verb.split("=", 1)[1]
+        names = [action.getName(i) for i in range(action.nActions)]
+        if label not in names or not action.doAction(names.index(label)):
+            sys.exit(f'a11y-atspi: "{name}" has no action "{label}" (has {names})')
+        return
     if verb not in VERBS:
-        sys.exit(f"a11y-atspi: unknown verb {verb}; one of {', '.join(VERBS)}, set-value=N or set-text=T")
+        sys.exit(f"a11y-atspi: unknown verb {verb}; one of {', '.join(VERBS)}, set-value=N, set-text=T or action=LABEL")
     if not VERBS[verb](node):
         sys.exit(f'a11y-atspi: "{name}" refused {verb}')
 
