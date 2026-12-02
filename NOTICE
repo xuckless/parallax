@@ -162,20 +162,22 @@ scripts/vendor-zed.py (tooling, not in any published crate) is ported from GPUI 
 
 parallax-widgets includes code ported from GPUI Kit's gpui-base (https://github.com/longbridge/gpui-kit,
 crates/base @ 57db94a: theme tokens, root, positioner, popup, focus trap, popover, button, tooltip, dialog, alert
-dialog, sheet and their helpers; the text field's mask pattern) and its component crate's menus and window overlays
+dialog, sheet and their helpers; the text field's mask pattern) and its component crate's menus, window overlays, select, combobox and list rules
 (crates/component @ 57db94a), licensed under the Apache License 2.0 (LICENSE-GPUI-KIT in parallax-widgets,
 third_party/gpui-kit/LICENSE, third_party/gpui-kit/PORTED.md). Copyright 2024 - 2026 Longbridge.
 
 parallax-widgets includes code ported from React Aria (https://github.com/adobe/react-spectrum, packages/react-aria
 @ 0621b6d: overlay available space and max height, overlays/calculatePosition.ts; hover rules,
-interactions/useHover.ts), licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets,
+interactions/useHover.ts; list scrolling and type-ahead, selection/useSelectableCollection.ts and
+selection/useTypeSelect.ts; combobox text rules, react-stately combobox/useComboBoxState.ts), licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets,
 third_party/react-aria/LICENSE, third_party/react-aria/PORTED.md). Copyright 2020 Adobe.
 
 parallax-ext and parallax-platform port Flutter's LengthLimitingTextInputFormatter
 (packages/flutter/lib/src/services/text_formatter.dart, 3.50.1, with text_formatter_test.dart), under the BSD
 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
 
-parallax-widgets ports Flutter's bottom sheet drag rule (packages/flutter/lib/src/material/bottom_sheet.dart, 3.50.1),
+parallax-widgets ports Flutter's bottom sheet drag rule (packages/flutter/lib/src/material/bottom_sheet.dart, 3.50.1)
+and its dropdown menu's open-on-tap (packages/flutter/lib/src/material/dropdown_menu.dart, 3.50.1),
 under the BSD 3-Clause License (LICENSE-FLUTTER in parallax-widgets, third_party/flutter/LICENSE). Copyright 2014 The
 Flutter Authors.
 

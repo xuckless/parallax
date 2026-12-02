@@ -23,8 +23,8 @@ use crate::{
     ActiveTheme as _, ControlSize, SelectRoot, StateStyle, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     select_list::{
-        ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup, ListState, ListStyles,
-        ListSurface, MotionOverride, OPEN_CONTEXT, Outline, RenderItem, SelectAndTab,
+        ClearAction, ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup, ListState,
+        ListStyles, ListSurface, MotionOverride, OPEN_CONTEXT, Outline, RenderItem, SelectAndTab,
         SelectAndTabPrev, SelectItem, Target, TypeAhead, TypeSpace, anchored_list, resolve,
         trailing, transition, trigger_box, trigger_states, type_ahead, typed_text,
     },
@@ -477,7 +477,7 @@ impl RenderOnce for Select {
         let lit = (open || focus_handle.is_focused(window)) && !disabled;
         let clear = (self.cleanable && title.is_some() && !disabled).then(|| {
             let state = state.clone();
-            let clear: Rc<dyn Fn(&mut Window, &mut App)> =
+            let clear: ClearAction =
                 Rc::new(move |_, cx| state.update(cx, |state, cx| state.clear(cx)));
             (self.clear_label, clear)
         });

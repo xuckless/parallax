@@ -5,7 +5,8 @@
 // third_party/react-aria/LICENSE): `react-stately/src/combobox/useComboBoxState.ts`'s rules for typed text — clearing
 // the text clears the choice, leaving the field commits or reverts it (`commitValue`, `allowsCustomValue`), a list
 // closed for want of matches reopens when options arrive (`closedDueToEmpty`), `onInputChange` (our `Query` event).
-// From flutter/flutter `material/dropdown_menu.dart` @ 3.50.1 (BSD-3-Clause, see third_party/flutter/LICENSE): a tap
+// From flutter/flutter packages/flutter/lib/src/material/dropdown_menu.dart @ 3.50.1 (Copyright 2014 The Flutter
+// Authors. BSD-3-Clause, see third_party/flutter/LICENSE): a tap
 // on the field opens the list (touch only here, so a mouse click still just places the caret).
 
 //! A themed combobox: the WAI-ARIA editable combobox with list autocomplete and automatic selection. Typing
@@ -26,8 +27,8 @@ use crate::{
     ComboboxRoot, ControlSize, LayoutDirection, StateStyle, StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     select_list::{
-        Filter, ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup, ListState,
-        ListStyles, ListSurface, MotionOverride, OPEN_CONTEXT, RenderItem, SelectAndTab,
+        ClearAction, Filter, ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup,
+        ListState, ListStyles, ListSurface, MotionOverride, OPEN_CONTEXT, RenderItem, SelectAndTab,
         SelectAndTabPrev, SelectItem, Target, anchored_list, contains, matches, trailing,
         transition,
     },
@@ -582,7 +583,7 @@ impl RenderOnce for Combobox {
         };
         let clear = (self.cleanable && has_value && !disabled).then(|| {
             let state = state.clone();
-            let clear: Rc<dyn Fn(&mut Window, &mut App)> =
+            let clear: ClearAction =
                 Rc::new(move |window, cx| state.update(cx, |state, cx| state.clear(window, cx)));
             (self.clear_label, clear)
         });

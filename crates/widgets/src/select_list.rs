@@ -781,12 +781,15 @@ impl Outline {
     }
 }
 
+/// What a clear button does.
+pub(crate) type ClearAction = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// The trigger's trailing control: a ✕ button that runs `clear` (gpui-kit's `cleanable`) when given, else the ▾.
 /// Both are at least the touch-target minimum wide and tall (the extra is transparent and may overhang the visible
 /// box), so a finger can hit them. A press on the ✕ does not reach the trigger. The ✕'s accessibility id is
 /// `<id>-clear`.
 pub(crate) fn trailing(
-    clear: Option<(SharedString, Rc<dyn Fn(&mut Window, &mut App)>)>,
+    clear: Option<(SharedString, ClearAction)>,
     look: &ListLook,
     cx: &App,
 ) -> AnyElement {
@@ -930,7 +933,9 @@ pub(crate) fn anchored_list<S: ListOwner>(
             // The options these lines draw, copied out so `render_item` can borrow the app.
             let read = state.read(cx);
             let rows = read.rows();
-            let visible: Vec<(usize, Line, Option<(usize, SelectItem)>)> = range
+            // (line index, line, the option it draws: index and a copy)
+            type Visible = (usize, Line, Option<(usize, SelectItem)>);
+            let visible: Vec<Visible> = range
                 .filter_map(|ix| lines.get(ix).map(|line| (ix, line)))
                 .map(|(ix, line)| {
                     let option = match line {
@@ -1366,11 +1371,33 @@ mod tests {
     fn an_empty_list() {
         let open = Open { active: None };
         #[rustfmt::skip]
-        let rows: &[(&str, bool, ListPopup, ListInput, ListPopup, Option<usize>)] = &[
+        type Row = (&'static str, bool, ListPopup, ListInput, ListPopup, Option<usize>);
+        let rows: &[Row] = &[
             // name, loading, state, input, next, commit
-            ("does not open", false, Closed, show(Target::Selected), Closed, None),
-            ("opens with nothing active while loading", true, Closed, show(Target::Selected), open, None),
-            ("next stays", true, open, Highlight(Target::Next), open, None),
+            (
+                "does not open",
+                false,
+                Closed,
+                show(Target::Selected),
+                Closed,
+                None,
+            ),
+            (
+                "opens with nothing active while loading",
+                true,
+                Closed,
+                show(Target::Selected),
+                open,
+                None,
+            ),
+            (
+                "next stays",
+                true,
+                open,
+                Highlight(Target::Next),
+                open,
+                None,
+            ),
             ("end stays", true, open, Highlight(Target::Last), open, None),
             ("enter closes", true, open, Commit, Closed, None),
             ("pick is rejected", true, open, Pick(0), open, None),
@@ -1433,18 +1460,55 @@ mod tests {
         };
         let option = |row, divider| Line::Option { row, divider };
         #[rustfmt::skip]
-        let rows: Vec<(&str, Vec<Option<&str>>, bool, Vec<Line>)> = vec![
-            ("no groups", vec![None, None], false, vec![option(0, false), option(1, false)]),
-            ("one group", vec![Some("Fruit"), Some("Fruit")], false,
-                vec![header("Fruit", false), option(0, false), option(1, false)]),
-            ("two groups", vec![Some("Fruit"), Some("Veg")], false,
-                vec![header("Fruit", false), option(0, false), header("Veg", true), option(1, false)]),
-            ("an untitled group: a divider only", vec![Some("Fruit"), Some("")], false,
-                vec![header("Fruit", false), option(0, false), option(1, true)]),
-            ("ungrouped after a group", vec![Some("Fruit"), None], false,
-                vec![header("Fruit", false), option(0, false), option(1, true)]),
-            ("loading", vec![None], true, vec![option(0, false), Line::Loading { divider: true }]),
-            ("loading, nothing yet", vec![], true, vec![Line::Loading { divider: false }]),
+        type Row = (&'static str, Vec<Option<&'static str>>, bool, Vec<Line>);
+        let rows: Vec<Row> = vec![
+            (
+                "no groups",
+                vec![None, None],
+                false,
+                vec![option(0, false), option(1, false)],
+            ),
+            (
+                "one group",
+                vec![Some("Fruit"), Some("Fruit")],
+                false,
+                vec![header("Fruit", false), option(0, false), option(1, false)],
+            ),
+            (
+                "two groups",
+                vec![Some("Fruit"), Some("Veg")],
+                false,
+                vec![
+                    header("Fruit", false),
+                    option(0, false),
+                    header("Veg", true),
+                    option(1, false),
+                ],
+            ),
+            (
+                "an untitled group: a divider only",
+                vec![Some("Fruit"), Some("")],
+                false,
+                vec![header("Fruit", false), option(0, false), option(1, true)],
+            ),
+            (
+                "ungrouped after a group",
+                vec![Some("Fruit"), None],
+                false,
+                vec![header("Fruit", false), option(0, false), option(1, true)],
+            ),
+            (
+                "loading",
+                vec![None],
+                true,
+                vec![option(0, false), Line::Loading { divider: true }],
+            ),
+            (
+                "loading, nothing yet",
+                vec![],
+                true,
+                vec![Line::Loading { divider: false }],
+            ),
         ];
         for (name, groups, loading, expected) in rows {
             assert_eq!(lines(&groups, loading), expected, "{name}");
