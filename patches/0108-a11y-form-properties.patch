@@ -6,14 +6,14 @@ What:
   dialog), `aria_autocomplete(accesskit::AutoComplete)` (`aria-autocomplete`: list, inline, both),
   `aria_invalid(bool)` (`aria-invalid="true"`, AccessKit `Invalid::True`) and `aria_required(bool)`
   (`aria-required`), and the states `aria_disabled(bool)`, `aria_busy(bool)`, `aria_modal(bool)`,
-  `aria_hidden(bool)` (AccessKit's `disabled`, `busy`, `modal`, `hidden` flags). Each is a field of
-  `AriaProperties` written by `write_a11y_info`, next to its peers.
+  `aria_hidden(bool)` (AccessKit's `disabled`, `busy`, `modal`, `hidden` flags). They are kept in
+  `window/a11y/form.rs` (new: `FormProperties`, one table row per flag), so div.rs gets one `AriaProperties` field
+  and one `write` call in `write_a11y_info` beside the setters.
 - `aria_invalid` takes a bool: AccessKit's `Grammar` / `Spelling` belong to text ranges a spell checker marks,
   which GPUI has no setter for.
 
-Tests: `test_write_a11y_info_form_properties` (div.rs, one row per setter) and
-`window::a11y::form_tests::form_setters_reach_the_tree` (new test-only file: the test platform's tree out, one row
-per setter); scripts/patch-test.sh. What each adapter shows: docs/widgets-a11y-props.md.
+Tests: `window::a11y::form_tests::form_setters_reach_the_tree` (new test-only file: the test platform's tree out,
+one row per setter); scripts/patch-test.sh. What each adapter shows: docs/widgets-a11y-props.md.
 
 Why: Parallax's widgets need them (WAI-ARIA APG): a menu button and a select say which popup they open, a combobox
 says it filters a list, a form field says it is required or invalid, a loading list is busy, a dialog modal, a
@@ -26,7 +26,7 @@ element per property (parallax-widgets' `A11yDisabled`), which a combobox field 
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index 31f78cd..bb51c48 100644
+index 31f78cd..3ff932b 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
 @@ -1573,6 +1573,61 @@ pub trait StatefulInteractiveElement: InteractiveElement {
@@ -36,171 +36,144 @@ index 31f78cd..bb51c48 100644
 +    /// Say that activating this element opens a popup of the given kind (`aria-haspopup`): a menu button's
 +    /// `HasPopup::Menu`, a select's or combobox's `HasPopup::Listbox`, a date field's `HasPopup::Dialog`.
 +    fn aria_has_popup(mut self, has_popup: accesskit::HasPopup) -> Self {
-+        self.interactivity().aria.has_popup = Some(has_popup);
++        self.interactivity().aria.form.has_popup = Some(has_popup);
 +        self
 +    }
 +
 +    /// Say how a text field or combobox completes what is typed (`aria-autocomplete`): `AutoComplete::List`
 +    /// when it filters a list of suggestions, `Inline` when it completes the text in place, `Both`.
 +    fn aria_autocomplete(mut self, auto_complete: accesskit::AutoComplete) -> Self {
-+        self.interactivity().aria.auto_complete = Some(auto_complete);
++        self.interactivity().aria.form.auto_complete = Some(auto_complete);
 +        self
 +    }
 +
 +    /// Mark the value of this form control as invalid (`aria-invalid="true"`). Say why with
 +    /// [`aria_description`][Self::aria_description].
 +    fn aria_invalid(mut self, invalid: bool) -> Self {
-+        self.interactivity().aria.invalid = invalid;
++        self.interactivity().aria.form.invalid = invalid;
 +        self
 +    }
 +
 +    /// Mark this form control as one the user must fill in (`aria-required`).
 +    fn aria_required(mut self, required: bool) -> Self {
-+        self.interactivity().aria.required = required;
++        self.interactivity().aria.form.required = required;
 +        self
 +    }
 +
 +    /// Mark this control as disabled (`aria-disabled`): assistive technology reads it as unavailable and offers no
 +    /// action on it.
 +    fn aria_disabled(mut self, disabled: bool) -> Self {
-+        self.interactivity().aria.disabled = disabled;
++        self.interactivity().aria.form.disabled = disabled;
 +        self
 +    }
 +
 +    /// Mark this element as busy (`aria-busy`): its content is loading or changing, so assistive technology waits
 +    /// before reading it (a list fetching its rows).
 +    fn aria_busy(mut self, busy: bool) -> Self {
-+        self.interactivity().aria.busy = busy;
++        self.interactivity().aria.form.busy = busy;
 +        self
 +    }
 +
 +    /// Mark this element as modal (`aria-modal`): a dialog or sheet the user must close before using the rest of
 +    /// the window.
 +    fn aria_modal(mut self, modal: bool) -> Self {
-+        self.interactivity().aria.modal = modal;
++        self.interactivity().aria.form.modal = modal;
 +        self
 +    }
 +
 +    /// Hide this element and its subtree from assistive technology (`aria-hidden`), while it stays on screen: a
 +    /// decoration, or content that is closing.
 +    fn aria_hidden(mut self, hidden: bool) -> Self {
-+        self.interactivity().aria.hidden = hidden;
++        self.interactivity().aria.form.hidden = hidden;
 +        self
 +    }
 +
      /// Make this element a live region: assistive technology reads its label (or value) out whenever it
      /// changes, without moving focus there (`aria-live`). Descendants inherit it; `Live::Off` stops that.
      /// For a one-off message, use [`Window::announce`](crate::Window::announce).
-@@ -2326,6 +2381,14 @@ pub(crate) struct AriaProperties {
+@@ -2326,6 +2381,7 @@ pub(crate) struct AriaProperties {
      pub(crate) row_count: Option<usize>,
      pub(crate) column_count: Option<usize>,
      pub(crate) live: Option<accesskit::Live>,
-+    pub(crate) has_popup: Option<accesskit::HasPopup>,
-+    pub(crate) auto_complete: Option<accesskit::AutoComplete>,
++    pub(crate) form: crate::window::a11y::form::FormProperties,
+ }
+ 
+ /// The interactivity struct. Powers all of the general-purpose
+@@ -4055,6 +4111,7 @@ impl Interactivity {
+         if let Some(live) = self.aria.live {
+             node.set_live(live);
+         }
++        self.aria.form.write(node);
+         if !self.click_listeners.is_empty() {
+             node.add_action(accesskit::Action::Click);
+         }
+diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
+index 28f95af..7b50e82 100644
+--- a/gpui-pre/src/window/a11y.rs
++++ b/gpui-pre/src/window/a11y.rs
+@@ -103,6 +103,9 @@ use crate::*;
+ pub(crate) mod activation;
+ pub(crate) mod announce;
+ mod aria_sets;
++pub(crate) mod form;
++#[cfg(test)]
++mod form_tests;
+ pub(crate) mod password;
+ mod set_value;
+ pub use password::PASSWORD_MASKING_CHARACTER;
+diff --git a/gpui-pre/src/window/a11y/form.rs b/gpui-pre/src/window/a11y/form.rs
+new file mode 100644
+index 0000000..b89ad08
+--- /dev/null
++++ b/gpui-pre/src/window/a11y/form.rs
+@@ -0,0 +1,47 @@
++//! The form and state properties GPUI's builder lacked (`aria_has_popup`, `aria_autocomplete`, `aria_invalid`,
++//! `aria_required`, `aria_disabled`, `aria_busy`, `aria_modal`, `aria_hidden`): what an element set, and how it
++//! reaches its AccessKit node. Kept out of div.rs so the hook there stays one field and one call.
++
++use accesskit::{AutoComplete, HasPopup, Invalid, Node};
++
++/// What an element's form setters said; each is off until set.
++#[derive(Default)]
++pub(crate) struct FormProperties {
++    pub(crate) has_popup: Option<HasPopup>,
++    pub(crate) auto_complete: Option<AutoComplete>,
 +    pub(crate) invalid: bool,
 +    pub(crate) required: bool,
 +    pub(crate) disabled: bool,
 +    pub(crate) busy: bool,
 +    pub(crate) modal: bool,
 +    pub(crate) hidden: bool,
- }
- 
- /// The interactivity struct. Powers all of the general-purpose
-@@ -4055,6 +4118,30 @@ impl Interactivity {
-         if let Some(live) = self.aria.live {
-             node.set_live(live);
-         }
-+        if let Some(has_popup) = self.aria.has_popup {
++}
++
++type Flag = (fn(&FormProperties) -> bool, fn(&mut Node));
++
++/// (is it set, the node's setter) for each on/off property. To add one, add a field and a row.
++const FLAGS: [Flag; 6] = [
++    (|p| p.required, Node::set_required),
++    (|p| p.disabled, Node::set_disabled),
++    (|p| p.busy, Node::set_busy),
++    (|p| p.modal, Node::set_modal),
++    (|p| p.hidden, Node::set_hidden),
++    (|p| p.invalid, |node| node.set_invalid(Invalid::True)),
++];
++
++impl FormProperties {
++    /// Writes what was set onto the element's node.
++    pub(crate) fn write(&self, node: &mut Node) {
++        if let Some(has_popup) = self.has_popup {
 +            node.set_has_popup(has_popup);
 +        }
-+        if let Some(auto_complete) = self.aria.auto_complete {
++        if let Some(auto_complete) = self.auto_complete {
 +            node.set_auto_complete(auto_complete);
 +        }
-+        if self.aria.invalid {
-+            node.set_invalid(accesskit::Invalid::True);
-+        }
-+        if self.aria.required {
-+            node.set_required();
-+        }
-+        if self.aria.disabled {
-+            node.set_disabled();
-+        }
-+        if self.aria.busy {
-+            node.set_busy();
-+        }
-+        if self.aria.modal {
-+            node.set_modal();
-+        }
-+        if self.aria.hidden {
-+            node.set_hidden();
-+        }
-         if !self.click_listeners.is_empty() {
-             node.add_action(accesskit::Action::Click);
-         }
-@@ -5844,6 +5931,50 @@ mod tests {
-         assert_eq!(node.position_in_set(), Some(0));
-     }
- 
-+    /// One row per form setter: (row name, the builder, what the node must say).
-+    #[test]
-+    fn test_write_a11y_info_form_properties() {
-+        type Check = fn(&accesskit::Node) -> bool;
-+        let rows: [(&str, fn(Stateful<Div>) -> Stateful<Div>, Check); 10] = [
-+            (
-+                "has_popup listbox",
-+                |d| d.aria_has_popup(accesskit::HasPopup::Listbox),
-+                |n| n.has_popup() == Some(accesskit::HasPopup::Listbox),
-+            ),
-+            (
-+                "autocomplete list",
-+                |d| d.aria_autocomplete(accesskit::AutoComplete::List),
-+                |n| n.auto_complete() == Some(accesskit::AutoComplete::List),
-+            ),
-+            (
-+                "invalid",
-+                |d| d.aria_invalid(true),
-+                |n| n.invalid() == Some(accesskit::Invalid::True),
-+            ),
-+            (
-+                "valid says nothing",
-+                |d| d.aria_invalid(false),
-+                |n| n.invalid().is_none(),
-+            ),
-+            ("required", |d| d.aria_required(true), |n| n.is_required()),
-+            (
-+                "not required",
-+                |d| d.aria_required(false),
-+                |n| !n.is_required(),
-+            ),
-+            ("disabled", |d| d.aria_disabled(true), |n| n.is_disabled()),
-+            ("busy", |d| d.aria_busy(true), |n| n.is_busy()),
-+            ("modal", |d| d.aria_modal(true), |n| n.is_modal()),
-+            ("hidden", |d| d.aria_hidden(true), |n| n.is_hidden()),
-+        ];
-+        for (name, build, check) in rows {
-+            let mut element = build(div().id("field"));
-+            let mut node = accesskit::Node::new(accesskit::Role::ComboBox);
-+            element.interactivity().write_a11y_info(&mut node);
-+            assert!(check(&node), "{name}: {node:?}");
++        for (is_set, set) in FLAGS {
++            if is_set(self) {
++                set(node);
++            }
 +        }
 +    }
-+
-     #[test]
-     fn test_write_a11y_info_aria_level_counts_from_one() {
-         let mut interactivity = Interactivity::default();
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 28f95af..32b3640 100644
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
-@@ -103,6 +103,8 @@ use crate::*;
- pub(crate) mod activation;
- pub(crate) mod announce;
- mod aria_sets;
-+#[cfg(test)]
-+mod form_tests;
- pub(crate) mod password;
- mod set_value;
- pub use password::PASSWORD_MASKING_CHARACTER;
++}
 diff --git a/gpui-pre/src/window/a11y/form_tests.rs b/gpui-pre/src/window/a11y/form_tests.rs
 new file mode 100644
 index 0000000..9f14b0f
