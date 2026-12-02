@@ -19,7 +19,7 @@ a tab focuses the screen's first control, so a keyboard user lands on it; Tab an
 | Buttons | `screen-buttons` | "Save" (`button-save`) counts presses into a polite live status (`button-status`); "Details" (`popover-trigger`) opens a popover whose content (`popover-body`) has "Close" (`popover-close`); Escape closes it too |
 | Text field | `screen-text-field` | the "Name" field (`field-name`) |
 | Select | `screen-select` | batch 2: select and combobox |
-| Overlays | `screen-overlays` | batch 2: tooltip, menu, dialog, sheet |
+| Overlays | `screen-overlays` | "Bold" (`button-bold`) has a tooltip (`tooltip-bold`); "Edit" (`menu-edit-button`) opens a menu (`menu-edit`: `menu-cut`, the `menu-wrap` check row, the `menu-share` submenu with `menu-mail`); "Delete" (`dialog-open`) opens an alert dialog (`dialog-delete`: `dialog-cancel`, `dialog-confirm`); "Filters" (`sheet-open`) a bottom sheet (`sheet-filters`: `sheet-done`). What each did shows in the live status `overlay-status` |
 | Dates | `screen-dates` | batch 2: calendar and date picker |
 | Controls | `screen-controls` | batch 2: slider, switch, checkbox, radio |
 

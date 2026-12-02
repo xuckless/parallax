@@ -1,14 +1,20 @@
 //! The demo's screens, one row of `SCREENS` each: a widget group with every widget's accessibility node named by a
 //! stable id, the ids a11y/expected.json's rows use (docs/examples-widgets.md).
 
+use std::rc::Rc;
+
 use parallax::gpui::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Role, Stateful,
-    Window, accesskit::Live, div, prelude::*,
+    Action, AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Role,
+    Stateful, Window, accesskit::Live, div, prelude::*,
 };
 use parallax::parallax_widgets::{
-    ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState, Combobox,
-    ComboboxState, DatePicker, DatePickerState, Popover, Radio, RadioGroup, Select, SelectItem,
-    SelectState, Slider, SliderState, Switch, jiff::civil::date, text_field,
+    ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
+    CloseReason, Combobox, ComboboxState, DatePicker, DatePickerState, Dialog, DropdownMenu,
+    MenuItem, Modals, Placement, Popover, Radio, RadioGroup, Select, SelectItem, SelectState,
+    Slider, SliderState, Switch, Tooltip,
+    actions::{Cancel, Confirm},
+    jiff::civil::date,
+    text_field,
 };
 
 use crate::{
@@ -48,12 +54,11 @@ pub const SCREENS: [Screen; 6] = [
         draw: select,
         first: |screens, cx| Some(screens.fruit.focus_handle(cx)),
     },
-    // batch 2: tooltip, menu, dialog, sheet (overlays lane).
     Screen {
         tab: "tab-overlays",
         label: "Overlays",
-        draw: |_, _, cx| coming("screen-overlays", "Tooltip, Menu, Dialog and Sheet", cx),
-        first: |_, _| None,
+        draw: overlays,
+        first: |screens, _| Some(screens.bold.clone()),
     },
     Screen {
         tab: "tab-dates",
@@ -88,6 +93,11 @@ pub struct Screens {
     /// Select and combobox: a fruit (Cherry chosen, Blueberry disabled) and a language typed with suggestions.
     fruit: Entity<SelectState>,
     language: Entity<ComboboxState>,
+    /// Overlays: what the menu, dialog or sheet last did (a polite live status), the menu's check row, and the
+    /// tooltip's trigger (the screen's first control).
+    last: &'static str,
+    wrap: bool,
+    bold: FocusHandle,
 }
 
 impl Screens {
@@ -129,6 +139,9 @@ impl Screens {
                     cx,
                 )
             }),
+            last: "none",
+            wrap: false,
+            bold: cx.focus_handle().tab_stop(true),
         }
     }
 }
@@ -141,13 +154,6 @@ fn column(id: &'static str, label: &'static str, cx: &Context<Demo>) -> Stateful
         .flex()
         .flex_col()
         .gap(cx.theme().size.overlay_padding)
-}
-
-/// A batch 2 spot: the screen's label until its lane fills it.
-fn coming(id: &'static str, label: &'static str, cx: &mut Context<Demo>) -> AnyElement {
-    column(id, label, cx)
-        .child(format!("{label}: coming in batch 2"))
-        .into_any_element()
 }
 
 /// Buttons and the popover: "Save" counts presses into a polite live status; "Details" opens a popover whose
@@ -330,5 +336,179 @@ fn dates(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
             ),
         )
         .child(Calendar::new("calendar", &calendar).accessibility_id("calendar"))
+        .into_any_element()
+}
+
+/// Records what an overlay did into the screen's live status.
+fn record(demo: &Entity<Demo>, last: &'static str, cx: &mut App) {
+    demo.update(cx, |demo, cx| {
+        demo.screens.last = last;
+        cx.notify();
+    });
+}
+
+/// A button that dispatches `action` from inside the dialog it sits in (its focus is there), so the dialog's own
+/// decision and close order run.
+fn dispatching(id: &'static str, label: &'static str, action: impl Action + Clone) -> Button {
+    Button::new(id)
+        .accessibility_id(id)
+        .accessibility_label(label)
+        .child(label)
+        .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+}
+
+/// Tooltip, menu, dialog and sheet: "Bold" has a tooltip; "Edit" opens a menu (Cut, a Word wrap check row, a Share
+/// submenu with Mail); "Delete…" opens an alert dialog (Cancel, Delete); "Filters" opens a bottom sheet (Done). What
+/// each did shows in the live status `overlay-status`.
+fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let entity = cx.entity();
+    let on = |last: &'static str| {
+        let entity = entity.clone();
+        move |_: &mut Window, cx: &mut App| record(&entity, last, cx)
+    };
+    let wrap = demo.screens.wrap;
+    let toggle_wrap = {
+        let entity = entity.clone();
+        move |_: &mut Window, cx: &mut App| {
+            entity.update(cx, |demo, cx| {
+                demo.screens.wrap = !demo.screens.wrap;
+                demo.screens.last = if demo.screens.wrap {
+                    "Word wrap on"
+                } else {
+                    "Word wrap off"
+                };
+                cx.notify();
+            })
+        }
+    };
+    let bold = Tooltip::new("tooltip-bold", "Bold text")
+        .accessibility_id("tooltip-bold")
+        .trigger(
+            Button::new("button-bold")
+                .accessibility_id("button-bold")
+                .accessibility_label("Bold")
+                .track_focus(&demo.screens.bold)
+                .child("B")
+                .on_click({
+                    let entity = entity.clone();
+                    move |_, _, cx| record(&entity, "Bold", cx)
+                }),
+        );
+    let menu = DropdownMenu::new("menu-edit")
+        .label("Edit")
+        .accessibility_id("menu-edit")
+        .trigger(
+            Button::new("menu-edit-button")
+                .accessibility_id("menu-edit-button")
+                .accessibility_label("Edit")
+                .variant(ButtonVariant::Secondary)
+                .child("Edit"),
+        )
+        .items([
+            MenuItem::new("Cut")
+                .shortcut("Ctrl+X")
+                .accessibility_id("menu-cut")
+                .on_select(on("Cut")),
+            MenuItem::checkbox("Word wrap", wrap)
+                .accessibility_id("menu-wrap")
+                .on_select(toggle_wrap),
+            MenuItem::separator(),
+            MenuItem::submenu(
+                "Share",
+                [MenuItem::new("Mail")
+                    .accessibility_id("menu-mail")
+                    .on_select(on("Mail"))],
+            )
+            .accessibility_id("menu-share"),
+        ]);
+    // What a dialog's close reason records: `done` when confirmed, `kept` otherwise.
+    let closed = |kept: &'static str, done: &'static str| {
+        let entity = entity.clone();
+        Rc::new(move |reason: CloseReason, cx: &mut App| {
+            let last = match reason {
+                CloseReason::Confirm => done,
+                CloseReason::Cancel | CloseReason::ScrimPress | CloseReason::Drag => kept,
+            };
+            record(&entity, last, cx);
+        })
+    };
+    let delete = {
+        let closed = closed("Kept", "Deleted");
+        Button::new("dialog-open")
+            .accessibility_id("dialog-open")
+            .accessibility_label("Delete")
+            .variant(ButtonVariant::Danger)
+            .child("Delete…")
+            .on_click(move |_, window, cx| {
+                let closed = closed.clone();
+                let opened = Modals::open(window, cx, move |dialog: Dialog, _, _| {
+                    let closed = closed.clone();
+                    dialog
+                        .alert()
+                        .title("Delete the file?")
+                        .description("This cannot be undone.")
+                        .accessibility_id("dialog-delete")
+                        .footer(dispatching("dialog-cancel", "Cancel", Cancel))
+                        .footer(dispatching(
+                            "dialog-confirm",
+                            "Delete",
+                            Confirm { secondary: false },
+                        ))
+                        .on_close(move |reason, _, cx| closed(reason, cx))
+                });
+                if let Err(error) = opened {
+                    log::error!("widgets: cannot open the dialog: {error}");
+                }
+            })
+    };
+    let sheet = {
+        let closed = closed("Filters closed", "Filters applied");
+        Button::new("sheet-open")
+            .accessibility_id("sheet-open")
+            .accessibility_label("Filters")
+            .variant(ButtonVariant::Secondary)
+            .child("Filters")
+            .on_click(move |_, window, cx| {
+                let closed = closed.clone();
+                let opened = Modals::open(window, cx, move |dialog: Dialog, _, _| {
+                    let closed = closed.clone();
+                    dialog
+                        .sheet(Placement::Bottom)
+                        .title("Filters")
+                        .accessibility_id("sheet-filters")
+                        .child("Drag the handle down, or press Done.")
+                        .footer(dispatching(
+                            "sheet-done",
+                            "Done",
+                            Confirm { secondary: false },
+                        ))
+                        .on_close(move |reason, _, cx| closed(reason, cx))
+                });
+                if let Err(error) = opened {
+                    log::error!("widgets: cannot open the dialog: {error}");
+                }
+            })
+    };
+    let last = format!("Last: {}", demo.screens.last);
+    let gap = cx.theme().size.overlay_padding;
+    column("screen-overlays", "Tooltip, Menu, Dialog and Sheet", cx)
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(gap)
+                .child(bold)
+                .child(menu)
+                .child(delete)
+                .child(sheet),
+        )
+        .child(
+            node("overlay-status")
+                .role(Role::Status)
+                .aria_live(Live::Polite)
+                .aria_label(last.clone())
+                .child(last),
+        )
         .into_any_element()
 }
