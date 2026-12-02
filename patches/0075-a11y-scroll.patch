@@ -376,7 +376,7 @@ new file mode 100644
 index 0000000..4f47064
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/scroll.rs
-@@ -0,0 +1,437 @@
+@@ -0,0 +1,438 @@
 +//! Scroll containers in the accessibility tree: their scroll position and range, and the screen reader's scroll
 +//! actions (`ScrollUp` / `Down` / `Left` / `Right`, `SetScrollOffset`, `ScrollIntoView`).
 +//!
