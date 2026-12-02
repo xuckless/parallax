@@ -112,7 +112,7 @@ impl<T: Copy + PartialOrd> Picked<T> {
     where
         T: Into<BrokenDownTime>,
     {
-        let text = |v: T| BrokenDownTime::from(v.into()).to_string(format).ok();
+        let text = |v: T| Into::<BrokenDownTime>::into(v).to_string(format).ok();
         match *self {
             Self::Single(Some(v)) => text(v).map(Into::into),
             Self::Range(Some(a), Some(b)) => Some(format!("{} - {}", text(a)?, text(b)?).into()),
