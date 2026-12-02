@@ -77,12 +77,12 @@ index 2c80fe7..ec1b94b 100644
 +    /// Custom actions: each named on the node, and the node offers AccessKit's `CustomAction`.
 +    #[test]
 +    fn test_write_a11y_info_custom_actions() {
-+        let div = div()
++        let mut div = div()
 +            .id("row")
 +            .aria_custom_action(1, "Delete", |_, _| {})
 +            .aria_custom_action(2, "Archive", |_, _| {});
 +        let mut node = accesskit::Node::new(accesskit::Role::Button);
-+        div.interactivity.write_a11y_info(&mut node);
++        div.interactivity().write_a11y_info(&mut node);
 +        let named: Vec<(i32, &str)> = node
 +            .custom_actions()
 +            .iter()
