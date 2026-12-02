@@ -209,6 +209,10 @@ impl Render for Navigator {
         self.tick(window, cx);
         let pages = self.build_pages(window, cx);
         let handles_back = self.history.handles_back();
+        // Flutter's `Navigator._handleHistoryChanged` → `SystemNavigator.setFrameworkHandlesBack`: Android routes back
+        // to the app only while it handles back, the web traps the browser's back button (docs/android-predictive-back.md,
+        // docs/web-history.md). The window passes on changes only.
+        window.set_framework_handles_back(handles_back);
         // Listen while a swipe could start, and through a drag in progress (its route is no longer at rest).
         let edge_drag = self.edge_swipe == EdgeSwipe::Cupertino
             && (self.history.gesture_target().is_some() || !matches!(self.drag, EdgeDrag::Idle));

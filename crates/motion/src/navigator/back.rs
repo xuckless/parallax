@@ -170,9 +170,14 @@ impl BackGesture {
                     value: 1. - new,
                 },
             ),
-            (state @ G::Tracking { route, .. }, I::DragUpdate { delta }) => {
-                (state, A::Nudge { route, delta })
-            }
+            (
+                state @ G::Tracking {
+                    route,
+                    progress: None,
+                    ..
+                },
+                I::DragUpdate { delta },
+            ) => (state, A::Nudge { route, delta }),
             (G::Tracking { route, style, .. }, I::Commit) => (
                 G::Idle,
                 A::End {
@@ -189,7 +194,14 @@ impl BackGesture {
                     release: Release::Cancel,
                 },
             ),
-            (G::Tracking { route, style, .. }, I::DragEnd { velocity }) => (
+            (
+                G::Tracking {
+                    route,
+                    style,
+                    progress: None,
+                },
+                I::DragEnd { velocity },
+            ) => (
                 G::Idle,
                 A::End {
                     route,
@@ -199,6 +211,42 @@ impl BackGesture {
             ),
             (G::Button, I::Commit) => (G::Idle, A::MaybePop),
             (G::Button, I::Cancel) => (G::Idle, A::None),
+            // A system swipe starts while Cupertino's drag follows the same touches (Android's back swipe takes them from
+            // the app, which cancels the drag): the system gesture takes over the route the drag moves, in the same
+            // user gesture.
+            (
+                G::Tracking {
+                    route,
+                    style,
+                    progress: None,
+                },
+                I::Start {
+                    progress,
+                    swipe_edge,
+                    button: false,
+                },
+            ) => (
+                G::Tracking {
+                    route,
+                    style,
+                    progress: Some(BackGestureProgress {
+                        progress,
+                        swipe_edge,
+                    }),
+                },
+                A::SetValue {
+                    route,
+                    value: 1. - progress,
+                },
+            ),
+            // The edge drag's touches while a system gesture moves the route (Android's back swipe takes the touches
+            // from the app, which cancels them): the system gesture ends it, not the drag.
+            (
+                state @ G::Tracking {
+                    progress: Some(_), ..
+                },
+                I::DragUpdate { .. } | I::DragEnd { .. },
+            ) => (state, A::None),
             // A gesture is already in progress: a second start is ignored.
             (state @ (G::Tracking { .. } | G::Button), I::Start { .. } | I::DragStart) => {
                 (state, A::None)

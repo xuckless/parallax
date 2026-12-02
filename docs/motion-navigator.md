@@ -43,11 +43,14 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
 
 | Input | Where it comes from | What it does |
 |---|---|---|
-| Back press | Android back key ([android-keys.md](android-keys.md#back)), `BackGestureSource::Key` | claimed when `handles_back` (can pop, or the top route vetoes); commit → `maybe_pop`; unclaimed → the platform (Activity finishes) |
-| System back swipe | iOS edge swipe (upstream `UIScreenEdgePanGestureRecognizer`) | top route follows `1 - progress`; the platform's commit pops, cancel returns |
+| Back press | Android back key and button ([android-keys.md](android-keys.md#back), [android-predictive-back.md](android-predictive-back.md)), the browser's back button ([web-history.md](web-history.md)), `BackGestureSource::Key` | claimed when `handles_back` (can pop, or the top route vetoes); commit → `maybe_pop`; unclaimed → the platform (Activity finishes, the page leaves) |
+| System back swipe | iOS edge swipe (upstream `UIScreenEdgePanGestureRecognizer`), Android 14+ predictive back | top route follows `1 - progress`; the platform's commit pops, cancel returns; it takes over a Cupertino drag on the same touches |
 | Cupertino edge drag | `Navigator::set_edge_swipe(EdgeSwipe::Cupertino)`: a touch drag from the 20 px left strip | `dragUpdate`/`dragEnd`: fling ≥ 1 width/s decides by direction, else past halfway pops; 350 ms release |
 | Escape | `bind_back_keys(cx)` binds `BACK_KEYS` to `navigator::Back` | `maybe_pop` (the navigator must be in the focus path) |
 | Mouse back button | `MouseButton::Navigate(Back)` (desktop, web) | `maybe_pop` |
+
+The render tells the platform whether the navigator handles back (`Window::set_framework_handles_back`, patch 0100,
+Flutter's `setFrameworkHandlesBack`): Android registers its back callback only then, the web installs its history trap.
 
 `BackGestureStyle::Follow` ends as Cupertino's controller (animate from where the page is, 350 ms); `Predictive` as
 Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duration). Both release with
@@ -56,9 +59,7 @@ Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duratio
 
 ## Not yet
 
-- **Android predictive back**: Android sends back as a key press only ([android-keys.md](android-keys.md#not-yet)).
-  When it sends `OnBackAnimationCallback` progress as `BackGesturePhase::Progressed`, routes follow it unchanged.
-- **Browser back** (`popstate`): gpui_web has no history hook; the mouse back button works.
+- Nested navigators: each sets the window's handles-back flag (Flutter combines them with `NavigationNotification`).
 - Right-to-left edge drags, train hopping of secondary animations, input blocked under moving routes, named routes,
   the pages API and restoration (see the ledger's dropped parts).
 
