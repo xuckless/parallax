@@ -553,6 +553,10 @@ found 122 gaps a real app would hit; every one is closed, and each widget's doc 
 - [ ] Sheets with stops (half, full, fit content), max height, scroll hand-off, non-modal and keyboard-aware.
 - [ ] Time field and typed dates.
 - [ ] Accessibility properties GPUI lacked (has popup, controls, autocomplete, invalid, required, active option).
+- [ ] Text area touch scrolling (a finger drag scrolls the text, then the page) and Share in Android's text toolbar.
+- [ ] Scrollbar; list reorder; list type-to-find and range selection.
+- [ ] Screen-reader custom actions (a row's swipe actions, Move up/down) on every target.
+- [ ] macOS notarization: `cargo parallax build macos --notarize` (owner decision, 2026-12-02).
 
 Batch 3 (owner, 2026-12-02):
 
@@ -583,12 +587,14 @@ desktop; xdg-desktop-portal through `ashpd` on Linux.
 
 Wave 21 onwards, one or two OS looks per release. Each OS's look is theme data over the Phase 8 widgets, drawn by GPUI:
 iOS 27, Android (latest Material), macOS 27, Windows 11, Linux (GNOME libadwaita). Crate and preset names stay
-neutral (no Apple, Google or Microsoft marks).
+neutral (no Apple, Google or Microsoft marks). Built on `parallax-widgets` and `parallax-motion`, not from scratch: any
+gap a preset finds is fixed in those crates (owner decision, 2026-12-02).
 
 - [ ] One material shader for glass, frosted and blur looks: read what is behind, shrink and blur (dual Kawase), raise
       saturation and tint, add grain, optionally bend the edges and add a rim highlight (Liquid Glass). Each OS look is a
       row of parameters, not its own shader. Written once per GPUI shader language (Metal, WGSL, HLSL) in one
-      backdrop renderer patch. Port Flutter Impeller's backdrop filter (BSD-3); KWin's blur is GPL, reference only.
+      backdrop renderer patch. Source: the owner's own unified glass shader, translated to Rust and GPUI's shader
+      languages instead of porting Impeller's backdrop filter (owner, 2026-12-02); KWin's blur is GPL, reference only.
       `expo-blur` and `callstack/liquid-glass` (MIT) give each OS's blur values.
 - [ ] Window backdrops stay with the OS (upstream `WindowBackgroundAppearance::Blurred`, `MicaBackdrop`,
       `MicaAltBackdrop`).
@@ -596,6 +602,8 @@ neutral (no Apple, Google or Microsoft marks).
 - [ ] Live system colours and dark mode, from React Native's `PlatformColor` / `DynamicColorIOS`
       (`ColorPropConverter.kt`, `RCTConvert`) and `RCTAppearance.mm` / `AppearanceModule.kt`.
 - [ ] Presets: iOS 27, Android, macOS 27, Windows 11, Linux.
+- [ ] HDR: float16 surfaces with EDR on Apple, extended sRGB / HDR10 on wgpu and Windows, HDR images and colours
+      beyond white; NativeView stays the route for HDR video (owner decision, 2026-12-02).
 - [ ] A user shader and material hook in the same renderer patch, so apps can apply their own shaders to a widget's
       parts (GPUI has no per-element shader hook; owner asked for custom shaders, 2026-12-02).
 
@@ -690,3 +698,7 @@ Facts about upstream (GPUI and Flutter) that shaped this plan. Add a line when u
 | 2026-11-28 | zed `ec7624f` | Taffy layout nodes now persist across frames, keyed by element-id path; `Window::request_keyed_measured_layout` keeps a measured node while its key is equal (`list`, `uniform_list` use it). Parallax's elements and patches 0017/0045 pass unchanged. |
 | 2026-11-28 | zed `ec7624f` | Windows took `WM_USER + 11` (`WM_GPUI_PRESENTABILITY_CHANGED`, cloaking reports visibility); patch 0042's message stays at `WM_APP + 1`, out of upstream's range. |
 | 2026-11-28 | zed `ec7624f` | The test platform's windows keep the default no-op `a11y_init`, so a host test never gets an accessibility tree or sends an action; patch 0073 adds a test screen reader. |
+| 2026-12-02 | zed `ec7624f` | `Window::request_autoscroll` was honoured only by `List`: a scrolling `Div` ignored it. Patch 0111 makes a scrolling `Div` reveal the bounds (reproduced in the text field's tests). |
+| 2026-12-02 | zed `ec7624f` | Re-prepainting a `Div`'s children inside `transact` panics ("must call request_layout before prepaint") (reproduced in the text field's tests). |
+| 2026-12-02 | zed `ec7624f` | `notify()` from a focus listener during a draw schedules no redraw (the 2026-11-26 row, reproduced again in the text field's tests): defer it. |
+| 2026-12-02 | zed `ec7624f` | GPUI's keystroke parser rejects the `secondary-` modifier (reproduced in the text field's tests). |
