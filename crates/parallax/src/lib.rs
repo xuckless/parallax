@@ -40,13 +40,19 @@ pub fn set_gesture_tuning(cx: &mut gpui::App, tuning: gpui::GestureTuning) {
     cx.set_global(TuningOwner(TuningSource::App));
 }
 
-/// [`set_platform_gesture_tuning`], logging why when the platform keeps its own tuning (no row for this target).
-/// What [`run`] and [`android_main!`] call; public only for the macro.
+/// [`set_platform_gesture_tuning`], logging why when the platform keeps its own tuning (no row for this target); the
+/// row's page transitions as every navigator's defaults (`PageTransitions`, docs/motion-page-transitions.md); and
+/// the navigator's back keys (Escape). What [`run`] and [`android_main!`] call; public only for the macro.
 #[doc(hidden)]
 pub fn apply_platform_behaviour(cx: &mut gpui::App) {
     if let Err(error) = set_platform_gesture_tuning(cx) {
         log::warn!("keeping the platform's gesture tuning: {error}");
     }
+    match current_behaviour() {
+        Ok(behaviour) => behaviour.page_transitions.set(cx),
+        Err(error) => log::warn!("navigators keep Flutter's fallback page transitions: {error}"),
+    }
+    parallax_motion::navigator::bind_back_keys(cx);
 }
 
 /// An Activity's view reported a new device touch slop, `touch_slop`, while the app runs (Android, a density change):

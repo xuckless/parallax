@@ -26,6 +26,11 @@ use gpui::{
     VelocityTrackerKind, px, slops,
 };
 
+use parallax_motion::{
+    PageTransition, PageTransitions,
+    navigator::{BackGestureStyle, EdgeSwipe},
+};
+
 use crate::{Error, Target};
 
 // Flutter's gesture constants (gestures/constants.dart), slop rules (`gpui::slops`) and scroll physics
@@ -100,6 +105,11 @@ pub struct Behaviour {
     /// Who handles text selection gestures and draws the overlay: Flutter's rules, ported in `parallax-ext`
     /// (`parallax_ext::text_selection`), or the platform's own (iOS's `UITextInteraction`).
     pub text_selection: TextSelectionControls,
+    /// `PageTransitionsTheme._defaultBuilders`: the navigator's page transition, how a back gesture moves it
+    /// (`PredictiveBackRoute` on Android, Cupertino's controller elsewhere), and whether Cupertino's edge drag is on
+    /// (the drag `CupertinoPageTransitionsBuilder` brings, unless the platform swipes itself: iOS's UIKit swipe).
+    /// The facade sets it as `PageTransitions`' global; docs/motion-page-transitions.md.
+    pub page_transitions: PageTransitions,
 }
 
 /// Who handles a text field's selection gestures (tap, double tap, long press, handles) on a target.
@@ -274,6 +284,20 @@ const NO_HAPTICS: Haptics = Haptics {
     picker_item: None,
 };
 
+/// iOS's and macOS's builder, `CupertinoPageTransitionsBuilder`; the edge drag per row.
+const CUPERTINO_SWIPED_BY_THE_PLATFORM: PageTransitions = PageTransitions {
+    transition: PageTransition::Cupertino,
+    back_gesture: BackGestureStyle::Follow,
+    edge_swipe: EdgeSwipe::Off,
+};
+
+/// Windows' and Linux's builder, `ZoomPageTransitionsBuilder`: no back gesture of their own, so no swipe.
+const ZOOM: PageTransitions = PageTransitions {
+    transition: PageTransition::Zoom,
+    back_gesture: BackGestureStyle::Follow,
+    edge_swipe: EdgeSwipe::Off,
+};
+
 /// Target → behaviour, one row per Flutter `TargetPlatform` (the web has none: it takes its host OS's row, as Flutter
 /// web does). To add a target: a row here with each value from the Flutter function its field names.
 pub const TABLE: [Behaviour; 5] = [
@@ -292,6 +316,11 @@ pub const TABLE: [Behaviour; 5] = [
         },
         min_touch_target: kMinInteractiveDimension,
         text_selection: TextSelectionControls::Flutter(ANDROID_SELECTION),
+        page_transitions: PageTransitions {
+            transition: PageTransition::PredictiveBack,
+            back_gesture: BackGestureStyle::Predictive,
+            edge_swipe: EdgeSwipe::Off,
+        },
     },
     Behaviour {
         target: Target::Ios,
@@ -309,6 +338,8 @@ pub const TABLE: [Behaviour; 5] = [
         min_touch_target: kMinInteractiveDimensionCupertino,
         // iOS keeps UIKit's own selection (AGENTS.md, Decisions: "iOS text selection").
         text_selection: TextSelectionControls::Native,
+        // UIKit's own edge swipe (upstream's `UIScreenEdgePanGestureRecognizer`) stands in for Cupertino's drag.
+        page_transitions: CUPERTINO_SWIPED_BY_THE_PLATFORM,
     },
     Behaviour {
         target: Target::MacOs,
@@ -332,6 +363,10 @@ pub const TABLE: [Behaviour; 5] = [
             select_all: SelectAllButton::Never,
             ..WINDOWS_SELECTION
         }),
+        page_transitions: PageTransitions {
+            edge_swipe: EdgeSwipe::Cupertino,
+            ..CUPERTINO_SWIPED_BY_THE_PLATFORM
+        },
     },
     Behaviour {
         target: Target::Windows,
@@ -342,6 +377,7 @@ pub const TABLE: [Behaviour; 5] = [
         haptics: NO_HAPTICS,
         min_touch_target: kMinInteractiveDimension,
         text_selection: TextSelectionControls::Flutter(WINDOWS_SELECTION),
+        page_transitions: ZOOM,
     },
     Behaviour {
         target: Target::Linux,
@@ -356,6 +392,7 @@ pub const TABLE: [Behaviour; 5] = [
             triple_tap: TextBoundaryKind::Line,
             ..WINDOWS_SELECTION
         }),
+        page_transitions: ZOOM,
     },
 ];
 
@@ -424,11 +461,25 @@ pub fn behaviour(target: Option<Target>) -> Result<&'static Behaviour, Error> {
 }
 
 /// The web's behaviour on a `host` OS: Flutter web takes the host's row, but its embedder never sets
-/// `physicalTouchSlop`, so the slops are Flutter's (`kTouchSlop`, `kPanSlop`) even on Android.
+/// `physicalTouchSlop`, so the slops are Flutter's (`kTouchSlop`, `kPanSlop`) even on Android. A browser has no UIKit
+/// swipe for the navigator, so Cupertino's edge drag is on wherever the transition is Cupertino's (as in Flutter
+/// web, where `CupertinoPageTransitionsBuilder` brings its drag).
 pub fn web_behaviour(host: Target) -> Result<Behaviour, Error> {
+    let row = behaviour(Some(host))?;
+    let edge_swipe = match row.page_transitions.transition {
+        PageTransition::Cupertino => EdgeSwipe::Cupertino,
+        PageTransition::Zoom
+        | PageTransition::FadeForwards
+        | PageTransition::FadeUpwards
+        | PageTransition::PredictiveBack => row.page_transitions.edge_swipe,
+    };
     Ok(Behaviour {
         touch_slop: TouchSlop::Unset,
-        ..*behaviour(Some(host))?
+        page_transitions: PageTransitions {
+            edge_swipe,
+            ..row.page_transitions
+        },
+        ..*row
     })
 }
 
@@ -492,6 +543,79 @@ mod tests {
     const BOUNCING_FAST: ScrollPhysics = ScrollPhysics::Bouncing {
         deceleration_rate: ScrollDecelerationRate::Fast,
     };
+
+    #[test]
+    fn page_transitions_table() {
+        use BackGestureStyle::{Follow, Predictive};
+        use EdgeSwipe::{Cupertino, Off};
+        use PageTransition as T;
+        // (row with its Flutter source, behaviour, transition, back gesture style, edge drag). page_transitions_theme_test
+        // 'Default PageTransitionsTheme platform', 'predictive back is the default on Android', 'Default
+        // PageTransitionsTheme builds a CupertinoPageTransition' (iOS, macOS).
+        let rows = [
+            (
+                "android: PredictiveBackPageTransitionsBuilder, PredictiveBackRoute",
+                behaviour(Some(Target::Android)).copied(),
+                T::PredictiveBack,
+                Predictive,
+                Off,
+            ),
+            (
+                "ios: CupertinoPageTransitionsBuilder, its drag replaced by UIKit's edge swipe",
+                behaviour(Some(Target::Ios)).copied(),
+                T::Cupertino,
+                Follow,
+                Off,
+            ),
+            (
+                "macos: CupertinoPageTransitionsBuilder with its edge drag",
+                behaviour(Some(Target::MacOs)).copied(),
+                T::Cupertino,
+                Follow,
+                Cupertino,
+            ),
+            (
+                "windows: ZoomPageTransitionsBuilder",
+                behaviour(Some(Target::Windows)).copied(),
+                T::Zoom,
+                Follow,
+                Off,
+            ),
+            (
+                "linux: ZoomPageTransitionsBuilder",
+                behaviour(Some(Target::Linux)).copied(),
+                T::Zoom,
+                Follow,
+                Off,
+            ),
+            (
+                "web on an ios host: Cupertino with its edge drag (no UIKit swipe in a browser)",
+                web_behaviour(Target::Ios),
+                T::Cupertino,
+                Follow,
+                Cupertino,
+            ),
+            (
+                "web on an android host: the android row",
+                web_behaviour(Target::Android),
+                T::PredictiveBack,
+                Predictive,
+                Off,
+            ),
+        ];
+        for (name, row, transition, back_gesture, edge_swipe) in rows {
+            let row = row.expect("the target has a row");
+            assert_eq!(
+                row.page_transitions,
+                PageTransitions {
+                    transition,
+                    back_gesture,
+                    edge_swipe,
+                },
+                "{name}"
+            );
+        }
+    }
 
     #[test]
     fn behaviour_table() {
