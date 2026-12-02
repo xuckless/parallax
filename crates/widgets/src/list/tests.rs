@@ -5,7 +5,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gpui::{
     Context, Modifiers, Render, TestAppContext, TouchPhase, VisualTestContext,
-    accesskit::{Action, Node, Role as A11yRole},
+    accesskit::{Action, ActionData, Node, Role as A11yRole},
     point, px,
 };
 use parallax_motion::{Curves, Timing};
@@ -278,6 +278,27 @@ fn swipe_actions_are_a_context_menu(cx: &mut TestAppContext) {
     act(cx, "Archive", Action::Click, None);
     frames(cx, 500);
     assert_eq!(counters.archived.get(), 1);
+}
+
+/// Natively, too (patch 0120): the row names its swipe actions as custom actions, and a screen reader's request
+/// for one runs it.
+#[gpui::test]
+fn swipe_actions_are_custom_actions(cx: &mut TestAppContext) {
+    let (cx, counters) = open(cx, |row| row);
+    let row = find(cx, "Message").expect("the swipeable row");
+    let named: Vec<(i32, &str)> = row
+        .custom_actions()
+        .iter()
+        .map(|action| (action.id, &*action.description))
+        .collect();
+    assert_eq!(named, [(0, "Delete"), (1, "Archive")]);
+    act(
+        cx,
+        "Message",
+        Action::CustomAction,
+        Some(ActionData::CustomAction(1)),
+    );
+    assert_eq!((counters.archived.get(), counters.deleted.get()), (1, 0));
 }
 
 /// The styling contract: (a) a root style, (b) a part style, (c) a part × state style (only in its state) and (d) a
