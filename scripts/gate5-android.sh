@@ -3,7 +3,8 @@
 # android` and android-smoke.sh's steps, debug, then release (R8-shrunk, signed with examples/hello/parallax.toml's
 # [android.release] key, PARALLAX_KEYSTORE_PASSWORD set: scripts/throwaway-upload-key.sh); then native-view with
 # `-- --no-view`, which passes only when logcat shows the line that Intent extra causes; then the motion demo's
-# no-idle-frames check (motion-idle-check.sh android). CI's gate5-android job runs it inside the emulator runner;
+# no-idle-frames check (motion-idle-check.sh android) and Gate 8's widget checks (widgets-checks.sh android). CI's
+# gate5-android job runs it inside the emulator runner;
 # it runs the same locally.
 #
 # Usage: scripts/gate5-android.sh
@@ -34,3 +35,7 @@ done
 
 # Gate 7: the motion demo draws no frame while idle (docs/motion-idle-check.md).
 "$repo/scripts/motion-idle-check.sh" android
+
+# Gate 8: every widget of examples/widgets by touch, mouse and keyboard, read through uiautomator
+# (docs/widgets-checks.md).
+"$repo/scripts/widgets-checks.sh" android

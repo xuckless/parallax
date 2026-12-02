@@ -220,6 +220,15 @@ jobs:
           scripts/a11y-checks.sh x11 || status=1
           exit $status
         timeout-minutes: 20
+      # Gate 8: every widget of examples/widgets by keyboard, mouse, touch and screen reader, read through AT-SPI
+      # (docs/widgets-checks.md). Both run even when the first fails.
+      - if: ${{ !cancelled() }}
+        run: |
+          status=0
+          scripts/widgets-checks.sh wayland || status=1
+          scripts/widgets-checks.sh x11 || status=1
+          exit $status
+        timeout-minutes: 25
       # The fresh recordings, to compare with or replace the committed fixtures.
       - if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -232,6 +241,7 @@ jobs:
             target/record-traces/wayland/selection/*.log
             target/native-view-wayland/
             target/a11y-checks/
+            target/widgets-checks/
 
   # Gate 3 on Windows (docs/windows-touch-harness.md): examples/hello's desktop bin gets synthetic touch and pen
   # (crates/touch-inject), records the gesture traces, runs the runtime checks of patch 0021, then replays the fresh
@@ -283,6 +293,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: scripts/a11y-checks.sh windows
         timeout-minutes: 20
+      # Gate 8: every widget of examples/widgets through touch-inject and UI Automation (docs/widgets-checks.md).
+      - if: ${{ !cancelled() }}
+        run: scripts/widgets-checks.sh windows
+        timeout-minutes: 25
       # parallax-accesskit-windows' own tests (AccessKit's harness: a real window and the UIA client), Parallax's
       # property rows among them (docs/accesskit-fork-crates.md).
       - if: ${{ !cancelled() }}
@@ -298,6 +312,7 @@ jobs:
             target/record-traces/windows/
             target/native-view-windows/
             target/a11y-checks/
+            target/widgets-checks/
 
   # examples/hello on an API 35 emulator: scripts/android-smoke.sh builds, installs and drives it (docs/android-smoke.md).
   # It boots an emulator and builds a whole APK, so it runs on main, pull requests and manual runs, not on every
@@ -467,6 +482,9 @@ jobs:
           brew install facebook/fb/idb-companion
           python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
           IDB="$RUNNER_TEMP/idb/bin/idb" scripts/ios-a11y-checks.sh "$SIMULATOR"
+      # Gate 8: every widget of examples/widgets by touch and keyboard through idb (docs/widgets-checks.md).
+      - if: ${{ !cancelled() }}
+        run: IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh ios "$SIMULATOR"
       - if: always()
         run: xcrun simctl shutdown all
       - if: always()
@@ -476,6 +494,7 @@ jobs:
           path: |
             *-ios.log
             target/ios-a11y-checks/
+            target/widgets-checks/
             target/motion-idle-check/
 
   gate5-web:
@@ -571,6 +590,15 @@ jobs:
             kill $pid; wait $pid 2>/dev/null
           done
           exit $failed
+      # Gate 8: every widget of examples/widgets through Playwright, read from the semantics DOM, in Chromium and
+      # Firefox (docs/widgets-checks.md).
+      - if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          CHROMIUM=google-chrome scripts/widgets-checks.sh web chromium || failed=1
+          xvfb-run -a scripts/widgets-checks.sh web firefox || failed=1
+          xvfb-run -a scripts/widgets-checks.sh web firefox-touch || failed=1
+          exit $failed
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -578,6 +606,7 @@ jobs:
           path: |
             *-web*.log
             target/web-checks/
+            target/widgets-checks/
 
   gate5-android:
     name: gate5 android
@@ -633,7 +662,9 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: gate5-android
-          path: target/android-smoke/
+          path: |
+            target/android-smoke/
+            target/widgets-checks/
 
   # Release signing (docs/cli-android-release.md): a throwaway upload key made in the job, a signed App Bundle and a
   # signed universal APK, each checked with the SDK's and Google's tools. No device needed.

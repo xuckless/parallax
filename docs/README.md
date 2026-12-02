@@ -92,6 +92,7 @@ How the code works:
 | [ci.md](ci.md) | The eleven CI jobs (six targets, Java tests, patch tests, Linux touch, Windows touch, Android smoke), what each checks, when each runs, adding a target |
 | [ci-gate5.md](ci-gate5.md) | Gate 5 CI: seven `gate5-*` jobs run hello, native-view and the motion demo's idle check on Linux, Windows, macOS, iOS, the web and Android through `cargo install --path crates/cli` + `cargo parallax` from a clean checkout, app arguments after `--`, and release signing with a throwaway key |
 | [motion-idle-check.md](motion-idle-check.md) | Gate 7's no-idle-frames check: `scripts/motion-idle-check.sh` per target (Wayland commits and the web's rAF callbacks counted outside the app too), its CI steps in the gate5 jobs, measured results |
+| [widgets-checks.md](widgets-checks.md) | Gate 8's per-widget checks: the check table in examples/widgets/a11y/expected.json (steps per input kind, expected nodes), its host run and `scripts/widgets-checks.sh` per target, CI rows, owner checks |
 | [ci-local.md](ci-local.md) | Running CI's checks locally: the commands, the Android NDK setup, desktop touch runs |
 | [audits/android-fonts.md](audits/android-fonts.md) | Android font audit: cosmic-text/fontdb gaps, fonts.xml parsing, CJK and emoji fallback (COLRv1 vs CBDT), sizing and proposed Phase 1 tasks |
 | [audits/oracle-inventory.md](audits/oracle-inventory.md) | Flutter 3.50.1 test files per area (gestures, text input, accessibility), the upstream GPUI code each checks, portability verdicts, Android/iOS test-infra risks, Phase 2/4 order |
@@ -119,6 +120,7 @@ How the code works:
 | [examples-a11y.md](examples-a11y.md) | hello's accessibility screen: its node ids, the expected-tree and action tables every adapter checks against (`a11y/expected.json`), and the host test |
 | [examples-native-view.md](examples-native-view.md) | The `native-view` example, one crate for every target: the shared GPUI side, the `make_view` rows per target (Wayland, Windows and WebView2, Apple, Android, web), its options, its log lines and the regexes the checks read them with |
 | [examples-motion.md](examples-motion.md) | The `motion` example: a screen per motion feature on GPUI's own animation element and spring, the `// lane:` spots parallax-motion takes over, the idle meter (a root canvas frame counter) and its log lines |
+| [examples-widgets.md](examples-widgets.md) | The `widgets` example: a screen per widget group on parallax-widgets, the theme switch, stable node ids, the `// batch 2:` spots and stand-ins, adding a screen |
 | [examples-run.md](examples-run.md) | Running hello on desktop, web, Android and iOS (CI build only) |
 | [android-tests.md](android-tests.md) | JVM tests of the ported Android Java: Robolectric project, native shadow, Parallax's own tests |
 | [android-tests-porting.md](android-tests-porting.md) | The JVM test stack's versions, porting the next Flutter test, the tests ported so far |

@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""Gate 8's per-widget checks on one target (docs/widgets-checks.md): replays examples/widgets/a11y/expected.json
+against the running widgets demo with the target's own input tools and reads the result back through the target's
+screen-reader API. widgets-checks.sh sets the target up (builds, starts the compositor, emulator, simulator or
+browser) and runs this; the same table runs on GPUI's test platform in `cargo test -p widgets`
+(examples/widgets/src/checks.rs).
+
+Usage: widgets-checks.py <backend> [check…]   backend: atspi, uia, android, idb, web (a BACKENDS row)
+  check: run only rows whose "widget/input/name" contains it. Each backend reads its setup from the environment
+  (the class says which variables). Output: one line per screen and check, `pass`, `FAIL …` or `skip …` (a step the
+  target cannot drive); failed dumps land in $WIDGETS_OUT. Exits 1 on any failure.
+
+Per screen: a fresh app, its tab opened, every `nodes` row of that screen (and the shared ones) found and compared.
+Per check: a fresh app, its screen opened, its steps performed at the nodes' centres, then its `expect` rows (and
+`focus`, where the API reports focus) compared until they match or 10 s pass. Compared: presence, role (through
+ROLES), name, a text field's value and a toggle's state; the host test checks everything else.
+"""
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+
+# How long a `settle` step waits for motion to finish (an overlay's close fade), seconds: as checks.rs's SETTLE.
+SETTLE = 1.0
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
+OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks"))
+
+# AccessKit role (the table's) → the role each API reports for it; "" where the API shows no node for it (its rows
+# are skipped there, its children still checked). A role missing for an API fails its rows with "add a ROLES row":
+# when a widget brings a new role, add it for every API.
+ROLES = {
+    "atspi": {"Button": "push button", "Dialog": "dialog", "Group": "panel", "Status": "status bar",
+              "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TextInput": "entry"},
+    "uia": {"Button": "Button", "Dialog": "Window", "Group": "Group", "Status": "StatusBar", "Switch": "Button",
+            "Tab": "TabItem", "TabList": "Tab", "TextInput": "Edit"},
+    "android": {"Button": "android.widget.Button", "Dialog": "android.view.View", "Group": "android.view.View",
+                "Status": "android.view.View", "Switch": "android.widget.ToggleButton", "Tab": "android.view.View",
+                "TabList": "android.widget.TabWidget", "TextInput": "android.widget.EditText"},
+    "idb": {"Button": "Button", "Dialog": "GenericElement", "Group": "Group", "Status": "GenericElement",
+            "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TextInput": "TextField"},
+    "web": {"Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
+            "Tab": "tab", "TabList": "tablist", "TextInput": "textbox"},
+}
+
+# Key (GPUI's keystroke syntax, as the table writes it) → each tool's name or codes for it: Playwright's key name,
+# Linux evdev codes (Weston's test plugin), Android key codes (`input keyevent` / `keycombination`), USB HID usages
+# (idb) and Windows virtual keys (touch-inject); a chord lists modifiers first. A tool without the key skips the row.
+# To add a key, add a row.
+KEYS = {
+    "enter": {"web": "Enter", "evdev": [28], "android": ["KEYCODE_ENTER"], "hid": [40], "vk": [13]},
+    "space": {"web": " ", "evdev": [57], "android": ["KEYCODE_SPACE"], "hid": [44], "vk": [32]},
+    "tab": {"web": "Tab", "evdev": [15], "android": ["KEYCODE_TAB"], "hid": [43], "vk": [9]},
+    "shift-tab": {"web": "Shift+Tab", "evdev": [42, 15], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_TAB"],
+                  "vk": [16, 9]},
+    "escape": {"web": "Escape", "evdev": [1], "android": ["KEYCODE_ESCAPE"], "hid": [41], "vk": [27]},
+    "backspace": {"web": "Backspace", "evdev": [14], "android": ["KEYCODE_DEL"], "hid": [42], "vk": [8]},
+}
+# Lower-case letters' evdev codes (QWERTY rows), for typing through Weston: the table types lower-case text.
+EVDEV_LETTERS = {letter: row + i for keys, row in [("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)]
+                 for i, letter in enumerate(keys)}
+
+
+def run(command, **kwargs):
+    """A tool's stdout; a failing tool raises with its stderr."""
+    done = subprocess.run(command, capture_output=True, text=True, **kwargs)
+    if done.returncode != 0:
+        raise RuntimeError(f"{shlex.join(command)}: {done.stderr.strip() or done.stdout.strip()}")
+    return done.stdout
+
+
+def env_list(name):
+    return shlex.split(os.environ.get(name, ""))
+
+
+class Atspi:
+    """Wayland and X11 in Weston's headless backend (widgets-checks.sh starts it, the AT-SPI bus and registry):
+    WIDGETS_BIN the demo's binary, WIDGETS_APP_ENV its display variables, WESTON_ENV Weston's socket for
+    weston-touch.py. Bounds are window px = Weston's logical px (kiosk shell, scale 1)."""
+    api, match, open_verb = "atspi", "id", "click"
+    keys = "evdev"
+    a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}"}
+
+    def __init__(self):
+        self.app = None
+
+    def launch(self):
+        env = dict(os.environ)
+        env.update(dict(item.split("=", 1) for item in env_list("WIDGETS_APP_ENV")))
+        for name in ("WAYLAND_DISPLAY", "DISPLAY"):
+            if name not in dict(item.split("=", 1) for item in env_list("WIDGETS_APP_ENV")):
+                env.pop(name, None)
+        log = open(os.path.join(OUT, "app.log"), "a")
+        self.app = subprocess.Popen([os.environ["WIDGETS_BIN"]], env=env, stderr=log, stdout=log)
+
+    def stop(self):
+        if self.app:
+            self.app.kill()
+            self.app.wait()
+
+    def nodes(self):
+        return json.loads(run([sys.executable, "-I", os.path.join(REPO, "scripts", "a11y-atspi.py"), "nodes",
+                               str(self.app.pid)]))
+
+    def input(self, *frames):
+        env = dict(os.environ)
+        env.update(dict(item.split("=", 1) for item in env_list("WESTON_ENV")))
+        run([sys.executable, "-I", os.path.join(REPO, "scripts", "weston-touch.py"), *frames], env=env)
+
+    def click(self, x, y):
+        self.input(f"50 pointer:{x}:{y}", "50 button:down", "50 button:up")
+
+    def tap(self, x, y):
+        self.input(f"50 0:{x}:{y}", "50 0:up")
+
+    def key(self, name):
+        codes = KEYS[name][self.keys]
+        self.input(*[f"20 key:{code}:down" for code in codes], *[f"20 key:{code}:up" for code in reversed(codes)])
+
+    def type(self, text):
+        self.input(*[f"20 key:{EVDEV_LETTERS[c]}:{state}" for c in text for state in ("down", "up")])
+
+    def a11y(self, node, action, data):
+        run([sys.executable, "-I", os.path.join(REPO, "scripts", "a11y-atspi.py"), "do", str(self.app.pid),
+             node["id"], self.a11y_verbs[action](data)])
+
+
+class Uia:
+    """Windows (Git Bash): WIDGETS_BIN the demo's .exe and TOUCH_INJECT the tool's (Windows paths). touch-inject
+    launches, raises and drives the window in its logical px; UI Automation reports physical px, divided here by
+    the window's scale."""
+    api, match, open_verb = "uia", "id", "click"
+    keys = "vk"
+    a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}"}
+
+    def __init__(self):
+        self.pid, self.scale = None, 1.0
+
+    def inject(self, *args):
+        return run([os.environ["TOUCH_INJECT"], *args])
+
+    def launch(self):
+        self.inject("park")
+        self.pid = self.inject("launch", os.environ["WIDGETS_BIN"], os.path.join(OUT, "app.log")).strip()
+        time.sleep(2)
+        self.inject(self.pid, "raise")
+        self.scale = float(self.inject(self.pid, "scale"))
+
+    def stop(self):
+        if self.pid:
+            subprocess.run(["taskkill", "/F", "/PID", self.pid], capture_output=True)
+
+    def uia(self, *args):
+        return run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    os.path.join(REPO, "scripts", "a11y-uia.ps1"), *args])
+
+    def nodes(self):
+        found = json.loads(self.uia("nodes", self.pid) or "[]")
+        for node in found:
+            if node.get("bounds"):
+                node["bounds"] = [v / self.scale for v in node["bounds"]]
+        return found
+
+    def click(self, x, y):
+        self.inject(self.pid, "click", str(x), str(y))
+
+    def tap(self, x, y):
+        self.inject(self.pid, "touch", f"50 0:{x}:{y}", "0 0:up")
+
+    def key(self, name):
+        self.inject(self.pid, "key", *map(str, KEYS[name][self.keys]))
+
+    def type(self, text):
+        for c in text:
+            self.inject(self.pid, "key", str(ord(c.upper())))
+
+    def a11y(self, node, action, data):
+        self.uia("do", self.pid, node["id"], self.a11y_verbs[action](data))
+
+
+class Android:
+    """An Android emulator with the demo installed: ANDROID_SERIAL, WIDGETS_COMPONENT (package/activity), ADB.
+    uiautomator's dump has no author ids: nodes are found by name. Bounds and input are device px. No mouse steps:
+    `input mouse` sends no button, which Flutter's processor reads as a trackpad pan (android-mouse.md); no
+    screen-reader steps: TalkBack runs by ear (docs/widgets-checks.md#owner-checks)."""
+    api, match, open_verb = "android", "name", "tap"
+    keys = "android"
+    a11y_verbs = {}
+
+    def adb(self, *args):
+        return run([os.environ.get("ADB", "adb"), "-s", os.environ["ANDROID_SERIAL"], *args])
+
+    def launch(self):
+        self.adb("shell", "am", "start", "-S", "-W", "-n", os.environ["WIDGETS_COMPONENT"])
+
+    def stop(self):
+        self.adb("shell", "am", "force-stop", os.environ["WIDGETS_COMPONENT"].split("/")[0])
+
+    def nodes(self):
+        import re
+        package = os.environ["WIDGETS_COMPONENT"].split("/")[0]
+        found = []
+        for match in re.finditer(r"<node [^>]*>", self.adb("exec-out", "uiautomator", "dump", "/dev/tty")):
+            attrs = dict(re.findall(r'([a-z-]+)="([^"]*)"', match.group(0)))
+            if attrs.get("package") != package:
+                continue
+            left, top, right, bottom = map(int, re.findall(r"-?\d+", attrs["bounds"]))
+            edit = attrs.get("class") == "android.widget.EditText"
+            found.append({
+                "id": None,
+                "role": attrs.get("class"),
+                # A field's label is its hint, which uiautomator does not dump: unknown (None), found by its class.
+                "name": None if edit else attrs.get("content-desc") or attrs.get("text"),
+                "value": attrs.get("text") if edit else None,
+                "toggled": attrs.get("checked") == "true" if attrs.get("checkable") == "true" else None,
+                "focused": attrs.get("focused") == "true",
+                "bounds": [left, top, right - left, bottom - top],
+            })
+        return found
+
+    def tap(self, x, y):
+        self.adb("shell", "input", "touchscreen", "tap", str(int(x)), str(int(y)))
+
+    def key(self, name):
+        codes = KEYS[name][self.keys]
+        self.adb("shell", "input", *(["keycombination"] if len(codes) > 1 else ["keyevent"]), *codes)
+
+    def type(self, text):
+        self.adb("shell", "input", "text", text)
+
+
+class Idb:
+    """An iOS simulator through idb, on the Mac running it: IOS_UDID, WIDGETS_BUNDLE, IDB (the client's command line,
+    e.g. its venv's `idb`). Bounds and input are points. idb sends no chords and has no screen-reader steps
+    (VoiceOver runs by ear). idb lists a labelled group but not what is inside it (it stops at an accessibility
+    element, where VoiceOver walks in), so each group's frame is probed with `describe-point` every `PROBE` points."""
+    api, match, open_verb = "idb", "id", "tap"
+    keys = "hid"
+    a11y_verbs = {}
+    # Smaller than any control (the theme's touch-target minimum is 44 pt on iOS), so every one inside is hit.
+    PROBE = 40
+
+    def idb(self, *args):
+        return run([*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]])
+
+    def launch(self):
+        udid, bundle = os.environ["IOS_UDID"], os.environ["WIDGETS_BUNDLE"]
+        subprocess.run(["xcrun", "simctl", "terminate", udid, bundle], capture_output=True)
+        run(["xcrun", "simctl", "launch", udid, bundle])
+
+    def stop(self):
+        pass
+
+    def probe(self, frame):
+        x, y, w, h = (frame.get(k, 0) for k in ("x", "y", "width", "height"))
+        found = []
+        for py in range(int(y + self.PROBE / 2), int(y + h), self.PROBE):
+            for px in range(int(x + self.PROBE / 2), int(x + w), self.PROBE):
+                try:
+                    found.append(json.loads(self.idb("ui", "describe-point", str(px), str(py))))
+                except (RuntimeError, ValueError):
+                    pass
+        return found
+
+    def nodes(self):
+        elements = json.loads(self.idb("ui", "describe-all"))
+        for group in [e for e in elements if e.get("type") == "Group" and e.get("frame")]:
+            elements += self.probe(group["frame"])
+        found, seen = [], set()
+        for element in elements:
+            if element.get("AXUniqueId") in seen:
+                continue
+            seen.add(element.get("AXUniqueId"))
+            frame = element.get("frame") or {}
+            found.append({
+                "id": element.get("AXUniqueId"),
+                "role": element.get("type"),
+                "name": element.get("AXLabel"),
+                "value": element.get("AXValue"),
+                "toggled": {"0": False, "1": True}.get(element.get("AXValue")) if element.get("type") == "CheckBox"
+                else None,
+                "focused": None,
+                "bounds": [frame.get("x", 0), frame.get("y", 0), frame.get("width", 0), frame.get("height", 0)],
+            })
+        return found
+
+    def tap(self, x, y):
+        self.idb("ui", "tap", str(int(x)), str(int(y)))
+
+    def key(self, name):
+        (code,) = KEYS[name][self.keys]
+        self.idb("ui", "key", str(code))
+
+    def type(self, text):
+        self.idb("ui", "text", text)
+
+
+class Web:
+    """A browser through widgets-web.mjs: WIDGETS_URL, WIDGETS_BROWSER (`chromium:<debugging port>`, `firefox` or
+    `firefox-touch`), PLAYWRIGHT_DIR. Bounds and input are CSS px; the nodes are parallax-web's semantics elements.
+    Playwright's Firefox page has touch or a mouse, not both (with touch on, its mouse reaches no pointer listener):
+    `firefox` runs the mouse rows, `firefox-touch` the touch rows, both the keyboard and screen-reader rows."""
+    api, match, open_verb = "web", "id", "click"
+    keys = "web"
+    a11y_verbs = {"Click": None, "SetValue": None}
+
+    def __init__(self):
+        browser = os.environ["WIDGETS_BROWSER"]
+        if browser == "firefox":
+            self.tap = None
+        if browser == "firefox-touch":
+            self.click, self.open_verb = None, "tap"
+        self.helper = subprocess.Popen(
+            ["node", os.path.join(REPO, "scripts", "widgets-web.mjs"), os.environ["WIDGETS_URL"],
+             os.environ["WIDGETS_BROWSER"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def call(self, *command):
+        self.helper.stdin.write(json.dumps(command) + "\n")
+        self.helper.stdin.flush()
+        reply = json.loads(self.helper.stdout.readline() or '{"ok": false, "error": "widgets-web.mjs exited"}')
+        if not reply["ok"]:
+            raise RuntimeError(reply["error"])
+        return reply["result"]
+
+    def launch(self):
+        self.call("launch")
+
+    def stop(self):
+        pass
+
+    def nodes(self):
+        found = self.call("dump")
+        for node in found:
+            node["toggled"] = {"true": True, "false": False}.get(node.pop("toggled"))
+        return found
+
+    def click(self, x, y):
+        self.call("click", x, y)
+
+    def tap(self, x, y):
+        self.call("tap", x, y)
+
+    def key(self, name):
+        self.call("key", KEYS[name][self.keys])
+
+    def type(self, text):
+        self.call("type", text)
+
+    def a11y(self, node, action, data):
+        self.call("a11y", node["id"], action, data)
+
+
+# Backend name → its class. To add a target with a new API: a class with the same methods, a ROLES column, a KEYS
+# column, and a row here.
+BACKENDS = {"atspi": Atspi, "uia": Uia, "android": Android, "idb": Idb, "web": Web}
+
+
+def unsupported(backend, step):
+    """Why the backend cannot perform this step, or None."""
+    verb, *args = step
+    if verb == "settle":
+        return None
+    if getattr(backend, verb, None) is None:
+        return f"no {verb} on {backend.api}"
+    if verb == "key" and backend.keys not in KEYS[args[0]]:
+        return f"no {args[0]} key on {backend.api}"
+    if verb == "a11y" and args[1] not in backend.a11y_verbs:
+        return f"no screen-reader {args[1]} on {backend.api}"
+    return None
+
+
+class Run:
+    def __init__(self, backend, table):
+        self.backend = backend
+        self.table = table
+        # The table's names and roles by id, from every row (a `nodes` row wins): a name-matched API finds a row
+        # without a name by them.
+        rows = table["nodes"] + [row for check in table["checks"] for row in check["expect"]]
+        self.names = {row["id"]: row["name"] for row in reversed(rows) if "name" in row}
+        self.roles = {row["id"]: row["role"] for row in reversed(rows) if "role" in row}
+        self.failures = 0
+
+    def find(self, nodes, row):
+        if self.backend.match == "id":
+            return next((n for n in nodes if n.get("id") == row["id"]), None)
+        name = row.get("name", self.names.get(row["id"]))
+        role = ROLES[self.backend.api].get(row.get("role", self.roles.get(row["id"])))
+        # Of the nodes with that name (a popover's trigger and dialog share one), the one of the row's role first.
+        named = sorted((n for n in nodes if n.get("name") == name), key=lambda n: n.get("role") != role)
+        named = named[0] if named else None
+        # A node whose name the API cannot read: the only node of the row's role.
+        unnamed = [n for n in nodes if n.get("name") is None and n.get("role") == role]
+        return named or (unnamed[0] if len(unnamed) == 1 else None)
+
+    def problems(self, nodes, row):
+        if ROLES[self.backend.api].get(row.get("role", self.roles.get(row["id"]))) == "":
+            return []
+        node = self.find(nodes, row)
+        present = row.get("present", True)
+        if node is None or not present:
+            return [] if (node is None) != present else [f"{row['id']} {'missing' if present else 'present'}"]
+        out = []
+        api = self.backend.api
+        if "role" in row:
+            want = ROLES[api].get(row["role"])
+            if want is None:
+                out.append(f"{row['id']}: no {api} role for {row['role']}: add a ROLES row")
+            elif node.get("role") != want:
+                out.append(f"{row['id']}: role {node.get('role')!r}, expected {want!r} ({row['role']})")
+        if "name" in row and node.get("name") is not None and node.get("name") != row["name"]:
+            out.append(f"{row['id']}: name {node.get('name')!r}, expected {row['name']!r}")
+        if row.get("value") is not None and (node.get("value") or "") != row["value"]:
+            out.append(f"{row['id']}: value {node.get('value')!r}, expected {row['value']!r}")
+        toggled = row.get("states", {}).get("toggled")
+        if toggled is not None and node.get("toggled") is not None and node["toggled"] != (toggled == "True"):
+            out.append(f"{row['id']}: toggled {node['toggled']}, expected {toggled}")
+        bounds = node.get("bounds")
+        if not bounds or bounds[2] <= 0 or bounds[3] <= 0:
+            out.append(f"{row['id']}: empty bounds {bounds}")
+        return out
+
+    def settle(self, rows, focus=None, seconds=10):
+        """Dumps until every row matches (and focus, where reported), or `seconds` pass; returns the problems."""
+        end = time.time() + seconds
+        while True:
+            try:
+                nodes = self.backend.nodes()
+            except RuntimeError as error:
+                nodes, found = [], [str(error)]
+            else:
+                found = [p for row in rows for p in self.problems(nodes, row)]
+                focused = next((n for n in nodes if n.get("focused")), None)
+                if focus and self.backend.match == "id" and any(n.get("focused") is not None for n in nodes) \
+                        and (focused or {}).get("id") != focus:
+                    found.append(f"focus on {(focused or {}).get('id')!r}, expected {focus!r}")
+            if not found or time.time() > end:
+                self.last = nodes
+                return found
+            time.sleep(0.5)
+
+    def perform(self, step):
+        verb, *args = step
+        if verb == "settle":
+            return time.sleep(SETTLE)
+        if verb in ("key", "type"):
+            return getattr(self.backend, verb)(args[0])
+        # The node may still be appearing (a popover fades in): looked for up to 10 s.
+        end = time.time() + 10
+        while (node := self.find(self.backend.nodes(), {"id": args[0]})) is None and time.time() < end:
+            time.sleep(0.5)
+        if node is None:
+            raise RuntimeError(f"{verb}: no node {args[0]}")
+        if verb == "a11y":
+            return self.backend.a11y(node, args[1], args[2] if len(args) > 2 else None)
+        x, y, w, h = node["bounds"]
+        getattr(self.backend, verb)(x + w / 2, y + h / 2)
+
+    def fresh(self, tab):
+        """A fresh app on screen `tab`: launched, the tab found (the first tree can take a while), opened."""
+        self.backend.stop()
+        self.backend.launch()
+        if self.settle([{"id": tab}], seconds=30):
+            raise RuntimeError(f"no tab {tab} after launch")
+        self.perform([self.backend.open_verb, tab])
+        time.sleep(1)
+
+    def report(self, name, problems):
+        if problems:
+            self.failures += 1
+            print(f"FAIL [{name}]: " + "; ".join(problems), flush=True)
+            with open(os.path.join(OUT, f"{name.replace('/', '-')}.json"), "w") as dump:
+                json.dump(getattr(self, "last", []), dump, indent=1)
+        else:
+            print(f"pass [{name}]", flush=True)
+
+    def screens(self, wanted):
+        tabs = sorted({row["screen"] for row in self.table["nodes"] if row.get("screen")})
+        for tab in tabs:
+            name = f"nodes/{tab}"
+            if wanted and not any(w in name for w in wanted):
+                continue
+            rows = [r for r in self.table["nodes"] if r.get("screen") in (None, tab)]
+            try:
+                self.fresh(tab)
+                self.report(name, self.settle(rows))
+            except RuntimeError as error:
+                self.report(name, [str(error)])
+
+    def checks(self, wanted):
+        for row in self.table["checks"]:
+            name = f"{row['widget']}/{row['input']}/{row['name']}"
+            if wanted and not any(w in name for w in wanted):
+                continue
+            why = next(filter(None, (unsupported(self.backend, step) for step in row["steps"])), None)
+            if why:
+                print(f"skip [{name}]: {why}", flush=True)
+                continue
+            try:
+                self.fresh(row["screen"])
+                for step in row["steps"]:
+                    self.perform(step)
+                    time.sleep(0.5)
+                focus = row.get("focus")
+                self.report(name, self.settle(row["expect"], focus))
+            except RuntimeError as error:
+                self.report(name, [str(error)])
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] not in BACKENDS:
+        sys.exit(__doc__)
+    os.makedirs(OUT, exist_ok=True)
+    with open(EXPECTED) as table:
+        checks = Run(BACKENDS[argv[1]](), json.load(table))
+    try:
+        checks.screens(argv[2:])
+        checks.checks(argv[2:])
+    finally:
+        checks.backend.stop()
+    print(f"widgets-checks: {checks.failures} failed" if checks.failures else "widgets-checks: all passed")
+    sys.exit(1 if checks.failures else 0)
+
+
+if __name__ == "__main__":
+    main(sys.argv)
