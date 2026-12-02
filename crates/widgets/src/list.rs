@@ -788,14 +788,6 @@ impl Styled for ListRow {
     }
 }
 
-/// The row background for its state: (rest, hovered or highlighted, selected) → fill.
-fn row_fill(rest: Hsla, hover: Hsla, hovered: bool, selected: bool) -> Hsla {
-    match (hovered, selected) {
-        (true, _) | (false, true) => hover,
-        (false, false) => rest,
-    }
-}
-
 /// A chevron (pointing to the trailing side) or a checkmark, stroked in `color` inside `size`.
 fn mark(accessory: &Accessory, size: Pixels, stroke: Pixels, color: Hsla, rtl: bool) -> AnyElement {
     // Accessory → polyline in a unit box. Add a mark with a row.
@@ -1007,7 +999,11 @@ impl ListRow {
             .clone()
             .unwrap_or_else(|| state.read(cx).focus.clone());
         let hovered = interactive && (state.read(cx).hovered || self.active);
-        let target = row_fill(rest, colors.accent, hovered, selected);
+        // Hovered or selected rows take the accent fill.
+        let target = match (hovered, selected) {
+            (true, _) | (false, true) => colors.accent,
+            (false, false) => rest,
+        };
 
         // Swipe geometry, physical: the trailing side's actions sit on the right in left-to-right layouts.
         let action_width = f32::from(lists.swipe_action_width);

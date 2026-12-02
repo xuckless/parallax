@@ -440,11 +440,12 @@ mod tests {
         }
         // `_checkDragOffset`: an armed indicator pulled back past the top still shows at the arming size.
         let material = RefreshStyle::Material.rule();
-        let Trigger::OnRelease { armed, .. } = material.trigger else {
-            panic!("material refreshes on release");
+        let armed = match material.trigger {
+            Trigger::OnRelease { armed, .. } => Some(armed),
+            Trigger::OnReach { .. } => None,
         };
         assert_eq!(
-            Armed { pull: px(-10.) }.progress(&material, VIEWPORT),
+            Some(Armed { pull: px(-10.) }.progress(&material, VIEWPORT)),
             armed
         );
     }

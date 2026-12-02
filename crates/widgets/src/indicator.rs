@@ -28,7 +28,16 @@ impl Indicator {
         cx: &App,
     ) -> Option<Bounds<Pixels>> {
         let selected = selected?;
-        let Some(target) = child_in_row(row, selected) else {
+        // The selected child's bounds relative to the row's own origin (where an absolute child's `left` and `top`
+        // count from), in the row's unscrolled content: from the row's last layout.
+        let target = row.bounds_for_item(selected).map(|child| {
+            let origin = row.bounds().origin;
+            Bounds::new(
+                point(child.origin.x - origin.x, child.origin.y - origin.y),
+                child.size,
+            )
+        });
+        let Some(target) = target else {
             return match self {
                 Indicator::Unplaced => {
                     // The row has no layout yet: draw again once it has one.
@@ -56,15 +65,4 @@ impl Indicator {
             Indicator::Unplaced => None,
         }
     }
-}
-
-/// Child `ix`'s bounds relative to the row's own origin (where an absolute child's `left` and `top` count from), in
-/// the row's unscrolled content: from the row's last layout.
-pub(crate) fn child_in_row(row: &ScrollHandle, ix: usize) -> Option<Bounds<Pixels>> {
-    let child = row.bounds_for_item(ix)?;
-    let origin = row.bounds().origin;
-    Some(Bounds::new(
-        point(child.origin.x - origin.x, child.origin.y - origin.y),
-        child.size,
-    ))
 }

@@ -647,7 +647,10 @@ fn bar(
                         });
                     }
                     false => {
-                        let view = along_size(axis, viewport.size);
+                        let view = match axis {
+                            Axis::Vertical => viewport.size.height,
+                            Axis::Horizontal => viewport.size.width,
+                        };
                         let to = page_toward(current, start, pointer, view, geometry.extent);
                         handle.set_offset(with_along(axis, offset, to));
                         state.update(cx, |_, cx| cx.notify());
@@ -710,13 +713,6 @@ fn along(axis: Axis, position: Point<Pixels>) -> Pixels {
     match axis {
         Axis::Vertical => position.y,
         Axis::Horizontal => position.x,
-    }
-}
-
-fn along_size(axis: Axis, size: Size<Pixels>) -> Pixels {
-    match axis {
-        Axis::Vertical => size.height,
-        Axis::Horizontal => size.width,
     }
 }
 
