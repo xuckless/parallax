@@ -85,7 +85,7 @@ new file mode 100644
 index 0000000..795b40b
 --- /dev/null
 +++ b/gpui-pre-ios/src/ios/window/native_views.rs
-@@ -0,0 +1,226 @@
+@@ -0,0 +1,227 @@
 +//! Composites the app's `UIView`s beneath GPUI's view, which is non-opaque
 +//! while one shows (gpui_apple's `MetalRenderer` clears a hole over each).
 +//!
@@ -216,7 +216,8 @@ index 0000000..795b40b
 +        // Core's rule, kept until a scene without native views: it covers any
 +        // frame the compositor shows early.
 +        let background = background(&scene.native_views);
-+        let background = (!native_views.views.is_empty() && background != native_views.background)
++        let background = ((!native_views.views.is_empty() || native_views.background.is_some())
++            && background != native_views.background)
 +            .then_some(background);
 +        (layout, background)
 +    };
