@@ -22,6 +22,7 @@ use gpui::{
 use crate::{
     ActiveTheme as _, ControlSize, Customize, PartStyles, SelectRoot, State, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
+    root::advance_focus,
     select_list::{
         ClearAction, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline,
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
@@ -568,8 +569,8 @@ impl RenderOnce for Select {
             move |window: &mut Window, cx: &mut App| {
                 apply(&state, ListInput::Commit, window, cx);
                 match forward {
-                    true => window.focus_next(cx),
-                    false => window.focus_prev(cx),
+                    true => advance_focus(window, cx, |window, cx| window.focus_next(cx)),
+                    false => advance_focus(window, cx, |window, cx| window.focus_prev(cx)),
                 }
             }
         };

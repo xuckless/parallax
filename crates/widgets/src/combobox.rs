@@ -27,6 +27,7 @@ use crate::{
     StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     pointer::press_by_touch,
+    root::advance_focus,
     select_list::{
         ClearAction, Filter, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT,
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
@@ -634,8 +635,8 @@ impl RenderOnce for Combobox {
             move |window: &mut Window, cx: &mut App| {
                 apply(&state, ListInput::Commit, window, cx);
                 match forward {
-                    true => window.focus_next(cx),
-                    false => window.focus_prev(cx),
+                    true => advance_focus(window, cx, |window, cx| window.focus_next(cx)),
+                    false => advance_focus(window, cx, |window, cx| window.focus_prev(cx)),
                 }
             }
         };

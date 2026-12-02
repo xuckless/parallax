@@ -58,6 +58,7 @@ use crate::{
     },
     logical_anchor,
     positioner::window_margin,
+    root::advance_focus,
     root::{Tab, TabPrev},
     roving,
     state_style::{Customize, PartStyles, State, StateStyle},
@@ -1140,8 +1141,8 @@ impl MenuState {
     fn on_tab(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.close(window, cx);
         match forward {
-            true => window.focus_next(cx),
-            false => window.focus_prev(cx),
+            true => advance_focus(window, cx, |window, cx| window.focus_next(cx)),
+            false => advance_focus(window, cx, |window, cx| window.focus_prev(cx)),
         }
     }
 
