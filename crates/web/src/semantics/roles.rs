@@ -307,7 +307,13 @@ impl SemanticRole {
             | EngineSemanticsRole::Main
             | EngineSemanticsRole::Navigation
             | EngineSemanticsRole::Region
-            | EngineSemanticsRole::Form => RoleKind::Basic(engine_role),
+            | EngineSemanticsRole::Form
+            | EngineSemanticsRole::ComboBox
+            | EngineSemanticsRole::ListBox
+            | EngineSemanticsRole::ListBoxOption
+            | EngineSemanticsRole::Tooltip
+            | EngineSemanticsRole::Grid
+            | EngineSemanticsRole::GridCell => RoleKind::Basic(engine_role),
         };
         Some(Self {
             element,
@@ -851,11 +857,19 @@ impl SemanticRole {
 
 /// The scrollable's ARIA role: a group, or AccessKit's list when the list scrolls itself.
 fn scrollable_aria_role(node: &SemanticsNodeUpdate) -> &'static str {
-    match node.role == SemanticsRole::List {
-        true => "list",
-        false => "group",
-    }
+    SCROLLABLE_ARIA_ROLES
+        .iter()
+        .find(|(role, _)| *role == node.role)
+        .map_or("group", |(_, aria_role)| aria_role)
 }
+
+/// The roles a scrollable keeps (AccessKit's containers scroll themselves); any other scrollable is a `group`.
+/// Add a row for another container that scrolls.
+const SCROLLABLE_ARIA_ROLES: [(SemanticsRole, &str); 3] = [
+    (SemanticsRole::List, "list"),
+    (SemanticsRole::ListBox, "listbox"),
+    (SemanticsRole::Grid, "grid"),
+];
 
 /// `_initElement`: DOM nodes created for semantics objects are positioned absolutely using transforms. The root's
 /// whole tree is made transparent: `filter` rather than `opacity` (stronger: `opacity` does not apply to some

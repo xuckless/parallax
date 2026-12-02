@@ -1273,6 +1273,27 @@ const ARIA_STATE_ROWS: &[StateRow] = &[
         "true",
     ),
     (
+        "a selected option is aria-selected",
+        Role::ListBoxOption,
+        |n| n.set_selected(true),
+        "aria-selected",
+        "true",
+    ),
+    (
+        "a selected grid cell is aria-selected",
+        Role::GridCell,
+        |n| n.set_selected(true),
+        "aria-selected",
+        "true",
+    ),
+    (
+        "a combo box's expanded state",
+        Role::ComboBox,
+        |n| n.set_expanded(true),
+        "aria-expanded",
+        "true",
+    ),
+    (
         "hidden text field",
         Role::TextInput,
         |n| n.set_hidden(),
@@ -1493,6 +1514,38 @@ const ROLE_ELEMENTS: &[(&str, Role, &str, Option<&str>)] = &[
         Role::Banner,
         "header",
         None,
+    ),
+    // Parallax's roles (Flutter's web engine has none of them).
+    (
+        "combo box (Parallax)",
+        Role::ComboBox,
+        "px-semantics",
+        Some("combobox"),
+    ),
+    (
+        "list box (Parallax)",
+        Role::ListBox,
+        "px-semantics",
+        Some("listbox"),
+    ),
+    (
+        "list box option (Parallax)",
+        Role::ListBoxOption,
+        "px-semantics",
+        Some("option"),
+    ),
+    (
+        "tooltip (Parallax)",
+        Role::Tooltip,
+        "px-semantics",
+        Some("tooltip"),
+    ),
+    ("grid (Parallax)", Role::Grid, "px-semantics", Some("grid")),
+    (
+        "grid cell (Parallax)",
+        Role::GridCell,
+        "px-semantics",
+        Some("gridcell"),
     ),
 ];
 

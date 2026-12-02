@@ -149,6 +149,14 @@ pub enum SemanticsRole {
     Form,
     ProgressBar,
     Slider,
+    /// Parallax's, for roles Flutter's web engine has no `ui.SemanticsRole` for (its `comboBox` is unimplemented):
+    /// AccessKit's combo box, list box and option, tooltip, and an interactive grid and its cells (a calendar).
+    ComboBox,
+    ListBox,
+    ListBoxOption,
+    Tooltip,
+    Grid,
+    GridCell,
 }
 
 /// Flutter's `ui.SemanticsInputType`: the kind of text a text field takes.
@@ -222,7 +230,7 @@ const fn text_field(text_field: TextField) -> RoleFlags {
 
 /// AccessKit role → Flutter role and flags. A role with no row has none (Flutter then picks by actions: tappable,
 /// incrementable, ...). Add a row to give another AccessKit role its Flutter counterpart.
-const ROLES: [(Role, RoleFlags); 49] = [
+const ROLES: [(Role, RoleFlags); 53] = [
     (
         Role::TextInput,
         text_field(TextField::SingleLine(SemanticsInputType::None)),
@@ -287,10 +295,14 @@ const ROLES: [(Role, RoleFlags); 49] = [
     (Role::TabPanel, role(SemanticsRole::TabPanel)),
     (Role::TabList, role(SemanticsRole::TabBar)),
     (Role::Table, role(SemanticsRole::Table)),
-    (Role::Grid, role(SemanticsRole::Table)),
+    (Role::Grid, role(SemanticsRole::Grid)),
     (Role::TreeGrid, role(SemanticsRole::Table)),
     (Role::Cell, role(SemanticsRole::Cell)),
-    (Role::GridCell, role(SemanticsRole::Cell)),
+    (Role::GridCell, role(SemanticsRole::GridCell)),
+    (Role::ComboBox, role(SemanticsRole::ComboBox)),
+    (Role::ListBox, role(SemanticsRole::ListBox)),
+    (Role::ListBoxOption, role(SemanticsRole::ListBoxOption)),
+    (Role::Tooltip, role(SemanticsRole::Tooltip)),
     (Role::Row, role(SemanticsRole::Row)),
     (Role::ColumnHeader, role(SemanticsRole::ColumnHeader)),
     (Role::RadioGroup, role(SemanticsRole::RadioGroup)),

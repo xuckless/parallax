@@ -260,8 +260,13 @@ impl SemanticBehavior {
 }
 
 /// Roles confirmed to support `aria-selected` according to ARIA (gridcell, option, row, tab; Flutter supports row
-/// and tab). Others say `aria-current`. Add a role when Flutter does.
-const ROLES_SUPPORTING_ARIA_SELECTED: [SemanticsRole; 2] = [SemanticsRole::Row, SemanticsRole::Tab];
+/// and tab, Parallax adds option and gridcell). Others say `aria-current`. Add a role when it gains its ARIA role.
+const ROLES_SUPPORTING_ARIA_SELECTED: [SemanticsRole; 4] = [
+    SemanticsRole::Row,
+    SemanticsRole::Tab,
+    SemanticsRole::ListBoxOption,
+    SemanticsRole::GridCell,
+];
 
 fn bool_text(value: bool) -> &'static str {
     match value {
