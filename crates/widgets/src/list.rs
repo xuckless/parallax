@@ -1255,8 +1255,8 @@ impl ListRow {
                 (Activity::Interactive | Activity::Static, _) => this,
             });
 
-        // Every swipe action is also a context-menu item: right click, long press, Shift+F10 or the Menu key, and a
-        // screen reader's "show context menu".
+        // Every swipe action is also a context-menu item (right click, long press, Shift+F10 or the Menu key, a
+        // screen reader's "show context menu") and a screen reader's custom action.
         let actions: Vec<SwipeAction> = self
             .leading_actions
             .into_iter()
@@ -1274,6 +1274,17 @@ impl ListRow {
                 window.dispatch_action(Box::new(ShowContextMenu), cx);
             }
         });
+        // And natively, as the screen reader's own actions on the row (patch 0120): TalkBack's and VoiceOver's
+        // actions menus, AT-SPI actions, buttons on the web.
+        let row = actions
+            .iter()
+            .enumerate()
+            .fold(row, |row, (index, action)| {
+                let handler = action.handler.clone();
+                row.aria_custom_action(index as i32, action.label.clone(), move |window, cx| {
+                    handler(window, cx)
+                })
+            });
         ContextMenu::new(ElementId::Name(format!("{}-actions", self.id).into()))
             .items(actions.into_iter().enumerate().map(|(index, action)| {
                 let handler = action.handler.clone();
