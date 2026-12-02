@@ -22,7 +22,8 @@ Or hold an `Implicit<T>` in the view and call `implicit.animate(target, transiti
 `implicit.phase()` is `Resting`, `Animating`, or `Ended` on the frame the animation completed (Flutter's `onEnd`).
 `update(target, transition, now, os_reduce_motion)` is the pure form tests drive. The first frame rests at the target;
 a transition applies from the next change on. `T` is any `MotionValue` (`f32`, `Pixels`, `Point`, `Size`, `Bounds`,
-`Edges`, `Corners`, `Hsla`, `Rgba`).
+`Edges`, `Corners`, `Hsla`, `Rgba`). A target with a NaN or infinite component is ignored (the value keeps going to
+the last finite one).
 
 ## Flutter's widgets as fields
 
@@ -43,7 +44,8 @@ text styles; an `f32` drives whatever the app maps them to.
 ## Frames and reduce motion
 
 `animate` asks for the next frame only while the value moves, so a rested screen draws nothing (Gate 7); reduced
-motion (`ReduceMotion`, default: the OS setting) jumps to each new target and still reports `Ended`. Test:
+motion (`ReduceMotion`, default: the OS setting; the `Implicit` row of
+[the reduce-motion table](motion-values.md#reduce-motion)) jumps to each new target and still reports `Ended`. Test:
 `every_change_animates_then_the_window_idles` in [tests.rs](../crates/motion/src/implicit/tests.rs).
 
 ## Tests

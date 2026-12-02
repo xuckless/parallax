@@ -8,7 +8,8 @@
 // velocity when retargeted, where Flutter's controller restarts from rest. Every Flutter implicit widget is this rule
 // over a field: see docs/motion-implicit.md for the table. Dropped: the widget classes (a GPUI element reads the
 // value as a style), `TweenAnimationBuilder` (this is it), the `AnimationController` and `Tween` per field (one
-// `Motion` per field), curve changes mid-flight (a transition applies from the next change on).
+// `Motion` per field), curve changes mid-flight (a transition applies from the next change on). Added: a target with a
+// NaN or infinite component is ignored (it would never equal itself and restart every frame).
 
 //! Implicit animations: a value that animates whenever its target changes ([`Implicit`], or
 //! `window.animated(key, target, transition, cx)` in render), layout transitions for elements that move
@@ -33,7 +34,7 @@ pub use presets::{
 pub use size::AnimatedSize;
 pub use steps::{Step, Steps};
 
-use crate::motion::{Motion, MotionValue, ReduceMotion, Transition};
+use crate::motion::{Motion, MotionKind, MotionValue, ReduceMotion, Transition};
 
 /// Where an implicit animation is. `Ended` lasts one frame: the one its animation completed on (Flutter's `onEnd`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +60,7 @@ impl<T: MotionValue> Implicit<T> {
     /// Resting at `value` (Flutter's first build: no animation).
     pub fn new(value: T) -> Self {
         Implicit {
-            motion: Motion::new(value.clone()),
+            motion: Motion::new(value.clone()).with_kind(MotionKind::Implicit),
             target: value,
             phase: Phase::Resting,
         }
@@ -82,7 +83,7 @@ impl<T: MotionValue> Implicit<T> {
     }
 
     /// Wants `target`: starts a `transition` to it if it is new, then advances to the frame at `now`
-    /// (`os_reduce_motion` is `App::reduce_motion`). Returns the value.
+    /// (`os_reduce_motion` is `App::reduce_motion`). Returns the value. A target that is not finite is ignored.
     pub fn update(
         &mut self,
         target: T,
@@ -90,7 +91,9 @@ impl<T: MotionValue> Implicit<T> {
         now: Instant,
         os_reduce_motion: bool,
     ) -> T {
-        let started = target != self.target;
+        let components = target.to_components();
+        let finite = components[..T::COMPONENTS].iter().all(|c| c.is_finite());
+        let started = finite && target != self.target;
         if started {
             self.motion.to(target.clone(), transition);
             self.target = target;
