@@ -32,7 +32,7 @@ OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks
 # are skipped there, its children still checked). A role missing for an API fails its rows with "add a ROLES row":
 # when a widget brings a new role, add it for every API.
 ROLES = {
-    "atspi": {"Button": "push button", "Dialog": "dialog", "Group": "panel", "Status": "status bar",
+    "atspi": {"Button": "button", "Dialog": "dialog", "Group": "panel", "Status": "status bar",
               "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TextInput": "entry"},
     "uia": {"Button": "Button", "Dialog": "Window", "Group": "Group", "Status": "StatusBar", "Switch": "Button",
             "Tab": "TabItem", "TabList": "Tab", "TextInput": "Edit"},
