@@ -529,6 +529,32 @@ mod tests {
         }
     }
 
+    /// The on-screen keyboard covers the bottom 400 px: a dropdown under a field it would cover flips above it, and
+    /// opens below again once the keyboard goes.
+    #[gpui::test]
+    fn the_popup_opens_above_the_on_screen_keyboard(cx: &mut gpui::TestAppContext) {
+        cx.update(init_with_theme);
+        let (_, window) = cx.add_window_view(|_, _| PlacedHarness {
+            top: 600.,
+            content_height: 200.,
+        });
+        let keyboard = |bottom: f32| gpui::WindowInsets {
+            ime: gpui::Edges {
+                bottom: px(bottom),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        // (keyboard height, expected content top)
+        for (height, top) in [(0., 640.), (400., 400.), (0., 640.)] {
+            window.simulate_insets_change(keyboard(height));
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            let content = window.debug_bounds("popup-content").expect("content drawn");
+            assert_eq!(content.top(), px(top), "keyboard {height}");
+        }
+    }
+
     #[test]
     fn the_anchor_names_the_side_and_the_alignment() {
         use LayoutDirection::{Ltr, Rtl};

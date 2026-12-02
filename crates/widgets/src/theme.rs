@@ -3,12 +3,14 @@
 //
 // Dropped: the scrollbar, resizable, plot and cursor-blink themes (widgets not ported), `Default` and the silent
 // fallback to it in `Theme::global` (the app sets a theme; reading none is `Error::NoTheme`), serde. Added: the
-// size, motion and material groups, the neutral preset, `Theme::set`.
+// size, motion and material groups, the neutral preset, `Theme::set`, and `Theme::sync_system_appearance` after
+// gpui-kit crates/component/src/theme/mod.rs (`sync_system_appearance`: the window's appearance, kept in step
+// through `observe_window_appearance`; the light/dark theme pair is the app's `build` function).
 
 //! Theme as data: one [`Theme`] value of tokens in a GPUI global the app sets, read by every widget. See
 //! docs/widgets-theme.md.
 
-use gpui::{App, Global};
+use gpui::{App, Global, Subscription, Window, WindowAppearance};
 use parallax_platform::behaviour::Behaviour;
 
 use crate::{
@@ -23,6 +25,16 @@ use crate::{
 pub enum Appearance {
     Light,
     Dark,
+}
+
+impl Appearance {
+    /// Light or dark for GPUI's window appearance: the vibrant (translucent) variants are their base.
+    pub fn of_window(appearance: WindowAppearance) -> Self {
+        match appearance {
+            WindowAppearance::Light | WindowAppearance::VibrantLight => Appearance::Light,
+            WindowAppearance::Dark | WindowAppearance::VibrantDark => Appearance::Dark,
+        }
+    }
 }
 
 /// Every look value a widget reads. Build one from a preset ([`Theme::neutral`]) and change any field; set it with
@@ -64,6 +76,26 @@ impl Theme {
     pub fn set(self, cx: &mut App) {
         cx.set_global(self);
         cx.refresh_windows();
+    }
+
+    /// Follows the OS light/dark setting: sets `build(appearance)` for `window`'s appearance now, and again each time
+    /// the OS switches. Nothing follows the OS unless the app calls this (a fixed theme stays fixed); the theme
+    /// follows while the returned subscription lives, so drop it to stop (a "Light / Dark / System" setting keeps
+    /// it only for System).
+    ///
+    /// ```ignore
+    /// let row = *parallax_platform::behaviour::current_behaviour()?;
+    /// let sync = Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row));
+    /// ```
+    pub fn sync_system_appearance(
+        window: &mut Window,
+        cx: &mut App,
+        build: impl Fn(Appearance) -> Theme + 'static,
+    ) -> Subscription {
+        build(Appearance::of_window(window.appearance())).set(cx);
+        window.observe_window_appearance(move |window, cx| {
+            build(Appearance::of_window(window.appearance())).set(cx)
+        })
     }
 
     /// The app's theme, or [`Error::NoTheme`] before [`Theme::set`].
@@ -127,6 +159,64 @@ mod tests {
                 "{appearance:?}"
             );
         }
+    }
+
+    #[test]
+    fn window_appearance_maps_to_light_or_dark() {
+        let rows = [
+            (WindowAppearance::Light, Appearance::Light),
+            (WindowAppearance::VibrantLight, Appearance::Light),
+            (WindowAppearance::Dark, Appearance::Dark),
+            (WindowAppearance::VibrantDark, Appearance::Dark),
+        ];
+        for (window, appearance) in rows {
+            assert_eq!(Appearance::of_window(window), appearance, "{window:?}");
+        }
+    }
+
+    struct Empty;
+
+    impl gpui::Render for Empty {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            gpui::Empty
+        }
+    }
+
+    /// gpui-kit's `sync_system_appearance`: the theme matches the OS at once and after each switch, and stops
+    /// following when the app drops the subscription.
+    #[gpui::test]
+    fn a_synced_theme_follows_the_os_appearance(cx: &mut gpui::TestAppContext) {
+        let row = *behaviour(Some(Target::Linux)).expect("linux row");
+        let (_, cx) = cx.add_window_view(|_, _| Empty);
+        let sync = cx.update(|window, cx| {
+            Theme::sync_system_appearance(window, cx, move |appearance| {
+                Theme::neutral(appearance, &row)
+            })
+        });
+        let appearance =
+            |cx: &mut gpui::VisualTestContext| cx.update(|_, cx| cx.theme().appearance);
+        assert_eq!(appearance(cx), Appearance::Light, "the window starts light");
+
+        // (OS switches to, theme appearance after)
+        let rows = [
+            (WindowAppearance::Dark, Appearance::Dark),
+            (WindowAppearance::VibrantLight, Appearance::Light),
+            (WindowAppearance::VibrantDark, Appearance::Dark),
+        ];
+        for (os, expected) in rows {
+            cx.simulate_appearance_change(os);
+            cx.run_until_parked();
+            assert_eq!(appearance(cx), expected, "{os:?}");
+        }
+
+        drop(sync);
+        cx.simulate_appearance_change(WindowAppearance::Light);
+        cx.run_until_parked();
+        assert_eq!(appearance(cx), Appearance::Dark, "dropped: the theme stays");
     }
 
     #[gpui::test]
