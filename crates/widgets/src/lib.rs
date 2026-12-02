@@ -33,7 +33,9 @@ mod toggle_control;
 
 // Calendar and date picker (docs/widgets-calendar.md).
 pub mod calendar;
+pub mod date_field;
 pub mod date_picker;
+pub mod time_field;
 
 // Select and combobox (docs/widgets-select.md).
 pub mod combobox;
@@ -49,13 +51,17 @@ pub mod tooltip;
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonStyles, ButtonVariant};
 pub use calendar::{
-    Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, Matcher,
+    Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, DateBounds,
+    Matcher,
 };
 pub use checkbox::{Checkbox, CheckboxState};
 pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
 pub use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
-pub use date_picker::{DatePicker, DatePickerEvent, DatePickerState};
+pub use date_field::{DateField, DateFieldEvent, DateFieldState};
+pub use date_picker::{
+    DateEntry, DatePicker, DatePickerEvent, DatePickerState, DatePresetValue, DateRangePreset,
+};
 pub use dialog::{CloseReason, DIALOG_PRIORITY, Dialog, DialogKind, Modals, Presentation};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
@@ -79,6 +85,10 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, RadiusTokens,
     ShadowTokens, SizeTokens, ToggleMetrics,
+};
+pub use time_field::{
+    DateOrder, HourCycle, Segment, SegmentLabel, TimeField, TimeFieldEvent, TimeFieldState,
+    TimePrecision,
 };
 pub use toggle_control::ToggleStyles;
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer};
@@ -110,6 +120,8 @@ pub fn init(cx: &mut App) {
     tooltip::init(cx);
     dialog::init(cx);
     menu::init(cx);
+    time_field::init(cx);
+    date_picker::init(cx);
 }
 
 #[cfg(test)]

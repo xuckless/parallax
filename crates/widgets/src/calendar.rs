@@ -186,6 +186,31 @@ fn picker_grid_layout(view: CalendarView) -> Option<u16> {
     }
 }
 
+/// The first and last day a calendar shows, moves to and picks (Flutter's `firstDate` / `lastDate`, React Aria's
+/// `minValue` / `maxValue`); either end may be open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DateBounds {
+    pub min: Option<civil::Date>,
+    pub max: Option<civil::Date>,
+}
+
+impl DateBounds {
+    pub fn new(min: Option<civil::Date>, max: Option<civil::Date>) -> Self {
+        Self { min, max }
+    }
+    pub fn contains(&self, date: &civil::Date) -> bool {
+        !self.min.is_some_and(|min| *date < min) && !self.max.is_some_and(|max| *date > max)
+    }
+    /// The nearest day inside the bounds.
+    pub fn clamp(&self, date: civil::Date) -> civil::Date {
+        match (self.min, self.max) {
+            (Some(min), _) if date < min => min,
+            (_, Some(max)) if date > max => max,
+            _ => date,
+        }
+    }
+}
+
 pub enum CalendarEvent {
     /// A complete value was picked: a day, or a range's second end.
     Selected(Date),
@@ -197,10 +222,13 @@ pub struct CalendarState {
     date: Date,
     current_year: i32,
     current_month: u8,
+    /// The years the year view offers, end exclusive (gpui-base's `year_range`), before the bounds narrow them.
+    year_range: (i32, i32),
     years: Vec<Vec<i32>>,
     year_page: i32,
     number_of_months: usize,
     disabled_matcher: Option<Rc<Matcher>>,
+    bounds: DateBounds,
     /// Day the keyboard cursor sits on (single tab stop, ARIA grid style).
     focused_day: Option<civil::Date>,
 }
@@ -215,10 +243,12 @@ impl CalendarState {
             date: Date::Single(None),
             current_year: today.year().into(),
             current_month: today.month() as u8,
+            year_range: (0, 0),
             years: vec![],
             year_page: 0,
             number_of_months: 1,
             disabled_matcher: None,
+            bounds: DateBounds::default(),
             focused_day: None,
         }
         .year_range((i32::from(today.year()) - 50, i32::from(today.year()) + 50))
@@ -242,10 +272,33 @@ impl CalendarState {
     pub fn disabled_matcher_ref(&self) -> Option<&Matcher> {
         self.disabled_matcher.as_deref()
     }
+    /// Limits the calendar to `bounds`: days outside are disabled, the keyboard day stays inside, the previous and
+    /// next buttons stop at the ends and the year view offers only the years inside.
+    pub fn bounds(mut self, bounds: DateBounds) -> Self {
+        self.apply_bounds(bounds);
+        self
+    }
+    pub fn set_bounds(&mut self, bounds: DateBounds, cx: &mut Context<Self>) {
+        self.apply_bounds(bounds);
+        cx.notify();
+    }
+    pub fn date_bounds(&self) -> DateBounds {
+        self.bounds
+    }
+    fn apply_bounds(&mut self, bounds: DateBounds) {
+        self.bounds = bounds;
+        self.apply_year_range(self.year_range);
+    }
+    /// Whether `date` can be picked: inside the bounds and not matched by the disabled matcher.
+    pub fn is_selectable(&self, date: &civil::Date) -> bool {
+        !self.is_disabled(date)
+    }
     fn is_disabled(&self, date: &civil::Date) -> bool {
-        self.disabled_matcher
-            .as_ref()
-            .is_some_and(|m| m.matched(date))
+        !self.bounds.contains(date)
+            || self
+                .disabled_matcher
+                .as_ref()
+                .is_some_and(|m| m.matched(date))
     }
     pub fn set_date(&mut self, date: impl Into<Date>, _: &mut Window, cx: &mut Context<Self>) {
         if self.apply_date(date.into()) {
@@ -254,10 +307,15 @@ impl CalendarState {
     }
     /// Sets the value and shows its month, unless the matcher disables it. Returns whether it was set.
     pub fn apply_date(&mut self, date: Date) -> bool {
-        if self
-            .disabled_matcher
-            .as_ref()
-            .is_some_and(|m| m.is_match(&date))
+        let out_of_bounds = [date.start(), date.end()]
+            .into_iter()
+            .flatten()
+            .any(|d| !self.bounds.contains(&d));
+        if out_of_bounds
+            || self
+                .disabled_matcher
+                .as_ref()
+                .is_some_and(|m| m.is_match(&date))
         {
             return false;
         }
@@ -318,11 +376,24 @@ impl CalendarState {
         cx.notify();
     }
     fn apply_year_range(&mut self, range: (i32, i32)) {
-        self.years = (range.0..range.1)
+        self.year_range = range;
+        let start = self
+            .bounds
+            .min
+            .map_or(range.0, |min| range.0.max(min.year().into()));
+        let end = self
+            .bounds
+            .max
+            .map_or(range.1, |max| range.1.min(i32::from(max.year()) + 1));
+        self.years = (start..end)
             .collect::<Vec<_>>()
             .chunks(20)
             .map(<[_]>::to_vec)
             .collect();
+        self.show_year_page();
+    }
+    /// Pages the year view to the shown year, so it opens on it (Flutter's `_YearPicker` scrolls to it).
+    fn show_year_page(&mut self) {
         self.year_page = self
             .years
             .iter()
@@ -336,21 +407,45 @@ impl CalendarState {
             n.rem_euclid(12) as u32 + 1,
         )
     }
-    pub fn days(&self) -> Vec<Vec<civil::Date>> {
-        self.month_days().into_iter().flatten().collect()
+    /// The shown weeks, each starting on `first_day` (the [`Calendar::first_day_of_week`] it is drawn with).
+    pub fn days(&self, first_day: Weekday) -> Vec<Vec<civil::Date>> {
+        self.month_days(first_day).into_iter().flatten().collect()
     }
-    /// Calendar weeks grouped by visible month. This preserves six-week
+    /// Calendar weeks grouped by visible month, each starting on `first_day`. This preserves six-week
     /// months and is the preferred rendering API.
-    pub fn month_days(&self) -> Vec<Vec<Vec<civil::Date>>> {
+    pub fn month_days(&self, first_day: Weekday) -> Vec<Vec<Vec<civil::Date>>> {
         (0..self.number_of_months)
             .map(|n| {
                 days_in_month(
                     self.current_year,
                     self.current_month as u32 + n as u32,
-                    Weekday::Sunday,
+                    first_day,
                 )
             })
             .collect()
+    }
+    /// The first day of the first shown month and the last day of the last one.
+    fn shown_span(&self) -> Option<(civil::Date, civil::Date)> {
+        let first = month_start(self.current_year, self.current_month as u32)?;
+        let after = month_start(
+            self.current_year,
+            self.current_month as u32 + self.number_of_months.max(1) as u32,
+        )?;
+        Some((first, after.yesterday().ok()?))
+    }
+    /// Whether the previous month holds a day inside the bounds (Flutter's `_isDisplayingFirstMonth`).
+    pub fn has_prev_month(&self) -> bool {
+        match (self.bounds.min, self.shown_span()) {
+            (Some(min), Some((first, _))) => min < first,
+            _ => true,
+        }
+    }
+    /// Whether the next month holds a day inside the bounds (Flutter's `_isDisplayingLastMonth`).
+    pub fn has_next_month(&self) -> bool {
+        match (self.bounds.max, self.shown_span()) {
+            (Some(max), Some((_, last))) => max > last,
+            _ => true,
+        }
     }
     pub fn has_prev_year_page(&self) -> bool {
         self.year_page > 0
@@ -374,26 +469,40 @@ impl CalendarState {
             true
         }
     }
-    pub fn prev_month(&mut self) {
+    /// Shows the previous month; returns `false` (and stays) when the bounds end there.
+    pub fn prev_month(&mut self) -> bool {
+        if !self.has_prev_month() {
+            return false;
+        }
         if self.current_month == 1 {
             self.current_year -= 1;
             self.current_month = 12;
         } else {
             self.current_month -= 1;
         }
+        true
     }
-    pub fn next_month(&mut self) {
+    /// Shows the next month; returns `false` (and stays) when the bounds end there.
+    pub fn next_month(&mut self) -> bool {
+        if !self.has_next_month() {
+            return false;
+        }
         if self.current_month == 12 {
             self.current_year += 1;
             self.current_month = 1;
         } else {
             self.current_month += 1;
         }
+        true
     }
     pub fn view(&self) -> CalendarView {
         self.view
     }
+    /// Switches the view; the year view opens on the page holding the shown year.
     pub fn set_view(&mut self, view: CalendarView) {
+        if view.is_year() {
+            self.show_year_page();
+        }
         self.view = view;
     }
     pub fn current_year(&self) -> i32 {
@@ -413,6 +522,19 @@ impl CalendarState {
             .map(Vec::as_slice)
             .unwrap_or_default()
     }
+    /// Whether month `month` of the shown year holds a day inside the bounds (the month view disables the others).
+    pub fn is_month_selectable(&self, month: u8) -> bool {
+        let first = month_start(self.current_year, month as u32);
+        let last =
+            month_start(self.current_year, month as u32 + 1).and_then(|d| d.yesterday().ok());
+        match (first, last) {
+            (Some(first), Some(last)) => {
+                !self.bounds.min.is_some_and(|min| last < min)
+                    && !self.bounds.max.is_some_and(|max| first > max)
+            }
+            _ => false,
+        }
+    }
     pub fn select_month(&mut self, month: u8) {
         self.current_month = month;
         self.view = CalendarView::Day;
@@ -421,19 +543,25 @@ impl CalendarState {
         self.current_year = year;
         self.view = CalendarView::Day;
     }
+    /// Puts `date` back as the value without checks: a date picker's committed value, which passed them already.
+    pub(crate) fn set_draft(&mut self, date: Date) {
+        self.date = date;
+    }
     /// Back to the day view at the value's month, the keyboard day on the value: what a date picker does on opening.
     pub(crate) fn reset_cursor(&mut self) {
         self.view = CalendarView::Day;
         self.focused_day = None;
-        if let Some(v) = self.date.start() {
-            self.current_month = v.month() as u8;
-            self.current_year = v.year().into();
-        }
+        let shown = self
+            .date
+            .start()
+            .unwrap_or_else(|| self.bounds.clamp(today()));
+        self.current_month = shown.month() as u8;
+        self.current_year = shown.year().into();
     }
 }
 
 /// Today in the system time zone (on the web, the browser's: jiff's `js` feature).
-fn today() -> civil::Date {
+pub(crate) fn today() -> civil::Date {
     jiff::ZonedDateTime::now().date()
 }
 
@@ -503,11 +631,16 @@ impl CalendarState {
     pub(crate) fn keyboard_day(&self) -> civil::Date {
         let first = civil::Date::new(self.current_year as i16, self.current_month as i8, 1)
             .unwrap_or_else(|_| self.today());
-        self.focused_day
+        let day = self
+            .focused_day
             .or(self.date.start())
             .or_else(|| Some(self.today()))
             .filter(|d| self.is_visible(d))
-            .unwrap_or(first)
+            .unwrap_or(first);
+        // Inside the bounds when the shown months allow it (a month cut by `min` starts on `min`).
+        Some(self.bounds.clamp(day))
+            .filter(|d| self.is_visible(d))
+            .unwrap_or(day)
     }
 
     /// Whether `day` falls in one of the shown months.
@@ -548,7 +681,9 @@ impl CalendarState {
             self.activate_date(day, cx);
             return true;
         }
-        let Some(target) = moved_day(day, mv, first_day, direction) else {
+        // The keyboard day stays inside the bounds (React Aria constrains focus to `minValue` / `maxValue`).
+        let Some(target) = moved_day(day, mv, first_day, direction).map(|d| self.bounds.clamp(d))
+        else {
             return false;
         };
         self.focus_day(target);
@@ -639,6 +774,7 @@ impl DayTone {
 }
 
 type Labeler = Rc<dyn Fn(CalendarItemKind, i32) -> SharedString>;
+type DayNamer = Rc<dyn Fn(civil::Date) -> SharedString>;
 
 /// English month names, January first: the default labels ([`Calendar::label`] replaces them).
 const MONTH_NAMES: [&str; 12] = [
@@ -658,6 +794,25 @@ const MONTH_NAMES: [&str; 12] = [
 
 /// English weekday abbreviations, Sunday first.
 const WEEKDAY_NAMES: [&str; 7] = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+/// English weekday names, Sunday first: the default day names.
+const WEEKDAY_FULL_NAMES: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+
+/// A day cell's default accessible name, in English: "Wednesday, 2 December 2026" (Flutter's `formatFullDate`,
+/// React Aria's full date cell name). An app names days in another language with [`Calendar::day_name`].
+fn english_day_name(date: civil::Date) -> SharedString {
+    let weekday = WEEKDAY_FULL_NAMES[date.weekday().to_sunday_zero_offset() as usize];
+    let month = MONTH_NAMES[date.month() as usize - 1];
+    format!("{weekday}, {} {month} {}", date.day(), date.year()).into()
+}
 
 /// The default labels, in English. An app shows another language with [`Calendar::label`].
 fn english_label(kind: CalendarItemKind, value: i32) -> SharedString {
@@ -704,6 +859,7 @@ pub struct Calendar {
     first_day_of_week: Weekday,
     style: StyleRefinement,
     label: Labeler,
+    day_name: DayNamer,
     accessibility_id: Option<SharedString>,
 }
 
@@ -716,6 +872,7 @@ impl Calendar {
             first_day_of_week: Weekday::Sunday,
             style: StyleRefinement::default(),
             label: Rc::new(english_label),
+            day_name: Rc::new(english_day_name),
             accessibility_id: None,
         }
     }
@@ -728,7 +885,6 @@ impl Calendar {
         self.first_day_of_week = day;
         self
     }
-    /// Names each item (month and weekday names, the previous/next and today names): the calendar's locale.
     /// Names the calendar's accessibility nodes for tests and automation: the root `id`, then `id-prev`,
     /// `id-next`, `id-month`, `id-year`, `id-grid-<n>` (the n-th shown month), `id-<date>` (a day of a shown month),
     /// `id-month-<m>` and `id-year-<y>` (the pickers).
@@ -736,11 +892,19 @@ impl Calendar {
         self.accessibility_id = Some(id.into());
         self
     }
+    /// Names each item (month and weekday names, the previous/next and today names): the calendar's locale.
     pub fn label(
         mut self,
         label: impl Fn(CalendarItemKind, i32) -> SharedString + 'static,
     ) -> Self {
         self.label = Rc::new(label);
+        self
+    }
+    /// Names each day cell for screen readers, "Wednesday, 2 December 2026" in English until set: the calendar's
+    /// locale for full dates. A day's name carries its weekday, month and year, so moving into another month by
+    /// keyboard announces it.
+    pub fn day_name(mut self, name: impl Fn(civil::Date) -> SharedString + 'static) -> Self {
+        self.day_name = Rc::new(name);
         self
     }
 }
@@ -791,12 +955,12 @@ impl RenderOnce for Calendar {
                 .child(glyph)
                 .on_click(move |_, _, cx| {
                     entity.update(cx, |s, cx| {
-                        match (s.view(), kind) {
+                        _ = match (s.view(), kind) {
                             (CalendarView::Day, CalendarItemKind::Previous) => s.prev_month(),
                             (CalendarView::Day, _) => s.next_month(),
-                            (_, CalendarItemKind::Previous) => _ = s.prev_year_page(),
-                            (_, _) => _ = s.next_year_page(),
-                        }
+                            (_, CalendarItemKind::Previous) => s.prev_year_page(),
+                            (_, _) => s.next_year_page(),
+                        };
                         cx.notify();
                     })
                 })
@@ -809,7 +973,11 @@ impl RenderOnce for Calendar {
                 "calendar-prev",
                 CalendarItemKind::Previous,
                 prev_glyph,
-                view.is_month() || (view.is_year() && !state.has_prev_year_page()),
+                match view {
+                    CalendarView::Day => !state.has_prev_month(),
+                    CalendarView::Month => true,
+                    CalendarView::Year => !state.has_prev_year_page(),
+                },
             ));
         if count == 1 {
             let (month, year) = (state.current_month() as i32, state.current_year());
@@ -863,7 +1031,11 @@ impl RenderOnce for Calendar {
             "calendar-next",
             CalendarItemKind::Next,
             next_glyph,
-            view.is_month() || (view.is_year() && !state.has_next_year_page()),
+            match view {
+                CalendarView::Day => !state.has_next_month(),
+                CalendarView::Month => true,
+                CalendarView::Year => !state.has_next_year_page(),
+            },
         ));
 
         let focused = self.state.read(cx).focus_handle.is_focused(window);
@@ -955,7 +1127,7 @@ impl RenderOnce for Calendar {
                                     )
                                     .group(DAY_GROUP)
                                     .role(Role::GridCell)
-                                    .aria_label(date.to_string())
+                                    .aria_label((self.day_name)(date))
                                     .aria_selected(item.active || item.in_range)
                                     .when(item.today, |this| {
                                         this.aria_description(label(CalendarItemKind::Today, 0))
@@ -986,45 +1158,64 @@ impl RenderOnce for Calendar {
             }
             Some(columns) => {
                 let state = self.state.read(cx);
-                // (kind, value, current, accessibility id part) per picker item.
-                let items: Vec<(CalendarItemKind, i32, bool, &str)> = match view {
+                // (kind, value, current, enabled, accessibility id part) per picker item.
+                let items: Vec<(CalendarItemKind, i32, bool, bool, &str)> = match view {
                     CalendarView::Month => (1..=12)
                         .map(|m| {
                             let current = m == state.current_month() as i32;
-                            (CalendarItemKind::Month, m, current, "month")
+                            let enabled = state.is_month_selectable(m as u8);
+                            (CalendarItemKind::Month, m, current, enabled, "month")
                         })
                         .collect(),
                     CalendarView::Year | CalendarView::Day => state
                         .years_on_page()
                         .iter()
-                        .map(|&y| (CalendarItemKind::Year, y, y == state.current_year(), "year"))
+                        .map(|&y| {
+                            let current = y == state.current_year();
+                            (CalendarItemKind::Year, y, current, true, "year")
+                        })
                         .collect(),
                 };
-                let mut grid = div().grid().grid_cols(columns).gap(metrics.gap);
-                for (kind, value, current, suffix) in items {
+                let focus = state.focus_handle.clone();
+                // Rows of `columns` items in reading order, so right to left mirrors them as it does the day rows.
+                let mut grid = div().flex().flex_col().gap(metrics.gap);
+                let mut picker_row = row(direction).gap(metrics.gap);
+                for (index, (kind, value, current, enabled, suffix)) in
+                    items.into_iter().enumerate()
+                {
+                    if index > 0 && index % usize::from(columns) == 0 {
+                        grid = grid.child(picker_row);
+                        picker_row = row(direction).gap(metrics.gap);
+                    }
                     let entity = self.state.clone();
-                    grid = grid.child(
+                    let focus = focus.clone();
+                    picker_row = picker_row.child(
                         Button::new(ElementId::Name(format!("calendar-{kind:?}-{value}").into()))
                             .debug_selector(move || format!("calendar-{kind:?}-{value}"))
                             .when_some(sub_id(&format!("{suffix}-{value}")), |this, id| {
                                 this.accessibility_id(id)
                             })
                             .variant(ButtonVariant::Ghost)
+                            .flex_1()
                             .selected(current)
+                            .disabled(!enabled)
                             .accessibility_label(label(kind, value))
                             .child(label(kind, value))
-                            .on_click(move |_, _, cx| {
+                            .on_click(move |_, window, cx| {
                                 entity.update(cx, |s, cx| {
                                     match kind {
                                         CalendarItemKind::Month => s.select_month(value as u8),
                                         _ => s.select_year(value),
                                     }
                                     cx.notify();
-                                })
+                                });
+                                // The pick swaps the picker for the day grid, dropping the focused button: the
+                                // keyboard day takes focus, as the APG date picker dialog keeps it in the grid.
+                                focus.focus(window, cx);
                             }),
                     );
                 }
-                grid
+                grid.child(picker_row)
             }
         };
 
@@ -1065,15 +1256,17 @@ impl RenderOnce for Calendar {
     }
 }
 
+/// The first day of `month` of `year` (a month past 12 rolls into the next years); `None` past jiff's range.
+fn month_start(year: i32, month: u32) -> Option<civil::Date> {
+    let total = year as i64 * 12 + month as i64 - 1;
+    let year = i16::try_from(total.div_euclid(12)).ok()?;
+    civil::Date::new(year, total.rem_euclid(12) as i8 + 1, 1).ok()
+}
+
 /// The weeks shown for `month` of `year` (a month past 12 rolls into the next years), each starting on `first_day`;
 /// empty past the ends of jiff's range.
 fn days_in_month(year: i32, month: u32, first_day: Weekday) -> Vec<Vec<civil::Date>> {
-    let total = year as i64 * 12 + month as i64 - 1;
-    let Ok(year) = i16::try_from(total.div_euclid(12)) else {
-        return vec![];
-    };
-    let month = total.rem_euclid(12) as i8 + 1;
-    let Ok(first) = civil::Date::new(year, month, 1) else {
+    let Some(first) = month_start(year, month) else {
         return vec![];
     };
     let offset = first.weekday().since(first_day);
