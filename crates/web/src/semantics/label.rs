@@ -36,6 +36,8 @@ pub enum LabelRepresentation {
     AriaLabelValueAsText,
 }
 
+// Read by the DOM side only.
+#[cfg(target_family = "wasm")]
 impl LabelRepresentation {
     /// Whether the value is joined to the label (Flutter's rule), rather than written on its own.
     fn joins_value(self) -> bool {

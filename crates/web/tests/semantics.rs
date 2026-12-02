@@ -1449,7 +1449,16 @@ fn custom_actions() {
 /// Label and value per role: (name, role, label, value) → the element's `aria-label` and its own text. Flutter joins
 /// the value to the label; a combo box (Parallax) keeps its label as its name and shows its value as its content,
 /// which browsers read as a combo box's value (APG's select-only combo box).
-const LABEL_VALUE_ROWS: &[(&str, Role, &str, &str, Option<&str>, &str)] = &[
+type LabelValueRow = (
+    &'static str,
+    Role,
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+    &'static str,
+);
+
+const LABEL_VALUE_ROWS: &[LabelValueRow] = &[
     (
         "a button joins its value to its label (Flutter)",
         Role::Button,
