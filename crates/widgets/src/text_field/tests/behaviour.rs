@@ -288,7 +288,8 @@ fn multi_line_rows(cx: &mut TestAppContext) {
         Box::new(move |field: TextField| field.multi_line(min, max, Some(Chord::Secondary)))
     };
     // (row, field, steps, text, rows of text, rows shown).
-    let rows: Vec<(&str, Build, Vec<Step>, &str, usize, usize)> = vec![
+    type Row = (&'static str, Build, Vec<Step>, &'static str, usize, usize);
+    let rows: Vec<Row> = vec![
         ("empty: its least rows", multi(3, Some(5)), vec![], "", 1, 3),
         (
             "enter breaks the line",
