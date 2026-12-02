@@ -15,7 +15,7 @@ use parallax::gpui::{
     px, size,
 };
 use parallax::parallax_platform::behaviour::{Behaviour, current_behaviour};
-use parallax::parallax_widgets::{self, ActiveTheme, Appearance, Root, Theme};
+use parallax::parallax_widgets::{self, ActiveTheme, Appearance, Root, Switch, Theme};
 use screens::{SCREENS, Screens};
 use stand_in::node;
 
@@ -70,7 +70,11 @@ impl Render for Demo {
                 .items_center()
                 .px(cx.theme().size.overlay_padding)
                 .rounded(cx.theme().radius.md)
-                .bg(if shown { colors.primary } else { colors.secondary })
+                .bg(if shown {
+                    colors.primary
+                } else {
+                    colors.secondary
+                })
                 .text_color(if shown {
                     colors.primary_foreground
                 } else {
@@ -80,16 +84,22 @@ impl Render for Demo {
                 .on_click(cx.listener(move |demo, _, window, cx| demo.show(index, window, cx)))
         });
         let dark = cx.theme().appearance == Appearance::Dark;
-        let theme = stand_in::switch("theme", "Dark theme", dark, cx).on_click(cx.listener(
-            move |demo, _, _, cx| {
-                let next = if dark {
-                    Appearance::Light
-                } else {
-                    Appearance::Dark
-                };
-                Theme::neutral(next, &demo.behaviour).set(cx);
-            },
-        ));
+        let theme = Switch::new("theme")
+            .accessibility_id("theme")
+            .accessibility_label("Dark theme")
+            .checked(dark)
+            .child("Dark theme")
+            .on_change({
+                let behaviour = self.behaviour;
+                move |dark, _, _, cx| {
+                    let next = if dark {
+                        Appearance::Dark
+                    } else {
+                        Appearance::Light
+                    };
+                    Theme::neutral(next, &behaviour).set(cx);
+                }
+            });
         // Inside the status bar, the home indicator and any cutout: the safe area on every side.
         let safe = window.insets().safe_area;
         div()
@@ -167,8 +177,10 @@ pub fn open_window(cx: &mut App) {
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
 pub fn main() -> Result<(), parallax::parallax_platform::Error> {
     // stderr logger: warnings from every crate, `info` from widgets, unless RUST_LOG says otherwise.
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,widgets=info"))
-        .init();
+    env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("warn,widgets=info"),
+    )
+    .init();
     parallax::run(|cx| {
         launch(cx);
         open_window(cx);
