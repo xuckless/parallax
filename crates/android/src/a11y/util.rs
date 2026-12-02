@@ -86,6 +86,8 @@ pub(crate) const EXPANDED_STATE_COLLAPSED: jint = 1;
 pub(crate) const EXPANDED_STATE_FULL: jint = 3;
 /// The first API level with `AccessibilityNodeInfo.setExpandedState`.
 pub(crate) const API_EXPANDED_STATE: jint = 36;
+/// Parallax's: the first API level with `AccessibilityNodeInfo.setFieldRequired`.
+pub(crate) const API_FIELD_REQUIRED: jint = 36;
 
 pub(crate) const RANGE_TYPE_INT: jint = 0;
 pub(crate) const RANGE_TYPE_FLOAT: jint = 1;

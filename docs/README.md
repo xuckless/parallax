@@ -34,7 +34,7 @@ How the code works:
 | [patches.md](patches.md) | Writing, numbering and making patches |
 | [patch-list.md](patch-list.md) | The patch table, 0001–0046: one row per patch (core, touch, gestures, text input, OS settings) |
 | [patch-list-native-a11y.md](patch-list-native-a11y.md) | The patch table, 0047–0095: native views and accessibility |
-| [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks |
+| [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks, the widgets' accessibility setters |
 | [motion-layout-hooks.md](motion-layout-hooks.md) | Patches 0096–0098: bounds history (`record_bounds`, `previous_bounds`), the hero flight layer from upstream `deferred`, public subtree opacity, paint transforms (uniform scale and translation, no renderer change); how motion uses them, limits |
 | [core-patches.md](core-patches.md) | Core patches 0003–0005, 0008, 0010 and 0014: pointer source, on_touch opt-out, TextInputConfiguration keyboard fields, composition ended on focus loss, the app's gesture tuning |
 | [pointer-source.md](pointer-source.md) | Patch 0003: `Window::pointer_source()`, how core and each backend set the device and synthesized flag, the web pen limit |
@@ -166,6 +166,7 @@ How the code works:
 | [widgets-calendar.md](widgets-calendar.md) | `Calendar` and `DatePicker`: values and matchers (min/max, disabled dates), the WAI-ARIA grid keys, screen-reader grid, theme look, labels for other languages |
 | [widgets-overlays.md](widgets-overlays.md) | The widget overlay layer: `Root` and its plugins, `Popup`, `Positioner` placement, focus traps, the open-popup registry, `Popover` (keyboard, touch, screen reader, motion) |
 | [widgets-toggles.md](widgets-toggles.md) | `Slider` (single and range, horizontal and vertical, steps), `Switch`, `Checkbox` (mixed), `Radio` and `RadioGroup`: WAI-ARIA keys, pointer and touch, screen reader nodes, look and thumb motion |
+| [widgets-a11y-props.md](widgets-a11y-props.md) | Which accessibility property each widget sets (popup, autocomplete, invalid, required, busy, modal, hidden, controls, active descendant) and what every platform's screen reader gets from it |
 | [widgets-tooltip.md](widgets-tooltip.md) | `Tooltip`: hover and keyboard-focus delay, grace switching, long press on touch, Escape, described-by, the window's tooltip layer |
 | [widgets-menu.md](widgets-menu.md) | `DropdownMenu` and `ContextMenu`: items as data (check, radio, separator, label, submenu, shortcut hint), WAI-ARIA menu keys, type-ahead, RTL, screen-reader roles |
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, the bottom sheet's drag (Flutter's rule), the modal flag |

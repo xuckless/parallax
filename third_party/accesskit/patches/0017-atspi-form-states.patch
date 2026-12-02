@@ -1,0 +1,129 @@
+Linux: invalid, popup, autocompletion and busy states, and the popup's and completion's kinds.
+
+What: `state()` gains `InvalidEntry` (AccessKit `invalid`), `HasPopup` (`has_popup`), `SupportsAutocompletion`
+(`auto_complete`) and `Busy` (`busy`); `attributes()` gains "haspopup" (menu, listbox, tree, grid, dialog) and
+"autocomplete" (inline, list, both). Written to match Chromium's mapping (`AXPlatformNodeAuraLinux::GetAtkState`,
+`AXPlatformNodeBase::ComputeAttributes`; third_party/chromium), which Orca is tuned to. State changes already reach
+Orca through `notify_state_changes`.
+
+Why: GPUI patches 0108 sets these on Parallax's widgets (a select's or combobox's listbox popup, an invalid or
+loading field), and accesskit_atspi_common 0.19 (and AccessKit main 0977e030) maps none of them, so Orca never said
+"invalid entry" or that a button opens a menu. Test: 0015's `properties`, `form_states` rows.
+
+diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
+index 89ff6a6..029c8b7 100644
+--- a/accesskit_atspi_common/src/node.rs
++++ b/accesskit_atspi_common/src/node.rs
+@@ -355,6 +355,21 @@ impl NodeWrapper<'_> {
+         if state.is_modal() {
+             atspi_state.insert(State::Modal);
+         }
++        // Parallax: form and popup states, after Chromium's `AXPlatformNodeAuraLinux::GetAtkState`: an invalid value
++        // (`aria-invalid`), a popup the node opens (`aria-haspopup`), completion offered as you type
++        // (`aria-autocomplete`), content still loading (`aria-busy`).
++        if state.data().invalid().is_some() {
++            atspi_state.insert(State::InvalidEntry);
++        }
++        if state.has_popup().is_some() {
++            atspi_state.insert(State::HasPopup);
++        }
++        if state.data().auto_complete().is_some() {
++            atspi_state.insert(State::SupportsAutocompletion);
++        }
++        if state.data().is_busy() {
++            atspi_state.insert(State::Busy);
++        }
+         if let Some(selected) = state.is_selected() {
+             if !state.is_disabled() {
+                 atspi_state.insert(State::Selectable);
+@@ -454,6 +469,26 @@ impl NodeWrapper<'_> {
+         if let Some(level) = self.level() {
+             attributes.insert("level", level);
+         }
++        // Parallax: the kinds behind those states, the object attributes Chromium's `ComputeAttributes` names
++        // "haspopup" and "autocomplete".
++        if let Some(has_popup) = self.0.has_popup() {
++            let kind = match has_popup {
++                accesskit::HasPopup::Menu => "menu",
++                accesskit::HasPopup::Listbox => "listbox",
++                accesskit::HasPopup::Tree => "tree",
++                accesskit::HasPopup::Grid => "grid",
++                accesskit::HasPopup::Dialog => "dialog",
++            };
++            attributes.insert("haspopup", kind.to_string());
++        }
++        if let Some(auto_complete) = self.0.data().auto_complete() {
++            let kind = match auto_complete {
++                accesskit::AutoComplete::Inline => "inline",
++                accesskit::AutoComplete::List => "list",
++                accesskit::AutoComplete::Both => "both",
++            };
++            attributes.insert("autocomplete", kind.to_string());
++        }
+         if let Some(label) = self.braille_label() {
+             attributes.insert("braillelabel", label.to_string());
+         }
+diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
+index a57abb7..e925529 100644
+--- a/accesskit_atspi_common/src/parallax_tests.rs
++++ b/accesskit_atspi_common/src/parallax_tests.rs
+@@ -60,8 +60,14 @@ fn tree() -> TreeUpdate {
+     let mut short_slider = node(Role::Slider, "Short slider");
+     short_slider.set_numeric_value(20.0);
+     short_slider.set_max_numeric_value(50.0);
++    let mut combobox = node(Role::ComboBox, "Combobox");
++    combobox.set_invalid(accesskit::Invalid::True);
++    combobox.set_has_popup(accesskit::HasPopup::Listbox);
++    combobox.set_auto_complete(accesskit::AutoComplete::List);
++    let mut busy_list = node(Role::List, "Busy list");
++    busy_list.set_busy();
+     let mut root = Node::new(Role::Window);
+-    root.set_children((1..=9).map(LocalNodeId).collect::<Vec<_>>());
++    root.set_children((1..=9).chain(13..=14).map(LocalNodeId).collect::<Vec<_>>());
+     TreeUpdate {
+         nodes: vec![
+             (LocalNodeId(0), root),
+@@ -76,6 +82,8 @@ fn tree() -> TreeUpdate {
+             (LocalNodeId(9), short_slider),
+             (LocalNodeId(11), item),
+             (LocalNodeId(12), label),
++            (LocalNodeId(13), combobox),
++            (LocalNodeId(14), busy_list),
+         ],
+         tree: Some(Tree::new(LocalNodeId(0))),
+         tree_id: TreeId::ROOT,
+@@ -102,6 +110,8 @@ enum Read {
+     Enabled(bool),
+     /// The Value interface's (minimum, maximum).
+     Range(f64, f64),
++    /// Whether the node has the state.
++    Has(State, bool),
+ }
+ 
+ /// (row, node name, what it must read). The row names the patch's test rows. To extend: a node in `tree`, a row.
+@@ -120,6 +130,15 @@ const ROWS: &[(&str, &str, Read)] = &[
+     ("range_bounds: a spin button without a maximum is unbounded", "Counter", Read::Range(0.0, f64::MAX)),
+     ("range_bounds: a slider without bounds is 0..100", "Slider", Read::Range(0.0, 100.0)),
+     ("range_bounds: a slider's own bound wins", "Short slider", Read::Range(0.0, 50.0)),
++    ("form_states: invalid is an invalid entry", "Combobox", Read::Has(State::InvalidEntry, true)),
++    ("form_states: a valid node is not", "Button", Read::Has(State::InvalidEntry, false)),
++    ("form_states: a popup", "Combobox", Read::Has(State::HasPopup, true)),
++    ("form_states: the popup's kind", "Combobox", Read::Attribute("haspopup", Some("listbox"))),
++    ("form_states: no popup", "Button", Read::Has(State::HasPopup, false)),
++    ("form_states: autocompletion", "Combobox", Read::Has(State::SupportsAutocompletion, true)),
++    ("form_states: its kind", "Combobox", Read::Attribute("autocomplete", Some("list"))),
++    ("form_states: busy", "Busy list", Read::Has(State::Busy, true)),
++    ("form_states: not busy", "List", Read::Has(State::Busy, false)),
+ ];
+ 
+ #[test]
+@@ -146,6 +165,9 @@ fn properties() {
+                 let got = state.contains(State::Enabled) && state.contains(State::Sensitive);
+                 assert_eq!(got, *enabled, "{row}");
+             }
++            Read::Has(state, has) => {
++                assert_eq!(node.state().contains(*state), *has, "{row}");
++            }
+             Read::Range(min, max) => {
+                 let got = (
+                     node.minimum_value().expect("the node is in the tree"),
