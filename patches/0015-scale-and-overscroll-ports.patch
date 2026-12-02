@@ -40,10 +40,10 @@ index 80748c7..aa3dab0 100644
  fn dominant_axis(delta: Point<Pixels>) -> Axis {
 diff --git a/gpui-pre/src/gestures/scale.rs b/gpui-pre/src/gestures/scale.rs
 new file mode 100644
-index 0000000..d527093
+index 0000000..069ebb0
 --- /dev/null
 +++ b/gpui-pre/src/gestures/scale.rs
-@@ -0,0 +1,649 @@
+@@ -0,0 +1,657 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/scale.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `ScaleGestureRecognizer`, with the parts of
 +// `OneSequenceGestureRecognizer` (recognizer.dart) it uses. Copyright 2014 The Flutter Authors. BSD-3-Clause, see
@@ -322,7 +322,9 @@ index 0000000..d527093
 +            return;
 +        }
 +        // OneSequenceGestureRecognizer.addAllowedPointer → startTrackingPointer.
-+        self.tracked_pointers.insert(event.id);
++        if !self.tracked_pointers.insert(event.id) {
++            return;
++        }
 +        self.entries.push(event.id);
 +        self.velocity_trackers.insert(
 +            event.id,
@@ -360,7 +362,9 @@ index 0000000..d527093
 +            }
 +            TouchPhase::Started => {
 +                self.pointer_locations.insert(event.id, position);
-+                self.pointer_queue.push(event.id);
++                if !self.pointer_queue.contains(&event.id) {
++                    self.pointer_queue.push(event.id);
++                }
 +                did_change_configuration = true;
 +                should_start_if_accepted = true;
 +            }
@@ -494,12 +498,11 @@ index 0000000..d527093
 +                .get(&pointer)
 +                .expect("add_pointer gives every tracked pointer a velocity tracker");
 +            let pixels_per_second = tracker.get_velocity(time_stamp);
-+            let speed_squared = pixels_per_second.x * pixels_per_second.x
-+                + pixels_per_second.y * pixels_per_second.y;
++            let speed = pixels_per_second.x.hypot(pixels_per_second.y);
 +            // _isFlingGesture
-+            let velocity = if speed_squared > kMinFlingVelocity * kMinFlingVelocity {
-+                if speed_squared > kMaxFlingVelocity * kMaxFlingVelocity {
-+                    pixels_per_second / speed_squared.sqrt() * kMaxFlingVelocity
++            let velocity = if speed.is_finite() && speed > kMinFlingVelocity {
++                if speed > kMaxFlingVelocity {
++                    pixels_per_second / speed * kMaxFlingVelocity
 +                } else {
 +                    pixels_per_second
 +                }
@@ -635,7 +638,7 @@ index 0000000..d527093
 +    }
 +
 +    fn accept(&mut self, out: &mut Vec<ScaleOutput>) {
-+        if self.state != ScaleState::Possible {
++        if self.state != ScaleState::Possible || self.current_focal_point.is_none() {
 +            return;
 +        }
 +        self.state = ScaleState::Started;
@@ -677,7 +680,12 @@ index 0000000..d527093
 +
 +    /// OneSequenceGestureRecognizer's `stopTrackingPointer`.
 +    fn stop_tracking_pointer(&mut self, pointer: TouchId, out: &mut Vec<ScaleOutput>) {
-+        if !self.tracked_pointers.remove(&pointer) || !self.tracked_pointers.is_empty() {
++        if !self.tracked_pointers.remove(&pointer) {
++            return;
++        }
++        self.velocity_trackers.remove(&pointer);
++        self.pointer_to_kind.remove(&pointer);
++        if !self.tracked_pointers.is_empty() {
 +            return;
 +        }
 +        // didStopTrackingLastPointer. Flutter asserts it is never reached in `ready` (no pointer was seen) or
@@ -695,10 +703,10 @@ index 0000000..d527093
 +mod tests;
 diff --git a/gpui-pre/src/gestures/scale_tests.rs b/gpui-pre/src/gestures/scale_tests.rs
 new file mode 100644
-index 0000000..ef76d83
+index 0000000..bb4aa2a
 --- /dev/null
 +++ b/gpui-pre/src/gestures/scale_tests.rs
-@@ -0,0 +1,753 @@
+@@ -0,0 +1,784 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/scale_test.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
 +// third_party/flutter/LICENSE.
@@ -1452,6 +1460,37 @@ index 0000000..ef76d83
 +        ],
 +    );
 +}
++
++#[test]
++fn scale_recognizer_cleans_up_trackers_and_guards_duplicates() {
++    let now = Instant::now();
++    let mut scale = ScaleGestureRecognizer::default();
++    let down = TouchEvent {
++        id: TouchId(1),
++        phase: TouchPhase::Started,
++        position: point(px(10.0), px(20.0)),
++        device: PointerDevice::Touch,
++        ..TouchEvent::default()
++    };
++    scale.add_pointer(&down, now);
++    // Calling accept_gesture before handle_event(Started) must not panic.
++    assert!(scale.accept_gesture(TouchId(1)).is_empty());
++    // Duplicate add_pointer for an already-tracked pointer must not duplicate entries.
++    scale.add_pointer(&down, now);
++    scale.handle_event(&down, now);
++    scale.handle_event(&down, now);
++    assert_eq!(scale.pointer_count(), 1);
++    let up = TouchEvent {
++        phase: TouchPhase::Ended,
++        ..down
++    };
++    scale.handle_event(&up, now + Duration::from_millis(16));
++    assert_eq!(scale.pointer_count(), 0);
++    assert!(
++        scale.velocity_trackers.is_empty() && scale.pointer_to_kind.is_empty(),
++        "ended pointer must not leak velocity tracker or device kind"
++    );
++}
 diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
 index a57aa9c..0444430 100644
 --- a/gpui-pre/src/gpui.rs
@@ -1479,10 +1518,10 @@ index 0000000..35fc492
 +pub use overscroll_indicator::*;
 diff --git a/gpui-pre/src/overscroll/overscroll_indicator.rs b/gpui-pre/src/overscroll/overscroll_indicator.rs
 new file mode 100644
-index 0000000..37ce1ac
+index 0000000..95cbe12
 --- /dev/null
 +++ b/gpui-pre/src/overscroll/overscroll_indicator.rs
-@@ -0,0 +1,813 @@
+@@ -0,0 +1,842 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/widgets/overscroll_indicator.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `_GlowController` and `_StretchController`, the scroll notification
 +// handling of `_GlowingOverscrollIndicatorState` and `_StretchingOverscrollIndicatorState`, and
@@ -1797,6 +1836,15 @@ index 0000000..37ce1ac
 +        cross_extent: f64,
 +        now: Instant,
 +    ) {
++        if !overscroll.is_finite()
++            || overscroll <= 0.0
++            || !extent.is_finite()
++            || extent <= 0.0
++            || !cross_extent.is_finite()
++            || cross_extent <= 0.0
++        {
++            return;
++        }
 +        self.pull_distance += overscroll / 200.0; // This factor is magic. Not clear why we need it to match Android.
 +        self.glow_opacity_tween.begin = self.glow_opacity();
 +        self.glow_opacity_tween.end = (self.glow_opacity()
@@ -1863,7 +1911,11 @@ index 0000000..37ce1ac
 +        }
 +        if let Some((started, duration)) = self.glow_controller.running {
 +            let elapsed = now.saturating_duration_since(started);
-+            self.glow_controller.value = (elapsed.as_secs_f64() / duration.as_secs_f64()).min(1.0);
++            self.glow_controller.value = if duration.is_zero() {
++                1.0
++            } else {
++                (elapsed.as_secs_f64() / duration.as_secs_f64()).min(1.0)
++            };
 +            // _InterpolationSimulation.isDone: past the duration.
 +            if elapsed > duration {
 +                self.glow_controller.running = None;
@@ -1892,7 +1944,13 @@ index 0000000..37ce1ac
 +    /// The glow to draw in a box of `width` × `height` (the leading edge at the top), or `None` when it is invisible.
 +    pub fn paint(&self, width: f64, height: f64) -> Option<GlowPaint> {
 +        let opacity = self.glow_opacity();
-+        if opacity == 0.0 {
++        if !opacity.is_finite()
++            || opacity == 0.0
++            || !width.is_finite()
++            || width <= 0.0
++            || !height.is_finite()
++            || height <= 0.0
++        {
 +            return None;
 +        }
 +        let base_glow_scale = if width > height { height / width } else { 1.0 };
@@ -2111,7 +2169,7 @@ index 0000000..37ce1ac
 +
 +    /// Handle a fling to the edge of the viewport at a particular velocity.
 +    pub fn absorb_impact(&mut self, velocity: f64, now: Instant) {
-+        if velocity == 0.0 {
++        if !velocity.is_finite() || velocity == 0.0 {
 +            return;
 +        }
 +        let scaled_velocity = clamp_double(
@@ -2124,6 +2182,7 @@ index 0000000..37ce1ac
 +
 +    /// Called when the overscroll ends to trigger a fling animation if needed.
 +    pub fn scroll_end(&mut self, velocity: f64, now: Instant) {
++        let velocity = if velocity.is_finite() { velocity } else { 0.0 };
 +        if velocity == 0.0 && self.overscroll == 0.0 {
 +            return;
 +        }
@@ -2151,6 +2210,9 @@ index 0000000..37ce1ac
 +    /// The `normalized_overscroll` argument should be the scroll distance in
 +    /// logical pixels, divided by the extent of the viewport in the main axis.
 +    pub fn pull(&mut self, normalized_overscroll: f64) {
++        if !normalized_overscroll.is_finite() {
++            return;
++        }
 +        if let StretchAnimation::Running { value, .. } = self.controller {
 +            self.interrupted_overscroll = value;
 +            self.controller = StretchAnimation::Idle;
@@ -2242,11 +2304,17 @@ index 0000000..37ce1ac
 +                self.accepted = confirmation.accepted;
 +
 +                if self.accepted {
++                    if !overscroll.is_finite() {
++                        return;
++                    }
 +                    self.total_overscroll += overscroll;
 +
 +                    if velocity != 0.0 {
 +                        self.controller.absorb_impact(velocity, now);
-+                    } else if drag.is_some() {
++                    } else if drag.is_some()
++                        && metrics.viewport_dimension.is_finite()
++                        && metrics.viewport_dimension > 0.0
++                    {
 +                        // We clamp the overscroll amount relative to the length of the viewport,
 +                        // which is the furthest distance a single pointer could pull on the
 +                        // screen. This is because more than one pointer will multiply the
@@ -2298,10 +2366,10 @@ index 0000000..37ce1ac
 +mod tests;
 diff --git a/gpui-pre/src/overscroll/overscroll_indicator_tests.rs b/gpui-pre/src/overscroll/overscroll_indicator_tests.rs
 new file mode 100644
-index 0000000..b757b38
+index 0000000..c497bc2
 --- /dev/null
 +++ b/gpui-pre/src/overscroll/overscroll_indicator_tests.rs
-@@ -0,0 +1,494 @@
+@@ -0,0 +1,539 @@
 +// Ported from flutter/flutter packages/flutter/test/widgets/overscroll_indicator_test.dart and
 +// overscroll_stretch_indicator_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The
 +// Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -2795,4 +2863,49 @@ index 0000000..b757b38
 +        pump(&mut stretch, &mut now, SETTLE);
 +        assert_eq!(stretch.stretch_strength().abs(), 0.0, "{name}, settled");
 +    }
++}
++
++#[test]
++fn overscroll_indicators_reject_degenerate_inputs() {
++    let now = Instant::now();
++    let glow_rows = [
++        ("zero extent", 10.0, 0.0, 50.0, 100.0),
++        ("zero cross extent", 10.0, 200.0, 0.0, 0.0),
++        ("nan overscroll", f64::NAN, 200.0, 50.0, 100.0),
++    ];
++    for (name, overscroll, extent, cross_offset, cross_extent) in glow_rows {
++        let mut glow = GlowController::default();
++        glow.pull(overscroll, extent, cross_offset, cross_extent, now);
++        glow.tick(now + Duration::from_millis(16));
++        assert!(glow.paint(100.0, 200.0).is_none(), "{name}");
++    }
++    let mut glow = GlowController::default();
++    glow.absorb_impact(1000.0, now);
++    glow.tick(now + Duration::from_millis(16));
++    assert!(glow.paint(0.0, 200.0).is_none(), "zero width paint");
++    assert!(glow.paint(100.0, 0.0).is_none(), "zero height paint");
++
++    let mut stretch = StretchingOverscrollIndicator::new(AxisDirection::Down);
++    stretch.controller.absorb_impact(f64::NAN, now);
++    stretch.controller.pull(f64::NAN);
++    assert_eq!(stretch.stretch_strength(), 0.0, "nan stretch ignored");
++    let zero_viewport = ScrollMetrics {
++        viewport_dimension: 0.0,
++        ..metrics(0.0)
++    };
++    stretch.handle_scroll_notification(
++        ScrollNotification::Overscroll {
++            overscroll: -10.0,
++            velocity: 0.0,
++            drag: Some(OverscrollDrag {
++                cross_axis_offset: 0.0,
++                main_axis_extent: 0.0,
++                cross_axis_extent: 0.0,
++            }),
++        },
++        &zero_viewport,
++        now,
++        &mut accept_all,
++    );
++    assert_eq!(stretch.stretch_strength(), 0.0, "zero viewport stretch ignored");
 +}

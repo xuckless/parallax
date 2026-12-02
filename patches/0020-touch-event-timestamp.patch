@@ -83,7 +83,7 @@ index a49cc22..ce42ad2 100644
          self.handle_keyboard_dismiss_touch(&event);
          self.input_callback
 diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
-index 0d44bd7..8ded5cc 100644
+index 0d44bd7..08637f3 100644
 --- a/gpui-pre-web/src/events.rs
 +++ b/gpui-pre-web/src/events.rs
 @@ -1,4 +1,4 @@
@@ -132,7 +132,7 @@ index 0d44bd7..8ded5cc 100644
                  }));
                  return;
              }
-@@ -1416,6 +1421,26 @@ fn compute_key_char(
+@@ -1416,6 +1421,30 @@ fn compute_key_char(
      None
  }
  
@@ -152,8 +152,12 @@ index 0d44bd7..8ded5cc 100644
 +/// `PointerEvent.timeStamp` on the web), on GPUI's clock: `Instant` here is
 +/// `performance.now()`, so the event's age is taken off the current instant.
 +fn event_time_stamp(event: &web_sys::Event) -> Option<Instant> {
-+    let age_ms = performance_now() - event.time_stamp();
-+    Instant::now().checked_sub(Duration::from_secs_f64(age_ms.max(0.) / 1000.))
++    let time_stamp = event.time_stamp();
++    if !time_stamp.is_finite() {
++        return None;
++    }
++    let age_ms = performance_now() - time_stamp;
++    Instant::now().checked_sub(Duration::try_from_secs_f64(age_ms.max(0.) / 1000.).ok()?)
 +}
 +
  fn pointer_position_in_element(event: &web_sys::PointerEvent) -> Point<Pixels> {
@@ -212,7 +216,7 @@ index c08d6e2..c1446cd 100644
              .to_platform_input()
          };
 diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
-index 18bf459..a14dd14 100644
+index 18bf459..9af2783 100644
 --- a/gpui-pre/src/gestures.rs
 +++ b/gpui-pre/src/gestures.rs
 @@ -649,6 +649,10 @@ impl TouchGestureRecognizer {
@@ -257,7 +261,7 @@ index 18bf459..a14dd14 100644
                      touch.last_position = event.position;
                      let mut target = event.predicted_position.unwrap_or(event.position);
                      let mut delta = target - touch.emitted_position;
-@@ -873,7 +881,7 @@ impl TouchGestureRecognizer {
+@@ -873,16 +881,20 @@ impl TouchGestureRecognizer {
                      let VelocityEstimate {
                          pixels_per_second: mut velocity,
                          mut offset,
@@ -266,7 +270,39 @@ index 18bf459..a14dd14 100644
                      match axis {
                          Axis::Vertical => (velocity.x, offset.x) = (0., 0.),
                          Axis::Horizontal => (velocity.y, offset.y) = (0., 0.),
-@@ -1787,6 +1795,54 @@ mod tests {
+                     }
+-                    let speed = (velocity.x.powi(2) + velocity.y.powi(2)).sqrt();
+-                    let distance = (offset.x.powi(2) + offset.y.powi(2)).sqrt();
++                    self.last_tap = None;
++                    let speed = velocity.x.hypot(velocity.y);
++                    let distance = offset.x.hypot(offset.y);
+                     let mut release_delta = event.position - touch.emitted_position;
+                     lock_delta_to_axis(&mut release_delta, axis);
+-                    if self.tuning.is_fling_gesture(speed, distance) {
++                    if speed.is_finite()
++                        && speed > 0.
++                        && self.tuning.is_fling_gesture(speed, distance)
++                    {
+                         let direction = point(velocity.x / speed, velocity.y / speed);
+                         let speed = speed.min(self.tuning.max_fling_velocity);
+                         if let Some(simulation) =
+@@ -1110,6 +1122,15 @@ impl TouchGestureRecognizer {
+         let momentum = self.momentum.as_mut()?;
+         let elapsed = now.duration_since(momentum.started_at).as_secs_f64();
+         let distance = momentum.simulation.x(elapsed) as f32;
++        if !distance.is_finite() {
++            let position = momentum.position;
++            self.momentum = None;
++            return Some(RecognizedTouchGesture::Scroll(scroll_event(
++                position,
++                Point::default(),
++                TouchPhase::Ended,
++            )));
++        }
+         // Prediction overshoot can start momentum ahead of its curve. Hold
+         // that position until the curve catches up instead of stepping back.
+         let step = (distance - momentum.emitted_distance).max(0.);
+@@ -1787,6 +1808,54 @@ mod tests {
          }
      }
  
@@ -321,7 +357,52 @@ index 18bf459..a14dd14 100644
      /// A 20000 px/s flick flings at the tuning's `max_fling_velocity`:
      /// (row, max fling velocity).
      #[test]
-@@ -2508,6 +2564,7 @@ mod tests {
+@@ -2500,6 +2569,44 @@ mod tests {
+         assert!(recognizer.offer_long_press(replacement_touch).is_some());
+     }
+ 
++    #[test]
++    fn intervening_pan_resets_multi_tap_count() {
++        let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
++        let now = Instant::now();
++        // Tap 1
++        recognizer.handle_event_at(&touch_event(TouchId(1), TouchPhase::Started, 10., 10.), now, None);
++        recognizer.handle_event_at(
++            &touch_event(TouchId(1), TouchPhase::Ended, 10., 10.),
++            now + Duration::from_millis(20),
++            None,
++        );
++        // Short pan between taps
++        let pan_start = now + Duration::from_millis(60);
++        recognizer.handle_event_at(&touch_event(TouchId(2), TouchPhase::Started, 10., 10.), pan_start, None);
++        recognizer.handle_event_at(
++            &touch_event(TouchId(2), TouchPhase::Moved, 10., 50.),
++            pan_start + Duration::from_millis(20),
++            None,
++        );
++        recognizer.handle_event_at(
++            &touch_event(TouchId(2), TouchPhase::Ended, 10., 50.),
++            pan_start + Duration::from_millis(40),
++            None,
++        );
++        // Tap 2 within multi_tap_interval of tap 1 must start a fresh tap count (1).
++        let second_tap = now + Duration::from_millis(140);
++        recognizer.handle_event_at(&touch_event(TouchId(3), TouchPhase::Started, 12., 10.), second_tap, None);
++        let recognized = recognizer.handle_event_at(
++            &touch_event(TouchId(3), TouchPhase::Ended, 12., 10.),
++            second_tap + Duration::from_millis(20),
++            None,
++        );
++        let [RecognizedTouchGesture::Tap { down, .. }] = recognized.as_slice() else {
++            panic!("expected tap, got {recognized:?}");
++        };
++        assert_eq!(down.click_count, 1);
++    }
++
+     fn touch_event(id: TouchId, phase: TouchPhase, x: f32, y: f32) -> TouchEvent {
+         TouchEvent {
+             id,
+@@ -2508,6 +2615,7 @@ mod tests {
              predicted_position: None,
              force: None,
              device: PointerDevice::Touch,
@@ -330,7 +411,7 @@ index 18bf459..a14dd14 100644
      }
  }
 diff --git a/gpui-pre/src/gestures/pinch.rs b/gpui-pre/src/gestures/pinch.rs
-index 5dd0f9d..3489f2d 100644
+index 72a35f8..099a82a 100644
 --- a/gpui-pre/src/gestures/pinch.rs
 +++ b/gpui-pre/src/gestures/pinch.rs
 @@ -155,6 +155,9 @@ impl PinchArena {
