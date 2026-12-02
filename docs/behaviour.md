@@ -39,6 +39,10 @@ deceleration), 50 / 8000 for `Clamping`; drag start threshold 3.5 for bouncing, 
   `BrowserDetection.detectOperatingSystem`; unknown → Android), but with Flutter's slops (`web_behaviour`): Flutter
   web never sets `physicalTouchSlop`, so an Android browser keeps 18 / 36.
 - **Desktop touch:** touch slops, the row's physics, drags scroll: [desktop-touch-behaviour.md](desktop-touch-behaviour.md).
+- **Page transitions:** `page_transitions` holds each row's navigator transition, back gesture style and edge drag
+  (`PageTransitionsTheme._defaultBuilders`): Android predictive back, iOS and macOS Cupertino (iOS swipes with
+  UIKit, macOS with Cupertino's touch drag), Windows and Linux zoom; the web takes its host's, with the edge drag
+  wherever it is Cupertino. [motion-page-transitions.md](motion-page-transitions.md).
 - **Not in the table:** reduce motion and reduce transparency are the user's OS settings, read at runtime on every
   target, not per-target defaults: [os-settings.md](os-settings.md).
 - The same everywhere (Flutter's `constants.dart`, `gpui::constants`): long press 500 ms, double tap within 300 ms,

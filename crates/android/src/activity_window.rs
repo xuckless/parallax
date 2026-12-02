@@ -10,9 +10,9 @@ use std::{
 };
 
 use gpui::{
-    AnyWindowHandle, DevicePixels, DispatchEventResult, Edges, Haptic, NativeViewId, Pixels,
-    PlatformAtlas, PlatformInput, PlatformInputHandler, Point, RequestFrameOptions, Size,
-    WindowInsets, WindowVisibility, point, px,
+    AnyWindowHandle, BackGestureEvent, DevicePixels, DispatchEventResult, Edges, Haptic,
+    NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
+    RequestFrameOptions, Size, WindowInsets, WindowVisibility, point, px,
 };
 use gpui_wgpu::{GpuContext, WgpuRenderer};
 use jni::objects::GlobalRef;
@@ -27,6 +27,7 @@ use crate::{
     metrics::Metrics,
     native_view::NativeViews,
     pointer,
+    predictive_back::{BackCallback, Gesture, Outcome, PredictiveBack, Step},
     renderer::{self, NativeWindow},
     surface::{Action, Surface, SurfaceEvent},
     text_input::{self, Edit, EditingState},
@@ -140,6 +141,8 @@ pub(crate) struct ActivityWindow {
     pub(crate) callbacks: Callbacks,
     pub(crate) pointers: RefCell<pointer::Pointers>,
     pub(crate) keyboard: RefCell<keys::Keyboard>,
+    /// Android 13+'s back callback (docs/android-predictive-back.md).
+    predictive_back: Cell<PredictiveBack>,
     /// The focused field's handler: GPUI installs it every frame ([`crate::window`]), the IME queries it.
     pub(crate) input_handler: RefCell<Option<PlatformInputHandler>>,
     pub(crate) text_input: RefCell<text_input::Session>,
@@ -176,6 +179,7 @@ impl ActivityWindow {
             callbacks: Callbacks::default(),
             pointers: RefCell::new(pointer::Pointers::default()),
             keyboard: RefCell::new(keys::Keyboard::default()),
+            predictive_back: Cell::new(PredictiveBack::Idle),
             input_handler: RefCell::new(None),
             text_input: RefCell::new(text_input::Session::default()),
             haptics: RefCell::new(Vec::new()),
@@ -516,9 +520,8 @@ impl ActivityWindow {
                 return false;
             }
         };
-        // GPUI hit-tests back gestures; Android's back key has none, so it starts at the left edge, mid-height,
-        // where an edge swipe would (iOS's back gesture comes from the leading edge).
-        let back_at = point(px(0.), self.metrics.get().bounds().size.height / 2.);
+        // GPUI hit-tests back gestures; Android's back key has no position (patch 0100's helper picks one).
+        let back_at = BackGestureEvent::key_press_position(self.metrics.get().bounds().size);
         let step = self.keyboard.borrow_mut().input(&data, extras, back_at);
         log::debug!("parallax: {data:?} → {step:?}");
         match step {
@@ -539,6 +542,37 @@ impl ActivityWindow {
                         default_prevented: false,
                     });
                 self.keyboard.borrow_mut().reply(result)
+            }
+        }
+    }
+
+    /// One step of the Activity's back callback → GPUI back gestures ([`PredictiveBack::next`]). Returns `true` when
+    /// nobody handles back: the caller pops the system navigator (the Activity finishes).
+    pub(crate) fn back_gesture(&self, callback: BackCallback) -> bool {
+        // A button press has no touch: it is delivered where the back key's is ([`ActivityWindow::key`]).
+        let back_at = BackGestureEvent::key_press_position(self.metrics.get().bounds().size);
+        let dispatch = |gesture: Gesture| {
+            self.callbacks
+                .input
+                .with(|callback| callback(PlatformInput::BackGesture(gesture.event())))
+        };
+        let mut step = Step::Callback(callback);
+        loop {
+            let (next, outcome) = self.predictive_back.get().next(step, back_at);
+            self.predictive_back.set(next);
+            log::debug!("parallax: back {step:?} → {outcome:?}");
+            match outcome {
+                Outcome::Nothing => return false,
+                Outcome::Send(gesture) => {
+                    dispatch(gesture);
+                    return false;
+                }
+                Outcome::Ask(gesture) => {
+                    // No window yet: nothing claimed it.
+                    let claimed = dispatch(gesture).is_some_and(|result| result.default_prevented);
+                    step = Step::Answer { claimed };
+                }
+                Outcome::PopSystemNavigator => return true,
             }
         }
     }

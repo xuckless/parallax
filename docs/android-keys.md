@@ -40,9 +40,17 @@ How a key press becomes a GPUI event in [`parallax-android`](../crates/android/s
 
 ## Back
 
-`KEYCODE_BACK` (Flutter's `goBack`) becomes upstream's
-[`BackGestureEvent`](../upstream/gpui-pre/src/gestures.rs): `Started` on the press, at the window's left edge,
-mid-height (GPUI hit-tests back gestures; a key has no position), with `source: BackGestureSource::Key`, so
+**An app that takes back must say so.** Call `window.set_framework_handles_back(true)` on every draw while an element
+claims back (`on_back_gesture`), as Flutter's `SystemNavigator.setFrameworkHandlesBack` ([patch 0100](../patches/0100-framework-handles-back.patch),
+ORed over the draw; parallax-motion's navigator does it for its page stack). On Android 13+ with predictive back
+(`enableOnBackInvokedCallback`, which Parallax's manifest sets) `KEYCODE_BACK` no longer reaches the view: back arrives
+through the Activity's back callback, which is registered only while the app says it handles back
+([android-predictive-back.md](android-predictive-back.md)). Without the call, back finishes the Activity there.
+
+`KEYCODE_BACK` (Flutter's `goBack`; below API 33, or 33+ while no callback is registered) becomes upstream's
+[`BackGestureEvent`](../upstream/gpui-pre/src/gestures.rs): `Started` on the press, at
+`BackGestureEvent::key_press_position` (the window's left edge, mid-height: GPUI hit-tests back gestures and a key has
+no position), with `source: BackGestureSource::Key`, so
 `Window::pointer_source()` is `None` during it ([patch 0008](../patches/0008-back-gesture-source.patch), [0003](pointer-source.md)). An element with `on_back_gesture` claims it
 (`default_prevented`); then repeats are swallowed and the release sends `Committed`, or `Cancelled` when Android
 cancelled it (`FLAG_CANCELED`, passed next to the packet because key data has no field for it). Unclaimed, the press and release
@@ -59,7 +67,8 @@ preceding input (key press, touch).
 ## Not yet
 
 - **Keyboard layout.** `keyboard_layout` and `keyboard_mapper` are still stubs ([android.md](android-stubs.md)).
-- **Predictive back** (API 33+ `OnBackInvokedCallback`, progress while swiping) and the device type field.
+- The device type field. (API 33+ back goes to the Activity's back callback instead of the key path:
+  [android-predictive-back.md](android-predictive-back.md).)
 
 ## Changing it
 

@@ -100,6 +100,44 @@ and parallax-gpui-ios its Dynamic Type text scale (FlutterViewController.mm, pat
 Copyright 2014 The Flutter Authors. All rights reserved.
 Parallax is not affiliated with or endorsed by Google or the Flutter project.
 
+parallax-motion ports Flutter's animation curves and tweens (packages/flutter/lib/src/animation/curves.dart,
+tween.dart, tween_sequence.dart, 3.50.1) and dart:ui's lerp rules (lerp.dart, painting.dart), under the BSD 3-Clause
+License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors. It also ports the Dart SDK's seeded Random
+(https://github.com/dart-lang/sdk, sdk/lib/_internal/vm/lib/math_patch.dart @ fa8c1270c3), under the BSD 3-Clause
+License (LICENSE-DART in parallax-motion, third_party/dart/LICENSE, third_party/dart/PORTED.md). Copyright 2012, the
+Dart project authors.
+
+parallax-motion ports Flutter's animation controller, curved animation and ticker clock
+(packages/flutter/lib/src/animation/animation_controller.dart, animations.dart, scheduler/ticker.dart, 3.50.1, with
+animation_controller_test.dart), under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
+It also ports React Native Reanimated (https://github.com/software-mansion/react-native-reanimated) 4.8.0, its
+withSpring, withDecay and ReduceMotion rules (src/animation/spring/, src/animation/decay/, src/commonTypes.ts), under
+the MIT License (LICENSE-REANIMATED in parallax-motion, third_party/reanimated/LICENSE, third_party/reanimated/PORTED.md).
+Copyright (c) 2016 Software Mansion.
+
+parallax-motion's chains port flutter_animate (https://github.com/gskinner/flutter_animate) v4.5.2: Animate,
+AnimateList, the effect list and timing rules, and its fade, slide, move, scale, tint, shake and custom effects
+(lib/src/), with its tests, under the BSD 3-Clause License (LICENSE-FLUTTER-ANIMATE in parallax-motion,
+third_party/flutter_animate/LICENSE, third_party/flutter_animate/PORTED.md). Copyright (c) 2022, Grant Skinner. Its
+entering and exiting presets port React Native Reanimated 4.8.0's layout animation presets and builder
+(src/layoutReanimation/defaultAnimations/, animationBuilder/, src/Easing.ts) under the MIT License above.
+
+parallax-motion ports Flutter's implicit animations and animated size
+(packages/flutter/lib/src/widgets/implicit_animations.dart, rendering/animated_size.dart, 3.50.1, with their tests),
+under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors. It also ports React Native
+Reanimated 4.8.0's layout transitions, sequence and delay (src/layoutReanimation/defaultTransitions/,
+src/animation/sequence.ts, delay.ts, src/Easing.ts), under the MIT License (LICENSE-REANIMATED). Copyright (c) 2016
+Software Mansion.
+
+parallax-motion ports Flutter's hero transitions and Material arc paths (packages/flutter/lib/src/widgets/heroes.dart,
+material/arc.dart, 3.50.1, with heroes_test.dart and arc_test.dart), under the BSD 3-Clause License
+(LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
+
+parallax-motion ports Flutter's page transitions (packages/flutter/lib/src/material/page_transitions_theme.dart,
+predictive_back_page_transitions_builder.dart, widgets/page_transitions_builder.dart, dual_transition_builder.dart,
+cupertino/route.dart, 3.50.1, with their tests), under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The
+Flutter Authors.
+
 cargo-parallax's generated Android build.gradle adapts the release signing sample of Flutter's Android
 deployment guide (https://github.com/flutter/website, sites/docs/src/content/deployment/android.md @ 7c32e59),
 whose code samples are licensed under the BSD 3-Clause License. See third_party/flutter-website/LICENSE

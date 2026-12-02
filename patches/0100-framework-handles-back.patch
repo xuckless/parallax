@@ -1,0 +1,143 @@
+Let the app tell the platform whether it handles back.
+
+What: `Window::set_framework_handles_back(bool)` (Flutter's `SystemNavigator.setFrameworkHandlesBack`, fed as its
+`NavigationNotification`s are) and its getter `Window::framework_handles_back()`. Every element that handles back
+says so during each draw; the window ORs the calls of one draw (starting `false`, so an element that stops drawing,
+or an offstage page whose paint is skipped, stops counting) and passes the result to
+`PlatformWindow::set_framework_handles_back` once per draw, only when it changed; a no-op by default.
+parallax-android implements it (registers or unregisters the Activity's `OnBackInvokedCallback`, as Flutter's
+FlutterActivity does); gpui_web implements it in patch 0101 (installs Flutter's single-entry browser history).
+Also `BackGestureEvent::key_press_position`: where every platform delivers a back press without a pointer (the left
+edge, mid-height), so `on_back_gesture`'s hit test finds a full-window claimer.
+
+Why: Android 13+ decides before a back gesture starts whether the app gets it (predictive back: the system shows the
+back-to-home animation only when no callback is registered), so the app must say so ahead of time; per gesture
+claiming (`on_back_gesture`) answers too late. The window is the only per-window path from app code (the page stack
+in parallax-motion, platform-agnostic) to its platform window; neither a Parallax crate nor an extension trait can
+reach `PlatformWindow`. A per-draw OR rather than last-call-wins: nested and offstage page stacks each answer, and
+the platform must hear one answer per frame, not a flip-flop. No cfg: the setter is core and the same on every
+platform.
+
+Test: through parallax-motion's navigator tests (nested and offstage navigators, push and pop) and the platforms'
+own.
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+index 5ecce78..adaa0cf 100644
+--- a/gpui-pre/src/gestures.rs
++++ b/gpui-pre/src/gestures.rs
+@@ -482,6 +482,15 @@ pub struct BackGestureEvent {
+     pub source: BackGestureSource,
+ }
+ 
++impl BackGestureEvent {
++    /// Where a back press with no pointer ([`BackGestureSource::Key`]) is delivered in a window
++    /// of `size`, since back gestures are hit-tested: the left edge, mid-height, where an edge
++    /// swipe would start. Every platform that sends key back presses uses it.
++    pub fn key_press_position(size: crate::Size<Pixels>) -> Point<Pixels> {
++        point(px(0.), size.height / 2.)
++    }
++}
++
+ /// What produced a [`BackGestureEvent`]. No default: every gesture names
+ /// its source.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+index f714bcc..64bc36b 100644
+--- a/gpui-pre/src/platform.rs
++++ b/gpui-pre/src/platform.rs
+@@ -1587,6 +1587,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// follows it.
+     fn set_gesture_tuning(&self, _tuning: crate::GestureTuning) {}
+ 
++    /// Whether the app handles back itself changed
++    /// ([`Window::set_framework_handles_back`](crate::Window::set_framework_handles_back)).
++    /// The default ignores it: platforms without a system back (desktops, iOS,
++    /// whose edge swipe the app claims per gesture) need no notice.
++    fn set_framework_handles_back(&self, _framework_handles_back: bool) {}
++
+     /// Initialize the accessibility adapter with callbacks.
+     fn a11y_init(&self, _callbacks: A11yCallbacks) {}
+ 
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 1c94f73..d9e9a90 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -1256,6 +1256,14 @@ enum InputModality {
+     Touch,
+ }
+ 
++/// [`Window::set_framework_handles_back`]: what the platform was told, and the draw's answer so
++/// far.
++#[derive(Default)]
++struct FrameworkHandlesBack {
++    sent: bool,
++    this_frame: bool,
++}
++
+ /// Holds the state for a specific window.
+ pub struct Window {
+     pub(crate) handle: AnyWindowHandle,
+@@ -1332,6 +1340,8 @@ pub struct Window {
+     pub(crate) window_profiler: profiler::WindowProfiler,
+     last_input_modality: InputModality,
+     touch_gestures: TouchGestureRecognizer,
++    /// Whether the app takes back presses ([`Window::set_framework_handles_back`]).
++    framework_handles_back: FrameworkHandlesBack,
+     touch_prediction_enabled: bool,
+     /// `Some` only while a pointer event is being dispatched.
+     pointer_source: Option<PointerSource>,
+@@ -2624,6 +2634,7 @@ impl Window {
+             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
+             last_input_modality: InputModality::Mouse,
+             touch_gestures: TouchGestureRecognizer::new(gesture_tuning),
++            framework_handles_back: FrameworkHandlesBack::default(),
+             touch_prediction_enabled: true,
+             pointer_source: None,
+             touch_routes: FxHashMap::default(),
+@@ -4112,6 +4123,36 @@ impl Window {
+         self.platform_window.set_gesture_tuning(tuning);
+     }
+ 
++    /// Says whether the element calling it handles back itself this frame (Flutter's
++    /// `SystemNavigator.setFrameworkHandlesBack`, fed as its `NavigationNotification`s are): a
++    /// page stack calls it with `true` while it can pop or a page vetoes pops, an element that
++    /// claims back presses (`on_back_gesture`) with `true` while it does. The window ORs the calls
++    /// made during a draw (render, prepaint or paint; an element that is not painted, such as an
++    /// invisible one, should not call it) and tells the platform once per draw, only when the
++    /// answer changed; a `false` adds nothing. Android then routes back presses and predictive back
++    /// gestures to the app as [`BackGestureEvent`](crate::BackGestureEvent)s instead of finishing
++    /// the Activity; the web traps the browser's back button. Starts `false`. A view drawn from its
++    /// cache (`AnyView::cached`) does not run its calls again, so a view that claims back must not
++    /// be cached.
++    pub fn set_framework_handles_back(&mut self, framework_handles_back: bool) {
++        self.framework_handles_back.this_frame |= framework_handles_back;
++    }
++
++    /// What the platform was last told ([`Window::set_framework_handles_back`]).
++    pub fn framework_handles_back(&self) -> bool {
++        self.framework_handles_back.sent
++    }
++
++    /// Ends a draw's [`Window::set_framework_handles_back`] answer: the platform hears it if it
++    /// changed, and the next draw starts from `false`.
++    fn send_framework_handles_back(&mut self) {
++        let handles = mem::take(&mut self.framework_handles_back.this_frame);
++        if handles != self.framework_handles_back.sent {
++            self.framework_handles_back.sent = handles;
++            self.platform_window.set_framework_handles_back(handles);
++        }
++    }
++
+     /// The current state of the keyboard's modifiers
+     pub fn modifiers(&self) -> Modifiers {
+         self.modifiers
+@@ -4202,6 +4243,7 @@ impl Window {
+                 .unwrap()
+                 .clear_if_scale_factor_changed(self.scale_factor);
+             self.draw_roots(cx);
++            self.send_framework_handles_back();
+             #[cfg(feature = "profiler")]
+             {
+                 let viewport_size = self.viewport_size;

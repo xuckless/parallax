@@ -33,7 +33,9 @@ How the code works:
 | [gpui-fork-versions.md](gpui-fork-versions.md) | Fork crate version scheme: gpui-pre and Zed-snapshot forms, their SemVer order, revision bumps, fork-version-order.py |
 | [patches.md](patches.md) | Writing, numbering and making patches |
 | [patch-list.md](patch-list.md) | The patch table, 0001–0046: one row per patch (core, touch, gestures, text input, OS settings) |
-| [patch-list-native-a11y.md](patch-list-native-a11y.md) | The patch table, 0047 on: native views and accessibility |
+| [patch-list-native-a11y.md](patch-list-native-a11y.md) | The patch table, 0047–0095: native views and accessibility |
+| [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks |
+| [motion-layout-hooks.md](motion-layout-hooks.md) | Patches 0096–0098: bounds history (`record_bounds`, `previous_bounds`), the hero flight layer from upstream `deferred`, public subtree opacity, paint transforms (uniform scale and translation, no renderer change); how motion uses them, limits |
 | [core-patches.md](core-patches.md) | Core patches 0003–0005, 0008, 0010 and 0014: pointer source, on_touch opt-out, TextInputConfiguration keyboard fields, composition ended on focus loss, the app's gesture tuning |
 | [pointer-source.md](pointer-source.md) | Patch 0003: `Window::pointer_source()`, how core and each backend set the device and synthesized flag, the web pen limit |
 | [gesture-tuning.md](gesture-tuning.md) | Patches 0014 and 0019: `App::set_gesture_tuning` for new windows, `Window::set_gesture_tuning` retunes an open one (Android's device touch slop), their tests |
@@ -70,6 +72,7 @@ How the code works:
 | [web-a11y.md](web-a11y.md) | Patches 0077–0078 and parallax-web: the web semantics tree (Flutter's web engine semantics over GPUI's AccessKit tree), the enabler and `set_semantics_mode`, the text scale, the tests |
 | [web-a11y-roles.md](web-a11y-roles.md) | Patches 0085–0086 and parallax-web's roles: AccessKit role → DOM, text fields sharing focus with the IME mirror, native views through `aria-owns`, input back to GPUI |
 | [web-text-input.md](web-text-input.md) | Patch 0034: the web IME mirror, Flutter's per-field attribute rules, the password element, keyboard layout and IME placement on the caret, the ported test rows, checking in Chromium and Firefox |
+| [web-history.md](web-history.md) | Patch 0101: the browser's back button as a back press (Flutter's single-entry browser history), the tests and web-back-check.mjs |
 | [web-lifecycle.md](web-lifecycle.md) | Patch 0035: the page lifecycle (focus, visibility, freeze, back/forward cache, unload) as `AppLifecyclePhase`s, the keyboard inset from the visual viewport, tests and web-checks.mjs |
 | [haptics.md](haptics.md) | Patch 0018 and Android: `Window::perform_haptic`, the long-press haptic from the behaviour table, each kind per platform (Android, iOS, web), the Android pull, the tests |
 | [desktop-touch-behaviour.md](desktop-touch-behaviour.md) | Desktop touch on the macOS, Windows and Linux rows: Flutter's slops per pointer kind, drag devices, physics, touch target, what is not ported, the tests |
@@ -78,11 +81,17 @@ How the code works:
 | [text-selection.md](text-selection.md) | Flutter's text selection for Android and touch desktops (`parallax-ext`): the engine, how an app feeds it and draws its overlay, the per-platform rules |
 | [text-selection-tests.md](text-selection-tests.md) | Text selection's tests, live checks under Weston, what is not ported, other implementations |
 | [os-settings.md](os-settings.md) | Patches 0039–0043 and Android: the OS's reduce-motion and reduce-transparency settings as `App::reduce_motion` / `reduce_transparency`, what each target reads and how it follows changes, the app override, checking it |
+| [motion-curves.md](motion-curves.md) | `parallax-motion` curves and tweens: the `Curve` trait (any function, GPUI easing), every Flutter curve, `Lerp` for GPUI's types, `Tween` / `TweenSequence` / `chain`, the ported test tables |
+| [motion-hero.md](motion-hero.md) | parallax-motion's shared-element (hero) transitions (Flutter's `Hero` and `HeroController`): tags, the flight lifecycle enum, the offstage measuring frame, the deferred flight layer, gestures, Material's arc paths, what is not ported |
+| [motion-navigator.md](motion-navigator.md) | parallax-motion's page stack (Flutter's `Navigator` core): push, pop with results, pop guards, the route lifecycle table, what pages see, back presses and gestures per target, what is not ported |
+| [motion-chains.md](motion-chains.md) | parallax-motion chains as data (flutter_animate: rows, `then`, effects, controls, `AnimateList`), Reanimated's entering and exiting presets and modifiers, `Presence` keeping a removed child while it exits, frames and reduce motion |
+| [motion-page-transitions.md](motion-page-transitions.md) | Per-platform page transitions on the navigator: the behaviour-table rows, each ported Flutter transition, the frame functions and paint element, input blocking on moving routes, reduce motion, what is not ported |
 | [behaviour.md](behaviour.md) | Target → behaviour table (Flutter's `TargetPlatform` defaults): touch slop, scroll physics, tracker, overscroll, haptics, touch target; extending it |
 | [behaviour-tuning.md](behaviour-tuning.md) | How the behaviour row reaches GPUI's gesture tuning automatically, density changes on Android, overriding it, what GPUI reads |
 | [audits/gap-audit.md](audits/gap-audit.md) | What upstream GPUI lacks for touch, text input, lifecycle, insets and accessibility per platform, with source links and the phase that fixes each |
 | [ci.md](ci.md) | The eleven CI jobs (six targets, Java tests, patch tests, Linux touch, Windows touch, Android smoke), what each checks, when each runs, adding a target |
-| [ci-gate5.md](ci-gate5.md) | Gate 5 CI: seven `gate5-*` jobs run hello and native-view on Linux, Windows, macOS, iOS, the web and Android through `cargo install --path crates/cli` + `cargo parallax` from a clean checkout, app arguments after `--`, and release signing with a throwaway key |
+| [ci-gate5.md](ci-gate5.md) | Gate 5 CI: seven `gate5-*` jobs run hello, native-view and the motion demo's idle check on Linux, Windows, macOS, iOS, the web and Android through `cargo install --path crates/cli` + `cargo parallax` from a clean checkout, app arguments after `--`, and release signing with a throwaway key |
+| [motion-idle-check.md](motion-idle-check.md) | Gate 7's no-idle-frames check: `scripts/motion-idle-check.sh` per target (Wayland commits and the web's rAF callbacks counted outside the app too), its CI steps in the gate5 jobs, measured results |
 | [ci-local.md](ci-local.md) | Running CI's checks locally: the commands, the Android NDK setup, desktop touch runs |
 | [audits/android-fonts.md](audits/android-fonts.md) | Android font audit: cosmic-text/fontdb gaps, fonts.xml parsing, CJK and emoji fallback (COLRv1 vs CBDT), sizing and proposed Phase 1 tasks |
 | [audits/oracle-inventory.md](audits/oracle-inventory.md) | Flutter 3.50.1 test files per area (gestures, text input, accessibility), the upstream GPUI code each checks, portability verdicts, Android/iOS test-infra risks, Phase 2/4 order |
@@ -109,9 +118,11 @@ How the code works:
 | [examples.md](examples.md) | The hello example: what it shows, its entry point per target |
 | [examples-a11y.md](examples-a11y.md) | hello's accessibility screen: its node ids, the expected-tree and action tables every adapter checks against (`a11y/expected.json`), and the host test |
 | [examples-native-view.md](examples-native-view.md) | The `native-view` example, one crate for every target: the shared GPUI side, the `make_view` rows per target (Wayland, Windows and WebView2, Apple, Android, web), its options, its log lines and the regexes the checks read them with |
+| [examples-motion.md](examples-motion.md) | The `motion` example: a screen per motion feature on GPUI's own animation element and spring, the `// lane:` spots parallax-motion takes over, the idle meter (a root canvas frame counter) and its log lines |
 | [examples-run.md](examples-run.md) | Running hello on desktop, web, Android and iOS (CI build only) |
 | [android-tests.md](android-tests.md) | JVM tests of the ported Android Java: Robolectric project, native shadow, Parallax's own tests |
 | [android-tests-porting.md](android-tests-porting.md) | The JVM test stack's versions, porting the next Flutter test, the tests ported so far |
+| [android-predictive-back.md](android-predictive-back.md) | Android 13+ back: the ported back callback registered while the app handles back (patch 0100), predictive back progress → back gestures, checking it on an emulator |
 | [android-keys.md](android-keys.md) | Android keys: ported KeyboardManager, key-data decoder and KEYS table, back → BackGestureEvent |
 | [native-view-android.md](native-view-android.md) | `NativeView` on Android: a `SurfaceControl` under GPUI's buffer or a `View` under its translucent surface, placement per frame, focus and Back, touch forwarding, the example |
 | [native-view-android-hosting.md](native-view-android-hosting.md) | How each kind of Android native view is hosted (View, SurfaceControl, `in_surface`), stacking, clip, the growing edge, GL vs Vulkan |
@@ -138,6 +149,11 @@ How the code works:
 | [gate-4.md](gate-4.md) | Gate 4: the ported Flutter text-input tables per target with pass counts, the selection checks, and the owner's device checks still owed |
 | [gate-5.md](gate-5.md) | Gate 5 (0.1.11, closes v0.1.x): per target the gate5-* CI job, the log line it asserts, the passing runs and the getting-started page; the known emulator flake; the owner checks still owed |
 | [gate-6.md](gate-6.md) | Gate 6 (0.2.0, accessibility): each Phase 6 criterion with its evidence (dump tables, test rows, CI run) and verdict; the iOS check flake; the owner's screen-reader runs owed |
+| [gate-7.md](gate-7.md) | Gate 7 (0.3.0, motion): each Phase 7 criterion with its evidence (oracle tables, idle check per target, back on each target, reduce motion, CI run) and verdict; the API 33 native-view limit; the owner's runs owed |
 | [traces-desktop.md](traces-desktop.md) | Gate 3's desktop trace fixtures: the folders the replay reads, what a Windows, Wayland, X11 or macOS harness must write, the device column, the Weston headless harness for Wayland and X11, checking a harness |
 | [traces.md](traces.md) | Touch traces for Gate 2: hello's trace pad recorder, record-traces.sh on the Android emulator, headless Chromium (CDP) and the iOS simulator (idb), the replay test and its tolerance |
 | [scroll-physics.md](scroll-physics.md) | Patch 0012: GPUI's one `ScrollPhysics` (Flutter's bouncing and clamping physics) for flings, overscroll and the table, Flutter's physics module on GPUI's springs, what is not ported yet, the ported test tables |
+| [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
+| [motion-implicit.md](motion-implicit.md) | parallax-motion's implicit values (Flutter's implicit animations): `window.animated(key, target, transition, cx)` and `Implicit<T>`, each Flutter widget as a field, `Phase::Ended` as `onEnd`, the ported tests |
+| [motion-layout-transitions.md](motion-layout-transitions.md) | `.layout(id, transition)` (Reanimated's layout transition presets on patch 0096's bounds, offset in prepaint, why size is not interpolated) and `.animate_size(id, transition)` (Flutter's `AnimatedSize`) |
+| [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |

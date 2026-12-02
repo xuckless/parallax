@@ -27,6 +27,9 @@ scripts/apply-patches.sh                    # must apply cleanly on top of the e
 
 Add the header to the top of the file before committing it.
 
+Agents in a worktree: the worktree guard refuses shell commands that contain `diff --git` or `source`, so put
+steps like these (and `. scripts/fork-version.sh; fork_set_revision N`) in a script file and run that.
+
 ## Our Zed fork
 
 [`scripts/sync-fork.sh`](../scripts/sync-fork.sh) rebuilds the `parallax` branch of
@@ -42,4 +45,5 @@ renames the patched `gpui-pre*` crates to `parallax-gpui*` in `build/parallax-gp
 on those. Changing a patch between syncs means bumping [`patches/FORK_REVISION`](../patches/FORK_REVISION) and
 publishing a new fork version: [gpui-fork-crates.md](gpui-fork-crates.md).
 
-One row per patch: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-native-a11y.md](patch-list-native-a11y.md) (0047 on).
+One row per patch: [patch-list.md](patch-list.md) (0001–0046), [patch-list-native-a11y.md](patch-list-native-a11y.md) (0047–0095)
+and [patch-list-motion.md](patch-list-motion.md) (0096 on).

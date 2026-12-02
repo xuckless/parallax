@@ -4,7 +4,11 @@
      packages/flutter_tools/templates/app/android.tmpl/app/src/main/AndroidManifest.xml.tmpl @ 3.50.1.
      Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="{{name}}"{{icon}}>
+    <!-- enableOnBackInvokedCallback: Android 13+ sends back to ParallaxActivity's OnBackInvokedCallback, registered
+         while the app handles back, with predictive back progress on 14+; otherwise the system plays its
+         back-to-home animation (docs/android-predictive-back.md). Flutter apps opt in the same way. -->
+    <application android:label="{{name}}"{{icon}}
+        android:enableOnBackInvokedCallback="true">
         <!-- Read by ParallaxActivity to System.loadLibrary the app's cdylib. -->
         <meta-data android:name="parallax.lib_name" android:value="{{lib}}" />
         <!-- singleTop as in Flutter's app template: an intent for the shown Activity reuses it, not a second one.

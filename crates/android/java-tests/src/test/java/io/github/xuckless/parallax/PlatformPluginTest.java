@@ -7,20 +7,25 @@
 // @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors.
 // BSD-3-Clause, see third_party/flutter/LICENSE.
 //
-// Parallax changes: package. 9 of 30 cases: the six getClipboardData cases, the two
-// vibrateHapticFeedback cases and performsDefaultBehaviorWhenNoDelegateProvided (the port keeps
-// only the clipboard reads and writes, the haptic part of PlatformPlugin and popSystemNavigator's
-// no-delegate branch). Dropped: the other 21 (platformPlugin_hasStrings: the port has no
-// clipboardHasStrings; system chrome, overlays, delegate and fragment navigation, share, sounds) with their
-// setup (PlatformPluginDelegate); the PlatformChannel mock (the port's constructor takes the
-// Activity alone); mPlatformMessageHandler (getClipboardData, vibrateHapticFeedback and
-// popSystemNavigator are called directly); io.flutter.Build.API_LEVELS (-> Build.VERSION_CODES).
+// Parallax changes: package. 13 of 30 cases: the six getClipboardData cases, the two
+// vibrateHapticFeedback cases, the four delegate cases (setFrameworkHandlesBackFlutterActivity,
+// testPlatformPluginDelegateNull, popSystemNavigatorFlutterActivity,
+// doesNotDoAnythingByDefaultIfPopSystemNavigatorOverridden) and
+// performsDefaultBehaviorWhenNoDelegateProvided (the port keeps only the clipboard reads and
+// writes, the haptic part of PlatformPlugin, setFrameworkHandlesBack and popSystemNavigator
+// without its OnBackPressedDispatcherOwner branch). Dropped: the other 17
+// (platformPlugin_hasStrings: the port has no clipboardHasStrings; system chrome, overlays,
+// fragment navigation, share, sounds); the PlatformChannel mock (the port's constructors take no
+// channel); mPlatformMessageHandler (getClipboardData, vibrateHapticFeedback,
+// setFrameworkHandlesBack and popSystemNavigator are called directly);
+// io.flutter.Build.API_LEVELS (-> Build.VERSION_CODES).
 // Ledger: third_party/flutter/PORTED.md.
 
 package io.github.xuckless.parallax;
 
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.fail;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
@@ -44,6 +49,7 @@ import android.view.View;
 import android.view.Window;
 import androidx.test.core.app.ApplicationProvider;
 import io.github.xuckless.parallax.PlatformChannel.ClipboardContentFormat;
+import io.github.xuckless.parallax.PlatformPlugin.PlatformPluginDelegate;
 import java.io.IOException;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -284,6 +290,60 @@ public class PlatformPluginTest {
     platformPlugin.vibrateHapticFeedback(PlatformChannel.HapticFeedbackType.ERROR_NOTIFICATION);
     verify(fakeDecorView).performHapticFeedback(HapticFeedbackConstants.REJECT);
     clearInvocations(fakeDecorView);
+  }
+
+  @Test
+  public void setFrameworkHandlesBackFlutterActivity() {
+    Activity mockActivity = mock(Activity.class);
+    PlatformPluginDelegate mockPlatformPluginDelegate = mock(PlatformPluginDelegate.class);
+    PlatformPlugin platformPlugin = new PlatformPlugin(mockActivity, mockPlatformPluginDelegate);
+
+    platformPlugin.setFrameworkHandlesBack(true);
+
+    verify(mockPlatformPluginDelegate, times(1)).setFrameworkHandlesBack(true);
+  }
+
+  @Test
+  public void testPlatformPluginDelegateNull() throws Exception {
+    Activity mockActivity = mock(Activity.class);
+    PlatformPlugin platformPlugin =
+        new PlatformPlugin(mockActivity, null /*platformPluginDelegate*/);
+
+    try {
+      platformPlugin.setFrameworkHandlesBack(true);
+    } catch (NullPointerException e) {
+      // Not expected
+      fail("NullPointerException was thrown");
+    }
+  }
+
+  @Test
+  public void popSystemNavigatorFlutterActivity() {
+    Activity mockActivity = mock(Activity.class);
+    PlatformPluginDelegate mockPlatformPluginDelegate = mock(PlatformPluginDelegate.class);
+    PlatformPlugin platformPlugin = new PlatformPlugin(mockActivity, mockPlatformPluginDelegate);
+
+    when(mockPlatformPluginDelegate.popSystemNavigator()).thenReturn(false);
+
+    platformPlugin.popSystemNavigator();
+
+    verify(mockPlatformPluginDelegate, times(1)).popSystemNavigator();
+    verify(mockActivity, times(1)).finish();
+  }
+
+  @Test
+  public void doesNotDoAnythingByDefaultIfPopSystemNavigatorOverridden() {
+    Activity mockActivity = mock(Activity.class);
+    PlatformPluginDelegate mockPlatformPluginDelegate = mock(PlatformPluginDelegate.class);
+    PlatformPlugin platformPlugin = new PlatformPlugin(mockActivity, mockPlatformPluginDelegate);
+
+    when(mockPlatformPluginDelegate.popSystemNavigator()).thenReturn(true);
+
+    platformPlugin.popSystemNavigator();
+
+    verify(mockPlatformPluginDelegate, times(1)).popSystemNavigator();
+    // No longer perform the default action when overridden.
+    verify(mockActivity, never()).finish();
   }
 
   @Test

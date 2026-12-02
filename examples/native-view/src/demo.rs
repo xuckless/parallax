@@ -723,6 +723,9 @@ impl Demo {
 
 impl Render for Demo {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The root claims back presses below (`on_back_gesture`), so it tells the platform it handles back, every
+        // draw (patch 0100): on Android 13+ back reaches the app only then (docs/android-keys.md#back).
+        window.set_framework_handles_back(true);
         let look = &self.target.look;
         let (t, slide) = match self.moving {
             Moving::Still => (None, 0.),

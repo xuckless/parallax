@@ -45,6 +45,10 @@ the [platform behaviour table](behaviour.md), which every Parallax entry point a
 samples the estimate used: the recognizer flings only when it exceeds the physics' minimum fling distance
 ([gesture-recognizers.md](gesture-recognizers.md)).
 
+`VelocityTracker` and `VelocityEstimate` are public ([patch 0099](../patches/0099-public-velocity-tracker.patch)):
+code that follows a claimed touch drag feeds one itself, as Flutter's `DragGestureRecognizer` does (the navigator's
+Cupertino edge drag, [motion-navigator.md](motion-navigator.md#back), uses `LeastSquares`, and so does `Motion::track`, [motion-values.md](motion-values.md)).
+
 ## Tests
 
 The ported Flutter tests are table-driven, one row per Flutter test, named after it. They sit inside GPUI because the

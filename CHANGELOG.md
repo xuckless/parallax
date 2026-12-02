@@ -1,10 +1,101 @@
 # Changelog
 
-All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`,
+All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
 `parallax-web`, `parallax-ext`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break). Release lines: [ROADMAP.md](ROADMAP.md#releases).
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-02 — Gate 7: motion library
+
+Motion (ROADMAP.md, Phase 7), opening the v0.3.x line: the new `parallax-motion` crate, re-exported by `parallax`, with
+Flutter's curves, tweens, `AnimationController` and page stack, flutter_animate's chains, React Native Reanimated's
+springs, decay, presets and layout transitions, implicit and shared-element (hero) transitions, per-platform page
+transitions and back navigation from every platform (Android predictive back, iOS's edge swipe, the browser's back
+button); the motion demo draws no frame while idle on every target. Fork `parallax-gpui*`
+0.3.15-parallax.0.zed.20261128.5.gec7624f (patches 0096–0101) and `parallax-accesskit-*` published with it. Crates:
+`parallax`, `parallax-platform`, `parallax-android`, `parallax-ext`, `parallax-web`, `parallax-ios`, `parallax-motion`
+(new) and `cargo-parallax` 0.3.0.
+
+### Breaking changes and migration
+
+- Android 13+: cargo-parallax's manifest sets `android:enableOnBackInvokedCallback`, so the back key no longer
+  reaches the view; it reaches the app only while something calls `window.set_framework_handles_back(true)` during the
+  draw (the navigator does while it paints). Migration: an app that claims back with `on_back_gesture` without a
+  navigator calls it every draw while it does (Flutter's model; [docs/android-keys.md](docs/android-keys.md#back)),
+  or back finishes the Activity.
+- Escape is not a back key: the navigator goes back on the platform's Back key, the mouse back button and the
+  platform's back gestures only (Flutter's rule). Migration: an app that wants Escape to go back binds it, as
+  `examples/motion` does.
+- Reanimated's entering and exiting presets take `.duration(Duration)` and `.delay(Duration)`, not Reanimated's
+  milliseconds. Migration: `FadeIn.duration(Duration::from_millis(300))` where Reanimated has
+  `FadeIn.duration(300)`.
+
+### Added
+
+- Per-platform page transitions (ported from Flutter 3.50.1), `parallax_motion::transitions`: `PageTransition::{Cupertino, Zoom, FadeForwards, FadeUpwards, PredictiveBack}` (iOS slide with parallax, edge shadow and barrier; Android 10 zoom; Android 14 fade forwards; Android 8 fade upwards; Android predictive back, which shrinks and shifts the page under a system back gesture). The behaviour table gains `page_transitions` per target (Android predictive back, iOS and macOS Cupertino, Windows and Linux zoom, the web its host's); `parallax::run` and `android_main!` set it as every navigator's default and bind the platform's Back key to the navigator's back. Override per navigator (`Navigator::set_page_transitions`) or route (`Route::page_transition`, `Route::back_gesture`). The navigator blocks input to routes below a route's modal barrier and to routes while they pop or a back gesture runs; iOS's edge swipe is left to UIKit on a route that cannot pop; `Navigator::set_text_direction(Rtl)` mirrors Cupertino's slides and edge drag. `RouteContext`'s animations are now `RouteAnimation` (value, status, direction) and its `back_gesture` a `PopGesture`. The motion demo's Pages screen has a picker to try each transition. See [docs/motion-page-transitions.md](docs/motion-page-transitions.md).
+- `parallax-motion` (new crate, re-exported by `parallax`), curves and tweens (ported from Flutter 3.50.1): the
+  `Curve` trait (any `Fn(f32) -> f32` is one, `curve.easing()` plugs into GPUI's `Animation::with_easing`), every
+  `Curves::*` constant, `Cubic`, `ThreePointCubic`, `Interval`, `Split`, `Threshold`, `SawTooth`, `FlippedCurve`,
+  `Bounce`, `Elastic`, `CatmullRomSpline` / `CatmullRomCurve`; `Lerp` for `f32`, `i32` and GPUI's geometry, length
+  and colour types; `Animatable`, `Tween`, `ReverseTween`, `StepTween`, `ConstantTween`, `TweenSequence`, `chain`.
+  See [docs/motion-curves.md](docs/motion-curves.md).
+- `parallax-motion` motion values: `Motion<T>`, an animated value that retargets mid-flight and keeps its velocity,
+  driven by `Timing` (any curve), `Spring` (React Native Reanimated 4.8's `withSpring` config and presets on GPUI's
+  spring), `Decay` (Reanimated's `withDecay` on Flutter's friction and bounce simulations), a gesture's release
+  velocity (`track` / `release`, measured by GPUI's velocity tracker), any `gpui::physics::Simulation`, or the app's
+  own `Driver`; Flutter's `AnimationController` (forward, reverse, toggle, animate to/back, repeat, fling, animate
+  with a simulation, status events) and `CurvedAnimation`; `sample(window, cx)` ticks on window frames only while
+  something moves (no idle frames); `div().with_motion(&entity, …)`; `ReduceMotion` (System, Always, Never) obeys the
+  OS setting through one table, `MotionKind::reduced` (each kind of animation jumps or runs faster: `Reduced::Jump`,
+  `Reduced::Faster`; `with_kind` picks a row), read by `ReduceMotion::reaction`; `AnimationStatus::reversed`. Invalid
+  spring configs skip to the target, a decay with a deceleration outside 0..1 stops, and controller targets that are
+  not finite or a repeat period of zero are `Error`s. See [docs/motion-values.md](docs/motion-values.md).
+- `parallax-motion` page stack (`navigator::Navigator`), ported from Flutter's `Navigator` core: push, pop with a
+  typed result (a future), push replacement, push and remove until, replace, pop until, remove; routes on
+  `AnimationController` with the next route's animation as secondary, opaque and maintain-state rules; pop guards
+  (`can_pop`, `on_pop_invoked`); back from Android's back key, iOS's edge swipe, Cupertino's edge drag (opt-in,
+  released along `fastEaseInToSlowEaseOut`), a keyboard's Back key and the mouse back button (Escape is the app's to
+  bind, as in Flutter)
+  ([docs/motion-navigator.md](docs/motion-navigator.md)).
+- `parallax-motion` chains as data (`parallax_motion::chain`, ported from flutter_animate 4.5.2): `.animate(id)` on
+  any element, rows with inherited delay, duration and curve, `then()`, fade, slide, move, uniform scale, tint, shake
+  and custom effects, the `Effect` trait, `on_play` / `on_complete` / `auto_play` / `animate_delay` / `target` /
+  `value` / `repeat` controls, `AnimateList` / `animate_list` for staggered lists; React Native Reanimated 4.8's
+  entering and exiting presets (`FadeIn`, `SlideInLeft`, `ZoomOut`, `BounceIn`, … with `.duration(Duration)` and
+  `.delay(Duration)` (`BaseAnimationBuilder`, shared with the layout transitions), `.springify()`, `.easing()`,
+  `.with_initial_values()`) as chains; `Presence`, which keeps a removed child while
+  its exiting chain plays. See [docs/motion-chains.md](docs/motion-chains.md).
+- `parallax-motion` implicit animations (ported from Flutter 3.50.1's `implicit_animations.dart` and
+  `AnimatedSize`, and React Native Reanimated 4.8's layout transitions): `window.animated(key, target, transition,
+  cx)` and `Implicit<T>` animate a value to each new target from where it is (a spring keeps its velocity),
+  `Phase::Ended` as `onEnd`; `.layout(id, transition)` paints an element moving to its new layout with
+  `LinearTransition` (`.springify()`), `SequencedTransition`, `FadingTransition`, `JumpingTransition`,
+  `CurvedTransition` or `EntryExitTransition`; `.animate_size(id, transition)` animates a box to its child's size;
+  `Edges<Pixels>` and `Corners<Pixels>` are motion values. See [docs/motion-implicit.md](docs/motion-implicit.md).
+- `parallax-motion` shared-element (hero) transitions, ported from Flutter's `Hero` and `HeroController`: `Hero` with
+  tags per route, flight shuttle and placeholder builders, curves, flights on back gestures
+  (`transition_on_user_gestures`), flights retargeted by a push or pop mid-flight; every `Navigator` flies them
+  (`set_hero_controller`); Material's `MaterialRectArcTween` paths; `Error::DuplicateHeroTag`. Reduce motion: no
+  flight. See [docs/motion-hero.md](docs/motion-hero.md).
+- Back navigation from the platforms for the page stack: Android 13+'s back callback, ported from Flutter's
+  FlutterActivity, registered only while the app handles back (the system's back-to-home animation otherwise), with
+  Android 14+'s predictive back progress moving the page ([docs/android-predictive-back.md](docs/android-predictive-back.md));
+  the browser's back button pops the page on the web, through Flutter's single-entry browser history
+  ([docs/web-history.md](docs/web-history.md)). `Window::set_framework_handles_back` (fork patch 0100) tells the
+  platform, ORed over each draw; the navigator calls it while it paints. cargo-parallax's Android manifest sets
+  `android:enableOnBackInvokedCallback` (migration above).
+- `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator, heroes).
+- Fork patches for motion, fork revision 5 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
+  ([motion-layout-hooks.md](docs/motion-layout-hooks.md)) `Window::record_bounds` / `previous_bounds` /
+  `recorded_bounds` (an element's bounds this frame and the frame before, under an app-chosen id, for layout and hero
+  transitions), a public `Window::with_element_opacity`, `PaintTransform` and `Window::with_paint_transform` (scale
+  and translate everything a subtree paints, on every renderer, with layout and hitboxes unmoved); 0099 makes GPUI's
+  velocity tracker public (`gpui::VelocityTracker`); 0100 `Window::set_framework_handles_back` and 0101 the web's
+  browser history (back navigation above).
+- `examples/motion`, the motion demo (a screen per motion feature, on parallax-motion), and
+  `scripts/motion-idle-check.sh`: Gate 7's check that it draws no frame while idle, run in CI on every target
+  ([docs/motion-idle-check.md](docs/motion-idle-check.md)).
 
 ## [0.2.0] - 2026-11-29 — Gate 6: accessibility on every target
 
@@ -900,5 +991,6 @@ Verified on the Android emulator (no real-device testing yet).
 - `cargo parallax run android --release` still builds a debug-signed APK.
 - iOS builds in CI only; not run.
 
+[0.3.0]: https://github.com/xuckless/parallax/releases/tag/v0.3.0
 [0.2.0]: https://github.com/xuckless/parallax/releases/tag/v0.2.0
 [0.1.1]: https://github.com/xuckless/parallax/releases/tag/v0.1.1
