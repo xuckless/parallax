@@ -13,6 +13,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),
   `Button` and `Popover` (keyboard, mouse, touch, screen reader, open and close on parallax-motion). Docs:
   docs/widgets.md.
+- `parallax-widgets`: `Calendar` and `DatePicker` ported from gpui-base (single dates and ranges, disabled dates and
+  min/max, the WAI-ARIA date picker grid keys, screen-reader grid, touch-sized days, labels for other languages).
+  Docs: docs/widgets-calendar.md.
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
 
