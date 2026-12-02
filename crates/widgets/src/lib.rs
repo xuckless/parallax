@@ -25,6 +25,7 @@ pub mod popover;
 
 // Overlays lane (Wave 19 batch 2): tooltip, menu, dialog and sheet.
 pub mod dialog;
+pub mod tooltip;
 
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonStyles, ButtonVariant};
@@ -45,6 +46,7 @@ pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, RadiusTokens,
     ShadowTokens, SizeTokens,
 };
+pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer};
 
 use gpui::App;
 
@@ -66,6 +68,7 @@ pub fn init(cx: &mut App) {
     focus_trap::init(cx);
     root::init(cx);
     popover::init(cx);
+    tooltip::init(cx);
     dialog::init(cx);
 }
 

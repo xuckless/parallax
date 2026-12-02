@@ -256,16 +256,28 @@ pub struct MotionTokens {
     pub hover: Transition,
     /// Whether widgets follow the OS (`System`), always reduce or never do.
     pub reduce_motion: ReduceMotion,
+    /// How long the pointer or keyboard focus rests on a trigger before its tooltip shows (gpui-base's
+    /// `TooltipDefaults::show_delay`).
+    pub tooltip_show_delay: Duration,
+    /// How long a tooltip stays after the pointer leaves; entering another trigger meanwhile switches at once
+    /// (gpui-base's `TooltipDefaults::grace_period`).
+    pub tooltip_grace_period: Duration,
+    /// How long a tooltip a long press showed stays after the finger lifts (Flutter's `Tooltip` show duration).
+    pub tooltip_touch_duration: Duration,
 }
 
 impl MotionTokens {
-    /// The neutral preset: short timed fades (Material's 150 ms in, 75–100 ms out), following the OS.
+    /// The neutral preset: short timed fades (Material's 150 ms in, 75–100 ms out), following the OS; gpui-base's
+    /// tooltip delays (500 ms to show, 300 ms grace) and Flutter's 1.5 s touch tooltip.
     pub fn neutral() -> Self {
         MotionTokens {
             open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             close: Timing::new(Duration::from_millis(100), Curves::EASE_IN).into(),
             hover: Timing::new(Duration::from_millis(100), Curves::EASE).into(),
             reduce_motion: ReduceMotion::System,
+            tooltip_show_delay: Duration::from_millis(500),
+            tooltip_grace_period: Duration::from_millis(300),
+            tooltip_touch_duration: Duration::from_millis(1500),
         }
     }
 }
