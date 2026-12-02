@@ -1254,7 +1254,35 @@ fn on_open_change_reports_and_open_controls(cx: &mut TestAppContext) {
     }
 }
 
+/// Review A2 #2: a context menu mounted open (`.open(true)`) opens at its element's bottom start corner once the
+/// element is painted, not at the window's corner on the first frame.
+#[gpui::test]
+fn a_context_menu_mounted_open_opens_at_its_element(cx: &mut TestAppContext) {
+    let cx = scene(cx, |_, _| {
+        div()
+            .pl(px(300.))
+            .pt(px(300.))
+            .child(
+                ContextMenu::new("mounted-open")
+                    .open(true)
+                    .child(
+                        div()
+                            .debug_selector(|| "region".into())
+                            .w(px(100.))
+                            .h(px(40.)),
+                    )
+                    .items([MenuItem::new("Copy"), MenuItem::new("Paste")]),
+            )
+            .into_any_element()
+    });
+    settle(cx);
+    let region = bounds_of(cx, "region");
+    let menu = bounds_of(cx, "menu-level-0");
+    assert_eq!(menu.origin, region.bottom_left(), "region {region:?}");
+}
+
 /// gpui-kit context_menu.rs `an_empty_menu_leaves_focus_where_it_was`, for the dropdown.
+
 #[gpui::test]
 fn an_empty_menu_leaves_focus_where_it_was(cx: &mut TestAppContext) {
     let focus = cx.update(|cx| cx.focus_handle());

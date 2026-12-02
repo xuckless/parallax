@@ -872,7 +872,8 @@ pub struct MenuState {
     /// A dropdown's trigger as last painted: a press on it belongs to its own toggle, not to "outside".
     trigger: Rc<Cell<Bounds<Pixels>>>,
     /// A context menu's element as last painted: Shift+F10 and a controlled open show the menu at its start corner.
-    region: Rc<Cell<Bounds<Pixels>>>,
+    /// `None` until it is painted.
+    region: Rc<Cell<Option<Bounds<Pixels>>>>,
     stage: Stage,
     type_ahead: TypeAhead,
     grace: Option<Grace>,
@@ -1302,11 +1303,12 @@ fn choose(
 }
 
 /// The start of every menu render: takes this render's options, samples the reveal, ends a finished close, follows
-/// a controlled `open` (opening at `placing`), and scrolls rows asked for into view.
+/// a controlled `open` (opening at `placing`; with no place yet, a context menu whose element is not painted, the
+/// open waits a frame), and scrolls rows asked for into view.
 fn prepare(
     state: &Entity<MenuState>,
     mut options: MenuOptions,
-    placing: Placing,
+    placing: Option<Placing>,
     window: &mut Window,
     cx: &mut App,
 ) -> f32 {
@@ -1331,12 +1333,13 @@ fn prepare(
         if let Some(levels) = state.levels_mut() {
             levels.truncate(valid.max(1));
         }
-        match (state.options.open, state.is_open()) {
-            (Some(true), false) => {
+        match (state.options.open, state.is_open(), placing) {
+            (Some(true), false, Some(placing)) => {
                 state.open(placing, None, window, cx);
             }
-            (Some(false), true) => state.close(window, cx),
-            (Some(_), _) | (None, _) => {}
+            (Some(true), false, None) => window.request_animation_frame(),
+            (Some(false), true, _) => state.close(window, cx),
+            (Some(_), _, _) | (None, _, _) => {}
         }
         for level in state.levels_mut().into_iter().flatten() {
             level.scroll_into_view(window);
@@ -1895,7 +1898,7 @@ impl Styled for DropdownMenu {
 impl RenderOnce for DropdownMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| MenuState::new(cx));
-        let reveal = prepare(&state, self.options, Placing::Trigger, window, cx);
+        let reveal = prepare(&state, self.options, Some(Placing::Trigger), window, cx);
         let open = state.read(cx).is_open();
         let offset = cx.theme().size.overlay_offset;
         let content = render_menu(&state, reveal, window, cx);
@@ -2000,8 +2003,10 @@ impl RenderOnce for ContextMenu {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| MenuState::new(cx));
         let direction = LayoutDirection::global(cx);
         let region = state.read(cx).region.clone();
-        let corner = keyboard_corner(region.get(), direction.is_rtl());
-        let reveal = prepare(&state, self.options, Placing::At(corner), window, cx);
+        let corner = region
+            .get()
+            .map(|region| Placing::At(keyboard_corner(region, direction.is_rtl())));
+        let reveal = prepare(&state, self.options, corner, window, cx);
         let content = render_menu(&state, reveal, window, cx);
         let at = match state.read(cx).stage {
             Stage::Open { placing, .. } | Stage::Closing { placing } => placing,
@@ -2020,7 +2025,7 @@ impl RenderOnce for ContextMenu {
                     {
                         let region = region.clone();
                         move |bounds, window, _| {
-                            region.set(bounds);
+                            region.set(Some(bounds));
                             window.insert_hitbox(bounds, HitboxBehavior::Normal)
                         }
                     },
@@ -2055,7 +2060,9 @@ impl RenderOnce for ContextMenu {
                 }
             })
             .on_action(move |_: &ShowContextMenu, window, cx| {
-                let corner = keyboard_corner(region.get(), LayoutDirection::global(cx).is_rtl());
+                let rtl = LayoutDirection::global(cx).is_rtl();
+                let corner = keyboard_corner(region.get().unwrap_or_default(), rtl);
+
                 if !keyboard.update(cx, |state, cx| {
                     state.open(Placing::At(corner), Some(Nav::First), window, cx)
                 }) {
