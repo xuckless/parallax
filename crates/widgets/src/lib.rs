@@ -61,7 +61,7 @@ pub use component_traits::{Disableable, Selectable};
 pub use date_field::{DateField, DateFieldEvent, DateFieldState};
 pub use date_picker::{
     DateEntry, DatePicker, DatePickerEvent, DatePickerMotion, DatePickerPart, DatePickerState,
-    DatePresetValue, DateRangePreset,
+    DatePresetValue, DateRangePreset, DateTime, Granularity, Panel, PickerPresentation,
 };
 pub use dialog::{
     CloseReason, DIALOG_PRIORITY, Detent, Dialog, DialogKind, DialogMotion, DialogPart,

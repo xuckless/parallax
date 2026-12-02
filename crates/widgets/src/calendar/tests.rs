@@ -1280,14 +1280,63 @@ fn arrow_keys_move_inside_the_pickers(cx: &mut TestAppContext) {
     use LayoutDirection::{Ltr, Rtl};
     let rows = [
         ("month: right", Month, 5, &["right"][..], Ltr, 6),
-        ("month: right mirrors in RTL", Month, 5, &["right"][..], Rtl, 4),
+        (
+            "month: right mirrors in RTL",
+            Month,
+            5,
+            &["right"][..],
+            Rtl,
+            4,
+        ),
         ("month: down is a row", Month, 5, &["down"][..], Ltr, 8),
-        ("month: up stops at January's row", Month, 2, &["up"][..], Ltr, 1),
-        ("month: home is the row's start", Month, 6, &["home"][..], Ltr, 4),
-        ("month: end is the row's end", Month, 4, &["end"][..], Ltr, 6),
-        ("year: down is five years", Year, 2026, &["down"][..], Ltr, 2031),
-        ("year: right past the page pages", Year, 2035, &["right"][..], Ltr, 2036),
-        ("year: pagedown is twenty years", Year, 2026, &["pagedown"][..], Ltr, 2046),
+        (
+            "month: up stops at January's row",
+            Month,
+            2,
+            &["up"][..],
+            Ltr,
+            1,
+        ),
+        (
+            "month: home is the row's start",
+            Month,
+            6,
+            &["home"][..],
+            Ltr,
+            4,
+        ),
+        (
+            "month: end is the row's end",
+            Month,
+            4,
+            &["end"][..],
+            Ltr,
+            6,
+        ),
+        (
+            "year: down is five years",
+            Year,
+            2026,
+            &["down"][..],
+            Ltr,
+            2031,
+        ),
+        (
+            "year: right past the page pages",
+            Year,
+            2035,
+            &["right"][..],
+            Ltr,
+            2036,
+        ),
+        (
+            "year: pagedown is twenty years",
+            Year,
+            2026,
+            &["pagedown"][..],
+            Ltr,
+            2046,
+        ),
     ];
     for (name, view, from, keys, direction, to) in rows {
         let s = state(cx, Date::Single(None));
@@ -1343,7 +1392,11 @@ fn escape_steps_back_to_the_day_view(cx: &mut TestAppContext) {
         draw(cx);
         cx.simulate_keystrokes("escape");
         draw(cx);
-        assert_eq!(calendar.read_with(cx, |s, _| s.view()), CalendarView::Day, "{view:?}");
+        assert_eq!(
+            calendar.read_with(cx, |s, _| s.view()),
+            CalendarView::Day,
+            "{view:?}"
+        );
     }
 }
 

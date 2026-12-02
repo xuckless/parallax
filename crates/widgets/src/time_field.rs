@@ -85,6 +85,8 @@ pub(crate) fn init(cx: &mut App) {
 /// The smallest unit a [`TimeField`] edits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TimePrecision {
+    /// Hours only, e.g. `09:00` (React Aria's `granularity: "hour"`).
+    Hour,
     /// Hours and minutes, e.g. `09:30`.
     #[default]
     Minute,
@@ -96,6 +98,8 @@ impl TimePrecision {
     /// The `strftime` format that displays a time at this precision and cycle.
     pub fn format(self, hour_cycle: HourCycle) -> &'static str {
         match (self, hour_cycle) {
+            (Self::Hour, HourCycle::H23) => "%H:00",
+            (Self::Hour, HourCycle::H12) => "%I:00 %p",
             (Self::Minute, HourCycle::H23) => "%H:%M",
             (Self::Second, HourCycle::H23) => "%H:%M:%S",
             (Self::Minute, HourCycle::H12) => "%I:%M %p",
@@ -105,11 +109,12 @@ impl TimePrecision {
 
     /// Drop the components finer than this precision.
     pub fn truncate(self, time: Time) -> Time {
-        let second = match self {
-            Self::Minute => 0,
-            Self::Second => time.second(),
+        let (minute, second) = match self {
+            Self::Hour => (0, 0),
+            Self::Minute => (time.minute(), 0),
+            Self::Second => (time.minute(), time.second()),
         };
-        Time::new(time.hour(), time.minute(), second, 0).unwrap_or(time)
+        Time::new(time.hour(), minute, second, 0).unwrap_or(time)
     }
 }
 
@@ -301,6 +306,8 @@ impl SegmentEditor {
                 hour_cycle,
                 ..
             } => match (precision, hour_cycle) {
+                (TimePrecision::Hour, HourCycle::H23) => &[Hour],
+                (TimePrecision::Hour, HourCycle::H12) => &[Hour, Period],
                 (TimePrecision::Minute, HourCycle::H23) => &[Hour, Minute],
                 (TimePrecision::Second, HourCycle::H23) => &[Hour, Minute, Second],
                 (TimePrecision::Minute, HourCycle::H12) => &[Hour, Minute, Period],
@@ -1001,6 +1008,35 @@ impl TimeFieldState {
 
     /// Replace the time without emitting [`TimeFieldEvent::Change`].
     pub fn set_time(&mut self, time: Time, _: &mut Window, cx: &mut App) {
+        self.segments.update(cx, |s, cx| {
+            if s.editor.set_time(time) {
+                cx.notify();
+            }
+        });
+    }
+
+    /// Sets the precision and the hour cycle at once (an owner pushing its configuration), without an event.
+    pub(crate) fn set_precision_hour_cycle(
+        &mut self,
+        precision: TimePrecision,
+        hour_cycle: HourCycle,
+        cx: &mut App,
+    ) {
+        self.segments.update(cx, |s, cx| {
+            if s.editor.hour_cycle() != hour_cycle {
+                s.editor.set_hour_cycle(hour_cycle);
+            }
+            if let Fields::Time { precision: p, .. } = s.editor.fields
+                && p != precision
+            {
+                s.editor.set_precision(precision);
+            }
+            cx.notify();
+        });
+    }
+
+    /// Replaces the time without an event (an owner pushing its value; no window needed).
+    pub(crate) fn replace_time(&mut self, time: Time, cx: &mut App) {
         self.segments.update(cx, |s, cx| {
             if s.editor.set_time(time) {
                 cx.notify();

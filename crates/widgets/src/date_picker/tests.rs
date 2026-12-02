@@ -7,7 +7,7 @@ use gpui::{
     Context, Entity, FocusHandle, IntoElement, Modifiers, Render, Subscription, TestAppContext,
     VisualTestContext, Window, accesskit::Action as A11yAction, accesskit::Role as A11yRole, div,
 };
-use jiff::civil::date;
+use jiff::civil::{Time, date};
 
 use super::*;
 use crate::{CalendarPart, CalendarView, State, button::tests::tap, test_support::init_with_theme};
@@ -70,7 +70,7 @@ fn harness(
             let events = events.clone();
             move |_, _, event: &DatePickerEvent, _| {
                 let DatePickerEvent::Change(date) = event;
-                events.borrow_mut().push(*date);
+                events.borrow_mut().push(date.date());
             }
         });
         PickerHarness {
@@ -308,7 +308,7 @@ fn configured(
         let subscription = cx.subscribe(&picker, {
             let events = events.clone();
             move |_, _, DatePickerEvent::Change(date): &DatePickerEvent, _| {
-                events.borrow_mut().push(*date)
+                events.borrow_mut().push(date.date())
             }
         });
         Configured {
@@ -649,3 +649,256 @@ fn an_open_motion_override_takes_effect(cx: &mut TestAppContext) {
 
 /// A builder applied to the widget under test.
 type Build = fn(DatePicker) -> DatePicker;
+
+/// A picker in a `Root` window (sheets need one), `width` wide, drawn with `build` and set up by `setup`.
+struct Rooted {
+    picker: Entity<DatePickerState>,
+    build: Build,
+}
+
+impl Render for Rooted {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child((self.build)(
+            DatePicker::new("due", &self.picker)
+                .label("Due date")
+                .accessibility_id("due"),
+        ))
+    }
+}
+
+type Setup = fn(DatePickerState, &mut Context<DatePickerState>) -> DatePickerState;
+
+fn rooted(
+    cx: &mut TestAppContext,
+    width: f32,
+    setup: Setup,
+    build: Build,
+) -> (
+    Entity<DatePickerState>,
+    Rc<RefCell<Vec<DateTime>>>,
+    &mut VisualTestContext,
+) {
+    cx.update(init_with_theme);
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let recorded = events.clone();
+    let (root, cx) = cx.add_window_view(move |window, cx| {
+        let picker = cx.new(|cx| {
+            let mut state = setup(DatePickerState::new(window, cx), cx);
+            state.set_date(date(2026, 9, 7), window, cx);
+            state
+        });
+        cx.subscribe(
+            &picker,
+            move |_, _, DatePickerEvent::Change(value): &DatePickerEvent, _| {
+                recorded.borrow_mut().push(*value)
+            },
+        )
+        .detach();
+        let view = cx.new(|_| Rooted { picker, build });
+        crate::Root::new(view, window, cx)
+    });
+    cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.)));
+    draw(cx);
+    let view = root.read_with(cx, |root, _| root.view().clone());
+    let view = view.downcast::<Rooted>().expect("the rooted view");
+    let picker = view.read_with(cx, |v, _| v.picker.clone());
+    (picker, events, cx)
+}
+
+fn minutes(state: DatePickerState, cx: &mut Context<DatePickerState>) -> DatePickerState {
+    state
+        .granularity(Granularity::Minute, cx)
+        .default_time(Time::constant(9, 0, 0, 0), cx)
+}
+
+/// (1) Date and time: with a minute granularity the popup shows a time row; a day pick commits with the default time
+/// and stays open, typed time commits with the date, a second press on the picked day closes; the trigger shows both.
+#[gpui::test]
+fn a_time_granularity_edits_the_time_in_the_popup(cx: &mut TestAppContext) {
+    let (picker, events, cx) = rooted(cx, 1000., minutes, |p| {
+        p.presentation(PickerPresentation::Popover)
+    });
+    click(cx, "date-picker-trigger");
+    click(cx, "calendar-day-2026-09-20");
+    assert!(
+        picker.read_with(cx, |p, _| p.is_open()),
+        "a day pick keeps it open"
+    );
+    let at = |h, m| Some(date(2026, 9, 20).to_datetime(Time::constant(h, m, 0, 0)));
+    assert_eq!(
+        events.borrow().last().copied(),
+        Some(DateTime::Single(at(9, 0)))
+    );
+    let field = picker.read_with(cx, |p, _| p.time_field().clone());
+    cx.update(|window, cx| {
+        let focus = field.read(cx).focus_handle(cx);
+        focus.focus(window, cx);
+    });
+    cx.simulate_input("1430");
+    draw(cx);
+    assert_eq!(
+        events.borrow().last().copied(),
+        Some(DateTime::Single(at(14, 30)))
+    );
+    click(cx, "calendar-day-2026-09-20");
+    settle(cx);
+    assert!(
+        !picker.read_with(cx, |p, _| p.is_open()),
+        "the picked day again closes it"
+    );
+    cx.simulate_a11y_activation();
+    draw(cx);
+    let nodes = nodes(cx);
+    let trigger = node_by_id(&nodes, "due").and_then(|n| n.label().map(str::to_owned));
+    assert_eq!(trigger.as_deref(), Some("Due date, 2026-09-20 14:30"));
+}
+
+/// Granularity → the time field's segments and the trigger's format. Rows: (granularity, cycle, format).
+#[test]
+fn granularity_sets_precision_and_format() {
+    let rows = [
+        (Granularity::Day, None),
+        (Granularity::Hour, Some(TimePrecision::Hour)),
+        (Granularity::Minute, Some(TimePrecision::Minute)),
+        (Granularity::Second, Some(TimePrecision::Second)),
+    ];
+    for (granularity, precision) in rows {
+        assert_eq!(granularity.precision(), precision, "{granularity:?}");
+    }
+    assert_eq!(TimePrecision::Hour.format(HourCycle::H12), "%I:00 %p");
+    assert_eq!(
+        TimePrecision::Hour.truncate(Time::constant(9, 41, 7, 0)),
+        Time::constant(9, 0, 0, 0)
+    );
+}
+
+/// Typed entry with a time: the time field sits beside the date field, and a typed time commits with the date.
+#[gpui::test]
+fn typed_entry_takes_a_time(cx: &mut TestAppContext) {
+    let (picker, events, cx) = rooted(cx, 1000., minutes, |p| p.entry(DateEntry::Field));
+    let field = picker.read_with(cx, |p, _| p.time_field().clone());
+    cx.update(|window, cx| {
+        let focus = field.read(cx).focus_handle(cx);
+        focus.focus(window, cx);
+    });
+    draw(cx);
+    cx.simulate_input("0815");
+    draw(cx);
+    let at = Some(date(2026, 9, 7).to_datetime(Time::constant(8, 15, 0, 0)));
+    assert_eq!(events.borrow().last().copied(), Some(DateTime::Single(at)));
+    cx.simulate_a11y_activation();
+    draw(cx);
+    let nodes = nodes(cx);
+    assert!(
+        node_by_id(&nodes, "due-time-hour").is_some(),
+        "the time beside the date"
+    );
+}
+
+/// (2) The presentation table: (name, window width, touch, panel).
+#[test]
+fn compact_touch_screens_get_a_sheet() {
+    use gpui::px;
+    let rows = [
+        ("phone, finger", px(390.), true, Panel::Sheet),
+        ("phone-width window, mouse", px(390.), false, Panel::Popover),
+        ("tablet, finger", px(820.), true, Panel::Popover),
+        ("desktop, mouse", px(1440.), false, Panel::Popover),
+    ];
+    for (name, width, touch, panel) in rows {
+        assert_eq!(auto_panel(width, touch), panel, "{name}");
+    }
+}
+
+/// The sheet in a window: a tap on a compact window opens a bottom sheet (a dialog node) holding the calendar; a pick
+/// commits and closes it; a mouse click there, or a forced popover, opens the popover.
+#[gpui::test]
+fn the_sheet_opens_by_the_table_and_closes_on_a_pick(cx: &mut TestAppContext) {
+    fn plain(p: DatePicker) -> DatePicker {
+        p
+    }
+    fn forced(p: DatePicker) -> DatePicker {
+        p.presentation(PickerPresentation::Sheet)
+    }
+    fn none(state: DatePickerState, _: &mut Context<DatePickerState>) -> DatePickerState {
+        state
+    }
+    let rows: [(&str, f32, Build, bool, Option<Panel>); 4] = [
+        ("compact, tap", 390., plain, true, Some(Panel::Sheet)),
+        ("compact, click", 390., plain, false, Some(Panel::Popover)),
+        ("regular, tap", 1000., plain, true, Some(Panel::Popover)),
+        (
+            "forced sheet, click",
+            1000.,
+            forced,
+            false,
+            Some(Panel::Sheet),
+        ),
+    ];
+    for (name, width, build, touch, panel) in rows {
+        let (picker, events, cx) = rooted(cx, width, none, build);
+        let at = trigger_center(cx);
+        if touch {
+            tap(cx, at);
+        } else {
+            cx.simulate_click(at, Modifiers::default());
+        }
+        settle(cx);
+        assert_eq!(picker.read_with(cx, |p, _| p.panel()), panel, "{name}");
+        if panel == Some(Panel::Sheet) {
+            cx.simulate_a11y_activation();
+            draw(cx);
+            let nodes = nodes(cx);
+            let sheet = node_by_id(&nodes, "due-sheet").map(|n| n.role());
+            assert_eq!(sheet, Some(A11yRole::Dialog), "{name}");
+            click(cx, "calendar-day-2026-09-20");
+            settle(cx);
+            assert_eq!(
+                picker.read_with(cx, |p, _| p.panel()),
+                None,
+                "{name}: the pick closes it"
+            );
+            assert_eq!(
+                events.borrow().last().map(DateTime::date),
+                Some(date(2026, 9, 20).into()),
+                "{name}"
+            );
+            assert!(
+                cx.debug_bounds("calendar-day-2026-09-20").is_none(),
+                "{name}: gone"
+            );
+        }
+    }
+}
+
+/// (3) Escape in the month view steps back to the day view and the popup stays; a second Escape closes it, in the
+/// popover and in the sheet.
+#[gpui::test]
+fn escape_steps_back_before_closing(cx: &mut TestAppContext) {
+    fn popover(p: DatePicker) -> DatePicker {
+        p.presentation(PickerPresentation::Popover)
+    }
+    fn sheet(p: DatePicker) -> DatePicker {
+        p.presentation(PickerPresentation::Sheet)
+    }
+    fn none(state: DatePickerState, _: &mut Context<DatePickerState>) -> DatePickerState {
+        state
+    }
+    for (name, build) in [("popover", popover as Build), ("sheet", sheet as Build)] {
+        let (picker, _, cx) = rooted(cx, 1000., none, build);
+        click(cx, "date-picker-trigger");
+        settle(cx);
+        click(cx, "calendar-MonthToggle");
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        let view = picker.read_with(cx, |p, cx| p.calendar().read(cx).view());
+        assert_eq!(view, CalendarView::Day, "{name}");
+        assert!(
+            picker.read_with(cx, |p, _| p.is_open()),
+            "{name}: still open"
+        );
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        assert!(!picker.read_with(cx, |p, _| p.is_open()), "{name}: closed");
+    }
+}
