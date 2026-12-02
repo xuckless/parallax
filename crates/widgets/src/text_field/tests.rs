@@ -36,12 +36,18 @@ impl Render for Form {
     }
 }
 
-/// Opens `field` (built from a fresh field) in a window, focused when it can be, with the field's keys bound.
+/// Opens `field` (built from a fresh field) in a window, focused when it can be, with Linux's keys bound over the
+/// host's: the key steps in these tables are Linux's (`ctrl-a` selects all, `home` goes to the line start), so the
+/// rows pass on every host. Each family's own keys are tested in `keys.rs`.
 fn open(
     cx: &mut TestAppContext,
     build: impl FnOnce(TextField) -> TextField + 'static,
 ) -> (Entity<Form>, &mut VisualTestContext) {
-    cx.update(crate::test_support::init_with_theme);
+    cx.update(|cx| {
+        crate::test_support::init_with_theme(cx);
+        // Bound after the host's, so these win where both bind a keystroke.
+        super::keys::bind(super::keys::Family::Linux, cx);
+    });
     let (form, cx) = cx.add_window_view(|_, cx| {
         let field = cx.new(|cx| build(TextField::new("field", cx)));
         let events = cx.subscribe(&field, |form: &mut Form, _, event: &TextFieldEvent, _| {
@@ -384,9 +390,12 @@ fn unmarking_applies_each_targets_max_length(cx: &mut TestAppContext) {
     }
 }
 
-thread_local! {
-    /// What `share` sent to the platform's share sheet: a `fn` global cannot capture, so the test's sheet writes here.
-    static SHARED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+/// What `share` sent to the platform's share sheet: a `fn` global cannot capture, so the test's sheet writes here
+/// (only `share_never_sends_secure_text` uses it).
+static SHARED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn shared() -> std::sync::MutexGuard<'static, Vec<String>> {
+    SHARED.lock().expect("no test panics while holding it")
 }
 
 /// Share sends the selection, never a secure field's, even one made secure while its toolbar was up.
@@ -397,13 +406,9 @@ fn share_never_sends_secure_text(cx: &mut TestAppContext) {
         ("a secure field shares nothing", true, vec![]),
     ];
     for (name, secure, expected) in rows {
-        SHARED.with(|shared| shared.borrow_mut().clear());
+        shared().clear();
         let (form, cx) = open(cx, |field| field);
-        cx.update(|_, cx| {
-            cx.set_global(super::ShareText(|text| {
-                SHARED.with(|shared| shared.borrow_mut().push(text.to_string()))
-            }))
-        });
+        cx.update(|_, cx| cx.set_global(super::ShareText(|text| shared().push(text.to_string()))));
         run(&form, cx, &[Step::Type("secret"), Step::Keys("ctrl-a")]);
         let field = field(&form, cx);
         cx.update(|window, cx| {
@@ -412,8 +417,8 @@ fn share_never_sends_secure_text(cx: &mut TestAppContext) {
                 field.share(window, cx);
             })
         });
-        let shared = SHARED.with(|shared| shared.borrow().clone());
-        assert_eq!(shared, expected, "{name}");
+        let sent = shared().clone();
+        assert_eq!(sent, expected, "{name}");
     }
 }
 
