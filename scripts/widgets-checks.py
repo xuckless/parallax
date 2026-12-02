@@ -33,16 +33,19 @@ OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks
 # when a widget brings a new role, add it for every API.
 ROLES = {
     "atspi": {"Button": "button", "Dialog": "dialog", "Group": "panel", "Status": "status bar",
-              "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TextInput": "entry"},
+              "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TextInput": "entry",
+              "ComboBox": "combo box", "ListBox": "list box", "ListBoxOption": "list item"},
     "uia": {"Button": "Button", "Dialog": "Window", "Group": "Group", "Status": "StatusBar", "Switch": "Button",
-            "Tab": "TabItem", "TabList": "Tab", "TextInput": "Edit"},
+            "Tab": "TabItem", "TabList": "Tab", "TextInput": "Edit", "ComboBox": "ComboBox", "ListBox": "List",
+            "ListBoxOption": "ListItem"},
     "android": {"Button": "android.widget.Button", "Dialog": "android.view.View", "Group": "android.view.View",
                 "Status": "android.view.View", "Switch": "android.widget.ToggleButton", "Tab": "android.view.View",
                 "TabList": "android.widget.TabWidget", "TextInput": "android.widget.EditText"},
     "idb": {"Button": "Button", "Dialog": "GenericElement", "Group": "Group", "Status": "GenericElement",
             "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TextInput": "TextField"},
     "web": {"Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
-            "Tab": "tab", "TabList": "tablist", "TextInput": "textbox"},
+            "Tab": "tab", "TabList": "tablist", "TextInput": "textbox", "ComboBox": "combobox", "ListBox": "listbox",
+            "ListBoxOption": "option"},
 }
 
 # Key (GPUI's keystroke syntax, as the table writes it) → each tool's name or codes for it: Playwright's key name,
@@ -51,6 +54,7 @@ ROLES = {
 # To add a key, add a row.
 KEYS = {
     "enter": {"web": "Enter", "evdev": [28], "android": ["KEYCODE_ENTER"], "hid": [40], "vk": [13]},
+    "down": {"web": "ArrowDown", "evdev": [108], "android": ["KEYCODE_DPAD_DOWN"], "hid": [81], "vk": [40]},
     "space": {"web": " ", "evdev": [57], "android": ["KEYCODE_SPACE"], "hid": [44], "vk": [32]},
     "tab": {"web": "Tab", "evdev": [15], "android": ["KEYCODE_TAB"], "hid": [43], "vk": [9]},
     "shift-tab": {"web": "Shift+Tab", "evdev": [42, 15], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_TAB"],

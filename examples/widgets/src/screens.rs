@@ -2,13 +2,13 @@
 //! stable id, the ids a11y/expected.json's rows use (docs/examples-widgets.md).
 
 use parallax::gpui::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Role, Stateful, Window,
-    accesskit::Live, div, prelude::*,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Role, Stateful,
+    Window, accesskit::Live, div, prelude::*,
 };
 use parallax::parallax_widgets::{
-    ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
-    DatePicker, DatePickerState, Popover, Radio, RadioGroup, Slider, SliderState, Switch,
-    jiff::civil::date,
+    ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState, Combobox,
+    ComboboxState, DatePicker, DatePickerState, Popover, Radio, RadioGroup, Select, SelectItem,
+    SelectState, Slider, SliderState, Switch, jiff::civil::date, text_field,
 };
 
 use crate::{
@@ -42,12 +42,11 @@ pub const SCREENS: [Screen; 6] = [
         draw: text_field,
         first: |screens, cx| Some(screens.name.read(cx).focus.clone()),
     },
-    // batch 2: select + combobox (select lane).
     Screen {
         tab: "tab-select",
         label: "Select",
-        draw: |_, _, cx| coming("screen-select", "Select and Combobox", cx),
-        first: |_, _| None,
+        draw: select,
+        first: |screens, cx| Some(screens.fruit.focus_handle(cx)),
     },
     // batch 2: tooltip, menu, dialog, sheet (overlays lane).
     Screen {
@@ -86,10 +85,16 @@ pub struct Screens {
     /// Dates: the date picker's trigger (the screen's first control) and the calendar's grid.
     picker: FocusHandle,
     calendar: FocusHandle,
+    /// Select and combobox: a fruit (Cherry chosen, Blueberry disabled) and a language typed with suggestions.
+    fruit: Entity<SelectState>,
+    language: Entity<ComboboxState>,
 }
 
 impl Screens {
-    pub fn new(cx: &mut Context<Demo>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Demo>) -> Self {
+        let fruits = ["Apple", "Banana", "Blueberry", "Cherry", "Grape", "Kiwi"]
+            .map(|label| SelectItem::new(label).disabled(label == "Blueberry"));
+        let languages = ["Rust", "Ruby", "Python", "Perl", "PHP", "Swift"].map(SelectItem::new);
         Self {
             saved: 0,
             save: cx.focus_handle().tab_stop(true),
@@ -112,6 +117,18 @@ impl Screens {
             },
             picker: cx.focus_handle().tab_stop(true),
             calendar: cx.focus_handle().tab_stop(true),
+            fruit: cx.new(|cx| SelectState::new(fruits.to_vec(), Some(3), cx)),
+            language: cx.new(|cx| {
+                ComboboxState::new(
+                    languages.to_vec(),
+                    None,
+                    |cx| {
+                        text_field::TextField::new("combobox-language-field", cx).label("Language")
+                    },
+                    window,
+                    cx,
+                )
+            }),
         }
     }
 }
@@ -196,6 +213,24 @@ fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 ),
         )
         .child(div().flex().child(details))
+        .into_any_element()
+}
+
+/// A select (Enter, Space or a press opens it; arrows, Home/End and letters move; Enter chooses) and a combobox
+/// (typing filters the languages; Down and Enter choose one).
+fn select(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    column("screen-select", "Select and Combobox", cx)
+        .child(
+            Select::new("select-fruit", &demo.screens.fruit)
+                .label("Fruit")
+                .placeholder("Pick a fruit")
+                .accessibility_id("select-fruit"),
+        )
+        .child(
+            Combobox::new("combobox-language", &demo.screens.language)
+                .label("Language")
+                .accessibility_id("combobox-language"),
+        )
         .into_any_element()
 }
 

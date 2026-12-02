@@ -33,11 +33,11 @@ pub struct Demo {
 }
 
 impl Demo {
-    fn new(behaviour: Behaviour, cx: &mut Context<Self>) -> Self {
+    fn new(behaviour: Behaviour, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
             shown: 0,
             behaviour,
-            screens: Screens::new(cx),
+            screens: Screens::new(window, cx),
         }
     }
 
@@ -163,7 +163,7 @@ pub fn open_window(cx: &mut App) {
         ..Default::default()
     };
     let opened = cx.open_window(options, |window, cx| {
-        let demo = cx.new(|cx| Demo::new(behaviour, cx));
+        let demo = cx.new(|cx| Demo::new(behaviour, window, cx));
         cx.new(|cx| Root::new(demo, window, cx))
     });
     match opened {

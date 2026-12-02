@@ -123,7 +123,7 @@ fn open<'a>(cx: &'a mut TestAppContext, tab: &str) -> &'a mut VisualTestContext 
         Theme::neutral(Appearance::Light, &row).set(cx);
     });
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let demo = cx.new(|cx| Demo::new(row, cx));
+        let demo = cx.new(|cx| Demo::new(row, window, cx));
         Root::new(demo, window, cx)
     });
     // A focused app's window is active; GPUI sends focus events (a tooltip on keyboard focus) to active ones only.
