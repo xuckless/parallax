@@ -395,7 +395,12 @@ impl VirtualListState {
 
     /// Replaces the row counts (data changed); keeps the chosen rows that still exist.
     pub fn set_rows(&mut self, rows: impl IntoIterator<Item = usize>, cx: &mut Context<Self>) {
-        self.layout.rows = rows.into_iter().collect();
+        let rows: Vec<usize> = rows.into_iter().collect();
+        if rows != self.layout.rows {
+            // New data: a Shift range starts over from the next chosen row.
+            (self.anchor, self.current) = (None, None);
+        }
+        self.layout.rows = rows;
         self.list.reset(self.layout.len());
         let layout = self.layout.clone();
         let exists = |row: &RowIndex| layout.index(Item::Row(*row)).is_some();
@@ -521,6 +526,7 @@ impl VirtualListState {
             true => RowIndex::new(row.section, moved_index(row.row, from.row, to.row)),
         };
         self.active = self.active.map(follow);
+        (self.anchor, self.current) = (self.anchor.map(follow), self.current.map(follow));
         self.selected = self.selected.iter().copied().map(follow).collect();
         if let (Some(a), Some(b)) = (
             self.layout.index(Item::Row(from)),
@@ -532,8 +538,9 @@ impl VirtualListState {
     }
 
     fn select_all(&mut self, cx: &mut Context<Self>) {
-        if self.mode == SelectionMode::Multiple {
-            self.selected = self.layout.rows().collect();
+        let all: BTreeSet<RowIndex> = self.layout.rows().collect();
+        if self.mode == SelectionMode::Multiple && all != self.selected {
+            self.selected = all;
             cx.emit(VirtualListEvent::SelectionChange);
             cx.notify();
         }
@@ -1448,7 +1455,47 @@ mod tests {
         assert_eq!(list.active_descendant(), Some(active));
     }
 
+    /// Review B #10: Select All tells the app only when the choice changed; the Shift range's anchor follows a
+    /// reordered row and starts over when the data changes.
+    #[gpui::test]
+    fn select_all_and_the_shift_anchor(cx: &mut TestAppContext) {
+        let Opened {
+            cx, state, events, ..
+        } = open(cx, |list| list);
+        let focus = state.read_with(cx, |state, _| state.focus.clone());
+        cx.update(|window, cx| window.focus(&focus, cx));
+        press(cx, "ctrl-a");
+        press(cx, "ctrl-a");
+        assert_eq!(
+            &*events.borrow(),
+            &[VirtualListEvent::SelectionChange],
+            "a second Select All changes nothing"
+        );
+        let at = RowIndex::new;
+        state.update(cx, |state, cx| {
+            state.pick(at(1, 2), false, cx);
+            state.moved(at(1, 2), at(1, 0), cx);
+        });
+        let anchor = state.read_with(cx, |state, _| (state.anchor, state.current));
+        assert_eq!(
+            anchor,
+            (Some(at(1, 0)), Some(at(1, 0))),
+            "follows the moved row"
+        );
+        state.update(cx, |state, cx| state.set_rows([3, 200], cx));
+        let anchor = state.read_with(cx, |state, _| (state.anchor, state.current));
+        assert_eq!(
+            anchor,
+            (Some(at(1, 0)), Some(at(1, 0))),
+            "the same rows keep it"
+        );
+        state.update(cx, |state, cx| state.set_rows([3, 150], cx));
+        let anchor = state.read_with(cx, |state, _| (state.anchor, state.current));
+        assert_eq!(anchor, (None, None), "new data starts over");
+    }
+
     /// The keyboard's way to a row's swipe actions: Shift+F10 on the list opens the highlighted row's context menu.
+
     #[gpui::test]
     fn shift_f10_opens_the_highlighted_rows_actions(cx: &mut TestAppContext) {
         let Opened {
