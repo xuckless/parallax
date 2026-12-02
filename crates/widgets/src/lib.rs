@@ -19,8 +19,11 @@ pub mod styled;
 pub mod theme;
 pub mod theme_tokens;
 
+// Foundation widgets.
+pub mod button;
 
 pub use a11y_disabled::A11yDisabledExt;
+pub use button::{Button, ButtonStyles, ButtonVariant};
 pub use component_traits::{Disableable, Selectable};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
