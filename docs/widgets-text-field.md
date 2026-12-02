@@ -11,7 +11,7 @@ reading and editing ([a11y-core.md](a11y-core.md)). Multi-line is not there yet.
 ```rust
 use parallax::parallax_widgets::text_field::{self, Editing, MaskPattern, TextField, TextFieldEvent};
 
-text_field::bind_keys(cx); // once at launch
+parallax_widgets::init(cx); // once at launch (binds the field's keys), then Theme::set
 let email = cx.new(|cx| TextField::new("email", cx).label("Email").placeholder("you@example.com").max_length(80));
 cx.subscribe(&email, |_, field, event: &TextFieldEvent, cx| { /* Change, Submit, Select(selection) */ }).detach();
 ```
@@ -54,12 +54,13 @@ it without a `Change` event. hello's `watch_field` shows a subscription.
 
 ## Look
 
-Every colour and size is a theme token: fill, text, placeholder, caret and handle accent, selection, border and focus
-ring (the border keeps its width when focus moves, so nothing shifts), toolbar and magnifier colours, disabled
-opacity, text size and line height (times the OS's text scale), padding, radius, caret width, toolbar sizes. Until the
-foundation lane's `crate::theme` lands they come from
-[stand_in.rs](../crates/widgets/src/text_field/stand_in.rs), at hello's old values, so hello's screens and their
-pixel checks did not move.
+Every colour and size is a token of the app's theme ([widgets-theme.md](widgets-theme.md)), mapped in
+[look.rs](../crates/widgets/src/text_field/look.rs): fill and text `background` / `foreground` (`muted` /
+`muted_foreground` when disabled, as a disabled button), placeholder `muted_foreground`, caret and handles `primary`,
+selection `selection`, outline `input` (`ring` while focused, always `focus_ring_width` wide so nothing shifts),
+toolbar `primary` / `primary_foreground`, magnifier `selection` outlined in `border`. Sizes are the medium control's
+(height, side padding, font size, the text scaled by the OS's text scale), `radius.md`, and the large control's height
+and padding for the toolbar. hello sets a theme in its old colours and a 48 px field, so its pixel checks did not move.
 
 ## Tests
 
