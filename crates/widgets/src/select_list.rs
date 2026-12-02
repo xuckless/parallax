@@ -1082,6 +1082,10 @@ pub(crate) fn anchored_list<S: ListOwner>(
         );
     let list = div()
         .relative()
+        // Shrinks with the list inside the popup's capped height (the list scrolls).
+        .flex()
+        .flex_col()
+        .min_h_0()
         .child(list)
         .children(crate::Scrollbars::Auto.bar(
             "listbox-scrollbar",
