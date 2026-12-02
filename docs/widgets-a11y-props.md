@@ -76,6 +76,5 @@ Android below API 36; `aria-modal` on a web node that is not a dialog. iOS has n
 Setters: `form_tests`, `relations::tests`, `modal::tests` ([patch-test.sh](patch-tests.md)). Adapters: AT-SPI
 `properties` (`cargo test -p parallax-accesskit-atspi-common --manifest-path build/parallax-gpui/Cargo.toml`),
 Windows `properties` (CI), Android `form_states_reach_the_node_info`, web `aria_states` and the text field rows
-([web-a11y.md](web-a11y.md)); custom actions: `custom_actions*` rows on AT-SPI, Android, web and iOS, macOS only
-built. Owed by ear: VoiceOver (macOS, iOS), Narrator/NVDA, Orca, TalkBack on a combobox (option announced while
-typing), an invalid required field, a modal dialog (page unreachable) and a list row's custom actions.
+([web-a11y.md](web-a11y.md)); custom actions: `custom_actions*` rows (macOS only built). Owed by ear: VoiceOver,
+Narrator/NVDA, Orca, TalkBack on a combobox, an invalid required field, a modal dialog and a row's custom actions.
