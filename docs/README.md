@@ -176,6 +176,7 @@ How the code works:
 | [widgets-navigation.md](widgets-navigation.md) | `AppBar` (large title collapsing on scroll, back button on a navigator, scroll behaviours), `TabBar` and rail, `TabStacks` (a navigator per tab, re-select pops to root), safe areas, parity |
 | [widgets-tabs.md](widgets-tabs.md) | `Tabs` (tab list and panels, APG keys, automatic or manual activation, sliding indicator, scrolling row) and `SegmentedControl` (radio group, sliding and dragged thumb), parity |
 | [widgets-a11y-props.md](widgets-a11y-props.md) | Which accessibility property each widget sets (popup, autocomplete, invalid, required, busy, modal, hidden, controls, active descendant) and what every platform's screen reader gets from it |
+| [widgets-a11y-actions.md](widgets-a11y-actions.md) | Screen-reader custom actions (`aria_custom_action`, patch 0120): what each platform's reader gets and how to invoke them |
 | [widgets-tooltip.md](widgets-tooltip.md) | `Tooltip`: hover and keyboard-focus delay, grace switching, long press on touch, Escape, described-by, the window's tooltip layer |
 | [widgets-menu.md](widgets-menu.md) | `DropdownMenu` and `ContextMenu`: items as data (check, radio, separator, label, submenu, shortcut hint), WAI-ARIA menu keys, type-ahead, RTL, screen-reader roles |
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, platform back, the scrolling body, sizes, safe area and keyboard, parts and motion, parity |

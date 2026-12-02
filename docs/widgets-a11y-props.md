@@ -72,18 +72,8 @@ tooltip, grid and gridcell are Parallax's rows (Flutter's engine has none); a `S
 `android.app.Dialog`, options and cells read their place from collection info; a tooltip node has no class. iOS:
 combo boxes, menu items and clickable options and grid cells carry the Button trait; a tab list has no tab-bar
 trait (an owner check by ear before adding one).
-## Custom actions
 
-`aria_custom_action(id, label, listener)` ([0120](../patches/0120-a11y-custom-actions.patch)): a row's Delete, Archive.
-
-| Platform | What the screen reader gets | How to invoke |
-|---|---|---|
-| Android | an `AccessibilityAction(id + FIRST_RESOURCE_ID, label)` each (Flutter's id scheme, `node.rs`) | TalkBack menu › Actions |
-| iOS | a `UIAccessibilityCustomAction` each ([custom_action.rs](../crates/ios/src/custom_action.rs), Flutter's) | swipe up or down to it, double-tap |
-| macOS | an `NSAccessibilityCustomAction` each (AK 0021) | VO-Command-Space |
-| Linux | AT-SPI Action entries after click, named by the label (AK 0020) | Orca's actions list, Accerciser |
-| Web | a `<button aria-label=label>` each inside the element, none while disabled ([behaviors.rs](../crates/web/src/semantics/behaviors.rs); Flutter's web engine shows none) | browse to the button, activate it |
-| Windows | — UIA has no custom actions | the app's context menu (Shift+F10) |
+Custom actions (a row's Delete, Archive): [widgets-a11y-actions.md](widgets-a11y-actions.md).
 
 ## Tests and owner checks
 
