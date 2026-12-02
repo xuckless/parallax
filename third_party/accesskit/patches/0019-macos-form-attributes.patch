@@ -1,0 +1,73 @@
+macOS: invalid, popup, autocompletion and busy attributes.
+
+What: `accessibilityAttributeValue:` answers "AXInvalid" ("true" / "false", AccessKit `invalid`), "AXHasPopup"
+(`has_popup`, a boolean) and "AXPopupValue" (menu, listbox, tree, grid, dialog), "AXAutocompleteValue" (`auto_complete`:
+inline, list, both) and "AXElementBusy" (`busy`), the attributes Chromium's `AXPlatformNodeCocoa` and WebKit give
+VoiceOver (third_party/chromium); `isAccessibilitySelectorAllowed:` allows the selector when a node has one. Its
+return type widens to `NSObject` for the booleans. `required` and `controls` (AXLinkedUIElements) are mapped already.
+
+Why: GPUI patch 0108 sets them on Parallax's widgets, and accesskit_macos 0.26 (and AccessKit main 0977e030) maps
+none, so VoiceOver never said "invalid data" or that a button opens a menu. Checked: `cargo check` on macOS; what
+VoiceOver reads is an owner check (macOS Accessibility is not granted to ssh), docs/widgets-a11y-props.md.
+
+diff --git a/accesskit_macos/src/node.rs b/accesskit_macos/src/node.rs
+index 945d5cc..a167bb2 100644
+--- a/accesskit_macos/src/node.rs
++++ b/accesskit_macos/src/node.rs
+@@ -1071,12 +1071,41 @@ declare_class!(
+         }
+ 
+         #[method_id(accessibilityAttributeValue:)]
+-        fn accessibility_attribute_value(&self, attr: &NSString) -> Option<Id<NSString>> {
++        fn accessibility_attribute_value(&self, attr: &NSString) -> Option<Id<NSObject>> {
+             self.resolve(|node| {
+                 if attr == ns_string!("AXBrailleLabel") && node.has_braille_label() {
+-                    return Some(NSString::from_str(node.braille_label().unwrap()))
++                    return Some(Id::into_super(NSString::from_str(node.braille_label().unwrap())))
+                 } else if attr == ns_string!("AXBrailleRoleDescription") && node.has_braille_role_description() {
+-                    return Some(NSString::from_str(node.braille_role_description().unwrap()))
++                    return Some(Id::into_super(NSString::from_str(node.braille_role_description().unwrap())))
++                }
++                // Parallax: form and popup attributes, as Chromium's `AXPlatformNodeCocoa` and WebKit answer them
++                // (VoiceOver reads "invalid data", "has popup" / the popup's kind and the completion kind).
++                if attr == ns_string!("AXInvalid") {
++                    let invalid = node.data().invalid().is_some();
++                    return Some(Id::into_super(NSString::from_str(if invalid { "true" } else { "false" })))
++                } else if attr == ns_string!("AXHasPopup") {
++                    let has_popup = node.has_popup().is_some();
++                    return Some(Id::into_super(Id::into_super(NSNumber::new_bool(has_popup))))
++                } else if attr == ns_string!("AXPopupValue") {
++                    return node.has_popup().map(|popup| {
++                        Id::into_super(NSString::from_str(match popup {
++                            accesskit::HasPopup::Menu => "menu",
++                            accesskit::HasPopup::Listbox => "listbox",
++                            accesskit::HasPopup::Tree => "tree",
++                            accesskit::HasPopup::Grid => "grid",
++                            accesskit::HasPopup::Dialog => "dialog",
++                        }))
++                    })
++                } else if attr == ns_string!("AXAutocompleteValue") {
++                    return node.data().auto_complete().map(|complete| {
++                        Id::into_super(NSString::from_str(match complete {
++                            accesskit::AutoComplete::Inline => "inline",
++                            accesskit::AutoComplete::List => "list",
++                            accesskit::AutoComplete::Both => "both",
++                        }))
++                    })
++                } else if attr == ns_string!("AXElementBusy") {
++                    return Some(Id::into_super(Id::into_super(NSNumber::new_bool(node.data().is_busy()))))
+                 }
+ 
+                 None
+@@ -1271,7 +1300,11 @@ declare_class!(
+                     return node.is_dialog();
+                 }
+                 if selector == sel!(accessibilityAttributeValue:) {
++                    // Parallax: or one of the form and popup attributes above.
++                    let data = node.data();
+                     return node.has_braille_label() || node.has_braille_role_description()
++                        || data.invalid().is_some() || node.has_popup().is_some()
++                        || data.auto_complete().is_some() || data.is_busy()
+                 }
+                 if selector == sel!(accessibilityURL) {
+                     return node.supports_url();
