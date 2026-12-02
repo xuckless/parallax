@@ -967,7 +967,8 @@ impl ListRow {
         let theme = cx.theme();
         let (colors, size, lists) = (theme.colors, theme.size, theme.lists);
         let reduce_motion = theme.motion.reduce_motion;
-        let rtl = LayoutDirection::global(cx).is_rtl();
+        let direction = LayoutDirection::global(cx);
+        let rtl = direction.is_rtl();
         let inherited = self.inherited.clone().unwrap_or_else(Inherited::standalone);
         let motion = ListMotion::from_theme(&theme.motion);
         let motion = match &inherited.motion {
@@ -1365,7 +1366,7 @@ impl ListRow {
                                     if state.touch == SwipeTouch::Offered(start) =>
                                 {
                                     cx.stop_propagation();
-                                    let from = resting.rest(&geometry, rtl);
+                                    let from = resting.rest(&geometry, direction);
                                     state.offset.track(point(px(from), px(0.)), now);
                                     // The slop already travelled: measure from where the drag won.
                                     state.swipe = Swipe::Dragging { from, drag: 0. };
@@ -1405,15 +1406,15 @@ impl ListRow {
                                     let (next, to) = match settle {
                                         Settle::Full { right } => {
                                             // Off to the right runs the actions on the left.
-                                            let side = side_on(!right, rtl);
+                                            let side = side_on(!right, direction);
                                             (
                                                 Swipe::Triggered(side),
-                                                Swipe::Triggered(side).rest(&geometry, rtl),
+                                                Swipe::Triggered(side).rest(&geometry, direction),
                                             )
                                         }
                                         Settle::Rest(0.) => (Swipe::Closed, 0.),
                                         Settle::Rest(to) => {
-                                            (Swipe::Open(side_on(to < 0., rtl)), to)
+                                            (Swipe::Open(side_on(to < 0., direction)), to)
                                         }
                                     };
                                     state.swipe = next;

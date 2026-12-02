@@ -88,13 +88,33 @@ fn navigation_skips_what_cannot_be_chosen_and_wraps() {
 #[test]
 fn right_and_left_open_toward_the_end_edge() {
     let rows = [
-        ("LTR right opens", true, false, Horizontal::Open),
-        ("LTR left closes", false, false, Horizontal::Close),
-        ("RTL left opens", false, true, Horizontal::Open),
-        ("RTL right closes", true, true, Horizontal::Close),
+        (
+            "LTR right opens",
+            true,
+            LayoutDirection::Ltr,
+            Horizontal::Open,
+        ),
+        (
+            "LTR left closes",
+            false,
+            LayoutDirection::Ltr,
+            Horizontal::Close,
+        ),
+        (
+            "RTL left opens",
+            false,
+            LayoutDirection::Rtl,
+            Horizontal::Open,
+        ),
+        (
+            "RTL right closes",
+            true,
+            LayoutDirection::Rtl,
+            Horizontal::Close,
+        ),
     ];
-    for (name, right, rtl, expected) in rows {
-        assert_eq!(horizontal(right, rtl), expected, "{name}");
+    for (name, right, direction, expected) in rows {
+        assert_eq!(horizontal(right, direction), expected, "{name}");
     }
 }
 

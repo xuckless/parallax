@@ -1367,16 +1367,6 @@ fn sheet_row(edge: Placement) -> SheetRow {
     }
 }
 
-/// A sheet's logical edge in `direction`: start and end swap in right-to-left layout (component's
-/// `physical_placement`).
-fn physical_edge(edge: Placement, direction: LayoutDirection) -> Placement {
-    match (edge, direction.is_rtl()) {
-        (Placement::Left, true) => Placement::Right,
-        (Placement::Right, true) => Placement::Left,
-        (edge, _) => edge,
-    }
-}
-
 /// How dimmed the scrim is (0–1) for a bottom sheet `height` tall: none up to the largest undimmed detent, then
 /// fading in until the next one (gorhom's backdrop `appearsOnIndex`), full without an undimmed detent.
 fn dim(height: Pixels, snaps: &[Pixels], largest_undimmed: Option<usize>) -> f32 {
@@ -1418,7 +1408,8 @@ impl Geometry {
     fn resolve(dialog: &Dialog, layer: &Layer, area: Area, window: &Window, cx: &App) -> Geometry {
         let edge = match dialog.presentation {
             Presentation::Center => None,
-            Presentation::Sheet(edge) => Some(physical_edge(edge, LayoutDirection::global(cx))),
+            // Start and end swap in right-to-left layout (component's `physical_placement`).
+            Presentation::Sheet(edge) => Some(LayoutDirection::global(cx).mirror(edge)),
         };
         let (host, pad) = host_insets(area.viewport, area.visible, area.safe_area, edge);
         let host_size = Size {

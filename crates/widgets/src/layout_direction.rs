@@ -19,6 +19,12 @@ pub enum LayoutDirection {
     Rtl,
 }
 
+/// A value with a horizontal sense: its mirror image swaps left and right (or start and end). Implement it beside
+/// the type, as a `match` with one arm per value.
+pub(crate) trait Mirror {
+    fn mirrored(self) -> Self;
+}
+
 #[derive(Clone, Copy)]
 struct GlobalLayoutDirection(LayoutDirection);
 
@@ -49,6 +55,16 @@ impl LayoutDirection {
         }
         cx.set_global(GlobalLayoutDirection(self));
         cx.refresh_windows();
+    }
+
+    /// `value` as this direction lays it out: as is left to right, its mirror image right to left. Every widget's
+    /// logical ↔ physical flip (start and end, a swipe's sides, the arrow keys' next and previous) goes through
+    /// here.
+    pub(crate) fn mirror<T: Mirror>(self, value: T) -> T {
+        match self {
+            LayoutDirection::Ltr => value,
+            LayoutDirection::Rtl => value.mirrored(),
+        }
     }
 
     /// The direction of a BCP 47 locale such as `ar-EG`, `he` or `en_US`.

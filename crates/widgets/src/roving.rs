@@ -11,7 +11,7 @@
 
 use gpui::{App, ElementId, FocusHandle, KeyDownEvent, Window};
 
-use crate::LayoutDirection;
+use crate::{LayoutDirection, layout_direction::Mirror};
 
 /// Which arrow keys move between the items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,8 +107,19 @@ const KEYS: [(&str, Step, KeyAxis); 6] = [
     ("end", Step::Last, KeyAxis::Any),
 ];
 
-/// The move `key` makes on a set moved by `arrows`, if any.
-pub(crate) fn key_step(key: &str, arrows: Arrows, rtl: bool) -> Option<Step> {
+/// Right to left, the next item sits to the left: Next and Previous swap on the horizontal arrows.
+impl Mirror for Step {
+    fn mirrored(self) -> Self {
+        match self {
+            Step::Next => Step::Previous,
+            Step::Previous => Step::Next,
+            Step::First | Step::Last | Step::PageDown | Step::PageUp => self,
+        }
+    }
+}
+
+/// The move `key` makes on a set moved by `arrows` in `direction`, if any.
+pub(crate) fn key_step(key: &str, arrows: Arrows, direction: LayoutDirection) -> Option<Step> {
     let (_, step, axis) = KEYS.iter().find(|(name, _, _)| *name == key)?;
     let takes = match (axis, arrows) {
         (KeyAxis::Any, _) | (_, Arrows::Both) => true,
@@ -118,10 +129,9 @@ pub(crate) fn key_step(key: &str, arrows: Arrows, rtl: bool) -> Option<Step> {
     if !takes {
         return None;
     }
-    Some(match (rtl && *axis == KeyAxis::Horizontal, step) {
-        (true, Step::Next) => Step::Previous,
-        (true, Step::Previous) => Step::Next,
-        (_, step) => *step,
+    Some(match axis {
+        KeyAxis::Horizontal => direction.mirror(*step),
+        KeyAxis::Vertical | KeyAxis::Any => *step,
     })
 }
 
@@ -171,8 +181,7 @@ pub(crate) fn move_focus(
     if event.keystroke.modifiers.modified() || window.default_prevented() {
         return None;
     }
-    let rtl = LayoutDirection::global(cx).is_rtl();
-    let step = key_step(&event.keystroke.key, arrows, rtl)?;
+    let step = key_step(&event.keystroke.key, arrows, LayoutDirection::global(cx))?;
     let current = handles
         .iter()
         .position(|handle| handle.is_focused(window))?;
@@ -313,11 +322,15 @@ mod tests {
             ),
         ];
         for (name, key, arrows, rtl, from, expected) in rows {
+            let direction = match rtl {
+                true => LayoutDirection::Rtl,
+                false => LayoutDirection::Ltr,
+            };
             let target =
-                key_step(key, arrows, rtl).and_then(|key| step(&four, Some(from), key, WRAP));
+                key_step(key, arrows, direction).and_then(|key| step(&four, Some(from), key, WRAP));
             assert_eq!(target, expected, "{name}");
         }
-        assert_eq!(key_step("a", Arrows::Both, false), None);
+        assert_eq!(key_step("a", Arrows::Both, LayoutDirection::Ltr), None);
     }
 
     /// The one highlight rule, for the other widgets' moves (menu: wraps; list box and virtual list: stop, page 3

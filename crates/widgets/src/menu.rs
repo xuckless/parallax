@@ -56,6 +56,7 @@ use crate::{
     actions::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
+    layout_direction::Mirror,
     logical_anchor,
     positioner::window_margin,
     root::advance_focus,
@@ -507,12 +508,22 @@ pub(crate) enum Horizontal {
     Close,
 }
 
-/// (Right pressed, right-to-left layout) → what it does: submenus open toward the end edge. Extend never: four rows.
-pub(crate) fn horizontal(right: bool, rtl: bool) -> Horizontal {
-    match (right, rtl) {
-        (true, false) | (false, true) => Horizontal::Open,
-        (false, false) | (true, true) => Horizontal::Close,
+/// Right to left, Left opens and Right closes.
+impl Mirror for Horizontal {
+    fn mirrored(self) -> Self {
+        match self {
+            Horizontal::Open => Horizontal::Close,
+            Horizontal::Close => Horizontal::Open,
+        }
     }
+}
+
+/// What Right (`right`) or Left does in `direction`: submenus open toward the end edge.
+pub(crate) fn horizontal(right: bool, direction: LayoutDirection) -> Horizontal {
+    direction.mirror(match right {
+        true => Horizontal::Open,
+        false => Horizontal::Close,
+    })
 }
 
 /// Where a row scrolled into view lands.
@@ -1120,8 +1131,7 @@ impl MenuState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let rtl = LayoutDirection::global(cx).is_rtl();
-        match horizontal(right, rtl) {
+        match horizontal(right, LayoutDirection::global(cx)) {
             Horizontal::Open => {
                 self.open_submenu(depth, true, window, cx);
             }

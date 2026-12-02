@@ -20,7 +20,7 @@ use gpui::{
     Position, Size, Style, Window, point, px,
 };
 
-use crate::{LayoutDirection, Placement};
+use crate::{LayoutDirection, Placement, layout_direction::Mirror};
 use std::{cell::Cell, rc::Rc};
 
 /// Alignment of a popup along the side it is placed on.
@@ -55,14 +55,13 @@ enum Strategy {
     },
 }
 
-impl Align {
-    /// The physical alignment along the horizontal axis: `Start` is the
-    /// left edge in LTR and the right edge in RTL.
-    fn horizontal(self, direction: LayoutDirection) -> Self {
-        match (self, direction) {
-            (Align::Start, LayoutDirection::Rtl) => Align::End,
-            (Align::End, LayoutDirection::Rtl) => Align::Start,
-            (align, _) => align,
+/// `Start` is the left edge in LTR and the right edge in RTL: [`LayoutDirection::mirror`] gives the physical one.
+impl Mirror for Align {
+    fn mirrored(self) -> Self {
+        match self {
+            Align::Start => Align::End,
+            Align::Center => Align::Center,
+            Align::End => Align::Start,
         }
     }
 }
@@ -477,7 +476,7 @@ fn side_origin(
     offset: Pixels,
     direction: LayoutDirection,
 ) -> Point<Pixels> {
-    let aligned_x = match align.horizontal(direction) {
+    let aligned_x = match direction.mirror(align) {
         Align::Start => trigger_bounds.left(),
         Align::Center => trigger_bounds.center().x - popup_size.width.half(),
         Align::End => trigger_bounds.right() - popup_size.width,

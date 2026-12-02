@@ -15,6 +15,8 @@
 //! ([`SwipeGeometry::settle`]). The row (list.rs) feeds touch drags in and animates the offset. [`Dismiss`] is the one
 //! swipe-to-dismiss rule (Flutter's `Dismissible`), shared with the toast.
 
+use crate::{LayoutDirection, layout_direction::Mirror};
+
 /// Flutter `Dismissible`'s release rule and its constants, as theme data (`ListTokens::swipe_dismiss`,
 /// `ToastTokens::swipe_dismiss`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,16 +160,16 @@ impl SwipeGeometry {
 
 impl Swipe {
     /// The offset this resting state shows (a drag's offset comes from [`SwipeGeometry::offset`]).
-    pub fn rest(self, geometry: &SwipeGeometry, rtl: bool) -> f32 {
+    pub fn rest(self, geometry: &SwipeGeometry, direction: LayoutDirection) -> f32 {
         match self {
             Swipe::Closed => 0.,
             Swipe::Dragging { from, drag } => geometry.offset(from, drag),
-            Swipe::Open(side) => match physical_right(side, rtl) {
+            Swipe::Open(side) => match physical_right(side, direction) {
                 // The leading side (left in LTR) is revealed by moving the row right.
                 true => -geometry.right,
                 false => geometry.left,
             },
-            Swipe::Triggered(side) => match physical_right(side, rtl) {
+            Swipe::Triggered(side) => match physical_right(side, direction) {
                 true => -geometry.row_width,
                 false => geometry.row_width,
             },
@@ -175,20 +177,27 @@ impl Swipe {
     }
 }
 
-/// Whether `side`'s actions sit on the physical right.
-pub fn physical_right(side: SwipeSide, rtl: bool) -> bool {
-    matches!(
-        (side, rtl),
-        (SwipeSide::Trailing, false) | (SwipeSide::Leading, true)
-    )
+/// Right to left, the leading side is the right.
+impl Mirror for SwipeSide {
+    fn mirrored(self) -> Self {
+        match self {
+            SwipeSide::Leading => SwipeSide::Trailing,
+            SwipeSide::Trailing => SwipeSide::Leading,
+        }
+    }
 }
 
-/// The logical side whose actions show on the physical left (`right` false) or right.
-pub fn side_on(right: bool, rtl: bool) -> SwipeSide {
-    match right != rtl {
+/// Whether `side`'s actions sit on the physical right in `direction`.
+pub fn physical_right(side: SwipeSide, direction: LayoutDirection) -> bool {
+    direction.mirror(side) == SwipeSide::Trailing
+}
+
+/// The logical side whose actions show on the physical left (`right` false) or right in `direction`.
+pub fn side_on(right: bool, direction: LayoutDirection) -> SwipeSide {
+    direction.mirror(match right {
         true => SwipeSide::Trailing,
         false => SwipeSide::Leading,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -402,16 +411,26 @@ mod tests {
     #[test]
     fn sides_follow_the_layout_direction() {
         let rows = [
-            (SwipeSide::Trailing, false, true),
-            (SwipeSide::Leading, false, false),
-            (SwipeSide::Trailing, true, false),
-            (SwipeSide::Leading, true, true),
+            (SwipeSide::Trailing, LayoutDirection::Ltr, true),
+            (SwipeSide::Leading, LayoutDirection::Ltr, false),
+            (SwipeSide::Trailing, LayoutDirection::Rtl, false),
+            (SwipeSide::Leading, LayoutDirection::Rtl, true),
         ];
-        for (side, rtl, right) in rows {
-            assert_eq!(physical_right(side, rtl), right, "{side:?} rtl {rtl}");
-            assert_eq!(side_on(right, rtl), side, "{side:?} rtl {rtl}");
+        for (side, direction, right) in rows {
+            assert_eq!(
+                physical_right(side, direction),
+                right,
+                "{side:?} {direction:?}"
+            );
+            assert_eq!(side_on(right, direction), side, "{side:?} {direction:?}");
         }
-        assert_eq!(Swipe::Open(SwipeSide::Trailing).rest(&ROW, false), -160.);
-        assert_eq!(Swipe::Open(SwipeSide::Trailing).rest(&ROW, true), 80.);
+        assert_eq!(
+            Swipe::Open(SwipeSide::Trailing).rest(&ROW, LayoutDirection::Ltr),
+            -160.
+        );
+        assert_eq!(
+            Swipe::Open(SwipeSide::Trailing).rest(&ROW, LayoutDirection::Rtl),
+            80.
+        );
     }
 }
