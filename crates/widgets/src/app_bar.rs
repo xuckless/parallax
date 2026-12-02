@@ -348,41 +348,46 @@ impl RenderOnce for AppBar {
         };
         let offset = self.scroll.offset();
         let limit = collapse_limit(self.behavior, bar_height, large_height);
-        let rest = colors.background;
+        // The tint and the toolbar title's opacity for a layout: what their motions head for.
+        let looks = |layout: Layout| {
+            let tint = match layout.scrolled_under {
+                true => colors.secondary,
+                false => colors.background,
+            };
+            (tint, if layout.toolbar_title { 1. } else { 0. })
+        };
         let state = window.use_keyed_state(
             SharedString::from(format!("{}-state", self.id)),
             cx,
-            |_, _| AppBarState {
-                link: ScrollLink {
-                    last: offset,
-                    collapsed: px(0.),
-                },
-                tint: Motion::new(rest).with_reduce_motion(reduce_motion),
-                tint_target: rest,
-                title: Motion::new(1.).with_reduce_motion(reduce_motion),
-                title_target: 1.,
+            |_, _| {
+                // A bar starts where its first layout puts it, without a fade.
+                let (tint, title) = looks(layout(bar_height, large_height, px(0.), offset));
+                AppBarState {
+                    link: ScrollLink {
+                        last: offset,
+                        collapsed: px(0.),
+                    },
+                    tint: Motion::new(tint).with_reduce_motion(reduce_motion),
+                    tint_target: tint,
+                    title: Motion::new(title).with_reduce_motion(reduce_motion),
+                    title_target: title,
+                }
             },
         );
-        let layout = state.update(cx, |state, _| {
+        let (layout, tint, title_opacity) = state.update(cx, |state, cx| {
             state.link = state.link.step(self.behavior, offset, limit);
             let layout = layout(bar_height, large_height, state.link.collapsed, offset);
-            let tint = match layout.scrolled_under {
-                true => colors.secondary,
-                false => rest,
-            };
+            let (tint, title) = looks(layout);
             if state.tint_target != tint {
                 state.tint_target = tint;
                 state.tint.to(tint, motion.tint.clone());
             }
-            let title = if layout.toolbar_title { 1. } else { 0. };
             if state.title_target != title {
                 state.title_target = title;
                 state.title.to(title, motion.title.clone());
             }
-            layout
-        });
-        let (tint, title_opacity) = state.update(cx, |state, cx| {
             (
+                layout,
                 state.tint.sample(window, cx),
                 state.title.sample(window, cx),
             )
