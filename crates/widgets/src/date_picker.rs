@@ -28,13 +28,12 @@ use gpui::{
 use jiff::civil::{self, Time, Weekday};
 use parallax_motion::Transition;
 
-use crate::calendar::styled_button;
 use crate::{
-    ActiveTheme as _, Button, ButtonVariant, Calendar, CalendarEvent, CalendarItemKind,
+    ActiveTheme as _, Button, ButtonPart, ButtonVariant, Calendar, CalendarEvent, CalendarItemKind,
     CalendarState, ControlSize, Customize, Date, DateBounds, DateField, DateFieldEvent,
-    DateFieldState, DateOrder, Detent, HourCycle, Matcher, Modals, MotionTokens, PartStyles,
-    Placement, Popover, PopoverPart, SegmentLabel, State, StateStyle, StyledExt as _, TimeField,
-    TimeFieldEvent, TimeFieldState, TimePrecision,
+    DateFieldState, DateOrder, DateTime, Detent, HourCycle, Matcher, Modals, MotionTokens,
+    PartStyles, Placement, Popover, PopoverPart, SegmentLabel, State, StateStyle, StyledExt as _,
+    TimeField, TimeFieldEvent, TimeFieldState, TimePrecision,
 };
 
 actions!(date_picker, [Clear]);
@@ -47,68 +46,6 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("delete", Clear, Some(CONTEXT)),
         KeyBinding::new("backspace", Clear, Some(CONTEXT)),
     ]);
-}
-
-/// The value of a [`DatePicker`]: the picked date or dates with their times of day (gpui-kit's `DateTime`). Without
-/// a time granularity every time is the picker's default time, `00:00` unless set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DateTime {
-    Single(Option<civil::DateTime>),
-    Range(Option<civil::DateTime>, Option<civil::DateTime>),
-}
-
-impl From<civil::DateTime> for DateTime {
-    fn from(value: civil::DateTime) -> Self {
-        Self::Single(Some(value))
-    }
-}
-
-impl From<(civil::DateTime, civil::DateTime)> for DateTime {
-    fn from((start, end): (civil::DateTime, civil::DateTime)) -> Self {
-        Self::Range(Some(start), Some(end))
-    }
-}
-
-impl DateTime {
-    pub fn is_some(&self) -> bool {
-        self.date().is_some()
-    }
-
-    pub fn is_complete(&self) -> bool {
-        self.date().is_complete()
-    }
-
-    pub fn start(&self) -> Option<civil::DateTime> {
-        match self {
-            Self::Single(v) | Self::Range(v, _) => *v,
-        }
-    }
-
-    pub fn end(&self) -> Option<civil::DateTime> {
-        match self {
-            Self::Range(_, v) => *v,
-            Self::Single(_) => None,
-        }
-    }
-
-    /// The date part.
-    pub fn date(&self) -> Date {
-        match self {
-            Self::Single(v) => Date::Single(v.map(|v| v.date())),
-            Self::Range(a, b) => Date::Range(a.map(|v| v.date()), b.map(|v| v.date())),
-        }
-    }
-
-    /// The value in `format` (jiff's `strftime`), a range joined with ` - `; `None` until complete.
-    pub fn format(&self, format: &str) -> Option<SharedString> {
-        match self {
-            Self::Single(Some(v)) => Some(v.strftime(format).to_string().into()),
-            Self::Range(Some(a), Some(b)) => {
-                Some(format!("{} - {}", a.strftime(format), b.strftime(format)).into())
-            }
-            _ => None,
-        }
-    }
 }
 
 /// The smallest unit a picker edits (React Aria's `granularity`).
@@ -758,20 +695,20 @@ impl PanelContent {
         let presets = self.presets.iter().enumerate().map(|(n, (preset, id))| {
             let picker = self.state.clone();
             let value = preset.value;
-            styled_button(
-                Button::new(("preset", n)),
-                &self.parts,
-                DatePickerPart::Preset,
-            )
-            .debug_selector(move || format!("date-picker-preset-{n}"))
-            .when_some(id.clone(), |this, id| this.accessibility_id(id))
-            .variant(ButtonVariant::Ghost)
-            .size(ControlSize::Small)
-            .accessibility_label(preset.label.clone())
-            .child(preset.label.clone())
-            .on_click(move |_, window, cx| {
-                picker.update(cx, |p, cx| p.select_preset(value, window, cx));
-            })
+            Button::new(("preset", n))
+                .parts(
+                    self.parts
+                        .forward(DatePickerPart::Preset, ButtonPart::Surface),
+                )
+                .debug_selector(move || format!("date-picker-preset-{n}"))
+                .when_some(id.clone(), |this, id| this.accessibility_id(id))
+                .variant(ButtonVariant::Ghost)
+                .size(ControlSize::Small)
+                .accessibility_label(preset.label.clone())
+                .child(preset.label.clone())
+                .on_click(move |_, window, cx| {
+                    picker.update(cx, |p, cx| p.select_preset(value, window, cx));
+                })
         });
         let time_row = self.time.clone().map(|(field, row_label, id)| {
             let field = TimeField::new("time", &field)
@@ -1088,27 +1025,23 @@ impl RenderOnce for DatePicker {
 
         let parts = &self.parts;
         let trigger = match self.entry {
-            DateEntry::Button => {
-                styled_button(Button::new("trigger"), parts, DatePickerPart::Trigger)
-                    .debug_selector(|| "date-picker-trigger".into())
-                    .when_some(self.accessibility_id.clone(), |this, id| {
-                        this.accessibility_id(id)
-                    })
-                    .role(Role::ComboBox)
-                    .accessibility_label(format!("{}, {shown}", self.label))
-                    .child(trigger_content)
-            }
+            DateEntry::Button => Button::new("trigger")
+                .parts(parts.forward(DatePickerPart::Trigger, ButtonPart::Surface))
+                .debug_selector(|| "date-picker-trigger".into())
+                .when_some(self.accessibility_id.clone(), |this, id| {
+                    this.accessibility_id(id)
+                })
+                .role(Role::ComboBox)
+                .accessibility_label(format!("{}, {shown}", self.label))
+                .child(trigger_content),
             // The calendar button; the fields sit beside it.
-            DateEntry::Field => styled_button(
-                Button::new("trigger"),
-                parts,
-                DatePickerPart::CalendarButton,
-            )
-            .debug_selector(|| "date-picker-trigger".into())
-            .when_some(sub_id("button"), |this, id| this.accessibility_id(id))
-            .variant(ButtonVariant::Ghost)
-            .accessibility_label(self.label.clone())
-            .child("▾"),
+            DateEntry::Field => Button::new("trigger")
+                .parts(parts.forward(DatePickerPart::CalendarButton, ButtonPart::Surface))
+                .debug_selector(|| "date-picker-trigger".into())
+                .when_some(sub_id("button"), |this, id| this.accessibility_id(id))
+                .variant(ButtonVariant::Ghost)
+                .accessibility_label(self.label.clone())
+                .child("▾"),
         }
         .track_focus(&trigger_focus)
         // Says the trigger opens a dialog (APG date picker dialog; patch 0108).
@@ -1194,7 +1127,8 @@ impl RenderOnce for DatePicker {
             });
 
         let clear_button = (cleanable && value.is_some()).then(|| {
-            styled_button(Button::new("clear"), parts, DatePickerPart::ClearButton)
+            Button::new("clear")
+                .parts(parts.forward(DatePickerPart::ClearButton, ButtonPart::Surface))
                 .debug_selector(|| "date-picker-clear".into())
                 .when_some(sub_id("clear"), |this, id| this.accessibility_id(id))
                 .variant(ButtonVariant::Ghost)

@@ -229,6 +229,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   the line break (NSTextView); an IME ending its composition (Android `finishComposingText`, macOS `unmarkText`)
   now applies the mask and max length; `share` never sends a secure field's text; a secure field is always one
   line (`multi_line` is not in effect while it is secure, Flutter's `obscureText` ⇒ `maxLines == 1`).
+- `parallax-widgets` date field: typing a year over 29 February no longer loses the 29th; the day is kept inside its
+  month once an entry is committed, never while a segment is half-typed (React Aria).
+- `parallax-widgets` calendar: a range can no longer span a disabled day (React Aria's default); `Matcher::is_match`
+  checks every day of a range. On the web, Enter in the calendar (day, month and year views, and inside a date
+  picker) picks again: gpui_web's Enter has no `key_char`, which the calendar misread as an IME composition.
+
+### Changed (calendar and date picker; nothing published yet)
+
+- `Date` and `DateTime` are now aliases of one `Picked<T>` (`Picked<civil::Date>`, `Picked<civil::DateTime>`); the
+  variants and methods are unchanged, `DateTime` gains `is_active`, `is_in_range`, `is_single`, and `format`
+  returns `None` for a format that doesn't fit instead of panicking.
 
 ### Breaking changes and migration
 

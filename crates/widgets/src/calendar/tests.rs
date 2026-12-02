@@ -311,12 +311,14 @@ fn tab_reaches_the_calendar(cx: &mut TestAppContext) {
     cx.update(|window, _| assert!(focus.is_focused(window)));
 }
 
-/// Enter and Space select the keyboard day and emit it; a disabled day is not selected.
+/// Enter and Space select the keyboard day and emit it; a disabled day is not selected. `web-enter` is Enter as
+/// gpui_web sends it, with no `key_char` (so `is_ime_in_progress` reads it as composing).
 #[gpui::test]
 fn enter_and_space_select_the_keyboard_day(cx: &mut TestAppContext) {
     let rows = [
         ("enter", date(2026, 5, 11), true),
         ("space", date(2026, 5, 11), true),
+        ("web-enter", date(2026, 5, 11), true),
         ("enter", date(2026, 5, 9), false), // a Saturday: disabled below
     ];
     for (key, day, selects) in rows {
@@ -326,7 +328,18 @@ fn enter_and_space_select_the_keyboard_day(cx: &mut TestAppContext) {
             s.focus_day(day);
         });
         draw(cx);
-        cx.simulate_keystrokes(key);
+        match key {
+            "web-enter" => cx.simulate_event(gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke {
+                    modifiers: Modifiers::default(),
+                    key: "enter".into(),
+                    key_char: None,
+                },
+                is_held: false,
+                prefer_character_input: false,
+            }),
+            _ => cx.simulate_keystrokes(key),
+        }
         draw(cx);
         let expected = if selects {
             Date::Single(Some(day))
@@ -730,6 +743,50 @@ fn disabled_date_is_rejected(cx: &mut TestAppContext) {
         )))
     });
     s.update(cx, |s, _| assert!(!s.select_date(date(2025, 1, 2))));
+}
+
+/// A range never spans a disabled day (React Aria: `allowsNonContiguousRanges` is false by default): with weekends
+/// disabled, (name, start, second pick, the value after).
+#[gpui::test]
+fn a_range_cannot_span_disabled_days(cx: &mut TestAppContext) {
+    let (mon, wed, fri, next_mon) = (
+        date(2026, 11, 30),
+        date(2026, 12, 2),
+        date(2026, 12, 4),
+        date(2026, 12, 7),
+    );
+    let rows = [
+        (
+            "inside one week completes",
+            mon,
+            fri,
+            Date::Range(Some(mon), Some(fri)),
+        ),
+        (
+            "across the weekend is refused, the start kept",
+            wed,
+            next_mon,
+            Date::Range(Some(wed), None),
+        ),
+    ];
+    for (name, start, end, after) in rows {
+        let s = state(cx, Date::Range(None, None));
+        let complete = s.update(cx, |s, _| {
+            s.disabled_matcher = Some(Rc::new(Matcher::DayOfWeek(vec![0, 6])));
+            s.select_date(start);
+            s.select_date(end)
+        });
+        assert_eq!(complete, after.is_complete(), "{name}");
+        assert_eq!(s.read_with(cx, |s, _| s.date()), after, "{name}");
+    }
+    let s = state(cx, Date::Range(None, None));
+    s.update(cx, |s, _| {
+        s.disabled_matcher = Some(Rc::new(Matcher::DayOfWeek(vec![0, 6])));
+        assert!(
+            !s.apply_date(Date::Range(Some(wed), Some(next_mon))),
+            "a controlled value across the weekend is refused too"
+        );
+    });
 }
 
 #[gpui::test]

@@ -18,7 +18,10 @@ use gpui::{
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, relative, transparent_black,
 };
-use jiff::civil::{self, Weekday};
+use jiff::{
+    civil::{self, Weekday},
+    fmt::strtime::BrokenDownTime,
+};
 use parallax_motion::{Motion, Transition};
 
 use crate::{
@@ -27,17 +30,25 @@ use crate::{
     a11y_disabled::A11yDisabledExt as _,
 };
 
-/// A controlled calendar value.
+/// A picked value: one, or a range's two ends, each unset until picked. A calendar picks [`Date`]s, a date picker
+/// [`DateTime`]s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Date {
-    Single(Option<civil::Date>),
-    Range(Option<civil::Date>, Option<civil::Date>),
+pub enum Picked<T> {
+    Single(Option<T>),
+    Range(Option<T>, Option<T>),
 }
 
-impl std::fmt::Display for Date {
+/// A controlled calendar value.
+pub type Date = Picked<civil::Date>;
+
+/// The value of a [`DatePicker`](crate::DatePicker): the picked date or dates with their times of day (gpui-kit's
+/// `DateTime`). Without a time granularity every time is the picker's default time, `00:00` unless set.
+pub type DateTime = Picked<civil::DateTime>;
+
+impl<T: std::fmt::Display> std::fmt::Display for Picked<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Single(Some(date)) => write!(f, "{date}"),
+            Self::Single(Some(v)) => write!(f, "{v}"),
             Self::Single(None) | Self::Range(None, None) => write!(f, "nil"),
             Self::Range(Some(start), Some(end)) => write!(f, "{start} - {end}"),
             Self::Range(Some(start), None) => write!(f, "{start} - nil"),
@@ -46,47 +57,37 @@ impl std::fmt::Display for Date {
     }
 }
 
-impl From<civil::Date> for Date {
-    fn from(value: civil::Date) -> Self {
+impl<T> From<T> for Picked<T> {
+    fn from(value: T) -> Self {
         Self::Single(Some(value))
     }
 }
-impl From<(civil::Date, civil::Date)> for Date {
-    fn from((start, end): (civil::Date, civil::Date)) -> Self {
+
+impl<T> From<(T, T)> for Picked<T> {
+    fn from((start, end): (T, T)) -> Self {
         Self::Range(Some(start), Some(end))
     }
 }
 
-impl Date {
+impl<T: Copy + PartialOrd> Picked<T> {
     pub fn is_some(&self) -> bool {
-        matches!(self, Self::Single(Some(_)) | Self::Range(Some(_), _))
+        self.start().is_some()
     }
     pub fn is_complete(&self) -> bool {
         matches!(self, Self::Single(Some(_)) | Self::Range(Some(_), Some(_)))
     }
-    pub fn start(&self) -> Option<civil::Date> {
+    pub fn start(&self) -> Option<T> {
         match self {
-            Self::Single(Some(v)) | Self::Range(Some(v), _) => Some(*v),
-            _ => None,
+            Self::Single(v) | Self::Range(v, _) => *v,
         }
     }
-    pub fn end(&self) -> Option<civil::Date> {
+    pub fn end(&self) -> Option<T> {
         match self {
-            Self::Range(_, Some(v)) => Some(*v),
-            _ => None,
+            Self::Range(_, v) => *v,
+            Self::Single(_) => None,
         }
     }
-    /// The value in `format` (jiff's `strftime`), or `None` until it is complete.
-    pub fn format(&self, format: &str) -> Option<SharedString> {
-        match self {
-            Self::Single(Some(v)) => Some(v.strftime(format).to_string().into()),
-            Self::Range(Some(a), Some(b)) => {
-                Some(format!("{} - {}", a.strftime(format), b.strftime(format)).into())
-            }
-            _ => None,
-        }
-    }
-    pub fn is_active(&self, value: &civil::Date) -> bool {
+    pub fn is_active(&self, value: &T) -> bool {
         match self {
             Self::Single(v) => *v == Some(*value),
             Self::Range(a, b) => *a == Some(*value) || *b == Some(*value),
@@ -95,8 +96,35 @@ impl Date {
     pub fn is_single(&self) -> bool {
         matches!(self, Self::Single(_))
     }
-    pub fn is_in_range(&self, value: &civil::Date) -> bool {
+    pub fn is_in_range(&self, value: &T) -> bool {
         matches!(self, Self::Range(Some(a), Some(b)) if value >= a && value <= b)
+    }
+    /// Each picked value through `f`, the shape kept.
+    pub fn map<U>(self, f: impl Fn(T) -> U) -> Picked<U> {
+        match self {
+            Self::Single(v) => Picked::Single(v.map(&f)),
+            Self::Range(a, b) => Picked::Range(a.map(&f), b.map(&f)),
+        }
+    }
+    /// The value in `format` (jiff's `strftime`), a range joined with ` - `; `None` until it is complete or when
+    /// `format` doesn't fit the value.
+    pub fn format(&self, format: &str) -> Option<SharedString>
+    where
+        T: Into<BrokenDownTime>,
+    {
+        let text = |v: T| Into::<BrokenDownTime>::into(v).to_string(format).ok();
+        match *self {
+            Self::Single(Some(v)) => text(v).map(Into::into),
+            Self::Range(Some(a), Some(b)) => Some(format!("{} - {}", text(a)?, text(b)?).into()),
+            Self::Single(None) | Self::Range(..) => None,
+        }
+    }
+}
+
+impl DateTime {
+    /// The date part.
+    pub fn date(&self) -> Date {
+        self.map(|v| v.date())
     }
 }
 
@@ -138,11 +166,17 @@ impl Matcher {
     pub fn custom<F: Fn(&civil::Date) -> bool + Send + Sync + 'static>(f: F) -> Self {
         Self::Custom(Box::new(f))
     }
+    /// Whether the value holds a matched date: a range spans none (React Aria's `allowsNonContiguousRanges`
+    /// default, false: a range across an unavailable day is invalid).
     pub fn is_match(&self, date: &Date) -> bool {
-        match date {
-            Date::Single(Some(v)) => self.matched(v),
-            Date::Range(Some(a), Some(b)) => self.matched(a) || self.matched(b),
-            _ => false,
+        match *date {
+            Date::Single(Some(v)) => self.matched(&v),
+            Date::Range(Some(a), Some(b)) => a
+                .min(b)
+                .series(jiff::Span::new().days(1))
+                .take_while(|d| *d <= a.max(b))
+                .any(|d| self.matched(&d)),
+            Date::Single(None) | Date::Range(..) => false,
         }
     }
     pub fn matched(&self, date: &civil::Date) -> bool {
@@ -1031,34 +1065,6 @@ struct PageFade {
     opacity: Motion<f32>,
 }
 
-/// The `Button` states a widget's part forwards to a button's surface (a calendar's header, a date picker's trigger).
-const BUTTON_STATES: [State; 5] = [
-    State::Hovered,
-    State::Pressed,
-    State::FocusVisible,
-    State::Selected,
-    State::Disabled,
-];
-
-/// `button` with the app's styles for `part` (of the widget drawing it) on its visible surface, per state.
-pub(crate) fn styled_button<P: Copy + Eq>(
-    button: Button,
-    parts: &PartStyles<P>,
-    part: P,
-) -> Button {
-    let base = parts.resolve(part, &[]);
-    let button = button.part(ButtonPart::Surface, move |s| refined(s, &base));
-    BUTTON_STATES.into_iter().fold(button, |button, state| {
-        let style = parts.state_style(part, state);
-        button.part_state(ButtonPart::Surface, state, move |s| refined(s, &style))
-    })
-}
-
-fn refined(mut style: StateStyle, refinement: &StyleRefinement) -> StateStyle {
-    style.style().refine(refinement);
-    style
-}
-
 /// A calendar: header (previous, month and year toggles, next), then month grids, a month picker or a year picker.
 ///
 /// The calendar is one tab stop. In the day view the WAI-ARIA date picker grid keys move the keyboard day
@@ -1209,7 +1215,8 @@ impl RenderOnce for Calendar {
 
         let pager = |id: &'static str, kind, glyph: &'static str, disabled: bool| {
             let entity = self.state.clone();
-            styled_button(Button::new(id), parts, CalendarPart::NavButton)
+            Button::new(id)
+                .parts(parts.forward(CalendarPart::NavButton, ButtonPart::Surface))
                 .debug_selector(move || id.to_string())
                 .when_some(sub_id(&id.trim_start_matches("calendar-")), |this, id| {
                     this.accessibility_id(id)
@@ -1264,31 +1271,28 @@ impl RenderOnce for Calendar {
                 let entity = self.state.clone();
                 let focus = state.focus_handle.clone();
                 header = header.child(
-                    styled_button(
-                        Button::new(ElementId::Name(format!("calendar-{kind:?}").into())),
-                        parts,
-                        CalendarPart::ViewToggle,
-                    )
-                    .debug_selector(move || format!("calendar-{kind:?}"))
-                    .when_some(sub_id(&suffix), |this, id| this.accessibility_id(id))
-                    .variant(ButtonVariant::Ghost)
-                    .size(ControlSize::Small)
-                    .selected(view == toggles_to)
-                    .accessibility_label(label(kind, value))
-                    .child(label(kind, value))
-                    .on_click(move |_, window, cx| {
-                        entity.update(cx, |s, cx| {
-                            let next = if s.view() == toggles_to {
-                                CalendarView::Day
-                            } else {
-                                toggles_to
-                            };
-                            s.set_view(next);
-                            cx.notify();
-                        });
-                        // Into the grid, so the arrow keys move in the view just opened (APG).
-                        focus.focus(window, cx);
-                    }),
+                    Button::new(ElementId::Name(format!("calendar-{kind:?}").into()))
+                        .parts(parts.forward(CalendarPart::ViewToggle, ButtonPart::Surface))
+                        .debug_selector(move || format!("calendar-{kind:?}"))
+                        .when_some(sub_id(&suffix), |this, id| this.accessibility_id(id))
+                        .variant(ButtonVariant::Ghost)
+                        .size(ControlSize::Small)
+                        .selected(view == toggles_to)
+                        .accessibility_label(label(kind, value))
+                        .child(label(kind, value))
+                        .on_click(move |_, window, cx| {
+                            entity.update(cx, |s, cx| {
+                                let next = if s.view() == toggles_to {
+                                    CalendarView::Day
+                                } else {
+                                    toggles_to
+                                };
+                                s.set_view(next);
+                                cx.notify();
+                            });
+                            // Into the grid, so the arrow keys move in the view just opened (APG).
+                            focus.focus(window, cx);
+                        }),
                 );
             }
         } else {
@@ -1512,42 +1516,39 @@ impl RenderOnce for Calendar {
                     let entity = self.state.clone();
                     let focus = focus.clone();
                     picker_row = picker_row.child(
-                        styled_button(
-                            Button::new(ElementId::Name(
-                                format!("calendar-{kind:?}-{value}").into(),
-                            )),
-                            parts,
-                            CalendarPart::PickerItem,
-                        )
-                        .debug_selector(move || format!("calendar-{kind:?}-{value}"))
-                        .when_some(sub_id(&format!("{suffix}-{value}")), |this, id| {
-                            this.accessibility_id(id)
-                        })
-                        .variant(ButtonVariant::Ghost)
-                        .flex_1()
-                        // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
-                        .tab_stop(false)
-                        .when(value == cursor, |this| {
-                            this.aria_active_descendant().when(focused, |this| {
-                                this.part(ButtonPart::Root, move |s| s.border_color(colors.ring))
+                        Button::new(ElementId::Name(format!("calendar-{kind:?}-{value}").into()))
+                            .parts(parts.forward(CalendarPart::PickerItem, ButtonPart::Surface))
+                            .debug_selector(move || format!("calendar-{kind:?}-{value}"))
+                            .when_some(sub_id(&format!("{suffix}-{value}")), |this, id| {
+                                this.accessibility_id(id)
                             })
-                        })
-                        .selected(current)
-                        .disabled(!enabled)
-                        .accessibility_label(label(kind, value))
-                        .child(label(kind, value))
-                        .on_click(move |_, window, cx| {
-                            entity.update(cx, |s, cx| {
-                                match kind {
-                                    CalendarItemKind::Month => s.select_month(value as u8),
-                                    _ => s.select_year(value),
-                                }
-                                cx.notify();
-                            });
-                            // The pick swaps the picker for the day grid, dropping the focused button: the
-                            // keyboard day takes focus, as the APG date picker dialog keeps it in the grid.
-                            focus.focus(window, cx);
-                        }),
+                            .variant(ButtonVariant::Ghost)
+                            .flex_1()
+                            // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
+                            .tab_stop(false)
+                            .when(value == cursor, |this| {
+                                this.aria_active_descendant().when(focused, |this| {
+                                    this.part(ButtonPart::Root, move |s| {
+                                        s.border_color(colors.ring)
+                                    })
+                                })
+                            })
+                            .selected(current)
+                            .disabled(!enabled)
+                            .accessibility_label(label(kind, value))
+                            .child(label(kind, value))
+                            .on_click(move |_, window, cx| {
+                                entity.update(cx, |s, cx| {
+                                    match kind {
+                                        CalendarItemKind::Month => s.select_month(value as u8),
+                                        _ => s.select_year(value),
+                                    }
+                                    cx.notify();
+                                });
+                                // The pick swaps the picker for the day grid, dropping the focused button: the
+                                // keyboard day takes focus, as the APG date picker dialog keeps it in the grid.
+                                focus.focus(window, cx);
+                            }),
                     );
                 }
                 grid.child(picker_row)
@@ -1585,8 +1586,9 @@ impl RenderOnce for Calendar {
             .on_action(window.listener_for(&self.state, CalendarState::back))
             .on_key_down(move |event, window, cx| {
                 let modifiers = event.keystroke.modifiers;
+                // No IME check: the calendar takes no text, so no composition runs while it has focus, and
+                // `is_ime_in_progress` misreads gpui_web's Enter (no `key_char` there) as one, dropping the pick.
                 if window.default_prevented()
-                    || event.keystroke.is_ime_in_progress()
                     || modifiers.control
                     || modifiers.alt
                     || modifiers.platform

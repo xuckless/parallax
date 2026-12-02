@@ -35,6 +35,9 @@ use crate::{
 
 const CONTEXT: &str = "SegmentedField";
 
+/// The year an empty year segment counts days in: a leap year, so 29 February can be typed before the year.
+const LEAP_YEAR: i16 = 2000;
+
 /// What a key does to the selected segment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SegmentKey {
@@ -324,21 +327,17 @@ impl SegmentEditor {
         }
     }
 
-    /// The days in the month the date's parts (or the placeholder's) name.
+    /// The days in the month the date's parts name. An empty part allows the most days it could (31, or February's
+    /// 29 while the year is empty), so a day typed before its month or year is kept.
     fn days_in_month(&self) -> u32 {
         match self.fields {
             Fields::Date {
                 year,
-                month,
-                placeholder,
+                month: Some(month),
                 ..
-            } => civil::Date::new(
-                year.unwrap_or(placeholder.year()),
-                month.unwrap_or(placeholder.month()),
-                1,
-            )
-            .map_or(31, |first| first.days_in_month() as u32),
-            Fields::Time { .. } => 31,
+            } => civil::Date::new(year.unwrap_or(LEAP_YEAR), month, 1)
+                .map_or(31, |first| first.days_in_month() as u32),
+            Fields::Date { month: None, .. } | Fields::Time { .. } => 31,
         }
     }
 
@@ -460,23 +459,34 @@ impl SegmentEditor {
                     Segment::Day => day = i8::try_from(value).ok(),
                     Segment::Hour | Segment::Minute | Segment::Second | Segment::Period => {}
                 }
-                let mut fields = Fields::Date {
+                Fields::Date {
                     year,
                     month,
                     day,
                     order,
                     placeholder,
-                };
-                // A shorter month keeps the day inside it (31 January → February: the 28th or 29th).
-                let last = SegmentEditor { fields, ..*self }.days_in_month();
-                if let (Fields::Date { day: Some(d), .. }, Ok(last)) =
-                    (&mut fields, i8::try_from(last))
-                {
-                    *d = (*d).min(last);
                 }
-                fields
             }
         }
+    }
+
+    /// The fields with the day kept inside its month (31 January → February: the 28th or 29th).
+    fn constrained(&self) -> Fields {
+        let mut fields = self.fields;
+        if let (Fields::Date { day: Some(d), .. }, Ok(last)) =
+            (&mut fields, i8::try_from(self.days_in_month()))
+        {
+            *d = (*d).min(last);
+        }
+        fields
+    }
+
+    /// Commit the selected segment: drop its half-typed digits and keep the day inside its month. Only a committed
+    /// entry is constrained, never a half-typed one (React Aria constrains on commit), so typing `2024` over
+    /// 29 February doesn't pass through year 2 and lose the 29th.
+    fn settle(&mut self) {
+        self.pending = None;
+        self.fields = self.constrained();
     }
 
     /// The fields with `segment` emptied (a date's) or at its first value (a time's: zero, or 12 / AM).
@@ -538,7 +548,7 @@ impl SegmentEditor {
         if !self.segments().contains(&self.segment) {
             self.segment = self.segments()[0];
         }
-        self.pending = None;
+        self.settle();
     }
 
     fn time(&self) -> Time {
@@ -615,13 +625,15 @@ impl SegmentEditor {
         if !self.segments().contains(&segment) {
             return false;
         }
+        self.settle();
         self.segment = segment;
-        self.pending = None;
         true
     }
 
-    /// Move the selected segment by `offset`; returns `false` at either end.
+    /// Move the selected segment by `offset`; returns `false` at either end, where the segment is still committed
+    /// (Tab out of the field).
     fn move_segment(&mut self, offset: isize) -> bool {
+        self.settle();
         let segments = self.segments();
         let ix = segments
             .iter()
@@ -713,11 +725,14 @@ impl SegmentEditor {
         changed
     }
 
+    /// Set the selected segment; constrained unless it is still being typed.
     fn replace_segment(&mut self, value: u32) -> bool {
-        let fields = self.with_value(self.segment, value);
-        let changed = fields != self.fields;
-        self.fields = fields;
-        changed
+        let before = self.fields;
+        self.fields = self.with_value(self.segment, value);
+        if self.pending.is_none() {
+            self.fields = self.constrained();
+        }
+        self.fields != before
     }
 }
 
@@ -777,11 +792,15 @@ impl Segments {
             .all(|segment| self.editor.value(*segment).is_none())
     }
 
-    fn edit(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut SegmentEditor) -> bool) {
-        if edit(&mut self.editor) {
+    /// Run an editor step; an edit event when the fields changed (moving off a half-typed segment commits it).
+    fn edit<R>(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut SegmentEditor) -> R) -> R {
+        let before = self.editor.fields;
+        let result = edit(&mut self.editor);
+        if self.editor.fields != before {
             cx.emit(SegmentsEdited);
         }
         cx.notify();
+        result
     }
 
     fn on_key(&mut self, press: &SegmentKeyPress, _: &mut Window, cx: &mut Context<Self>) {
@@ -791,19 +810,16 @@ impl Segments {
             SegmentKey::ToMin => self.edit(cx, |e| e.jump_to_edge(false)),
             SegmentKey::ToMax => self.edit(cx, |e| e.jump_to_edge(true)),
             SegmentKey::Clear => self.edit(cx, SegmentEditor::clear_segment),
-            SegmentKey::Move(offset) => {
-                self.editor.move_segment(offset);
-                cx.notify();
-            }
+            SegmentKey::Move(offset) => self.edit(cx, |e| e.move_segment(offset)),
             // Tab walks the segments first and leaves the field only from the last one.
             SegmentKey::Tab(offset) => {
-                if self.editor.move_segment(offset) {
-                    cx.notify();
-                } else {
+                let moved = self.edit(cx, |e| e.move_segment(offset));
+                if !moved {
                     cx.propagate();
                 }
+                moved
             }
-        }
+        };
     }
 
     /// Typed text: digits fill the selected segment, `a` / `p` set AM / PM; anything else is ignored.
@@ -813,8 +829,8 @@ impl Segments {
                 '0'..='9' => self.edit(cx, |e| e.input_digit(ch as u32 - '0' as u32)),
                 'a' | 'A' => self.edit(cx, |e| e.input_period(false)),
                 'p' | 'P' => self.edit(cx, |e| e.input_period(true)),
-                _ => {}
-            }
+                _ => false,
+            };
         }
     }
 
@@ -824,8 +840,7 @@ impl Segments {
         if segment == Segment::Period && self.editor.segment == Segment::Period {
             self.edit(cx, |e| e.step(1));
         } else {
-            self.editor.select_segment(segment);
-            cx.notify();
+            self.edit(cx, |e| e.select_segment(segment));
         }
     }
 

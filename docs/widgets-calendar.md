@@ -13,8 +13,9 @@ Calendar::new("cal", &calendar).first_day_of_week(Weekday::Monday)
     .label(|kind, value| …).day_name(|date| …)            // the app's language
 ```
 
-`Date` is `Single(Option<date>)` or `Range(start, end)`: the first pick starts a range, a later day completes it, an
-earlier one restarts it. A complete pick emits `CalendarEvent::Selected`. `month_days(first_day)` / `days(first_day)`
+`Date` is `Picked<civil::Date>` (`DateTime`, the date picker's, is `Picked<civil::DateTime>`): `Single(Option<date>)`
+or `Range(start, end)`. The first pick starts a range, a later day completes it unless the span holds a disabled day
+(refused, as React Aria's default), an earlier one restarts it. A complete pick emits `CalendarEvent::Selected`. `month_days(first_day)` / `days(first_day)`
 give the shown weeks.
 
 ## Input
@@ -29,12 +30,11 @@ give the shown weeks.
 | Header buttons | Previous / next month (a page of years in the year view), month and year pickers |
 
 Keys are one table (`DAY_KEYS`). The keyboard day stays inside the bounds; moving past the shown month pages to it.
-In the month and year views the same keys move a cursor over the grid (arrows across and down, mirrored in right to
-left; Home/End the row; PageUp/PageDown a year or a page of years), Enter or Space picks, and Escape goes back to the
-days (a second Escape is the popup's). The toggles hand focus to the grid.
-The year view opens on the page holding the shown year; a month or year pick returns to the day view with focus on
-the grid and the keyboard day on the same day of the month. The month and year grids mirror in right to left. The
-calendar is one tab stop; header buttons are ordinary `Button`s, disabled at the bounds.
+The calendar is one tab stop. In the month and year views (mirrored in right to left) the same keys move a cursor
+over the grid (Home/End the row; PageUp/PageDown a year or a page of years), Enter or Space picks, Escape goes back
+to the days (a second Escape is the popup's). The toggles hand focus to the grid; the year view opens on the page
+holding the shown year; a pick returns to the day view, the keyboard day on the same day of the month. Header
+buttons are ordinary `Button`s, disabled at the bounds.
 
 ## Screen readers
 
@@ -72,10 +72,9 @@ DayCell, …| …)` draws a day's content (marks, prices); the cell keeps its hi
 | Day content slot | `item` slot | `CalendarDatePicker` builder | `CalendarCell` render | yes (`day`) |
 | Arrow keys inside month/year pickers | no | yes | n/a | yes (the day table as grid moves, Enter picks) |
 | Escape back to the day view | no | mode toggle | n/a | yes (then the picker closes) |
-| Range across disabled days refused | no | no | `allowsNonContiguousRanges` | deferred: apps check in `Selected` |
+| Range across disabled days refused | no | no | yes (default) | yes; `allowsNonContiguousRanges` not ported |
 | Hover preview of a range | no | no | yes | deferred: pointer-only, cosmetic |
 | Swipe between months | no | `PageView` | no | deferred: needs the gesture table |
 | Haptic on pick, live month announcement | no | yes | live region | deferred: behaviour-table row later; full-date names cover keyboard moves |
 
-Tests: `cargo test -p parallax-widgets -- calendar` (gpui-base's rows, the key table, bounds, year page, focus after a
-pick, RTL pickers, names, mouse, touch, tree and styling rows).
+Tests: `cargo test -p parallax-widgets -- calendar` (gpui-base's rows, keys, bounds, ranges, RTL, a11y, styling).

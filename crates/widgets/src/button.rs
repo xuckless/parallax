@@ -316,6 +316,12 @@ impl Button {
         self
     }
 
+    /// Layers `parts` over the button's own part styles (a widget forwarding its part onto the button it draws).
+    pub(crate) fn parts(mut self, parts: PartStyles<ButtonPart>) -> Self {
+        self.parts = self.parts.then(&parts);
+        self
+    }
+
     /// Sets the label exposed to accessibility clients.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
