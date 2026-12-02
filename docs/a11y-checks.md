@@ -18,11 +18,12 @@ scripts/a11y-checks.sh --record wayland        # rewrite the tables from what th
 | [a11y-atspi.py](../scripts/a11y-atspi.py) | Linux: dump and `do` through pyatspi (what Orca uses) |
 | [a11y-uia.ps1](../scripts/a11y-uia.ps1) | Windows: dump and `do` through `System.Windows.Automation` (Windows PowerShell 5.1) |
 | [a11y-ax.swift](../scripts/a11y-ax.swift) | macOS: dump and `do` through `AXUIElement` (what VoiceOver uses) |
+| [atspi-session.sh](../scripts/atspi-session.sh) | Linux: the private D-Bus session and AT-SPI bus, shared with [widgets-checks.sh](widgets-checks.md) |
 | [a11y-upstream-example.sh](../scripts/a11y-upstream-example.sh) | builds upstream's [examples/a11y.rs](../upstream/gpui-pre/examples/a11y.rs) unchanged, as a scratch crate on the fork crates |
 | [a11y-expected/](../scripts/a11y-expected/) | the tables, one directory per API (`atspi`, `uia`, `ax`), one file per `expect` step |
 
 A step is `expect,<table>` (the dump must equal the table within 10 s), `do,<node name>,<verb>` (verbs are each
-tool's table: `click`, `focus`, `scroll-into-view`, `set-value=N`, and `increment` / `decrement` on macOS) or
+tool's table: `click`, `focus`, `scroll-into-view`, `set-value=N`, `set-text=T` (AT-SPI, UIA), and `increment` / `decrement` on macOS) or
 `heard,<text>` (an announcement of exactly that text within 10 s). Every dump line is
 `role "name" [states] {actions} value=… @ x,y wxh`; the comparison drops the bounds after ` @ ` (fonts move them
 between machines), and a node whose bounds are empty or leave its window gets `BAD-BOUNDS`, which fails it. UIA lines

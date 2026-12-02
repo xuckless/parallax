@@ -3,7 +3,11 @@
 #
 # Usage:
 #   a11y-uia.ps1 dump <pid>              print the app's window and its control view, one element a line
-#   a11y-uia.ps1 do <pid> <name> <verb>  perform <verb> (a $verbs row) on the first element named <name>
+#   a11y-uia.ps1 do <pid> <name> <verb>  perform <verb> (a $verbs row) on the first element named <name> (or whose
+#                                        AutomationId is <name>)
+#   a11y-uia.ps1 nodes <pid>             print the window's elements as one JSON list, for widgets-checks.py: per
+#                                        element its AutomationId, control type, name, value, toggle state, focus and
+#                                        bounds (physical px, relative to the window)
 #   a11y-uia.ps1 listen <pid> <seconds>  print the app's live-region changes for <seconds>, one a line
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
@@ -14,7 +18,7 @@
 # Event line: `announcement <politeness> "text"`: UIA's LiveRegionChanged, which Narrator speaks, raised by
 # accesskit_windows for a live region whose name changed and for `Window::announce` (patch 0074).
 param(
-    [Parameter(Mandatory)] [ValidateSet('dump', 'do', 'listen')] [string] $Command,
+    [Parameter(Mandatory)] [ValidateSet('dump', 'do', 'listen', 'nodes')] [string] $Command,
     [Parameter(Mandatory)] [int] $ProcessId,
     [string] $Name,
     [string] $Verb
@@ -98,7 +102,7 @@ function Walk($element, $depth, $window) {
 }
 
 # The verbs `do` performs, each through the pattern a screen reader uses for it; `click` is Invoke, or Toggle where
-# AccessKit exposes a toggle instead. `set-value=N` sets RangeValue. To add a verb, add a row.
+# AccessKit exposes a toggle instead. `set-value=N` sets RangeValue, `set-text=T` a text field's Value. To add a verb, add a row.
 $verbs = @{
     click = {
         param($e)
@@ -138,6 +142,24 @@ public static class LiveRegions {
 $window = Window
 switch ($Command) {
     'dump' { Walk $window 0 $window }
+    'nodes' {
+        $frame = $window.Current.BoundingRectangle
+        $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+        $out = foreach ($element in $all) {
+            $c = $element.Current
+            $box = $c.BoundingRectangle
+            [ordered]@{
+                id = if ($c.AutomationId) { $c.AutomationId } else { $null }
+                role = $c.ControlType.ProgrammaticName -replace '^ControlType\.', ''
+                name = $c.Name
+                value = if (Has $element $patterns.value) { $element.GetCurrentPattern($patterns.value).Current.Value } else { $null }
+                toggled = if (Has $element $patterns.toggle) { $element.GetCurrentPattern($patterns.toggle).Current.ToggleState.ToString() -eq 'On' } else { $null }
+                focused = $c.HasKeyboardFocus
+                bounds = if ($box.IsEmpty) { $null } else { @([int]($box.X - $frame.X), [int]($box.Y - $frame.Y), [int]$box.Width, [int]$box.Height) }
+            }
+        }
+        ConvertTo-Json -InputObject @($out) -Depth 3 -Compress
+    }
     'listen' {
         Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition $listener
         [LiveRegions]::Listen($window)
@@ -150,15 +172,19 @@ switch ($Command) {
         }
     }
     'do' {
-        $condition = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $Name)
+        $named = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $Name)
+        $identified = New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $Name)
+        $condition = New-Object System.Windows.Automation.OrCondition($named, $identified)
         $element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
         if (-not $element) { throw "a11y-uia: no element named `"$Name`"" }
         if ($Verb -like 'set-value=*') {
             $element.GetCurrentPattern($patterns['range-value']).SetValue([double]($Verb -replace '^set-value=', ''))
+        } elseif ($Verb -like 'set-text=*') {
+            $element.GetCurrentPattern($patterns.value).SetValue($Verb -replace '^set-text=', '')
         } elseif ($verbs.ContainsKey($Verb)) {
             & $verbs[$Verb] $element
         } else {
-            throw "a11y-uia: unknown verb $Verb; one of $($verbs.Keys -join ', ') or set-value=N"
+            throw "a11y-uia: unknown verb $Verb; one of $($verbs.Keys -join ', '), set-value=N or set-text=T"
         }
     }
 }

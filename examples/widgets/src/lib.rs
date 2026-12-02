@@ -1,0 +1,205 @@
+//! The widgets demo (docs/examples-widgets.md): one window, a tab per widget group (screens.rs) and a light/dark
+//! theme switch, inside the safe area on every side, on parallax-widgets with its neutral theme. Every widget's node
+//! has a stable id; a11y/expected.json says what each must show and how each input (keyboard, mouse, touch, screen
+//! reader) drives it, and Gate 8's checks replay it here (checks.rs) and on every target
+//! (scripts/widgets-checks.sh, docs/widgets-checks.md).
+
+mod screens;
+mod stand_in;
+
+#[cfg(test)]
+mod checks;
+
+use parallax::gpui::{
+    App, Bounds, Context, KeyBinding, Role, Window, WindowBounds, WindowOptions, div, prelude::*,
+    px, size,
+};
+use parallax::parallax_platform::behaviour::{Behaviour, current_behaviour};
+use parallax::parallax_widgets::{self, ActiveTheme, Appearance, Root, Theme};
+use screens::{SCREENS, Screens};
+use stand_in::node;
+
+// `actions!` expands to paths through a crate named `gpui`; through the facade it is `parallax::gpui`.
+use parallax::gpui;
+
+gpui::actions!(widgets, [FocusNext, FocusPrevious]);
+
+/// The window's content (inside parallax-widgets' `Root`): the tabs, the theme switch and the shown screen.
+pub struct Demo {
+    shown: usize,
+    /// This target's behaviour row: the theme's touch-target minimum comes from it.
+    behaviour: Behaviour,
+    screens: Screens,
+}
+
+impl Demo {
+    fn new(behaviour: Behaviour, cx: &mut Context<Self>) -> Self {
+        Self {
+            shown: 0,
+            behaviour,
+            screens: Screens::new(cx),
+        }
+    }
+
+    /// Shows screen `index` and focuses its first control, so a keyboard user lands on it.
+    fn show(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown = index;
+        if let Some(first) = (SCREENS[index].first)(&self.screens, cx) {
+            window.focus(&first, cx);
+        }
+        log::info!("widgets: screen {}", SCREENS[index].label);
+        cx.notify();
+    }
+}
+
+impl Render for Demo {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let screen = (SCREENS[self.shown].draw)(self, window, cx);
+        let colors = cx.theme().colors;
+        let tabs = SCREENS.iter().enumerate().map(|(index, row)| {
+            let shown = index == self.shown;
+            node(row.tab)
+                .role(Role::Tab)
+                .aria_label(row.label)
+                .aria_selected(shown)
+                .focusable()
+                .tab_stop(true)
+                .cursor_pointer()
+                .min_h(cx.theme().size.min_touch_target)
+                .flex()
+                .items_center()
+                .px(cx.theme().size.overlay_padding)
+                .rounded(cx.theme().radius.md)
+                .bg(if shown {
+                    colors.primary
+                } else {
+                    colors.secondary
+                })
+                .text_color(if shown {
+                    colors.primary_foreground
+                } else {
+                    colors.secondary_foreground
+                })
+                .child(row.label)
+                .on_click(cx.listener(move |demo, _, window, cx| demo.show(index, window, cx)))
+        });
+        let dark = cx.theme().appearance == Appearance::Dark;
+        let theme = stand_in::switch("theme", "Dark theme", dark, cx).on_click(cx.listener(
+            move |demo, _, _, cx| {
+                let next = if dark {
+                    Appearance::Light
+                } else {
+                    Appearance::Dark
+                };
+                Theme::neutral(next, &demo.behaviour).set(cx);
+            },
+        ));
+        // Inside the status bar, the home indicator and any cutout: the safe area on every side.
+        let safe = window.insets().safe_area;
+        div()
+            .id("widgets")
+            .key_context("Widgets")
+            .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
+            .size_full()
+            .pt(safe.top)
+            .pr(safe.right)
+            .pb(safe.bottom)
+            .pl(safe.left)
+            .bg(colors.background)
+            .text_color(colors.foreground)
+            .child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .gap(cx.theme().size.overlay_padding)
+                    .p(cx.theme().size.overlay_padding)
+                    .child(
+                        node("tabs")
+                            .role(Role::TabList)
+                            .aria_label("Widgets")
+                            .flex()
+                            .flex_wrap()
+                            .gap(cx.theme().size.overlay_offset)
+                            .children(tabs),
+                    )
+                    .child(theme)
+                    .child(screen),
+            )
+    }
+}
+
+/// Setup once per process, after the facade's: parallax-widgets' bindings, and Tab and Shift-Tab moving focus
+/// through the demo's controls. The theme is set as the window opens.
+pub fn launch(cx: &mut App) {
+    parallax_widgets::init(cx);
+    cx.bind_keys([
+        KeyBinding::new("tab", FocusNext, Some("Widgets")),
+        KeyBinding::new("shift-tab", FocusPrevious, Some("Widgets")),
+    ]);
+}
+
+/// Opens one window, its content in parallax-widgets' `Root` (overlays draw above it). Android and the web size it
+/// themselves and ignore the bounds.
+pub fn open_window(cx: &mut App) {
+    let behaviour = match current_behaviour() {
+        Ok(behaviour) => behaviour,
+        Err(error) => {
+            log::error!("widgets: no behaviour row for this target: {error}");
+            return;
+        }
+    };
+    Theme::neutral(Appearance::Light, &behaviour).set(cx);
+    let bounds = Bounds::centered(None, size(px(420.), px(720.)), cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let opened = cx.open_window(options, |window, cx| {
+        let demo = cx.new(|cx| Demo::new(behaviour, cx));
+        cx.new(|cx| Root::new(demo, window, cx))
+    });
+    match opened {
+        Ok(_) => log::info!("widgets: window open"),
+        Err(error) => log::error!("widgets: cannot open the window: {error:#}"),
+    }
+    cx.activate(true);
+}
+
+/// Desktop and iOS entry point (main.rs). `parallax::run` applies the platform behaviour table first.
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
+pub fn main() -> Result<(), parallax::parallax_platform::Error> {
+    // stderr logger: warnings from every crate, `info` from widgets, unless RUST_LOG says otherwise.
+    env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("warn,widgets=info"),
+    )
+    .init();
+    parallax::run(|cx| {
+        launch(cx);
+        open_window(cx);
+    })
+}
+
+parallax::android_main!(launch, open_window);
+
+/// Web entry point: wasm-bindgen runs it when the module loads. A browser gives GPUI no fonts: hello's Noto Sans
+/// (OFL).
+#[cfg(target_family = "wasm")]
+#[wasm_bindgen::prelude::wasm_bindgen(start)]
+pub fn start() {
+    parallax::parallax_platform::web_init();
+    let started = parallax::run(|cx| {
+        let font = include_bytes!("../../hello/fonts/NotoSans-Regular.ttf");
+        match cx.text_system().add_fonts(vec![font.as_slice().into()]) {
+            Ok(()) => {
+                launch(cx);
+                open_window(cx);
+            }
+            Err(error) => log::error!("widgets: cannot load the embedded font: {error:#}"),
+        }
+    });
+    if let Err(error) = started {
+        log::error!("widgets: no web platform: {error}");
+    }
+}
