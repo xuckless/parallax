@@ -16,8 +16,11 @@ categories = ["gui"]
 workspace = true
 
 [dependencies]
+futures-channel = "0.3"
 gpui.workspace = true
 parallax-platform.workspace = true
+thiserror.workspace = true
+web-time = "1"
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

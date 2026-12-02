@@ -1,1 +1,451 @@
-// Filled by Wave 18 lane "navigator" (see ROADMAP Phase 7).
+//! A small page stack ported from Flutter's `Navigator` core (navigator.dart, routes.dart, pop_scope.dart): push,
+//! pop with a result, replace, pop guards, and back buttons and gestures wired to `maybe_pop`. Each [`Route`] owns an
+//! animation and sees the next route's; page transitions read them from [`RouteContext`]. See docs/motion-navigator.md.
+//!
+//! ```ignore
+//! let navigator = cx.new(|cx| Navigator::new([Route::new(|_, _, _| home().into_any_element()).name("/")], cx));
+//! // From a page:
+//! let picked: Popped<Color> = navigator.update(cx, |nav, cx| nav.push(picker_route(), window, cx));
+//! ```
+
+mod back;
+mod controller;
+mod element;
+mod history;
+mod route;
+#[cfg(test)]
+mod tests;
+
+use std::{
+    any::{Any, TypeId},
+    future::Future,
+    marker::PhantomData,
+    pin::Pin,
+    task::{Context as TaskContext, Poll},
+};
+
+use futures_channel::oneshot;
+use gpui::{
+    App, BackGestureEvent, BackGesturePhase, BackGestureSource, Context, EventEmitter, FocusHandle,
+    KeyBinding, SharedString, Window, actions,
+};
+
+pub use back::{BACK_GESTURE_WIDTH, DROPPED_SWIPE_PAGE_ANIMATION_DURATION, MIN_FLING_VELOCITY};
+pub use controller::AnimationStatus;
+pub use route::{
+    BackGestureProgress, BackGestureStyle, PageBuilder, PopInvoked, PopInvokedCallback, Route,
+    RouteContext, SwipeEdge, TransitionBuilder,
+};
+
+use back::BackInput;
+use history::{Effect, History, Payload};
+
+actions!(
+    navigator,
+    [
+        /// Go back one page: the navigator's `maybe_pop`.
+        Back
+    ]
+);
+
+/// Keys that go back on desktop and web, as data. To add one: a row here. Apps bind them with [`bind_back_keys`].
+pub const BACK_KEYS: &[&str] = &["escape"];
+
+/// Binds [`BACK_KEYS`] to [`Back`] for every navigator.
+pub fn bind_back_keys(cx: &mut App) {
+    cx.bind_keys(
+        BACK_KEYS
+            .iter()
+            .map(|key| KeyBinding::new(key, Back, Some("Navigator"))),
+    );
+}
+
+/// A route in one navigator; stays unique for the navigator's life.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RouteId(u64);
+
+/// A route as observers and predicates see it: its id and name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RouteRef {
+    pub id: RouteId,
+    pub name: Option<SharedString>,
+}
+
+/// Flutter's `NavigatorObserver` calls, emitted by the [`Navigator`] entity (`cx.subscribe`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NavigatorEvent {
+    DidPush {
+        route: RouteRef,
+        previous: Option<RouteRef>,
+    },
+    DidPop {
+        route: RouteRef,
+        previous: Option<RouteRef>,
+    },
+    DidRemove {
+        route: RouteRef,
+        previous: Option<RouteRef>,
+    },
+    DidReplace {
+        new: RouteRef,
+        old: Option<RouteRef>,
+    },
+    DidChangeTop {
+        top: RouteRef,
+        previous: Option<RouteRef>,
+    },
+    DidStartUserGesture {
+        route: RouteRef,
+        previous: Option<RouteRef>,
+    },
+    DidStopUserGesture,
+}
+
+/// Flutter's `RoutePopDisposition`: what a back press does to the top route.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PopDisposition {
+    /// Pop the route.
+    Pop,
+    /// Do not pop: the route's `can_pop` is false.
+    DoNotPop,
+    /// Nothing here to pop (the first route): the platform handles it (Android finishes the Activity).
+    Bubble,
+}
+
+/// What a navigator operation can refuse.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum NavigatorError {
+    #[error("the navigator has no route")]
+    Empty,
+    #[error("route {0:?} is not in the navigator")]
+    NotPresent(RouteId),
+    #[error("no route below {0:?}")]
+    NothingBelow(RouteId),
+    /// Flutter's `_debugCheckCanConsumeResult`: the result is not the type the route was pushed with.
+    #[error("route {route:?} was pushed with another result type")]
+    ResultType { route: RouteRef },
+}
+
+/// A pushed route's result (Flutter's `Future<T?>` from `push`): `Some` when it popped with a result of type `T`,
+/// `None` when it popped without one or left the navigator otherwise.
+pub struct Popped<T> {
+    receiver: oneshot::Receiver<Option<Payload>>,
+    // `fn() -> T` keeps `Popped` `Unpin` whatever `T` is: it never holds a `T`.
+    result: PhantomData<fn() -> T>,
+}
+
+impl<T: 'static> Future for Popped<T> {
+    type Output = Option<T>;
+
+    fn poll(self: Pin<&mut Self>, task: &mut TaskContext<'_>) -> Poll<Option<T>> {
+        Pin::new(&mut self.get_mut().receiver)
+            .poll(task)
+            .map(|received| {
+                received
+                    .ok()
+                    .flatten()
+                    .and_then(|result| result.downcast::<T>().ok())
+                    .map(|result| *result)
+            })
+    }
+}
+
+/// A result channel for a route pushed with result type `T`.
+fn completer<T: 'static>() -> (history::Completer, Popped<T>, TypeId) {
+    let (sender, receiver) = oneshot::channel();
+    let popped = Popped {
+        receiver,
+        result: PhantomData,
+    };
+    (sender, popped, TypeId::of::<T>())
+}
+
+fn payload<R: 'static>(result: R) -> Option<Payload> {
+    Some(Box::new(result) as Box<dyn Any>)
+}
+
+/// Which edge drag starts Cupertino's swipe back inside the navigator. iOS's own edge swipe arrives as a system back
+/// gesture and needs none; which targets turn it on is page-transition data (Phase 7 batch 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeSwipe {
+    Off,
+    /// A touch drag from the left edge strip ([`BACK_GESTURE_WIDTH`]).
+    Cupertino,
+}
+
+/// The page stack: a GPUI entity that renders its visible routes stacked and answers back presses and gestures.
+pub struct Navigator {
+    history: History,
+    focus: FocusHandle,
+    edge_swipe: EdgeSwipe,
+    frames: element::Frames,
+    drag: element::EdgeDrag,
+}
+
+impl EventEmitter<NavigatorEvent> for Navigator {}
+
+impl Navigator {
+    /// A navigator showing `initial` (bottom first), added without a transition (Flutter's initial routes).
+    pub fn new(initial: impl IntoIterator<Item = Route>, cx: &mut Context<Self>) -> Self {
+        let mut history = History::new();
+        history.add_initial(initial);
+        // The initial route's observer events have no listener yet; Flutter reports them to observers given up front.
+        let _ = history.take_events();
+        Self {
+            history,
+            focus: cx.focus_handle(),
+            edge_swipe: EdgeSwipe::Off,
+            frames: element::Frames::default(),
+            drag: element::EdgeDrag::default(),
+        }
+    }
+
+    /// Turns Cupertino's edge drag on or off.
+    pub fn set_edge_swipe(&mut self, edge_swipe: EdgeSwipe, cx: &mut Context<Self>) {
+        self.edge_swipe = edge_swipe;
+        cx.notify();
+    }
+
+    /// Pushes `route`; the result arrives when it pops (`push`).
+    pub fn push<T: 'static>(
+        &mut self,
+        route: Route,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Popped<T> {
+        let (sender, popped, result_type) = completer::<T>();
+        self.history.push(route, result_type, sender);
+        self.after(window, cx);
+        popped
+    }
+
+    /// Pushes `route` in place of the top route, which completes with `result` (`pushReplacement`).
+    pub fn push_replacement<T: 'static, R: 'static>(
+        &mut self,
+        route: Route,
+        result: Option<R>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Popped<T>, NavigatorError> {
+        let (sender, popped, result_type) = completer::<T>();
+        let pushed =
+            self.history
+                .push_replacement(route, result_type, sender, result.and_then(payload));
+        self.after(window, cx);
+        pushed.map(|_| popped)
+    }
+
+    /// Pushes `route` and removes the routes above the first one `keep` accepts (`pushAndRemoveUntil`).
+    pub fn push_and_remove_until<T: 'static>(
+        &mut self,
+        route: Route,
+        keep: impl Fn(&RouteRef) -> bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Popped<T> {
+        let (sender, popped, result_type) = completer::<T>();
+        self.history
+            .push_and_remove_until(route, result_type, sender, keep);
+        self.after(window, cx);
+        popped
+    }
+
+    /// Puts `route` in `old`'s place without a transition (`replace`).
+    pub fn replace<T: 'static>(
+        &mut self,
+        old: RouteId,
+        route: Route,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Popped<T>, NavigatorError> {
+        let (sender, popped, result_type) = completer::<T>();
+        let replaced = self.history.replace(old, route, result_type, sender);
+        self.after(window, cx);
+        replaced.map(|_| popped)
+    }
+
+    /// Pops the top route without a result, ignoring pop guards (`pop`).
+    pub fn pop(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), NavigatorError> {
+        let popped = self.history.pop(None);
+        self.after(window, cx);
+        popped
+    }
+
+    /// Pops the top route with `result`, which must be the type it was pushed with.
+    pub fn pop_with<R: 'static>(
+        &mut self,
+        result: R,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), NavigatorError> {
+        let popped = self.history.pop(payload(result));
+        self.after(window, cx);
+        popped
+    }
+
+    /// Pops the top route unless its [`PopDisposition`] says otherwise (`maybePop`); `false` when nothing here
+    /// handled it (the platform should).
+    pub fn maybe_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let handled = self.history.maybe_pop(None);
+        self.after(window, cx);
+        handled.unwrap_or(false)
+    }
+
+    /// [`Self::maybe_pop`] with a result.
+    pub fn maybe_pop_with<R: 'static>(
+        &mut self,
+        result: R,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<bool, NavigatorError> {
+        let handled = self.history.maybe_pop(payload(result));
+        self.after(window, cx);
+        handled
+    }
+
+    /// Pops until `keep` accepts the top route (`popUntil`).
+    pub fn pop_until(
+        &mut self,
+        keep: impl Fn(&RouteRef) -> bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.history.pop_until(keep);
+        self.after(window, cx);
+    }
+
+    /// Removes `route` without a transition; it completes with no result (`removeRoute`).
+    pub fn remove_route(
+        &mut self,
+        route: RouteId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), NavigatorError> {
+        let removed = self.history.remove_route(route, None);
+        self.after(window, cx);
+        removed
+    }
+
+    /// Removes the route below `anchor` (`removeRouteBelow`).
+    pub fn remove_route_below(
+        &mut self,
+        anchor: RouteId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), NavigatorError> {
+        let removed = self.history.remove_route_below(anchor, None);
+        self.after(window, cx);
+        removed
+    }
+
+    /// Changes `route`'s pop guard (`PopScope.canPop`).
+    pub fn set_can_pop(
+        &mut self,
+        route: RouteId,
+        can_pop: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<(), NavigatorError> {
+        let set = self.history.set_can_pop(route, can_pop);
+        cx.notify();
+        set
+    }
+
+    /// `canPop`: more than one route.
+    pub fn can_pop(&self) -> bool {
+        self.history.can_pop()
+    }
+
+    /// Whether the navigator takes back presses: it can pop, or the top route vetoes pops. When it does not, back goes
+    /// to the platform (Android finishes the Activity).
+    pub fn handles_back(&self) -> bool {
+        self.history.handles_back()
+    }
+
+    /// The top route's [`PopDisposition`].
+    pub fn pop_disposition(&self) -> Option<PopDisposition> {
+        self.history
+            .last_present()
+            .map(|top| self.history.pop_disposition(top))
+    }
+
+    /// The routes on the stack, bottom first (Flutter's present routes).
+    pub fn routes(&self) -> Vec<RouteRef> {
+        self.history
+            .entries
+            .iter()
+            .filter(|entry| entry.state.is_present())
+            .map(|entry| RouteRef {
+                id: entry.id,
+                name: entry.route.name.clone(),
+            })
+            .collect()
+    }
+
+    /// `Navigator.userGestureInProgress`.
+    pub fn user_gesture_in_progress(&self) -> bool {
+        self.history.user_gesture_in_progress()
+    }
+
+    /// Follows a platform back gesture or back press: iOS's edge swipe and Android's back key (and predictive back)
+    /// arrive as GPUI `BackGestureEvent`s. The navigator's element calls it; an app that takes back events itself can
+    /// too.
+    pub fn handle_back_gesture(
+        &mut self,
+        event: &BackGestureEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let input = match event.phase {
+            BackGesturePhase::Started => BackInput::Start {
+                progress: event.progress,
+                swipe_edge: self.frames.swipe_edge(event.start_position.x),
+                button: event.source == BackGestureSource::Key,
+            },
+            BackGesturePhase::Progressed => BackInput::Update {
+                progress: event.progress,
+            },
+            BackGesturePhase::Committed => BackInput::Commit,
+            BackGesturePhase::Cancelled => BackInput::Cancel,
+        };
+        self.history.back(input);
+        self.after(window, cx);
+    }
+
+    /// Runs an operation's results: observer events now, pop callbacks and results after the current update (so a
+    /// callback may use the navigator).
+    fn after(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        self.after_frame(window, cx);
+    }
+}
+
+/// Delivers one pop callback or result.
+fn run_effect(effect: Effect, window: &mut Window, cx: &mut App) {
+    let (callback, did_pop, result, completer) = match effect {
+        Effect::Popped {
+            callback,
+            result,
+            completer,
+        } => (callback, true, result, completer),
+        Effect::PopVetoed { callback, result } => (callback, false, result, None),
+        Effect::Completed { result, completer } => (None, false, result, completer),
+    };
+    if let Some(callback) = callback {
+        callback(
+            &PopInvoked {
+                did_pop,
+                result: result.as_deref(),
+            },
+            window,
+            cx,
+        );
+    }
+    if let Some(completer) = completer {
+        // The pusher may have dropped its `Popped`; then nobody waits for the result.
+        let _ = completer.send(result);
+    }
+}
