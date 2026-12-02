@@ -83,10 +83,9 @@ const commands = {
         slider: (read) => read.getAttribute("aria-valuetext") ?? read.getAttribute("aria-valuenow"),
         spinbutton: (read) => read.getAttribute("aria-valuetext") ?? read.getAttribute("aria-valuenow"),
         progressbar: (read) => read.getAttribute("aria-valuetext") ?? read.getAttribute("aria-valuenow"),
-        // APG's select-only combo box: its content is its value, its label its name; an editable one's value is its
-        // field's, which the screen reader reads there.
-        combobox: (read) =>
-          "value" in read ? read.value : ownText(read) || (read.querySelector("input, textarea")?.value ?? ""),
+        // An editable combo box is its field (an input): its value. APG's select-only combo box: its content is its
+        // value, its label its name; one with children (a Clear button) joins the value to its name, as Flutter.
+        combobox: (read) => ("value" in read ? read.value : ownText(read) || null),
       };
       return [...document.querySelectorAll("[px-semantics-identifier]")].map((node) => {
         const input = node.querySelector(":scope > input, :scope > textarea");
