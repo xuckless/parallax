@@ -528,10 +528,36 @@ enum Stage {
 }
 
 /// A bottom sheet's drag in progress: where it began.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Drag {
     start_y: Pixels,
     start_reveal: f32,
+}
+
+/// What holds a bottom sheet: one value for the mouse and the finger, so a mouse drag cannot start while a finger is
+/// on the sheet and a finger's drag always has where it began.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SheetDrag {
+    /// The mouse drags it by its grabber or header (followed anywhere in the window).
+    Mouse(Drag),
+    /// A finger, as [`SheetTouch`] tracks it; `SheetTouch::Idle` is the sheet at rest.
+    Touch(SheetTouch),
+}
+
+impl SheetDrag {
+    const IDLE: SheetDrag = SheetDrag::Touch(SheetTouch::Idle);
+
+    /// Where the sheet's drag began, while the mouse or a finger moves the sheet.
+    fn moving(self) -> Option<Drag> {
+        match self {
+            SheetDrag::Mouse(drag) | SheetDrag::Touch(SheetTouch::Dragging { drag, .. }) => {
+                Some(drag)
+            }
+            SheetDrag::Touch(
+                SheetTouch::Idle | SheetTouch::Pending { .. } | SheetTouch::Scrolling { .. },
+            ) => None,
+        }
+    }
 }
 
 /// What a layer's last render resolved, read by its gesture listeners.
@@ -595,11 +621,10 @@ struct Layer {
     reported: Option<usize>,
     resolved: Rc<RefCell<Option<Resolved>>>,
     measured: Rc<Cell<Measured>>,
-    drag: Option<Drag>,
+    /// A bottom sheet's mouse or finger (a finger between its drag and the body's scroll).
+    drag: SheetDrag,
     /// The body's scroll, kept across renders.
     body: ScrollHandle,
-    /// A bottom sheet's finger, between its drag and its body's scroll.
-    touch: SheetTouch,
 }
 
 /// The window's stack of dialogs and sheets (a [`RootPlugin`], registered by [`crate::init`]). Open one with
@@ -642,9 +667,8 @@ impl Modals {
                 reported: None,
                 resolved: Rc::default(),
                 measured: Rc::default(),
-                drag: None,
+                drag: SheetDrag::IDLE,
                 body: ScrollHandle::new(),
-                touch: SheetTouch::Idle,
             });
             modals.next_id += 1;
             cx.notify();
@@ -715,7 +739,7 @@ impl Modals {
     fn snap_layer(&mut self, id: usize, index: usize, cx: &mut Context<Self>) {
         if let Some(layer) = self.layer_mut(id)
             && layer.stage != Stage::Closing
-            && layer.drag.is_none()
+            && layer.drag.moving().is_none()
         {
             let count = layer
                 .resolved
@@ -742,8 +766,7 @@ impl Modals {
             return;
         }
         layer.stage = Stage::Closing;
-        layer.drag = None;
-        layer.touch = SheetTouch::Idle;
+        layer.drag = SheetDrag::IDLE;
         layer.reveal.to(0., close);
         let had_focus = layer.focus.contains_focused(window, cx) || window.focused(cx).is_none();
         let previous = layer
@@ -807,11 +830,13 @@ impl Modals {
         });
     }
 
-    fn drag_start(&mut self, id: usize, y: Pixels) {
+    /// The mouse begins dragging the sheet at `y` (not while a finger is on it).
+    fn mouse_drag_start(&mut self, id: usize, y: Pixels) {
         if let Some(layer) = self.layer_mut(id)
             && layer.stage != Stage::Closing
+            && layer.drag == SheetDrag::IDLE
         {
-            layer.drag = Some(Drag {
+            layer.drag = SheetDrag::Mouse(Drag {
                 start_y: y,
                 start_reveal: layer.reveal.value(),
             });
@@ -827,7 +852,7 @@ impl Modals {
             .borrow()
             .as_ref()
             .map_or(px(0.), |resolved| resolved.extent);
-        let Some(drag) = layer.drag else {
+        let Some(drag) = layer.drag.moving() else {
             return;
         };
         if extent <= px(0.) {
@@ -839,12 +864,15 @@ impl Modals {
         cx.notify();
     }
 
-    /// Ends a drag: [`sheet_settle`] picks a detent, or closing, which goes through the dialog's `on_cancel` like
-    /// Escape (vetoed, the sheet returns to its detent).
+    /// Ends a drag (the mouse's, or a finger's whose [`SheetTouch`] already moved on): [`sheet_settle`] picks a
+    /// detent, or closing, which goes through the dialog's `on_cancel` like Escape (vetoed, the sheet returns to its
+    /// detent).
     fn drag_end(modals: &Entity<Self>, id: usize, now: Instant, window: &mut Window, cx: &mut App) {
         let settle = modals.update(cx, |modals, cx| {
             let layer = modals.layer_mut(id)?;
-            layer.drag.take()?;
+            if let SheetDrag::Mouse(_) = layer.drag {
+                layer.drag = SheetDrag::IDLE;
+            }
             let resolved = layer.resolved.borrow().clone()?;
             let snap = resolved.motion.snap.clone();
             let extent = resolved.extent.max(px(1.));
@@ -903,12 +931,6 @@ const _defaultScrollControlDisabledMaxHeightRatio: f32 = 9. / 16.;
 /// a released `DraggableScrollableSheet` snaps to the nearest size, faster in the fling's direction.
 const SNAP_TOLERANCE_VELOCITY: f32 = 1. / 0.050;
 
-/// Flutter `BottomSheet._handleDragEnd`: a downward fling faster than `_kMinFlingVelocity` closes; otherwise a sheet
-/// shown less than `_kCloseProgressThreshold` closes and the rest springs back open. `velocity_y` is downward-positive.
-pub(crate) fn sheet_drag_end(progress: f32, velocity_y: f32) -> bool {
-    velocity_y > _kMinFlingVelocity || progress < _kCloseProgressThreshold
-}
-
 /// Flutter `_SnappingSimulation._getSnapSize`: the snap size after `position`, or the one before if closer (at rest)
 /// or flung toward (`initial_velocity` negative: shrinking). Returns its index.
 #[allow(non_snake_case)]
@@ -938,8 +960,9 @@ fn _getSnapSize(position: Pixels, initial_velocity: f32, pixel_snap_sizes: &[Pix
 }
 
 /// A released bottom sheet at `position` (its height) moving down at `velocity_down`: between detents
-/// `DraggableScrollableSheet`'s snap; at or below the smallest, `BottomSheet`'s close rule on the part of it shown,
-/// if it drags closed.
+/// `DraggableScrollableSheet`'s snap; at or below the smallest, `BottomSheet._handleDragEnd`'s close rule on the part
+/// of it shown, if it drags closed (a downward fling faster than `_kMinFlingVelocity` closes; otherwise a sheet shown
+/// less than `_kCloseProgressThreshold` closes and the rest springs back open).
 pub(crate) fn sheet_settle(
     position: Pixels,
     velocity_down: f32,
@@ -953,7 +976,8 @@ pub(crate) fn sheet_settle(
         } else {
             1.
         };
-        return if closable && sheet_drag_end(progress, velocity_down) {
+        let closes = velocity_down > _kMinFlingVelocity || progress < _kCloseProgressThreshold;
+        return if closable && closes {
             SheetSettle::Close
         } else {
             SheetSettle::Detent(0)
@@ -976,11 +1000,12 @@ enum SheetTouch {
         at: Point<Pixels>,
         in_body: bool,
     },
-    /// The sheet follows the finger.
+    /// The sheet follows the finger; `drag` is where its drag began.
     Dragging {
         touch: TouchId,
         at: Point<Pixels>,
         in_body: bool,
+        drag: Drag,
     },
     /// The body's scroll has the finger; at the scroll's top a move down hands it back to the sheet.
     Scrolling {
@@ -1012,6 +1037,8 @@ enum SheetInput {
         body_at_top: bool,
         /// The sheet is at its largest detent.
         sheet_full: bool,
+        /// How much of the sheet shows now (0 to 1): where a drag that starts here begins.
+        reveal: f32,
     },
     Up {
         touch: TouchId,
@@ -1101,6 +1128,7 @@ impl SheetTouch {
                     slop,
                     body_at_top,
                     sheet_full,
+                    reveal,
                     ..
                 },
             ) if same(touch) => {
@@ -1123,8 +1151,17 @@ impl SheetTouch {
                     // A sideways drag is not the sheet's.
                     (S::Idle, A::None)
                 } else if sheet_moves {
+                    let drag = Drag {
+                        start_y: start.y,
+                        start_reveal: reveal,
+                    };
                     (
-                        S::Dragging { touch, at, in_body },
+                        S::Dragging {
+                            touch,
+                            at,
+                            in_body,
+                            drag,
+                        },
                         A::Start {
                             from: start.y,
                             since,
@@ -1138,7 +1175,10 @@ impl SheetTouch {
             }
             (
                 S::Dragging {
-                    at: last, in_body, ..
+                    at: last,
+                    in_body,
+                    drag,
+                    ..
                 },
                 SheetInput::Move {
                     touch,
@@ -1152,7 +1192,12 @@ impl SheetTouch {
                     (S::Scrolling { touch, at }, A::End)
                 } else {
                     (
-                        S::Dragging { touch, at, in_body },
+                        S::Dragging {
+                            touch,
+                            at,
+                            in_body,
+                            drag,
+                        },
                         A::Follow {
                             to: at.y,
                             pin_body: in_body,
@@ -1167,6 +1212,7 @@ impl SheetTouch {
                     at,
                     now,
                     body_at_top,
+                    reveal,
                     ..
                 },
             ) if same(touch) => {
@@ -1176,6 +1222,10 @@ impl SheetTouch {
                             touch,
                             at,
                             in_body: true,
+                            drag: Drag {
+                                start_y: last.y,
+                                start_reveal: reveal,
+                            },
                         },
                         A::Start {
                             from: last.y,
@@ -1460,7 +1510,7 @@ impl Render for Modals {
             let closing = layer.stage == Stage::Closing;
             // Head for the resting detent whenever it or the geometry moves (a snap, the keyboard, content that
             // grew), unless a finger holds the sheet or it is leaving.
-            if !closing && layer.drag.is_none() {
+            if !closing && layer.drag.moving().is_none() {
                 let target = if extent > px(0.) {
                     geometry.snaps[geometry.resting] / extent
                 } else {
@@ -1519,8 +1569,7 @@ impl Render for Modals {
                 detent: layer.detent.unwrap_or(0),
                 measured: layer.measured.clone(),
                 body: layer.body.clone(),
-                mouse_dragging: layer.drag.is_some() && layer.touch == SheetTouch::Idle,
-                dragging: layer.drag.is_some(),
+                drag: layer.drag,
                 topmost: top == Some(layer.id),
                 closing,
             });
@@ -1547,8 +1596,7 @@ struct LayerView {
     detent: usize,
     measured: Rc<Cell<Measured>>,
     body: ScrollHandle,
-    mouse_dragging: bool,
-    dragging: bool,
+    drag: SheetDrag,
     topmost: bool,
     closing: bool,
 }
@@ -1565,11 +1613,12 @@ impl LayerView {
             detent,
             measured,
             body,
-            mouse_dragging,
-            dragging,
+            drag,
             topmost,
             closing,
         } = self;
+        let (mouse_dragging, dragging) =
+            (matches!(drag, SheetDrag::Mouse(_)), drag.moving().is_some());
         let parts = dialog.parts;
         // The states the parts key on, one list for the whole dialog.
         let states: Vec<State> = [(!closing, State::Open), (dragging, State::Pressed)]
@@ -1805,8 +1854,11 @@ impl LayerView {
                     let start = event.position;
                     let input = move |layer: &Layer| {
                         // A pan's events name where it began; the finger is there plus the deltas so far.
-                        let at = layer.touch.finger().map_or(start, |(_, at)| at)
-                            + point(px(0.), delta.y);
+                        let finger = match layer.drag {
+                            SheetDrag::Touch(touch) => touch.finger(),
+                            SheetDrag::Mouse(_) => None,
+                        };
+                        let at = finger.map_or(start, |(_, at)| at) + point(px(0.), delta.y);
                         match phase {
                             TouchPhase::Started => SheetInput::Down {
                                 touch: BODY_PAN,
@@ -1958,7 +2010,7 @@ impl LayerView {
                 this.on_mouse_down(MouseButton::Left, move |event, window, cx| {
                     if !press_by_touch(window) {
                         mouse.update(cx, |modals, cx| {
-                            modals.drag_start(id, event.position.y);
+                            modals.mouse_drag_start(id, event.position.y);
                             cx.notify();
                         })
                     }
@@ -2058,8 +2110,12 @@ fn sheet_input(
     let outcome = modals.update(cx, |modals, _| {
         let layer = modals.layer_mut(id)?;
         let input = input(layer);
-        let (next, action) = layer.touch.next(input);
-        layer.touch = next;
+        // A finger while the mouse drags the sheet is ignored.
+        let SheetDrag::Touch(touch) = layer.drag else {
+            return Some((SheetAction::None, layer.body.clone()));
+        };
+        let (next, action) = touch.next(input);
+        layer.drag = SheetDrag::Touch(next);
         Some((action, layer.body.clone()))
     });
     let Some((action, body)) = outcome else {
@@ -2079,7 +2135,6 @@ fn sheet_input(
             pin_body,
         } => {
             modals.update(cx, |modals, cx| {
-                modals.drag_start(id, from);
                 modals.drag_move(id, from, since, cx);
                 modals.drag_move(id, to, now, cx);
             });
@@ -2111,6 +2166,7 @@ fn sheet_move(
         slop,
         body_at_top: layer.body.offset().y >= px(-0.5),
         sheet_full: full,
+        reveal: layer.reveal.value(),
     }
 }
 
