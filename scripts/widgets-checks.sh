@@ -78,6 +78,10 @@ case $target in
     [[ -n $serial ]] || serial=$(only_device widgets-checks ANDROID_SERIAL)
     (cd "$repo/examples/widgets" && cargo parallax build android) | tee "$WIDGETS_OUT/build.log"
     "$adb" -s "$serial" install -r "$(sed -n 's/^cargo parallax: built //p' "$WIDGETS_OUT/build.log")" >/dev/null
+    # uiautomator dumps only what is on screen and the harness does not scroll: a display as tall as the longest
+    # screen (the Dates screen ends near 2200 px) shows every row. The device's own size comes back on exit.
+    "$adb" -s "$serial" shell wm size 1080x4200
+    trap '"$adb" -s "$serial" shell wm size reset' EXIT
     ADB=$adb ANDROID_SERIAL=$serial WIDGETS_COMPONENT=io.github.xuckless.parallax.widgets/io.github.xuckless.parallax.ParallaxActivity \
       checks android "$@"
     ;;

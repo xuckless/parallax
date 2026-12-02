@@ -527,6 +527,9 @@ class Run:
     def problems(self, nodes, row):
         if api_role(self.backend.api, row.get("role", self.roles.get(row["id"])), row.get("states")) == "":
             return []
+        # A name-matched API cannot find a node the table gives no name (the calendar's unnamed group).
+        if self.backend.match == "name" and row.get("name", self.names.get(row["id"])) is None:
+            return []
         node = self.find(nodes, row)
         present = row.get("present", True)
         # A name-matched API finds an absent node's name on another (a popover's trigger shares its dialog's): only
