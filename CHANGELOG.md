@@ -21,8 +21,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `AvatarGroup` (image with initials or icon fallback, sizes, status dot or slot, "+N"). Every one follows the styling
   contract (`ListPart`, `ScrollViewPart`, `CardPart`, `AvatarPart`; `ListMotion`, `ScrollViewMotion`, `CardMotion`).
   Theme: a `lists` token group (`ListTokens`) and `motion.swipe`, `motion.refresh_snap`, `motion.refresh_dismiss`.
-- `examples/widgets`: a Lists screen (settings list, card, avatars, a 503-row inbox with pull to refresh and swipe
-  actions) and its check rows.
+- `parallax-widgets` `Scrollbar` (ported from gpui-kit; docs/widgets-scrollbar.md): track and thumb on the trailing
+  edge (left in RTL) and the bottom, thumb drag by mouse or finger, track click pages, least thumb length, hover
+  expansion; auto-hiding for a finger and always shown for a mouse (`ScrollbarMode::for_pointer`), or a mode picked
+  with `.scrollbar(Scrollbars::…)` on `ScrollView`, `VirtualList` and multi-line `TextField`; menus and Select/Combobox
+  lists show one. Hidden from screen readers. `ScrollbarPart`, `ScrollbarMotion`; tokens in `theme.lists`.
+- `parallax-widgets` reorder: `ListSection::on_reorder` and `VirtualList::on_reorder(from, to)`. A grip on each row
+  (mouse or finger), rows sliding aside and the drop landing (`ListMotion::reorder`, Flutter's
+  `SliverReorderableList` rule), edge auto-scroll (gpui-kit's speed), Alt/Option+Up/Down, and "Move up"/"Move down"
+  screen-reader actions (`move_labels`). Swipe actions are now also screen-reader custom actions.
+- `parallax-widgets` `VirtualList`: type to find (`text_value`; React Aria's `useTypeSelect`, 1 s) and range
+  selection (Shift+click, Shift+arrows/Home/End/Page; React Stately's selection manager).
+- `examples/widgets`: a Lists screen (settings list, card, avatars, a 503-row inbox with pull to refresh, swipe
+  actions, type to find and reordering, reorderable favourites) and its check rows; the checks drive custom actions.
 - Accessibility custom actions (`aria_custom_action`, GPUI patch 0120) reach screen readers on Android, iOS, macOS
   (AccessKit fork patch 0021), Linux (0020) and the web (a button each); docs/widgets-a11y-props.md#custom-actions.
 - `parallax-widgets` `TextField`: the text sits in a GPUI scroll view, so a finger drag scrolls overflowing text
