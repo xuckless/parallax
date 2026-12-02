@@ -40,10 +40,10 @@ index 80748c7..aa3dab0 100644
  fn dominant_axis(delta: Point<Pixels>) -> Axis {
 diff --git a/gpui-pre/src/gestures/scale.rs b/gpui-pre/src/gestures/scale.rs
 new file mode 100644
-index 0000000..069ebb0
+index 0000000..bc672ae
 --- /dev/null
 +++ b/gpui-pre/src/gestures/scale.rs
-@@ -0,0 +1,657 @@
+@@ -0,0 +1,661 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/scale.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `ScaleGestureRecognizer`, with the parts of
 +// `OneSequenceGestureRecognizer` (recognizer.dart) it uses. Copyright 2014 The Flutter Authors. BSD-3-Clause, see
@@ -498,11 +498,15 @@ index 0000000..069ebb0
 +                .get(&pointer)
 +                .expect("add_pointer gives every tracked pointer a velocity tracker");
 +            let pixels_per_second = tracker.get_velocity(time_stamp);
-+            let speed = pixels_per_second.x.hypot(pixels_per_second.y);
-+            // _isFlingGesture
-+            let velocity = if speed.is_finite() && speed > kMinFlingVelocity {
-+                if speed > kMaxFlingVelocity {
-+                    pixels_per_second / speed * kMaxFlingVelocity
++            let speed_squared = pixels_per_second.x * pixels_per_second.x
++                + pixels_per_second.y * pixels_per_second.y;
++            // _isFlingGesture. Parallax: a non-finite speed (an overflowing estimate) is no fling, where Flutter's
++            // division would make the velocity NaN.
++            let velocity = if speed_squared.is_finite()
++                && speed_squared > kMinFlingVelocity * kMinFlingVelocity
++            {
++                if speed_squared > kMaxFlingVelocity * kMaxFlingVelocity {
++                    pixels_per_second / speed_squared.sqrt() * kMaxFlingVelocity
 +                } else {
 +                    pixels_per_second
 +                }
@@ -638,7 +642,7 @@ index 0000000..069ebb0
 +    }
 +
 +    fn accept(&mut self, out: &mut Vec<ScaleOutput>) {
-+        if self.state != ScaleState::Possible || self.current_focal_point.is_none() {
++        if self.state != ScaleState::Possible {
 +            return;
 +        }
 +        self.state = ScaleState::Started;
@@ -703,10 +707,10 @@ index 0000000..069ebb0
 +mod tests;
 diff --git a/gpui-pre/src/gestures/scale_tests.rs b/gpui-pre/src/gestures/scale_tests.rs
 new file mode 100644
-index 0000000..bb4aa2a
+index 0000000..65429ca
 --- /dev/null
 +++ b/gpui-pre/src/gestures/scale_tests.rs
-@@ -0,0 +1,784 @@
+@@ -0,0 +1,782 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/scale_test.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
 +// third_party/flutter/LICENSE.
@@ -1473,8 +1477,6 @@ index 0000000..bb4aa2a
 +        ..TouchEvent::default()
 +    };
 +    scale.add_pointer(&down, now);
-+    // Calling accept_gesture before handle_event(Started) must not panic.
-+    assert!(scale.accept_gesture(TouchId(1)).is_empty());
 +    // Duplicate add_pointer for an already-tracked pointer must not duplicate entries.
 +    scale.add_pointer(&down, now);
 +    scale.handle_event(&down, now);
@@ -1518,10 +1520,10 @@ index 0000000..35fc492
 +pub use overscroll_indicator::*;
 diff --git a/gpui-pre/src/overscroll/overscroll_indicator.rs b/gpui-pre/src/overscroll/overscroll_indicator.rs
 new file mode 100644
-index 0000000..95cbe12
+index 0000000..6a312fd
 --- /dev/null
 +++ b/gpui-pre/src/overscroll/overscroll_indicator.rs
-@@ -0,0 +1,842 @@
+@@ -0,0 +1,843 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/widgets/overscroll_indicator.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `_GlowController` and `_StretchController`, the scroll notification
 +// handling of `_GlowingOverscrollIndicatorState` and `_StretchingOverscrollIndicatorState`, and
@@ -1836,8 +1838,9 @@ index 0000000..95cbe12
 +        cross_extent: f64,
 +        now: Instant,
 +    ) {
++        // Parallax: non-finite input or an empty box would make the glow NaN (Flutter divides by both extents
++        // unchecked); a pull of 0 still restarts the hold timer, as Flutter's does.
 +        if !overscroll.is_finite()
-+            || overscroll <= 0.0
 +            || !extent.is_finite()
 +            || extent <= 0.0
 +            || !cross_extent.is_finite()

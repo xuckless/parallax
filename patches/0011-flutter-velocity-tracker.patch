@@ -613,10 +613,10 @@ index 0000000..6b463d4
 +}
 diff --git a/gpui-pre/src/gestures/velocity_tracker.rs b/gpui-pre/src/gestures/velocity_tracker.rs
 new file mode 100644
-index 0000000..e8a8c39
+index 0000000..51a9033
 --- /dev/null
 +++ b/gpui-pre/src/gestures/velocity_tracker.rs
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,289 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/velocity_tracker.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 +//
@@ -807,6 +807,8 @@ index 0000000..e8a8c39
 +        // Starting with the most recent PointAtTime sample, iterate backwards while
 +        // the samples represent continuous motion.
 +        while let Some(sample) = self.samples[index] {
++            // Parallax: a sample stamped after the newest (a backwards timestamp) ends the walk; Flutter keeps it, as a
++            // negative age is within the horizon, but an `Instant` cannot go negative.
 +            let Some(age) = newest_sample.time.checked_duration_since(sample.time) else {
 +                break;
 +            };
