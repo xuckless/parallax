@@ -17,6 +17,9 @@ use parallax_platform::behaviour::MaxLengthEnforcement::{
 };
 use parallax_platform::{Target, behaviour::behaviour};
 
+mod behaviour;
+mod keys;
+
 use super::{Editing, EntityInputHandler as _, MaskPattern, MaxLength, TextField, TextFieldEvent};
 
 /// One field in a window, and every event it emitted.
@@ -49,6 +52,8 @@ fn open(
             _events: events,
         }
     });
+    // An active window, as on a device: focus events reach the field only in one.
+    cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     let field = form.read_with(cx, |form, _| form.field.clone());
     cx.update(|window, cx| {
@@ -348,7 +353,12 @@ fn event_rows(cx: &mut TestAppContext) {
         let events: Vec<TextFieldEvent> = form.read_with(cx, |form, _| {
             form.events
                 .iter()
-                .filter(|event| !matches!(event, TextFieldEvent::Select(_)))
+                .filter(|event| {
+                    !matches!(
+                        event,
+                        TextFieldEvent::Select(_) | TextFieldEvent::Focus | TextFieldEvent::Blur
+                    )
+                })
                 .cloned()
                 .collect()
         });
@@ -361,7 +371,12 @@ fn node(cx: &mut VisualTestContext) -> Node {
     let nodes = cx.a11y_tree_updates().pop().expect("a tree update").nodes;
     nodes
         .into_iter()
-        .find(|(_, node)| matches!(node.role(), Role::TextInput | Role::PasswordInput))
+        .find(|(_, node)| {
+            matches!(
+                node.role(),
+                Role::TextInput | Role::MultilineTextInput | Role::PasswordInput
+            )
+        })
         .map(|(_, node)| node)
         .expect("the field's node")
 }

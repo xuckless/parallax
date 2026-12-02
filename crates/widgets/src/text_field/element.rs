@@ -583,7 +583,9 @@ impl Element for TextElement {
         // Ask the scroll views around the field to show the caret, clear of the on-screen keyboard (Flutter's
         // `showOnScreen` with `scrollPadding`): on focus, an edit, or the keyboard's inset changing (patch 0111).
         let ime = window.insets().ime.bottom;
-        if focused && (field.reveal == Reveal::OnScreen || ime != field.ime_inset) {
+        // Focus just came: no caret was painted for the IME last frame.
+        let focus_came = focused && field.ime_caret.is_none();
+        if focused && (focus_came || field.reveal == Reveal::OnScreen || ime != field.ime_inset) {
             let caret = layout.caret_rect(field.selection.extent, Affinity::Downstream);
             let target = caret.dilate(SCROLL_PADDING);
             let clear_bottom = window.viewport_size().height - ime;

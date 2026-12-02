@@ -24,7 +24,7 @@ Upstream PR: not filed (patch rule 14).
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
-@@ -2175,6 +2175,7 @@
+@@ -2222,6 +2222,7 @@
          };
  
          let overscroll_position = self.interactivity.overscroll_position.clone();
@@ -32,47 +32,15 @@ diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
          let child_layout_ids = &request_layout.child_layout_ids;
          self.interactivity.prepaint(
              global_id,
-@@ -2223,17 +2224,35 @@
-                     window.with_element_offset(offset, |window| child.prepaint(window, cx));
-                 };
-                 window.with_image_cache(image_cache, |window| {
--                    window.with_element_offset(scroll_offset, |window| {
--                        if let Some(order_fn) = &self.prepaint_order_fn {
--                            for index in order_fn(window, cx) {
--                                prepaint_child(index, window, cx);
--                            }
--                        } else {
--                            for index in 0..child_count {
--                                prepaint_child(index, window, cx);
-+                    let order_fn = &self.prepaint_order_fn;
-+                    let mut prepaint_children = |scroll_offset, window: &mut Window| {
-+                        window.with_element_offset(scroll_offset, |window| {
-+                            if let Some(order_fn) = order_fn {
-+                                for index in order_fn(window, cx) {
-+                                    prepaint_child(index, window, cx);
-+                                }
-+                            } else {
-+                                for index in 0..child_count {
-+                                    prepaint_child(index, window, cx);
-+                                }
+@@ -2281,6 +2282,12 @@
                              }
-+                        })
-+                    };
-+                    // A scroll container reveals what a descendant asked for (reveal.rs).
-+                    match &scroll_cell {
-+                        Some(cell) => {
-+                            let max = super::reveal::scroll_max(content_size, bounds, style, window);
-+                            let offset = super::reveal::prepaint_revealing(
-+                                bounds,
-+                                scroll_offset,
-+                                max,
-+                                window,
-+                                prepaint_children,
-+                            );
-+                            *cell.borrow_mut() = offset;
                          }
--                    });
-+                        None => prepaint_children(scroll_offset, window),
+                     });
++                    // A scroll container reveals what a descendant asked for (reveal.rs).
++                    if let Some(cell) = &scroll_cell {
++                        let max = super::reveal::scroll_max(content_size, bounds, style, window);
++                        *cell.borrow_mut() =
++                            super::reveal::take_reveal(bounds, scroll_offset, max, window);
 +                    }
  
                      if let Some(listener) = self.prepaint_listener.as_ref() {
@@ -92,11 +60,11 @@ diff --git a/gpui-pre/src/elements/reveal.rs b/gpui-pre/src/elements/reveal.rs
 new file mode 100644
 --- /dev/null
 +++ b/gpui-pre/src/elements/reveal.rs
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,97 @@
 +//! A scroll container revealing a descendant that asked for it with [`Window::request_autoscroll`] (a focused text
 +//! field, its caret): Flutter's `RenderObject.showOnScreen` / `Scrollable.ensureVisible`. The nearest scroll
-+//! container scrolls the least that shows the asked bounds, then passes them on, moved, so the containers around it
-+//! reveal them too. Upstream only `List` honoured the request.
++//! container scrolls the least that shows the asked bounds (from the next frame), then passes them on, moved, so the
++//! containers around it reveal them too. Upstream only `List` honoured the request.
 +
 +use crate::{Bounds, Pixels, Point, Size, Style, Window, px, size};
 +
@@ -140,38 +108,25 @@ new file mode 100644
 +    moved.clamp(&-max, &Point::default())
 +}
 +
-+/// Prepaints a scroll container's children at `offset` (`prepaint` draws them at a given offset) and reveals what
-+/// they asked for. Returns the offset they were finally prepainted at.
-+pub(crate) fn prepaint_revealing(
++/// Takes what a scroll container's children asked to reveal while they prepainted, and returns the offset that
++/// shows it, `offset` when nothing asked or it already shows. A changed offset applies on the next frame (the
++/// children are prepainted once per frame), which this asks for; the bounds go on, moved by the scroll, to the
++/// containers around this one.
++pub(crate) fn take_reveal(
 +    bounds: Bounds<Pixels>,
 +    offset: Point<Pixels>,
 +    max: Point<Pixels>,
 +    window: &mut Window,
-+    mut prepaint: impl FnMut(Point<Pixels>, &mut Window),
 +) -> Point<Pixels> {
-+    let revealed = window.transact(|window| {
-+        prepaint(offset, window);
-+        let Some(target) = window.take_autoscroll() else {
-+            return Ok(());
-+        };
-+        let moved = reveal_offset(bounds, target, offset, max);
-+        if moved == offset {
-+            window.request_autoscroll(target);
-+            Ok(())
-+        } else {
-+            Err((target, moved))
-+        }
-+    });
-+    match revealed {
-+        Ok(()) => offset,
-+        Err((target, moved)) => {
-+            prepaint(moved, window);
-+            // Ours wins over one the children asked again: pass it on, where the scroll moved it.
-+            window.take_autoscroll();
-+            window.request_autoscroll(Bounds::new(target.origin + (moved - offset), target.size));
-+            moved
-+        }
++    let Some(target) = window.take_autoscroll() else {
++        return offset;
++    };
++    let moved = reveal_offset(bounds, target, offset, max);
++    if moved != offset {
++        window.request_animation_frame();
 +    }
++    window.request_autoscroll(Bounds::new(target.origin + (moved - offset), target.size));
++    moved
 +}
 +
 +#[cfg(test)]
