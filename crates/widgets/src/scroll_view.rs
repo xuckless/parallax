@@ -9,9 +9,9 @@
 use std::{f32::consts::TAU, rc::Rc};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Div, ElementId, Entity, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement, KeyBinding, ParentElement, PathBuilder, Pixels, Point,
-    RenderOnce, Role, ScrollEvent, ScrollHandle, ScrollSource, SharedString, Stateful,
+    AnyElement, App, AppContext as _, Context, DispatchPhase, Div, ElementId, Entity, FocusHandle,
+    Hsla, InteractiveElement as _, IntoElement, KeyBinding, ParentElement, PathBuilder, Pixels,
+    Point, RenderOnce, Role, ScrollEvent, ScrollHandle, ScrollSource, SharedString, Stateful,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Task, TouchPhase, Window,
     accesskit::Action, actions, canvas, div, point, prelude::FluentBuilder as _, px,
 };
@@ -319,6 +319,37 @@ pub(crate) struct IndicatorFrame {
     pub inset: Pixels,
     pub opacity: f32,
     pub angle: f32,
+}
+
+/// Hears every scroll event over `bounds` in the capture phase, before the container scrolls (patch 0111 stops a
+/// moving container's events, so a pushed-back pull would never bubble out) and feeds the pull. `at_top`: the content
+/// is at (or past) its top before the event, Flutter's `extentBefore == 0`.
+pub(crate) fn pull_layer(
+    refresher: Entity<Refresher>,
+    refresh: Option<RefreshHandler>,
+    rule: RefreshRule,
+    at_top: impl Fn(&App) -> bool + 'static,
+) -> impl IntoElement {
+    let at_top = Rc::new(at_top);
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let (refresher, refresh, at_top) = (refresher.clone(), refresh.clone(), at_top.clone());
+            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                if phase != DispatchPhase::Capture || !bounds.contains(&event.position) {
+                    return;
+                }
+                let at_top = at_top(cx);
+                refresher.update(cx, |refresher, cx| {
+                    refresher.scroll(event, at_top, refresh.as_ref(), &rule, window, cx)
+                })
+            });
+        },
+    )
+    .absolute()
+    .size_full()
+    .top_0()
+    .left_0()
 }
 
 /// A refresh indicator: the app's slot or the default spinner, in the indicator box, as a screen reader's "Refresh"
@@ -720,17 +751,6 @@ impl RenderOnce for ScrollView {
                         let request = request.clone();
                         this.on_action(move |_: &Refresh, window, cx| request(window, cx))
                     })
-                    .on_scroll({
-                        let (refresher, refresh, handle) =
-                            (refresher.clone(), self.refresh.clone(), handle.clone());
-                        move |event, window, cx| {
-                            // After the container moved: at (or bounced past) its top.
-                            let at_top = handle.offset().y >= px(0.);
-                            refresher.update(cx, |refresher, cx| {
-                                refresher.scroll(event, at_top, refresh.as_ref(), &rule, window, cx)
-                            })
-                        }
-                    })
                     .child(
                         div()
                             .flex()
@@ -740,6 +760,12 @@ impl RenderOnce for ScrollView {
                             .refine_style(&self.parts.resolve(ScrollViewPart::Content, &states)),
                     ),
             )
+            .children(self.refresh.is_some().then(|| {
+                let handle = handle.clone();
+                pull_layer(refresher.clone(), self.refresh.clone(), rule, move |_| {
+                    handle.offset().y >= px(0.)
+                })
+            }))
             .children(indicator)
             .refine_style(&self.style)
             .refine_style(&self.parts.resolve(ScrollViewPart::Root, &states))

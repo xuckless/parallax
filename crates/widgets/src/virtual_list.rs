@@ -16,8 +16,8 @@ use std::{collections::BTreeSet, rc::Rc};
 use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, KeyBinding, ListAlignment, ParentElement as _,
-    RenderOnce, Role, ScrollEvent, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Task, Window, actions, div, list, prelude::FluentBuilder as _, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task,
+    Window, actions, div, list, prelude::FluentBuilder as _, px,
 };
 
 use crate::{
@@ -27,7 +27,9 @@ use crate::{
     },
     menu::ShowContextMenu,
     refresh::RefreshInput,
-    scroll_view::{IndicatorSlot, Refresh, RefreshHandler, Refresher, ScrollViewMotion, indicator},
+    scroll_view::{
+        IndicatorSlot, Refresh, RefreshHandler, Refresher, ScrollViewMotion, indicator, pull_layer,
+    },
     select_list::PAGE_SIZE,
 };
 
@@ -709,16 +711,6 @@ impl RenderOnce for VirtualList {
                 let request = request.clone();
                 this.on_action(move |_: &Refresh, window, cx| request(window, cx))
             })
-            .on_scroll({
-                let (refresher, refresh, state) =
-                    (refresher.clone(), self.refresh.clone(), state.clone());
-                move |event: &ScrollEvent, window, cx| {
-                    let at_top = state.read(cx).at_top();
-                    refresher.update(cx, |refresher, cx| {
-                        refresher.scroll(event, at_top, refresh.as_ref(), &rule, window, cx)
-                    })
-                }
-            })
             .child(
                 list(list_state, items)
                     .id(ElementId::Name(format!("{}-scroll", self.id).into()))
@@ -727,6 +719,12 @@ impl RenderOnce for VirtualList {
                     .pt(frame.inset),
             )
             .children(sticky)
+            .children(self.refresh.is_some().then(|| {
+                let state = state.clone();
+                pull_layer(refresher.clone(), self.refresh.clone(), rule, move |cx| {
+                    state.read(cx).at_top()
+                })
+            }))
             .children(indicator)
             .refine_style(&self.style)
             .refine_style(&self.parts.resolve(ScrollViewPart::Root, &[]))
