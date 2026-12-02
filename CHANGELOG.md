@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`,
+All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
 `parallax-web`, `parallax-ext`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break). Release lines: [ROADMAP.md](ROADMAP.md#releases).
 
@@ -8,37 +8,36 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
-- `examples/motion`, the motion demo (a screen per motion feature), and `scripts/motion-idle-check.sh`: Gate 7's
-  check that it draws no frame while idle, run in CI on every target (docs/motion-idle-check.md).
-
-### Added (0.3.0)
-
-- `parallax-motion` curves and tweens (ported from Flutter 3.50.1): the `Curve` trait (any `Fn(f32) -> f32` is one,
-  `curve.easing()` plugs into GPUI's `Animation::with_easing`), every `Curves::*` constant, `Cubic`,
-  `ThreePointCubic`, `Interval`, `Split`, `Threshold`, `SawTooth`, `FlippedCurve`, `Bounce`, `Elastic`,
-  `CatmullRomSpline` / `CatmullRomCurve`; `Lerp` for `f32`, `i32` and GPUI's geometry, length and colour types;
-  `Animatable`, `Tween`, `ReverseTween`, `StepTween`, `ConstantTween`, `TweenSequence`, `chain`.
+- `parallax-motion` (new crate, re-exported by `parallax`), curves and tweens (ported from Flutter 3.50.1): the
+  `Curve` trait (any `Fn(f32) -> f32` is one, `curve.easing()` plugs into GPUI's `Animation::with_easing`), every
+  `Curves::*` constant, `Cubic`, `ThreePointCubic`, `Interval`, `Split`, `Threshold`, `SawTooth`, `FlippedCurve`,
+  `Bounce`, `Elastic`, `CatmullRomSpline` / `CatmullRomCurve`; `Lerp` for `f32`, `i32` and GPUI's geometry, length
+  and colour types; `Animatable`, `Tween`, `ReverseTween`, `StepTween`, `ConstantTween`, `TweenSequence`, `chain`.
   See [docs/motion-curves.md](docs/motion-curves.md).
 - `parallax-motion` motion values: `Motion<T>`, an animated value that retargets mid-flight and keeps its velocity,
   driven by `Timing` (any curve), `Spring` (React Native Reanimated 4.8's `withSpring` config and presets on GPUI's
   spring), `Decay` (Reanimated's `withDecay` on Flutter's friction and bounce simulations), a gesture's release
-  velocity (`track` / `release`, measured by GPUI's velocity tracker), any `gpui::physics::Simulation`, or the app's own `Driver`; Flutter's
-  `AnimationController` (forward, reverse, toggle, animate to/back, repeat, fling, animate with a simulation, status
-  events) and `CurvedAnimation`; `sample(window, cx)` ticks on window frames only while something moves (no idle
-  frames); `div().with_motion(&entity, …)`; `ReduceMotion` (System, Always, Never) obeys the OS setting. See
-  [docs/motion-values.md](docs/motion-values.md).
-- Fork patches for motion (0096–0098, [motion-layout-hooks.md](docs/motion-layout-hooks.md)):
-  `Window::record_bounds` / `previous_bounds` / `recorded_bounds` (an element's bounds this frame and the frame
-  before, under an app-chosen id, for layout and hero transitions); `Window::with_element_opacity` is public;
-  `PaintTransform` and `Window::with_paint_transform` scale and translate everything a subtree paints, on every
-  renderer, with layout and hitboxes unmoved.
-- parallax-motion: a page stack (`navigator::Navigator`) ported from Flutter's `Navigator` core: push, pop with a
-  typed result (a future), push replacement, push and remove until, replace, pop until, remove; routes with their own
-  animation and the next route's as secondary, opaque and maintain-state rules; pop guards (`can_pop`,
-  `on_pop_invoked`); back from Android's back key, iOS's edge swipe, Cupertino's edge drag (opt-in), Escape and the
-  mouse back button ([docs/motion-navigator.md](docs/motion-navigator.md)).
-- Fork: patch 0099 makes GPUI's velocity tracker public (`gpui::VelocityTracker`), fork revision 4.
-- `parallax_motion::Error` is the crate's one error enum: curves, tweens, controllers and the navigator.
+  velocity (`track` / `release`, measured by GPUI's velocity tracker), any `gpui::physics::Simulation`, or the app's
+  own `Driver`; Flutter's `AnimationController` (forward, reverse, toggle, animate to/back, repeat, fling, animate
+  with a simulation, status events) and `CurvedAnimation`; `sample(window, cx)` ticks on window frames only while
+  something moves (no idle frames); `div().with_motion(&entity, …)`; `ReduceMotion` (System, Always, Never) obeys the
+  OS setting. See [docs/motion-values.md](docs/motion-values.md).
+- `parallax-motion` page stack (`navigator::Navigator`), ported from Flutter's `Navigator` core: push, pop with a
+  typed result (a future), push replacement, push and remove until, replace, pop until, remove; routes on
+  `AnimationController` with the next route's animation as secondary, opaque and maintain-state rules; pop guards
+  (`can_pop`, `on_pop_invoked`); back from Android's back key, iOS's edge swipe, Cupertino's edge drag (opt-in,
+  released along `fastEaseInToSlowEaseOut`), Escape and the mouse back button
+  ([docs/motion-navigator.md](docs/motion-navigator.md)).
+- `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator).
+- Fork patches for motion, fork revision 4 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
+  ([motion-layout-hooks.md](docs/motion-layout-hooks.md)) `Window::record_bounds` / `previous_bounds` /
+  `recorded_bounds` (an element's bounds this frame and the frame before, under an app-chosen id, for layout and hero
+  transitions), a public `Window::with_element_opacity`, `PaintTransform` and `Window::with_paint_transform` (scale
+  and translate everything a subtree paints, on every renderer, with layout and hitboxes unmoved); 0099 makes GPUI's
+  velocity tracker public (`gpui::VelocityTracker`).
+- `examples/motion`, the motion demo (a screen per motion feature, on parallax-motion), and
+  `scripts/motion-idle-check.sh`: Gate 7's check that it draws no frame while idle, run in CI on every target
+  ([docs/motion-idle-check.md](docs/motion-idle-check.md)).
 
 ## [0.2.0] - 2026-11-29 — Gate 6: accessibility on every target
 

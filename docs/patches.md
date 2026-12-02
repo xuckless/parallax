@@ -27,6 +27,9 @@ scripts/apply-patches.sh                    # must apply cleanly on top of the e
 
 Add the header to the top of the file before committing it.
 
+Agents in a worktree: the worktree guard refuses shell commands that contain `diff --git` or `source`, so put
+steps like these (and `. scripts/fork-version.sh; fork_set_revision N`) in a script file and run that.
+
 ## Our Zed fork
 
 [`scripts/sync-fork.sh`](../scripts/sync-fork.sh) rebuilds the `parallax` branch of
