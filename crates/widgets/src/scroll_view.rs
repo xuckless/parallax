@@ -284,11 +284,10 @@ impl Refresher {
             !self.top.is_animating() && !self.inset.is_animating() && !self.opacity.is_animating();
         if state == RefreshState::Done && resting {
             // `_dismiss`'s end: the indicator is gone, so the next pull starts fresh.
-            self.state = RefreshState::Idle;
+            (self.state, _) = state.next(RefreshInput::Settled, rule, viewport);
             self.opacity.set(1.);
-            self.top.set(f32::from(
-                RefreshState::Idle.indicator_top(rule, viewport, size),
-            ));
+            self.top
+                .set(f32::from(self.state.indicator_top(rule, viewport, size)));
             self.targets = (self.top.value(), 0., 1.);
             cx.notify();
         }

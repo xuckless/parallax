@@ -467,7 +467,6 @@ impl Combobox {
 
     /// The id screen-reader tooling sees: its list is `<id>-listbox`, options `<id>-option-<n>`, the clear button
     /// `<id>-clear`. The combobox node is the text field (APG's editable combobox), under the field's own id.
-
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.accessibility_id = Some(id.into());
         self
