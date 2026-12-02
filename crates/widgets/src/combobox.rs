@@ -24,13 +24,13 @@ use gpui::{
 };
 
 use crate::{
-    ComboboxRoot, ControlSize, LayoutDirection, StateStyle, StyledExt as _,
+    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, PartStyles, State,
+    StateStyle, StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     select_list::{
         ClearAction, Filter, ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup,
-        ListState, ListStyles, ListSurface, MotionOverride, OPEN_CONTEXT, RenderItem, SelectAndTab,
-        SelectAndTabPrev, SelectItem, Target, anchored_list, contains, matches, trailing,
-        transition,
+        ListSurface, OPEN_CONTEXT, RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, Target,
+        anchored_list, contains, matches, trailing, transition,
     },
     text_field::{Editing, TextField, TextFieldEvent},
 };
@@ -431,8 +431,8 @@ pub struct Combobox {
     render_item: Option<RenderItem>,
     loading_label: SharedString,
     clear_label: SharedString,
-    styles: ListStyles,
-    motion: Option<MotionOverride>,
+    styles: PartStyles<ListPart>,
+    motion: Option<Customize<ListMotion>>,
     style: StyleRefinement,
 }
 
@@ -451,7 +451,7 @@ impl Combobox {
             render_item: None,
             loading_label: "Loading…".into(),
             clear_label: "Clear".into(),
-            styles: ListStyles::default(),
+            styles: PartStyles::default(),
             motion: None,
             style: StyleRefinement::default(),
         }
@@ -531,7 +531,7 @@ impl Combobox {
     pub fn part_state(
         mut self,
         part: ListPart,
-        state: ListState,
+        state: State,
         build: impl FnOnce(StateStyle) -> StateStyle,
     ) -> Self {
         self.styles = self.styles.part_state(part, state, build);
@@ -539,8 +539,8 @@ impl Combobox {
     }
 
     /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY))`.
-    pub fn motion(mut self, motion: impl Fn(ListMotion) -> ListMotion + 'static) -> Self {
-        self.motion = Some(Rc::new(motion));
+    pub fn motion(mut self, motion: impl FnOnce(ListMotion) -> ListMotion + 'static) -> Self {
+        self.motion = Some(Box::new(motion));
         self
     }
 }
@@ -579,7 +579,13 @@ impl RenderOnce for Combobox {
             render_item: self.render_item,
             loading_label: self.loading_label,
             styles: Rc::new(self.styles),
-            motion: self.motion,
+            motion: {
+                let theme = ListMotion::from_theme(&cx.theme().motion);
+                match self.motion {
+                    Some(customize) => customize(theme),
+                    None => theme,
+                }
+            },
         };
         let clear = (self.cleanable && has_value && !disabled).then(|| {
             let state = state.clone();

@@ -91,7 +91,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `set_selected_value`, `clear_selection`, a finger's tap on the field opens the list, a touch-sized caret.
 - Screen readers: `has_popup` listbox, `controls` the listbox, a combobox's `autocomplete` list, and its highlighted
   option announced through patch 0109's active-descendant claim.
-- Styling: `ListPart`/`ListState` part and state styles and `ListMotion` (open, close, highlight) overrides on both.
+- Styling (docs/widgets-styling.md): `ListPart` part and `State` part-state styles and `ListMotion` (open, close,
+  highlight) overrides on both; `render_value` slot on `Select`.
   docs/widgets-select.md, docs/widgets-select-parity.md.
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library

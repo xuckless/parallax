@@ -20,13 +20,14 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, SelectRoot, StateStyle, StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, PartStyles, SelectRoot, State, StateStyle,
+    StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     select_list::{
-        ClearAction, ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup, ListState,
-        ListStyles, ListSurface, MotionOverride, OPEN_CONTEXT, Outline, RenderItem, SelectAndTab,
-        SelectAndTabPrev, SelectItem, Target, TypeAhead, TypeSpace, anchored_list, resolve,
-        trailing, transition, trigger_box, trigger_states, type_ahead, typed_text,
+        ClearAction, ListInput, ListLook, ListMotion, ListOwner, ListPart, ListPopup, ListSurface,
+        OPEN_CONTEXT, Outline, RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, Target,
+        TypeAhead, TypeSpace, anchored_list, resolve, trailing, transition, trigger_box,
+        trigger_states, type_ahead, typed_text,
     },
 };
 
@@ -266,8 +267,8 @@ pub struct Select {
     error: Option<SharedString>,
     invalid: bool,
     required: bool,
-    styles: ListStyles,
-    motion: Option<MotionOverride>,
+    styles: PartStyles<ListPart>,
+    motion: Option<Customize<ListMotion>>,
     render_value: Option<RenderValue>,
     style: StyleRefinement,
 }
@@ -295,7 +296,7 @@ impl Select {
             error: None,
             invalid: false,
             required: false,
-            styles: ListStyles::default(),
+            styles: PartStyles::default(),
             motion: None,
             render_value: None,
             style: StyleRefinement::default(),
@@ -392,7 +393,7 @@ impl Select {
     pub fn part_state(
         mut self,
         part: ListPart,
-        state: ListState,
+        state: State,
         build: impl FnOnce(StateStyle) -> StateStyle,
     ) -> Self {
         self.styles = self.styles.part_state(part, state, build);
@@ -400,8 +401,8 @@ impl Select {
     }
 
     /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY).highlight(Transition::INSTANT))`.
-    pub fn motion(mut self, motion: impl Fn(ListMotion) -> ListMotion + 'static) -> Self {
-        self.motion = Some(Rc::new(motion));
+    pub fn motion(mut self, motion: impl FnOnce(ListMotion) -> ListMotion + 'static) -> Self {
+        self.motion = Some(Box::new(motion));
         self
     }
 
@@ -467,7 +468,13 @@ impl RenderOnce for Select {
             render_item: self.render_item,
             loading_label: self.loading_label,
             styles: Rc::new(self.styles),
-            motion: self.motion,
+            motion: {
+                let theme = ListMotion::from_theme(&cx.theme().motion);
+                match self.motion {
+                    Some(customize) => customize(theme),
+                    None => theme,
+                }
+            },
         };
         let chosen = read.selected.and_then(|ix| read.items.get(ix)).cloned();
         let shown: AnyElement = match &self.render_value {
@@ -482,10 +489,10 @@ impl RenderOnce for Select {
             (self.clear_label, clear)
         });
         let states = trigger_states([
-            (focus_handle.is_focused(window), ListState::Focused),
-            (open, ListState::Open),
-            (self.invalid, ListState::Invalid),
-            (disabled, ListState::Disabled),
+            (focus_handle.is_focused(window), State::FocusVisible),
+            (open, State::Open),
+            (self.invalid, State::Invalid),
+            (disabled, State::Disabled),
         ]);
         let visual = trigger_box(
             &look,
@@ -499,10 +506,10 @@ impl RenderOnce for Select {
         let help_style = look.styles.resolve(
             ListPart::HelpText,
             &trigger_states([
-                (false, ListState::Focused),
-                (false, ListState::Open),
-                (self.invalid, ListState::Invalid),
-                (disabled, ListState::Disabled),
+                (false, State::FocusVisible),
+                (false, State::Open),
+                (self.invalid, State::Invalid),
+                (disabled, State::Disabled),
             ]),
         );
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
