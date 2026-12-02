@@ -429,7 +429,7 @@ pub struct MotionTokens {
     pub refresh_snap: Transition,
     /// A refresh indicator going away when the refresh is done or cancelled (`_kIndicatorScaleDuration`).
     pub refresh_dismiss: Transition,
-    /// A focused text field's caret blink (gpui-base's `CursorBlink`): `CursorBlink::steady()` for none.
+    /// A focused text field's caret blink (gpui-base's `CursorBlink`): `CursorBlink::Steady` for none.
     pub caret_blink: CursorBlink,
 }
 

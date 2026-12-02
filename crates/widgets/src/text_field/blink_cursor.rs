@@ -4,7 +4,7 @@
 // Changed: the policy is the theme's `motion.caret_blink` (gpui-base: `Theme::cursor_blink`), so a theme preset sets
 // it; `CURSOR_WIDTH` dropped (the caret's width is a theme token). Reduce motion does not stop the blink: Flutter's
 // `EditableText._showBlinkingCursor` checks only `TickerMode`, and iOS and Android blink under their reduce-motion
-// settings too; a steady caret is a theme choice (`CursorBlink::steady`).
+// settings too; a steady caret is a theme choice (`CursorBlink::Steady`).
 
 //! The caret's blink: visible for one interval, hidden for the next, while its field is focused; steady for a moment
 //! after each edit or move (`pause`); optionally steady after an idle timeout.
@@ -21,57 +21,38 @@ static PAUSE_DELAY: Duration = Duration::from_millis(300);
 ///
 /// The default blinks every 500 ms without an idle timeout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CursorBlink {
-    interval: Duration,
-    idle_timeout: Option<Duration>,
+pub enum CursorBlink {
+    /// The focused caret stays visible without a timer.
+    Steady,
+    /// Visible and hidden phases of `interval` each; with an `idle_timeout`, steady and visible once that long has
+    /// passed since the last focus, edit or caret move.
+    Blinking {
+        interval: Duration,
+        idle_timeout: Option<Duration>,
+    },
 }
 
 impl CursorBlink {
-    /// Keep the focused caret visible without a timer.
-    pub const fn steady() -> Self {
-        Self {
-            interval: Duration::ZERO,
-            idle_timeout: None,
-        }
-    }
-
-    /// Alternate visible and hidden phases of `interval` each; zero means steady.
+    /// Alternate visible and hidden phases of `interval` each; a zero interval is [`CursorBlink::Steady`].
     pub const fn blinking(interval: Duration) -> Self {
-        Self {
-            interval,
-            idle_timeout: None,
+        match interval.is_zero() {
+            true => Self::Steady,
+            false => Self::Blinking {
+                interval,
+                idle_timeout: None,
+            },
         }
     }
 
     /// Stop blinking, with the caret visible, once `timeout` has passed since
-    /// the last focus, edit or cursor movement.
-    pub const fn with_idle_timeout(mut self, timeout: Duration) -> Self {
-        self.idle_timeout = Some(timeout);
-        self
-    }
-
-    /// The duration of each visible or hidden phase, or `None` when steady.
-    pub fn interval(&self) -> Option<Duration> {
-        (!self.interval.is_zero()).then_some(self.interval)
-    }
-
-    /// The time since the last activity after which blinking stops.
-    pub fn idle_timeout(&self) -> Option<Duration> {
-        self.interval().and(self.idle_timeout)
-    }
-
-    /// Whether the focused caret stays visible without blinking.
-    pub fn is_steady(&self) -> bool {
-        self.interval.is_zero()
-    }
-
-    /// Collapse every steady spelling to one value, so a change between them
-    /// is not mistaken for a policy change.
-    fn normalized(self) -> Self {
-        if self.is_steady() {
-            Self::steady()
-        } else {
-            self
+    /// the last focus, edit or cursor movement (a steady caret has nothing to stop).
+    pub const fn with_idle_timeout(self, timeout: Duration) -> Self {
+        match self {
+            Self::Steady => Self::Steady,
+            Self::Blinking { interval, .. } => Self::Blinking {
+                interval,
+                idle_timeout: Some(timeout),
+            },
         }
     }
 }
@@ -86,7 +67,6 @@ fn cursor_blink(cx: &App) -> CursorBlink {
     cx.try_global::<crate::Theme>()
         .map(|theme| theme.motion.caret_blink)
         .unwrap_or_default()
-        .normalized()
 }
 
 pub(crate) struct BlinkCursor {
@@ -158,7 +138,6 @@ impl BlinkCursor {
 
     /// Replaces the policy, as a theme change does.
     pub(crate) fn set_policy(&mut self, policy: CursorBlink, cx: &mut Context<Self>) {
-        let policy = policy.normalized();
         if policy == self.policy {
             return;
         }
@@ -183,7 +162,13 @@ impl BlinkCursor {
 
     fn blink_delay(&self, cx: &App) -> Option<Duration> {
         let last_activity = self.last_activity?;
-        let interval = self.policy.interval()?;
+        let CursorBlink::Blinking {
+            interval,
+            idle_timeout,
+        } = self.policy
+        else {
+            return None;
+        };
 
         let elapsed = cx.background_executor().now() - last_activity;
         let delay = if self.paused && elapsed < PAUSE_DELAY {
@@ -192,7 +177,7 @@ impl BlinkCursor {
             interval
         };
 
-        match self.policy.idle_timeout() {
+        match idle_timeout {
             Some(timeout) if elapsed >= timeout => None,
             Some(timeout) => Some(delay.min(timeout - elapsed)),
             None => Some(delay),
@@ -239,16 +224,17 @@ mod tests {
     #[test]
     fn test_cursor_blink_builder() {
         let policy = CursorBlink::blinking(INTERVAL).with_idle_timeout(Duration::from_secs(5));
-        assert_eq!(policy.interval(), Some(INTERVAL));
-        assert_eq!(policy.idle_timeout(), Some(Duration::from_secs(5)));
-        assert!(!policy.is_steady());
+        assert_eq!(
+            policy,
+            CursorBlink::Blinking {
+                interval: INTERVAL,
+                idle_timeout: Some(Duration::from_secs(5)),
+            }
+        );
         assert_eq!(CursorBlink::default(), CursorBlink::blinking(INTERVAL));
 
         let steady = CursorBlink::blinking(Duration::ZERO).with_idle_timeout(INTERVAL);
-        assert!(steady.is_steady());
-        assert_eq!(steady.interval(), None);
-        assert_eq!(steady.idle_timeout(), None);
-        assert_eq!(steady.normalized(), CursorBlink::steady());
+        assert_eq!(steady, CursorBlink::Steady);
     }
 
     fn advance(cx: &mut TestAppContext, duration: Duration) {
@@ -472,7 +458,7 @@ mod tests {
     fn steady_and_zero_durations_never_schedule_blinks(cx: &mut TestAppContext) {
         cx.update(crate::test_support::init_with_theme);
         for policy in [
-            CursorBlink::steady(),
+            CursorBlink::Steady,
             CursorBlink::blinking(Duration::ZERO),
             CursorBlink::blinking(INTERVAL).with_idle_timeout(Duration::ZERO),
         ] {
@@ -493,7 +479,7 @@ mod tests {
         advance(cx, INTERVAL);
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
 
-        cx.update(|cx| set_cursor_blink(CursorBlink::steady(), cx));
+        cx.update(|cx| set_cursor_blink(CursorBlink::Steady, cx));
         assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
         advance(cx, Duration::from_secs(1));
 
@@ -541,7 +527,7 @@ mod tests {
         advance(cx, Duration::from_millis(1));
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
 
-        cx.update(|cx| set_cursor_blink(CursorBlink::steady(), cx));
+        cx.update(|cx| set_cursor_blink(CursorBlink::Steady, cx));
         assert_idle(&cursor, true, cx);
     }
 
@@ -615,7 +601,7 @@ mod tests {
         cursor.update(cx, |cursor, cx| cursor.start(cx));
         cursor.update(cx, |cursor, cx| cursor.pause(cx));
         advance(cx, Duration::from_millis(100));
-        cx.update(|cx| set_cursor_blink(CursorBlink::steady(), cx));
+        cx.update(|cx| set_cursor_blink(CursorBlink::Steady, cx));
         assert_idle(&cursor, true, cx);
     }
 
@@ -628,7 +614,7 @@ mod tests {
         blurred.update(cx, |cursor, cx| cursor.pause(cx));
         blurred.update(cx, |cursor, cx| cursor.stop(cx));
 
-        for policy in [CursorBlink::steady(), CursorBlink::default()] {
+        for policy in [CursorBlink::Steady, CursorBlink::default()] {
             cx.update(|cx| set_cursor_blink(policy, cx));
             assert_idle(&never_focused, false, cx);
             assert_idle(&blurred, false, cx);
@@ -659,7 +645,7 @@ mod tests {
     #[gpui::test]
     fn initialization_preserves_an_application_policy(cx: &mut TestAppContext) {
         cx.update(crate::test_support::init_with_theme);
-        cx.update(|cx| set_cursor_blink(CursorBlink::steady(), cx));
+        cx.update(|cx| set_cursor_blink(CursorBlink::Steady, cx));
         cx.update(crate::init);
         let cursor = cx.new(BlinkCursor::new);
         cursor.update(cx, |cursor, cx| cursor.start(cx));
