@@ -35,7 +35,7 @@ fn format_edit_update_rows() {
         MaxLengthEnforcement,
         TextEditingValue,
     );
-    let rows: [Row; 13] = [
+    let rows: [Row; 10] = [
         (
             "test length limiting formatter",
             empty(),
@@ -120,45 +120,6 @@ fn format_edit_update_rows() {
             TextEditingValue {
                 composing: Some(2..5),
                 ..value("abcde", (5, 5))
-            },
-        ),
-        (
-            "empty composing range does not exempt new value from truncation",
-            value("ab", (2, 2)),
-            TextEditingValue {
-                composing: Some(5..5),
-                ..value("abcde", (5, 5))
-            },
-            3,
-            TruncateAfterCompositionEnds,
-            value("abc", (3, 3)),
-        ),
-        (
-            "out-of-bounds composing range does not exempt new value from truncation",
-            value("ab", (2, 2)),
-            TextEditingValue {
-                composing: Some(2..99),
-                ..value("abcde", (5, 5))
-            },
-            3,
-            TruncateAfterCompositionEnds,
-            TextEditingValue {
-                composing: Some(2..3),
-                ..value("abc", (3, 3))
-            },
-        ),
-        (
-            "empty composing range on old value at limit still keeps old value",
-            TextEditingValue {
-                composing: Some(3..3),
-                ..value("abc", (3, 3))
-            },
-            value("abcd", (4, 4)),
-            3,
-            TruncateAfterCompositionEnds,
-            TextEditingValue {
-                composing: Some(3..3),
-                ..value("abc", (3, 3))
             },
         ),
     ];

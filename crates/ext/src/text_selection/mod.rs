@@ -996,6 +996,8 @@ impl<L: TextLayout> Step<'_, L> {
                     extent: text_position,
                 }
             }
+            // Parallax: the ordered ends (`start()` / `end()`), where Flutter takes `baseOffset` / `extentOffset`: on a
+            // reversed selection Flutter's End drag kept the extent as the start and lost the real one.
             (HandleDrag::Ordered, Handle::End) => Selection {
                 base: selection.start(),
                 extent: text_position,
@@ -1012,6 +1014,8 @@ impl<L: TextLayout> Step<'_, L> {
             return drag_position;
         }
         self.handle_changed(new_selection);
+        // Parallax: the loupe follows the dragged position (Flutter: `newSelection.extent` for End, the same; the
+        // start for Start, which a reversed selection got wrong).
         self.update_magnifier(position, text_position);
         drag_position
     }

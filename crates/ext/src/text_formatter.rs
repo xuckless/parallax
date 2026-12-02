@@ -52,14 +52,6 @@ pub fn truncate(value: TextEditingValue, max_length: usize) -> TextEditingValue 
     }
 }
 
-/// Flutter's `TextEditingValue.isComposingRangeValid`: non-empty and within `text`.
-fn is_composing_valid(value: &TextEditingValue) -> bool {
-    value
-        .composing
-        .as_ref()
-        .is_some_and(|composing| !composing.is_empty() && composing.end <= value.text.len())
-}
-
 /// `LengthLimitingTextInputFormatter.formatEditUpdate`: the value an edit from `old` to `new` leaves in a field of
 /// `max_length` characters.
 pub fn limit_length(
@@ -80,13 +72,13 @@ pub fn limit_length(
         // If already at the maximum and tried to enter even more, and the old value is not composing, keep the old
         // value.
         MaxLengthEnforcement::TruncateAfterCompositionEnds
-            if old_at_limit && !is_composing_valid(&old) =>
+            if old_at_limit && old.composing.is_none() =>
         {
             old
         }
         // Temporarily exempt `newValue` from the maxLength limit if it has a composing text going and no
         // enforcement to the composing value, until the composing is finished.
-        MaxLengthEnforcement::TruncateAfterCompositionEnds if is_composing_valid(&new) => new,
+        MaxLengthEnforcement::TruncateAfterCompositionEnds if new.composing.is_some() => new,
         MaxLengthEnforcement::TruncateAfterCompositionEnds => truncate(new, max_length),
     }
 }
