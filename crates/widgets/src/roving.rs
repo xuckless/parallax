@@ -6,7 +6,8 @@
 // orientation (the APG radio group's four arrows are `Arrows::Both`).
 
 //! A set of items that is one Tab stop, the arrow keys moving focus between them (WAI-ARIA APG's roving tabindex):
-//! the tab lists of tabs.rs and tab_bar.rs and the segmented control's radio group.
+//! the tab lists of tabs.rs and tab_bar.rs, the segmented control and the radio group. Also every widget's one rule
+//! for moving a highlight among enabled items ([`step`]): menus, list boxes, the virtual list.
 
 use gpui::{App, ElementId, FocusHandle, KeyDownEvent, Window};
 
@@ -30,6 +31,61 @@ pub(crate) enum Step {
     Previous,
     First,
     Last,
+    /// `Rule::page` items on (never wraps).
+    PageDown,
+    /// `Rule::page` items back (never wraps).
+    PageUp,
+}
+
+/// What a move past either end does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ends {
+    /// Wraps to the other end (APG tabs, radio group, menu).
+    Wrap,
+    /// Stays on the end item (APG listbox, React Aria's list keyboard delegate).
+    Stop,
+}
+
+/// A widget's moving rule, as data: what the ends do and how far a page moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Rule {
+    pub ends: Ends,
+    pub page: usize,
+}
+
+/// Tabs, segmented controls, radio groups and menus: wrap, no paging.
+pub(crate) const WRAP: Rule = Rule {
+    ends: Ends::Wrap,
+    page: 0,
+};
+
+/// The enabled item `step` moves to from `from` under `rule`. With nothing highlighted (`None`), a forward move
+/// (Next, PageDown, First) lands on the first enabled item, a backward one on the last. `None` when nothing is
+/// enabled. Every widget that moves a highlight among items uses this.
+pub(crate) fn step(enabled: &[bool], from: Option<usize>, step: Step, rule: Rule) -> Option<usize> {
+    let first = enabled.iter().position(|&on| on);
+    let last = enabled.iter().rposition(|&on| on);
+    let next = |at: usize| (at + 1..enabled.len()).find(|&ix| enabled[ix]);
+    let previous = |at: usize| (0..at).rev().find(|&ix| enabled[ix]);
+    let Some(from) = from else {
+        return match step {
+            Step::Next | Step::PageDown | Step::First => first,
+            Step::Previous | Step::PageUp | Step::Last => last,
+        };
+    };
+    let page = |by: &dyn Fn(usize) -> Option<usize>| {
+        Some((0..rule.page).fold(from, |at, _| by(at).unwrap_or(at)))
+    };
+    match (step, rule.ends) {
+        (Step::First, _) => first,
+        (Step::Last, _) => last,
+        (Step::Next, Ends::Wrap) => next(from).or(first),
+        (Step::Previous, Ends::Wrap) => previous(from).or(last),
+        (Step::Next, Ends::Stop) => next(from).or(Some(from)),
+        (Step::Previous, Ends::Stop) => previous(from).or(Some(from)),
+        (Step::PageDown, _) => page(&next),
+        (Step::PageUp, _) => page(&previous),
+    }
 }
 
 /// The axis a key moves along: the arrow sets that take it.
@@ -86,23 +142,6 @@ pub(crate) fn tab_stop(slots: &[Slot]) -> Option<usize> {
         .or_else(|| enabled(|_| true))
 }
 
-/// The enabled item `step` moves to from `current`, wrapping at both ends.
-pub(crate) fn step_target(slots: &[Slot], current: usize, step: Step) -> Option<usize> {
-    let enabled: Vec<usize> = (0..slots.len()).filter(|&ix| !slots[ix].disabled).collect();
-    let (first, last) = (enabled.first().copied(), enabled.last().copied());
-    match step {
-        Step::First => first,
-        Step::Last => last,
-        Step::Next => enabled.iter().copied().find(|&ix| ix > current).or(first),
-        Step::Previous => enabled
-            .iter()
-            .rev()
-            .copied()
-            .find(|&ix| ix < current)
-            .or(last),
-    }
-}
-
 /// One focus handle per item, kept across frames under `id`.
 pub(crate) fn focus_handles(
     id: impl Into<ElementId>,
@@ -137,15 +176,8 @@ pub(crate) fn move_focus(
     let current = handles
         .iter()
         .position(|handle| handle.is_focused(window))?;
-    let slots: Vec<Slot> = disabled
-        .iter()
-        .map(|&disabled| Slot {
-            disabled,
-            selected: false,
-            focused: false,
-        })
-        .collect();
-    let target = step_target(&slots, current, step)?;
+    let enabled: Vec<bool> = disabled.iter().map(|disabled| !disabled).collect();
+    let target = self::step(&enabled, Some(current), step, WRAP)?;
     cx.stop_propagation();
     window.prevent_default();
     window.focus(&handles[target], cx);
@@ -173,7 +205,7 @@ mod tests {
     /// pure moves: four items, the third disabled. (name, key, arrows, rtl, from, expected)
     #[test]
     fn keys_move_skip_disabled_items_and_wrap() {
-        let four = slots(&[false, false, true, false], None, None);
+        let four = [true, true, false, true];
         type Row = (
             &'static str,
             &'static str,
@@ -281,13 +313,118 @@ mod tests {
             ),
         ];
         for (name, key, arrows, rtl, from, expected) in rows {
-            let target = key_step(key, arrows, rtl).and_then(|step| step_target(&four, from, step));
+            let target =
+                key_step(key, arrows, rtl).and_then(|key| step(&four, Some(from), key, WRAP));
             assert_eq!(target, expected, "{name}");
         }
         assert_eq!(key_step("a", Arrows::Both, false), None);
     }
 
+    /// The one highlight rule, for the other widgets' moves (menu: wraps; list box and virtual list: stop, page 3
+    /// here) on five items, the third disabled: (name, from, step, rule, expected).
+    #[test]
+    fn step_wraps_or_stops_pages_and_starts_from_nothing() {
+        let five = [true, true, false, true, true];
+        let list = Rule {
+            ends: Ends::Stop,
+            page: 3,
+        };
+        type Row = (&'static str, Option<usize>, Step, Rule, Option<usize>);
+        let rows: [Row; 16] = [
+            (
+                "menu: Down from nothing is the first",
+                None,
+                Step::Next,
+                WRAP,
+                Some(0),
+            ),
+            (
+                "menu: Up from nothing is the last",
+                None,
+                Step::Previous,
+                WRAP,
+                Some(4),
+            ),
+            (
+                "menu: wraps past the last",
+                Some(4),
+                Step::Next,
+                WRAP,
+                Some(0),
+            ),
+            (
+                "menu: skips the disabled item",
+                Some(1),
+                Step::Next,
+                WRAP,
+                Some(3),
+            ),
+            (
+                "list: stops at the last",
+                Some(4),
+                Step::Next,
+                list,
+                Some(4),
+            ),
+            (
+                "list: stops at the first",
+                Some(0),
+                Step::Previous,
+                list,
+                Some(0),
+            ),
+            (
+                "list: skips the disabled item back",
+                Some(3),
+                Step::Previous,
+                list,
+                Some(1),
+            ),
+            (
+                "list: a page skips disabled items",
+                Some(0),
+                Step::PageDown,
+                list,
+                Some(4),
+            ),
+            (
+                "list: a page stops at the end",
+                Some(3),
+                Step::PageDown,
+                list,
+                Some(4),
+            ),
+            ("list: a page back", Some(4), Step::PageUp, list, Some(0)),
+            (
+                "list: a page from nothing is the first",
+                None,
+                Step::PageDown,
+                list,
+                Some(0),
+            ),
+            (
+                "list: a page up from nothing is the last",
+                None,
+                Step::PageUp,
+                list,
+                Some(4),
+            ),
+            ("home", Some(3), Step::First, list, Some(0)),
+            ("end", Some(0), Step::Last, WRAP, Some(4)),
+            ("a page never wraps", Some(4), Step::PageDown, WRAP, Some(4)),
+            ("first with nothing enabled", None, Step::First, list, None),
+        ];
+        for (name, from, key, rule, expected) in rows {
+            let enabled: &[bool] = match name {
+                "first with nothing enabled" => &[false, false],
+                _ => &five,
+            };
+            assert_eq!(step(enabled, from, key, rule), expected, "{name}");
+        }
+    }
+
     /// gpui-base's `tab_enters_on_the_selected_tab_and_leaves_with_one_press` and
+
     /// `without_a_selection_the_first_enabled_tab_is_the_stop`: (name, disabled, selected, focused, stop).
     #[test]
     fn one_tab_stop_focused_then_selected_then_first_enabled() {

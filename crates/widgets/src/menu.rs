@@ -59,6 +59,7 @@ use crate::{
     logical_anchor,
     positioner::window_margin,
     root::{Tab, TabPrev},
+    roving,
     state_style::{Customize, PartStyles, State, StateStyle},
     styled::StyledExt as _,
     theme_tokens::{ColorTokens, MotionTokens},
@@ -488,31 +489,14 @@ fn bound_shortcut(
     Some(shortcut_text(keystroke.modifiers(), keystroke.key(), os).into())
 }
 
-/// A move of the highlight.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Nav {
-    Next,
-    Prev,
-    First,
-    Last,
-}
+/// A move of the highlight: the one rule every widget shares.
+pub(crate) use crate::roving::Step as Nav;
 
 /// The row `nav` moves the highlight to, skipping rows that cannot be chosen, wrapping at the ends (component's
 /// `select_down`/`select_up`: Down from nothing is the first row, Up from nothing the last).
 pub(crate) fn navigate(items: &[MenuItem], from: Option<usize>, nav: Nav) -> Option<usize> {
-    let mut choosable = items
-        .iter()
-        .enumerate()
-        .filter(|(_, item)| item.choosable())
-        .map(|(index, _)| index);
-    let first = choosable.clone().next();
-    let last = choosable.clone().next_back();
-    match (nav, from) {
-        (Nav::First, _) | (Nav::Next, None) => first,
-        (Nav::Last, _) | (Nav::Prev, None) => last,
-        (Nav::Next, Some(from)) => choosable.find(|index| *index > from).or(first),
-        (Nav::Prev, Some(from)) => choosable.rfind(|index| *index < from).or(last),
-    }
+    let choosable: Vec<bool> = items.iter().map(MenuItem::choosable).collect();
+    roving::step(&choosable, from, nav, roving::WRAP)
 }
 
 /// What Right or Left does in a menu.
@@ -1829,7 +1813,7 @@ fn render_level(
                 }
             };
             let next = on(|s, d, _, cx| s.navigate(d, Nav::Next, cx));
-            let prev = on(|s, d, _, cx| s.navigate(d, Nav::Prev, cx));
+            let prev = on(|s, d, _, cx| s.navigate(d, Nav::Previous, cx));
             let first = on(|s, d, _, cx| s.navigate(d, Nav::First, cx));
             let last = on(|s, d, _, cx| s.navigate(d, Nav::Last, cx));
             let left = on(|s, d, w, cx| s.on_horizontal(d, false, w, cx));

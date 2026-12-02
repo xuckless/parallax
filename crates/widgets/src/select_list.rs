@@ -31,6 +31,7 @@ use crate::{
     LayoutDirection, MotionTokens, PartStyles, Popup, State, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
     part_style::{Pointer, PointerStyle, apply_part, bare},
+    roving::{self, Ends, Rule, Step},
 };
 
 /// The key context a select's or combobox's outer element takes while its list is open: Tab and Alt+Up commit then.
@@ -343,6 +344,12 @@ pub fn transition(
     }
 }
 
+/// A list box's moves (APG listbox, React Aria's list keyboard delegate): stop at the ends, page by [`PAGE_SIZE`].
+pub(crate) const LISTBOX: Rule = Rule {
+    ends: Ends::Stop,
+    page: PAGE_SIZE,
+};
+
 /// Where `target` puts the active option, from `from`. Disabled options are skipped; a move past either end stays.
 pub fn resolve(
     target: Target,
@@ -350,31 +357,19 @@ pub fn resolve(
     selected: Option<usize>,
     enabled: &[bool],
 ) -> Option<usize> {
-    let first = enabled.iter().position(|&on| on);
-    let last = enabled.iter().rposition(|&on| on);
-    let next = |from: Option<usize>| match from {
-        None => first,
-        Some(ix) => (ix + 1..enabled.len())
-            .find(|&next| enabled[next])
-            .or(Some(ix)),
-    };
-    let previous = |from: Option<usize>| match from {
-        None => last,
-        Some(ix) => (0..ix).rev().find(|&prev| enabled[prev]).or(Some(ix)),
-    };
-    let page =
-        |step: &dyn Fn(Option<usize>) -> Option<usize>| (0..PAGE_SIZE).fold(from, |at, _| step(at));
+    let is_enabled = |ix: usize| enabled.get(ix).copied().unwrap_or(false);
+    let step = |step: Step| roving::step(enabled, from, step, LISTBOX);
     match target {
         Target::Selected => selected
-            .filter(|&ix| enabled.get(ix).copied().unwrap_or(false))
-            .or(first),
-        Target::First => first,
-        Target::Last => last,
-        Target::Next => next(from),
-        Target::Previous => previous(from),
-        Target::PageDown => page(&next),
-        Target::PageUp => page(&previous),
-        Target::Index(ix) if enabled.get(ix).copied().unwrap_or(false) => Some(ix),
+            .filter(|&ix| is_enabled(ix))
+            .or_else(|| roving::step(enabled, None, Step::First, LISTBOX)),
+        Target::First => step(Step::First),
+        Target::Last => step(Step::Last),
+        Target::Next => step(Step::Next),
+        Target::Previous => step(Step::Previous),
+        Target::PageDown => step(Step::PageDown),
+        Target::PageUp => step(Step::PageUp),
+        Target::Index(ix) if is_enabled(ix) => Some(ix),
         Target::Index(_) => from,
     }
 }

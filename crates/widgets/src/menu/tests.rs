@@ -48,14 +48,19 @@ fn navigation_skips_what_cannot_be_chosen_and_wraps() {
             Nav::Next,
             Some(0),
         ),
-        ("up from nothing is the last row", None, Nav::Prev, Some(4)),
+        (
+            "up from nothing is the last row",
+            None,
+            Nav::Previous,
+            Some(4),
+        ),
         (
             "down skips the separator and the disabled row",
             Some(0),
             Nav::Next,
             Some(3),
         ),
-        ("up skips them too", Some(3), Nav::Prev, Some(0)),
+        ("up skips them too", Some(3), Nav::Previous, Some(0)),
         (
             "down from the last wraps to the first",
             Some(4),
@@ -65,7 +70,7 @@ fn navigation_skips_what_cannot_be_chosen_and_wraps() {
         (
             "up from the first wraps to the last",
             Some(0),
-            Nav::Prev,
+            Nav::Previous,
             Some(4),
         ),
         ("home", Some(3), Nav::First, Some(0)),

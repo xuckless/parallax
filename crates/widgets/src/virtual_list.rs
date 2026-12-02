@@ -34,10 +34,11 @@ use crate::{
     reorder::{
         MoveRowDown, MoveRowUp, OnReorder, ReorderState, RowReorder, Shift, drag_layer, edge_scroll,
     },
+    roving::{self, Step},
     scroll_view::{
         IndicatorSlot, Refresh, RefreshHandler, Refresher, ScrollViewMotion, indicator, pull_layer,
     },
-    select_list::PAGE_SIZE,
+    select_list::LISTBOX,
 };
 
 actions!(
@@ -242,18 +243,17 @@ impl Layout {
     /// Where a key moves the highlight from `from` (none: nothing highlighted yet).
     fn moved(&self, from: Option<RowIndex>, key: Move) -> Option<RowIndex> {
         let rows: Vec<RowIndex> = self.rows().collect();
-        let last = rows.len().checked_sub(1)?;
         let at = from.and_then(|from| rows.iter().position(|row| *row == from));
-        // Key → new position (React Aria's keyboard delegate: arrows stop at the ends, pages move ten).
-        let to = match (key, at) {
-            (Move::First, _) | (Move::Down | Move::PageDown, None) => 0,
-            (Move::Last, _) | (Move::Up | Move::PageUp, None) => last,
-            (Move::Up, Some(at)) => at.saturating_sub(1),
-            (Move::Down, Some(at)) => (at + 1).min(last),
-            (Move::PageUp, Some(at)) => at.saturating_sub(PAGE_SIZE),
-            (Move::PageDown, Some(at)) => (at + PAGE_SIZE).min(last),
+        // Key → move: a list box's (React Aria's keyboard delegate: arrows stop at the ends, pages move ten).
+        let step = match key {
+            Move::Up => Step::Previous,
+            Move::Down => Step::Next,
+            Move::PageUp => Step::PageUp,
+            Move::PageDown => Step::PageDown,
+            Move::First => Step::First,
+            Move::Last => Step::Last,
         };
-        rows.get(to).copied()
+        roving::step(&vec![true; rows.len()], at, step, LISTBOX).map(|to| rows[to])
     }
 }
 
