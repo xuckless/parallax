@@ -301,6 +301,18 @@ impl Curve for ThreePointCubic {
     }
 }
 
+// stand-in until fix-motion lands: their identical `impl Curve for Rc<C>`.
+/// A shared curve is the curve it shares.
+impl<C: Curve + ?Sized> Curve for std::rc::Rc<C> {
+    fn transform_internal(&self, t: f32) -> f32 {
+        (**self).transform_internal(t)
+    }
+
+    fn transform(&self, t: f32) -> f32 {
+        (**self).transform(t)
+    }
+}
+
 /// A curve run backwards and upside down: `1 - curve(1 - t)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FlippedCurve<C>(pub C);

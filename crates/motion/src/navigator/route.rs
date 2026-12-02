@@ -100,16 +100,10 @@ impl RouteAnimation {
 
     /// Flutter's `ReverseAnimation`: `1 - value`, and every status flipped.
     pub fn reversed(self) -> Self {
-        let flip = |status| match status {
-            AnimationStatus::Dismissed => AnimationStatus::Completed,
-            AnimationStatus::Forward => AnimationStatus::Reverse,
-            AnimationStatus::Reverse => AnimationStatus::Forward,
-            AnimationStatus::Completed => AnimationStatus::Dismissed,
-        };
         Self {
             value: 1. - self.value,
-            status: flip(self.status),
-            direction: flip(self.direction),
+            status: self.status.reversed(),
+            direction: self.direction.reversed(),
         }
     }
 }

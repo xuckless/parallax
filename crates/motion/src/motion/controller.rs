@@ -65,6 +65,17 @@ impl AnimationStatus {
             AnimationStatus::Reverse | AnimationStatus::Dismissed => false,
         }
     }
+
+    // stand-in until fix-motion lands: their identical `AnimationStatus::reversed`.
+    /// The status through Flutter's `ReverseAnimation`: forward and reverse swap, as do completed and dismissed.
+    pub fn reversed(self) -> AnimationStatus {
+        match self {
+            AnimationStatus::Dismissed => AnimationStatus::Completed,
+            AnimationStatus::Forward => AnimationStatus::Reverse,
+            AnimationStatus::Reverse => AnimationStatus::Forward,
+            AnimationStatus::Completed => AnimationStatus::Dismissed,
+        }
+    }
 }
 
 /// A notification Flutter's controller sends its listeners: value listeners get `Value`, status listeners `Status`.

@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     Animatable, Curve, Tween,
-    curves::Interval,
+    curves::{FlippedCurve, Interval},
     motion::{AnimationController, AnimationStatus, CurvedAnimation},
     navigator::RouteId,
 };
@@ -79,11 +79,10 @@ impl Manifest {
             HeroFlightDirection::Pop => (self.from.route, &self.from_hero),
         };
         let curve = hero.curve.clone();
-        let reverse_curve = hero.reverse_curve.clone().unwrap_or_else(|| {
-            // `curve.flipped`.
-            let curve = curve.clone();
-            Rc::new(move |t: f32| 1.0 - curve.transform(1.0 - t))
-        });
+        let reverse_curve = hero
+            .reverse_curve
+            .clone()
+            .unwrap_or_else(|| Rc::new(FlippedCurve(curve.clone())));
         let reverse_curve = (!self.is_diverted).then_some(reverse_curve);
         (route, CurvedAnimation::new(curve, reverse_curve))
     }
@@ -192,16 +191,6 @@ pub(crate) struct Course {
     pub(crate) shuttle: Shuttle,
 }
 
-/// `AnimationStatus` through `ReverseAnimation`.
-fn reverse_status(status: AnimationStatus) -> AnimationStatus {
-    match status {
-        AnimationStatus::Forward => AnimationStatus::Reverse,
-        AnimationStatus::Reverse => AnimationStatus::Forward,
-        AnimationStatus::Completed => AnimationStatus::Dismissed,
-        AnimationStatus::Dismissed => AnimationStatus::Completed,
-    }
-}
-
 impl Course {
     /// Reads the route animation: the manifest's curved value, and the proxy's value and status. A route that left
     /// the navigator reads as dismissed (`kAlwaysDismissedAnimation`).
@@ -213,7 +202,7 @@ impl Course {
         self.curved_value = curved;
         (self.value, self.status) = match self.proxy {
             Proxy::Forward => (curved, parent_status),
-            Proxy::Reverse => (1.0 - curved, reverse_status(parent_status)),
+            Proxy::Reverse => (1.0 - curved, parent_status.reversed()),
             Proxy::From(begin) => (Tween::new(begin, 1.0).evaluate(curved), parent_status),
         };
     }
@@ -261,13 +250,11 @@ impl Course {
 
 /// A hero flight's lifecycle (`_HeroFlight`). No flight for a tag is Flutter's idle; a flight that lands is removed.
 pub(crate) enum Flight {
-    /// Started by a push or a pop (`start`).
+    /// Started by a push or a pop (`start`), or retargeted mid-flight by a new one (`divert`).
     Flying(Course),
-    /// Retargeted mid-flight by a new push or pop (`divert`).
-    Diverted(Course),
     /// Its animation stopped while a user gesture still holds the route (`_scheduledPerformAnimationUpdate`): it lands
     /// when the gesture ends, unless the animation runs again.
-    Landing { course: Course, diverted: bool },
+    Landing(Course),
 }
 
 /// What happens to a flight.
@@ -341,31 +328,16 @@ impl Flight {
 
     pub(crate) fn course(&self) -> &Course {
         match self {
-            Flight::Flying(course) | Flight::Diverted(course) | Flight::Landing { course, .. } => {
-                course
-            }
-        }
-    }
-
-    fn into_parts(self) -> (Course, bool) {
-        match self {
-            Flight::Flying(course) => (course, false),
-            Flight::Diverted(course) => (course, true),
-            Flight::Landing { course, diverted } => (course, diverted),
-        }
-    }
-
-    fn flying(course: Course, diverted: bool) -> Flight {
-        match diverted {
-            false => Flight::Flying(course),
-            true => Flight::Diverted(course),
+            Flight::Flying(course) | Flight::Landing(course) => course,
         }
     }
 
     /// The one transition function: flight × event → next flight or landing, with the hero changes to apply.
     pub(crate) fn next(self, event: FlightEvent, effects: &mut Vec<HeroEffect>) -> Next {
-        let landing = matches!(self, Flight::Landing { .. });
-        let (mut course, diverted) = self.into_parts();
+        let (landing, mut course) = match self {
+            Flight::Flying(course) => (false, course),
+            Flight::Landing(course) => (true, course),
+        };
         match event {
             FlightEvent::Frame {
                 controllers,
@@ -377,14 +349,14 @@ impl Flight {
                 course.on_tick(to_location);
                 match (landing, user_gesture_in_progress) {
                     // The gesture ended: perform the delayed status update with the current status.
-                    (true, false) => perform(course, diverted, effects),
-                    (true, true) => Next::Flight(Flight::Landing { course, diverted }),
+                    (true, false) => perform(course, effects),
+                    (true, true) => Next::Flight(Flight::Landing(course)),
                     // `_handleAnimationUpdate`; the animation will not finish until the user lifts their finger.
                     (false, true) if course.status != status => {
-                        Next::Flight(Flight::Landing { course, diverted })
+                        Next::Flight(Flight::Landing(course))
                     }
-                    (false, false) if course.status != status => perform(course, diverted, effects),
-                    (false, _) => Next::Flight(Flight::flying(course, diverted)),
+                    (false, false) if course.status != status => perform(course, effects),
+                    (false, _) => Next::Flight(Flight::Flying(course)),
                 }
             }
             FlightEvent::Divert(manifest, controllers) => {
@@ -393,8 +365,8 @@ impl Flight {
             FlightEvent::Abort => {
                 course.aborted = true;
                 Next::Flight(match landing {
-                    true => Flight::Landing { course, diverted },
-                    false => Flight::flying(course, diverted),
+                    true => Flight::Landing(course),
+                    false => Flight::Flying(course),
                 })
             }
             FlightEvent::UserGestureStopped => {
@@ -405,8 +377,8 @@ impl Flight {
                     && course.status.is_dismissed();
                 match (invalid, landing) {
                     (true, _) => land(course, AnimationStatus::Dismissed, effects),
-                    (false, true) => perform(course, diverted, effects),
-                    (false, false) => Next::Flight(Flight::flying(course, diverted)),
+                    (false, true) => perform(course, effects),
+                    (false, false) => Next::Flight(Flight::Flying(course)),
                 }
             }
         }
@@ -414,9 +386,9 @@ impl Flight {
 }
 
 /// `_performAnimationUpdate`: land once the animation stopped.
-fn perform(course: Course, diverted: bool, effects: &mut Vec<HeroEffect>) -> Next {
+fn perform(course: Course, effects: &mut Vec<HeroEffect>) -> Next {
     match course.status.is_animating() {
-        true => Next::Flight(Flight::flying(course, diverted)),
+        true => Next::Flight(Flight::Flying(course)),
         false => {
             let status = course.status;
             land(course, status, effects)
@@ -495,5 +467,5 @@ fn divert(
     course.to = manifest.to;
     course.is_user_gesture_transition = manifest.is_user_gesture_transition;
     course.read(controllers);
-    Flight::Diverted(course)
+    Flight::Flying(course)
 }

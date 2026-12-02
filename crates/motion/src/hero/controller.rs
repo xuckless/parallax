@@ -6,8 +6,9 @@
 // `NavigatorObserver`; the post-frame callback that measures the heroes is a pending transition resolved on the next
 // frame from the bounds the heroes recorded (patch 0096); the "two heroes share a tag" `FlutterError` is
 // `Error::DuplicateHeroTag` (no flight for that transition). A route with no heroes skips the measuring frame (it could
-// not start a flight). Reduce motion: no flight, the heroes move with their pages. Dropped: `dispose`, nested
-// navigators, `HeroMode`, the `PageRoute` type checks (every navigator route is a page route).
+// not start a flight). Reduce motion (`HeroController::reduce_motion`, resolved against the OS setting): no flight,
+// the heroes move with their pages. Dropped: `dispose`, nested navigators, `HeroMode`, the `PageRoute` type checks
+// (every navigator route is a page route).
 
 //! `HeroController`: matches the heroes of the routes a navigation leaves and shows, and starts, diverts and lands
 //! their flights.
@@ -22,27 +23,34 @@ use super::{
 };
 use crate::{
     Error,
-    motion::AnimationStatus,
+    motion::{AnimationStatus, ReduceMotion},
     navigator::{NavigatorEvent, RouteId, RouteRef, history::History},
 };
 
 /// A navigation whose heroes are matched on the next frame (`_maybeStartHeroTransition`'s post-frame callback).
-struct Transition {
+struct HeroTransition {
     from: RouteId,
     to: RouteId,
     /// `None`: no flight (reduce motion, or neither a push nor a pop); existing flights abort and the destination
     /// route's heroes show again.
     direction: Option<HeroFlightDirection>,
     is_user_gesture_transition: bool,
-    /// The destination route is built offstage until then, to measure its heroes (`toRoute.offstage`).
-    measuring: bool,
-    /// The destination route was not built on the last frame; it gets one more.
-    waited: bool,
+    wait: Wait,
+}
+
+/// The frame a pending [`HeroTransition`] waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wait {
+    /// The next frame, which builds the destination route offstage to measure its heroes (`toRoute.offstage`).
+    Measure,
+    /// The next frame that builds the destination route.
+    Build,
+    /// The destination route was not built on the last frame: the next frame decides, built or not.
+    Retry,
 }
 
 /// A flight to paint this frame: its rect in the navigator, its opacity, and what flies.
 pub(crate) struct FlightPaint {
-    pub(crate) tag: ElementId,
     pub(crate) rect: Bounds<Pixels>,
     pub(crate) opacity: f32,
     pub(crate) animation: f32,
@@ -53,9 +61,12 @@ pub(crate) struct FlightPaint {
 /// has one; set another with [`Navigator::set_hero_controller`](crate::navigator::Navigator::set_hero_controller).
 pub struct HeroController {
     create_rect_tween: Option<CreateRectTween>,
+    /// Whether flights answer the OS reduce-motion setting: reduced, no hero flies (the heroes move with their
+    /// pages). Stand-in until fix-motion lands: their per-kind reduce table gets a hero row (no flight).
+    reduce_motion: ReduceMotion,
     /// The heroes in motion, by tag, in start order.
     flights: Vec<(ElementId, Flight)>,
-    pending: Vec<Transition>,
+    pending: Vec<HeroTransition>,
     /// Heroes a flight hides, with their size at take-off (`_HeroState._placeholderSize`).
     hidden: HashMap<HeroKey, Size<Pixels>>,
     /// The navigator's `userGestureInProgress` as the observer events report it.
@@ -78,6 +89,7 @@ impl HeroController {
     pub fn new() -> Self {
         Self {
             create_rect_tween: None,
+            reduce_motion: ReduceMotion::System,
             flights: Vec::new(),
             pending: Vec::new(),
             hidden: HashMap::new(),
@@ -100,6 +112,13 @@ impl HeroController {
         self
     }
 
+    /// How flights answer the OS reduce-motion setting (default [`ReduceMotion::System`]: no flight when the OS asks
+    /// for less motion).
+    pub fn reduce_motion(mut self, reduce_motion: ReduceMotion) -> Self {
+        self.reduce_motion = reduce_motion;
+        self
+    }
+
     /// The last transition error since the previous call: two heroes with one tag in a route
     /// ([`Error::DuplicateHeroTag`]).
     pub fn take_error(&mut self) -> Option<Error> {
@@ -111,15 +130,16 @@ impl HeroController {
         !self.flights.is_empty()
     }
 
-    /// `didChangeTop`, `didStartUserGesture`, `didStopUserGesture`. `has_heroes` says whether a route built a hero on
-    /// the last frame.
+    /// `didChangeTop`, `didStartUserGesture`, `didStopUserGesture`. `os_reduce_motion` is `App::reduce_motion`;
+    /// `has_heroes` says whether a route built a hero on the last frame.
     pub(crate) fn observe(
         &mut self,
         event: &NavigatorEvent,
         history: &History,
-        reduce_motion: bool,
+        os_reduce_motion: bool,
         has_heroes: impl Fn(RouteId) -> bool,
     ) {
+        let reduce_motion = self.reduce_motion.resolve(os_reduce_motion);
         let start = |this: &mut Self, from: &RouteRef, to: &RouteRef, gesture: bool| {
             this.maybe_start_hero_transition(
                 from.id,
@@ -197,14 +217,17 @@ impl HeroController {
             _ => {}
         }
         let direction = direction.filter(|_| !reduce_motion);
-        self.pending.push(Transition {
+        // Putting the route offstage for a frame lets us measure where its heroes will end up.
+        let wait = match direction.is_some() && from_has_heroes && to_controller.value() == 0.0 {
+            true => Wait::Measure,
+            false => Wait::Build,
+        };
+        self.pending.push(HeroTransition {
             from,
             to,
             direction,
             is_user_gesture_transition,
-            // Putting the route offstage for a frame lets us measure where its heroes will end up.
-            measuring: direction.is_some() && from_has_heroes && to_controller.value() == 0.0,
-            waited: false,
+            wait,
         });
     }
 
@@ -217,7 +240,7 @@ impl HeroController {
     pub(crate) fn is_measuring(&self, route: RouteId) -> bool {
         self.pending
             .iter()
-            .any(|transition| transition.measuring && transition.to == route)
+            .any(|transition| transition.wait == Wait::Measure && transition.to == route)
     }
 
     /// The heroes of `route` a flight hides, with their sizes.
@@ -243,14 +266,17 @@ impl HeroController {
             match (
                 present(transition.from) && present(transition.to),
                 built.routes.contains(&transition.to),
+                transition.wait,
             ) {
                 // If either route left the navigator before this frame, don't start a transition.
-                (false, _) => {}
-                (true, false) if !transition.waited => {
-                    transition.waited = true;
+                (false, _, _) => {}
+                (true, false, Wait::Measure | Wait::Build) => {
+                    transition.wait = Wait::Retry;
                     self.pending.push(transition);
                 }
-                (true, _) => self.start_hero_transition(&transition, built, locate, controllers),
+                (true, true, _) | (true, false, Wait::Retry) => {
+                    self.start_hero_transition(&transition, built, locate, controllers)
+                }
             }
         }
         let gesture = self.user_gesture_in_progress;
@@ -294,7 +320,7 @@ impl HeroController {
     /// one (`_startHeroTransition`).
     fn start_hero_transition(
         &mut self,
-        transition: &Transition,
+        transition: &HeroTransition,
         built: &Built,
         locate: &dyn Fn(RouteId, &ElementId) -> Option<Bounds<Pixels>>,
         controllers: Controllers,
@@ -396,14 +422,22 @@ impl HeroController {
         self.apply(effects);
     }
 
+    /// The rect `tag`'s flight painted in on the last frame, in the navigator.
+    #[cfg(test)]
+    pub(crate) fn flight_rect(&self, tag: &ElementId) -> Option<Bounds<Pixels>> {
+        self.flights
+            .iter()
+            .find(|(flying, _)| flying == tag)
+            .map(|(_, flight)| flight.course().rect())
+    }
+
     /// The flights to paint this frame, in start order.
     pub(crate) fn flights(&self) -> Vec<FlightPaint> {
         self.flights
             .iter()
-            .map(|(tag, flight)| {
+            .map(|(_, flight)| {
                 let course = flight.course();
                 FlightPaint {
-                    tag: tag.clone(),
                     rect: course.rect(),
                     opacity: course.opacity(),
                     animation: course.animation_value(),
