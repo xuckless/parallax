@@ -3,9 +3,11 @@
 // packages/flutter/lib/src/cupertino/list_section.dart @ 3.50.1. Copyright 2014 The Flutter Authors. BSD-3-Clause,
 // see third_party/flutter/LICENSE.
 
-//! The theme's list, scroll view, card and avatar tokens (docs/widgets-lists.md). Plain data like the other groups
+//! The theme's list, scroll view, scrollbar, card and avatar tokens (docs/widgets-lists.md). Plain data like the other groups
 //! in theme_tokens.rs; the one platform-dependent value, the pull-to-refresh style, comes from [`RefreshStyle::of`]'s
 //! table.
+
+use std::time::Duration;
 
 use gpui::{Pixels, px};
 use parallax_platform::Target;
@@ -119,6 +121,13 @@ pub struct ListTokens {
     pub avatar_sizes: [Pixels; 5],
     /// A card's inner padding.
     pub card_padding: Pixels,
+    /// A scrollbar thumb's thickness at rest and under the pointer or a drag (gpui-kit's 6 and 8), its distance
+    /// from the edge, its least length (gpui-kit's 48) and how long an auto-hiding bar stays after a scroll (2 s).
+    pub scrollbar_thumb: Pixels,
+    pub scrollbar_thumb_active: Pixels,
+    pub scrollbar_inset: Pixels,
+    pub scrollbar_min_thumb: Pixels,
+    pub scrollbar_idle: Duration,
 }
 
 impl ListTokens {
@@ -141,6 +150,11 @@ impl ListTokens {
             spinner_size: px(28.),
             avatar_sizes: [px(16.), px(24.), px(32.), px(48.), px(80.)],
             card_padding: px(16.),
+            scrollbar_thumb: px(6.),
+            scrollbar_thumb_active: px(8.),
+            scrollbar_inset: px(4.),
+            scrollbar_min_thumb: px(48.),
+            scrollbar_idle: Duration::from_secs(2),
         }
     }
 }

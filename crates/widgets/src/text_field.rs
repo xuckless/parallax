@@ -131,6 +131,8 @@ pub struct TextField {
     configuration: TextInputConfiguration,
     editing: Editing,
     lines: LineMode,
+    /// A text area's scrollbar (one line never shows one).
+    scrollbars: crate::Scrollbars,
     max_length: Option<MaxLength>,
     mask: MaskPattern,
     leading: Option<Slot>,
@@ -217,6 +219,7 @@ impl TextField {
             configuration: TextInputConfiguration::default(),
             editing: Editing::Editable,
             lines: LineMode::Single,
+            scrollbars: crate::Scrollbars::Auto,
             max_length: None,
             mask: MaskPattern::None,
             leading: None,
@@ -294,6 +297,12 @@ impl TextField {
             max_rows,
             submit,
         };
+        self
+    }
+
+    /// Whether a text area shows a scrollbar once its text outgrows `max_rows` (default by pointer type).
+    pub fn scrollbar(mut self, scrollbars: crate::Scrollbars) -> Self {
+        self.scrollbars = scrollbars;
         self
     }
 
@@ -1429,28 +1438,44 @@ impl Render for TextField {
             .text_size(text_size)
             .children(leading)
             .child(
-                // The text's scroll view: GPUI's, so it scrolls by wheel, touchpad and finger with the platform's
-                // physics; the field keeps the caret in it by asking it to reveal the caret.
-                match self.lines {
-                    LineMode::Single => div().id("text").overflow_x_scroll(),
-                    LineMode::Multi {
-                        min_rows, max_rows, ..
-                    } => div()
-                        .id("text")
-                        .overflow_y_scroll()
-                        .min_h(line_height * min_rows as f32)
-                        .when_some(max_rows, |this, max| {
-                            this.max_h(line_height * max.max(min_rows) as f32)
-                        }),
-                }
-                .track_scroll(&self.scroll)
-                // The platform's scroll physics (flings) with no overscroll indicator: at the text's edge a drag
-                // goes on to the views around the field (patch 0111's chaining), as Android's `EditText` hands off.
-                .overscroll(gpui::overscroll::Overscroll::Bounce)
-                .flex_1()
-                .min_w_0()
-                .child(TextElement { field: cx.entity() })
-                .refine_style(&self.parts.resolve(TextFieldPart::Input, &states)),
+                // A text area's scrollbar overlays its scroll view, so both sit in one box.
+                div()
+                    .relative()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        // The text's scroll view: GPUI's, so it scrolls by wheel, touchpad and finger with the platform's
+                        // physics; the field keeps the caret in it by asking it to reveal the caret.
+                        match self.lines {
+                            LineMode::Single => div().id("text").overflow_x_scroll(),
+                            LineMode::Multi {
+                                min_rows, max_rows, ..
+                            } => div()
+                                .id("text")
+                                .overflow_y_scroll()
+                                .min_h(line_height * min_rows as f32)
+                                .when_some(max_rows, |this, max| {
+                                    this.max_h(line_height * max.max(min_rows) as f32)
+                                }),
+                        }
+                        .track_scroll(&self.scroll)
+                        // The platform's scroll physics (flings) with no overscroll indicator: at the text's edge a drag
+                        // goes on to the views around the field (patch 0111's chaining), as Android's `EditText` hands off.
+                        .overscroll(gpui::overscroll::Overscroll::Bounce)
+                        .flex_1()
+                        .min_w_0()
+                        .child(TextElement { field: cx.entity() })
+                        .refine_style(&self.parts.resolve(TextFieldPart::Input, &states)),
+                    )
+                    .children(match self.lines {
+                        LineMode::Single => None,
+                        LineMode::Multi { .. } => self.scrollbars.bar(
+                            "text-scrollbar",
+                            &self.scroll,
+                            crate::ScrollbarAxis::Vertical,
+                        ),
+                    }),
             )
             .children(trailing)
             .refine_style(&self.parts.resolve(TextFieldPart::Field, &states));

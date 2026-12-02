@@ -24,7 +24,8 @@ use gpui::{
 use web_time::Instant;
 
 use crate::{
-    ActiveTheme as _, ListRow, ListStyle, PartStyles, ScrollViewPart, Separators, StyledExt as _,
+    ActiveTheme as _, ListRow, ListStyle, PartStyles, ScrollViewPart, ScrollbarAxis, Scrollbars,
+    Separators, StyledExt as _,
     actions::{
         Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
     },
@@ -614,6 +615,7 @@ pub struct VirtualList {
     text_value: Option<TextValue>,
     on_reorder: Option<OnRowReorder>,
     move_labels: [SharedString; 2],
+    scrollbars: Scrollbars,
     sticky: bool,
     list_style: ListStyle,
     separators: Separators,
@@ -637,6 +639,7 @@ impl VirtualList {
             text_value: None,
             on_reorder: None,
             move_labels: ["Move up".into(), "Move down".into()],
+            scrollbars: Scrollbars::Auto,
             sticky: true,
             list_style: ListStyle::Plain,
             separators: Separators::Inset,
@@ -672,6 +675,12 @@ impl VirtualList {
         on_reorder: impl Fn(RowIndex, RowIndex, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_reorder = Some(Rc::new(on_reorder));
+        self
+    }
+
+    /// Whether it shows a scrollbar (default by pointer type).
+    pub fn scrollbar(mut self, scrollbars: Scrollbars) -> Self {
+        self.scrollbars = scrollbars;
         self
     }
 
@@ -1093,6 +1102,11 @@ impl RenderOnce for VirtualList {
                     }
                 })
             }))
+            .children(self.scrollbars.bar(
+                ElementId::Name(format!("{}-scrollbar", self.id).into()),
+                &list_state,
+                ScrollbarAxis::Vertical,
+            ))
             .children(sticky)
             .children(self.refresh.is_some().then(|| {
                 let state = state.clone();

@@ -19,7 +19,8 @@ use parallax_motion::{Motion, Transition};
 use web_time::Instant;
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StateStyle, StyledExt as _,
+    ActiveTheme as _, Customize, MotionTokens, PartStyles, ScrollbarAxis, Scrollbars, State,
+    StateStyle, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     refresh::{RefreshEffect, RefreshInput, RefreshState},
     theme_lists::RefreshRule,
@@ -471,6 +472,7 @@ pub struct ScrollView {
     handle: Option<ScrollHandle>,
     focus: Option<FocusHandle>,
     accessibility_id: Option<SharedString>,
+    scrollbars: Scrollbars,
 }
 
 /// Per-scroll-view state kept across frames.
@@ -495,6 +497,7 @@ impl ScrollView {
             handle: None,
             focus: None,
             accessibility_id: None,
+            scrollbars: Scrollbars::Auto,
         }
     }
 
@@ -538,6 +541,12 @@ impl ScrollView {
     /// Scrolls with the app's handle (to read or set the offset) instead of its own.
     pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
         self.handle = Some(handle.clone());
+        self
+    }
+
+    /// Whether it shows a scrollbar (default by pointer type: auto-hiding for a finger, always for a mouse).
+    pub fn scrollbar(mut self, scrollbars: Scrollbars) -> Self {
+        self.scrollbars = scrollbars;
         self
     }
 
@@ -766,6 +775,11 @@ impl RenderOnce for ScrollView {
                     handle.offset().y >= px(0.)
                 })
             }))
+            .children(self.scrollbars.bar(
+                ElementId::Name(format!("{}-scrollbar", self.id).into()),
+                &handle,
+                ScrollbarAxis::Vertical,
+            ))
             .children(indicator)
             .refine_style(&self.style)
             .refine_style(&self.parts.resolve(ScrollViewPart::Root, &states))

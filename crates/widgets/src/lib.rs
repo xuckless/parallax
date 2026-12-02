@@ -53,6 +53,7 @@ pub mod list;
 pub mod refresh;
 pub mod reorder;
 pub mod scroll_view;
+pub mod scrollbar;
 pub mod swipe;
 pub mod theme_lists;
 pub mod virtual_list;
@@ -89,6 +90,10 @@ pub use refresh::{RefreshEffect, RefreshInput, RefreshState};
 pub use root::{Root, RootPlugin};
 pub use scroll_view::{
     IndicatorSlot, RefreshHandler, ScrollView, ScrollViewMotion, ScrollViewPart,
+};
+pub use scrollbar::{
+    Scrollbar, ScrollbarAxis, ScrollbarHandle, ScrollbarMode, ScrollbarMotion, ScrollbarPart,
+    Scrollbars,
 };
 pub use select::{Select, SelectEvent, SelectState};
 pub use select_list::{ListInput, ListPopup, SelectItem, Target};

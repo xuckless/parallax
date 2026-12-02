@@ -1808,9 +1808,16 @@ fn render_level(
                 .min_h_0()
                 .max_h(size.menu_max_height)
                 .overflow_y_scroll()
-                .when_some(scroll, |this, scroll| this.track_scroll(&scroll))
+                .when_some(scroll.clone(), |this, scroll| this.track_scroll(&scroll))
                 .children(blocks),
         )
+        .children(scroll.and_then(|scroll| {
+            crate::Scrollbars::Auto.bar(
+                ("menu-scrollbar", depth),
+                &scroll,
+                crate::ScrollbarAxis::Vertical,
+            )
+        }))
         .when_some(level, |this, (focus, ..)| {
             let (confirm_state, type_state, out_state) =
                 (state.clone(), state.clone(), state.clone());

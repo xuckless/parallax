@@ -537,6 +537,15 @@ pub(crate) fn anchored_list<S: ListOwner>(
             }
         })
         .children(options);
+    let scroll = read.surface().scroll.clone();
+    let list = div()
+        .relative()
+        .child(list)
+        .children(crate::Scrollbars::Auto.bar(
+            "listbox-scrollbar",
+            &scroll,
+            crate::ScrollbarAxis::Vertical,
+        ));
     popup.content(list)
 }
 
