@@ -100,6 +100,13 @@ and parallax-gpui-ios its Dynamic Type text scale (FlutterViewController.mm, pat
 Copyright 2014 The Flutter Authors. All rights reserved.
 Parallax is not affiliated with or endorsed by Google or the Flutter project.
 
+parallax-motion ports Flutter's animation curves and tweens (packages/flutter/lib/src/animation/curves.dart,
+tween.dart, tween_sequence.dart, 3.50.1) and dart:ui's lerp rules (lerp.dart, painting.dart), under the BSD 3-Clause
+License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors. It also ports the Dart SDK's seeded Random
+(https://github.com/dart-lang/sdk, sdk/lib/_internal/vm/lib/math_patch.dart @ fa8c1270c3), under the BSD 3-Clause
+License (LICENSE-DART in parallax-motion, third_party/dart/LICENSE, third_party/dart/PORTED.md). Copyright 2012, the
+Dart project authors.
+
 cargo-parallax's generated Android build.gradle adapts the release signing sample of Flutter's Android
 deployment guide (https://github.com/flutter/website, sites/docs/src/content/deployment/android.md @ 7c32e59),
 whose code samples are licensed under the BSD 3-Clause License. See third_party/flutter-website/LICENSE
