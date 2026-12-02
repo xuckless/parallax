@@ -13,9 +13,9 @@ use parallax::gpui::{
 use parallax::parallax_widgets::{
     ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
     CloseReason, Combobox, ComboboxState, DateEntry, DatePicker, DatePickerState, DateRangePreset,
-    Detent, Dialog, DropdownMenu, Granularity, HourCycle, KeyboardBehavior, LabelSide, MenuBuilder, MenuItem, Modals,
-    PickerPresentation, Placement, Popover, Radio, RadioGroup, Select, SelectItem, SelectState,
-    Slider, SliderState, Switch, TimeField, TimeFieldState, Tooltip,
+    Detent, Dialog, DropdownMenu, Granularity, HourCycle, KeyboardBehavior, LabelSide, MenuBuilder,
+    MenuItem, Modals, PickerPresentation, Placement, Popover, Radio, RadioGroup, Select,
+    SelectItem, SelectState, Slider, SliderState, Switch, TimeField, TimeFieldState, Tooltip,
     actions::{Cancel, Confirm},
     jiff::civil::{Time, date},
     text_field,
