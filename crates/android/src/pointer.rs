@@ -702,7 +702,12 @@ mod tests {
             ),
             ("stamped_at_the_read_is_now", 1_000_000, 1_000_000, 0),
             ("stamped_after_the_read_is_now", 1_000_000, 1_000_500, 0),
-            ("stamped_at_i64_max_does_not_overflow", 0, i64::MAX, 0),
+            (
+                "stamped_at_i64_min_saturates_its_age",
+                0,
+                i64::MIN,
+                i64::MAX as u64,
+            ),
         ];
         for (name, uptime, time_stamp, age) in cases {
             let down = with(

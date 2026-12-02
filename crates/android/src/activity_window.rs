@@ -303,7 +303,6 @@ impl ActivityWindow {
         visibility.clear();
         hit_test_native_view.clear();
         close.borrow_mut().take();
-        self.input_handler.borrow_mut().take();
         effect
     }
 

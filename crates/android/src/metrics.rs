@@ -181,10 +181,10 @@ mod tests {
         ];
         for (name, before, (density, touch_slop), density_moved, touch_slop_moved) in rows {
             let rescaled = before.rescaled(density, DevicePixels(touch_slop));
-            let expected_density = if density.is_finite() && density > 0.0 {
-                density
-            } else {
-                before.density
+            // A density that did not move is the one before (a rejected report included).
+            let expected_density = match density_moved {
+                true => density,
+                false => before.density,
             };
             assert_eq!(
                 rescaled,
