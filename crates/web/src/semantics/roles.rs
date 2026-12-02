@@ -468,6 +468,14 @@ impl SemanticRole {
         if (dirty.is(Field::States) || dirty.is(Field::Flags)) && !is_text_field {
             write_attributes(&self.element, &ARIA_STATES, node);
         }
+        // Flutter hides an accessibility-focus-blocked leaf (`aria-hidden`); AccessKit's `hidden` (a node behind a
+        // modal, GPUI patch 0110; `aria_hidden`) leaves the whole subtree out, as every other adapter's filter does.
+        if dirty.is(Field::Flags) {
+            match node.flags.is_hidden {
+                true => set_attribute(&self.element, "aria-hidden", "true"),
+                false => remove_attribute(&self.element, "aria-hidden"),
+            }
+        }
         for behavior in &mut self.behaviors {
             behavior.update(node, dirty, &self.element, cx);
         }

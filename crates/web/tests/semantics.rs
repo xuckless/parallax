@@ -1266,6 +1266,20 @@ const ARIA_STATE_ROWS: &[StateRow] = &[
         "true",
     ),
     (
+        "hidden group (behind a modal): its subtree is hidden",
+        Role::Group,
+        |n| n.set_hidden(),
+        "aria-hidden",
+        "true",
+    ),
+    (
+        "hidden text field",
+        Role::TextInput,
+        |n| n.set_hidden(),
+        "aria-hidden",
+        "true",
+    ),
+    (
         "menu button with a menu",
         Role::Button,
         |n| n.set_has_popup(HasPopup::Menu),
