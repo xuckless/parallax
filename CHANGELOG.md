@@ -8,6 +8,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added (0.3.0)
 
+- `parallax-motion` curves and tweens (ported from Flutter 3.50.1): the `Curve` trait (any `Fn(f32) -> f32` is one,
+  `curve.easing()` plugs into GPUI's `Animation::with_easing`), every `Curves::*` constant, `Cubic`,
+  `ThreePointCubic`, `Interval`, `Split`, `Threshold`, `SawTooth`, `FlippedCurve`, `Bounce`, `Elastic`,
+  `CatmullRomSpline` / `CatmullRomCurve`; `Lerp` for `f32`, `i32` and GPUI's geometry, length and colour types;
+  `Animatable`, `Tween`, `ReverseTween`, `StepTween`, `ConstantTween`, `TweenSequence`, `chain`.
+  See [docs/motion-curves.md](docs/motion-curves.md).
 - `parallax-motion` motion values: `Motion<T>`, an animated value that retargets mid-flight and keeps its velocity,
   driven by `Timing` (any curve), `Spring` (React Native Reanimated 4.8's `withSpring` config and presets on GPUI's
   spring), `Decay` (Reanimated's `withDecay` on Flutter's friction and bounce simulations), a gesture's release
