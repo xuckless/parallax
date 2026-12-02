@@ -19,7 +19,7 @@ comment marks where a Phase 7 batch 2 API takes over:
 | Chains | fade in, slide, grow, one after another (`with_animations`) | flutter_animate's chains as data |
 | Implicit | "Toggle width": a `Motion` springs to the new width, keeping its speed when toggled mid-flight | implicit and layout transitions (patch 0096's bounds) |
 | Hero | a tile opens large, its height a `Motion` spring | the tile flies to its large place above the tree |
-| Pages | the `Navigator`: "Push" pushes a page that slides in, "Back" / Escape / the mouse back button / a left-edge touch swipe pops it | per-platform page transitions |
+| Pages | the `Navigator`, out to the window's sides: "Push" pushes a page that slides in, "Back" / Escape / the mouse back button / a left-edge touch swipe / Android's back and predictive back / the browser's back button pops it; navigator events go to the log (`motion: navigator …`) | per-platform page transitions |
 
 To add a screen: a row in `SCREENS`, its function, and its state in `Screens`.
 

@@ -11,7 +11,7 @@ use parallax::gpui::{
 };
 use parallax::parallax_motion::{
     Curve, Curves, Decay, Motion, MotionExt, Release, Spring,
-    navigator::{EdgeSwipe, Navigator, Route},
+    navigator::{EdgeSwipe, Navigator, NavigatorEvent, Route},
 };
 
 use crate::Demo;
@@ -48,6 +48,17 @@ pub struct Screens {
 
 impl Screens {
     pub fn new(cx: &mut App) -> Self {
+        let navigator = cx.new(|cx| {
+            let mut navigator = Navigator::new([page(0)], cx);
+            navigator.set_edge_swipe(EdgeSwipe::Cupertino, cx);
+            navigator
+        });
+        // The back checks (Android back, browser back) read these lines (docs/android-predictive-back.md,
+        // docs/web-history.md).
+        cx.subscribe(&navigator, |_, event: &NavigatorEvent, _| {
+            log::info!("motion: navigator {event:?}")
+        })
+        .detach();
         Self {
             curves_played: 0,
             ball: cx.new(|_| Motion::new(px(0.))),
@@ -58,11 +69,7 @@ impl Screens {
             width: cx.new(|_| Motion::new(px(NARROW))),
             hero: None,
             hero_height: cx.new(|_| Motion::new(px(TILE))),
-            navigator: cx.new(|cx| {
-                let mut navigator = Navigator::new([page(0)], cx);
-                navigator.set_edge_swipe(EdgeSwipe::Cupertino, cx);
-                navigator
-            }),
+            navigator,
         }
     }
 }
@@ -379,9 +386,13 @@ fn hero(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
 /// A page stack on parallax-motion's navigator: "Push" pushes a page, "Back" (or Escape, the mouse back button, a
 /// swipe from the left edge on touch) pops it.
 fn pages(demo: &Demo, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
+    // The rest of the window, out to its side edges: GPUI hit-tests back gestures, and a back press with no position
+    // (Android's back button, the browser's) is delivered at the window's left edge, mid-height, a system back swipe
+    // where it starts at an edge (docs/android-predictive-back.md).
     div()
-        .h(px(320.))
-        .w_full()
+        .flex_1()
+        .min_h(px(320.))
+        .mx_neg_3()
         .overflow_hidden()
         .child(demo.screens.navigator.clone())
         .into_any_element()
