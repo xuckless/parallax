@@ -40,7 +40,7 @@ ScrollView::new("feed").label("Feed")
 | Pull to refresh, per-platform look | — | `RefreshIndicator(.adaptive)` | `RefreshControl` | present |
 | Refresh by keyboard and screen reader | — | `show()` | — | present (F5, Ctrl/Cmd+R, the Refresh button) |
 | Keyboard scrolling | `Scrollable` | `Scrollable` shortcuts | — | present |
-| Scrollbar | `scrollbar.rs` (3.4k lines) | `Scrollbar` | `showsVerticalScrollIndicator` | deferred: too large for this lane; GPUI has none, a port is its own item |
+| Scrollbar | `scrollbar.rs` (3.4k lines) | `Scrollbar` | `showsVerticalScrollIndicator` | present: `.scrollbar(Scrollbars::…)`, [widgets-scrollbar.md](widgets-scrollbar.md) |
 | Scroll to top on a status-bar tap (iOS) | — | `PrimaryScrollController` | `scrollsToTop` | deferred: `gpui_ios` reports no status-bar tap; needs a fork patch |
 | Pull on a horizontal or reversed list | — | (bottom indicator) | — | deferred (Flutter drops horizontal too) |
 

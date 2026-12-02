@@ -174,5 +174,6 @@ How the code works:
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, the bottom sheet's drag (Flutter's rule), the modal flag |
 | [widgets-lists.md](widgets-lists.md) | `List`, `ListSection`, `ListRow` (plain, grouped, inset-grouped; slots, accessories, separators), swipe actions (touch arena, full swipe, context menu), `VirtualList` (sections, sticky headers, selection, listbox keys) |
 | [widgets-scroll-view.md](widgets-scroll-view.md) | `ScrollView`: keyboard scrolling, pull to refresh (`RefreshState`, Material and Cupertino rules per target), the screen reader's Refresh button |
+| [widgets-scrollbar.md](widgets-scrollbar.md) | `Scrollbar`: track and thumb from gpui-kit, show mode by pointer type, on scroll views, lists, menus and text areas |
 | [widgets-card-avatar.md](widgets-card-avatar.md) | `Card` (slots, pressable as one button) and `Avatar` / `AvatarGroup` (image, initials, status, "+N") |
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |
