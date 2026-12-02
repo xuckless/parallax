@@ -32,7 +32,7 @@ pub struct Screen {
 }
 
 /// The tabs, in order. Add a screen: a row, its function, its state in `Screens`, and its rows in a11y/expected.json.
-pub const SCREENS: [Screen; 6] = [
+pub const SCREENS: [Screen; 7] = [
     Screen {
         tab: "tab-buttons",
         label: "Buttons",
@@ -69,6 +69,12 @@ pub const SCREENS: [Screen; 6] = [
         draw: controls,
         first: |screens, _| Some(screens.wifi_focus.clone()),
     },
+    Screen {
+        tab: "tab-feedback",
+        label: "Feedback",
+        draw: crate::feedback::feedback,
+        first: |screens, _| Some(screens.feedback.first.clone()),
+    },
 ];
 
 /// Each screen's state.
@@ -95,6 +101,8 @@ pub struct Screens {
     last: &'static str,
     wrap: bool,
     bold: FocusHandle,
+    /// Feedback: toasts, progress, spinners, a skeleton and a badge (feedback.rs).
+    pub(crate) feedback: crate::feedback::Feedback,
 }
 
 impl Screens {
@@ -139,12 +147,13 @@ impl Screens {
             last: "none",
             wrap: false,
             bold: cx.focus_handle().tab_stop(true),
+            feedback: crate::feedback::Feedback::new(cx),
         }
     }
 }
 
 /// A screen's column: its id names the screen's node, so a check knows which screen shows.
-fn column(id: &'static str, label: &'static str, cx: &Context<Demo>) -> Stateful<Div> {
+pub(crate) fn column(id: &'static str, label: &'static str, cx: &Context<Demo>) -> Stateful<Div> {
     node(id)
         .role(Role::Group)
         .aria_label(label)

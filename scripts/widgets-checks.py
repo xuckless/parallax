@@ -36,25 +36,41 @@ ROLES = {
               "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TextInput": "entry",
               "ComboBox": "combo box", "ListBox": "list box", "ListBoxOption": "list item",
               "AlertDialog": "alert", "Menu": "menu", "MenuItem": "menu item", "MenuItemCheckBox": "check menu item",
-              "MenuItemRadio": "radio menu item", "Tooltip": "tool tip"},
+              "MenuItemRadio": "radio menu item", "Tooltip": "tool tip", "ProgressIndicator": "progress bar"},
     "uia": {"Button": "Button", "Dialog": "Window", "Group": "Group", "Status": "StatusBar", "Switch": "Button",
             "Tab": "TabItem", "TabList": "Tab", "TextInput": "Edit", "ComboBox": "ComboBox", "ListBox": "List",
             "ListBoxOption": "ListItem", "AlertDialog": "Window", "Menu": "Menu", "MenuItem": "MenuItem",
-            "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "RadioButton", "Tooltip": "ToolTip"},
+            "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "RadioButton", "Tooltip": "ToolTip",
+            "ProgressIndicator": "ProgressBar"},
     "android": {"Button": "android.widget.Button", "Dialog": "android.view.View", "Group": "android.view.View",
                 "Status": "android.view.View", "Switch": "android.widget.ToggleButton", "Tab": "android.view.View",
                 "TabList": "android.widget.TabWidget", "TextInput": "android.widget.EditText",
                 "AlertDialog": "android.view.View", "Menu": "android.widget.Spinner", "MenuItem": "android.view.MenuItem",
                 "MenuItemCheckBox": "android.view.MenuItem", "MenuItemRadio": "android.view.MenuItem",
-                "Tooltip": "android.view.View"},
+                "Tooltip": "android.view.View", "ProgressIndicator": "android.widget.ProgressBar"},
     "idb": {"Button": "Button", "Dialog": "GenericElement", "Group": "Group", "Status": "GenericElement",
             "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TextInput": "TextField", "AlertDialog": "",
-            "Menu": "", "MenuItem": "", "MenuItemCheckBox": "", "MenuItemRadio": "", "Tooltip": ""},
+            "Menu": "", "MenuItem": "", "MenuItemCheckBox": "", "MenuItemRadio": "", "Tooltip": "",
+            "ProgressIndicator": ""},
     "web": {"Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
             "Tab": "tab", "TabList": "tablist", "TextInput": "textbox", "ComboBox": "combobox", "ListBox": "listbox",
             "ListBoxOption": "option", "AlertDialog": "alertdialog", "Menu": "menu", "MenuItem": "menuitem",
-            "MenuItemCheckBox": "menuitemcheckbox", "MenuItemRadio": "menuitemradio", "Tooltip": ""},
+            "MenuItemCheckBox": "menuitemcheckbox", "MenuItemRadio": "menuitemradio", "Tooltip": "",
+            "ProgressIndicator": "progressbar"},
 }
+
+# APIs whose name for a range (progress bar) is its label then its value: Flutter's web `computeDomSemanticsLabel`
+# joins them ("Upload 0"). Add an API here when its names carry the value.
+NAME_WITH_VALUE = {"web"}
+# APIs that write a labelled group with no children it shows (a skeleton's busy group) as text with no role:
+# Flutter's web `GenericRole` is a "group" only when it has children.
+LEAF_GROUP_AS_TEXT = {"web"}
+
+
+def same_name(api, found, expected):
+    """Whether `found` is the row's name, or, where the API joins a value to it, the name and then a value."""
+    return found == expected or (api in NAME_WITH_VALUE and found.startswith(expected + " "))
+
 
 # Key (GPUI's keystroke syntax, as the table writes it) → each tool's name or codes for it: Playwright's key name,
 # Linux evdev codes (Weston's test plugin), Android key codes (`input keyevent` / `keycombination`), USB HID usages
@@ -69,6 +85,7 @@ KEYS = {
                   "vk": [16, 9]},
     "escape": {"web": "Escape", "evdev": [1], "android": ["KEYCODE_ESCAPE"], "hid": [41], "vk": [27]},
     "backspace": {"web": "Backspace", "evdev": [14], "android": ["KEYCODE_DEL"], "hid": [42], "vk": [8]},
+    "f6": {"web": "F6", "evdev": [64], "android": ["KEYCODE_F6"], "hid": [63], "vk": [117]},
 }
 # Lower-case letters' evdev codes (QWERTY rows), for typing through Weston: the table types lower-case text.
 EVDEV_LETTERS = {letter: row + i for keys, row in [("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)]
@@ -419,9 +436,9 @@ class Run:
             want = ROLES[api].get(row["role"])
             if want is None:
                 out.append(f"{row['id']}: no {api} role for {row['role']}: add a ROLES row")
-            elif node.get("role") != want:
+            elif node.get("role") != want and not (api in LEAF_GROUP_AS_TEXT and want == "group" and node.get("role") is None):
                 out.append(f"{row['id']}: role {node.get('role')!r}, expected {want!r} ({row['role']})")
-        if "name" in row and node.get("name") is not None and node.get("name") != row["name"]:
+        if "name" in row and node.get("name") is not None and not same_name(api, node["name"], row["name"]):
             out.append(f"{row['id']}: name {node.get('name')!r}, expected {row['name']!r}")
         if row.get("value") is not None and (node.get("value") or "") != row["value"]:
             out.append(f"{row['id']}: value {node.get('value')!r}, expected {row['value']!r}")
