@@ -4,7 +4,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 `parallax-web`, `parallax-ext`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break). Release lines: [ROADMAP.md](ROADMAP.md#releases).
 
-## [Unreleased]
+## [Unreleased] (0.3.1)
+
+### Added
+
+- `parallax-widgets`: the theme as data (`Theme`: colour roles, control sizes, the touch-target minimum from the
+  platform behaviour table, radius, shadow, motion and material tokens; the neutral light and dark preset, set with
+  `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),
+  `Button` and `Popover` (keyboard, mouse, touch, screen reader, open and close on parallax-motion). Docs:
+  docs/widgets.md.
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
 

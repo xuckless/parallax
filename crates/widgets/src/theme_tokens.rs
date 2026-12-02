@@ -1,0 +1,338 @@
+// Ported from longbridge/gpui-kit crates/base/src/theme_tokens.rs @ 57db94a. Copyright 2024 - 2026 Longbridge.
+// Apache-2.0, see third_party/gpui-kit/LICENSE.
+//
+// Dropped: serde/JsonSchema, spacing and typography scales (widgets read sizes per control instead), the font
+// families (`.SystemUIFont`, a per-OS mono font: a platform default picked silently). Added: hover and active roles,
+// danger, overlay scrim, control metrics, the touch-target minimum, motion and material rows.
+
+//! The theme's token groups: plain data, read by every widget. How to add a token: docs/widgets-theme.md.
+
+use std::time::Duration;
+
+use gpui::{BoxShadow, Hsla, Pixels, hsla, point, px};
+use parallax_motion::{Curves, ReduceMotion, Timing, Transition};
+
+/// Colour roles. Widgets name a role, never a colour; a preset fills every role.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColorTokens {
+    /// The window's background.
+    pub background: Hsla,
+    /// Text and icons on `background`.
+    pub foreground: Hsla,
+    /// Raised surfaces: popovers, menus, dialogs, sheets.
+    pub surface: Hsla,
+    /// Text on `surface`.
+    pub surface_foreground: Hsla,
+    /// The main action.
+    pub primary: Hsla,
+    pub primary_foreground: Hsla,
+    pub primary_hover: Hsla,
+    pub primary_active: Hsla,
+    /// A quieter action.
+    pub secondary: Hsla,
+    pub secondary_foreground: Hsla,
+    pub secondary_hover: Hsla,
+    pub secondary_active: Hsla,
+    /// Quiet backgrounds (disabled controls, tracks) and their text.
+    pub muted: Hsla,
+    pub muted_foreground: Hsla,
+    /// What a pointer or focus lights up (a ghost button's hover, a menu row).
+    pub accent: Hsla,
+    pub accent_foreground: Hsla,
+    /// Destructive actions and errors.
+    pub danger: Hsla,
+    pub danger_foreground: Hsla,
+    pub danger_hover: Hsla,
+    pub danger_active: Hsla,
+    /// Lines around controls and surfaces.
+    pub border: Hsla,
+    /// A text field's outline.
+    pub input: Hsla,
+    /// The focus ring.
+    pub ring: Hsla,
+    /// The scrim behind a modal overlay (dialog, sheet).
+    pub overlay: Hsla,
+    /// Behind selected text: translucent, painted under the glyphs.
+    pub selection: Hsla,
+    /// The colour of drop shadows.
+    pub shadow: Hsla,
+}
+
+impl ColorTokens {
+    /// The neutral light palette: gpui-base's default light palette (itself gpui-component's Default Light).
+    pub const NEUTRAL_LIGHT: ColorTokens = ColorTokens {
+        background: hsla(0., 0., 1., 1.),
+        foreground: hsla(0., 0., 0.039, 1.),
+        surface: hsla(0., 0., 1., 1.),
+        surface_foreground: hsla(0., 0., 0.039, 1.),
+        primary: hsla(0., 0., 0.09, 1.),
+        primary_foreground: hsla(0., 0., 0.98, 1.),
+        primary_hover: hsla(0., 0., 0.2, 1.),
+        primary_active: hsla(0., 0., 0.28, 1.),
+        secondary: hsla(0., 0., 0.961, 1.),
+        secondary_foreground: hsla(0., 0., 0.09, 1.),
+        secondary_hover: hsla(0., 0., 0.92, 1.),
+        secondary_active: hsla(0., 0., 0.898, 1.),
+        muted: hsla(0., 0., 0.961, 1.),
+        muted_foreground: hsla(0., 0., 0.451, 1.),
+        accent: hsla(0., 0., 0.961, 1.),
+        accent_foreground: hsla(0., 0., 0.09, 1.),
+        danger: hsla(0., 0.842, 0.602, 1.),
+        danger_foreground: hsla(0., 0., 0.98, 1.),
+        danger_hover: hsla(0., 0.842, 0.55, 1.),
+        danger_active: hsla(0., 0.842, 0.5, 1.),
+        border: hsla(0., 0., 0.898, 1.),
+        input: hsla(0., 0., 0.898, 1.),
+        ring: hsla(0., 0., 0.639, 1.),
+        overlay: hsla(0., 0., 0., 0.5),
+        // gpui-base's rgb(0x55a0fc) at 0.3.
+        selection: hsla(0.5917, 0.968, 0.661, 0.3),
+        shadow: hsla(0., 0., 0., 0.1),
+    };
+
+    /// The neutral dark palette: gpui-base's default dark palette.
+    pub const NEUTRAL_DARK: ColorTokens = ColorTokens {
+        background: hsla(0., 0., 0.039, 1.),
+        foreground: hsla(0., 0., 0.98, 1.),
+        surface: hsla(0., 0., 0.07, 1.),
+        surface_foreground: hsla(0., 0., 0.98, 1.),
+        primary: hsla(0., 0., 0.98, 1.),
+        primary_foreground: hsla(0., 0., 0.09, 1.),
+        primary_hover: hsla(0., 0., 0.88, 1.),
+        primary_active: hsla(0., 0., 0.8, 1.),
+        secondary: hsla(0., 0., 0.149, 1.),
+        secondary_foreground: hsla(0., 0., 0.98, 1.),
+        secondary_hover: hsla(0., 0., 0.2, 1.),
+        secondary_active: hsla(0., 0., 0.24, 1.),
+        muted: hsla(0., 0., 0.149, 1.),
+        muted_foreground: hsla(0., 0., 0.639, 1.),
+        accent: hsla(0., 0., 0.149, 1.),
+        accent_foreground: hsla(0., 0., 0.98, 1.),
+        danger: hsla(0., 0.906, 0.708, 1.),
+        danger_foreground: hsla(0., 0., 0.09, 1.),
+        danger_hover: hsla(0., 0.906, 0.65, 1.),
+        danger_active: hsla(0., 0.906, 0.6, 1.),
+        border: hsla(0., 0., 0.149, 1.),
+        input: hsla(0., 0., 47. / 255., 1.),
+        ring: hsla(0., 0., 0.451, 1.),
+        overlay: hsla(0., 0., 0., 0.6),
+        // gpui-base's rgb(0x1d4ed8) at 0.3.
+        selection: hsla(0.6215, 0.763, 0.48, 0.3),
+        shadow: hsla(0., 0., 0., 0.4),
+    };
+}
+
+/// How big a control is: one row of [`SizeTokens::controls`] each, in this order.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ControlSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+/// A control size's metrics: its visible height, inner padding, gap between children and font size.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ControlMetrics {
+    pub height: Pixels,
+    pub padding_x: Pixels,
+    pub gap: Pixels,
+    pub font_size: Pixels,
+}
+
+/// Sizes: control metrics per [`ControlSize`], the touch-target minimum, lines and overlay spacing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SizeTokens {
+    /// Small, medium and large, in [`ControlSize`] order. Read with [`SizeTokens::control`].
+    pub controls: [ControlMetrics; 3],
+    /// The smallest box a control takes so a finger can hit it: crates/platform's behaviour table row
+    /// (`Behaviour::min_touch_target`, Material's 48, Cupertino's 44, macOS's 36). The visible control may be smaller;
+    /// the rest is transparent hit area, as Flutter's `MaterialTapTargetSize.padded`.
+    pub min_touch_target: Pixels,
+    /// Border width of outlined controls and surfaces.
+    pub border_width: Pixels,
+    /// The focus ring's width.
+    pub focus_ring_width: Pixels,
+    /// Gap between a trigger and the popup it opens.
+    pub overlay_offset: Pixels,
+    /// Distance a popup keeps from the window edge (gpui-base's `WINDOW_MARGIN`).
+    pub overlay_margin: Pixels,
+    /// Inner padding of popovers, menus and dialogs.
+    pub overlay_padding: Pixels,
+}
+
+impl SizeTokens {
+    /// The metrics of `size`.
+    pub fn control(&self, size: ControlSize) -> ControlMetrics {
+        // The variants are the array's indices, in order.
+        self.controls[size as usize]
+    }
+
+    /// The neutral preset's sizes with `min_touch_target` from the platform behaviour row.
+    pub const fn neutral(min_touch_target: Pixels) -> Self {
+        SizeTokens {
+            controls: [
+                control(28., 10., 6., 13.),
+                control(36., 16., 8., 14.),
+                control(44., 20., 8., 16.),
+            ],
+            min_touch_target,
+            border_width: px(1.),
+            focus_ring_width: px(2.),
+            overlay_offset: px(4.),
+            overlay_margin: px(8.),
+            overlay_padding: px(12.),
+        }
+    }
+}
+
+const fn control(height: f32, padding_x: f32, gap: f32, font_size: f32) -> ControlMetrics {
+    ControlMetrics {
+        height: px(height),
+        padding_x: px(padding_x),
+        gap: px(gap),
+        font_size: px(font_size),
+    }
+}
+
+/// Corner radii.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RadiusTokens {
+    pub sm: Pixels,
+    pub md: Pixels,
+    pub lg: Pixels,
+    pub full: Pixels,
+}
+
+impl RadiusTokens {
+    /// gpui-base's default radii.
+    pub const NEUTRAL: RadiusTokens = RadiusTokens {
+        sm: px(3.),
+        md: px(6.),
+        lg: px(8.),
+        full: px(9999.),
+    };
+}
+
+/// Drop shadows by elevation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShadowTokens {
+    pub sm: Vec<BoxShadow>,
+    pub md: Vec<BoxShadow>,
+    pub lg: Vec<BoxShadow>,
+}
+
+impl ShadowTokens {
+    /// gpui-base's three elevations in `color`.
+    pub fn elevations(color: Hsla) -> Self {
+        Self {
+            sm: vec![box_shadow(0., 1., 2., 0., color)],
+            md: vec![box_shadow(0., 4., 8., -2., color)],
+            lg: vec![box_shadow(0., 12., 24., -4., color)],
+        }
+    }
+}
+
+fn box_shadow(x: f32, y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow {
+    BoxShadow {
+        color,
+        offset: point(px(x), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(spread),
+        inset: false,
+    }
+}
+
+/// How widgets move: parallax-motion transitions for opening, closing and hover, and how they answer the OS
+/// reduce-motion setting. Widgets animate with a `parallax_motion::Motion` (`MotionKind::Motion`), whose
+/// reduce-motion row is `Reduced::Jump`: under reduced motion every open, close and hover lands at once.
+#[derive(Clone)]
+pub struct MotionTokens {
+    /// A popup, popover or dialog appearing.
+    pub open: Transition,
+    /// A popup, popover or dialog going away.
+    pub close: Transition,
+    /// A control's colour following the pointer.
+    pub hover: Transition,
+    /// Whether widgets follow the OS (`System`), always reduce or never do.
+    pub reduce_motion: ReduceMotion,
+}
+
+impl MotionTokens {
+    /// The neutral preset: short timed fades (Material's 150 ms in, 75–100 ms out), following the OS.
+    pub fn neutral() -> Self {
+        MotionTokens {
+            open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
+            close: Timing::new(Duration::from_millis(100), Curves::EASE_IN).into(),
+            hover: Timing::new(Duration::from_millis(100), Curves::EASE).into(),
+            reduce_motion: ReduceMotion::System,
+        }
+    }
+}
+
+/// What a surface is made of. Phase 10 adds the OS materials (blur, vibrancy) as new variants; today every
+/// surface is a solid tint.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Material {
+    /// One opaque or translucent colour.
+    Solid(Hsla),
+}
+
+impl Material {
+    /// The colour a widget fills the surface with.
+    pub fn fill(self) -> Hsla {
+        match self {
+            Material::Solid(tint) => tint,
+        }
+    }
+}
+
+/// Materials by surface role.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialTokens {
+    /// Popovers, menus, dialogs and sheets.
+    pub surface: Material,
+    /// The scrim behind a modal overlay.
+    pub scrim: Material,
+}
+
+impl MaterialTokens {
+    /// Solid tints of the palette's `surface` and `overlay` roles.
+    pub const fn solid(colors: &ColorTokens) -> Self {
+        MaterialTokens {
+            surface: Material::Solid(colors.surface),
+            scrim: Material::Solid(colors.overlay),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// gpui-base's `default_colors_are_the_light_palette_and_both_palettes_are_readable`, minus the `Default`
+    /// row (there is no default palette: the app picks one).
+    #[test]
+    fn both_palettes_are_readable() {
+        let rows = [
+            ("light", ColorTokens::NEUTRAL_LIGHT),
+            ("dark", ColorTokens::NEUTRAL_DARK),
+        ];
+        for (name, colors) in rows {
+            let contrast = (colors.foreground.l - colors.background.l).abs();
+            assert!(contrast > 0.9, "{name}: foreground on background");
+            let on_primary = (colors.primary_foreground.l - colors.primary.l).abs();
+            assert!(on_primary > 0.8, "{name}: text on primary");
+            assert_eq!(colors.primary.a, 1., "{name}: primary is opaque");
+        }
+        assert_eq!(ColorTokens::NEUTRAL_LIGHT.background.l, 1.);
+    }
+
+    #[test]
+    fn control_rows_follow_the_size_order() {
+        let sizes = SizeTokens::neutral(px(48.));
+        let heights = [ControlSize::Small, ControlSize::Medium, ControlSize::Large]
+            .map(|size| sizes.control(size).height);
+        assert_eq!(heights, [px(28.), px(36.), px(44.)]);
+    }
+}
