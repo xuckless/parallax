@@ -1530,6 +1530,43 @@ fn label_and_value_per_role() {
     }
 }
 
+/// An editable combo box (Parallax): its field, a child, shows the value, so the combo box is named by its label
+/// alone, not "Language Perl" as Flutter would join them.
+#[wasm_bindgen_test]
+fn combo_box_with_a_field_is_named_by_its_label() {
+    let mut t = SemanticsTester::new();
+    apply(
+        &mut t,
+        [
+            (
+                0,
+                node(Role::Window, (0.0, 0.0, 20.0, 20.0), |n| {
+                    n.set_children(vec![NodeId(1)])
+                }),
+            ),
+            (
+                1,
+                node(Role::ComboBox, RECT, |n| {
+                    n.set_label("Language");
+                    n.set_value("Perl");
+                    n.set_children(vec![NodeId(2)]);
+                }),
+            ),
+            (
+                2,
+                node(Role::TextInput, RECT, |n| {
+                    n.set_label("Language");
+                    n.set_value("Perl");
+                }),
+            ),
+        ],
+    );
+    assert_eq!(
+        t.element(1).get_attribute("aria-label").as_deref(),
+        Some("Language")
+    );
+}
+
 /// One row per Flutter `nodes with … role` case (semantics_test.dart's alert, tabs, table, list, menu, landmarks,
 /// forms, progressBar groups, and checkable.dart's radio group): AccessKit role → the element's tag and `role`.
 const ROLE_ELEMENTS: &[(&str, Role, &str, Option<&str>)] = &[
