@@ -164,6 +164,8 @@ KEYS = {
 EVDEV_CHARS = {char: row + i for keys, row in [("1234567890", 2), ("qwertyuiop", 16), ("asdfghjkl", 30),
                                                 ("zxcvbnm", 44)]
                for i, char in enumerate(keys)}
+# Characters typed with Shift held (US layout), their key's evdev code. Add a character as a row.
+EVDEV_SHIFTED = {"@": 3}
 # How long one tool call may take, seconds: a hung tool (a UI Automation call into a busy app) fails its row instead
 # of the run.
 TOOL_TIMEOUT = 120
@@ -190,8 +192,8 @@ class Atspi:
     weston-touch.py. Bounds are window px = Weston's logical px (kiosk shell, scale 1)."""
     api, match, open_verb = "atspi", "id", "click"
     keys = "evdev"
-    a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}",
-                  "CustomAction": lambda data: f"action={data['label']}"}
+    # No SetValue: AccessKit's AT-SPI adapter has no EditableText interface (Orca edits by typing).
+    a11y_verbs = {"Click": lambda data: "click", "CustomAction": lambda data: f"action={data['label']}"}
 
     def __init__(self):
         self.app = None
@@ -230,10 +232,16 @@ class Atspi:
         self.input(*[f"20 key:{code}:down" for code in codes], *[f"20 key:{code}:up" for code in reversed(codes)])
 
     def type(self, text):
-        missing = sorted(set(text) - set(EVDEV_CHARS))
+        missing = sorted(set(text) - set(EVDEV_CHARS) - set(EVDEV_SHIFTED))
         if missing:
-            raise RuntimeError(f"type: no evdev code for {missing}: add it to EVDEV_CHARS")
-        self.input(*[f"20 key:{EVDEV_CHARS[c]}:{state}" for c in text for state in ("down", "up")])
+            raise RuntimeError(f"type: no evdev code for {missing}: add it to EVDEV_CHARS or EVDEV_SHIFTED")
+        shift = 42
+        frames = []
+        for c in text:
+            code = EVDEV_CHARS.get(c, EVDEV_SHIFTED.get(c))
+            held = [shift] if c in EVDEV_SHIFTED else []
+            frames += [f"20 key:{k}:down" for k in [*held, code]] + [f"20 key:{k}:up" for k in [code, *held]]
+        self.input(*frames)
 
     def a11y(self, node, action, data):
         run([sys.executable, "-I", os.path.join(REPO, "scripts", "a11y-atspi.py"), "do", str(self.app.pid),
