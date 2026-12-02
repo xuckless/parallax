@@ -465,10 +465,8 @@ impl SemanticRole {
     /// Parallax's other `ARIA_STATES`) and the owned nodes.
     fn base_update(&mut self, node: &SemanticsNodeUpdate, dirty: Dirty, cx: &mut UpdateCx) {
         let is_text_field = matches!(self.kind, RoleKind::TextField(_));
-        if dirty.is(Field::States) || dirty.is(Field::Flags) {
-            if !is_text_field {
-                write_attributes(&self.element, &ARIA_STATES, node);
-            }
+        if (dirty.is(Field::States) || dirty.is(Field::Flags)) && !is_text_field {
+            write_attributes(&self.element, &ARIA_STATES, node);
         }
         for behavior in &mut self.behaviors {
             behavior.update(node, dirty, &self.element, cx);
