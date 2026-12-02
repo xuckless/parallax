@@ -20,7 +20,7 @@ use gpui::{
     AnyElement, App, Bounds, Context, ElementId, Entity, FocusHandle, InteractiveElement as _,
     IntoElement, LongPressEvent, MouseButton, ParentElement as _, Pixels, PointerDevice, Render,
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled as _, Subscription, Task,
-    TouchPhase, Window, canvas, deferred, div,
+    TouchPhase, Window, canvas, deferred, div, prelude::FluentBuilder as _,
 };
 use parallax_motion::Motion;
 
@@ -39,6 +39,7 @@ struct TooltipRequest {
     /// The trigger's keyed state: who may hide this request.
     trigger: gpui::EntityId,
     text: SharedString,
+    accessibility_id: Option<SharedString>,
     trigger_bounds: Bounds<Pixels>,
     placement: Placement,
 }
@@ -234,6 +235,9 @@ impl Render for TooltipLayer {
                             .id("tooltip")
                             .debug_selector(|| "tooltip".into())
                             .role(Role::Tooltip)
+                            .when_some(request.accessibility_id.clone(), |this, id| {
+                                this.accessibility_id(id)
+                            })
                             .aria_label(request.text.clone())
                             .opacity(reveal)
                             .bg(surface)
@@ -257,6 +261,7 @@ impl Render for TooltipLayer {
 /// What a trigger's handlers read: refreshed every render, so the latest text and bounds are sent.
 struct TriggerInfo {
     text: SharedString,
+    accessibility_id: Option<SharedString>,
     placement: Placement,
     bounds: Bounds<Pixels>,
     /// A press hid the tooltip; it stays away until the pointer leaves the trigger.
@@ -275,6 +280,7 @@ impl TriggerState {
         let focus = cx.focus_handle().tab_stop(false);
         let info = Rc::new(RefCell::new(TriggerInfo {
             text: SharedString::default(),
+            accessibility_id: None,
             placement: Placement::Top,
             bounds: Bounds::default(),
             pressed: false,
@@ -317,6 +323,7 @@ fn request_show(
         TooltipRequest {
             trigger,
             text: info.text.clone(),
+            accessibility_id: info.accessibility_id.clone(),
             trigger_bounds: info.bounds,
             placement: info.placement,
         }
@@ -359,6 +366,7 @@ fn from_touch(window: &Window) -> bool {
 pub struct Tooltip {
     id: ElementId,
     text: SharedString,
+    accessibility_id: Option<SharedString>,
     placement: Placement,
     trigger: Option<AnyElement>,
 }
@@ -368,6 +376,7 @@ impl Tooltip {
         Self {
             id: id.into(),
             text: text.into(),
+            accessibility_id: None,
             placement: Placement::Top,
             trigger: None,
         }
@@ -376,6 +385,12 @@ impl Tooltip {
     /// The side the tooltip prefers; it flips when it does not fit. `Top` by default.
     pub fn placement(mut self, placement: Placement) -> Self {
         self.placement = placement;
+        self
+    }
+
+    /// The identifier accessibility clients and UI tests see for the tooltip's node.
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -401,6 +416,7 @@ impl RenderOnce for Tooltip {
         {
             let mut info = info.borrow_mut();
             info.text = self.text;
+            info.accessibility_id = self.accessibility_id;
             info.placement = self.placement;
         }
         div()
