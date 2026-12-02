@@ -1,0 +1,96 @@
+Make the velocity tracker public.
+
+What: `VelocityTracker`, `VelocityEstimate` and their methods (`with_kind`, `add_position`, `get_velocity`,
+`get_velocity_estimate`) become `pub`, re-exported from `gestures` next to `VelocityTrackerKind`. Visibility only; no
+behaviour changes.
+
+Why: parallax-motion follows gestures that GPUI's recognizer hands over (Cupertino's edge drag for the navigator's
+swipe back, which ends in a fling decided by velocity; drag-driven animated values) and needs the release velocity.
+Patch 0011's port of Flutter's trackers is the one source of it: a second tracker in Parallax would duplicate it.
+`TouchDragEvent` carries positions, not velocity, so the listener feeds the tracker itself, as Flutter's
+`DragGestureRecognizer` does.
+
+Depends on: 0011 (the tracker).
+
+Test: none new; patch 0011's velocity tracker tests cover the methods, and parallax-motion's navigator tests use them.
+
+Upstream PR: not filed yet.
+
+diff --git a/gpui-pre/src/gestures/velocity_tracker.rs b/gpui-pre/src/gestures/velocity_tracker.rs
+--- a/gpui-pre/src/gestures/velocity_tracker.rs
++++ b/gpui-pre/src/gestures/velocity_tracker.rs
+@@ -45,12 +45,12 @@
+ 
+ /// A velocity in two dimensions and the distance it was estimated over.
+ #[derive(Clone, Copy, Debug, Default, PartialEq)]
+-pub(crate) struct VelocityEstimate {
++pub struct VelocityEstimate {
+     /// The number of pixels per second of velocity in the x and y directions.
+-    pub(crate) pixels_per_second: Point<f32>,
++    pub pixels_per_second: Point<f32>,
+     /// The difference between the first and last position sample used
+     /// to compute [`Self::pixels_per_second`].
+-    pub(crate) offset: Point<f32>,
++    pub offset: Point<f32>,
+ }
+ 
+ #[derive(Clone, Copy, Debug)]
+@@ -70,7 +70,7 @@
+ ///
+ /// The quality of the velocity estimation will be better if more data points
+ /// have been received.
+-pub(crate) struct VelocityTracker {
++pub struct VelocityTracker {
+     kind: VelocityTrackerKind,
+     // Circular buffer; current sample at index. `IOSScrollViewFlingVelocityTracker`'s
+     // `_touchSamples` (its `_sampleSize` is also 20) is this same buffer: the
+@@ -82,7 +82,7 @@
+ 
+ impl VelocityTracker {
+     /// Create a new velocity tracker of a [`VelocityTrackerKind`].
+-    pub(crate) fn with_kind(kind: VelocityTrackerKind) -> Self {
++    pub fn with_kind(kind: VelocityTrackerKind) -> Self {
+         Self {
+             kind,
+             samples: [None; HISTORY_SIZE],
+@@ -91,7 +91,7 @@
+     }
+ 
+     /// Adds a position as the given time to the tracker.
+-    pub(crate) fn add_position(&mut self, time: Instant, position: Point<Pixels>) {
++    pub fn add_position(&mut self, time: Instant, position: Point<Pixels>) {
+         if let (
+             VelocityTrackerKind::IOSScrollViewFling | VelocityTrackerKind::MacOSScrollViewFling,
+             Some(previous_point),
+@@ -116,7 +116,7 @@
+     ///
+     /// Returns zero if there is no data from which to compute an estimate, or
+     /// if the pointer has not moved for 40 ms.
+-    pub(crate) fn get_velocity_estimate(&self, now: Instant) -> VelocityEstimate {
++    pub fn get_velocity_estimate(&self, now: Instant) -> VelocityEstimate {
+         let Some(newest_sample) = self.samples[self.index] else {
+             debug_assert!(
+                 self.kind == VelocityTrackerKind::LeastSquares,
+@@ -159,7 +159,7 @@
+ 
+     /// Computes the velocity of the pointer at the time of the last provided
+     /// data point, in pixels per second (the estimate's `pixels_per_second`).
+-    pub(crate) fn get_velocity(&self, now: Instant) -> Point<f32> {
++    pub fn get_velocity(&self, now: Instant) -> Point<f32> {
+         self.get_velocity_estimate(now).pixels_per_second
+     }
+ 
+diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+--- a/gpui-pre/src/gestures.rs
++++ b/gpui-pre/src/gestures.rs
+@@ -21,9 +21,7 @@
+     kPrecisePointerHitSlop, kPrecisePointerPanSlop, kPrecisePointerScaleSlop, kScaleSlop,
+     kTouchSlop,
+ };
+-use velocity_tracker::VelocityEstimate;
+-pub(crate) use velocity_tracker::VelocityTracker;
+-pub use velocity_tracker::VelocityTrackerKind;
++pub use velocity_tracker::{VelocityEstimate, VelocityTracker, VelocityTrackerKind};
+ 
+ use std::mem;
+ use std::time::Duration;
