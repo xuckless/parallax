@@ -52,8 +52,14 @@ impl Metrics {
     };
 
     /// These metrics after Java reports `density` and the device's `touch_slop` (pixels), which it sends together
-    /// with every surface and insets report, and what moved.
+    /// with every surface and insets report, and what moved. A non-positive or non-finite density keeps the previous
+    /// one, so conversions stay finite.
     pub(crate) fn rescaled(self, density: f32, touch_slop: DevicePixels) -> Rescaled {
+        let density = if density.is_finite() && density > 0.0 {
+            density
+        } else {
+            self.density
+        };
         let metrics = Metrics {
             density,
             touch_slop: Some(touch_slop),
@@ -88,7 +94,9 @@ impl Metrics {
     }
 
     pub(crate) fn refresh_interval(&self) -> Option<Duration> {
-        (self.refresh_rate > 0.0).then(|| Duration::from_secs_f32(1.0 / self.refresh_rate))
+        (self.refresh_rate.is_finite() && self.refresh_rate > 0.0)
+            .then(|| Duration::try_from_secs_f32(1.0 / self.refresh_rate).ok())
+            .flatten()
     }
 
     pub(crate) fn insets(&self) -> WindowInsets {
@@ -149,14 +157,40 @@ mod tests {
                 false,
                 Some(16.),
             ),
+            (
+                "zero density keeps previous density",
+                at(2.625, 21),
+                (0.0, 21),
+                false,
+                None,
+            ),
+            (
+                "negative density keeps previous density",
+                at(2.625, 21),
+                (-2.0, 21),
+                false,
+                None,
+            ),
+            (
+                "NaN density keeps previous density",
+                at(2.625, 21),
+                (f32::NAN, 21),
+                false,
+                None,
+            ),
         ];
         for (name, before, (density, touch_slop), density_moved, touch_slop_moved) in rows {
             let rescaled = before.rescaled(density, DevicePixels(touch_slop));
+            let expected_density = if density.is_finite() && density > 0.0 {
+                density
+            } else {
+                before.density
+            };
             assert_eq!(
                 rescaled,
                 Rescaled {
                     metrics: Metrics {
-                        density,
+                        density: expected_density,
                         touch_slop: Some(DevicePixels(touch_slop)),
                         ..before
                     },
@@ -165,6 +199,26 @@ mod tests {
                 },
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn refresh_interval_table() {
+        let rows = [
+            ("60 Hz", 60.0, Some(Duration::from_secs_f32(1.0 / 60.0))),
+            ("120 Hz", 120.0, Some(Duration::from_secs_f32(1.0 / 120.0))),
+            ("zero", 0.0, None),
+            ("negative", -60.0, None),
+            ("NaN", f32::NAN, None),
+            ("infinite", f32::INFINITY, None),
+            ("subnormal overflow", 1e-40, None),
+        ];
+        for (name, refresh_rate, expected) in rows {
+            let metrics = Metrics {
+                refresh_rate,
+                ..Metrics::BEFORE_FIRST_SURFACE
+            };
+            assert_eq!(metrics.refresh_interval(), expected, "{name}");
         }
     }
 }
