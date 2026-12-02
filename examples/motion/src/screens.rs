@@ -5,12 +5,14 @@
 use std::time::Duration;
 
 use parallax::gpui::{
-    Animation, AnimationExt, AnyElement, App, Context, Div, ElementId, Entity, MouseButton,
+    Animation, AnimationExt, AnyElement, App, Context, Div, ElementId, Entity, Hsla, MouseButton,
     MouseDownEvent, MouseMoveEvent, Pixels, SharedString, Stateful, Window, div, prelude::*, px,
     rgb,
 };
 use parallax::parallax_motion::{
-    Curve, Curves, Decay, Motion, MotionExt, Release, Spring,
+    Curve, CurvedTransition, Curves, Decay, EntryExitTransition, FadingTransition, ImplicitExt,
+    JumpingTransition, LayoutExt, LayoutTransition, LinearTransition, Motion, MotionExt, Release,
+    SequencedTransition, Spring, Timing,
     navigator::{EdgeSwipe, Navigator, Route},
 };
 
@@ -40,7 +42,11 @@ pub struct Screens {
     release: usize,
     chains_played: usize,
     wide: bool,
-    width: Entity<Motion<Pixels>>,
+    /// The implicit screen's list: one key per row, in order; `next_row` is the next new key.
+    rows: Vec<usize>,
+    next_row: usize,
+    /// Which row of `LAYOUTS` the list moves with.
+    layout: usize,
     hero: Option<usize>,
     hero_height: Entity<Motion<Pixels>>,
     navigator: Entity<Navigator>,
@@ -55,7 +61,9 @@ impl Screens {
             release: 0,
             chains_played: 0,
             wide: false,
-            width: cx.new(|_| Motion::new(px(NARROW))),
+            rows: (0..4).collect(),
+            next_row: 4,
+            layout: 0,
             hero: None,
             hero_height: cx.new(|_| Motion::new(px(TILE))),
             navigator: cx.new(|cx| {
@@ -308,30 +316,104 @@ fn chains(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .into_any_element()
 }
 
-/// Change a value and it animates there, from wherever it is now, keeping its speed (a `Motion` retargeted).
-/// batch 2: implicit and layout transitions — parallax-motion's implicit values here, and a layout transition
-/// (lane: layout's previous and current bounds) on the box's siblings when it changes size.
-fn implicit(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
-    let boxed = div()
-        .h(px(60.))
-        .rounded_md()
-        .bg(rgb(0x5080d0))
-        .with_motion(&demo.screens.width, |boxed, width| boxed.w(width));
+/// Reanimated's layout transition presets the list moves with. To add one: a row.
+/// Builds a layout transition.
+type Preset = fn() -> LayoutTransition;
+const LAYOUTS: [(&str, Preset); 7] = [
+    ("linear spring", || {
+        LinearTransition::default().springify().into()
+    }),
+    ("linear", || LinearTransition::default().into()),
+    ("sequenced", || SequencedTransition::default().into()),
+    ("fading", || FadingTransition::default().into()),
+    ("jumping", || JumpingTransition::default().into()),
+    ("curved", || CurvedTransition::default().into()),
+    ("entry/exit", || EntryExitTransition::default().into()),
+];
+
+/// Change a value and it animates there, from wherever it is now: implicit values (width on a spring, colour and
+/// corner radius timed) and a label whose box animates to its size. The list's rows move to their new places with
+/// a layout transition when a row is inserted, removed (tap it) or the list rotates.
+fn implicit(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let wide = demo.screens.wide;
+    let timed = Timing::new(Duration::from_millis(400), Curves::EASE_IN_OUT);
+    let width = window.animated(
+        "implicit-width",
+        px(if wide { WIDE } else { NARROW }),
+        SPRING,
+        cx,
+    );
+    let colour = Hsla::from(rgb(if wide { 0xd05080 } else { 0x5080d0 }));
+    let colour = window.animated("implicit-colour", colour, timed.clone(), cx);
+    let radius = window.animated(
+        "implicit-radius",
+        px(if wide { 30. } else { 4. }),
+        timed,
+        cx,
+    );
+    let boxed = div().h(px(60.)).w(width).rounded(radius).bg(colour);
+    let label = div()
+        .px_2()
+        .bg(rgb(0x2a2a2a))
+        .child(if wide { "A much longer label" } else { "Short" })
+        .animate_size("implicit-label", SPRING);
+    let (layout_name, layout) = LAYOUTS[demo.screens.layout];
+    let rows = demo.screens.rows.iter().map(|&key| {
+        div()
+            .id(("row", key))
+            .h(px(28.))
+            .px_2()
+            .rounded_md()
+            .bg(rgb(0x2a3a5a))
+            .child(format!("Row {key}: tap to remove"))
+            .on_click(cx.listener(move |demo, _, _, cx| {
+                demo.screens.rows.retain(|&row| row != key);
+                cx.notify();
+            }))
+            .layout(("implicit-row", key), layout())
+    });
+    let edit = |id: &'static str, label: String, change: fn(&mut Screens)| {
+        button(id, label).on_click(cx.listener(move |demo, _, _, cx| {
+            change(&mut demo.screens);
+            cx.notify();
+        }))
+    };
+    let toggle = edit("toggle-width", "Toggle".into(), |screens| {
+        screens.wide = !screens.wide
+    });
+    let insert = edit("insert-row", "Insert".into(), |screens| {
+        let at = screens.next_row % (screens.rows.len() + 1);
+        screens.rows.insert(at, screens.next_row);
+        screens.next_row += 1;
+    });
+    let rotate = edit("rotate-rows", "Rotate".into(), |screens| {
+        if !screens.rows.is_empty() {
+            screens.rows.rotate_left(1);
+        }
+    });
+    let preset = edit(
+        "layout-preset",
+        format!("Moves: {layout_name}"),
+        |screens| {
+            screens.layout = (screens.layout + 1) % LAYOUTS.len();
+        },
+    );
     div()
         .flex()
         .flex_col()
         .gap_2()
-        .child(
-            button("toggle-width", "Toggle width").on_click(cx.listener(|demo, _, _, cx| {
-                demo.screens.wide = !demo.screens.wide;
-                let width = px(if demo.screens.wide { WIDE } else { NARROW });
-                demo.screens.width.update(cx, |motion, cx| {
-                    motion.to(width, SPRING);
-                    cx.notify();
-                });
-            })),
-        )
+        .child(toggle)
         .child(boxed)
+        .child(div().flex().child(label))
+        .child(
+            div()
+                .flex()
+                .gap_2()
+                .child(insert)
+                .child(rotate)
+                .child(preset),
+        )
+        .children(rows)
         .into_any_element()
 }
 
