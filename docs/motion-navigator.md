@@ -22,6 +22,8 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
 - **What a page sees** (`RouteContext`): `animation` (its own controller, 0–1, uncurved), `secondary_animation` (the
   route above's), `user_gesture_in_progress` (transitions go linear), `back_gesture` (system swipe progress and edge),
   the navigator. Page transitions (Phase 7 batch 2) are built from these values.
+- **Heroes**: every navigator flies [heroes](motion-hero.md) between its routes; `set_hero_controller` picks the
+  flight path.
 - **Observers**: the entity emits `NavigatorEvent` (`didPush`, `didPop`, `didRemove`, `didReplace`, `didChangeTop`,
   `didStartUserGesture`, `didStopUserGesture`); `cx.subscribe` to it.
 

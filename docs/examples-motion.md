@@ -18,7 +18,7 @@ comment marks where a Phase 7 batch 2 API takes over:
 | Springs | a ball (`Motion<Pixels>`) dragged along a track; let go and the drag's velocity (`track` / `release`) goes to `SPRING` (`Spring::WIGGLY`) back to the middle or, toggled, a rubber-banded decay ("fling") | — |
 | Chains | fade in, slide, grow, one after another (`with_animations`) | flutter_animate's chains as data |
 | Implicit | "Toggle width": a `Motion` springs to the new width, keeping its speed when toggled mid-flight | implicit and layout transitions (patch 0096's bounds) |
-| Hero | a tile opens large, its height a `Motion` spring | the tile flies to its large place above the tree |
+| Hero | its own `Navigator`: tap a tile and a detail page is pushed while the tile flies there (a `Hero`, Material's arc path); tap it, Escape or the mouse back button, and it flies back | — |
 | Pages | the `Navigator`: "Push" pushes a page that slides in, "Back" / Escape / the mouse back button / a left-edge touch swipe pops it | per-platform page transitions |
 
 To add a screen: a row in `SCREENS`, its function, and its state in `Screens`.

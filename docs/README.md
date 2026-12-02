@@ -81,6 +81,7 @@ How the code works:
 | [text-selection-tests.md](text-selection-tests.md) | Text selection's tests, live checks under Weston, what is not ported, other implementations |
 | [os-settings.md](os-settings.md) | Patches 0039–0043 and Android: the OS's reduce-motion and reduce-transparency settings as `App::reduce_motion` / `reduce_transparency`, what each target reads and how it follows changes, the app override, checking it |
 | [motion-curves.md](motion-curves.md) | `parallax-motion` curves and tweens: the `Curve` trait (any function, GPUI easing), every Flutter curve, `Lerp` for GPUI's types, `Tween` / `TweenSequence` / `chain`, the ported test tables |
+| [motion-hero.md](motion-hero.md) | parallax-motion's shared-element (hero) transitions (Flutter's `Hero` and `HeroController`): tags, the flight lifecycle enum, the offstage measuring frame, the deferred flight layer, gestures, Material's arc paths, what is not ported |
 | [motion-navigator.md](motion-navigator.md) | parallax-motion's page stack (Flutter's `Navigator` core): push, pop with results, pop guards, the route lifecycle table, what pages see, back presses and gestures per target, what is not ported |
 | [behaviour.md](behaviour.md) | Target → behaviour table (Flutter's `TargetPlatform` defaults): touch slop, scroll physics, tracker, overscroll, haptics, touch target; extending it |
 | [behaviour-tuning.md](behaviour-tuning.md) | How the behaviour row reaches GPUI's gesture tuning automatically, density changes on Android, overriding it, what GPUI reads |
