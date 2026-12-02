@@ -54,11 +54,14 @@ fn id_list(ids: &[NodeId]) -> Option<String> {
     (!ids.is_empty()).then(|| ids.join(" "))
 }
 
+/// An attribute an element takes from its node: name → value, `None` removes it.
+pub type AttributeRow = (&'static str, fn(&SemanticsNodeUpdate) -> Option<String>);
+
 /// The ARIA states every role's element carries (a text field's go on its `<input>` and the IME mirror): name →
 /// value from the node, `None` removes it. Flutter's `aria-invalid` and `aria-controls`, then Parallax's, from
 /// AccessKit properties Flutter's engine has no field for. Not `aria-modal`: Flutter's dialog role sets it on every
 /// dialog (its routes are all modal). Add a row to write another.
-pub const ARIA_STATES: [(&str, fn(&SemanticsNodeUpdate) -> Option<String>); 6] = [
+pub const ARIA_STATES: [AttributeRow; 6] = [
     ("aria-invalid", |n| aria_invalid(n.validation_result)),
     ("aria-controls", |n| id_list(&n.controls)),
     ("aria-activedescendant", |n| {
@@ -92,7 +95,7 @@ pub const ARIA_STATES: [(&str, fn(&SemanticsNodeUpdate) -> Option<String>); 6] =
 /// Writes `ARIA_STATES` (and any further rows) on `element`.
 pub fn write_attributes(
     element: &web_sys::Element,
-    rows: &[(&str, fn(&SemanticsNodeUpdate) -> Option<String>)],
+    rows: &[AttributeRow],
     node: &SemanticsNodeUpdate,
 ) {
     for (name, value) in rows {

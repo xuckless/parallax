@@ -19,7 +19,7 @@ use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute
 use super::node::{SemanticsAction, SemanticsInputType, SemanticsNodeUpdate, Tristate};
 use super::object::{Dirty, Field};
 use super::owner::{PostUpdate, UpdateCx};
-use super::roles::{ARIA_STATES, write_attributes};
+use super::roles::{ARIA_STATES, AttributeRow, write_attributes};
 use gpui::accesskit::NodeId;
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
@@ -34,7 +34,7 @@ const IOS_MINIMUM_EDITABLE_FONT_SIZE: &str = "16px";
 /// besides the `id` and the [`ARIA_STATES`]: name → value from the node, `None` removes it. Flutter's label,
 /// description (the hint, so validation errors passed as hints are read) and required state; Parallax's
 /// `aria-expanded` (a combobox's field, whose popup the mirror must announce). Add a row to forward another.
-const FIELD_ATTRIBUTES: [(&str, fn(&SemanticsNodeUpdate) -> Option<String>); 4] = [
+const FIELD_ATTRIBUTES: [AttributeRow; 4] = [
     ("aria-label", |n| n.has_label().then(|| n.label.clone())),
     ("aria-description", |n| {
         (!n.hint.trim().is_empty()).then(|| n.hint.clone())
