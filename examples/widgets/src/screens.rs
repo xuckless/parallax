@@ -12,11 +12,12 @@ use parallax::gpui::{
 };
 use parallax::parallax_widgets::{
     ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
-    CloseReason, Combobox, ComboboxState, DatePicker, DatePickerState, Detent, Dialog, LabelSide, MenuBuilder,
-    DropdownMenu, KeyboardBehavior, MenuItem, Modals, Placement, Popover, Radio, RadioGroup,
-    Select, SelectItem, SelectState, Slider, SliderState, Switch, Tooltip,
+    CloseReason, Combobox, ComboboxState, DateEntry, DatePicker, DatePickerState, DateRangePreset,
+    Detent, Dialog, DropdownMenu, Granularity, HourCycle, KeyboardBehavior, LabelSide, MenuBuilder, MenuItem, Modals,
+    PickerPresentation, Placement, Popover, Radio, RadioGroup, Select, SelectItem, SelectState,
+    Slider, SliderState, Switch, TimeField, TimeFieldState, Tooltip,
     actions::{Cancel, Confirm},
-    jiff::civil::date,
+    jiff::civil::{Time, date},
     text_field,
 };
 
@@ -358,7 +359,8 @@ fn write<T: 'static>(
     }
 }
 
-/// The date picker, then an inline calendar, both on 7 September 2026 so their ids hold still (today moves): a pick
+/// The date picker, an inline calendar, a typed date picker (segments, a calendar button, a clear button and a
+/// "Christmas" preset) and a time field, the dates on 7 September 2026 so their ids hold still (today moves): a pick
 /// shows in the picker's trigger and as the calendar's selected cell.
 fn dates(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     let picker = window.use_keyed_state("dates-picker", cx, |window, cx| {
@@ -373,6 +375,25 @@ fn dates(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
         calendar.apply_date(date(2026, 9, 7).into());
         calendar
     });
+    let typed = window.use_keyed_state("dates-typed", cx, |window, cx| {
+        let mut picker = DatePickerState::new(window, cx);
+        picker.set_date(date(2026, 9, 7), window, cx);
+        picker
+    });
+    let time = window.use_keyed_state("dates-time", cx, |window, cx| {
+        let mut field = TimeFieldState::new(window, cx).hour_cycle(HourCycle::H12, cx);
+        field.set_time(Time::constant(9, 30, 0, 0), window, cx);
+        field
+    });
+    // A date and time, picked in a bottom sheet (forced, so every window shows it; compact touch screens get one
+    // by the picker's own table).
+    let date_time = window.use_keyed_state("dates-date-time", cx, |window, cx| {
+        let mut picker = DatePickerState::new(window, cx)
+            .granularity(Granularity::Minute, cx)
+            .default_time(Time::constant(9, 0, 0, 0), cx);
+        picker.set_date(date(2026, 9, 7), window, cx);
+        picker
+    });
     column("screen-dates", "Calendar and Date picker", cx)
         .child(
             div().flex().child(
@@ -383,6 +404,25 @@ fn dates(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
             ),
         )
         .child(Calendar::new("calendar", &calendar).accessibility_id("calendar"))
+        .child(
+            DatePicker::new("date-typed", &typed)
+                .accessibility_id("date-typed")
+                .label("Due date")
+                .entry(DateEntry::Field)
+                .cleanable(true)
+                .presets([DateRangePreset::single("Christmas", date(2026, 12, 25))]),
+        )
+        .child(
+            TimeField::new("time-field", &time)
+                .accessibility_id("time-field")
+                .label("Start time"),
+        )
+        .child(
+            DatePicker::new("date-time", &date_time)
+                .accessibility_id("date-time")
+                .label("Start")
+                .presentation(PickerPresentation::Sheet),
+        )
         .into_any_element()
 }
 

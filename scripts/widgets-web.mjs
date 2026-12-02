@@ -78,7 +78,7 @@ const commands = {
           id: node.getAttribute("px-semantics-identifier"),
           role: read.getAttribute("role") ?? (input ? "textbox" : null),
           name: read.getAttribute("aria-label") ?? node.getAttribute("aria-label") ?? (node.textContent.trim() || null),
-          // A slider's input carries a surrogate value; its real one is the aria-valuetext.
+          // A range input (a slider, a spin button) reads its aria-valuetext, as screen readers do.
           value: input ? (input.getAttribute("aria-valuetext") ?? input.value) : null,
           toggled: read.getAttribute("aria-checked"),
           focused: null,

@@ -107,6 +107,29 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `TooltipPart`, `TooltipMotion`; `Tooltip` styles the box around its trigger). `Tooltip` wraps at the new theme
   token `size.tooltip_max_width`, goes with a trigger removed while it shows, follows its trigger as it moves, stays
   while the pointer is on it (WCAG 1.4.13), and takes `.show_delay(Duration)` per trigger.
+- `parallax-widgets`: `TimeField` (ported from gpui-base: hours, minutes, seconds, AM/PM per `HourCycle`) and
+  `DateField` (year, month, day in a `DateOrder`) on one segment engine: digits, arrows, React Aria's
+  PageUp/PageDown/Home/End, a spin button per segment named "<segment>, <label>", the touch keyboard's number layout,
+  `FieldPart` styles and a `render_segment` slot. docs/widgets-time-field.md.
+- `parallax-widgets` `Calendar`: `DateBounds` (`bounds`, `set_bounds`: paging, keys and the year view stop at the
+  first and last day), day cells named by their full date ("Monday, 7 September 2026"; `day_name` for another
+  language), `CalendarPart` / `CalendarMotion` (a new month fades in by `page`), a `day` content slot. Fixed: the year
+  view opens on the shown year; a month or year pick keeps keyboard focus in the grid; the month and year pickers
+  mirror in right to left.
+- `parallax-widgets` `DatePicker`: a committed value apart from the calendar's draft (an unfinished range or Escape
+  changes nothing), `cleanable` (clear button, Delete/Backspace), `presets` (`DateRangePreset`), typed entry
+  (`DateEntry::Field`, refused dates read invalid), `bounds` / `set_bounds` / `set_year_range`, `calendar_label`,
+  `day_name`, `segment_label`, `clear_label`, `DatePickerPart` / `DatePickerMotion`, `value`, `calendar` and `field`
+  customisers; the trigger says it opens a dialog (`has_popup`). docs/widgets-date-picker.md.
+- `parallax-widgets` `DatePicker`: date and time. `DateTime` (jiff `civil::DateTime`s), `Granularity` (day, hour,
+  minute, second; React Aria's), `hour_cycle`, `default_time`, `set_date_time`, a time row in the popup and a
+  `TimeField` beside typed fields, `time_label`, `time_field` customiser, `DatePickerPart::TimeRow`;
+  `TimePrecision::Hour`. On a compact window opened by touch the calendar shows in a bottom sheet fitting its content
+  (a visible table, `PickerPresentation::{Auto, Popover, Sheet}` forces one; `DatePickerState::panel`).
+- `parallax-widgets` `Calendar`: the arrow keys move inside the month and year views (Enter picks), the toggles hand
+  focus to the grid, and Escape steps back to the day view before a popup closes.
+- Widget checks: `up`, `right`, `pageup` and `pagedown` keys; the web driver reads a range input's value text (spin
+  buttons, sliders).
 
 ### Fixed
 
@@ -122,6 +145,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `.part_state(ButtonPart::Surface, State::Selected, f).part_state(ButtonPart::Surface, State::Disabled, g)`.
   `ResolvedPosition` has a new field, `available`. `Popup` places by side and flips (its `anchor` names the side
   and alignment) instead of clamping a corner. `TooltipLayer::shown_text` takes `cx`.
+- `parallax-widgets` dates: `DatePickerEvent::Change` carries a `DateTime` (its `.date()` is the old value);
+  `DatePickerState::clear` takes the window; `DatePicker::calendar` and `value` take `Fn` closures (`value` gets a
+  `DateTime`); `DatePickerState::date()` takes no `cx`; `CalendarState::month_days` and `days` take the
+  first day of the week; `prev_month` / `next_month` return whether they moved; a day cell's accessible name is its
+  full date, not its ISO string.
 - `parallax-ext`: `TextFieldA11yExt::text_field_a11y` takes an `Editing` after `lines`: pass
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.

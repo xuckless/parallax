@@ -33,9 +33,11 @@ pub mod switch;
 mod toggle_control;
 pub mod value_mapping;
 
-// Calendar and date picker (docs/widgets-calendar.md).
+// Calendar, date picker, time and date fields (docs/widgets-calendar.md, widgets-date-picker.md, widgets-time-field.md).
 pub mod calendar;
+pub mod date_field;
 pub mod date_picker;
+pub mod time_field;
 
 // Select and combobox (docs/widgets-select.md).
 pub mod combobox;
@@ -51,13 +53,18 @@ pub mod tooltip;
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
-    Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, Matcher,
+    Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
+    CalendarView, Date, DateBounds, DayCell, Matcher,
 };
 pub use checkbox::{Checkbox, CheckboxState};
 pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
 pub use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
-pub use date_picker::{DatePicker, DatePickerEvent, DatePickerState};
+pub use date_field::{DateField, DateFieldEvent, DateFieldState};
+pub use date_picker::{
+    DateEntry, DatePicker, DatePickerEvent, DatePickerMotion, DatePickerPart, DatePickerState,
+    DatePresetValue, DateRangePreset, DateTime, Granularity, Panel, PickerPresentation,
+};
 pub use dialog::{
     CloseReason, DIALOG_PRIORITY, Detent, Dialog, DialogKind, DialogMotion, DialogPart,
     KeyboardBehavior, Modals, Presentation,
@@ -90,6 +97,10 @@ pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
     MotionTokens, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
 };
+pub use time_field::{
+    DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,
+    TimeFieldState, TimePrecision,
+};
 pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
 pub use value_mapping::ValueMapping;
@@ -121,6 +132,9 @@ pub fn init(cx: &mut App) {
     tooltip::init(cx);
     dialog::init(cx);
     menu::init(cx);
+    time_field::init(cx);
+    calendar::init(cx);
+    date_picker::init(cx);
 }
 
 #[cfg(test)]
