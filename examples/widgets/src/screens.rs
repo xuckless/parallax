@@ -1,21 +1,24 @@
 //! The demo's screens, one row of `SCREENS` each: a widget group with every widget's accessibility node named by a
 //! stable id, the ids a11y/expected.json's rows use (docs/examples-widgets.md).
 
-use std::rc::Rc;
+use std::{cell::OnceCell, rc::Rc};
 
 use parallax::gpui::{
     Action, AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Role,
-    Stateful, Window,
+    ScrollHandle, Stateful, Window,
     accesskit::{HasPopup, Live},
     div,
     prelude::*,
+    px,
 };
+use parallax::parallax_motion::navigator::{Navigator, Route};
 use parallax::parallax_widgets::{
-    ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
+    ActiveTheme, AppBar, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
     CloseReason, Combobox, ComboboxState, DateEntry, DatePicker, DatePickerState, DateRangePreset,
     Detent, Dialog, DropdownMenu, Granularity, HourCycle, KeyboardBehavior, LabelSide, MenuBuilder,
-    MenuItem, Modals, PickerPresentation, Placement, Popover, Radio, RadioGroup, Select,
-    SelectItem, SelectState, Slider, SliderState, Switch, TimeField, TimeFieldState, Tooltip,
+    MenuItem, Modals, PickerPresentation, Placement, Popover, Radio, RadioGroup, SegmentItem,
+    SegmentedControl, Select, SelectItem, SelectState, Slider, SliderState, Switch, TabBar,
+    TabBarItem, TabItem, TabStacks, Tabs, TimeField, TimeFieldState, Tooltip,
     actions::{Cancel, Confirm},
     jiff::civil::{Time, date},
     text_field,
@@ -36,7 +39,7 @@ pub struct Screen {
 }
 
 /// The tabs, in order. Add a screen: a row, its function, its state in `Screens`, and its rows in a11y/expected.json.
-pub const SCREENS: [Screen; 7] = [
+pub const SCREENS: [Screen; 8] = [
     Screen {
         tab: "tab-buttons",
         label: "Buttons",
@@ -79,6 +82,13 @@ pub const SCREENS: [Screen; 7] = [
         draw: crate::lists::lists,
         first: |screens, _| Some(screens.lists.bluetooth.clone()),
     },
+    Screen {
+        tab: "tab-navigation",
+        label: "Navigation",
+        draw: navigation,
+        // The segmented control's segments keep their own focus: Tab reaches it after the theme switch.
+        first: |_, _| None,
+    },
 ];
 
 /// Each screen's state.
@@ -116,6 +126,10 @@ pub struct Screens {
     note: Entity<text_field::TextField>,
     /// Lists: settings rows, a card, avatars and the virtual inbox (lists.rs).
     pub lists: crate::lists::ListsScreen,
+    /// Navigation: the segmented control's choice, the tabs' section, and two tab stacks (Feed, Inbox).
+    view: usize,
+    section: usize,
+    stacks: Entity<TabStacks>,
 }
 
 impl Screens {
@@ -215,6 +229,18 @@ impl Screens {
             wrap: false,
             bold: cx.focus_handle().tab_stop(true),
             lists: crate::lists::ListsScreen::new(cx),
+            view: 0,
+            section: 0,
+            stacks: {
+                // The pages find their navigator through the stacks, made once the routes are.
+                let cell: Rc<OnceCell<Entity<TabStacks>>> = Rc::default();
+                let stacks = cx.new(|cx| {
+                    TabStacks::new([feed_route(cell.clone()), inbox_route(cell.clone())], cx)
+                });
+                let _ = cell.set(stacks.clone());
+                cx.observe(&stacks, |_, _, cx| cx.notify()).detach();
+                stacks
+            },
         }
     }
 }
@@ -721,4 +747,202 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 .child(last),
         )
         .into_any_element()
+}
+
+/// Tab `ix`'s navigator, for the page an app bar sits on.
+fn navigator(cell: &OnceCell<Entity<TabStacks>>, ix: usize, cx: &App) -> Option<Entity<Navigator>> {
+    Some(cell.get()?.read(cx).navigators().get(ix)?.clone())
+}
+
+/// The Feed tab's root: an app bar whose large title collapses over a long list, and "Open details", which pushes
+/// a page whose app bar has a back button.
+fn feed_route(cell: Rc<OnceCell<Entity<TabStacks>>>) -> Route {
+    let list = ScrollHandle::new();
+    Route::new(move |_, _, cx| {
+        let (colors, pad) = (cx.theme().colors, cx.theme().size.overlay_padding);
+        let nav = navigator(&cell, 0, cx);
+        let open = {
+            let (cell, nav) = (cell.clone(), nav.clone());
+            Button::new("feed-open")
+                .accessibility_id("feed-open")
+                .accessibility_label("Open details")
+                .child("Open details")
+                .on_click(move |_, window, cx| {
+                    if let Some(nav) = &nav {
+                        let page = detail_route(cell.clone());
+                        // Nobody waits for the details page's result.
+                        nav.update(cx, |nav, cx| drop(nav.push::<()>(page, window, cx)));
+                    }
+                })
+        };
+        let rows = (1..=30).map(|n| {
+            div()
+                .p(pad)
+                .border_b_1()
+                .border_color(colors.border)
+                .child(format!("Story {n}"))
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(colors.background)
+            .child(
+                AppBar::new("feed")
+                    .title("Feed")
+                    .large_title(true)
+                    .safe_area(false)
+                    .scroll(&list)
+                    .when_some(nav, |bar, nav| bar.navigator(&nav)),
+            )
+            .child(
+                div()
+                    .id("feed-list")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&list)
+                    .child(div().p(pad).child(open))
+                    .children(rows),
+            )
+            .into_any_element()
+    })
+    .name("feed")
+}
+
+/// The page "Open details" pushes: its app bar's back button pops it.
+fn detail_route(cell: Rc<OnceCell<Entity<TabStacks>>>) -> Route {
+    Route::new(move |_, _, cx| {
+        let nav = navigator(&cell, 0, cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().colors.background)
+            .child(
+                AppBar::new("detail")
+                    .title("Story 1")
+                    .safe_area(false)
+                    .when_some(nav, |bar, nav| bar.navigator(&nav)),
+            )
+            .child(
+                div()
+                    .p(cx.theme().size.overlay_padding)
+                    .child("Back, or the system back, returns to the feed."),
+            )
+            .into_any_element()
+    })
+    .name("detail")
+}
+
+/// The Inbox tab's root: its own stack, kept while the Feed tab shows.
+fn inbox_route(cell: Rc<OnceCell<Entity<TabStacks>>>) -> Route {
+    Route::new(move |_, _, cx| {
+        let nav = navigator(&cell, 1, cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().colors.background)
+            .child(
+                AppBar::new("inbox")
+                    .title("Inbox")
+                    .safe_area(false)
+                    .when_some(nav, |bar, nav| bar.navigator(&nav)),
+            )
+            .child(
+                div()
+                    .p(cx.theme().size.overlay_padding)
+                    .child("No new messages."),
+            )
+            .into_any_element()
+    })
+    .name("inbox")
+}
+
+/// Navigation chrome: a segmented control, tabs with panels, and a small phone frame with two tab stacks behind a
+/// bottom tab bar, the Feed stack's app bar collapsing its large title over a long list.
+fn navigation(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let s = &demo.screens;
+    let theme = cx.theme();
+    let (colors, gap, radius) = (theme.colors, theme.size.overlay_padding, theme.radius.lg);
+    let view = SegmentedControl::new("nav-view")
+        .accessibility_id("nav-view")
+        .accessibility_label("View")
+        .selected(s.view)
+        .segments(["Day", "Week", "Month"].map(SegmentItem::new))
+        .on_change(change(cx, |screens, ix| screens.view = ix));
+    let sections = [
+        ("Overview", "A light, fast laptop."),
+        ("Specs", "16 GB, 1 TB."),
+        ("Reviews", "4.8 of 5."),
+    ];
+    let tabs = Tabs::new("nav-tabs")
+        .accessibility_label("Sections")
+        .selected(s.section)
+        .tabs(sections.map(|(label, panel)| TabItem::new(label).panel(div().py(gap).child(panel))))
+        .on_change(change(cx, |screens, ix| screens.section = ix));
+    let stacks = s.stacks.clone();
+    let icon = |round: bool| {
+        div()
+            .size_full()
+            .border_2()
+            .border_color(colors.foreground)
+            .map(|this| {
+                if round {
+                    this.rounded_full()
+                } else {
+                    this.rounded_sm()
+                }
+            })
+    };
+    let bar = TabBar::new("nav-bar")
+        .accessibility_label("Tabs")
+        .safe_area(false)
+        .selected(stacks.read(cx).selected())
+        .item(TabBarItem::new("Feed").icon(icon(true)))
+        .item(
+            TabBarItem::new("Inbox")
+                .icon(icon(false))
+                .badge("2")
+                .badge_label("2 unread"),
+        )
+        .on_select(move |ix, window, cx| {
+            stacks.update(cx, |stacks, cx| stacks.select(ix, window, cx))
+        });
+    column(
+        "screen-navigation",
+        "App bar, Tab bar, Tabs and Segmented control",
+        cx,
+    )
+    .child(view)
+    .child(tabs)
+    .child(
+        div()
+            .h(px(340.))
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .border_1()
+            .border_color(colors.border)
+            .rounded(radius)
+            .child(div().flex_1().min_h_0().child(s.stacks.clone()))
+            .child(bar),
+    )
+    .into_any_element()
+}
+
+/// A listener that writes a chosen index into the screens' state.
+fn change(
+    cx: &Context<Demo>,
+    set: impl Fn(&mut Screens, usize) + 'static,
+) -> impl Fn(usize, &mut Window, &mut App) + 'static {
+    let demo = cx.entity().downgrade();
+    move |ix, _, cx| {
+        demo.update(cx, |demo, cx| {
+            set(&mut demo.screens, ix);
+            cx.notify();
+        })
+        .ok();
+    }
 }

@@ -40,6 +40,8 @@ pub enum State {
     Busy,
     /// It shows its value but takes no edits (a read-only text field).
     ReadOnly,
+    /// Content scrolls under it (an app bar over a scrolled list: Material 3's scrolled-under tint).
+    ScrolledUnder,
     /// It ignores input.
     Disabled,
 }

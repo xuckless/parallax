@@ -24,6 +24,8 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 | [`scroll_view`](../crates/widgets/src/scroll_view.rs), [`refresh`](../crates/widgets/src/refresh.rs) | `ScrollView`: keyboard scrolling and pull to refresh | [widgets-scroll-view.md](widgets-scroll-view.md) |
 | [`list`](../crates/widgets/src/list.rs), [`swipe`](../crates/widgets/src/swipe.rs), [`virtual_list`](../crates/widgets/src/virtual_list.rs) | `List`, `ListSection`, `ListRow` with swipe actions; `VirtualList` | [widgets-lists.md](widgets-lists.md) |
 | [`card`](../crates/widgets/src/card.rs), [`avatar`](../crates/widgets/src/avatar.rs) | `Card`, `Avatar`, `AvatarGroup` | [widgets-card-avatar.md](widgets-card-avatar.md) |
+| [`app_bar`](../crates/widgets/src/app_bar.rs), [`tab_bar`](../crates/widgets/src/tab_bar.rs) | `AppBar`, `TabBar` (and rail), `TabStacks`, `ScrollBehavior` | [widgets-navigation.md](widgets-navigation.md) |
+| [`tabs`](../crates/widgets/src/tabs.rs), [`segmented`](../crates/widgets/src/segmented.rs) | `Tabs`, `SegmentedControl` | [widgets-tabs.md](widgets-tabs.md) |
 | [`state_style`](../crates/widgets/src/state_style.rs) | The styling contract: `State`, `PartStyles` (part × state styles), `StateStyle`, `Customize` (`<Widget>Motion` overrides) | [widgets-styling.md](widgets-styling.md) |
 | `actions`, `component_traits`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `RoleOverride`, `Placement`, `LayoutDirection`, disabled semantics | in the code |
 

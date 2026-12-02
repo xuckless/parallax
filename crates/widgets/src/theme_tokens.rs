@@ -174,6 +174,8 @@ pub struct SizeTokens {
     pub tooltip_max_width: Pixels,
     /// Dialog and sheet sizes.
     pub dialogs: DialogMetrics,
+    /// App bars, tab bars, tabs and segmented controls (docs/widgets-navigation.md).
+    pub nav: NavMetrics,
 }
 
 /// Dialog and sheet sizes (dialog.rs); each still fits the window's visible area.
@@ -185,6 +187,61 @@ pub struct DialogMetrics {
     pub sheet_size: Pixels,
     /// The widest a top or bottom sheet grows, centred beyond it (Flutter Material 3 `BottomSheet`'s 640 px).
     pub sheet_max_width: Pixels,
+}
+
+/// The sizes of the navigation chrome (app_bar.rs, tab_bar.rs, tabs.rs, segmented.rs). Heights are the visible bar,
+/// without the safe area the bar adds below or above it; each item's hit area is still at least `min_touch_target`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NavMetrics {
+    /// An app bar's toolbar row (Material's 56 px small top app bar; iOS's is 44).
+    pub app_bar_height: Pixels,
+    /// The large title's row under it while expanded (iOS's 52 px `prefersLargeTitles` row).
+    pub large_title_height: Pixels,
+    /// The toolbar title's font size, and the large title's (iOS's 17 and 34 pt).
+    pub title_font_size: Pixels,
+    pub large_title_font_size: Pixels,
+    /// Whether the toolbar title is centred (iOS) or sits at the start after the leading item (Material).
+    pub center_title: bool,
+    /// A bottom tab bar's height (Material's 80 px navigation bar; iOS's is 49) and a navigation rail's width
+    /// (Material's 80).
+    pub tab_bar_height: Pixels,
+    pub rail_width: Pixels,
+    /// A tab bar item's icon box and label font size (Material's 24 px icons, 12 px labels).
+    pub icon_size: Pixels,
+    pub item_label_font_size: Pixels,
+    /// The pill behind a selected tab bar item's icon (Material 3's 64 × 32 active indicator).
+    pub item_indicator_width: Pixels,
+    pub item_indicator_height: Pixels,
+    /// A tab bar item's badge: its height and least width (Material 3's 16 px large badge).
+    pub badge_size: Pixels,
+    /// A tab's height in a tab row (Material's 48) and the selected tab's underline thickness (Material 3's 3).
+    pub tab_height: Pixels,
+    pub tab_indicator_thickness: Pixels,
+    /// A segmented control's height (iOS's 32) and the gap between its track and the sliding thumb (iOS's 2).
+    pub segmented_height: Pixels,
+    pub segmented_inset: Pixels,
+}
+
+impl NavMetrics {
+    /// The neutral preset: Material 3's sizes where it has one, iOS's large title and segmented control.
+    pub const NEUTRAL: NavMetrics = NavMetrics {
+        app_bar_height: px(56.),
+        large_title_height: px(52.),
+        title_font_size: px(17.),
+        large_title_font_size: px(34.),
+        center_title: false,
+        tab_bar_height: px(80.),
+        rail_width: px(80.),
+        icon_size: px(24.),
+        item_label_font_size: px(12.),
+        item_indicator_width: px(64.),
+        item_indicator_height: px(32.),
+        badge_size: px(16.),
+        tab_height: px(48.),
+        tab_indicator_thickness: px(3.),
+        segmented_height: px(32.),
+        segmented_inset: px(2.),
+    };
 }
 
 /// The visible sizes of the toggles (checkbox.rs, radio.rs, switch.rs, slider.rs); each control's hit area is still at
@@ -251,6 +308,7 @@ impl SizeTokens {
                 sheet_size: px(350.),
                 sheet_max_width: px(640.),
             },
+            nav: NavMetrics::NEUTRAL,
         }
     }
 }
@@ -350,6 +408,11 @@ pub struct MotionTokens {
     pub hover: Transition,
     /// A switch's or slider's thumb moving to its new value (a drag follows the finger without it).
     pub toggle: Transition,
+    /// A selection indicator moving to the new item: a tab's underline, a segmented control's thumb, a tab bar's
+    /// pill (Material's 300 ms emphasized tab indicator; iOS's segment thumb is a spring of about the same length).
+    pub indicator: Transition,
+    /// An app bar's scrolled-under tint and its toolbar title fading in as the large title collapses.
+    pub bar: Transition,
     /// Whether widgets follow the OS (`System`), always reduce or never do.
     pub reduce_motion: ReduceMotion,
     /// How long the pointer or keyboard focus rests on a trigger before its tooltip shows (gpui-base's
@@ -386,6 +449,8 @@ impl MotionTokens {
             .into(),
             hover: Timing::new(Duration::from_millis(100), Curves::EASE).into(),
             toggle: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
+            indicator: Timing::new(Duration::from_millis(250), Curves::EASE_OUT).into(),
+            bar: Timing::new(Duration::from_millis(150), Curves::EASE).into(),
             reduce_motion: ReduceMotion::System,
             tooltip_show_delay: Duration::from_millis(500),
             tooltip_grace_period: Duration::from_millis(300),

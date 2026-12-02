@@ -38,3 +38,5 @@ jiff = { version = "1.0", features = ["js"] }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+# The accessibility tree by accessibility id, in window px (the navigation widgets' tests).
+a11y-table = { path = "../a11y-table" }

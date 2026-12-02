@@ -61,8 +61,18 @@ pub mod scrollbar;
 pub mod swipe;
 pub mod theme_lists;
 pub mod virtual_list;
+// Navigation chrome (Wave 19 batch 3): app bar, tab bar and tab stacks, tabs, segmented control
+// (docs/widgets-navigation.md).
+pub mod app_bar;
+mod indicator;
+mod roving;
+mod scroll_link;
+pub mod segmented;
+pub mod tab_bar;
+pub mod tabs;
 
 pub use a11y_disabled::A11yDisabledExt;
+pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
@@ -100,6 +110,7 @@ pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_si
 pub use radio::{Radio, RadioGroup};
 pub use refresh::{RefreshEffect, RefreshInput, RefreshState};
 pub use root::{Root, RootPlugin};
+pub use scroll_link::ScrollBehavior;
 pub use scroll_view::{
     IndicatorSlot, RefreshHandler, ScrollView, ScrollViewMotion, ScrollViewPart,
 };
@@ -107,6 +118,7 @@ pub use scrollbar::{
     Scrollbar, ScrollbarAxis, ScrollbarHandle, ScrollbarMode, ScrollbarMotion, ScrollbarPart,
     Scrollbars,
 };
+pub use segmented::{SegmentItem, SegmentedControl, SegmentedMotion, SegmentedPart};
 pub use select::{RenderValue, Select, SelectEvent, SelectState};
 pub use select_list::{
     Filter, ListInput, ListPopup, RenderItem, SelectItem, SelectMotion, SelectPart, Target,
@@ -118,11 +130,13 @@ pub use state_style::{Customize, PartStyles, State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::{Swipe, SwipeSide};
 pub use switch::Switch;
+pub use tab_bar::{TabBar, TabBarItem, TabBarMotion, TabBarPart, TabStacks};
+pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_lists::{ListTokens, RefreshRule, RefreshStyle, Trigger};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
-    MotionTokens, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
+    MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use time_field::{
     DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,
