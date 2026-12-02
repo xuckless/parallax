@@ -69,5 +69,5 @@ preset (both palettes for a colour), and read it in the widget. A new palette is
 | Light and dark palettes | yes | `theme` / `darkTheme` | CSS / `useColorScheme` | present |
 | Follow the OS setting | `sync_system_appearance` | `ThemeMode.system` | `prefers-color-scheme` / `Appearance` | present (opt-in) |
 | Typography tokens | component theme | `TextTheme` | CSS | deferred: widgets inherit the window's text style until Phase 10's OS presets |
-| Status roles (success, warning, info) | yes | `ColorScheme` | CSS | deferred: with the presets; `.styles()` restyles today |
+| Status roles (success, warning, info) | yes | `ColorScheme` | CSS | deferred: with the presets; part styles restyle today |
 | Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |

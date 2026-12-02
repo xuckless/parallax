@@ -62,9 +62,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (`TogglePart`/`ToggleStyleState`, `SliderPart`/`SliderStyleState`), motion overrides (`ToggleMotion`:
   thumb, check; `SliderMotion`: thumb), slots (`slot` for a toggle's mark or switch thumb, `Slider::thumb_slot`); a
   check box's and radio's mark fades on the check motion.
+- `parallax-widgets` styling contract (docs/widgets-styling.md): `State`, `PartStyles` (a style per widget part and
+  per part × state, layered theme → instance → part → states → disabled) and `Customize` for `<Widget>Motion`
+  overrides. `Button` follows it (`ButtonPart`, `ButtonMotion`, `.part`, `.part_state`, `.motion`) and gains
+  `.toggled(bool)` (`aria-pressed`), `.loading(bool)` and `.on_hover(f)`; its hover ignores taps (no sticky hover on
+  touch screens) and its label follows the OS text scale without clipping.
 
 ### Breaking changes and migration
 
+- `parallax-widgets`: `Button::styles` and `ButtonStyles` are gone: `.styles(|s| s.selected(f).disabled(g))` becomes
+  `.part_state(ButtonPart::Surface, State::Selected, f).part_state(ButtonPart::Surface, State::Disabled, g)`.
+  `ResolvedPosition` has a new field, `available`. `Popup` places by side and flips (its `anchor` names the side
+  and alignment) instead of clamping a corner.
 - `parallax-ext`: `TextFieldA11yExt::text_field_a11y` takes an `Editing` after `lines`: pass
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.

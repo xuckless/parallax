@@ -49,7 +49,7 @@ pub mod menu;
 pub mod tooltip;
 
 pub use a11y_disabled::A11yDisabledExt;
-pub use button::{Button, ButtonStyles, ButtonVariant};
+pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, Matcher,
 };
@@ -65,7 +65,6 @@ pub use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
 pub use menu::{ContextMenu, DropdownMenu, MenuItem, MenuState};
-pub use part_style::PartStyles;
 pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
@@ -74,8 +73,10 @@ pub use root::{Root, RootPlugin};
 pub use select::{Select, SelectEvent, SelectState};
 pub use select_list::{ListInput, ListPopup, SelectItem, Target};
 pub use select_root::SelectRoot;
-pub use slider::{Slider, SliderEvent, SliderState, SliderStyles, SliderValue, Thumb};
-pub use state_style::StateStyle;
+pub use slider::{
+    Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb,
+};
+pub use state_style::{Customize, PartStyles, State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
 pub use switch::Switch;
 pub use theme::{ActiveTheme, Appearance, Theme};
