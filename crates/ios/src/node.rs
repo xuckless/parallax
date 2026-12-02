@@ -380,59 +380,26 @@ define_class!(
 
         #[unsafe(method(accessibilityActivate))]
         fn activate(&self) -> bool {
-            self.resolve_with_context(|node, tree, context| {
-                if !node.is_clickable(&filter) {
-                    // Flutter: prevent sliders to receive a regular tap which will change the value (UIKit's
-                    // fallback taps the element's centre, which moves a slider to the middle).
-                    return node.role() == Role::Slider;
-                }
-                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                    return false;
-                };
-                context.do_action(ActionRequest {
-                    action: Action::Click,
-                    target_tree,
-                    target_node,
-                    data: None,
-                });
-                true
-            })
-            .unwrap_or(false)
+            if self.dispatch_action(Action::Click, None, |node| node.is_clickable(&filter)) {
+                return true;
+            }
+            // Flutter: prevent sliders to receive a regular tap which will change the value (UIKit's
+            // fallback taps the element's centre, which moves a slider to the middle).
+            self.resolve(|node| node.role() == Role::Slider)
+                .unwrap_or(false)
         }
 
         #[unsafe(method(accessibilityIncrement))]
         fn increment(&self) {
-            self.resolve_with_context(|node, tree, context| {
-                if !node.supports_increment(&filter) {
-                    return;
-                }
-                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                    return;
-                };
-                context.do_action(ActionRequest {
-                    action: Action::Increment,
-                    target_tree,
-                    target_node,
-                    data: None,
-                });
+            self.dispatch_action(Action::Increment, None, |node| {
+                node.supports_increment(&filter)
             });
         }
 
         #[unsafe(method(accessibilityDecrement))]
         fn decrement(&self) {
-            self.resolve_with_context(|node, tree, context| {
-                if !node.supports_decrement(&filter) {
-                    return;
-                }
-                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                    return;
-                };
-                context.do_action(ActionRequest {
-                    action: Action::Decrement,
-                    target_tree,
-                    target_node,
-                    data: None,
-                });
+            self.dispatch_action(Action::Decrement, None, |node| {
+                node.supports_decrement(&filter)
             });
         }
 
@@ -452,22 +419,9 @@ define_class!(
                 UIAccessibilityScrollDirection::Down => Action::ScrollUp,
                 _ => return Bool::NO,
             };
-            self.resolve_with_context(|node, tree, context| {
-                if !node.supports_action(action, &filter) {
-                    return Bool::NO;
-                }
-                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                    return Bool::NO;
-                };
-                context.do_action(ActionRequest {
-                    action,
-                    target_tree,
-                    target_node,
-                    data: None,
-                });
-                Bool::YES
-            })
-            .unwrap_or(Bool::NO)
+            Bool::new(
+                self.dispatch_action(action, None, |node| node.supports_action(action, &filter)),
+            )
         }
 
         #[unsafe(method_id(accessibilityElements))]
@@ -565,22 +519,11 @@ define_class!(
         // Flutter: `onCustomAccessibilityAction:`, the target of every custom action of this element.
         #[unsafe(method(onCustomAccessibilityAction:))]
         fn on_custom_accessibility_action(&self, action: &CustomAccessibilityAction) -> bool {
-            self.resolve_with_context(|node, tree, context| {
-                if !node.supports_action(Action::CustomAction, &filter) {
-                    return false;
-                }
-                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                    return false;
-                };
-                context.do_action(ActionRequest {
-                    action: Action::CustomAction,
-                    target_tree,
-                    target_node,
-                    data: Some(ActionData::CustomAction(action.uid())),
-                });
-                true
-            })
-            .unwrap_or(false)
+            self.dispatch_action(
+                Action::CustomAction,
+                Some(ActionData::CustomAction(action.uid())),
+                |node| node.supports_action(Action::CustomAction, &filter),
+            )
         }
 
         #[unsafe(method_id(accessibilityIdentifier))]
@@ -633,19 +576,41 @@ impl PlatformNode {
         self.isKindOfClass(TextInputNode::class())
     }
 
+    /// Locates the node and checks `allowed` under `context.tree.borrow()`, then drops the borrow before invoking
+    /// `context.do_action`, so a synchronous tree update triggered by the action never panics on `RefCell`.
+    fn dispatch_action(
+        &self,
+        action: Action,
+        data: Option<ActionData>,
+        allowed: impl FnOnce(&Node) -> bool,
+    ) -> bool {
+        let pending = self
+            .resolve_with_context(|node, tree, context| {
+                if !allowed(node) {
+                    return None;
+                }
+                let (target_node, target_tree) = tree.state().locate_node(node.id())?;
+                Some((
+                    Rc::clone(context),
+                    ActionRequest {
+                        action,
+                        target_tree,
+                        target_node,
+                        data,
+                    },
+                ))
+            })
+            .flatten();
+        let Some((context, request)) = pending else {
+            return false;
+        };
+        context.do_action(request);
+        true
+    }
+
     /// Flutter's `showOnScreen`: asks the app to scroll the node into view (GPUI's `ScrollIntoView`, patch 0075).
     pub(crate) fn show_on_screen(&self) {
-        self.resolve_with_context(|node, tree, context| {
-            let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                return;
-            };
-            context.do_action(ActionRequest {
-                action: Action::ScrollIntoView,
-                target_tree,
-                target_node,
-                data: None,
-            });
-        });
+        self.dispatch_action(Action::ScrollIntoView, None, |_| true);
     }
 
     pub(crate) fn resolve<F, T>(&self, f: F) -> Option<T>

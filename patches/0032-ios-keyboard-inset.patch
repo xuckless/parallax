@@ -94,7 +94,7 @@ new file mode 100644
 index 0000000..a99aede
 --- /dev/null
 +++ b/gpui-pre-ios/src/ios/keyboard_inset.rs
-@@ -0,0 +1,793 @@
+@@ -0,0 +1,794 @@
 +// Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/KeyboardInsetManager.swift
 +// and the keyboard test cases of FlutterViewControllerTest.mm @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -349,7 +349,7 @@ index 0000000..a99aede
 +            KeyboardAnimation::Running {
 +                spring: Some((spring, start_time)),
 +                ..
-+            } => InsetSample::Spring(spring.curve_function(target_time - start_time)),
++            } => InsetSample::Spring(spring.curve_function((target_time - start_time).max(0.))),
 +            KeyboardAnimation::Running { spring: None, .. } => InsetSample::PresentationLayer,
 +        }
 +    }
@@ -823,6 +823,7 @@ index 0000000..a99aede
 +            other => panic!("not a spring sample: {other:?}"),
 +        };
 +        let rows = [
++            ("before start clamps to current inset", 9.5, 0.),
 +            ("starts at the current inset", 10., 0.),
 +            ("reaches the target by 0.6 s", 10.6, 320.),
 +        ];

@@ -76,10 +76,17 @@ pub enum TouchSlop {
 
 impl TouchSlop {
     /// The `touchSlop` `gpui::slops` takes, given what the platform reported (`None`: nothing yet).
+    /// Non-finite or negative values are ignored so a corrupt platform metric never poisons gesture slops.
     pub fn resolve(self, reported: Option<Pixels>) -> Option<Pixels> {
         match self {
             TouchSlop::Unset => None,
-            TouchSlop::Device { fallback } => Some(reported.unwrap_or(fallback)),
+            TouchSlop::Device { fallback } => {
+                let valid = reported.filter(|slop| {
+                    let value = slop.as_f32();
+                    value.is_finite() && value >= 0.0
+                });
+                Some(valid.unwrap_or(fallback))
+            }
         }
     }
 }
@@ -1183,6 +1190,22 @@ mod tests {
                 expected,
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn touch_slop_rejects_invalid_reported_values() {
+        let slop = TouchSlop::Device { fallback: px(8.0) };
+        let rows = [
+            ("none uses fallback", None, px(8.0)),
+            ("valid reported wins", Some(px(12.0)), px(12.0)),
+            ("zero reported is valid", Some(px(0.0)), px(0.0)),
+            ("negative uses fallback", Some(px(-1.0)), px(8.0)),
+            ("nan uses fallback", Some(px(f32::NAN)), px(8.0)),
+            ("inf uses fallback", Some(px(f32::INFINITY)), px(8.0)),
+        ];
+        for (name, reported, expected) in rows {
+            assert_eq!(slop.resolve(reported), Some(expected), "{name}");
         }
     }
 }

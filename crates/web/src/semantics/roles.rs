@@ -383,13 +383,18 @@ impl SemanticRole {
                             remove_attribute(&self.element, "disabled");
                         }
                     }
-                    let checked = node.flags.is_checked == super::node::CheckedState::IsTrue
-                        || node.flags.is_toggled == Tristate::IsTrue;
-                    set_attribute(
-                        &self.element,
-                        "aria-checked",
-                        if checked { "true" } else { "false" },
-                    );
+                    let checked = match node.flags.is_checked {
+                        super::node::CheckedState::Mixed => "mixed",
+                        super::node::CheckedState::IsTrue => "true",
+                        super::node::CheckedState::IsFalse | super::node::CheckedState::None => {
+                            if node.flags.is_toggled == Tristate::IsTrue {
+                                "true"
+                            } else {
+                                "false"
+                            }
+                        }
+                    };
+                    set_attribute(&self.element, "aria-checked", checked);
                 }
             }
             RoleKind::Heading => self.base_update(node, dirty, cx),
@@ -603,18 +608,24 @@ impl SemanticRole {
 
     /// `SemanticsProgressBar._updateAriaAttributes`: the range and the value, a percentage as a value in the range.
     fn update_progress_bar(&self, node: &SemanticsNodeUpdate) {
-        if !node.min_value.is_empty() {
-            set_attribute(&self.element, "aria-valuemin", &node.min_value);
-        }
-        if !node.max_value.is_empty() {
-            set_attribute(&self.element, "aria-valuemax", &node.max_value);
+        for (name, value) in [
+            ("aria-valuemin", node.min_value.as_str()),
+            ("aria-valuemax", node.max_value.as_str()),
+        ] {
+            match value.is_empty() {
+                true => remove_attribute(&self.element, name),
+                false => set_attribute(&self.element, name, value),
+            }
         }
         if node.value.is_empty() {
+            remove_attribute(&self.element, "aria-valuenow");
+            remove_attribute(&self.element, "aria-valuetext");
             return;
         }
         let value = &node.value;
         if value.parse::<f64>().is_ok() {
             set_attribute(&self.element, "aria-valuenow", value);
+            remove_attribute(&self.element, "aria-valuetext");
         } else if let Some(percentage) = value.strip_suffix('%') {
             let range = (node.min_value.parse::<f64>(), node.max_value.parse::<f64>());
             if let (Ok(percentage), (Ok(min), Ok(max))) = (percentage.parse::<f64>(), range) {
@@ -624,9 +635,12 @@ impl SemanticRole {
                     "aria-valuenow",
                     &calculated_value.to_string(),
                 );
+            } else {
+                remove_attribute(&self.element, "aria-valuenow");
             }
             set_attribute(&self.element, "aria-valuetext", value);
         } else {
+            remove_attribute(&self.element, "aria-valuenow");
             set_attribute(&self.element, "aria-valuetext", value);
         }
     }

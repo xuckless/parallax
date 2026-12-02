@@ -91,13 +91,17 @@ def extents(node):
         return None
 
 
+def attrs(node):
+    return dict(a.split(":", 1) for a in node.getAttributes() if ":" in a)
+
+
 def line(node, window):
     parts = [node.getRoleName()]
     if node.name:
         parts.append(f'"{node.name}"')
     if node.description:
         parts.append(f'desc="{node.description}"')
-    have = dict(a.split(":", 1) for a in node.getAttributes() if ":" in a)
+    have = attrs(node)
     parts += [f"{name}={have[name]}" for name in ATTRIBUTES if name in have]
     if s := states(node):
         parts.append("[" + " ".join(s) + "]")
@@ -155,12 +159,15 @@ def nodes(pid):
     def visit(node):
         have = node.getState()
         box = extents(node)
-        value = text(node)
+        t = text(node)
+        # Text inputs read through the Text interface; non-text controls (combo box, spin button, slider) through the
+        # AT-SPI "valuetext" object attribute (AccessKit patch 0022), as Orca does.
+        val = t if t is not None else attrs(node).get("valuetext")
         out.append({
             "id": accessible_id(node),
             "role": node.getRoleName(),
             "name": node.name,
-            "value": value,
+            "value": val,
             "toggled": have.contains(pyatspi.STATE_CHECKED) if have.contains(pyatspi.STATE_CHECKABLE) else None,
             "focused": have.contains(pyatspi.STATE_FOCUSED),
             "bounds": [box.x, box.y, box.width, box.height] if box is not None else None,

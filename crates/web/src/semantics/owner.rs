@@ -216,6 +216,14 @@ impl Owner {
 
     /// Updates the semantics tree from `updates` (each a node whose fields changed), `root_id` being the tree's root.
     pub fn update_semantics(&mut self, root_id: NodeId, updates: Vec<SemanticsNodeUpdate>) {
+        if let Some(old_root) = self.root_id
+            && old_root != root_id
+        {
+            self.detachments.push(old_root);
+            if let Some(old_element) = self.root_element.take() {
+                old_element.remove();
+            }
+        }
         self.root_id = Some(root_id);
         let ids: Vec<NodeId> = updates.iter().map(|update| update.id).collect();
         // First, update each object's information about itself. This information is later used to fix the
@@ -306,6 +314,12 @@ impl Owner {
             _ => false,
         };
         let Some(mut role) = SemanticRole::new(kind, &object.node, is_root, &mut cx) else {
+            if let Some(previous) = previous {
+                previous.element.remove();
+                if self.root_element.as_ref() == Some(&previous.element) {
+                    self.root_element = None;
+                }
+            }
             return;
         };
         // A new role takes every field as changed.
@@ -491,7 +505,9 @@ impl Owner {
                     }
                 }
                 PostUpdate::ActivateTextField(activation) => {
-                    if let Some(strategy) = &self.env.text_editing {
+                    if self.tree.contains_key(&activation.id())
+                        && let Some(strategy) = &self.env.text_editing
+                    {
                         activation.run(strategy);
                     }
                 }
@@ -580,7 +596,10 @@ impl Owner {
                 false => queue.extend(object.node.children.iter().copied()),
             }
         }
-        set_attribute(element, "aria-owns", &ids.join(" "));
+        match ids.is_empty() {
+            true => super::dom::remove_attribute(element, "aria-owns"),
+            false => set_attribute(element, "aria-owns", &ids.join(" ")),
+        }
     }
 
     /// The scrollable's post-update work: scroll the element to the node's position, size the overflow, place the

@@ -128,6 +128,13 @@ impl Enabled {
     }
 }
 
+impl Drop for Enabled {
+    fn drop(&mut self) {
+        self.tree.reset();
+        self.host_element.remove();
+    }
+}
+
 /// A window's semantics, one variant per [`Phase`].
 enum HostState {
     Uninitialized,
@@ -220,15 +227,14 @@ impl WindowSemantics {
         let Some(callbacks) = init.or_else(|| state.callbacks()) else {
             return;
         };
-        // Leaving: a waiting placeholder goes with its enabler; an enabled tree is torn down.
+        // Leaving: a waiting placeholder goes with its enabler; an enabled tree is torn down (its `Drop` resets the
+        // tree and removes its host element).
         if let HostState::Enabled {
             callbacks: old,
-            mut enabled,
+            enabled,
         } = std::mem::replace(&mut *state, HostState::Uninitialized)
         {
-            // Flutter's `semanticsEnabled = false`: the tree goes, and GPUI stops building it.
-            enabled.tree.reset();
-            enabled.host_element.remove();
+            drop(enabled);
             (old.deactivation)();
         }
         *state = match next {
@@ -390,11 +396,24 @@ impl WindowSemantics {
     }
 }
 
+impl Drop for WindowSemantics {
+    fn drop(&mut self) {
+        if let Some((observer, _)) = self._resize_observer.take() {
+            observer.disconnect();
+        }
+    }
+}
+
 /// `styleSemanticsHost` and `scaleSemanticsHost`: the framework specifies semantics in physical pixels, but CSS uses
 /// logical pixels. To compensate, an inverse scale is injected at the root level. The host is anchored at the
 /// canvas's top left. Returns the device pixel ratio it scaled by.
 fn place_semantics_host(host: &web_sys::HtmlElement, canvas: &web_sys::HtmlCanvasElement) -> f64 {
-    let device_pixel_ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
+    let raw_ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
+    let device_pixel_ratio = if raw_ratio > 0.0 && raw_ratio.is_finite() {
+        raw_ratio
+    } else {
+        1.0
+    };
     set_style(host, "position", "absolute");
     set_style(host, "transform-origin", "0 0 0");
     set_style(

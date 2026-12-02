@@ -412,10 +412,10 @@ index aa3dab0..17c4193 100644
              tuning,
 diff --git a/gpui-pre/src/gestures/pinch.rs b/gpui-pre/src/gestures/pinch.rs
 new file mode 100644
-index 0000000..5dd0f9d
+index 0000000..72a35f8
 --- /dev/null
 +++ b/gpui-pre/src/gestures/pinch.rs
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,419 @@
 +//! Touch pinches: which touches the scale recognizer ([`super::scale`], Flutter's `ScaleGestureRecognizer`) gets,
 +//! and the [`PinchEvent`]s it reports. This is Flutter's gesture arena between an element's scale recognizer and
 +//! the window's touch recognizer (taps, pans, long presses), as claims:
@@ -612,7 +612,7 @@ index 0000000..5dd0f9d
 +                    contest.decide(outputs, recognizer, hit_slop, &mut step)
 +                }
 +            },
-+            Self::Single { owner, touch } if joins.contains(&owner) => {
++            Self::Single { owner, touch } if joins.contains(&owner) && touch.id != event.id => {
 +                let mut scale = new_scale();
 +                let first = TouchEvent {
 +                    phase: TouchPhase::Started,
@@ -647,7 +647,9 @@ index 0000000..5dd0f9d
 +                if joins.contains(&contest.owner)
 +                    || contest.touches.iter().any(|touch| touch.id == event.id) =>
 +            {
-+                if joins.contains(&contest.owner) {
++                if joins.contains(&contest.owner)
++                    && !contest.touches.iter().any(|touch| touch.id == event.id)
++                {
 +                    contest.scale.add_pointer(event, now);
 +                    contest.touches.push(event.clone());
 +                    contest.focal_start = focal_point(&contest.touches);
@@ -670,7 +672,7 @@ index 0000000..5dd0f9d
 +                mut last,
 +            } if joins.contains(&owner) || touches.contains(&event.id) => {
 +                step.to_recognizer = false;
-+                if joins.contains(&owner) {
++                if joins.contains(&owner) && !touches.contains(&event.id) {
 +                    scale.add_pointer(event, now);
 +                    touches.push(event.id);
 +                }
@@ -808,7 +810,7 @@ index 0000000..5dd0f9d
 +                }
 +                ScaleOutput::Update(details) => {
 +                    // Fingers that met make a zero scale: no relative change from it.
-+                    let delta = if last.scale > 0.0 {
++                    let delta = if details.scale.is_finite() && last.scale > 0.0 {
 +                        details.scale / last.scale - 1.0
 +                    } else {
 +                        0.0
@@ -835,10 +837,10 @@ index 0000000..5dd0f9d
 +mod tests;
 diff --git a/gpui-pre/src/gestures/pinch_tests.rs b/gpui-pre/src/gestures/pinch_tests.rs
 new file mode 100644
-index 0000000..16e48db
+index 0000000..5dd8c13
 --- /dev/null
 +++ b/gpui-pre/src/gestures/pinch_tests.rs
-@@ -0,0 +1,393 @@
+@@ -0,0 +1,419 @@
 +//! Touch pinches through the test platform: recorded touch traces into a window of real `on_pinch` divs, the
 +//! pinch, scroll, tap and long-press events each element saw out. One row per case of the arena (module docs of
 +//! `pinch.rs`); a row whose outcome Flutter's arena decides names the Flutter code that decides it.
@@ -1232,8 +1234,34 @@ index 0000000..16e48db
 +        failures.join("\n")
 +    );
 +}
++
++#[test]
++fn pinch_arena_ignores_duplicate_started_touch_id() {
++    use super::*;
++    use crate::{PointerDevice, point};
++    let now = Instant::now();
++    let owner = GlobalElementId::new(&[crate::ElementId::from(1usize)]);
++    let mut arena = PinchArena::default();
++    let touch1 = TouchEvent {
++        id: TouchId(1),
++        phase: TouchPhase::Started,
++        position: point(px(100.0), px(100.0)),
++        device: PointerDevice::Touch,
++        ..TouchEvent::default()
++    };
++    arena.handle_event(&touch1, &[owner.clone()], TouchClaim::None, now, px(18.0));
++    // A duplicate Started for TouchId(1) must not enter Contested with itself.
++    arena.handle_event(
++        &touch1,
++        &[owner.clone()],
++        TouchClaim::Possible(TouchId(1)),
++        now,
++        px(18.0),
++    );
++    assert!(matches!(arena, PinchArena::Single { .. }));
++}
 diff --git a/gpui-pre/src/gestures/scale.rs b/gpui-pre/src/gestures/scale.rs
-index d527093..f2744bb 100644
+index 069ebb0..fb10a0c 100644
 --- a/gpui-pre/src/gestures/scale.rs
 +++ b/gpui-pre/src/gestures/scale.rs
 @@ -12,7 +12,8 @@
@@ -1264,7 +1292,7 @@ index d527093..f2744bb 100644
      /// The scale implied by the average distance between the pointers in contact with the screen.
      pub scale: f32,
      /// The scale implied by the average distance along the horizontal axis between the pointers.
-@@ -526,14 +531,16 @@ impl ScaleGestureRecognizer {
+@@ -529,14 +534,16 @@ impl ScaleGestureRecognizer {
              if let Some(tracker) = self.scale_velocity_tracker.as_mut() {
                  tracker.add_position(time_stamp, point(px(scale_factor), px(0.0)));
              }
@@ -1285,7 +1313,7 @@ index d527093..f2744bb 100644
                  rotation: self.compute_rotation_factor(),
                  pointer_count: self.pointer_count(),
                  focal_point_delta: self.delta.map(px),
-@@ -543,11 +550,13 @@ impl ScaleGestureRecognizer {
+@@ -546,11 +553,13 @@ impl ScaleGestureRecognizer {
      }
  
      fn dispatch_on_start_callback_if_needed(&mut self, out: &mut Vec<ScaleOutput>) {

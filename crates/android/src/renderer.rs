@@ -9,7 +9,7 @@ use raw_window_handle as rwh;
 
 use crate::{
     Error,
-    backend::{Backend, Device},
+    backend::{self, Backend, Device, SeedPolicy},
 };
 
 /// This device, from `ro.hardware` (Java's `Build.HARDWARE`); unreadable counts as real hardware. The FFI edge of the
@@ -139,10 +139,11 @@ pub(crate) fn backend(gpu: &GpuContext) -> Option<Backend> {
 }
 
 /// Seeds `gpu` with a context from the first of `backends` that can configure the surface, unless it already holds a
-/// live one on the first (another window recovered or switched first: this one adopts it).
+/// live one that `policy` keeps ([`backend::keep_live`]).
 fn seed(
     gpu: &GpuContext,
     backends: [Backend; 2],
+    policy: SeedPolicy,
     window: &NativeWindow,
     size: Size<DevicePixels>,
 ) -> Result<(), Error> {
@@ -150,7 +151,7 @@ fn seed(
         .borrow()
         .as_ref()
         .is_some_and(|context| !context.device_lost());
-    if live && backend(gpu) == Some(backends[0]) {
+    if live && backend::keep_live(backend(gpu), backends, policy) {
         return Ok(());
     }
     // The old context goes first, so its device is released before the next one is made (as upstream's recover).
@@ -193,7 +194,7 @@ pub(crate) fn create(
     size: Size<DevicePixels>,
 ) -> Result<WgpuRenderer, Error> {
     let started = Instant::now();
-    seed(gpu, device.backends(), window, size)?;
+    seed(gpu, device.backends(), SeedPolicy::AdoptLive, window, size)?;
     let renderer = WgpuRenderer::new(gpu.clone(), window, surface_config(size), None)
         .map_err(|error| Error::Renderer(format!("{error:#}")))?;
     log::info!(
@@ -214,6 +215,7 @@ pub(crate) fn create(
 pub(crate) fn recover(
     gpu: &GpuContext,
     backends: [Backend; 2],
+    policy: SeedPolicy,
     renderer: &mut WgpuRenderer,
     window: &NativeWindow,
     size: Size<DevicePixels>,
@@ -224,7 +226,7 @@ pub(crate) fn recover(
     // needs no second surface.
     renderer.destroy();
     renderer.update_drawable_size(size);
-    seed(gpu, backends, window, size)?;
+    seed(gpu, backends, policy, window, size)?;
     renderer
         .recover(window)
         .map_err(|error| Error::Renderer(format!("{error:#}")))?;

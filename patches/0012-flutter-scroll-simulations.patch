@@ -441,7 +441,7 @@ index 1062e60..7ef84a0 100644
              );
          }
 diff --git a/gpui-pre/src/gestures/lsq_solver.rs b/gpui-pre/src/gestures/lsq_solver.rs
-index 22fe747..661292e 100644
+index 9b565ae..4ad1e75 100644
 --- a/gpui-pre/src/gestures/lsq_solver.rs
 +++ b/gpui-pre/src/gestures/lsq_solver.rs
 @@ -1,8 +1,7 @@
@@ -454,16 +454,25 @@ index 22fe747..661292e 100644
  
  // TODO(abarth): Consider using vector_math.
  struct Vector<'a> {
-@@ -139,7 +138,7 @@ impl LeastSquaresSolver<'_> {
+@@ -141,7 +140,7 @@ impl LeastSquaresSolver<'_> {
              }
  
              let norm = q.get_row(j).norm();
 -            if norm < PRECISION_ERROR_TOLERANCE {
-+            if norm < precisionErrorTolerance {
++            if !norm.is_finite() || norm < precisionErrorTolerance {
                  // Vectors are linearly dependent or zero so no solution.
                  return None;
              }
-@@ -199,7 +198,7 @@ impl LeastSquaresSolver<'_> {
+@@ -174,7 +173,7 @@ impl LeastSquaresSolver<'_> {
+                 coefficients[i] -= r.get(i, j) * coefficients[j];
+             }
+             let diag = r.get(i, i);
+-            if !diag.is_finite() || diag.abs() < PRECISION_ERROR_TOLERANCE {
++            if !diag.is_finite() || diag.abs() < precisionErrorTolerance {
+                 return None;
+             }
+             coefficients[i] /= diag;
+@@ -208,7 +207,7 @@ impl LeastSquaresSolver<'_> {
              sum_squared_total += w[h] * w[h] * v * v;
          }
  
@@ -474,10 +483,10 @@ index 22fe747..661292e 100644
              1.0 - (sum_squared_error / sum_squared_total)
 diff --git a/gpui-pre/src/gestures/physics.rs b/gpui-pre/src/gestures/physics.rs
 new file mode 100644
-index 0000000..9f88e8e
+index 0000000..b0cc6f4
 --- /dev/null
 +++ b/gpui-pre/src/gestures/physics.rs
-@@ -0,0 +1,652 @@
+@@ -0,0 +1,713 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/physics/{tolerance,simulation,friction_simulation,
 +// spring_simulation,utils}.dart and packages/flutter/lib/src/foundation/constants.dart (`precisionErrorTolerance`)
 +// @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
@@ -564,7 +573,11 @@ index 0000000..9f88e8e
 +) -> f64 {
 +    let mut guess = initial_guess;
 +    for _ in 0..iterations {
-+        guess -= (f(guess) - target) / df(guess);
++        let derivative = df(guess);
++        if !derivative.is_finite() || derivative == 0.0 {
++            break;
++        }
++        guess -= (f(guess) - target) / derivative;
 +    }
 +    guess
 +}
@@ -645,10 +658,16 @@ index 0000000..9f88e8e
 +    ///
 +    /// Returns `f64::INFINITY` if the simulation will never reach `x`.
 +    pub fn time_at_x(&self, x: f64) -> f64 {
++        if !x.is_finite() {
++            return f64::INFINITY;
++        }
 +        if x == self.x {
 +            return 0.0;
 +        }
 +        let final_x = self.final_x();
++        if !final_x.is_finite() {
++            return f64::INFINITY;
++        }
 +        let out_of_reach = if self.v > 0. {
 +            x < self.x || x > final_x
 +        } else {
@@ -679,7 +698,11 @@ index 0000000..9f88e8e
 +    }
 +
 +    fn is_done(&self, time: f64) -> bool {
-+        self.dx(time).abs() < self.tolerance.velocity
++        if !time.is_finite() {
++            return true;
++        }
++        let velocity = self.dx(time);
++        !velocity.is_finite() || velocity.abs() < self.tolerance.velocity
 +    }
 +}
 +
@@ -750,8 +773,16 @@ index 0000000..9f88e8e
 +    }
 +
 +    fn is_done(&self, time: f64) -> bool {
-+        near_zero(self.x(time) - self.end_position, self.tolerance.distance)
-+            && near_zero(self.dx(time), self.tolerance.velocity)
++        if !time.is_finite() {
++            return true;
++        }
++        let x = self.x(time);
++        let dx = self.dx(time);
++        if !x.is_finite() || !dx.is_finite() {
++            return true;
++        }
++        near_zero(x - self.end_position, self.tolerance.distance)
++            && near_zero(dx, self.tolerance.velocity)
 +    }
 +}
 +
@@ -1129,13 +1160,52 @@ index 0000000..9f88e8e
 +            .collect();
 +        assert!(failures.is_empty(), "{failures:#?}");
 +    }
++
++    #[test]
++    fn friction_and_spring_degenerate_inputs() {
++        let friction_rows = [
++            ("zero velocity stays finite", 0.135, 100.0, 0.0, 0.0),
++            ("zero velocity with constant deceleration", 0.135, 100.0, 0.0, 100.0),
++        ];
++        for (name, drag, position, velocity, constant_deceleration) in friction_rows {
++            let sim = FrictionSimulation::new(
++                drag,
++                position,
++                velocity,
++                Tolerance::DEFAULT_TOLERANCE,
++                constant_deceleration,
++            );
++            assert!(sim.final_time.is_finite(), "{name}: final_time");
++            assert_eq!(sim.x(0.0), position, "{name}: x(0)");
++            assert_eq!(sim.dx(0.0), 0.0, "{name}: dx(0)");
++            assert!(sim.is_done(0.0), "{name}: is_done(0)");
++            assert!(sim.is_done(f64::NAN), "{name}: is_done(NaN)");
++            assert_eq!(sim.time_at_x(f64::NAN), f64::INFINITY, "{name}: time_at_x(NaN)");
++        }
++        let spring = SpringSimulation::new(
++            SpringConfig::with_damping_ratio(1.0, 100.0, 1.0),
++            0.0,
++            100.0,
++            0.0,
++            Tolerance::DEFAULT_TOLERANCE,
++        );
++        assert!(spring.is_done(f64::NAN), "spring terminates on NaN time");
++        let nan_spring = SpringSimulation::new(
++            SpringConfig::with_damping_ratio(1.0, 100.0, 1.0),
++            f64::NAN,
++            100.0,
++            0.0,
++            Tolerance::DEFAULT_TOLERANCE,
++        );
++        assert!(nan_spring.is_done(0.0), "spring terminates on NaN state");
++    }
 +}
 diff --git a/gpui-pre/src/gestures/scroll_physics.rs b/gpui-pre/src/gestures/scroll_physics.rs
 new file mode 100644
-index 0000000..2fedf54
+index 0000000..dbc995b
 --- /dev/null
 +++ b/gpui-pre/src/gestures/scroll_physics.rs
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,341 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/widgets/scroll_physics.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `ScrollDecelerationRate`, `ScrollPhysics`' spring, drag threshold and
 +// `toleranceFor`, and its `BouncingScrollPhysics` and `ClampingScrollPhysics` subclasses. Copyright 2014 The Flutter
@@ -1190,9 +1260,14 @@ index 0000000..2fedf54
 +/// `ScrollPhysics.toleranceFor`: the tolerance to use for ballistic simulations on a display of
 +/// `device_pixel_ratio` device pixels per logical pixel.
 +pub fn tolerance_for(device_pixel_ratio: f64) -> Tolerance {
++    let dpr = if device_pixel_ratio.is_finite() && device_pixel_ratio > 0.0 {
++        device_pixel_ratio
++    } else {
++        1.0
++    };
 +    Tolerance {
-+        velocity: 1.0 / (0.050 * device_pixel_ratio), // logical pixels per second
-+        distance: 1.0 / device_pixel_ratio,           // logical pixels
++        velocity: 1.0 / (0.050 * dpr), // logical pixels per second
++        distance: 1.0 / dpr,           // logical pixels
 +        time: Tolerance::DEFAULT_TOLERANCE.time,
 +    }
 +}
@@ -1262,10 +1337,16 @@ index 0000000..2fedf54
 +    ///
 +    /// `offset` must not be zero, and the metrics' extents must be ordered.
 +    pub fn apply_physics_to_user_offset(&self, position: &ScrollMetrics, offset: f64) -> f64 {
++        if !offset.is_finite() || !position.pixels.is_finite() {
++            return 0.0;
++        }
 +        let Self::Bouncing { deceleration_rate } = *self else {
 +            return offset;
 +        };
-+        if !position.out_of_range() {
++        if !position.out_of_range()
++            || !position.viewport_dimension.is_finite()
++            || position.viewport_dimension <= 0.0
++        {
 +            return offset;
 +        }
 +
@@ -1324,6 +1405,9 @@ index 0000000..2fedf54
 +        position: &ScrollMetrics,
 +        velocity: f64,
 +    ) -> Option<Box<dyn Simulation>> {
++        if !velocity.is_finite() || !position.pixels.is_finite() {
++            return None;
++        }
 +        let tolerance = tolerance_for(position.device_pixel_ratio);
 +        match *self {
 +            Self::Bouncing { deceleration_rate } => {
@@ -1465,10 +1549,10 @@ index 0000000..2fedf54
 +mod tests;
 diff --git a/gpui-pre/src/gestures/scroll_physics_tests.rs b/gpui-pre/src/gestures/scroll_physics_tests.rs
 new file mode 100644
-index 0000000..38c9b00
+index 0000000..2715d3e
 --- /dev/null
 +++ b/gpui-pre/src/gestures/scroll_physics_tests.rs
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,217 @@
 +// Ported from flutter/flutter packages/flutter/test/widgets/scroll_physics_test.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
 +// third_party/flutter/LICENSE.
@@ -1661,12 +1745,37 @@ index 0000000..38c9b00
 +        );
 +    }
 +}
++
++#[test]
++fn scroll_physics_degenerate_inputs() {
++    for (name, dpr) in [("zero dpr", 0.0), ("negative dpr", -2.0), ("nan dpr", f64::NAN)] {
++        let tol = tolerance_for(dpr);
++        assert!(tol.velocity.is_finite() && tol.distance.is_finite(), "{name}");
++    }
++    let zero_viewport = metrics(1000.0, -50.0, 0.0, 2.0);
++    let offset = ScrollPhysics::ios().apply_physics_to_user_offset(&zero_viewport, 10.0);
++    assert!(offset.is_finite(), "zero viewport does not divide by zero");
++    assert_eq!(
++        ScrollPhysics::ios().apply_physics_to_user_offset(&zero_viewport, f64::NAN),
++        0.0,
++        "nan user offset rejected"
++    );
++    for (name, physics, pixels, velocity) in [
++        ("bouncing nan velocity", ScrollPhysics::ios(), 50.0, f64::NAN),
++        ("clamping nan velocity", ScrollPhysics::Clamping, 50.0, f64::NAN),
++        ("bouncing inf velocity", ScrollPhysics::ios(), 50.0, f64::INFINITY),
++        ("clamping nan pixels", ScrollPhysics::Clamping, f64::NAN, 500.0),
++    ] {
++        let m = metrics(1000.0, pixels, 500.0, 2.0);
++        assert!(physics.create_ballistic_simulation(&m, velocity).is_none(), "{name}");
++    }
++}
 diff --git a/gpui-pre/src/gestures/scroll_simulation.rs b/gpui-pre/src/gestures/scroll_simulation.rs
 new file mode 100644
-index 0000000..0a0eb45
+index 0000000..0784502
 --- /dev/null
 +++ b/gpui-pre/src/gestures/scroll_simulation.rs
-@@ -0,0 +1,609 @@
+@@ -0,0 +1,631 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/widgets/scroll_simulation.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7), with its tests from packages/flutter/test/widgets/
 +// scroll_simulation_test.dart and the BouncingScrollSimulation cases of packages/flutter/test/physics/newton_test.dart.
@@ -1905,17 +2014,23 @@ index 0000000..0a0eb45
 +
 +impl Simulation for ClampingScrollSimulation {
 +    fn x(&self, time: f64) -> f64 {
++        if !self.duration.is_finite() || self.duration <= 0.0 {
++            return self.position;
++        }
 +        let t = (time / self.duration).clamp(0.0, 1.0);
 +        self.position + self.distance * (1.0 - (1.0 - t).powf(Self::k_deceleration_rate()))
 +    }
 +
 +    fn dx(&self, time: f64) -> f64 {
++        if !self.duration.is_finite() || self.duration <= 0.0 {
++            return 0.0;
++        }
 +        let t = (time / self.duration).clamp(0.0, 1.0);
 +        self.velocity * (1.0 - t).powf(Self::k_deceleration_rate() - 1.0)
 +    }
 +
 +    fn is_done(&self, time: f64) -> bool {
-+        time >= self.duration
++        !time.is_finite() || !self.duration.is_finite() || time >= self.duration
 +    }
 +}
 +
@@ -2274,5 +2389,21 @@ index 0000000..0a0eb45
 +            }
 +        }
 +        assert!(failures.is_empty(), "{failures:#?}");
++    }
++
++    #[test]
++    fn clamping_scroll_simulation_degenerate_inputs() {
++        let rows = [
++            ("zero velocity", 100.0, 0.0, ClampingScrollSimulation::DEFAULT_FRICTION),
++            ("zero friction", 100.0, 500.0, 0.0),
++            ("nan velocity", 100.0, f64::NAN, ClampingScrollSimulation::DEFAULT_FRICTION),
++        ];
++        for (name, position, velocity, friction) in rows {
++            let sim = ClampingScrollSimulation::new(position, velocity, friction);
++            assert_eq!(sim.x(0.0), position, "{name}: x(0)");
++            assert_eq!(sim.dx(0.0), 0.0, "{name}: dx(0)");
++            assert!(sim.is_done(0.0), "{name}: is_done(0)");
++            assert!(sim.is_done(f64::NAN), "{name}: is_done(NaN)");
++        }
 +    }
 +}

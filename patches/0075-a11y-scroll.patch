@@ -376,7 +376,7 @@ new file mode 100644
 index 0000000..4f47064
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/scroll.rs
-@@ -0,0 +1,413 @@
+@@ -0,0 +1,438 @@
 +//! Scroll containers in the accessibility tree: their scroll position and range, and the screen reader's scroll
 +//! actions (`ScrollUp` / `Down` / `Left` / `Right`, `SetScrollOffset`, `ScrollIntoView`).
 +//!
@@ -691,10 +691,18 @@ index 0000000..4f47064
 +    }
 +}
 +
++fn clamp_axis(value: Pixels, max: Pixels) -> Pixels {
++    let max = if max.0.is_finite() { max.max(px(0.)) } else { px(0.) };
++    match value.0.is_finite() {
++        true => value.clamp(px(0.), max),
++        false => px(0.),
++    }
++}
++
 +fn clamped(container: &ScrollContainer, to: Point<Pixels>) -> Point<Pixels> {
 +    point(
-+        to.x.clamp(px(0.), container.max.x),
-+        to.y.clamp(px(0.), container.max.y),
++        clamp_axis(to.x, container.max.x),
++        clamp_axis(to.y, container.max.y),
 +    )
 +}
 +
@@ -704,7 +712,7 @@ index 0000000..4f47064
 +
 +#[cfg(test)]
 +mod clamp_tests {
-+    use super::{Reveal, clamp_offset, reveal};
++    use super::{Reveal, clamp_axis, clamp_offset, px, reveal};
 +
 +    /// `RevealedOffset.clampOffset`'s branches (Flutter tests it only through whole viewports):
 +    /// (row, leading, trailing, current, expected).
@@ -787,6 +795,23 @@ index 0000000..4f47064
 +        ];
 +        for (name, how, current, target, viewport, expected) in rows {
 +            assert_eq!(reveal(how, current, target, viewport), expected, "{name}");
++        }
++    }
++
++    /// (row, value, max, expected): negative max and non-finite inputs never panic or propagate NaN.
++    #[test]
++    fn clamp_axis_rows() {
++        let rows = [
++            ("in range", 40., 100., 40.),
++            ("below zero", -10., 100., 0.),
++            ("above max", 150., 100., 100.),
++            ("negative max clamps to zero", 10., -5., 0.),
++            ("NaN value becomes zero", f32::NAN, 100., 0.),
++            ("infinite value becomes zero", f32::INFINITY, 100., 0.),
++            ("NaN max clamps to zero", 10., f32::NAN, 0.),
++        ];
++        for (name, value, max, expected) in rows {
++            assert_eq!(clamp_axis(px(value), px(max)), px(expected), "{name}");
 +        }
 +    }
 +}

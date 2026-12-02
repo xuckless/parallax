@@ -610,10 +610,10 @@ index 35fc492..8e6c1bd 100644
 +};
 diff --git a/gpui-pre/src/overscroll/scroll_position.rs b/gpui-pre/src/overscroll/scroll_position.rs
 new file mode 100644
-index 0000000..480a6c5
+index 0000000..3324609
 --- /dev/null
 +++ b/gpui-pre/src/overscroll/scroll_position.rs
-@@ -0,0 +1,615 @@
+@@ -0,0 +1,621 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/widgets/scroll_position.dart (`setPixels`,
 +// `applyNewDimensions`), scroll_position_with_single_context.dart (`applyUserOffset`, `goBallistic`, `goIdle`,
 +// `jumpTo`, `hold`), scroll_activity.dart (`ScrollDragController.end` / `cancel`, `HoldScrollActivity`,
@@ -962,8 +962,11 @@ index 0000000..480a6c5
 +                simulation.dx(time),
 +                simulation.is_done(time),
 +            );
-+            // applyMoveTo: a move the boundary refuses ends the fling.
-+            if self.set_pixels(value, velocity, None, pixels, physics, now) != 0.0 {
++            if !value.is_finite() || !velocity.is_finite() {
++                self.activity = Activity::Idle;
++                self.end(*pixels, now);
++            } else if self.set_pixels(value, velocity, None, pixels, physics, now) != 0.0 {
++                // applyMoveTo: a move the boundary refuses ends the fling.
 +                self.activity = Activity::Idle;
 +                self.end(*pixels, now);
 +            } else if done {
@@ -979,6 +982,9 @@ index 0000000..480a6c5
 +
 +    /// `applyUserOffset`, after a trackpad drag's velocity tracker records the step.
 +    fn drag_by(&mut self, step: &DragStep, pixels: &mut f64, physics: ScrollPhysics, now: Instant) {
++        if !step.delta.is_finite() {
++            return;
++        }
 +        if let Activity::Drag(DragInput::Trackpad { tracker, travelled }) = &mut self.activity {
 +            *travelled += step.delta;
 +            tracker.add_position(now, point(px(*travelled as f32), px(0.)));
@@ -1053,7 +1059,7 @@ index 0000000..480a6c5
 +        let Some(metrics) = self.metrics_at(*pixels) else {
 +            return 0.0;
 +        };
-+        if new_pixels == *pixels {
++        if !new_pixels.is_finite() || new_pixels == *pixels {
 +            return 0.0;
 +        }
 +        let overscroll = physics.apply_boundary_conditions(&metrics, new_pixels);
@@ -1231,10 +1237,10 @@ index 0000000..480a6c5
 +mod tests;
 diff --git a/gpui-pre/src/overscroll/scroll_position_tests.rs b/gpui-pre/src/overscroll/scroll_position_tests.rs
 new file mode 100644
-index 0000000..ca7552d
+index 0000000..1fce9e6
 --- /dev/null
 +++ b/gpui-pre/src/overscroll/scroll_position_tests.rs
-@@ -0,0 +1,607 @@
+@@ -0,0 +1,643 @@
 +//! Touch and trackpad overscroll through the test platform: a recorded input trace (the recognizer tests' touch
 +//! format, scroll events for wheels and trackpads) goes into a window holding scroll containers through
 +//! [`crate::play_trace`], and each frame's scroll offsets, stretch, glow and taps come out. One row per behaviour;
@@ -1841,6 +1847,42 @@ index 0000000..ca7552d
 +        }
 +    }
 +    assert!(failures.is_empty(), "{}", failures.join("\n"));
++}
++
++#[test]
++fn axis_position_ignores_non_finite_drag_deltas() {
++    use super::*;
++    let now = Instant::now();
++    let mut axis = AxisPosition::default();
++    let mut offset = px(0.0);
++    let tuning = GestureTuning::default();
++    axis.layout(
++        AxisExtents {
++            max_scroll_extent: 500.0,
++            viewport: 300.0,
++            cross_extent: 200.0,
++            scale: 2.0,
++        },
++        &mut offset,
++        tuning.scroll_physics,
++        now,
++    );
++    for (name, delta) in [("nan delta", f64::NAN), ("inf delta", f64::INFINITY)] {
++        axis.handle_drag(
++            DragStep {
++                phase: TouchPhase::Started,
++                delta,
++                source: DragSource::Touch { velocity: 0.0 },
++                cross_axis_offset: 0.0,
++            },
++            &mut offset,
++            &tuning,
++            Overscroll::Bounce,
++            AxisDirection::Down,
++            now,
++        );
++        assert!(offset.as_f32().is_finite(), "{name}: offset poisoned");
++    }
 +}
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
 index a1b2ab2..f2bacf1 100644

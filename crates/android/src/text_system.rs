@@ -277,10 +277,22 @@ impl Emoji {
         faces: impl Iterator<Item = (fontdb::ID, &'a Face)>,
     ) -> Result<Self, Error> {
         let mut env = vm.get_env()?;
-        let class = env.find_class(EMOJI_CLASS)?;
+        let class = env.with_local_frame(4, |env| {
+            let class = env.find_class(EMOJI_CLASS)?;
+            env.new_global_ref(class)
+        });
+        let class = match class {
+            Ok(class) => class,
+            Err(error) => {
+                if env.exception_check().unwrap_or(false) {
+                    let _ = env.exception_clear();
+                }
+                return Err(Error::Jni(error));
+            }
+        };
         let mut emoji = Self {
             vm: env.get_java_vm()?,
-            class: env.new_global_ref(class)?,
+            class,
             faces: HashMap::new(),
             clusters: Mutex::default(),
         };
@@ -379,7 +391,10 @@ impl Emoji {
         let [left, top, right, bottom] = ltrb;
         Ok(Bounds {
             origin: point(DevicePixels(left), DevicePixels(top)),
-            size: size(DevicePixels(right - left), DevicePixels(bottom - top)),
+            size: size(
+                DevicePixels(right.saturating_sub(left).max(0)),
+                DevicePixels(bottom.saturating_sub(top).max(0)),
+            ),
         })
     }
 
@@ -393,7 +408,11 @@ impl Emoji {
     ) -> Result<Vec<u8>, Error> {
         let started = Instant::now();
         let (width, height) = (bounds.size.width.0, bounds.size.height.0);
-        let mut pixels = vec![0; width.max(0) as usize * height.max(0) as usize];
+        // `Bitmap.createBitmap` throws `IllegalArgumentException` when width or height is <= 0.
+        if width <= 0 || height <= 0 {
+            return Ok(Vec::new());
+        }
+        let mut pixels = vec![0; width as usize * height as usize];
         self.ints(
             "draw",
             "(Landroid/graphics/Typeface;Ljava/lang/String;FIIII)[I",

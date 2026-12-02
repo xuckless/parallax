@@ -372,10 +372,17 @@ final class NativeViews {
    */
   boolean attach(int handle, Object view) {
     Hosted hosted;
-    if (view instanceof InSurface && Build.VERSION.SDK_INT >= 34) {
+    if (view instanceof InSurface
+        && ((InSurface) view).view != null
+        && ((InSurface) view).view.getParent() == null
+        && Build.VERSION.SDK_INT >= 34
+        && surfaceView.getDisplay() != null
+        && surfaceView.getHostToken() != null) {
       hosted = new PackageHosted(view, ((InSurface) view).view);
-    } else if (view instanceof InSurface && ((InSurface) view).view.getParent() == null) {
-      Log.w(TAG, "InSurface needs API 34: hosted as an ordinary View");
+    } else if (view instanceof InSurface
+        && ((InSurface) view).view != null
+        && ((InSurface) view).view.getParent() == null) {
+      Log.w(TAG, "InSurface needs API 34 and an attached view: hosted as an ordinary View");
       hosted = new ViewHosted(view, ((InSurface) view).view);
     } else if (view instanceof View && ((View) view).getParent() == null) {
       hosted = new ViewHosted(view, (View) view);

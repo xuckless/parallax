@@ -327,9 +327,19 @@ pub fn with_activity<R>(
         .ok_or(Error::NoActivityForWindow)?;
     let shell = crate::host::shell()?;
     let mut env = shell.vm.get_env()?;
-    let context = env
-        .call_method(host.as_obj(), "context", "()Landroid/content/Context;", &[])?
-        .l()?;
+    let context = match env
+        .call_method(host.as_obj(), "context", "()Landroid/content/Context;", &[])
+        .and_then(|value| value.l())
+    {
+        Ok(context) => context,
+        Err(error) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_describe();
+                let _ = env.exception_clear();
+            }
+            return Err(Error::Jni(error));
+        }
+    };
     let result = f(&mut env, &context);
     env.delete_local_ref(context)?;
     Ok(result)

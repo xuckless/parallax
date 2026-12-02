@@ -185,15 +185,15 @@ mod dom {
     use std::{cell::RefCell, rc::Rc, time::Duration};
     use wasm_bindgen::{JsCast, closure::Closure};
 
-    type Timer = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
+    type Timer = Rc<RefCell<Option<(i32, Closure<dyn FnMut()>)>>>;
 
     /// A placeholder on the page and the listeners that watch for its activation. Dropping it removes both.
     pub struct SemanticsEnabler {
         kind: EnablerKind,
         placeholder: web_sys::HtmlElement,
         _listeners: Vec<Listener>,
-        /// The mobile activation's timer callback, alive until it runs.
-        _timer: Timer,
+        /// The mobile activation's timer handle and callback, cancelled on drop.
+        timer: Timer,
     }
 
     impl SemanticsEnabler {
@@ -279,7 +279,7 @@ mod dom {
                 kind,
                 placeholder,
                 _listeners: listeners,
-                _timer: timer,
+                timer,
             };
             enabler.follow_canvas(canvas);
             Some(enabler)
@@ -309,6 +309,11 @@ mod dom {
 
     impl Drop for SemanticsEnabler {
         fn drop(&mut self) {
+            if let Some((handle, _)) = self.timer.borrow_mut().take()
+                && let Some(window) = web_sys::window()
+            {
+                window.clear_timeout_with_handle(handle);
+            }
             self.placeholder.remove();
         }
     }
@@ -332,20 +337,22 @@ mod dom {
         let Some(window) = web_sys::window() else {
             return;
         };
-        let slot = timer.clone();
+        if let Some((old, _)) = timer.borrow_mut().take() {
+            window.clear_timeout_with_handle(old);
+        }
+        let slot = Rc::downgrade(timer);
         let closure = Closure::wrap(Box::new(move || {
-            drop(slot.borrow_mut().take());
+            if let Some(slot) = slot.upgrade() {
+                drop(slot.borrow_mut().take());
+            }
             enable();
         }) as Box<dyn FnMut()>);
         let millis = i32::try_from(delay.as_millis()).unwrap_or(i32::MAX);
-        if window
-            .set_timeout_with_callback_and_timeout_and_arguments_0(
-                closure.as_ref().unchecked_ref(),
-                millis,
-            )
-            .is_ok()
-        {
-            *timer.borrow_mut() = Some(closure);
+        if let Ok(handle) = window.set_timeout_with_callback_and_timeout_and_arguments_0(
+            closure.as_ref().unchecked_ref(),
+            millis,
+        ) {
+            *timer.borrow_mut() = Some((handle, closure));
         }
     }
 

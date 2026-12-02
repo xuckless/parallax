@@ -746,13 +746,16 @@ fn project_vars(
             groovy_path(&app.android_dir.join("proguard-rules.pro")),
         ),
         ("ndk_dir", groovy_path(ndk)),
-        ("ndk_version", ndk_version.to_string()),
+        ("ndk_version", groovy_escape(ndk_version)),
     ]
 }
 
-/// Text for inside a Groovy single-quoted string.
+/// Text for inside a Groovy single-quoted string (cannot span raw lines).
 fn groovy_escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('\'', "\\'")
+    text.replace('\\', "\\\\")
+        .replace('\'', "\\'")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
 }
 
 #[cfg(test)]
@@ -1259,6 +1262,20 @@ mod tests {
         for (name, output, want) in cases {
             let got = keytool_error(output, Path::new("/k.jks"), "uplaod").variant();
             assert_eq!(got, want, "{name}");
+        }
+    }
+
+    #[test]
+    fn groovy_escape_table() {
+        let cases = [
+            ("plain", "upload", "upload"),
+            ("single quote", "a'b", r"a\'b"),
+            ("backslash", r"a\b", r"a\\b"),
+            ("newline", "a\nb", r"a\nb"),
+            ("carriage return", "a\r\nb", r"a\r\nb"),
+        ];
+        for (name, input, want) in cases {
+            assert_eq!(groovy_escape(input), want, "{name}");
         }
     }
 }

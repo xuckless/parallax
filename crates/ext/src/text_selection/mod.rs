@@ -997,12 +997,12 @@ impl<L: TextLayout> Step<'_, L> {
                 }
             }
             (HandleDrag::Ordered, Handle::End) => Selection {
-                base: selection.base,
+                base: selection.start(),
                 extent: text_position,
             },
             (HandleDrag::Ordered, Handle::Start) => Selection {
                 base: text_position,
-                extent: selection.extent,
+                extent: selection.end(),
             },
         };
         // Don't allow order swapping.
@@ -1012,11 +1012,7 @@ impl<L: TextLayout> Step<'_, L> {
             return drag_position;
         }
         self.handle_changed(new_selection);
-        let magnified = match handle {
-            Handle::End => new_selection.extent,
-            Handle::Start => new_selection.start(),
-        };
-        self.update_magnifier(position, magnified);
+        self.update_magnifier(position, text_position);
         drag_position
     }
 
@@ -1197,8 +1193,9 @@ impl<L: TextLayout> Step<'_, L> {
 
     /// `_moveToTextBoundary`: at the end of the text, the boundary before it.
     fn move_to_text_boundary(&self, extent: usize) -> Range<usize> {
-        let at = if extent == self.layout.len() {
-            extent.saturating_sub(1)
+        let len = self.layout.len();
+        let at = if extent >= len {
+            len.saturating_sub(1)
         } else {
             extent
         };
