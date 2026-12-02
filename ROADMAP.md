@@ -23,7 +23,8 @@ no fixed schedule and no planned last number.
 - Every gate that passes ships a release. Merged, verified work between gates may ship one too.
 - The v0.1.x line ends when Gate 5 passes; v0.2.x starts then. v0.3.x starts when Gate 6 passes (owner decision,
   2026-11-27). Gate 5 passed on 2026-11-28, so v0.1.x is closed at 0.1.11; 0.1.12 only syncs GPUI to Zed main
-  `ec7624f`. v0.2.x (accessibility, Phase 6) opens with 0.2.0 = Gate 6.
+  `ec7624f`. v0.2.x (accessibility, Phase 6) opens with 0.2.0 = Gate 6. v0.3.x (Phases 7–10) opens with 0.3.0 = Gate 7, the
+  motion library.
 - Every release: CI green on all six targets, `NOTICE` and `third_party/flutter/PORTED.md` current, crate license
   fields right, no GPL editor code, a `CHANGELOG.md` entry.
 
@@ -490,26 +491,31 @@ and chains (BSD-3); React Native Reanimated's `withSpring` / `withDecay`, enteri
 
 Batch 1:
 
-- [ ] Curves and tweens: every `curves.dart` curve, `tween.dart`, `Lerp` for GPUI's types; Flutter's tests as tables.
-- [ ] Animated values that retarget mid-flight and keep their velocity; drivers: time and curve (or any function),
+- [x] Curves and tweens: every `curves.dart` curve, `tween.dart`, `Lerp` for GPUI's types; Flutter's tests as tables.
+- [x] Animated values that retarget mid-flight and keep their velocity; drivers: time and curve (or any function),
       spring, decay, gesture and scroll position (velocity handed over from the velocity tracker), or a driver trait
       the app implements; `animation_controller.dart` semantics; ticking only while something moves; reduce motion.
-- [ ] Layout hook (patch): an element's previous and current bounds, and a layer to draw a moving element above the
+- [x] Layout hook (patch): an element's previous and current bounds, and a layer to draw a moving element above the
       tree, for layout and shared-element transitions.
-- [ ] Page stack: push, pop, replace, routes with their own controllers, pop guards, back button and gesture hooks
+- [x] Page stack: push, pop, replace, routes with their own controllers, pop guards, back button and gesture hooks
       (Android back and predictive back via patch 0008, iOS edge swipe).
-- [ ] Motion demo (`examples/motion`) and a no-idle-frames check on every target in CI.
+- [x] Motion demo (`examples/motion`) and a no-idle-frames check on every target in CI.
 
 Batch 2:
 
-- [ ] Chains as data (`.fade_in().slide_x().then().scale()`) from flutter_animate, Reanimated's entering/exiting
+- [x] Chains as data (`.fade_in().slide_x().then().scale()`) from flutter_animate, Reanimated's entering/exiting
       presets, app-defined effects, stagger.
-- [ ] Implicit animation when a value changes; layout transitions; shared-element (hero) transitions.
-- [ ] Page transitions per platform as behaviour-table rows: iOS slide with parallax and swipe back, Android predictive
+- [x] Implicit animation when a value changes; layout transitions; shared-element (hero) transitions.
+- [x] Page transitions per platform as behaviour-table rows: iOS slide with parallax and swipe back, Android predictive
       back and zoom, fades on desktop and web.
 
 **Gate 7** (0.3.0): the ported curve, tween, controller, navigator and simulation tables pass; the motion demo runs on
 every target with no frames while idle; page transitions and swipe-back work on every target; reduce motion is obeyed.
+
+**Gate 7, automated part passed 2026-12-02** ([gate-7.md](docs/gate-7.md)): curve, tween, controller, navigator and
+simulation tables pass, the motion demo idles at 0 frames on every target, page transitions and back pass their rows
+and runs, reduce motion is obeyed; CI 18/18 green. The owner's runs are owed (the demo by eye, back gestures on iOS,
+Android and Sidecar, browser back, Escape); 0.3.0 ships with them recorded as owed, like Gates 4–6.
 
 ## Phase 8: Stylable widgets (v0.3.x)
 
