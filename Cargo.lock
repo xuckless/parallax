@@ -3683,6 +3683,7 @@ dependencies = [
  "parallax-motion",
  "parallax-platform",
  "parallax-web",
+ "parallax-widgets",
 ]
 
 [[package]]
@@ -4248,6 +4249,17 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-bindgen-test",
  "web-sys",
+]
+
+[[package]]
+name = "parallax-widgets"
+version = "0.3.0"
+dependencies = [
+ "parallax-ext",
+ "parallax-gpui",
+ "parallax-motion",
+ "parallax-platform",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
