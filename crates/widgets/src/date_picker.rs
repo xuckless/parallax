@@ -16,6 +16,7 @@
 
 use std::rc::Rc;
 
+use gpui::{AnyElement, Refineable as _};
 use gpui::{
     App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Render, RenderOnce, Role,
@@ -23,12 +24,15 @@ use gpui::{
     accesskit::HasPopup, actions, div, prelude::FluentBuilder as _,
 };
 use jiff::civil::{self, Weekday};
+use parallax_motion::Transition;
 
+use crate::calendar::styled_button;
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, Calendar, CalendarEvent, CalendarItemKind,
     CalendarState, ControlSize, Date, DateBounds, DateField, DateFieldEvent, DateFieldState,
     DateOrder, Matcher, Popover, SegmentLabel, StyledExt as _,
 };
+use crate::{Customize, MotionTokens, PartStyles, PopoverPart, State, StateStyle};
 
 actions!(date_picker, [Clear]);
 
@@ -343,6 +347,55 @@ impl Render for DatePickerState {
 type Labeler = Rc<dyn Fn(CalendarItemKind, i32) -> SharedString>;
 type DayNamer = Rc<dyn Fn(civil::Date) -> SharedString>;
 type SegmentLabeler = Rc<dyn Fn(SegmentLabel) -> SharedString>;
+type ValueSlot = Rc<dyn Fn(Date, &mut Window, &mut App) -> AnyElement>;
+type FieldCustomizer = Rc<dyn Fn(DateField) -> DateField>;
+
+/// The pieces a date picker draws itself, for [`DatePicker::part`] and [`DatePicker::part_state`]
+/// (docs/widgets-styling.md). The calendar and the typed fields take their own parts through
+/// [`DatePicker::calendar`] and [`DatePicker::field`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatePickerPart {
+    /// The trigger button's visible box ([`DateEntry::Button`]); `Selected` while the calendar shows, `Disabled`.
+    Trigger,
+    /// The calendar button beside typed fields ([`DateEntry::Field`]).
+    CalendarButton,
+    /// The clear button.
+    ClearButton,
+    /// A preset button.
+    Preset,
+    /// The popover's panel around the calendar and presets.
+    Surface,
+}
+
+/// The transitions a date picker runs; defaults from `theme.motion`. Change them with [`DatePicker::motion`]; the
+/// calendar's month change is [`CalendarMotion::page`](crate::CalendarMotion), through [`DatePicker::calendar`].
+#[derive(Clone)]
+pub struct DatePickerMotion {
+    /// The popover fading in (`theme.motion.open`).
+    pub open: Transition,
+    /// The popover fading out (`theme.motion.close`).
+    pub close: Transition,
+}
+
+impl DatePickerMotion {
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            open: motion.open.clone(),
+            close: motion.close.clone(),
+        }
+    }
+
+    pub fn open(mut self, transition: impl Into<Transition>) -> Self {
+        self.open = transition.into();
+        self
+    }
+
+    pub fn close(mut self, transition: impl Into<Transition>) -> Self {
+        self.close = transition.into();
+        self
+    }
+}
 
 /// A date picker: a combo box trigger showing the value (or the placeholder) and, while open, a popover dialog with
 /// the calendar. Click, tap, Enter or Space on the trigger opens it and focuses the calendar's keyboard day; a
@@ -367,6 +420,11 @@ pub struct DatePicker {
     accessibility_id: Option<SharedString>,
     focus_handle: Option<FocusHandle>,
     style: StyleRefinement,
+    parts: PartStyles<DatePickerPart>,
+    motion: Option<Customize<DatePickerMotion>>,
+    value: Option<ValueSlot>,
+    calendar: Option<Customize<Calendar>>,
+    field: Option<FieldCustomizer>,
 }
 
 impl DatePicker {
@@ -389,7 +447,63 @@ impl DatePicker {
             accessibility_id: None,
             focus_handle: None,
             style: StyleRefinement::default(),
+            parts: PartStyles::default(),
+            motion: None,
+            value: None,
+            calendar: None,
+            field: None,
         }
+    }
+
+    /// Styles a part in every state (docs/widgets-styling.md).
+    pub fn part(
+        mut self,
+        part: DatePickerPart,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part(part, build);
+        self
+    }
+
+    /// Styles a part while it is in `state`.
+    pub fn part_state(
+        mut self,
+        part: DatePickerPart,
+        state: State,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part_state(part, state, build);
+        self
+    }
+
+    /// Changes the popover's transitions.
+    pub fn motion(
+        mut self,
+        build: impl FnOnce(DatePickerMotion) -> DatePickerMotion + 'static,
+    ) -> Self {
+        self.motion = Some(Box::new(build));
+        self
+    }
+
+    /// Draws the trigger's content from the committed value (the formatted value or the placeholder until set).
+    pub fn value(
+        mut self,
+        render: impl Fn(Date, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.value = Some(Rc::new(render));
+        self
+    }
+
+    /// Customises the popover's calendar: its parts, motion, day slot (see [`Calendar`]).
+    pub fn calendar(mut self, build: impl FnOnce(Calendar) -> Calendar + 'static) -> Self {
+        self.calendar = Some(Box::new(build));
+        self
+    }
+
+    /// Customises the typed fields ([`DateEntry::Field`]): their parts and segment slot (see [`DateField`]).
+    pub fn field(mut self, build: impl Fn(DateField) -> DateField + 'static) -> Self {
+        self.field = Some(Rc::new(build));
+        self
     }
 
     /// What the trigger shows while there is no complete value.
@@ -488,8 +602,24 @@ impl Styled for DatePicker {
 }
 
 impl RenderOnce for DatePicker {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let gap = cx.theme().size.control(ControlSize::Medium).gap;
+        let motion = DatePickerMotion::from_theme(&cx.theme().motion);
+        let motion = match self.motion {
+            Some(build) => build(motion),
+            None => motion,
+        };
+        let trigger_content = match &self.value {
+            Some(slot) => slot(self.state.read(cx).date, window, cx),
+            None => {
+                let picker = self.state.read(cx);
+                picker
+                    .date
+                    .format(&picker.date_format)
+                    .unwrap_or(self.placeholder.clone())
+                    .into_any_element()
+            }
+        };
         let picker = self.state.read(cx);
         let calendar = picker.calendar.clone();
         let open = picker.open && !self.disabled;
@@ -512,8 +642,7 @@ impl RenderOnce for DatePicker {
         let calendar_id = sub_id("calendar");
         let (months, first_day) = (self.number_of_months, self.first_day_of_week);
         let (calendar_label, day_name) = (self.calendar_label.clone(), self.day_name.clone());
-        let presets = self.presets.clone();
-        let preset_ids: Vec<Option<SharedString>> = (0..presets.len())
+        let preset_ids: Vec<Option<SharedString>> = (0..self.presets.len())
             .map(|n| sub_id(&format!("preset-{n}")))
             .collect();
         let state = self.state.clone();
@@ -526,22 +655,29 @@ impl RenderOnce for DatePicker {
         };
         let clear = Rc::new(clear);
 
+        let parts = &self.parts;
         let trigger = match self.entry {
-            DateEntry::Button => Button::new("trigger")
-                .debug_selector(|| "date-picker-trigger".into())
-                .when_some(self.accessibility_id.clone(), |this, id| {
-                    this.accessibility_id(id)
-                })
-                .role(Role::ComboBox)
-                .accessibility_label(format!("{}, {shown}", self.label))
-                .child(shown),
+            DateEntry::Button => {
+                styled_button(Button::new("trigger"), parts, DatePickerPart::Trigger)
+                    .debug_selector(|| "date-picker-trigger".into())
+                    .when_some(self.accessibility_id.clone(), |this, id| {
+                        this.accessibility_id(id)
+                    })
+                    .role(Role::ComboBox)
+                    .accessibility_label(format!("{}, {shown}", self.label))
+                    .child(trigger_content)
+            }
             // The calendar button; the fields sit beside it.
-            DateEntry::Field => Button::new("trigger")
-                .debug_selector(|| "date-picker-trigger".into())
-                .when_some(sub_id("button"), |this, id| this.accessibility_id(id))
-                .variant(ButtonVariant::Ghost)
-                .accessibility_label(self.label.clone())
-                .child("▾"),
+            DateEntry::Field => styled_button(
+                Button::new("trigger"),
+                parts,
+                DatePickerPart::CalendarButton,
+            )
+            .debug_selector(|| "date-picker-trigger".into())
+            .when_some(sub_id("button"), |this, id| this.accessibility_id(id))
+            .variant(ButtonVariant::Ghost)
+            .accessibility_label(self.label.clone())
+            .child("▾"),
         }
         .track_focus(&trigger_focus)
         // Says the trigger opens a dialog (APG date picker dialog; patch 0108).
@@ -557,8 +693,33 @@ impl RenderOnce for DatePicker {
         // in the accessibility tree.
         .on_click(|_, _, _| {});
 
+        let surface = parts.resolve(DatePickerPart::Surface, &[]);
+        let calendar_customizer = self.calendar;
+        // Built here, where the picker's parts are: the content closure runs once and takes them whole.
+        let mut preset_buttons = Vec::new();
+        for (n, (preset, id)) in self.presets.iter().zip(preset_ids).enumerate() {
+            let picker = self.state.clone();
+            let value = preset.value;
+            preset_buttons.push(
+                styled_button(Button::new(("preset", n)), parts, DatePickerPart::Preset)
+                    .debug_selector(move || format!("date-picker-preset-{n}"))
+                    .when_some(id, |this, id| this.accessibility_id(id))
+                    .variant(ButtonVariant::Ghost)
+                    .size(ControlSize::Small)
+                    .accessibility_label(preset.label.clone())
+                    .child(preset.label.clone())
+                    .on_click(move |_, _, cx| {
+                        picker.update(cx, |p, cx| p.select_preset(value, cx));
+                    }),
+            );
+        }
         let popover = Popover::new(self.id.clone())
             .label(self.label.clone())
+            .part(PopoverPart::Surface, move |mut s| {
+                s.style().refine(&surface);
+                s
+            })
+            .motion(move |m| m.open(motion.open).close(motion.close))
             .open(open)
             .on_open_change(move |open, _, cx| {
                 state.update(cx, |state, cx| state.set_open(*open, cx));
@@ -574,28 +735,21 @@ impl RenderOnce for DatePicker {
                         this.label(move |kind, value| label(kind, value))
                     })
                     .when_some(day_name, |this, name| this.day_name(move |date| name(date)));
+                let calendar = match calendar_customizer {
+                    Some(build) => build(calendar),
+                    None => calendar,
+                };
                 let gap = cx.theme().size.overlay_padding;
-                let mut column = div().flex().flex_col().gap(gap / 2.);
-                for (n, (preset, id)) in presets.into_iter().zip(preset_ids).enumerate() {
-                    let picker = self.state.clone();
-                    column = column.child(
-                        Button::new(("preset", n))
-                            .debug_selector(move || format!("date-picker-preset-{n}"))
-                            .when_some(id, |this, id| this.accessibility_id(id))
-                            .variant(ButtonVariant::Ghost)
-                            .size(ControlSize::Small)
-                            .accessibility_label(preset.label.clone())
-                            .child(preset.label.clone())
-                            .on_click(move |_, _, cx| {
-                                picker.update(cx, |p, cx| p.select_preset(preset.value, cx));
-                            }),
-                    );
-                }
+                let column = div()
+                    .flex()
+                    .flex_col()
+                    .gap(gap / 2.)
+                    .children(preset_buttons);
                 div().flex().gap(gap).child(column).child(calendar)
             });
 
         let clear_button = (cleanable && value.is_some()).then(|| {
-            Button::new("clear")
+            styled_button(Button::new("clear"), parts, DatePickerPart::ClearButton)
                 .debug_selector(|| "date-picker-clear".into())
                 .when_some(sub_id("clear"), |this, id| this.accessibility_id(id))
                 .variant(ButtonVariant::Ghost)
@@ -606,14 +760,18 @@ impl RenderOnce for DatePicker {
         });
 
         let field = |end: usize, id: Option<SharedString>| {
-            DateField::new(("field", end), &fields[end])
+            let field = DateField::new(("field", end), &fields[end])
                 .label(self.label.clone())
                 .disabled(self.disabled)
                 .invalid(invalid[end])
                 .when_some(id, |this, id| this.accessibility_id(id))
                 .when_some(self.segment_label.clone(), |this, label| {
                     this.segment_label(move |text| label(text))
-                })
+                });
+            match &self.field {
+                Some(build) => build(field),
+                None => field,
+            }
         };
         let typed = (self.entry == DateEntry::Field).then(|| {
             div()
@@ -628,6 +786,7 @@ impl RenderOnce for DatePicker {
 
         div()
             .id(self.id)
+            .debug_selector(|| "date-picker".into())
             .when(self.entry == DateEntry::Field, |this| {
                 this.role(Role::Group)
                     .aria_label(self.label.clone())

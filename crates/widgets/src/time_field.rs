@@ -28,7 +28,10 @@ use gpui::{
 };
 use jiff::civil::{self, Time};
 
-use crate::{ActiveTheme as _, ControlSize, StyledExt as _, a11y_disabled::A11yDisabledExt as _};
+use crate::{
+    ActiveTheme as _, ControlSize, PartStyles, State, StateStyle, StyledExt as _,
+    a11y_disabled::A11yDisabledExt as _,
+};
 
 const CONTEXT: &str = "SegmentedField";
 
@@ -1037,6 +1040,8 @@ pub(crate) struct FieldLook {
     pub(crate) invalid: bool,
     pub(crate) accessibility_id: Option<SharedString>,
     pub(crate) style: StyleRefinement,
+    pub(crate) parts: PartStyles<FieldPart>,
+    pub(crate) segment: Option<SegmentSlot>,
 }
 
 impl FieldLook {
@@ -1049,9 +1054,41 @@ impl FieldLook {
             invalid: false,
             accessibility_id: None,
             style: StyleRefinement::default(),
+            parts: PartStyles::default(),
+            segment: None,
         }
     }
 }
+
+/// A segmented field's pieces ([`TimeField`], [`DateField`](crate::DateField)), for their `part` and `part_state`
+/// builders (docs/widgets-styling.md). The fields run no transitions, so they have no motion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldPart {
+    /// The visible box: fill, outline, radius, padding, height. States: `FocusVisible` (focused), `Invalid`,
+    /// `Disabled`.
+    Field,
+    /// Every segment. States: `Selected` (the segment typing goes to, while focused), `Invalid`, `Disabled`.
+    Segment,
+    /// An empty segment showing its placeholder, over `Segment`.
+    Placeholder,
+    /// The text between segments.
+    Separator,
+}
+
+/// What a segment shows, for the `render_segment` slot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SegmentCell {
+    pub segment: Segment,
+    /// The displayed value (the hour on the field's clock; 0 AM, 1 PM), `None` while empty.
+    pub value: Option<u32>,
+    /// The field's own text for it: two digits, four for a year, AM/PM, or the placeholder.
+    pub text: SharedString,
+    /// Typing goes to it (it is selected and the field focused).
+    pub selected: bool,
+    pub disabled: bool,
+}
+
+pub(crate) type SegmentSlot = Rc<dyn Fn(SegmentCell, &mut Window, &mut App) -> AnyElement>;
 
 /// Draws a segmented field: a group of spin buttons, one per segment, with the field's focus, keys and input
 /// handler. Every look is the theme's.
@@ -1084,7 +1121,16 @@ pub(crate) fn render_segments(
             .map(|id| format!("{id}-{suffix}").into())
     };
 
+    let field_states: Vec<State> = [
+        focused.then_some(State::FocusVisible),
+        look.invalid.then_some(State::Invalid),
+        disabled.then_some(State::Disabled),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     let mut visible = div()
+        .debug_selector(|| "field-box".into())
         .relative()
         .flex()
         .items_center()
@@ -1107,11 +1153,17 @@ pub(crate) fn render_segments(
         } else {
             colors.foreground
         })
-        .text_size(metrics.font_size);
+        .text_size(metrics.font_size)
+        .refine_style(&look.parts.resolve(FieldPart::Field, &field_states));
+    let separator_style = look.parts.resolve(FieldPart::Separator, &[]);
 
     for (ix, segment) in editor.segments().iter().copied().enumerate() {
         if ix > 0 && segment != Segment::Period {
-            visible = visible.child(div().child(separator.clone()));
+            visible = visible.child(
+                div()
+                    .child(separator.clone())
+                    .refine_style(&separator_style),
+            );
         }
         let value = editor.value(segment);
         let selected = focused && segment == editor.segment;
@@ -1121,6 +1173,28 @@ pub(crate) fn render_segments(
             text.clone()
         } else {
             labels(SegmentLabel::Empty)
+        };
+        let segment_states: Vec<State> = [
+            selected.then_some(State::Selected),
+            look.invalid.then_some(State::Invalid),
+            disabled.then_some(State::Disabled),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let content = match &look.segment {
+            Some(slot) => slot(
+                SegmentCell {
+                    segment,
+                    value,
+                    text: text.clone(),
+                    selected,
+                    disabled,
+                },
+                window,
+                cx,
+            ),
+            None => text.clone().into_any_element(),
         };
         let name = labels(SegmentLabel::Name(segment));
         let name: SharedString = match &look.label {
@@ -1152,7 +1226,11 @@ pub(crate) fn render_segments(
                 this.bg(colors.primary)
                     .text_color(colors.primary_foreground)
             })
-            .child(text);
+            .child(content)
+            .refine_style(&look.parts.resolve(FieldPart::Segment, &segment_states))
+            .when(value.is_none(), |this| {
+                this.refine_style(&look.parts.resolve(FieldPart::Placeholder, &segment_states))
+            });
         if !disabled {
             let (press, steps) = (segments.clone(), segments.clone());
             let focus = focus_handle.clone();
@@ -1198,6 +1276,7 @@ pub(crate) fn render_segments(
         .when_some(look.accessibility_id.clone(), |this, id| {
             this.accessibility_id(id)
         })
+        .debug_selector(|| "field".into())
         .role(Role::Group)
         .when_some(look.label.clone(), |this, label| this.aria_label(label))
         .flex()
@@ -1279,6 +1358,33 @@ impl TimeField {
     /// `id-period`, for tests and automation.
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.look.accessibility_id = Some(id.into());
+        self
+    }
+
+    /// Styles a part in every state (docs/widgets-styling.md).
+    pub fn part(mut self, part: FieldPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.look.parts = self.look.parts.part(part, build);
+        self
+    }
+
+    /// Styles a part while the field or segment is in `state`.
+    pub fn part_state(
+        mut self,
+        part: FieldPart,
+        state: State,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.look.parts = self.look.parts.part_state(part, state, build);
+        self
+    }
+
+    /// Draws each segment's content (its text until set), as gpui-base's `render_segment` slot; the segment keeps
+    /// its spin button semantics, presses and keys.
+    pub fn render_segment(
+        mut self,
+        render: impl Fn(SegmentCell, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.look.segment = Some(Rc::new(render));
         self
     }
 }

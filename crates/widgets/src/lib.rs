@@ -51,8 +51,8 @@ pub mod tooltip;
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
-    Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, DateBounds,
-    Matcher,
+    Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
+    CalendarView, Date, DateBounds, DayCell, Matcher,
 };
 pub use checkbox::{Checkbox, CheckboxState};
 pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
@@ -60,7 +60,8 @@ pub use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
 pub use date_field::{DateField, DateFieldEvent, DateFieldState};
 pub use date_picker::{
-    DateEntry, DatePicker, DatePickerEvent, DatePickerState, DatePresetValue, DateRangePreset,
+    DateEntry, DatePicker, DatePickerEvent, DatePickerMotion, DatePickerPart, DatePickerState,
+    DatePresetValue, DateRangePreset,
 };
 pub use dialog::{CloseReason, DIALOG_PRIORITY, Dialog, DialogKind, Modals, Presentation};
 pub use focus_trap::FocusTrapElement;
@@ -87,8 +88,8 @@ pub use theme_tokens::{
     ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use time_field::{
-    DateOrder, HourCycle, Segment, SegmentLabel, TimeField, TimeFieldEvent, TimeFieldState,
-    TimePrecision,
+    DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,
+    TimeFieldState, TimePrecision,
 };
 pub use toggle_control::ToggleStyles;
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};

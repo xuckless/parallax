@@ -13,16 +13,18 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _, Render, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, relative, transparent_black,
 };
 use jiff::civil::{self, Weekday};
+use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Button, ButtonVariant, ColorTokens, ControlSize, LayoutDirection,
-    StyledExt as _, a11y_disabled::A11yDisabledExt as _,
+    ActiveTheme as _, Button, ButtonPart, ButtonVariant, ColorTokens, ControlSize, Customize,
+    LayoutDirection, MotionTokens, PartStyles, State, StateStyle, StyledExt as _,
+    a11y_disabled::A11yDisabledExt as _,
 };
 
 /// A controlled calendar value.
@@ -862,6 +864,115 @@ fn chevrons(direction: LayoutDirection) -> (&'static str, &'static str) {
 /// The group a day cell's visible box reads its hover from.
 const DAY_GROUP: &str = "parallax-calendar-day";
 
+/// A calendar's pieces, for [`Calendar::part`] and [`Calendar::part_state`] (docs/widgets-styling.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalendarPart {
+    /// The header row: previous, the month and year toggles (or the shown months' names), next.
+    Header,
+    /// The previous and next buttons' visible box (a ghost `Button`'s surface; `Disabled` at the bounds).
+    NavButton,
+    /// The month and year toggles' visible box (`Selected` while their view shows).
+    ViewToggle,
+    /// A weekday column header.
+    Weekday,
+    /// One shown month's grid.
+    Grid,
+    /// Every day cell's visible box. States: `Selected` (a picked day or range end), `Hovered`, `FocusVisible` (the
+    /// keyboard day while the calendar has focus), `Disabled` (outside the bounds or matched).
+    Day,
+    /// Today's box, over `Day`.
+    Today,
+    /// A day inside a picked range, over `Day`.
+    RangeDay,
+    /// A day of a neighbouring month shown to fill a week, over `Day`.
+    OutsideDay,
+    /// A month or year in the month and year views (`Selected`: the shown one; `Disabled`: outside the bounds).
+    PickerItem,
+}
+
+/// The transitions a calendar runs; defaults from `theme.motion`. Change them with [`Calendar::motion`].
+#[derive(Clone)]
+pub struct CalendarMotion {
+    /// A new page fading in: another month, page of years, or view (`theme.motion.open`).
+    pub page: Transition,
+}
+
+impl CalendarMotion {
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            page: motion.open.clone(),
+        }
+    }
+
+    /// A new page fading in.
+    pub fn page(mut self, transition: impl Into<Transition>) -> Self {
+        self.page = transition.into();
+        self
+    }
+}
+
+/// What a day cell shows, for [`Calendar::day`]'s slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DayCell {
+    pub date: civil::Date,
+    /// A picked day, or a picked range's end.
+    pub selected: bool,
+    /// Inside a picked range.
+    pub in_range: bool,
+    pub today: bool,
+    /// In a neighbouring month, shown to fill a week.
+    pub outside: bool,
+    pub disabled: bool,
+    /// The keyboard day while the calendar has focus.
+    pub keyboard: bool,
+}
+
+type DaySlot = Rc<dyn Fn(DayCell, &mut Window, &mut App) -> AnyElement>;
+
+/// Which page a calendar shows: a change fades the new one in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Page {
+    year: i32,
+    month: u8,
+    year_page: i32,
+    view: CalendarView,
+}
+
+/// Per-calendar state kept across frames: the shown page and its fade.
+struct PageFade {
+    page: Page,
+    opacity: Motion<f32>,
+}
+
+/// The `Button` states a widget's part forwards to a button's surface (a calendar's header, a date picker's trigger).
+const BUTTON_STATES: [State; 5] = [
+    State::Hovered,
+    State::Pressed,
+    State::FocusVisible,
+    State::Selected,
+    State::Disabled,
+];
+
+/// `button` with the app's styles for `part` (of the widget drawing it) on its visible surface, per state.
+pub(crate) fn styled_button<P: Copy + Eq>(
+    button: Button,
+    parts: &PartStyles<P>,
+    part: P,
+) -> Button {
+    let base = parts.resolve(part, &[]);
+    let button = button.part(ButtonPart::Surface, move |s| refined(s, &base));
+    BUTTON_STATES.into_iter().fold(button, |button, state| {
+        let style = parts.state_style(part, state);
+        button.part_state(ButtonPart::Surface, state, move |s| refined(s, &style))
+    })
+}
+
+fn refined(mut style: StateStyle, refinement: &StyleRefinement) -> StateStyle {
+    style.style().refine(refinement);
+    style
+}
+
 /// A calendar: header (previous, month and year toggles, next), then month grids, a month picker or a year picker.
 ///
 /// The calendar is one tab stop. In the day view the WAI-ARIA date picker grid keys move the keyboard day
@@ -878,6 +989,9 @@ pub struct Calendar {
     label: Labeler,
     day_name: DayNamer,
     accessibility_id: Option<SharedString>,
+    parts: PartStyles<CalendarPart>,
+    motion: Option<Customize<CalendarMotion>>,
+    day: Option<DaySlot>,
 }
 
 impl Calendar {
@@ -891,7 +1005,46 @@ impl Calendar {
             label: Rc::new(english_label),
             day_name: Rc::new(english_day_name),
             accessibility_id: None,
+            parts: PartStyles::default(),
+            motion: None,
+            day: None,
         }
+    }
+    /// Styles a part in every state (docs/widgets-styling.md).
+    pub fn part(
+        mut self,
+        part: CalendarPart,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part(part, build);
+        self
+    }
+    /// Styles a part while the calendar or the item is in `state`.
+    pub fn part_state(
+        mut self,
+        part: CalendarPart,
+        state: State,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part_state(part, state, build);
+        self
+    }
+    /// Changes the calendar's transitions.
+    pub fn motion(
+        mut self,
+        build: impl FnOnce(CalendarMotion) -> CalendarMotion + 'static,
+    ) -> Self {
+        self.motion = Some(Box::new(build));
+        self
+    }
+    /// Draws each day cell's content (the day's number until set): a slot for marks, prices, events. The cell keeps
+    /// its hit area, keys, name and tone; the slot fills its visible box.
+    pub fn day(
+        mut self,
+        render: impl Fn(DayCell, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.day = Some(Rc::new(render));
+        self
     }
     pub fn number_of_months(mut self, count: usize) -> Self {
         self.number_of_months = count.max(1);
@@ -950,17 +1103,30 @@ impl RenderOnce for Calendar {
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let metrics = size.control(ControlSize::Medium);
         let label = self.label.clone();
+        let motion = CalendarMotion::from_theme(&theme.motion);
+        let motion = match self.motion {
+            Some(build) => build(motion),
+            None => motion,
+        };
+        let reduce_motion = theme.motion.reduce_motion;
+        let parts = &self.parts;
         let a11y_id = self.accessibility_id.clone();
         let sub_id = |suffix: &dyn std::fmt::Display| -> Option<SharedString> {
             a11y_id.as_ref().map(|id| format!("{id}-{suffix}").into())
         };
         let state = self.state.read(cx);
         let view = state.view();
+        let page = Page {
+            year: state.current_year(),
+            month: state.current_month(),
+            year_page: state.year_page,
+            view,
+        };
         let (prev_glyph, next_glyph) = chevrons(direction);
 
         let pager = |id: &'static str, kind, glyph: &'static str, disabled: bool| {
             let entity = self.state.clone();
-            Button::new(id)
+            styled_button(Button::new(id), parts, CalendarPart::NavButton)
                 .debug_selector(move || id.to_string())
                 .when_some(sub_id(&id.trim_start_matches("calendar-")), |this, id| {
                     this.accessibility_id(id)
@@ -1014,25 +1180,29 @@ impl RenderOnce for Calendar {
             ] {
                 let entity = self.state.clone();
                 header = header.child(
-                    Button::new(ElementId::Name(format!("calendar-{kind:?}").into()))
-                        .debug_selector(move || format!("calendar-{kind:?}"))
-                        .when_some(sub_id(&suffix), |this, id| this.accessibility_id(id))
-                        .variant(ButtonVariant::Ghost)
-                        .size(ControlSize::Small)
-                        .selected(view == toggles_to)
-                        .accessibility_label(label(kind, value))
-                        .child(label(kind, value))
-                        .on_click(move |_, _, cx| {
-                            entity.update(cx, |s, cx| {
-                                let next = if s.view() == toggles_to {
-                                    CalendarView::Day
-                                } else {
-                                    toggles_to
-                                };
-                                s.set_view(next);
-                                cx.notify();
-                            })
-                        }),
+                    styled_button(
+                        Button::new(ElementId::Name(format!("calendar-{kind:?}").into())),
+                        parts,
+                        CalendarPart::ViewToggle,
+                    )
+                    .debug_selector(move || format!("calendar-{kind:?}"))
+                    .when_some(sub_id(&suffix), |this, id| this.accessibility_id(id))
+                    .variant(ButtonVariant::Ghost)
+                    .size(ControlSize::Small)
+                    .selected(view == toggles_to)
+                    .accessibility_label(label(kind, value))
+                    .child(label(kind, value))
+                    .on_click(move |_, _, cx| {
+                        entity.update(cx, |s, cx| {
+                            let next = if s.view() == toggles_to {
+                                CalendarView::Day
+                            } else {
+                                toggles_to
+                            };
+                            s.set_view(next);
+                            cx.notify();
+                        })
+                    }),
                 );
             }
         } else {
@@ -1044,26 +1214,28 @@ impl RenderOnce for Calendar {
                 )));
             }
         }
-        let header = header.child(pager(
-            "calendar-next",
-            CalendarItemKind::Next,
-            next_glyph,
-            match view {
-                CalendarView::Day => !state.has_next_month(),
-                CalendarView::Month => true,
-                CalendarView::Year => !state.has_next_year_page(),
-            },
-        ));
+        let header = header
+            .child(pager(
+                "calendar-next",
+                CalendarItemKind::Next,
+                next_glyph,
+                match view {
+                    CalendarView::Day => !state.has_next_month(),
+                    CalendarView::Month => true,
+                    CalendarView::Year => !state.has_next_year_page(),
+                },
+            ))
+            .refine_style(&parts.resolve(CalendarPart::Header, &[]));
 
         let focused = self.state.read(cx).focus_handle.is_focused(window);
         let body = match picker_grid_layout(view) {
             None => {
-                let state = self.state.read(cx);
-                let today = state.today();
-                let cursor = state.keyboard_day();
+                let calendar = self.state.clone();
+                let today = calendar.read(cx).today();
+                let cursor = calendar.read(cx).keyboard_day();
                 let mut months = row(direction).justify_around().gap(size.overlay_padding);
                 for offset in 0..count {
-                    let (year, month) = state.offset_year_month(offset);
+                    let (year, month) = calendar.read(cx).offset_year_month(offset);
                     let mut weekdays = row(direction).id("weekdays").role(Role::Row);
                     for column in 0..7 {
                         let weekday =
@@ -1078,7 +1250,8 @@ impl RenderOnce for Calendar {
                                 .min_w(size.min_touch_target)
                                 .text_size(metrics.font_size)
                                 .text_color(colors.muted_foreground)
-                                .child(label(CalendarItemKind::Weekday, weekday)),
+                                .child(label(CalendarItemKind::Weekday, weekday))
+                                .refine_style(&parts.resolve(CalendarPart::Weekday, &[])),
                         );
                     }
                     let heading: SharedString = format!(
@@ -1095,24 +1268,56 @@ impl RenderOnce for Calendar {
                         .aria_label(heading)
                         .flex()
                         .flex_col()
-                        .child(weekdays);
+                        .child(weekdays)
+                        .refine_style(&parts.resolve(CalendarPart::Grid, &[]));
                     for (week_index, week) in days_in_month(year, month, self.first_day_of_week)
                         .into_iter()
                         .enumerate()
                     {
                         let mut week_row = row(direction).id(week_index).role(Role::Row);
                         for date in week {
-                            let disabled = state.is_disabled(&date);
+                            let disabled = calendar.read(cx).is_disabled(&date);
                             let item = CalendarItemState {
-                                active: state.date().is_active(&date),
-                                in_range: state.date().is_in_range(&date),
+                                active: calendar.read(cx).date().is_active(&date),
+                                in_range: calendar.read(cx).date().is_in_range(&date),
                                 muted: date.month() as u32 != month || disabled,
                                 today: date == today,
                             };
                             let is_cursor = date == cursor && date.month() as u32 == month;
                             let (bg, fg) = item.tone().colors(&colors);
                             let entity = self.state.clone();
+                            let cell = DayCell {
+                                date,
+                                selected: item.active,
+                                in_range: item.in_range,
+                                today: item.today,
+                                outside: date.month() as u32 != month,
+                                disabled,
+                                keyboard: is_cursor && focused,
+                            };
+                            let states: Vec<State> = [
+                                cell.selected.then_some(State::Selected),
+                                cell.keyboard.then_some(State::FocusVisible),
+                                disabled.then_some(State::Disabled),
+                            ]
+                            .into_iter()
+                            .flatten()
+                            .collect();
+                            // `Day`, then the parts a day is also: today, inside a range, outside the month.
+                            let overlays = [
+                                (true, CalendarPart::Day),
+                                (cell.today, CalendarPart::Today),
+                                (cell.in_range, CalendarPart::RangeDay),
+                                (cell.outside, CalendarPart::OutsideDay),
+                            ];
+                            let hovered = parts.state_style(CalendarPart::Day, State::Hovered);
+                            let content = match &self.day {
+                                Some(slot) => slot(cell, window, cx),
+                                None => label(CalendarItemKind::Day, date.day() as i32)
+                                    .into_any_element(),
+                            };
                             let visible = div()
+                                .debug_selector(|| format!("calendar-day-box-{date}"))
                                 .flex()
                                 .items_center()
                                 .justify_center()
@@ -1128,12 +1333,25 @@ impl RenderOnce for Calendar {
                                 .text_color(fg)
                                 .text_size(metrics.font_size)
                                 .line_height(relative(1.))
-                                .when(item.tone() == DayTone::Plain && !disabled, |this| {
+                                .when(!disabled, |this| {
+                                    let plain = item.tone() == DayTone::Plain;
                                     this.group_hover(DAY_GROUP, move |style| {
-                                        style.bg(colors.accent)
+                                        let mut style = if plain {
+                                            style.bg(colors.accent)
+                                        } else {
+                                            style
+                                        };
+                                        style.refine(&hovered);
+                                        style
                                     })
                                 })
-                                .child(label(CalendarItemKind::Day, date.day() as i32));
+                                .child(content);
+                            let visible = overlays.into_iter().filter(|(on, _)| *on).fold(
+                                visible,
+                                |visible, (_, part)| {
+                                    visible.refine_style(&parts.resolve(part, &states))
+                                },
+                            );
                             week_row = week_row.child(
                                 div()
                                     .id(ElementId::Name(format!("calendar-{date}").into()))
@@ -1207,39 +1425,61 @@ impl RenderOnce for Calendar {
                     let entity = self.state.clone();
                     let focus = focus.clone();
                     picker_row = picker_row.child(
-                        Button::new(ElementId::Name(format!("calendar-{kind:?}-{value}").into()))
-                            .debug_selector(move || format!("calendar-{kind:?}-{value}"))
-                            .when_some(sub_id(&format!("{suffix}-{value}")), |this, id| {
-                                this.accessibility_id(id)
-                            })
-                            .variant(ButtonVariant::Ghost)
-                            .flex_1()
-                            .selected(current)
-                            .disabled(!enabled)
-                            .accessibility_label(label(kind, value))
-                            .child(label(kind, value))
-                            .on_click(move |_, window, cx| {
-                                entity.update(cx, |s, cx| {
-                                    match kind {
-                                        CalendarItemKind::Month => s.select_month(value as u8),
-                                        _ => s.select_year(value),
-                                    }
-                                    cx.notify();
-                                });
-                                // The pick swaps the picker for the day grid, dropping the focused button: the
-                                // keyboard day takes focus, as the APG date picker dialog keeps it in the grid.
-                                focus.focus(window, cx);
-                            }),
+                        styled_button(
+                            Button::new(ElementId::Name(
+                                format!("calendar-{kind:?}-{value}").into(),
+                            )),
+                            parts,
+                            CalendarPart::PickerItem,
+                        )
+                        .debug_selector(move || format!("calendar-{kind:?}-{value}"))
+                        .when_some(sub_id(&format!("{suffix}-{value}")), |this, id| {
+                            this.accessibility_id(id)
+                        })
+                        .variant(ButtonVariant::Ghost)
+                        .flex_1()
+                        .selected(current)
+                        .disabled(!enabled)
+                        .accessibility_label(label(kind, value))
+                        .child(label(kind, value))
+                        .on_click(move |_, window, cx| {
+                            entity.update(cx, |s, cx| {
+                                match kind {
+                                    CalendarItemKind::Month => s.select_month(value as u8),
+                                    _ => s.select_year(value),
+                                }
+                                cx.notify();
+                            });
+                            // The pick swaps the picker for the day grid, dropping the focused button: the
+                            // keyboard day takes focus, as the APG date picker dialog keeps it in the grid.
+                            focus.focus(window, cx);
+                        }),
                     );
                 }
                 grid.child(picker_row)
             }
         };
 
+        // A new page (month, page of years, view) fades in by `motion.page`.
+        let fade = window.use_keyed_state(self.id.clone(), cx, |_, _| PageFade {
+            page,
+            opacity: Motion::new(1.).with_reduce_motion(reduce_motion),
+        });
+        let opacity = fade.update(cx, |fade, cx| {
+            if fade.page != page {
+                fade.page = page;
+                fade.opacity.set(0.);
+                fade.opacity.to(1., motion.page.clone());
+            }
+            fade.opacity.sample(window, cx)
+        });
+        let body = body.opacity(opacity);
+
         let entity = self.state.clone();
         let first_day = self.first_day_of_week;
         div()
             .id(self.id)
+            .debug_selector(|| "calendar".into())
             .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .role(Role::Group)
             .flex()

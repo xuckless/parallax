@@ -7,7 +7,7 @@ use gpui::{
     Context, Entity, IntoElement, Modifiers, Render, Subscription, TestAppContext,
     VisualTestContext, Window,
     accesskit::{Action as A11yAction, Node, NodeId, Role as A11yRole},
-    div,
+    div, px,
 };
 use jiff::civil::date;
 
@@ -546,4 +546,87 @@ fn the_separator_is_a_colon_unless_set(cx: &mut TestAppContext) {
             .as_deref(),
         Some(".")
     );
+}
+
+/// A time field drawn with `build` applied, focused (the styling contract's rows).
+struct StyledField {
+    time: Entity<TimeFieldState>,
+    build: fn(TimeField) -> TimeField,
+}
+
+impl Render for StyledField {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .child((self.build)(TimeField::new("start", &self.time)))
+    }
+}
+
+/// The styling contract (docs/widgets-styling.md): (a) a root style, (b) a part style, (c) a part × state style that
+/// applies only in its state (the selected segment), each read from layout; the field runs no transitions, so it has
+/// no motion row. Rows: (name, build, selector, expected width).
+#[gpui::test]
+fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
+    let rows: [(&str, fn(TimeField) -> TimeField, &'static str, f32); 4] = [
+        ("root width", |f| f.w(px(300.)), "field", 300.),
+        (
+            "the visible box",
+            |f| f.part(FieldPart::Field, |s| s.w(px(200.))),
+            "field-box",
+            200.,
+        ),
+        (
+            "the selected segment",
+            |f| f.part_state(FieldPart::Segment, State::Selected, |s| s.w(px(50.))),
+            "segment-hour",
+            50.,
+        ),
+        (
+            "a selected-segment style leaves the others",
+            |f| f.part_state(FieldPart::Segment, State::Selected, |s| s.w(px(50.))),
+            "segment-minute",
+            0.,
+        ),
+    ];
+    for (name, build, selector, width) in rows {
+        cx.update(init_with_theme);
+        let (view, cx) = cx.add_window_view(move |window, cx| StyledField {
+            time: cx.new(|cx| TimeFieldState::new(window, cx)),
+            build,
+        });
+        let time = view.read_with(cx, |v, _| v.time.clone());
+        cx.update(|window, cx| {
+            let focus = time.read(cx).focus_handle(cx);
+            focus.focus(window, cx);
+        });
+        draw(cx);
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        if width > 0. {
+            assert_eq!(bounds.size.width, px(width), "{name}");
+        } else {
+            assert_ne!(bounds.size.width, px(50.), "{name}");
+        }
+    }
+}
+
+/// The segment slot draws each segment's content; the segment stays a spin button.
+#[gpui::test]
+fn the_segment_slot_draws_segments(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let (_, cx) = cx.add_window_view(|window, cx| StyledField {
+        time: cx.new(|cx| TimeFieldState::new(window, cx)),
+        build: |f| {
+            f.accessibility_id("start").render_segment(|cell, _, _| {
+                div()
+                    .debug_selector(move || format!("slot-{:?}", cell.segment))
+                    .child(cell.text)
+                    .into_any_element()
+            })
+        },
+    });
+    cx.simulate_a11y_activation();
+    draw(cx);
+    assert!(cx.debug_bounds("slot-Hour").is_some());
+    let nodes = tree(cx);
+    assert_eq!(by_id(&nodes, "start-hour").role(), A11yRole::SpinButton);
 }

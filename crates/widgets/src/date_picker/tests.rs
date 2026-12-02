@@ -10,7 +10,7 @@ use gpui::{
 use jiff::civil::date;
 
 use super::*;
-use crate::{CalendarView, button::tests::tap, test_support::init_with_theme};
+use crate::{CalendarPart, CalendarView, State, button::tests::tap, test_support::init_with_theme};
 
 struct PickerHarness {
     picker: Entity<DatePickerState>,
@@ -557,4 +557,92 @@ fn the_picker_forwards_year_range_and_bounds(cx: &mut TestAppContext) {
             assert_eq!(c.years_on_page().first(), Some(&2020));
         })
     });
+}
+
+/// The styling contract (docs/widgets-styling.md): (a) a root style, (b) a part style, (c) a part × state style
+/// (the trigger while open), a customised calendar part and the value slot, read from layout. Rows: (name, build,
+/// open first, selector, expected width).
+#[gpui::test]
+fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
+    use gpui::{IntoElement as _, px};
+    let rows: [(&str, fn(DatePicker) -> DatePicker, bool, &'static str, f32); 5] = [
+        ("root width", |p| p.w(px(400.)), false, "date-picker", 400.),
+        (
+            "the trigger",
+            |p| p.part(DatePickerPart::Trigger, |s| s.w(px(260.))),
+            false,
+            "date-picker-trigger",
+            260.,
+        ),
+        (
+            "the trigger while open",
+            |p| p.part_state(DatePickerPart::Trigger, State::Selected, |s| s.w(px(280.))),
+            true,
+            "date-picker-trigger",
+            280.,
+        ),
+        (
+            "the calendar's day box, through `calendar`",
+            |p| p.calendar(|c| c.part(CalendarPart::Day, |s| s.size(px(30.)))),
+            true,
+            "calendar-day-box-2026-09-15",
+            30.,
+        ),
+        (
+            "the value slot",
+            |p| {
+                p.value(|_, _, _| {
+                    div()
+                        .debug_selector(|| "value-slot".into())
+                        .w(px(90.))
+                        .into_any_element()
+                })
+            },
+            false,
+            "value-slot",
+            90.,
+        ),
+    ];
+    for (name, build, open, selector, width) in rows {
+        let (_, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), build);
+        if open {
+            click(cx, "date-picker-trigger");
+        }
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        assert!(
+            // A button's root adds its focus ring's width on each side.
+            bounds.size.width >= px(width) && bounds.size.width <= px(width + 4.),
+            "{name}: {bounds:?}"
+        );
+    }
+}
+
+/// (d) The open motion: a long `open` transition is still running after the theme's would have ended.
+#[gpui::test]
+fn an_open_motion_override_takes_effect(cx: &mut TestAppContext) {
+    let rows: [(&str, fn(DatePicker) -> DatePicker, bool); 2] = [
+        ("the theme's fade", |p| p, false),
+        (
+            "a ten-second fade",
+            |p| {
+                p.motion(|m| {
+                    m.open(parallax_motion::Timing::new(
+                        Duration::from_secs(10),
+                        parallax_motion::Curves::LINEAR,
+                    ))
+                })
+            },
+            true,
+        ),
+    ];
+    for (name, build, animating) in rows {
+        let (_, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), build);
+        click(cx, "date-picker-trigger");
+        cx.executor().advance_clock(Duration::from_millis(300));
+        draw(cx);
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        draw(cx);
+        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(frames > 0, animating, "{name}");
+    }
 }

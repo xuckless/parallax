@@ -1124,3 +1124,144 @@ fn pagers_read_disabled_at_the_bounds(cx: &mut TestAppContext) {
     assert_eq!(disabled("cal-prev"), Some(true));
     assert_eq!(disabled("cal-next"), Some(false));
 }
+
+/// A calendar drawn with `build` applied (the styling contract's rows).
+struct Styled2 {
+    calendar: Entity<CalendarState>,
+    build: fn(Calendar) -> Calendar,
+}
+
+impl Render for Styled2 {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .child((self.build)(Calendar::new("calendar", &self.calendar)))
+    }
+}
+
+fn styled(
+    cx: &mut TestAppContext,
+    build: fn(Calendar) -> Calendar,
+) -> (Entity<CalendarState>, &mut VisualTestContext) {
+    cx.update(init_with_theme);
+    let (view, cx) = cx.add_window_view(move |window, cx| {
+        let calendar = cx.new(|cx| {
+            let mut s = CalendarState::new(window, cx);
+            s.apply_date(Date::Single(Some(date(2026, 9, 7))));
+            s
+        });
+        Styled2 { calendar, build }
+    });
+    draw(cx);
+    let calendar = view.read_with(cx, |v, _| v.calendar.clone());
+    (calendar, cx)
+}
+
+/// The styling contract (docs/widgets-styling.md): (a) a root style, (b) a part style, (c) a part × state style that
+/// applies only in its state, each read from layout. Rows: (name, build, selector, expected width).
+#[gpui::test]
+fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
+    let rows: [(&str, fn(Calendar) -> Calendar, &'static str, f32); 5] = [
+        ("root width", |c| c.w(gpui::px(520.)), "calendar", 520.),
+        (
+            "a day's box",
+            |c| c.part(CalendarPart::Day, |s| s.size(gpui::px(30.))),
+            "calendar-day-box-2026-09-15",
+            30.,
+        ),
+        (
+            "the selected day's box",
+            |c| {
+                c.part_state(CalendarPart::Day, State::Selected, |s| {
+                    s.size(gpui::px(40.))
+                })
+            },
+            "calendar-day-box-2026-09-07",
+            40.,
+        ),
+        (
+            "a selected-day style leaves other days",
+            |c| {
+                c.part_state(CalendarPart::Day, State::Selected, |s| {
+                    s.size(gpui::px(40.))
+                })
+            },
+            "calendar-day-box-2026-09-15",
+            36.,
+        ),
+        (
+            "outside days over Day",
+            |c| {
+                c.part(CalendarPart::Day, |s| s.size(gpui::px(30.)))
+                    .part(CalendarPart::OutsideDay, |s| s.size(gpui::px(20.)))
+            },
+            "calendar-day-box-2026-08-30",
+            20.,
+        ),
+    ];
+    for (name, build, selector, width) in rows {
+        let (_, cx) = styled(cx, build);
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        assert_eq!(bounds.size.width, gpui::px(width), "{name}");
+    }
+}
+
+/// (d) The page motion: a long `page` transition is still running after the theme's would have ended.
+#[gpui::test]
+fn a_page_motion_override_takes_effect(cx: &mut TestAppContext) {
+    let rows: [(&str, fn(Calendar) -> Calendar, bool); 2] = [
+        ("the theme's page fade", |c| c, false),
+        (
+            "a ten-second page fade",
+            |c| {
+                c.motion(|m| {
+                    m.page(parallax_motion::Timing::new(
+                        std::time::Duration::from_secs(10),
+                        parallax_motion::Curves::LINEAR,
+                    ))
+                })
+            },
+            true,
+        ),
+    ];
+    for (name, build, animating) in rows {
+        let (calendar, cx) = styled(cx, build);
+        calendar.update(cx, |s, cx| {
+            s.next_month();
+            cx.notify();
+        });
+        draw(cx);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(300));
+        draw(cx);
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        draw(cx);
+        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(frames > 0, animating, "{name}");
+    }
+}
+
+/// The day slot draws each cell's content; the cell keeps its name and selection.
+#[gpui::test]
+fn the_day_slot_draws_cells(cx: &mut TestAppContext) {
+    let (_, cx) = styled(cx, |c| {
+        c.accessibility_id("cal").day(|cell, _, _| {
+            div()
+                .debug_selector(move || format!("mark-{}", cell.date))
+                .child(if cell.selected { "★" } else { "·" })
+                .into_any_element()
+        })
+    });
+    assert!(cx.debug_bounds("mark-2026-09-07").is_some());
+    cx.simulate_a11y_activation();
+    draw(cx);
+    let nodes = tree(cx);
+    let cell = nodes
+        .values()
+        .find(|n| n.author_id() == Some("cal-2026-09-07"))
+        .expect("the cell");
+    assert_eq!(
+        (cell.label(), cell.is_selected()),
+        (Some("Monday, 7 September 2026"), Some(true))
+    );
+}

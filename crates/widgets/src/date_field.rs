@@ -4,14 +4,17 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Context, ElementId, Empty, Entity, EventEmitter, FocusHandle, Focusable,
-    IntoElement, Render, RenderOnce, SharedString, StyleRefinement, Styled, Subscription, Window,
+    AnyElement, App, AppContext as _, Context, ElementId, Empty, Entity, EventEmitter, FocusHandle,
+    Focusable, IntoElement, Render, RenderOnce, SharedString, StyleRefinement, Styled,
+    Subscription, Window,
 };
 use jiff::civil;
 
 use crate::time_field::{
-    DateOrder, FieldLook, SegmentLabel, Segments, SegmentsEdited, render_segments,
+    DateOrder, FieldLook, FieldPart, SegmentCell, SegmentLabel, Segments, SegmentsEdited,
+    render_segments,
 };
+use crate::{State, StateStyle};
 
 /// A semantic notification from a [`DateFieldState`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,6 +155,32 @@ impl DateField {
     /// Names the field's accessibility node `id` and its segments `id-year`, `id-month`, `id-day`.
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.look.accessibility_id = Some(id.into());
+        self
+    }
+
+    /// Styles a part in every state (docs/widgets-styling.md).
+    pub fn part(mut self, part: FieldPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.look.parts = self.look.parts.part(part, build);
+        self
+    }
+
+    /// Styles a part while the field or segment is in `state`.
+    pub fn part_state(
+        mut self,
+        part: FieldPart,
+        state: State,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.look.parts = self.look.parts.part_state(part, state, build);
+        self
+    }
+
+    /// Draws each segment's content (its text until set); the segment keeps its semantics, presses and keys.
+    pub fn render_segment(
+        mut self,
+        render: impl Fn(SegmentCell, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.look.segment = Some(Rc::new(render));
         self
     }
 }
