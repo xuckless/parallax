@@ -268,12 +268,7 @@ fn a_drag_across_segments_moves_the_thumb_and_selects_where_it_lifts(cx: &mut Te
 #[test]
 fn drag_steps() {
     let enabled = [true, true, false, true];
-    let at = point(px(5.), px(5.));
-    let dragging = |from, over| Drag::Dragging {
-        touch: None,
-        from,
-        over,
-    };
+    let dragging = |from, over| Drag::Dragging { from, over };
     let rows: [(&str, Drag, DragInput, Drag, Option<usize>); 9] = [
         (
             "a press starts",
@@ -320,22 +315,18 @@ fn drag_steps() {
         (
             "a finger is offered",
             Drag::Idle,
-            DragInput::TouchDown { start_position: at },
-            Drag::TouchOffered { start_position: at },
+            DragInput::TouchDown,
+            Drag::TouchOffered,
             None,
         ),
         (
             "past the slop it drags",
-            Drag::TouchOffered { start_position: at },
+            Drag::TouchOffered,
             DragInput::TouchPastSlop {
                 from: Some(0),
                 over: Some(1),
             },
-            Drag::Dragging {
-                touch: Some(at),
-                from: 0,
-                over: 1,
-            },
+            dragging(0, 1),
             None,
         ),
         (

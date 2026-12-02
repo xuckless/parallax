@@ -35,11 +35,11 @@ impl Render for Harness {
         let view = cx.entity();
         let selects = self.selects.clone();
         let items = ["Home", "Inbox", "Files", "Me"].map(|label| {
-            TabBarItem::new(label)
-                .disabled(label == "Files")
-                .when(label == "Inbox", |item| {
-                    item.badge("3").badge_label("3 unread")
-                })
+            let item = TabBarItem::new(label).disabled(label == "Files");
+            match label {
+                "Inbox" => item.badge("3").badge_label("3 unread"),
+                _ => item,
+            }
         });
         div().size_full().flex().flex_col().justify_end().child(
             (self.build)(
@@ -58,12 +58,6 @@ impl Render for Harness {
             )
             .hide_on_scroll(&self.scroll),
         )
-    }
-}
-
-impl TabBarItem {
-    fn when(self, condition: bool, then: impl FnOnce(Self) -> Self) -> Self {
-        if condition { then(self) } else { self }
     }
 }
 

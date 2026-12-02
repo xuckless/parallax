@@ -9,7 +9,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, Div, HitboxBehavior, InteractiveElement, Interactivity, IntoElement,
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    Point, PointerDevice, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    PointerDevice, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind,
     TouchDragStart, TouchPhase, Window, accesskit, canvas, div, prelude::FluentBuilder as _,
     relative,
@@ -96,12 +96,9 @@ impl Segment {
 enum Drag {
     Idle,
     /// A finger is down; GPUI offered its drag (it becomes `Dragging` once it moves past the slop).
-    TouchOffered {
-        start_position: Point<Pixels>,
-    },
+    TouchOffered,
     /// A mouse press or a finger past the slop, started on segment `from`, now over `over`.
     Dragging {
-        touch: Option<Point<Pixels>>,
         from: usize,
         over: usize,
     },
@@ -111,38 +108,24 @@ enum Drag {
 fn drag_step(drag: Drag, input: DragInput, enabled: &[bool]) -> (Drag, Option<usize>) {
     let usable = |ix: usize| enabled.get(ix).copied().unwrap_or(false);
     match (drag, input) {
-        (_, DragInput::Press { over: Some(over) }) if usable(over) => (
-            Drag::Dragging {
-                touch: None,
-                from: over,
-                over,
-            },
-            None,
-        ),
-        (_, DragInput::Press { .. }) => (Drag::Idle, None),
-        (_, DragInput::TouchDown { start_position }) => {
-            (Drag::TouchOffered { start_position }, None)
+        (_, DragInput::Press { over: Some(over) }) if usable(over) => {
+            (Drag::Dragging { from: over, over }, None)
         }
+        (_, DragInput::Press { .. }) => (Drag::Idle, None),
+        (_, DragInput::TouchDown) => (Drag::TouchOffered, None),
         (
-            Drag::TouchOffered { start_position },
+            Drag::TouchOffered,
             DragInput::TouchPastSlop {
                 from: Some(from),
                 over,
             },
         ) if usable(from) => {
             let over = over.filter(|&ix| usable(ix)).unwrap_or(from);
-            (
-                Drag::Dragging {
-                    touch: Some(start_position),
-                    from,
-                    over,
-                },
-                None,
-            )
+            (Drag::Dragging { from, over }, None)
         }
-        (Drag::Dragging { touch, from, over }, DragInput::Move { over: to }) => {
+        (Drag::Dragging { from, over }, DragInput::Move { over: to }) => {
             let over = to.filter(|&ix| usable(ix)).unwrap_or(over);
-            (Drag::Dragging { touch, from, over }, None)
+            (Drag::Dragging { from, over }, None)
         }
         (Drag::Dragging { from, over, .. }, DragInput::Release) => {
             (Drag::Idle, (over != from).then_some(over))
@@ -160,9 +143,7 @@ enum DragInput {
         over: Option<usize>,
     },
     /// A finger down on the track.
-    TouchDown {
-        start_position: Point<Pixels>,
-    },
+    TouchDown,
     /// That finger won its drag: the segment it started on and the one it is over.
     TouchPastSlop {
         from: Option<usize>,
@@ -377,7 +358,7 @@ impl RenderOnce for SegmentedControl {
         let (track, thumb, drag) = state.update(cx, |state, cx| {
             let shown = match state.drag {
                 Drag::Dragging { over, .. } => Some(over),
-                Drag::Idle | Drag::TouchOffered { .. } => self.selected,
+                Drag::Idle | Drag::TouchOffered => self.selected,
             };
             // The thumb is the track's first child, so segment `ix` is child `ix + 1`.
             let thumb = state.thumb.follow(
@@ -392,7 +373,7 @@ impl RenderOnce for SegmentedControl {
         });
         let pressed_segment = match drag {
             Drag::Dragging { over, .. } => Some(over),
-            Drag::Idle | Drag::TouchOffered { .. } => None,
+            Drag::Idle | Drag::TouchOffered => None,
         };
 
         let on_change = self.on_change;
@@ -568,9 +549,7 @@ impl RenderOnce for SegmentedControl {
                                     return;
                                 }
                                 window.compete_for_touch_drag(TouchDragKind::Horizontal);
-                                DragInput::TouchDown {
-                                    start_position: start,
-                                }
+                                DragInput::TouchDown
                             }
                             (TouchPhase::Started, TouchDragStart::PastSlop(_)) => {
                                 DragInput::TouchPastSlop {
