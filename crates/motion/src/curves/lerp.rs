@@ -1,0 +1,171 @@
+// Ported from flutter/flutter engine/src/flutter/lib/ui/lerp.dart (`lerpDouble`) and lib/ui/painting.dart
+// (`Color.lerp`, `Offset.lerp`, `Size.lerp`, `Rect.lerp`) @ 3.50.1 (ae9b586f34).
+// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+//
+// Flutter's `lerp` statics become one trait implemented for GPUI's types. Unlike upstream GPUI's
+// `Interpolate` (`from + (to - from) * t`), Flutter's `a * (1 - t) + b * t` lands exactly on `b` at `t = 1`, equal
+// ends stay put, and colours lerp in RGB space (Flutter's `Color.lerp`), not around the hue circle.
+
+use gpui::{
+    AbsoluteLength, Bounds, Corners, DefiniteLength, Edges, Hsla, Pixels, Point, Rems, Rgba, Size,
+    px,
+};
+use std::fmt::Debug;
+
+/// A value that interpolates linearly between two others (Flutter's `lerp` statics, what `Tween` reads).
+///
+/// `t` may leave `[0, 1]`: overshooting curves extrapolate past either end.
+pub trait Lerp: Sized {
+    /// The value `t` of the way from `a` to `b`.
+    fn lerp(a: Self, b: Self, t: f32) -> Self;
+}
+
+/// Flutter's `lerpDouble`: equal ends (or both NaN) return `a`.
+impl Lerp for f32 {
+    fn lerp(a: f32, b: f32, t: f32) -> f32 {
+        if a == b || (a.is_nan() && b.is_nan()) {
+            return a;
+        }
+        debug_assert!(
+            a.is_finite(),
+            "Cannot interpolate between finite and non-finite values"
+        );
+        debug_assert!(
+            b.is_finite(),
+            "Cannot interpolate between finite and non-finite values"
+        );
+        debug_assert!(
+            t.is_finite(),
+            "t must be finite when interpolating between values"
+        );
+        a * (1.0 - t) + b * t
+    }
+}
+
+/// Flutter's `IntTween`: rounds to the nearest integer.
+impl Lerp for i32 {
+    fn lerp(a: i32, b: i32, t: f32) -> i32 {
+        (a as f32 + (b - a) as f32 * t).round() as i32
+    }
+}
+
+impl Lerp for Pixels {
+    fn lerp(a: Pixels, b: Pixels, t: f32) -> Pixels {
+        px(f32::lerp(a.into(), b.into(), t))
+    }
+}
+
+impl Lerp for Rems {
+    fn lerp(a: Rems, b: Rems, t: f32) -> Rems {
+        Rems(f32::lerp(a.0, b.0, t))
+    }
+}
+
+/// Same units lerp; across units (pixels to rems) the value jumps at `t = 0.5`, as Flutter does for values with no
+/// common space.
+impl Lerp for AbsoluteLength {
+    fn lerp(a: AbsoluteLength, b: AbsoluteLength, t: f32) -> AbsoluteLength {
+        match (a, b) {
+            (AbsoluteLength::Pixels(a), AbsoluteLength::Pixels(b)) => {
+                AbsoluteLength::Pixels(Pixels::lerp(a, b, t))
+            }
+            (AbsoluteLength::Rems(a), AbsoluteLength::Rems(b)) => {
+                AbsoluteLength::Rems(Rems::lerp(a, b, t))
+            }
+            (a, b) => discrete(a, b, t),
+        }
+    }
+}
+
+/// As `AbsoluteLength`: a fraction and an absolute length have no common space, so they jump at `t = 0.5`.
+impl Lerp for DefiniteLength {
+    fn lerp(a: DefiniteLength, b: DefiniteLength, t: f32) -> DefiniteLength {
+        match (a, b) {
+            (DefiniteLength::Absolute(a), DefiniteLength::Absolute(b)) => {
+                DefiniteLength::Absolute(AbsoluteLength::lerp(a, b, t))
+            }
+            (DefiniteLength::Fraction(a), DefiniteLength::Fraction(b)) => {
+                DefiniteLength::Fraction(f32::lerp(a, b, t))
+            }
+            (a, b) => discrete(a, b, t),
+        }
+    }
+}
+
+fn discrete<T>(a: T, b: T, t: f32) -> T {
+    if t < 0.5 { a } else { b }
+}
+
+/// Flutter's `Offset.lerp`, per axis.
+impl<T: Lerp + Clone + Debug + Default + PartialEq> Lerp for Point<T> {
+    fn lerp(a: Self, b: Self, t: f32) -> Self {
+        Point {
+            x: T::lerp(a.x, b.x, t),
+            y: T::lerp(a.y, b.y, t),
+        }
+    }
+}
+
+/// Flutter's `Size.lerp`, per axis.
+impl<T: Lerp + Clone + Debug + Default + PartialEq> Lerp for Size<T> {
+    fn lerp(a: Self, b: Self, t: f32) -> Self {
+        Size {
+            width: T::lerp(a.width, b.width, t),
+            height: T::lerp(a.height, b.height, t),
+        }
+    }
+}
+
+/// Flutter's `Rect.lerp`: origin and size lerp, so every edge moves linearly.
+impl<T: Lerp + Clone + Debug + Default + PartialEq> Lerp for Bounds<T> {
+    fn lerp(a: Self, b: Self, t: f32) -> Self {
+        Bounds {
+            origin: Point::lerp(a.origin, b.origin, t),
+            size: Size::lerp(a.size, b.size, t),
+        }
+    }
+}
+
+/// Flutter's `EdgeInsets.lerp`, per edge.
+impl<T: Lerp + Clone + Debug + Default + PartialEq> Lerp for Edges<T> {
+    fn lerp(a: Self, b: Self, t: f32) -> Self {
+        Edges {
+            top: T::lerp(a.top, b.top, t),
+            right: T::lerp(a.right, b.right, t),
+            bottom: T::lerp(a.bottom, b.bottom, t),
+            left: T::lerp(a.left, b.left, t),
+        }
+    }
+}
+
+/// Flutter's `BorderRadius.lerp`, per corner.
+impl<T: Lerp + Clone + Debug + Default + PartialEq> Lerp for Corners<T> {
+    fn lerp(a: Self, b: Self, t: f32) -> Self {
+        Corners {
+            top_left: T::lerp(a.top_left, b.top_left, t),
+            top_right: T::lerp(a.top_right, b.top_right, t),
+            bottom_right: T::lerp(a.bottom_right, b.bottom_right, t),
+            bottom_left: T::lerp(a.bottom_left, b.bottom_left, t),
+        }
+    }
+}
+
+/// Flutter's `Color.lerp`: each RGBA channel lerps, then clamps to `[0, 1]`.
+impl Lerp for Rgba {
+    fn lerp(a: Rgba, b: Rgba, t: f32) -> Rgba {
+        let channel = |a: f32, b: f32| (a * (1.0 - t) + b * t).clamp(0.0, 1.0);
+        Rgba {
+            r: channel(a.r, b.r),
+            g: channel(a.g, b.g),
+            b: channel(a.b, b.b),
+            a: channel(a.a, b.a),
+        }
+    }
+}
+
+/// Flutter's `Color.lerp` through RGB, so red to green passes brown as in Flutter (GPUI's `Interpolate` turns the hue).
+impl Lerp for Hsla {
+    fn lerp(a: Hsla, b: Hsla, t: f32) -> Hsla {
+        Rgba::lerp(a.into(), b.into(), t).into()
+    }
+}

@@ -3678,8 +3678,6 @@ dependencies = [
 [[package]]
 name = "parallax-accesskit-atspi-common"
 version = "0.19.1-parallax.gpui.0.3.15.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "606f7df292dd55703a7cd57e68ff177a23e4c3e46afd20e51da287d1071dd4c4"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3692,8 +3690,6 @@ dependencies = [
 [[package]]
 name = "parallax-accesskit-macos"
 version = "0.26.3-parallax.gpui.0.3.15.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5a6089687593bb0d7d6fcf9c961f6f5904d4f8b4be7ee786d01b4a6a7953792"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3706,8 +3702,6 @@ dependencies = [
 [[package]]
 name = "parallax-accesskit-unix"
 version = "0.22.1-parallax.gpui.0.3.15.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc1188297874ee3d30fe7376e4fc80a4b790c7636e8f28d51968dbeacc7041dd"
 dependencies = [
  "accesskit",
  "async-channel",
@@ -3724,8 +3718,6 @@ dependencies = [
 [[package]]
 name = "parallax-accesskit-windows"
 version = "0.34.0-parallax.gpui.0.3.15.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c0badc689f51ace9d649429bb471a83012bcea1fd97a2ece404beef22c64708"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3771,8 +3763,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a171793d7dad719068781f29a7518013a4ac2f636fe156c2c1f0ad8f73ef046"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3843,8 +3833,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-apple"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56246ad25e1aea9f8a80ea3b040254d0cdbb060ab5aebcdc0f611ce501fdd44c"
 dependencies = [
  "anyhow",
  "async-task",
@@ -3883,8 +3871,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-bench-metrics"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a4a83ebb9ec5e001623dc6889b78346db40973bd47e1a71e1c512905d4b99492"
 dependencies = [
  "anyhow",
  "criterion",
@@ -3895,8 +3881,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-collections"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01cbec0e67829d174504ee7e70e3569154f3533ffc292afad3b9e160ba5d8b1b"
 dependencies = [
  "indexmap",
  "parallax-gpui-util",
@@ -3906,8 +3890,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-derive-refineable"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3e5b36bc25a66c6e101526f354583c0910613d4020f9d9b4575a146c2bdbe69"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3917,8 +3899,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-http-client"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a98c9edd1fa845a2c05c09b7a2dc3e78f7821461b1e0a4b782dfff2c871c009"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3936,8 +3916,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-ios"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d58597ab650c830c4af0a3cd8b1dc08e74d9bdc99bb3e31d38d8e8737e60d957"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -3958,8 +3936,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-linux"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3047b6187cc3d1012d80b093fd2a57bbd9874dbcfafd3e523d20ff0b4a8d50cd"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -4003,8 +3979,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-macos"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ada1d303e81af3d811fbaef1cfae543144f63f11a74d6b989e4d4311de5eee81"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -4044,8 +4018,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-macros"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "daca7b30dcb96da410a941f8ea4dfa657c5759b8871accb23b0f9dbc07819022"
 dependencies = [
  "heck 0.5.0",
  "proc-macro-crate",
@@ -4057,8 +4029,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-platform"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f5cac7de189bf02a2a205488261548757c521e287c355d14eb353c7a2a0d76c"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -4073,8 +4043,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-refineable"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1cb6a37bb5205154826cecdc44a724a87487c6bffd2f5534e1a45c7b3307596"
 dependencies = [
  "parallax-gpui-derive-refineable",
 ]
@@ -4082,8 +4050,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-scheduler"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc77d763b049c7df7a838d8a7a40e8971650b3bea09c6e8b2a5e1a9696cb66c8"
 dependencies = [
  "async-task",
  "backtrace",
@@ -4098,8 +4064,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-shared-string"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5896412e4aefa5ba5f8855e08d291e4de575dd5fff89b5ae408408a1144daf5"
 dependencies = [
  "schemars",
  "serde",
@@ -4109,8 +4073,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-sum-tree"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d01e9dd7610fffc0f0b7989b05f7caccda3b567ee5caa2a16dab0ed066558e6a"
 dependencies = [
  "heapless",
  "parallax-gpui-ztracing",
@@ -4121,8 +4083,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-util"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0eb634da47688553935bf9d136eaaf88f1afb17eefbeded28f48933824ceb80"
 dependencies = [
  "anyhow",
  "log",
@@ -4132,8 +4092,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-web"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3fbc790729950afd35a75cc3ed890666f988999d7dbfa31e366f65f553b89997"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4161,8 +4119,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-wgpu"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3186b0014535f90110d41c46de68150eff69c720b45f65ad96b25256889fce63"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -4189,8 +4145,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-windows"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63edf233f909cd628ce930e21eb96b37062fce6f327501bfc2e1b9e40db7c520"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -4219,8 +4173,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-ztracing"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c80617f0210912387115c07bea3b735f0a22e6cb391161d30a459db5874cd71"
 dependencies = [
  "parallax-gpui-ztracing-macro",
  "tracing",
@@ -4229,8 +4181,6 @@ dependencies = [
 [[package]]
 name = "parallax-gpui-ztracing-macro"
 version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e260584161814c94c2b2faf82c89117a79238a0909685fc9a9a499bc09a39461"
 
 [[package]]
 name = "parallax-ios"
@@ -4255,6 +4205,7 @@ version = "0.2.0"
 dependencies = [
  "parallax-gpui",
  "parallax-platform",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -7881,89 +7832,5 @@ dependencies = [
 ]
 
 [[patch.unused]]
-name = "parallax-gpui"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-apple"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-bench-metrics"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-collections"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-derive-refineable"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-http-client"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-ios"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-linux"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-macos"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-macros"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-platform"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-refineable"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-scheduler"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-shared-string"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-sum-tree"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-util"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-web"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-wgpu"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-windows"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
 name = "parallax-gpui-zlog"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-ztracing"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
-
-[[patch.unused]]
-name = "parallax-gpui-ztracing-macro"
-version = "0.3.15-parallax.0.zed.20261128.1.gec7624f"
+version = "0.3.15-parallax.0.zed.20261128.3.gec7624f"
