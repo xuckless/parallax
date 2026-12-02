@@ -18,9 +18,9 @@ use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, HitboxBehavior, Hsla,
     InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement, PathBuilder,
     Pixels, Point, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
-    VelocityTracker, VelocityTrackerKind, Window, accesskit::Action, canvas, deferred, div, point,
-    prelude::FluentBuilder as _, px, size, transparent_black,
+    StyleRefinement, Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, Window,
+    accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
+    transparent_black,
 };
 use parallax_motion::{Motion, Release, Transition};
 
@@ -551,16 +551,27 @@ struct RowState {
     background: Motion<Hsla>,
     target: Hsla,
     swipe: Swipe,
-    offset: Motion<f32>,
-    tracker: VelocityTracker,
+    /// The swipe: `x` is the row's offset, `y` the finger's travel across it (never drawn: tracked so the release
+    /// velocity has its across part for `Dismiss`). The motion tracks the clamped offset, so toward a side without
+    /// actions the row reads as still, as it is.
+    offset: Motion<Point<Pixels>>,
     width: f32,
-    /// The touch the row competed for, by its start position, until it wins or loses.
-    offered: Option<Point<Pixels>>,
+    /// The swipe's touch, by position.
+    touch: SwipeTouch,
     /// How far a reorder moves the row from its place, and where it is headed.
     shift: Motion<f32>,
     shift_target: f32,
     /// The touch the grip competed for, by its start position.
     grip_offered: Option<Point<Pixels>>,
+}
+
+/// A row's swipe touch: none, offered (the touch it competes for, by its start position) until it wins or loses,
+/// then won (where the drag won: the slop already travelled is not counted).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SwipeTouch {
+    Idle,
+    Offered(Point<Pixels>),
+    Won(Point<Pixels>),
 }
 
 /// What a row does with input.
@@ -1009,10 +1020,9 @@ impl ListRow {
             background: Motion::new(rest).with_reduce_motion(reduce_motion),
             target: rest,
             swipe: Swipe::Closed,
-            offset: Motion::new(0.).with_reduce_motion(reduce_motion),
-            tracker: VelocityTracker::with_kind(VelocityTrackerKind::LeastSquares),
+            offset: Motion::new(Point::default()).with_reduce_motion(reduce_motion),
             width: 0.,
-            offered: None,
+            touch: SwipeTouch::Idle,
             shift: Motion::new(0.).with_reduce_motion(reduce_motion),
             shift_target: 0.,
             grip_offered: None,
@@ -1038,8 +1048,7 @@ impl ListRow {
             right: right_actions.len() as f32 * action_width,
             full_left: self.full_swipe && !left_actions.is_empty(),
             full_right: self.full_swipe && !right_actions.is_empty(),
-            full_fraction: lists.full_swipe_fraction,
-            fling_velocity: lists.swipe_fling_velocity,
+            dismiss: lists.swipe_dismiss,
         };
         let (background, offset, swipe) = state.update(cx, |state, cx| {
             if state.target != target {
@@ -1047,7 +1056,7 @@ impl ListRow {
                 state.background.to(target, motion.highlight.clone());
             }
             let background = state.background.sample(window, cx);
-            let offset = state.offset.sample(window, cx);
+            let offset = f32::from(state.offset.sample(window, cx).x);
             (background, offset, state.swipe)
         });
         // A full swipe's slide out is done: run the action after this frame, then close.
@@ -1063,7 +1072,7 @@ impl ListRow {
             }
             state.update(cx, |state, _| {
                 state.swipe = Swipe::Closed;
-                state.offset.set(0.);
+                state.offset.set(Point::default());
             });
         }
         let open = matches!(swipe, Swipe::Open(_));
@@ -1334,7 +1343,7 @@ impl ListRow {
                                 cx.stop_propagation();
                                 state.update(cx, |state, _| {
                                     state.swipe = Swipe::Closed;
-                                    state.offset.set(0.);
+                                    state.offset.set(Point::default());
                                 });
                                 handler(window, cx);
                             })
@@ -1372,32 +1381,34 @@ impl ListRow {
                             let start = event.start_position;
                             match (event.phase, event.start, state.swipe) {
                                 (TouchPhase::Started, TouchDragStart::Down, _) => {
-                                    state.offered = None;
+                                    state.touch = SwipeTouch::Idle;
                                     if hit && !window.default_prevented() {
                                         window.compete_for_touch_drag(TouchDragKind::Horizontal);
-                                        state.offered = Some(start);
+                                        state.touch = SwipeTouch::Offered(start);
                                     }
                                 }
                                 (TouchPhase::Started, TouchDragStart::PastSlop(_), resting)
-                                    if state.offered == Some(start) =>
+                                    if state.touch == SwipeTouch::Offered(start) =>
                                 {
                                     cx.stop_propagation();
                                     let from = resting.rest(&geometry, rtl);
-                                    state.tracker = VelocityTracker::with_kind(
-                                        VelocityTrackerKind::LeastSquares,
-                                    );
-                                    state.tracker.add_position(now, event.position);
+                                    state.offset.track(point(px(from), px(0.)), now);
                                     // The slop already travelled: measure from where the drag won.
                                     state.swipe = Swipe::Dragging { from, drag: 0. };
-                                    state.offered = Some(event.position);
+                                    state.touch = SwipeTouch::Won(event.position);
                                 }
                                 (TouchPhase::Moved, _, Swipe::Dragging { from, .. }) => {
                                     cx.stop_propagation();
-                                    let won_at = state.offered.unwrap_or(start);
+                                    let won_at = match state.touch {
+                                        SwipeTouch::Won(at) => at,
+                                        SwipeTouch::Idle | SwipeTouch::Offered(_) => start,
+                                    };
                                     let drag = f32::from(event.position.x - won_at.x);
-                                    state.tracker.add_position(now, event.position);
                                     state.swipe = Swipe::Dragging { from, drag };
-                                    state.offset.track(geometry.offset(from, drag), now);
+                                    let across = event.position.y - won_at.y;
+                                    state
+                                        .offset
+                                        .track(point(px(geometry.offset(from, drag)), across), now);
                                     cx.notify();
                                 }
                                 (
@@ -1406,9 +1417,18 @@ impl ListRow {
                                     Swipe::Dragging { from, drag: moved },
                                 ) => {
                                     cx.stop_propagation();
-                                    let velocity = state.tracker.get_velocity(now).x;
+                                    // Release where it is to read the release velocity, then head where it settles
+                                    // (the velocity carries into that motion).
+                                    let held = state.offset.value();
+                                    state
+                                        .offset
+                                        .release(Release::To(held, swipe_transition.clone()), now);
+                                    let velocity = state.offset.velocity();
+                                    let (velocity, across) =
+                                        (f32::from(velocity.x), f32::from(velocity.y));
                                     let offset = geometry.offset(from, moved);
-                                    let (next, to) = match geometry.settle(from, offset, velocity) {
+                                    let settle = geometry.settle(from, offset, velocity, across);
+                                    let (next, to) = match settle {
                                         Settle::Full { right } => {
                                             // Off to the right runs the actions on the left.
                                             let side = side_on(!right, rtl);
@@ -1423,10 +1443,10 @@ impl ListRow {
                                         }
                                     };
                                     state.swipe = next;
-                                    state.offered = None;
+                                    state.touch = SwipeTouch::Idle;
                                     state
                                         .offset
-                                        .release(Release::To(to, swipe_transition.clone()), now);
+                                        .to(point(px(to), px(0.)), swipe_transition.clone());
                                     cx.notify();
                                 }
                                 _ => {}
@@ -1446,7 +1466,7 @@ impl ListRow {
             move |cx: &mut App| {
                 state.update(cx, |state, cx| {
                     state.swipe = Swipe::Closed;
-                    state.offset.to(0., transition.clone());
+                    state.offset.to(Point::default(), transition.clone());
                     cx.notify();
                 })
             }

@@ -4,7 +4,7 @@
 // anchor in the layout direction, close by id, the title/message/action/close content). Copyright 2024 - 2026
 // Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
-// The swipe to dismiss ports Flutter's `Dismissible` (toast/manager.rs, `swipe_end`) and `SnackBar` (a live region
+// The swipe to dismiss uses Flutter's `Dismissible` (swipe.rs, `Dismiss`) and ports `SnackBar` (a live region
 // that announces without taking focus; with an action it does not time out while a screen reader runs,
 // `accessibleNavigation`): flutter/flutter packages/flutter/lib/src/widgets/dismissible.dart and
 // packages/flutter/lib/src/material/snack_bar.dart @ 3.50.1. Copyright 2014 The Flutter Authors. BSD-3-Clause, see
@@ -36,8 +36,7 @@ use web_time::Instant;
 mod manager;
 
 pub use manager::{
-    Life, PauseReason, Pushed, SwipeEnd, ToastCloseReason, ToastId, ToastManager, ToastMode,
-    stack_geometry, swipe_end,
+    Life, PauseReason, Pushed, ToastCloseReason, ToastId, ToastManager, ToastMode, stack_geometry,
 };
 
 use crate::{
@@ -915,6 +914,7 @@ impl Toasts {
         let now = cx.background_executor().now();
         let rtl = LayoutDirection::global(cx).is_rtl();
         let axis = self.config.swipe_or_default().axis(rtl);
+        let dismiss = cx.theme().feedback.toast.swipe_dismiss;
         let mut dismissed = false;
         if let Some((entry, _)) = self.entry_mut(id) {
             let swiped = matches!(entry.drag, Drag::Swiping { .. });
@@ -934,7 +934,7 @@ impl Toasts {
                 } else {
                     size.height
                 };
-                if swipe_end(px(extent.max(0.)), size, along, across) == SwipeEnd::Dismiss {
+                if dismiss.dismissed(extent.max(0.), f32::from(size), along, across) {
                     // Keep going out the way it was swiped, while it fades.
                     let out = point(px(axis.x), px(axis.y)) * f32::from(size);
                     entry.swipe.to(out, entry.motion.exit.clone());

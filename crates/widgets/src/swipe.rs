@@ -2,16 +2,54 @@
 // packages/react-native-gesture-handler/src/components/ReanimatedSwipeable/ReanimatedSwipeable.tsx @ 8771eb9
 // (handleRelease, updateAnimatedEvent: the open and close thresholds, DRAG_TOSS, no overshoot on a side without
 // actions). Copyright (c) 2016 Software Mansion. MIT, see third_party/react-native-gesture-handler/LICENSE.
-// The full swipe follows flutter/flutter packages/flutter/lib/src/widgets/dismissible.dart @ 3.50.1
-// (_DismissibleState._handleDragEnd: the drag past `dismissThreshold` of the row, or a fling past
-// `_kMinFlingVelocity`). Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+// `Dismiss` ports flutter/flutter packages/flutter/lib/src/widgets/dismissible.dart @ 3.50.1
+// (`_describeFlingGesture`, `_handleDragEnd`, `_kMinFlingVelocity`, `_kMinFlingVelocityDelta`, `_kDismissThreshold`):
+// the toast's swipe away and a row's full swipe. Copyright 2014 The Flutter Authors. BSD-3-Clause, see
+// third_party/flutter/LICENSE.
 //
 // Changed: `rowState` (-1, 0, 1) is `Swipe::Open(side)` / `Closed`; friction and overshoot friction are 1 (the
 // defaults), so a drag maps to the offset one to one. Dropped: the will-open/open callbacks (the row's state is the
 // app's to read), two-finger tracking, `dragOffsetFromLeftEdge` (GPUI's touch slop starts the drag).
 
-//! Swipe actions as data: where a row rests ([`Swipe`]) and where a released drag sends it ([`settle`]). The row
-//! (list.rs) feeds touch drags in and animates the offset.
+//! Swipe actions as data: where a row rests ([`Swipe`]) and where a released drag sends it
+//! ([`SwipeGeometry::settle`]). The row (list.rs) feeds touch drags in and animates the offset. [`Dismiss`] is the one
+//! swipe-to-dismiss rule (Flutter's `Dismissible`), shared with the toast.
+
+/// Flutter `Dismissible`'s release rule and its constants, as theme data (`ListTokens::swipe_dismiss`,
+/// `ToastTokens::swipe_dismiss`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dismiss {
+    /// `_kDismissThreshold`: the fraction of its size a drag must pass to dismiss without a fling.
+    pub threshold: f32,
+    /// `_kMinFlingVelocity`: logical pixels per second.
+    pub min_fling_velocity: f32,
+    /// `_kMinFlingVelocityDelta`: how much faster along the swipe than across a fling must be.
+    pub min_fling_velocity_delta: f32,
+}
+
+impl Dismiss {
+    /// Flutter's values.
+    pub const DISMISSIBLE: Dismiss = Dismiss {
+        threshold: 0.4,
+        min_fling_velocity: 700.,
+        min_fling_velocity_delta: 400.,
+    };
+
+    /// `_handleDragEnd` for one allowed direction: whether the drag dismisses. `extent`: how far it moved that way (a
+    /// drag the other way counts as 0, as `_handleDragUpdate` stops it); `size`: the item's size on that axis;
+    /// `along` and `across`: the release velocity in px/s, `along` positive toward dismissal.
+    pub fn dismissed(&self, extent: f32, size: f32, along: f32, across: f32) -> bool {
+        // `_describeFlingGesture`: none at no displacement, or too slow, or not mostly along the axis.
+        let fling = extent > 0.
+            && along.abs() - across.abs() >= self.min_fling_velocity_delta
+            && along.abs() >= self.min_fling_velocity;
+        match fling {
+            // A fling toward dismissal dismisses, one the other way returns whatever the extent.
+            true => along > 0.,
+            false => size > 0. && extent / size > self.threshold,
+        }
+    }
+}
 
 /// The side of a row a swipe reveals actions on, in logical terms: `Leading` is the left in left-to-right layouts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,10 +81,8 @@ pub struct SwipeGeometry {
     /// Whether a full swipe runs the outermost action on the left, on the right.
     pub full_left: bool,
     pub full_right: bool,
-    /// `dismissThreshold`: the fraction of the row a drag must pass for a full swipe.
-    pub full_fraction: f32,
-    /// `_kMinFlingVelocity`, px per second.
-    pub fling_velocity: f32,
+    /// The full swipe's rule (past the row's actions, then Flutter's `Dismissible`).
+    pub dismiss: Dismiss,
 }
 
 /// Where a released row goes.
@@ -76,9 +112,9 @@ impl SwipeGeometry {
     }
 
     /// `handleRelease` with a full swipe in front: where a drag released at `offset` with `velocity` (px/s, positive
-    /// to the right) goes, given it started from `from` (the row's resting offset).
-    pub fn settle(&self, from: f32, offset: f32, velocity: f32) -> Settle {
-        // Dismissible: past the threshold of the row and past the side's actions, or flung that way from past them.
+    /// to the right) and `across` (px/s, vertical) goes, given it started from `from` (the row's resting offset).
+    pub fn settle(&self, from: f32, offset: f32, velocity: f32, across: f32) -> Settle {
+        // Past the side's actions, then Dismissible: past the threshold of the row, or flung mostly that way.
         let full = |right: bool| {
             // Off to the right shows (and runs) the left side's actions.
             let (allowed, width, sign) = match right {
@@ -86,8 +122,11 @@ impl SwipeGeometry {
                 false => (self.full_right, self.right, -1.),
             };
             let along = offset * sign;
-            let flung = velocity * sign > self.fling_velocity && along > width;
-            allowed && along > width && (along > self.row_width * self.full_fraction || flung)
+            allowed
+                && along > width
+                && self
+                    .dismiss
+                    .dismissed(along, self.row_width, velocity * sign, across)
         };
         for right in [true, false] {
             if full(right) {
@@ -162,11 +201,11 @@ mod tests {
         right: 160.,
         full_left: false,
         full_right: true,
-        full_fraction: 0.4,
-        fling_velocity: 700.,
+        dismiss: Dismiss::DISMISSIBLE,
     };
 
-    /// `handleRelease`'s branches and the full swipe, one row each: (name, geometry, from, offset, velocity, settle).
+    /// `handleRelease`'s branches and the full swipe, one row each: (name, geometry, from, offset, velocity,
+    /// across velocity, settle).
     #[test]
     fn release_follows_swipeable_and_dismissible() {
         let only_right = SwipeGeometry { left: 0., ..ROW };
@@ -177,6 +216,7 @@ mod tests {
                 0.,
                 -70.,
                 0.,
+                0.,
                 Settle::Rest(0.),
             ),
             (
@@ -184,6 +224,7 @@ mod tests {
                 ROW,
                 0.,
                 -90.,
+                0.,
                 0.,
                 Settle::Rest(-160.),
             ),
@@ -193,6 +234,7 @@ mod tests {
                 0.,
                 50.,
                 0.,
+                0.,
                 Settle::Rest(80.),
             ),
             (
@@ -201,6 +243,7 @@ mod tests {
                 0.,
                 -60.,
                 -500.,
+                0.,
                 Settle::Rest(-160.),
             ),
             (
@@ -208,6 +251,7 @@ mod tests {
                 ROW,
                 80.,
                 60.,
+                0.,
                 0.,
                 Settle::Rest(80.),
             ),
@@ -217,6 +261,7 @@ mod tests {
                 80.,
                 30.,
                 0.,
+                0.,
                 Settle::Rest(0.),
             ),
             (
@@ -224,6 +269,7 @@ mod tests {
                 ROW,
                 -160.,
                 -70.,
+                0.,
                 0.,
                 Settle::Rest(0.),
             ),
@@ -233,6 +279,7 @@ mod tests {
                 -160.,
                 -120.,
                 0.,
+                0.,
                 Settle::Rest(-160.),
             ),
             (
@@ -240,6 +287,7 @@ mod tests {
                 only_right,
                 0.,
                 300.,
+                0.,
                 0.,
                 Settle::Rest(0.),
             ),
@@ -249,6 +297,7 @@ mod tests {
                 0.,
                 -170.,
                 0.,
+                0.,
                 Settle::Full { right: false },
             ),
             (
@@ -256,6 +305,7 @@ mod tests {
                 SwipeGeometry { right: 200., ..ROW },
                 0.,
                 -170.,
+                0.,
                 0.,
                 Settle::Rest(-200.),
             ),
@@ -268,7 +318,29 @@ mod tests {
                 -160.,
                 -170.,
                 -800.,
+                0.,
                 Settle::Full { right: false },
+            ),
+            (
+                "full swipe: a diagonal fling is not mostly along the row (Dismissible)",
+                SwipeGeometry {
+                    row_width: 1000.,
+                    ..ROW
+                },
+                -160.,
+                -170.,
+                -800.,
+                1000.,
+                Settle::Rest(-160.),
+            ),
+            (
+                "full swipe: a fling back past the threshold returns (Dismissible)",
+                ROW,
+                0.,
+                -170.,
+                800.,
+                0.,
+                Settle::Rest(-160.),
             ),
             (
                 "full swipe off on that side",
@@ -276,11 +348,38 @@ mod tests {
                 0.,
                 300.,
                 0.,
+                0.,
                 Settle::Rest(80.),
             ),
         ];
-        for (name, geometry, from, offset, velocity, settle) in rows {
-            assert_eq!(geometry.settle(from, offset, velocity), settle, "{name}");
+        for (name, geometry, from, offset, velocity, across, settle) in rows {
+            assert_eq!(
+                geometry.settle(from, offset, velocity, across),
+                settle,
+                "{name}"
+            );
+        }
+    }
+
+    /// Flutter `Dismissible`'s release rule, rows named after dismissible_test.dart's cases: (name, extent, along,
+    /// across, dismissed), on a 100 px item.
+    #[test]
+    fn dismiss_follows_dismissible() {
+        let rows = [
+            ("drag past the threshold dismisses", 50., 0., 0., true),
+            ("drag short of the threshold returns", 30., 0., 0., false),
+            ("fling dismisses", 10., 1000., 0., true),
+            ("fling the other way returns", 60., -1000., 0., false),
+            ("slow fling is a drag", 10., 600., 0., false),
+            ("diagonal fling is a drag", 10., 900., 700., false),
+            ("fling with no displacement is none", 0., 2000., 0., false),
+        ];
+        for (name, extent, along, across, dismissed) in rows {
+            assert_eq!(
+                Dismiss::DISMISSIBLE.dismissed(extent, 100., along, across),
+                dismissed,
+                "{name}"
+            );
         }
     }
 
