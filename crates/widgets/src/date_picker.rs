@@ -31,9 +31,9 @@ use parallax_motion::Transition;
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, Calendar, CalendarEvent, CalendarItemKind,
     CalendarState, ControlSize, Customize, Date, DateBounds, DateField, DateFieldEvent,
-    DateFieldState, DateOrder, Detent, HourCycle, Matcher, Modals, MotionTokens, PartStyles,
-    Placement, Popover, PopoverPart, SegmentLabel, State, StateStyle, StyledExt as _, TimeField,
-    TimeFieldEvent, TimeFieldState, TimePrecision,
+    DateFieldState, DateOrder, DateTime, Detent, HourCycle, Matcher, Modals, MotionTokens,
+    PartStyles, Placement, Popover, PopoverPart, SegmentLabel, State, StateStyle, StyledExt as _,
+    TimeField, TimeFieldEvent, TimeFieldState, TimePrecision,
 };
 
 actions!(date_picker, [Clear]);
@@ -46,68 +46,6 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("delete", Clear, Some(CONTEXT)),
         KeyBinding::new("backspace", Clear, Some(CONTEXT)),
     ]);
-}
-
-/// The value of a [`DatePicker`]: the picked date or dates with their times of day (gpui-kit's `DateTime`). Without
-/// a time granularity every time is the picker's default time, `00:00` unless set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DateTime {
-    Single(Option<civil::DateTime>),
-    Range(Option<civil::DateTime>, Option<civil::DateTime>),
-}
-
-impl From<civil::DateTime> for DateTime {
-    fn from(value: civil::DateTime) -> Self {
-        Self::Single(Some(value))
-    }
-}
-
-impl From<(civil::DateTime, civil::DateTime)> for DateTime {
-    fn from((start, end): (civil::DateTime, civil::DateTime)) -> Self {
-        Self::Range(Some(start), Some(end))
-    }
-}
-
-impl DateTime {
-    pub fn is_some(&self) -> bool {
-        self.date().is_some()
-    }
-
-    pub fn is_complete(&self) -> bool {
-        self.date().is_complete()
-    }
-
-    pub fn start(&self) -> Option<civil::DateTime> {
-        match self {
-            Self::Single(v) | Self::Range(v, _) => *v,
-        }
-    }
-
-    pub fn end(&self) -> Option<civil::DateTime> {
-        match self {
-            Self::Range(_, v) => *v,
-            Self::Single(_) => None,
-        }
-    }
-
-    /// The date part.
-    pub fn date(&self) -> Date {
-        match self {
-            Self::Single(v) => Date::Single(v.map(|v| v.date())),
-            Self::Range(a, b) => Date::Range(a.map(|v| v.date()), b.map(|v| v.date())),
-        }
-    }
-
-    /// The value in `format` (jiff's `strftime`), a range joined with ` - `; `None` until complete.
-    pub fn format(&self, format: &str) -> Option<SharedString> {
-        match self {
-            Self::Single(Some(v)) => Some(v.strftime(format).to_string().into()),
-            Self::Range(Some(a), Some(b)) => {
-                Some(format!("{} - {}", a.strftime(format), b.strftime(format)).into())
-            }
-            _ => None,
-        }
-    }
 }
 
 /// The smallest unit a picker edits (React Aria's `granularity`).
