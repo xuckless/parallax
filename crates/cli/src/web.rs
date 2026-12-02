@@ -449,7 +449,7 @@ fn route(request_line: &str) -> Reply {
         false => path,
     };
     let file_name = |segment: &str| {
-        !segment.contains([':', '\\'])
+        !segment.contains([':', '\\', '\0'])
             && matches!(
                 Path::new(segment).components().collect::<Vec<_>>()[..],
                 [Component::Normal(_)]
@@ -494,7 +494,7 @@ fn respond(stream: TcpStream, dist: &Path) {
     }
     let mut reader = BufReader::new((&stream).take(HEAD_LIMIT));
     let mut request_line = String::new();
-    if reader.read_line(&mut request_line).is_err() {
+    if !matches!(reader.read_line(&mut request_line), Ok(n) if n > 0) {
         return;
     }
     // The headers: read to the blank line so the client sees its request taken, then ignored.
@@ -715,6 +715,11 @@ mod tests {
             (
                 "encoded backslash refused",
                 "GET /..%5cx HTTP/1.1",
+                Reply::Error(Status::NotFound),
+            ),
+            (
+                "encoded NUL refused",
+                "GET /index.html%00 HTTP/1.1",
                 Reply::Error(Status::NotFound),
             ),
             (
