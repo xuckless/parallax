@@ -628,6 +628,14 @@ impl Styled for Slider {
     }
 }
 
+impl InteractiveElement for Slider {
+    fn interactivity(&mut self) -> &mut gpui::Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for Slider {}
+
 /// What a thumb's slider node needs: its own value bounds, focus and the shared settings.
 struct ThumbNode<'a> {
     thumb: Thumb,
