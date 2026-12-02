@@ -478,6 +478,12 @@ mod tests {
     #[test]
     fn plan_table() {
         let verify = "codesign --verify --deep --strict --verbose=2 /t/Hello.app".to_string();
+        // The entitlements path is `Path::join`ed onto the app's directory, so it takes the host's separator (a CLI
+        // test on Windows; signing itself only runs on macOS).
+        let entitlements = match cfg!(windows) {
+            true => r"'/app\macos/app.entitlements'",
+            false => "/app/macos/app.entitlements",
+        };
         let ad_hoc = vec![
             "codesign --force --sign - /t/Hello.app".to_string(),
             verify.clone(),
@@ -578,7 +584,7 @@ mod tests {
                 Ok(vec![
                     "xattr -crs /t/Hello.app".into(),
                     format!(
-                        "codesign --force --timestamp --options runtime --entitlements /app/macos/app.entitlements --sign {ID} /t/Hello.app"
+                        "codesign --force --timestamp --options runtime --entitlements {entitlements} --sign {ID} /t/Hello.app"
                     ),
                     verify.clone(),
                 ]),
@@ -740,15 +746,14 @@ mod tests {
         }
         let mut got = Vec::new();
         nested_code(&contents, &mut got);
-        let got: Vec<(String, bool)> = got
+        let got: Vec<(PathBuf, bool)> = got
             .into_iter()
             .map(|n| {
                 (
                     n.path
                         .strip_prefix(&contents)
                         .expect("inside")
-                        .display()
-                        .to_string(),
+                        .to_path_buf(),
                     n.executable,
                 )
             })
@@ -764,7 +769,8 @@ mod tests {
             ("Helpers/Helper.app/Contents/MacOS/helper", true),
             ("Helpers/Helper.app", true),
         ];
-        let want: Vec<(String, bool)> = want.iter().map(|(p, e)| (p.to_string(), *e)).collect();
+        // Compared as paths: the walk joins with the host's separator.
+        let want: Vec<(PathBuf, bool)> = want.iter().map(|(p, e)| (PathBuf::from(p), *e)).collect();
         assert_eq!(got, want);
     }
 
