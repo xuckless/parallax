@@ -11,14 +11,16 @@
 //! A long list: rows in sections drawn only while visible, sticky section headers, single or multiple selection,
 //! the keyboard of a listbox, pull to refresh and swipe actions on its rows. See docs/widgets-lists.md.
 
-use std::{collections::BTreeSet, rc::Rc};
+use std::{collections::BTreeSet, rc::Rc, time::Duration};
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement as _, IntoElement, KeyBinding, ListAlignment, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task,
-    Window, actions, div, list, prelude::FluentBuilder as _, px,
+    Focusable, InteractiveElement as _, IntoElement, KeyBinding, KeyDownEvent, ListAlignment,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Task, Window, actions, div, list, prelude::FluentBuilder as _, px,
 };
+
+use web_time::Instant;
 
 use crate::{
     ActiveTheme as _, ListRow, ListStyle, PartStyles, ScrollViewPart, Separators, StyledExt as _,
@@ -41,11 +43,22 @@ actions!(
     ]
 );
 
+/// Moves the highlight and extends the selection from its anchor to the new row (Shift with an arrow, Page, Home or
+/// End in a multiple-selection list; React Stately's `extendSelection`).
+#[derive(Clone, PartialEq, gpui::Action)]
+#[action(namespace = virtual_list, no_json)]
+pub struct ExtendSelection {
+    to: Move,
+}
+
+/// How long typed letters keep adding to one search (React Aria's `TYPEAHEAD_DEBOUNCE_WAIT_MS`).
+pub const TYPE_SELECT_TIMEOUT: Duration = Duration::from_millis(1000);
+
 const CONTEXT: &str = "VirtualList";
 
 /// A virtual list's keys (React Aria's `useGridList` / `useSelectableList`): arrows move the highlight, Home/End and
 /// Page Up/Down jump, Space selects (toggles in a multiple-selection list), Enter acts on the row, Ctrl/Cmd+A
-/// selects all, F5 or Ctrl/Cmd+R refreshes.
+/// selects all, Shift with a moving key extends the selection, typed letters find a row, F5 or Ctrl/Cmd+R refreshes.
 pub(crate) fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("up", SelectUp, Some(CONTEXT)),
@@ -56,6 +69,32 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("pagedown", SelectPageDown, Some(CONTEXT)),
         KeyBinding::new("enter", Confirm { secondary: false }, Some(CONTEXT)),
         KeyBinding::new("space", Confirm { secondary: true }, Some(CONTEXT)),
+        KeyBinding::new("shift-up", ExtendSelection { to: Move::Up }, Some(CONTEXT)),
+        KeyBinding::new(
+            "shift-down",
+            ExtendSelection { to: Move::Down },
+            Some(CONTEXT),
+        ),
+        KeyBinding::new(
+            "shift-pageup",
+            ExtendSelection { to: Move::PageUp },
+            Some(CONTEXT),
+        ),
+        KeyBinding::new(
+            "shift-pagedown",
+            ExtendSelection { to: Move::PageDown },
+            Some(CONTEXT),
+        ),
+        KeyBinding::new(
+            "shift-home",
+            ExtendSelection { to: Move::First },
+            Some(CONTEXT),
+        ),
+        KeyBinding::new(
+            "shift-end",
+            ExtendSelection { to: Move::Last },
+            Some(CONTEXT),
+        ),
         KeyBinding::new("ctrl-a", SelectAll, Some(CONTEXT)),
         KeyBinding::new("cmd-a", SelectAll, Some(CONTEXT)),
         KeyBinding::new("shift-f10", ShowContextMenu, Some(CONTEXT)),
@@ -167,6 +206,32 @@ impl Layout {
             .flat_map(|(section, &rows)| (0..rows).map(move |row| RowIndex::new(section, row)))
     }
 
+    /// The rows from `a` to `b`, both included, in list order whichever comes first (React Stately's
+    /// `getKeyRange`).
+    fn range(&self, a: RowIndex, b: RowIndex) -> Vec<RowIndex> {
+        let (low, high) = (a.min(b), a.max(b));
+        self.rows()
+            .filter(|row| (low..=high).contains(row))
+            .collect()
+    }
+
+    /// Type-to-find: the first row from `from` on (then from the top) whose text starts with `search`, ignoring
+    /// case (React Aria's `getKeyForSearch`, tried from the focused key, then from the start).
+    fn find(
+        &self,
+        search: &str,
+        from: Option<RowIndex>,
+        text: &dyn Fn(RowIndex) -> SharedString,
+    ) -> Option<RowIndex> {
+        let search = search.to_lowercase();
+        let matches = |row: &RowIndex| text(*row).to_lowercase().starts_with(&search);
+        let from = from.unwrap_or(RowIndex::new(0, 0));
+        self.rows()
+            .filter(|row| *row >= from)
+            .find(matches)
+            .or_else(|| self.rows().find(matches))
+    }
+
     /// Where a key moves the highlight from `from` (none: nothing highlighted yet).
     fn moved(&self, from: Option<RowIndex>, key: Move) -> Option<RowIndex> {
         let rows: Vec<RowIndex> = self.rows().collect();
@@ -187,13 +252,62 @@ impl Layout {
 
 /// A key that moves the highlight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Move {
+pub enum Move {
     Up,
     Down,
     PageUp,
     PageDown,
     First,
     Last,
+}
+
+/// The chosen rows after extending from `anchor` to `to`, the last extension having reached `current` (React
+/// Stately's `extendSelection`: the old anchor..current range goes, the anchor..to range comes).
+fn extend(
+    layout: &Layout,
+    selected: &BTreeSet<RowIndex>,
+    anchor: RowIndex,
+    current: RowIndex,
+    to: RowIndex,
+) -> BTreeSet<RowIndex> {
+    let mut next = selected.clone();
+    for row in layout.range(anchor, current) {
+        next.remove(&row);
+    }
+    next.extend(layout.range(anchor, to));
+    next
+}
+
+/// A type-to-find search: the letters typed so far and when the last came.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct TypeSelect {
+    search: String,
+    last: Option<Instant>,
+}
+
+impl TypeSelect {
+    /// The search after typing `text` at `now`: a pause longer than the timeout starts a new one.
+    fn typed(&self, text: &str, now: Instant) -> TypeSelect {
+        let fresh = self
+            .last
+            .is_none_or(|last| now.duration_since(last) > TYPE_SELECT_TIMEOUT);
+        let search = match fresh {
+            true => text.to_string(),
+            false => format!("{}{text}", self.search),
+        };
+        TypeSelect {
+            search,
+            last: Some(now),
+        }
+    }
+
+    /// Whether a search is under way at `now` (a Space then types a space instead of choosing).
+    fn active(&self, now: Instant) -> bool {
+        !self.search.is_empty()
+            && self
+                .last
+                .is_some_and(|last| now.duration_since(last) <= TYPE_SELECT_TIMEOUT)
+    }
 }
 
 /// The chosen rows after the user chose `row` in `mode` (React Stately's `select` / `toggleSelection`).
@@ -222,6 +336,10 @@ pub struct VirtualListState {
     mode: SelectionMode,
     selected: BTreeSet<RowIndex>,
     active: Option<RowIndex>,
+    /// Where a Shift range starts (the last row chosen without Shift) and where it last reached.
+    anchor: Option<RowIndex>,
+    current: Option<RowIndex>,
+    type_select: TypeSelect,
     refresher: Entity<Refresher>,
 }
 
@@ -249,6 +367,9 @@ impl VirtualListState {
             mode: SelectionMode::None,
             selected: BTreeSet::new(),
             active: None,
+            anchor: None,
+            current: None,
+            type_select: TypeSelect::default(),
             refresher: cx.new(|_| Refresher::new(&tokens)),
         }
     }
@@ -323,6 +444,7 @@ impl VirtualListState {
     /// The user chose `row` (a click, a tap, Space; `activate`: a click or Enter also acts on it).
     fn pick(&mut self, row: RowIndex, activate: bool, cx: &mut Context<Self>) {
         self.active = Some(row);
+        (self.anchor, self.current) = (Some(row), Some(row));
         let next = choose(self.mode, &self.selected, row);
         if next != self.selected {
             self.selected = next;
@@ -332,6 +454,54 @@ impl VirtualListState {
             cx.emit(VirtualListEvent::Activate(row));
         }
         cx.notify();
+    }
+
+    /// Shift with a key or a click: highlight `to` and, in a multiple-selection list, choose the rows from the
+    /// anchor to it (in a single-selection list, choose `to`).
+    fn extend_to(&mut self, to: RowIndex, cx: &mut Context<Self>) {
+        let next = match (self.mode, self.anchor, self.current) {
+            (SelectionMode::Multiple, Some(anchor), Some(current)) => {
+                extend(&self.layout, &self.selected, anchor, current, to)
+            }
+            (SelectionMode::Multiple, _, _) => extend(&self.layout, &self.selected, to, to, to),
+            (SelectionMode::Single | SelectionMode::None, _, _) => {
+                choose(self.mode, &self.selected, to)
+            }
+        };
+        self.anchor = self.anchor.or(Some(to));
+        self.current = Some(to);
+        self.highlight(Some(to), cx);
+        if next != self.selected {
+            self.selected = next;
+            cx.emit(VirtualListEvent::SelectionChange);
+        }
+    }
+
+    fn extend_by(&mut self, key: Move, cx: &mut Context<Self>) {
+        if let Some(to) = self.layout.moved(self.active, key) {
+            self.extend_to(to, cx);
+        }
+    }
+
+    /// Type-to-find: the search after `text` typed at `now`, and the first row (from the highlighted one) whose
+    /// text starts with it.
+    fn type_to_find(
+        &self,
+        text: &str,
+        now: Instant,
+        rows: &dyn Fn(RowIndex) -> SharedString,
+    ) -> (TypeSelect, Option<RowIndex>) {
+        let search = self.type_select.typed(text, now);
+        let row = self.layout.find(&search.search, self.active, rows);
+        (search, row)
+    }
+
+    /// Keeps the search and highlights the row it found.
+    fn found(&mut self, search: TypeSelect, row: Option<RowIndex>, cx: &mut Context<Self>) {
+        self.type_select = search;
+        if row.is_some() {
+            self.highlight(row, cx);
+        }
     }
 
     fn select_all(&mut self, cx: &mut Context<Self>) {
@@ -361,6 +531,7 @@ impl VirtualListState {
 
 type RowBuilder = Rc<dyn Fn(RowIndex, &mut Window, &mut App) -> ListRow>;
 type HeaderBuilder = Rc<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
+type TextValue = Rc<dyn Fn(RowIndex, &App) -> SharedString>;
 
 /// A long list drawn from a [`VirtualListState`]: only visible rows are built (`row` is called for each), section
 /// headers stick at the top, and with [`on_refresh`](Self::on_refresh) it pulls to refresh. The list is one Tab
@@ -380,6 +551,7 @@ pub struct VirtualList {
     motion: Option<crate::Customize<ScrollViewMotion>>,
     row: Option<RowBuilder>,
     header: Option<HeaderBuilder>,
+    text_value: Option<TextValue>,
     sticky: bool,
     list_style: ListStyle,
     separators: Separators,
@@ -400,6 +572,7 @@ impl VirtualList {
             motion: None,
             row: None,
             header: None,
+            text_value: None,
             sticky: true,
             list_style: ListStyle::Plain,
             separators: Separators::Inset,
@@ -417,6 +590,13 @@ impl VirtualList {
         build: impl Fn(RowIndex, &mut Window, &mut App) -> ListRow + 'static,
     ) -> Self {
         self.row = Some(Rc::new(build));
+        self
+    }
+
+    /// A row's text for type-to-find (React Aria's `textValue`): typed letters move the highlight to the next row
+    /// whose text starts with them. Without it, typing finds nothing.
+    pub fn text_value(mut self, text: impl Fn(RowIndex, &App) -> SharedString + 'static) -> Self {
+        self.text_value = Some(Rc::new(text));
         self
     }
 
@@ -571,9 +751,12 @@ impl RenderOnce for VirtualList {
                             .listbox_option(active, &focus)
                             .in_list(list_style, separators, last)
                             .when(mode != SelectionMode::None, |row| row.selected(selected))
-                            .on_click(move |_, window, cx| {
+                            .on_click(move |event, window, cx| {
                                 window.focus(&focus, cx);
-                                pick.update(cx, |state, cx| state.pick(ix, true, cx));
+                                pick.update(cx, |state, cx| match event.modifiers().shift {
+                                    true => state.extend_to(ix, cx),
+                                    false => state.pick(ix, true, cx),
+                                });
                             })
                             .into_any_element()
                     }
@@ -672,10 +855,20 @@ impl RenderOnce for VirtualList {
             })
             .on_action({
                 let state = state.clone();
+                let text_for_space = self.text_value.clone();
                 move |confirm: &Confirm, window, cx| {
                     // A focused row (after its context menu) clicks itself on Enter and Space.
                     if !state.read(cx).focus.is_focused(window) {
                         cx.propagate();
+                        return;
+                    }
+                    let now = cx.background_executor().now();
+                    if confirm.secondary && state.read(cx).type_select.active(now) {
+                        if let Some(text) = text_for_space.clone() {
+                            let (search, row) =
+                                state.read(cx).type_to_find(" ", now, &|row| text(row, cx));
+                            state.update(cx, |state, cx| state.found(search, row, cx));
+                        }
                         return;
                     }
                     state.update(cx, |state, cx| {
@@ -702,6 +895,35 @@ impl RenderOnce for VirtualList {
                     window.focus(&row, cx);
                     window.dispatch_action(Box::new(ShowContextMenu), cx);
                 }
+            })
+            .on_action({
+                let state = state.clone();
+                move |extend: &ExtendSelection, _, cx| {
+                    state.update(cx, |state, cx| state.extend_by(extend.to, cx))
+                }
+            })
+            .when_some(self.text_value.clone(), |this, text| {
+                let state = state.clone();
+                this.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    let keystroke = &event.keystroke;
+                    let modified = keystroke.modifiers.control
+                        || keystroke.modifiers.platform
+                        || keystroke.modifiers.function;
+                    let Some(typed) = keystroke.key_char.as_deref().filter(|_| !modified) else {
+                        return;
+                    };
+                    // A space starts nothing: with no search under way it is Space (choose).
+                    if typed.trim().is_empty() || !state.read(cx).focus.is_focused(window) {
+                        return;
+                    }
+                    let now = cx.background_executor().now();
+                    let text = text.clone();
+                    let (search, row) = state
+                        .read(cx)
+                        .type_to_find(typed, now, &|row| text(row, cx));
+                    state.update(cx, |state, cx| state.found(search, row, cx));
+                    cx.stop_propagation();
+                })
             })
             .on_action({
                 let step = on(&state, |state, cx| state.select_all(cx));
@@ -902,7 +1124,10 @@ mod tests {
         }
     }
 
-    use std::cell::{Cell, RefCell};
+    use std::{
+        cell::{Cell, RefCell},
+        time::Duration,
+    };
 
     use gpui::{
         Render, ScrollDelta, TestAppContext, TouchPhase, VisualTestContext,
@@ -946,6 +1171,7 @@ mod tests {
                         .destructive()])
                 })
                 .header(|section, _, _| ["Pinned", "All"][section].into_any_element())
+                .text_value(|ix, _| format!("Mail {}.{}", ix.section, ix.row).into())
                 .on_refresh(move |_, _| {
                     refreshes.set(refreshes.get() + 1);
                     Task::ready(())
@@ -1153,5 +1379,148 @@ mod tests {
             .and_then(|(_, node)| node.bounds())
             .map(|bounds| (bounds.x1 - bounds.x0) / scale);
         assert_eq!(width, Some(200.));
+    }
+
+    /// React Aria's `getKeyForSearch` from the focused key, then from the start; any case.
+    #[test]
+    fn find_searches_from_the_highlight_then_wraps() {
+        let layout = layout(&[2, 3], true);
+        let texts = ["Apple", "Banana", "Cherry", "Apricot", "blueberry"];
+        let text = |row: RowIndex| -> SharedString {
+            texts[if row.section == 0 {
+                row.row
+            } else {
+                2 + row.row
+            }]
+            .into()
+        };
+        let at = RowIndex::new;
+        // (name, search, from, found)
+        let rows = [
+            ("from nothing: the first match", "a", None, Some(at(0, 0))),
+            ("from the highlight on", "a", Some(at(0, 1)), Some(at(1, 1))),
+            ("wraps to the start", "ch", Some(at(1, 2)), Some(at(1, 0))),
+            ("case does not matter", "BLUE", None, Some(at(1, 2))),
+            (
+                "the highlight itself matches",
+                "ban",
+                Some(at(0, 1)),
+                Some(at(0, 1)),
+            ),
+            ("no match", "kiwi", None, None),
+        ];
+        for (name, search, from, found) in rows {
+            assert_eq!(layout.find(search, from, &text), found, "{name}");
+        }
+    }
+
+    /// `TYPEAHEAD_DEBOUNCE_WAIT_MS`: letters within a second add to the search; a longer pause starts over.
+    #[test]
+    fn typed_letters_join_within_the_timeout() {
+        let start = Instant::now();
+        let first = TypeSelect::default().typed("c", start);
+        let rows = [
+            ("within the timeout", Duration::from_millis(900), "ch"),
+            ("after the timeout", Duration::from_millis(1100), "h"),
+        ];
+        for (name, after, search) in rows {
+            assert_eq!(first.typed("h", start + after).search, search, "{name}");
+        }
+        assert!(first.active(start + Duration::from_millis(500)));
+        assert!(!first.active(start + Duration::from_millis(1500)));
+    }
+
+    /// React Stately's `extendSelection`: (selected, anchor, current, to) → selected.
+    #[test]
+    fn extending_replaces_the_last_range() {
+        let layout = layout(&[3, 3], false);
+        let at = RowIndex::new;
+        let set = |rows: &[RowIndex]| rows.iter().copied().collect::<BTreeSet<_>>();
+        // (name, selected before, anchor, current, to, selected after)
+        let rows = [
+            (
+                "down two from the anchor",
+                set(&[at(0, 1)]),
+                at(0, 1),
+                at(0, 1),
+                at(1, 0),
+                set(&[at(0, 1), at(0, 2), at(1, 0)]),
+            ),
+            (
+                "back up shrinks the range",
+                set(&[at(0, 1), at(0, 2), at(1, 0)]),
+                at(0, 1),
+                at(1, 0),
+                at(0, 2),
+                set(&[at(0, 1), at(0, 2)]),
+            ),
+            (
+                "past the anchor flips it",
+                set(&[at(0, 1), at(0, 2)]),
+                at(0, 1),
+                at(0, 2),
+                at(0, 0),
+                set(&[at(0, 0), at(0, 1)]),
+            ),
+            (
+                "other chosen rows stay",
+                set(&[at(1, 2), at(0, 0)]),
+                at(0, 0),
+                at(0, 0),
+                at(0, 1),
+                set(&[at(0, 0), at(0, 1), at(1, 2)]),
+            ),
+        ];
+        for (name, before, anchor, current, to, after) in rows {
+            assert_eq!(
+                extend(&layout, &before, anchor, current, to),
+                after,
+                "{name}"
+            );
+        }
+    }
+
+    /// The keyboard and pointer side: typed letters find a row, Shift+Down extends, Shift+click extends.
+    #[gpui::test]
+    fn typing_finds_and_shift_extends(cx: &mut TestAppContext) {
+        let Opened { cx, state, .. } = open(cx, |list| list);
+        let focus = state.read_with(cx, |state, _| state.focus.clone());
+        cx.update(|window, cx| window.focus(&focus, cx));
+        cx.simulate_keystrokes("m a i l space 1 . 2");
+        assert_eq!(
+            state.read_with(cx, |state, _| state.active()),
+            Some(RowIndex::new(1, 2)),
+            "typed Mail 1.2"
+        );
+        press(cx, "space");
+        cx.executor().advance_clock(Duration::from_millis(1100));
+        press(cx, "space");
+        for _ in 0..2 {
+            press(cx, "shift-down");
+        }
+        let chosen: Vec<RowIndex> = state.read_with(cx, |state, _| state.selected().collect());
+        assert_eq!(
+            chosen,
+            [
+                RowIndex::new(1, 2),
+                RowIndex::new(1, 3),
+                RowIndex::new(1, 4)
+            ]
+        );
+        let at = cx
+            .update(|_, cx| {
+                state
+                    .read(cx)
+                    .list
+                    .bounds_for_item(2)
+                    .map(|bounds| bounds.center())
+            })
+            .expect("row 0.1 is drawn");
+        cx.simulate_click(at, gpui::Modifiers::shift());
+        let chosen = state.read_with(cx, |state, _| state.selected().count());
+        assert_eq!(
+            chosen, 5,
+            "Shift+click: 0.1 to 1.2 (the anchor), replacing the old range"
+        );
     }
 }
