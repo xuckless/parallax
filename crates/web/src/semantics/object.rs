@@ -30,11 +30,13 @@ pub enum Field {
     PlatformView,
     SetPosition,
     Range,
+    /// Parallax's: `validation_result`, `controls`, `active_descendant`, `has_popup`, `auto_complete`.
+    States,
 }
 
 /// Field → how to tell it changed. Add a row with each new [`Field`].
 type Changed = fn(&SemanticsNodeUpdate, &SemanticsNodeUpdate) -> bool;
-const FIELDS: [(Field, Changed); 19] = [
+const FIELDS: [(Field, Changed); 20] = [
     (Field::Flags, |a, b| {
         a.flags != b.flags || a.input_type != b.input_type
     }),
@@ -71,6 +73,13 @@ const FIELDS: [(Field, Changed); 19] = [
     }),
     (Field::Range, |a, b| {
         a.min_value != b.min_value || a.max_value != b.max_value
+    }),
+    (Field::States, |a, b| {
+        a.validation_result != b.validation_result
+            || a.controls != b.controls
+            || a.active_descendant != b.active_descendant
+            || a.has_popup != b.has_popup
+            || a.auto_complete != b.auto_complete
     }),
 ];
 
