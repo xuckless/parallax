@@ -158,7 +158,8 @@ How the code works:
 | [scroll-physics.md](scroll-physics.md) | Patch 0012: GPUI's one `ScrollPhysics` (Flutter's bouncing and clamping physics) for flings, overscroll and the table, Flutter's physics module on GPUI's springs, what is not ported yet, the ported test tables |
 | [widgets-select.md](widgets-select.md) | parallax-widgets' `Select` and `Combobox`: the list's decisions (transition, filter, groups, React Aria's text rules), keys, pointer and touch, size and placement, screen-reader tree, parts, states and motion |
 | [widgets-select-parity.md](widgets-select-parity.md) | `Select` and `Combobox` against gpui-kit, Flutter, React Aria and Radix: each feature present or deferred, with why |
-| [widgets-text-field.md](widgets-text-field.md) | parallax-widgets' `TextField` and its multi-line mode: builder, editing states, secure input, helper and error text, scrolling and the keyboard (patch 0111), parts, states and motion, theme tokens, tests |
+| [widgets-text-field.md](widgets-text-field.md) | parallax-widgets' `TextField` and its multi-line mode: builder, editing states, secure input, helper and error text, offsets and formatting, parts, states and motion, theme tokens, tests |
+| [widgets-text-field-scrolling.md](widgets-text-field-scrolling.md) | how a text field keeps its caret in view: its own scroll view, touch drags, scrolling into view above the on-screen keyboard (patch 0111) |
 | [widgets-text-keys.md](widgets-text-keys.md) | The text field's per-OS key table (Flutter's shortcuts by host family, the Cocoa keys), what the browser keeps, the undo history |
 | [widgets-text-parity.md](widgets-text-parity.md) | The text field against Flutter, iOS, Android, React Native, gpui-kit and React Aria: present or deferred, and why |
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |

@@ -36,8 +36,7 @@ use parallax_ext::text_selection::{
     Field, Input, Lines, Selection, TextLayout, TextSelection, TextVisibility,
 };
 use parallax_motion::Motion;
-use parallax_platform::Target;
-use parallax_platform::behaviour::{MaxLengthEnforcement, current_behaviour};
+use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_behaviour};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::state_style::{PartStyles, State};
@@ -195,12 +194,9 @@ impl TextField {
     pub fn new(id: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         let blink = cx.new(BlinkCursor::new);
         let behaviour = current_behaviour().ok();
-        // Flutter's `shouldChangeUndoStack`: Android's keyboards compose whole words, so composing text is history
-        // there. To change a target: its arm.
-        let composing = match behaviour.map(|behaviour| behaviour.target) {
-            Some(Target::Android) => undo::Composing::Kept,
-            Some(_) | None => undo::Composing::Skipped,
-        };
+        // A target without a row keeps composing text out of the history, as most rows do.
+        let composing =
+            behaviour.map_or(ComposingUndo::Skipped, |behaviour| behaviour.composing_undo);
         let theme = crate::Theme::try_global(cx).ok();
         let outline = theme.map_or(Hsla::default(), |theme| theme.colors.input);
         let reduce_motion = theme.map_or(parallax_motion::ReduceMotion::System, |theme| {
@@ -405,13 +401,7 @@ impl TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let clamp = |offset: usize| {
-            let mut offset = offset.min(self.content.len());
-            while !self.content.is_char_boundary(offset) {
-                offset -= 1;
-            }
-            offset
-        };
+        let clamp = |offset: usize| self.content.floor_char_boundary(offset);
         let selection = Selection {
             base: clamp(selection.base),
             extent: clamp(selection.extent),
@@ -644,6 +634,15 @@ impl TextField {
             (unit, _) => unit,
         };
         let text = &self.content;
+        // The character before and after `from`: offsets step by characters, never bytes, so a slice never splits one.
+        let before = text[..from]
+            .chars()
+            .next_back()
+            .map_or(0, |c| from - c.len_utf8());
+        let after = text[from..]
+            .chars()
+            .next()
+            .map_or(from, |c| from + c.len_utf8());
         match (unit, forward) {
             (Unit::Character, false) => self.previous_boundary(from),
             (Unit::Character, true) => self.next_boundary(from),
@@ -660,17 +659,25 @@ impl TextField {
             (Unit::LineBreak, false) => self.layout().line_at(from).start,
             (Unit::LineBreak, true) => self.layout().line_at(from).end,
             // `ToNextParagraphBoundary`: at a paragraph's edge, on to the next one's.
-            (Unit::Paragraph, false) => text[..from.saturating_sub(1)]
+            (Unit::Paragraph, false) => text[..before]
                 .rfind('\n')
                 .map_or(0, |index| index + 1)
                 .min(from),
-            (Unit::Paragraph, true) => {
-                let after = (from + 1).min(text.len());
-                text[after..]
-                    .find('\n')
-                    .map_or(text.len(), |index| after + index)
-                    .max(from)
-            }
+            (Unit::Paragraph, true) => text[after..]
+                .find('\n')
+                .map_or(text.len(), |index| after + index)
+                .max(from),
+            // AppKit's: at a paragraph's edge, just the line break.
+            (Unit::ParagraphOrBreak, false) => match text[..from].rfind('\n') {
+                Some(index) if index + 1 == from => index,
+                Some(index) => index + 1,
+                None => 0,
+            },
+            (Unit::ParagraphOrBreak, true) => match text[from..].find('\n') {
+                Some(0) => after,
+                Some(index) => from + index,
+                None => text.len(),
+            },
             (Unit::Line | Unit::Page, _) => {
                 let rows = match unit {
                     Unit::Page => self.layout().page_rows(),
@@ -856,11 +863,7 @@ impl TextField {
 
     /// Gives the undo history the field's value.
     fn record(&mut self, cx: &mut Context<Self>) {
-        let value = TextEditingValue {
-            text: self.content.clone(),
-            selection: self.selection,
-            composing: self.marked.clone(),
-        };
+        let value = self.value();
         let now = cx.background_executor().now();
         self.undo.push(&value, now);
     }
@@ -907,17 +910,28 @@ impl TextField {
                 (selection, (!new_text.is_empty()).then_some(inserted))
             }
         };
-        let old = TextEditingValue {
-            text: self.content.clone(),
-            selection: self.selection,
-            composing: self.marked.clone(),
-        };
         let proposed = TextEditingValue {
             text,
             selection,
             composing,
         };
-        let value = format(&self.mask, self.max_length, old, proposed.clone());
+        self.apply(proposed, window, cx);
+        self.selection_input(Input::Typed, window, cx);
+    }
+
+    /// The field's value now.
+    fn value(&self) -> TextEditingValue {
+        TextEditingValue {
+            text: self.content.clone(),
+            selection: self.selection,
+            composing: self.marked.clone(),
+        }
+    }
+
+    /// Moves the field to `proposed` once the mask and the max length have formatted it (Flutter runs its formatters
+    /// on every value change, one that only ends a composition too).
+    fn apply(&mut self, proposed: TextEditingValue, window: &mut Window, cx: &mut Context<Self>) {
+        let value = format(&self.mask, self.max_length, self.value(), proposed.clone());
         if value != proposed {
             window.notify_text_input_changed(&self.focus_handle);
         }
@@ -930,7 +944,6 @@ impl TextField {
             self.reveal = Reveal::OnScreen;
             cx.emit(TextFieldEvent::Change);
         }
-        self.selection_input(Input::Typed, window, cx);
     }
 
     /// Runs one pointer input through Flutter's selection engine and applies what it asks for.
@@ -1018,8 +1031,12 @@ impl TextField {
     }
 
     /// Flutter's `shareSelection`: the selected text to the platform's share sheet.
+    /// Nothing obscured is shared, as nothing obscured is copied: a field made secure while its toolbar is up keeps
+    /// its secret.
     fn share(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(share) = cx.try_global::<ShareText>() {
+        if self.visibility() == TextVisibility::Plain
+            && let Some(share) = cx.try_global::<ShareText>()
+        {
             (share.0)(&self.content[self.selected()]);
         }
     }
@@ -1253,10 +1270,15 @@ impl EntityInputHandler for TextField {
         self.marked.as_ref().map(|range| self.range_to_utf16(range))
     }
 
-    fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        self.marked = None;
-        self.record(cx);
-        cx.notify();
+    /// The composition ends where it stands (Android's `finishComposingText`, macOS's `unmarkText`): the text it left
+    /// is formatted now, as a commit would be, so the mask and a max length cut after composition apply. Not typing:
+    /// a selection gesture in progress (the tap that ended it) goes on.
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let committed = TextEditingValue {
+            composing: None,
+            ..self.value()
+        };
+        self.apply(committed, window, cx);
     }
 
     fn replace_text_in_range(

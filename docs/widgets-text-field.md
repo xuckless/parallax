@@ -27,21 +27,16 @@ cx.subscribe(&email, |_, field, event: &TextFieldEvent, cx| { /* Change, Submit,
 
 A single-line field submits on every Enter chord; a multi-line one inserts a line break unless the chord is its
 `submit` (`Chord::Secondary` is Cmd+Enter on Apple hosts, Ctrl+Enter elsewhere). A single-line field turns pasted
-line breaks into spaces; a multi-line one keeps them (`\r\n` → `\n`).
+line breaks into spaces; a multi-line one keeps them (`\r\n` → `\n`). How it scrolls inside itself and above the
+on-screen keyboard: [widgets-text-field-scrolling.md](widgets-text-field-scrolling.md).
 
-## Scrolling and the keyboard
+## Text, offsets and formatting
 
-The text sits in a GPUI scroll view inside the field (horizontal on one line, vertical past `max_rows`), so a
-wheel, a touchpad or a finger scrolls overflowing text with the platform's physics and flings, and the caret is kept
-in view by asking that view to reveal it. A finger drag over overflowing text scrolls rather than selects, as in
-`UITextView`, `EditText` and Flutter (an overflowing line takes horizontal drags, overflowing lines vertical ones;
-the field keeps the rest: horizontal caret drags on Android); long press, double tap and handles still select. At
-the text's edge the drag goes on to the scroll view around the field (patch 0111's chaining). A focused field also asks the scroll views around it to
-show its caret plus Flutter's 20 px `scrollPadding`, grown by what the on-screen keyboard covers
-(`window.insets().ime`): when it gains focus, on each edit, and when the keyboard's inset changes. Fork patch
-[0111](../patches/0111-scroll-reveals-requested-bounds.patch) makes every scrolling `Div` honour
-`Window::request_autoscroll` (the nearest first, from the next frame, then passes it outwards). Give the scroll
-view room to scroll the last field above the keyboard (bottom padding of `insets().ime.bottom`).
+Offsets are UTF-8 bytes, converted to UTF-16 for the IME. The caret only stands on a grapheme cluster's edge:
+character keys step by cluster, paragraph keys step over one character (never one byte), and a point the shaper maps
+inside a cluster (a combining mark, an emoji sequence) snaps to its start. The mask and the max length format every
+value change, one where the IME only ends its composition too (`unmark_text`: Android's `finishComposingText`,
+macOS's `unmarkText`), as Flutter's formatters do. A secure field never copies, cuts or shares its text.
 
 ## Styling and motion
 
@@ -59,7 +54,7 @@ its helper text: width, margin, alignment). Parts (`part(TextFieldPart::…, |s|
 States (the shared `State`, in its order): `Focused`, `FocusVisible`, `Invalid`, `ReadOnly`, `Disabled`. Motion
 (`motion(|m| …)`, `TextFieldMotion::from_theme`; applied each render, the field being a long-lived view): `focus_ring` (the outline's colour, default `motion.hover`), `error` (the error
 outline and message, `motion.open`), `caret_blink` (`motion.caret_blink`: gpui-base's `CursorBlink`, 500 ms, steady
-for 300 ms after each edit or move; `CursorBlink::steady()` for none). Reduce motion makes the transitions instant
+for 300 ms after each edit or move; `CursorBlink::Steady` for none). Reduce motion makes the transitions instant
 (parallax-motion) but, as in Flutter, iOS and Android, does not stop the blink.
 
 ## Look
@@ -74,7 +69,8 @@ control's size.
 
 `cargo test -p parallax-widgets text_field`: [tests.rs](../crates/widgets/src/text_field/tests.rs) (editing, events,
 a11y, mouse and touch selection), [tests/keys.rs](../crates/widgets/src/text_field/tests/keys.rs) (every binding on
-every host family), [tests/behaviour.rs](../crates/widgets/src/text_field/tests/behaviour.rs) (scrolling, focus,
+every host family; paragraph keys beside wide characters; every unit in five scripts keeps grapheme
+boundaries), [tests/behaviour.rs](../crates/widgets/src/text_field/tests/behaviour.rs) (scrolling, focus,
 invalid, secure, blink, touch height, scroll into view above the keyboard, multi-line rows, styles and motion),
 `undo::tests` (Flutter's undo cases) and `blink_cursor::tests` (gpui-base's). The demo's Text field screen and its
 check rows: [widgets-checks.md](widgets-checks.md).
