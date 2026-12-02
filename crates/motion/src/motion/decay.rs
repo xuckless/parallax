@@ -11,7 +11,8 @@
 // friction simulation is exact. `rubberBandEffect` runs Flutter's `BouncingScrollSimulation` (friction, then a
 // spring back to the bound it crossed, iOS's overscroll) in place of rubberBandDecay.ts's per-frame pull, so its
 // `rubberBandFactor` becomes the spring. Dropped: `velocityFactor`, the config `velocity` (the motion's own velocity
-// is used; hand one over with `Motion::release`), `validateConfig`'s errors (the enum makes them unrepresentable).
+// is used; hand one over with `Motion::release`), `validateConfig`'s errors (the enum makes them unrepresentable; a
+// `deceleration` outside 0..1, or NaN, would coast forever or run away, so such a decay stops where it is).
 
 use std::time::Duration;
 
@@ -118,6 +119,8 @@ impl<T: MotionValue> Decay<T> {
     pub(super) fn driver(self, from: T, velocity: T) -> DecayDriver<T> {
         let (from, velocity) = (from.to_components(), velocity.to_components());
         let drag = self.deceleration.powi(1000);
+        // Only a fraction strictly between 0 and 1 slows the value down; any other stops it at once.
+        let stopped = !(self.deceleration > 0.0 && self.deceleration < 1.0);
         let tolerance = Tolerance {
             velocity: VELOCITY_EPS,
             ..Tolerance::DEFAULT_TOLERANCE
@@ -158,7 +161,7 @@ impl<T: MotionValue> Decay<T> {
                 Lane {
                     simulation,
                     stop_at,
-                    stopped: None,
+                    stopped: stopped.then_some(x),
                 }
             })
         });
@@ -214,6 +217,41 @@ impl<T: MotionValue> Driver<T> for DecayDriver<T> {
                     max.to_components(),
                 );
                 T::from_components(std::array::from_fn(|i| value[i].max(min[i]).min(max[i])))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_deceleration_outside_zero_to_one_stops_at_once() {
+        // (deceleration, whether it coasts)
+        let rows = [
+            (0.998, true),
+            (0.99, true),
+            (1.0, false),
+            (1.5, false),
+            (0.0, false),
+            (-0.5, false),
+            (f64::NAN, false),
+        ];
+        for (deceleration, coasts) in rows {
+            let decay = Decay {
+                deceleration,
+                ..Decay::new()
+            };
+            let mut driver = decay.driver(10.0_f32, 1000.0);
+            let frame = driver.frame(Duration::from_millis(16));
+            assert_eq!(!frame.done, coasts, "deceleration {deceleration}");
+            if !coasts {
+                assert_eq!(
+                    (frame.value, frame.velocity),
+                    (10.0, 0.0),
+                    "deceleration {deceleration}"
+                );
             }
         }
     }
