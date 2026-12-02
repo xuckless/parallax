@@ -58,7 +58,10 @@ pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
 pub use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
 pub use date_picker::{DatePicker, DatePickerEvent, DatePickerState};
-pub use dialog::{CloseReason, DIALOG_PRIORITY, Dialog, DialogKind, Modals, Presentation};
+pub use dialog::{
+    CloseReason, DIALOG_PRIORITY, Detent, Dialog, DialogKind, DialogMotion, DialogPart,
+    KeyboardBehavior, Modals, Presentation,
+};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
@@ -84,8 +87,8 @@ pub use styled::{RoleOverride, StyledExt};
 pub use switch::Switch;
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_tokens::{
-    ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, RadiusTokens,
-    ShadowTokens, SizeTokens, ToggleMetrics,
+    ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
+    MotionTokens, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
