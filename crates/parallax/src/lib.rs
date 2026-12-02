@@ -42,7 +42,7 @@ pub fn set_gesture_tuning(cx: &mut gpui::App, tuning: gpui::GestureTuning) {
 
 /// [`set_platform_gesture_tuning`], logging why when the platform keeps its own tuning (no row for this target); the
 /// row's page transitions as every navigator's defaults (`PageTransitions`, docs/motion-page-transitions.md); and
-/// the navigator's back keys (Escape). What [`run`] and [`android_main!`] call; public only for the macro.
+/// the navigator's back keys (the platform's Back key, not Escape). What [`run`] and [`android_main!`] call; public only for the macro.
 #[doc(hidden)]
 pub fn apply_platform_behaviour(cx: &mut gpui::App) {
     if let Err(error) = set_platform_gesture_tuning(cx) {

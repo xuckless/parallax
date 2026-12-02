@@ -466,19 +466,10 @@ pub fn behaviour(target: Option<Target>) -> Result<&'static Behaviour, Error> {
 /// web, where `CupertinoPageTransitionsBuilder` brings its drag).
 pub fn web_behaviour(host: Target) -> Result<Behaviour, Error> {
     let row = behaviour(Some(host))?;
-    let edge_swipe = match row.page_transitions.transition {
-        PageTransition::Cupertino => EdgeSwipe::Cupertino,
-        PageTransition::Zoom
-        | PageTransition::FadeForwards
-        | PageTransition::FadeUpwards
-        | PageTransition::PredictiveBack => row.page_transitions.edge_swipe,
-    };
+    let transitions = row.page_transitions;
     Ok(Behaviour {
         touch_slop: TouchSlop::Unset,
-        page_transitions: PageTransitions {
-            edge_swipe,
-            ..row.page_transitions
-        },
+        page_transitions: transitions.with_transition(transitions.transition, false),
         ..*row
     })
 }

@@ -817,7 +817,12 @@ impl Harness {
                     .builtin()
                     .expect("a built-in transition");
                 let page = gpui::size(px(800.), px(600.));
-                let x = f32::from(transitions::frame(transition, &context, page).translation.x);
+                let x = f32::from(
+                    transitions::frame(transition, &context, page)
+                        .transform
+                        .translation
+                        .x,
+                );
                 assert!(
                     (x - expected).abs() <= 1.,
                     "{row}: {name} at x {x}, expected {expected}"

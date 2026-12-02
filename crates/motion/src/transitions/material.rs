@@ -12,7 +12,7 @@
 
 //! Material's page transitions: Android 10's zoom, Android 14's fade forwards, Android 8's fade upwards.
 
-use gpui::{Hsla, Pixels, Size, point, rgb};
+use gpui::{Hsla, PaintTransform, Pixels, Size, point, rgb};
 
 use super::{PageFrame, dual, fractional, translated};
 use crate::{
@@ -80,7 +80,10 @@ fn zoom(half: Zoom, animation: RouteAnimation) -> PageFrame {
         Zoom::Exit { reverse: false } => (1.0, zoom_scale(1.00, 1.05, t), None),
     };
     PageFrame {
-        scale,
+        transform: PaintTransform {
+            scale,
+            ..PaintTransform::IDENTITY
+        },
         opacity: fade,
         backdrop: scrim
             .filter(|opacity| *opacity > 0.0)

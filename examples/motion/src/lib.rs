@@ -11,8 +11,8 @@ mod screens;
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use parallax::gpui::{
-    App, Bounds, Context, Role, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*,
-    px, rgb, size,
+    App, Bounds, Context, KeyBinding, Role, Task, Window, WindowBounds, WindowOptions, canvas, div,
+    prelude::*, px, rgb, size,
 };
 use screens::{SCREENS, Screens};
 
@@ -105,9 +105,16 @@ impl Render for Demo {
     }
 }
 
-/// Setup once per process: none beyond the facade's, which applies the behaviour row (gesture tuning, page
-/// transitions) and binds the navigator's back keys (Escape) before this runs.
-pub fn launch(_: &mut App) {}
+/// Setup once per process, after the facade's (the behaviour row's gesture tuning and page transitions, the
+/// platform's back keys): Escape goes back in the demo's page stacks too. Not a default (Flutter binds Escape to
+/// dismissing, not to popping): an app opts in like this.
+pub fn launch(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new(
+        "escape",
+        parallax::parallax_motion::navigator::Back,
+        Some("Navigator"),
+    )]);
+}
 
 /// Opens one window. Android and the web size it themselves and ignore the bounds.
 pub fn open_window(cx: &mut App) {

@@ -18,7 +18,9 @@ mod tests;
 
 use std::time::Duration;
 
-use gpui::{AnyElement, App, Global, Hsla, IntoElement, Pixels, Point, Size, point, rgba};
+use gpui::{
+    AnyElement, App, Global, Hsla, IntoElement, PaintTransform, Pixels, Point, Size, point, rgba,
+};
 
 use crate::{
     motion::AnimationStatus,
@@ -133,13 +135,12 @@ const SPECS: [Spec; 5] = [
     },
 ];
 
-/// Where and how a page paints during its transition: scaled about its centre by `scale`, then moved by
-/// `translation`, faded by `opacity`. Paint only: layout and hitboxes stay put (patch 0098); the navigator blocks
-/// input to moving routes instead.
+/// Where and how a page paints during its transition: moved by `transform` (patch 0098's, in coordinates whose origin
+/// is the page's centre, so its scale is about the centre), faded by `opacity`. Paint only: layout and hitboxes stay
+/// put; the navigator blocks input to moving routes instead.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageFrame {
-    pub translation: Point<Pixels>,
-    pub scale: f32,
+    pub transform: PaintTransform,
     pub opacity: f32,
     /// Painted over the page's bounds behind it, unmoved: Zoom's scrim, fade forwards' background.
     pub backdrop: Option<Hsla>,
@@ -149,21 +150,16 @@ pub struct PageFrame {
 
 impl PageFrame {
     pub const IDENTITY: Self = Self {
-        translation: Point {
-            x: Pixels::ZERO,
-            y: Pixels::ZERO,
-        },
-        scale: 1.,
+        transform: PaintTransform::IDENTITY,
         opacity: 1.,
         backdrop: None,
         edge_shadow: None,
     };
 
-    /// This frame inside `outer`: scales multiply, `outer` scales this translation, opacities multiply.
+    /// This frame inside `outer`: this transform then `outer`'s, opacities multiply.
     fn within(self, outer: Self) -> Self {
         Self {
-            translation: self.translation * outer.scale + outer.translation,
-            scale: self.scale * outer.scale,
+            transform: self.transform.then(outer.transform),
             opacity: self.opacity * outer.opacity,
             backdrop: outer.backdrop.or(self.backdrop),
             edge_shadow: self.edge_shadow.or(outer.edge_shadow),
@@ -204,7 +200,7 @@ fn fractional(size: Size<Pixels>, dx: f32, dy: f32) -> Point<Pixels> {
 /// A page translated by `translation`, at full scale.
 fn translated(translation: Point<Pixels>, opacity: f32) -> PageFrame {
     PageFrame {
-        translation,
+        transform: PaintTransform::translate(translation),
         opacity,
         ..PageFrame::IDENTITY
     }
@@ -254,6 +250,29 @@ impl PageTransitions {
     /// The app's defaults, or [`Self::FALLBACK`].
     pub fn current(cx: &App) -> Self {
         cx.try_global::<Self>().copied().unwrap_or(Self::FALLBACK)
+    }
+
+    /// These defaults with `transition` in their place. Cupertino's brings its edge drag (Flutter's
+    /// `CupertinoPageTransitionsBuilder` wraps the page in its drag) unless `platform_swipes_back` (iOS's UIKit swipe,
+    /// Android's predictive back own the screen's edges); any other transition brings none. The one place that
+    /// decides the edge drag for a transition: the web's rows and apps that pick a transition use it.
+    pub fn with_transition(self, transition: PageTransition, platform_swipes_back: bool) -> Self {
+        let edge_swipe = match (transition, platform_swipes_back) {
+            (PageTransition::Cupertino, false) => EdgeSwipe::Cupertino,
+            (PageTransition::Cupertino, true)
+            | (
+                PageTransition::Zoom
+                | PageTransition::FadeForwards
+                | PageTransition::FadeUpwards
+                | PageTransition::PredictiveBack,
+                _,
+            ) => EdgeSwipe::Off,
+        };
+        Self {
+            transition,
+            edge_swipe,
+            ..self
+        }
     }
 
     /// Sets the defaults navigators created from now on start with.

@@ -30,10 +30,11 @@ impl PageTransitionElement {
     }
 }
 
-/// The paint transform of `frame` for a page laid out at `bounds`.
+/// The paint transform of `frame` for a page laid out at `bounds`: its centre-origin transform, moved to the centre.
 fn paint_transform(frame: &PageFrame, bounds: Bounds<Pixels>) -> PaintTransform {
-    PaintTransform::scale_about(frame.scale, bounds.center())
-        .then(PaintTransform::translate(frame.translation))
+    PaintTransform::translate(-bounds.center())
+        .then(frame.transform)
+        .then(PaintTransform::translate(bounds.center()))
 }
 
 impl Element for PageTransitionElement {

@@ -49,8 +49,8 @@ const PAGE: gpui::Size<gpui::Pixels> = size(px(800.), px(600.));
 /// Where the page's top-left corner paints with `frame`.
 fn top_left(frame: &PageFrame) -> gpui::Point<gpui::Pixels> {
     let bounds = Bounds::new(point(px(0.), px(0.)), PAGE);
-    let scaled = bounds.center() - (bounds.center() - bounds.origin) * frame.scale;
-    scaled + frame.translation
+    let scaled = bounds.center() - (bounds.center() - bounds.origin) * frame.transform.scale;
+    scaled + frame.transform.translation
 }
 
 #[test]
@@ -175,9 +175,9 @@ fn zoom_scales() {
     for (name, animation, secondary, scale, opacity) in rows {
         let zoom = frame(PageTransition::Zoom, &route(animation, secondary), PAGE);
         assert!(
-            (zoom.scale - scale).abs() < 2e-3,
+            (zoom.transform.scale - scale).abs() < 2e-3,
             "{name}: scale {}",
-            zoom.scale
+            zoom.transform.scale
         );
         assert!(
             (zoom.opacity - opacity).abs() < 1e-3,
@@ -291,8 +291,8 @@ fn predictive_back() {
             &gesture(tracking(1., edge), at(0., Forward)),
             PAGE,
         );
-        assert!((full.scale - scale).abs() < 1e-6, "{name}");
-        assert_eq!(full.translation, point(px(x), px(0.)), "{name}");
+        assert!((full.transform.scale - scale).abs() < 1e-6, "{name}");
+        assert_eq!(full.transform.translation, point(px(x), px(0.)), "{name}");
     }
     // Commit: the pop animation reverses from 1; the page starts where the gesture left it and slides toward 10% of
     // the height while fading out. (row, animation, opacity, translation x)
@@ -321,7 +321,10 @@ fn predictive_back() {
             PAGE,
         );
         assert!((commit.opacity - opacity).abs() < 1e-6, "{name}");
-        assert!((f32::from(commit.translation.x) - x).abs() < 1e-3, "{name}");
+        assert!(
+            (f32::from(commit.transform.translation.x) - x).abs() < 1e-3,
+            "{name}"
+        );
     }
     // The page below stays put while a gesture runs.
     let below = RouteContext {
@@ -356,6 +359,9 @@ fn cupertino_right_to_left() {
             ..route(animation, secondary)
         };
         let rtl = frame(PageTransition::Cupertino, &rtl, PAGE);
-        assert_eq!(rtl.translation.x, -ltr.translation.x, "{name}");
+        assert_eq!(
+            rtl.transform.translation.x, -ltr.transform.translation.x,
+            "{name}"
+        );
     }
 }

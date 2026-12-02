@@ -11,7 +11,7 @@
 //! Android's predictive back: while a system back gesture runs, the page shrinks to 90% and shifts toward the edge
 //! the swipe came from; on commit it slides away and fades out. Without a gesture it is fade forwards.
 
-use gpui::{Pixels, Size, point};
+use gpui::{PaintTransform, Pixels, Size, point};
 
 use super::{PageFrame, material};
 use crate::{
@@ -54,11 +54,13 @@ pub(super) fn primary(route: &RouteContext, size: Size<Pixels>) -> PageFrame {
     // The page follows the gesture: `_bounceAnimation` is `ReverseAnimation(animation)`, the position runs from the
     // edge's shift to 0 on the animation. After a cancel there is no back event any more: the left edge's shift.
     let before_commit = |swipe_edge| PageFrame {
-        translation: point(
-            Tween::new(edge_shift(swipe_edge), Pixels::ZERO).evaluate(animation),
-            Pixels::ZERO,
-        ),
-        scale: scale(1.0 - animation),
+        transform: PaintTransform {
+            translation: point(
+                Tween::new(edge_shift(swipe_edge), Pixels::ZERO).evaluate(animation),
+                Pixels::ZERO,
+            ),
+            scale: scale(1.0 - animation),
+        },
         ..PageFrame::IDENTITY
     };
     match route.back_gesture {
@@ -73,8 +75,10 @@ pub(super) fn primary(route: &RouteContext, size: Size<Pixels>) -> PageFrame {
             let last_drag = edge_shift(Some(last.swipe_edge)) * last.progress;
             let x = Tween::new(last_drag, size.height * K_Y_POSITION_FACTOR).evaluate(committed);
             PageFrame {
-                translation: point(x, Pixels::ZERO),
-                scale: scale(bounce),
+                transform: PaintTransform {
+                    translation: point(x, Pixels::ZERO),
+                    scale: scale(bounce),
+                },
                 opacity: Tween::new(1.0, 0.0).evaluate(committed),
                 ..PageFrame::IDENTITY
             }

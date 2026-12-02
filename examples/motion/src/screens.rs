@@ -16,7 +16,7 @@ use parallax::parallax_motion::{
     LayoutTransition, LinearTransition, MaterialRectArcTween, Motion, MotionExt, PageTransition,
     PageTransitions, Presence, Release, SequencedTransition, Spring, Timing,
     chain::{AnimationBuilder, Builder, Preset::*},
-    navigator::{BackGestureStyle, EdgeSwipe, Navigator, NavigatorEvent, Route, RouteContext},
+    navigator::{Navigator, NavigatorEvent, Route, RouteContext},
 };
 
 use crate::Demo;
@@ -588,23 +588,15 @@ const TRANSITIONS: [(&str, Option<PageTransition>); 6] = [
 ];
 
 /// The navigator's defaults for a pick: the platform's row with the picked transition. A picked Cupertino brings its
-/// edge drag only where the platform has no back swipe of its own: iOS keeps UIKit's, and Android (a `Predictive`
-/// row) keeps the system's predictive back, which owns the screen's edges.
+/// edge drag only where the platform has no back swipe of its own: iOS keeps UIKit's, Android its predictive back.
 fn picked(choice: Option<PageTransition>, cx: &App) -> PageTransitions {
     let platform = PageTransitions::current(cx);
-    let Some(transition) = choice else {
-        return platform;
-    };
-    let edge_swipe = match (transition, platform.transition, platform.back_gesture) {
-        (PageTransition::Cupertino, PageTransition::Cupertino, _)
-        | (PageTransition::Cupertino, _, BackGestureStyle::Predictive) => platform.edge_swipe,
-        (PageTransition::Cupertino, _, BackGestureStyle::Follow) => EdgeSwipe::Cupertino,
-        (_, _, _) => EdgeSwipe::Off,
-    };
-    PageTransitions {
-        transition,
-        edge_swipe,
-        ..platform
+    match choice {
+        Some(transition) => platform.with_transition(
+            transition,
+            cfg!(any(target_os = "ios", target_os = "android")),
+        ),
+        None => platform,
     }
 }
 
