@@ -10,6 +10,8 @@
 #        scripts/widgets-checks.sh ios [<simulator>]        macOS: an iOS simulator (default: the first iPhone)
 #        scripts/widgets-checks.sh web chromium|firefox|firefox-touch   the demo served by `cargo parallax run web`
 #   Any further arguments pick checks: rows whose "widget/input/name" contains one ("popover", "touch").
+#   --port <base> (before the target) moves the local ports so parallel runs don't collide: web serves on <base> and
+#   Chromium's debugging port is <base>+1 (default 8790 and 9240); ios's idb companion listens on <base> (default 10883).
 # Needs: cargo-parallax on PATH for android, ios and web; wayland, x11: what a11y-checks.sh needs; android:
 #        ANDROID_HOME; ios: idb and idb_companion (IDB, IDB_COMPANION_BIN as ios-a11y-checks.sh); web: Node 22,
 #        Playwright in PLAYWRIGHT_DIR (docs/web-text-input.md), Chromium (CHROMIUM names it). macOS has no automated
@@ -19,8 +21,14 @@ set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=atspi-session.sh
 source "$repo/scripts/atspi-session.sh"
-session=false
-[[ ${1:-} == --session ]] && { session=true; shift; }
+session=false port_base=''
+while [[ ${1:-} == --* ]]; do
+  case $1 in
+    --session) session=true; shift ;;
+    --port) port_base=${2:?--port takes a base port}; shift 2 ;;
+    *) echo "widgets-checks: unknown option $1" >&2; exit 2 ;;
+  esac
+done
 target=${1:?usage: scripts/widgets-checks.sh <wayland|x11|windows|android|ios|web> [args] [check…]}
 shift
 if [[ $target == wayland || $target == x11 ]] && ! $session; then
@@ -73,7 +81,7 @@ case $target in
 import json, sys
 want = sys.argv[1]
 print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if want in (d["name"], d["udid"])))' "$simulator")
-    port=10883
+    port=${port_base:-10883}
     companion_pid='' run_pid=''
     trap 'for pid in $companion_pid $run_pid; do kill "$pid" 2>/dev/null || true; done' EXIT
     # `run ios` builds, installs and launches the demo; the checks relaunch it per row.
@@ -89,7 +97,7 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
   web)
     browser=${1:?usage: scripts/widgets-checks.sh web chromium|firefox|firefox-touch [check…]}
     shift
-    http=8790 cdp=9240
+    http=${port_base:-8790} cdp=$(( ${port_base:-9239} + 1 ))
     "$repo/scripts/run-check.sh" --detach --log "$WIDGETS_OUT/server.log" "$repo/examples/widgets" \
       "at http://127.0.0.1:$http/ " -- cargo parallax run web --port "$http" | tee "$WIDGETS_OUT/run-check.txt"
     pids=$(sed -n 's/.*left running (pid \([0-9]*\)).*/\1/p' "$WIDGETS_OUT/run-check.txt")

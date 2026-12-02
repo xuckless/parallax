@@ -42,7 +42,11 @@ scripts/widgets-checks.sh android [<serial>]     # adb input (touchscreen, keyev
 scripts/widgets-checks.sh ios [<simulator>]      # macOS: idb (tap, key, text), idb describe-all
 scripts/widgets-checks.sh web chromium|firefox|firefox-touch   # Playwright (widgets-web.mjs), the semantics DOM
 scripts/widgets-checks.sh web chromium popover   # only rows whose widget/input/name contains "popover"
+scripts/widgets-checks.sh --port 8800 web chromium   # web on 8800, Chromium's debugging port 8801
 ```
+
+`--port <base>` (before the target) moves the local ports so parallel runs don't collide: the web server on `<base>`
+and Chromium's debugging port on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883).
 
 Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s. Compared per
 target: presence, role (`ROLES`), name, a text field's value (a slider's value text on the web), a toggle's state, non-empty bounds, and focus where
