@@ -6,8 +6,8 @@ authors.workspace = true
 edition.workspace = true
 # Ports code from GPUI Kit's gpui-base (Apache-2.0, LICENSE-GPUI-KIT), React Aria (Apache-2.0, LICENSE-REACT-ARIA) and
 # Flutter's bottom sheet drag rule
-# (BSD-3-Clause, LICENSE-FLUTTER); credits in NOTICE.
-license = "Apache-2.0 AND BSD-3-Clause"
+# (BSD-3-Clause, LICENSE-FLUTTER), and Radix's menu pointer grace area (MIT, LICENSE-RADIX); credits in NOTICE.
+license = "Apache-2.0 AND BSD-3-Clause AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["gpui", "widgets", "ui", "theme", "accessibility"]

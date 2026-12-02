@@ -49,6 +49,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `Theme::sync_system_appearance(window, cx, build)` follows the OS light/dark setting while
   the app keeps the returned subscription (opt-in; a set theme stays fixed), `Appearance::of_window`.
 - parallax-gpui test support (patch 0112): `simulate_window_insets_change`, `simulate_window_appearance_change`.
+- `parallax-widgets` menus: long menus and submenus scroll (theme `size.menu_max_height`, capped at the room the
+  window leaves) with the highlighted row kept in view and opening on the checked row; dropdowns flip above their
+  button; `size.menu_max_width` with truncated labels; `MenuItem::action` (dispatched to `action_context`, the
+  shortcut shown from the action's key binding, per OS), `leading` and `content` slots, `danger`,
+  `close_on_select(false)`; `on_open_change` and a controlled `open`; an empty menu never opens (a context menu
+  passes the press to the enclosing one); separators collapse; Tab closes the menu; the Menu key opens a context
+  menu; radio sets and labelled sections are groups, rows carry position and set size, submenus are named after
+  their row, the button and submenu rows announce `has_popup`; RTL rows are mirrored; a submenu's pointer grace
+  area (Radix). Styling: `Styled` on both menus styles the surface, `part`/`part_state` with `MenuPart` and the shared
+  `State`, `motion` with `MenuMotion` (open, close, submenu, highlight). docs/widgets-menu.md.
+
 - `parallax-widgets` styling contract (docs/widgets-styling.md): `State`, `PartStyles` (a style per widget part and
   per part × state, layered theme → instance → part → states → disabled) and `Customize` for `<Widget>Motion`
   overrides. `Button` follows it (`ButtonPart`, `ButtonMotion`, `.part`, `.part_state`, `.motion`) and gains
@@ -67,6 +78,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `aria-controls`, `aria-activedescendant`, `aria-busy`, `aria-hidden`, also on a focused field's IME mirror).
   docs/widgets-a11y-props.md.
 
+### Fixed
+
+- `parallax-widgets` context menu: a long press on a nested context menu or on a text field inside one no longer
+  opens the outer menu; a long press on an element covered by another (a dialog) no longer opens its menu;
+  Shift+F10 in RTL opens at the element's right edge; a second right click or Shift+F10 on an open menu gives focus
+  back to the element, not the old menu; opening hides the element's tooltip. Menus: the highlight leaves with the
+  pointer.
+
 ### Breaking changes and migration
 
 - `parallax-widgets`: `Button::styles` and `ButtonStyles` are gone: `.styles(|s| s.selected(f).disabled(g))` becomes
@@ -77,6 +96,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.
 - `parallax-platform`: `Behaviour` has a new field, `max_length`; code building a row by hand sets it.
+- `parallax-widgets` menus: `label`, `accessibility_id` and `items` on `DropdownMenu` and `ContextMenu` moved to
+  the `MenuBuilder` trait (import it, or `parallax_widgets::*`). `SizeTokens` has `menu_max_width` and
+  `menu_max_height`; code building it by hand sets them.
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
 
