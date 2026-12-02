@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.Choreographer;
+import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -302,13 +303,15 @@ final class ParallaxSurfaceView extends SurfaceView
   @Override
   public void surfaceCreated(SurfaceHolder holder) {
     nativeViews.surfaceCreated();
+    Display display = getDisplay();
+    float refreshRate = display == null ? 0f : display.getRefreshRate();
     // Per-app locales (API 33+) are in the Activity's configuration, not the system property.
     nativeSurfaceCreated(
         activity,
         holder.getSurface(),
         density(),
         touchSlop(),
-        getDisplay().getRefreshRate(),
+        refreshRate,
         getResources().getConfiguration().getLocales().toLanguageTags());
   }
 
@@ -430,12 +433,15 @@ final class ParallaxSurfaceView extends SurfaceView
   // itself; a redispatched one goes on to Android (back → the Activity, volume → the system).
   @Override
   public boolean dispatchKeyEvent(KeyEvent event) {
-    if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-      // Tell Android to start tracking this event.
-      getKeyDispatcherState().startTracking(event, this);
-    } else if (event.getAction() == KeyEvent.ACTION_UP) {
-      // Stop tracking the event.
-      getKeyDispatcherState().handleUpEvent(event);
+    KeyEvent.DispatcherState state = getKeyDispatcherState();
+    if (state != null) {
+      if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+        // Tell Android to start tracking this event.
+        state.startTracking(event, this);
+      } else if (event.getAction() == KeyEvent.ACTION_UP) {
+        // Stop tracking the event.
+        state.handleUpEvent(event);
+      }
     }
     return keyboardManager.handleEvent(event) || super.dispatchKeyEvent(event);
   }
