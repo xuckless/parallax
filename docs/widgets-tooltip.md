@@ -6,6 +6,7 @@ overlay and GPUI Kit's trigger handling ([ledger](../third_party/gpui-kit/PORTED
 
 ```rust
 Tooltip::new("save-tip", "Save the file")
+    .accessibility_id("save-tip")                  // the tooltip node's id
     .placement(Placement::Bottom)                  // preferred side; flips when it does not fit (Top by default)
     .trigger(Button::new("save").child("Save"))    // any stateful element
 ```

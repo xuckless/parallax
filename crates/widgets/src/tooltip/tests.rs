@@ -35,6 +35,7 @@ impl Render for Content {
             )
             .child(
                 Tooltip::new("tip-b", "Beta")
+                    .accessibility_id("tip-b")
                     .placement(Placement::Bottom)
                     .trigger(
                         Button::new("b")
@@ -264,7 +265,9 @@ fn the_trigger_is_described_by_its_tooltip(cx: &mut TestAppContext) {
         update
             .nodes
             .iter()
-            .any(|(_, node)| node.role() == A11yRole::Tooltip && node.label() == Some("Beta")),
+            .any(|(_, node)| node.role() == A11yRole::Tooltip
+                && node.label() == Some("Beta")
+                && node.author_id() == Some("tip-b")),
         "the tooltip node"
     );
 }
