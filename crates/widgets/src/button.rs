@@ -157,7 +157,7 @@ fn background(look: ButtonColors, selected: bool, hovered: bool) -> Hsla {
 ///
 /// A finger's "hover" never counts, so a tap leaves no hover colour behind on a touch screen (React Aria's
 /// `useHover` ignores emulated hover after touch). Mouse and pen hover does.
-fn hover_by_touch(source: Option<PointerSource>, last_input_was_touch: bool) -> bool {
+pub(crate) fn hover_by_touch(source: Option<PointerSource>, last_input_was_touch: bool) -> bool {
     match source {
         Some(source) => source.device == PointerDevice::Touch,
         None => last_input_was_touch,
