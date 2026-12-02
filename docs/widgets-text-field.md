@@ -1,75 +1,76 @@
-# Text field
+# Text field and text area
 
-[`parallax_widgets::text_field::TextField`](../crates/widgets/src/text_field.rs) is a single-line field: the one
-examples/hello grew in Phases 4 and 6, moved into the widgets crate (Wave 19). It runs GPUI's
-`EntityInputHandler` (IME composition, UTF-16 ranges, grapheme moves and deletes), Flutter's selection gestures and
-overlay ([text-selection.md](text-selection.md), every target but iOS, which keeps UIKit's), and a screen reader's
-reading and editing ([a11y-core.md](a11y-core.md)). Multi-line is not there yet.
-
-## Using it
+[`parallax_widgets::text_field::TextField`](../crates/widgets/src/text_field.rs) is a single-line field, or a
+multi-line text area with `multi_line(min_rows, max_rows, submit)`. It runs GPUI's `EntityInputHandler` (IME
+composition, UTF-16 ranges), Flutter's per-platform keys ([widgets-text-keys.md](widgets-text-keys.md)), undo
+history and selection gestures and overlay ([text-selection.md](text-selection.md); iOS keeps UIKit's,
+[ios-text-selection.md](ios-text-selection.md)), and a screen reader's reading and editing ([a11y-core.md](a11y-core.md)).
+How it compares with Flutter, the native fields, gpui-kit and React Aria: [widgets-text-parity.md](widgets-text-parity.md).
 
 ```rust
-use parallax::parallax_widgets::text_field::{self, Editing, MaskPattern, TextField, TextFieldEvent};
+use parallax::parallax_widgets::text_field::{keys::Chord, TextField, TextFieldEvent, TextFieldPart};
 
-parallax_widgets::init(cx); // once at launch (binds the field's keys), then Theme::set
-let email = cx.new(|cx| TextField::new("email", cx).label("Email").placeholder("you@example.com").max_length(80));
-cx.subscribe(&email, |_, field, event: &TextFieldEvent, cx| { /* Change, Submit, Select(selection) */ }).detach();
+let email = cx.new(|cx| TextField::new("email", cx).label("Email").description("We reply here").required(true));
+let notes = cx.new(|cx| TextField::new("notes", cx).label("Notes").multi_line(3, Some(6), Some(Chord::Secondary)));
+cx.subscribe(&email, |_, field, event: &TextFieldEvent, cx| { /* Change, Submit, Select, Focus, Blur */ }).detach();
 ```
 
-| Builder | What it does |
+| Builder / setter | What it does |
 |---|---|
-| `new(id, cx)` | element and accessibility id; an empty, editable field |
-| `label(…)` | the accessible name (`aria_label`) |
-| `placeholder(…)` | drawn dimmed while empty; the node's AccessKit `placeholder` (screen readers read it as the hint) |
-| `configuration(TextInputConfiguration)` | keyboard type, autofill, IME action; `secure` makes a password field |
-| `editing(Editing)` | `Editable`, `ReadOnly` or `Disabled` (also `set_editing` at runtime) |
-| `max_length(n)` | at most `n` grapheme clusters |
-| `mask(MaskPattern)` | formats each committed edit; a shaped mask becomes the placeholder |
-| `leading(…)`, `trailing(…)` | an element before or after the text, built each render |
+| `label`, `placeholder`, `description` | accessible name; dimmed text while empty (AccessKit `placeholder`); helper text under the field (`description`) |
+| `invalid(msg)` / `set_invalid(Option)`, `required` | danger outline, the message in the helper's place (fades in), AccessKit `invalid`; `required` |
+| `configuration` / `set_configuration`, `set_secure` | keyboard, autofill, IME action; `secure` draws it masked (a reveal button flips it) |
+| `editing` / `set_editing` | `Editable`, `ReadOnly` (focus, select, copy) or `Disabled` (no focus or input) |
+| `multi_line(min, max, submit)` | wraps; grows from `min` to `max` rows (`None`: no bound), then scrolls; Enter breaks the line, the `submit` chord submits |
+| `max_length`, `mask`, `leading`, `trailing` | Flutter's length formatter; gpui-base's `MaskPattern`; slots before and after the text |
+| `text`, `set_text`, `selection`, `set_selection`, `focus` | read and set the value (an undo step, no `Change`), the selection (clamped), focus plus the keyboard |
 
-`text()` reads the text (a masked field's masked text: `MaskPattern::unmask` gives the raw one); `set_text` replaces
-it without a `Change` event. hello's `watch_field` shows a subscription.
+A single-line field submits on every Enter chord; a multi-line one inserts a line break unless the chord is its
+`submit` (`Chord::Secondary` is Cmd+Enter on Apple hosts, Ctrl+Enter elsewhere). A single-line field turns pasted
+line breaks into spaces; a multi-line one keeps them (`\r\n` → `\n`).
 
-## What each part does
+## Scrolling and the keyboard
 
-- **Editing state:** one enum, `parallax_ext::text_field_a11y::Editing`, re-exported here. `Editable` takes every
-  edit. `ReadOnly` focuses, selects and copies; typing, the IME, paste, cut, deletes and screen-reader edits are
-  refused (the platform is told the text did not change), `accepts_text_input` is false so no keyboard opens, and its
-  toolbar offers only Copy and Select all. `Disabled` takes no focus, pointer, IME or selection, draws at the theme's
-  disabled opacity, and its node is `disabled` with no editing action. A field disabled while focused blurs.
-- **Secure input:** drawn as one `gpui::PASSWORD_MASKING_CHARACTER` per character (offsets map between the text and
-  the masks, [element.rs](../crates/widgets/src/text_field/element.rs)); never copied or cut; its node is a
-  `PasswordInput`, masked by GPUI always (patch 0081). Flutter's brief show of the last typed character is not
-  ported.
-- **Max length:** Flutter's `LengthLimitingTextInputFormatter`
-  ([text_formatter.rs](../crates/ext/src/text_formatter.rs)). How an IME's composing text past the limit is treated
-  is the behaviour table's `max_length` column ([behaviour.md](behaviour.md)): Android and Windows cut it at once,
-  iOS, macOS, Linux and the web let it pass until it commits.
-- **Mask:** gpui-base's [`MaskPattern`](../crates/widgets/src/text_field/mask_pattern.rs): `9` digit, `A` letter,
-  `#` either, `*` anything, other characters literal; or `MaskPattern::number(separator)` for grouped numbers
-  (full-width digits are normalized). An edit the mask cannot hold is refused unless the old text was already
-  invalid. It applies when composition ends, not to composing text. The mask runs before the max length.
-- **Events:** `Change` for every user change (refused edits are none), `Submit` on Enter (the keyboard's action key
-  sends it), `Select` whenever the selection moves.
+The text scrolls inside the field (horizontally on one line, vertically past `max_rows`) so the caret stays in view;
+a wheel or touchpad scroll over overflowing text scrolls it. A focused field also asks the scroll views around it to
+show its caret plus Flutter's 20 px `scrollPadding`, grown by what the on-screen keyboard covers
+(`window.insets().ime`): when it gains focus, on each edit, and when the keyboard's inset changes. Fork patch
+[0111](../patches/0111-scroll-reveals-requested-bounds.patch) makes every scrolling `Div` honour
+`Window::request_autoscroll` (the nearest first, from the next frame, then passes it outwards). Give the scroll
+view room to scroll the last field above the keyboard (bottom padding of `insets().ime.bottom`).
+
+## Styling and motion
+
+The contract is [widgets-styling.md](widgets-styling.md)'s. `Styled` on the field sets the root box (the field plus
+its helper text: width, margin, alignment). Parts (`part(TextFieldPart::…, |s| …)`, `part_state(part, state, …)`):
+
+| Part | Takes |
+|---|---|
+| `Field` | the bordered box: fill, border, radius, padding, height |
+| `Input`, `Leading`, `Trailing` | the text area's and slots' boxes |
+| `Placeholder` | its text colour |
+| `Caret`, `Selection` | background (the caret's colour, the highlight) and, for the caret, width |
+| `HelperText`, `ErrorText` | the lines under the field |
+
+States, layered in this order: `Focused`, `FocusVisible`, `Invalid`, `ReadOnly`, `Disabled` (last). Motion
+(`motion(|m| …)`, `TextFieldMotion`): `focus_ring` (the outline's colour, default `motion.hover`), `error` (the error
+outline and message, `motion.open`), `caret_blink` (`motion.caret_blink`: gpui-base's `CursorBlink`, 500 ms, steady
+for 300 ms after each edit or move; `CursorBlink::steady()` for none). Reduce motion makes the transitions instant
+(parallax-motion) but, as in Flutter, iOS and Android, does not stop the blink.
 
 ## Look
 
-Every colour and size is a token of the app's theme ([widgets-theme.md](widgets-theme.md)), mapped in
-[look.rs](../crates/widgets/src/text_field/look.rs): fill and text `background` / `foreground` (`muted` /
-`muted_foreground` when disabled, as a disabled button), placeholder `muted_foreground`, caret and handles `primary`,
-selection `selection`, outline `input` (`ring` while focused, always `focus_ring_width` wide so nothing shifts),
-toolbar `primary` / `primary_foreground`, magnifier `selection` outlined in `border`. Sizes are the medium control's
-(least height, side padding, font size scaled by the OS's text scale), `radius.md`, and the large control's height and
-padding for the toolbar. The text line keeps the inherited line height, centred (the theme has no line height). hello
-sets a theme in its old colours with a 48 px field and draws its fields at a 32 px line, so the caret, the IME mirror
-and the glyphs its pixel checks find did not move.
+Every value is a theme token ([look.rs](../crates/widgets/src/text_field/look.rs)): fill and text
+`background` / `foreground` (`muted` when disabled), placeholder and helper `muted_foreground`, caret and handles
+`primary`, selection `selection`, outline `input` / `ring` focused / `danger` invalid, toolbar `primary`. The least
+height is the medium control's or the touch-target minimum, whichever is larger; the helper text is the small
+control's size.
 
 ## Tests
 
-`cargo test -p parallax-widgets` ([tests.rs](../crates/widgets/src/text_field/tests.rs)), on GPUI's test platform:
-`editing_rows` (typing, deletes, IME, single-line, read-only, disabled, masks, max length per enforcement),
-`event_rows`, `a11y_rows` (label, placeholder, password, read-only and disabled flags), the secure drawing and copy
-check, and the mouse and touch selection tables moved from hello. The mask's own tables (gpui-base's tests) are in
-`mask_pattern/tests.rs`; the formatter's (Flutter's) in `cargo test -p parallax-ext text_formatter`. Live checks still
-run through hello: [text-selection-tests.md](text-selection-tests.md#live-checks), [android-smoke.md](android-smoke.md),
-[examples-a11y.md](examples-a11y.md).
+`cargo test -p parallax-widgets text_field`: [tests.rs](../crates/widgets/src/text_field/tests.rs) (editing, events,
+a11y, mouse and touch selection), [tests/keys.rs](../crates/widgets/src/text_field/tests/keys.rs) (every binding on
+every host family), [tests/behaviour.rs](../crates/widgets/src/text_field/tests/behaviour.rs) (scrolling, focus,
+invalid, secure, blink, touch height, scroll into view above the keyboard, multi-line rows, styles and motion),
+`undo::tests` (Flutter's undo cases) and `blink_cursor::tests` (gpui-base's). The demo's Text field screen and its
+check rows: [widgets-checks.md](widgets-checks.md).
