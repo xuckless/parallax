@@ -23,6 +23,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   Theme: a `lists` token group (`ListTokens`) and `motion.swipe`, `motion.refresh_snap`, `motion.refresh_dismiss`.
 - `examples/widgets`: a Lists screen (settings list, card, avatars, a 503-row inbox with pull to refresh and swipe
   actions) and its check rows.
+- Accessibility custom actions (`aria_custom_action`, GPUI patch 0120) reach screen readers on Android, iOS, macOS
+  (AccessKit fork patch 0021), Linux (0020) and the web (a button each); docs/widgets-a11y-props.md#custom-actions.
 - `parallax-widgets` `TextField`: the text sits in a GPUI scroll view, so a finger drag scrolls overflowing text
   (vertical in a text area, horizontal in a single line) with the platform's physics and flings, long press,
   double tap and handles still select, and at the text's edge the drag goes on to the page (patch 0111 now also
