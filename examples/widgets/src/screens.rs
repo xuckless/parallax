@@ -91,6 +91,8 @@ pub struct Screens {
     /// Select and combobox: a fruit (Cherry chosen, Blueberry disabled) and a language typed with suggestions.
     fruit: Entity<SelectState>,
     language: Entity<ComboboxState>,
+    /// A city by region (groups), with each city's country (descriptions); Nairobi chosen, clearable.
+    city: Entity<SelectState>,
     /// Overlays: what the menu, dialog or sheet last did (a polite live status), the menu's check row, and the
     /// tooltip's trigger (the screen's first control).
     last: &'static str,
@@ -137,6 +139,22 @@ impl Screens {
                     window,
                     cx,
                 )
+            }),
+            city: cx.new(|cx| {
+                // (region, city, country): one group per region.
+                const CITIES: [(&str, &str, &str); 7] = [
+                    ("Africa", "Lagos", "Nigeria"),
+                    ("Africa", "Nairobi", "Kenya"),
+                    ("Americas", "New York", "United States"),
+                    ("Americas", "Newark", "United States"),
+                    ("Americas", "São Paulo", "Brazil"),
+                    ("Asia", "New Delhi", "India"),
+                    ("Asia", "Tokyo", "Japan"),
+                ];
+                let cities = CITIES.map(|(region, city, country)| {
+                    SelectItem::new(city).group(region).description(country)
+                });
+                SelectState::new(cities.to_vec(), Some(1), cx)
             }),
             last: "none",
             wrap: false,
@@ -232,8 +250,9 @@ fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .into_any_element()
 }
 
-/// A select (Enter, Space or a press opens it; arrows, Home/End and letters move; Enter chooses) and a combobox
-/// (typing filters the languages; Down and Enter choose one).
+/// A select (Enter, Space or a press opens it; arrows, Home/End and letters move; Enter chooses), a combobox
+/// (typing filters the languages; Down and Enter choose one; a tap on the field opens it; ✕ clears) and a grouped,
+/// described, clearable select of cities (letters with Space find "New York").
 fn select(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     column("screen-select", "Select and Combobox", cx)
         .child(
@@ -245,7 +264,16 @@ fn select(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .child(
             Combobox::new("combobox-language", &demo.screens.language)
                 .label("Language")
+                .cleanable(true)
                 .accessibility_id("combobox-language"),
+        )
+        .child(
+            Select::new("select-city", &demo.screens.city)
+                .label("City")
+                .placeholder("Pick a city")
+                .description("Grouped by region")
+                .cleanable(true)
+                .accessibility_id("select-city"),
         )
         .into_any_element()
 }

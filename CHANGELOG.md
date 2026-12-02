@@ -119,6 +119,31 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   the `MenuBuilder` trait (import it, or `parallax_widgets::*`). `SizeTokens` has `menu_max_width` and
   `menu_max_height`; code building it by hand sets them.
 
+### Changed (select and combobox; API changes, nothing published yet)
+
+- `SelectEvent::Change` and `ComboboxEvent::Change` carry `Option<usize>` (`None`: the choice was cleared);
+  `ComboboxEvent::Query(text)` reports each user edit. `SelectState::set_items` takes the window and keeps the
+  choice by value (`SelectItem::value`, the label by default); `select_list::transition` takes a loading flag.
+- An empty select or combobox list no longer opens a blank box (React Aria); hover no longer scrolls the list.
+- A combobox follows React Aria's text rules: emptying the field clears the choice, leaving it (or Enter while
+  closed) reverts edited text, or with `allows_custom_value(true)` keeps it and clears the choice. The default
+  filter is `contains` (was a prefix match); `with_filter` takes any function.
+
+### Added (select and combobox)
+
+- Groups with headers and dividers, descriptions, icons, `render_item` rows with ellipsis, a check on the chosen
+  option, `set_loading` (a loading row; the listbox reads busy), `cleanable` (a touch-sized clear button),
+  `menu_width`, `menu_max_height`; only the visible rows are built (GPUI's `uniform_list`). The list's height follows
+  the room beside the trigger and it flips above it (the overlay layer). Right-to-left layout mirrors trigger and rows.
+- `Select`: `selected_value`/`set_selected_value`, Space within a type-ahead search types a space, `description`,
+  `invalid` + `error`, `required`, `render_value`. `Combobox`: `set_items`, `set_selected_index`,
+  `set_selected_value`, `clear_selection`, a finger's tap on the field opens the list, a touch-sized caret.
+- Screen readers: `has_popup` listbox, `controls` the listbox, a combobox's `autocomplete` list, and its highlighted
+  option announced through patch 0109's active-descendant claim.
+- Styling (docs/widgets-styling.md): `ListPart` part and `State` part-state styles and `ListMotion` (open, close,
+  highlight) overrides on both; `render_value` slot on `Select`.
+  docs/widgets-select.md, docs/widgets-select-parity.md.
+
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
 
 Motion (ROADMAP.md, Phase 7), opening the v0.3.x line: the new `parallax-motion` crate, re-exported by `parallax`, with

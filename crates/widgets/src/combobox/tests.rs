@@ -11,6 +11,7 @@ use gpui::{
 
 use super::*;
 use crate::{button::tests::tap, test_support::init_with_theme, text_field::TextField};
+use gpui::SharedString;
 
 /// Six languages; "Perl" (3) is disabled.
 fn languages() -> Vec<SelectItem> {
@@ -21,11 +22,15 @@ fn languages() -> Vec<SelectItem> {
         .collect()
 }
 
+/// Builder steps a test adds to the combobox (cleanable, ...).
+type Configure = fn(Combobox) -> Combobox;
+
 struct Harness {
     state: Entity<ComboboxState>,
-    disabled: bool,
+    configure: Configure,
     after: FocusHandle,
-    changes: Rc<RefCell<Vec<usize>>>,
+    changes: Rc<RefCell<Vec<Option<usize>>>>,
+    queries: Rc<RefCell<Vec<SharedString>>>,
     _subscription: gpui::Subscription,
 }
 
@@ -34,13 +39,12 @@ impl Render for Harness {
         div()
             .flex()
             .flex_col()
-            .child(
+            .child((self.configure)(
                 Combobox::new("language", &self.state)
                     .label("Language")
                     .accessibility_id("language")
-                    .disabled(self.disabled)
                     .w(px(200.)),
-            )
+            ))
             .child(
                 div()
                     .track_focus(&self.after.clone().tab_stop(true))
@@ -58,12 +62,27 @@ fn harness(
     items: Vec<SelectItem>,
     disabled: bool,
 ) -> (&mut VisualTestContext, Entity<Harness>) {
+    let configure: Configure = match disabled {
+        true => |combobox| combobox.disabled(true),
+        false => |combobox| combobox,
+    };
+    harness_with(cx, items, None, false, configure)
+}
+
+/// [`harness`] with a chosen option, custom values allowed or not, and builder steps.
+fn harness_with(
+    cx: &mut TestAppContext,
+    items: Vec<SelectItem>,
+    selected: Option<usize>,
+    custom_value: bool,
+    configure: Configure,
+) -> (&mut VisualTestContext, Entity<Harness>) {
     cx.update(init_with_theme);
     let (view, cx) = cx.add_window_view(move |window, cx| {
         let state = cx.new(|cx| {
             ComboboxState::new(
                 items,
-                None,
+                selected,
                 |cx| {
                     TextField::new("language-field", cx)
                         .label("Language")
@@ -72,22 +91,29 @@ fn harness(
                 window,
                 cx,
             )
+            .allows_custom_value(custom_value)
         });
         let changes = Rc::new(RefCell::new(Vec::new()));
+        let queries = Rc::new(RefCell::new(Vec::new()));
         let subscription = cx.subscribe(&state, {
-            let changes = changes.clone();
+            let (changes, queries) = (changes.clone(), queries.clone());
             move |_, _, event: &ComboboxEvent, _| match event {
                 ComboboxEvent::Change(ix) => changes.borrow_mut().push(*ix),
+                ComboboxEvent::Query(text) => queries.borrow_mut().push(text.clone()),
             }
         });
         Harness {
             state,
-            disabled,
+            configure,
             after: cx.focus_handle(),
             changes,
+            queries,
             _subscription: subscription,
         }
     });
+    // An active window, so focus moving away from the field is a blur.
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     draw(cx);
     cx.update(|window, cx| {
         let focus = view.read(cx).state.focus_handle(cx);
@@ -112,7 +138,7 @@ struct Seen {
     active: Option<usize>,
     text: String,
     selected: Option<usize>,
-    changes: Vec<usize>,
+    changes: Vec<Option<usize>>,
     focus_moved_on: bool,
 }
 
@@ -153,7 +179,7 @@ fn closed(text: &str, chosen: Option<usize>) -> Seen {
         active: None,
         text: text.into(),
         selected: chosen,
-        changes: chosen.into_iter().collect(),
+        changes: chosen.into_iter().map(Some).collect(),
         focus_moved_on: false,
     }
 }
@@ -205,16 +231,12 @@ fn a_disabled_combobox_ignores_keys(cx: &mut TestAppContext) {
     }
 }
 
-/// An empty list opens with nothing active; Enter closes without choosing; text finds no match.
+/// An empty list does not open (React Aria's `allowsEmptyCollection` false): no blank box. (It used to open one.)
 #[gpui::test]
 fn an_empty_list(cx: &mut TestAppContext) {
-    let nothing_open = Seen {
-        active: None,
-        ..open(0, "")
-    };
     let rows = [
-        ("down opens with nothing active", "down", nothing_open),
-        ("enter closes", "down enter", closed("", None)),
+        ("down does not open", "down", closed("", None)),
+        ("enter does nothing", "down enter", closed("", None)),
         ("text matches nothing", "a", closed("a", None)),
     ];
     for (name, keys, expected) in rows {
@@ -339,4 +361,240 @@ fn the_accessibility_tree(cx: &mut TestAppContext) {
         .find(|(_, node)| node.role() == A11yRole::ComboBox)
         .and_then(|(_, node)| node.is_expanded());
     assert_eq!(expanded, Some(false));
+}
+
+/// React Aria's `useComboBoxState` rules for typed text, Rust (0) chosen: editing keeps the choice until the field
+/// is left; leaving (or Enter while closed) reverts the text to the chosen label, or with custom values lets it
+/// stand and clears the choice; clearing the text clears the choice at once. (Edited text used to leave a stale
+/// choice behind.)
+#[gpui::test]
+fn typed_text_commits_or_reverts(cx: &mut TestAppContext) {
+    let rust = |text: &str, open: bool, changes: Vec<Option<usize>>, moved: bool| Seen {
+        open,
+        active: open.then_some(0),
+        text: text.into(),
+        selected: Some(0),
+        changes,
+        focus_moved_on: moved,
+    };
+    let none = |text: &str, open: bool, changes: Vec<Option<usize>>, moved: bool| Seen {
+        selected: None,
+        ..rust(text, open, changes, moved)
+    };
+    #[rustfmt::skip]
+    let rows: Vec<(&str, bool, &str, Seen)> = vec![
+        // name, custom values, keys, expected
+        ("editing keeps the choice", false, "backspace", rust("Rus", true, vec![], false)),
+        ("leaving reverts", false, "backspace escape leave", rust("Rust", false, vec![], true)),
+        ("enter while closed reverts", false, "backspace escape enter", rust("Rust", false, vec![], false)),
+        ("leaving unedited does nothing", false, "leave", rust("Rust", false, vec![], true)),
+        ("clearing the text clears the choice", false, "backspace backspace backspace backspace",
+            none("", true, vec![None], false)),
+        ("custom text stands and clears the choice", true, "backspace escape leave",
+            none("Rus", false, vec![None], true)),
+        ("custom: the chosen label stands", true, "backspace t escape leave", rust("Rust", false, vec![], true)),
+    ];
+    for (name, custom, keys, expected) in rows {
+        let (cx, view) = harness_with(cx, languages(), Some(0), custom, |combobox| combobox);
+        // "leave" moves focus to the next stop (the field types a Tab, as it has no tab binding here).
+        for key in keys.split(' ') {
+            match key {
+                "leave" => cx.update(|window, cx| {
+                    let after = view.read(cx).after.clone();
+                    after.focus(window, cx);
+                }),
+                key => cx.simulate_keystrokes(key),
+            }
+            draw(cx);
+        }
+        assert_eq!(seen(cx, &view), expected, "{name}: {keys}");
+    }
+}
+
+/// React Aria's `onInputChange`: every edit by the user is a `Query`; text set from code is not.
+#[gpui::test]
+fn edits_send_queries(cx: &mut TestAppContext) {
+    let (cx, view) = harness(cx, languages(), false);
+    press(cx, "r u backspace");
+    cx.update(|window, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |state, cx| state.set_text("Perl", window, cx));
+    });
+    let queries = view.read_with(cx, |view, _| view.queries.borrow().clone());
+    assert_eq!(queries, ["r", "ru", "r"].map(SharedString::from).to_vec());
+}
+
+/// Options from code: `set_items` keeps the choice by value and refilters; a list closed because nothing matched
+/// reopens when matching options arrive (React Aria's `closedDueToEmpty`); a loading list stays open with a loading
+/// row; `set_selected_value` puts the label in the field without an event.
+#[gpui::test]
+fn options_from_code(cx: &mut TestAppContext) {
+    let (cx, view) = harness(cx, languages(), false);
+    let state = view.read_with(cx, |view, _| view.state.clone());
+    cx.simulate_a11y_activation();
+    press(cx, "z");
+    assert!(
+        !state.read_with(cx, |state, _| state.is_open()),
+        "z matches nothing"
+    );
+    cx.update(|window, cx| state.update(cx, |state, cx| state.set_loading(true, window, cx)));
+    draw(cx);
+    let loading_row = |cx: &mut VisualTestContext| {
+        tree(cx)
+            .nodes
+            .iter()
+            .any(|(_, node)| node.role() == A11yRole::ProgressIndicator)
+    };
+    // Loading opens nothing by itself: the list reopens when options come.
+    let mut items = languages();
+    items.push(SelectItem::new("Zig"));
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| {
+            state.set_items(items, window, cx);
+        })
+    });
+    draw(cx);
+    assert_eq!(seen(cx, &view), open(0, "z"), "Zig arrived: reopened on it");
+    assert!(loading_row(cx), "still loading: a loading row");
+    cx.update(|window, cx| state.update(cx, |state, cx| state.set_loading(false, window, cx)));
+    draw(cx);
+    assert!(!loading_row(cx), "loaded");
+
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| state.set_selected_value("Ruby", window, cx))
+    });
+    let (text, selected) = cx.update(|_, cx| {
+        let state = state.read(cx);
+        (state.text(cx).to_owned(), state.selected_index())
+    });
+    assert_eq!((text.as_str(), selected), ("Ruby", Some(1)));
+    assert!(
+        view.read_with(cx, |view, _| view.changes.borrow().is_empty()),
+        "no events from code"
+    );
+}
+
+/// gpui-kit's `cleanable`: the ✕ (touch-sized, "Clear") empties the field and the choice: `Change(None)`.
+#[gpui::test]
+fn the_clear_button_clears(cx: &mut TestAppContext) {
+    let (cx, view) = harness_with(cx, languages(), Some(1), false, |combobox| {
+        combobox.cleanable(true)
+    });
+    cx.simulate_a11y_activation();
+    draw(cx);
+    let update = tree(cx);
+    let bounds = update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == A11yRole::Button && node.label() == Some("Clear"))
+        .and_then(|(_, node)| node.bounds())
+        .expect("a Clear button");
+    assert!((bounds.x1 - bounds.x0) / 2. >= 48., "touch-sized");
+    let at = point(
+        px(((bounds.x0 + bounds.x1) / 4.) as f32),
+        px(((bounds.y0 + bounds.y1) / 4.) as f32),
+    );
+    tap(cx, at);
+    draw(cx);
+    assert_eq!(
+        seen(cx, &view),
+        Seen {
+            changes: vec![None],
+            ..closed("", None)
+        }
+    );
+}
+
+/// Flutter's `DropdownMenu`: a finger's tap on the field opens the list (a touch user has no Down key); a mouse
+/// click only places the caret. The ▾ is at least the touch-target minimum wide. (Only the ▾'s glyph used to.)
+#[gpui::test]
+fn a_tap_on_the_field_opens(cx: &mut TestAppContext) {
+    type Press = fn(&mut VisualTestContext, Point<gpui::Pixels>);
+    let click: Press = |cx, at| {
+        cx.simulate_click(at, Default::default());
+        draw(cx);
+    };
+    let presses: [(&str, Press, bool); 2] = [("mouse", click, false), ("touch", tap, true)];
+    for (device, press, opens) in presses {
+        let (cx, view) = harness(cx, languages(), false);
+        cx.simulate_a11y_activation();
+        draw(cx);
+        let update = tree(cx);
+        let field = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == A11yRole::TextInput)
+            .and_then(|(_, node)| node.bounds())
+            .expect("the field");
+        let combobox = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == A11yRole::ComboBox)
+            .and_then(|(_, node)| node.bounds())
+            .expect("the combobox");
+        assert!((combobox.x1 - field.x1) / 2. >= 48., "the ▾ is touch-sized");
+        press(
+            cx,
+            point(
+                px(((field.x0 + field.x1) / 4.) as f32),
+                px(((field.y0 + field.y1) / 4.) as f32),
+            ),
+        );
+        draw(cx);
+        assert_eq!(seen(cx, &view).open, opens, "{device}");
+    }
+}
+
+/// Screen readers: the combobox opens a listbox, filters it (`aria-autocomplete="list"`) and, while open, controls
+/// it; the highlighted option is the field's active descendant (patch 0109), so it is announced while focus stays
+/// in the field. (The highlighted option used to be silent.)
+#[gpui::test]
+fn the_active_option_is_announced(cx: &mut TestAppContext) {
+    let (cx, _) = harness(cx, languages(), false);
+    cx.simulate_a11y_activation();
+    for (keys, active) in [("p", "Python"), ("down", "PHP")] {
+        press(cx, keys);
+        let update = tree(cx);
+        let find = |role, label: Option<&str>| {
+            update
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == role && (label.is_none() || node.label() == label))
+                .map(|(id, node)| (*id, node.clone()))
+                .expect("a node")
+        };
+        let (_, combobox) = find(A11yRole::ComboBox, None);
+        let (listbox, _) = find(A11yRole::ListBox, None);
+        let (option, _) = find(A11yRole::ListBoxOption, Some(active));
+        let (field_id, field) = find(A11yRole::TextInput, None);
+        assert_eq!(
+            combobox.has_popup(),
+            Some(gpui::accesskit::HasPopup::Listbox)
+        );
+        assert_eq!(
+            combobox.auto_complete(),
+            Some(gpui::accesskit::AutoComplete::List)
+        );
+        assert_eq!(combobox.controls(), &[listbox]);
+        assert_eq!(update.focus, field_id, "focus stays in the field");
+        assert_eq!(field.active_descendant(), Some(option), "{active}");
+    }
+}
+
+/// React Aria's `commitValue` as a table: (text, chosen label, custom values allowed) → what leaving does.
+#[test]
+fn settle_rows() {
+    let rust = SharedString::from("Rust");
+    #[rustfmt::skip]
+    let rows: [(&str, &str, Option<&SharedString>, bool, Settle); 6] = [
+        ("the chosen label stands", "Rust", Some(&rust), false, Settle::Keep),
+        ("nothing chosen, nothing typed", "", None, false, Settle::Keep),
+        ("edited: back to the label", "Ru", Some(&rust), false, Settle::Revert(rust.clone())),
+        ("typed, nothing chosen: emptied", "Ru", None, false, Settle::Revert(SharedString::default())),
+        ("custom: replaces the choice", "Ru", Some(&rust), true, Settle::ClearChoice),
+        ("custom, nothing chosen: stands", "Ru", None, true, Settle::Keep),
+    ];
+    for (name, text, chosen, custom, expected) in rows {
+        assert_eq!(settle(text, chosen, custom), expected, "{name}");
+    }
 }

@@ -1,28 +1,43 @@
+// Ports, from longbridge/gpui-kit crates/component/src @ 57db94a (Copyright 2024 - 2026 Longbridge. Apache-2.0, see
+// third_party/gpui-kit/LICENSE): `searchable_list/vec.rs`'s `SelectGroup` (as a group title per item),
+// `searchable_list/delegate.rs`'s default `contains` match, `searchable_list/adapter.rs`'s trailing check on the
+// chosen row, `select.rs`'s `menu_width`/`menu_max_h` (the list as wide as the trigger) and `cleanable` clear button,
+// `list/loading.rs`'s loading rows (one row). From adobe/react-spectrum @ 0621b6d (Copyright 2020 Adobe. Apache-2.0,
+// see third_party/react-aria/LICENSE): `react-aria/src/selection/useSelectableCollection.ts`'s rule that only
+// keyboard and code moves scroll the active option into view, and `react-stately/src/combobox/useComboBoxState.ts`'s
+// rule that an empty list does not open (`allowsEmptyCollection` false). Rows are drawn by GPUI's `uniform_list`, so
+// only the visible ones are built (gpui-base's `virtual_list.rs` is not ported).
+
 //! The list behind [`crate::Select`] and [`crate::Combobox`]: which option is active, what a key, a press or a
 //! typed letter does to it, and the themed listbox that draws it. Decisions are pure functions over plain values
 //! (tested below, one row per state × input); the widgets only apply them. Behaviour follows the WAI-ARIA
 //! Authoring Practices' select-only and editable combobox patterns. See docs/widgets-select.md.
 
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, ops::Range, rc::Rc, time::Duration};
 
 use web_time::Instant;
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, KeyBinding, MouseButton, ParentElement as _, Pixels, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, relative,
+    Anchor, AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyBinding, ListSizingBehavior, MouseButton, ParentElement as _, Pixels, Refineable as _, Role,
+    ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
+    UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder as _, relative,
+    uniform_list,
 };
 
-use parallax_motion::Motion;
+use parallax_motion::{Motion, Transition};
 
 use crate::{
-    A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState, Popup,
+    A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
+    LayoutDirection, MotionTokens, PartStyles, Popup, State, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
 };
 
 /// The key context a select's or combobox's outer element takes while its list is open: Tab and Alt+Up commit then.
 pub(crate) const OPEN_CONTEXT: &str = "ListOpen";
+
+/// The key context an open select's list takes while a type-ahead search runs: Space then types a space.
+pub(crate) const TYPING_CONTEXT: &str = "TypeAhead";
 
 gpui::actions!(
     ui,
@@ -30,12 +45,15 @@ gpui::actions!(
         /// Tab while the list is open: choose the active option, close, and move focus on (APG).
         SelectAndTab,
         /// Shift+Tab while the list is open: choose the active option, close, and move focus back.
-        SelectAndTabPrev
+        SelectAndTabPrev,
+        /// Space during a type-ahead search: part of the search ("New York"), else Space's usual choose (APG).
+        TypeSpace
     ]
 );
 
 /// Keys the ported roots do not bind: Home, End, Page Up and Page Down, Alt+Down (open), and, while open, Alt+Up
-/// (choose and close) and Tab. One row per key and context; add a row to bind another.
+/// (choose and close), Tab, and Space during a type-ahead search. One row per key and context; add a row to bind
+/// another.
 pub(crate) fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("home", SelectFirst, Some("Select")),
@@ -47,6 +65,7 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("alt-up", Confirm { secondary: false }, Some(OPEN_CONTEXT)),
         KeyBinding::new("tab", SelectAndTab, Some(OPEN_CONTEXT)),
         KeyBinding::new("shift-tab", SelectAndTabPrev, Some(OPEN_CONTEXT)),
+        KeyBinding::new("space", TypeSpace, Some(TYPING_CONTEXT)),
     ]);
 }
 
@@ -56,19 +75,62 @@ pub const PAGE_SIZE: usize = 10;
 /// APG's type-ahead window: letters typed within it extend one search, a longer pause starts a new one.
 pub const TYPE_AHEAD_TIMEOUT: Duration = Duration::from_millis(500);
 
-/// One option: what it reads as and whether it can be chosen.
+/// The glyphs the list draws: the trigger's caret, the clear button and the chosen row's check (gpui-kit's
+/// `IconName::ChevronDown`, `Close` and `Check`).
+const CARET: &str = "▾";
+const CLEAR: &str = "✕";
+const CHECK: &str = "✓";
+
+/// One option: the value it stands for, what it reads as, and how it is drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectItem {
+    /// What the option stands for: a select keeps its choice by value when its options change. The label unless
+    /// set.
+    pub value: SharedString,
+    /// The text: drawn, read by screen readers, matched by type-ahead and the combobox filter.
     pub label: SharedString,
+    /// A second, muted line under the label (also the option's accessibility description).
+    pub description: Option<SharedString>,
+    /// A leading glyph or emoji.
+    pub icon: Option<SharedString>,
+    /// The title of the group the option is in (gpui-kit's `SelectGroup`). Options with the same group sit
+    /// together; a new group starts with a divider and, unless its title is empty, a header row.
+    pub group: Option<SharedString>,
     pub disabled: bool,
 }
 
 impl SelectItem {
     pub fn new(label: impl Into<SharedString>) -> Self {
+        let label = label.into();
         Self {
-            label: label.into(),
+            value: label.clone(),
+            label,
+            description: None,
+            icon: None,
+            group: None,
             disabled: false,
         }
+    }
+
+    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    pub fn icon(mut self, icon: impl Into<SharedString>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// Puts the option in the group with this title; an empty title draws only the divider.
+    pub fn group(mut self, title: impl Into<SharedString>) -> Self {
+        self.group = Some(title.into());
+        self
     }
 
     /// A disabled option is drawn and read, but keys skip it and a press does not choose it.
@@ -76,6 +138,108 @@ impl SelectItem {
         self.disabled = disabled;
         self
     }
+}
+
+/// Draws an option's content in place of its label and description: the row (hit box, highlight, check) stays
+/// the list's, and the label stays the option's accessibility name.
+pub type RenderItem = Rc<dyn Fn(&SelectItem, &mut Window, &mut App) -> AnyElement>;
+
+/// The visible pieces of a select or combobox, each styled with `.part(ListPart::…, |s| …)` and
+/// `.part_state(part, State::…, |s| …)` (docs/widgets-styling.md). States set: a trigger's `FocusVisible`, `Open`,
+/// `Invalid`, `Disabled`; an option's `Hovered` (pointer), `Selected` (the highlighted one), `Checked` (the chosen
+/// one), `Disabled`; the surface's and loading row's `Busy` (loading).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListPart {
+    /// The select's trigger box (a combobox's field draws itself).
+    Trigger,
+    /// The chosen label or placeholder in a select's trigger.
+    Value,
+    /// The ▾.
+    Caret,
+    /// The ✕ of a cleanable select or combobox.
+    Clear,
+    /// The list's surface.
+    Surface,
+    /// An option row.
+    Option,
+    /// An option's leading glyph.
+    OptionIcon,
+    /// An option's second line.
+    OptionDescription,
+    /// The chosen option's ✓.
+    Check,
+    /// A group's header row.
+    GroupHeader,
+    /// The loading row.
+    Loading,
+    /// The description or error line under a select.
+    HelpText,
+}
+
+/// Every transition a select's or combobox's list runs. Defaults are the theme's (`motion.open`, `motion.close`,
+/// `motion.hover`), so an app restyles every list with the theme; one widget overrides with `.motion(|m| …)`.
+/// Reduced motion still applies (parallax-motion's `MotionKind` table).
+#[derive(Clone)]
+pub struct ListMotion {
+    /// The list appearing (its opacity 0 → 1).
+    pub open: Transition,
+    /// The list going away.
+    pub close: Transition,
+    /// The highlight fading in on a newly active option.
+    pub highlight: Transition,
+}
+
+impl ListMotion {
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        ListMotion {
+            open: motion.open.clone(),
+            close: motion.close.clone(),
+            highlight: motion.hover.clone(),
+        }
+    }
+
+    pub fn open(mut self, transition: impl Into<Transition>) -> Self {
+        self.open = transition.into();
+        self
+    }
+
+    pub fn close(mut self, transition: impl Into<Transition>) -> Self {
+        self.close = transition.into();
+        self
+    }
+
+    pub fn highlight(mut self, transition: impl Into<Transition>) -> Self {
+        self.highlight = transition.into();
+        self
+    }
+}
+
+/// Whether a combobox shows `item` for the typed text.
+pub type Filter = Rc<dyn Fn(&SelectItem, &str) -> bool>;
+
+/// The default filter: the label contains the text, ignoring case (gpui-kit's `SearchableListDelegate::matches`).
+pub fn contains(item: &SelectItem, query: &str) -> bool {
+    item.label.to_lowercase().contains(&query.to_lowercase())
+}
+
+/// The APG example's filter: the label starts with the text, ignoring case.
+pub fn starts_with(item: &SelectItem, query: &str) -> bool {
+    item.label.to_lowercase().starts_with(&query.to_lowercase())
+}
+
+/// The indices of the options `filter` keeps for `query`: APG list autocomplete.
+pub fn matches(
+    items: &[SelectItem],
+    query: &str,
+    filter: &dyn Fn(&SelectItem, &str) -> bool,
+) -> Vec<usize> {
+    items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| filter(item, query))
+        .map(|(ix, _)| ix)
+        .collect()
 }
 
 /// Where the active option goes. Indices are into the list as shown.
@@ -113,13 +277,15 @@ impl ListPopup {
     }
 }
 
-/// What a key, a press or the controlled root asks of the list.
+/// What a key, a pointer or the controlled root asks of the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListInput {
     /// Open with the active option at the target.
     Open(Target),
-    /// Move the active option while open.
+    /// Move the active option while open (keys, code): the list scrolls it into view.
     Highlight(Target),
+    /// The pointer is over this option: it becomes active, but the list does not scroll under a still pointer.
+    Hover(usize),
     /// Choose the active option and close (Enter, Space, Alt+Up, Tab).
     Commit,
     /// Choose this option and close (a click or tap on it).
@@ -128,26 +294,43 @@ pub enum ListInput {
     Cancel,
 }
 
-/// The next popup state and the option to commit, if any. Inputs that do not apply to the state are rejected: the
-/// state comes back unchanged and nothing is committed. Every pair is listed, so a new input or state must say
-/// what it does here.
+impl ListInput {
+    /// Whether the new active option is scrolled into view: every move but a hover (React Aria scrolls only for
+    /// keyboard and code moves).
+    pub fn reveals(self) -> bool {
+        !matches!(self, ListInput::Hover(_))
+    }
+}
+
+/// The next popup state and the option to commit, if any. `enabled` has one flag per option shown; `loading` says
+/// more are coming. An empty list does not open unless it is loading (React Aria). Inputs that do not apply to the
+/// state are rejected: the state comes back unchanged and nothing is committed. Every pair is listed, so a new
+/// input or state must say what it does here.
 pub fn transition(
     popup: ListPopup,
     input: ListInput,
     selected: Option<usize>,
     enabled: &[bool],
+    loading: bool,
 ) -> (ListPopup, Option<usize>) {
     use ListInput as In;
     use ListPopup::{Closed, Open};
     let is_enabled = |ix: usize| enabled.get(ix).copied().unwrap_or(false);
     let open = |active| Open { active };
     match (popup, input) {
+        (Closed, In::Open(_)) if enabled.is_empty() && !loading => (popup, None),
         (Closed, In::Open(target)) => (open(resolve(target, None, selected, enabled)), None),
-        (Closed, In::Highlight(_) | In::Commit | In::Pick(_) | In::Cancel) => (popup, None),
+        (Closed, In::Highlight(_) | In::Hover(_) | In::Commit | In::Pick(_) | In::Cancel) => {
+            (popup, None)
+        }
         (Open { .. }, In::Open(_)) => (popup, None),
         (Open { active }, In::Highlight(target)) => {
             (open(resolve(target, active, selected, enabled)), None)
         }
+        (Open { active }, In::Hover(ix)) => (
+            open(resolve(Target::Index(ix), active, selected, enabled)),
+            None,
+        ),
         (Open { active }, In::Commit) => (Closed, active.filter(|&ix| is_enabled(ix))),
         (Open { .. }, In::Pick(ix)) if is_enabled(ix) => (Closed, Some(ix)),
         (Open { .. }, In::Pick(_)) => (popup, None),
@@ -209,17 +392,6 @@ pub fn type_ahead(labels: &[(&str, bool)], query: &str, from: Option<usize>) -> 
         .find(|&ix| labels[ix].1 && labels[ix].0.to_lowercase().starts_with(&needle))
 }
 
-/// The indices of the options whose label starts with `query` (case-insensitive): APG list autocomplete.
-pub fn matches(items: &[SelectItem], query: &str) -> Vec<usize> {
-    let query = query.to_lowercase();
-    items
-        .iter()
-        .enumerate()
-        .filter(|(_, item)| item.label.to_lowercase().starts_with(&query))
-        .map(|(ix, _)| ix)
-        .collect()
-}
-
 /// The type-ahead buffer: idle, or a query and when its last letter came.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TypeAhead {
@@ -232,9 +404,7 @@ impl TypeAhead {
     /// [`TYPE_AHEAD_TIMEOUT`].
     pub fn push(&mut self, text: &str, now: Instant) -> &str {
         let query = match std::mem::replace(self, TypeAhead::Idle) {
-            TypeAhead::Typing { mut query, last }
-                if now.duration_since(last) <= TYPE_AHEAD_TIMEOUT =>
-            {
+            TypeAhead::Typing { mut query, last } if within(last, now) => {
                 query.push_str(text);
                 query
             }
@@ -246,18 +416,88 @@ impl TypeAhead {
             TypeAhead::Idle => "",
         }
     }
+
+    /// Whether a search is still running at `now`: a key typed now extends it.
+    pub fn is_typing(&self, now: Instant) -> bool {
+        match self {
+            TypeAhead::Typing { last, .. } => within(*last, now),
+            TypeAhead::Idle => false,
+        }
+    }
+}
+
+fn within(last: Instant, now: Instant) -> bool {
+    now.duration_since(last) <= TYPE_AHEAD_TIMEOUT
+}
+
+/// One line of the drawn list. Every line is one row tall (the list is a `uniform_list`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Line {
+    /// A group's title: not an option, not focusable, not counted in the set.
+    Header { title: SharedString, divider: bool },
+    /// The option at this row of the list as shown.
+    Option { row: usize, divider: bool },
+    /// More options are on their way (gpui-kit's loading rows).
+    Loading { divider: bool },
+}
+
+/// The lines for options in these groups (one entry per option shown): a group starts where the title changes,
+/// with a divider above it (but not above the first line) and a header row unless the title is empty or none.
+/// `loading` adds a loading line at the end.
+pub fn lines(groups: &[Option<&str>], loading: bool) -> Vec<Line> {
+    let mut lines = Vec::with_capacity(groups.len() + 1);
+    for (row, group) in groups.iter().enumerate() {
+        let starts = row > 0 && groups[row - 1] != *group;
+        match group {
+            Some(title) if !title.is_empty() && (row == 0 || starts) => {
+                lines.push(Line::Header {
+                    title: SharedString::from(title.to_string()),
+                    divider: starts,
+                });
+                lines.push(Line::Option {
+                    row,
+                    divider: false,
+                });
+            }
+            _ => lines.push(Line::Option {
+                row,
+                divider: starts,
+            }),
+        }
+    }
+    if loading {
+        lines.push(Line::Loading {
+            divider: !groups.is_empty(),
+        });
+    }
+    lines
+}
+
+/// The line that draws option `row`.
+fn line_of(lines: &[Line], row: usize) -> Option<usize> {
+    lines
+        .iter()
+        .position(|line| matches!(line, Line::Option { row: at, .. } if *at == row))
 }
 
 /// The popup as a widget holds it: its [`ListPopup`] plus what follows from it — the reveal motion (0 closed, 1
-/// open, the theme's open and close transitions), the open-popup registration, and the scroll position, which
-/// follows the active option.
+/// open, the theme's open and close transitions), the open-popup registration, the scroll position, which follows
+/// the active option on keyboard moves, and whether more options are loading.
 pub(crate) struct ListSurface {
     popup: ListPopup,
     reveal: Motion<f32>,
+    /// The active option's highlight: 0 → 1 by `ListMotion::highlight` each time another option becomes active.
+    highlight: Motion<f32>,
+    /// The widget's transitions (the theme's with its override), from its last frame.
+    pub motion: Option<ListMotion>,
     /// Held while open, so a popover around the select knows a popup opened from inside it.
     deferred: Option<DeferredPopover>,
-    pub scroll: ScrollHandle,
-    /// The trigger's width as last laid out: the list is at least as wide.
+    pub scroll: UniformListScrollHandle,
+    /// The option row to scroll into view when the list is next drawn.
+    scroll_to: Option<usize>,
+    /// More options are on their way: the list shows a loading row and opens even while empty.
+    pub loading: bool,
+    /// The trigger's width as last laid out: the list is as wide unless the widget sets a width.
     pub trigger_width: Rc<Cell<Pixels>>,
 }
 
@@ -266,8 +506,12 @@ impl ListSurface {
         Self {
             popup: ListPopup::Closed,
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            highlight: Motion::new(1.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            motion: None,
             deferred: None,
-            scroll: ScrollHandle::new(),
+            scroll: UniformListScrollHandle::new(),
+            scroll_to: None,
+            loading: false,
             trigger_width: Rc::default(),
         }
     }
@@ -281,14 +525,29 @@ impl ListSurface {
         self.popup.is_open() || self.reveal.value() > 0.
     }
 
-    /// The list's opacity this frame.
-    pub fn sample(&mut self, window: &mut gpui::Window, cx: &mut App) -> f32 {
-        self.reveal.sample(window, cx)
+    /// The list's opacity and the highlight's strength this frame.
+    pub fn sample(&mut self, window: &mut gpui::Window, cx: &mut App) -> (f32, f32) {
+        (
+            self.reveal.sample(window, cx),
+            self.highlight.sample(window, cx),
+        )
     }
 
-    pub fn set(&mut self, next: ListPopup, cx: &mut App) {
+    /// The transitions in force: the theme's, with the widget's override.
+    pub fn motion(&self, cx: &App) -> ListMotion {
+        self.motion
+            .clone()
+            .unwrap_or_else(|| ListMotion::from_theme(&cx.theme().motion))
+    }
+
+    /// Moves to `next`; a new active option is scrolled into view when `reveal` (see [`ListInput::reveals`]).
+    pub fn set(&mut self, next: ListPopup, reveal: bool, cx: &mut App) {
+        let motion = self.motion(cx);
+        if next.is_open() && next.active().is_some() && next.active() != self.popup.active() {
+            self.highlight.set(0.);
+            self.highlight.to(1., motion.highlight.clone());
+        }
         if next.is_open() != self.popup.is_open() {
-            let motion = &cx.theme().motion;
             let (target, transition) = match next {
                 ListPopup::Open { .. } => (1., motion.open.clone()),
                 ListPopup::Closed => (0., motion.close.clone()),
@@ -298,7 +557,9 @@ impl ListSurface {
                 .is_open()
                 .then(|| GlobalState::register_deferred_popover(cx));
         }
-        crate::follow_active_item(&self.scroll, self.popup.active(), next.active());
+        if reveal && next.active() != self.popup.active() {
+            self.scroll_to = next.active();
+        }
         self.popup = next;
     }
 }
@@ -338,27 +599,45 @@ pub(crate) struct ListLook {
     /// The handle the open list takes focus with, if focus moves into it (a select's does, a combobox's stays in
     /// the field).
     pub list_focus: Option<FocusHandle>,
+    /// While a type-ahead search runs, the open list takes [`TYPING_CONTEXT`].
+    pub typing: bool,
+    /// The list's width; the trigger's when unset (gpui-kit's `menu_width`).
+    pub width: Option<Pixels>,
+    /// The list's tallest; the theme's `size.list_max_height` when unset (gpui-kit's `menu_max_h`).
+    pub max_height: Option<Pixels>,
+    pub render_item: Option<RenderItem>,
+    /// What the loading row says.
+    pub loading_label: SharedString,
+    /// The app's part styles.
+    pub styles: Rc<PartStyles<ListPart>>,
+    /// The transitions: the theme's with the widget's override.
+    pub motion: ListMotion,
 }
 
 /// The trigger's visible box: input-like (gpui-kit's select look) — `colors.input` outline, `colors.ring` while
-/// focused or open, muted when disabled; `radius.md`; the control size's height, padding and font size. `text` is
-/// the value, or the muted placeholder when `placeholder` is set.
+/// focused or open, `colors.danger` while invalid, muted when disabled; `radius.md`; the control size's height,
+/// padding and font size. `text` is the value, or the muted placeholder when `placeholder` is set; `trailing` is
+/// [`trailing`]'s caret or clear button. Mirrored in right-to-left layout.
 pub(crate) fn trigger_box(
     look: &ListLook,
-    lit: bool,
-    text: Option<SharedString>,
+    outline: Outline,
+    states: &[State],
+    text: AnyElement,
     placeholder: bool,
+    trailing: AnyElement,
     cx: &App,
 ) -> gpui::Div {
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
     let metrics = size.control(look.size);
+    let rtl = LayoutDirection::global(cx).is_rtl();
     let (background, foreground) = match look.disabled {
         true => (colors.muted, colors.muted_foreground),
         false => (colors.background, colors.foreground),
     };
     div()
         .flex()
+        .when(rtl, |this| this.flex_row_reverse())
         .flex_grow(1.)
         .items_center()
         .justify_between()
@@ -367,7 +646,7 @@ pub(crate) fn trigger_box(
         .px(metrics.padding_x)
         .rounded(radius.md)
         .border(size.border_width)
-        .border_color(if lit { colors.ring } else { colors.input })
+        .border_color(outline.color(cx))
         .bg(background)
         .text_color(foreground)
         .text_size(metrics.font_size)
@@ -375,20 +654,106 @@ pub(crate) fn trigger_box(
         .child(
             div()
                 .flex_1()
+                .min_w_0()
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
+                .when(rtl, |this| this.text_right())
                 .when(placeholder, |this| this.text_color(colors.muted_foreground))
-                .children(text),
+                .refine_style(&look.styles.resolve(ListPart::Value, states))
+                .child(text),
         )
-        .child(div().text_color(colors.muted_foreground).child("▾"))
+        .child(trailing)
+        .refine_style(&look.styles.resolve(ListPart::Trigger, states))
+}
+
+/// The states a trigger is in (each flag names its state).
+pub(crate) fn trigger_states(flags: [(bool, State); 4]) -> Vec<State> {
+    flags
+        .into_iter()
+        .filter_map(|(on, state)| on.then_some(state))
+        .collect()
+}
+
+/// A trigger's outline by state, strongest first: invalid, lit (focused or open), plain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Outline {
+    Invalid,
+    Lit,
+    Plain,
+}
+
+impl Outline {
+    pub fn new(invalid: bool, lit: bool) -> Self {
+        match (invalid, lit) {
+            (true, _) => Outline::Invalid,
+            (false, true) => Outline::Lit,
+            (false, false) => Outline::Plain,
+        }
+    }
+
+    pub fn color(self, cx: &App) -> gpui::Hsla {
+        let colors = cx.theme().colors;
+        match self {
+            Outline::Invalid => colors.danger,
+            Outline::Lit => colors.ring,
+            Outline::Plain => colors.input,
+        }
+    }
+}
+
+/// What a clear button does.
+pub(crate) type ClearAction = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// The trigger's trailing control: a ✕ button that runs `clear` (gpui-kit's `cleanable`) when given, else the ▾.
+/// Both are at least the touch-target minimum wide and tall (the extra is transparent and may overhang the visible
+/// box), so a finger can hit them. A press on the ✕ does not reach the trigger. The ✕'s accessibility id is
+/// `<id>-clear`.
+pub(crate) fn trailing(
+    clear: Option<(SharedString, ClearAction)>,
+    look: &ListLook,
+    cx: &App,
+) -> AnyElement {
+    let styles = &look.styles;
+    let theme = cx.theme();
+    let (touch, muted) = (theme.size.min_touch_target, theme.colors.muted_foreground);
+    let slot = div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .min_w(touch)
+        .h(touch)
+        .text_color(muted);
+    match clear {
+        Some((label, clear)) => slot
+            .id("clear")
+            .role(Role::Button)
+            .aria_label(label)
+            .when_some(look.accessibility_id.as_ref(), |this, id| {
+                this.accessibility_id(format!("{id}-clear"))
+            })
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                clear(window, cx);
+            })
+            .child(CLEAR)
+            .refine_style(&styles.resolve(ListPart::Clear, &[]))
+            .into_any_element(),
+        None => slot
+            .child(CARET)
+            .refine_style(&styles.resolve(ListPart::Caret, &[]))
+            .into_any_element(),
+    }
 }
 
 /// The trigger's hit box around `visual` and the anchored list it opens: at least the touch-target minimum tall
 /// (Button's rule); a press toggles the list and focuses `focus_handle`. While shown, the themed listbox: a
-/// `ListBox` node with one `ListBoxOption` per row (position and set size, selected while active, the active
-/// descendant of the focused combobox), rows at least the touch-target minimum tall, scrolling (by wheel or finger)
-/// past `size.list_max_height`; hover moves the active option, a click or tap picks one, a press outside closes.
+/// `ListBox` node with one `ListBoxOption` per option (position and set size, selected while active, the active
+/// descendant of the focused listbox), group headers, a loading row, every row at least the touch-target minimum
+/// tall; only the rows in view are built (`uniform_list`), and the list scrolls (by wheel or finger) past its max
+/// height. Hover moves the active option without scrolling, a click or tap picks one, a press outside closes.
 pub(crate) fn anchored_list<S: ListOwner>(
     state: &Entity<S>,
     visual: gpui::Div,
@@ -397,17 +762,23 @@ pub(crate) fn anchored_list<S: ListOwner>(
     window: &mut Window,
     cx: &mut App,
 ) -> Popup {
-    let opacity = state.update(cx, |state, cx| state.surface_mut().sample(window, cx));
+    let ((opacity, highlight), scroll_to) = state.update(cx, |state, cx| {
+        let surface = state.surface_mut();
+        surface.motion = Some(look.motion.clone());
+        (surface.sample(window, cx), surface.scroll_to.take())
+    });
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
     let (surface_fill, shadow) = (theme.material.surface.fill(), theme.shadow.md.clone());
     let metrics = size.control(look.size);
+    let rtl = LayoutDirection::global(cx).is_rtl();
     let read = state.read(cx);
     let open = read.surface().popup().is_open();
     let trigger_width = read.surface().trigger_width.clone();
 
     let trigger = div()
         .id("trigger")
+        .relative()
         .flex()
         .items_center()
         .min_h(size.min_touch_target)
@@ -429,94 +800,249 @@ pub(crate) fn anchored_list<S: ListOwner>(
                 });
             })
         })
-        .child(visual);
+        .child(visual)
+        // The trigger's width, each frame before the list is laid out: the list matches it from the first frame.
+        .child({
+            let trigger_width = trigger_width.clone();
+            canvas(
+                move |bounds, _, _| trigger_width.set(bounds.size.width),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full()
+            .top_0()
+            .left_0()
+        });
     let popup = Popup::new("popup", trigger)
         .anchor(Anchor::TopLeft)
-        .offset(size.overlay_offset)
-        .on_position({
-            let trigger_width = trigger_width.clone();
-            move |_, trigger: Bounds<Pixels>| trigger_width.set(trigger.size.width)
-        });
+        .offset(size.overlay_offset);
     if !read.surface().is_shown() {
         return popup;
     }
 
     let rows = read.rows();
     let (active, selected, count) = (read.surface().popup().active(), read.selected(), rows.len());
-    let apply = |input: fn(usize) -> ListInput| {
+    let groups: Vec<Option<&str>> = rows.iter().map(|(_, item)| item.group.as_deref()).collect();
+    let loading = read.surface().loading;
+    let lines = Rc::new(lines(&groups, loading));
+    if let Some(line) = scroll_to.and_then(|row| line_of(&lines, row)) {
+        read.surface()
+            .scroll
+            .scroll_to_item(line, ScrollStrategy::Nearest);
+    }
+    // One row height for every line (a uniform list): two text lines when any option has a description.
+    let described = rows.iter().any(|(_, item)| item.description.is_some());
+    let small_font = size.control(ControlSize::Small).font_size;
+    let row_height = size.min_touch_target.max(metrics.height)
+        + if described { small_font } else { Pixels::ZERO };
+    let width = look.width.unwrap_or(trigger_width.get());
+    let max_height = look.max_height.unwrap_or(size.list_max_height);
+    let scroll = read.surface().scroll.clone();
+
+    let draw_lines = {
         let state = state.clone();
-        move |row: usize, window: &mut Window, cx: &mut App| {
-            state.update(cx, |state, cx| state.apply(input(row), window, cx))
+        // A select focuses its list; a combobox keeps focus in its field (`focus_handle`).
+        let descendant_of = look.list_focus.is_none().then(|| focus_handle.clone());
+        let (lines, accessibility_id, render_item, loading_label, styles) = (
+            lines.clone(),
+            look.accessibility_id.clone(),
+            look.render_item.clone(),
+            look.loading_label.clone(),
+            look.styles.clone(),
+        );
+        move |range: Range<usize>, window: &mut Window, cx: &mut App| -> Vec<AnyElement> {
+            // The options these lines draw, copied out so `render_item` can borrow the app.
+            let read = state.read(cx);
+            let rows = read.rows();
+            // (line index, line, the option it draws: index and a copy)
+            type Visible = (usize, Line, Option<(usize, SelectItem)>);
+            let visible: Vec<Visible> = range
+                .filter_map(|ix| lines.get(ix).map(|line| (ix, line)))
+                .map(|(ix, line)| {
+                    let option = match line {
+                        Line::Option { row, .. } => rows
+                            .get(*row)
+                            .map(|(item_ix, item)| (*item_ix, (*item).clone())),
+                        Line::Header { .. } | Line::Loading { .. } => None,
+                    };
+                    (ix, line.clone(), option)
+                })
+                .collect();
+            let theme = cx.theme();
+            let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+            let row = |divider: bool| {
+                div()
+                    .flex()
+                    .when(rtl, |this| this.flex_row_reverse())
+                    .items_center()
+                    .flex_shrink_0()
+                    .gap(metrics.gap)
+                    .h(row_height)
+                    .px(metrics.padding_x)
+                    .text_size(metrics.font_size)
+                    .line_height(relative(1.))
+                    .when(divider, |this| {
+                        this.border_t(size.border_width).border_color(colors.border)
+                    })
+            };
+            let text = || {
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .when(rtl, |this| this.text_right())
+            };
+            let apply = |input: fn(usize) -> ListInput| {
+                let state = state.clone();
+                move |row: usize, window: &mut Window, cx: &mut App| {
+                    state.update(cx, |state, cx| state.apply(input(row), window, cx))
+                }
+            };
+            visible
+                .into_iter()
+                .map(|line| match line {
+                    (ix, Line::Header { title, divider }, _) => row(divider)
+                        .id(("line", ix))
+                        .role(Role::Group)
+                        .aria_label(title.clone())
+                        .text_color(colors.muted_foreground)
+                        .child(text().flex_1().child(title))
+                        .refine_style(&styles.resolve(ListPart::GroupHeader, &[]))
+                        .into_any_element(),
+                    (ix, Line::Loading { divider }, _) => row(divider)
+                        .id(("line", ix))
+                        .role(Role::ProgressIndicator)
+                        .aria_label(loading_label.clone())
+                        .text_color(colors.muted_foreground)
+                        .child(text().flex_1().child(loading_label.clone()))
+                        .refine_style(&styles.resolve(ListPart::Loading, &[State::Busy]))
+                        .into_any_element(),
+                    (_, Line::Option { row: at, divider }, Some((item_ix, item))) => {
+                        let is_active = active == Some(at);
+                        let chosen = selected == Some(item_ix);
+                        let (hover, pick) = (apply(ListInput::Hover), apply(ListInput::Pick));
+                        let states: Vec<State> = [
+                            (is_active, State::Selected),
+                            (chosen, State::Checked),
+                            (item.disabled, State::Disabled),
+                        ]
+                        .into_iter()
+                        .filter_map(|(on, state)| on.then_some(state))
+                        .collect();
+                        let content = match &render_item {
+                            Some(render) => render(&item, window, cx),
+                            None => div()
+                                .flex()
+                                .flex_col()
+                                .gap(size.border_width)
+                                .child(text().child(item.label.clone()))
+                                .when_some(item.description.clone(), |this, description| {
+                                    this.child(
+                                        text()
+                                            .text_size(small_font)
+                                            .text_color(colors.muted_foreground)
+                                            .child(description)
+                                            .refine_style(
+                                                &styles
+                                                    .resolve(ListPart::OptionDescription, &states),
+                                            ),
+                                    )
+                                })
+                                .into_any_element(),
+                        };
+                        row(divider)
+                            .id(("option", item_ix))
+                            .role(Role::ListBoxOption)
+                            .when_some(accessibility_id.as_ref(), |this, id| {
+                                this.accessibility_id(format!("{id}-option-{item_ix}"))
+                            })
+                            .aria_label(item.label.clone())
+                            .when_some(item.description.clone(), |this, description| {
+                                this.aria_description(description)
+                            })
+                            .aria_selected(is_active)
+                            .aria_position_in_set(at + 1)
+                            .aria_size_of_set(count)
+                            // The active option is the focus screen readers report: of the focused listbox (a
+                            // select), or of the field that keeps focus (a combobox, patch 0109's claim).
+                            .when(is_active, |this| match &descendant_of {
+                                None => this.aria_active_descendant(),
+                                Some(field) => this.aria_active_descendant_for(field),
+                            })
+                            .rounded(radius.sm)
+                            // Row look by state: disabled, active, chosen, plain.
+                            .map(|this| match (item.disabled, is_active, chosen) {
+                                (true, _, _) => this.text_color(colors.muted_foreground),
+                                (false, true, _) => this
+                                    .bg(colors.accent.opacity(highlight))
+                                    .text_color(colors.accent_foreground),
+                                (false, false, true) => this.bg(colors.muted),
+                                (false, false, false) => this,
+                            })
+                            .when(!item.disabled, |this| {
+                                this.on_hover(move |hovered, window, cx| {
+                                    if *hovered {
+                                        hover(at, window, cx);
+                                    }
+                                })
+                                .on_click(move |_, window, cx| {
+                                    cx.stop_propagation();
+                                    pick(at, window, cx);
+                                })
+                            })
+                            .when_some(item.icon.clone(), |this, icon| {
+                                this.child(
+                                    div().flex_shrink_0().child(icon).refine_style(
+                                        &styles.resolve(ListPart::OptionIcon, &states),
+                                    ),
+                                )
+                            })
+                            .child(div().flex_1().min_w_0().child(content))
+                            .when(chosen, |this| {
+                                this.child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .child(CHECK)
+                                        .refine_style(&styles.resolve(ListPart::Check, &states)),
+                                )
+                            })
+                            .refine_style(&styles.resolve(ListPart::Option, &states))
+                            .when(!item.disabled, |this| {
+                                let hovered = styles.state_style(ListPart::Option, State::Hovered);
+                                this.hover(move |mut style| {
+                                    style.refine(&hovered);
+                                    style
+                                })
+                            })
+                            .a11y_disabled(item.disabled)
+                            .into_any_element()
+                    }
+                    (_, Line::Option { .. }, None) => div().into_any_element(),
+                })
+                .collect()
         }
     };
-    let options: Vec<AnyElement> = rows
-        .into_iter()
-        .enumerate()
-        .map(|(row, (item_ix, item))| {
-            let is_active = active == Some(row);
-            let hover = apply(|row| ListInput::Highlight(Target::Index(row)));
-            let pick = apply(ListInput::Pick);
-            div()
-                .id(("option", item_ix))
-                .role(Role::ListBoxOption)
-                .when_some(look.accessibility_id.as_ref(), |this, id| {
-                    this.accessibility_id(format!("{id}-option-{item_ix}"))
-                })
-                .aria_label(item.label.clone())
-                .aria_selected(is_active)
-                .aria_position_in_set(row + 1)
-                .aria_size_of_set(count)
-                .when(is_active, |this| this.aria_active_descendant())
-                .flex()
-                .items_center()
-                .flex_shrink_0()
-                .min_h(size.min_touch_target.max(metrics.height))
-                .px(metrics.padding_x)
-                .rounded(radius.sm)
-                .text_size(metrics.font_size)
-                .line_height(relative(1.))
-                // Row look by state: disabled, active, chosen, plain.
-                .map(
-                    |this| match (item.disabled, is_active, selected == Some(item_ix)) {
-                        (true, _, _) => this.text_color(colors.muted_foreground),
-                        (false, true, _) => {
-                            this.bg(colors.accent).text_color(colors.accent_foreground)
-                        }
-                        (false, false, true) => this.bg(colors.muted),
-                        (false, false, false) => this,
-                    },
-                )
-                .when(!item.disabled, |this| {
-                    this.on_hover(move |hovered, window, cx| {
-                        if *hovered {
-                            hover(row, window, cx);
-                        }
-                    })
-                    .on_click(move |_, window, cx| {
-                        cx.stop_propagation();
-                        pick(row, window, cx);
-                    })
-                })
-                .child(item.label.clone())
-                .a11y_disabled(item.disabled)
-                .into_any_element()
-        })
-        .collect();
+
     let list = div()
         .id("listbox")
         .role(Role::ListBox)
+        // More options on their way (patch 0110): screen readers say the list is busy.
+        .aria_busy(loading)
         .when_some(look.list_focus, |this, focus| this.track_focus(&focus))
+        .when(look.typing, |this| this.key_context(TYPING_CONTEXT))
         .when_some(look.label, |this, label| this.aria_label(label))
         .when_some(look.accessibility_id, |this, id| {
             this.accessibility_id(format!("{id}-listbox"))
         })
         .opacity(opacity)
+        .when(width > Pixels::ZERO, |this| this.w(width))
+        // The popup caps its content at the room beside the trigger: the list shrinks to it and scrolls.
         .flex()
         .flex_col()
-        .min_w(trigger_width.get())
-        .max_h(size.list_max_height)
-        .overflow_y_scroll()
-        .track_scroll(&read.surface().scroll)
+        .min_h_0()
+        .max_h(max_height)
+        .overflow_hidden()
         .bg(surface_fill)
         .text_color(colors.surface_foreground)
         .border(size.border_width)
@@ -524,6 +1050,15 @@ pub(crate) fn anchored_list<S: ListOwner>(
         .rounded(radius.lg)
         .shadow(shadow)
         .p(size.border_width)
+        .refine_style(&look.styles.resolve(
+            ListPart::Surface,
+            &trigger_states([
+                (false, State::FocusVisible),
+                (true, State::Open),
+                (loading, State::Busy),
+                (false, State::Disabled),
+            ]),
+        ))
         .occlude()
         .on_mouse_down_out({
             let state = state.clone();
@@ -531,14 +1066,21 @@ pub(crate) fn anchored_list<S: ListOwner>(
                 state.update(cx, |state, cx| state.apply(ListInput::Cancel, window, cx))
             }
         })
-        .children(options);
+        .child(
+            uniform_list("options", lines.len(), draw_lines)
+                .track_scroll(&scroll)
+                .with_sizing_behavior(ListSizingBehavior::Infer)
+                .w_full()
+                .min_h_0()
+                .max_h(max_height),
+        );
     popup.content(list)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ListInput::{Cancel, Commit, Highlight, Pick};
+    use ListInput::{Cancel, Commit, Highlight, Hover, Pick};
     use ListPopup::{Closed, Open};
 
     /// `ListInput::Open`, named apart from `ListPopup::Open`.
@@ -732,35 +1274,158 @@ mod tests {
                 None,
             ),
             ("open cancel", open(3), Cancel, Some(0), Closed, None),
+            ("closed rejects hover", Closed, Hover(1), None, Closed, None),
+            (
+                "open hover an option",
+                open(1),
+                Hover(4),
+                None,
+                open(4),
+                None,
+            ),
+            (
+                "open hover a disabled option: rejected",
+                open(1),
+                Hover(2),
+                None,
+                open(1),
+                None,
+            ),
         ];
         for (name, state, input, selected, next, commit) in rows {
             assert_eq!(
-                transition(*state, *input, *selected, &ENABLED),
+                transition(*state, *input, *selected, &ENABLED, false),
                 (*next, *commit),
                 "{name}"
             );
         }
     }
 
-    /// An empty list opens with nothing active, and keys and Enter do nothing but close.
+    /// An empty list does not open (React Aria's `allowsEmptyCollection` false) unless more options are loading;
+    /// open and loading, keys and Enter do nothing but close.
     #[test]
     fn an_empty_list() {
         let open = Open { active: None };
         #[rustfmt::skip]
-        let rows: &[(&str, ListPopup, ListInput, ListPopup, Option<usize>)] = &[
-            ("opens with nothing active", Closed, show(Target::Selected), open, None),
-            ("next stays", open, Highlight(Target::Next), open, None),
-            ("end stays", open, Highlight(Target::Last), open, None),
-            ("enter closes", open, Commit, Closed, None),
-            ("pick is rejected", open, Pick(0), open, None),
+        type Row = (&'static str, bool, ListPopup, ListInput, ListPopup, Option<usize>);
+        let rows: &[Row] = &[
+            // name, loading, state, input, next, commit
+            (
+                "does not open",
+                false,
+                Closed,
+                show(Target::Selected),
+                Closed,
+                None,
+            ),
+            (
+                "opens with nothing active while loading",
+                true,
+                Closed,
+                show(Target::Selected),
+                open,
+                None,
+            ),
+            (
+                "next stays",
+                true,
+                open,
+                Highlight(Target::Next),
+                open,
+                None,
+            ),
+            ("end stays", true, open, Highlight(Target::Last), open, None),
+            ("enter closes", true, open, Commit, Closed, None),
+            ("pick is rejected", true, open, Pick(0), open, None),
         ];
-        for (name, state, input, next, commit) in rows {
+        for (name, loading, state, input, next, commit) in rows {
             assert_eq!(
-                transition(*state, *input, Some(0), &[]),
+                transition(*state, *input, Some(0), &[], *loading),
                 (*next, *commit),
                 "{name}"
             );
         }
+    }
+
+    /// Hover moves the active option without scrolling; every other input scrolls it into view.
+    #[test]
+    fn only_hover_keeps_the_scroll() {
+        let rows = [
+            ("hover", ListInput::Hover(1), false),
+            ("highlight", Highlight(Target::Next), true),
+            ("open", show(Target::Selected), true),
+            ("commit", Commit, true),
+        ];
+        for (name, input, reveals) in rows {
+            assert_eq!(input.reveals(), reveals, "{name}");
+        }
+    }
+
+    /// Groups (gpui-kit's `SelectGroup`): a header where a titled group starts, a divider above every group but the
+    /// first, none for options without a group; the loading row last.
+    #[test]
+    fn lines_rows() {
+        let header = |title: &str, divider| Line::Header {
+            title: SharedString::from(title.to_string()),
+            divider,
+        };
+        let option = |row, divider| Line::Option { row, divider };
+        #[rustfmt::skip]
+        type Row = (&'static str, Vec<Option<&'static str>>, bool, Vec<Line>);
+        let rows: Vec<Row> = vec![
+            (
+                "no groups",
+                vec![None, None],
+                false,
+                vec![option(0, false), option(1, false)],
+            ),
+            (
+                "one group",
+                vec![Some("Fruit"), Some("Fruit")],
+                false,
+                vec![header("Fruit", false), option(0, false), option(1, false)],
+            ),
+            (
+                "two groups",
+                vec![Some("Fruit"), Some("Veg")],
+                false,
+                vec![
+                    header("Fruit", false),
+                    option(0, false),
+                    header("Veg", true),
+                    option(1, false),
+                ],
+            ),
+            (
+                "an untitled group: a divider only",
+                vec![Some("Fruit"), Some("")],
+                false,
+                vec![header("Fruit", false), option(0, false), option(1, true)],
+            ),
+            (
+                "ungrouped after a group",
+                vec![Some("Fruit"), None],
+                false,
+                vec![header("Fruit", false), option(0, false), option(1, true)],
+            ),
+            (
+                "loading",
+                vec![None],
+                true,
+                vec![option(0, false), Line::Loading { divider: true }],
+            ),
+            (
+                "loading, nothing yet",
+                vec![],
+                true,
+                vec![Line::Loading { divider: false }],
+            ),
+        ];
+        for (name, groups, loading, expected) in rows {
+            assert_eq!(lines(&groups, loading), expected, "{name}");
+        }
+        let two = lines(&[Some("Fruit"), Some("Veg")], false);
+        assert_eq!(line_of(&two, 1), Some(3), "option 1 is the fourth line");
     }
 
     /// Page Down and Page Up move ten enabled options, or to the end.
@@ -824,19 +1489,32 @@ mod tests {
             let now = start + Duration::from_millis(at_ms);
             assert_eq!(buffer.push(text, now), query, "{name}");
         }
+        let after = |ms: u64| start + Duration::from_millis(1400 + ms);
+        assert!(
+            buffer.is_typing(after(500)),
+            "still typing at the window's edge"
+        );
+        assert!(!buffer.is_typing(after(501)), "the search ended");
+        assert!(!TypeAhead::Idle.is_typing(start), "idle");
     }
 
+    /// The combobox filters: `contains` (the default, gpui-kit's) and `starts_with` (APG's example).
     #[test]
-    fn autocomplete_matches_by_prefix() {
-        let items = ["Rust", "Ruby", "Python", "rust-analyzer"].map(SelectItem::new);
-        let rows: [(&str, &str, &[usize]); 4] = [
-            ("empty query: everything", "", &[0, 1, 2, 3]),
-            ("prefix, any case", "ru", &[0, 1, 3]),
-            ("longer prefix", "rust", &[0, 3]),
-            ("no match", "go", &[]),
+    fn autocomplete_filters() {
+        let items = ["Rust", "Ruby", "Python", "rust-analyzer", "Crystal"].map(SelectItem::new);
+        type Filter = fn(&SelectItem, &str) -> bool;
+        #[rustfmt::skip]
+        let rows: [(&str, Filter, &str, &[usize]); 7] = [
+            ("contains: empty query, everything", contains, "", &[0, 1, 2, 3, 4]),
+            ("contains: any case, anywhere", contains, "RU", &[0, 1, 3]),
+            ("contains: inside a word", contains, "yst", &[4]),
+            ("contains: no match", contains, "go", &[]),
+            ("starts with: prefix, any case", starts_with, "ru", &[0, 1, 3]),
+            ("starts with: not inside a word", starts_with, "yst", &[]),
+            ("starts with: longer prefix", starts_with, "rust", &[0, 3]),
         ];
-        for (name, query, found) in rows {
-            assert_eq!(matches(&items, query), found, "{name}");
+        for (name, filter, query, found) in rows {
+            assert_eq!(matches(&items, query, &filter), found, "{name}");
         }
     }
 }

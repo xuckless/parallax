@@ -2,65 +2,70 @@
 
 [`Select`](../crates/widgets/src/select.rs) is a dropdown (WAI-ARIA APG's select-only combobox);
 [`Combobox`](../crates/widgets/src/combobox.rs) is an editable one with list autocomplete and automatic selection,
-its input the [`TextField`](widgets-text-field.md). Both sit on gpui-base's controlled roots, ported as
-[`SelectRoot`](../crates/widgets/src/select_root.rs) and [`ComboboxRoot`](../crates/widgets/src/combobox_root.rs)
-([ledger](../third_party/gpui-kit/PORTED.md)), and on the overlay layer ([widgets-overlays.md](widgets-overlays.md)).
-gpui-kit's component select is the look reference.
+its input the [`TextField`](widgets-text-field.md). Both sit on gpui-base's controlled roots
+([`SelectRoot`](../crates/widgets/src/select_root.rs), [`ComboboxRoot`](../crates/widgets/src/combobox_root.rs)) and
+the overlay layer ([widgets-overlays.md](widgets-overlays.md)); the shared list is
+[select_list.rs](../crates/widgets/src/select_list.rs). Ports: gpui-kit's component select, combobox and searchable
+list, React Aria's selection and combobox rules ([ledgers](../third_party/gpui-kit/PORTED.md),
+[React Aria](../third_party/react-aria/PORTED.md)). Feature parity: [widgets-select-parity.md](widgets-select-parity.md).
 
 ```rust
-let fruit = cx.new(|cx| SelectState::new(vec![SelectItem::new("Apple"), SelectItem::new("Kiwi").disabled(true)], Some(0), cx));
-cx.subscribe(&fruit, |_, _, event: &SelectEvent, _| { /* SelectEvent::Change(ix) */ }).detach();
-Select::new("fruit", &fruit).label("Fruit").placeholder("Pick a fruit").accessibility_id("fruit")
-
-let lang = cx.new(|cx| ComboboxState::new(items, None, |cx| TextField::new("lang-field", cx).label("Language"), window, cx));
-Combobox::new("lang", &lang).label("Language")   // ComboboxEvent::Change(ix); lang.read(cx).text(cx)
+let items = vec![SelectItem::new("Nairobi").group("Africa").description("Kenya"), SelectItem::new("Tokyo").value("tyo")];
+let city = cx.new(|cx| SelectState::new(items, Some(0), cx));   // SelectEvent::Change(Option<usize>)
+Select::new("city", &city).label("City").placeholder("Pick a city").cleanable(true).description("Where you live")
+let lang = cx.new(|cx| ComboboxState::new(items, None, |cx| TextField::new("lang-field", cx), window, cx)
+    .with_filter(starts_with).allows_custom_value(true));     // ComboboxEvent::Change(Option<usize>) | Query(text)
 ```
 
 ## How it decides
 
-[select_list.rs](../crates/widgets/src/select_list.rs) holds the decisions as pure functions, each with a table test:
-`transition(ListPopup, ListInput, selected, enabled) → (ListPopup, commit)` (state `Closed` or `Open { active }`;
-inputs `Open(target)`, `Highlight(target)`, `Commit`, `Pick(i)`, `Cancel`; an input that does not apply comes back
-unchanged), `resolve` (where `First`, `Last`, `Next`, `Previous`, `PageDown`/`PageUp`, `Selected`, `Index` land;
-disabled options are skipped, moves stop at the ends, pages are ten options), `type_ahead` (APG: a new letter
-searches after the active option, repeating it cycles, letters within 500 ms extend the query), and `matches`
-(prefix filter). The widgets only apply the result: the reveal motion, the open-popup registration, scrolling to the
-active option, focus and `Change` events.
+Pure functions with table tests: `transition(popup, input, selected, enabled, loading)` (`Open`, `Highlight`,
+`Hover`, `Commit`, `Pick`, `Cancel`; an empty list does not open unless loading; rejected inputs come back
+unchanged), `resolve` (moves skip disabled options, stop at the ends, pages are ten), `type_ahead` (APG; Space
+extends a search running within 500 ms), `matches` with a filter (`contains` by default, `starts_with`, or any
+function), `lines` (group headers, dividers, the loading row) and the combobox's `settle` (React Aria's
+`commitValue`: leaving the field or Enter while closed reverts edited text to the chosen label, or with custom values
+lets it stand and clears the choice; emptying the field clears the choice at once).
+
+Options carry a `value`: a select or combobox keeps its choice by value through `set_items`. Code setters send no
+events: `set_selected_index`/`set_selected_value`, a combobox's `set_text`, `clear_selection`, and `set_loading`
+(a loading row, the listbox reads busy). A combobox list closed because nothing matched reopens when matching
+options arrive while the field has focus.
 
 ## Keys, pointer, touch
 
-The full tables are the doc comments on `Select` and `Combobox`. In short: Down/Alt+Down/Enter/Space open a select
-on its chosen option, Up on the first, Home/End on the first/last, a letter on its match; open, arrows, Home/End,
-Page Up/Down and letters move, Enter/Space/Alt+Up/Tab choose and close (Tab moves focus on), Escape closes. A
-combobox filters as you type and makes the first match active; Down/Up open on the first/last match, Enter puts the
-active label in the field, Escape closes, then clears; Home/End and arrows left/right are the field's caret keys.
-A click or tap on the trigger (a combobox's ▾) toggles, on an option chooses, outside closes. Rows and the trigger's
-hit box are at least `size.min_touch_target` tall (Button's rule); a finger dragged over the list scrolls it and
-chooses nothing (GPUI's touch-to-mouse only clicks on a tap).
+The full tables are the doc comments on `Select` and `Combobox`. Only keys and code scroll the active option into
+view; hover moves it without scrolling. A click or tap on the trigger toggles, on an option chooses, outside closes;
+a finger's tap on a combobox's field opens its list (Flutter), a mouse click places the caret. The ▾ and the ✕ of a
+`cleanable` widget are at least `size.min_touch_target` wide and tall; rows are at least that tall. A drag scrolls.
 
-## Screen readers and focus
+## Size and placement
 
-The root is a `ComboBox` node: label, value (the chosen label or placeholder; a combobox's text), expanded, a Click
-action, `accessibility_id` (`<id>`; the list is `<id>-listbox`, options `<id>-option-<n>`). The list is a labelled
-`ListBox` whose `ListBoxOption`s carry position and set size (GPUI lifts the size onto the list); the active option
-reads as selected. An open select puts keyboard focus on the listbox, as gpui-base does, so the active option is
-the accessibility focus (`aria_active_descendant`); closing gives focus back to the trigger. A combobox keeps focus
-in its field.
+The list is the trigger's width (`menu_width` to change; labels end in an ellipsis), at most `size.list_max_height`
+(`menu_max_height`) and never taller than the room the popup has beside the trigger: it opens below, flips above when
+there is more room there, and keeps clear of the window insets (safe area, on-screen keyboard). Only the rows in view
+are built (GPUI's `uniform_list`), so long lists stay cheap; every line is one row tall (two text lines when any
+option has a description). Right-to-left layout mirrors the trigger and the rows.
 
-## Look
+## Screen readers
 
-Every value is the theme's: trigger outline `colors.input` (`ring` while focused or open), `background`/`foreground`
-(`muted` when disabled), `radius.md`, the `ControlSize` row; list `material.surface`, `border`, `radius.lg`,
-`shadow.md`, at most `size.list_max_height` tall; active row `accent`, chosen row `muted`, disabled row
-`muted_foreground`. Open and close run `motion.open`/`close` (a jump under reduced motion).
+The root is a `ComboBox` node: label, value, expanded, `has_popup` listbox, `controls` its listbox while open, a
+description (the description, or the error while invalid), `invalid`, `required`; a combobox also says
+`autocomplete` list. The list is a labelled `ListBox` (busy while loading) of `ListBoxOption`s with position, set size
+and description; group headers are labelled `Group`s; the loading row a `ProgressIndicator`. A select focuses its
+listbox, so the active option is its active descendant; a combobox keeps focus in its field and the active option
+claims it with patch 0109's `aria_active_descendant_for`, so it is announced. Ids: `<id>`, `<id>-listbox`,
+`<id>-option-<n>`, `<id>-clear`.
 
-## Known gaps
+## Look, parts, states and motion
 
-- A combobox's active option is not the accessibility focus: GPUI paints popups through `deferred`, whose a11y nodes
-  hang off the window rather than the element that opened them, so the focused field is not their ancestor and the
-  active-descendant claim is ignored. Fix: parent deferred a11y nodes under their opener in the fork (reserved patch
-  0108, not written). A select avoids it by focusing the listbox.
-- The list is as wide as the trigger from its second frame (measured through `Popup::on_position`).
+Theme defaults are as gpui-kit's look (`input`/`ring`/`danger` outline, `material.surface`, `accent` active row,
+`muted` chosen row with a ✓). The contract is in [widgets-styling.md](widgets-styling.md): `.w(…)` etc. style the
+outer box; `.part(ListPart::…, |s| …)` and `.part_state(part, State::…, |s| …)` (the shared `State`) layer over the
+theme; `.motion(|m| …)` overrides `ListMotion`. One `Option` style row height sets every row (a uniform list).
 
-Tests: `cargo test -p parallax-widgets select combobox` (APG key rows per state, rejected keys, disabled select and
-options, empty list, mouse and touch, a drag, motion, the tree; gpui-base's own rows in the root files).
+| Parts | States set | Motion (`ListMotion`, theme default) | Slots |
+|---|---|---|---|
+| `Trigger`, `Value`, `Caret`, `Clear`, `Surface`, `Option`, `OptionIcon`, `OptionDescription`, `Check`, `GroupHeader`, `Loading`, `HelpText` | trigger: `FocusVisible`, `Open`, `Invalid`, `Disabled`; option: `Hovered` (pointer), `Selected` (highlighted), `Checked` (chosen), `Disabled`; surface, loading row: `Busy` | `open` (`motion.open`), `close` (`motion.close`), `highlight` (`motion.hover`) | `render_item` (row content), `render_value` (a select's trigger value) |
+
+Tests: `cargo test -p parallax-widgets select combobox`; demo rows in [widgets-checks.md](widgets-checks.md).
