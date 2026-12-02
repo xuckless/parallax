@@ -18,17 +18,19 @@ use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, HitboxBehavior, Hsla,
     InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement, PathBuilder,
     Pixels, Point, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
-    VelocityTracker, VelocityTrackerKind, Window, accesskit::Action, canvas, deferred, div, point,
-    prelude::FluentBuilder as _, px, size, transparent_black,
+    StyleRefinement, Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, Window,
+    accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
+    transparent_black,
 };
 use parallax_motion::{Motion, Release, Transition};
 
 use crate::{
     ActiveTheme as _, ContextMenu, Customize, LayoutDirection, MenuItem, MotionTokens, PartStyles,
-    State, StateStyle, StyledExt as _,
+    State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     menu::{MenuBuilder as _, ShowContextMenu},
+    part_style::{Pointer, apply_part, apply_pointer},
+    pointer::hover_by_touch,
     reorder::{
         MoveRowDown, MoveRowUp, OnReorder, ReorderState, RowReorder, Shift, drag_layer, grip_lines,
         release,
@@ -287,31 +289,17 @@ impl List {
         self.sections.extend(sections);
         self
     }
-
-    /// Refines `part` in every state, for every section and row in the list.
-    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while a row is in `state`: `Hovered`, `Pressed`, `FocusVisible`, `Selected`, `Open` (swiped
-    /// open) or `Disabled`.
-    pub fn part_state(
-        mut self,
-        part: ListPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes every row's transitions, starting from the theme's.
-    pub fn motion(mut self, build: impl Fn(ListMotion) -> ListMotion + 'static) -> Self {
-        self.motion = Some(Rc::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    List,
+    ListPart,
+    parts,
+    "Refines `part` while a row is in `state`: `Hovered`, `Pressed`, `FocusVisible`, `Selected`, `Open` (swiped open) or `Disabled`.",
+    ListMotion,
+    motion,
+    "Changes every row's transitions, starting from the theme's.",
+);
 
 impl Styled for List {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -403,12 +391,6 @@ impl ListSection {
         self
     }
 
-    /// Refines `part` for this section (its surface, header and footer).
-    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
     /// Makes the rows reorderable: each gets a grip (drag it with a mouse or a finger; the list scrolls near its
     /// edges), Alt+Up / Alt+Down (Option on a Mac) moves the focused row, and screen readers get "Move up" and
     /// "Move down" actions. `on_reorder(from, to)` is told where the row ends up; the app moves its data.
@@ -436,6 +418,13 @@ impl ListSection {
     }
 }
 
+crate::state_style::stylable!(
+    ListSection,
+    ListPart,
+    parts,
+    "A section sets no state of its own; here for the shared contract.",
+);
+
 impl Styled for ListSection {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
@@ -448,12 +437,8 @@ impl RenderOnce for ListSection {
         let (colors, lists, radius) = (theme.colors, theme.lists, theme.radius);
         let inherited = self.inherited.unwrap_or_else(Inherited::standalone);
         let style = inherited.style;
-        let parts = inherited.parts.clone();
-        let resolve = |part| {
-            let mut style = parts.resolve(part, &[]);
-            gpui::Refineable::refine(&mut style, &self.parts.resolve(part, &[]));
-            style
-        };
+        let parts = inherited.parts.then(&self.parts);
+        let resolve = |part| parts.resolve(part, &[]);
         // Style → (surface fill, horizontal margin, corner radius). Add a style with a row.
         let (fill, margin, corners) = match style {
             ListStyle::Plain => (colors.background, px(0.), px(0.)),
@@ -553,16 +538,27 @@ struct RowState {
     background: Motion<Hsla>,
     target: Hsla,
     swipe: Swipe,
-    offset: Motion<f32>,
-    tracker: VelocityTracker,
+    /// The swipe: `x` is the row's offset, `y` the finger's travel across it (never drawn: tracked so the release
+    /// velocity has its across part for `Dismiss`). The motion tracks the clamped offset, so toward a side without
+    /// actions the row reads as still, as it is.
+    offset: Motion<Point<Pixels>>,
     width: f32,
-    /// The touch the row competed for, by its start position, until it wins or loses.
-    offered: Option<Point<Pixels>>,
+    /// The swipe's touch, by position.
+    touch: SwipeTouch,
     /// How far a reorder moves the row from its place, and where it is headed.
     shift: Motion<f32>,
     shift_target: f32,
     /// The touch the grip competed for, by its start position.
     grip_offered: Option<Point<Pixels>>,
+}
+
+/// A row's swipe touch: none, offered (the touch it competes for, by its start position) until it wins or loses,
+/// then won (where the drag won: the slop already travelled is not counted).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SwipeTouch {
+    Idle,
+    Offered(Point<Pixels>),
+    Won(Point<Pixels>),
 }
 
 /// What a row does with input.
@@ -733,29 +729,6 @@ impl ListRow {
         self
     }
 
-    /// Refines `part` in every state, over the list's part styles.
-    pub fn part(mut self, part: ListPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the row is in `state`.
-    pub fn part_state(
-        mut self,
-        part: ListPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the row's transitions, starting from the list's (or the theme's).
-    pub fn motion(mut self, build: impl FnOnce(ListMotion) -> ListMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
-
     fn inherit(mut self, inherited: Inherited) -> Self {
         self.inherited = Some(inherited);
         self
@@ -799,17 +772,19 @@ impl ListRow {
     }
 }
 
+crate::state_style::stylable!(
+    ListRow,
+    ListPart,
+    parts,
+    "Refines `part` while the row is in `state`.",
+    ListMotion,
+    motion,
+    "Changes the row's transitions, starting from the list's (or the theme's).",
+);
+
 impl Styled for ListRow {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
-    }
-}
-
-/// The row background for its state: (rest, hovered or highlighted, selected) → fill.
-fn row_fill(rest: Hsla, hover: Hsla, hovered: bool, selected: bool) -> Hsla {
-    match (hovered, selected) {
-        (true, _) | (false, true) => hover,
-        (false, false) => rest,
     }
 }
 
@@ -984,7 +959,8 @@ impl ListRow {
         let theme = cx.theme();
         let (colors, size, lists) = (theme.colors, theme.size, theme.lists);
         let reduce_motion = theme.motion.reduce_motion;
-        let rtl = LayoutDirection::global(cx).is_rtl();
+        let direction = LayoutDirection::global(cx);
+        let rtl = direction.is_rtl();
         let inherited = self.inherited.clone().unwrap_or_else(Inherited::standalone);
         let motion = ListMotion::from_theme(&theme.motion);
         let motion = match &inherited.motion {
@@ -1011,10 +987,9 @@ impl ListRow {
             background: Motion::new(rest).with_reduce_motion(reduce_motion),
             target: rest,
             swipe: Swipe::Closed,
-            offset: Motion::new(0.).with_reduce_motion(reduce_motion),
-            tracker: VelocityTracker::with_kind(VelocityTrackerKind::LeastSquares),
+            offset: Motion::new(Point::default()).with_reduce_motion(reduce_motion),
             width: 0.,
-            offered: None,
+            touch: SwipeTouch::Idle,
             shift: Motion::new(0.).with_reduce_motion(reduce_motion),
             shift_target: 0.,
             grip_offered: None,
@@ -1024,7 +999,11 @@ impl ListRow {
             .clone()
             .unwrap_or_else(|| state.read(cx).focus.clone());
         let hovered = interactive && (state.read(cx).hovered || self.active);
-        let target = row_fill(rest, colors.accent, hovered, selected);
+        // Hovered or selected rows take the accent fill.
+        let target = match (hovered, selected) {
+            (true, _) | (false, true) => colors.accent,
+            (false, false) => rest,
+        };
 
         // Swipe geometry, physical: the trailing side's actions sit on the right in left-to-right layouts.
         let action_width = f32::from(lists.swipe_action_width);
@@ -1040,8 +1019,7 @@ impl ListRow {
             right: right_actions.len() as f32 * action_width,
             full_left: self.full_swipe && !left_actions.is_empty(),
             full_right: self.full_swipe && !right_actions.is_empty(),
-            full_fraction: lists.full_swipe_fraction,
-            fling_velocity: lists.swipe_fling_velocity,
+            dismiss: lists.swipe_dismiss,
         };
         let (background, offset, swipe) = state.update(cx, |state, cx| {
             if state.target != target {
@@ -1049,7 +1027,7 @@ impl ListRow {
                 state.background.to(target, motion.highlight.clone());
             }
             let background = state.background.sample(window, cx);
-            let offset = state.offset.sample(window, cx);
+            let offset = f32::from(state.offset.sample(window, cx).x);
             (background, offset, state.swipe)
         });
         // A full swipe's slide out is done: run the action after this frame, then close.
@@ -1065,7 +1043,7 @@ impl ListRow {
             }
             state.update(cx, |state, _| {
                 state.swipe = Swipe::Closed;
-                state.offset.set(0.);
+                state.offset.set(Point::default());
             });
         }
         let open = matches!(swipe, Swipe::Open(_));
@@ -1108,27 +1086,25 @@ impl ListRow {
         .into_iter()
         .flatten()
         .collect();
-        let parts = inherited.parts.clone();
-        let resolve = |part: ListPart| {
-            let mut style = parts.resolve(part, &states);
-            gpui::Refineable::refine(&mut style, &self.parts.resolve(part, &states));
-            style
-        };
-        let pressed = {
-            let mut style = parts.state_style(ListPart::Row, State::Pressed);
-            gpui::Refineable::refine(
-                &mut style,
-                &self.parts.state_style(ListPart::Row, State::Pressed),
-            );
-            style
-        };
-        let focus_ring = {
-            let mut style = parts.state_style(ListPart::Row, State::FocusVisible);
-            gpui::Refineable::refine(
-                &mut style,
-                &self.parts.state_style(ListPart::Row, State::FocusVisible),
-            );
-            style
+        // The list's styles, then the row's own.
+        let parts = inherited.parts.then(&self.parts);
+        let resolve = |part: ListPart| parts.resolve(part, &states);
+        // GPUI's paint-time states on the theme's look: the row presses as one (its group) and shows the keyboard
+        // ring on its outer box.
+        let (pressed, ring) = match interactive {
+            true => (
+                vec![(
+                    State::Pressed,
+                    Pointer::Press,
+                    StyleRefinement::default().bg(colors.muted),
+                )],
+                vec![(
+                    State::FocusVisible,
+                    Pointer::FocusVisible,
+                    StyleRefinement::default().border_color(colors.ring),
+                )],
+            ),
+            false => (Vec::new(), Vec::new()),
         };
 
         // Slots: leading, text, trailing, accessories.
@@ -1269,13 +1245,6 @@ impl ListRow {
                 this.border_color(colors.ring)
             })
             .left(px(offset))
-            .when(interactive, |this| {
-                this.group_active(GROUP, move |style| {
-                    let mut style = style.bg(colors.muted);
-                    gpui::Refineable::refine(&mut style, &pressed);
-                    style
-                })
-            })
             .children(leading)
             .child(div().flex_grow(1.).min_w_0().child(text))
             .children(trailing)
@@ -1289,8 +1258,15 @@ impl ListRow {
                     lists.row_gap,
                 )
             }))
-            .children(separator)
-            .refine_style(&resolve(ListPart::Row));
+            .children(separator);
+        let surface = apply_part(
+            &parts,
+            ListPart::Row,
+            surface,
+            &states,
+            &pressed,
+            Some(GROUP.into()),
+        );
 
         // The actions a swipe reveals, behind the surface, as wide as the row has moved.
         let accessibility_id = self.accessibility_id.clone();
@@ -1338,7 +1314,7 @@ impl ListRow {
                                 cx.stop_propagation();
                                 state.update(cx, |state, _| {
                                     state.swipe = Swipe::Closed;
-                                    state.offset.set(0.);
+                                    state.offset.set(Point::default());
                                 });
                                 handler(window, cx);
                             })
@@ -1376,32 +1352,34 @@ impl ListRow {
                             let start = event.start_position;
                             match (event.phase, event.start, state.swipe) {
                                 (TouchPhase::Started, TouchDragStart::Down, _) => {
-                                    state.offered = None;
+                                    state.touch = SwipeTouch::Idle;
                                     if hit && !window.default_prevented() {
                                         window.compete_for_touch_drag(TouchDragKind::Horizontal);
-                                        state.offered = Some(start);
+                                        state.touch = SwipeTouch::Offered(start);
                                     }
                                 }
                                 (TouchPhase::Started, TouchDragStart::PastSlop(_), resting)
-                                    if state.offered == Some(start) =>
+                                    if state.touch == SwipeTouch::Offered(start) =>
                                 {
                                     cx.stop_propagation();
-                                    let from = resting.rest(&geometry, rtl);
-                                    state.tracker = VelocityTracker::with_kind(
-                                        VelocityTrackerKind::LeastSquares,
-                                    );
-                                    state.tracker.add_position(now, event.position);
+                                    let from = resting.rest(&geometry, direction);
+                                    state.offset.track(point(px(from), px(0.)), now);
                                     // The slop already travelled: measure from where the drag won.
                                     state.swipe = Swipe::Dragging { from, drag: 0. };
-                                    state.offered = Some(event.position);
+                                    state.touch = SwipeTouch::Won(event.position);
                                 }
                                 (TouchPhase::Moved, _, Swipe::Dragging { from, .. }) => {
                                     cx.stop_propagation();
-                                    let won_at = state.offered.unwrap_or(start);
+                                    let won_at = match state.touch {
+                                        SwipeTouch::Won(at) => at,
+                                        SwipeTouch::Idle | SwipeTouch::Offered(_) => start,
+                                    };
                                     let drag = f32::from(event.position.x - won_at.x);
-                                    state.tracker.add_position(now, event.position);
                                     state.swipe = Swipe::Dragging { from, drag };
-                                    state.offset.track(geometry.offset(from, drag), now);
+                                    let across = event.position.y - won_at.y;
+                                    state
+                                        .offset
+                                        .track(point(px(geometry.offset(from, drag)), across), now);
                                     cx.notify();
                                 }
                                 (
@@ -1410,27 +1388,36 @@ impl ListRow {
                                     Swipe::Dragging { from, drag: moved },
                                 ) => {
                                     cx.stop_propagation();
-                                    let velocity = state.tracker.get_velocity(now).x;
+                                    // Release where it is to read the release velocity, then head where it settles
+                                    // (the velocity carries into that motion).
+                                    let held = state.offset.value();
+                                    state
+                                        .offset
+                                        .release(Release::To(held, swipe_transition.clone()), now);
+                                    let velocity = state.offset.velocity();
+                                    let (velocity, across) =
+                                        (f32::from(velocity.x), f32::from(velocity.y));
                                     let offset = geometry.offset(from, moved);
-                                    let (next, to) = match geometry.settle(from, offset, velocity) {
+                                    let settle = geometry.settle(from, offset, velocity, across);
+                                    let (next, to) = match settle {
                                         Settle::Full { right } => {
                                             // Off to the right runs the actions on the left.
-                                            let side = side_on(!right, rtl);
+                                            let side = side_on(!right, direction);
                                             (
                                                 Swipe::Triggered(side),
-                                                Swipe::Triggered(side).rest(&geometry, rtl),
+                                                Swipe::Triggered(side).rest(&geometry, direction),
                                             )
                                         }
                                         Settle::Rest(0.) => (Swipe::Closed, 0.),
                                         Settle::Rest(to) => {
-                                            (Swipe::Open(side_on(to < 0., rtl)), to)
+                                            (Swipe::Open(side_on(to < 0., direction)), to)
                                         }
                                     };
                                     state.swipe = next;
-                                    state.offered = None;
+                                    state.touch = SwipeTouch::Idle;
                                     state
                                         .offset
-                                        .release(Release::To(to, swipe_transition.clone()), now);
+                                        .to(point(px(to), px(0.)), swipe_transition.clone());
                                     cx.notify();
                                 }
                                 _ => {}
@@ -1450,7 +1437,7 @@ impl ListRow {
             move |cx: &mut App| {
                 state.update(cx, |state, cx| {
                     state.swipe = Swipe::Closed;
-                    state.offset.to(0., transition.clone());
+                    state.offset.to(Point::default(), transition.clone());
                     cx.notify();
                 })
             }
@@ -1501,12 +1488,8 @@ impl ListRow {
             // context menu opens and closes, so the menu's keys and focus return reach it.
             .when(interactive, |this| {
                 this.track_focus(&focus.clone().tab_stop(self.role.is_none()))
-                    .focus_visible(move |style| {
-                        let mut style = style.border_color(colors.ring);
-                        gpui::Refineable::refine(&mut style, &focus_ring);
-                        style
-                    })
             })
+            .map(|this| apply_pointer(&parts, ListPart::Row, this, &ring, None))
             .children(left_panel)
             .children(right_panel)
             .child(surface)
@@ -1516,8 +1499,7 @@ impl ListRow {
             .when(interactive, |this| {
                 let state = state.clone();
                 this.on_hover(move |hovered, window, cx| {
-                    let by_touch = window.last_input_was_touch();
-                    if *hovered && by_touch {
+                    if *hovered && hover_by_touch(window) {
                         return;
                     }
                     state.update(cx, |state, _| state.hovered = *hovered);

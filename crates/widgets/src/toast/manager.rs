@@ -1,10 +1,6 @@
 // Ported from longbridge/gpui-kit crates/base/src/toast.rs @ 57db94a (`ToastManager`, `stack_geometry`). Copyright
 // 2024 - 2026 Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
-// The swipe rule (`swipe_end`) ports flutter/flutter packages/flutter/lib/src/widgets/dismissible.dart @ 3.50.1
-// (`_describeFlingGesture`, `_handleDragEnd`, `_kMinFlingVelocity`, `_kMinFlingVelocityDelta`, `_kDismissThreshold`).
-// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
-//
 // Changed: a toast's phase is one `Life` enum (`Queued`, `Shown` with its own countdown, `Leaving` with why); the
 // enter and exit transitions are parallax-motion motions the host runs, so the manager keeps no transition clock and
 // the host removes a leaving toast when its exit motion ends; one manager-wide set of pause reasons; a queue mode
@@ -371,36 +367,6 @@ pub fn stack_geometry(
     (collapsed_height, expanded_height, offsets)
 }
 
-/// Flutter `Dismissible`'s `_kMinFlingVelocity`: logical pixels per second.
-const MIN_FLING_VELOCITY: f32 = 700.;
-/// `_kMinFlingVelocityDelta`: how much faster along the swipe than across a fling must be.
-const MIN_FLING_VELOCITY_DELTA: f32 = 400.;
-/// `_kDismissThreshold`: the fraction of its size a toast must be dragged to go without a fling.
-const DISMISS_THRESHOLD: f32 = 0.4;
-
-/// Where a released swipe goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SwipeEnd {
-    Dismiss,
-    Back,
-}
-
-/// Flutter `Dismissible._handleDragEnd` for one allowed direction. `extent`: how far the toast moved that way (a
-/// drag the other way stops at 0, as `_handleDragUpdate` does); `size`: the toast's size on that axis; `along` and
-/// `across`: the release velocity in pixels per second, `along` positive toward dismissal.
-pub fn swipe_end(extent: Pixels, size: Pixels, along: f32, across: f32) -> SwipeEnd {
-    // `_describeFlingGesture`: none at no displacement, or too slow, or not mostly along the axis.
-    let fling = extent > px(0.)
-        && along.abs() - across.abs() >= MIN_FLING_VELOCITY_DELTA
-        && along.abs() >= MIN_FLING_VELOCITY;
-    match (fling, along > 0.) {
-        (true, true) => SwipeEnd::Dismiss,
-        (true, false) => SwipeEnd::Back,
-        (false, _) if size > px(0.) && extent / size > DISMISS_THRESHOLD => SwipeEnd::Dismiss,
-        (false, _) => SwipeEnd::Back,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -592,54 +558,5 @@ mod tests {
             (bottom[1].0 + tall_behind[1]) - (bottom[0].0 + tall_behind[0]),
             px(14.)
         );
-    }
-
-    /// Flutter `Dismissible`'s release rule, rows named after dismissible_test.dart's cases.
-    #[test]
-    fn swipe_end_follows_dismissible() {
-        let size = px(100.);
-        // (name, extent, along, across, expected)
-        let rows = [
-            (
-                "drag past the threshold dismisses",
-                px(50.),
-                0.,
-                0.,
-                SwipeEnd::Dismiss,
-            ),
-            (
-                "drag short of the threshold returns",
-                px(30.),
-                0.,
-                0.,
-                SwipeEnd::Back,
-            ),
-            ("fling dismisses", px(10.), 1000., 0., SwipeEnd::Dismiss),
-            (
-                "fling the other way returns",
-                px(60.),
-                -1000.,
-                0.,
-                SwipeEnd::Back,
-            ),
-            ("slow fling is a drag", px(10.), 600., 0., SwipeEnd::Back),
-            (
-                "diagonal fling is a drag",
-                px(10.),
-                900.,
-                700.,
-                SwipeEnd::Back,
-            ),
-            (
-                "fling with no displacement is none",
-                px(0.),
-                2000.,
-                0.,
-                SwipeEnd::Back,
-            ),
-        ];
-        for (name, extent, along, across, expected) in rows {
-            assert_eq!(swipe_end(extent, size, along, across), expected, "{name}");
-        }
     }
 }

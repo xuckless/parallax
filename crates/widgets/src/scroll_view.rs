@@ -20,8 +20,9 @@ use web_time::Instant;
 
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, PartStyles, ScrollbarAxis, Scrollbars, State,
-    StateStyle, StyledExt as _,
+    StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
+    part_style::{apply_pointer, ring_and_press},
     refresh::{RefreshEffect, RefreshInput, RefreshState},
     theme_lists::RefreshRule,
 };
@@ -283,11 +284,10 @@ impl Refresher {
             !self.top.is_animating() && !self.inset.is_animating() && !self.opacity.is_animating();
         if state == RefreshState::Done && resting {
             // `_dismiss`'s end: the indicator is gone, so the next pull starts fresh.
-            self.state = RefreshState::Idle;
+            (self.state, _) = state.next(RefreshInput::Settled, rule, viewport);
             self.opacity.set(1.);
-            self.top.set(f32::from(
-                RefreshState::Idle.indicator_top(rule, viewport, size),
-            ));
+            self.top
+                .set(f32::from(self.state.indicator_top(rule, viewport, size)));
             self.targets = (self.top.value(), 0., 1.);
             cx.notify();
         }
@@ -555,37 +555,17 @@ impl ScrollView {
         self.focus = Some(focus.clone());
         self
     }
-
-    /// Refines `part` in every state.
-    pub fn part(
-        mut self,
-        part: ScrollViewPart,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the scroll view is in `state`: `FocusVisible` (root) or `Busy` (refreshing).
-    pub fn part_state(
-        mut self,
-        part: ScrollViewPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the scroll view's transitions, starting from the theme's.
-    pub fn motion(
-        mut self,
-        build: impl FnOnce(ScrollViewMotion) -> ScrollViewMotion + 'static,
-    ) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    ScrollView,
+    ScrollViewPart,
+    parts,
+    "Refines `part` while the scroll view is in `state`: `FocusVisible` (root) or `Busy` (refreshing).",
+    ScrollViewMotion,
+    motion,
+    "Changes the scroll view's transitions, starting from the theme's.",
+);
 
 impl Styled for ScrollView {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -664,9 +644,6 @@ impl RenderOnce for ScrollView {
         });
         let busy = frame.state.is_refreshing();
         let states: Vec<State> = busy.then_some(State::Busy).into_iter().collect();
-        let focus_ring = self
-            .parts
-            .state_style(ScrollViewPart::Root, State::FocusVisible);
 
         let request = {
             let (refresher, refresh) = (refresher.clone(), self.refresh.clone());
@@ -727,10 +704,15 @@ impl RenderOnce for ScrollView {
                     .min_h_0()
                     .border(size.focus_ring_width)
                     .border_color(gpui::transparent_black())
-                    .focus_visible(move |style| {
-                        let mut style = style.border_color(colors.ring);
-                        gpui::Refineable::refine(&mut style, &focus_ring);
-                        style
+                    // The viewport takes focus, so it shows the root's keyboard ring.
+                    .map(|this| {
+                        apply_pointer(
+                            &self.parts,
+                            ScrollViewPart::Root,
+                            this,
+                            &ring_and_press(colors.ring, None),
+                            None,
+                        )
                     })
                     .on_action({
                         let scroll = scroll_by_key(KeyScroll::Up);

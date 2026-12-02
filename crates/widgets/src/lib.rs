@@ -19,6 +19,7 @@ pub mod styled;
 pub mod text_field;
 pub mod theme;
 pub mod theme_tokens;
+pub mod type_ahead;
 
 // Foundation widgets.
 pub mod button;
@@ -27,6 +28,7 @@ pub mod popover;
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
 pub mod checkbox;
 mod part_style;
+mod pointer;
 pub mod radio;
 pub mod slider;
 pub mod switch;
@@ -134,7 +136,7 @@ pub use select_list::{
     Filter, ListInput, ListPopup, RenderItem, SelectItem, SelectMotion, SelectPart, Target,
     contains, starts_with,
 };
-pub use select_root::SelectRoot;
+pub use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};

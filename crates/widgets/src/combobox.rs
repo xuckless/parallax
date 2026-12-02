@@ -18,15 +18,17 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, PointerDevice,
-    RenderOnce, SharedString, StyleRefinement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder as _,
+    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
+    div, prelude::FluentBuilder as _,
 };
 
 use crate::{
-    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, PartStyles, State,
-    StateStyle, StyledExt as _,
+    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, PartStyles, Semantics,
+    StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
+    pointer::press_by_touch,
+    root::advance_focus,
     select_list::{
         ClearAction, Filter, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT,
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
@@ -463,8 +465,8 @@ impl Combobox {
         self
     }
 
-    /// The id screen-reader tooling sees: the combobox is `<id>`, its list `<id>-listbox`, options
-    /// `<id>-option-<n>`.
+    /// The id screen-reader tooling sees: its list is `<id>-listbox`, options `<id>-option-<n>`, the clear button
+    /// `<id>-clear`. The combobox node is the text field (APG's editable combobox), under the field's own id.
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.accessibility_id = Some(id.into());
         self
@@ -519,31 +521,17 @@ impl Combobox {
         self.clear_label = label.into();
         self
     }
-
-    /// Refines one part of the list in every state (theme → this → state styles; docs/widgets-styling.md). The
-    /// field is a [`TextField`], styled through [`ComboboxState::field`].
-    pub fn part(mut self, part: SelectPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.styles = self.styles.part(part, build);
-        self
-    }
-
-    /// Refines one part while it is in `state`.
-    pub fn part_state(
-        mut self,
-        part: SelectPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.styles = self.styles.part_state(part, state, build);
-        self
-    }
-
-    /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY))`.
-    pub fn motion(mut self, motion: impl FnOnce(SelectMotion) -> SelectMotion + 'static) -> Self {
-        self.motion = Some(Box::new(motion));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    Combobox,
+    SelectPart,
+    styles,
+    "Refines one part while it is in `state`.",
+    SelectMotion,
+    motion,
+    "Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY))`.",
+);
 
 /// Styles the combobox's outer box.
 impl Styled for Combobox {
@@ -607,29 +595,35 @@ impl RenderOnce for Combobox {
                     .when(!disabled && !open, |this| {
                         let state = state.clone();
                         this.capture_any_mouse_down(move |_, window, cx| {
-                            let touch = window
-                                .pointer_source()
-                                .is_some_and(|source| source.device == PointerDevice::Touch);
-                            if touch {
+                            if press_by_touch(window) {
                                 apply(&state, ListInput::Open(Target::Selected), window, cx);
                             }
                         })
                     })
-                    .child(field),
+                    .child(field.clone()),
             )
             .child(trailing(clear, &look, cx));
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
 
-        // The field holds focus, so the root takes none of its own.
+        // The field holds focus, so it is the combobox (APG's editable combobox: role and states on the input; its
+        // value is its text); the root takes no focus and no role of its own.
+        let (label, id) = (self.label, self.accessibility_id);
+        field.update(cx, |field, _| {
+            field.set_a11y_override(Some(Rc::new(move |node| {
+                node.role(Role::EditableComboBox)
+                    .aria_has_popup(gpui::accesskit::HasPopup::Listbox)
+                    .aria_expanded(open)
+                    .aria_autocomplete(gpui::accesskit::AutoComplete::List)
+                    .when_some(label.clone(), |node, label| node.aria_label(label))
+                    .when_some(id.clone(), |node, id| {
+                        node.aria_controls(format!("{id}-listbox"))
+                    })
+            })))
+        });
         let root = ComboboxRoot::new("root")
+            .semantics(Semantics::Input)
             .open(open)
             .disabled(disabled)
-            .when_some(self.label, |this, label| this.accessibility_label(label))
-            .accessibility_value(text)
-            .when_some(self.accessibility_id, |this, id| {
-                this.accessibility_controls(format!("{id}-listbox"))
-                    .accessibility_id(id)
-            })
             .on_open_change({
                 let state = state.clone();
                 move |open, window, cx| {
@@ -651,8 +645,8 @@ impl RenderOnce for Combobox {
             move |window: &mut Window, cx: &mut App| {
                 apply(&state, ListInput::Commit, window, cx);
                 match forward {
-                    true => window.focus_next(cx),
-                    false => window.focus_prev(cx),
+                    true => advance_focus(window, cx, |window, cx| window.focus_next(cx)),
+                    false => advance_focus(window, cx, |window, cx| window.focus_prev(cx)),
                 }
             }
         };

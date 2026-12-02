@@ -56,13 +56,17 @@ use crate::{
     actions::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
+    layout_direction::Mirror,
     logical_anchor,
     positioner::window_margin,
+    root::advance_focus,
     root::{Tab, TabPrev},
+    roving,
     state_style::{Customize, PartStyles, State, StateStyle},
     styled::StyledExt as _,
     theme_tokens::{ColorTokens, MotionTokens},
     tooltip::TooltipLayer,
+    type_ahead::{MENU_TIMEOUT, TypeAhead, type_ahead},
 };
 
 actions!(
@@ -77,9 +81,6 @@ actions!(
 const CONTEXT: &str = "Menu";
 const BUTTON_CONTEXT: &str = "MenuButton";
 const CONTEXT_MENU_CONTEXT: &str = "ContextMenu";
-
-/// How long typed characters keep adding to one type-ahead search (the WAI-ARIA menu example's 500 ms).
-const TYPE_AHEAD_RESET: Duration = Duration::from_millis(500);
 
 /// How many frames a row asked to scroll into view waits to be painted before it is given up (component's
 /// `SCROLL_TO_CHECKED_FRAMES`).
@@ -488,31 +489,14 @@ fn bound_shortcut(
     Some(shortcut_text(keystroke.modifiers(), keystroke.key(), os).into())
 }
 
-/// A move of the highlight.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Nav {
-    Next,
-    Prev,
-    First,
-    Last,
-}
+/// A move of the highlight: the one rule every widget shares.
+pub(crate) use crate::roving::Step as Nav;
 
 /// The row `nav` moves the highlight to, skipping rows that cannot be chosen, wrapping at the ends (component's
 /// `select_down`/`select_up`: Down from nothing is the first row, Up from nothing the last).
 pub(crate) fn navigate(items: &[MenuItem], from: Option<usize>, nav: Nav) -> Option<usize> {
-    let mut choosable = items
-        .iter()
-        .enumerate()
-        .filter(|(_, item)| item.choosable())
-        .map(|(index, _)| index);
-    let first = choosable.clone().next();
-    let last = choosable.clone().next_back();
-    match (nav, from) {
-        (Nav::First, _) | (Nav::Next, None) => first,
-        (Nav::Last, _) | (Nav::Prev, None) => last,
-        (Nav::Next, Some(from)) => choosable.find(|index| *index > from).or(first),
-        (Nav::Prev, Some(from)) => choosable.rfind(|index| *index < from).or(last),
-    }
+    let choosable: Vec<bool> = items.iter().map(MenuItem::choosable).collect();
+    roving::step(&choosable, from, nav, roving::WRAP)
 }
 
 /// What Right or Left does in a menu.
@@ -524,52 +508,22 @@ pub(crate) enum Horizontal {
     Close,
 }
 
-/// (Right pressed, right-to-left layout) → what it does: submenus open toward the end edge. Extend never: four rows.
-pub(crate) fn horizontal(right: bool, rtl: bool) -> Horizontal {
-    match (right, rtl) {
-        (true, false) | (false, true) => Horizontal::Open,
-        (false, false) | (true, true) => Horizontal::Close,
-    }
-}
-
-/// Characters typed in a menu, matched against labels (WAI-ARIA menu: type-ahead).
-#[derive(Default)]
-pub(crate) struct TypeAhead {
-    query: String,
-    last: Option<Instant>,
-}
-
-impl TypeAhead {
-    /// Adds `text` typed at `now`, starting over after [`TYPE_AHEAD_RESET`]; the query so far.
-    pub(crate) fn push(&mut self, text: &str, now: Instant) -> &str {
-        if self
-            .last
-            .is_none_or(|last| now.saturating_duration_since(last) > TYPE_AHEAD_RESET)
-        {
-            self.query.clear();
+/// Right to left, Left opens and Right closes.
+impl Mirror for Horizontal {
+    fn mirrored(self) -> Self {
+        match self {
+            Horizontal::Open => Horizontal::Close,
+            Horizontal::Close => Horizontal::Open,
         }
-        self.last = Some(now);
-        self.query.push_str(&text.to_lowercase());
-        &self.query
     }
 }
 
-/// The row a type-ahead `query` moves to: the next choosable row whose label starts with it. One character searches
-/// after the highlight (repeating it cycles through rows with that letter); more keep the highlight if it still
-/// matches. Wraps; `None` when nothing matches.
-pub(crate) fn type_ahead(items: &[MenuItem], from: Option<usize>, query: &str) -> Option<usize> {
-    let count = items.len();
-    let start = match from {
-        Some(from) if query.chars().count() > 1 => from,
-        Some(from) => from + 1,
-        None => 0,
-    };
-    (0..count)
-        .map(|offset| (start + offset) % count.max(1))
-        .find(|index| {
-            let item = &items[*index];
-            item.choosable() && item.label.to_lowercase().starts_with(query)
-        })
+/// What Right (`right`) or Left does in `direction`: submenus open toward the end edge.
+pub(crate) fn horizontal(right: bool, direction: LayoutDirection) -> Horizontal {
+    direction.mirror(match right {
+        true => Horizontal::Open,
+        false => Horizontal::Close,
+    })
 }
 
 /// Where a row scrolled into view lands.
@@ -915,8 +869,8 @@ pub trait MenuBuilder: Sized {
     }
 
     /// Changes the menu's transitions, starting from the theme's (`.motion(|m| m.open(Spring::default()))`).
-    fn motion(mut self, motion: impl FnOnce(MenuMotion) -> MenuMotion + 'static) -> Self {
-        self.options().motion = Some(Box::new(motion));
+    fn motion(mut self, build: impl Fn(MenuMotion) -> MenuMotion + 'static) -> Self {
+        self.options().motion = Some(Rc::new(build));
         self
     }
 }
@@ -929,7 +883,8 @@ pub struct MenuState {
     /// A dropdown's trigger as last painted: a press on it belongs to its own toggle, not to "outside".
     trigger: Rc<Cell<Bounds<Pixels>>>,
     /// A context menu's element as last painted: Shift+F10 and a controlled open show the menu at its start corner.
-    region: Rc<Cell<Bounds<Pixels>>>,
+    /// `None` until it is painted.
+    region: Rc<Cell<Option<Bounds<Pixels>>>>,
     stage: Stage,
     type_ahead: TypeAhead,
     grace: Option<Grace>,
@@ -949,7 +904,7 @@ impl MenuState {
             trigger: Rc::default(),
             region: Rc::default(),
             stage: Stage::Closed,
-            type_ahead: TypeAhead::default(),
+            type_ahead: TypeAhead::Idle,
             grace: None,
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
             motion: MenuMotion::from_theme(&cx.theme().motion),
@@ -1176,8 +1131,7 @@ impl MenuState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let rtl = LayoutDirection::global(cx).is_rtl();
-        match horizontal(right, rtl) {
+        match horizontal(right, LayoutDirection::global(cx)) {
             Horizontal::Open => {
                 self.open_submenu(depth, true, window, cx);
             }
@@ -1198,8 +1152,8 @@ impl MenuState {
     fn on_tab(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.close(window, cx);
         match forward {
-            true => window.focus_next(cx),
-            false => window.focus_prev(cx),
+            true => advance_focus(window, cx, |window, cx| window.focus_next(cx)),
+            false => advance_focus(window, cx, |window, cx| window.focus_prev(cx)),
         }
     }
 
@@ -1236,8 +1190,12 @@ impl MenuState {
             .levels_mut()
             .and_then(|levels| levels.get(depth))
             .and_then(|level| level.highlighted);
-        let query = self.type_ahead.push(text, now).to_owned();
-        if let Some(index) = type_ahead(&items, from, &query) {
+        let labels: Vec<(&str, bool)> = items
+            .iter()
+            .map(|item| (item.label.as_ref(), item.choosable()))
+            .collect();
+        let query = self.type_ahead.push(text, now, MENU_TIMEOUT);
+        if let Some(index) = type_ahead(&labels, query, from) {
             self.highlight_by_key(depth, Some(index), cx);
         }
     }
@@ -1355,11 +1313,12 @@ fn choose(
 }
 
 /// The start of every menu render: takes this render's options, samples the reveal, ends a finished close, follows
-/// a controlled `open` (opening at `placing`), and scrolls rows asked for into view.
+/// a controlled `open` (opening at `placing`; with no place yet, a context menu whose element is not painted, the
+/// open waits a frame), and scrolls rows asked for into view.
 fn prepare(
     state: &Entity<MenuState>,
     mut options: MenuOptions,
-    placing: Placing,
+    placing: Option<Placing>,
     window: &mut Window,
     cx: &mut App,
 ) -> f32 {
@@ -1384,12 +1343,13 @@ fn prepare(
         if let Some(levels) = state.levels_mut() {
             levels.truncate(valid.max(1));
         }
-        match (state.options.open, state.is_open()) {
-            (Some(true), false) => {
+        match (state.options.open, state.is_open(), placing) {
+            (Some(true), false, Some(placing)) => {
                 state.open(placing, None, window, cx);
             }
-            (Some(false), true) => state.close(window, cx),
-            (Some(_), _) | (None, _) => {}
+            (Some(true), false, None) => window.request_animation_frame(),
+            (Some(false), true, _) => state.close(window, cx),
+            (Some(_), _, _) | (None, _, _) => {}
         }
         for level in state.levels_mut().into_iter().flatten() {
             level.scroll_into_view(window);
@@ -1829,7 +1789,7 @@ fn render_level(
                 }
             };
             let next = on(|s, d, _, cx| s.navigate(d, Nav::Next, cx));
-            let prev = on(|s, d, _, cx| s.navigate(d, Nav::Prev, cx));
+            let prev = on(|s, d, _, cx| s.navigate(d, Nav::Previous, cx));
             let first = on(|s, d, _, cx| s.navigate(d, Nav::First, cx));
             let last = on(|s, d, _, cx| s.navigate(d, Nav::Last, cx));
             let left = on(|s, d, w, cx| s.on_horizontal(d, false, w, cx));
@@ -1948,7 +1908,7 @@ impl Styled for DropdownMenu {
 impl RenderOnce for DropdownMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| MenuState::new(cx));
-        let reveal = prepare(&state, self.options, Placing::Trigger, window, cx);
+        let reveal = prepare(&state, self.options, Some(Placing::Trigger), window, cx);
         let open = state.read(cx).is_open();
         let offset = cx.theme().size.overlay_offset;
         let content = render_menu(&state, reveal, window, cx);
@@ -2053,8 +2013,10 @@ impl RenderOnce for ContextMenu {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| MenuState::new(cx));
         let direction = LayoutDirection::global(cx);
         let region = state.read(cx).region.clone();
-        let corner = keyboard_corner(region.get(), direction.is_rtl());
-        let reveal = prepare(&state, self.options, Placing::At(corner), window, cx);
+        let corner = region
+            .get()
+            .map(|region| Placing::At(keyboard_corner(region, direction.is_rtl())));
+        let reveal = prepare(&state, self.options, corner, window, cx);
         let content = render_menu(&state, reveal, window, cx);
         let at = match state.read(cx).stage {
             Stage::Open { placing, .. } | Stage::Closing { placing } => placing,
@@ -2073,7 +2035,7 @@ impl RenderOnce for ContextMenu {
                     {
                         let region = region.clone();
                         move |bounds, window, _| {
-                            region.set(bounds);
+                            region.set(Some(bounds));
                             window.insert_hitbox(bounds, HitboxBehavior::Normal)
                         }
                     },
@@ -2108,7 +2070,9 @@ impl RenderOnce for ContextMenu {
                 }
             })
             .on_action(move |_: &ShowContextMenu, window, cx| {
-                let corner = keyboard_corner(region.get(), LayoutDirection::global(cx).is_rtl());
+                let rtl = LayoutDirection::global(cx).is_rtl();
+                let corner = keyboard_corner(region.get().unwrap_or_default(), rtl);
+
                 if !keyboard.update(cx, |state, cx| {
                     state.open(Placing::At(corner), Some(Nav::First), window, cx)
                 }) {

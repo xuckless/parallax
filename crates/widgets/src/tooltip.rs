@@ -24,16 +24,16 @@ use std::cell::Cell;
 
 use gpui::{
     AnyElement, App, Bounds, Context, ElementId, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, LongPressEvent, MouseButton, ParentElement as _, Pixels, PointerDevice, Render,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
-    Subscription, Task, TouchPhase, WeakEntity, Window, canvas, deferred, div,
-    prelude::FluentBuilder as _,
+    IntoElement, LongPressEvent, MouseButton, ParentElement as _, Pixels, Render, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task,
+    TouchPhase, WeakEntity, Window, canvas, deferred, div, prelude::FluentBuilder as _,
 };
 use parallax_motion::{Motion, Transition};
 
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, PartStyles, Placement, Positioner, Root, RootPlugin,
-    StateStyle, StyledExt as _,
+    StyledExt as _,
+    pointer::{hover_by_touch, press_by_touch},
 };
 
 /// Deferred paint priority of the tooltip: above popups and dialogs.
@@ -353,9 +353,13 @@ impl Render for TooltipLayer {
                             .py(metrics.gap)
                             // Long text wraps instead of running off the window.
                             .max_w(size.tooltip_max_width)
-                            .refine_style(&info.parts.resolve(TooltipPart::Surface, &[]))
+                            .refine_style(
+                                &info
+                                    .parts
+                                    .resolve(TooltipPart::Surface, &[crate::State::Open]),
+                            )
                             .on_hover(move |hovered, window, cx| {
-                                if from_touch(window) {
+                                if hover_by_touch(window) {
                                     return;
                                 }
                                 _ = layer.update(cx, |layer, cx| layer.hold(*hovered, window, cx));
@@ -453,16 +457,6 @@ fn request_leave(trigger: gpui::EntityId, linger: Duration, window: &mut Window,
     }
 }
 
-/// Whether the pointer event being dispatched was made from a touch (a tap's hover and press). Outside a pointer
-/// dispatch (a hover GPUI recomputes after a frame) the last input decides.
-fn from_touch(window: &Window) -> bool {
-    window
-        .pointer_source()
-        .map_or(window.last_input_was_touch(), |source| {
-            source.device != PointerDevice::Mouse
-        })
-}
-
 /// A tooltip on a trigger.
 ///
 /// ```ignore
@@ -513,18 +507,6 @@ impl Tooltip {
         self
     }
 
-    /// Refines `part` over the theme's look. A tooltip sets no states.
-    pub fn part(mut self, part: TooltipPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Changes the tooltip's transitions, starting from the theme's.
-    pub fn motion(mut self, build: impl FnOnce(TooltipMotion) -> TooltipMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
-
     /// The side the tooltip prefers; it flips when it does not fit. `Top` by default.
     pub fn placement(mut self, placement: Placement) -> Self {
         self.placement = placement;
@@ -547,6 +529,16 @@ impl Tooltip {
         self
     }
 }
+
+crate::state_style::stylable!(
+    Tooltip,
+    TooltipPart,
+    parts,
+    "Styles `part` while the tooltip is in `state`: `Open` (whenever it shows), over its base style.",
+    TooltipMotion,
+    motion,
+    "Changes the tooltip's transitions, starting from the theme's.",
+);
 
 /// Styles the box around the trigger.
 impl Styled for Tooltip {
@@ -582,7 +574,7 @@ impl RenderOnce for Tooltip {
             .on_hover({
                 let (info, weak) = (info.clone(), weak.clone());
                 move |hovered, window, cx| {
-                    if from_touch(window) {
+                    if hover_by_touch(window) {
                         return;
                     }
                     let linger = cx.theme().motion.tooltip_grace_period;
@@ -599,7 +591,7 @@ impl RenderOnce for Tooltip {
                 let info = info.clone();
                 move |_, window, cx| {
                     // A finger's synthesized press: the long press that showed the tooltip lifting.
-                    if from_touch(window) {
+                    if press_by_touch(window) {
                         return;
                     }
                     info.borrow_mut().pressed = true;

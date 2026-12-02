@@ -12,6 +12,8 @@ use std::time::Duration;
 use gpui::{Pixels, px};
 use parallax_platform::Target;
 
+use crate::swipe::Dismiss;
+
 /// How a pull to refresh looks and when it fires: Flutter's `RefreshIndicator.adaptive` picks per platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefreshStyle {
@@ -106,12 +108,9 @@ pub struct ListTokens {
     pub section_padding_y: Pixels,
     /// The width each swipe action takes (UIKit's contextual actions are about 74 pt).
     pub swipe_action_width: Pixels,
-    /// How far past its actions a row must be dragged, as a fraction of its width, to run the outermost action
-    /// (a full swipe; Flutter's `Dismissible` default threshold 0.4).
-    pub full_swipe_fraction: f32,
-    /// A fling faster than this (logical px per second) opens or closes a row's actions (Flutter's
-    /// `_kMinFlingVelocity`).
-    pub swipe_fling_velocity: f32,
+    /// When a drag past a row's actions runs the outermost one (a full swipe): Flutter's `Dismissible` rule, its
+    /// threshold a fraction of the row's width.
+    pub swipe_dismiss: Dismiss,
     /// The pull-to-refresh style; from the platform table, [`RefreshStyle::of`].
     pub refresh: RefreshStyle,
     /// The refresh spinner's diameter (Cupertino's activity indicator radius 14 × 2).
@@ -144,8 +143,8 @@ impl ListTokens {
             section_gap: px(24.),
             section_padding_y: px(6.),
             swipe_action_width: px(74.),
-            full_swipe_fraction: 0.4,
-            swipe_fling_velocity: 700.,
+            swipe_dismiss: Dismiss::DISMISSIBLE,
+
             refresh: RefreshStyle::of(target),
             spinner_size: px(28.),
             avatar_sizes: [px(16.), px(24.), px(32.), px(48.), px(80.)],

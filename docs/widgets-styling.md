@@ -29,13 +29,20 @@ where one goes (`Material::Solid` until then).
 
 ## Writing a widget to the contract
 
-1. `pub enum <Widget>Part` naming each visible piece; store `parts: PartStyles<<Widget>Part>`; give the widget
-   `.part(…)` and `.part_state(…)` builders that forward to it.
-2. While rendering, collect the active `State`s and refine each part with `parts.resolve(part, &states)` after the
-   theme look and the instance style. States GPUI applies while painting (`.group_active`, `.focus_visible`,
-   `.hover`) take `parts.state_style(part, state)` inside that closure, after the theme's own value.
+1. `pub enum <Widget>Part` naming each visible piece; store `parts: PartStyles<<Widget>Part>` and
+   `motion: Option<Customize<<Widget>Motion>>`; one `state_style::stylable!` call gives the widget `.part`,
+   `.part_state` (its doc lists the states the widget sets) and `.motion`, the same signatures on every widget
+   (`Customize` is `Fn`: a list or toast host applies one override to every row or toast).
+2. While rendering, collect the active `State`s and finish each part with
+   [`part_style::apply_part`](../crates/widgets/src/part_style.rs) after the theme look and the instance style: it
+   refines `parts.resolve(part, &states)` and adds the states GPUI applies while painting (hover, press, keyboard
+   focus: `Pointer::{Hover, Press, FocusVisible}`), each row the theme's look with the app's style over it
+   (`ring_and_press` is the usual pair). `apply_pointer` alone puts one part's paint-time row on another element (a
+   row's ring on its outer box). Two style sets layer with `PartStyles::then` (a list's styles, then a row's own);
+   `PartStyles::forward` carries one part's rows onto a widget that draws it (a calendar day as a `Button`).
 3. `pub struct <Widget>Motion` with one `pub` field per transition, `from_theme(&theme.motion)` and a builder method
-   per field; store `motion: Option<Customize<<Widget>Motion>>` and apply it on top of `from_theme` each render.
+   per field; apply `motion` on top of `from_theme` each render.
+
 4. Disabled, busy and other modes are one enum derived in one place (`Button`'s `Activity`), mapped to a `State`.
 5. Tests, as table rows: (a) a root style, (b) a part style, (c) a part × state style (outside its state it does
    nothing) and (d) a motion override each take effect, read from layout or from frames the motion asks for

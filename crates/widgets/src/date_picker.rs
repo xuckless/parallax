@@ -902,9 +902,9 @@ impl DatePicker {
     /// Changes the popover's transitions.
     pub fn motion(
         mut self,
-        build: impl FnOnce(DatePickerMotion) -> DatePickerMotion + 'static,
+        build: impl Fn(DatePickerMotion) -> DatePickerMotion + 'static,
     ) -> Self {
-        self.motion = Some(Box::new(build));
+        self.motion = Some(Rc::new(build));
         self
     }
 
@@ -1160,7 +1160,7 @@ impl RenderOnce for DatePicker {
                 s.style().refine(&surface);
                 s
             })
-            .motion(move |m| m.open(motion.open).close(motion.close))
+            .motion(move |m| m.open(motion.open.clone()).close(motion.close.clone()))
             .open(open == Some(Panel::Popover))
             .on_open_change(move |open, window, cx| {
                 let panel = match presentation {

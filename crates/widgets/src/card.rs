@@ -16,8 +16,10 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StateStyle, StyledExt as _,
+    ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    part_style::{apply_part, ring_and_press},
+    pointer::hover_by_touch,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -157,28 +159,17 @@ impl Card {
         self.accessibility_id = Some(id.into());
         self
     }
-
-    pub fn part(mut self, part: CardPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the card is in `state`: `Hovered`, `Pressed`, `FocusVisible` or `Disabled`.
-    pub fn part_state(
-        mut self,
-        part: CardPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    pub fn motion(mut self, build: impl FnOnce(CardMotion) -> CardMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    Card,
+    CardPart,
+    parts,
+    "Refines `part` while the card is in `state`: `Hovered`, `Pressed`, `FocusVisible` or `Disabled`.",
+    CardMotion,
+    motion,
+    "Changes its transitions, starting from the theme's.",
+);
 
 impl Styled for Card {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -233,8 +224,14 @@ impl RenderOnce for Card {
         .flatten()
         .collect();
         let resolve = |part| self.parts.resolve(part, &states);
-        let pressed = self.parts.state_style(CardPart::Root, State::Pressed);
-        let focus_ring = self.parts.state_style(CardPart::Root, State::FocusVisible);
+        // GPUI's paint-time states, on the theme's look: only a pressable card with a click handler takes them.
+        let pointer = match (activity, self.on_click.is_some()) {
+            (Activity::Pressable, true) => ring_and_press(
+                colors.ring,
+                Some(StyleRefinement::default().bg(colors.muted)),
+            ),
+            (Activity::Pressable, false) | (Activity::Static | Activity::Disabled, _) => Vec::new(),
+        };
         let slot = |content: Option<AnyElement>, part: CardPart, padded: bool| {
             content.map(|content| {
                 div()
@@ -278,20 +275,10 @@ impl RenderOnce for Card {
                 (Activity::Pressable, Some(on_click)) => this
                     .track_focus(&focus)
                     .cursor_pointer()
-                    .focus_visible(move |style| {
-                        let mut style = style.border_color(colors.ring);
-                        gpui::Refineable::refine(&mut style, &focus_ring);
-                        style
-                    })
-                    .group_active(GROUP, move |style| {
-                        let mut style = style.bg(colors.muted);
-                        gpui::Refineable::refine(&mut style, &pressed);
-                        style
-                    })
                     .on_hover({
                         let state = state.clone();
                         move |hovered, window, cx| {
-                            if *hovered && window.last_input_was_touch() {
+                            if *hovered && hover_by_touch(window) {
                                 return;
                             }
                             state.update(cx, |state, _| state.hovered = *hovered);
@@ -307,7 +294,16 @@ impl RenderOnce for Card {
                 (Activity::Static | Activity::Pressable, _) => this,
             })
             .refine_style(&self.style)
-            .refine_style(&resolve(CardPart::Root))
+            .map(|this| {
+                apply_part(
+                    &self.parts,
+                    CardPart::Root,
+                    this,
+                    &states,
+                    &pointer,
+                    Some(GROUP.into()),
+                )
+            })
             .a11y_disabled(activity == Activity::Disabled)
     }
 }

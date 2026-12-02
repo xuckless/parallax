@@ -31,6 +31,11 @@ use gpui::{
     UTF16Selection, Window, div, point, prelude::*, px,
 };
 use parallax_ext::text_field_a11y::TextFieldA11yExt as _;
+
+/// Semantics a widget built around a field adds to the field's node.
+pub(crate) type A11yOverride =
+    std::rc::Rc<dyn Fn(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div>>;
+
 use parallax_ext::text_formatter::{TextEditingValue, limit_length};
 use parallax_ext::text_selection::{
     Field, Input, Lines, Selection, TextLayout, TextSelection, TextVisibility,
@@ -141,6 +146,9 @@ pub struct TextField {
     style: StyleRefinement,
     parts: PartStyles<TextFieldPart>,
     motion: Option<Box<dyn Fn(TextFieldMotion) -> TextFieldMotion>>,
+    /// A widget built around the field adds its semantics to the field's node (an editable combobox's role and
+    /// states belong on the focused input, APG): run last on the node's element.
+    a11y_override: Option<A11yOverride>,
     /// Byte offsets; `extent` is the caret end.
     selection: Selection,
     /// The IME's composing range, in bytes.
@@ -227,6 +235,7 @@ impl TextField {
             style: StyleRefinement::default(),
             parts: PartStyles::default(),
             motion: None,
+            a11y_override: None,
             selection: Selection::default(),
             marked: None,
             vertical_x: None,
@@ -380,6 +389,11 @@ impl TextField {
     }
 
     /// The text as shown (a masked field's masked text: [`MaskPattern::unmask`] gives what was typed).
+    /// Sets the semantics a widget built around the field adds to its node (see `a11y_override`).
+    pub(crate) fn set_a11y_override(&mut self, a11y_override: Option<A11yOverride>) {
+        self.a11y_override = a11y_override;
+    }
+
     pub fn text(&self) -> &str {
         &self.content
     }
@@ -1401,6 +1415,10 @@ impl Render for TextField {
             (Lines::Multi, true) | (Lines::Single, _) => field,
         };
         let field = field.text_field_a11y(self, lines, editing, window, cx);
+        let field = match &self.a11y_override {
+            Some(a11y_override) => a11y_override(field),
+            None => field,
+        };
         let field = if editing.selects() {
             field
                 .key_context(keys::CONTEXT)

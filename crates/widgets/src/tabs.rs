@@ -21,10 +21,10 @@ use gpui::{
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, MotionTokens, PartStyles, State, StateStyle,
-    StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, MotionTokens, PartStyles, State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
+    part_style::{apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
 };
 
@@ -207,30 +207,17 @@ impl Tabs {
         self.on_change = Some(Rc::new(handler));
         self
     }
-
-    /// Refines `part` in every state, over the theme's look.
-    pub fn part(mut self, part: TabsPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while in `state`: a tab's `Selected`, `Pressed`, `FocusVisible` or `Disabled`.
-    pub fn part_state(
-        mut self,
-        part: TabsPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the transitions, starting from the theme's.
-    pub fn motion(mut self, build: impl FnOnce(TabsMotion) -> TabsMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    Tabs,
+    TabsPart,
+    parts,
+    "Refines `part` while in `state`: a tab's `Selected`, `Pressed`, `FocusVisible` or `Disabled`.",
+    TabsMotion,
+    motion,
+    "Changes the transitions, starting from the theme's.",
+);
 
 impl Styled for Tabs {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -334,8 +321,11 @@ impl RenderOnce for Tabs {
                 .into_iter()
                 .flatten()
                 .collect();
-                let pressed = parts.state_style(TabsPart::Tab, State::Pressed);
-                let focus_ring = parts.state_style(TabsPart::Tab, State::FocusVisible);
+                // GPUI's paint-time states on the theme's look: keyboard focus always, a press while enabled.
+                let pointer = ring_and_press(
+                    colors.ring,
+                    (!item.disabled).then(|| StyleRefinement::default().bg(colors.accent)),
+                );
                 let handle = handles[ix].clone();
                 let tracked = !item.disabled || handle.is_focused(window);
                 let text = match (item.disabled, selected) {
@@ -366,36 +356,23 @@ impl RenderOnce for Tabs {
                     .border(size.focus_ring_width)
                     .border_color(gpui::transparent_black())
                     .rounded(radius.sm)
-                    .focus_visible(move |style| {
-                        let mut style = style.border_color(colors.ring);
-                        gpui::Refineable::refine(&mut style, &focus_ring);
-                        style
-                    })
                     .when(tracked, |this| {
                         this.track_focus(&handle.tab_index(0).tab_stop(stop == Some(ix)))
                     })
                     .when(!item.disabled, |this| {
-                        this.active(move |style| {
-                            let mut style = style.bg(colors.accent);
-                            gpui::Refineable::refine(&mut style, &pressed);
-                            style
+                        this.when_some(on_change.clone(), |this, on_change| {
+                            this.on_click(move |_, window, cx| {
+                                if !selected {
+                                    on_change(ix, window, cx);
+                                }
+                            })
                         })
-                        .when_some(
-                            on_change.clone(),
-                            |this, on_change| {
-                                this.on_click(move |_, window, cx| {
-                                    if !selected {
-                                        on_change(ix, window, cx);
-                                    }
-                                })
-                            },
-                        )
                     })
                     .map(|this| match item.content {
                         Some(content) => this.child(content),
                         None => this.child(item.label),
                     })
-                    .refine_style(&parts.resolve(TabsPart::Tab, &states))
+                    .map(|this| apply_part(parts, TabsPart::Tab, this, &states, &pointer, None))
                     .a11y_disabled(item.disabled)
                     .into_any_element()
             })

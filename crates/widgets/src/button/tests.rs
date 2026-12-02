@@ -402,32 +402,6 @@ fn activity_comes_from_disabled_and_loading() {
     }
 }
 
-#[test]
-fn only_a_finger_hover_is_ignored() {
-    let source = |device| {
-        Some(gpui::PointerSource {
-            device,
-            synthesized: true,
-        })
-    };
-    use PointerDevice::{Mouse, Pen, Touch};
-    // (event's device, window's last input was touch, by touch)
-    let rows = [
-        (source(Mouse), true, false),
-        (source(Pen), false, false),
-        (source(Touch), false, true),
-        (None, true, true),
-        (None, false, false),
-    ];
-    for (source, last_touch, by_touch) in rows {
-        assert_eq!(
-            hover_by_touch(source, last_touch),
-            by_touch,
-            "{source:?} {last_touch}"
-        );
-    }
-}
-
 /// gpui-base's `disabled_button_ignores_hover_and_active_styles`, on the theme's look: which background each state
 /// rests at or animates to. (variant, disabled, selected, hovered) → the role it paints.
 #[test]

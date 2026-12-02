@@ -20,15 +20,16 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, PartStyles, SelectRoot, State, StateStyle,
-    StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, PartStyles, SelectRoot, State, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
+    root::advance_focus,
     select_list::{
         ClearAction, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline,
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
         TypeAhead, TypeSpace, anchored_list, resolve, trailing, transition, trigger_box,
         trigger_states, type_ahead, typed_text,
     },
+    type_ahead::LISTBOX_TIMEOUT,
 };
 
 /// What a [`SelectState`] tells its subscribers.
@@ -157,7 +158,7 @@ impl SelectState {
             .iter()
             .map(|item| (item.label.as_ref(), !item.disabled))
             .collect();
-        let query = self.type_ahead.push(text, now);
+        let query = self.type_ahead.push(text, now, LISTBOX_TIMEOUT);
         let found = type_ahead(&labels, query, self.surface.popup().active());
         let input = match (self.surface.popup(), found) {
             (ListPopup::Closed, Some(ix)) => ListInput::Open(Target::Index(ix)),
@@ -171,7 +172,10 @@ impl SelectState {
     /// Space in an open list: part of a running type-ahead search, else it chooses (APG, React Aria's
     /// `useTypeSelect`).
     fn space(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.type_ahead.is_typing(cx.background_executor().now()) {
+        match self
+            .type_ahead
+            .is_typing(cx.background_executor().now(), LISTBOX_TIMEOUT)
+        {
             true => self.type_letter(" ", window, cx),
             false => self.apply(ListInput::Commit, window, cx),
         }
@@ -383,29 +387,6 @@ impl Select {
         self
     }
 
-    /// Refines one part in every state (theme → this → state styles; docs/widgets-styling.md).
-    pub fn part(mut self, part: SelectPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.styles = self.styles.part(part, build);
-        self
-    }
-
-    /// Refines one part while it is in `state`.
-    pub fn part_state(
-        mut self,
-        part: SelectPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.styles = self.styles.part_state(part, state, build);
-        self
-    }
-
-    /// Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY).highlight(Transition::INSTANT))`.
-    pub fn motion(mut self, motion: impl FnOnce(SelectMotion) -> SelectMotion + 'static) -> Self {
-        self.motion = Some(Box::new(motion));
-        self
-    }
-
     /// Draws the trigger's value (the chosen option, or `None`) in place of its label or placeholder.
     pub fn render_value(
         mut self,
@@ -427,6 +408,16 @@ impl Select {
         self
     }
 }
+
+crate::state_style::stylable!(
+    Select,
+    SelectPart,
+    styles,
+    "Refines one part while it is in `state`.",
+    SelectMotion,
+    motion,
+    "Overrides the list's transitions: `.motion(|m| m.open(Spring::SNAPPY).highlight(Transition::INSTANT))`.",
+);
 
 /// Styles the select's outer box.
 impl Styled for Select {
@@ -450,7 +441,9 @@ impl RenderOnce for Select {
             .map(|item| item.label.clone());
         let value = title.clone().or(self.placeholder.clone());
         let disabled = self.disabled;
-        let typing = read.type_ahead.is_typing(cx.background_executor().now());
+        let typing = read
+            .type_ahead
+            .is_typing(cx.background_executor().now(), LISTBOX_TIMEOUT);
         let (can_open, list_focus) = (
             !read.items.is_empty() || read.surface.loading,
             read.list_focus.clone(),
@@ -576,8 +569,8 @@ impl RenderOnce for Select {
             move |window: &mut Window, cx: &mut App| {
                 apply(&state, ListInput::Commit, window, cx);
                 match forward {
-                    true => window.focus_next(cx),
-                    false => window.focus_prev(cx),
+                    true => advance_focus(window, cx, |window, cx| window.focus_next(cx)),
+                    false => advance_focus(window, cx, |window, cx| window.focus_prev(cx)),
                 }
             }
         };

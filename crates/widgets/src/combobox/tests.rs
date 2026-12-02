@@ -250,25 +250,26 @@ fn tree(cx: &mut VisualTestContext) -> gpui::accesskit::TreeUpdate {
     cx.a11y_tree_updates().pop().expect("a tree update")
 }
 
-/// Where to press for `target`: an option's centre, or (for "▾") just inside the combobox's right edge, where its
-/// button is.
-fn press_point(update: &gpui::accesskit::TreeUpdate, target: &str) -> Point<gpui::Pixels> {
-    let (role, label) = match target {
-        "▾" => (A11yRole::ComboBox, "Language"),
-        option => (A11yRole::ListBoxOption, option),
-    };
+/// Where to press for `target`: an option's centre, or (for "▾") the button's centre.
+fn press_point(cx: &mut VisualTestContext, target: &str) -> Point<gpui::Pixels> {
+    if target == "▾" {
+        return cx
+            .debug_bounds("select-trailing")
+            .expect("the ▾ button")
+            .center();
+    }
+    let update = tree(cx);
     let bounds = update
         .nodes
         .iter()
-        .find(|(_, node)| node.role() == role && node.label() == Some(label))
+        .find(|(_, node)| node.role() == A11yRole::ListBoxOption && node.label() == Some(target))
         .and_then(|(_, node)| node.bounds())
-        .expect("a node with that role and label, with bounds");
+        .expect("an option with that label, with bounds");
     // Node bounds are in device pixels; the test window's scale factor is 2.
-    let x = match target {
-        "▾" => bounds.x1 / 2. - 6.,
-        _ => (bounds.x0 + bounds.x1) / 4.,
-    };
-    point(px(x as f32), px(((bounds.y0 + bounds.y1) / 4.) as f32))
+    point(
+        px(((bounds.x0 + bounds.x1) / 4.) as f32),
+        px(((bounds.y0 + bounds.y1) / 4.) as f32),
+    )
 }
 
 /// Mouse and touch: a press on the ▾ button opens the list on the first option; on an option puts it in the field;
@@ -294,7 +295,7 @@ fn presses_open_and_choose(cx: &mut TestAppContext) {
             cx.simulate_a11y_activation();
             draw(cx);
             for label in labels {
-                let at = press_point(&tree(cx), label);
+                let at = press_point(cx, label);
                 press(cx, at);
                 draw(cx);
             }
@@ -303,9 +304,10 @@ fn presses_open_and_choose(cx: &mut TestAppContext) {
     }
 }
 
-/// Screen readers: a combobox named "Language" whose value is the text, expanded while open, around the focused
-/// text field; a labelled listbox of the matching options with set size. (The active option is not yet reported as the focus:
-/// see docs/widgets-select.md, "Known gaps".)
+/// Screen readers: the focused text field is the combobox (APG's editable combobox: `EditableComboBox`), named
+/// "Language", its value the text, expanded while open; a labelled listbox of the matching options with set size.
+/// (Review A2 #3: the role and states sat on a wrapper that never took focus, so the focused field read as a plain
+/// edit field.)
 #[gpui::test]
 fn the_accessibility_tree(cx: &mut TestAppContext) {
     let (cx, _) = harness(cx, languages(), false);
@@ -315,21 +317,22 @@ fn the_accessibility_tree(cx: &mut TestAppContext) {
     let (_, combobox) = update
         .nodes
         .iter()
-        .find(|(_, node)| node.role() == A11yRole::ComboBox)
-        .expect("a combobox node");
+        .find(|(id, _)| *id == update.focus)
+        .expect("the focused node");
+    assert_eq!(
+        combobox.role(),
+        A11yRole::EditableComboBox,
+        "the focused node is the combobox"
+    );
     assert_eq!(combobox.label(), Some("Language"));
     assert_eq!(combobox.value(), Some("p"));
     assert_eq!(combobox.is_expanded(), Some(true));
-    assert_eq!(combobox.author_id(), Some("language"));
-    let (field_id, field) = update
-        .nodes
-        .iter()
-        .find(|(id, _)| *id == update.focus)
-        .expect("the focused node");
-    assert_eq!(field.label(), Some("Language"), "the field has focus");
     assert!(
-        combobox.children().contains(field_id),
-        "inside the combobox"
+        !update
+            .nodes
+            .iter()
+            .any(|(_, node)| node.role() == A11yRole::ComboBox),
+        "no second combobox node around it"
     );
     let (_, listbox) = update
         .nodes
@@ -358,7 +361,7 @@ fn the_accessibility_tree(cx: &mut TestAppContext) {
     let expanded = update
         .nodes
         .iter()
-        .find(|(_, node)| node.role() == A11yRole::ComboBox)
+        .find(|(_, node)| node.role() == A11yRole::EditableComboBox)
         .and_then(|(_, node)| node.is_expanded());
     assert_eq!(expanded, Some(false));
 }
@@ -523,16 +526,11 @@ fn a_tap_on_the_field_opens(cx: &mut TestAppContext) {
         let field = update
             .nodes
             .iter()
-            .find(|(_, node)| node.role() == A11yRole::TextInput)
+            .find(|(_, node)| node.role() == A11yRole::EditableComboBox)
             .and_then(|(_, node)| node.bounds())
             .expect("the field");
-        let combobox = update
-            .nodes
-            .iter()
-            .find(|(_, node)| node.role() == A11yRole::ComboBox)
-            .and_then(|(_, node)| node.bounds())
-            .expect("the combobox");
-        assert!((combobox.x1 - field.x1) / 2. >= 48., "the ▾ is touch-sized");
+        let button = cx.debug_bounds("select-trailing").expect("the ▾ button");
+        assert!(button.size.width >= px(48.), "the ▾ is touch-sized");
         press(
             cx,
             point(
@@ -563,10 +561,10 @@ fn the_active_option_is_announced(cx: &mut TestAppContext) {
                 .map(|(id, node)| (*id, node.clone()))
                 .expect("a node")
         };
-        let (_, combobox) = find(A11yRole::ComboBox, None);
+        let (field_id, combobox) = find(A11yRole::EditableComboBox, None);
         let (listbox, _) = find(A11yRole::ListBox, None);
         let (option, _) = find(A11yRole::ListBoxOption, Some(active));
-        let (field_id, field) = find(A11yRole::TextInput, None);
+        let field = &combobox;
         assert_eq!(
             combobox.has_popup(),
             Some(gpui::accesskit::HasPopup::Listbox)

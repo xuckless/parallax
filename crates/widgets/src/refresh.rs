@@ -7,7 +7,9 @@
 // with the style's rule as data (`RefreshRule`); `snap` is the indicator's motion into `Refreshing`, `canceled` its
 // motion back into `Idle`. The pull is the drag's travel past the top (`_dragOffset`), fed by the scroll view's
 // scroll events instead of scroll notifications. Dropped: the bottom (reversed) indicator, the trigger mode
-// `anywhere`, the colour tween.
+// `anywhere`, the colour tween, and `_handleScrollNotification`'s `armed && dragDetails == null` branch (an armed pull
+// on a bouncing scroll fires when the bounce carries on without the finger): the pull is fed by the scroll view's
+// touch pan only, which ends with the finger (`Release`), so no overscroll arrives without a drag.
 
 //! Pull to refresh as data: one [`RefreshState`], one transition function ([`RefreshState::next`]) over
 //! [`RefreshInput`]s, and where the indicator sits in each state. The scroll view (scroll_view.rs) and the virtual list
@@ -102,14 +104,15 @@ impl RefreshState {
         }
     }
 
-    /// A drag's pull is now `pull`; `armed`: it already was armed (Flutter keeps an armed indicator armed).
+    /// A drag's pull is now `pull`; `armed`: it already was armed (Flutter keeps an armed indicator armed, even
+    /// pulled back past the top: `_checkDragOffset` holds it at the armed size and only the release cancels it).
     fn pulled(
         armed: bool,
         pull: Pixels,
         rule: &RefreshRule,
         viewport: Pixels,
     ) -> (Self, RefreshEffect) {
-        if pull <= px(0.) {
+        if pull <= px(0.) && !armed {
             return (RefreshState::Idle, RefreshEffect::None);
         }
         match rule.trigger {
@@ -132,13 +135,17 @@ impl RefreshState {
         }
     }
 
-    /// The pull's progress toward refreshing, 0 to 1: 1 while refreshing or done.
+    /// The pull's progress toward refreshing, 0 to 1: 1 while refreshing or done; an armed pull never shows less
+    /// than the arming fraction (`_checkDragOffset`: `max(newValue, 1 / _kDragSizeFactorLimit)`).
     pub fn progress(self, rule: &RefreshRule, viewport: Pixels) -> f32 {
+        let armed_floor = match rule.trigger {
+            Trigger::OnRelease { armed, .. } => armed,
+            Trigger::OnReach { .. } => 0.,
+        };
         match self {
             RefreshState::Idle => 0.,
-            RefreshState::Dragging { pull } | RefreshState::Armed { pull } => {
-                progress(pull, rule, viewport)
-            }
+            RefreshState::Dragging { pull } => progress(pull, rule, viewport),
+            RefreshState::Armed { pull } => progress(pull, rule, viewport).max(armed_floor),
             RefreshState::Refreshing | RefreshState::Done => 1.,
         }
     }
@@ -227,7 +234,7 @@ mod tests {
             RefreshInput,
             RefreshState,
             RefreshEffect,
-        ); 22] = [
+        ); 24] = [
             (
                 "material: a pull at the top starts a drag",
                 RefreshStyle::Material,
@@ -269,6 +276,22 @@ mod tests {
                 Armed { pull: px(70.) },
                 pull(-20.),
                 Armed { pull: px(50.) },
+                NONE,
+            ),
+            (
+                "material: an armed pull eased back past the top stays armed (_checkDragOffset)",
+                RefreshStyle::Material,
+                Armed { pull: px(70.) },
+                pull(-80.),
+                Armed { pull: px(-10.) },
+                NONE,
+            ),
+            (
+                "material: an armed pull back past the top cancels on release",
+                RefreshStyle::Material,
+                Armed { pull: px(-10.) },
+                Release,
+                Idle,
                 NONE,
             ),
             (
@@ -415,6 +438,16 @@ mod tests {
                 "{name}"
             );
         }
+        // `_checkDragOffset`: an armed indicator pulled back past the top still shows at the arming size.
+        let material = RefreshStyle::Material.rule();
+        let armed = match material.trigger {
+            Trigger::OnRelease { armed, .. } => Some(armed),
+            Trigger::OnReach { .. } => None,
+        };
+        assert_eq!(
+            Some(Armed { pull: px(-10.) }.progress(&material, VIEWPORT)),
+            armed
+        );
     }
 
     /// Where the indicator sits: hidden when idle, following the pull, resting at the extent while refreshing; the

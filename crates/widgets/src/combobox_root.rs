@@ -15,7 +15,7 @@ use gpui::{
 };
 
 use crate::{
-    SelectRoot,
+    SelectRoot, Semantics,
     actions::{Cancel, Confirm, SelectDown, SelectUp},
     styled::StyledExt as _,
 };
@@ -68,6 +68,7 @@ pub struct ComboboxRoot {
     accessibility_value: Option<SharedString>,
     accessibility_id: Option<SharedString>,
     accessibility_controls: Option<SharedString>,
+    semantics: Semantics,
 }
 
 impl ComboboxRoot {
@@ -87,7 +88,15 @@ impl ComboboxRoot {
             accessibility_value: None,
             accessibility_id: None,
             accessibility_controls: None,
+            semantics: Semantics::Root,
         }
+    }
+
+    /// Which node carries the combobox semantics. [`Semantics::Input`]: the app gives its input the role
+    /// (`Role::EditableComboBox`), states, name, autocomplete and controls, and the root is a plain container.
+    pub fn semantics(mut self, semantics: Semantics) -> Self {
+        self.semantics = semantics;
+        self
     }
 
     /// Sets the accessible name. See [`SelectRoot::accessibility_label`].
@@ -174,6 +183,7 @@ impl ParentElement for ComboboxRoot {
 impl RenderOnce for ComboboxRoot {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         SelectRoot::new(self.id)
+            .semantics(self.semantics)
             .open(self.open)
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)
@@ -185,7 +195,9 @@ impl RenderOnce for ComboboxRoot {
             .when_some(self.accessibility_controls, |this, id| {
                 this.accessibility_controls(id)
             })
-            .accessibility_autocomplete(gpui::accesskit::AutoComplete::List)
+            .when(self.semantics == Semantics::Root, |this| {
+                this.accessibility_autocomplete(gpui::accesskit::AutoComplete::List)
+            })
             .disabled(self.disabled)
             .key_context(CONTEXT)
             .when_some(self.focus_handle, |this, handle| this.focus_handle(&handle))

@@ -10,7 +10,54 @@
 use gpui::{Refineable as _, StyleRefinement, Styled, prelude::FluentBuilder};
 
 /// An app's change to a widget value built from the theme (its `<Widget>Motion`): `.motion(|m| m.open(spring))`.
-pub type Customize<T> = Box<dyn FnOnce(T) -> T>;
+/// `Fn`, not `FnOnce`: a list or a toast host applies its one override to every row or toast it draws.
+pub type Customize<T> = std::rc::Rc<dyn Fn(T) -> T>;
+
+/// The styling contract's builders on a widget, one signature everywhere (docs/widgets-styling.md): `part`,
+/// `part_state` and, when the widget animates, `motion`. Arguments: the widget type, its part enum, the path of its
+/// `PartStyles` field, the `part_state` doc (which states the widget sets), then optionally its motion type, the path
+/// of its `Option<Customize<…>>` field and the `motion` doc.
+macro_rules! stylable {
+    ($ty:ty, $part:ty, $($parts:ident).+, $states:literal $(,)?) => {
+        impl $ty {
+            /// Styles `part` in every state, over the theme's look.
+            pub fn part(
+                mut self,
+                part: $part,
+                build: impl FnOnce($crate::StateStyle) -> $crate::StateStyle,
+            ) -> Self {
+                self.$($parts).+ = self.$($parts).+.part(part, build);
+                self
+            }
+
+            #[doc = $states]
+            pub fn part_state(
+                mut self,
+                part: $part,
+                state: $crate::State,
+                build: impl FnOnce($crate::StateStyle) -> $crate::StateStyle,
+            ) -> Self {
+                self.$($parts).+ = self.$($parts).+.part_state(part, state, build);
+                self
+            }
+        }
+    };
+    (
+        $ty:ty, $part:ty, $($parts:ident).+, $states:literal,
+        $motion_ty:ty, $($motion:ident).+, $motion_doc:literal $(,)?
+    ) => {
+        $crate::state_style::stylable!($ty, $part, $($parts).+, $states);
+
+        impl $ty {
+            #[doc = $motion_doc]
+            pub fn motion(mut self, build: impl Fn($motion_ty) -> $motion_ty + 'static) -> Self {
+                self.$($motion).+ = Some(std::rc::Rc::new(build));
+                self
+            }
+        }
+    };
+}
+pub(crate) use stylable;
 
 /// A state a part style can key on. One list for every widget; each widget documents which it sets.
 ///
@@ -97,17 +144,33 @@ impl<P: Copy + Eq> PartStyles<P> {
                 .filter(move |(p, s, _)| *p == part && *s == state)
                 .map(|(_, _, style)| style)
         };
-        resolve_style(
-            &StyleRefinement::default(),
-            keyed(None).chain(active.into_iter().flat_map(|state| keyed(Some(state)))),
-        )
+        resolve_style(keyed(None).chain(active.into_iter().flat_map(|state| keyed(Some(state)))))
+    }
+
+    /// These rows, then `over`'s: where both style a key, `over` wins (an app's per-instance styles over a shared set).
+    pub fn then(&self, over: &Self) -> Self {
+        Self {
+            rows: self.rows.iter().chain(&over.rows).cloned().collect(),
+        }
+    }
+
+    /// `part`'s rows, in every state, as `to` of another widget: an app's style for this widget's part carried onto
+    /// the widget that draws it (a calendar day drawn by a `Button` takes the day's styles as `ButtonPart::Surface`).
+    pub fn forward<Q: Copy>(&self, part: P, to: Q) -> PartStyles<Q> {
+        PartStyles {
+            rows: self
+                .rows
+                .iter()
+                .filter(|(p, _, _)| *p == part)
+                .map(|(_, state, style)| (to, *state, style.clone()))
+                .collect(),
+        }
     }
 
     /// `part`'s style for one `state` alone, for a state GPUI applies itself while painting (`.group_active`,
     /// `.focus_visible`, `.hover`).
     pub fn state_style(&self, part: P, state: State) -> StyleRefinement {
         resolve_style(
-            &StyleRefinement::default(),
             self.rows
                 .iter()
                 .filter(|(p, s, _)| *p == part && *s == Some(state))
@@ -140,23 +203,16 @@ impl Styled for StateStyle {
 
 impl FluentBuilder for StateStyle {}
 
-/// Resolves the final style of a control from its instance style and the
-/// semantic-state styles that are currently active.
+/// Resolves the final style of a control from the semantic-state styles that are currently active.
 ///
-/// The layering order is fixed for every control:
-///
-/// 1. the instance style supplied through GPUI's [`Styled`] builder chain,
-/// 2. value states such as `checked`, `pressed`, `selected`, or `focused`,
-/// 3. `disabled`, which is always resolved last.
-///
-/// Callers pass their active states in the order above; inactive states
-/// are simply omitted from the iterator.
-pub(crate) fn resolve_style<'a>(
-    instance: &StyleRefinement,
+/// The layering order is fixed for every control: the part's base style, then value states such as `checked`,
+/// `pressed`, `selected`, or `focused`, then `disabled`, which is always resolved last. Callers pass their active
+/// states in that order; inactive states are simply omitted from the iterator. (gpui-base's `instance` argument is
+/// the first item here: a part's base style.)
+fn resolve_style<'a>(
     active_states: impl IntoIterator<Item = &'a StyleRefinement>,
 ) -> StyleRefinement {
     let mut style = StyleRefinement::default();
-    style.refine(instance);
     for state in active_states {
         style.refine(state);
     }
@@ -221,6 +277,67 @@ mod tests {
         );
     }
 
+    /// Layering (`then`) and forwarding (`forward`) as rows: (name, styles, part asked, states, expected opacity).
+    #[test]
+    fn part_styles_layer_and_forward() {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        enum Other {
+            Surface,
+        }
+        let shared = PartStyles::default()
+            .part(Part::Surface, |s| s.opacity(0.9).border_1())
+            .part_state(Part::Surface, State::Pressed, |s| s.opacity(0.7))
+            .part(Part::Label, |s| s.opacity(0.1));
+        let own = PartStyles::default().part(Part::Surface, |s| s.opacity(0.8));
+        let layered = shared.then(&own);
+        let forwarded = shared.forward(Part::Surface, Other::Surface);
+        let rows: [(&str, StyleRefinement, Option<f32>); 6] = [
+            (
+                "then: the later set wins",
+                layered.resolve(Part::Surface, &[]),
+                Some(0.8),
+            ),
+            (
+                "then: an earlier state row still layers over the base",
+                layered.resolve(Part::Surface, &[State::Pressed]),
+                Some(0.7),
+            ),
+            (
+                "then: other parts kept",
+                layered.resolve(Part::Label, &[]),
+                Some(0.1),
+            ),
+            (
+                "forward: the base row",
+                forwarded.resolve(Other::Surface, &[]),
+                Some(0.9),
+            ),
+            (
+                "forward: every state row",
+                forwarded.state_style(Other::Surface, State::Pressed),
+                Some(0.7),
+            ),
+            (
+                "forward: only the named part",
+                shared
+                    .forward(Part::Label, Other::Surface)
+                    .state_style(Other::Surface, State::Pressed),
+                None,
+            ),
+        ];
+        for (name, style, opacity) in rows {
+            assert_eq!(style.opacity, opacity, "{name}");
+        }
+        assert!(
+            layered
+                .resolve(Part::Surface, &[])
+                .border_widths
+                .left
+                .is_some(),
+            "then: the shared base's other fields stay"
+        );
+    }
+
     /// gpui-base's four `resolve_style` tests as rows: (name, instance, active states, expected opacity).
     #[test]
     fn resolve_style_layers_states_over_the_instance() {
@@ -245,7 +362,7 @@ mod tests {
             ),
         ];
         for (name, states, opacity) in rows {
-            let resolved = resolve_style(&instance, states);
+            let resolved = resolve_style(std::iter::once(&instance).chain(states));
             assert_eq!(resolved.opacity, Some(opacity), "{name}");
             // states_only_override_the_fields_they_set
             assert_eq!(resolved.border_widths, instance.border_widths, "{name}");

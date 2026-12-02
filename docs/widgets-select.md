@@ -21,8 +21,11 @@ let lang = cx.new(|cx| ComboboxState::new(items, None, |cx| TextField::new("lang
 
 Pure functions with table tests: `transition(popup, input, selected, enabled, loading)` (`Open`, `Highlight`,
 `Hover`, `Commit`, `Pick`, `Cancel`; an empty list does not open unless loading; rejected inputs come back
-unchanged), `resolve` (moves skip disabled options, stop at the ends, pages are ten), `type_ahead` (APG; Space
-extends a search running within 500 ms), `matches` with a filter (`contains` by default, `starts_with`, or any
+unchanged), `resolve` (roving.rs's one highlight rule with the list box's row: skip disabled options, stop at the
+ends, pages are ten), `type_ahead` ([type_ahead.rs](../crates/widgets/src/type_ahead.rs), shared with menus and the
+virtual list: a repeated letter cycles; Space extends a search running within 500 ms), `matches` with a filter
+(`contains` by default, `starts_with`, or any
+
 function), `lines` (group headers, dividers, the loading row) and the combobox's `settle` (React Aria's
 `commitValue`: leaving the field or Enter while closed reverts edited text to the chosen label, or with custom values
 lets it stand and clears the choice; emptying the field clears the choice at once).
@@ -49,13 +52,16 @@ option has a description). Right-to-left layout mirrors the trigger and the rows
 
 ## Screen readers
 
-The root is a `ComboBox` node: label, value, expanded, `has_popup` listbox, `controls` its listbox while open, a
-description (the description, or the error while invalid), `invalid`, `required`; a combobox also says
-`autocomplete` list. The list is a labelled `ListBox` (busy while loading) of `ListBoxOption`s with position, set size
+A select's root is a `ComboBox` node: label, value, expanded, `has_popup` listbox, `controls` its listbox while open,
+a description (the description, or the error while invalid), `invalid`, `required`. A combobox's focused text field
+is the combobox (APG): an `EditableComboBox` with the same states plus `autocomplete` list, set through the field's
+a11y hook; its root takes no role (`Semantics::Input`). The list is a labelled `ListBox` (busy while loading) of
+`ListBoxOption`s with position, set size
 and description; group headers are labelled `Group`s; the loading row a `ProgressIndicator`. A select focuses its
 listbox, so the active option is its active descendant; a combobox keeps focus in its field and the active option
-claims it with patch 0109's `aria_active_descendant_for`, so it is announced. Ids: `<id>`, `<id>-listbox`,
-`<id>-option-<n>`, `<id>-clear`.
+claims it with patch 0109's `aria_active_descendant_for`, so it is announced. Ids: `<id>` (a select; a combobox's
+node keeps its field's id), `<id>-listbox`, `<id>-option-<n>`, `<id>-clear`.
+
 
 ## Look, parts, states and motion
 

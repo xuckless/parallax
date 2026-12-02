@@ -621,6 +621,27 @@ fn a_released_sheet_settles_by_flutters_snap_rule() {
             SheetSettle::Close,
         ),
         (
+            "Below the smallest, a fling at the threshold does not count (BottomSheet)",
+            px(190.),
+            700.,
+            true,
+            SheetSettle::Detent(0),
+        ),
+        (
+            "Below the smallest, a fling up under half still closes (BottomSheet)",
+            px(60.),
+            -2000.,
+            true,
+            SheetSettle::Close,
+        ),
+        (
+            "Below the smallest, a fling up past half opens (BottomSheet)",
+            px(140.),
+            -2000.,
+            true,
+            SheetSettle::Detent(0),
+        ),
+        (
             "Not closable: springs back",
             px(10.),
             2000.,
@@ -746,6 +767,7 @@ fn sheet_touch_transitions() {
         slop: px(18.),
         body_at_top,
         sheet_full,
+        reveal: 0.5,
     };
     let pending = |in_body| SheetTouch::Pending {
         touch: finger,
@@ -754,11 +776,17 @@ fn sheet_touch_transitions() {
         at: at(100.),
         in_body,
     };
-    let dragging = |y: f32, in_body| SheetTouch::Dragging {
+    // A drag remembers where it began: the finger's start (or where the scroll handed over) and the reveal then.
+    let dragging_from = |from: f32, y: f32, in_body| SheetTouch::Dragging {
         touch: finger,
         at: at(y),
         in_body,
+        drag: Drag {
+            start_y: px(from),
+            start_reveal: 0.5,
+        },
     };
+    let dragging = |y: f32, in_body| dragging_from(100., y, in_body);
     let scrolling = |y: f32| SheetTouch::Scrolling {
         touch: finger,
         at: at(y),
@@ -821,6 +849,7 @@ fn sheet_touch_transitions() {
                 slop: px(18.),
                 body_at_top: true,
                 sheet_full: true,
+                reveal: 0.5,
             },
             SheetTouch::Idle,
             SheetAction::None,
@@ -874,7 +903,7 @@ fn sheet_touch_transitions() {
             "scrolling reaches the top, moving down: hands to the sheet",
             scrolling(130.),
             moved(finger, 140., true, true),
-            dragging(140., true),
+            dragging_from(130., 140., true),
             start(130., 140., true),
         ),
         (

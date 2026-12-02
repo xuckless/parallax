@@ -395,28 +395,6 @@ fn a_sheet_closes_from_its_scrim_unless_it_is_an_alert(cx: &mut TestAppContext) 
     }
 }
 
-/// Flutter `BottomSheet._handleDragEnd`, one row per branch (bottom_sheet_test.dart's drag and fling cases).
-#[test]
-fn bottom_sheet_drag_end() {
-    // (name, progress shown, downward velocity px/s, closes)
-    let rows = [
-        (
-            "a fast fling down closes, even barely moved",
-            0.95,
-            701.,
-            true,
-        ),
-        ("a fling at the threshold does not count", 0.95, 700., false),
-        ("a slow release past half closes", 0.4, 100., true),
-        ("a slow release above half springs back", 0.6, 100., false),
-        ("a fling up below half still closes", 0.3, -2000., true),
-        ("a fling up above half opens", 0.7, -2000., false),
-    ];
-    for (name, progress, velocity, expected) in rows {
-        assert_eq!(sheet_drag_end(progress, velocity), expected, "{name}");
-    }
-}
-
 fn touch(cx: &mut VisualTestContext, phase: TouchPhase, position: Point<Pixels>, after: Duration) {
     cx.executor().advance_clock(after);
     cx.simulate_event(TouchEvent {
