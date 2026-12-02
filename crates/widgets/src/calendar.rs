@@ -536,12 +536,29 @@ impl CalendarState {
         }
     }
     pub fn select_month(&mut self, month: u8) {
+        let day = self.keyboard_day();
         self.current_month = month;
-        self.view = CalendarView::Day;
+        self.keep_keyboard_day(day);
     }
     pub fn select_year(&mut self, year: i32) {
+        let day = self.keyboard_day();
         self.current_year = year;
+        self.keep_keyboard_day(day);
+    }
+    /// Back to the day view on the shown month, the keyboard day on `day`'s day of the month there (clamped to the
+    /// month's last day and the bounds), as a PageUp/PageDown move keeps it.
+    fn keep_keyboard_day(&mut self, day: civil::Date) {
         self.view = CalendarView::Day;
+        self.focused_day = month_start(self.current_year, self.current_month as u32)
+            .map(|first| {
+                let last = first.days_in_month();
+                first
+                    .with()
+                    .day(day.day().min(last))
+                    .build()
+                    .unwrap_or(first)
+            })
+            .map(|d| self.bounds.clamp(d));
     }
     /// Puts `date` back as the value without checks: a date picker's committed value, which passed them already.
     pub(crate) fn set_draft(&mut self, date: Date) {

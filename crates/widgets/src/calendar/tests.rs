@@ -436,7 +436,11 @@ fn calendar_items_expose_names_in_every_view(cx: &mut TestAppContext) {
             );
         }
         if mode.is_day() {
-            assert!(items.iter().any(|n| n.label() == Some("2026-09-07")));
+            assert!(
+                items
+                    .iter()
+                    .any(|n| n.label() == Some("Monday, 7 September 2026"))
+            );
         }
     }
 }
@@ -498,7 +502,7 @@ fn the_accessibility_tree_is_a_labelled_grid(cx: &mut TestAppContext) {
     );
     assert_eq!(count(A11yRole::GridCell), weeks * 7);
 
-    let (today_id, cell) = node(&nodes, &today.to_string());
+    let (today_id, cell) = node(&nodes, &english_day_name(today));
     assert_eq!(
         (
             cell.role(),
@@ -509,7 +513,7 @@ fn the_accessibility_tree_is_a_labelled_grid(cx: &mut TestAppContext) {
         (A11yRole::GridCell, Some(true), Some("Today"), false),
         "today, selected"
     );
-    let (_, cell) = node(&nodes, &other.to_string());
+    let (_, cell) = node(&nodes, &english_day_name(other));
     assert_eq!(
         (cell.is_selected(), cell.description(), cell.is_disabled()),
         (Some(false), None, true),
@@ -535,7 +539,7 @@ fn the_accessibility_tree_is_a_labelled_grid(cx: &mut TestAppContext) {
         .and_then(|n| n.label().map(str::to_owned));
     assert_eq!(
         focused,
-        Some(next.to_string()),
+        Some(english_day_name(next).to_string()),
         "focus follows the keyboard day"
     );
 }
@@ -748,10 +752,27 @@ fn six_week_month_is_not_truncated(cx: &mut TestAppContext) {
     let s = state(cx, Date::Single(Some(date(2025, 8, 1))));
     s.update(cx, |s, _| {
         s.apply_date(Date::Single(Some(date(2025, 8, 1))));
-        assert_eq!(s.month_days().len(), 1);
-        assert_eq!(s.month_days()[0].len(), 6);
-        assert_eq!(s.days().len(), 6);
-        assert_eq!(s.month_days()[0][5][0].day(), 31);
+        assert_eq!(s.month_days(Weekday::Sunday).len(), 1);
+        assert_eq!(s.month_days(Weekday::Sunday)[0].len(), 6);
+        assert_eq!(s.days(Weekday::Sunday).len(), 6);
+        assert_eq!(s.month_days(Weekday::Sunday)[0][5][0].day(), 31);
+    });
+}
+
+/// `month_days` / `days` follow the calendar's first day of the week (they built Sunday-first weeks whatever the
+/// grid used): (first day, weeks in August 2025, the first column's weekday).
+#[gpui::test]
+fn month_days_follow_the_first_day_of_the_week(cx: &mut TestAppContext) {
+    let s = state(cx, Date::Single(Some(date(2025, 8, 1))));
+    let rows = [(Weekday::Sunday, 6), (Weekday::Monday, 5)];
+    s.update(cx, |s, _| {
+        s.apply_date(Date::Single(Some(date(2025, 8, 1))));
+        for (first, weeks) in rows {
+            let grid = &s.month_days(first)[0];
+            assert_eq!(grid.len(), weeks, "{first:?}");
+            assert!(grid.iter().all(|w| w[0].weekday() == first), "{first:?}");
+            assert_eq!(s.days(first).len(), weeks, "{first:?}");
+        }
     });
 }
 
@@ -888,4 +909,218 @@ fn accessibility_ids_name_every_part(cx: &mut TestAppContext) {
             .any(|n| n.author_id() == Some("cal-2026-08-30")),
         "a day of the previous month shown in September has no id (it would repeat across months)"
     );
+}
+
+/// Gap: the year view opened on the page of the year range's first year it was built on, not the shown year's (a
+/// value of 1990 opened on 2016-2035). Rows: (name, value): the year view's page holds the shown year.
+#[gpui::test]
+fn the_year_view_opens_on_the_shown_year(cx: &mut TestAppContext) {
+    let rows = [
+        ("a value decades back", date(1990, 5, 1)),
+        ("a value decades ahead", date(2060, 5, 1)),
+        ("after paging months across a year", date(2025, 12, 31)),
+    ];
+    for (name, value) in rows {
+        let s = state(cx, Date::Single(None));
+        s.update(cx, |s, _| {
+            s.apply_date(Date::Single(Some(value)));
+            s.next_month();
+            s.set_view(CalendarView::Year);
+            assert!(s.years_on_page().contains(&s.current_year()), "{name}");
+        });
+    }
+}
+
+/// Gap: a month or year pick dropped the focused picker button, leaving the keyboard dead. After a pick (mouse
+/// click) the calendar has focus and the arrow keys move the keyboard day again.
+#[gpui::test]
+fn a_month_or_year_pick_keeps_the_keyboard(cx: &mut TestAppContext) {
+    let rows = [
+        (
+            "month",
+            "calendar-MonthToggle",
+            "calendar-Month-7",
+            date(2026, 7, 16),
+        ),
+        (
+            "year",
+            "calendar-YearToggle",
+            "calendar-Year-2030",
+            date(2030, 1, 16),
+        ),
+    ];
+    for (name, toggle, item, after_right) in rows {
+        let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
+        for selector in [toggle, item] {
+            let center = cx.debug_bounds(selector).expect(selector).center();
+            cx.simulate_click(center, Modifiers::default());
+            draw(cx);
+        }
+        let focus = calendar.read_with(cx, |s, _| s.focus_handle.clone());
+        cx.update(|window, _| assert!(focus.is_focused(window), "{name}: the grid has focus"));
+        cx.simulate_keystrokes("right");
+        draw(cx);
+        assert_eq!(
+            calendar.read_with(cx, |s, _| s.keyboard_day()),
+            after_right,
+            "{name}"
+        );
+    }
+}
+
+/// Gap: day cells were named by their ISO date. They read as full dates (Flutter's `formatFullDate`).
+#[test]
+fn day_cells_read_as_full_dates() {
+    let rows = [
+        (date(2026, 12, 2), "Wednesday, 2 December 2026"),
+        (date(2024, 2, 29), "Thursday, 29 February 2024"),
+        (date(2027, 1, 3), "Sunday, 3 January 2027"),
+    ];
+    for (day, name) in rows {
+        assert_eq!(english_day_name(day), name);
+    }
+}
+
+struct NamedHarness {
+    calendar: Entity<CalendarState>,
+}
+
+impl Render for NamedHarness {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        Calendar::new("calendar", &self.calendar)
+            .accessibility_id("cal")
+            .day_name(|d| format!("{}. {}.", d.day(), d.month()).into())
+    }
+}
+
+/// An app names day cells in its language with `Calendar::day_name`.
+#[gpui::test]
+fn day_name_hook_names_the_cells(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let calendar = cx.new(|cx| {
+            let mut s = CalendarState::new(window, cx);
+            s.apply_date(Date::Single(Some(date(2026, 9, 7))));
+            s
+        });
+        NamedHarness { calendar }
+    });
+    cx.simulate_a11y_activation();
+    draw(cx);
+    let nodes = tree(cx);
+    let cell = nodes
+        .values()
+        .find(|n| n.author_id() == Some("cal-2026-09-15"))
+        .and_then(|n| n.label().map(str::to_owned));
+    assert_eq!(cell.as_deref(), Some("15. 9."));
+}
+
+/// Gap: min/max only disabled cells; paging, keys and the year view went past them. Paging, picking and the year
+/// view stop at the bounds; key rows: (name, keyboard day, key, shift, new keyboard day).
+#[gpui::test]
+fn bounds_stop_navigation(cx: &mut TestAppContext) {
+    let bounds = DateBounds::new(Some(date(2026, 3, 10)), Some(date(2026, 5, 20)));
+    let s = state(cx, Date::Single(None));
+    s.update(cx, |s, cx| {
+        s.set_bounds(bounds, cx);
+        s.apply_year_range((2000, 2050));
+        assert!(s.apply_date(Date::Single(Some(date(2026, 3, 12)))));
+        assert!(!s.has_prev_month(), "March holds min: no previous month");
+        assert!(!s.prev_month());
+        assert_eq!(s.current_month(), 3);
+        assert!(s.next_month() && s.next_month());
+        assert!(!s.has_next_month(), "May holds max: no next month");
+        assert!(!s.next_month());
+        assert_eq!(s.current_month(), 5);
+        assert_eq!(s.years_on_page(), &[2026], "the year view offers only 2026");
+        let months: Vec<u8> = (1..=12).filter(|m| s.is_month_selectable(*m)).collect();
+        assert_eq!(months, vec![3, 4, 5]);
+        assert!(
+            !s.apply_date(Date::Single(Some(date(2026, 6, 1)))),
+            "outside"
+        );
+        assert!(!s.select_date(date(2026, 3, 9)), "before min");
+        assert!(s.select_date(date(2026, 3, 10)), "min itself");
+    });
+    let (first, ltr) = (Weekday::Sunday, LayoutDirection::Ltr);
+    let keys = [
+        (
+            "pageup clamps to min",
+            date(2026, 3, 15),
+            "pageup",
+            false,
+            date(2026, 3, 10),
+        ),
+        (
+            "left stops at min",
+            date(2026, 3, 10),
+            "left",
+            false,
+            date(2026, 3, 10),
+        ),
+        (
+            "down clamps to max",
+            date(2026, 5, 18),
+            "down",
+            false,
+            date(2026, 5, 20),
+        ),
+        (
+            "shift-pagedown clamps to max",
+            date(2026, 4, 1),
+            "pagedown",
+            true,
+            date(2026, 5, 20),
+        ),
+    ];
+    for (name, from, key, shift, to) in keys {
+        s.update(cx, |s, cx| {
+            s.focus_day(from);
+            assert!(s.handle_key(key, shift, first, ltr, cx), "{name}");
+            assert_eq!(s.keyboard_day(), to, "{name}");
+        });
+    }
+}
+
+/// Gap: the month and year pickers laid out left to right in a right-to-left app. Rows: (direction, January sits
+/// left of March).
+#[gpui::test]
+fn picker_grids_mirror_right_to_left(cx: &mut TestAppContext) {
+    for (direction, january_left) in [(LayoutDirection::Ltr, true), (LayoutDirection::Rtl, false)] {
+        let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
+        cx.update(|_, cx| direction.set_global(cx));
+        calendar.update(cx, |s, cx| {
+            s.set_view(CalendarView::Month);
+            cx.notify();
+        });
+        draw(cx);
+        let x =
+            |cx: &mut VisualTestContext, s: &'static str| cx.debug_bounds(s).expect(s).center().x;
+        let (january, march) = (x(cx, "calendar-Month-1"), x(cx, "calendar-Month-3"));
+        assert_eq!(january < march, january_left, "{direction:?}");
+        cx.update(|_, cx| LayoutDirection::Ltr.set_global(cx));
+    }
+}
+
+/// The previous button reads disabled at the bounds' first month (screen readers).
+#[gpui::test]
+fn pagers_read_disabled_at_the_bounds(cx: &mut TestAppContext) {
+    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 3, 12))));
+    calendar.update(cx, |s, cx| {
+        s.set_bounds(
+            DateBounds::new(Some(date(2026, 3, 1)), Some(date(2026, 4, 30))),
+            cx,
+        )
+    });
+    cx.simulate_a11y_activation();
+    draw(cx);
+    let nodes = tree(cx);
+    let disabled = |id: &str| {
+        nodes
+            .values()
+            .find(|n| n.author_id() == Some(id))
+            .map(Node::is_disabled)
+    };
+    assert_eq!(disabled("cal-prev"), Some(true));
+    assert_eq!(disabled("cal-next"), Some(false));
 }

@@ -20,7 +20,7 @@ use gpui::{
     App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Render, RenderOnce, Role,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
-    actions, div, prelude::FluentBuilder as _,
+    accesskit::HasPopup, actions, div, prelude::FluentBuilder as _,
 };
 use jiff::civil::{self, Weekday};
 
@@ -544,6 +544,8 @@ impl RenderOnce for DatePicker {
                 .child("▾"),
         }
         .track_focus(&trigger_focus)
+        // Says the trigger opens a dialog (APG date picker dialog; patch 0108).
+        .aria_has_popup(HasPopup::Dialog)
         .disabled(self.disabled)
         .when(cleanable, |this| {
             let clear = clear.clone();
@@ -578,6 +580,7 @@ impl RenderOnce for DatePicker {
                     let picker = self.state.clone();
                     column = column.child(
                         Button::new(("preset", n))
+                            .debug_selector(move || format!("date-picker-preset-{n}"))
                             .when_some(id, |this, id| this.accessibility_id(id))
                             .variant(ButtonVariant::Ghost)
                             .size(ControlSize::Small)
@@ -593,6 +596,7 @@ impl RenderOnce for DatePicker {
 
         let clear_button = (cleanable && value.is_some()).then(|| {
             Button::new("clear")
+                .debug_selector(|| "date-picker-clear".into())
                 .when_some(sub_id("clear"), |this, id| this.accessibility_id(id))
                 .variant(ButtonVariant::Ghost)
                 .size(ControlSize::Small)

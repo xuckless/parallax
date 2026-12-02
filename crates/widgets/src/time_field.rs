@@ -1130,6 +1130,7 @@ pub(crate) fn render_segments(
         let mut item = div()
             .id(segment.name())
             .when_some(sub_id(segment.name()), |this, id| this.accessibility_id(id))
+            .debug_selector(move || format!("segment-{}", segment.name()))
             .role(Role::SpinButton)
             .aria_label(name)
             .aria_value(value_text)
@@ -1138,7 +1139,10 @@ pub(crate) fn render_segments(
             })
             .aria_min_numeric_value(f64::from(min))
             .aria_max_numeric_value(f64::from(max))
-            .when(selected, |this| this.aria_active_descendant())
+            .when(segment == editor.segment, |this| {
+                this.aria_active_descendant()
+            })
+            .aria_invalid(look.invalid)
             .px(size.border_width)
             .rounded(radius.sm)
             .when(value.is_none() && !selected, |this| {

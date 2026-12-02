@@ -10,7 +10,7 @@ use gpui::{
 use jiff::civil::date;
 
 use super::*;
-use crate::{button::tests::tap, test_support::init_with_theme};
+use crate::{CalendarView, button::tests::tap, test_support::init_with_theme};
 
 struct PickerHarness {
     picker: Entity<DatePickerState>,
@@ -146,7 +146,7 @@ fn a_keyboard_pick_closes_and_returns_focus(cx: &mut TestAppContext) {
     let picker = picker(&view, cx);
     assert!(!picker.read_with(cx, |p, _| p.is_open()));
     let picked = date(2026, 9, 15);
-    assert_eq!(picker.read_with(cx, |p, cx| p.date(cx)), picked.into());
+    assert_eq!(picker.read_with(cx, |p, _| p.date()), picked.into());
     assert_eq!(
         view.read_with(cx, |h, _| h.events.borrow().clone()),
         vec![picked.into()]
@@ -171,7 +171,7 @@ fn escape_closes_and_returns_focus(cx: &mut TestAppContext) {
     let picker = picker(&view, cx);
     assert!(!picker.read_with(cx, |p, _| p.is_open()));
     assert_eq!(
-        picker.read_with(cx, |p, cx| p.date(cx)),
+        picker.read_with(cx, |p, _| p.date()),
         date(2026, 9, 7).into()
     );
     assert!(view.read_with(cx, |h, _| h.events.borrow().is_empty()));
@@ -188,12 +188,10 @@ fn escape_closes_and_returns_focus(cx: &mut TestAppContext) {
 fn a_range_picker_closes_on_the_second_end(cx: &mut TestAppContext) {
     let (view, cx) = harness(cx, true, false);
     let picker = picker(&view, cx);
+    // Bounds in September 2026: the empty picker opens on the month nearest today inside them.
     picker.update(cx, |p, cx| {
-        p.calendar().update(cx, |c, _| {
-            c.apply_date(Date::Single(Some(date(2026, 9, 1))))
-        });
-        p.calendar()
-            .update(cx, |c, _| _ = c.apply_date(Date::Range(None, None)));
+        let bounds = DateBounds::new(Some(date(2026, 9, 1)), Some(date(2026, 9, 30)));
+        p.set_bounds(bounds, cx);
     });
     let at = trigger_center(cx);
     cx.simulate_click(at, Modifiers::default());
@@ -271,4 +269,292 @@ fn the_accessibility_tree_shows_trigger_and_dialog(cx: &mut TestAppContext) {
             .values()
             .any(|n| n.role() == A11yRole::Grid && n.label() == Some("September 2026"))
     );
+}
+
+/// A picker drawn with `build` applied (cleanable, presets, typed entry, labels), its events recorded.
+struct Configured {
+    picker: Entity<DatePickerState>,
+    build: fn(DatePicker) -> DatePicker,
+    events: Rc<RefCell<Vec<Date>>>,
+    _subscription: Subscription,
+}
+
+impl Render for Configured {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child((self.build)(
+            DatePicker::new("due", &self.picker)
+                .label("Due date")
+                .accessibility_id("due"),
+        ))
+    }
+}
+
+fn configured(
+    cx: &mut TestAppContext,
+    value: Date,
+    build: fn(DatePicker) -> DatePicker,
+) -> (Entity<Configured>, &mut VisualTestContext) {
+    cx.update(init_with_theme);
+    let (view, cx) = cx.add_window_view(move |window, cx| {
+        let picker = cx.new(|cx| {
+            let mut state = match value {
+                Date::Single(_) => DatePickerState::new(window, cx),
+                Date::Range(..) => DatePickerState::range(window, cx),
+            };
+            state.set_date(value, window, cx);
+            state
+        });
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let subscription = cx.subscribe(&picker, {
+            let events = events.clone();
+            move |_, _, DatePickerEvent::Change(date): &DatePickerEvent, _| {
+                events.borrow_mut().push(*date)
+            }
+        });
+        Configured {
+            picker,
+            build,
+            events,
+            _subscription: subscription,
+        }
+    });
+    draw(cx);
+    (view, cx)
+}
+
+fn click(cx: &mut VisualTestContext, selector: &'static str) {
+    let at = cx.debug_bounds(selector).expect(selector).center();
+    cx.simulate_click(at, Modifiers::default());
+    draw(cx);
+}
+
+fn nodes(cx: &mut VisualTestContext) -> HashMap<gpui::accesskit::NodeId, gpui::accesskit::Node> {
+    cx.a11y_tree_updates()
+        .into_iter()
+        .flat_map(|u| u.nodes)
+        .collect()
+}
+
+fn node_by_id<'a>(
+    nodes: &'a HashMap<gpui::accesskit::NodeId, gpui::accesskit::Node>,
+    id: &str,
+) -> Option<&'a gpui::accesskit::Node> {
+    nodes.values().find(|n| n.author_id() == Some(id))
+}
+
+/// Gap: the first pick of a new range overwrote the committed range, and Escape left a half range with no event.
+/// Rows: (name, keys after opening): the committed value stays, no event fires, the calendar shows it again.
+#[gpui::test]
+fn an_unfinished_range_keeps_the_committed_value(cx: &mut TestAppContext) {
+    let committed = Date::Range(Some(date(2026, 9, 3)), Some(date(2026, 9, 9)));
+    let rows = [
+        ("escape after one end", "enter right enter escape"),
+        ("escape after paging", "enter pagedown escape"),
+    ];
+    for (name, keys) in rows {
+        let (view, cx) = configured(cx, committed, |p| p);
+        focus_trigger(cx);
+        cx.simulate_keystrokes(keys);
+        settle(cx);
+        let picker = view.read_with(cx, |v, _| v.picker.clone());
+        assert_eq!(picker.read_with(cx, |p, _| p.date()), committed, "{name}");
+        let draft = picker.read_with(cx, |p, cx| p.calendar().read(cx).date());
+        assert_eq!(draft, committed, "{name}: the calendar shows it again");
+        assert!(
+            view.read_with(cx, |v, _| v.events.borrow().is_empty()),
+            "{name}"
+        );
+    }
+}
+
+/// Gap: no way to clear. Rows: (name, cleanable, input, value after, events): the clear button and Delete or
+/// Backspace on the trigger clear a cleanable picker only.
+#[gpui::test]
+fn a_cleanable_picker_clears(cx: &mut TestAppContext) {
+    fn cleanable(p: DatePicker) -> DatePicker {
+        p.cleanable(true)
+    }
+    fn plain(p: DatePicker) -> DatePicker {
+        p
+    }
+    let value = Date::Single(Some(date(2026, 9, 7)));
+    let empty = Date::Single(None);
+    let rows: [(&str, fn(DatePicker) -> DatePicker, &str, Date, usize); 4] = [
+        ("clear button", cleanable, "button", empty, 1),
+        ("delete key", cleanable, "delete", empty, 1),
+        ("backspace key", cleanable, "backspace", empty, 1),
+        (
+            "not cleanable: delete does nothing",
+            plain,
+            "delete",
+            value,
+            0,
+        ),
+    ];
+    for (name, build, input, after, events) in rows {
+        let (view, cx) = configured(cx, value, build);
+        focus_trigger(cx);
+        match input {
+            "button" => {
+                cx.simulate_a11y_activation();
+                draw(cx);
+                let nodes = nodes(cx);
+                let clear = node_by_id(&nodes, "due-clear").expect("the clear button");
+                assert_eq!(clear.label(), Some("Clear"), "{name}");
+                let at = cx
+                    .debug_bounds("date-picker-clear")
+                    .expect("drawn")
+                    .center();
+                cx.simulate_click(at, Modifiers::default());
+            }
+            key => cx.simulate_keystrokes(key),
+        }
+        draw(cx);
+        let picker = view.read_with(cx, |v, _| v.picker.clone());
+        assert_eq!(picker.read_with(cx, |p, _| p.date()), after, "{name}");
+        assert_eq!(
+            view.read_with(cx, |v, _| v.events.borrow().len()),
+            events,
+            "{name}"
+        );
+    }
+}
+
+/// Gap: no presets. A preset press commits its value (single or range), emits it and closes.
+#[gpui::test]
+fn presets_commit_and_close(cx: &mut TestAppContext) {
+    fn with_presets(p: DatePicker) -> DatePicker {
+        p.presets([
+            DateRangePreset::range("First week", date(2026, 9, 1), date(2026, 9, 7)),
+            DateRangePreset::range("Bad order", date(2026, 9, 7), date(2026, 9, 1)),
+        ])
+    }
+    let rows = [
+        (
+            "a range preset",
+            "date-picker-preset-0",
+            Date::Range(Some(date(2026, 9, 1)), Some(date(2026, 9, 7))),
+            false,
+        ),
+        (
+            "a reversed range is refused",
+            "date-picker-preset-1",
+            Date::Range(None, None),
+            true,
+        ),
+    ];
+    for (name, selector, after, open) in rows {
+        let (view, cx) = configured(cx, Date::Range(None, None), with_presets);
+        click(cx, "date-picker-trigger");
+        click(cx, selector);
+        settle(cx);
+        let picker = view.read_with(cx, |v, _| v.picker.clone());
+        assert_eq!(picker.read_with(cx, |p, _| p.date()), after, "{name}");
+        assert_eq!(picker.read_with(cx, |p, _| p.is_open()), open, "{name}");
+    }
+}
+
+/// Gap: the picker's calendar could not be localised. `calendar_label` and `day_name` reach the inner calendar.
+#[gpui::test]
+fn the_calendar_takes_the_pickers_labels(cx: &mut TestAppContext) {
+    fn german(p: DatePicker) -> DatePicker {
+        p.calendar_label(|kind, value| match kind {
+            CalendarItemKind::MonthToggle if value == 9 => "September".into(),
+            CalendarItemKind::Previous => "Zurück".into(),
+            _ => value.to_string().into(),
+        })
+        .day_name(|d| format!("{}.{}.{}", d.day(), d.month(), d.year()).into())
+    }
+    let (_, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), german);
+    cx.simulate_a11y_activation();
+    click(cx, "date-picker-trigger");
+    let nodes = nodes(cx);
+    let label = |id: &str| node_by_id(&nodes, id).and_then(|n| n.label().map(str::to_owned));
+    assert_eq!(label("due-calendar-prev").as_deref(), Some("Zurück"));
+    assert_eq!(
+        label("due-calendar-2026-09-15").as_deref(),
+        Some("15.9.2026")
+    );
+}
+
+/// Gap: no typed entry. With `DateEntry::Field` the date is typed into segments: a complete allowed date commits
+/// (and shows in the calendar), one outside the bounds stays uncommitted and reads invalid. Rows: (name, typed,
+/// committed value after, invalid).
+#[gpui::test]
+fn typed_dates_commit_inside_the_bounds(cx: &mut TestAppContext) {
+    fn typed(p: DatePicker) -> DatePicker {
+        p.entry(DateEntry::Field)
+    }
+    let rows = [
+        (
+            "a date inside",
+            "20261224",
+            Date::Single(Some(date(2026, 12, 24))),
+            false,
+        ),
+        (
+            "a date past max",
+            "20270105",
+            Date::Single(Some(date(2026, 9, 7))),
+            true,
+        ),
+    ];
+    for (name, keys, after, invalid) in rows {
+        let (view, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), typed);
+        let picker = view.read_with(cx, |v, _| v.picker.clone());
+        picker.update(cx, |p, cx| {
+            let bounds = DateBounds::new(Some(date(2026, 1, 1)), Some(date(2026, 12, 31)));
+            p.set_bounds(bounds, cx);
+        });
+        let field = picker.read_with(cx, |p, _| p.fields()[0].clone());
+        cx.update(|window, cx| {
+            let focus = field.read(cx).focus_handle(cx);
+            focus.focus(window, cx)
+        });
+        cx.simulate_a11y_activation();
+        draw(cx);
+        cx.simulate_input(keys);
+        draw(cx);
+        assert_eq!(picker.read_with(cx, |p, _| p.date()), after, "{name}");
+        let draft = picker.read_with(cx, |p, cx| p.calendar().read(cx).date());
+        assert_eq!(draft, after, "{name}: the calendar follows");
+        let nodes = nodes(cx);
+        let day = node_by_id(&nodes, "due-field-day").expect("the day segment");
+        assert_eq!(day.invalid().is_some(), invalid, "{name}");
+        assert_eq!(day.role(), A11yRole::SpinButton, "{name}");
+    }
+}
+
+/// A pick in the calendar shows in the typed fields; the calendar button opens it.
+#[gpui::test]
+fn a_calendar_pick_fills_the_fields(cx: &mut TestAppContext) {
+    fn typed(p: DatePicker) -> DatePicker {
+        p.entry(DateEntry::Field)
+    }
+    let (view, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), typed);
+    click(cx, "date-picker-trigger");
+    click(cx, "calendar-day-2026-09-20");
+    settle(cx);
+    let picker = view.read_with(cx, |v, _| v.picker.clone());
+    let field = picker.read_with(cx, |p, cx| p.fields()[0].read(cx).date(cx));
+    assert_eq!(field, Some(date(2026, 9, 20)));
+}
+
+/// Gap: no year range or bounds on the picker. `set_year_range` and `bounds` reach the calendar.
+#[gpui::test]
+fn the_picker_forwards_year_range_and_bounds(cx: &mut TestAppContext) {
+    let (view, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), |p| p);
+    let picker = view.read_with(cx, |v, _| v.picker.clone());
+    let bounds = DateBounds::new(Some(date(2020, 1, 1)), None);
+    picker.update(cx, |p, cx| {
+        p.set_year_range((2010, 2030), cx);
+        p.set_bounds(bounds, cx);
+    });
+    picker.update(cx, |p, cx| {
+        p.calendar().update(cx, |c, _| {
+            assert_eq!(c.date_bounds(), bounds);
+            c.set_view(CalendarView::Year);
+            assert_eq!(c.years_on_page().first(), Some(&2020));
+        })
+    });
 }
