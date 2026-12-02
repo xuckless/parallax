@@ -219,7 +219,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   on macOS, Ctrl+Shift+Up after it elsewhere) and a triple click past a wide last character no longer panic; Up,
   Down and clicks never leave the caret inside a grapheme cluster; Ctrl+K at a paragraph's end on macOS deletes only
   the line break (NSTextView); an IME ending its composition (Android `finishComposingText`, macOS `unmarkText`)
-  now applies the mask and max length; `share` never sends a secure field's text.
+  now applies the mask and max length; `share` never sends a secure field's text; a secure field is always one
+  line (`multi_line` is not in effect while it is secure, Flutter's `obscureText` ⇒ `maxLines == 1`).
 
 ### Breaking changes and migration
 

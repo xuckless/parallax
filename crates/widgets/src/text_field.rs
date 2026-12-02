@@ -281,7 +281,8 @@ impl TextField {
     }
 
     /// A multi-line field (a text area): wraps, grows from `min_rows` to `max_rows` rows (`None`: without bound),
-    /// then scrolls; Enter inserts a line break, and `submit` (if any) is the Enter chord that submits instead.
+    /// then scrolls; Enter inserts a line break, and `submit` (if any) is the Enter chord that submits instead. Not in
+    /// effect while the field is secure: a password is one line (Flutter's `obscureText` ⇒ `maxLines == 1`).
     pub fn multi_line(
         mut self,
         min_rows: usize,
@@ -480,8 +481,17 @@ impl TextField {
         }
     }
 
+    /// The line mode in effect: a secure field is always one line (Flutter asserts `obscureText` ⇒ `maxLines == 1`),
+    /// so `multi_line` on it is ignored while it is secure and returns when it is not.
+    fn line_mode(&self) -> LineMode {
+        match self.configuration.secure {
+            true => LineMode::Single,
+            false => self.lines,
+        }
+    }
+
     fn engine_lines(&self) -> Lines {
-        match self.lines {
+        match self.line_mode() {
             LineMode::Single => Lines::Single,
             LineMode::Multi { .. } => Lines::Multi,
         }
@@ -500,7 +510,7 @@ impl TextField {
 
     /// A single-line field's line breaks become spaces; a multi-line field keeps them (`\r\n` and `\r` as `\n`).
     fn normalize_lines(&self, text: &str) -> String {
-        match self.lines {
+        match self.line_mode() {
             LineMode::Single => text.replace(['\n', '\r'], " "),
             LineMode::Multi { .. } => text.replace("\r\n", "\n").replace('\r', "\n"),
         }
@@ -607,7 +617,7 @@ impl TextField {
             .as_ref()
             .map(TextSelection::touch_drag_kind);
         let overflow = self.scroll.max_offset();
-        match (self.lines, overflow.x > px(0.), overflow.y > px(0.)) {
+        match (self.line_mode(), overflow.x > px(0.), overflow.y > px(0.)) {
             (LineMode::Single, true, _) => None,
             (LineMode::Multi { .. }, _, true) => engine.map(|_| TouchDragKind::Horizontal),
             (LineMode::Single, false, _) | (LineMode::Multi { .. }, _, false) => engine,
@@ -776,7 +786,7 @@ impl TextField {
                     _ => max,
                 };
                 let sign = if forward { -1. } else { 1. };
-                let moved = match self.lines {
+                let moved = match self.line_mode() {
                     LineMode::Single => point(offset.x + step(view.width, max.x) * sign, offset.y),
                     LineMode::Multi { .. } => {
                         point(offset.x, offset.y + step(view.height, max.y) * sign)
@@ -806,7 +816,7 @@ impl TextField {
                     self.apply_history(value, window, cx);
                 }
             }
-            Command::Enter(chord) => match self.lines {
+            Command::Enter(chord) => match self.line_mode() {
                 LineMode::Multi { submit, .. } if submit != Some(chord) => {
                     self.edit(None, "\n", Mark::Commit, window, cx);
                     window.notify_text_input_changed(&self.focus_handle);
@@ -1469,7 +1479,7 @@ impl Render for TextField {
                     .child(
                         // The text's scroll view: GPUI's, so it scrolls by wheel, touchpad and finger with the platform's
                         // physics; the field keeps the caret in it by asking it to reveal the caret.
-                        match self.lines {
+                        match self.line_mode() {
                             LineMode::Single => div().id("text").overflow_x_scroll(),
                             LineMode::Multi {
                                 min_rows, max_rows, ..
@@ -1490,7 +1500,7 @@ impl Render for TextField {
                         .child(TextElement { field: cx.entity() })
                         .refine_style(&self.parts.resolve(TextFieldPart::Input, &states)),
                     )
-                    .children(match self.lines {
+                    .children(match self.line_mode() {
                         LineMode::Single => None,
                         LineMode::Multi { .. } => self.scrollbars.bar(
                             "text-scrollbar",

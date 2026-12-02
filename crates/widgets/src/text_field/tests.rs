@@ -324,6 +324,20 @@ y"),
             (6, 6),
         ),
         (
+            "a secure field is one line: multi_line is not in effect, Enter breaks no line",
+            Box::new(|field: TextField| {
+                field
+                    .multi_line(2, None, None)
+                    .configuration(TextInputConfiguration {
+                        secure: true,
+                        ..TextInputConfiguration::default()
+                    })
+            }),
+            vec![Type("a"), Keys("enter"), Commit("b\nc")],
+            "ab c",
+            (4, 4),
+        ),
+        (
             "unmarking with nothing to format leaves the text",
             plain(),
             vec![Type("a"), Compose("bc"), Unmark, Type("d")],
@@ -719,8 +733,10 @@ fn triple_click_past_a_wide_last_character(cx: &mut TestAppContext) {
         ("windows: the paragraph", Target::Windows, false, (3, 8)),
         ("macos: the paragraph", Target::MacOs, false, (3, 8)),
         ("linux: the line", Target::Linux, false, (3, 8)),
-        // Masks stand for the line break too, so the obscured text is one line (as Flutter's).
-        ("linux, obscured: the one line", Target::Linux, true, (0, 8)),
+        // A secure field is one line whatever `multi_line` said (Flutter's `obscureText` ⇒ `maxLines == 1`): a
+        // triple click selects all of it on every target.
+        ("linux, secure: all of it", Target::Linux, true, (0, 8)),
+        ("windows, secure: all of it", Target::Windows, true, (0, 8)),
     ];
     for (name, target, secure, (base, extent)) in rows {
         cx.update(crate::test_support::init_with_theme);

@@ -509,7 +509,7 @@ impl Element for TextElement {
         let (text, runs) = text_and_runs(field, window, parts.placeholder);
         let font_size = window.text_style().font_size.to_pixels(window.rem_size());
         let mut style = Style::default();
-        if let LineMode::Single = field.lines {
+        if let LineMode::Single = field.line_mode() {
             // As wide as its text (at least the field): the scroll view clips and scrolls it.
             let shaped = Shaped::new(text, &runs, font_size, None, line_height, window);
             style.size.width = (shaped.width + parts.caret_width).into();
@@ -545,7 +545,7 @@ impl Element for TextElement {
         let visibility = field.visibility();
         let (text, runs) = text_and_runs(field, window, parts.placeholder);
         let font_size = window.text_style().font_size.to_pixels(window.rem_size());
-        let wrap_width = match field.lines {
+        let wrap_width = match field.line_mode() {
             LineMode::Single => None,
             LineMode::Multi { .. } => Some(bounds.size.width),
         };
