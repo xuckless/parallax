@@ -18,15 +18,15 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, PointerDevice,
-    RenderOnce, SharedString, StyleRefinement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder as _,
+    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
+    SharedString, StyleRefinement, Styled, Subscription, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::{
     ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, PartStyles, State,
     StateStyle, StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
+    pointer::press_by_touch,
     select_list::{
         ClearAction, Filter, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT,
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
@@ -607,10 +607,7 @@ impl RenderOnce for Combobox {
                     .when(!disabled && !open, |this| {
                         let state = state.clone();
                         this.capture_any_mouse_down(move |_, window, cx| {
-                            let touch = window
-                                .pointer_source()
-                                .is_some_and(|source| source.device == PointerDevice::Touch);
-                            if touch {
+                            if press_by_touch(window) {
                                 apply(&state, ListInput::Open(Target::Selected), window, cx);
                             }
                         })

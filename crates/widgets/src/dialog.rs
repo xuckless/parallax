@@ -43,10 +43,10 @@ use gpui::{
     AccessibleAction, AnyElement, App, BackGestureEvent, BackGesturePhase, Bounds, Context,
     DefiniteLength, Edges, Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyBinding,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, ParentElement,
-    Pixels, Point, PointerDevice, Render, Role, ScrollEvent, ScrollHandle, ScrollSource,
-    SharedString, Size, StatefulInteractiveElement as _, StyleRefinement, Styled as _, TouchEvent,
-    TouchId, TouchPhase, WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, div,
-    point, prelude::FluentBuilder as _, px,
+    Pixels, Point, Render, Role, ScrollEvent, ScrollHandle, ScrollSource, SharedString, Size,
+    StatefulInteractiveElement as _, StyleRefinement, Styled as _, TouchEvent, TouchId, TouchPhase,
+    WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, div, point,
+    prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
     Motion, Release, Transition,
@@ -58,6 +58,7 @@ use crate::{
     LayoutDirection, MotionTokens, PartStyles, Placement, Root, RootPlugin, State, StateStyle,
     StyledExt as _,
     actions::{Cancel, Confirm},
+    pointer::press_by_touch,
 };
 
 const CONTEXT: &str = "Dialog";
@@ -1970,10 +1971,7 @@ impl LayerView {
                 let mouse = modals.clone();
                 let modals = modals.clone();
                 this.on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                    let from_touch = window
-                        .pointer_source()
-                        .is_some_and(|source| source.device != PointerDevice::Mouse);
-                    if !from_touch {
+                    if !press_by_touch(window) {
                         mouse.update(cx, |modals, cx| {
                             modals.drag_start(id, event.position.y);
                             cx.notify();

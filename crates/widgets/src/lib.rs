@@ -27,6 +27,7 @@ pub mod popover;
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
 pub mod checkbox;
 mod part_style;
+mod pointer;
 pub mod radio;
 pub mod slider;
 pub mod switch;
