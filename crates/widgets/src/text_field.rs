@@ -95,6 +95,13 @@ enum Reveal {
     OnScreen,
 }
 
+/// The platform's share sheet for text, where it has one: the text field toolbar's Share calls it with the selected
+/// text. The facade sets it at launch on Android (`parallax_android::share_text`, Flutter's `PlatformPlugin.share`);
+/// iOS's own edit menu shares natively; elsewhere it is unset and the toolbar offers no Share.
+pub struct ShareText(pub fn(&str));
+
+impl gpui::Global for ShareText {}
+
 /// A slot's content, built on every render (an icon, a clear button, a unit).
 type Slot = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
@@ -1001,6 +1008,13 @@ impl TextField {
         }
     }
 
+    /// Flutter's `shareSelection`: the selected text to the platform's share sheet.
+    fn share(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(share) = cx.try_global::<ShareText>() {
+            (share.0)(&self.content[self.selected()]);
+        }
+    }
+
     fn cut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.editing.edits()
             && self.visibility() == TextVisibility::Plain
@@ -1081,7 +1095,7 @@ const TOOLBAR: [(
     &str,
     ToolbarAction,
     Changes,
-); 4] = {
+); 5] = {
     use parallax_ext::text_selection::ToolbarButton;
     [
         (ToolbarButton::Cut, "Cut", TextField::cut, Changes::Text),
@@ -1101,6 +1115,12 @@ const TOOLBAR: [(
             ToolbarButton::SelectAll,
             "Select all",
             TextField::select_all,
+            Changes::Nothing,
+        ),
+        (
+            ToolbarButton::Share,
+            "Share",
+            TextField::share,
             Changes::Nothing,
         ),
     ]

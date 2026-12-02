@@ -15,8 +15,8 @@ use gpui::{
     relative, size,
 };
 use parallax_ext::text_selection::{
-    Affinity, Clipboard, Handle, HandleGeometry, HandleType, Input, MagnifierGeometry, TextLayout,
-    TextVisibility, toolbar_origin,
+    Affinity, Clipboard, Handle, HandleGeometry, HandleType, Input, MagnifierGeometry, Share,
+    TextLayout, TextVisibility, toolbar_origin,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -614,7 +614,15 @@ impl Element for TextElement {
                         Some(_) => Clipboard::Pasteable,
                         None => Clipboard::NotPasteable,
                     };
-                    let buttons = engine.toolbar_buttons(&engine_field, &layout, clipboard);
+                    // Share: a share sheet, and more than spaces selected (Flutter's `shareEnabled`).
+                    let share = match (
+                        cx.has_global::<super::ShareText>(),
+                        field.content[field.selected()].trim().is_empty(),
+                    ) {
+                        (true, false) => Share::Available,
+                        (true, true) | (false, _) => Share::Unavailable,
+                    };
+                    let buttons = engine.toolbar_buttons(&engine_field, &layout, clipboard, share);
                     let labels: Vec<_> = buttons
                         .iter()
                         .filter_map(|button| TOOLBAR.iter().find(|(kind, ..)| kind == button))

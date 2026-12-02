@@ -54,6 +54,13 @@ pub fn apply_platform_behaviour(cx: &mut gpui::App) {
         Err(error) => log::warn!("navigators keep Flutter's fallback page transitions: {error}"),
     }
     parallax_motion::navigator::bind_back_keys(cx);
+    // The text field toolbar's Share: Android's share sheet (iOS's edit menu has its own).
+    #[cfg(target_os = "android")]
+    cx.set_global(parallax_widgets::text_field::ShareText(|text| {
+        if let Err(error) = parallax_android::share_text(text) {
+            log::error!("cannot share the selected text: {error}");
+        }
+    }));
 }
 
 /// An Activity's view reported a new device touch slop, `touch_slop`, while the app runs (Android, a density change):

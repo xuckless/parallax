@@ -125,6 +125,15 @@ pub enum ToolbarButton {
     Copy,
     Paste,
     SelectAll,
+    Share,
+}
+
+/// Whether the toolbar may offer Share: the platform has a share sheet (Flutter's `shareEnabled` is Android's and
+/// iOS's) and the selection holds more than spaces (its `textInside(...).trim() != ''`), as the app knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Share {
+    Available,
+    Unavailable,
 }
 
 /// Whether the clipboard holds something to paste (Flutter's `ClipboardStatus`, without its `unknown`).
@@ -570,13 +579,14 @@ impl TextSelection {
     }
 
     /// The toolbar's buttons, in order (`EditableText.getEditableButtonItems` with `cutEnabled`, `copyEnabled`,
-    /// `pasteEnabled` and `selectAllEnabled`): nothing obscured is cut or copied. Dropped: read-only fields, Share,
-    /// Look Up, Search Web, Live Text and text processing actions.
+    /// `pasteEnabled`, `selectAllEnabled` and `shareEnabled`): nothing obscured is cut, copied or shared. Dropped:
+    /// read-only fields, Look Up, Search Web, Live Text and text processing actions.
     pub fn toolbar_buttons(
         &self,
         field: &Field,
         layout: &impl TextLayout,
         clipboard: Clipboard,
+        share: Share,
     ) -> Vec<ToolbarButton> {
         let selection = field.selection;
         let copyable = field.text == TextVisibility::Plain && !selection.is_collapsed();
@@ -592,6 +602,7 @@ impl TextSelection {
             (ToolbarButton::Copy, copyable),
             (ToolbarButton::Paste, clipboard == Clipboard::Pasteable),
             (ToolbarButton::SelectAll, select_all),
+            (ToolbarButton::Share, copyable && share == Share::Available),
         ]
         .into_iter()
         .filter_map(|(button, enabled)| enabled.then_some(button))
