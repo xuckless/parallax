@@ -8,6 +8,6 @@ keeps UIKit's selection. Part of [Parallax](https://github.com/xuckless/parallax
 upstream `gpui-pre` plus Parallax patches); the `parallax` facade re-exports it as `parallax::parallax_ext`.
 
 How to use it: [docs/text-selection.md](https://github.com/xuckless/parallax/blob/main/docs/text-selection.md); the
-worked example is [hello's text field](https://github.com/xuckless/parallax/blob/main/examples/hello/src/text_field.rs).
+worked example is [parallax-widgets' text field](https://github.com/xuckless/parallax/blob/main/crates/widgets/src/text_field.rs).
 Copyright 2026 Syed Ali (xuckless). Licensed Apache-2.0 AND BSD-3-Clause: the engine ports code from Flutter
 (Copyright 2014 The Flutter Authors, LICENSE-FLUTTER).

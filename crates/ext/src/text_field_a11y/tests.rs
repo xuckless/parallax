@@ -9,7 +9,7 @@ use gpui::{
     TestAppContext, TextInputConfiguration, UTF16Selection, VisualTestContext, Window, div,
 };
 
-use super::{FieldText, TextFieldA11yExt as _};
+use super::{Editing, FieldText, TextFieldA11yExt as _};
 use crate::text_selection::Lines;
 
 fn text(text: &str, password: bool, lines: Lines) -> FieldText {
@@ -92,6 +92,7 @@ struct Field {
     text: String,
     selection: Range<usize>,
     secure: bool,
+    editing: Editing,
     focus: FocusHandle,
 }
 
@@ -201,16 +202,22 @@ impl Render for Field {
             .id("field")
             .track_focus(&focus)
             .aria_label("Name")
-            .text_field_a11y(self, Lines::Single, window, cx)
+            .text_field_a11y(self, Lines::Single, self.editing, window, cx)
     }
 }
 
-fn open<'a>(cx: &'a mut TestAppContext, value: &str, secure: bool) -> &'a mut VisualTestContext {
+fn open<'a>(
+    cx: &'a mut TestAppContext,
+    value: &str,
+    secure: bool,
+    editing: Editing,
+) -> &'a mut VisualTestContext {
     let value = value.to_string();
     let (_, cx) = cx.add_window_view(move |_, cx| Field {
         selection: value.len()..value.len(),
         text: value,
         secure,
+        editing,
         focus: cx.focus_handle(),
     });
     cx.simulate_a11y_activation();
@@ -239,7 +246,7 @@ fn act(cx: &mut VisualTestContext, action: Action, target: NodeId, data: ActionD
 /// The field's node: role, value, run and caret; then each editing action through the input handler.
 #[gpui::test]
 fn a_field_is_screen_reader_editable(cx: &mut TestAppContext) {
-    let cx = open(cx, "hello", false);
+    let cx = open(cx, "hello", false, Editing::Editable);
     let ((id, node), (run_id, run)) = field(cx);
     assert_eq!(
         (node.role(), node.label(), node.value(), run.value()),
@@ -326,7 +333,7 @@ fn a_field_is_screen_reader_editable(cx: &mut TestAppContext) {
 /// A password field's node never holds its text (GPUI masks it, patch 0081), yet still takes a new value.
 #[gpui::test]
 fn a_password_never_exposes_its_text(cx: &mut TestAppContext) {
-    let cx = open(cx, "secret", true);
+    let cx = open(cx, "secret", true, Editing::Editable);
     let ((id, node), (_, run)) = field(cx);
     let masked: String = std::iter::repeat_n(PASSWORD_MASKING_CHARACTER, 6).collect();
     assert_eq!(
@@ -348,4 +355,59 @@ fn a_password_never_exposes_its_text(cx: &mut TestAppContext) {
         !dump.contains("secret") && !dump.contains("abc"),
         "the debug dump holds no password"
     );
+}
+
+/// Each editing state's node: its flag and the actions it offers and refuses.
+#[gpui::test]
+fn editing_states_say_what_the_field_takes(cx: &mut TestAppContext) {
+    // (row, state, (read_only, disabled), offered actions, refused actions).
+    type Row = (
+        &'static str,
+        Editing,
+        (bool, bool),
+        &'static [Action],
+        &'static [Action],
+    );
+    let rows: [Row; 3] = [
+        (
+            "an editable field takes every edit",
+            Editing::Editable,
+            (false, false),
+            &[
+                Action::SetValue,
+                Action::ReplaceSelectedText,
+                Action::SetTextSelection,
+            ],
+            &[],
+        ),
+        (
+            "a read-only field selects but never edits",
+            Editing::ReadOnly,
+            (true, false),
+            &[Action::SetTextSelection],
+            &[Action::SetValue, Action::ReplaceSelectedText],
+        ),
+        (
+            "a disabled field takes nothing",
+            Editing::Disabled,
+            (false, true),
+            &[],
+            &[
+                Action::SetValue,
+                Action::ReplaceSelectedText,
+                Action::SetTextSelection,
+            ],
+        ),
+    ];
+    for (name, editing, flags, offered, refused) in rows {
+        let cx = open(cx, "hello", false, editing);
+        let ((_, node), _) = field(cx);
+        assert_eq!((node.is_read_only(), node.is_disabled()), flags, "{name}");
+        for action in offered {
+            assert!(node.supports_action(*action), "{name}: offers {action:?}");
+        }
+        for action in refused {
+            assert!(!node.supports_action(*action), "{name}: refuses {action:?}");
+        }
+    }
 }
