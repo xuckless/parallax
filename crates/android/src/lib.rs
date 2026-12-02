@@ -48,6 +48,15 @@ mod native_view_placement;
 mod platform;
 #[cfg(any(target_os = "android", test))]
 mod pointer;
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(
+    not(target_os = "android"),
+    allow(
+        dead_code,
+        reason = "the window that sends its gestures is Android only"
+    )
+)]
+mod predictive_back;
 #[cfg(target_os = "android")]
 mod renderer;
 #[cfg(any(target_os = "android", test))]

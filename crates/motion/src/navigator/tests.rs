@@ -262,6 +262,41 @@ fn back_gesture_transitions() {
             end(Release::Fling(2.), None),
         ),
         (
+            "system_swipe_takes_over_the_edge_drag",
+            dragging,
+            swipe,
+            None,
+            tracking,
+            A::SetValue {
+                route: r,
+                value: 0.75,
+            },
+        ),
+        (
+            "button_during_the_edge_drag_ignored",
+            dragging,
+            key,
+            None,
+            dragging,
+            A::None,
+        ),
+        (
+            "system_swipe_ignores_drag_update",
+            tracking,
+            I::DragUpdate { delta: 0.1 },
+            top,
+            tracking,
+            A::None,
+        ),
+        (
+            "system_swipe_ignores_cancelled_drag",
+            tracking,
+            I::DragEnd { velocity: 0. },
+            top,
+            tracking,
+            A::None,
+        ),
+        (
             "button_commit_maybe_pops",
             G::Button,
             I::Commit,
@@ -1591,6 +1626,51 @@ fn mouse_back_button_and_back_action_pop(cx: &mut TestAppContext) {
     });
     settle(cx);
     assert_eq!(navigator.read_with(cx, |n, _| n.routes().len()), 1);
+}
+
+/// The platform hears whether the navigator handles back (`setFrameworkHandlesBack`): one row per step, in order.
+#[gpui::test]
+fn the_platform_hears_whether_the_navigator_handles_back(cx: &mut TestAppContext) {
+    let (navigator, cx) = open(cx);
+    type Step = fn(&mut Navigator, &mut gpui::Window, &mut Context<Navigator>);
+    let rows: [(&str, Step, bool); 5] = [
+        ("first route: back is the platform's", |_, _, _| {}, false),
+        (
+            "pushed: the navigator can pop",
+            |n, window, cx| drop(n.push::<()>(route("/A"), window, cx)),
+            true,
+        ),
+        (
+            "popped to the first route",
+            |n, window, cx| n.pop(window, cx).expect("pop"),
+            false,
+        ),
+        (
+            "the first route vetoes pops (PopScope canPop: false)",
+            |n, _, cx| {
+                let first = n.routes()[0].id;
+                n.set_can_pop(first, false, cx).expect("route");
+            },
+            true,
+        ),
+        (
+            "it allows them again",
+            |n, _, cx| {
+                let first = n.routes()[0].id;
+                n.set_can_pop(first, true, cx).expect("route");
+            },
+            false,
+        ),
+    ];
+    for (name, step, expected) in rows {
+        cx.update(|window, cx| navigator.update(cx, |n, cx| step(n, window, cx)));
+        settle(cx);
+        assert_eq!(
+            cx.update(|window, _| window.framework_handles_back()),
+            expected,
+            "{name}"
+        );
+    }
 }
 
 fn touch(cx: &mut VisualTestContext, phase: gpui::TouchPhase, x: f32) {

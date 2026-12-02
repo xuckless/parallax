@@ -1,0 +1,43 @@
+# Web: the browser's back button
+
+How the browser's back button goes back in a GPUI app's page stack: Flutter's single-entry browser history, ported
+into gpui_web by [patch 0101](../patches/0101-web-browser-history.patch). Ledger row:
+[PORTED.md](../third_party/flutter/PORTED.md). The navigator side: [motion-navigator.md](motion-navigator.md#back).
+
+## How it works
+
+- **Installed on demand.** The navigator calls `Window::set_framework_handles_back` ([patch 0100](../patches/0100-framework-handles-back.patch));
+  gpui_web's first `true` installs the history, as Flutter's Navigator selects the single-entry history. It stays for
+  the page's life: the app's answer to each back press decides whether the page leaves. An app without a page stack
+  never installs it and the browser's history is untouched.
+- **The trap** (`browser_history.rs`, pure, in the patch): the entry the page landed on is marked
+  `{origin: true, state}` and a `{flutter: true}` entry is pushed on top, at the same URL (no reload: a page reloaded
+  on its flutter entry keeps it). The back button lands on the origin with a `popstate`.
+- **The question** (`url_strategy.rs`): `popRoute` is a back press, a `BackGestureEvent` with `source: Key` at the
+  window's left edge, mid-height (`Started`, then `Committed` when claimed). Claimed: the flutter entry is pushed
+  again, ready for the next back. Not claimed (the first route): the origin's own state is restored and the browser
+  goes back for real, leaving the app.
+- **A user-made entry** (the user edits the URL's hash): removed with `history.back()`, back to the flutter entry.
+- **In-app pops** need no history change: there is one entry whatever the stack's depth, so forward never returns to
+  a popped page. The URL does not follow the route (no route names on the web yet).
+
+Behaviour as data: `setup` and `on_pop_state` return `HistoryCall` lists, one `run` executes them against a
+`UrlStrategy` (the browser's, or the tests' port of Flutter's `TestUrlStrategy`). To change a reaction: its row in
+`on_pop_state` and in `browser_history::tests`.
+
+## Checking it
+
+- `scripts/patch-test.sh browser_history`: one row per Flutter `SingleEntryBrowserHistory` test (route names dropped).
+- [web-back-check.mjs](../scripts/web-back-check.mjs) in headless Chromium: serve the demo
+  (`cargo parallax build web` in `examples/motion`, then any static server on `target/parallax/web/motion`), start
+  `chromium --headless=new --remote-debugging-port=9580 about:blank` and run
+  `node scripts/web-back-check.mjs http://127.0.0.1:<port>/ 9580`: push, `history.back()` pops the page
+  (`motion: navigator DidPop`) and stays on the flutter entry; a second `history.back()` leaves for `about:blank`.
+- Owner check, a real browser: the back button and the mouse's back button, after clicking in the page. Chrome skips
+  history entries a page added without a user gesture when the user presses back; the flutter entry is pushed on the
+  first push, which follows a click.
+
+## Not yet
+
+- The URL following the route (Flutter's `setRouteName`, the Router's multi-entry history) and typed URLs opening a
+  route (`pushRoute`).

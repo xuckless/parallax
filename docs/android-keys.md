@@ -59,7 +59,8 @@ preceding input (key press, touch).
 ## Not yet
 
 - **Keyboard layout.** `keyboard_layout` and `keyboard_mapper` are still stubs ([android.md](android-stubs.md)).
-- **Predictive back** (API 33+ `OnBackInvokedCallback`, progress while swiping) and the device type field.
+- The device type field. (API 33+ back goes to the Activity's back callback instead of the key path:
+  [android-predictive-back.md](android-predictive-back.md).)
 
 ## Changing it
 

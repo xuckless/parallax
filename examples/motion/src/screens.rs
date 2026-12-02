@@ -15,7 +15,7 @@ use parallax::parallax_motion::{
     LayoutTransition, LinearTransition, MaterialRectArcTween, Motion, MotionExt, PageTransition,
     PageTransitions, Presence, Release, SequencedTransition, Spring, Timing,
     chain::{AnimationBuilder, Builder, Preset::*},
-    navigator::{EdgeSwipe, Navigator, Route, RouteContext},
+    navigator::{BackGestureStyle, EdgeSwipe, Navigator, NavigatorEvent, Route, RouteContext},
 };
 
 use crate::Demo;
@@ -61,6 +61,13 @@ pub struct Screens {
 
 impl Screens {
     pub fn new(cx: &mut App) -> Self {
+        let navigator = cx.new(|cx| Navigator::new([page(0)], cx));
+        // The back checks (Android back, browser back) read these lines (docs/android-predictive-back.md,
+        // docs/web-history.md).
+        cx.subscribe(&navigator, |_, event: &NavigatorEvent, _| {
+            log::info!("motion: navigator {event:?}")
+        })
+        .detach();
         Self {
             curves_played: 0,
             ball: cx.new(|_| Motion::new(px(0.))),
@@ -81,7 +88,7 @@ impl Screens {
                 );
                 heroes
             }),
-            navigator: cx.new(|cx| Navigator::new([page(0)], cx)),
+            navigator,
             transition: 0,
         }
     }
@@ -484,14 +491,21 @@ fn implicit(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElem
 }
 
 /// Tap a tile: a detail page is pushed and the tile flies to its large place above both pages (a hero, Material's
-/// arc path); tap the large one, Escape or the mouse back button, and it flies back.
+/// arc path); tap the large one, Escape, the mouse back button or the platform's back, and it flies back.
 fn hero(demo: &Demo, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
+    to_the_sides(demo.screens.heroes.clone()).into_any_element()
+}
+
+/// A navigator in the rest of the window, out to its side edges: GPUI hit-tests back gestures, and a back press with
+/// no position (Android's back button, the browser's) is delivered at the window's left edge, mid-height, a system
+/// back swipe where it starts at an edge (docs/android-predictive-back.md).
+fn to_the_sides(navigator: Entity<Navigator>) -> Div {
     div()
-        .h(px(320.))
-        .w_full()
+        .flex_1()
+        .min_h(px(320.))
+        .mx_neg_3()
         .overflow_hidden()
-        .child(demo.screens.heroes.clone())
-        .into_any_element()
+        .child(navigator)
 }
 
 /// The tiles' colours; a tile's index is its hero tag.
@@ -570,16 +584,18 @@ const TRANSITIONS: [(&str, Option<PageTransition>); 6] = [
 ];
 
 /// The navigator's defaults for a pick: the platform's row with the picked transition. A picked Cupertino brings its
-/// edge drag where the platform has no swipe of its own (iOS keeps UIKit's).
+/// edge drag only where the platform has no back swipe of its own: iOS keeps UIKit's, and Android (a `Predictive`
+/// row) keeps the system's predictive back, which owns the screen's edges.
 fn picked(choice: Option<PageTransition>, cx: &App) -> PageTransitions {
     let platform = PageTransitions::current(cx);
     let Some(transition) = choice else {
         return platform;
     };
-    let edge_swipe = match (transition, platform.transition) {
-        (PageTransition::Cupertino, PageTransition::Cupertino) => platform.edge_swipe,
-        (PageTransition::Cupertino, _) => EdgeSwipe::Cupertino,
-        (_, _) => EdgeSwipe::Off,
+    let edge_swipe = match (transition, platform.transition, platform.back_gesture) {
+        (PageTransition::Cupertino, PageTransition::Cupertino, _)
+        | (PageTransition::Cupertino, _, BackGestureStyle::Predictive) => platform.edge_swipe,
+        (PageTransition::Cupertino, _, BackGestureStyle::Follow) => EdgeSwipe::Cupertino,
+        (_, _, _) => EdgeSwipe::Off,
     };
     PageTransitions {
         transition,
@@ -618,17 +634,12 @@ fn pages(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 }))
         });
     div()
+        .flex_1()
         .flex()
         .flex_col()
         .gap_2()
         .child(div().flex().flex_wrap().gap_2().children(picker))
-        .child(
-            div()
-                .h(px(320.))
-                .w_full()
-                .overflow_hidden()
-                .child(demo.screens.navigator.clone()),
-        )
+        .child(to_the_sides(demo.screens.navigator.clone()))
         .into_any_element()
 }
 

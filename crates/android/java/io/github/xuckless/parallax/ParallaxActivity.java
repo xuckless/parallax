@@ -1,5 +1,21 @@
-// Parallax's own Activity (not ported). Lifecycle and edge-to-edge handling read from Flutter's FlutterActivity
+// Parallax's own Activity. Lifecycle and edge-to-edge handling read from Flutter's FlutterActivity
 // and FlutterView as reference. How it fits together: docs/android.md.
+//
+// The back section (marked below) is ported from flutter/flutter
+// engine/src/flutter/shell/platform/android/io/flutter/embedding/android/FlutterActivity.java
+// @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7): hasRegisteredBackCallback,
+// registerOnBackInvokedCallback, unregisterOnBackInvokedCallback, onBackInvokedCallback,
+// getOnBackInvokedCallback, createOnBackInvokedCallback, setFrameworkHandlesBack and the four
+// back gesture methods. Copyright 2014 The Flutter Authors. BSD-3-Clause, see
+// third_party/flutter/LICENSE. Parallax changes: the gesture methods call
+// ParallaxSurfaceView.nativeBackGesture with the BackEvent's fields (BackGestureChannel's
+// backEventToJsonMap moves to Rust) instead of the delegate and its channel; API 33's callback is
+// commitBackGesture (Flutter's onBackPressed, whose popRoute Rust reads as a commit with no start),
+// so onBackPressed stays Activity's (below API 33 back arrives as a key, docs/android-keys.md);
+// release() is onDestroy's unregister. Dropped: restoring frameworkHandlesBack from
+// savedInstanceState (a recreated Activity opens a new window), stillAttachedForEvent, androidx
+// annotations, io.flutter.Build.API_LEVELS (-> Build.VERSION_CODES). Ledger:
+// third_party/flutter/PORTED.md. How it fits together: docs/android-predictive-back.md.
 package io.github.xuckless.parallax;
 
 import android.app.Activity;
@@ -12,13 +28,17 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 /**
  * Hosts a Parallax app: loads the app's native library, then shows one {@link ParallaxSurfaceView}
  * drawn edge to edge. The library is named by {@code <meta-data android:name="parallax.lib_name">}
  * under {@code <application>} in the manifest.
  */
-public class ParallaxActivity extends Activity {
+public class ParallaxActivity extends Activity implements PlatformPlugin.PlatformPluginDelegate {
   private static final String LIB_NAME_KEY = "parallax.lib_name";
 
   // Event codes for ParallaxSurfaceView.nativeActivityEvent; must match Callback::from_java in
@@ -31,6 +51,13 @@ public class ParallaxActivity extends Activity {
   private static final int EVENT_FOCUS = 5;
   private static final int EVENT_TRIM_MEMORY = 6;
 
+  // Back callback steps for ParallaxSurfaceView.nativeBackGesture; must match BackCallback::from_java
+  // in crates/android/src/predictive_back.rs. To add one: a constant here, a row there.
+  private static final int BACK_STARTED = 0;
+  private static final int BACK_PROGRESSED = 1;
+  private static final int BACK_INVOKED = 2;
+  private static final int BACK_CANCELLED = 3;
+
   private ParallaxSurfaceView view;
   private AccessibilityInfoModule accessibilityInfo;
 
@@ -42,7 +69,7 @@ public class ParallaxActivity extends Activity {
     super.onCreate(savedInstanceState);
     // The app's JNI_OnLoad (android_main!) runs here, on the main thread, and binds the natives.
     System.loadLibrary(libName());
-    PlatformPlugin platformPlugin = new PlatformPlugin(this);
+    PlatformPlugin platformPlugin = new PlatformPlugin(this, this);
     activity = ParallaxSurfaceView.nativeActivityCreated(platformPlugin);
     accessibilityInfo = new AccessibilityInfoModule(getContentResolver());
     accessibilityInfo.initialize();
@@ -89,9 +116,129 @@ public class ParallaxActivity extends Activity {
   // Activity opens a new window (docs/android-multi-window.md).
   @Override
   protected void onDestroy() {
+    // Flutter's release(): a callback left registered would outlive the Activity.
+    unregisterOnBackInvokedCallback();
     ParallaxSurfaceView.nativeActivityEvent(activity, EVENT_DESTROY, 0);
     super.onDestroy();
   }
+
+  // ---- Back: ported from FlutterActivity (see the header). ----
+
+  // Visible for tests.
+  boolean hasRegisteredBackCallback = false;
+
+  /**
+   * Registers the callback with OnBackInvokedDispatcher to capture back navigation gestures and
+   * pass them to the framework.
+   *
+   * <p>This replaces the deprecated onBackPressed method override in order to support API 33's
+   * predictive back navigation feature.
+   *
+   * <p>The callback must be unregistered in order to prevent unpredictable behavior once outside
+   * the Flutter app.
+   */
+  public void registerOnBackInvokedCallback() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      getOnBackInvokedDispatcher()
+          .registerOnBackInvokedCallback(
+              OnBackInvokedDispatcher.PRIORITY_DEFAULT, onBackInvokedCallback);
+      hasRegisteredBackCallback = true;
+    }
+  }
+
+  /**
+   * Unregisters the callback from OnBackInvokedDispatcher.
+   *
+   * <p>This should be called when the activity is no longer in use to prevent unpredictable
+   * behavior such as being stuck and unable to press back.
+   */
+  public void unregisterOnBackInvokedCallback() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(onBackInvokedCallback);
+      hasRegisteredBackCallback = false;
+    }
+  }
+
+  private final OnBackInvokedCallback onBackInvokedCallback =
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ? null : createOnBackInvokedCallback();
+
+  // Visible for tests.
+  protected OnBackInvokedCallback getOnBackInvokedCallback() {
+    return onBackInvokedCallback;
+  }
+
+  private OnBackInvokedCallback createOnBackInvokedCallback() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      return new OnBackAnimationCallback() {
+        @Override
+        public void onBackInvoked() {
+          commitBackGesture();
+        }
+
+        @Override
+        public void onBackCancelled() {
+          cancelBackGesture();
+        }
+
+        @Override
+        public void onBackProgressed(BackEvent backEvent) {
+          updateBackGestureProgress(backEvent);
+        }
+
+        @Override
+        public void onBackStarted(BackEvent backEvent) {
+          startBackGesture(backEvent);
+        }
+      };
+    }
+
+    return this::commitBackGesture;
+  }
+
+  // Called by PlatformPlugin.setFrameworkHandlesBack (GPUI's PlatformWindow::set_framework_handles_back).
+  @Override
+  public void setFrameworkHandlesBack(boolean frameworkHandlesBack) {
+    if (frameworkHandlesBack && !hasRegisteredBackCallback) {
+      registerOnBackInvokedCallback();
+    } else if (!frameworkHandlesBack && hasRegisteredBackCallback) {
+      unregisterOnBackInvokedCallback();
+    }
+  }
+
+  // PlatformPluginDelegate: finishing is the default (PlatformPlugin.popSystemNavigator).
+  @Override
+  public boolean popSystemNavigator() {
+    return false;
+  }
+
+  public void startBackGesture(BackEvent backEvent) {
+    sendBackGesture(BACK_STARTED, backEvent);
+  }
+
+  public void updateBackGestureProgress(BackEvent backEvent) {
+    sendBackGesture(BACK_PROGRESSED, backEvent);
+  }
+
+  public void commitBackGesture() {
+    ParallaxSurfaceView.nativeBackGesture(activity, BACK_INVOKED, Float.NaN, Float.NaN, 0, 0);
+  }
+
+  public void cancelBackGesture() {
+    ParallaxSurfaceView.nativeBackGesture(activity, BACK_CANCELLED, Float.NaN, Float.NaN, 0, 0);
+  }
+
+  // BackGestureChannel.backEventToJsonMap's fields; Rust reads NaN touches as none, as it does.
+  private void sendBackGesture(int step, BackEvent backEvent) {
+    ParallaxSurfaceView.nativeBackGesture(
+        activity,
+        step,
+        backEvent.getTouchX(),
+        backEvent.getTouchY(),
+        backEvent.getProgress(),
+        backEvent.getSwipeEdge());
+  }
+
+  // ---- End of the ported back section. ----
 
   @Override
   public void onWindowFocusChanged(boolean hasFocus) {
