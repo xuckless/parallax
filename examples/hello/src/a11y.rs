@@ -16,7 +16,9 @@ use parallax::gpui::{
     px, relative, rgb, rgba,
 };
 
-use crate::{text_field::TextField, text_px};
+use parallax::parallax_widgets::text_field::TextField;
+
+use crate::{field, text_px, watch_field};
 
 #[cfg(test)]
 mod tests;
@@ -48,6 +50,8 @@ pub struct A11yDemo {
     /// The slider, within `VOLUME`.
     volume: i32,
     name: parallax::gpui::Entity<TextField>,
+    /// Logs its selections and submits.
+    _name: parallax::gpui::Subscription,
     dialog: Dialog,
     /// The dialog's Close button: focused when the dialog opens.
     close: FocusHandle,
@@ -67,12 +71,14 @@ impl EventEmitter<Back> for A11yDemo {}
 
 impl A11yDemo {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let name = cx.new(|cx| field("Name", cx));
         Self {
             count: 0,
             reports: false,
             dark_mode: false,
             volume: 50,
-            name: cx.new(|cx| TextField::new("Name", Default::default(), cx)),
+            _name: watch_field(&name, cx),
+            name,
             dialog: Dialog::Closed,
             close: cx.focus_handle(),
         }

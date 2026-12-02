@@ -3,4 +3,5 @@
 //!
 //! Lanes fill the modules below (Wave 19); each module's doc names its owner until it lands.
 
+pub mod text_field;
 pub mod theme;

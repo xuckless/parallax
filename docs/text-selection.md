@@ -31,8 +31,9 @@ Cupertino look. iOS keeps UIKit's `UITextInteraction` (AGENTS.md, "iOS text sele
    `toolbar` anchors (place it with `toolbar_origin`, its buttons from `toolbar_buttons`), `magnifier` (`rect`;
    animate a `jumped_line` move over `jumpBetweenLinesAnimationDuration`).
 
-[hello's text field](../examples/hello/src/text_field.rs) is the worked example: handles as a circle plus a square,
-the loupe as a bordered pill (GPUI can't magnify what's behind it), a Cut / Copy / Paste / Select all toolbar.
+parallax-widgets' [text field](../crates/widgets/src/text_field.rs) is the worked example ([widgets-text-field.md](widgets-text-field.md)):
+handles as a circle plus a square, the loupe as a bordered pill (GPUI can't magnify what's behind it), a Cut / Copy /
+Paste / Select all toolbar (Copy and Select all only when read-only), all in the theme's colours.
 
 ## The engine
 

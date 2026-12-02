@@ -1,0 +1,703 @@
+//! The field on GPUI's test platform (fixed-width glyphs): keys, the IME, mouse and touch in; text, selection,
+//! events and the accessibility tree out. Every table has one named row per case.
+
+use std::ops::Range;
+use std::time::Duration;
+
+use gpui::accesskit::{Node, Role};
+use gpui::{
+    Context, Entity, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, PASSWORD_MASKING_CHARACTER, Pixels, Point, PointerDevice, Render, Subscription,
+    TestAppContext, TextInputConfiguration, TouchEvent, TouchId, TouchPhase, VisualTestContext,
+    Window, div, point, prelude::*, px,
+};
+use parallax_ext::text_selection::{Selection, TextSelection};
+use parallax_platform::behaviour::MaxLengthEnforcement::{
+    self, Enforced, TruncateAfterCompositionEnds,
+};
+use parallax_platform::{Target, behaviour::behaviour};
+
+use super::{Editing, EntityInputHandler as _, MaskPattern, MaxLength, TextField, TextFieldEvent};
+
+/// One field in a window, and every event it emitted.
+struct Form {
+    field: Entity<TextField>,
+    events: Vec<TextFieldEvent>,
+    _events: Subscription,
+}
+
+impl Render for Form {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(400.)).child(self.field.clone())
+    }
+}
+
+/// Opens `field` (built from a fresh field) in a window, focused when it can be, with the field's keys bound.
+fn open(
+    cx: &mut TestAppContext,
+    build: impl FnOnce(TextField) -> TextField + 'static,
+) -> (Entity<Form>, &mut VisualTestContext) {
+    cx.update(super::bind_keys);
+    let (form, cx) = cx.add_window_view(|_, cx| {
+        let field = cx.new(|cx| build(TextField::new("field", cx)));
+        let events = cx.subscribe(&field, |form: &mut Form, _, event: &TextFieldEvent, _| {
+            form.events.push(event.clone())
+        });
+        Form {
+            field,
+            events: Vec::new(),
+            _events: events,
+        }
+    });
+    cx.run_until_parked();
+    let field = form.read_with(cx, |form, _| form.field.clone());
+    cx.update(|window, cx| {
+        let focus = field.read(cx).focus_handle.clone();
+        window.focus(&focus, cx);
+    });
+    cx.run_until_parked();
+    (form, cx)
+}
+
+fn field(form: &Entity<Form>, cx: &mut VisualTestContext) -> Entity<TextField> {
+    form.read_with(cx, |form, _| form.field.clone())
+}
+
+/// What the user does to a focused field.
+#[derive(Clone)]
+enum Step {
+    /// Printable text, one key per character.
+    Type(&'static str),
+    /// Space-separated key chords (`backspace`, `left`, `ctrl-a`, `enter`).
+    Keys(&'static str),
+    /// The IME composes `text` over its marked range (or the selection).
+    Compose(&'static str),
+    /// The IME commits `text` over its marked range.
+    Commit(&'static str),
+    /// A screen reader's or IME's `setSelectedRange`, in UTF-16.
+    SelectUtf16(Range<usize>),
+}
+
+fn run(form: &Entity<Form>, cx: &mut VisualTestContext, steps: &[Step]) {
+    let field = field(form, cx);
+    for step in steps {
+        match step.clone() {
+            Step::Type(text) => cx.simulate_input(text),
+            Step::Keys(keys) => cx.simulate_keystrokes(keys),
+            Step::Compose(text) => cx.update(|window, cx| {
+                field.update(cx, |field, cx| {
+                    field.replace_and_mark_text_in_range(None, text, None, window, cx)
+                })
+            }),
+            Step::Commit(text) => cx.update(|window, cx| {
+                field.update(cx, |field, cx| {
+                    field.replace_text_in_range(None, text, window, cx)
+                })
+            }),
+            Step::SelectUtf16(range) => cx.update(|window, cx| {
+                field.update(cx, |field, cx| {
+                    field.set_selected_text_range(range, window, cx)
+                })
+            }),
+        }
+        cx.run_until_parked();
+    }
+}
+
+fn with_max_length(
+    characters: usize,
+    enforcement: MaxLengthEnforcement,
+) -> impl FnOnce(TextField) -> TextField {
+    move |field| TextField {
+        max_length: Some(MaxLength {
+            characters,
+            enforcement,
+        }),
+        ..field
+    }
+}
+
+/// (row, field, steps, expected text, expected selection (base, extent)).
+#[gpui::test]
+fn editing_rows(cx: &mut TestAppContext) {
+    use Step::{Commit, Compose, Keys, SelectUtf16, Type};
+    type Build = Box<dyn FnOnce(TextField) -> TextField>;
+    let plain = || -> Build { Box::new(|field| field) };
+    type Row = (&'static str, Build, Vec<Step>, &'static str, (usize, usize));
+    let rows: Vec<Row> = vec![
+        (
+            "typing inserts at the caret",
+            plain(),
+            vec![Type("abc")],
+            "abc",
+            (3, 3),
+        ),
+        (
+            "backspace deletes the grapheme before the caret",
+            plain(),
+            vec![Type("ab👍🏽"), Keys("backspace")],
+            "ab",
+            (2, 2),
+        ),
+        (
+            "left, then typing, inserts before the last grapheme",
+            plain(),
+            vec![Type("ac"), Keys("left"), Type("b")],
+            "abc",
+            (2, 2),
+        ),
+        (
+            "home and delete remove the first grapheme",
+            plain(),
+            vec![Type("abc"), Keys("home delete")],
+            "bc",
+            (0, 0),
+        ),
+        (
+            "select all then typing replaces everything",
+            plain(),
+            vec![Type("abc"), Keys("ctrl-a"), Type("x")],
+            "x",
+            (1, 1),
+        ),
+        (
+            "a selection set in UTF-16 lands on byte offsets",
+            plain(),
+            vec![Type("é😀b"), SelectUtf16(1..3)],
+            "é😀b",
+            (2, 6),
+        ),
+        (
+            "an IME composes, then commits over its marked text",
+            plain(),
+            vec![Type("a"), Compose("ni"), Compose("に"), Commit("日")],
+            "a日",
+            (4, 4),
+        ),
+        (
+            "a line break becomes a space in a single-line field",
+            plain(),
+            vec![Commit("a\nb")],
+            "a b",
+            (3, 3),
+        ),
+        (
+            "a read-only field rejects typing, deletes and the IME",
+            Box::new(|field: TextField| TextField {
+                content: "abc".into(),
+                ..field.editing(Editing::ReadOnly)
+            }),
+            vec![Type("x"), Keys("backspace"), Compose("y"), Commit("z")],
+            "abc",
+            (0, 0),
+        ),
+        (
+            "a read-only field still selects",
+            Box::new(|field: TextField| TextField {
+                content: "abc".into(),
+                ..field.editing(Editing::ReadOnly)
+            }),
+            vec![Keys("ctrl-a")],
+            "abc",
+            (0, 3),
+        ),
+        (
+            "a disabled field takes no focus, so no keys",
+            Box::new(|field: TextField| field.editing(Editing::Disabled)),
+            vec![Type("x"), Keys("ctrl-a")],
+            "",
+            (0, 0),
+        ),
+        (
+            "a disabled field refuses the IME and a selection",
+            Box::new(|field: TextField| TextField {
+                content: "abc".into(),
+                ..field.editing(Editing::Disabled)
+            }),
+            vec![Commit("z"), SelectUtf16(0..2)],
+            "abc",
+            (0, 0),
+        ),
+        (
+            "a mask formats what is typed",
+            Box::new(|field: TextField| field.mask(MaskPattern::new("(999)999-9999"))),
+            vec![Type("5551234567")],
+            "(555)123-4567",
+            (13, 13),
+        ),
+        (
+            "a mask refuses a character it cannot hold",
+            Box::new(|field: TextField| field.mask(MaskPattern::new("(999)999-9999"))),
+            vec![Type("55a")],
+            "(55",
+            (3, 3),
+        ),
+        (
+            "a number mask groups and normalizes full-width digits",
+            Box::new(|field: TextField| field.mask(MaskPattern::number(Some(',')))),
+            vec![Commit("１２３４５")],
+            "12,345",
+            (6, 6),
+        ),
+        (
+            "a max length stops typing at the limit (enforced)",
+            Box::new(with_max_length(3, Enforced)),
+            vec![Type("abcde")],
+            "abc",
+            (3, 3),
+        ),
+        (
+            "a max length counts graphemes",
+            Box::new(with_max_length(2, Enforced)),
+            vec![Type("a"), Commit("👍🏽b")],
+            "a👍🏽",
+            (9, 9),
+        ),
+        (
+            "enforced: composing text is cut at the limit too",
+            Box::new(with_max_length(3, Enforced)),
+            vec![Type("ab"), Compose("cde")],
+            "abc",
+            (3, 3),
+        ),
+        (
+            "truncate after composition ends: composing may pass the limit",
+            Box::new(with_max_length(3, TruncateAfterCompositionEnds)),
+            vec![Type("ab"), Compose("cde")],
+            "abcde",
+            (5, 5),
+        ),
+        (
+            "truncate after composition ends: the commit is cut to the limit",
+            Box::new(with_max_length(3, TruncateAfterCompositionEnds)),
+            vec![Type("ab"), Compose("cde"), Commit("cde")],
+            "abc",
+            (3, 3),
+        ),
+    ];
+    for (name, build, steps, text, (base, extent)) in rows {
+        let (form, cx) = open(cx, build);
+        run(&form, cx, &steps);
+        let found =
+            field(&form, cx).read_with(cx, |field, _| (field.content.clone(), field.selection));
+        assert_eq!(
+            found,
+            (text.to_string(), Selection { base, extent }),
+            "{name}"
+        );
+    }
+}
+
+/// (row, field, steps, expected events, by kind: changes and submits; selections are counted apart).
+#[gpui::test]
+fn event_rows(cx: &mut TestAppContext) {
+    use Step::{Keys, Type};
+    type Build = Box<dyn FnOnce(TextField) -> TextField>;
+    let rows: Vec<(&str, Build, Vec<Step>, Vec<TextFieldEvent>)> = vec![
+        (
+            "each typed character is a change",
+            Box::new(|field| field),
+            vec![Type("ab")],
+            vec![TextFieldEvent::Change, TextFieldEvent::Change],
+        ),
+        (
+            "enter submits",
+            Box::new(|field| field),
+            vec![Type("a"), Keys("enter")],
+            vec![TextFieldEvent::Change, TextFieldEvent::Submit],
+        ),
+        (
+            "a read-only field submits but never changes",
+            Box::new(|field: TextField| field.editing(Editing::ReadOnly)),
+            vec![Type("a"), Keys("enter")],
+            vec![TextFieldEvent::Submit],
+        ),
+        (
+            "a refused edit is no change",
+            Box::new(with_max_length(1, Enforced)),
+            vec![Type("ab")],
+            vec![TextFieldEvent::Change],
+        ),
+    ];
+    for (name, build, steps, expected) in rows {
+        let (form, cx) = open(cx, build);
+        run(&form, cx, &steps);
+        let events: Vec<TextFieldEvent> = form.read_with(cx, |form, _| {
+            form.events
+                .iter()
+                .filter(|event| !matches!(event, TextFieldEvent::Select(_)))
+                .cloned()
+                .collect()
+        });
+        assert_eq!(events, expected, "{name}");
+    }
+}
+
+/// The field's node in the last tree update.
+fn node(cx: &mut VisualTestContext) -> Node {
+    let nodes = cx.a11y_tree_updates().pop().expect("a tree update").nodes;
+    nodes
+        .into_iter()
+        .find(|(_, node)| matches!(node.role(), Role::TextInput | Role::PasswordInput))
+        .map(|(_, node)| node)
+        .expect("the field's node")
+}
+
+/// (row, field, typed, role, label, placeholder, value, (read_only, disabled)).
+#[gpui::test]
+fn a11y_rows(cx: &mut TestAppContext) {
+    type Build = Box<dyn FnOnce(TextField) -> TextField>;
+    type Row = (
+        &'static str,
+        Build,
+        &'static str,
+        Role,
+        Option<&'static str>,
+        Option<&'static str>,
+        String,
+        (bool, bool),
+    );
+    let masked = |count| std::iter::repeat_n(PASSWORD_MASKING_CHARACTER, count).collect();
+    let rows: Vec<Row> = vec![
+        (
+            "the placeholder is the node's placeholder, the label its name",
+            Box::new(|field: TextField| field.label("Email").placeholder("you@example.com")),
+            "",
+            Role::TextInput,
+            Some("Email"),
+            Some("you@example.com"),
+            String::new(),
+            (false, false),
+        ),
+        (
+            "typed text is the value",
+            Box::new(|field: TextField| field.label("Name")),
+            "Ada",
+            Role::TextInput,
+            Some("Name"),
+            None,
+            "Ada".into(),
+            (false, false),
+        ),
+        (
+            "a mask's shape is the placeholder",
+            Box::new(|field: TextField| field.mask(MaskPattern::new("99-99"))),
+            "",
+            Role::TextInput,
+            None,
+            Some("__-__"),
+            String::new(),
+            (false, false),
+        ),
+        (
+            "a secure field is a password input whose value is masked",
+            Box::new(|field: TextField| {
+                field.configuration(TextInputConfiguration {
+                    secure: true,
+                    ..TextInputConfiguration::default()
+                })
+            }),
+            "hunter2",
+            Role::PasswordInput,
+            None,
+            None,
+            masked(7),
+            (false, false),
+        ),
+        (
+            "a read-only field says so",
+            Box::new(|field: TextField| field.editing(Editing::ReadOnly)),
+            "",
+            Role::TextInput,
+            None,
+            None,
+            String::new(),
+            (true, false),
+        ),
+        (
+            "a disabled field says so",
+            Box::new(|field: TextField| field.editing(Editing::Disabled)),
+            "",
+            Role::TextInput,
+            None,
+            None,
+            String::new(),
+            (false, true),
+        ),
+    ];
+    for (name, build, typed, role, label, placeholder, value, flags) in rows {
+        let (form, cx) = open(cx, build);
+        cx.simulate_a11y_activation();
+        if !typed.is_empty() {
+            run(&form, cx, &[Step::Type(typed)]);
+        }
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let node = node(cx);
+        assert_eq!(
+            (
+                node.role(),
+                node.label(),
+                node.placeholder(),
+                node.value().unwrap_or_default(),
+                (node.is_read_only(), node.is_disabled()),
+            ),
+            (role, label, placeholder, value.as_str(), flags),
+            "{name}"
+        );
+    }
+}
+
+/// A secure field draws one mask per character and copies nothing.
+#[gpui::test]
+fn a_secure_field_draws_masks_and_copies_nothing(cx: &mut TestAppContext) {
+    let (form, cx) = open(cx, |field| {
+        field.configuration(TextInputConfiguration {
+            secure: true,
+            ..TextInputConfiguration::default()
+        })
+    });
+    run(&form, cx, &[Step::Type("pässword"), Step::Keys("ctrl-a")]);
+    let field = field(&form, cx);
+    let drawn = field.read_with(cx, |field, _| {
+        field.last_layout.as_ref().map(|line| line.text.to_string())
+    });
+    let masked: String = std::iter::repeat_n(PASSWORD_MASKING_CHARACTER, 8).collect();
+    assert_eq!(drawn, Some(masked));
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into()));
+    cx.update(|window, cx| field.update(cx, |field, cx| field.copy(window, cx)));
+    assert_eq!(
+        cx.read_from_clipboard().and_then(|item| item.text()),
+        Some("before".into())
+    );
+}
+
+/// One mouse event at a text offset: down with a click count (and shift), a pressed move, or up.
+#[derive(Clone, Copy)]
+enum Mouse {
+    Down(usize, usize, bool),
+    Drag(usize),
+    Up(usize),
+}
+
+fn click(offset: usize, count: usize) -> [Mouse; 2] {
+    [Mouse::Down(offset, count, false), Mouse::Up(offset)]
+}
+
+/// Where `offset` sits in the drawn `field`: on its caret, mid-line.
+fn at(field: &Entity<TextField>, cx: &mut VisualTestContext, offset: usize) -> Point<Pixels> {
+    field.read_with(cx, |field, _| {
+        let bounds = field.last_bounds.expect("the field was drawn");
+        let line = field.last_layout.as_ref().expect("the field has text");
+        point(bounds.left() + line.x_for_index(offset), bounds.center().y)
+    })
+}
+
+/// The host desktop's row of the behaviour table, under real mouse dispatch: clicks, multi-clicks, drags and
+/// shift-clicks select as Flutter's desktop rules say. (Moved from examples/hello.)
+#[gpui::test]
+fn mouse_selects_by_the_desktop_row(cx: &mut TestAppContext) {
+    use Mouse::{Down, Drag, Up};
+    // (Flutter behaviour, mouse events, expected selection)
+    let rows: [(&str, Vec<Mouse>, (usize, usize)); 6] = [
+        (
+            "a click places the caret on tap down",
+            click(5, 1).to_vec(),
+            (5, 5),
+        ),
+        (
+            "a double click selects the word",
+            [click(5, 1), click(5, 2)].concat(),
+            (4, 7),
+        ),
+        (
+            "a triple click selects all of a single-line field",
+            [click(5, 1), click(5, 2), click(5, 3)].concat(),
+            (0, 11),
+        ),
+        (
+            "a drag selects from where it started",
+            vec![Down(4, 1, false), Drag(7), Drag(10), Up(10)],
+            (4, 10),
+        ),
+        (
+            "a double click and drag selects word by word",
+            [&click(5, 1)[..], &[Down(5, 2, false), Drag(9), Up(9)]].concat(),
+            (4, 11),
+        ),
+        (
+            "a shift click extends the selection",
+            [&click(3, 1)[..], &[Down(8, 1, true), Up(8)]].concat(),
+            (3, 8),
+        ),
+    ];
+    for (name, events, (base, extent)) in rows {
+        let (field, cx) = cx.add_window_view(|_, cx| TextField {
+            content: "abc def ghi".into(),
+            ..TextField::new("field", cx)
+        });
+        cx.run_until_parked();
+        let at = |cx: &mut VisualTestContext, offset| at(&field, cx, offset);
+        for event in events {
+            match event {
+                Down(offset, click_count, shift) => {
+                    let position = at(cx, offset);
+                    cx.simulate_event(MouseDownEvent {
+                        button: MouseButton::Left,
+                        position,
+                        modifiers: Modifiers {
+                            shift,
+                            ..Modifiers::default()
+                        },
+                        click_count,
+                        first_mouse: false,
+                    })
+                }
+                Drag(offset) => {
+                    let position = at(cx, offset);
+                    cx.simulate_event(MouseMoveEvent {
+                        position,
+                        pressed_button: Some(MouseButton::Left),
+                        modifiers: Modifiers::default(),
+                    })
+                }
+                Up(offset) => {
+                    let position = at(cx, offset);
+                    cx.simulate_event(MouseUpEvent {
+                        button: MouseButton::Left,
+                        position,
+                        modifiers: Modifiers::default(),
+                        click_count: 1,
+                    })
+                }
+            }
+        }
+        let found = field.read_with(cx, |field, _| field.selection);
+        assert_eq!(found, Selection { base, extent }, "{name}");
+    }
+}
+
+/// A click on a disabled field neither focuses nor selects it.
+#[gpui::test]
+fn a_disabled_field_ignores_the_mouse(cx: &mut TestAppContext) {
+    let (field, cx) = cx.add_window_view(|_, cx| TextField {
+        content: "abc def ghi".into(),
+        ..TextField::new("field", cx).editing(Editing::Disabled)
+    });
+    cx.run_until_parked();
+    let position = at(&field, cx, 5);
+    cx.simulate_click(position, Modifiers::default());
+    let (selection, focused) = cx.update(|window, cx| {
+        let field = field.read(cx);
+        (field.selection, field.focus_handle.is_focused(window))
+    });
+    assert_eq!((selection, focused), (Selection::default(), false));
+}
+
+/// One touch over the field, at text offsets: a tap, a press held past the long-press deadline, a horizontal drag
+/// from one offset to another, or a vertical drag of some pixels from an offset.
+#[derive(Clone, Copy)]
+enum Touch {
+    Tap(usize),
+    Hold(usize),
+    Drag(usize, usize),
+    Vertical(usize, f32),
+}
+
+/// Two fields one above the other, as in hello's window: each listens to every touch drag.
+struct TwoFields([Entity<TextField>; 2]);
+
+impl Render for TwoFields {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().flex().flex_col().gap_4().children(self.0.clone())
+    }
+}
+
+/// Android's row under real touch dispatch. (Moved from examples/hello.)
+#[gpui::test]
+fn touch_selects_by_the_android_row(cx: &mut TestAppContext) {
+    use Touch::{Drag, Hold, Tap, Vertical};
+    let android = behaviour(Some(Target::Android)).expect("Android has a row");
+    // (Flutter behaviour, touches, expected selection)
+    let rows: [(&str, Vec<Touch>, (usize, usize)); 5] = [
+        ("a tap places the caret", vec![Tap(5)], (5, 5)),
+        ("a long press selects the word", vec![Hold(5)], (4, 7)),
+        (
+            "a horizontal finger drag moves the caret in a focused field",
+            vec![Tap(1), Drag(2, 9)],
+            (9, 9),
+        ),
+        (
+            "a finger drag does not start in an unfocused field",
+            vec![Drag(2, 9)],
+            (0, 0),
+        ),
+        (
+            "a vertical drag is the pan's: the caret stays",
+            vec![Tap(1), Vertical(2, 60.)],
+            (1, 1),
+        ),
+    ];
+    for (name, touches, (base, extent)) in rows {
+        let (fields, cx) = cx.add_window_view(|_, cx| {
+            TwoFields([(); 2].map(|()| {
+                cx.new(|cx| TextField {
+                    content: "abc def ghi".into(),
+                    selection_ui: TextSelection::for_behaviour(android),
+                    ..TextField::new("field", cx)
+                })
+            }))
+        });
+        cx.run_until_parked();
+        let [field, other] = fields.read_with(cx, |fields, _| fields.0.clone());
+        let at = |cx: &mut VisualTestContext, offset| at(&field, cx, offset);
+        for (id, touch) in touches.into_iter().enumerate() {
+            // A frame apart, and each touch later than a double tap's interval after the last.
+            let send = |cx: &mut VisualTestContext, phase, position| {
+                cx.simulate_event(TouchEvent {
+                    id: TouchId(id as u64),
+                    phase,
+                    position,
+                    predicted_position: None,
+                    force: None,
+                    device: PointerDevice::Touch,
+                    time_stamp: None,
+                });
+                cx.executor().advance_clock(Duration::from_millis(16));
+                cx.run_until_parked();
+            };
+            let (start, path): (_, Vec<Point<Pixels>>) = match touch {
+                Tap(offset) | Hold(offset) => (at(cx, offset), Vec::new()),
+                Drag(from, to) => {
+                    let (from, to) = (at(cx, from), at(cx, to));
+                    let steps = (1..=8).map(|step| from + (to - from) * (step as f32 / 8.));
+                    (from, steps.collect())
+                }
+                Vertical(from, dy) => {
+                    let from = at(cx, from);
+                    (
+                        from,
+                        (1..=8)
+                            .map(|step| from + point(px(0.), px(dy * step as f32 / 8.)))
+                            .collect(),
+                    )
+                }
+            };
+            send(cx, TouchPhase::Started, start);
+            if let Hold(_) = touch {
+                cx.executor().advance_clock(Duration::from_millis(600));
+                cx.run_until_parked();
+            }
+            for position in &path {
+                send(cx, TouchPhase::Moved, *position);
+            }
+            send(cx, TouchPhase::Ended, path.last().copied().unwrap_or(start));
+            cx.executor().advance_clock(Duration::from_millis(500));
+            cx.run_until_parked();
+        }
+        let found = field.read_with(cx, |field, _| field.selection);
+        assert_eq!(found, Selection { base, extent }, "{name}");
+        let untouched = other.read_with(cx, |field, _| field.selection);
+        assert_eq!(untouched, Selection::default(), "{name}: the other field");
+    }
+}
