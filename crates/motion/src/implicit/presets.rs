@@ -19,17 +19,11 @@ use gpui::{Bounds, Pixels};
 
 use super::steps::Step;
 use crate::{
+    // Reanimated's `Easing.inOut(Easing.quad)`, `withTiming`'s default easing: one port, the chain presets'.
+    chain::in_out_quad,
     curves::{Curve, Curves},
     motion::{Spring, Timing, Transition},
 };
-
-/// Reanimated's `Easing.inOut(Easing.quad)`, `withTiming`'s default easing.
-fn in_out_quad(t: f32) -> f32 {
-    match t < 0.5 {
-        true => 2. * t * t,
-        false => 1. - 2. * (1. - t) * (1. - t),
-    }
-}
 
 /// Reanimated's `Easing.exp` (`Easing.in(Easing.exp)`).
 fn in_exp(t: f32) -> f32 {
