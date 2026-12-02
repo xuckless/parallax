@@ -2,14 +2,14 @@
 
 How Android 13+'s back reaches the app: the back button and the predictive back swipe (API 34+: the page follows the
 finger, the page below peeks) become GPUI [`BackGestureEvent`](../upstream/gpui-pre/src/gestures.rs)s for the
-navigator ([motion-navigator.md](motion-navigator.md#back)). Below API 33 back is a key ([android-keys.md](android-keys.md#back)).
+navigator ([motion-navigator.md](motion-navigator-back.md)). Below API 33 back is a key ([android-keys.md](android-back-key.md)).
 Ported from Flutter 3.50.1's FlutterActivity; ledger rows in [PORTED.md](../third_party/flutter/PORTED.md).
 
 ## The path
 
 1. **The app says whether it handles back.** Every element that takes back calls
    `Window::set_framework_handles_back(true)` while it draws: the navigator while it paints and can pop or its top
-   route vetoes pops, an app's own `on_back_gesture` element as [android-keys.md](android-keys.md#back) says
+   route vetoes pops, an app's own `on_back_gesture` element as [android-keys.md](android-back-key.md) says
    ([patch 0100](../patches/0100-framework-handles-back.patch)). The window ORs a draw's calls (an offstage navigator,
    not painted, does not count) and passes the result, once per draw and only when it changed, to
    `PlatformWindow::set_framework_handles_back`, which

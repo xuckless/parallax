@@ -84,8 +84,10 @@ How the code works:
 | [os-settings.md](os-settings.md) | Patches 0039–0043 and Android: the OS's reduce-motion and reduce-transparency settings as `App::reduce_motion` / `reduce_transparency`, what each target reads and how it follows changes, the app override, checking it |
 | [motion-curves.md](motion-curves.md) | `parallax-motion` curves and tweens: the `Curve` trait (any function, GPUI easing), every Flutter curve, `Lerp` for GPUI's types, `Tween` / `TweenSequence` / `chain`, the ported test tables |
 | [motion-hero.md](motion-hero.md) | parallax-motion's shared-element (hero) transitions (Flutter's `Hero` and `HeroController`): tags, the flight lifecycle enum, the offstage measuring frame, the deferred flight layer, gestures, Material's arc paths, what is not ported |
-| [motion-navigator.md](motion-navigator.md) | parallax-motion's page stack (Flutter's `Navigator` core): push, pop with results, pop guards, the route lifecycle table, what pages see, back presses and gestures per target, what is not ported |
+| [motion-navigator.md](motion-navigator.md) | parallax-motion's page stack (Flutter's `Navigator` core): push, pop with results, pop guards, the route lifecycle table, what pages see, accessibility and focus, what is not ported |
+| [motion-navigator-back.md](motion-navigator-back.md) | How the navigator hears back per target: back presses, system back swipes, the Cupertino edge drag, back keys, the mouse back button, the platform's back flag |
 | [motion-chains.md](motion-chains.md) | parallax-motion chains as data (flutter_animate: rows, `then`, effects, controls, `AnimateList`), Reanimated's entering and exiting presets and modifiers, `Presence` keeping a removed child while it exits, frames and reduce motion |
+| [motion-presence.md](motion-presence.md) | `Presence`: a removed child keeps painting while its exit chain runs, then leaves (`Exited`) |
 | [motion-page-transitions.md](motion-page-transitions.md) | Per-platform page transitions on the navigator: the behaviour-table rows, each ported Flutter transition, the frame functions and paint element, input blocking on moving routes, reduce motion, what is not ported |
 | [behaviour.md](behaviour.md) | Target → behaviour table (Flutter's `TargetPlatform` defaults): touch slop, scroll physics, tracker, overscroll, haptics, touch target; extending it |
 | [behaviour-tuning.md](behaviour-tuning.md) | How the behaviour row reaches GPUI's gesture tuning automatically, density changes on Android, overriding it, what GPUI reads |
@@ -95,6 +97,7 @@ How the code works:
 | [motion-idle-check.md](motion-idle-check.md) | Gate 7's no-idle-frames check: `scripts/motion-idle-check.sh` per target (Wayland commits and the web's rAF callbacks counted outside the app too), its CI steps in the gate5 jobs, measured results |
 | [widgets-checks-results.md](widgets-checks-results.md) | Gate 8 evidence: the per-target results of `scripts/widgets-checks.sh` (pass, fail, skip per widget and target) and why each failure fails |
 | [widgets-checks.md](widgets-checks.md) | Gate 8's per-widget checks: the check table in examples/widgets/a11y/expected.json (steps per input kind, expected nodes), its host run and `scripts/widgets-checks.sh` per target, CI rows, owner checks |
+| [widgets-checks-targets.md](widgets-checks-targets.md) | `scripts/widgets-checks.sh` per target: commands, `--browser`/`--device`/`--port` flags, what each target compares and skips, logs, CI rows |
 | [ci-local.md](ci-local.md) | Running CI's checks locally: the commands, the Android NDK setup, desktop touch runs |
 | [audits/android-fonts.md](audits/android-fonts.md) | Android font audit: cosmic-text/fontdb gaps, fonts.xml parsing, CJK and emoji fallback (COLRv1 vs CBDT), sizing and proposed Phase 1 tasks |
 | [audits/oracle-inventory.md](audits/oracle-inventory.md) | Flutter 3.50.1 test files per area (gestures, text input, accessibility), the upstream GPUI code each checks, portability verdicts, Android/iOS test-infra risks, Phase 2/4 order |
@@ -105,6 +108,7 @@ How the code works:
 | [cli.md](cli.md) | cargo-parallax: every command, the source layout (one `Target` enum and `COMMANDS` table; shared cargo, template, icon and version modules), the `[app]` keys, links to each target's doc |
 | [cli-android.md](cli-android.md) | `run android` / `build android`: the `[android]` keys, what run android does step by step, the generated Gradle project, SDK/NDK/JDK requirements |
 | [cli-android-release.md](cli-android-release.md) | `build android --release`: the upload key in `[android.release]`, passwords from env or a prompt (never a file), the keytool check, App Bundle vs APK, R8 and the JNI keep rules, error rows, checking a bundle with bundletool |
+| [cli-android-release-errors.md](cli-android-release-errors.md) | The errors an Android release build reports and the fix each one names |
 | [cli-desktop.md](cli-desktop.md) | cargo-parallax on the desktop: `run`/`build macos` (a real `.app`: Flutter's Info.plist template, `NSIsTouchNative` from `[macos] touch_native`, AppIcon.icns from `app.icon`, universal binaries, ad-hoc signing), `run linux`/`windows` as `cargo run`, the host pick |
 | [cli-macos-signing.md](cli-macos-signing.md) | cargo-parallax signing the macOS app: ad-hoc or Developer ID (`[macos] signing_identity`, hardened runtime, nested code inside out), `build macos --notarize <keychain profile>` (notarytool, staple, spctl), the dmg, `--dry-run`; names only, never credentials |
 | [cli-ios.md](cli-ios.md) | `cargo parallax run ios` / `build ios`: `[ios]` keys (team, min_ios), simulator and device picking, the Xcode project ported from Flutter's Runner template, signing, log streaming, requirements |
@@ -129,6 +133,7 @@ How the code works:
 | [android-tests-porting.md](android-tests-porting.md) | The JVM test stack's versions, porting the next Flutter test, the tests ported so far |
 | [android-predictive-back.md](android-predictive-back.md) | Android 13+ back: the ported back callback registered while the app handles back (patch 0100), predictive back progress → back gestures, checking it on an emulator |
 | [android-keys.md](android-keys.md) | Android keys: ported KeyboardManager, key-data decoder and KEYS table, back → BackGestureEvent |
+| [android-back-key.md](android-back-key.md) | Android's back key and button: who claims back, `set_framework_handles_back`, what happens when nothing claims it |
 | [native-view-android.md](native-view-android.md) | `NativeView` on Android: a `SurfaceControl` under GPUI's buffer or a `View` under its translucent surface, placement per frame, focus and Back, touch forwarding, the example |
 | [native-view-android-hosting.md](native-view-android-hosting.md) | How each kind of Android native view is hosted (View, SurfaceControl, `in_surface`), stacking, clip, the growing edge, GL vs Vulkan |
 | [native-view-android-checks.md](native-view-android-checks.md) | `scripts/android-native-view-checks.sh`: the Android native view emulator checks (per-frame view, div and gap colours, frames/s, stacking, Back) and their results |
