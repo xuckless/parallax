@@ -44,10 +44,11 @@ use gpui::{
     HitboxBehavior, Hsla, InteractiveElement as _, IntoElement, KeyBinding, KeyContext,
     KeyDownEvent, LongPressEvent, Modifiers, MouseButton, OperatingSystem, ParentElement as _,
     Pixels, Point, Render, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, accesskit::HasPopup,
-    accesskit::Toggled, actions, canvas, deferred, div, point, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, TouchPhase, Window,
+    accesskit::HasPopup, accesskit::Toggled, actions, canvas, deferred, div, point,
+    prelude::FluentBuilder as _, px,
 };
-use parallax_motion::Motion;
+use parallax_motion::{Motion, Transition};
 
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
@@ -58,7 +59,9 @@ use crate::{
     logical_anchor,
     positioner::window_margin,
     root::{Tab, TabPrev},
-    theme_tokens::ColorTokens,
+    state_style::{StateStyle, resolve_style},
+    styled::StyledExt as _,
+    theme_tokens::{ColorTokens, MotionTokens},
     tooltip::TooltipLayer,
 };
 
@@ -672,14 +675,27 @@ struct Level {
     rows: Rc<RefCell<Vec<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
     scroll_to: Option<ScrollTo>,
+    /// A submenu's own entrance, 0 to 1 (`MenuMotion::submenu`); the root level stays at 1 (it fades with the menu).
+    reveal: Motion<f32>,
+    /// How far the highlight has lit its row, 0 to 1, restarted on each new row (`MenuMotion::highlight`).
+    lit: Motion<f32>,
 }
 
 impl Level {
+    /// A level highlighting `highlighted`, scrolling `scroll_to` into view, and entering with `entrance` (`None`:
+    /// shown at once).
     fn new(
         cx: &mut App,
         highlighted: Option<usize>,
         scroll_to: Option<(usize, ScrollAlign)>,
+        entrance: Option<Transition>,
     ) -> Self {
+        let reduce_motion = cx.theme().motion.reduce_motion;
+        let mut reveal =
+            Motion::new(if entrance.is_some() { 0. } else { 1. }).with_reduce_motion(reduce_motion);
+        if let Some(entrance) = entrance {
+            reveal.to(1., entrance);
+        }
         Self {
             focus: cx.focus_handle(),
             highlighted,
@@ -691,6 +707,8 @@ impl Level {
                 align,
                 frames_left: SCROLL_FRAMES,
             }),
+            reveal,
+            lit: Motion::new(1.).with_reduce_motion(reduce_motion),
         }
     }
 
@@ -748,7 +766,126 @@ enum Stage {
     },
 }
 
-/// What the app gives a menu on every render besides its items (the [`MenuBuilder`] options).
+/// The visible pieces of a menu, each styled with [`MenuBuilder::part`] (docs/widgets-styling.md). Extend with a
+/// variant per new piece.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuPart {
+    /// Each level's panel: the root menu and every submenu. The menu's own `Styled` calls style it too.
+    Surface,
+    /// A row.
+    Item,
+    /// A row's [`leading`](MenuItem::leading) element's box.
+    ItemIcon,
+    /// A row's label (or its [`content`](MenuItem::content)).
+    ItemLabel,
+    /// A row's shortcut hint.
+    ItemShortcut,
+    /// The check or radio mark's box.
+    Check,
+    /// A submenu row's arrow.
+    SubmenuIndicator,
+    /// The line between groups.
+    Separator,
+    /// A [`label`](MenuItem::label) row.
+    GroupLabel,
+}
+
+/// The states a part style can key on ([`MenuBuilder::part_state`]), applied in this order over the part's style,
+/// `Disabled` last (state_style.rs's rule). Extend with a variant per new state, placed by precedence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuItemState {
+    /// The row the keyboard or pointer is on.
+    Highlighted,
+    /// A check or radio row that is on.
+    Checked,
+    /// A submenu row whose submenu is open.
+    Expanded,
+    /// A [`danger`](MenuItem::danger) row.
+    Danger,
+    Disabled,
+}
+
+/// [`MenuItemState`] in precedence order: later wins.
+const STATE_ORDER: [MenuItemState; 5] = [
+    MenuItemState::Highlighted,
+    MenuItemState::Checked,
+    MenuItemState::Expanded,
+    MenuItemState::Danger,
+    MenuItemState::Disabled,
+];
+
+/// The app's part styles: (part, state or `None` for the part itself, style), in the order given.
+#[derive(Clone, Default)]
+struct PartStyles(Vec<(MenuPart, Option<MenuItemState>, StyleRefinement)>);
+
+impl PartStyles {
+    /// `part`'s style with `states` active: its own style, then each active state's in [`STATE_ORDER`].
+    fn resolve(&self, part: MenuPart, states: &[MenuItemState]) -> StyleRefinement {
+        let styles = |state: Option<MenuItemState>| {
+            self.0
+                .iter()
+                .filter(move |(p, s, _)| *p == part && *s == state)
+                .map(|(_, _, style)| style)
+        };
+        let own = resolve_style(&StyleRefinement::default(), styles(None));
+        let active = STATE_ORDER
+            .into_iter()
+            .filter(|state| states.contains(state))
+            .flat_map(|state| styles(Some(state)));
+        resolve_style(&own, active)
+    }
+}
+
+/// Every transition a menu runs (docs/widgets-styling.md), from the theme's motion tokens unless the app sets one
+/// with [`MenuBuilder::motion`]. Reduce motion still applies to each.
+#[derive(Clone)]
+pub struct MenuMotion {
+    /// The menu fading in.
+    pub open: Transition,
+    /// The menu fading out.
+    pub close: Transition,
+    /// A submenu fading in beside its row.
+    pub submenu: Transition,
+    /// The highlight lighting a new row.
+    pub highlight: Transition,
+}
+
+impl MenuMotion {
+    /// The theme's: `motion.open` and `motion.close`, submenus open like the menu, the highlight follows like a
+    /// hover (`motion.hover`).
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            open: motion.open.clone(),
+            close: motion.close.clone(),
+            submenu: motion.open.clone(),
+            highlight: motion.hover.clone(),
+        }
+    }
+
+    pub fn open(mut self, transition: impl Into<Transition>) -> Self {
+        self.open = transition.into();
+        self
+    }
+
+    pub fn close(mut self, transition: impl Into<Transition>) -> Self {
+        self.close = transition.into();
+        self
+    }
+
+    pub fn submenu(mut self, transition: impl Into<Transition>) -> Self {
+        self.submenu = transition.into();
+        self
+    }
+
+    pub fn highlight(mut self, transition: impl Into<Transition>) -> Self {
+        self.highlight = transition.into();
+        self
+    }
+}
+
+type MotionOverride = Rc<dyn Fn(MenuMotion) -> MenuMotion>;
+
+/// What the app gives a menu on every render besides its items (the [`MenuBuilder`] options and `Styled` calls).
 #[derive(Clone, Default)]
 pub struct MenuOptions {
     label: Option<SharedString>,
@@ -757,9 +894,10 @@ pub struct MenuOptions {
     on_open_change: Option<OnOpenChange>,
     open: Option<bool>,
     action_context: Option<FocusHandle>,
-    min_width: Option<Pixels>,
-    max_width: Option<Pixels>,
-    max_height: Option<Pixels>,
+    /// The `Styled` calls on the menu: every level's surface.
+    style: StyleRefinement,
+    parts: PartStyles,
+    motion: Option<MotionOverride>,
 }
 
 /// The options [`DropdownMenu`] and [`ContextMenu`] share.
@@ -805,22 +943,28 @@ pub trait MenuBuilder: Sized {
         self
     }
 
-    /// The narrowest the menu gets (default: four control heights).
-    fn min_w(mut self, width: impl Into<Pixels>) -> Self {
-        self.options().min_width = Some(width.into());
+    /// Styles one part of every row or level, over the theme's look (`.part(MenuPart::Item, |s| s.px(px(20.)))`).
+    fn part(mut self, part: MenuPart, style: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        let style = style(StateStyle::default()).into_refinement();
+        self.options().parts.0.push((part, None, style));
         self
     }
 
-    /// The widest the menu gets before labels truncate (default `size.menu_max_width`); never wider than the window.
-    fn max_w(mut self, width: impl Into<Pixels>) -> Self {
-        self.options().max_width = Some(width.into());
+    /// Styles one part while its row is in `state`, over the part's style.
+    fn part_state(
+        mut self,
+        part: MenuPart,
+        state: MenuItemState,
+        style: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        let style = style(StateStyle::default()).into_refinement();
+        self.options().parts.0.push((part, Some(state), style));
         self
     }
 
-    /// The tallest the menu and its submenus get before they scroll (default `size.menu_max_height`); never taller
-    /// than the room the window leaves.
-    fn max_h(mut self, height: impl Into<Pixels>) -> Self {
-        self.options().max_height = Some(height.into());
+    /// Changes the menu's transitions, starting from the theme's (`.motion(|m| m.open(Spring::default()))`).
+    fn motion(mut self, motion: impl Fn(MenuMotion) -> MenuMotion + 'static) -> Self {
+        self.options().motion = Some(Rc::new(motion));
         self
     }
 }
@@ -837,8 +981,10 @@ pub struct MenuState {
     stage: Stage,
     type_ahead: TypeAhead,
     grace: Option<Grace>,
-    /// How far the menu shows, 0 to 1: `motion.open` and `motion.close`.
+    /// How far the menu shows, 0 to 1: `MenuMotion::open` and `close`.
     reveal: Motion<f32>,
+    /// This render's transitions: the theme's, changed by the app's `motion`.
+    motion: MenuMotion,
 }
 
 impl MenuState {
@@ -852,6 +998,7 @@ impl MenuState {
             type_ahead: TypeAhead::default(),
             grace: None,
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            motion: MenuMotion::from_theme(&cx.theme().motion),
         }
     }
 
@@ -923,7 +1070,7 @@ impl MenuState {
                 .position(|item| item.kind.checked() == Some(true))
                 .map(|row| (row, ScrollAlign::Top)),
         };
-        let level = Level::new(cx, highlighted, scroll_to);
+        let level = Level::new(cx, highlighted, scroll_to, None);
         level.focus.focus(window, cx);
         self.stage = Stage::Open {
             placing,
@@ -936,7 +1083,7 @@ impl MenuState {
         if let Some(tooltips) = TooltipLayer::layer(window, cx) {
             tooltips.update(cx, |tooltips, cx| tooltips.dismiss(cx));
         }
-        self.reveal.to(1., cx.theme().motion.open.clone());
+        self.reveal.to(1., self.motion.open.clone());
         if !reopened {
             self.announce(true, window, cx);
         }
@@ -967,15 +1114,20 @@ impl MenuState {
         }
         self.stage = Stage::Closing { placing };
         self.grace = None;
-        self.reveal.to(0., cx.theme().motion.close.clone());
+        self.reveal.to(0., self.motion.close.clone());
         self.announce(false, window, cx);
         cx.notify();
     }
 
     fn highlight(&mut self, depth: usize, index: Option<usize>, cx: &mut Context<Self>) {
+        let transition = self.motion.highlight.clone();
         if let Some(levels) = self.levels_mut() {
             levels.truncate(depth + 1);
             if let Some(level) = levels.get_mut(depth) {
+                if index.is_some() && level.highlighted != index {
+                    level.lit.set(0.);
+                    level.lit.to(1., transition);
+                }
                 level.highlighted = index;
             }
             cx.notify();
@@ -1027,11 +1179,16 @@ impl MenuState {
             return false;
         };
         let highlighted = focus.then(|| navigate(submenu, None, Nav::First)).flatten();
+        let entrance = self.motion.submenu.clone();
+        let Some(levels) = self.levels_mut() else {
+            return false;
+        };
         levels.truncate(depth + 1);
         let level = Level::new(
             cx,
             highlighted,
             highlighted.map(|row| (row, ScrollAlign::Nearest)),
+            Some(entrance),
         );
         if focus {
             level.focus.focus(window, cx);
@@ -1253,6 +1410,11 @@ fn prepare(
 ) -> f32 {
     state.update(cx, |state, cx| {
         state.items = std::mem::take(&mut options.items).into();
+        let theme = MenuMotion::from_theme(&cx.theme().motion);
+        state.motion = match &options.motion {
+            Some(change) => change(theme),
+            None => theme,
+        };
         state.options = options;
         let reveal = state.reveal.sample(window, cx);
         // Drawn while closing until it has faded out (at once if it never showed).
@@ -1275,6 +1437,8 @@ fn prepare(
         }
         for level in state.levels_mut().into_iter().flatten() {
             level.scroll_into_view(window);
+            level.reveal.sample(window, cx);
+            level.lit.sample(window, cx);
         }
         reveal
     })
@@ -1380,6 +1544,8 @@ fn render_level(
                 level.bounds.clone(),
                 level.rows.clone(),
                 level.scroll.clone(),
+                level.reveal.value(),
+                level.lit.value(),
             )
         }),
         Stage::Closed | Stage::Closing { .. } => None,
@@ -1402,11 +1568,7 @@ fn render_level(
         .chain(level.as_ref().map(|(focus, ..)| focus))
         .cloned()
         .collect();
-    let (min_width, max_width, max_height) = (
-        menu.options.min_width,
-        menu.options.max_width,
-        menu.options.max_height,
-    );
+    let (instance, parts) = (menu.options.style.clone(), menu.options.parts.clone());
     let os = cx.platform_info().os;
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
@@ -1414,19 +1576,19 @@ fn render_level(
     let metrics = size.control(ControlSize::Medium);
     let rtl = LayoutDirection::global(cx).is_rtl();
     let viewport = window.viewport_size();
-    let min_width = min_width.unwrap_or(metrics.height * 4.);
-    let max_width = max_width
-        .unwrap_or(size.menu_max_width)
+    let max_width = size
+        .menu_max_width
         .min(viewport.width - size.overlay_margin * 2.);
-    let max_height = max_height.unwrap_or(size.menu_max_height);
-    let (highlighted, bounds, rows, scroll) = match &level {
-        Some((_, highlighted, bounds, rows, scroll)) => (
+    let (highlighted, bounds, rows, scroll, entered, lit) = match &level {
+        Some((_, highlighted, bounds, rows, scroll, entered, lit)) => (
             *highlighted,
             Some(bounds.clone()),
             Some(rows.clone()),
             Some(scroll.clone()),
+            *entered,
+            *lit,
         ),
-        None => (None, None, None, None),
+        None => (None, None, None, None, 1., 1.),
     };
     if let Some(rows) = &rows {
         rows.borrow_mut().resize(items.len(), Bounds::default());
@@ -1458,11 +1620,37 @@ fn render_level(
             item.danger,
             is_highlighted && choosable,
         );
+        // The row's states, for part-state styles. Extend with a row per state.
+        let states: Vec<MenuItemState> = [
+            (is_highlighted && choosable, MenuItemState::Highlighted),
+            (item.kind.checked() == Some(true), MenuItemState::Checked),
+            (expanded == Some(true), MenuItemState::Expanded),
+            (item.danger, MenuItemState::Danger),
+            (item.disabled, MenuItemState::Disabled),
+        ]
+        .into_iter()
+        .filter_map(|(on, state)| on.then_some(state))
+        .collect();
+        let style = |part| parts.resolve(part, &states);
+        let row_part = match item.kind {
+            ItemKind::Label => MenuPart::GroupLabel,
+            ItemKind::Command
+            | ItemKind::Checkbox(_)
+            | ItemKind::Radio(_)
+            | ItemKind::Submenu(_)
+            | ItemKind::Separator => MenuPart::Item,
+        };
         let shortcut = item
             .shortcut
             .clone()
             .or_else(|| bound_shortcut(item.action_ref()?, &shortcut_handles, window, os));
-        let leading = item.leading.as_ref().map(|build| build(window, cx));
+        let leading = item.leading.as_ref().map(|build| {
+            div()
+                .flex()
+                .items_center()
+                .refine_style(&style(MenuPart::ItemIcon))
+                .child(build(window, cx))
+        });
         let content = match &item.content {
             Some(build) => build(window, cx),
             None => item.label.clone().into_any_element(),
@@ -1504,9 +1692,17 @@ fn render_level(
             .px(metrics.padding_x)
             .rounded(radius.sm)
             .text_color(foreground)
-            .when_some(background, |this, background| this.bg(background))
+            // The highlight lights up with `MenuMotion::highlight`.
+            .when_some(background, |this, background| {
+                this.bg(background.opacity(lit))
+            })
             .when(choosable_kind, |this| {
-                this.child(div().w(metrics.font_size).child(indicator))
+                this.child(
+                    div()
+                        .w(metrics.font_size)
+                        .refine_style(&style(MenuPart::Check))
+                        .child(indicator),
+                )
             })
             .children(leading)
             .child(
@@ -1516,6 +1712,7 @@ fn render_level(
                     .min_w_0()
                     .truncate()
                     .when(rtl, |this| this.text_right())
+                    .refine_style(&style(MenuPart::ItemLabel))
                     .child(content),
             )
             .when_some(shortcut, |this, keys| {
@@ -1523,10 +1720,18 @@ fn render_level(
                     div()
                         .debug_selector(|| format!("menu-shortcut:{}", item.label))
                         .text_color(colors.muted_foreground)
+                        .refine_style(&style(MenuPart::ItemShortcut))
                         .child(keys),
                 )
             })
-            .when(!arrow.is_empty(), |this| this.child(arrow))
+            .when(!arrow.is_empty(), |this| {
+                this.child(
+                    div()
+                        .refine_style(&style(MenuPart::SubmenuIndicator))
+                        .child(arrow),
+                )
+            })
+            .refine_style(&style(row_part))
             .when(open && choosable, |this| {
                 let (hover_state, move_state, click_state) =
                     (state.clone(), state.clone(), state.clone());
@@ -1584,6 +1789,7 @@ fn render_level(
                     .h(size.border_width)
                     .flex_shrink_0()
                     .bg(colors.border)
+                    .refine_style(&parts.resolve(MenuPart::Separator, &[]))
                     .into_any_element(),
             );
         }
@@ -1619,10 +1825,10 @@ fn render_level(
         .role(Role::Menu)
         .when_some(label, |this, label| this.aria_label(label))
         .when_some(accessibility_id, |this, id| this.accessibility_id(id))
-        .opacity(reveal)
+        .opacity(reveal * entered)
         .flex()
         .flex_col()
-        .min_w(min_width)
+        .min_w(metrics.height * 4.)
         .max_w(max_width)
         // Shrinks to the room the popup leaves (Popup caps a dropdown, `room_cap` the others); the rows scroll.
         .min_h_0()
@@ -1635,13 +1841,16 @@ fn render_level(
         .rounded(radius.lg)
         .shadow(shadow)
         .occlude()
+        // The theme's look, then the menu's own `Styled` calls, then the Surface part's style.
+        .refine_style(&instance)
+        .refine_style(&parts.resolve(MenuPart::Surface, &[]))
         .child(
             div()
                 .id(("menu-rows", depth))
                 .flex()
                 .flex_col()
                 .min_h_0()
-                .max_h(max_height)
+                .max_h(size.menu_max_height)
                 .overflow_y_scroll()
                 .when_some(scroll, |this, scroll| this.track_scroll(&scroll))
                 .children(blocks),
@@ -1766,6 +1975,13 @@ impl MenuBuilder for DropdownMenu {
     }
 }
 
+/// Styles the menu's surface (every level's panel), not the trigger: style the `Button` for that.
+impl Styled for DropdownMenu {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.options.style
+    }
+}
+
 impl RenderOnce for DropdownMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| MenuState::new(cx));
@@ -1845,6 +2061,13 @@ impl ContextMenu {
 impl MenuBuilder for ContextMenu {
     fn options(&mut self) -> &mut MenuOptions {
         &mut self.options
+    }
+}
+
+/// Styles the menu's surface (every level's panel), not the element it opens on.
+impl Styled for ContextMenu {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.options.style
     }
 }
 

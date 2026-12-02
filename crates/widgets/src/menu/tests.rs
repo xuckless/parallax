@@ -588,6 +588,7 @@ fn row_items(spec: &str) -> Vec<MenuItem> {
 }
 
 #[test]
+#[allow(clippy::single_range_in_vec_init)]
 fn separators_collapse_and_runs_become_groups() {
     let runs: [(&str, &str, Vec<Range<usize>>); 4] = [
         (
@@ -626,7 +627,8 @@ fn separators_collapse_and_runs_become_groups() {
 #[test]
 fn rows_are_numbered_within_their_set() {
     // (name, rows, expected (position, size) per row)
-    let rows: [(&str, &str, Vec<Option<(usize, usize)>>); 3] = [
+    type Numbers = Vec<Option<(usize, usize)>>;
+    let rows: [(&str, &str, Numbers); 3] = [
         (
             "separators and labels are not numbered",
             "a-bL",
@@ -910,7 +912,10 @@ fn the_grace_area_covers_the_way_to_the_submenu() {
 }
 
 /// A window drawn by `build` (so each test states its own menu).
-struct Scene(Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>);
+/// Draws a test window.
+type Build = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+struct Scene(Build);
 
 impl Render for Scene {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1306,7 +1311,8 @@ fn the_innermost_context_menu_with_rows_opens(cx: &mut TestAppContext) {
         inner_items.set(has_items);
         cx.update(|window, _| window.refresh());
         draw(cx);
-        let opens: [(&str, &dyn Fn(&mut VisualTestContext)); 3] = [
+        type Open<'a> = &'a dyn Fn(&mut VisualTestContext);
+        let opens: [(&str, Open); 3] = [
             ("right click", &|cx| right_click(cx, at)),
             ("long press", &|cx| long_press(cx, at)),
             ("Shift+F10", &|cx| {
@@ -1712,4 +1718,97 @@ fn opening_the_menu_hides_the_triggers_managed_tooltip(cx: &mut TestAppContext) 
     right_click(cx, at);
     assert!(path(cx, "menu-level-0"), "the menu opens");
     assert_eq!(shown(cx), None, "and the tooltip is gone");
+}
+
+// ---- Styling contract (docs/widgets-styling.md) ----
+
+/// A menu whose look is set by `style`: rows "Plain", "Off" (disabled) and "Danger".
+fn styled_menu(
+    style: fn(DropdownMenu) -> DropdownMenu,
+) -> impl Fn(&mut Window, &mut App) -> AnyElement {
+    move |_, _| {
+        div()
+            .child(style(
+                DropdownMenu::new("styled")
+                    .trigger(button("styled-button", "Styled"))
+                    .items([
+                        MenuItem::new("Plain").shortcut("Ctrl+P"),
+                        MenuItem::new("Off").disabled(true),
+                        MenuItem::new("Danger").danger(),
+                    ]),
+            ))
+            .into_any_element()
+    }
+}
+
+/// The styling contract's rows: (a) a root style, (b) a part style, (c) a part × state style, each read back from
+/// layout.
+#[gpui::test]
+fn root_part_and_state_styles_take_effect(_: &mut TestAppContext) {
+    type Check = fn(&mut VisualTestContext) -> bool;
+    type Style = fn(DropdownMenu) -> DropdownMenu;
+    let rows: [(&str, Style, Check); 4] = [
+        (
+            "root: Styled on the menu styles its surface",
+            |menu| menu.min_w(px(420.)),
+            |cx| bounds_of(cx, "menu-level-0").size.width >= px(420.),
+        ),
+        (
+            "part: every row",
+            |menu| menu.part(MenuPart::Item, |style| style.min_h(px(70.))),
+            |cx| bounds_of(cx, "menu-item:Plain").size.height >= px(70.),
+        ),
+        (
+            "part x state: only the disabled row",
+            |menu| {
+                menu.part_state(MenuPart::Item, MenuItemState::Disabled, |style| {
+                    style.min_h(px(90.))
+                })
+            },
+            |cx| {
+                bounds_of(cx, "menu-item:Off").size.height >= px(90.)
+                    && bounds_of(cx, "menu-item:Plain").size.height < px(90.)
+            },
+        ),
+        (
+            "part: the shortcut hint",
+            |menu| menu.part(MenuPart::ItemShortcut, |style| style.w(px(120.))),
+            |cx| bounds_of(cx, "menu-shortcut:Plain").size.width == px(120.),
+        ),
+    ];
+    for (name, style, check) in rows {
+        let mut cx = TestAppContext::single();
+        let cx = scene(&mut cx, styled_menu(style));
+        click(cx, "styled-button");
+        assert!(check(cx), "{name}");
+    }
+}
+
+/// The styling contract's row (d): a motion override takes effect (a slow close keeps the menu drawn).
+#[gpui::test]
+fn a_motion_override_takes_effect(_: &mut TestAppContext) {
+    let slow =
+        parallax_motion::Timing::new(Duration::from_secs(5), parallax_motion::Curves::LINEAR);
+    let rows: [(&str, Option<parallax_motion::Timing>, bool); 2] = [
+        ("the theme's close is over by the next settle", None, false),
+        ("a five-second close is still fading", Some(slow), true),
+    ];
+    for (name, close, drawn) in rows {
+        let mut cx = TestAppContext::single();
+        let cx = scene(&mut cx, move |_, _| {
+            let menu = DropdownMenu::new("moving")
+                .trigger(button("moving-button", "Moving"))
+                .items([MenuItem::new("One")]);
+            div()
+                .child(match close.clone() {
+                    Some(close) => menu.motion(move |motion| motion.close(close.clone())),
+                    None => menu,
+                })
+                .into_any_element()
+        });
+        click(cx, "moving-button");
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        assert_eq!(path(cx, "menu-level-0"), drawn, "{name}");
+    }
 }
