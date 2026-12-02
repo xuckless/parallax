@@ -163,7 +163,9 @@ How the code works:
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, `Button`, how to add a widget |
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, sizes and the touch target, radius, shadow, motion, material), the neutral preset, reduce motion, adding a token |
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`PartStyles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
-| [widgets-calendar.md](widgets-calendar.md) | `Calendar` and `DatePicker`: values and matchers (min/max, disabled dates), the WAI-ARIA grid keys, screen-reader grid, theme look, labels for other languages |
+| [widgets-calendar.md](widgets-calendar.md) | `Calendar`: values, bounds and matchers, the WAI-ARIA grid keys, screen-reader grid with full-date names, parts and page motion, the day slot, parity |
+| [widgets-date-picker.md](widgets-date-picker.md) | `DatePicker`: committed value vs the calendar's draft, clear, presets, typed entry, bounds, screen readers, parts and motion, parity |
+| [widgets-time-field.md](widgets-time-field.md) | `TimeField` and `DateField`: segmented entry, the key table (React Aria's page/home/end), spin button segments, touch keyboard, parts, parity |
 | [widgets-overlays.md](widgets-overlays.md) | The widget overlay layer: `Root` and its plugins, `Popup`, `Positioner` placement, focus traps, the open-popup registry, `Popover` (keyboard, touch, screen reader, motion) |
 | [widgets-toggles.md](widgets-toggles.md) | `Slider` (single and range, horizontal and vertical, steps), `Switch`, `Checkbox` (mixed), `Radio` and `RadioGroup`: WAI-ARIA keys, pointer and touch, screen reader nodes, look and thumb motion |
 | [widgets-tooltip.md](widgets-tooltip.md) | `Tooltip`: hover and keyboard-focus delay, grace switching, long press on touch, Escape, described-by, the window's tooltip layer |
