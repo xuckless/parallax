@@ -311,12 +311,14 @@ fn tab_reaches_the_calendar(cx: &mut TestAppContext) {
     cx.update(|window, _| assert!(focus.is_focused(window)));
 }
 
-/// Enter and Space select the keyboard day and emit it; a disabled day is not selected.
+/// Enter and Space select the keyboard day and emit it; a disabled day is not selected. `web-enter` is Enter as
+/// gpui_web sends it, with no `key_char` (so `is_ime_in_progress` reads it as composing).
 #[gpui::test]
 fn enter_and_space_select_the_keyboard_day(cx: &mut TestAppContext) {
     let rows = [
         ("enter", date(2026, 5, 11), true),
         ("space", date(2026, 5, 11), true),
+        ("web-enter", date(2026, 5, 11), true),
         ("enter", date(2026, 5, 9), false), // a Saturday: disabled below
     ];
     for (key, day, selects) in rows {
@@ -326,7 +328,18 @@ fn enter_and_space_select_the_keyboard_day(cx: &mut TestAppContext) {
             s.focus_day(day);
         });
         draw(cx);
-        cx.simulate_keystrokes(key);
+        match key {
+            "web-enter" => cx.simulate_event(gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke {
+                    modifiers: Modifiers::default(),
+                    key: "enter".into(),
+                    key_char: None,
+                },
+                is_held: false,
+                prefer_character_input: false,
+            }),
+            _ => cx.simulate_keystrokes(key),
+        }
         draw(cx);
         let expected = if selects {
             Date::Single(Some(day))

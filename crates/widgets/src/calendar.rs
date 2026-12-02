@@ -1589,8 +1589,9 @@ impl RenderOnce for Calendar {
             .on_action(window.listener_for(&self.state, CalendarState::back))
             .on_key_down(move |event, window, cx| {
                 let modifiers = event.keystroke.modifiers;
+                // No IME check: the calendar takes no text, so no composition runs while it has focus, and
+                // `is_ime_in_progress` misreads gpui_web's Enter (no `key_char` there) as one, dropping the pick.
                 if window.default_prevented()
-                    || event.keystroke.is_ime_in_progress()
                     || modifiers.control
                     || modifiers.alt
                     || modifiers.platform
