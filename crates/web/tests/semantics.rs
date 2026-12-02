@@ -1350,7 +1350,8 @@ fn aria_states() {
 }
 
 /// Parallax's custom actions (Flutter's web engine has none): a node's actions and whether it is disabled → the
-/// buttons in its element (their `aria-label`s, in order); a click on each sends its id.
+/// buttons right after its element (their `aria-label`s, in order), never inside it (a `role="button"` row's
+/// children are presentational, correct-a #3); a click on each sends its id.
 struct CustomActionRow {
     name: &'static str,
     role: Role,
@@ -1401,9 +1402,18 @@ fn custom_actions() {
             }
         });
         apply(&mut t, root_with(item));
-        let buttons = t.element(1).query_selector_all(":scope > button").unwrap();
-        let buttons: Vec<web_sys::HtmlElement> = (0..buttons.length())
-            .map(|i| buttons.get(i).unwrap().unchecked_into())
+        assert_eq!(
+            t.element(1).query_selector("button").unwrap(),
+            None,
+            "{}: no button inside the node's element",
+            row.name
+        );
+        let buttons: Vec<web_sys::HtmlElement> =
+            std::iter::successors(t.element(1).next_element_sibling(), |e| {
+                e.next_element_sibling()
+            })
+            .take_while(|e| e.tag_name() == "BUTTON")
+            .map(|e| e.unchecked_into())
             .collect();
         let labels: Vec<String> = buttons
             .iter()
@@ -1428,10 +1438,94 @@ fn custom_actions() {
         assert_eq!(sent, expected, "{}: clicks", row.name);
         apply(&mut t, root_with(node(row.role, RECT, |_| {})));
         assert_eq!(
-            t.element(1).query_selector("button").unwrap(),
+            t.element(0).query_selector("button").unwrap(),
             None,
             "{}: removed",
             row.name
+        );
+    }
+}
+
+/// Label and value per role: (name, role, label, value) → the element's `aria-label` and its own text. Flutter joins
+/// the value to the label; a combo box (Parallax) keeps its label as its name and shows its value as its content,
+/// which browsers read as a combo box's value (APG's select-only combo box).
+const LABEL_VALUE_ROWS: &[(&str, Role, &str, &str, Option<&str>, &str)] = &[
+    (
+        "a button joins its value to its label (Flutter)",
+        Role::Button,
+        "Bluetooth",
+        "On",
+        None,
+        "Bluetooth On",
+    ),
+    (
+        "an option without a value is its label",
+        Role::ListBoxOption,
+        "Apple",
+        "",
+        Some("Apple"),
+        "",
+    ),
+    (
+        "a combo box: label as name, value as content",
+        Role::ComboBox,
+        "Fruit",
+        "Cherry",
+        Some("Fruit"),
+        "Cherry",
+    ),
+    (
+        "a combo box without a label still shows its value",
+        Role::ComboBox,
+        "",
+        "Cherry",
+        None,
+        "Cherry",
+    ),
+    (
+        "a combo box without a value is named by its label",
+        Role::ComboBox,
+        "Fruit",
+        "",
+        Some("Fruit"),
+        "",
+    ),
+];
+
+#[wasm_bindgen_test]
+fn label_and_value_per_role() {
+    for (name, role, label, value, aria_label, text) in LABEL_VALUE_ROWS {
+        let mut t = SemanticsTester::new();
+        let labelled = |value: &'static str| {
+            node(*role, RECT, move |n| {
+                n.set_label(*label);
+                n.set_value(value);
+            })
+        };
+        apply(&mut t, root_with(labelled(value)));
+        let element = t.element(1);
+        assert_eq!(
+            element.get_attribute("aria-label").as_deref(),
+            *aria_label,
+            "{name}: aria-label"
+        );
+        assert_eq!(
+            element.text_content().unwrap_or_default(),
+            *text,
+            "{name}: text"
+        );
+        // A changed value replaces the shown one, never adds a second.
+        apply(&mut t, root_with(labelled("Kiwi")));
+        let element = t.element(1);
+        let changed = format!(
+            "{} {}",
+            element.get_attribute("aria-label").unwrap_or_default(),
+            element.text_content().unwrap_or_default()
+        );
+        assert_eq!(
+            changed.matches("Kiwi").count(),
+            1,
+            "{name}: changed value {changed:?}"
         );
     }
 }

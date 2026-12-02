@@ -270,9 +270,12 @@ impl EngineSemanticsRole {
             EngineSemanticsRole::Navigation => semantics(Some("navigation"), AriaLabel, &[]),
             EngineSemanticsRole::Region => semantics(Some("region"), AriaLabel, &[]),
             EngineSemanticsRole::Form => spec(ElementKind::Form, None, Some(AriaLabel), &[]),
-            // Parallax's. A combo box reads its label and value (the chosen option) as its name, as Flutter labels
-            // every node; its popup, expanded state and active option come from `ARIA_STATES` and the basics.
-            EngineSemanticsRole::ComboBox => semantics(Some("combobox"), AriaLabel, &[Tappable]),
+            // Parallax's. A combo box is named by its label and shows its value (the chosen option) as its content,
+            // as APG's select-only combo box; its popup, expanded state and active option come from `ARIA_STATES`
+            // and the basics.
+            EngineSemanticsRole::ComboBox => {
+                semantics(Some("combobox"), AriaLabelValueAsText, &[Tappable])
+            }
             EngineSemanticsRole::ListBox => semantics(Some("listbox"), AriaLabel, &[]),
             EngineSemanticsRole::ListBoxOption => semantics(
                 Some("option"),

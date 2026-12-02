@@ -6,6 +6,11 @@
 //! Labels and values: how a node's label reaches the screen reader (`aria-label`, a DOM text node, or a span sized to
 //! the node), and its hint as `aria-description`.
 //!
+//! Flutter joins a node's value to its label ("Bluetooth On"): ARIA gives most roles no value. Parallax adds one
+//! representation for the roles whose value ARIA reads from their content, the combo box (APG's select-only combo box:
+//! the name is the label, the value the chosen option written inside it): `aria-label` for the label, the value as
+//! DOM text. Incrementables keep showing their value in their `<input>`.
+//!
 //! Dropped: the `aria-describedby` fallback for browsers without `aria-description` (Safari before 17.4, Firefox before
 //! 119); every browser GPUI's web backend runs on has it.
 
@@ -27,6 +32,20 @@ pub enum LabelRepresentation {
     ///
     /// This representation is the most like text, but it doesn't use `role="text"`, which has issues on Safari.
     SizedSpan,
+    /// Parallax's: the label as `aria-label`, the value as a text node, which a combo box's value is read from.
+    AriaLabelValueAsText,
+}
+
+impl LabelRepresentation {
+    /// Whether the value is joined to the label (Flutter's rule), rather than written on its own.
+    fn joins_value(self) -> bool {
+        match self {
+            LabelRepresentation::AriaLabel
+            | LabelRepresentation::DomText
+            | LabelRepresentation::SizedSpan => true,
+            LabelRepresentation::AriaLabelValueAsText => false,
+        }
+    }
 }
 
 /// Computes the final label to be assigned to the node.
@@ -80,6 +99,10 @@ mod dom {
             previous_label: Option<String>,
             previous_size: Option<(f64, f64)>,
         },
+        AriaLabelValueAsText {
+            previous_label: Option<String>,
+            value_text: Option<web_sys::Text>,
+        },
     }
 
     impl Representation {
@@ -88,6 +111,9 @@ mod dom {
                 Representation::AriaLabel { .. } => LabelRepresentation::AriaLabel,
                 Representation::DomText { .. } => LabelRepresentation::DomText,
                 Representation::SizedSpan { .. } => LabelRepresentation::SizedSpan,
+                Representation::AriaLabelValueAsText { .. } => {
+                    LabelRepresentation::AriaLabelValueAsText
+                }
             }
         }
 
@@ -97,6 +123,10 @@ mod dom {
                     previous_label: None,
                 },
                 LabelRepresentation::DomText => Representation::DomText { dom_text: None },
+                LabelRepresentation::AriaLabelValueAsText => Representation::AriaLabelValueAsText {
+                    previous_label: None,
+                    value_text: None,
+                },
                 LabelRepresentation::SizedSpan => {
                     let document = element.owner_document()?;
                     let dom_text = create(&document, "span")?;
@@ -118,11 +148,12 @@ mod dom {
             })
         }
 
-        /// Updates the label; a sized span whose label or size changed returns itself to be measured after the
-        /// update (`_updateSizes`).
+        /// Updates the label (and the value, where it is written on its own); a sized span whose label or size
+        /// changed returns itself to be measured after the update (`_updateSizes`).
         fn update(
             &mut self,
             label: &str,
+            value: &str,
             element: &web_sys::HtmlElement,
             size: (f64, f64),
         ) -> Option<SizedSpanResize> {
@@ -162,6 +193,27 @@ mod dom {
                         target_size: size,
                     })
                 }
+                Representation::AriaLabelValueAsText {
+                    previous_label,
+                    value_text,
+                } => {
+                    if previous_label.as_deref() != Some(label) {
+                        *previous_label = Some(label.to_string());
+                        match label.is_empty() {
+                            true => remove_attribute(element, "aria-label"),
+                            false => set_attribute(element, "aria-label", label),
+                        }
+                    }
+                    match value_text {
+                        Some(text) => text.set_data(value),
+                        None => {
+                            let text = element.owner_document()?.create_text_node(value);
+                            append(element, &text);
+                            *value_text = Some(text);
+                        }
+                    }
+                    None
+                }
             }
         }
 
@@ -178,6 +230,16 @@ mod dom {
                     set_style(element, "overflow", "visible");
                 }
                 Representation::SizedSpan { dom_text, .. } => dom_text.remove(),
+                Representation::AriaLabelValueAsText {
+                    previous_label,
+                    value_text,
+                } => {
+                    *previous_label = None;
+                    remove_attribute(element, "aria-label");
+                    if let Some(text) = value_text.take() {
+                        text.remove();
+                    }
+                }
             }
         }
     }
@@ -240,13 +302,20 @@ mod dom {
             node: &SemanticsNodeUpdate,
             element: &web_sys::HtmlElement,
         ) -> Option<SizedSpanResize> {
-            if self.computed_label(node).is_none() {
+            let kind = self.effective_kind(node);
+            let value = (!node.is_incrementable()).then_some(node.value.as_str());
+            let (label, value) = match kind.joins_value() {
+                true => (computed_label(node, value), ""),
+                false => (computed_label(node, None), value.unwrap_or_default()),
+            };
+            if label.is_none() && value.is_empty() {
                 self.clean_up_dom(element);
                 return None;
             }
-            let label = self.computed_label(node)?;
-            let resize = self.effective_representation(node, element)?.update(
+            let label = label.unwrap_or_default();
+            let resize = self.effective_representation(kind, element)?.update(
                 &label,
+                value,
                 element,
                 (node.rect.width(), node.rect.height()),
             );
@@ -255,15 +324,18 @@ mod dom {
         }
 
         /// Selects the representation: a container's label is always `aria-label`.
-        fn effective_representation(
-            &mut self,
-            node: &SemanticsNodeUpdate,
-            element: &web_sys::HtmlElement,
-        ) -> Option<&mut Representation> {
-            let effective = match node.has_children() {
+        fn effective_kind(&self, node: &SemanticsNodeUpdate) -> LabelRepresentation {
+            match node.has_children() {
                 true => LabelRepresentation::AriaLabel,
                 false => self.preferred_representation,
-            };
+            }
+        }
+
+        fn effective_representation(
+            &mut self,
+            effective: LabelRepresentation,
+            element: &web_sys::HtmlElement,
+        ) -> Option<&mut Representation> {
             if self.representation.as_ref().map(Representation::kind) != Some(effective) {
                 if let Some(mut old) = self.representation.take() {
                     old.clean_up(element);
@@ -273,26 +345,18 @@ mod dom {
             self.representation.as_mut()
         }
 
-        /// The tooltip, label and value (an incrementable shows its value itself, in its `<input>`).
-        fn computed_label(&self, node: &SemanticsNodeUpdate) -> Option<String> {
-            let should_display_value = !node.is_incrementable() && !node.value.is_empty();
-            let present = |text: &str| (!text.is_empty()).then_some(text.to_string());
-            compute_dom_semantics_label(
-                present(&node.tooltip).as_deref(),
-                present(&node.label).as_deref(),
-                should_display_value.then_some(node.value.as_str()),
-            )
-        }
-
         /// `focusAsRouteDefault`: moves the accessibility focus to the element that carries the label (its
         /// `focusTarget`: a sized span's span, else the node's element), assuming the node is not focusable. Plain
         /// text takes focus only for the screen reader: `tabindex="-1"`.
         pub fn focus_as_route_default(&self, element: &web_sys::HtmlElement) {
             let target = match &self.representation {
                 Some(Representation::SizedSpan { dom_text, .. }) => dom_text,
-                Some(Representation::AriaLabel { .. } | Representation::DomText { .. }) | None => {
-                    element
-                }
+                Some(
+                    Representation::AriaLabel { .. }
+                    | Representation::DomText { .. }
+                    | Representation::AriaLabelValueAsText { .. },
+                )
+                | None => element,
             };
             target.set_tab_index(-1);
             focus_without_scroll(target);
@@ -304,6 +368,17 @@ mod dom {
                 representation.clean_up(element);
             }
         }
+    }
+
+    /// The tooltip, label and `value` (none for an incrementable, which shows its value itself, in its `<input>`,
+    /// nor where the value is written on its own).
+    fn computed_label(node: &SemanticsNodeUpdate, value: Option<&str>) -> Option<String> {
+        let present = |text: &str| (!text.is_empty()).then_some(text.to_string());
+        compute_dom_semantics_label(
+            present(&node.tooltip).as_deref(),
+            present(&node.label).as_deref(),
+            value.and_then(present).as_deref(),
+        )
     }
 
     fn update_hint_description(hint: &str, element: &web_sys::HtmlElement) {

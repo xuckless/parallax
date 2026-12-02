@@ -15,7 +15,7 @@
 //! events, so browser gestures on them always come from assistive technology. `SemanticRoute` (AccessKit's only routes
 //! are dialogs) and `RouteName` (a dialog names itself by its label).
 
-use super::behaviors::{AccessibilityFocusManager, SemanticBehavior};
+use super::behaviors::{AccessibilityFocusManager, SemanticBehavior, place_custom_action_buttons};
 use super::dom::{
     Listener, NODE_ID_PREFIX, SEMANTICS_TAG, append, create, remove_attribute, remove_style,
     set_attribute, set_style,
@@ -347,9 +347,11 @@ impl SemanticRole {
                     Some(LabelRepresentation::AriaLabel) => {
                         set_attribute(&self.element, "role", "group")
                     }
-                    Some(LabelRepresentation::SizedSpan | LabelRepresentation::DomText) => {
-                        remove_attribute(&self.element, "role")
-                    }
+                    Some(
+                        LabelRepresentation::SizedSpan
+                        | LabelRepresentation::DomText
+                        | LabelRepresentation::AriaLabelValueAsText,
+                    ) => remove_attribute(&self.element, "role"),
                     None => cx.post.push(PostUpdate::MenuRole(node.id)),
                 }
                 if let Some(representation) = representation {
@@ -495,6 +497,18 @@ impl SemanticRole {
         let platform_view_flags = node.platform_view.is_some() && dirty.is(Field::Flags);
         if dirty.is(Field::Owns) || dirty.is(Field::PlatformView) || platform_view_flags {
             cx.post.push(PostUpdate::Owns(node.id));
+        }
+    }
+
+    /// Keeps the custom action buttons right after the element, over its rect (they are its siblings).
+    pub fn place_custom_actions(&self) {
+        if let Some(buttons) = self
+            .behaviors
+            .iter()
+            .map(SemanticBehavior::custom_action_buttons)
+            .find(|buttons| !buttons.is_empty())
+        {
+            place_custom_action_buttons(&self.element, buttons);
         }
     }
 

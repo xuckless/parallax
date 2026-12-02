@@ -23,7 +23,7 @@ role's element, ARIA role and behaviours (`EngineSemanticsRole::spec` in
 | `Tab`, `TabList`, `TabPanel` | `role="tab"` (`aria-selected`) / `"tablist"` / `"tabpanel"` |
 | `Table`, `Row`, `Cell`, `ColumnHeader` | `role="table"`, `"row"`, `"cell"`, `"columnheader"` |
 | `Grid`, `GridCell` (Parallax) | `role="grid"`, `"gridcell"` (`aria-selected`, tappable) |
-| `ComboBox`, `ListBox`, `ListBoxOption` (Parallax) | `role="combobox"` (label and value as its name, `aria-expanded`), `"listbox"`, `"option"` (`aria-selected`, position, tappable) |
+| `ComboBox`, `ListBox`, `ListBoxOption` (Parallax) | `role="combobox"` (the label as `aria-label`, the value as its text: APG's select-only combo box; `aria-expanded`), `"listbox"`, `"option"` (`aria-selected`, position, tappable) |
 | `Tooltip` (Parallax) | `role="tooltip"` |
 | `List`, `ListItem` | `role="list"`, `"listitem"` + `aria-posinset` (AccessKit's position + 1) and `aria-setsize` (the item's or its list's) |
 | `Menu`, `MenuBar`, `MenuItem…` | `role="menu"` / `"menubar"` owning their items (`aria-owns`), `"menuitem"` (`aria-haspopup`), `"menuitemcheckbox"` / `"menuitemradio"` |

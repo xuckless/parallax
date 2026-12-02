@@ -492,6 +492,10 @@ impl Owner {
             }
         }
         self.has_node_requesting_focus = false;
+        // Last, once every element is in place and placed: custom action buttons follow their node's element.
+        for role in self.tree.values().filter_map(|object| object.role.as_ref()) {
+            role.place_custom_actions();
+        }
     }
 
     /// `_setDefaultFocus`: visits the route's nodes depth first in traversal order until one takes the focus.
