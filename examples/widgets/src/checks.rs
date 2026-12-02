@@ -12,9 +12,8 @@ use std::{collections::BTreeSet, time::Duration};
 
 use a11y_table::{Tree, press};
 use gpui::{
-    AppContext as _,
-    KeyUpEvent, Keystroke, Modifiers, Pixels, Point, PointerDevice, TestAppContext, TouchEvent,
-    TouchId, TouchPhase, VisualTestContext,
+    AppContext as _, KeyUpEvent, Keystroke, Modifiers, Pixels, Point, PointerDevice,
+    TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext,
 };
 use serde_json::Value;
 

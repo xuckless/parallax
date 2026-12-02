@@ -8,6 +8,7 @@
 //! that must be gone. `states` holds AccessKit property names (`STATES`); `parent` is the nearest ancestor with an
 //! accessibility id, or `window`.
 
+#![cfg(not(target_family = "wasm"))]
 #![allow(
     clippy::panic,
     clippy::expect_used,

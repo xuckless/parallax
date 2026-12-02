@@ -70,7 +70,11 @@ impl Render for Demo {
                 .items_center()
                 .px(cx.theme().size.overlay_padding)
                 .rounded(cx.theme().radius.md)
-                .bg(if shown { colors.primary } else { colors.secondary })
+                .bg(if shown {
+                    colors.primary
+                } else {
+                    colors.secondary
+                })
                 .text_color(if shown {
                     colors.primary_foreground
                 } else {
@@ -167,8 +171,10 @@ pub fn open_window(cx: &mut App) {
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
 pub fn main() -> Result<(), parallax::parallax_platform::Error> {
     // stderr logger: warnings from every crate, `info` from widgets, unless RUST_LOG says otherwise.
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,widgets=info"))
-        .init();
+    env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("warn,widgets=info"),
+    )
+    .init();
     parallax::run(|cx| {
         launch(cx);
         open_window(cx);
