@@ -143,6 +143,7 @@ pub struct AppBar {
     actions: Vec<AnyElement>,
     scroll: ScrollSource,
     behavior: ScrollBehavior,
+    safe_area: bool,
 }
 
 impl AppBar {
@@ -166,6 +167,7 @@ impl AppBar {
             actions: Vec::new(),
             scroll: ScrollSource::None,
             behavior: ScrollBehavior::Pinned,
+            safe_area: true,
         }
     }
 
@@ -243,6 +245,13 @@ impl AppBar {
     /// How the bar answers its scroll ([`ScrollBehavior::Pinned`] unless [`AppBar::large_title`] set otherwise).
     pub fn scroll_behavior(mut self, behavior: ScrollBehavior) -> Self {
         self.behavior = behavior;
+        self
+    }
+
+    /// Whether the bar pads itself by the window's safe area (on by default). Turn it off for a bar that does not
+    /// touch the window's edge, inside a frame that is already clear of it.
+    pub fn safe_area(mut self, safe_area: bool) -> Self {
+        self.safe_area = safe_area;
         self
     }
 
@@ -327,7 +336,10 @@ impl RenderOnce for AppBar {
         };
         let scale = cx.text_scale_factor();
         let rtl = LayoutDirection::global(cx).is_rtl();
-        let safe = window.insets().safe_area;
+        let safe = match self.safe_area {
+            true => window.insets().safe_area,
+            false => gpui::Edges::default(),
+        };
 
         let bar_height = nav.app_bar_height;
         let large_height = match self.large_title {

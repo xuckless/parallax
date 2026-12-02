@@ -145,6 +145,7 @@ pub struct TabBar {
     hide: ScrollSource,
     accessibility_label: Option<SharedString>,
     on_select: Option<SelectHandler>,
+    safe_area: bool,
 }
 
 impl TabBar {
@@ -164,6 +165,7 @@ impl TabBar {
             hide: ScrollSource::None,
             accessibility_label: None,
             on_select: None,
+            safe_area: true,
         }
     }
 
@@ -212,6 +214,13 @@ impl TabBar {
     /// Handles an item's activation (its index), the selected one's too.
     pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(handler));
+        self
+    }
+
+    /// Whether the bar pads itself by the window's safe area (on by default). Turn it off for a bar that does not
+    /// touch the window's edge, inside a frame that is already clear of it.
+    pub fn safe_area(mut self, safe_area: bool) -> Self {
+        self.safe_area = safe_area;
         self
     }
 
@@ -265,7 +274,10 @@ impl RenderOnce for TabBar {
         };
         let scale = cx.text_scale_factor();
         let rtl = crate::LayoutDirection::global(cx).is_rtl();
-        let safe = window.insets().safe_area;
+        let safe = match self.safe_area {
+            true => window.insets().safe_area,
+            false => gpui::Edges::default(),
+        };
 
         let count = self.items.len();
         let handles = roving::focus_handles(
