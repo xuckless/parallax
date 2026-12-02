@@ -2,46 +2,69 @@
 // 2026 Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
 // Also ports the dialog and sheet stack of crates/component/src/root.rs (`WindowState::open_dialog`, `close_dialog`,
-// `open_sheet_at`, `schedule_initial_focus`, removal after the exit transition) as the `Modals` root plugin.
-// Changed: one `Dialog` builder for all three: `AlertDialog` is `DialogKind::Alert` (its role and "the scrim does not
-// close it" are a row of one table) and a sheet is a dialog presented at a window edge (`Presentation::Sheet`), so
-// focus, Escape, scrim and close order live once; the open state is the plugin's stack, not a `DialogHandle` or an
-// `open` flag; the look comes from the theme (scrim material, surface, border, radius, shadow, padding).
-// Added: open and close animated with parallax-motion (fade, sheets slide), a bottom sheet dragged down by touch or
-// mouse settles by Flutter's `BottomSheet` rule (below), focus returns where it was.
+// `close_all_dialogs`, `open_sheet_at`, `schedule_initial_focus`, removal after the exit transition) as the `Modals`
+// root plugin, and component's dialog/dialog.rs and sheet.rs layout: a fixed header (title, close button,
+// description), a scrolling body, a fixed footer; `width` (448 px), the sheet `size` (350 px), the close button,
+// `overlay_closable`, the full-window occluding layer, the input shield while closing (`!closing && on_ok`), the
+// sheet's border and radius on its inner edge only, and `window_safe_insets` (window_border.rs).
+// Changed: one `Dialog` builder for all three: `AlertDialog` is `DialogKind::Alert` (its role, scrim, drag and close
+// button defaults are a row of one table) and a sheet is a dialog presented at a window edge (`Presentation::Sheet`),
+// so focus, Escape, back, scrim and close order live once; the open state is the plugin's stack, not a
+// `DialogHandle` or an `open` flag; the look comes from the theme (scrim material, surface, border, radius, shadow,
+// padding, sizes).
+// Added: open and close animated with parallax-motion (fade, sheets slide), focus returns where it was, platform back
+// closes the top dialog (Flutter's `ModalRoute` popped by back, `PopScope` as `on_cancel`), bottom sheet detents.
 //
-// The bottom sheet's drag (`drag_move`, `sheet_drag_end`, `_kMinFlingVelocity`, `_kCloseProgressThreshold`): Ported
-// from flutter/flutter packages/flutter/lib/src/material/bottom_sheet.dart @ 3.50.1. Copyright 2014 The Flutter
-// Authors. BSD-3-Clause, see third_party/flutter/LICENSE. Kept: `_handleDragUpdate`, `_handleDragEnd`'s decision.
-// Dropped: the widget, its animation controller (parallax-motion's `Motion` springs it back or closes it), drag
-// handle states, `onDragStart`/`onDragEnd`.
-// Dropped: the trigger, backdrop and popup part elements and their macros (a dialog opens from any control's handler;
-// the scrim and surface are the theme's), `dismiss_below_y` (a custom title bar's strip), the text selection scopes,
-// `DialogClose`'s focus anchor (a close button dispatches `Cancel` from inside the focused dialog).
+// The bottom sheet's drag and detents: Ported from flutter/flutter packages/flutter/lib/src/material/bottom_sheet.dart
+// and packages/flutter/lib/src/widgets/draggable_scrollable_sheet.dart @ 3.50.1. Copyright 2014 The Flutter Authors.
+// BSD-3-Clause, see third_party/flutter/LICENSE. Kept: `BottomSheet._handleDragUpdate`, `_handleDragEnd`'s decision
+// (`_kMinFlingVelocity`, `_kCloseProgressThreshold`), `_defaultScrollControlDisabledMaxHeightRatio`, the drag anywhere
+// on the sheet (`enableDrag`); `_SnappingSimulation._getSnapSize` (snap by position and fling direction) and the
+// scroll hand-off of `_DraggableScrollableSheetScrollPosition` (the body's drag grows the sheet before it scrolls; at
+// the scroll's top a drag down moves the sheet). Dropped: the widgets, their animation controllers (parallax-motion's
+// `Motion` springs to the detent), drag handle states, `onDragStart`/`onDragEnd`, the controller's listenables.
+// Detent and backdrop behaviour after gorhom/react-native-bottom-sheet (MIT) and UIKit's
+// `UISheetPresentationController`, as API only: no code copied (see docs/widgets-dialog.md, Parity).
+// Dropped from gpui-kit: the trigger, backdrop and popup part elements and their macros (a dialog opens from any
+// control's handler; the scrim and surface are the theme's), `dismiss_below_y` (a custom title bar's strip), the text
+// selection scopes, `DialogClose`'s focus anchor (a close button dispatches `Cancel` from inside the focused dialog).
 
 //! Modal dialogs, alert dialogs and sheets, mounted by [`crate::Root`] above the window's content. See
 //! docs/widgets-dialog.md.
 
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use web_time::Instant;
 
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
-    KeyBinding, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TouchEvent, TouchPhase, WeakEntity,
-    WeakFocusHandle, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder as _,
-    px,
+    AccessibleAction, AnyElement, App, BackGestureEvent, BackGesturePhase, Bounds, Context,
+    DefiniteLength, Edges, Entity, FocusHandle, HitboxBehavior, InteractiveElement as _,
+    IntoElement, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    NavigationDirection, ParentElement, Pixels, Point, PointerDevice, Render, Role,
+    ScrollHandle, SharedString, Size, StatefulInteractiveElement as _, Styled as _, TouchEvent,
+    TouchId, TouchPhase, WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, div,
+    point, prelude::FluentBuilder as _, px,
 };
-use parallax_motion::{Motion, Release};
+use parallax_motion::{
+    Motion, Release,
+    navigator::{self, BACK_KEYS},
+};
 
 use crate::{
-    ActiveTheme as _, ControlSize, Error, FocusTrapElement as _, LayoutDirection, Placement, Root,
-    RootPlugin,
+    ActiveTheme as _, Button, ButtonVariant, ControlSize, Error, FocusTrapElement as _,
+    LayoutDirection, Placement, Root, RootPlugin,
     actions::{Cancel, Confirm},
 };
 
 const CONTEXT: &str = "Dialog";
+
+/// The close button's accessible name.
+const CLOSE_LABEL: &str = "Close";
+/// The bottom sheet grabber's accessible name (UIKit's).
+const GRABBER_LABEL: &str = "Sheet grabber";
 
 /// Deferred paint priority of the bottom dialog; each one above it adds one. Below popups and tooltips, so a menu
 /// or tooltip opened from a dialog shows over it.
@@ -52,25 +75,52 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("escape", Cancel, Some(CONTEXT)),
         KeyBinding::new("enter", Confirm { secondary: false }, Some(CONTEXT)),
     ]);
+    // The platform's back keys close the top dialog, as they pop a navigator's page (parallax-motion's table).
+    cx.bind_keys(
+        BACK_KEYS
+            .iter()
+            .map(|key| KeyBinding::new(key, navigator::Back, Some(CONTEXT))),
+    );
     Root::register_plugin(cx, |_, _| Modals::default());
 }
 
-/// Which kind of modal: its accessibility role and whether a press on the scrim closes it.
+/// Which kind of modal: its accessibility role and how it may be dismissed unless the app says otherwise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DialogKind {
-    /// A dialog (`Role::Dialog`); a press on the scrim closes it.
+    /// A dialog (`Role::Dialog`): the scrim closes it, a bottom sheet drags closed, it has a close button.
     #[default]
     Dialog,
-    /// An alert dialog (`Role::AlertDialog`): asks for a decision, so the scrim does not close it.
+    /// An alert dialog (`Role::AlertDialog`): asks for a decision, so neither the scrim nor a drag closes it and it
+    /// has no close button; its footer's buttons answer.
     Alert,
 }
 
+/// One kind's defaults.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct KindRow {
+    role: Role,
+    scrim_closes: bool,
+    drag_closes: bool,
+    close_button: bool,
+}
+
 impl DialogKind {
-    /// Kind → (role, scrim press closes). Extend with a row per new kind.
-    const fn row(self) -> (Role, bool) {
+    /// Kind → role and dismissal defaults (gpui-kit's `overlay_closable` and `close_button`, Flutter's
+    /// `barrierDismissible` and `enableDrag`). Extend with a row per new kind.
+    const fn row(self) -> KindRow {
         match self {
-            DialogKind::Dialog => (Role::Dialog, true),
-            DialogKind::Alert => (Role::AlertDialog, false),
+            DialogKind::Dialog => KindRow {
+                role: Role::Dialog,
+                scrim_closes: true,
+                drag_closes: true,
+                close_button: true,
+            },
+            DialogKind::Alert => KindRow {
+                role: Role::AlertDialog,
+                scrim_closes: false,
+                drag_closes: false,
+                close_button: false,
+            },
         }
     }
 }
@@ -78,18 +128,50 @@ impl DialogKind {
 /// Where the surface shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Presentation {
-    /// Centred in the window, fading in.
+    /// Centred in the window's visible area, fading in.
     #[default]
     Center,
     /// Along a window edge, sliding in from it. `Left` and `Right` mean start and end: mirrored in right-to-left
-    /// layout. A `Bottom` sheet has a drag handle: dragged down, it closes.
+    /// layout. A `Bottom` sheet rests at detents and drags between them.
     Sheet(Placement),
+}
+
+/// A height a bottom sheet rests at (UIKit's detent, gorhom's snap point, Flutter's snap size). Its height counts
+/// the sheet's safe-area padding; it never exceeds the visible window (below the top safe area).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Detent {
+    /// A fraction of the visible window's height (gorhom's `"50%"`).
+    Fraction(f32),
+    /// A fixed height (gorhom's number, UIKit's `.custom`).
+    Height(Pixels),
+    /// The sheet's content height (gorhom's `enableDynamicSizing`, Flutter's unsized sheet).
+    FitContent,
+}
+
+impl Detent {
+    /// UIKit's `.medium()`: half the visible height.
+    pub const MEDIUM: Detent = Detent::Fraction(0.5);
+    /// UIKit's `.large()`: all of it.
+    pub const LARGE: Detent = Detent::Fraction(1.);
+}
+
+/// What a bottom sheet does while the on-screen keyboard shows (gorhom's `keyboardBehavior`). In every mode the
+/// sheet sits on the keyboard, never under it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeyboardBehavior {
+    /// Stays at its detent, lifted above the keyboard.
+    #[default]
+    Interactive,
+    /// Rises to its largest detent while the keyboard shows.
+    Extend,
+    /// Takes all the height above the keyboard while it shows.
+    FillParent,
 }
 
 /// Why a dialog closed, as `on_close` hears it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloseReason {
-    /// Escape, or a control that dispatched [`Cancel`].
+    /// Escape, the close button, or a control that dispatched [`Cancel`].
     Cancel,
     /// Enter, or a control that dispatched [`Confirm`].
     Confirm,
@@ -97,10 +179,14 @@ pub enum CloseReason {
     ScrimPress,
     /// A bottom sheet dragged or flung down.
     Drag,
+    /// The platform's back: Android's back button or predictive back swipe, iOS's edge swipe, the browser's back
+    /// button, a Back key or mouse button.
+    Back,
 }
 
 type Decision = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 type Closed = Rc<dyn Fn(CloseReason, &mut Window, &mut App)>;
+type DetentChanged = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// What a dialog shows and how it answers, built by the closure given to [`Modals::open`] on every render.
 pub struct Dialog {
@@ -110,11 +196,27 @@ pub struct Dialog {
     description: Option<SharedString>,
     accessibility_id: Option<SharedString>,
     close_on_escape: bool,
+    /// `None` takes the kind's row.
+    close_on_scrim_press: Option<bool>,
+    drag_to_close: Option<bool>,
+    close_button: Option<bool>,
+    /// `None`: shown while the sheet drags.
+    grabber: Option<bool>,
+    /// `None` takes the theme's `size.dialogs`.
+    width: Option<Pixels>,
+    size: Option<DefiniteLength>,
+    /// `None`: one `FitContent`, at most 9/16 of the visible height (or `size`).
+    detents: Option<Vec<Detent>>,
+    start_detent: usize,
+    largest_undimmed_detent: Option<usize>,
+    keyboard: KeyboardBehavior,
+    detached: bool,
     children: Vec<AnyElement>,
     footer: Vec<AnyElement>,
     on_ok: Decision,
     on_cancel: Decision,
     on_close: Closed,
+    on_detent_change: Option<DetentChanged>,
 }
 
 impl Dialog {
@@ -126,15 +228,28 @@ impl Dialog {
             description: None,
             accessibility_id: None,
             close_on_escape: true,
+            close_on_scrim_press: None,
+            drag_to_close: None,
+            close_button: None,
+            grabber: None,
+            width: None,
+            size: None,
+            detents: None,
+            start_detent: 0,
+            largest_undimmed_detent: None,
+            keyboard: KeyboardBehavior::Interactive,
+            detached: false,
             children: Vec::new(),
             footer: Vec::new(),
             on_ok: Rc::new(|_, _| true),
             on_cancel: Rc::new(|_, _| true),
             on_close: Rc::new(|_, _, _| {}),
+            on_detent_change: None,
         }
     }
 
-    /// An alert dialog: `Role::AlertDialog`, and a press on the scrim does not close it.
+    /// An alert dialog: `Role::AlertDialog`; neither the scrim nor a drag closes it, and it has no close button
+    /// (each can be turned back on).
     pub fn alert(mut self) -> Self {
         self.kind = DialogKind::Alert;
         self
@@ -158,7 +273,8 @@ impl Dialog {
         self
     }
 
-    /// The identifier accessibility clients and UI tests see for the dialog's node.
+    /// The identifier accessibility clients and UI tests see for the dialog's node; its close button gets this id
+    /// with `-close` appended, a bottom sheet's grabber `-grabber`.
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.accessibility_id = Some(id.into());
         self
@@ -170,7 +286,84 @@ impl Dialog {
         self
     }
 
-    /// Controls along the bottom, end-aligned (Cancel, OK).
+    /// Whether a press on the scrim closes it (by default a dialog's does, an alert's does not).
+    pub fn close_on_scrim_press(mut self, value: bool) -> Self {
+        self.close_on_scrim_press = Some(value);
+        self
+    }
+
+    /// Whether a bottom sheet drags closed below its smallest detent (gorhom's `enablePanDownToClose`; by default a
+    /// dialog's does, an alert's does not).
+    pub fn drag_to_close(mut self, value: bool) -> Self {
+        self.drag_to_close = Some(value);
+        self
+    }
+
+    /// Whether a bottom sheet shows its grabber (UIKit's `prefersGrabberVisible`, Material 3's drag handle). By
+    /// default it does while the sheet drags (it closes by drag or has more than one detent).
+    pub fn grabber(mut self, value: bool) -> Self {
+        self.grabber = Some(value);
+        self
+    }
+
+    /// Whether a close (×) button sits at the end of the title row (by default a dialog has one, an alert does
+    /// not). It closes like Escape (`CloseReason::Cancel`, through `on_cancel`).
+    pub fn close_button(mut self, value: bool) -> Self {
+        self.close_button = Some(value);
+        self
+    }
+
+    /// A centred dialog's width (the theme's `size.dialogs.width` by default), at most the visible window less
+    /// `size.overlay_margin` on each side.
+    pub fn width(mut self, width: Pixels) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// A sheet's size across its edge: a side sheet's width (the theme's `size.dialogs.sheet_size` by default), a
+    /// top or bottom sheet's height (by default its content's, at most 9/16 of the visible window, Flutter's rule).
+    /// A fraction is of the visible window. For a bottom sheet it is its one detent.
+    pub fn size(mut self, size: impl Into<DefiniteLength>) -> Self {
+        self.size = Some(size.into());
+        self
+    }
+
+    /// A bottom sheet's detents, smallest first (UIKit's `detents`, gorhom's `snapPoints`). It rests at one, a
+    /// drag or fling moves it to another, and below the smallest it closes if it drags closed.
+    pub fn detents(mut self, detents: impl IntoIterator<Item = Detent>) -> Self {
+        self.detents = Some(detents.into_iter().collect());
+        self
+    }
+
+    /// The detent a bottom sheet opens at (gorhom's `index`; the smallest by default).
+    pub fn start_detent(mut self, index: usize) -> Self {
+        self.start_detent = index;
+        self
+    }
+
+    /// Up to this detent the sheet is non-modal: no dimming, and the content behind takes input (UIKit's
+    /// `largestUndimmedDetentIdentifier`). Above it the scrim fades in until the next detent (gorhom's backdrop
+    /// `appearsOnIndex`).
+    pub fn largest_undimmed_detent(mut self, index: usize) -> Self {
+        self.largest_undimmed_detent = Some(index);
+        self
+    }
+
+    /// What a bottom sheet does while the on-screen keyboard shows.
+    pub fn keyboard_behavior(mut self, behavior: KeyboardBehavior) -> Self {
+        self.keyboard = behavior;
+        self
+    }
+
+    /// A floating bottom sheet: kept the overlay margin off the window's edges, rounded and bordered all round
+    /// (gorhom's `detached`; UIKit's sheets float when not `prefersEdgeAttachedInCompactHeight`).
+    pub fn detached(mut self, value: bool) -> Self {
+        self.detached = value;
+        self
+    }
+
+    /// Controls along the bottom, end-aligned (Cancel, OK); they wrap onto more rows when the window is narrow and
+    /// stay at the visible bottom of a bottom sheet at any detent.
     pub fn footer(mut self, element: impl IntoElement) -> Self {
         self.footer.push(element.into_any_element());
         self
@@ -182,7 +375,8 @@ impl Dialog {
         self
     }
 
-    /// Runs on Escape, [`Cancel`], a scrim press or a drag down; returning `false` keeps the dialog open.
+    /// Runs on Escape, [`Cancel`], the close button, a scrim press, a drag down or back; returning `false` keeps
+    /// the dialog open (Flutter's `PopScope(canPop: false)`).
     pub fn on_cancel(mut self, handler: impl Fn(&mut Window, &mut App) -> bool + 'static) -> Self {
         self.on_cancel = Rc::new(handler);
         self
@@ -196,6 +390,16 @@ impl Dialog {
         self.on_close = Rc::new(handler);
         self
     }
+
+    /// Runs when a bottom sheet heads for another detent (gorhom's `onChange`), with its index; also once with the
+    /// start detent.
+    pub fn on_detent_change(
+        mut self,
+        handler: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_detent_change = Some(Rc::new(handler));
+        self
+    }
 }
 
 impl ParentElement for Dialog {
@@ -206,13 +410,14 @@ impl ParentElement for Dialog {
 
 type Builder = Rc<dyn Fn(Dialog, &mut Window, &mut App) -> Dialog>;
 
-/// A layer's lifecycle.
+/// A layer's lifecycle. Closed is the layer gone from the stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stage {
     /// Opened; focus moves to its first control after its first frame.
     Opening,
     Open,
-    /// Fading or sliding out; removed once its reveal reaches zero.
+    /// Fading or sliding out; removed once its reveal reaches zero. It no longer answers: no decision, no
+    /// `on_close`, no input.
     Closing,
 }
 
@@ -223,6 +428,26 @@ struct Drag {
     start_reveal: f32,
 }
 
+/// What a layer's last render resolved, read by its gesture listeners.
+#[derive(Clone)]
+struct Resolved {
+    /// The surface's size along its sheet axis (a bottom sheet: its largest detent): what `reveal` 1 means.
+    extent: Pixels,
+    /// The detents' heights, ascending (other surfaces: `[extent]`).
+    snaps: Vec<Pixels>,
+    /// A drag below the smallest detent closes it.
+    closable: bool,
+    on_cancel: Decision,
+    on_close: Closed,
+}
+
+/// Sizes measured at the last paint, for `Detent::FitContent`.
+#[derive(Clone, Copy, Debug, Default)]
+struct Measured {
+    surface: Size<Pixels>,
+    content: Pixels,
+}
+
 /// One open (or closing) dialog or sheet.
 struct Layer {
     /// Stable for the layer's life: keys its elements and its close requests.
@@ -231,11 +456,22 @@ struct Layer {
     previous_focus: Option<WeakFocusHandle>,
     build: Builder,
     stage: Stage,
-    /// 0 (gone) to 1 (shown): opacity, and for a sheet how far it has slid in.
+    /// 0 (gone) to 1 (at `extent`): opacity, how far a sheet has slid in, a bottom sheet's height.
     reveal: Motion<f32>,
-    /// The surface's size along its sheet axis, as last laid out: how far it slides.
-    extent: Rc<Cell<Pixels>>,
+    /// Where `reveal` is heading at rest (`None` before the first render): moved when the detent or the geometry
+    /// changes.
+    target: Option<f32>,
+    /// A bottom sheet's detent (`None` until the first render picks the start detent).
+    detent: Option<usize>,
+    /// The detent `on_detent_change` last heard.
+    reported: Option<usize>,
+    resolved: Rc<RefCell<Option<Resolved>>>,
+    measured: Rc<Cell<Measured>>,
     drag: Option<Drag>,
+    /// The body's scroll, kept across renders.
+    body: ScrollHandle,
+    /// A bottom sheet's finger, between its drag and its body's scroll.
+    touch: SheetTouch,
 }
 
 /// The window's stack of dialogs and sheets (a [`RootPlugin`], registered by [`crate::init`]). Open one with
@@ -262,22 +498,25 @@ impl Modals {
     ) -> Result<(), Error> {
         let modals = Self::entity(window, cx)?;
         let previous_focus = window.focused(cx).map(|handle| handle.downgrade());
-        let theme = cx.theme();
-        let (reduce_motion, open) = (theme.motion.reduce_motion, theme.motion.open.clone());
+        let reduce_motion = cx.theme().motion.reduce_motion;
         modals.update(cx, |modals, cx| {
             let focus = cx.focus_handle().tab_stop(false);
             focus.focus(window, cx);
-            let mut reveal = Motion::new(0.).with_reduce_motion(reduce_motion);
-            reveal.to(1., open);
             modals.layers.push(Layer {
                 id: modals.next_id,
                 focus,
                 previous_focus,
                 build: Rc::new(build),
                 stage: Stage::Opening,
-                reveal,
-                extent: Rc::default(),
+                reveal: Motion::new(0.).with_reduce_motion(reduce_motion),
+                target: None,
+                detent: None,
+                reported: None,
+                resolved: Rc::default(),
+                measured: Rc::default(),
                 drag: None,
+                body: ScrollHandle::new(),
+                touch: SheetTouch::Idle,
             });
             modals.next_id += 1;
             cx.notify();
@@ -294,6 +533,36 @@ impl Modals {
             }
         });
         Ok(())
+    }
+
+    /// Closes every open dialog, newest first, without asking or telling them (component's `close_all_dialogs`).
+    /// Focus goes back to where it was before the oldest opened.
+    pub fn close_all(window: &mut Window, cx: &mut App) -> Result<(), Error> {
+        let modals = Self::entity(window, cx)?;
+        modals.update(cx, |modals, cx| {
+            // Newest first: each hands focus to the one below, the oldest to what had it before.
+            while let Some(id) = modals.top().map(|layer| layer.id) {
+                modals.close_layer(id, window, cx);
+            }
+        });
+        Ok(())
+    }
+
+    /// Moves the newest open bottom sheet to detent `index` (gorhom's `snapToIndex`; clamped to its detents),
+    /// springing by the theme's `motion.sheet`.
+    pub fn snap_to(window: &mut Window, cx: &mut App, index: usize) -> Result<(), Error> {
+        let modals = Self::entity(window, cx)?;
+        modals.update(cx, |modals, cx| {
+            if let Some(id) = modals.top().map(|layer| layer.id) {
+                modals.snap_layer(id, index, cx);
+            }
+        });
+        Ok(())
+    }
+
+    /// The newest open bottom sheet's detent.
+    pub fn detent(&self) -> Option<usize> {
+        self.top().and_then(|layer| layer.detent)
     }
 
     /// How many dialogs are open (closing ones not counted).
@@ -315,6 +584,21 @@ impl Modals {
         self.layers.iter_mut().find(|layer| layer.id == id)
     }
 
+    fn snap_layer(&mut self, id: usize, index: usize, cx: &mut Context<Self>) {
+        if let Some(layer) = self.layer_mut(id)
+            && layer.stage != Stage::Closing
+            && layer.drag.is_none()
+        {
+            let count = layer
+                .resolved
+                .borrow()
+                .as_ref()
+                .map_or(1, |resolved| resolved.snaps.len());
+            layer.detent = Some(index.min(count.saturating_sub(1)));
+            cx.notify();
+        }
+    }
+
     /// Starts the layer's exit and gives focus back. The dialog's `on_close` runs after, from the caller.
     fn close_layer(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
         let close = cx.theme().motion.close.clone();
@@ -326,6 +610,7 @@ impl Modals {
         }
         layer.stage = Stage::Closing;
         layer.drag = None;
+        layer.touch = SheetTouch::Idle;
         layer.reveal.to(0., close);
         let had_focus = layer.focus.contains_focused(window, cx) || window.focused(cx).is_none();
         let previous = layer
@@ -341,7 +626,8 @@ impl Modals {
         cx.notify();
     }
 
-    /// Asks the dialog's decision, then closes it and tells `on_close`.
+    /// Asks the dialog's decision, then closes it and tells `on_close`. A layer already closing does not answer
+    /// (gpui-kit's `!closing`): a second Enter or click during its exit runs neither `on_ok` nor `on_close` again.
     fn request_close(
         modals: &WeakEntity<Self>,
         id: usize,
@@ -351,7 +637,15 @@ impl Modals {
         window: &mut Window,
         cx: &mut App,
     ) -> bool {
-        if !decide(window, cx) {
+        let answers = modals
+            .read_with(cx, |modals, _| {
+                modals
+                    .layers
+                    .iter()
+                    .any(|layer| layer.id == id && layer.stage != Stage::Closing)
+            })
+            .unwrap_or(false);
+        if !answers || !decide(window, cx) {
             return false;
         }
         _ = modals.update(cx, |modals, cx| modals.close_layer(id, window, cx));
@@ -395,7 +689,12 @@ impl Modals {
         let Some(layer) = self.layer_mut(id) else {
             return;
         };
-        let (Some(drag), extent) = (layer.drag, layer.extent.get()) else {
+        let extent = layer
+            .resolved
+            .borrow()
+            .as_ref()
+            .map_or(px(0.), |resolved| resolved.extent);
+        let Some(drag) = layer.drag else {
             return;
         };
         if extent <= px(0.) {
@@ -407,44 +706,54 @@ impl Modals {
         cx.notify();
     }
 
-    /// Ends a drag: `sheet_drag_end` decides; closing goes through the dialog's `on_cancel` like Escape.
-    fn drag_end(
-        modals: &Entity<Self>,
-        id: usize,
-        dialog: (&Decision, &Closed),
-        now: Instant,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let open = cx.theme().motion.open.clone();
-        let settle = modals.update(cx, |modals, _| {
+    /// Ends a drag: [`sheet_settle`] picks a detent, or closing, which goes through the dialog's `on_cancel` like
+    /// Escape (vetoed, the sheet returns to its detent).
+    fn drag_end(modals: &Entity<Self>, id: usize, now: Instant, window: &mut Window, cx: &mut App) {
+        let snap = cx.theme().motion.sheet.clone();
+        let settle = modals.update(cx, |modals, cx| {
             let layer = modals.layer_mut(id)?;
             layer.drag.take()?;
-            // Measure the release velocity, heading back open; a close below retargets with it.
-            layer.reveal.release(Release::To(1., open), now);
-            let velocity_y = -layer.reveal.velocity() * f32::from(layer.extent.get());
-            Some(sheet_drag_end(layer.reveal.value(), velocity_y))
+            let resolved = layer.resolved.borrow().clone()?;
+            let extent = resolved.extent.max(px(1.));
+            // Measure the release velocity, heading back to the detent; another one below retargets with it.
+            let detent = layer.detent.unwrap_or(0).min(resolved.snaps.len() - 1);
+            let back = resolved.snaps[detent] / extent;
+            layer.reveal.release(Release::To(back, snap.clone()), now);
+            let velocity_down = -layer.reveal.velocity() * f32::from(extent);
+            let settle = sheet_settle(
+                extent * layer.reveal.value(),
+                velocity_down,
+                &resolved.snaps,
+                resolved.closable,
+            );
+            if let SheetSettle::Detent(index) = settle {
+                layer.detent = Some(index);
+                let target = resolved.snaps[index] / extent;
+                layer.target = Some(target);
+                layer.reveal.to(target, snap);
+            }
+            cx.notify();
+            Some((settle, resolved))
         });
-        if settle == Some(SheetSettle::Close) {
+        if let Some((SheetSettle::Close, resolved)) = settle {
             Self::request_close(
                 &modals.downgrade(),
                 id,
                 CloseReason::Drag,
-                dialog.0,
-                dialog.1,
+                &resolved.on_cancel,
+                &resolved.on_close,
                 window,
                 cx,
             );
         }
-        modals.update(cx, |_, cx| cx.notify());
     }
 }
 
 /// Where a released bottom sheet goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SheetSettle {
-    Open,
     Close,
+    Detent(usize),
 }
 
 /// Flutter `BottomSheet`'s `_kMinFlingVelocity`: logical pixels per second.
@@ -453,28 +762,394 @@ const _kMinFlingVelocity: f32 = 700.;
 /// Flutter `BottomSheet`'s `_kCloseProgressThreshold`.
 #[allow(non_upper_case_globals)]
 const _kCloseProgressThreshold: f32 = 0.5;
+/// Flutter `BottomSheet`'s `_defaultScrollControlDisabledMaxHeightRatio`: an unsized top or bottom sheet's tallest,
+/// as a fraction of the visible window.
+#[allow(non_upper_case_globals)]
+const _defaultScrollControlDisabledMaxHeightRatio: f32 = 9. / 16.;
+/// `Tolerance.defaultTolerance.velocity` at one logical pixel (`1 / (0.050 * devicePixelRatio)`): slower than this
+/// a released `DraggableScrollableSheet` snaps to the nearest size, faster in the fling's direction.
+const SNAP_TOLERANCE_VELOCITY: f32 = 1. / 0.050;
 
 /// Flutter `BottomSheet._handleDragEnd`: a downward fling faster than `_kMinFlingVelocity` closes; otherwise a sheet
 /// shown less than `_kCloseProgressThreshold` closes and the rest springs back open. `velocity_y` is downward-positive.
-pub(crate) fn sheet_drag_end(progress: f32, velocity_y: f32) -> SheetSettle {
-    if velocity_y > _kMinFlingVelocity || progress < _kCloseProgressThreshold {
-        SheetSettle::Close
-    } else {
-        SheetSettle::Open
+pub(crate) fn sheet_drag_end(progress: f32, velocity_y: f32) -> bool {
+    velocity_y > _kMinFlingVelocity || progress < _kCloseProgressThreshold
+}
+
+/// Flutter `_SnappingSimulation._getSnapSize`: the snap size after `position`, or the one before if closer (at rest)
+/// or flung toward (`initial_velocity` negative: shrinking). Returns its index.
+#[allow(non_snake_case)]
+fn _getSnapSize(position: Pixels, initial_velocity: f32, pixel_snap_sizes: &[Pixels]) -> usize {
+    let Some(index_of_next_size) = pixel_snap_sizes.iter().position(|size| *size >= position) else {
+        return pixel_snap_sizes.len().saturating_sub(1);
+    };
+    if index_of_next_size == 0 {
+        return 0;
     }
+    let next_size = pixel_snap_sizes[index_of_next_size];
+    let previous_size = pixel_snap_sizes[index_of_next_size - 1];
+    if initial_velocity.abs() <= SNAP_TOLERANCE_VELOCITY {
+        // If velocity is zero, snap to the nearest snap size with the minimum velocity.
+        if position - previous_size < next_size - position {
+            return index_of_next_size - 1;
+        }
+        return index_of_next_size;
+    }
+    // Snap forward or backward depending on current velocity.
+    if initial_velocity < 0. {
+        index_of_next_size - 1
+    } else {
+        index_of_next_size
+    }
+}
+
+/// A released bottom sheet at `position` (its height) moving down at `velocity_down`: between detents
+/// `DraggableScrollableSheet`'s snap; at or below the smallest, `BottomSheet`'s close rule on the part of it shown,
+/// if it drags closed.
+pub(crate) fn sheet_settle(
+    position: Pixels,
+    velocity_down: f32,
+    snaps: &[Pixels],
+    closable: bool,
+) -> SheetSettle {
+    let smallest = snaps.first().copied().unwrap_or(position);
+    if position <= smallest {
+        let progress = if smallest > px(0.) {
+            position / smallest
+        } else {
+            1.
+        };
+        return if closable && sheet_drag_end(progress, velocity_down) {
+            SheetSettle::Close
+        } else {
+            SheetSettle::Detent(0)
+        };
+    }
+    SheetSettle::Detent(_getSnapSize(position, -velocity_down, snaps))
+}
+
+/// A finger on a bottom sheet: Flutter's vertical drag on the whole sheet, handing off with the body's scroll as
+/// `DraggableScrollableSheet` does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SheetTouch {
+    Idle,
+    /// Down on the sheet, within the touch slop.
+    Pending {
+        touch: TouchId,
+        start: Point<Pixels>,
+        in_body: bool,
+    },
+    /// The sheet follows the finger.
+    Dragging {
+        touch: TouchId,
+        last_y: Pixels,
+        in_body: bool,
+    },
+    /// The body's scroll has the finger; at the scroll's top a move down hands it back to the sheet.
+    Scrolling { touch: TouchId, last_y: Pixels },
+}
+
+/// What happened to a finger, with what the sheet needs to decide.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SheetInput {
+    /// `on_sheet`: the touch began over the sheet's own hitbox and no element claimed it (`on_touch`).
+    Down {
+        touch: TouchId,
+        at: Point<Pixels>,
+        on_sheet: bool,
+        in_body: bool,
+    },
+    Move {
+        touch: TouchId,
+        at: Point<Pixels>,
+        slop: Pixels,
+        /// The body is scrolled to its top (or does not scroll).
+        body_at_top: bool,
+        /// The sheet is at its largest detent.
+        sheet_full: bool,
+    },
+    Up {
+        touch: TouchId,
+    },
+}
+
+/// What the sheet does about it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SheetAction {
+    None,
+    /// Begin dragging at `from` (where the finger went down: the slop is not lost) and follow to `to`; `pin_body`
+    /// holds the body's scroll at its top while the sheet moves.
+    Start {
+        from: Pixels,
+        to: Pixels,
+        pin_body: bool,
+    },
+    Follow {
+        to: Pixels,
+        pin_body: bool,
+    },
+    /// Release the sheet: it settles by [`sheet_settle`].
+    End,
+}
+
+impl SheetTouch {
+    fn touch(self) -> Option<TouchId> {
+        match self {
+            SheetTouch::Idle => None,
+            SheetTouch::Pending { touch, .. }
+            | SheetTouch::Dragging { touch, .. }
+            | SheetTouch::Scrolling { touch, .. } => Some(touch),
+        }
+    }
+
+    /// State × input → next state and action. Another finger while one is tracked is ignored. The body's drag
+    /// grows the sheet to its largest detent before it scrolls (UIKit's `prefersScrollingExpandsWhenScrolledToEdge`),
+    /// and at the scroll's top a drag down moves the sheet.
+    fn next(self, input: SheetInput) -> (SheetTouch, SheetAction) {
+        use SheetAction as A;
+        use SheetTouch as S;
+        let same = |touch| self.touch() == Some(touch);
+        match (self, input) {
+            (
+                S::Idle,
+                SheetInput::Down {
+                    touch,
+                    at,
+                    on_sheet: true,
+                    in_body,
+                },
+            ) => (
+                S::Pending {
+                    touch,
+                    start: at,
+                    in_body,
+                },
+                A::None,
+            ),
+            (S::Idle, SheetInput::Down { on_sheet: false, .. }) => (S::Idle, A::None),
+            (S::Idle, SheetInput::Move { .. } | SheetInput::Up { .. }) => (S::Idle, A::None),
+            (
+                S::Pending {
+                    start, in_body, ..
+                },
+                SheetInput::Move {
+                    touch,
+                    at,
+                    slop,
+                    body_at_top,
+                    sheet_full,
+                },
+            ) if same(touch) => {
+                let moved = at - start;
+                let sheet_moves = !in_body
+                    || (body_at_top && moved.y > px(0.))
+                    || (!sheet_full && moved.y < px(0.));
+                if moved.x.abs().max(moved.y.abs()) <= slop {
+                    (self, A::None)
+                } else if moved.y.abs() < moved.x.abs() {
+                    // A sideways drag is not the sheet's.
+                    (S::Idle, A::None)
+                } else if sheet_moves {
+                    (
+                        S::Dragging {
+                            touch,
+                            last_y: at.y,
+                            in_body,
+                        },
+                        A::Start {
+                            from: start.y,
+                            to: at.y,
+                            pin_body: in_body,
+                        },
+                    )
+                } else {
+                    (S::Scrolling { touch, last_y: at.y }, A::None)
+                }
+            }
+            (
+                S::Dragging {
+                    last_y, in_body, ..
+                },
+                SheetInput::Move {
+                    touch,
+                    at,
+                    sheet_full,
+                    ..
+                },
+            ) if same(touch) => {
+                if in_body && sheet_full && at.y < last_y {
+                    // All the way up and still going: the body scrolls from here.
+                    (S::Scrolling { touch, last_y: at.y }, A::End)
+                } else {
+                    (
+                        S::Dragging {
+                            touch,
+                            last_y: at.y,
+                            in_body,
+                        },
+                        A::Follow {
+                            to: at.y,
+                            pin_body: in_body,
+                        },
+                    )
+                }
+            }
+            (
+                S::Scrolling { last_y, .. },
+                SheetInput::Move {
+                    touch,
+                    at,
+                    body_at_top,
+                    ..
+                },
+            ) if same(touch) => {
+                if body_at_top && at.y > last_y {
+                    (
+                        S::Dragging {
+                            touch,
+                            last_y: at.y,
+                            in_body: true,
+                        },
+                        A::Start {
+                            from: last_y,
+                            to: at.y,
+                            pin_body: true,
+                        },
+                    )
+                } else {
+                    (S::Scrolling { touch, last_y: at.y }, A::None)
+                }
+            }
+            (S::Dragging { .. }, SheetInput::Up { touch }) if same(touch) => (S::Idle, A::End),
+            (S::Pending { .. } | S::Scrolling { .. }, SheetInput::Up { touch }) if same(touch) => {
+                (S::Idle, A::None)
+            }
+            // Another finger, or a down while one is tracked.
+            (
+                S::Pending { .. } | S::Dragging { .. } | S::Scrolling { .. },
+                SheetInput::Down { .. } | SheetInput::Move { .. } | SheetInput::Up { .. },
+            ) => (self, A::None),
+        }
+    }
+}
+
+/// Where a layer's host sits, as insets from the window's edges, and the padding its surface adds on its own edge.
+/// `visible` is the window less what the system covers (`Window::fully_visible_bounds`: safe area, on-screen
+/// keyboard, the browser's visual viewport). A dialog stays inside it, so it centres in the space above the keyboard
+/// (gpui-kit's `window_safe_insets`). A sheet reaches back under the safe area on its own edge and pads its content
+/// by it, as a Flutter sheet fills to the screen edge around a `SafeArea`; something covering more than the safe area
+/// there (the keyboard) lifts the sheet above it instead.
+fn host_insets(
+    viewport: Size<Pixels>,
+    visible: Bounds<Pixels>,
+    safe_area: Edges<Pixels>,
+    edge: Option<Placement>,
+) -> (Edges<Pixels>, Edges<Pixels>) {
+    let mut host = Edges {
+        top: visible.top(),
+        right: viewport.width - visible.right(),
+        bottom: viewport.height - visible.bottom(),
+        left: visible.left(),
+    };
+    let mut pad = Edges::default();
+    if let Some(edge) = edge {
+        let covered = *edge_of(&mut host, edge);
+        if covered <= *edge_of(&mut safe_area.clone(), edge) {
+            *edge_of(&mut host, edge) = px(0.);
+            *edge_of(&mut pad, edge) = covered;
+        }
+    }
+    (host, pad)
+}
+
+/// The side of `edges` along `edge`.
+fn edge_of(edges: &mut Edges<Pixels>, edge: Placement) -> &mut Pixels {
+    match edge {
+        Placement::Top => &mut edges.top,
+        Placement::Bottom => &mut edges.bottom,
+        Placement::Left => &mut edges.left,
+        Placement::Right => &mut edges.right,
+    }
+}
+
+/// A bottom sheet's detent heights, ascending, in a host `max` tall. `natural` is its content's height. With no
+/// detents given it has one: its content, at most 9/16 of `max` (or `size`). While the keyboard shows,
+/// `FillParent` takes all of `max`.
+fn detent_heights(
+    detents: Option<&[Detent]>,
+    size: Option<Pixels>,
+    natural: Pixels,
+    max: Pixels,
+    keyboard_fills: bool,
+) -> Vec<Pixels> {
+    if keyboard_fills {
+        return vec![max];
+    }
+    let default = [size.map_or(Detent::FitContent, Detent::Height)];
+    let cap = match (detents, size) {
+        (None, None) => max * _defaultScrollControlDisabledMaxHeightRatio,
+        (Some(_) | None, _) => max,
+    };
+    let detents = detents.filter(|detents| !detents.is_empty()).unwrap_or(&default);
+    let mut heights: Vec<Pixels> = detents
+        .iter()
+        .map(|detent| {
+            match *detent {
+                Detent::Fraction(fraction) => max * fraction,
+                Detent::Height(height) => height,
+                Detent::FitContent => natural,
+            }
+            .clamp(px(0.), cap)
+        })
+        .collect();
+    heights.sort_by(|a, b| f32::from(*a).total_cmp(&f32::from(*b)));
+    heights
 }
 
 /// How a dialog's host lays out its surface.
 type HostLayout = fn(gpui::Div) -> gpui::Div;
+/// A sheet's border and corner radius on its inner edge.
+type InnerEdge = fn(gpui::Stateful<gpui::Div>, Pixels, Pixels) -> gpui::Stateful<gpui::Div>;
 
-/// Edge → how the host lays out the surface, how far the closed surface sits from its place (as a fraction of its
-/// extent, x then y), and whether its extent is a width. Extend with a row per edge.
-fn sheet_row(edge: Placement) -> (HostLayout, (f32, f32), bool) {
+/// One sheet edge's row.
+struct SheetRow {
+    /// How the host lays out the surface.
+    layout: HostLayout,
+    /// How far the closed surface sits from its place, as a fraction of its extent (x, y).
+    slide: (f32, f32),
+    /// Whether its extent is a width.
+    along_x: bool,
+    /// Border and rounded corners only on the edge facing the content (component's sheet.rs).
+    inner: InnerEdge,
+}
+
+/// Edge → its row. Extend with a row per edge.
+fn sheet_row(edge: Placement) -> SheetRow {
     match edge {
-        Placement::Bottom => (|host| host.flex_col().justify_end(), (0., 1.), false),
-        Placement::Top => (|host| host.flex_col().justify_start(), (0., -1.), false),
-        Placement::Left => (|host| host.flex_row().justify_start(), (-1., 0.), true),
-        Placement::Right => (|host| host.flex_row().justify_end(), (1., 0.), true),
+        Placement::Bottom => SheetRow {
+            layout: |host| host.flex_col().justify_end().items_center(),
+            slide: (0., 1.),
+            along_x: false,
+            inner: |surface, border, radius| surface.border_t(border).rounded_t(radius),
+        },
+        Placement::Top => SheetRow {
+            layout: |host| host.flex_col().justify_start().items_center(),
+            slide: (0., -1.),
+            along_x: false,
+            inner: |surface, border, radius| surface.border_b(border).rounded_b(radius),
+        },
+        Placement::Left => SheetRow {
+            layout: |host| host.flex_row().justify_start(),
+            slide: (-1., 0.),
+            along_x: true,
+            inner: |surface, border, radius| surface.border_r(border).rounded_r(radius),
+        },
+        Placement::Right => SheetRow {
+            layout: |host| host.flex_row().justify_end(),
+            slide: (1., 0.),
+            along_x: true,
+            inner: |surface, border, radius| surface.border_l(border).rounded_l(radius),
+        },
     }
 }
 
@@ -488,9 +1163,102 @@ fn physical_edge(edge: Placement, direction: LayoutDirection) -> Placement {
     }
 }
 
+/// How dimmed the scrim is (0–1) for a bottom sheet `height` tall: none up to the largest undimmed detent, then
+/// fading in until the next one (gorhom's backdrop `appearsOnIndex`), full without an undimmed detent.
+fn dim(height: Pixels, snaps: &[Pixels], largest_undimmed: Option<usize>) -> f32 {
+    let Some(undimmed) = largest_undimmed.and_then(|index| snaps.get(index)) else {
+        return 1.;
+    };
+    let Some(next) = snaps.iter().find(|snap| *snap > undimmed) else {
+        return 0.;
+    };
+    ((height - *undimmed) / (*next - *undimmed)).clamp(0., 1.)
+}
+
 impl RootPlugin for Modals {
     fn has_open_layers(&self, _: &App) -> bool {
         !self.layers.is_empty()
+    }
+}
+
+/// The window's areas for this frame.
+#[derive(Clone, Copy)]
+struct Area {
+    viewport: Size<Pixels>,
+    visible: Bounds<Pixels>,
+    safe_area: Edges<Pixels>,
+}
+
+/// A layer's geometry for this frame.
+struct Geometry {
+    edge: Option<Placement>,
+    host: Edges<Pixels>,
+    pad: Edges<Pixels>,
+    host_size: Size<Pixels>,
+    /// A bottom sheet: its detent heights and the one it rests at (the keyboard may override it).
+    snaps: Vec<Pixels>,
+    resting: usize,
+}
+
+impl Geometry {
+    fn resolve(
+        dialog: &Dialog,
+        layer: &Layer,
+        area: Area,
+        window: &Window,
+        cx: &App,
+    ) -> Geometry {
+        let edge = match dialog.presentation {
+            Presentation::Center => None,
+            Presentation::Sheet(edge) => Some(physical_edge(edge, LayoutDirection::global(cx))),
+        };
+        let (host, pad) = host_insets(area.viewport, area.visible, area.safe_area, edge);
+        let host_size = Size {
+            width: area.viewport.width - host.left - host.right,
+            height: area.viewport.height - host.top - host.bottom,
+        };
+        let measured = layer.measured.get();
+        let keyboard = area.viewport.height - area.visible.bottom() > area.safe_area.bottom;
+        let detent = layer.detent.unwrap_or(dialog.start_detent);
+        let (snaps, resting) = match edge {
+            Some(Placement::Bottom) => {
+                let body = layer.body.bounds().size.height;
+                let natural = measured.surface.height - body + measured.content;
+                let size = dialog
+                    .size
+                    .map(|size| size.to_pixels(host_size.height.into(), window.rem_size()));
+                let fills = keyboard && dialog.keyboard == KeyboardBehavior::FillParent;
+                let snaps = detent_heights(
+                    dialog.detents.as_deref(),
+                    size,
+                    natural,
+                    host_size.height,
+                    fills,
+                );
+                let last = snaps.len() - 1;
+                let resting = match (keyboard, dialog.keyboard) {
+                    (true, KeyboardBehavior::Extend) => last,
+                    (true, KeyboardBehavior::FillParent) => 0,
+                    (true, KeyboardBehavior::Interactive) | (false, _) => detent.min(last),
+                };
+                (snaps, resting)
+            }
+            Some(Placement::Top) => (vec![measured.surface.height], 0),
+            Some(Placement::Left | Placement::Right) => (vec![measured.surface.width], 0),
+            None => (vec![px(1.)], 0),
+        };
+        Geometry {
+            edge,
+            host,
+            pad,
+            host_size,
+            snaps,
+            resting,
+        }
+    }
+
+    fn extent(&self) -> Pixels {
+        self.snaps.last().copied().unwrap_or_default()
     }
 }
 
@@ -498,26 +1266,84 @@ impl Render for Modals {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let top = self.top().map(|layer| layer.id);
         let entity = cx.entity();
+        let area = Area {
+            viewport: window.viewport_size(),
+            visible: window.fully_visible_bounds(),
+            safe_area: window.insets().safe_area,
+        };
+        let (open, snap) = {
+            let motion = &cx.theme().motion;
+            (motion.open.clone(), motion.sheet.clone())
+        };
         let mut rendered = Vec::with_capacity(self.layers.len());
         for (index, layer) in self.layers.iter_mut().enumerate() {
             if layer.stage == Stage::Opening {
                 layer.stage = Stage::Open;
                 Self::focus_first_control(layer.focus.clone(), window, cx);
             }
+            let dialog = (layer.build)(Dialog::new(), window, cx);
+            let geometry = Geometry::resolve(&dialog, layer, area, window, cx);
+            let extent = geometry.extent();
+            let closing = layer.stage == Stage::Closing;
+            // Head for the resting detent whenever it or the geometry moves (a snap, the keyboard, content that
+            // grew), unless a finger holds the sheet or it is leaving.
+            if !closing && layer.drag.is_none() {
+                let target = if extent > px(0.) {
+                    geometry.snaps[geometry.resting] / extent
+                } else {
+                    1.
+                };
+                let first = layer.target.is_none();
+                if layer.target.is_none_or(|current| (current - target).abs() > 1e-4) {
+                    layer.target = Some(target);
+                    layer
+                        .reveal
+                        .to(target, if first { open.clone() } else { snap.clone() });
+                }
+                if layer.detent.is_none() {
+                    layer.detent = Some(geometry.resting);
+                }
+            }
+            if geometry.edge == Some(Placement::Bottom)
+                && layer.reported != layer.detent
+                && let (Some(detent), Some(changed)) =
+                    (layer.detent, dialog.on_detent_change.clone())
+            {
+                layer.reported = Some(detent);
+                window.defer(cx, move |window, cx| changed(detent, window, cx));
+            }
+            let row = dialog.kind.row();
+            let closable = dialog.drag_to_close.unwrap_or(row.drag_closes);
+            let previous_extent = layer.resolved.borrow().as_ref().map(|r| r.extent);
+            if previous_extent != Some(extent) {
+                // A measured size moved the geometry: lay out again with it.
+                window.request_animation_frame();
+            }
+            *layer.resolved.borrow_mut() = Some(Resolved {
+                extent,
+                snaps: geometry.snaps.clone(),
+                closable,
+                on_cancel: dialog.on_cancel.clone(),
+                on_close: dialog.on_close.clone(),
+            });
             let reveal = layer.reveal.sample(window, cx);
             // A closing layer is drawn until it has faded or slid out (at once if it never showed).
-            if layer.stage == Stage::Closing && reveal <= 0. {
+            if closing && reveal <= 0. {
                 continue;
             }
             rendered.push(LayerView {
                 index,
                 id: layer.id,
+                dialog,
+                geometry,
                 focus: layer.focus.clone(),
-                build: layer.build.clone(),
                 reveal,
-                extent: layer.extent.clone(),
-                dragging: layer.drag.is_some(),
+                detent: layer.detent.unwrap_or(0),
+                measured: layer.measured.clone(),
+                body: layer.body.clone(),
+                mouse_dragging: layer.drag.is_some() && layer.touch == SheetTouch::Idle,
                 topmost: top == Some(layer.id),
+                closing,
             });
         }
         // Drop the layers whose exit finished; their focus went back when they began closing.
@@ -526,7 +1352,7 @@ impl Render for Modals {
         div().children(
             rendered
                 .into_iter()
-                .map(|view| view.render(&entity, window, cx)),
+                .map(|view| view.render(&entity, area, cx)),
         )
     }
 }
@@ -535,150 +1361,346 @@ impl Render for Modals {
 struct LayerView {
     index: usize,
     id: usize,
+    dialog: Dialog,
+    geometry: Geometry,
     focus: FocusHandle,
-    build: Builder,
     reveal: f32,
-    extent: Rc<Cell<Pixels>>,
-    dragging: bool,
+    detent: usize,
+    measured: Rc<Cell<Measured>>,
+    body: ScrollHandle,
+    mouse_dragging: bool,
     topmost: bool,
+    closing: bool,
 }
 
 impl LayerView {
-    fn render(self, modals: &Entity<Modals>, window: &mut Window, cx: &mut App) -> AnyElement {
-        let dialog = (self.build)(Dialog::new(), window, cx);
+    fn render(self, modals: &Entity<Modals>, area: Area, cx: &mut App) -> AnyElement {
+        let LayerView {
+            index,
+            id,
+            dialog,
+            geometry,
+            focus,
+            reveal,
+            detent,
+            measured,
+            body,
+            mouse_dragging,
+            topmost,
+            closing,
+        } = self;
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-        let (surface, scrim, shadow) = (
+        let (surface_fill, scrim, shadow) = (
             theme.material.surface.fill(),
             theme.material.scrim.fill(),
             theme.shadow.lg.clone(),
         );
         let title_metrics = size.control(ControlSize::Large);
         let body_metrics = size.control(ControlSize::Medium);
-        let (role, scrim_closes) = dialog.kind.row();
-        let viewport = window.viewport_size();
+        let row = dialog.kind.row();
         let weak = modals.downgrade();
-        let id = self.id;
-        let (on_ok, on_cancel, on_close) = (dialog.on_ok, dialog.on_cancel, dialog.on_close);
-
-        let edge = match dialog.presentation {
-            Presentation::Center => None,
-            Presentation::Sheet(edge) => Some(physical_edge(edge, LayoutDirection::global(cx))),
+        let Geometry {
+            edge,
+            pad,
+            host,
+            host_size,
+            snaps,
+            ..
+        } = geometry;
+        let extent = snaps.last().copied().unwrap_or_default();
+        let bottom = edge == Some(Placement::Bottom);
+        let height = extent * reveal.clamp(0., 1.);
+        let dimmed = if bottom {
+            dim(height, &snaps, dialog.largest_undimmed_detent)
+        } else {
+            1.
         };
-        let extent = self.extent.get();
-        let hidden = 1. - self.reveal.clamp(0., 1.);
-        let (layout, slide, along_x) = match edge {
-            Some(edge) => {
-                let (layout, (x, y), along_x) = sheet_row(edge);
-                (
-                    layout,
-                    point(extent * (x * hidden), extent * (y * hidden)),
-                    along_x,
-                )
+        // Up to the largest undimmed detent the sheet is non-modal: the content behind takes input.
+        let modal = dimmed > 0.;
+        // Only the top open layer answers: one below is covered by the top's scrim, a closing one is leaving.
+        let answers = topmost && !closing;
+        let scrim_closes =
+            dialog.close_on_scrim_press.unwrap_or(row.scrim_closes) && answers && modal;
+        let close_button = dialog.close_button.unwrap_or(row.close_button);
+        let drag_closes = bottom && dialog.drag_to_close.unwrap_or(row.drag_closes);
+        let draggable = bottom && (drag_closes || snaps.len() > 1);
+        let grabber = bottom && dialog.grabber.unwrap_or(draggable);
+        let (on_ok, on_cancel, on_close) = (dialog.on_ok, dialog.on_cancel, dialog.on_close);
+        let close_with = {
+            let (weak, on_cancel, on_close) = (weak.clone(), on_cancel.clone(), on_close.clone());
+            Rc::new(move |reason: CloseReason, window: &mut Window, cx: &mut App| {
+                Modals::request_close(&weak, id, reason, &on_cancel, &on_close, window, cx);
+            })
+        };
+
+        let hidden = 1. - reveal.clamp(0., 1.);
+        let sheet = edge.map(sheet_row);
+        let detached = bottom && dialog.detached;
+        let margin = size.overlay_margin;
+        // A bottom sheet grows and shrinks between its detents with its footer at the visible bottom; below the
+        // smallest it slides (with its gap, when detached) off the edge.
+        let smallest = snaps.first().copied().unwrap_or_default();
+        let gap = if detached { margin + pad.bottom } else { px(0.) };
+        let (layout, slide, along_x) = match (&sheet, bottom) {
+            (Some(row), true) => {
+                let below = if smallest > px(0.) {
+                    (smallest - height).max(px(0.)) / smallest
+                } else {
+                    hidden
+                };
+                (row.layout, point(px(0.), (smallest + gap) * below), false)
             }
-            None => (
+            (Some(row), false) => (
+                row.layout,
+                point(extent * (row.slide.0 * hidden), extent * (row.slide.1 * hidden)),
+                row.along_x,
+            ),
+            (None, _) => (
                 (|host: gpui::Div| host.items_center().justify_center()) as HostLayout,
                 point(px(0.), px(0.)),
                 false,
             ),
         };
 
+        // Platform back closes the top layer: Android's back and predictive back, iOS's edge swipe, the browser's
+        // back button (back gestures), a mouse's back button.
+        let back = answers.then(|| {
+            let close_with = close_with.clone();
+            move |event: &BackGestureEvent, window: &mut Window, cx: &mut App| {
+                if event.phase == BackGesturePhase::Committed {
+                    close_with(CloseReason::Back, window, cx);
+                }
+            }
+        });
+        let back_button = answers.then(|| {
+            let close_with = close_with.clone();
+            move |_: &MouseDownEvent, window: &mut Window, cx: &mut App| {
+                cx.stop_propagation();
+                close_with(CloseReason::Back, window, cx);
+            }
+        });
+        let navigate_back = MouseButton::Navigate(NavigationDirection::Back);
+
+        // The scrim takes every press, wheel and hover over the content behind (gpui-kit's occluding layer), unless
+        // the sheet is non-modal at its detent.
         let scrim_layer = div()
+            .id(("dialog-scrim", id))
+            .debug_selector(move || format!("scrim-{id}"))
             .absolute()
             .inset_0()
             .bg(scrim)
-            .opacity(self.reveal)
-            .on_any_mouse_down({
-                let (weak, on_cancel, on_close) =
-                    (weak.clone(), on_cancel.clone(), on_close.clone());
-                let closes = scrim_closes && self.topmost;
-                move |event, window, cx| {
-                    cx.stop_propagation();
-                    if closes && event.button == MouseButton::Left {
-                        Modals::request_close(
-                            &weak,
-                            id,
-                            CloseReason::ScrimPress,
-                            &on_cancel,
-                            &on_close,
-                            window,
-                            cx,
-                        );
-                    }
-                }
+            .opacity(reveal.min(1.) * dimmed)
+            .when(modal, |this| {
+                this.occlude()
+                    .when_some(back.clone(), |this, back| this.on_back_gesture(back))
+                    .when_some(back_button.clone(), |this, listener| {
+                        this.on_mouse_down(navigate_back, listener)
+                    })
+                    .on_any_mouse_down({
+                        let close_with = close_with.clone();
+                        move |event, window, cx| {
+                            cx.stop_propagation();
+                            if scrim_closes && event.button == MouseButton::Left {
+                                close_with(CloseReason::ScrimPress, window, cx);
+                            }
+                        }
+                    })
             });
 
-        let handle = (edge == Some(Placement::Bottom)).then(|| {
+        let handle = grabber.then(|| {
             drag_handle(
                 modals,
                 id,
-                self.dragging,
-                (on_cancel.clone(), on_close.clone()),
-                window,
+                (detent, snaps.len()),
+                dialog.accessibility_id.clone(),
+                mouse_dragging && draggable,
                 cx,
             )
         });
+        let close = close_button.then(|| {
+            let close_with = close_with.clone();
+            // A press here is the button's, not the start of a mouse drag on the header.
+            div()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(
+                    Button::new(("dialog-close", id))
+                        .debug_selector(move || format!("dialog-close-{id}"))
+                        .when_some(dialog.accessibility_id.clone(), |this, dialog_id| {
+                            this.accessibility_id(SharedString::from(format!("{dialog_id}-close")))
+                        })
+                        .accessibility_label(CLOSE_LABEL)
+                        .variant(ButtonVariant::Ghost)
+                        .size(ControlSize::Small)
+                        .child("×")
+                        .on_click(move |_, window, cx| close_with(CloseReason::Cancel, window, cx)),
+                )
+        });
+        let title_row = (dialog.title.is_some() || close.is_some()).then(|| {
+            div()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(body_metrics.gap)
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(title_metrics.font_size)
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .children(dialog.title.clone()),
+                )
+                .children(close)
+        });
+        // Title, close button and description stay put; a mouse drags a bottom sheet by them (and its grabber).
+        let header = div()
+            .flex()
+            .flex_col()
+            .gap(body_metrics.gap)
+            .children(handle)
+            .children(title_row)
+            .when_some(dialog.description.clone(), |this, text| {
+                this.child(div().text_color(colors.muted_foreground).child(text))
+            })
+            .when(draggable && answers, |this| {
+                let modals = modals.clone();
+                this.on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    let from_touch = window
+                        .pointer_source()
+                        .is_some_and(|source| source.device != PointerDevice::Mouse);
+                    if !from_touch {
+                        cx.stop_propagation();
+                        modals.update(cx, |modals, cx| {
+                            modals.drag_start(id, event.position.y);
+                            cx.notify();
+                        })
+                    }
+                })
+            });
+        // The body scrolls between the fixed header and footer (component's `flex_1 overflow_hidden` +
+        // `overflow_y_scrollbar`). In a draggable sheet it does not overscroll at its top: the sheet takes that drag.
+        let content_measure = measured.clone();
+        let body = div()
+            .id(("dialog-body", id))
+            .debug_selector(move || format!("dialog-body-{id}"))
+            .track_scroll(&body)
+            .overflow_y_scroll()
+            .when(draggable, |this| this.overscroll(gpui::overscroll::Overscroll::None))
+            .flex_grow(1.)
+            .flex_shrink(1.)
+            .min_h_0()
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .gap(body_metrics.gap)
+                    .children(dialog.children)
+                    .child(
+                        canvas(
+                            move |bounds, _, _| {
+                                let mut measured = content_measure.get();
+                                measured.content = bounds.size.height;
+                                content_measure.set(measured);
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_full()
+                        .top_0()
+                        .left_0(),
+                    ),
+            );
+        // Footer buttons wrap onto more rows when they do not fit (Flutter's `OverflowBar` in `AlertDialog`).
+        let footer = (!dialog.footer.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .justify_end()
+                .gap(body_metrics.gap)
+                .children(dialog.footer)
+        });
+        let touch_listener = (draggable && answers).then(|| sheet_touch_listener(modals, id));
 
+        let padding = size.overlay_padding;
+        let metrics = size.dialogs;
         let surface = div()
             .id(("dialog", id))
-            .debug_selector(|| format!("dialog-{id}"))
-            .role(role)
+            .debug_selector(move || format!("dialog-{id}"))
+            .role(row.role)
             .when_some(dialog.accessibility_id, |this, id| {
                 this.accessibility_id(id)
             })
-            .when_some(dialog.title.clone(), |this, title| this.aria_label(title))
-            .when_some(dialog.description.clone(), |this, text| {
+            .when_some(dialog.title, |this, title| this.aria_label(title))
+            .when_some(dialog.description, |this, text| {
                 this.aria_description(text)
             })
             // GPUI has no `aria_modal` setter: modal tells assistive technology that content outside the dialog
             // is inert. Only the topmost dialog is, so a stacked alert leaves the one below out of reach too.
-            .when(self.topmost, |this| {
+            .when(topmost && modal, |this| {
                 this.a11y_synthetic_children(|builder| builder.parent_node().set_modal())
             })
             .relative()
             .left(slide.x)
             .top(slide.y)
-            .when(edge.is_none(), |this| this.opacity(self.reveal))
+            .when(edge.is_none(), |this| this.opacity(reveal))
             .flex()
             .flex_col()
             .gap(body_metrics.gap)
-            // A dialog keeps the overlay margin from every window edge; a sheet only across its edge.
-            .when(
-                !matches!(edge, Some(Placement::Top | Placement::Bottom)),
-                |this| this.max_w(viewport.width - size.overlay_margin * 2.),
-            )
-            .when(
-                !matches!(edge, Some(Placement::Left | Placement::Right)),
-                |this| this.max_h(viewport.height - size.overlay_margin * 2.),
-            )
-            .bg(surface)
+            .map(|this| match edge {
+                // A dialog keeps the overlay margin from every visible edge.
+                None => this
+                    .w(dialog.width.unwrap_or(metrics.width))
+                    .max_w(host_size.width - margin * 2.)
+                    .max_h(host_size.height - margin * 2.),
+                Some(Placement::Bottom) => this
+                    .w_full()
+                    .max_w(
+                        metrics
+                            .sheet_max_width
+                            .min(host_size.width - if detached { margin * 2. } else { px(0.) }),
+                    )
+                    .h(height.clamp(smallest, extent))
+                    .when(detached, |this| this.mb(margin + pad.bottom)),
+                Some(Placement::Top) => this
+                    .w_full()
+                    .max_w(metrics.sheet_max_width)
+                    .map(|this| match dialog.size {
+                        Some(length) => this.h(length).max_h(host_size.height),
+                        None => this.max_h(
+                            host_size.height * _defaultScrollControlDisabledMaxHeightRatio,
+                        ),
+                    }),
+                Some(Placement::Left | Placement::Right) => this
+                    .h_full()
+                    .w(dialog.size.unwrap_or(metrics.sheet_size.into()))
+                    .max_w(host_size.width),
+            })
+            .bg(surface_fill)
             .text_color(colors.surface_foreground)
             .text_size(body_metrics.font_size)
-            .border(size.border_width)
             .border_color(colors.border)
-            .rounded(radius.lg)
+            .map(|this| match (&sheet, detached) {
+                (Some(row), false) => (row.inner)(this, size.border_width, radius.lg),
+                (Some(_), true) | (None, _) => this.border(size.border_width).rounded(radius.lg),
+            })
             .shadow(shadow)
-            .p(size.overlay_padding)
+            .pt(padding + pad.top)
+            .pr(padding + pad.right)
+            .pb(padding + if detached { px(0.) } else { pad.bottom })
+            .pl(padding + pad.left)
             .occlude()
             .key_context(CONTEXT)
-            .when(dialog.close_on_escape, |this| {
-                let (weak, on_cancel, on_close) =
-                    (weak.clone(), on_cancel.clone(), on_close.clone());
-                this.on_action(move |_: &Cancel, window, cx| {
-                    Modals::request_close(
-                        &weak,
-                        id,
-                        CloseReason::Cancel,
-                        &on_cancel,
-                        &on_close,
-                        window,
-                        cx,
-                    );
-                })
+            .when_some(back, |this, back| this.on_back_gesture(back))
+            .when_some(back_button, |this, listener| {
+                this.on_mouse_down(navigate_back, listener)
             })
-            .on_action({
-                let weak = weak.clone();
-                move |_: &Confirm, window, cx| {
+            .when(answers, |this| {
+                let close_with = close_with.clone();
+                this.on_action(move |_: &navigator::Back, window, cx| {
+                    close_with(CloseReason::Back, window, cx)
+                })
+                .on_action(move |_: &Confirm, window, cx| {
                     Modals::request_close(
                         &weak,
                         id,
@@ -688,41 +1710,29 @@ impl LayerView {
                         window,
                         cx,
                     );
-                }
+                })
             })
-            .children(handle)
-            .when_some(dialog.title, |this, title| {
-                this.child(
-                    div()
-                        .text_size(title_metrics.font_size)
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .child(title),
-                )
+            .when(answers && dialog.close_on_escape, |this| {
+                let close_with = close_with.clone();
+                this.on_action(move |_: &Cancel, window, cx| {
+                    close_with(CloseReason::Cancel, window, cx)
+                })
             })
-            .when_some(dialog.description, |this, text| {
-                this.child(div().text_color(colors.muted_foreground).child(text))
-            })
-            .children(dialog.children)
-            .when(!dialog.footer.is_empty(), |this| {
-                this.child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .justify_end()
-                        .gap(body_metrics.gap)
-                        .children(dialog.footer),
-                )
-            })
+            // Painted first, so the controls inside claim their touches before the sheet looks.
+            .children(touch_listener)
+            .child(header)
+            .child(body)
+            .children(footer)
             .child(
                 canvas(
-                    {
-                        let extent = self.extent.clone();
-                        move |bounds, _, _| {
-                            extent.set(if along_x {
-                                bounds.size.width
-                            } else {
-                                bounds.size.height
-                            })
+                    move |bounds, window, _| {
+                        let mut sizes = measured.get();
+                        sizes.surface = bounds.size;
+                        measured.set(sizes);
+                        // Flutter's `ModalRoute` takes back while it is the top route (patch 0100): Android
+                        // routes back to the app, the web traps the browser's back button.
+                        if answers {
+                            window.set_framework_handles_back(true);
                         }
                     },
                     |_, _, _, _| {},
@@ -732,49 +1742,161 @@ impl LayerView {
                 .top_0()
                 .left_0(),
             )
-            .map(|this| match edge {
-                Some(Placement::Top | Placement::Bottom) => this.w_full(),
-                Some(Placement::Left | Placement::Right) => this.h_full(),
-                None => this,
+            // While it leaves, nothing inside takes a press (gpui-kit's input shield).
+            .when(closing, |this| {
+                this.child(div().absolute().inset_0().occlude())
             })
-            .track_focus(&self.focus)
-            .focus_trap(("dialog-trap", id), &self.focus);
+            .track_focus(&focus);
+        let _ = along_x;
+        // A non-modal sheet lets Tab leave it.
+        let surface = if modal {
+            surface
+                .focus_trap(("dialog-trap", id), &focus)
+                .into_any_element()
+        } else {
+            surface.into_any_element()
+        };
 
         let host = layout(
             div()
                 .absolute()
-                .top_0()
-                .left_0()
-                .w(viewport.width)
-                .h(viewport.height)
+                .left(host.left)
+                .top(host.top)
+                .w(host_size.width)
+                .h(host_size.height)
                 .flex(),
         )
-        .child(scrim_layer.debug_selector(|| format!("scrim-{id}")))
         .child(surface);
+        let layer = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(area.viewport.width)
+            .h(area.viewport.height)
+            .child(scrim_layer)
+            .child(host);
 
-        deferred(anchored().position(point(px(0.), px(0.))).child(host))
-            .with_priority(DIALOG_PRIORITY + self.index)
+        deferred(anchored().position(point(px(0.), px(0.))).child(layer))
+            .with_priority(DIALOG_PRIORITY + index)
             .into_any_element()
     }
 }
 
-/// A bottom sheet's grab handle: a touch or mouse drag on it moves the sheet; released, it settles by
-/// [`sheet_drag_end`]. Its hit area is the theme's touch-target minimum.
+/// Watches every finger on a bottom sheet (a window listener, so the body's scroll keeps its own gestures) and
+/// drives the sheet by [`SheetTouch::next`]. Its hitbox spans the surface under its controls, so a popup over the
+/// sheet keeps its touches.
+fn sheet_touch_listener(modals: &Entity<Modals>, id: usize) -> AnyElement {
+    let modals = modals.clone();
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            let slop = window.gesture_tuning().touch_slop;
+            let modals = modals.clone();
+            window.on_mouse_event(move |event: &TouchEvent, phase, window, cx| {
+                if !phase.bubble() {
+                    return;
+                }
+                let now = event
+                    .time_stamp
+                    .unwrap_or_else(|| cx.background_executor().now());
+                let claimed = window.touch_owner(event.id).is_some();
+                let on_sheet = hitbox.is_hovered_at(event.position, window) && !claimed;
+                let outcome = modals.update(cx, |modals, _| {
+                    let layer = modals.layer_mut(id)?;
+                    let full = layer
+                        .resolved
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|resolved| {
+                            resolved.extent * layer.reveal.value() >= resolved.extent - px(0.5)
+                        });
+                    let input = match event.phase {
+                        TouchPhase::Started => SheetInput::Down {
+                            touch: event.id,
+                            at: event.position,
+                            on_sheet,
+                            in_body: layer.body.bounds().contains(&event.position),
+                        },
+                        TouchPhase::Moved => SheetInput::Move {
+                            touch: event.id,
+                            at: event.position,
+                            slop,
+                            body_at_top: layer.body.offset().y >= px(-0.5),
+                            sheet_full: full,
+                        },
+                        TouchPhase::Ended | TouchPhase::Cancelled => {
+                            SheetInput::Up { touch: event.id }
+                        }
+                    };
+                    let (next, action) = layer.touch.next(input);
+                    layer.touch = next;
+                    Some((action, layer.body.clone()))
+                });
+                let Some((action, body)) = outcome else {
+                    return;
+                };
+                let pin = |pin_body: bool| {
+                    if pin_body {
+                        body.set_offset(point(body.offset().x, px(0.)));
+                    }
+                };
+                match action {
+                    SheetAction::None => {}
+                    SheetAction::Start { from, to, pin_body } => {
+                        modals.update(cx, |modals, cx| {
+                            modals.drag_start(id, from);
+                            modals.drag_move(id, to, now, cx);
+                        });
+                        pin(pin_body);
+                    }
+                    SheetAction::Follow { to, pin_body } => {
+                        modals.update(cx, |modals, cx| modals.drag_move(id, to, now, cx));
+                        pin(pin_body);
+                    }
+                    SheetAction::End => Modals::drag_end(&modals, id, now, window, cx),
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_full()
+    .top_0()
+    .left_0()
+    .into_any_element()
+}
+
+/// A bottom sheet's grabber: its hit area is the theme's touch-target minimum. A finger drags the whole sheet
+/// ([`sheet_touch_listener`]); a mouse drags it by this grabber and the header, and while it does it is followed
+/// anywhere in the window; released, the sheet settles by [`sheet_settle`]. Screen readers hear it as UIKit's
+/// adjustable grabber: Increment and Decrement move between detents.
 fn drag_handle(
     modals: &Entity<Modals>,
     id: usize,
-    dragging: bool,
-    dialog: (Decision, Closed),
-    _: &mut Window,
+    (detent, detents): (usize, usize),
+    dialog_id: Option<SharedString>,
+    mouse_dragging: bool,
     cx: &mut App,
 ) -> AnyElement {
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
     let bar = size.control(ControlSize::Small);
-    let dialog = Rc::new(dialog);
-    div()
+    // (screen reader action, detent it moves to). Extend with a row per action.
+    let steps = [
+        (AccessibleAction::Increment, detent + 1),
+        (AccessibleAction::Decrement, detent.saturating_sub(1)),
+    ];
+    let handle = div()
         .id("sheet-handle")
-        .debug_selector(|| format!("sheet-handle-{id}"))
+        .debug_selector(move || format!("sheet-handle-{id}"))
+        .role(Role::Slider)
+        .aria_label(GRABBER_LABEL)
+        .when_some(dialog_id, |this, dialog_id| {
+            this.accessibility_id(SharedString::from(format!("{dialog_id}-grabber")))
+        })
+        .aria_numeric_value(detent as f64)
+        .aria_min_numeric_value(0.)
+        .aria_max_numeric_value(detents.saturating_sub(1) as f64)
+        .aria_numeric_value_step(1.)
         .flex()
         .items_center()
         .justify_center()
@@ -786,45 +1908,21 @@ fn drag_handle(
                 .h(size.focus_ring_width * 2.)
                 .rounded(radius.full)
                 .bg(colors.border),
-        )
-        .on_touch({
-            let (modals, dialog) = (modals.clone(), dialog.clone());
-            move |event: &TouchEvent, window, cx| {
-                let now = event
-                    .time_stamp
-                    .unwrap_or_else(|| cx.background_executor().now());
-                match event.phase {
-                    TouchPhase::Started => {
-                        modals.update(cx, |modals, _| modals.drag_start(id, event.position.y))
-                    }
-                    TouchPhase::Moved => modals.update(cx, |modals, cx| {
-                        modals.drag_move(id, event.position.y, now, cx)
-                    }),
-                    TouchPhase::Ended | TouchPhase::Cancelled => {
-                        Modals::drag_end(&modals, id, (&dialog.0, &dialog.1), now, window, cx)
-                    }
-                }
-            }
+        );
+    let handle = steps.into_iter().fold(handle, |this, (action, to)| {
+        let modals = modals.clone();
+        this.on_a11y_action(action, move |_, _, cx| {
+            modals.update(cx, |modals, cx| modals.snap_layer(id, to, cx));
         })
-        .on_mouse_down(MouseButton::Left, {
-            let modals = modals.clone();
-            move |event, _, cx| {
-                cx.stop_propagation();
-                modals.update(cx, |modals, cx| {
-                    modals.drag_start(id, event.position.y);
-                    cx.notify();
-                })
-            }
-        })
-        // While a mouse drags, follow it anywhere in the window.
-        .when(dragging, |this| {
+    });
+    handle
+        .when(mouse_dragging, |this| {
             let modals = modals.clone();
             this.child(
                 canvas(
                     |_, _, _| {},
                     move |_, _, window, _| {
                         let (moving, ending) = (modals.clone(), modals.clone());
-                        let dialog = dialog.clone();
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                             if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
                                 let now = cx.background_executor().now();
@@ -836,14 +1934,7 @@ fn drag_handle(
                         window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
                             if phase.bubble() {
                                 let now = cx.background_executor().now();
-                                Modals::drag_end(
-                                    &ending,
-                                    id,
-                                    (&dialog.0, &dialog.1),
-                                    now,
-                                    window,
-                                    cx,
-                                );
+                                Modals::drag_end(&ending, id, now, window, cx);
                             }
                         });
                     },
