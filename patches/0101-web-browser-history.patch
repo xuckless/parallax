@@ -9,11 +9,13 @@ What (gpui_web only):
   over a `UrlStrategy`.
 - `url_strategy.rs` (new): `window.history` with Flutter's entry states (`{origin: true, state}`, `{flutter: true}`)
   and the `popstate` listener. `popRoute` is a back press: a `BackGestureEvent` with `source: Key` at the window's
-  left edge, mid-height (as parallax-android sends Android's back key), `Started` then, when an element claimed it,
-  `Committed`; claimed means the app went back.
-- `WebWindow::set_framework_handles_back` (patch 0100's hook): the first `true` installs the history, as Flutter's
-  Navigator selects the single-entry history; it stays for the page's life, since the app's answer to each back
-  press decides whether the page leaves.
+  `BackGestureEvent::key_press_position` (patch 0100, as parallax-android sends Android's back key), `Started`
+  then, when an element claimed it, `Committed`; claimed means the app went back.
+- `WebWindow::set_framework_handles_back` (patch 0100's hook): `true` installs the history, as Flutter's Navigator
+  selects the single-entry history; it stays while it listens, since the app's answer to each back press decides
+  whether the page leaves. After an exit that could not leave the page (no entry before it) the next `true` installs
+  it again. A page that loads on its flutter entry (a reload) installs it at once, so its first back press is not
+  lost.
 - web-sys features `History` and `PopStateEvent`.
 
 Parallax changes to Flutter's behaviour: `popRoute` is answered synchronously, so an unhandled back exits from the
@@ -458,21 +460,23 @@ index 8130f73..ca2219f 100644
  mod webgpu_canvas_probe;
 diff --git a/gpui-pre-web/src/url_strategy.rs b/gpui-pre-web/src/url_strategy.rs
 new file mode 100644
-index 0000000..a03b851
+index 0000000..bf79e33
 --- /dev/null
 +++ b/gpui-pre-web/src/url_strategy.rs
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,165 @@
 +//! The browser's side of browser_history.rs (Flutter's `BrowserPlatformLocation`, history.dart's entry states):
 +//! `window.history` with Flutter's origin and flutter entries, and the `popstate` listener that asks the app to go
-+//! back. Installed the first time the app says it handles back (`PlatformWindow::set_framework_handles_back`, as
-+//! Flutter's Navigator selects the single-entry history), then kept for the page's life.
++//! back. Installed when the app first says it handles back (`PlatformWindow::set_framework_handles_back`, as
++//! Flutter's Navigator selects the single-entry history), or at once when the page loads on its flutter entry (a
++//! reload); then kept until an exit that could not leave the page, after which the app's next `true` installs it
++//! again.
 +
 +use std::{
 +    cell::{Cell, RefCell},
 +    rc::Rc,
 +};
 +
-+use gpui::{BackGestureEvent, BackGesturePhase, BackGestureSource, PlatformInput, point, px};
++use gpui::{BackGestureEvent, BackGesturePhase, BackGestureSource, PlatformInput};
 +use wasm_bindgen::{JsCast, JsValue};
 +
 +use crate::{
@@ -487,8 +491,8 @@ index 0000000..a03b851
 +
 +pub(crate) struct BrowserUrlStrategy {
 +    history: web_sys::History,
-+    /// Cleared by `dispose`. A flag rather than removing the listener: `dispose` runs inside it, and the listener
-+    /// goes with the window.
++    /// Cleared by `dispose`. A flag rather than removing the listener: `dispose` runs inside it. A disposed
++    /// strategy is replaced (and its listener removed) by the next install.
 +    listening: Cell<bool>,
 +    listener: RefCell<Option<EventListenerHandle>>,
 +}
@@ -552,9 +556,15 @@ index 0000000..a03b851
 +}
 +
 +impl WebWindowInner {
-+    /// Sets the trap once (`SingleEntryBrowserHistory`'s constructor); later calls do nothing.
++    /// Sets the trap (`SingleEntryBrowserHistory`'s constructor) unless one listens already: after an exit (the
++    /// app had nothing to pop) the old one is disposed, and if the page could not leave, the next push sets it again.
 +    pub(crate) fn install_browser_history(self: &Rc<Self>) {
-+        if self.browser_history.borrow().is_some() {
++        if self
++            .browser_history
++            .borrow()
++            .as_ref()
++            .is_some_and(|strategy| strategy.listening.get())
++        {
 +            return;
 +        }
 +        let Ok(history) = self.browser_window.history() else {
@@ -589,11 +599,20 @@ index 0000000..a03b851
 +        *self.browser_history.borrow_mut() = Some(strategy);
 +    }
 +
-+    /// `popRoute`: a back press, as a back gesture from a key (Android's back key sends the same) at the window's
-+    /// left edge, mid-height, since GPUI hit-tests back gestures. Whether an element claimed it is whether the app
-+    /// went back.
++    /// A page that loads on its flutter entry (a reload) gets the trap at once, before the app says it handles back,
++    /// so the first back press is the app's to answer (the constructor's `_isFlutterEntry` case: Flutter's Navigator
++    /// selects the history at startup).
++    pub(crate) fn install_browser_history_on_reload(self: &Rc<Self>) {
++        let state = self.browser_window.history().ok().and_then(|history| history.state().ok());
++        if state.is_some_and(|state| entry_kind(&state) == EntryKind::Flutter) {
++            self.install_browser_history();
++        }
++    }
++
++    /// `popRoute`: a back press, as a back gesture from a key (Android's back key sends the same) at
++    /// `BackGestureEvent::key_press_position`. Whether an element claimed it is whether the app went back.
 +    fn pop_route(&self) -> bool {
-+        let start_position = point(px(0.), self.state.borrow().bounds.size.height / 2.);
++        let start_position = BackGestureEvent::key_press_position(self.state.borrow().bounds.size);
 +        let dispatch = |phase| {
 +            let event = PlatformInput::BackGesture(BackGestureEvent {
 +                phase,
@@ -611,7 +630,7 @@ index 0000000..a03b851
 +    }
 +}
 diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index b4cdc6a..c17e8ff 100644
+index b4cdc6a..369ffe1 100644
 --- a/gpui-pre-web/src/window.rs
 +++ b/gpui-pre-web/src/window.rs
 @@ -95,6 +95,8 @@ pub(crate) struct WebWindowInner {
@@ -631,12 +650,20 @@ index b4cdc6a..c17e8ff 100644
              mql_handle: RefCell::new(None),
              pending_physical_size: Cell::new(None),
              raf_id: Cell::new(None),
-@@ -928,6 +931,14 @@ impl PlatformWindow for WebWindow {
+@@ -262,6 +265,7 @@ impl WebWindow {
+         }
+ 
+         let event_listeners = inner.register_event_listeners();
++        inner.install_browser_history_on_reload();
+         let safe_area_observer_closure = Closure::wrap(Box::new({
+             let inner = Rc::downgrade(&inner);
+             move |_: js_sys::Array| {
+@@ -928,6 +932,14 @@ impl PlatformWindow for WebWindow {
          self.inner.touch_slop.set(tuning.touch_slop);
      }
  
-+    // Flutter's Navigator selects the single-entry history once; the app's answer to each back press decides
-+    // whether the page leaves, so `false` keeps the trap (url_strategy.rs).
++    // Flutter's Navigator selects the single-entry history; the app's answer to each back press decides whether the
++    // page leaves, so `false` keeps the trap (url_strategy.rs).
 +    fn set_framework_handles_back(&self, framework_handles_back: bool) {
 +        if framework_handles_back {
 +            self.inner.install_browser_history();
