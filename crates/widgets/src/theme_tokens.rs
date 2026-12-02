@@ -167,6 +167,8 @@ pub struct SizeTokens {
     pub menu_max_width: Pixels,
     /// The tallest a menu grows before it scrolls, room allowing (gpui-kit's 28.125 rem).
     pub menu_max_height: Pixels,
+    /// The widest a tooltip grows before its text wraps (gpui-kit's 200 px tooltip).
+    pub tooltip_max_width: Pixels,
 }
 
 /// The visible sizes of the toggles (checkbox.rs, radio.rs, switch.rs, slider.rs); each control's hit area is still at
@@ -225,6 +227,7 @@ impl SizeTokens {
             list_max_height: px(320.),
             menu_max_width: px(500.),
             menu_max_height: px(450.),
+            tooltip_max_width: px(200.),
         }
     }
 }

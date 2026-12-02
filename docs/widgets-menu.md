@@ -45,12 +45,12 @@ rows say `has_popup: Menu`. The highlighted row is the tree's focus.
 
 ## Styling ([widgets-styling.md](widgets-styling.md))
 
-`Styled` on either menu styles every level's surface. `.part(MenuPart::…, |s| …)` and `.part_state(part, MenuItemState::…, |s| …)`
+`Styled` on either menu styles every level's surface. `.part(MenuPart::…, |s| …)` and `.part_state(part, State::…, |s| …)`
 layer over the theme's look; `.motion(|m| …)` changes transitions, reduce motion still applies.
 
 | Parts | States (precedence order) | `MenuMotion` (theme default) |
 |---|---|---|
-| `Surface`, `Item`, `ItemIcon`, `ItemLabel`, `ItemShortcut`, `Check`, `SubmenuIndicator`, `Separator`, `GroupLabel` | `Highlighted`, `Checked`, `Expanded`, `Danger`, `Disabled` | `open` (`motion.open`), `close` (`motion.close`), `submenu` (`motion.open`), `highlight` (`motion.hover`) |
+| `Surface`, `Item`, `ItemIcon`, `ItemLabel`, `ItemShortcut`, `Check`, `SubmenuIndicator`, `Separator`, `GroupLabel` | shared `State`: `Selected` (highlighted row), `Checked`, `Open` (submenu row), `Disabled` | `open` (`motion.open`), `close` (`motion.close`), `submenu` (`motion.open`), `highlight` (`motion.hover`) |
 
 Slots: the dropdown's trigger (`Button`), a row's `leading` element and `content`.
 

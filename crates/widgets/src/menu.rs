@@ -59,7 +59,7 @@ use crate::{
     logical_anchor,
     positioner::window_margin,
     root::{Tab, TabPrev},
-    state_style::{StateStyle, resolve_style},
+    state_style::{Customize, PartStyles, State, StateStyle},
     styled::StyledExt as _,
     theme_tokens::{ColorTokens, MotionTokens},
     tooltip::TooltipLayer,
@@ -790,52 +790,6 @@ pub enum MenuPart {
     GroupLabel,
 }
 
-/// The states a part style can key on ([`MenuBuilder::part_state`]), applied in this order over the part's style,
-/// `Disabled` last (state_style.rs's rule). Extend with a variant per new state, placed by precedence.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuItemState {
-    /// The row the keyboard or pointer is on.
-    Highlighted,
-    /// A check or radio row that is on.
-    Checked,
-    /// A submenu row whose submenu is open.
-    Expanded,
-    /// A [`danger`](MenuItem::danger) row.
-    Danger,
-    Disabled,
-}
-
-/// [`MenuItemState`] in precedence order: later wins.
-const STATE_ORDER: [MenuItemState; 5] = [
-    MenuItemState::Highlighted,
-    MenuItemState::Checked,
-    MenuItemState::Expanded,
-    MenuItemState::Danger,
-    MenuItemState::Disabled,
-];
-
-/// The app's part styles: (part, state or `None` for the part itself, style), in the order given.
-#[derive(Clone, Default)]
-struct PartStyles(Vec<(MenuPart, Option<MenuItemState>, StyleRefinement)>);
-
-impl PartStyles {
-    /// `part`'s style with `states` active: its own style, then each active state's in [`STATE_ORDER`].
-    fn resolve(&self, part: MenuPart, states: &[MenuItemState]) -> StyleRefinement {
-        let styles = |state: Option<MenuItemState>| {
-            self.0
-                .iter()
-                .filter(move |(p, s, _)| *p == part && *s == state)
-                .map(|(_, _, style)| style)
-        };
-        let own = resolve_style(&StyleRefinement::default(), styles(None));
-        let active = STATE_ORDER
-            .into_iter()
-            .filter(|state| states.contains(state))
-            .flat_map(|state| styles(Some(state)));
-        resolve_style(&own, active)
-    }
-}
-
 /// Every transition a menu runs (docs/widgets-styling.md), from the theme's motion tokens unless the app sets one
 /// with [`MenuBuilder::motion`]. Reduce motion still applies to each.
 #[derive(Clone)]
@@ -883,10 +837,8 @@ impl MenuMotion {
     }
 }
 
-type MotionOverride = Rc<dyn Fn(MenuMotion) -> MenuMotion>;
-
 /// What the app gives a menu on every render besides its items (the [`MenuBuilder`] options and `Styled` calls).
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct MenuOptions {
     label: Option<SharedString>,
     accessibility_id: Option<SharedString>,
@@ -896,8 +848,8 @@ pub struct MenuOptions {
     action_context: Option<FocusHandle>,
     /// The `Styled` calls on the menu: every level's surface.
     style: StyleRefinement,
-    parts: PartStyles,
-    motion: Option<MotionOverride>,
+    parts: PartStyles<MenuPart>,
+    motion: Option<Customize<MenuMotion>>,
 }
 
 /// The options [`DropdownMenu`] and [`ContextMenu`] share.
@@ -945,8 +897,8 @@ pub trait MenuBuilder: Sized {
 
     /// Styles one part of every row or level, over the theme's look (`.part(MenuPart::Item, |s| s.px(px(20.)))`).
     fn part(mut self, part: MenuPart, style: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        let style = style(StateStyle::default()).into_refinement();
-        self.options().parts.0.push((part, None, style));
+        let parts = std::mem::take(&mut self.options().parts);
+        self.options().parts = parts.part(part, style);
         self
     }
 
@@ -954,17 +906,17 @@ pub trait MenuBuilder: Sized {
     fn part_state(
         mut self,
         part: MenuPart,
-        state: MenuItemState,
+        state: State,
         style: impl FnOnce(StateStyle) -> StateStyle,
     ) -> Self {
-        let style = style(StateStyle::default()).into_refinement();
-        self.options().parts.0.push((part, Some(state), style));
+        let parts = std::mem::take(&mut self.options().parts);
+        self.options().parts = parts.part_state(part, state, style);
         self
     }
 
     /// Changes the menu's transitions, starting from the theme's (`.motion(|m| m.open(Spring::default()))`).
-    fn motion(mut self, motion: impl Fn(MenuMotion) -> MenuMotion + 'static) -> Self {
-        self.options().motion = Some(Rc::new(motion));
+    fn motion(mut self, motion: impl FnOnce(MenuMotion) -> MenuMotion + 'static) -> Self {
+        self.options().motion = Some(Box::new(motion));
         self
     }
 }
@@ -985,6 +937,8 @@ pub struct MenuState {
     reveal: Motion<f32>,
     /// This render's transitions: the theme's, changed by the app's `motion`.
     motion: MenuMotion,
+    /// This render's part styles, shared with the rows (which build app elements while the state is read).
+    parts: Rc<PartStyles<MenuPart>>,
 }
 
 impl MenuState {
@@ -999,6 +953,7 @@ impl MenuState {
             grace: None,
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
             motion: MenuMotion::from_theme(&cx.theme().motion),
+            parts: Rc::default(),
         }
     }
 
@@ -1411,10 +1366,11 @@ fn prepare(
     state.update(cx, |state, cx| {
         state.items = std::mem::take(&mut options.items).into();
         let theme = MenuMotion::from_theme(&cx.theme().motion);
-        state.motion = match &options.motion {
+        state.motion = match options.motion.take() {
             Some(change) => change(theme),
             None => theme,
         };
+        state.parts = Rc::new(std::mem::take(&mut options.parts));
         state.options = options;
         let reveal = state.reveal.sample(window, cx);
         // Drawn while closing until it has faded out (at once if it never showed).
@@ -1568,7 +1524,7 @@ fn render_level(
         .chain(level.as_ref().map(|(focus, ..)| focus))
         .cloned()
         .collect();
-    let (instance, parts) = (menu.options.style.clone(), menu.options.parts.clone());
+    let (instance, parts) = (menu.options.style.clone(), menu.parts.clone());
     let os = cx.platform_info().os;
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
@@ -1621,12 +1577,12 @@ fn render_level(
             is_highlighted && choosable,
         );
         // The row's states, for part-state styles. Extend with a row per state.
-        let states: Vec<MenuItemState> = [
-            (is_highlighted && choosable, MenuItemState::Highlighted),
-            (item.kind.checked() == Some(true), MenuItemState::Checked),
-            (expanded == Some(true), MenuItemState::Expanded),
-            (item.danger, MenuItemState::Danger),
-            (item.disabled, MenuItemState::Disabled),
+        // (the highlighted row is `Selected`, an open submenu's row `Open`)
+        let states: Vec<State> = [
+            (is_highlighted && choosable, State::Selected),
+            (item.kind.checked() == Some(true), State::Checked),
+            (expanded == Some(true), State::Open),
+            (item.disabled, State::Disabled),
         ]
         .into_iter()
         .filter_map(|(on, state)| on.then_some(state))

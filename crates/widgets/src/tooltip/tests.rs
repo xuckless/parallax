@@ -97,7 +97,7 @@ fn shown(cx: &mut VisualTestContext) -> Option<SharedString> {
         Root::read(window, cx)
             .ok()
             .and_then(|root| root.plugin::<TooltipLayer>())
-            .and_then(|layer| layer.read(cx).shown_text())
+            .and_then(|layer| layer.read(cx).shown_text(cx))
     })
 }
 
@@ -270,4 +270,194 @@ fn the_trigger_is_described_by_its_tooltip(cx: &mut TestAppContext) {
                 && node.author_id() == Some("tip-b")),
         "the tooltip node"
     );
+}
+
+type Build = fn(Tooltip) -> Tooltip;
+
+/// One 40 px trigger at (`left`, 200) with a tooltip below it, built by `build`; `mounted: false` removes it.
+struct Single {
+    text: &'static str,
+    mounted: bool,
+    left: f32,
+    build: Build,
+}
+
+impl Render for Single {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // A flex row, so the box around the trigger hugs it.
+        div()
+            .size_full()
+            .flex()
+            .items_start()
+            .pt(px(200.))
+            .pl(px(self.left))
+            .when(self.mounted, |this| {
+                this.child(
+                    (self.build)(Tooltip::new("tip", self.text).placement(Placement::Bottom))
+                        .trigger(div().id("t").debug_selector(|| "t".into()).size(px(40.))),
+                )
+            })
+    }
+}
+
+fn single<'a>(
+    cx: &'a mut TestAppContext,
+    text: &'static str,
+    build: Build,
+) -> (Entity<Single>, &'a mut VisualTestContext) {
+    cx.update(init_with_theme);
+    let single = std::rc::Rc::new(Cell::new(None));
+    let (_, cx) = cx.add_window_view({
+        let single = single.clone();
+        move |window, cx| {
+            let content = cx.new(|_| Single {
+                text,
+                mounted: true,
+                left: 200.,
+                build,
+            });
+            single.set(Some(content.clone()));
+            Root::new(content, window, cx)
+        }
+    });
+    cx.simulate_resize(size(px(800.), px(600.)));
+    draw(cx);
+    (single.take().expect("built"), cx)
+}
+
+/// Hovers the trigger until its tooltip shows.
+fn show_single(cx: &mut VisualTestContext) {
+    let at = center(cx, "t");
+    hover(cx, at);
+    wait(cx, 600);
+}
+
+/// gpui-kit component `long_text_wraps_within_max_width`: a long tooltip is `size.tooltip_max_width` wide and wraps
+/// onto several lines, so the window clamp can keep it inside; a part style changes the width.
+#[gpui::test]
+fn long_text_wraps_within_max_width(cx: &mut TestAppContext) {
+    const LONG: &str =
+        "Band AD_WBGT_20240621T00-20240621T23 - WBGT [time=477499] with a few more words";
+    let tip = |cx: &mut TestAppContext, text, build| {
+        let (_, cx) = single(cx, text, build);
+        show_single(cx);
+        cx.debug_bounds("tooltip").expect("shown").size
+    };
+    let line = tip(cx, "tip", |t| t);
+    let long = tip(cx, LONG, |t| t);
+    assert_eq!(long.width, px(200.));
+    assert!(long.height > line.height * 2., "{long:?} vs {line:?}");
+    let narrow = tip(cx, LONG, |t| {
+        t.part(TooltipPart::Surface, |s| s.max_w(px(120.)))
+    });
+    assert_eq!(narrow.width, px(120.), "a part style wins over the theme");
+}
+
+/// gpui-kit component's "surviving trigger" rule: a trigger removed while its tooltip shows takes the tooltip with it
+/// (it used to stay up for good, waiting for a leave that never came).
+#[gpui::test]
+fn a_tooltip_goes_with_its_removed_trigger(cx: &mut TestAppContext) {
+    let (view, cx) = single(cx, "Alpha", |t| t);
+    show_single(cx);
+    assert_eq!(shown(cx).as_deref(), Some("Alpha"));
+    view.update(cx, |single, cx| {
+        single.mounted = false;
+        cx.notify();
+    });
+    draw(cx);
+    draw(cx);
+    assert_eq!(shown(cx), None);
+    assert!(cx.debug_bounds("tooltip").is_none());
+}
+
+/// The tooltip follows its trigger's bounds each frame (it used to stay where the trigger was when it showed).
+#[gpui::test]
+fn a_tooltip_follows_its_moving_trigger(cx: &mut TestAppContext) {
+    let (view, cx) = single(cx, "Alpha", |t| t);
+    show_single(cx);
+    for left in [300., 120.] {
+        view.update(cx, |single, cx| {
+            single.left = left;
+            cx.notify();
+        });
+        draw(cx);
+        let (trigger, tip) = (
+            cx.debug_bounds("t").expect("t"),
+            cx.debug_bounds("tooltip").expect("still shown"),
+        );
+        // Within the positioner's whole-pixel rounding.
+        let off = (tip.center().x - trigger.center().x).abs();
+        assert!(off < px(1.), "trigger at {left}: {off:?} off centre");
+    }
+}
+
+/// WCAG 1.4.13 "hoverable" (Radix's hoverable content): the pointer can move from the trigger onto the tooltip and
+/// it stays; leaving the tooltip hides it after the grace period.
+#[gpui::test]
+fn a_hovered_tooltip_stays(cx: &mut TestAppContext) {
+    let (_, cx) = single(cx, "Alpha", |t| t);
+    show_single(cx);
+    let tip = center(cx, "tooltip");
+    hover(cx, tip);
+    wait(cx, 1000);
+    assert_eq!(shown(cx).as_deref(), Some("Alpha"), "hovered: it stays");
+    hover(cx, point(px(5.), px(5.)));
+    wait(cx, 400);
+    assert_eq!(shown(cx), None, "left: gone after the grace period");
+}
+
+/// gpui-kit's `show_delay` per trigger (Flutter's `waitDuration`): (delay, shown at 100 ms, shown at 600 ms).
+#[gpui::test]
+fn a_trigger_sets_its_own_show_delay(cx: &mut TestAppContext) {
+    let rows: [(Build, bool); 2] = [
+        (|t| t, false),
+        (|t| t.show_delay(Duration::from_millis(50)), true),
+    ];
+    for (build, early) in rows {
+        let (_, cx) = single(cx, "Alpha", build);
+        let at = center(cx, "t");
+        hover(cx, at);
+        wait(cx, 100);
+        assert_eq!(shown(cx).is_some(), early);
+        wait(cx, 500);
+        assert!(shown(cx).is_some());
+    }
+}
+
+/// The styling contract's root style and motion override: the box around the trigger takes GPUI styles (the trigger
+/// and its tooltip move with it), and the fade in runs the app's transition.
+#[gpui::test]
+fn root_style_and_motion_override_take_effect(cx: &mut TestAppContext) {
+    let (_, cx) = single(cx, "Alpha", |t| t.mt(px(50.)));
+    show_single(cx);
+    let (trigger, tip) = (
+        cx.debug_bounds("t").expect("t"),
+        cx.debug_bounds("tooltip").expect("shown"),
+    );
+    assert_eq!(trigger.top(), px(250.));
+    assert!(tip.top() > trigger.bottom());
+
+    let rows: [(Build, bool); 2] = [
+        (|t| t, false),
+        (
+            |t| {
+                t.motion(|m| {
+                    m.open(parallax_motion::Timing::new(
+                        Duration::from_secs(10),
+                        parallax_motion::Curves::LINEAR,
+                    ))
+                })
+            },
+            true,
+        ),
+    ];
+    for (build, animating) in rows {
+        let (_, cx) = single(cx, "Alpha", build);
+        show_single(cx);
+        wait(cx, 300);
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        draw(cx);
+        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(frames > 0, animating);
+    }
 }

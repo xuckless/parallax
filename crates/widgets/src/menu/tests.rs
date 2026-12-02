@@ -1707,7 +1707,7 @@ fn opening_the_menu_hides_the_triggers_managed_tooltip(cx: &mut TestAppContext) 
     draw(cx);
     let shown = |cx: &mut VisualTestContext| {
         cx.update(|window, cx| {
-            TooltipLayer::layer(window, cx).and_then(|layer| layer.read(cx).shown_text())
+            TooltipLayer::layer(window, cx).and_then(|layer| layer.read(cx).shown_text(cx))
         })
     };
     let at = center(cx, "tipped");
@@ -1761,7 +1761,7 @@ fn root_part_and_state_styles_take_effect(_: &mut TestAppContext) {
         (
             "part x state: only the disabled row",
             |menu| {
-                menu.part_state(MenuPart::Item, MenuItemState::Disabled, |style| {
+                menu.part_state(MenuPart::Item, State::Disabled, |style| {
                     style.min_h(px(90.))
                 })
             },

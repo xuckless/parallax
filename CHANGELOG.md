@@ -57,8 +57,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   passes the press to the enclosing one); separators collapse; Tab closes the menu; the Menu key opens a context
   menu; radio sets and labelled sections are groups, rows carry position and set size, submenus are named after
   their row, the button and submenu rows announce `has_popup`; RTL rows are mirrored; a submenu's pointer grace
-  area (Radix). Styling: `Styled` on both menus styles the surface, `part`/`part_state` with `MenuPart` and
-  `MenuItemState`, `motion` with `MenuMotion` (open, close, submenu, highlight). docs/widgets-menu.md.
+  area (Radix). Styling: `Styled` on both menus styles the surface, `part`/`part_state` with `MenuPart` and the shared
+  `State`, `motion` with `MenuMotion` (open, close, submenu, highlight). docs/widgets-menu.md.
+
+- `parallax-widgets` styling contract (docs/widgets-styling.md): `State`, `PartStyles` (a style per widget part and
+  per part × state, layered theme → instance → part → states → disabled) and `Customize` for `<Widget>Motion`
+  overrides. `Button` follows it (`ButtonPart`, `ButtonMotion`, `.part`, `.part_state`, `.motion`) and gains
+  `.toggled(bool)` (`aria-pressed`), `.loading(bool)` and `.on_hover(f)`; its hover ignores taps (no sticky hover on
+  touch screens) and its label follows the OS text scale without clipping.
+- `parallax-widgets`: `Popover` and `Tooltip` follow the styling contract (`PopoverPart`, `PopoverMotion`,
+  `TooltipPart`, `TooltipMotion`; `Tooltip` styles the box around its trigger). `Tooltip` wraps at the new theme
+  token `size.tooltip_max_width`, goes with a trigger removed while it shows, follows its trigger as it moves, stays
+  while the pointer is on it (WCAG 1.4.13), and takes `.show_delay(Duration)` per trigger.
 
 ### Fixed
 
@@ -70,6 +80,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Breaking changes and migration
 
+- `parallax-widgets`: `Button::styles` and `ButtonStyles` are gone: `.styles(|s| s.selected(f).disabled(g))` becomes
+  `.part_state(ButtonPart::Surface, State::Selected, f).part_state(ButtonPart::Surface, State::Disabled, g)`.
+  `ResolvedPosition` has a new field, `available`. `Popup` places by side and flips (its `anchor` names the side
+  and alignment) instead of clamping a corner. `TooltipLayer::shown_text` takes `cx`.
 - `parallax-ext`: `TextFieldA11yExt::text_field_a11y` takes an `Editing` after `lines`: pass
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.
