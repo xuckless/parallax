@@ -79,7 +79,7 @@ Rules for ported code:
 | Desktop touch | First-class and always compiled in. No `touch` cargo feature. Behaviour depends on pointer type at runtime, never on OS. |
 | Gesture parity | Checked by replaying recorded touch traces (Android emulator, iOS simulator, browser until the owner has devices) through the gesture and physics test tables; outcomes must match on every platform. |
 | iOS text input limit | Fixes go in as patches to `gpui_ios` until they total about 800 lines (ported test tables don't count) (the "Zed rejects 3" trigger returns if upstreaming resumes). Past that, iOS text input moves into its own Parallax crate. |
-| Releases | Three rolling lines on crates.io. v0.1.x: 0.1.1 is the working prototype skeleton, then a release whenever `main` holds something new, with no planned last number. v0.2.x: accessibility, same rolling rule. v0.3.x: motion, stylable widgets, real OS UI and OS style presets, same rule (owner decision, 2026-11-27). |
+| Releases | v0.1.x, v0.2.x and v0.3.x were rolling lines (owner decision, 2026-11-27). From 0.4.0 the API rule applies (owner decision, 2026-12-02): apps and plugins depend on the facade `parallax` only; Parallax's own API is source-compatible within a line (`cargo-semver-checks`, `#[deprecated]` shims for at least two lines); GPUI is re-exported as `parallax::gpui`, not wrapped; any breaking change opens the next 0.N line, patch releases only add or fix. See ROADMAP Releases. |
 | Accessibility | AccessKit adapters plus a web semantics DOM. Ships on the v0.2.x line, not in v0.1.x. iOS: a `parallax-ios` crate wires `accesskit_ios`, with a small hook patch to `gpui_ios`. |
 | Gesture oracle tests | Drive GPUI through its test platform (events in, gestures and scroll offsets out). Pure maths (velocity, simulations) is tested in-crate inside its port patch; `scripts/patch-test.sh` runs them. |
 | Android fonts | Loaded on the main thread at startup. Measure; move off it only if startup exceeds the budget. |
@@ -213,8 +213,11 @@ Hard rules:
   Wave 12: up to 5 agents per wave. After Wave 12 (owner decision, 2026-11-26): one wave per phase, up to 8 agents,
   split into two batches where running all at once looks unsafe or overloading. Every wave gets two independent
   reviews before merge: a Caveman Code review and a correctness review; their fixes land before the merge.
-- **Releases.** Every wave that changes what an app can see ships the next 0.1.x (dry-run, CI green, changelog,
-  publish, tag). Internal-only waves (audits, CI, docs) don't.
+- **Releases.** Every wave that changes what an app can see ships a release (dry-run, CI green, changelog, publish,
+  tag): a patch on the current line if it only adds or fixes, the next 0.N line if it breaks anything. Internal-only
+  waves (audits, CI, docs) don't.
+- **Audit first, scope frozen** (owner, 2026-12-02): a wave starts with its parity table (port source, Flutter, React
+  Aria and React Native libraries where they apply) in every lane brief; new ideas mid-wave go to the next wave.
 - **Memory budget** (the owner's machine has 31 GB; the Claude session is capped at 24 GB). Every agent runs builds
   with `CARGO_BUILD_JOBS=6` (`CARGO_BUILD_JOBS=4` in an 8-agent phase wave, where agents take turns on heavy builds)
   and Gradle with `-Dorg.gradle.workers.max=4 -Dorg.gradle.jvmargs=-Xmx2g`. At most two

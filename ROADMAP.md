@@ -11,24 +11,41 @@ adapters and build tooling.**
 
 ## Releases
 
-Three rolling release lines on crates.io. A release goes out whenever `main` is green and holds something new; there is
-no fixed schedule and no planned last number.
+Release lines on crates.io. A release goes out whenever `main` is green and holds something new; there is no fixed
+schedule and no planned last number. From 0.4.0 on, lines follow the API rule below (owner decision, 2026-12-02); the
+first three lines were rolling.
 
 | Line | Phases | First release |
 |---|---|---|
 | v0.1.x | 0–5 and NativeView: foundation, Android, gestures and behaviour, desktop touch, text input, native views, tooling | 0.1.1: the working prototype skeleton (Phase 1) |
 | v0.2.x | 6: accessibility | the first accessibility adapter that lands |
-| v0.3.x | 7–11: motion, stylable widgets, real OS UI, OS style presets, add-on UI crates | 0.3.0: the motion library (Phase 7) |
+| v0.3.x | 7–8: motion, stylable widgets | 0.3.0: the motion library (Phase 7) |
+| v0.4.x | API stability; 9: real OS UI as the first plugin crate | 0.4.0: the stable facade (Wave 20) |
+| later lines | 10–11: OS style presets, add-on UI crates; then maintenance (owner direction, 2026-12-02) | one line per breaking change |
 
 - Every gate that passes ships a release. Merged, verified work between gates may ship one too.
 - The v0.1.x line ends when Gate 5 passes; v0.2.x starts then. v0.3.x starts when Gate 6 passes (owner decision,
   2026-11-27). Gate 5 passed on 2026-11-28, so v0.1.x is closed at 0.1.11; 0.1.12 only syncs GPUI to Zed main
   `ec7624f`. v0.2.x (accessibility, Phase 6) opens with 0.2.0 = Gate 6. v0.3.x (Phases 7–10) opens with 0.3.0 = Gate 7, the
   motion library.
+- **API rule** (owner decision, 2026-12-02; applies from 0.4.0): apps and plugin crates depend on the facade
+  `parallax` only, a tested set of the GPUI fork, widgets, motion, platform and backends. Parallax's own API
+  (widgets, theme, motion, behaviour table, entry points, plugin traits) stays source-compatible within a line, checked
+  by `cargo-semver-checks` in CI, and changes through `#[deprecated]` shims that live at least two lines. GPUI is
+  re-exported as `parallax::gpui`, not wrapped. Any breaking change, from any source, opens the next 0.N line; patch
+  releases only add or fix; a breaking line opens at most every 6–8 weeks, with a migration guide; fixes for the
+  current line ship from a `release/0.N` branch.
+- **Maintenance after Gate 10** (owner direction, 2026-12-02): the core takes bug fixes, upstream syncs, OS-release
+  support and hooks a plugin provably can't do without; new features ship as plugin crates on the facade.
 - Every release: CI green on all six targets, `NOTICE` and `third_party/flutter/PORTED.md` current, crate license
   fields right, no GPL editor code, a `CHANGELOG.md` entry.
 
 ## Wave plan
+
+Next (owner decision, 2026-12-02): **Wave 20** = API stability and the plugin template (0.4.0); **Wave 21** = Phase 9
+as the first plugin crate, `parallax-native-ui` (0.4.x); **Wave 22** onwards = Phase 10. Each wave from here starts
+with its parity audit and freezes its scope before any lane starts (lesson from Wave 19); ideas that come up mid-wave go
+to the next one.
 
 Waves batch the phase tasks below for parallel agents (see `AGENTS.md` Workflow). Every wave ends with a Caveman review
 and a correctness review, then merge; a wave that changes what apps see ships the next release. Waves 1–7 built
@@ -567,9 +584,42 @@ Batch 3 (owner, 2026-12-02):
 
 **Gate 8** (0.3.1): every widget works by keyboard, touch, mouse and screen reader on every target.
 
-## Phase 9: Real OS UI (v0.3.x)
+**Gate 8 status 2026-12-02, not passed** (owner: no 0.3.1 release for now). Every batch and completeness item above is
+merged on branch `wave-19` (`7c55a1a`; boxes stay open until the gate passes), with four reviews and their fixes. Host
+tests about 887 pass; the merged web Chromium run passes all 191 rows (9 skips:
+steps the web can't drive). Still open ([widgets-checks-results.md](docs/widgets-checks-results.md)): X11 rows (AccessKit's
+AT-SPI adapter exposes no value for non-text nodes, active-descendant focus, date rows), Android rows (labels in hints,
+unnamed calendar days and presets, date rows), Firefox locally (needs a display), Wayland, Windows and iOS from CI.
+Owner checks: screen readers by ear, real devices, macOS notarization (`drafts/owner-checks.md`).
 
-Wave 20. A native-UI plugin crate: UI the OS draws itself, called from GPUI, falling back to the Phase 8 widget where an
+## Wave 20: API stability (v0.4.0)
+
+Owner decision, 2026-12-02. One facade crate that apps and plugin crates depend on, honest semver underneath, and the
+plugin template that Wave 21's native-UI crate is built on. Plan: `drafts/plans/w20-api-stability.md`.
+
+- [ ] Facade: `parallax::gpui` and short module names, a prelude, `test-support` and target-gated backend re-exports;
+      examples depend on `parallax` only; a CI check that no app or plugin depends on `parallax-gpui*` directly.
+- [ ] A fork patch so GPUI's macros (`actions!`, `#[derive(IntoElement)]`) also accept `parallax` as their facade path.
+- [ ] `cargo-semver-checks` in CI on the facade, widgets and motion; `sync-upstream.sh` prints whether a GPUI sync is a
+      patch release or the next line.
+- [ ] Public-API snapshots (`api/*.txt`) reviewed with every change.
+- [ ] Surface audit: `#[non_exhaustive]` where variants or fields will grow, internals hidden.
+- [ ] Policy docs: API stability, a compatibility table (line → fork version, Zed commit, toolchain, minimum OS), a
+      migration-guide template; AGENTS.md and the release section updated.
+- [ ] Plugin template: `cargo parallax new --plugin`, plugin native code declared in `[package.metadata.parallax]`,
+      `docs/plugins.md`.
+- [ ] Before it: the Gate 8 leftovers above, so 0.4.0 also closes Gate 8.
+
+**API gate** (0.4.0): semver checks run in CI, every example and the plugin template build against `parallax` alone,
+and a breaking change fails CI unless it opens the next line.
+
+## Phase 9: Real OS UI (v0.4.x)
+
+Wave 21, the first plugin crate, `parallax-native-ui`, built on Wave 20's template. Parity table and frozen scope:
+`drafts/plans/w21-phase9-parity.md`, lanes: `drafts/plans/w21-phase9-plan.md` (owner decisions 2026-12-02: crate name,
+AOSP `FileProvider` ported rather than an androidx dependency, plugin native code in `[package.metadata.parallax]`,
+share fallback on Linux and Firefox = Copy plus Email, a basic `ColorPicker` in `parallax-widgets` as the Android and
+Linux fallback). A native-UI plugin crate: UI the OS draws itself, called from GPUI, falling back to the Phase 8 widget where an
 OS has none. Upstream GPUI's `prompt`, `prompt_for_paths` and `set_menus` first. Sources: React Native core
 (`RCTAlertController.mm`, `RCTActionSheetManager.mm`, `DialogModule.kt`, `ShareModule.kt`), `react-native-datetimepicker`,
 `react-native-menu`, Expo modules, `react-native-macos` and `react-native-windows` (all MIT); `muda` and `rfd` on
@@ -579,13 +629,17 @@ desktop; xdg-desktop-portal through `ashpd` on Linux.
 - [ ] Alerts and action sheets.
 - [ ] Date and time pickers.
 - [ ] Share; file, image and colour pickers.
-- [ ] Every item on iOS, Android, macOS 27, Windows 11 and Linux.
+- [ ] Every item on iOS, Android, macOS 27, Windows 11, Linux and the web; one async call per item, same on every OS.
+- [ ] Fork patches: the app's widget only where the platform has no native prompt; file-type filters; iOS alert,
+      document picker and menu builder.
+- [ ] Later plugins, not this phase: notifications, permissions, biometrics, camera capture, rich clipboard, secure
+      storage, OAuth sessions, print, mail, in-app review, tray icon.
 
-**Gate 9** (0.3.2): each item opens the OS's own UI, or the fallback widget, on every target.
+**Gate 9** (0.4.x): each item opens the OS's own UI, or the fallback widget, on every target.
 
-## Phase 10: OS style presets (v0.3.x)
+## Phase 10: OS style presets
 
-Wave 21 onwards, one or two OS looks per release. Each OS's look is theme data over the Phase 8 widgets, drawn by GPUI:
+Wave 22 onwards, one or two OS looks per release. Each OS's look is theme data over the Phase 8 widgets, drawn by GPUI:
 iOS 27, Android (latest Material), macOS 27, Windows 11, Linux (GNOME libadwaita). Crate and preset names stay
 neutral (no Apple, Google or Microsoft marks). Built on `parallax-widgets` and `parallax-motion`, not from scratch: any
 gap a preset finds is fixed in those crates (owner decision, 2026-12-02).
@@ -609,7 +663,7 @@ gap a preset finds is fixed in those crates (owner decision, 2026-12-02).
 
 **Gate 10:** each preset matches its OS's reference screenshots for the Phase 8 widgets in light and dark mode.
 
-## Phase 11: Add-on UI crates (v0.3.x)
+## Phase 11: Add-on UI crates
 
 After Wave 21 (owner decision, 2026-12-02). `parallax-widgets` stays the everyday building blocks; larger ready-made
 UI ships as separate, optional crates, one or two per release, each built on `parallax-widgets`' theme, styling and
