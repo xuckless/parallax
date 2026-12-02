@@ -53,9 +53,30 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   ARIA roles (`combobox`, `listbox`, `option` with `aria-selected`, `tooltip`, `grid`, `gridcell`); they read as
   buttons and groups before. `parallax-ios`: combo boxes, menu items and clickable options and grid cells have the
   Button trait. `parallax-android`: an alert dialog is an `android.app.Dialog`.
+- `parallax-widgets` overlays: a `Popup` (popover, select, menu, date picker) opens on its anchor's side and flips
+  to the other side when only that one has room, keeps clear of the safe area and the on-screen keyboard
+  (`window.insets()`), and caps its content at the room left so long content scrolls (React Aria's available-space
+  rule). New: `ResolvedPosition::available`, `available_size`, `max_size`, `Placement::opposite`,
+  `follow_active_item` (keeps a list's active row in view), `Popover::appearance(false)`.
+- `parallax-widgets`: `Theme::sync_system_appearance(window, cx, build)` follows the OS light/dark setting while
+  the app keeps the returned subscription (opt-in; a set theme stays fixed), `Appearance::of_window`.
+- parallax-gpui test support (patch 0112): `simulate_window_insets_change`, `simulate_window_appearance_change`.
+- `parallax-widgets` styling contract (docs/widgets-styling.md): `State`, `PartStyles` (a style per widget part and
+  per part × state, layered theme → instance → part → states → disabled) and `Customize` for `<Widget>Motion`
+  overrides. `Button` follows it (`ButtonPart`, `ButtonMotion`, `.part`, `.part_state`, `.motion`) and gains
+  `.toggled(bool)` (`aria-pressed`), `.loading(bool)` and `.on_hover(f)`; its hover ignores taps (no sticky hover on
+  touch screens) and its label follows the OS text scale without clipping.
+- `parallax-widgets`: `Popover` and `Tooltip` follow the styling contract (`PopoverPart`, `PopoverMotion`,
+  `TooltipPart`, `TooltipMotion`; `Tooltip` styles the box around its trigger). `Tooltip` wraps at the new theme
+  token `size.tooltip_max_width`, goes with a trigger removed while it shows, follows its trigger as it moves, stays
+  while the pointer is on it (WCAG 1.4.13), and takes `.show_delay(Duration)` per trigger.
 
 ### Breaking changes and migration
 
+- `parallax-widgets`: `Button::styles` and `ButtonStyles` are gone: `.styles(|s| s.selected(f).disabled(g))` becomes
+  `.part_state(ButtonPart::Surface, State::Selected, f).part_state(ButtonPart::Surface, State::Disabled, g)`.
+  `ResolvedPosition` has a new field, `available`. `Popup` places by side and flips (its `anchor` names the side
+  and alignment) instead of clamping a corner. `TooltipLayer::shown_text` takes `cx`.
 - `parallax-ext`: `TextFieldA11yExt::text_field_a11y` takes an `Editing` after `lines`: pass
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.

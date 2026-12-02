@@ -75,6 +75,7 @@ pub const SCREENS: [Screen; 6] = [
 pub struct Screens {
     /// Buttons: how often "Save" was pressed, and its focus (the screen's first control).
     saved: usize,
+    pinned: bool,
     save: FocusHandle,
     /// Text field.
     name: Entity<text_field::TextField>,
@@ -104,6 +105,7 @@ impl Screens {
         let languages = ["Rust", "Ruby", "Python", "Perl", "PHP", "Swift"].map(SelectItem::new);
         Self {
             saved: 0,
+            pinned: false,
             save: cx.focus_handle().tab_stop(true),
             name: cx.new(|cx| text_field::TextField::new("field-name", cx).label("Name")),
             wifi: false,
@@ -154,7 +156,7 @@ fn column(id: &'static str, label: &'static str, cx: &Context<Demo>) -> Stateful
 }
 
 /// Buttons and the popover: "Save" counts presses into a polite live status; "Details" opens a popover whose
-/// "Close" (or Escape) shuts it and gives focus back to "Details".
+/// "Close" (or Escape) shuts it and gives focus back to "Details"; "Pin" is a toggle button (pressed or not).
 fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     let saved = match demo.screens.saved {
         1 => "Saved 1 time".to_string(),
@@ -214,7 +216,19 @@ fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                         .child(saved),
                 ),
         )
-        .child(div().flex().child(details))
+        .child(
+            div().flex().child(details).child(
+                Button::new("button-pin")
+                    .accessibility_id("button-pin")
+                    .accessibility_label("Pin")
+                    .toggled(demo.screens.pinned)
+                    .child("Pin")
+                    .on_click(cx.listener(|demo, _, _, cx| {
+                        demo.screens.pinned = !demo.screens.pinned;
+                        cx.notify();
+                    })),
+            ),
+        )
         .into_any_element()
 }
 

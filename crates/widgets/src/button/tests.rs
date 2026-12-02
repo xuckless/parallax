@@ -289,34 +289,93 @@ fn the_hit_area_is_at_least_the_touch_target(cx: &mut TestAppContext) {
     assert_eq!(label.center(), button.center());
 }
 
-#[test]
-fn state_styling_methods_are_available_to_applications() {
-    let _ = Button::new("states").styles(|styles| {
-        styles.disabled(|style| {
-            style
-                .opacity(0.5)
-                .when(true, |style| style.border_1())
-                .when_some(Some(0.4), |style, opacity| style.opacity(opacity))
-                .when_none(&None::<f32>, |style| style.rounded_sm())
-        })
-    });
+/// One button built by `build`, measured by its outer box.
+struct StyledButton {
+    build: fn(Button) -> Button,
+}
+
+impl Render for StyledButton {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().flex().child(
+            (self.build)(Button::new("styled").debug_selector(|| "styled".into())).child("Go"),
+        )
+    }
+}
+
+fn styled_width(cx: &mut TestAppContext, build: fn(Button) -> Button) -> gpui::Pixels {
+    cx.update(init_with_theme);
+    let (_, cx) = cx.add_window_view(move |_, _| StyledButton { build });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.debug_bounds("styled").expect("button drawn").size.width
+}
+
+/// The styling contract (docs/widgets-styling.md): a root style, a part style and a part × state style each take
+/// effect, a state style only in its state, and disabled wins (gpui-base's `disabled_style_applies_only_while_disabled`
+/// and `selected_disabled_and_instance_styles_follow_the_shared_priority` as rows). The focus ring is 2 px a side.
+#[gpui::test]
+fn root_part_and_state_styles_take_effect_in_the_shared_order(cx: &mut TestAppContext) {
+    type Build = fn(Button) -> Button;
+    let rows: [(&str, Build, f32); 7] = [
+        ("root style", |b| b.w(px(150.)), 150.),
+        (
+            "part style",
+            |b| b.part(ButtonPart::Surface, |s| s.min_w(px(200.))),
+            204.,
+        ),
+        (
+            "a state style outside its state does nothing",
+            |b| b.part_state(ButtonPart::Surface, State::Disabled, |s| s.min_w(px(220.))),
+            55., // "Go" and the padding: the 220 px is not applied
+        ),
+        (
+            "disabled",
+            |b| {
+                b.disabled(true)
+                    .part_state(ButtonPart::Surface, State::Disabled, |s| s.min_w(px(220.)))
+            },
+            224.,
+        ),
+        (
+            "toggled on is selected",
+            |b| {
+                b.toggled(true)
+                    .part_state(ButtonPart::Surface, State::Selected, |s| s.min_w(px(240.)))
+            },
+            244.,
+        ),
+        (
+            "loading is busy",
+            |b| {
+                b.loading(true)
+                    .part_state(ButtonPart::Surface, State::Busy, |s| s.min_w(px(160.)))
+            },
+            164.,
+        ),
+        (
+            "disabled wins over selected",
+            |b| {
+                b.selected(true)
+                    .disabled(true)
+                    .part_state(ButtonPart::Surface, State::Disabled, |s| s.min_w(px(100.)))
+                    .part_state(ButtonPart::Surface, State::Selected, |s| s.min_w(px(300.)))
+            },
+            104.,
+        ),
+    ];
+    for (name, build, width) in rows {
+        assert_eq!(styled_width(cx, build), px(width), "{name}");
+    }
 }
 
 #[test]
-fn disabled_style_applies_only_while_disabled_and_then_wins() {
-    let enabled =
-        Button::new("enabled").styles(|styles| styles.disabled(|style| style.opacity(0.5)));
-    assert_eq!(enabled.resolved_style().opacity, None);
-
-    let disabled = Button::new("disabled")
-        .styles(|styles| {
-            styles
-                .selected(|style| style.opacity(0.9))
-                .disabled(|style| style.opacity(0.5))
-        })
-        .selected(true)
-        .disabled(true);
-    assert_eq!(disabled.resolved_style().opacity, Some(0.5));
+fn state_styling_methods_are_available_to_applications() {
+    let _ = Button::new("states").part_state(ButtonPart::Surface, State::Disabled, |style| {
+        style
+            .opacity(0.5)
+            .when(true, |style| style.border_1())
+            .when_some(Some(0.4), |style, opacity| style.opacity(opacity))
+            .when_none(&None::<f32>, |style| style.rounded_sm())
+    });
 }
 
 #[test]
@@ -326,29 +385,45 @@ fn is_disabled_reports_the_disabled_state() {
 }
 
 #[test]
-fn selected_disabled_and_instance_styles_follow_the_shared_priority() {
-    let selected_color = gpui::hsla(0.6, 0.7, 0.5, 1.0);
-    let disabled_color = gpui::hsla(0.1, 0.2, 0.3, 0.5);
-    let button = |selected, disabled| {
-        Button::new("button")
-            .selected(selected)
-            .disabled(disabled)
-            .styles(|styles| {
-                styles
-                    .selected(|style| style.bg(selected_color))
-                    .disabled(|style| style.bg(disabled_color))
-            })
-    };
+fn activity_comes_from_disabled_and_loading() {
+    // (disabled, loading) → activity
     let rows = [
-        ((false, false), None),
-        ((true, false), Some(selected_color.into())),
-        ((true, true), Some(disabled_color.into())),
+        ((false, false), Activity::Enabled),
+        ((false, true), Activity::Busy),
+        ((true, false), Activity::Disabled),
+        ((true, true), Activity::Disabled),
     ];
-    for ((selected, disabled), background) in rows {
+    for ((disabled, loading), activity) in rows {
         assert_eq!(
-            button(selected, disabled).resolved_style().background,
-            background,
-            "selected {selected}, disabled {disabled}"
+            Activity::of(disabled, loading),
+            activity,
+            "{disabled} {loading}"
+        );
+    }
+}
+
+#[test]
+fn only_a_finger_hover_is_ignored() {
+    let source = |device| {
+        Some(gpui::PointerSource {
+            device,
+            synthesized: true,
+        })
+    };
+    use PointerDevice::{Mouse, Pen, Touch};
+    // (event's device, window's last input was touch, by touch)
+    let rows = [
+        (source(Mouse), true, false),
+        (source(Pen), false, false),
+        (source(Touch), false, true),
+        (None, true, true),
+        (None, false, false),
+    ];
+    for (source, last_touch, by_touch) in rows {
+        assert_eq!(
+            hover_by_touch(source, last_touch),
+            by_touch,
+            "{source:?} {last_touch}"
         );
     }
 }
@@ -417,11 +492,30 @@ impl Render for A11yProbe {
                     .accessibility_label("More")
                     .open(self.expanded),
             )
+            .child(
+                Button::new("bold")
+                    .accessibility_label("Bold")
+                    .toggled(true)
+                    .on_click(|_, _, _| {}),
+            )
+            .child(
+                Button::new("italic")
+                    .accessibility_label("Italic")
+                    .toggled(false)
+                    .on_click(|_, _, _| {}),
+            )
+            .child(
+                Button::new("upload")
+                    .accessibility_label("Upload")
+                    .loading(true)
+                    .on_click(|_, _, _| {}),
+            )
     }
 }
 
 /// gpui-base's `accessibility_role_label_and_disabled_action_surface`, read from the window's accessibility tree:
-/// (label, disabled, offers Click, expanded).
+/// (label, disabled, offers Click, expanded, toggled). A toggle button reads as pressed or not (gpui-kit's
+/// `toggled`, APG `aria-pressed`); a loading one is busy (`aria-busy`), not disabled, and offers no Click.
 #[gpui::test]
 fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
@@ -429,13 +523,16 @@ fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext)
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let rows = [
-        ("Save", false, true, None),
-        ("Delete", true, false, None),
+        ("Save", false, true, None, None),
+        ("Delete", true, false, None, None),
         // A popup trigger offers Click even without a click handler of its own.
-        ("More", false, true, Some(false)),
+        ("More", false, true, Some(false), None),
+        ("Bold", false, true, None, Some(gpui::Toggled::True)),
+        ("Italic", false, true, None, Some(gpui::Toggled::False)),
+        ("Upload", false, false, None, None),
     ];
     let nodes = cx.a11y_tree_updates().pop().expect("a tree update").nodes;
-    for (label, disabled, click, expanded) in rows {
+    for (label, disabled, click, expanded, toggled) in rows {
         let (_, node) = nodes
             .iter()
             .find(|(_, node)| node.label() == Some(label))
@@ -444,6 +541,8 @@ fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext)
         assert_eq!(node.is_disabled(), disabled, "{label}");
         assert_eq!(node.supports_action(Action::Click), click, "{label}");
         assert_eq!(node.is_expanded(), expanded, "{label}");
+        assert_eq!(node.toggled(), toggled, "{label}");
+        assert_eq!(node.is_busy(), label == "Upload", "{label}");
     }
 
     view.update(cx, |probe, cx| {
@@ -457,4 +556,170 @@ fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext)
         .find(|(_, node)| node.label() == Some("More"))
         .map(|(_, node)| node.is_expanded());
     assert_eq!(more, Some(Some(true)), "an open trigger reads as expanded");
+}
+
+/// A 100 px button with an app hover handler that records each value it sees.
+struct HoverHarness {
+    seen: Rc<std::cell::RefCell<Vec<bool>>>,
+}
+
+impl Render for HoverHarness {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let seen = self.seen.clone();
+        // Away from the window's origin, where the test pointer starts.
+        div().size(px(300.)).pl(px(100.)).pt(px(100.)).child(
+            Button::new("hover")
+                .w(px(100.))
+                .h(px(100.))
+                .on_hover(move |hovered, _, _| seen.borrow_mut().push(*hovered)),
+        )
+    }
+}
+
+/// gpui-kit's `on_hover`: an app hover handler on a Button no longer collides with the button's own listener (GPUI
+/// keeps one per element and debug-asserts on a second), and it hears mouse hover but not a finger's tap, so a tap
+/// leaves no hover colour behind (React Aria's `useHover`).
+#[gpui::test]
+fn app_hover_handler_hears_the_mouse_but_not_a_tap(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (_, cx) = cx.add_window_view({
+        let seen = seen.clone();
+        move |_, _| HoverHarness { seen }
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    tap(cx, point(px(150.), px(150.)));
+    assert_eq!(&*seen.borrow(), &[] as &[bool], "a tap is not a hover");
+
+    // (pointer moves to, hover values seen so far)
+    let rows: [(f32, &[bool]); 3] = [
+        // GPUI saw the finger "enter"; the pointer leaving is still heard.
+        (20., &[false]),
+        (150., &[false, true]),
+        (280., &[false, true, false]),
+    ];
+    for (x, expected) in rows {
+        cx.simulate_mouse_move(point(px(x), px(150.)), None, Modifiers::default());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert_eq!(&*seen.borrow(), expected, "mouse at {x}");
+    }
+}
+
+struct Loading {
+    clicks: Rc<Cell<usize>>,
+    parent_clicks: Rc<Cell<usize>>,
+    focus: Option<FocusHandle>,
+}
+
+impl Render for Loading {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (clicks, parent_clicks) = (self.clicks.clone(), self.parent_clicks.clone());
+        let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        div()
+            .id("parent")
+            .size(px(100.))
+            .on_click(move |_, _, _| parent_clicks.set(parent_clicks.get() + 1))
+            .child(
+                Button::new("loading")
+                    .loading(true)
+                    .track_focus(&focus)
+                    .size_full()
+                    .on_click(move |_, _, _| clicks.set(clicks.get() + 1)),
+            )
+    }
+}
+
+/// gpui-kit's `loading`: a busy button ignores clicks, taps, Enter and Space, keeps a press from its parent, and
+/// keeps keyboard focus.
+#[gpui::test]
+fn a_loading_button_is_inert_but_keeps_focus(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let clicks = Rc::new(Cell::new(0));
+    let parent_clicks = Rc::new(Cell::new(0));
+    let (view, cx) = cx.add_window_view({
+        let (clicks, parent_clicks) = (clicks.clone(), parent_clicks.clone());
+        move |_, _| Loading {
+            clicks,
+            parent_clicks,
+            focus: None,
+        }
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let focus = view.read_with(cx, |view, _| view.focus.clone().expect("rendered"));
+    cx.update(|window, cx| window.focus(&focus, cx));
+
+    cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
+    tap(cx, point(px(10.), px(10.)));
+    for key in ["enter", "space"] {
+        press(cx, key);
+    }
+    assert_eq!(clicks.get(), 0, "no activation while loading");
+    assert_eq!(parent_clicks.get(), 0, "the press stops at the button");
+    cx.update(|window, _| assert!(focus.is_focused(window), "focus stays"));
+}
+
+struct Tall;
+
+impl Render for Tall {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().flex().child(
+            Button::new("tall")
+                .debug_selector(|| "tall".into())
+                .child(div().w(px(20.)).h(px(80.))),
+        )
+    }
+}
+
+/// The visible box's height is a minimum, so a label the OS text scale makes taller than the control grows the
+/// button instead of being clipped (Flutter's `textScaler`).
+#[gpui::test]
+fn a_tall_label_grows_the_button(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let (_, cx) = cx.add_window_view(|_, _| Tall);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let ring = cx.update(|_, cx| cx.theme().size.focus_ring_width);
+    let height = cx.debug_bounds("tall").expect("drawn").size.height;
+    assert!(height >= px(80.) + ring * 2., "{height:?}");
+}
+
+struct Moving {
+    long: bool,
+}
+
+impl Render for Moving {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let long = self.long;
+        div().size(px(300.)).pl(px(100.)).pt(px(100.)).child(
+            Button::new("moving")
+                .w(px(100.))
+                .h(px(100.))
+                .motion(move |m| match long {
+                    true => m.hover(parallax_motion::Timing::new(
+                        Duration::from_secs(10),
+                        parallax_motion::Curves::LINEAR,
+                    )),
+                    false => m,
+                }),
+        )
+    }
+}
+
+/// `ButtonMotion`: the hover fill runs the app's transition, not the theme's. (long hover override, still
+/// animating 300 ms after the pointer entered)
+#[gpui::test]
+fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    for (long, animating) in [(false, false), (true, true)] {
+        let (_, cx) = cx.add_window_view(move |_, _| Moving { long });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.simulate_mouse_move(point(px(150.), px(150.)), None, Modifiers::default());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(frames > 0, animating, "long hover {long}");
+    }
 }
