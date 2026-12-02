@@ -221,7 +221,7 @@ fn center_on(position: Pixels, width: Pixels, max: Pixels) -> Pixels {
     if position - width / 2. < px(0.) {
         px(0.)
     } else if position + width / 2. > max {
-        max - width
+        (max - width).max(px(0.))
     } else {
         position - width / 2.
     }
