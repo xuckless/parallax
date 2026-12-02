@@ -241,6 +241,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   variants and methods are unchanged, `DateTime` gains `is_active`, `is_in_range`, `is_single`, and `format`
   returns `None` for a format that doesn't fit instead of panicking.
 
+### Fixed (parallax-motion)
+
+- Navigator: a screen reader no longer reaches the pages under the top route (they were invisible but stayed in the
+  accessibility tree). As Flutter's `ModalBarrier` + `Offstage`, only the top route is in the tree, from the frame
+  it is pushed until it has popped; the pages under it are marked hidden. Pages stay painted through transitions.
+- Navigator: focus follows the top route. Each route has a focus scope (`navigator::FocusScope`, new): a push
+  moves focus to the new page's first control (the page itself when it has none), a pop gives the page below the element it had
+  focused, a cancelled back swipe leaves focus where it was. Focus moves only while it is in the navigator or
+  nowhere (`navigator::may_move_focus`, new). Before, focus stayed on the covered, unpainted page, so typing went
+  nowhere. A page's element state is now keyed by its route (each page's root has an element id).
+- `parallax-widgets` `TabStacks`: each tab is a focus scope; switching tabs while focus is in the shown tab moves
+  it to the other tab's last focused element or first control (focus on the tab bar stays there).
+
 ### Breaking changes and migration
 
 - `parallax-widgets`: `Button::styles` and `ButtonStyles` are gone: `.styles(|s| s.selected(f).disabled(g))` becomes

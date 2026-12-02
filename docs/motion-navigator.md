@@ -45,6 +45,15 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
   pages so a nested navigator hears input first; one that takes it stops it). A route takes no input while it moves
   either way (a push paints it away from its hitboxes) or a user gesture runs. Cupertino's edge drag is one
   `EdgeDrag::next(state, step)` table.
+- Accessibility and focus (Flutter's `ModalBarrier` `BlockSemantics`, `Offstage` and the route `FocusScope`): only
+  the top built route is in the accessibility tree, from the frame it is pushed until it has popped; every page
+  under it is wrapped in a `hidden` group, which every adapter drops, but stays painted through the transition.
+  Each route owns a [`FocusScope`](../crates/motion/src/navigator/focus.rs) tracked on its page: on `didChangeTop`
+  the old top remembers its focused element and the new top focuses its own (a pop restores it), or else its first
+  focusable right after the page is drawn (the page itself when it has none; Flutter web's route default focus), so
+  a screen reader's focus lands on a node and web keys keep reaching GPUI through it. Focus moves only while it is in the navigator or nowhere
+  (`may_move_focus`), so a navigator never takes it from a tab bar or sidebar; a cancelled back swipe leaves it
+  alone; initial routes take none. `TabStacks` (parallax-widgets) gives each tab a `FocusScope` the same way.
 - [back.rs](../crates/motion/src/navigator/back.rs): one `BackGesture` state machine (state × input → next, action).
   A start that meets a gesture whose end never came (its navigator stopped drawing) cancels it and starts afresh.
 
@@ -78,5 +87,7 @@ Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duratio
 [tests.rs](../crates/motion/src/navigator/tests.rs): the lifecycle and back-gesture tables, rows named after
 navigator_test.dart, routes_test.dart (route call traces), pop_scope_test.dart and cupertino/route_test.dart, run on
 the pure history; and GPUI test-platform runs of the shell (back key, results, mouse back, `Back`, the edge drag).
+[tests/a11y_focus.rs](../crates/motion/src/navigator/tests/a11y_focus.rs): the tree and focus after push, pop,
+replace and back swipes.
 [tests/back_shell.rs](../crates/motion/src/navigator/tests/back_shell.rs): the edge drag's table, navigators drawn
 together and hidden, a key press beside a sidebar, `Back` propagating from the first route.

@@ -25,6 +25,7 @@ use super::{
     history::{Delivery, History, Lifecycle, LifecycleEvent, Payload},
 };
 
+mod a11y_focus;
 mod back_shell;
 mod transition_rows;
 mod transition_shell;

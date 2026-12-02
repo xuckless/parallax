@@ -10,6 +10,7 @@
 
 mod back;
 mod element;
+mod focus;
 pub(crate) mod history;
 mod route;
 #[cfg(test)]
@@ -17,6 +18,7 @@ mod tests;
 
 use std::{
     any::{Any, TypeId},
+    collections::HashMap,
     future::Future,
     marker::PhantomData,
     pin::Pin,
@@ -30,6 +32,7 @@ use gpui::{
 };
 
 pub use back::{BACK_GESTURE_WIDTH, DROPPED_SWIPE_PAGE_ANIMATION_DURATION, MIN_FLING_VELOCITY};
+pub use focus::{FocusScope, may_move_focus};
 pub use route::{
     BackGestureProgress, BackGestureStyle, PageBuilder, PopGesture, PopInvoked, PopInvokedCallback,
     Route, RouteAnimation, RouteContext, SwipeEdge, TransitionBuilder,
@@ -179,6 +182,9 @@ pub struct Navigator {
     heroes: HeroController,
     /// The heroes and routes the last frame built.
     built: hero::Registry,
+    /// Each route's focus scope (`_ModalScopeState.focusScopeNode`), kept in step with the history by
+    /// `after_frame`.
+    scopes: HashMap<RouteId, FocusScope>,
 }
 
 impl EventEmitter<NavigatorEvent> for Navigator {}
@@ -201,6 +207,7 @@ impl Navigator {
             drag_velocity: VelocityTracker::with_kind(VelocityTrackerKind::LeastSquares),
             heroes: HeroController::new(),
             built: hero::Registry::default(),
+            scopes: HashMap::new(),
         }
     }
 
@@ -214,6 +221,11 @@ impl Navigator {
     #[cfg(test)]
     pub(crate) fn heroes(&self) -> &HeroController {
         &self.heroes
+    }
+
+    #[cfg(test)]
+    pub(crate) fn scope(&self, route: RouteId) -> Option<&FocusHandle> {
+        self.scopes.get(&route).map(FocusScope::handle)
     }
 
     /// The last hero transition error since the previous call ([`Error::DuplicateHeroTag`]).
