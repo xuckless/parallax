@@ -65,6 +65,8 @@ ROLES = {
 KEYS = {
     "enter": {"web": "Enter", "evdev": [28], "android": ["KEYCODE_ENTER"], "hid": [40], "vk": [13]},
     "down": {"web": "ArrowDown", "evdev": [108], "android": ["KEYCODE_DPAD_DOWN"], "hid": [81], "vk": [40]},
+    "up": {"web": "ArrowUp", "evdev": [103], "android": ["KEYCODE_DPAD_UP"], "hid": [82], "vk": [38]},
+    "right": {"web": "ArrowRight", "evdev": [106], "android": ["KEYCODE_DPAD_RIGHT"], "hid": [79], "vk": [39]},
     "space": {"web": " ", "evdev": [57], "android": ["KEYCODE_SPACE"], "hid": [44], "vk": [32]},
     "tab": {"web": "Tab", "evdev": [15], "android": ["KEYCODE_TAB"], "hid": [43], "vk": [9]},
     "shift-tab": {"web": "Shift+Tab", "evdev": [42, 15], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_TAB"],
