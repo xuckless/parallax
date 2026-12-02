@@ -26,18 +26,19 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks"))
 
-# AccessKit role (the table's) → the role each API reports for it. A role missing for an API fails its rows with
-# "add a ROLES row": when a widget brings a new role, add it for every API.
+# AccessKit role (the table's) → the role each API reports for it; "" where the API shows no node for it (its rows
+# are skipped there, its children still checked). A role missing for an API fails its rows with "add a ROLES row":
+# when a widget brings a new role, add it for every API.
 ROLES = {
     "atspi": {"Button": "push button", "Dialog": "dialog", "Group": "panel", "Status": "status bar",
               "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TextInput": "entry"},
     "uia": {"Button": "Button", "Dialog": "Window", "Group": "Group", "Status": "StatusBar", "Switch": "Button",
             "Tab": "TabItem", "TabList": "Tab", "TextInput": "Edit"},
     "android": {"Button": "android.widget.Button", "Dialog": "android.view.View", "Group": "android.view.View",
-                "Status": "android.view.View", "Switch": "android.widget.Switch", "Tab": "android.view.View",
-                "TabList": "android.view.View", "TextInput": "android.widget.EditText"},
+                "Status": "android.view.View", "Switch": "android.widget.ToggleButton", "Tab": "android.view.View",
+                "TabList": "android.widget.TabWidget", "TextInput": "android.widget.EditText"},
     "idb": {"Button": "Button", "Dialog": "GenericElement", "Group": "Group", "Status": "GenericElement",
-            "Switch": "CheckBox", "Tab": "Button", "TabList": "Group", "TextInput": "TextField"},
+            "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TextInput": "TextField"},
     "web": {"Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
             "Tab": "tab", "TabList": "tablist", "TextInput": "textbox"},
 }
@@ -179,8 +180,9 @@ class Uia:
 
 class Android:
     """An Android emulator with the demo installed: ANDROID_SERIAL, WIDGETS_COMPONENT (package/activity), ADB.
-    uiautomator's dump has no author ids: nodes are found by name. Bounds and input are device px. No screen-reader
-    steps: TalkBack runs by ear (docs/widgets-checks.md#owner-checks)."""
+    uiautomator's dump has no author ids: nodes are found by name. Bounds and input are device px. No mouse steps:
+    `input mouse` sends no button, which Flutter's processor reads as a trackpad pan (android-mouse.md); no
+    screen-reader steps: TalkBack runs by ear (docs/widgets-checks.md#owner-checks)."""
     api, match, open_verb = "android", "name", "tap"
     keys = "android"
     a11y_verbs = {}
@@ -207,16 +209,14 @@ class Android:
             found.append({
                 "id": None,
                 "role": attrs.get("class"),
-                "name": attrs.get("content-desc") or attrs.get("hint") or ("" if edit else attrs.get("text")),
+                # A field's label is its hint, which uiautomator does not dump: unknown (None), found by its class.
+                "name": None if edit else attrs.get("content-desc") or attrs.get("text"),
                 "value": attrs.get("text") if edit else None,
                 "toggled": attrs.get("checked") == "true" if attrs.get("checkable") == "true" else None,
                 "focused": attrs.get("focused") == "true",
                 "bounds": [left, top, right - left, bottom - top],
             })
         return found
-
-    def click(self, x, y):
-        self.adb("shell", "input", "mouse", "tap", str(int(x)), str(int(y)))
 
     def tap(self, x, y):
         self.adb("shell", "input", "touchscreen", "tap", str(int(x)), str(int(y)))
@@ -230,33 +230,47 @@ class Android:
 
 
 class Idb:
-    """An iOS simulator through idb: IOS_UDID, WIDGETS_BUNDLE, IDB (the client's command line, e.g. its venv's
-    `idb`), and IOS_RUN: a prefix for every command when the simulator runs on another machine (`ssh pixl-mac`).
-    Bounds and input are points. idb sends no chords and has no screen-reader steps (VoiceOver runs by ear)."""
+    """An iOS simulator through idb, on the Mac running it: IOS_UDID, WIDGETS_BUNDLE, IDB (the client's command line,
+    e.g. its venv's `idb`). Bounds and input are points. idb sends no chords and has no screen-reader steps
+    (VoiceOver runs by ear). idb lists a labelled group but not what is inside it (it stops at an accessibility
+    element, where VoiceOver walks in), so each group's frame is probed with `describe-point` every `PROBE` points."""
     api, match, open_verb = "idb", "id", "tap"
     keys = "hid"
     a11y_verbs = {}
-
-    def sh(self, *command):
-        line = shlex.join(command)
-        prefix = env_list("IOS_RUN")
-        return run([*prefix, line] if prefix else ["sh", "-c", line])
+    # Smaller than any control (the theme's touch-target minimum is 44 pt on iOS), so every one inside is hit.
+    PROBE = 40
 
     def idb(self, *args):
-        return self.sh(*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"])
+        return run([*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]])
 
     def launch(self):
         udid, bundle = os.environ["IOS_UDID"], os.environ["WIDGETS_BUNDLE"]
-        subprocess.run([*env_list("IOS_RUN"), shlex.join(["xcrun", "simctl", "terminate", udid, bundle])]
-                       if env_list("IOS_RUN") else ["xcrun", "simctl", "terminate", udid, bundle], capture_output=True)
-        self.sh("xcrun", "simctl", "launch", udid, bundle)
+        subprocess.run(["xcrun", "simctl", "terminate", udid, bundle], capture_output=True)
+        run(["xcrun", "simctl", "launch", udid, bundle])
 
     def stop(self):
         pass
 
-    def nodes(self):
+    def probe(self, frame):
+        x, y, w, h = (frame.get(k, 0) for k in ("x", "y", "width", "height"))
         found = []
-        for element in json.loads(self.idb("ui", "describe-all")):
+        for py in range(int(y + self.PROBE / 2), int(y + h), self.PROBE):
+            for px in range(int(x + self.PROBE / 2), int(x + w), self.PROBE):
+                try:
+                    found.append(json.loads(self.idb("ui", "describe-point", str(px), str(py))))
+                except (RuntimeError, ValueError):
+                    pass
+        return found
+
+    def nodes(self):
+        elements = json.loads(self.idb("ui", "describe-all"))
+        for group in [e for e in elements if e.get("type") == "Group" and e.get("frame")]:
+            elements += self.probe(group["frame"])
+        found, seen = [], set()
+        for element in elements:
+            if element.get("AXUniqueId") in seen:
+                continue
+            seen.add(element.get("AXUniqueId"))
             frame = element.get("frame") or {}
             found.append({
                 "id": element.get("AXUniqueId"),
@@ -352,15 +366,22 @@ class Run:
         self.table = table
         # The table's names by id: a name-matched API finds a row without a name by the node's name in `nodes`.
         self.names = {row["id"]: row["name"] for row in table["nodes"] if "name" in row}
+        self.roles = {row["id"]: row["role"] for row in table["nodes"] if "role" in row}
         self.failures = 0
 
     def find(self, nodes, row):
         if self.backend.match == "id":
             return next((n for n in nodes if n.get("id") == row["id"]), None)
         name = row.get("name", self.names.get(row["id"]))
-        return next((n for n in nodes if n.get("name") == name), None)
+        named = next((n for n in nodes if n.get("name") == name), None)
+        # A node whose name the API cannot read: the only node of the row's role.
+        role = ROLES[self.backend.api].get(row.get("role", self.roles.get(row["id"])))
+        unnamed = [n for n in nodes if n.get("name") is None and n.get("role") == role]
+        return named or (unnamed[0] if len(unnamed) == 1 else None)
 
     def problems(self, nodes, row):
+        if ROLES[self.backend.api].get(row.get("role", self.roles.get(row["id"]))) == "":
+            return []
         node = self.find(nodes, row)
         present = row.get("present", True)
         if node is None or not present:
@@ -373,7 +394,7 @@ class Run:
                 out.append(f"{row['id']}: no {api} role for {row['role']}: add a ROLES row")
             elif node.get("role") != want:
                 out.append(f"{row['id']}: role {node.get('role')!r}, expected {want!r} ({row['role']})")
-        if "name" in row and node.get("name") != row["name"]:
+        if "name" in row and node.get("name") is not None and node.get("name") != row["name"]:
             out.append(f"{row['id']}: name {node.get('name')!r}, expected {row['name']!r}")
         if row.get("value") is not None and (node.get("value") or "") != row["value"]:
             out.append(f"{row['id']}: value {node.get('value')!r}, expected {row['value']!r}")
@@ -408,7 +429,10 @@ class Run:
         verb, *args = step
         if verb in ("key", "type"):
             return getattr(self.backend, verb)(args[0])
-        node = self.find(self.backend.nodes(), {"id": args[0]})
+        # The node may still be appearing (a popover fades in): looked for up to 10 s.
+        end = time.time() + 10
+        while (node := self.find(self.backend.nodes(), {"id": args[0]})) is None and time.time() < end:
+            time.sleep(0.5)
         if node is None:
             raise RuntimeError(f"{verb}: no node {args[0]}")
         if verb == "a11y":

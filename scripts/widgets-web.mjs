@@ -82,7 +82,11 @@ const commands = {
         };
       }),
     ),
-  click: (x, y) => page.mouse.click(x, y),
+  // Moved there first and held a moment, as a hand does: Firefox drops a press with no move before it.
+  click: async (x, y) => {
+    await page.mouse.move(x, y);
+    await page.mouse.click(x, y, { delay: 50 });
+  },
   tap: (x, y) => touch(x, y),
   key: (key) => page.keyboard.press(key),
   type: (text) => page.keyboard.type(text),

@@ -37,7 +37,7 @@ role a row per API in `ROLES` (widgets-checks.py), else its rows fail with "add 
 ```sh
 scripts/widgets-checks.sh wayland | x11          # Weston headless, Weston's test plugin, AT-SPI (as a11y-checks.sh)
 scripts/widgets-checks.sh windows                # touch-inject, UI Automation
-scripts/widgets-checks.sh android [<serial>]     # adb input (touchscreen, mouse, keyevent, text), uiautomator
+scripts/widgets-checks.sh android [<serial>]     # adb input (touchscreen, keyevent, text), uiautomator
 scripts/widgets-checks.sh ios [<simulator>]      # macOS: idb (tap, key, text), idb describe-all
 scripts/widgets-checks.sh web chromium|firefox   # Playwright (widgets-web.mjs), parallax-web's semantics DOM
 scripts/widgets-checks.sh web chromium popover   # only rows whose widget/input/name contains "popover"
@@ -47,7 +47,10 @@ Each screen's node rows, then each check row, run on a fresh app; a result is po
 target: presence, role (`ROLES`), name, a text field's value, a toggle's state, non-empty bounds, and focus where
 the API reports it (AT-SPI, UIA, uiautomator). A row a target cannot drive prints `skip` with why: Android and iOS
 have no screen-reader steps (TalkBack and VoiceOver are run by ear), idb sends no chords (`shift-tab`), iOS has no
-mouse. uiautomator has no author ids, so Android finds nodes by name. Logs and failed dumps:
+mouse, and Android's `input mouse` sends no button (Flutter's processor reads it as a trackpad pan,
+[android-mouse.md](android-mouse.md)), so Android's mouse is left to parallax-android's host tests. uiautomator has no author ids, so Android finds nodes by name (a field, whose label is a hint uiautomator does
+not dump, by being the only one of its class); idb stops at a labelled group, so its frame is probed with
+`describe-point`. Logs and failed dumps:
 `target/widgets-checks/<target>/`. Needs: as [a11y-checks.md](a11y-checks.md) (Linux, Windows),
 [ios-a11y-checks.md](ios-a11y-checks.md) (idb), [web-text-input.md](web-text-input.md) (Playwright), and
 cargo-parallax on PATH.
