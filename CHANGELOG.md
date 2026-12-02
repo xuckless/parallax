@@ -22,7 +22,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   own `Driver`; Flutter's `AnimationController` (forward, reverse, toggle, animate to/back, repeat, fling, animate
   with a simulation, status events) and `CurvedAnimation`; `sample(window, cx)` ticks on window frames only while
   something moves (no idle frames); `div().with_motion(&entity, …)`; `ReduceMotion` (System, Always, Never) obeys the
-  OS setting. See [docs/motion-values.md](docs/motion-values.md).
+  OS setting through one table, `MotionKind::reduced` (each kind of animation jumps or runs faster: `Reduced::Jump`,
+  `Reduced::Faster`; `with_kind` picks a row), read by `ReduceMotion::reaction`; `AnimationStatus::reversed`. Invalid
+  spring configs skip to the target, a decay with a deceleration outside 0..1 stops, and controller targets that are
+  not finite or a repeat period of zero are `Error`s. See [docs/motion-values.md](docs/motion-values.md).
 - `parallax-motion` page stack (`navigator::Navigator`), ported from Flutter's `Navigator` core: push, pop with a
   typed result (a future), push replacement, push and remove until, replace, pop until, remove; routes on
   `AnimationController` with the next route's animation as secondary, opaque and maintain-state rules; pop guards
@@ -33,8 +36,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   any element, rows with inherited delay, duration and curve, `then()`, fade, slide, move, uniform scale, tint, shake
   and custom effects, the `Effect` trait, `on_play` / `on_complete` / `auto_play` / `animate_delay` / `target` /
   `value` / `repeat` controls, `AnimateList` / `animate_list` for staggered lists; React Native Reanimated 4.8's
-  entering and exiting presets (`FadeIn`, `SlideInLeft`, `ZoomOut`, `BounceIn`, … with `.duration()`, `.delay()`,
-  `.springify()`, `.easing()`, `.with_initial_values()`) as chains; `Presence`, which keeps a removed child while
+  entering and exiting presets (`FadeIn`, `SlideInLeft`, `ZoomOut`, `BounceIn`, … with `.duration(Duration)` and
+  `.delay(Duration)` (`BaseAnimationBuilder`, shared with the layout transitions), `.springify()`, `.easing()`,
+  `.with_initial_values()`) as chains; `Presence`, which keeps a removed child while
   its exiting chain plays. See [docs/motion-chains.md](docs/motion-chains.md).
 - `parallax-motion` implicit animations (ported from Flutter 3.50.1's `implicit_animations.dart` and
   `AnimatedSize`, and React Native Reanimated 4.8's layout transitions): `window.animated(key, target, transition,
