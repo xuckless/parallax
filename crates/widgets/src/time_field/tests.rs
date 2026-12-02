@@ -215,8 +215,8 @@ fn page_home_and_end_follow_react_aria() {
         editor.select_segment(segment);
         match key {
             SegmentKey::Page(d) => editor.page(d),
-            SegmentKey::ToMin => editor.to_edge(false),
-            SegmentKey::ToMax => editor.to_edge(true),
+            SegmentKey::ToMin => editor.jump_to_edge(false),
+            SegmentKey::ToMax => editor.jump_to_edge(true),
             _ => unreachable!("only page and edge rows"),
         };
         assert_eq!(editor.time(), after, "{name}");
@@ -293,7 +293,7 @@ fn date_segments_step_clamp_and_empty() {
     editor.step(-1);
     assert_eq!(editor.value(Segment::Month), Some(12));
     editor.select_segment(Segment::Day);
-    editor.to_edge(true);
+    editor.jump_to_edge(true);
     assert_eq!(editor.value(Segment::Day), Some(31));
     editor.select_segment(Segment::Month);
     editor.page(-1);
@@ -347,10 +347,7 @@ impl Render for Fields {
 fn fields(cx: &mut TestAppContext) -> (Entity<Fields>, &mut VisualTestContext) {
     cx.update(init_with_theme);
     let (view, cx) = cx.add_window_view(|window, cx| {
-        let time = cx.new(|cx| {
-            let state = TimeFieldState::new(window, cx).hour_cycle(HourCycle::H12, cx);
-            state
-        });
+        let time = cx.new(|cx| TimeFieldState::new(window, cx).hour_cycle(HourCycle::H12, cx));
         let date = cx.new(|cx| DateFieldState::new(window, cx));
         let (times, dates) = (Rc::new(RefCell::new(vec![])), Rc::new(RefCell::new(vec![])));
         let subscriptions = vec![
@@ -395,7 +392,7 @@ fn by_id<'a>(nodes: &'a HashMap<NodeId, Node>, id: &str) -> &'a Node {
     nodes
         .values()
         .find(|n| n.author_id() == Some(id))
-        .unwrap_or_else(|| panic!("no node {id}"))
+        .expect("the node is in the tree")
 }
 
 /// The keyboard on the test platform: Tab reaches the time field, typed digits fill it, arrows step, Tab walks the
@@ -551,7 +548,7 @@ fn the_separator_is_a_colon_unless_set(cx: &mut TestAppContext) {
 /// A time field drawn with `build` applied, focused (the styling contract's rows).
 struct StyledField {
     time: Entity<TimeFieldState>,
-    build: fn(TimeField) -> TimeField,
+    build: Build,
 }
 
 impl Render for StyledField {
@@ -567,7 +564,7 @@ impl Render for StyledField {
 /// no motion row. Rows: (name, build, selector, expected width).
 #[gpui::test]
 fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
-    let rows: [(&str, fn(TimeField) -> TimeField, &'static str, f32); 4] = [
+    let rows: [(&str, Build, &'static str, f32); 4] = [
         ("root width", |f| f.w(px(300.)), "field", 300.),
         (
             "the visible box",
@@ -630,3 +627,6 @@ fn the_segment_slot_draws_segments(cx: &mut TestAppContext) {
     let nodes = tree(cx);
     assert_eq!(by_id(&nodes, "start-hour").role(), A11yRole::SpinButton);
 }
+
+/// A builder applied to the widget under test.
+type Build = fn(TimeField) -> TimeField;

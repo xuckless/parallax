@@ -648,7 +648,7 @@ impl SegmentEditor {
 
     /// Home / End: the segment's first or last value; a 12-hour clock's hours run 12, 1, …, 11 (React Aria's
     /// `decrementToMin` / `incrementToMax`).
-    fn to_edge(&mut self, last: bool) -> bool {
+    fn jump_to_edge(&mut self, last: bool) -> bool {
         self.pending = None;
         let (min, max) = self.bounds(self.segment);
         let value = match (self.segment, self.hour_cycle(), last) {
@@ -781,8 +781,8 @@ impl Segments {
         match press.key {
             SegmentKey::Step(delta) => self.edit(cx, |e| e.step(delta)),
             SegmentKey::Page(direction) => self.edit(cx, |e| e.page(direction)),
-            SegmentKey::ToMin => self.edit(cx, |e| e.to_edge(false)),
-            SegmentKey::ToMax => self.edit(cx, |e| e.to_edge(true)),
+            SegmentKey::ToMin => self.edit(cx, |e| e.jump_to_edge(false)),
+            SegmentKey::ToMax => self.edit(cx, |e| e.jump_to_edge(true)),
             SegmentKey::Clear => self.edit(cx, SegmentEditor::clear_segment),
             SegmentKey::Move(offset) => {
                 self.editor.move_segment(offset);

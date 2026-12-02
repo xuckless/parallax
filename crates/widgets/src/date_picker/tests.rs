@@ -274,7 +274,7 @@ fn the_accessibility_tree_shows_trigger_and_dialog(cx: &mut TestAppContext) {
 /// A picker drawn with `build` applied (cleanable, presets, typed entry, labels), its events recorded.
 struct Configured {
     picker: Entity<DatePickerState>,
-    build: fn(DatePicker) -> DatePicker,
+    build: Build,
     events: Rc<RefCell<Vec<Date>>>,
     _subscription: Subscription,
 }
@@ -292,7 +292,7 @@ impl Render for Configured {
 fn configured(
     cx: &mut TestAppContext,
     value: Date,
-    build: fn(DatePicker) -> DatePicker,
+    build: Build,
 ) -> (Entity<Configured>, &mut VisualTestContext) {
     cx.update(init_with_theme);
     let (view, cx) = cx.add_window_view(move |window, cx| {
@@ -379,7 +379,7 @@ fn a_cleanable_picker_clears(cx: &mut TestAppContext) {
     }
     let value = Date::Single(Some(date(2026, 9, 7)));
     let empty = Date::Single(None);
-    let rows: [(&str, fn(DatePicker) -> DatePicker, &str, Date, usize); 4] = [
+    let rows: [(&str, Build, &str, Date, usize); 4] = [
         ("clear button", cleanable, "button", empty, 1),
         ("delete key", cleanable, "delete", empty, 1),
         ("backspace key", cleanable, "backspace", empty, 1),
@@ -565,7 +565,7 @@ fn the_picker_forwards_year_range_and_bounds(cx: &mut TestAppContext) {
 #[gpui::test]
 fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
     use gpui::{IntoElement as _, px};
-    let rows: [(&str, fn(DatePicker) -> DatePicker, bool, &'static str, f32); 5] = [
+    let rows: [(&str, Build, bool, &'static str, f32); 5] = [
         ("root width", |p| p.w(px(400.)), false, "date-picker", 400.),
         (
             "the trigger",
@@ -620,7 +620,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
 /// (d) The open motion: a long `open` transition is still running after the theme's would have ended.
 #[gpui::test]
 fn an_open_motion_override_takes_effect(cx: &mut TestAppContext) {
-    let rows: [(&str, fn(DatePicker) -> DatePicker, bool); 2] = [
+    let rows: [(&str, Build, bool); 2] = [
         ("the theme's fade", |p| p, false),
         (
             "a ten-second fade",
@@ -646,3 +646,6 @@ fn an_open_motion_override_takes_effect(cx: &mut TestAppContext) {
         assert_eq!(frames > 0, animating, "{name}");
     }
 }
+
+/// A builder applied to the widget under test.
+type Build = fn(DatePicker) -> DatePicker;

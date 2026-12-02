@@ -31,7 +31,7 @@ pub mod slider;
 pub mod switch;
 mod toggle_control;
 
-// Calendar and date picker (docs/widgets-calendar.md).
+// Calendar, date picker, time and date fields (docs/widgets-calendar.md, widgets-date-picker.md, widgets-time-field.md).
 pub mod calendar;
 pub mod date_field;
 pub mod date_picker;

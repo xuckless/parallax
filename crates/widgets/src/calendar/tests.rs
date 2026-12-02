@@ -1128,7 +1128,7 @@ fn pagers_read_disabled_at_the_bounds(cx: &mut TestAppContext) {
 /// A calendar drawn with `build` applied (the styling contract's rows).
 struct Styled2 {
     calendar: Entity<CalendarState>,
-    build: fn(Calendar) -> Calendar,
+    build: Build,
 }
 
 impl Render for Styled2 {
@@ -1141,7 +1141,7 @@ impl Render for Styled2 {
 
 fn styled(
     cx: &mut TestAppContext,
-    build: fn(Calendar) -> Calendar,
+    build: Build,
 ) -> (Entity<CalendarState>, &mut VisualTestContext) {
     cx.update(init_with_theme);
     let (view, cx) = cx.add_window_view(move |window, cx| {
@@ -1161,7 +1161,7 @@ fn styled(
 /// applies only in its state, each read from layout. Rows: (name, build, selector, expected width).
 #[gpui::test]
 fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
-    let rows: [(&str, fn(Calendar) -> Calendar, &'static str, f32); 5] = [
+    let rows: [(&str, Build, &'static str, f32); 5] = [
         ("root width", |c| c.w(gpui::px(520.)), "calendar", 520.),
         (
             "a day's box",
@@ -1209,7 +1209,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
 /// (d) The page motion: a long `page` transition is still running after the theme's would have ended.
 #[gpui::test]
 fn a_page_motion_override_takes_effect(cx: &mut TestAppContext) {
-    let rows: [(&str, fn(Calendar) -> Calendar, bool); 2] = [
+    let rows: [(&str, Build, bool); 2] = [
         ("the theme's page fade", |c| c, false),
         (
             "a ten-second page fade",
@@ -1265,3 +1265,6 @@ fn the_day_slot_draws_cells(cx: &mut TestAppContext) {
         (Some("Monday, 7 September 2026"), Some(true))
     );
 }
+
+/// A builder applied to the widget under test.
+type Build = fn(Calendar) -> Calendar;
