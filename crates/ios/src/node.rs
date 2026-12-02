@@ -3,7 +3,7 @@
 // Parallax changes, each marked "Flutter:" and ported from flutter/flutter engine/src/flutter/shell/platform/darwin/
 // ios/framework/Source/SemanticsObject.mm @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7), Copyright 2014 The
 // Flutter Authors, BSD-3-Clause, see third_party/flutter/LICENSE: scroll to visible and show on screen, a radio
-// button as a button without a value, a slider swallowing activation; plus native views in `accessibilityElements`
+// button as a button without a value, a slider swallowing activation, custom actions (custom_action.rs); plus native views in `accessibilityElements`
 // and the text field element class (text_input.rs).
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
@@ -17,7 +17,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE.chromium file.
 
-use accesskit::{Action, ActionRequest, Live, Rect, Role, Toggled};
+use accesskit::{Action, ActionData, ActionRequest, Live, Rect, Role, Toggled};
 use accesskit_consumer::{FilterResult, Node, NodeId, Tree};
 use objc2::{
     ClassType, DefinedClass, MainThreadOnly, define_class, msg_send,
@@ -27,8 +27,8 @@ use objc2::{
 use objc2_core_foundation::CGRect;
 use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
-    UIAccessibilityContainerType, UIAccessibilityElement, UIAccessibilityExpandedStatus,
-    UIAccessibilityScrollDirection, UIAccessibilityTraitAdjustable,
+    UIAccessibilityContainerType, UIAccessibilityCustomAction, UIAccessibilityElement,
+    UIAccessibilityExpandedStatus, UIAccessibilityScrollDirection, UIAccessibilityTraitAdjustable,
     UIAccessibilityTraitAllowsDirectInteraction, UIAccessibilityTraitButton,
     UIAccessibilityTraitHeader, UIAccessibilityTraitImage, UIAccessibilityTraitLink,
     UIAccessibilityTraitNone, UIAccessibilityTraitNotEnabled, UIAccessibilityTraitSearchField,
@@ -39,6 +39,7 @@ use std::rc::{Rc, Weak};
 
 use crate::{
     context::Context,
+    custom_action::CustomAccessibilityAction,
     filters::{filter, filter_for_is_accessibility_element},
     text_input::TextInputNode,
     util::{to_cg_rect, to_screen_rect},
@@ -511,6 +512,48 @@ define_class!(
                     *platform_focus = None;
                 }
             });
+        }
+
+        // Flutter: accessibility_bridge.mm's custom actions, one per AccessKit custom action (custom_action.rs).
+        #[unsafe(method_id(accessibilityCustomActions))]
+        fn custom_actions(&self) -> Option<Retained<NSArray<UIAccessibilityCustomAction>>> {
+            self.resolve_with_context(|node, _, context| {
+                let actions: Vec<Retained<UIAccessibilityCustomAction>> = node
+                    .data()
+                    .custom_actions()
+                    .iter()
+                    .map(|action| {
+                        Retained::into_super(CustomAccessibilityAction::new(
+                            action.id,
+                            &action.description,
+                            self,
+                            context.mtm,
+                        ))
+                    })
+                    .collect();
+                NSArray::from_retained_slice(&actions)
+            })
+        }
+
+        // Flutter: `onCustomAccessibilityAction:`, the target of every custom action of this element.
+        #[unsafe(method(onCustomAccessibilityAction:))]
+        fn on_custom_accessibility_action(&self, action: &CustomAccessibilityAction) -> bool {
+            self.resolve_with_context(|node, tree, context| {
+                if !node.supports_action(Action::CustomAction, &filter) {
+                    return false;
+                }
+                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
+                    return false;
+                };
+                context.do_action(ActionRequest {
+                    action: Action::CustomAction,
+                    target_tree,
+                    target_node,
+                    data: Some(ActionData::CustomAction(action.uid())),
+                });
+                true
+            })
+            .unwrap_or(false)
         }
 
         #[unsafe(method_id(accessibilityIdentifier))]
