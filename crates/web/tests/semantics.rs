@@ -1204,6 +1204,35 @@ const TEXT_FIELD_ROWS: &[Row] = &[
         },
     ),
     (
+        "an editable combo box is its input, with role=\"combobox\" and the combo box's states (APG; Parallax)",
+        |t| {
+            apply(
+                t,
+                root_with(text_field(Role::EditableComboBox, |n| {
+                    n.set_label("Language");
+                    n.set_has_popup(HasPopup::Listbox);
+                    n.set_auto_complete(AutoComplete::List);
+                    n.set_expanded(false);
+                })),
+            );
+            let input = editable(t, 1);
+            for (name, value) in [
+                ("role", "combobox"),
+                ("aria-label", "Language"),
+                ("aria-haspopup", "listbox"),
+                ("aria-autocomplete", "list"),
+                ("aria-expanded", "false"),
+            ] {
+                assert_eq!(
+                    input.get_attribute(name).as_deref(),
+                    Some(value),
+                    "input {name}"
+                );
+            }
+            assert_eq!(t.element(1).get_attribute("role"), None, "the element");
+        },
+    ),
+    (
         "the mirror takes a combobox field's states: popup, completion, expanded, controls, active option, invalid (Parallax)",
         |t| {
             t.focus(1);

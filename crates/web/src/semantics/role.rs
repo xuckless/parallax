@@ -413,6 +413,8 @@ pub fn get_engine_semantics_role(node: &SemanticsNodeUpdate) -> EngineSemanticsR
         SemanticsRole::Form => Some(EngineSemanticsRole::Form),
         SemanticsRole::ProgressBar => Some(EngineSemanticsRole::ProgressBar),
         SemanticsRole::Slider => Some(EngineSemanticsRole::Slider),
+        // An editable combo box is a text field (its `<input>` says combobox, text_field.rs).
+        SemanticsRole::ComboBox if node.flags.is_text_field => None,
         SemanticsRole::ComboBox => Some(EngineSemanticsRole::ComboBox),
         // A list box or grid that scrolls is a scrollable with its role, as the list is.
         SemanticsRole::ListBox | SemanticsRole::Grid if node.is_scroll_container() => None,
