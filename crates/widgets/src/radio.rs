@@ -22,6 +22,7 @@ use gpui::{
 use crate::{
     ActiveTheme as _, LayoutDirection, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    roving::{self, Arrows, Slot},
     toggle_control::{
         ActivateHandler, ToggleCore, TogglePart, check_progress, ink, toggle_builders,
     },
@@ -262,67 +263,6 @@ impl RadioGroup {
     }
 }
 
-/// A move between a group's radios.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Step {
-    Next,
-    Previous,
-}
-
-/// Arrow → move, left to right. Right to left swaps the horizontal rows' moves. Add a key with a row.
-const ARROWS: [(&str, Step, bool); 4] = [
-    // (key, move, horizontal: mirrored in right to left)
-    ("down", Step::Next, false),
-    ("up", Step::Previous, false),
-    ("right", Step::Next, true),
-    ("left", Step::Previous, true),
-];
-
-/// The move `key` makes, if any.
-fn arrow_step(key: &str, rtl: bool) -> Option<Step> {
-    let (_, step, horizontal) = ARROWS.iter().find(|(arrow, _, _)| *arrow == key)?;
-    Some(match (rtl && *horizontal, step) {
-        (false, step) => *step,
-        (true, Step::Next) => Step::Previous,
-        (true, Step::Previous) => Step::Next,
-    })
-}
-
-/// One radio as the group's keyboard sees it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Slot {
-    disabled: bool,
-    checked: bool,
-    focused: bool,
-}
-
-/// The group's single Tab stop: the focused enabled radio, else the checked one, else the first enabled one.
-fn tab_stop(slots: &[Slot]) -> Option<usize> {
-    let enabled =
-        |pick: fn(&Slot) -> bool| slots.iter().position(|slot| !slot.disabled && pick(slot));
-    enabled(|slot| slot.focused)
-        .or_else(|| enabled(|slot| slot.checked))
-        .or_else(|| enabled(|_| true))
-}
-
-/// The enabled radio `step` moves to from `current`, wrapping.
-fn step_target(slots: &[Slot], current: usize, step: Step) -> Option<usize> {
-    let enabled: Vec<usize> = (0..slots.len()).filter(|&ix| !slots[ix].disabled).collect();
-    match step {
-        Step::Next => enabled
-            .iter()
-            .copied()
-            .find(|&ix| ix > current)
-            .or(enabled.first().copied()),
-        Step::Previous => enabled
-            .iter()
-            .rev()
-            .copied()
-            .find(|&ix| ix < current)
-            .or(enabled.last().copied()),
-    }
-}
-
 /// What the group's key handler needs of each radio.
 struct Entry {
     slot: Slot,
@@ -330,30 +270,20 @@ struct Entry {
     on_change: Option<ChangeHandler>,
 }
 
+/// Arrows (all four, the APG radio group), Home and End move focus and check the radio they reach.
 fn handle_key_down(entries: &[Entry], event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
-    if event.keystroke.modifiers.modified() || window.default_prevented() {
-        return;
-    }
-    let rtl = LayoutDirection::global(cx).is_rtl();
-    let Some(step) = arrow_step(&event.keystroke.key, rtl) else {
-        return;
-    };
-    let Some(current) = entries
+    let handles: Vec<FocusHandle> = entries
         .iter()
-        .position(|entry| entry.focus_handle.is_focused(window))
+        .map(|entry| entry.focus_handle.clone())
+        .collect();
+    let disabled: Vec<bool> = entries.iter().map(|entry| entry.slot.disabled).collect();
+    let Some(target) = roving::move_focus(event, Arrows::Both, &handles, &disabled, window, cx)
     else {
         return;
     };
-    let slots: Vec<Slot> = entries.iter().map(|entry| entry.slot).collect();
-    let Some(target) = step_target(&slots, current, step) else {
-        return;
-    };
     let entry = &entries[target];
-    cx.stop_propagation();
-    window.prevent_default();
-    window.focus(&entry.focus_handle, cx);
     // Selection follows focus in a radio group.
-    if let (false, Some(on_change)) = (entry.slot.checked, &entry.on_change) {
+    if let (false, Some(on_change)) = (entry.slot.selected, &entry.on_change) {
         let event = ClickEvent::Keyboard(KeyboardClickEvent::default());
         on_change(true, &event, window, cx);
     }
@@ -415,7 +345,7 @@ impl RenderOnce for RadioGroup {
                 Entry {
                     slot: Slot {
                         disabled: radio.core.disabled,
-                        checked: radio.checked,
+                        selected: radio.checked,
                         focused: focus_handle.is_focused(window),
                     },
                     focus_handle,
@@ -424,7 +354,7 @@ impl RenderOnce for RadioGroup {
             })
             .collect();
         let slots: Vec<Slot> = entries.iter().map(|entry| entry.slot).collect();
-        let stop = tab_stop(&slots);
+        let stop = roving::tab_stop(&slots);
         let radios = radios
             .into_iter()
             .zip(&entries)

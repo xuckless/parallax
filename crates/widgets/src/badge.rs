@@ -143,6 +143,7 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> Badge<E> {
         self
     }
 
+    /// Styles `part` in every state, over the theme's look.
     pub fn part(mut self, part: BadgePart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
         self.parts = self.parts.part(part, build);
         self
@@ -159,8 +160,9 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> Badge<E> {
         self
     }
 
-    pub fn motion(mut self, build: impl FnOnce(BadgeMotion) -> BadgeMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
+    /// Changes its transitions, starting from the theme's.
+    pub fn motion(mut self, build: impl Fn(BadgeMotion) -> BadgeMotion + 'static) -> Self {
+        self.motion = Some(std::rc::Rc::new(build));
         self
     }
 }

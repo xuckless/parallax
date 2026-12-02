@@ -1116,11 +1116,8 @@ impl Calendar {
         self
     }
     /// Changes the calendar's transitions.
-    pub fn motion(
-        mut self,
-        build: impl FnOnce(CalendarMotion) -> CalendarMotion + 'static,
-    ) -> Self {
-        self.motion = Some(Box::new(build));
+    pub fn motion(mut self, build: impl Fn(CalendarMotion) -> CalendarMotion + 'static) -> Self {
+        self.motion = Some(Rc::new(build));
         self
     }
     /// Draws each day cell's content (the day's number until set): a slot for marks, prices, events. The cell keeps

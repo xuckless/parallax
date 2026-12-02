@@ -31,7 +31,7 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, Customize, PartStyles, StateStyle, StyledExt as _,
+    ActiveTheme as _, Customize, PartStyles, StyledExt as _,
     animate::{Tracked, cycle},
     theme_feedback::{FeedbackMotionTokens, SpinnerLook, SpinnerTokens},
 };
@@ -129,28 +129,17 @@ impl Spinner {
         self.label = Some(label.into());
         self
     }
-
-    pub fn part(mut self, part: SpinnerPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the spinner is `Busy` (endless).
-    pub fn part_state(
-        mut self,
-        part: SpinnerPart,
-        state: crate::State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    pub fn motion(mut self, build: impl FnOnce(SpinnerMotion) -> SpinnerMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    Spinner,
+    SpinnerPart,
+    parts,
+    "Refines `part` while the spinner is `Busy` (endless).",
+    SpinnerMotion,
+    motion,
+    "Changes its transitions, starting from the theme's.",
+);
 
 impl InteractiveElement for Spinner {
     fn interactivity(&mut self) -> &mut Interactivity {

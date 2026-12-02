@@ -48,14 +48,19 @@ fn navigation_skips_what_cannot_be_chosen_and_wraps() {
             Nav::Next,
             Some(0),
         ),
-        ("up from nothing is the last row", None, Nav::Prev, Some(4)),
+        (
+            "up from nothing is the last row",
+            None,
+            Nav::Previous,
+            Some(4),
+        ),
         (
             "down skips the separator and the disabled row",
             Some(0),
             Nav::Next,
             Some(3),
         ),
-        ("up skips them too", Some(3), Nav::Prev, Some(0)),
+        ("up skips them too", Some(3), Nav::Previous, Some(0)),
         (
             "down from the last wraps to the first",
             Some(4),
@@ -65,7 +70,7 @@ fn navigation_skips_what_cannot_be_chosen_and_wraps() {
         (
             "up from the first wraps to the last",
             Some(0),
-            Nav::Prev,
+            Nav::Previous,
             Some(4),
         ),
         ("home", Some(3), Nav::First, Some(0)),
@@ -83,13 +88,33 @@ fn navigation_skips_what_cannot_be_chosen_and_wraps() {
 #[test]
 fn right_and_left_open_toward_the_end_edge() {
     let rows = [
-        ("LTR right opens", true, false, Horizontal::Open),
-        ("LTR left closes", false, false, Horizontal::Close),
-        ("RTL left opens", false, true, Horizontal::Open),
-        ("RTL right closes", true, true, Horizontal::Close),
+        (
+            "LTR right opens",
+            true,
+            LayoutDirection::Ltr,
+            Horizontal::Open,
+        ),
+        (
+            "LTR left closes",
+            false,
+            LayoutDirection::Ltr,
+            Horizontal::Close,
+        ),
+        (
+            "RTL left opens",
+            false,
+            LayoutDirection::Rtl,
+            Horizontal::Open,
+        ),
+        (
+            "RTL right closes",
+            true,
+            LayoutDirection::Rtl,
+            Horizontal::Close,
+        ),
     ];
-    for (name, right, rtl, expected) in rows {
-        assert_eq!(horizontal(right, rtl), expected, "{name}");
+    for (name, right, direction, expected) in rows {
+        assert_eq!(horizontal(right, direction), expected, "{name}");
     }
 }
 
@@ -113,7 +138,11 @@ fn type_ahead_matches_label_starts() {
     let now = Instant::now();
     let later = |ms| now + Duration::from_millis(ms);
     // (name, highlighted, keys typed at times, expected row)
-    let rows: [TypeAheadRow; 6] = [
+    let labels: Vec<(&str, bool)> = menu
+        .iter()
+        .map(|item| (item.label.as_ref(), item.choosable()))
+        .collect();
+    let rows: [TypeAheadRow; 7] = [
         ("a letter finds the first match", None, &[("p", 0)], Some(2)),
         (
             "the same letter again moves to the next match",
@@ -140,20 +169,26 @@ fn type_ahead_matches_label_starts() {
             Some(2),
         ),
         ("upper case matches too", None, &[("P", 0)], Some(2)),
+        (
+            "the same letter typed quickly cycles (APG), as in a select",
+            Some(0),
+            &[("c", 0), ("c", 100)],
+            Some(1),
+        ),
     ];
     for (name, from, keys, expected) in rows {
-        let mut search = TypeAhead::default();
+        let mut search = TypeAhead::Idle;
         let mut found = None;
         for (key, at) in keys {
-            let query = search.push(key, later(*at)).to_owned();
-            found = type_ahead(&menu, from, &query);
+            let query = search.push(key, later(*at), MENU_TIMEOUT);
+            found = type_ahead(&labels, query, from);
         }
         assert_eq!(found, expected, "{name}");
     }
-    let mut search = TypeAhead::default();
-    let query = search.push("z", now).to_owned();
+    let mut search = TypeAhead::Idle;
+    let query = search.push("z", now, MENU_TIMEOUT);
     assert_eq!(
-        type_ahead(&menu, Some(0), &query),
+        type_ahead(&labels, query, Some(0)),
         None,
         "no match leaves it"
     );
@@ -1239,7 +1274,35 @@ fn on_open_change_reports_and_open_controls(cx: &mut TestAppContext) {
     }
 }
 
+/// Review A2 #2: a context menu mounted open (`.open(true)`) opens at its element's bottom start corner once the
+/// element is painted, not at the window's corner on the first frame.
+#[gpui::test]
+fn a_context_menu_mounted_open_opens_at_its_element(cx: &mut TestAppContext) {
+    let cx = scene(cx, |_, _| {
+        div()
+            .pl(px(300.))
+            .pt(px(300.))
+            .child(
+                ContextMenu::new("mounted-open")
+                    .open(true)
+                    .child(
+                        div()
+                            .debug_selector(|| "region".into())
+                            .w(px(100.))
+                            .h(px(40.)),
+                    )
+                    .items([MenuItem::new("Copy"), MenuItem::new("Paste")]),
+            )
+            .into_any_element()
+    });
+    settle(cx);
+    let region = bounds_of(cx, "region");
+    let menu = bounds_of(cx, "menu-level-0");
+    assert_eq!(menu.origin, region.bottom_left(), "region {region:?}");
+}
+
 /// gpui-kit context_menu.rs `an_empty_menu_leaves_focus_where_it_was`, for the dropdown.
+
 #[gpui::test]
 fn an_empty_menu_leaves_focus_where_it_was(cx: &mut TestAppContext) {
     let focus = cx.update(|cx| cx.focus_handle());

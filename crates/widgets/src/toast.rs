@@ -4,7 +4,7 @@
 // anchor in the layout direction, close by id, the title/message/action/close content). Copyright 2024 - 2026
 // Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
-// The swipe to dismiss ports Flutter's `Dismissible` (toast/manager.rs, `swipe_end`) and `SnackBar` (a live region
+// The swipe to dismiss uses Flutter's `Dismissible` (swipe.rs, `Dismiss`) and ports `SnackBar` (a live region
 // that announces without taking focus; with an action it does not time out while a screen reader runs,
 // `accessibleNavigation`): flutter/flutter packages/flutter/lib/src/widgets/dismissible.dart and
 // packages/flutter/lib/src/material/snack_bar.dart @ 3.50.1. Copyright 2014 The Flutter Authors. BSD-3-Clause, see
@@ -25,9 +25,9 @@ use std::{cell::Cell, future::Future, rc::Rc, time::Duration};
 use gpui::{
     Anchor, AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement as _,
     IntoElement, Keystroke, Modifiers, MouseButton, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, PathBuilder, Pixels, Point, PointerDevice, Refineable as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task,
-    TouchEvent, TouchPhase, Window, accesskit::Live, anchored, canvas, deferred, div, point,
+    ParentElement as _, PathBuilder, Pixels, Point, PointerDevice, Render, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task, TouchEvent,
+    TouchPhase, Window, accesskit::Live, anchored, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px, relative,
 };
 use parallax_motion::{Motion, Release, Transition};
@@ -36,14 +36,18 @@ use web_time::Instant;
 mod manager;
 
 pub use manager::{
-    Life, PauseReason, Pushed, SwipeEnd, ToastCloseReason, ToastId, ToastManager, ToastMode,
-    stack_geometry, swipe_end,
+    Life, PauseReason, Pushed, ToastCloseReason, ToastId, ToastManager, ToastMode, stack_geometry,
 };
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection,
-    PartStyles, Root, RootPlugin, State, StateStyle, Status, StyledExt as _, animate::Tracked,
-    button::hover_by_touch, logical_anchor, positioner::window_margin, spinner::Spinner,
+    PartStyles, Root, RootPlugin, State, Status, StyledExt as _,
+    animate::Tracked,
+    logical_anchor,
+    part_style::{apply_part, ring_and_press},
+    pointer::{hover_by_touch, press_by_touch},
+    positioner::window_margin,
+    spinner::Spinner,
     theme_feedback::FeedbackMotionTokens,
 };
 
@@ -278,27 +282,6 @@ impl Toast {
         self
     }
 
-    pub fn part(mut self, part: ToastPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the toast is `Hovered`, `Pressed` (held or swiped) or `FocusVisible` (surface).
-    pub fn part_state(
-        mut self,
-        part: ToastPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    pub fn motion(mut self, build: impl FnOnce(ToastMotion) -> ToastMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
-
     /// Runs when it starts going, with why.
     pub fn on_close(
         mut self,
@@ -332,6 +315,16 @@ impl Toast {
         }
     }
 }
+
+crate::state_style::stylable!(
+    Toast,
+    ToastPart,
+    parts,
+    "Refines `part` while the toast is `Hovered`, `Pressed` (held or swiped) or `FocusVisible` (surface).",
+    ToastMotion,
+    motion,
+    "Changes its transitions, starting from the theme's.",
+);
 
 impl Styled for Toast {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -419,27 +412,6 @@ impl ToastConfig {
         self
     }
 
-    pub fn part(mut self, part: ToastPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    pub fn part_state(
-        mut self,
-        part: ToastPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Every toast's transitions, before a toast's own [`Toast::motion`].
-    pub fn motion(mut self, build: impl Fn(ToastMotion) -> ToastMotion + 'static) -> Self {
-        self.motion = Some(Rc::new(build));
-        self
-    }
-
     fn swipe_or_default(&self) -> ToastSwipe {
         self.swipe.unwrap_or(match self.placement {
             Anchor::TopLeft | Anchor::TopCenter | Anchor::TopRight => ToastSwipe::Up,
@@ -449,6 +421,16 @@ impl ToastConfig {
         })
     }
 }
+
+crate::state_style::stylable!(
+    ToastConfig,
+    ToastPart,
+    parts,
+    "Styles `part` of every toast while it is in `state` (the states [`Toast::part_state`] lists), under a toast's own styles.",
+    ToastMotion,
+    motion,
+    "Every toast's transitions, before a toast's own [`Toast::motion`].",
+);
 
 impl Styled for ToastConfig {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -910,6 +892,7 @@ impl Toasts {
         let now = cx.background_executor().now();
         let rtl = LayoutDirection::global(cx).is_rtl();
         let axis = self.config.swipe_or_default().axis(rtl);
+        let dismiss = cx.theme().feedback.toast.swipe_dismiss;
         let mut dismissed = false;
         if let Some((entry, _)) = self.entry_mut(id) {
             let swiped = matches!(entry.drag, Drag::Swiping { .. });
@@ -929,7 +912,7 @@ impl Toasts {
                 } else {
                     size.height
                 };
-                if swipe_end(px(extent.max(0.)), size, along, across) == SwipeEnd::Dismiss {
+                if dismiss.dismissed(extent.max(0.), f32::from(size), along, across) {
                     // Keep going out the way it was swiped, while it fades.
                     let out = point(px(axis.x), px(axis.y)) * f32::from(size);
                     entry.swipe.to(out, entry.motion.exit.clone());
@@ -1220,9 +1203,7 @@ impl Render for Toasts {
                 Edge::Center => this.left(relative(0.5)).ml(-width / 2.),
             })
             .on_hover(cx.listener(|toasts, hovered: &bool, window, cx| {
-                let by_touch =
-                    hover_by_touch(window.pointer_source(), window.last_input_was_touch());
-                if !(*hovered && by_touch) {
+                if !(*hovered && hover_by_touch(window)) {
                     toasts.pause(PauseReason::Hover, *hovered, window, cx);
                 }
             }))
@@ -1312,22 +1293,9 @@ fn render_toast(
     let color = theme.feedback.status.of(toast.status);
     let (size, radius) = (theme.size, theme.radius);
     let metrics = size.control(ControlSize::Medium);
-    let resolve = |part: ToastPart| {
-        let mut style = config.parts.resolve(part, &layout.states);
-        style.refine(&toast.parts.resolve(part, &layout.states));
-        style
-    };
-    let focus_ring = {
-        let mut style = config
-            .parts
-            .state_style(ToastPart::Surface, State::FocusVisible);
-        style.refine(
-            &toast
-                .parts
-                .state_style(ToastPart::Surface, State::FocusVisible),
-        );
-        style
-    };
+    // The app's styles for every toast, then this toast's own.
+    let parts = config.parts.then(&toast.parts);
+    let resolve = |part: ToastPart| parts.resolve(part, &layout.states);
     let live = toast.live();
     let role = match live {
         Live::Assertive => Role::Alert,
@@ -1431,10 +1399,7 @@ fn render_toast(
         let (host, id) = (host.clone(), id.clone());
         move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
             // A finger's synthesized press: the touch paths handle it.
-            if window
-                .pointer_source()
-                .is_some_and(|source| source.device != PointerDevice::Mouse)
-            {
+            if press_by_touch(window) {
                 return;
             }
             _ = host.update(cx, |toasts, cx| {
@@ -1468,14 +1433,6 @@ fn render_toast(
         .text_color(color.foreground)
         .text_size(metrics.font_size * cx.text_scale_factor())
         .shadow(theme.shadow.lg.clone())
-        .focus_visible({
-            let ring = theme.colors.ring;
-            move |style| {
-                let mut style = style.border_color(ring);
-                style.refine(&focus_ring);
-                style
-            }
-        })
         .on_mouse_down(MouseButton::Left, press)
         // Claims the toast's touches (a button inside still takes its taps): a finger holds and swipes it.
         .on_touch(on_touch)
@@ -1484,7 +1441,16 @@ fn render_toast(
         .children(action)
         .children(close)
         .refine_style(&toast.style)
-        .refine_style(&resolve(ToastPart::Surface));
+        .map(|this| {
+            apply_part(
+                &parts,
+                ToastPart::Surface,
+                this,
+                &layout.states,
+                &ring_and_press(theme.colors.ring, None),
+                None,
+            )
+        });
     // Placed in the stack by a box around the surface, which also measures it (border included).
     div()
         .absolute()

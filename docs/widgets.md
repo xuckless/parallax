@@ -11,7 +11,7 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 |---|---|---|
 | [`theme`](../crates/widgets/src/theme.rs), [`theme_tokens`](../crates/widgets/src/theme_tokens.rs) | `Theme`: colour, size, radius, shadow, motion and material tokens; the neutral preset | [widgets-theme.md](widgets-theme.md) |
 | [`root`](../crates/widgets/src/root.rs), [`popup`](../crates/widgets/src/popup.rs), [`positioner`](../crates/widgets/src/positioner.rs), [`focus_trap`](../crates/widgets/src/focus_trap.rs) | The overlay layer, anchored popups, placement, focus traps | [widgets-overlays.md](widgets-overlays.md) |
-| [`button`](../crates/widgets/src/button.rs) | `Button`: variants, sizes, touch target, hover motion | below |
+| [`button`](../crates/widgets/src/button.rs) | `Button`: variants, sizes, touch target, hover motion | [widgets-button.md](widgets-button.md) |
 | [`popover`](../crates/widgets/src/popover.rs) | `Popover`: trigger plus a non-modal dialog | [widgets-overlays.md](widgets-overlays.md) |
 | [`slider`](../crates/widgets/src/slider.rs) | `Slider`, `SliderState`, `ValueMapping` | [widgets-slider.md](widgets-slider.md) |
 | [`switch`](../crates/widgets/src/switch.rs), [`checkbox`](../crates/widgets/src/checkbox.rs), [`radio`](../crates/widgets/src/radio.rs) | `Switch`, `Checkbox`, `Radio`, `RadioGroup` | [widgets-toggles.md](widgets-toggles.md) |
@@ -29,7 +29,9 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 | [`toast`](../crates/widgets/src/toast.rs) | `Toasts`, `Toast`: toasts and snack bars (queue or stack, swipe, live region) | [widgets-toast.md](widgets-toast.md) |
 | [`progress`](../crates/widgets/src/progress.rs), [`spinner`](../crates/widgets/src/spinner.rs), [`skeleton`](../crates/widgets/src/skeleton.rs), [`badge`](../crates/widgets/src/badge.rs), [`theme_feedback`](../crates/widgets/src/theme_feedback.rs) | `ProgressBar`, `Spinner` (circular and spokes looks), `Skeleton`, `SkeletonGroup`, `Badge`; `theme.feedback` | [widgets-feedback.md](widgets-feedback.md) |
 | [`state_style`](../crates/widgets/src/state_style.rs) | The styling contract: `State`, `PartStyles` (part × state styles), `StateStyle`, `Customize` (`<Widget>Motion` overrides) | [widgets-styling.md](widgets-styling.md) |
-| `actions`, `component_traits`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `RoleOverride`, `Placement`, `LayoutDirection`, disabled semantics | in the code |
+| `actions`, `component_traits`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `RoleOverride`, `Placement`, `LayoutDirection` (and its one `mirror` for every RTL flip), disabled semantics | in the code |
+| `part_style`, `pointer`, `roving`, [`type_ahead`](../crates/widgets/src/type_ahead.rs), `swipe::Dismiss` | One rule each, shared by every widget: paint-time part styles (`apply_part`), what a touch or pen hover and press mean, moving a highlight (`roving::step`: wrap or stop, pages), type-ahead (a repeated letter cycles; window per widget), Flutter's `Dismissible` release | in the code |
+
 
 ## Start-up
 
@@ -51,26 +53,8 @@ widget's `<Widget>Motion`.
 
 ## Button
 
-`Button::new(id).variant(ButtonVariant::Primary).size(ControlSize::Large).child("Save").on_click(…)`. Its hit area is
-at least `size.min_touch_target` on each axis (Flutter's padded tap target), with the visible box centred in it.
-Enter and Space click when focused, a tap clicks once, disabled buttons are skipped by Tab and read as disabled. As a
-popover's trigger it reads as expanded while open (`Selectable::open`). `.toggled(bool)` makes a toggle button
-(`aria-pressed`, selected look while on); `.loading(bool)` keeps its look, focus and Tab stop but ignores hover,
-presses and keys; `.on_hover(f)` hears mouse and pen hover, never a tap (no sticky hover on touch screens). The
-visible box's height is a minimum and its label follows the OS text scale.
-
-| Parts (`ButtonPart`) | States it sets | Motion (`ButtonMotion`) |
-|---|---|---|
-| `Root` (hit box, focus ring; also GPUI `Styled`), `Surface` (visible box) | `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`, `Busy`, `Disabled` | `hover` (`theme.motion.hover`) |
-
-| Feature | gpui-kit | Flutter | React Aria / RN | Parallax |
-|---|---|---|---|---|
-| Toggle (`aria-pressed`) | `toggled` | `ToggleButtons` | `useToggleButton` | present |
-| Loading / pending | `loading` | — | `isPending` | present (`aria-busy`) |
-| App hover handler | `on_hover` | `onHover` | `onHoverChange` | present |
-| No hover after a tap | — | no hover on touch | `useHover` | present |
-| OS text scale | — | `textScaler` | `allowFontScaling` | present |
-| Tooltip shortcut, ButtonGroup, DropdownButton, long press, link variants | yes | some | some | deferred: separate widgets or part styles; long press via GPUI gestures later |
+`Button::new(id).variant(ButtonVariant::Primary).child("Save").on_click(…)`: variants, sizes, toggled and loading
+modes, the touch-target minimum and its parts: [widgets-button.md](widgets-button.md).
 
 ## Adding a widget
 

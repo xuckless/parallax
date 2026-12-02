@@ -15,17 +15,18 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
-    Interactivity, IntoElement, MouseButton, ParentElement, PointerDevice, PointerSource,
-    Refineable as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
-    StyleRefinement, Styled, Toggled, Window, div, prelude::FluentBuilder as _, relative,
-    transparent_black,
+    Interactivity, IntoElement, MouseButton, ParentElement, RenderOnce, Role, SharedString,
+    Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, Window, div,
+    prelude::FluentBuilder as _, relative, transparent_black,
 };
 use parallax_motion::{Motion, Transition};
 
 use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, PartStyles,
-    RoleOverride, Selectable, State, StateStyle, StyledExt as _,
+    RoleOverride, Selectable, State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    part_style::{Pointer, apply_part},
+    pointer::hover_by_touch,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -149,18 +150,6 @@ fn background(look: ButtonColors, selected: bool, hovered: bool) -> Hsla {
         (true, _) => look.hover,
         (false, true) => look.active,
         (false, false) => look.rest,
-    }
-}
-
-/// Whether a hover change came from a finger: the event being dispatched says so, or, when GPUI re-checks hover
-/// while drawing (after a tap moved the pointer), the window's last input was a touch.
-///
-/// A finger's "hover" never counts, so a tap leaves no hover colour behind on a touch screen (React Aria's
-/// `useHover` ignores emulated hover after touch). Mouse and pen hover does.
-pub(crate) fn hover_by_touch(source: Option<PointerSource>, last_input_was_touch: bool) -> bool {
-    match source {
-        Some(source) => source.device == PointerDevice::Touch,
-        None => last_input_was_touch,
     }
 }
 
@@ -327,30 +316,6 @@ impl Button {
         self
     }
 
-    /// Refines `part` in every state, over the theme's look.
-    pub fn part(mut self, part: ButtonPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the button is in `state`: `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`,
-    /// `Busy` or `Disabled`.
-    pub fn part_state(
-        mut self,
-        part: ButtonPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the button's transitions, starting from the theme's.
-    pub fn motion(mut self, build: impl FnOnce(ButtonMotion) -> ButtonMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
-
     /// Sets the label exposed to accessibility clients.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
@@ -408,6 +373,16 @@ impl Button {
         self
     }
 }
+
+crate::state_style::stylable!(
+    Button,
+    ButtonPart,
+    parts,
+    "Refines `part` while the button is in `state`: `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`, `Busy` or `Disabled`.",
+    ButtonMotion,
+    motion,
+    "Changes the button's transitions, starting from the theme's.",
+);
 
 impl Selectable for Button {
     fn selected(self, selected: bool) -> Self {
@@ -497,10 +472,6 @@ impl RenderOnce for Button {
         .into_iter()
         .flatten()
         .collect();
-        let pressed = self.parts.state_style(ButtonPart::Surface, State::Pressed);
-        let focus_ring = self
-            .parts
-            .state_style(ButtonPart::Root, State::FocusVisible);
         let trigger_without_click = enabled && self.expanded.is_some() && self.on_click.is_none();
         let visual = div()
             .id("visual")
@@ -521,15 +492,28 @@ impl RenderOnce for Button {
             // A neutral line height is geometry, not visual policy: `relative(1.)` makes the text box exactly the
             // font size, so the control's height sets where its label sits.
             .line_height(relative(1.))
-            .when(enabled, |this| {
-                this.group_active(GROUP, move |style| {
-                    let mut style = style.bg(look.active);
-                    style.refine(&pressed);
-                    style
-                })
-            })
-            .children(self.children)
-            .refine_style(&self.parts.resolve(ButtonPart::Surface, &states));
+            .children(self.children);
+        let pressed = match enabled {
+            true => vec![(
+                State::Pressed,
+                Pointer::Press,
+                StyleRefinement::default().bg(look.active),
+            )],
+            false => Vec::new(),
+        };
+        let visual = apply_part(
+            &self.parts,
+            ButtonPart::Surface,
+            visual,
+            &states,
+            &pressed,
+            Some(GROUP.into()),
+        );
+        let focus_ring = [(
+            State::FocusVisible,
+            Pointer::FocusVisible,
+            StyleRefinement::default().border_color(colors.ring),
+        )];
 
         self.base
             .group(GROUP)
@@ -541,11 +525,6 @@ impl RenderOnce for Button {
             .rounded(radius.md)
             .border(size.focus_ring_width)
             .border_color(transparent_black())
-            .focus_visible(move |style| {
-                let mut style = style.border_color(colors.ring);
-                style.refine(&focus_ring);
-                style
-            })
             .when_some(self.role.resolve(|| Role::Button), |this, role| {
                 this.role(role)
             })
@@ -579,11 +558,7 @@ impl RenderOnce for Button {
                     .on_hover({
                         let (state, on_hover) = (state.clone(), self.on_hover);
                         move |hovered, window, cx| {
-                            let by_touch = hover_by_touch(
-                                window.pointer_source(),
-                                window.last_input_was_touch(),
-                            );
-                            if *hovered && by_touch {
+                            if *hovered && hover_by_touch(window) {
                                 return;
                             }
                             state.update(cx, |state, _| state.hovered = *hovered);
@@ -610,7 +585,16 @@ impl RenderOnce for Button {
             })
             .child(visual)
             .refine_style(&self.style)
-            .refine_style(&self.parts.resolve(ButtonPart::Root, &states))
+            .map(|this| {
+                apply_part(
+                    &self.parts,
+                    ButtonPart::Root,
+                    this,
+                    &states,
+                    &focus_ring,
+                    None,
+                )
+            })
             .a11y_disabled(activity == Activity::Disabled)
     }
 }

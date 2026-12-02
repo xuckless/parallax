@@ -60,24 +60,12 @@ close button is `<id>-close` ("Close"). The newest modal dialog is marked modal 
 
 ## Parity
 
-| Feature | gpui-kit | Flutter | Radix / React Aria | RN (gorhom, paper) | Parallax |
-|---|---|---|---|---|---|
-| Scrolling body, fixed header and footer | yes | `scrollable` | CSS | `BottomSheetScrollView` | yes |
-| Width, sheet size | yes | `constraints` | CSS | yes | yes |
-| Safe area, keyboard | `window_safe_insets` | `viewInsets` | visualViewport | `keyboardBehavior` | yes |
-| Scroll lock behind | occluding layer | `ModalBarrier` | `RemoveScroll` / `usePreventScroll` | yes | yes |
-| No double answer while closing | yes | route pops once | yes | yes | yes |
-| Platform back closes the top one | n/a | `ModalRoute` | browser only | `onRequestClose` | yes |
-| Scrim press opt-out, close button, footer wrap, close all | yes | `barrierDismissible`, `OverflowBar` | `Dialog.Close` | paper `Dialog.Actions` | yes |
-| Initial focus choice | `autofocus` | `autofocus` | `onOpenAutoFocus` | n/a | deferred: first control, close button last |
-| Default OK/Cancel footer, element title | yes | `AlertDialog` | n/a | paper | deferred: compose two Buttons; `.header(el)` slot |
-| Handle to close a non-top dialog, non-modal dialog | `DialogHandle`, `overlay_interactive` | routes | `isNonModal` | n/a | deferred (sheets: undimmed detents) |
+Against gpui-kit, Flutter, Radix / React Aria and React Native, with what is deferred:
+[widgets-dialog-parity.md](widgets-dialog-parity.md).
 
 ## Tests
 
-`cargo test -p parallax-widgets dialog`: gpui-base's rows ([tests.rs](../crates/widgets/src/dialog/tests.rs)) and
-one row per gap closed in the completeness round ([tests/fixes.rs](../crates/widgets/src/dialog/tests/fixes.rs)).
-Demo rows: examples/widgets' Overlays screen ([widgets-checks.md](widgets-checks.md)).
-Android back (API 35 emulator, 2026-12-02): with "Delete…" open, `adb shell input keyevent 4` closes it ("Last:
-Kept") and the Activity stays; on "Details" the first back hides the keyboard, the second closes the sheet, a third
-with nothing open finishes the Activity.
+`cargo test -p parallax-widgets dialog`: gpui-base's rows ([tests.rs](../crates/widgets/src/dialog/tests.rs)), one row
+per gap closed later ([tests/fixes.rs](../crates/widgets/src/dialog/tests/fixes.rs)); demo rows: examples/widgets'
+Overlays screen ([widgets-checks.md](widgets-checks.md)). Android back (API 35 emulator, 2026-12-02): `adb shell input
+keyevent 4` closes "Delete…" ("Last: Kept"), hides the keyboard then closes "Details", then finishes the Activity.

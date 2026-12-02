@@ -280,7 +280,35 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `TextFieldEvent` gained `Focus` and `Blur`. `text_field::bind_keys` now runs first in `parallax_widgets::init`, so
   a combobox's arrows still move its list.
 
+### Changed (shared widget rules, review fixes; nothing published yet)
+
+- `parallax-widgets`: one rule each, shared by every widget. Moving a highlight (`roving::step`: radio groups gain
+  Home and End); type-ahead (module `type_ahead`: a repeated letter cycles in menus and the virtual list too, as in a
+  select; `TypeAhead::push` and `is_typing` take the widget's window, `select_list::TYPE_AHEAD_TIMEOUT` and
+  `virtual_list::TYPE_SELECT_TIMEOUT` became `type_ahead::LISTBOX_TIMEOUT` / `GRID_LIST_TIMEOUT`); a touch's hover
+  and press (a pen hovers like a mouse everywhere, React Aria's `useHover`; a pen's tap takes the touch path in the
+  segmented control and combobox); Flutter's `Dismissible` (`swipe::Dismiss`, theme `lists.swipe_dismiss` replacing
+  `full_swipe_fraction` and `swipe_fling_velocity`, and `feedback.toast.swipe_dismiss`; `toast::swipe_end` and
+  `SwipeEnd` are gone): a list row's full swipe now also needs a fling mostly along the row, and a fling back
+  returns it; RTL flips (`swipe::physical_right`, `side_on` and `Swipe::rest` take a `LayoutDirection`).
+- `parallax-widgets` styling: every widget's `.part`, `.part_state` and `.motion` have one signature
+  (`state_style::stylable!`); `.motion` takes `Fn` (was `FnOnce` on most widgets) and `Customize<T>` is
+  `Rc<dyn Fn(T) -> T>`; `Tooltip`, `VirtualList` and `ListSection` gain `.part_state`. `PartStyles::then` and
+  `forward` layer and carry part styles. A list row's own styles now layer state by state with the list's.
+- `parallax-widgets` combobox: the focused text field is the combobox node (`Role::EditableComboBox`, expanded,
+  has-popup, autocomplete, controls); the wrapper takes no role (`SelectRoot::semantics` / `ComboboxRoot::semantics`,
+  `Semantics::{Root, Input}`). Web semantics maps `EditableComboBox` to a text field.
+
+### Fixed (review)
+
+- `parallax-widgets`: Tab or Shift+Tab in an open menu, select or combobox inside a modal dialog no longer moves
+  focus to the page behind it; a context menu mounted open places itself at its element, not at the window's
+  corner; a popup's side check leaves room for its offset; an armed Material pull to refresh dragged back past the
+  top stays armed until release (Flutter's `_checkDragOffset`); the virtual list's Shift range follows a reordered
+  row and starts over on new data, and Select All reports only a change.
+
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
+
 
 Motion (ROADMAP.md, Phase 7), opening the v0.3.x line: the new `parallax-motion` crate, re-exported by `parallax`, with
 Flutter's curves, tweens, `AnimationController` and page stack, flutter_animate's chains, React Native Reanimated's

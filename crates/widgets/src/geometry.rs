@@ -26,3 +26,15 @@ impl Placement {
         }
     }
 }
+
+/// Right to left swaps the left and right sides (a sheet from the start edge comes from the right).
+impl crate::layout_direction::Mirror for Placement {
+    fn mirrored(self) -> Self {
+        match self {
+            Placement::Left => Placement::Right,
+            Placement::Right => Placement::Left,
+            Placement::Top => Placement::Top,
+            Placement::Bottom => Placement::Bottom,
+        }
+    }
+}

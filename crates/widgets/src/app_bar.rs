@@ -14,7 +14,7 @@ use parallax_motion::{Motion, Transition, navigator::Navigator};
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, Customize, LayoutDirection, MotionTokens, PartStyles,
-    State, StateStyle, StyledExt as _,
+    State, StyledExt as _,
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
 };
 
@@ -254,30 +254,17 @@ impl AppBar {
         self.safe_area = safe_area;
         self
     }
-
-    /// Refines `part` in every state, over the theme's look.
-    pub fn part(mut self, part: AppBarPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while in `state`: `ScrolledUnder`.
-    pub fn part_state(
-        mut self,
-        part: AppBarPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    /// Changes the transitions, starting from the theme's.
-    pub fn motion(mut self, build: impl FnOnce(AppBarMotion) -> AppBarMotion + 'static) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    AppBar,
+    AppBarPart,
+    parts,
+    "Refines `part` while in `state`: `ScrolledUnder`.",
+    AppBarMotion,
+    motion,
+    "Changes the transitions, starting from the theme's.",
+);
 
 impl Styled for AppBar {
     fn style(&mut self) -> &mut StyleRefinement {

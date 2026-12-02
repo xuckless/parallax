@@ -13,7 +13,7 @@ use std::time::Duration;
 use gpui::{Hsla, Pixels, hsla, px};
 use parallax_motion::{Curves, Spring, Timing, Transition};
 
-use crate::{Appearance, ColorTokens};
+use crate::{Appearance, ColorTokens, swipe::Dismiss};
 
 /// A status: what a toast or badge says about its message. Picks a [`StatusColors`] row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -104,6 +104,8 @@ pub struct ToastTokens {
     pub spacing: Pixels,
     /// A status icon's box.
     pub icon: Pixels,
+    /// When a swipe sends a toast away: Flutter's `Dismissible` rule.
+    pub swipe_dismiss: Dismiss,
 }
 
 /// A progress bar.
@@ -219,7 +221,9 @@ impl FeedbackTokens {
                 duration: Duration::from_millis(4000),
                 spacing: px(12.),
                 icon: px(20.),
+                swipe_dismiss: Dismiss::DISMISSIBLE,
             },
+
             progress: ProgressTokens {
                 height: px(4.),
                 period: Duration::from_millis(1800),

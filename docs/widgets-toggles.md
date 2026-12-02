@@ -21,7 +21,7 @@ Every value is the app's: a control reports the next one (`on_change`) and the a
 |---|---|---|---|
 | Switch | Space, Enter toggle | click or tap on the control or its label; a horizontal drag moves the thumb, letting go past halfway flips it (Flutter's switch; a touch drag wins past the slop) | `Switch`, toggled, Click |
 | Check box | Space, Enter: unchecked or mixed → checked → unchecked | click or tap | `CheckBox`, toggled true/false/mixed, Click |
-| Radio | Space, Enter select; in a group arrows move *and* select, wrapping, skipping disabled radios, Left/Right swapped in RTL | click or tap selects; a checked radio is inert | `RadioButton`, toggled and selected, Click, "2 of 4"; the group is `RadioGroup` |
+| Radio | Space, Enter select; in a group arrows, Home and End move *and* select, wrapping, skipping disabled radios, Left/Right swapped in RTL (roving.rs, as tabs) | click or tap selects; a checked radio is inert | `RadioButton`, toggled and selected, Click, "2 of 4"; the group is `RadioGroup` |
 
 A radio group is one Tab stop (the focused, else checked, else first enabled radio). `selected_index` overrides each
 radio's `checked`; the group's `on_change(ix)` runs after the radio's own. `RadioGroup::disabled` disables every

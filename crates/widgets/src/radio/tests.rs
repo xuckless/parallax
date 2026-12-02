@@ -158,7 +158,15 @@ fn arrows_move_check_skip_disabled_radios_and_wrap(cx: &mut TestAppContext) {
         ("right", 0, "wraps past the last radio"),
         ("left", 3, "wraps before the first radio"),
         ("up", 1, "skips the disabled radio back"),
+        (
+            "end",
+            3,
+            "End reaches the last enabled radio (APG, as tabs)",
+        ),
+        ("home", 0, "Home reaches the first"),
+        ("down", 1, "and moves on from there"),
     ];
+
     for (key, checked, why) in rows {
         f.reports.borrow_mut().clear();
         f.key(key);
@@ -214,64 +222,6 @@ fn arrows_with_a_modifier_do_nothing(cx: &mut TestAppContext) {
     f.key("shift-up");
     assert_eq!(f.checked(), Some(0));
     assert!(f.reports.borrow().is_empty());
-}
-
-/// The pure rules behind the keys: (slots, start, step) → target, and the tab stop.
-#[test]
-fn step_and_tab_stop_tables() {
-    let slot = |disabled, checked, focused| Slot {
-        disabled,
-        checked,
-        focused,
-    };
-    let four = [
-        slot(false, false, false),
-        slot(false, true, false),
-        slot(true, false, false),
-        slot(false, false, false),
-    ];
-    let rows = [
-        (0, Step::Next, Some(1)),
-        (1, Step::Next, Some(3)),
-        (3, Step::Next, Some(0)),
-        (0, Step::Previous, Some(3)),
-        (3, Step::Previous, Some(1)),
-    ];
-    for (from, step, to) in rows {
-        assert_eq!(step_target(&four, from, step), to, "{from} {step:?}");
-    }
-    assert_eq!(
-        step_target(&[slot(true, false, false)], 0, Step::Next),
-        None
-    );
-
-    let stops = [
-        (
-            vec![slot(false, false, false), slot(false, true, false)],
-            Some(1),
-        ),
-        (
-            vec![slot(false, false, true), slot(false, true, false)],
-            Some(0),
-        ),
-        (
-            vec![slot(true, true, false), slot(false, false, false)],
-            Some(1),
-        ),
-        (vec![slot(true, false, false)], None),
-    ];
-    for (ix, (slots, stop)) in stops.into_iter().enumerate() {
-        assert_eq!(tab_stop(&slots), stop, "row {ix}");
-    }
-    for (key, rtl, step) in [
-        ("down", true, Some(Step::Next)),
-        ("right", false, Some(Step::Next)),
-        ("right", true, Some(Step::Previous)),
-        ("left", true, Some(Step::Next)),
-        ("a", false, None),
-    ] {
-        assert_eq!(arrow_step(key, rtl), step, "{key} rtl {rtl}");
-    }
 }
 
 struct Standalone {

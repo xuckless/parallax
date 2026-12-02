@@ -25,7 +25,7 @@ const CONTEXT: &str = "Root";
 /// regardless of how many controls exist behind a modal. GPUI exposes traversal
 /// but not candidate enumeration. This scan is synchronous: only the final
 /// focus path is published at the next draw, not the background candidates.
-fn advance_focus(
+pub(crate) fn advance_focus(
     window: &mut Window,
     cx: &mut App,
     mut advance: impl FnMut(&mut Window, &mut App),
@@ -328,7 +328,7 @@ mod tests {
     use super::*;
     use crate::FocusTrapElement as _;
     use crate::test_support::init_with_theme;
-    use gpui::{FocusHandle, Subscription, TestAppContext, VisualTestContext, px};
+    use gpui::{FocusHandle, Focusable as _, Subscription, TestAppContext, VisualTestContext, px};
     use std::cell::Cell;
 
     struct TrapContent {
@@ -707,5 +707,145 @@ mod tests {
             viewport.height,
             "bar at {bounds:?}, viewport {viewport:?}"
         );
+    }
+
+    /// Which open dropdown a trap holds.
+    #[derive(Clone, Copy, Debug)]
+    enum Dropdown {
+        Menu,
+        Select,
+        Combobox,
+    }
+
+    /// A background stop, then a modal trap holding a dropdown and one more control.
+    struct DropdownInTrap {
+        background: FocusHandle,
+        container: FocusHandle,
+        trigger: FocusHandle,
+        other: FocusHandle,
+        select: Entity<crate::SelectState>,
+        combobox: Entity<crate::ComboboxState>,
+        kind: Dropdown,
+    }
+
+    impl Render for DropdownInTrap {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            use crate::MenuBuilder as _;
+            let dropdown = match self.kind {
+                Dropdown::Menu => crate::DropdownMenu::new("menu")
+                    .trigger(
+                        crate::Button::new("menu-button")
+                            .track_focus(&self.trigger)
+                            .child("Edit"),
+                    )
+                    .items([crate::MenuItem::new("Cut"), crate::MenuItem::new("Paste")])
+                    .into_any_element(),
+                Dropdown::Select => crate::Select::new("select", &self.select).into_any_element(),
+                Dropdown::Combobox => {
+                    crate::Combobox::new("combobox", &self.combobox).into_any_element()
+                }
+            };
+            div()
+                .tab_group()
+                .size_full()
+                .child(
+                    div()
+                        .id("background")
+                        .track_focus(&self.background)
+                        .tab_index(0)
+                        .size(px(1.)),
+                )
+                .child(
+                    div()
+                        .id("trap")
+                        .track_focus(&self.container)
+                        .tab_stop(false)
+                        .child(dropdown)
+                        .child(
+                            div()
+                                .id("other")
+                                .track_focus(&self.other)
+                                .tab_index(0)
+                                .size(px(1.)),
+                        )
+                        .focus_trap("modal", &self.container),
+                )
+        }
+    }
+
+    /// Review A2 #1: Tab or Shift+Tab in an open menu, select or combobox inside a modal trap closes it and keeps
+    /// focus in the trap (Root's `advance_focus`), instead of reaching the page behind.
+    #[gpui::test]
+    fn tab_in_an_open_dropdown_stays_in_the_focus_trap(cx: &mut TestAppContext) {
+        cx.update(init_with_theme);
+        let rows = [
+            (Dropdown::Menu, "tab"),
+            (Dropdown::Menu, "shift-tab"),
+            (Dropdown::Select, "tab"),
+            (Dropdown::Select, "shift-tab"),
+            (Dropdown::Combobox, "tab"),
+            (Dropdown::Combobox, "shift-tab"),
+        ];
+        for (kind, key) in rows {
+            let (view, cx) = cx.add_window_view(move |window, cx| {
+                let content = cx.new(|cx| DropdownInTrap {
+                    background: cx.focus_handle().tab_stop(true),
+                    container: cx.focus_handle(),
+                    trigger: cx.focus_handle(),
+                    other: cx.focus_handle().tab_stop(true),
+                    select: cx.new(|cx| {
+                        crate::SelectState::new(
+                            vec![
+                                crate::SelectItem::new("Apple"),
+                                crate::SelectItem::new("Pear"),
+                            ],
+                            None,
+                            cx,
+                        )
+                    }),
+                    combobox: cx.new(|cx| {
+                        crate::ComboboxState::new(
+                            vec![
+                                crate::SelectItem::new("Rust"),
+                                crate::SelectItem::new("Ruby"),
+                            ],
+                            None,
+                            |cx| crate::text_field::TextField::new("field", cx),
+                            window,
+                            cx,
+                        )
+                    }),
+                    kind,
+                });
+                Root::new(content, window, cx)
+            });
+            cx.update(|window, _| window.activate_window());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let content = view.read_with(cx, |root, _| root.view.clone());
+            let content: Entity<DropdownInTrap> = content.downcast().expect("the trap view");
+            let focus = content.read_with(cx, |this, cx| match this.kind {
+                Dropdown::Menu => this.trigger.clone(),
+                Dropdown::Select => this.select.focus_handle(cx),
+                Dropdown::Combobox => this.combobox.focus_handle(cx),
+            });
+            cx.update(|window, cx| window.focus(&focus, cx));
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            crate::button::tests::press(cx, "down");
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            crate::button::tests::press(cx, key);
+            cx.run_until_parked();
+            let (container, background) = content.read_with(cx, |this, _| {
+                (this.container.clone(), this.background.clone())
+            });
+            cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                assert!(
+                    container.contains_focused(window, cx),
+                    "{kind:?} {key}: focus left the trap"
+                );
+                assert!(!background.is_focused(window), "{kind:?} {key}");
+            });
+        }
     }
 }

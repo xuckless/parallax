@@ -26,8 +26,7 @@ use parallax_motion::{Motion, Transition};
 use web_time::Instant;
 
 use crate::{
-    ActiveTheme as _, Customize, LayoutDirection, MotionTokens, PartStyles, State, StateStyle,
-    StyledExt as _,
+    ActiveTheme as _, Customize, LayoutDirection, MotionTokens, PartStyles, State, StyledExt as _,
 };
 
 /// A scroll position a scrollbar reads and sets (gpui-kit's `ScrollbarHandle`).
@@ -373,35 +372,17 @@ impl Scrollbar {
         self.mode = Some(mode);
         self
     }
-
-    pub fn part(
-        mut self,
-        part: ScrollbarPart,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` in `state`: `Hovered` (the pointer on the thumb), `Pressed` (dragging).
-    pub fn part_state(
-        mut self,
-        part: ScrollbarPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    pub fn motion(
-        mut self,
-        build: impl FnOnce(ScrollbarMotion) -> ScrollbarMotion + 'static,
-    ) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    Scrollbar,
+    ScrollbarPart,
+    parts,
+    "Refines `part` in `state`: `Hovered` (the pointer on the thumb), `Pressed` (dragging).",
+    ScrollbarMotion,
+    motion,
+    "Changes its transitions, starting from the theme's.",
+);
 
 impl Styled for Scrollbar {
     fn style(&mut self) -> &mut StyleRefinement {
@@ -666,7 +647,10 @@ fn bar(
                         });
                     }
                     false => {
-                        let view = along_size(axis, viewport.size);
+                        let view = match axis {
+                            Axis::Vertical => viewport.size.height,
+                            Axis::Horizontal => viewport.size.width,
+                        };
                         let to = page_toward(current, start, pointer, view, geometry.extent);
                         handle.set_offset(with_along(axis, offset, to));
                         state.update(cx, |_, cx| cx.notify());
@@ -729,13 +713,6 @@ fn along(axis: Axis, position: Point<Pixels>) -> Pixels {
     match axis {
         Axis::Vertical => position.y,
         Axis::Horizontal => position.x,
-    }
-}
-
-fn along_size(axis: Axis, size: Size<Pixels>) -> Pixels {
-    match axis {
-        Axis::Vertical => size.height,
-        Axis::Horizontal => size.width,
     }
 }
 

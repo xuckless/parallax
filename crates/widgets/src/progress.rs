@@ -29,7 +29,7 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, Customize, LayoutDirection, PartStyles, State, StateStyle, StyledExt as _,
+    ActiveTheme as _, Customize, LayoutDirection, PartStyles, State, StyledExt as _,
     animate::{Tracked, cycle},
     theme_feedback::FeedbackMotionTokens,
 };
@@ -173,35 +173,17 @@ impl ProgressBar {
         self.value_text = Some(text.into());
         self
     }
-
-    pub fn part(
-        mut self,
-        part: ProgressPart,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// Refines `part` while the bar is `Busy` (endless).
-    pub fn part_state(
-        mut self,
-        part: ProgressPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    pub fn motion(
-        mut self,
-        build: impl FnOnce(ProgressMotion) -> ProgressMotion + 'static,
-    ) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    ProgressBar,
+    ProgressPart,
+    parts,
+    "Refines `part` while the bar is `Busy` (endless).",
+    ProgressMotion,
+    motion,
+    "Changes its transitions, starting from the theme's.",
+);
 
 /// `value`'s place in the range `min..=max`, `0..=1`; nothing in an empty range.
 pub(crate) fn fraction(value: f32, min: f32, max: f32) -> f32 {

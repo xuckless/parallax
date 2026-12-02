@@ -24,7 +24,7 @@ use gpui::{
 use parallax_motion::{Curves, Timing};
 
 use crate::{
-    ActiveTheme as _, Customize, PartStyles, State, StateStyle, StyledExt as _,
+    ActiveTheme as _, Customize, PartStyles, State, StyledExt as _,
     animate::cycle,
     theme_feedback::{SkeletonEffect, SkeletonTokens},
 };
@@ -105,35 +105,17 @@ impl Skeleton {
         self.effect = Some(effect);
         self
     }
-
-    pub fn part(
-        mut self,
-        part: SkeletonPart,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part(part, build);
-        self
-    }
-
-    /// A skeleton is always `Busy`; `part_state(part, State::Busy, …)` is the same as `part`.
-    pub fn part_state(
-        mut self,
-        part: SkeletonPart,
-        state: State,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.parts = self.parts.part_state(part, state, build);
-        self
-    }
-
-    pub fn motion(
-        mut self,
-        build: impl FnOnce(SkeletonMotion) -> SkeletonMotion + 'static,
-    ) -> Self {
-        self.motion = Some(Box::new(build));
-        self
-    }
 }
+
+crate::state_style::stylable!(
+    Skeleton,
+    SkeletonPart,
+    parts,
+    "A skeleton is always `Busy`; `part_state(part, State::Busy, …)` is the same as `part`.",
+    SkeletonMotion,
+    motion,
+    "Changes its transitions, starting from the theme's.",
+);
 
 impl Styled for Skeleton {
     fn style(&mut self) -> &mut StyleRefinement {
