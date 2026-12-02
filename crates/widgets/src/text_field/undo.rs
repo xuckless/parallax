@@ -63,7 +63,10 @@ impl UndoHistory {
             return;
         }
         // shouldChangeUndoStack.
-        let composing = value.composing.as_ref().is_some_and(|range| !range.is_empty());
+        let composing = value
+            .composing
+            .as_ref()
+            .is_some_and(|range| !range.is_empty());
         if composing && self.composing == Composing::Skipped {
             return;
         }
@@ -124,7 +127,10 @@ impl UndoHistory {
 
     /// The throttle's timer firing: a window opened `THROTTLE` ago pushes its latest value (`_UndoStack.push`).
     fn flush(&mut self, now: Instant) {
-        let Some(pending) = self.pending.take_if(|pending| now - pending.opened >= THROTTLE) else {
+        let Some(pending) = self
+            .pending
+            .take_if(|pending| now - pending.opened >= THROTTLE)
+        else {
             return;
         };
         if pending.value == self.list[self.index] {
@@ -197,11 +203,7 @@ mod tests {
             (
                 "undo during the throttle window restores the current value",
                 Composing::Skipped,
-                vec![
-                    Push(0, value("a")),
-                    Undo(100, Some("")),
-                    Redo(100, None),
-                ],
+                vec![Push(0, value("a")), Undo(100, Some("")), Redo(100, None)],
             ),
             (
                 "a push after undo drops the redo branch",

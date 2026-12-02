@@ -1,15 +1,18 @@
-//! Paints the field's one shaped line, its selection or caret, the composing underline, and the selection overlay
-//! (handles, toolbar, magnifier) as plain shapes in the theme's colours; listens for the selection gestures GPUI
-//! delivers outside the field's own mouse-down (docs/text-selection.md).
+//! Paints the field's text (one line, or wrapped lines in a multi-line field), its selection or caret, the composing
+//! underline, and the selection overlay (handles, toolbar, magnifier) as plain shapes in the theme's colours; scrolls
+//! the text inside the field so the caret stays in view (Flutter's `EditableText` viewport); listens for the
+//! selection gestures GPUI delivers outside the field's own mouse-down (docs/text-selection.md).
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::{
-    App, AvailableSpace, Bounds, DispatchPhase, Element, ElementId, ElementInputHandler, Entity,
-    GlobalElementId, InspectorElementId, IntoElement, LayoutId, LongPressEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, PointerDevice,
-    ShapedLine, SharedString, Size, Style, TextAlign, TextRun, TouchDragEvent, TouchDragStart,
-    TouchPhase, UnderlineStyle, Window, canvas, fill, point, px, relative, size,
+    App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId,
+    ElementInputHandler, Entity, GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId,
+    LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels,
+    Point, PointerDevice, ScrollEvent, ShapedLine, SharedString, Size, Style, TextAlign, TextRun,
+    TouchDragEvent, TouchDragStart, TouchPhase, UnderlineStyle, Window, WrappedLine, canvas, fill,
+    point, px, relative, size,
 };
 use parallax_ext::text_selection::{
     Affinity, Clipboard, Handle, HandleGeometry, HandleType, Input, MagnifierGeometry, TextLayout,
@@ -18,11 +21,15 @@ use parallax_ext::text_selection::{
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::look::{self, Tokens};
-use super::{Changes, TOOLBAR, TextField, ToolbarAction};
+use super::{Changes, LineMode, Reveal, TOOLBAR, TextField, ToolbarAction};
 
 /// The masking character, one per character of a secure field's text: the one GPUI's accessibility tree uses
 /// (patch 0081).
 const MASK: char = gpui::PASSWORD_MASKING_CHARACTER;
+
+/// Flutter's `EditableText.scrollPadding` default (`EdgeInsets.all(20)`): the room kept around the caret when a
+/// focused field is scrolled into view.
+const SCROLL_PADDING: Pixels = px(20.);
 
 /// A byte offset in the field's text as one in the text drawn: the same, or as many masks as characters before it.
 pub(super) fn shown_offset(visibility: TextVisibility, content: &str, offset: usize) -> usize {
@@ -35,7 +42,7 @@ pub(super) fn shown_offset(visibility: TextVisibility, content: &str, offset: us
 /// A byte offset in the text drawn as one in the field's text.
 fn content_offset(visibility: TextVisibility, content: &str, shown: usize) -> usize {
     match visibility {
-        TextVisibility::Plain => shown,
+        TextVisibility::Plain => shown.min(content.len()),
         TextVisibility::Obscured => content
             .char_indices()
             .nth(shown / MASK.len_utf8())
@@ -51,21 +58,244 @@ fn shown_text(visibility: TextVisibility, content: &str) -> SharedString {
     }
 }
 
-/// The shaped line as `parallax_ext`'s layout: one line in `bounds`, byte offsets into the field's text, words by
-/// Unicode's rules.
+/// One visual row of shaped text, in offsets of the text drawn: a hard line, or a piece of one its wrap made.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Row {
+    pub start: usize,
+    pub end: usize,
+    /// Its hard line (paragraph) in `Shaped::paragraphs`.
+    paragraph: usize,
+    /// Where it starts in its paragraph's unwrapped layout.
+    x0: Pixels,
+}
+
+/// The text drawn, shaped: one wrapped line per hard line, and the rows they make, `line_height` apart.
+pub(super) struct Shaped {
+    /// Each hard line's start in the text drawn, and its layout.
+    paragraphs: Vec<(usize, WrappedLine)>,
+    pub rows: Vec<Row>,
+    pub line_height: Pixels,
+    /// The widest row.
+    pub width: Pixels,
+}
+
+impl Shaped {
+    /// Shapes `text` in `runs`; wraps at `wrap_width` when given (a multi-line field).
+    fn new(
+        text: SharedString,
+        runs: &[TextRun],
+        font_size: Pixels,
+        wrap_width: Option<Pixels>,
+        line_height: Pixels,
+        window: &Window,
+    ) -> Self {
+        let lines = window
+            .text_system()
+            .shape_text(text, font_size, runs, wrap_width, None)
+            .unwrap_or_default();
+        let mut paragraphs = Vec::new();
+        let mut rows = Vec::new();
+        let mut start = 0;
+        for (paragraph, line) in lines.into_iter().enumerate() {
+            let layout = &line.unwrapped_layout;
+            let breaks: Vec<usize> = line
+                .wrap_boundaries()
+                .iter()
+                .map(|wrap| layout.runs[wrap.run_ix].glyphs[wrap.glyph_ix].index)
+                .collect();
+            let starts = std::iter::once(0).chain(breaks.iter().copied());
+            let ends = breaks.iter().copied().chain(std::iter::once(line.len()));
+            for (row_start, row_end) in starts.zip(ends) {
+                rows.push(Row {
+                    start: start + row_start,
+                    end: start + row_end,
+                    paragraph,
+                    x0: layout.x_for_index(row_start),
+                });
+            }
+            let next = start + line.len() + 1;
+            paragraphs.push((start, line));
+            start = next;
+        }
+        let mut shaped = Self {
+            paragraphs,
+            rows,
+            line_height,
+            width: px(0.),
+        };
+        shaped.width = (0..shaped.rows.len())
+            .map(|row| shaped.x(row, shaped.rows[row].end))
+            .fold(px(0.), Pixels::max);
+        shaped
+    }
+
+    /// The text drawn.
+    #[cfg(test)]
+    pub fn text(&self) -> String {
+        let lines: Vec<&str> = self
+            .paragraphs
+            .iter()
+            .map(|(_, line)| line.text.as_ref())
+            .collect();
+        lines.join("\n")
+    }
+
+    /// The rows' total height.
+    pub fn height(&self) -> Pixels {
+        self.line_height * self.rows.len().max(1) as f32
+    }
+
+    /// The row an offset's caret sits on: at a soft wrap, `Upstream` is the end of the row before it, `Downstream`
+    /// the start of the row after it.
+    fn row_of(&self, shown: usize, affinity: Affinity) -> usize {
+        let last_of_paragraph = |row: usize| {
+            self.rows
+                .get(row + 1)
+                .is_none_or(|next| next.paragraph != self.rows[row].paragraph)
+        };
+        let downstream = self.rows.iter().enumerate().position(|(index, row)| {
+            shown >= row.start
+                && (shown < row.end || (shown == row.end && last_of_paragraph(index)))
+        });
+        let upstream = self
+            .rows
+            .iter()
+            .position(|row| shown > row.start && shown <= row.end);
+        match affinity {
+            Affinity::Upstream => upstream.or(downstream),
+            Affinity::Downstream => downstream.or(upstream),
+        }
+        .unwrap_or(self.rows.len().saturating_sub(1))
+    }
+
+    /// `shown`'s x on `row`, from the row's start.
+    fn x(&self, row: usize, shown: usize) -> Pixels {
+        let row = self.rows[row];
+        let (start, line) = &self.paragraphs[row.paragraph];
+        line.unwrapped_layout
+            .x_for_index(shown.saturating_sub(*start))
+            - row.x0
+    }
+
+    /// The offset on `row` closest to `x` (from the row's start).
+    fn index_at(&self, row: usize, x: Pixels) -> usize {
+        let row = self.rows[row];
+        let (start, line) = &self.paragraphs[row.paragraph];
+        (start + line.unwrapped_layout.closest_index_for_x(x + row.x0)).clamp(row.start, row.end)
+    }
+
+    /// Paints every hard line, its first row at `origin` plus its rows' offset.
+    fn paint(&self, origin: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        for (paragraph, (_, line)) in self.paragraphs.iter().enumerate() {
+            let first = self
+                .rows
+                .iter()
+                .position(|row| row.paragraph == paragraph)
+                .unwrap_or(0);
+            let at = point(origin.x, origin.y + self.line_height * first as f32);
+            if let Err(error) = line.paint(at, self.line_height, TextAlign::Left, None, window, cx)
+            {
+                log::error!("cannot paint the text field: {error:#}");
+            }
+        }
+    }
+}
+
+/// The shaped text as `parallax_ext`'s layout: byte offsets into the field's text, words by Unicode's rules, the
+/// rows scrolled to `origin`.
 pub(super) struct ShapedField<'a> {
     pub content: &'a str,
     /// `None` while the placeholder shows.
-    pub line: Option<&'a ShapedLine>,
+    pub shaped: Option<&'a Shaped>,
+    /// The field's text area on screen (`paintBounds`).
     pub bounds: Bounds<Pixels>,
+    /// Where the text's first row starts on screen: `bounds`' origin less the scroll.
+    pub origin: Point<Pixels>,
     pub visibility: TextVisibility,
 }
 
 impl ShapedField<'_> {
-    pub(super) fn x(&self, offset: usize) -> Pixels {
-        self.line.map_or(px(0.), |line| {
-            line.x_for_index(shown_offset(self.visibility, self.content, offset))
+    fn shown(&self, offset: usize) -> usize {
+        shown_offset(
+            self.visibility,
+            self.content,
+            offset.min(self.content.len()),
+        )
+    }
+
+    /// The caret's top-left at `offset`, from the text's origin.
+    pub(super) fn local(&self, offset: usize, affinity: Affinity) -> Point<Pixels> {
+        self.shaped.map_or(Point::default(), |shaped| {
+            let shown = self.shown(offset);
+            let row = shaped.row_of(shown, affinity);
+            point(shaped.x(row, shown), shaped.line_height * row as f32)
         })
+    }
+
+    fn line_height(&self) -> Pixels {
+        self.shaped
+            .map_or(self.bounds.size.height, |shaped| shaped.line_height)
+    }
+
+    /// `offset`'s row, as an index.
+    fn row(&self, offset: usize) -> usize {
+        self.shaped.map_or(0, |shaped| {
+            shaped.row_of(self.shown(offset), Affinity::Downstream)
+        })
+    }
+
+    /// How many rows the field shows at once (at least one): a page.
+    pub(super) fn page_rows(&self) -> usize {
+        ((self.bounds.size.height / self.line_height()).floor() as usize).max(1)
+    }
+
+    /// The offset `rows` rows above (negative) or below `offset`, at `x` (from the text's start) or `offset`'s own;
+    /// `None` past the first or last row. Returns the x used, so a run of vertical moves keeps its column (Flutter's
+    /// `VerticalCaretMovementRun`).
+    pub(super) fn vertical(
+        &self,
+        offset: usize,
+        rows: isize,
+        x: Option<Pixels>,
+    ) -> Option<(usize, Pixels)> {
+        let shaped = self.shaped?;
+        let x = x.unwrap_or(self.local(offset, Affinity::Downstream).x);
+        let row = self.row(offset).checked_add_signed(rows)?;
+        (row < shaped.rows.len()).then(|| {
+            let shown = shaped.index_at(row, x);
+            (content_offset(self.visibility, self.content, shown), x)
+        })
+    }
+
+    /// The highlight rectangles for `range`, one per row it covers, on screen; an empty range is its caret's
+    /// zero-width rectangle.
+    pub(super) fn range_rects(&self, range: Range<usize>) -> Vec<Bounds<Pixels>> {
+        let empty = || {
+            let caret = self.caret_rect(range.start, Affinity::Downstream);
+            vec![Bounds::new(caret.origin, size(px(0.), caret.size.height))]
+        };
+        let Some(shaped) = self.shaped else {
+            return empty();
+        };
+        let (start, end) = (self.shown(range.start), self.shown(range.end));
+        let rects: Vec<_> = shaped
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| (index, start.max(row.start), end.min(row.end)))
+            .filter(|(_, from, to)| from < to)
+            .map(|(index, from, to)| {
+                let top = self.origin.y + shaped.line_height * index as f32;
+                Bounds::from_corners(
+                    point(self.origin.x + shaped.x(index, from), top),
+                    point(
+                        self.origin.x + shaped.x(index, to),
+                        top + shaped.line_height,
+                    ),
+                )
+            })
+            .collect();
+        if rects.is_empty() { empty() } else { rects }
     }
 }
 
@@ -75,8 +305,12 @@ impl TextLayout for ShapedField<'_> {
     }
 
     fn position_for_point(&self, point: Point<Pixels>) -> usize {
-        self.line.map_or(0, |line| {
-            let shown = line.closest_index_for_x(point.x - self.bounds.left());
+        self.shaped.map_or(0, |shaped| {
+            let row = ((point.y - self.origin.y) / shaped.line_height)
+                .floor()
+                .max(0.) as usize;
+            let row = row.min(shaped.rows.len().saturating_sub(1));
+            let shown = shaped.index_at(row, point.x - self.origin.x);
             content_offset(self.visibility, self.content, shown)
         })
     }
@@ -89,24 +323,36 @@ impl TextLayout for ShapedField<'_> {
             .unwrap_or(offset..offset)
     }
 
-    fn line_at(&self, _offset: usize) -> Range<usize> {
-        0..self.content.len()
+    fn line_at(&self, offset: usize) -> Range<usize> {
+        match self.shaped {
+            Some(shaped) => {
+                let row = shaped.rows[self.row(offset)];
+                content_offset(self.visibility, self.content, row.start)
+                    ..content_offset(self.visibility, self.content, row.end)
+            }
+            None => 0..self.content.len(),
+        }
     }
 
-    fn paragraph_at(&self, _offset: usize) -> Range<usize> {
-        0..self.content.len()
+    fn paragraph_at(&self, offset: usize) -> Range<usize> {
+        let start = self.content[..offset.min(self.content.len())]
+            .rfind('\n')
+            .map_or(0, |index| index + 1);
+        let end = self.content[offset.min(self.content.len())..]
+            .find('\n')
+            .map_or(self.content.len(), |index| offset + index);
+        start..end
     }
 
-    // One line: no soft wraps, so both affinities are the same caret.
-    fn caret_rect(&self, offset: usize, _: Affinity) -> Bounds<Pixels> {
+    fn caret_rect(&self, offset: usize, affinity: Affinity) -> Bounds<Pixels> {
         Bounds::new(
-            point(self.bounds.left() + self.x(offset), self.bounds.top()),
-            size(px(2.), self.bounds.size.height),
+            self.origin + self.local(offset, affinity),
+            size(px(2.), self.line_height()),
         )
     }
 
     fn preferred_line_height(&self) -> Pixels {
-        self.bounds.size.height
+        self.line_height()
     }
 
     fn bounds(&self) -> Bounds<Pixels> {
@@ -127,8 +373,12 @@ struct DrawnButton {
 }
 
 pub(super) struct Prepaint {
-    line: ShapedLine,
-    marker: PaintQuad,
+    shaped: Rc<Shaped>,
+    origin: Point<Pixels>,
+    scroll: Point<Pixels>,
+    max_scroll: Point<Pixels>,
+    markers: Vec<PaintQuad>,
+    caret: Option<Bounds<Pixels>>,
     overlay: DrawnOverlay,
 }
 
@@ -146,13 +396,13 @@ struct DrawnOverlay {
 /// The theme's overlay values.
 #[derive(Clone, Copy)]
 struct OverlayLook {
-    accent: gpui::Hsla,
-    toolbar: gpui::Hsla,
+    accent: Hsla,
+    toolbar: Hsla,
     toolbar_padding: Pixels,
     toolbar_height: Pixels,
     toolbar_radius: Pixels,
-    magnifier: gpui::Hsla,
-    magnifier_outline: gpui::Hsla,
+    magnifier: Hsla,
+    magnifier_outline: Hsla,
     magnifier_outline_width: Pixels,
     /// The field's padding and border: a long press or touch drag there is the field's.
     margin: Pixels,
@@ -172,6 +422,51 @@ impl OverlayLook {
             margin: look.padding + look.border_width,
         }
     }
+}
+
+/// What the field draws as text this frame: its text (masked when secure) with the composing range underlined, or
+/// the placeholder.
+fn text_and_runs(
+    field: &TextField,
+    window: &Window,
+    placeholder: Hsla,
+) -> (SharedString, Vec<TextRun>) {
+    let style = window.text_style();
+    let visibility = field.visibility();
+    let shown = |offset| shown_offset(visibility, &field.content, offset);
+    let (text, color) = if field.content.is_empty() {
+        (field.placeholder.clone(), placeholder)
+    } else {
+        (shown_text(visibility, &field.content), style.color)
+    };
+    let run = |len, underline| TextRun {
+        len,
+        font: style.font(),
+        color,
+        background_color: None,
+        underline,
+        strikethrough: None,
+    };
+    let underline = Some(UnderlineStyle {
+        color: Some(color),
+        thickness: px(1.),
+        wavy: false,
+    });
+    let runs = match (&field.marked, field.content.is_empty()) {
+        (Some(marked), false) => {
+            let marked = shown(marked.start)..shown(marked.end);
+            vec![
+                run(marked.start, None),
+                run(marked.len(), underline),
+                run(text.len() - marked.end, None),
+            ]
+        }
+        (Some(_), true) | (None, _) => vec![run(text.len(), None)],
+    }
+    .into_iter()
+    .filter(|run| run.len > 0)
+    .collect();
+    (text, runs)
 }
 
 impl Element for TextElement {
@@ -195,8 +490,31 @@ impl Element for TextElement {
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut style = Style::default();
         style.size.width = relative(1.).into();
-        style.size.height = window.line_height().into();
-        (window.request_layout(style, [], cx), ())
+        let line_height = window.line_height();
+        let field = self.field.read(cx);
+        let LineMode::Multi {
+            min_rows, max_rows, ..
+        } = field.lines
+        else {
+            style.size.height = line_height.into();
+            return (window.request_layout(style, [], cx), ());
+        };
+        // A multi-line field is as tall as its wrapped rows, between its least and most (Flutter's
+        // `minLines`/`maxLines`); past the most it scrolls.
+        let placeholder = field.part_looks(window, cx).placeholder;
+        let (text, runs) = text_and_runs(field, window, placeholder);
+        let font_size = window.text_style().font_size.to_pixels(window.rem_size());
+        let layout = window.request_measured_layout(style, move |known, available, window, _| {
+            let width = known.width.or(match available.width {
+                AvailableSpace::Definite(width) => Some(width),
+                AvailableSpace::MinContent | AvailableSpace::MaxContent => None,
+            });
+            let shaped = Shaped::new(text.clone(), &runs, font_size, width, line_height, window);
+            let rows = shaped.rows.len().max(min_rows);
+            let rows = max_rows.map_or(rows, |max| rows.min(max.max(min_rows)));
+            size(width.unwrap_or(shaped.width), line_height * rows as f32)
+        });
+        (layout, ())
     }
 
     fn prepaint(
@@ -210,70 +528,85 @@ impl Element for TextElement {
     ) -> Self::PrepaintState {
         let field = self.field.read(cx);
         let look = look::tokens(cx, field.editing);
-        let style = window.text_style();
+        let parts = field.part_looks(window, cx);
         let visibility = field.visibility();
-        let shown = |offset| shown_offset(visibility, &field.content, offset);
-        let (text, color) = if field.content.is_empty() {
-            (field.placeholder.clone(), look.placeholder)
-        } else {
-            (shown_text(visibility, &field.content), style.color)
+        let (text, runs) = text_and_runs(field, window, parts.placeholder);
+        let font_size = window.text_style().font_size.to_pixels(window.rem_size());
+        let wrap_width = match field.lines {
+            LineMode::Single => None,
+            LineMode::Multi { .. } => Some(bounds.size.width),
         };
-        let run = |len, underline| TextRun {
-            len,
-            font: style.font(),
-            color,
-            background_color: None,
-            underline,
-            strikethrough: None,
-        };
-        let underline = Some(UnderlineStyle {
-            color: Some(color),
-            thickness: px(1.),
-            wavy: false,
-        });
-        let runs: Vec<TextRun> = match &field.marked {
-            Some(marked) => {
-                let marked = shown(marked.start)..shown(marked.end);
-                vec![
-                    run(marked.start, None),
-                    run(marked.len(), underline),
-                    run(text.len() - marked.end, None),
-                ]
-            }
-            None => vec![run(text.len(), None)],
-        }
-        .into_iter()
-        .filter(|run| run.len > 0)
-        .collect();
-        let font_size = style.font_size.to_pixels(window.rem_size());
-        let line = window
-            .text_system()
-            .shape_line(text, font_size, &runs, None);
-        let (selected, cursor) = (field.selected(), field.selection.extent);
-        let x = |offset| bounds.left() + line.x_for_index(shown(offset));
-        let marker = if selected.is_empty() {
-            fill(
-                Bounds::new(
-                    point(x(cursor), bounds.top()),
-                    size(look.caret_width, bounds.size.height),
-                ),
-                look.accent,
-            )
-        } else {
-            fill(
-                Bounds::from_corners(
-                    point(x(selected.start), bounds.top()),
-                    point(x(selected.end), bounds.bottom()),
-                ),
-                look.selection,
-            )
-        };
-        let layout = ShapedField {
+        let shaped = Rc::new(Shaped::new(
+            text,
+            &runs,
+            font_size,
+            wrap_width,
+            window.line_height(),
+            window,
+        ));
+        let focused = field.focus_handle.is_focused(window);
+        let showing = (!field.content.is_empty()).then_some(&*shaped);
+        // The scroll keeps the caret in view (Flutter's `_scheduleShowCaretOnScreen` inside the field's own
+        // viewport), then stays within the text.
+        let unscrolled = ShapedField {
             content: &field.content,
-            line: (!field.content.is_empty()).then_some(&line),
+            shaped: showing,
             bounds,
+            origin: bounds.origin,
             visibility,
         };
+        let caret_width = parts.caret_width;
+        let caret = unscrolled.local(field.selection.extent, Affinity::Downstream);
+        let max_scroll = point(
+            (shaped.width + caret_width - bounds.size.width).max(px(0.)),
+            (shaped.height() - bounds.size.height).max(px(0.)),
+        );
+        let mut scroll = field.scroll;
+        if field.reveal != Reveal::Idle {
+            let follow = |scroll: Pixels, start: Pixels, end: Pixels, view: Pixels| {
+                scroll.max(end - view).min(start)
+            };
+            scroll.x = follow(scroll.x, caret.x, caret.x + caret_width, bounds.size.width);
+            scroll.y = follow(
+                scroll.y,
+                caret.y,
+                caret.y + shaped.line_height,
+                bounds.size.height,
+            );
+        }
+        let scroll = scroll.clamp(&Point::default(), &max_scroll);
+        let origin = bounds.origin - scroll;
+        let layout = ShapedField {
+            origin,
+            ..unscrolled
+        };
+        // Ask the scroll views around the field to show the caret, clear of the on-screen keyboard (Flutter's
+        // `showOnScreen` with `scrollPadding`): on focus, an edit, or the keyboard's inset changing (patch 0111).
+        let ime = window.insets().ime.bottom;
+        if focused && (field.reveal == Reveal::OnScreen || ime != field.ime_inset) {
+            let caret = layout.caret_rect(field.selection.extent, Affinity::Downstream);
+            let target = caret.dilate(SCROLL_PADDING);
+            let clear_bottom = window.viewport_size().height - ime;
+            let covered = (target.bottom() - clear_bottom).max(px(0.));
+            window.request_autoscroll(Bounds::new(
+                target.origin,
+                size(target.size.width, target.size.height + covered),
+            ));
+        }
+        let selected = field.selected();
+        let caret_shown = focused && selected.is_empty() && field.blink.read(cx).visible();
+        let markers = match selected.is_empty() {
+            true => Vec::new(),
+            false => layout
+                .range_rects(selected.clone())
+                .into_iter()
+                .map(|rect| fill(rect, parts.selection))
+                .collect(),
+        };
+        let caret = caret_shown.then(|| {
+            let rect = layout.caret_rect(field.selection.extent, Affinity::Downstream);
+            Bounds::new(rect.origin, size(caret_width, rect.size.height))
+        });
         let engine_field = field.engine_field(window);
         let overlay = field
             .selection_ui
@@ -282,6 +615,7 @@ impl Element for TextElement {
             .map(|engine| (engine, engine.overlay(&engine_field, &layout)));
         let changes_allowed =
             |changes: Changes| changes == Changes::Nothing || field.editing.edits();
+        let style = window.text_style();
         let (handles, toolbar, magnifier) = match overlay {
             Some((engine, overlay)) => (
                 overlay.handles,
@@ -298,8 +632,11 @@ impl Element for TextElement {
                         .map(|(_, label, action, _)| {
                             let runs = [TextRun {
                                 len: label.len(),
+                                font: style.font(),
                                 color: look.on_toolbar,
-                                ..run(0, None)
+                                background_color: None,
+                                underline: None,
+                                strikethrough: None,
                             }];
                             let label = window.text_system().shape_line(
                                 (*label).into(),
@@ -349,7 +686,10 @@ impl Element for TextElement {
             handles,
             toolbar,
             magnifier,
-            look: OverlayLook::of(&look),
+            look: OverlayLook {
+                accent: parts.caret,
+                ..OverlayLook::of(&look)
+            },
         };
         // On top of everything painted after the field: handles and the toolbar hang outside it.
         let drawn = overlay.clone();
@@ -361,8 +701,12 @@ impl Element for TextElement {
         on_top.layout_as_root(AvailableSpace::min_size(), window, cx);
         window.defer_draw(on_top, Point::default(), 1, None);
         Prepaint {
-            line,
-            marker,
+            shaped,
+            origin,
+            scroll,
+            max_scroll,
+            markers,
+            caret,
             overlay,
         }
     }
@@ -377,9 +721,10 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let (focus_handle, editing) = {
+        let (focus_handle, editing, caret_color) = {
             let field = self.field.read(cx);
-            (field.focus_handle.clone(), field.editing)
+            let parts = field.part_looks(window, cx);
+            (field.focus_handle.clone(), field.editing, parts.caret)
         };
         // A disabled field is no input target: no keyboard, IME or selection reaches it.
         if editing.selects() {
@@ -390,29 +735,51 @@ impl Element for TextElement {
             );
         }
         let focused = focus_handle.is_focused(window);
-        let selecting = !self.field.read(cx).selection.is_collapsed();
-        if focused || selecting {
-            window.paint_quad(prepaint.marker.clone());
-        }
-        if let Err(error) = prepaint.line.paint(
-            bounds.origin,
-            window.line_height(),
-            TextAlign::Left,
-            None,
-            window,
-            cx,
-        ) {
-            log::error!("cannot paint the text field: {error:#}");
-        }
+        // The text scrolls under the field's edges: clip it to the text area (the caret may sit on its right edge).
+        let mask = ContentMask {
+            bounds: Bounds::new(
+                bounds.origin,
+                size(
+                    bounds.size.width + prepaint.caret.map_or(px(0.), |caret| caret.size.width),
+                    bounds.size.height,
+                ),
+            ),
+        };
+        window.with_content_mask(Some(mask), |window| {
+            for marker in &prepaint.markers {
+                window.paint_quad(marker.clone());
+            }
+            if let Some(caret) = prepaint.caret {
+                window.paint_quad(fill(caret, caret_color));
+            }
+            prepaint.shaped.paint(prepaint.origin, window, cx);
+        });
         if editing.selects() {
             listen_for_selection_gestures(&self.field, bounds, &prepaint.overlay, window);
         }
-        let line = prepaint.line.clone();
-        let caret = focused.then_some(prepaint.marker.bounds);
+        listen_for_wheel(
+            &self.field,
+            bounds,
+            prepaint.max_scroll,
+            prepaint.shaped.line_height,
+            window,
+        );
+        let shaped = prepaint.shaped.clone();
+        let caret = focused.then(|| {
+            prepaint.caret.unwrap_or_else(|| {
+                Bounds::new(prepaint.origin, size(px(0.), prepaint.shaped.line_height))
+            })
+        });
+        let (scroll, ime) = (prepaint.scroll, window.insets().ime.bottom);
         let caret_moved = self.field.update(cx, |field, _| {
             // The layout belongs to the content only when the placeholder is not showing.
-            field.last_layout = (!field.content.is_empty()).then_some(line);
+            field.last_layout = (!field.content.is_empty()).then_some(shaped);
             field.last_bounds = Some(bounds);
+            field.scroll = scroll;
+            field.reveal = Reveal::Idle;
+            if focused {
+                field.ime_inset = ime;
+            }
             std::mem::replace(&mut field.ime_caret, caret) != caret
         });
         // A moved caret moves the IME's candidate window (the web puts its IME mirror there). Asked here, after
@@ -421,6 +788,39 @@ impl Element for TextElement {
             window.invalidate_character_coordinates();
         }
     }
+}
+
+/// A wheel or touchpad scroll over a field whose text overflows scrolls the text (Flutter's `Scrollable` inside
+/// `EditableText`); at an edge, or when nothing overflows, the scroll goes on to the views around it.
+fn listen_for_wheel(
+    field: &Entity<TextField>,
+    bounds: Bounds<Pixels>,
+    max: Point<Pixels>,
+    line_height: Pixels,
+    window: &mut Window,
+) {
+    if max == Point::default() {
+        return;
+    }
+    let entity = field.clone();
+    window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+        if phase != DispatchPhase::Bubble || !bounds.contains(&event.position) {
+            return;
+        }
+        let delta = event.delta.pixel_delta(line_height);
+        let moved = entity.update(cx, |field, cx| {
+            let scroll = (field.scroll - delta).clamp(&Point::default(), &max);
+            let moved = scroll != field.scroll;
+            field.scroll = scroll;
+            if moved {
+                cx.notify();
+            }
+            moved
+        });
+        if moved {
+            cx.stop_propagation();
+        }
+    });
 }
 
 /// The device of the pointer event being dispatched: a touch or pen's, or the mouse's (the platform reports no

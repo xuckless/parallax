@@ -45,6 +45,11 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("alt-down", SelectDown, Some("Select")),
         KeyBinding::new("alt-down", SelectDown, Some("Combobox")),
         KeyBinding::new("alt-up", Confirm { secondary: false }, Some(OPEN_CONTEXT)),
+        KeyBinding::new(
+            "alt-up",
+            Confirm { secondary: false },
+            Some("ListOpen > TextField"),
+        ),
         KeyBinding::new("tab", SelectAndTab, Some(OPEN_CONTEXT)),
         KeyBinding::new("shift-tab", SelectAndTabPrev, Some(OPEN_CONTEXT)),
     ]);

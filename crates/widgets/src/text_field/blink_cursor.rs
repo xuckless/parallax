@@ -151,6 +151,25 @@ impl BlinkCursor {
         self.schedule(cx);
     }
 
+    /// The policy in force: the theme's, or a field's own (`TextFieldMotion::caret_blink`).
+    pub(crate) fn policy(&self) -> CursorBlink {
+        self.policy
+    }
+
+    /// Replaces the policy, as a theme change does.
+    pub(crate) fn set_policy(&mut self, policy: CursorBlink, cx: &mut Context<Self>) {
+        let policy = policy.normalized();
+        if policy == self.policy {
+            return;
+        }
+        self.policy = policy;
+        if self.last_activity.is_some() {
+            self.epoch = self.epoch.wrapping_add(1);
+            self.set_visible(true, cx);
+            self.schedule(cx);
+        }
+    }
+
     pub(crate) fn visible(&self) -> bool {
         self.visible
     }

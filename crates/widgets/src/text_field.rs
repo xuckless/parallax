@@ -1,68 +1,97 @@
-//! A single-line text field on GPUI's `EntityInputHandler`: IME composition, selection and UTF-16 ranges, Flutter's
-//! selection gestures and overlay (`parallax_ext::text_selection`, every target but iOS, which keeps UIKit's), a
-//! screen reader's reading and editing (`parallax_ext::text_field_a11y`), and what a form needs: a placeholder,
-//! secure input drawn masked, an [`Editing`] state (editable, read-only, disabled), a max length (Flutter's
-//! formatter, `parallax_ext::text_formatter`), a [`MaskPattern`] (gpui-base's), leading and trailing slots, and
-//! [`TextFieldEvent`]s. Every look value is the theme's. How to use it: docs/widgets-text-field.md.
+//! A text field on GPUI's `EntityInputHandler`, single-line or multi-line ([`TextField::multi_line`]): IME
+//! composition, selection and UTF-16 ranges; Flutter's per-platform keys ([`keys`]), undo history and selection
+//! gestures and overlay (`parallax_ext::text_selection`, every target but iOS, which keeps UIKit's); a screen reader's
+//! reading and editing (`parallax_ext::text_field_a11y`); and what a form needs: a placeholder, secure input drawn
+//! masked (switchable at runtime), an [`Editing`] state, a max length (Flutter's formatter), a [`MaskPattern`]
+//! (gpui-base's), leading and trailing slots, helper text and an error state, focus and blur events. The text
+//! scrolls inside the field to keep the caret in view, and a focused field asks the scroll views around it to show
+//! it above the on-screen keyboard (patch 0111). Every look value is the theme's, restyled per part
+//! ([`TextFieldPart`]). How to use it: docs/widgets-text-field.md.
 //!
 //! Upstream GPUI has no field outside Zed's editor (GPL, never copied): this grew from upstream's `examples/input.rs`
 //! (Apache-2.0, Zed Industries) in examples/hello, and moved here in Wave 19.
 
+mod blink_cursor;
 mod element;
+pub mod keys;
 mod look;
 mod mask_pattern;
+mod parts;
 #[cfg(test)]
 mod tests;
+mod undo;
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Context, CursorStyle, ElementId, EntityInputHandler,
-    EventEmitter, FocusHandle, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point,
-    SharedString, TextInputConfiguration, UTF16Selection, Window, actions, div, prelude::*, px,
+    AnyElement, App, ClipboardItem, Context, CursorStyle, ElementId, Entity, EntityInputHandler,
+    EventEmitter, FocusHandle, Hsla, MouseButton, MouseDownEvent, Pixels, Point, SharedString,
+    StyleRefinement, Styled, Subscription, TextInputConfiguration, UTF16Selection, Window, div,
+    prelude::*, px,
 };
 use parallax_ext::text_field_a11y::TextFieldA11yExt as _;
 use parallax_ext::text_formatter::{TextEditingValue, limit_length};
 use parallax_ext::text_selection::{
     Field, Input, Lines, Selection, TextLayout, TextSelection, TextVisibility,
 };
+use parallax_motion::Motion;
+use parallax_platform::Target;
 use parallax_platform::behaviour::{MaxLengthEnforcement, current_behaviour};
 use unicode_segmentation::UnicodeSegmentation;
 
-use element::{ShapedField, TextElement};
+use crate::{ActiveTheme as _, StyledExt as _};
+use blink_cursor::BlinkCursor;
+use element::{Shaped, ShapedField, TextElement};
+use keys::{Chord, Command, Family, Unit};
+use parts::{PartLooks, PartStyles};
+use undo::UndoHistory;
 
+pub use blink_cursor::CursorBlink;
 pub use mask_pattern::{MaskPattern, MaskToken};
 pub use parallax_ext::text_field_a11y::Editing;
+pub use parts::{TextFieldMotion, TextFieldPart, TextFieldState};
 
-actions!(
-    text_field,
-    [Backspace, Delete, Left, Right, Home, End, SelectAll, Submit]
-);
-
-/// The field's key bindings; call once at launch. Add a row to bind another key.
+/// Binds the field's keys for the host's conventions (`App::platform_info`); call once at launch.
 pub fn bind_keys(cx: &mut App) {
-    let context = Some("TextField");
-    cx.bind_keys([
-        KeyBinding::new("backspace", Backspace, context),
-        KeyBinding::new("delete", Delete, context),
-        KeyBinding::new("left", Left, context),
-        KeyBinding::new("right", Right, context),
-        KeyBinding::new("home", Home, context),
-        KeyBinding::new("end", End, context),
-        KeyBinding::new("ctrl-a", SelectAll, context),
-        KeyBinding::new("enter", Submit, context),
-    ]);
+    keys::bind(Family::of(cx.platform_info().os), cx);
 }
 
 /// What a field tells its app.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TextFieldEvent {
-    /// The user changed the text (typing, the IME, paste, cut, a screen reader); [`TextField::text`] has it.
+    /// The user changed the text (typing, the IME, paste, cut, undo, a screen reader); [`TextField::text`] has it.
     Change,
-    /// Enter (or the keyboard's action key) was pressed.
+    /// Enter (or the keyboard's action key) in a single-line field, or a multi-line field's submit chord.
     Submit,
     /// The selection or caret moved, in byte offsets.
     Select(Selection),
+    /// The field gained focus.
+    Focus,
+    /// The field lost focus (validate here).
+    Blur,
+}
+
+/// One line, or wrapped lines that grow between a least and most number of rows (Flutter's `minLines` /
+/// `maxLines`), where Enter inserts a line break and `submit` (if any) submits.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LineMode {
+    Single,
+    Multi {
+        min_rows: usize,
+        /// `None` grows without bound (in a scroll view).
+        max_rows: Option<usize>,
+        submit: Option<Chord>,
+    },
+}
+
+/// Whether the next frame keeps the caret in view: inside the field only, or also by scrolling the views around it
+/// (Flutter's `showOnScreen`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reveal {
+    Idle,
+    Caret,
+    OnScreen,
 }
 
 /// A slot's content, built on every render (an icon, a clear button, a unit).
@@ -85,24 +114,50 @@ pub struct TextField {
     /// The accessible name; `None` leaves the field unnamed (give it one, or a visible label beside it).
     label: Option<SharedString>,
     placeholder: SharedString,
+    /// Shown under the field and told to screen readers as its description.
+    description: Option<SharedString>,
+    /// The error message while invalid; shown in the description's place.
+    error: Option<SharedString>,
+    required: bool,
     /// What the platform's keyboard and autofill are told about this field; `secure` also draws it masked.
     configuration: TextInputConfiguration,
     editing: Editing,
+    lines: LineMode,
     max_length: Option<MaxLength>,
     mask: MaskPattern,
     leading: Option<Slot>,
     trailing: Option<Slot>,
+    /// The app's styles: the root box's, and per part and state.
+    style: StyleRefinement,
+    parts: PartStyles,
+    motion: Option<Box<dyn Fn(TextFieldMotion) -> TextFieldMotion>>,
     /// Byte offsets; `extent` is the caret end.
     selection: Selection,
     /// The IME's composing range, in bytes.
     marked: Option<Range<usize>>,
+    /// The column a run of Up/Down keeps (Flutter's `VerticalCaretMovementRun`); any other move ends the run.
+    vertical_x: Option<Pixels>,
+    undo: UndoHistory,
+    blink: Entity<BlinkCursor>,
+    /// The outline's colour (to and from the focus ring and the error colour) and the error message's opacity.
+    outline: Motion<Hsla>,
+    error_opacity: Motion<f32>,
     /// Flutter's selection gestures and overlay; `None` where the platform selects natively (iOS).
     selection_ui: Option<TextSelection>,
-    /// The line last drawn (the shown text: masked when secure), `None` while the placeholder shows.
-    last_layout: Option<gpui::ShapedLine>,
+    /// The text last drawn (the shown text: masked when secure), `None` while the placeholder shows.
+    last_layout: Option<Rc<Shaped>>,
+    /// The text area last drawn.
     last_bounds: Option<gpui::Bounds<Pixels>>,
+    /// How far the text is scrolled inside the field.
+    scroll: Point<Pixels>,
+    reveal: Reveal,
+    /// The on-screen keyboard's inset the field last saw while focused: a change reveals the field again.
+    ime_inset: Pixels,
     /// The caret (or selection) last painted while focused, reported to the IME when it moves.
     ime_caret: Option<gpui::Bounds<Pixels>>,
+    /// Focus and blur listeners, made on the first render (they need the window).
+    _focus: Vec<Subscription>,
+    _blink: Subscription,
 }
 
 /// Whether an edit commits or leaves composing text (the IME's marked range, and the selection in it).
@@ -122,9 +177,22 @@ enum Changes {
 type ToolbarAction = fn(&mut TextField, &mut Window, &mut Context<TextField>);
 
 impl TextField {
-    /// An empty, editable field with `id` as its element and accessibility id. Configure it with the builder methods
-    /// below.
+    /// An empty, editable, single-line field with `id` as its element and accessibility id. Configure it with the
+    /// builder methods below.
     pub fn new(id: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        let blink = cx.new(BlinkCursor::new);
+        let behaviour = current_behaviour().ok();
+        // Flutter's `shouldChangeUndoStack`: Android's keyboards compose whole words, so composing text is history
+        // there. To change a target: its arm.
+        let composing = match behaviour.map(|behaviour| behaviour.target) {
+            Some(Target::Android) => undo::Composing::Kept,
+            Some(_) | None => undo::Composing::Skipped,
+        };
+        let theme = crate::Theme::try_global(cx).ok();
+        let outline = theme.map_or(Hsla::default(), |theme| theme.colors.input);
+        let reduce_motion = theme.map_or(parallax_motion::ReduceMotion::System, |theme| {
+            theme.motion.reduce_motion
+        });
         Self {
             id: id.into(),
             // A tab stop: Tab reaches the field (a disabled one tracks no focus, so Tab skips it).
@@ -132,20 +200,35 @@ impl TextField {
             content: String::new(),
             label: None,
             placeholder: SharedString::default(),
+            description: None,
+            error: None,
+            required: false,
             configuration: TextInputConfiguration::default(),
             editing: Editing::Editable,
+            lines: LineMode::Single,
             max_length: None,
             mask: MaskPattern::None,
             leading: None,
             trailing: None,
+            style: StyleRefinement::default(),
+            parts: PartStyles::default(),
+            motion: None,
             selection: Selection::default(),
             marked: None,
-            selection_ui: current_behaviour()
-                .ok()
-                .and_then(|behaviour| TextSelection::for_behaviour(&behaviour)),
+            vertical_x: None,
+            undo: UndoHistory::new(TextEditingValue::default(), composing),
+            _blink: cx.observe(&blink, |_, _, cx| cx.notify()),
+            blink,
+            outline: Motion::new(outline).with_reduce_motion(reduce_motion),
+            error_opacity: Motion::new(0.).with_reduce_motion(reduce_motion),
+            selection_ui: behaviour.and_then(|behaviour| TextSelection::for_behaviour(&behaviour)),
             last_layout: None,
             last_bounds: None,
+            scroll: Point::default(),
+            reveal: Reveal::Idle,
+            ime_inset: px(0.),
             ime_caret: None,
+            _focus: Vec::new(),
         }
     }
 
@@ -161,10 +244,44 @@ impl TextField {
         self
     }
 
+    /// Helper text under the field (Flutter's `helperText`), its accessible description.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// Starts invalid with this message (Flutter's `errorText`, React Aria's `isInvalid` + `errorMessage`).
+    pub fn invalid(mut self, message: impl Into<SharedString>) -> Self {
+        self.error = Some(message.into());
+        self
+    }
+
+    /// A required field: told to screen readers (AccessKit's `required`).
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
     /// The keyboard, autofill and IME settings; `secure` makes a password field (drawn masked, never exposed to
     /// screen readers, patch 0081).
     pub fn configuration(mut self, configuration: TextInputConfiguration) -> Self {
         self.configuration = configuration;
+        self
+    }
+
+    /// A multi-line field (a text area): wraps, grows from `min_rows` to `max_rows` rows (`None`: without bound),
+    /// then scrolls; Enter inserts a line break, and `submit` (if any) is the Enter chord that submits instead.
+    pub fn multi_line(
+        mut self,
+        min_rows: usize,
+        max_rows: Option<usize>,
+        submit: Option<Chord>,
+    ) -> Self {
+        self.lines = LineMode::Multi {
+            min_rows: min_rows.max(1),
+            max_rows,
+            submit,
+        };
         self
     }
 
@@ -197,8 +314,8 @@ impl TextField {
         self
     }
 
-    /// An element after the text (a clear button, a unit). Its own mouse handlers should stop propagation, or a
-    /// press on it also places the caret.
+    /// An element after the text (a clear button, a reveal toggle, a unit). Its own mouse handlers should stop
+    /// propagation, or a press on it also places the caret.
     pub fn trailing(
         mut self,
         slot: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
@@ -213,17 +330,85 @@ impl TextField {
         self
     }
 
+    /// Restyles `part` (docs/widgets-styling.md).
+    pub fn part(
+        mut self,
+        part: TextFieldPart,
+        style: impl FnOnce(crate::StateStyle) -> crate::StateStyle,
+    ) -> Self {
+        let style = style(crate::StateStyle::default()).into_refinement();
+        self.parts.push(part, None, style);
+        self
+    }
+
+    /// Restyles `part` while the field is in `state`.
+    pub fn part_state(
+        mut self,
+        part: TextFieldPart,
+        state: TextFieldState,
+        style: impl FnOnce(crate::StateStyle) -> crate::StateStyle,
+    ) -> Self {
+        let style = style(crate::StateStyle::default()).into_refinement();
+        self.parts.push(part, Some(state), style);
+        self
+    }
+
+    /// Changes the field's transitions from the theme's.
+    pub fn motion(mut self, motion: impl Fn(TextFieldMotion) -> TextFieldMotion + 'static) -> Self {
+        self.motion = Some(Box::new(motion));
+        self
+    }
+
     /// The text as shown (a masked field's masked text: [`MaskPattern::unmask`] gives what was typed).
     pub fn text(&self) -> &str {
         &self.content
     }
 
-    /// Replaces the text (no [`TextFieldEvent::Change`]: the app made it), the caret at its end.
+    /// The selection (or caret), in byte offsets.
+    pub fn selection(&self) -> Selection {
+        self.selection
+    }
+
+    /// Replaces the text (no [`TextFieldEvent::Change`]: the app made it; it is an undo step), the caret at its end.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.content = self.single_line(text);
+        self.content = self.normalize_lines(text);
         self.marked = None;
         window.notify_text_input_changed(&self.focus_handle);
         self.select(Selection::collapsed(self.content.len()), window, cx);
+        self.record(cx);
+    }
+
+    /// Moves the selection, clamped to the text and its character boundaries (Flutter's controller `selection`).
+    pub fn set_selection(
+        &mut self,
+        selection: Selection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let clamp = |offset: usize| {
+            let mut offset = offset.min(self.content.len());
+            while !self.content.is_char_boundary(offset) {
+                offset -= 1;
+            }
+            offset
+        };
+        let selection = Selection {
+            base: clamp(selection.base),
+            extent: clamp(selection.extent),
+        };
+        self.select(selection, window, cx);
+    }
+
+    /// Focuses the field and asks for the on-screen keyboard (an editable field's): autofocus, or moving to the
+    /// next field on Submit.
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        if !self.editing.selects() {
+            return;
+        }
+        window.focus(&self.focus_handle, cx);
+        if self.editing.edits() {
+            window.request_virtual_keyboard();
+        }
     }
 
     /// Makes the field editable, read-only or disabled; a field disabled while focused gives up focus.
@@ -232,6 +417,44 @@ impl TextField {
         if !editing.selects() && self.focus_handle.is_focused(window) {
             window.blur(cx);
         }
+        cx.notify();
+    }
+
+    /// Changes the keyboard and autofill settings at runtime: a reveal button shows or hides a password by
+    /// flipping `secure`. The platform's text input rereads them.
+    pub fn set_configuration(
+        &mut self,
+        configuration: TextInputConfiguration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.configuration = configuration;
+        window.notify_text_input_changed(&self.focus_handle);
+        cx.notify();
+    }
+
+    /// Whether the text is drawn masked (a password field), and flips it.
+    pub fn secure(&self) -> bool {
+        self.configuration.secure
+    }
+
+    pub fn set_secure(&mut self, secure: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let configuration = TextInputConfiguration {
+            secure,
+            ..self.configuration.clone()
+        };
+        self.set_configuration(configuration, window, cx);
+    }
+
+    /// Makes the field invalid with a message, or valid again with `None`.
+    pub fn set_invalid(&mut self, message: Option<SharedString>, cx: &mut Context<Self>) {
+        self.error = message;
+        cx.notify();
+    }
+
+    /// Changes the helper text.
+    pub fn set_description(&mut self, description: Option<SharedString>, cx: &mut Context<Self>) {
+        self.description = description;
         cx.notify();
     }
 
@@ -247,28 +470,103 @@ impl TextField {
         }
     }
 
+    fn engine_lines(&self) -> Lines {
+        match self.lines {
+            LineMode::Single => Lines::Single,
+            LineMode::Multi { .. } => Lines::Multi,
+        }
+    }
+
     /// The field as the selection engine sees it.
     fn engine_field(&self, window: &Window) -> Field {
         Field {
             selection: self.selection,
             focused: self.focus_handle.is_focused(window),
-            lines: Lines::Single,
+            lines: self.engine_lines(),
             text: self.visibility(),
             screen: gpui::Bounds::new(Point::default(), window.viewport_size()),
         }
     }
 
-    /// A single-line field: line breaks become spaces.
-    fn single_line(&self, text: &str) -> String {
-        text.replace(['\n', '\r'], " ")
+    /// A single-line field's line breaks become spaces; a multi-line field keeps them (`\r\n` and `\r` as `\n`).
+    fn normalize_lines(&self, text: &str) -> String {
+        match self.lines {
+            LineMode::Single => text.replace(['\n', '\r'], " "),
+            LineMode::Multi { .. } => text.replace("\r\n", "\n").replace('\r', "\n"),
+        }
     }
 
-    /// Sets the selection, telling the platform and the app when it moved.
+    /// The states active now, for part styles.
+    fn states(&self, window: &Window) -> Vec<TextFieldState> {
+        let focused = self.focus_handle.is_focused(window);
+        // State → whether it is active. To add a state: a row.
+        [
+            (TextFieldState::Focused, focused),
+            (
+                TextFieldState::FocusVisible,
+                focused && window.last_input_was_keyboard(),
+            ),
+            (TextFieldState::Invalid, self.error.is_some()),
+            (TextFieldState::ReadOnly, self.editing == Editing::ReadOnly),
+            (TextFieldState::Disabled, self.editing == Editing::Disabled),
+        ]
+        .into_iter()
+        .filter_map(|(state, active)| active.then_some(state))
+        .collect()
+    }
+
+    /// The painted parts' values: the theme's, then the app's part styles.
+    fn part_looks(&self, window: &Window, cx: &App) -> PartLooks {
+        let look = look::tokens(cx, self.editing);
+        let states = self.states(window);
+        let caret = self.parts.resolve(TextFieldPart::Caret, &states);
+        let caret_width = caret
+            .size
+            .width
+            .and_then(|width| match width {
+                gpui::Length::Definite(gpui::DefiniteLength::Absolute(
+                    gpui::AbsoluteLength::Pixels(width),
+                )) => Some(width),
+                _ => None,
+            })
+            .unwrap_or(look.caret_width);
+        PartLooks {
+            placeholder: self
+                .parts
+                .resolve(TextFieldPart::Placeholder, &states)
+                .text
+                .color
+                .unwrap_or(look.placeholder),
+            caret: parts::background(&caret).unwrap_or(look.accent),
+            caret_width,
+            selection: parts::background(&self.parts.resolve(TextFieldPart::Selection, &states))
+                .unwrap_or(look.selection),
+        }
+    }
+
+    /// The field's transitions: the theme's, changed by the app's `motion`.
+    fn resolved_motion(&self, cx: &App) -> TextFieldMotion {
+        let theme = &cx.theme().motion;
+        let motion = TextFieldMotion {
+            focus_ring: theme.hover.clone(),
+            error: theme.open.clone(),
+            caret_blink: theme.caret_blink,
+        };
+        match &self.motion {
+            Some(change) => change(motion),
+            None => motion,
+        }
+    }
+
+    /// Sets the selection, telling the platform and the app when it moved; the caret stays in view and steady.
     fn select(&mut self, selection: Selection, window: &mut Window, cx: &mut Context<Self>) {
         if selection != self.selection {
             self.selection = selection;
+            self.vertical_x = None;
             window.notify_text_selection_changed(&self.focus_handle);
             cx.emit(TextFieldEvent::Select(selection));
+            self.blink.update(cx, |blink, cx| blink.pause(cx));
+            self.reveal = self.reveal.max_with(Reveal::Caret);
         }
         cx.notify();
     }
@@ -293,23 +591,240 @@ impl TextField {
             .unwrap_or(self.content.len())
     }
 
-    /// Deletes the selection, or the grapheme `towards` picks from the cursor.
-    fn delete_towards(
+    /// The last drawn text as the selection engine's layout.
+    fn layout(&self) -> ShapedField<'_> {
+        let bounds = self.last_bounds.unwrap_or_default();
+        ShapedField {
+            content: &self.content,
+            shaped: self.last_layout.as_deref(),
+            bounds,
+            origin: bounds.origin - self.scroll,
+            visibility: self.visibility(),
+        }
+    }
+
+    /// Where `unit` reaches from `from`, forward or back: Flutter's text boundaries. An obscured field's words are
+    /// its whole line (Flutter: a password has no words).
+    fn target(&self, unit: Unit, forward: bool, from: usize) -> usize {
+        let unit = match (unit, self.visibility()) {
+            (Unit::Word, TextVisibility::Obscured) => Unit::LineBreak,
+            (unit, _) => unit,
+        };
+        let text = &self.content;
+        match (unit, forward) {
+            (Unit::Character, false) => self.previous_boundary(from),
+            (Unit::Character, true) => self.next_boundary(from),
+            (Unit::Word, false) => text
+                .unicode_word_indices()
+                .map(|(start, _)| start)
+                .rfind(|start| *start < from)
+                .unwrap_or(0),
+            (Unit::Word, true) => text
+                .unicode_word_indices()
+                .map(|(start, word)| start + word.len())
+                .find(|end| *end > from)
+                .unwrap_or(text.len()),
+            (Unit::LineBreak, false) => self.layout().line_at(from).start,
+            (Unit::LineBreak, true) => self.layout().line_at(from).end,
+            // `ToNextParagraphBoundary`: at a paragraph's edge, on to the next one's.
+            (Unit::Paragraph, false) => text[..from.saturating_sub(1)]
+                .rfind('\n')
+                .map_or(0, |index| index + 1)
+                .min(from),
+            (Unit::Paragraph, true) => {
+                let after = (from + 1).min(text.len());
+                text[after..]
+                    .find('\n')
+                    .map_or(text.len(), |index| after + index)
+                    .max(from)
+            }
+            (Unit::Line | Unit::Page, _) => {
+                let rows = match unit {
+                    Unit::Page => self.layout().page_rows(),
+                    _ => 1,
+                } as isize;
+                let rows = if forward { rows } else { -rows };
+                // Past the first or last line: the text's start or end (Flutter's vertical run).
+                self.layout()
+                    .vertical(from, rows, self.vertical_x)
+                    .map_or(if forward { text.len() } else { 0 }, |(offset, _)| offset)
+            }
+            (Unit::Document, false) => 0,
+            (Unit::Document, true) => text.len(),
+        }
+    }
+
+    /// Runs one key command.
+    fn command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        let (base, extent) = (self.selection.base, self.selection.extent);
+        let vertical = |unit: Unit| matches!(unit, Unit::Line | Unit::Page);
+        // The column a vertical move keeps, read before the move resets it.
+        let column = self.vertical_x.unwrap_or_else(|| {
+            self.layout()
+                .local(extent, parallax_ext::text_selection::Affinity::Downstream)
+                .x
+        });
+        match command {
+            // A selection collapses to its edge in that direction on a character move (Flutter's
+            // `collapseSelection` with a non-collapsed selection).
+            Command::Move {
+                unit: Unit::Character,
+                forward,
+            } if !self.selection.is_collapsed() => {
+                let edge = if forward {
+                    self.selection.end()
+                } else {
+                    self.selection.start()
+                };
+                self.move_to(edge, window, cx);
+            }
+            Command::Move { unit, forward } => {
+                let to = self.target(unit, forward, extent);
+                self.move_to(to, window, cx);
+                if vertical(unit) {
+                    self.vertical_x = Some(column);
+                }
+            }
+            Command::Extend { unit, forward } => {
+                let to = self.target(unit, forward, extent);
+                self.select(Selection { base, extent: to }, window, cx);
+                self.selection_input(Input::Typed, window, cx);
+                if vertical(unit) {
+                    self.vertical_x = Some(column);
+                }
+            }
+            Command::ExtendToCaret { unit, forward } => {
+                let to = self.target(unit, forward, extent);
+                let crosses = (extent > base && to < base) || (extent < base && to > base);
+                let to = if crosses { base } else { to };
+                self.select(Selection { base, extent: to }, window, cx);
+                self.selection_input(Input::Typed, window, cx);
+            }
+            Command::Expand { unit, forward } => {
+                let (start, end) = (self.selection.start(), self.selection.end());
+                let selection = match forward {
+                    true => Selection {
+                        base: start,
+                        extent: self.target(unit, true, end),
+                    },
+                    false => Selection {
+                        base: end,
+                        extent: self.target(unit, false, start),
+                    },
+                };
+                self.select(selection, window, cx);
+                self.selection_input(Input::Typed, window, cx);
+            }
+            Command::Delete { unit, forward } => {
+                let range = if self.selection.is_collapsed() {
+                    let other = self.target(unit, forward, extent);
+                    other.min(extent)..other.max(extent)
+                } else {
+                    self.selected()
+                };
+                let range = self.range_to_utf16(&range);
+                self.edit(Some(range), "", Mark::Commit, window, cx);
+                window.notify_text_input_changed(&self.focus_handle);
+            }
+            Command::Scroll { unit, forward } => {
+                let layout = self.layout();
+                let step = match unit {
+                    Unit::Page => layout.bounds.size.height,
+                    _ => Pixels::MAX / 4.,
+                };
+                let axis_y = matches!(self.lines, LineMode::Multi { .. });
+                let delta = if forward { step } else { -step };
+                match axis_y {
+                    true => self.scroll.y += delta,
+                    false => self.scroll.x += delta,
+                }
+                self.scroll = self.scroll.max(&Point::default());
+                cx.notify();
+            }
+            Command::Transpose => self.transpose(window, cx),
+            Command::SelectAll => {
+                self.select_all(window, cx);
+                self.selection_input(Input::Typed, window, cx);
+            }
+            Command::Cut => self.cut(window, cx),
+            Command::Copy => self.copy(window, cx),
+            Command::Paste => self.paste(window, cx),
+            Command::Undo => {
+                let now = cx.background_executor().now();
+                if let Some(value) = self.undo.undo(now) {
+                    self.apply_history(value, window, cx);
+                }
+            }
+            Command::Redo => {
+                let now = cx.background_executor().now();
+                if let Some(value) = self.undo.redo(now) {
+                    self.apply_history(value, window, cx);
+                }
+            }
+            Command::Enter(chord) => match self.lines {
+                LineMode::Multi { submit, .. } if submit != Some(chord) => {
+                    self.edit(None, "\n", Mark::Commit, window, cx);
+                    window.notify_text_input_changed(&self.focus_handle);
+                }
+                LineMode::Multi { .. } | LineMode::Single => cx.emit(TextFieldEvent::Submit),
+            },
+        }
+    }
+
+    /// Flutter's `TransposeCharactersIntent`: swaps the graphemes around the caret (the last two at the text's end),
+    /// the caret after them.
+    fn transpose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.selection.is_collapsed() || self.content.graphemes(true).count() < 2 {
+            return;
+        }
+        let caret = self.selection.extent;
+        let end = if caret == self.content.len() {
+            caret
+        } else {
+            self.next_boundary(caret)
+        };
+        let middle = self.previous_boundary(end);
+        let start = self.previous_boundary(middle);
+        if start == middle {
+            return;
+        }
+        let swapped = format!(
+            "{}{}",
+            &self.content[middle..end],
+            &self.content[start..middle]
+        );
+        let range = self.range_to_utf16(&(start..end));
+        self.edit(Some(range), &swapped, Mark::Commit, window, cx);
+        window.notify_text_input_changed(&self.focus_handle);
+    }
+
+    /// Shows a value from the undo history (Flutter's `userUpdateTextEditingValue` from `UndoHistory.onTriggered`).
+    fn apply_history(
         &mut self,
-        towards: fn(&Self, usize) -> usize,
+        value: TextEditingValue,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let range = if self.selection.is_collapsed() {
-            let cursor = self.selection.extent;
-            let other = towards(self, cursor);
-            other.min(cursor)..other.max(cursor)
-        } else {
-            self.selected()
-        };
-        let range = self.range_to_utf16(&range);
-        self.edit(Some(range), "", Mark::Commit, window, cx);
+        let changed = value.text != self.content;
+        self.content = value.text;
+        self.marked = value.composing;
         window.notify_text_input_changed(&self.focus_handle);
+        self.select(value.selection, window, cx);
+        self.reveal = Reveal::OnScreen;
+        if changed {
+            cx.emit(TextFieldEvent::Change);
+        }
+    }
+
+    /// Gives the undo history the field's value.
+    fn record(&mut self, cx: &mut Context<Self>) {
+        let value = TextEditingValue {
+            text: self.content.clone(),
+            selection: self.selection,
+            composing: self.marked.clone(),
+        };
+        let now = cx.background_executor().now();
+        self.undo.push(&value, now);
     }
 
     /// Applies one edit: the editing state may refuse it, then the mask and the max length format it, as gpui-base's
@@ -327,7 +842,7 @@ impl TextField {
             window.notify_text_input_changed(&self.focus_handle);
             return;
         }
-        let new_text = self.single_line(new_text);
+        let new_text = self.normalize_lines(new_text);
         let new_text = match self.mask {
             MaskPattern::Number { .. } => mask_pattern::normalize_number_input(&new_text).into(),
             MaskPattern::None | MaskPattern::Pattern { .. } => new_text,
@@ -372,7 +887,9 @@ impl TextField {
         self.content = value.text;
         self.marked = value.composing;
         self.select(value.selection, window, cx);
+        self.record(cx);
         if changed {
+            self.reveal = Reveal::OnScreen;
             cx.emit(TextFieldEvent::Change);
         }
         self.selection_input(Input::Typed, window, cx);
@@ -381,15 +898,18 @@ impl TextField {
     /// Runs one pointer input through Flutter's selection engine and applies what it asks for.
     fn selection_input(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
         let field = self.engine_field(window);
-        let visibility = self.visibility();
-        let (Some(engine), Some(bounds)) = (self.selection_ui.as_mut(), self.last_bounds) else {
+        let Some(_) = self.last_bounds else {
             return;
         };
         let layout = ShapedField {
             content: &self.content,
-            line: self.last_layout.as_ref(),
-            bounds,
-            visibility,
+            shaped: self.last_layout.as_deref(),
+            bounds: self.last_bounds.unwrap_or_default(),
+            origin: self.last_bounds.unwrap_or_default().origin - self.scroll,
+            visibility: self.visibility(),
+        };
+        let Some(engine) = self.selection_ui.as_mut() else {
+            return;
         };
         let effects = engine.handle(input, &field, &layout);
         if let Some(selection) = effects.selection {
@@ -443,26 +963,16 @@ impl TextField {
         if self.editing.edits() {
             window.request_virtual_keyboard();
         }
-        let offset = match &self.last_bounds {
-            Some(bounds) => self.layout(*bounds).position_for_point(event.position),
+        let offset = match self.last_bounds {
+            Some(_) => self.layout().position_for_point(event.position),
             None => self.content.len(),
         };
         self.move_to(offset, window, cx);
     }
 
-    /// The last drawn line as the selection engine's layout.
-    fn layout(&self, bounds: gpui::Bounds<Pixels>) -> ShapedField<'_> {
-        ShapedField {
-            content: &self.content,
-            line: self.last_layout.as_ref(),
-            bounds,
-            visibility: self.visibility(),
-        }
-    }
-
     /// Nothing obscured is copied (Flutter's `copyEnabled`).
     fn copy(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.visibility() == TextVisibility::Plain {
+        if self.visibility() == TextVisibility::Plain && !self.selection.is_collapsed() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected()].to_string(),
             ));
@@ -470,7 +980,10 @@ impl TextField {
     }
 
     fn cut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.editing.edits() && self.visibility() == TextVisibility::Plain {
+        if self.editing.edits()
+            && self.visibility() == TextVisibility::Plain
+            && !self.selection.is_collapsed()
+        {
             self.copy(window, cx);
             self.edit(None, "", Mark::Commit, window, cx);
             window.notify_text_input_changed(&self.focus_handle);
@@ -498,6 +1011,44 @@ impl TextField {
 
     fn range_from_utf16(&self, range: &Range<usize>) -> Range<usize> {
         utf16_to_byte(&self.content, range.start)..utf16_to_byte(&self.content, range.end)
+    }
+
+    /// Listens for focus and blur once the window is known: events, the caret's blink, revealing the field.
+    fn listen_for_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self._focus.is_empty() {
+            return;
+        }
+        let on_focus = cx.on_focus(&self.focus_handle, window, |field, _, cx| {
+            field.blink.update(cx, |blink, cx| blink.start(cx));
+            field.reveal = Reveal::OnScreen;
+            cx.emit(TextFieldEvent::Focus);
+            cx.notify();
+        });
+        let on_blur = cx.on_blur(&self.focus_handle, window, |field, _, cx| {
+            field.blink.update(cx, |blink, cx| blink.stop(cx));
+            cx.emit(TextFieldEvent::Blur);
+            cx.notify();
+        });
+        self._focus = vec![on_focus, on_blur];
+    }
+}
+
+impl Reveal {
+    /// The stronger of two reveals.
+    fn max_with(self, other: Reveal) -> Reveal {
+        match (self, other) {
+            (Reveal::OnScreen, _) | (_, Reveal::OnScreen) => Reveal::OnScreen,
+            (Reveal::Caret, _) | (_, Reveal::Caret) => Reveal::Caret,
+            (Reveal::Idle, Reveal::Idle) => Reveal::Idle,
+        }
+    }
+}
+
+impl Styled for TextField {
+    /// The root box: the field and its helper text (width, margin, alignment); the bordered box is
+    /// [`TextFieldPart::Field`].
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
     }
 }
 
@@ -653,6 +1204,7 @@ impl EntityInputHandler for TextField {
 
     fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.marked = None;
+        self.record(cx);
         cx.notify();
     }
 
@@ -686,17 +1238,25 @@ impl EntityInputHandler for TextField {
     fn bounds_for_range(
         &mut self,
         range_utf16: Range<usize>,
-        bounds: gpui::Bounds<Pixels>,
+        _bounds: gpui::Bounds<Pixels>,
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<gpui::Bounds<Pixels>> {
+        // An empty field has no shaped text: its caret is at the start (the IME and autofill still need a rect).
         let range = self.range_from_utf16(&range_utf16);
-        // An empty field has no shaped line: its caret is at the start (the IME and autofill still need a rect).
-        let layout = self.layout(bounds);
-        Some(gpui::Bounds::from_corners(
-            gpui::point(bounds.left() + layout.x(range.start), bounds.top()),
-            gpui::point(bounds.left() + layout.x(range.end), bounds.bottom()),
-        ))
+        self.layout().range_rects(range).first().copied()
+    }
+
+    /// One rectangle per row: UIKit's selection rects, where a multi-line field takes touches while editing.
+    fn selection_bounds_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        _bounds: gpui::Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Vec<gpui::Bounds<Pixels>> {
+        let range = self.range_from_utf16(&range_utf16);
+        self.layout().range_rects(range)
     }
 
     /// A read-only or disabled field takes no typing: the platform opens no keyboard for it.
@@ -721,17 +1281,43 @@ impl EntityInputHandler for TextField {
         let bounds = self.last_bounds?;
         bounds.localize(&point)?;
         self.last_layout.as_ref()?;
-        let index = self.layout(bounds).position_for_point(point);
+        let index = self.layout().position_for_point(point);
         Some(byte_to_utf16(&self.content, index))
     }
 }
 
 impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.listen_for_focus(window, cx);
         let look = look::tokens(cx, self.editing);
+        let motion = self.resolved_motion(cx);
+        if self.blink.read(cx).policy() != motion.caret_blink {
+            self.blink
+                .update(cx, |blink, cx| blink.set_policy(motion.caret_blink, cx));
+        }
         let scale = cx.text_scale_factor();
         let focused = self.focus_handle.is_focused(window);
         let editing = self.editing;
+        let states = self.states(window);
+        // Outline: the focus ring while focused, the danger colour while invalid, else the input border; it moves
+        // with the motion's focus ring transition.
+        let outline = match (self.error.is_some(), focused) {
+            (true, _) => look.danger,
+            (false, true) => look.focus_ring,
+            (false, false) => look.border,
+        };
+        let transition = match self.error.is_some() {
+            true => motion.error.clone(),
+            false => motion.focus_ring.clone(),
+        };
+        self.outline.to(outline, transition);
+        let outline = self.outline.sample(window, cx);
+        self.error_opacity.to(
+            if self.error.is_some() { 1. } else { 0. },
+            motion.error.clone(),
+        );
+        let error_opacity = self.error_opacity.sample(window, cx);
+
         let mut field = div()
             .id(ElementId::Name(self.id.clone()))
             .accessibility_id(self.id.clone());
@@ -741,56 +1327,47 @@ impl Render for TextField {
         if !self.placeholder.is_empty() {
             field = field.aria_placeholder(self.placeholder.clone());
         }
-        // `text_field_a11y` gives it its role, value (masked when secure), text runs, selection and editing state,
-        // and takes a screen reader's edits.
-        let field = field.text_field_a11y(self, Lines::Single, editing, window, cx);
+        if let Some(description) = self.error.as_ref().or(self.description.as_ref()) {
+            field = field.aria_description(description.clone());
+        }
+        let field = field
+            .aria_invalid(self.error.is_some())
+            .aria_required(self.required);
+        // `text_field_a11y` gives it its role, value (masked when secure), text runs (one per line), selection and
+        // editing state, and takes a screen reader's edits.
+        let lines = self.engine_lines();
+        let field = field.text_field_a11y(self, lines, editing, window, cx);
         let field = if editing.selects() {
             field
-                .key_context("TextField")
+                .key_context(keys::CONTEXT)
                 .track_focus(&self.focus_handle)
                 .cursor(CursorStyle::IBeam)
-                .on_action(cx.listener(|this, _: &Backspace, window, cx| {
-                    this.delete_towards(Self::previous_boundary, window, cx)
+                .on_action(cx.listener(|this, command: &Command, window, cx| {
+                    this.command(*command, window, cx)
                 }))
-                .on_action(cx.listener(|this, _: &Delete, window, cx| {
-                    this.delete_towards(Self::next_boundary, window, cx)
-                }))
-                .on_action(cx.listener(|this, _: &Left, window, cx| {
-                    let to = this.previous_boundary(this.selection.extent);
-                    this.move_to(to, window, cx)
-                }))
-                .on_action(cx.listener(|this, _: &Right, window, cx| {
-                    let to = this.next_boundary(this.selection.extent);
-                    this.move_to(to, window, cx)
-                }))
-                .on_action(cx.listener(|this, _: &Home, window, cx| this.move_to(0, window, cx)))
-                .on_action(cx.listener(|this, _: &End, window, cx| {
-                    this.move_to(this.content.len(), window, cx)
-                }))
-                .on_action(cx.listener(|this, _: &SelectAll, window, cx| {
-                    this.select_all(window, cx);
-                    this.selection_input(Input::Typed, window, cx);
-                }))
-                .on_action(cx.listener(|_, _: &Submit, _, cx| cx.emit(TextFieldEvent::Submit)))
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
                 .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
         } else {
             field
         };
-        let leading = self.leading.as_ref().map(|slot| slot(window, cx));
-        let trailing = self.trailing.as_ref().map(|slot| slot(window, cx));
-        field
+        let slot = |slot: &Option<Slot>, part, window: &mut Window, cx: &mut Context<Self>| {
+            slot.as_ref().map(|slot| {
+                div()
+                    .flex_none()
+                    .child(slot(window, cx))
+                    .refine_style(&self.parts.resolve(part, &states))
+            })
+        };
+        let leading = slot(&self.leading, TextFieldPart::Leading, window, cx);
+        let trailing = slot(&self.trailing, TextFieldPart::Trailing, window, cx);
+        let field = field
             .w_full()
             .flex()
             .items_center()
             .min_h(look.height)
             .px(look.padding)
             .border(look.border_width)
-            .border_color(if focused {
-                look.focus_ring
-            } else {
-                look.border
-            })
+            .border_color(outline)
             .rounded(look.radius)
             .bg(look.surface)
             .text_color(look.on_surface)
@@ -800,8 +1377,39 @@ impl Render for TextField {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(TextElement { field: cx.entity() }),
+                    .child(TextElement { field: cx.entity() })
+                    .refine_style(&self.parts.resolve(TextFieldPart::Input, &states)),
             )
             .children(trailing)
+            .refine_style(&self.parts.resolve(TextFieldPart::Field, &states));
+        // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error.
+        let helper = match (&self.error, &self.description) {
+            (Some(error), _) => Some(
+                div()
+                    .text_color(look.danger)
+                    .opacity(error_opacity)
+                    .child(error.clone())
+                    .refine_style(&self.parts.resolve(TextFieldPart::ErrorText, &states)),
+            ),
+            (None, Some(description)) => Some(
+                div()
+                    .text_color(look.helper)
+                    .child(description.clone())
+                    .refine_style(&self.parts.resolve(TextFieldPart::HelperText, &states)),
+            ),
+            (None, None) => None,
+        }
+        .map(|helper| {
+            helper
+                .text_size(px(f32::from(look.helper_text_size) * scale))
+                .mt(look.helper_gap)
+        });
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(field)
+            .children(helper)
+            .refine_style(&self.style)
     }
 }

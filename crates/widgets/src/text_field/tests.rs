@@ -11,7 +11,7 @@ use gpui::{
     TestAppContext, TextInputConfiguration, TouchEvent, TouchId, TouchPhase, VisualTestContext,
     Window, div, point, prelude::*, px,
 };
-use parallax_ext::text_selection::{Selection, TextSelection};
+use parallax_ext::text_selection::{Selection, TextLayout as _, TextSelection};
 use parallax_platform::behaviour::MaxLengthEnforcement::{
     self, Enforced, TruncateAfterCompositionEnds,
 };
@@ -483,7 +483,7 @@ fn a_secure_field_draws_masks_and_copies_nothing(cx: &mut TestAppContext) {
     run(&form, cx, &[Step::Type("pässword"), Step::Keys("ctrl-a")]);
     let field = field(&form, cx);
     let drawn = field.read_with(cx, |field, _| {
-        field.last_layout.as_ref().map(|line| line.text.to_string())
+        field.last_layout.as_ref().map(|shaped| shaped.text())
     });
     let masked: String = std::iter::repeat_n(PASSWORD_MASKING_CHARACTER, 8).collect();
     assert_eq!(drawn, Some(masked));
@@ -510,9 +510,10 @@ fn click(offset: usize, count: usize) -> [Mouse; 2] {
 /// Where `offset` sits in the drawn `field`: on its caret, mid-line.
 fn at(field: &Entity<TextField>, cx: &mut VisualTestContext, offset: usize) -> Point<Pixels> {
     field.read_with(cx, |field, _| {
-        let bounds = field.last_bounds.expect("the field was drawn");
-        let line = field.last_layout.as_ref().expect("the field has text");
-        point(bounds.left() + line.x_for_index(offset), bounds.center().y)
+        let caret = field
+            .layout()
+            .caret_rect(offset, parallax_ext::text_selection::Affinity::Downstream);
+        point(caret.left(), caret.center().y)
     })
 }
 

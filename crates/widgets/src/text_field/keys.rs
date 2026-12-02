@@ -77,18 +77,36 @@ pub enum Chord {
 #[action(namespace = text_field, no_json)]
 pub enum Command {
     /// `ExtendSelection…Intent(collapseSelection: true)`: the caret moves (a selection collapses toward the move).
-    Move { unit: Unit, forward: bool },
+    Move {
+        unit: Unit,
+        forward: bool,
+    },
     /// `ExtendSelection…Intent(collapseSelection: false)`: the selection's moving end goes.
-    Extend { unit: Unit, forward: bool },
+    Extend {
+        unit: Unit,
+        forward: bool,
+    },
     /// `…OrCaretLocationIntent` (Apple's Option-Shift): extends, stopping at the base rather than crossing it.
-    ExtendToCaret { unit: Unit, forward: bool },
+    ExtendToCaret {
+        unit: Unit,
+        forward: bool,
+    },
     /// `ExpandSelection…Intent` (Apple's Cmd-Shift): the end in that direction moves, the other stays.
-    Expand { unit: Unit, forward: bool },
+    Expand {
+        unit: Unit,
+        forward: bool,
+    },
     /// `Delete…Intent`: the selection, or from the caret to the unit's edge.
-    Delete { unit: Unit, forward: bool },
+    Delete {
+        unit: Unit,
+        forward: bool,
+    },
     /// `ScrollToDocumentBoundaryIntent` / `ScrollIntent` (Apple's Home, End, Page Up, Page Down): the view scrolls,
     /// the caret stays.
-    Scroll { unit: Unit, forward: bool },
+    Scroll {
+        unit: Unit,
+        forward: bool,
+    },
     /// `TransposeCharactersIntent`.
     Transpose,
     SelectAll,
@@ -100,8 +118,7 @@ pub enum Command {
     Enter(Chord),
 }
 
-use Command::{Copy, Cut, Delete, Enter, Expand, Extend, ExtendToCaret, Move, Paste, Redo, Scroll};
-use Command::{SelectAll, Transpose, Undo};
+use Command::{Delete, Enter, Expand, Extend, ExtendToCaret, Move, Scroll};
 use Family::{Android, Apple, Linux, Windows};
 use Unit::{Character, Document, Line, LineBreak, Page, Paragraph, Word};
 
@@ -161,17 +178,17 @@ pub(super) const KEYS: &[(&[Family], &str, Command)] = &[
     (ALL, "shift-pageup", cmd!(Extend, Page, false)),
     (ALL, "shift-pagedown", cmd!(Extend, Page, true)),
     // _clipboardShortcuts.
-    (PC, "ctrl-x", Cut),
-    (PC, "ctrl-c", Copy),
-    (PC, "ctrl-v", Paste),
-    (PC, "shift-delete", Cut),
-    (PC, "ctrl-insert", Copy),
-    (PC, "shift-insert", Paste),
-    (PC, "ctrl-a", SelectAll),
-    (PC, "ctrl-z", Undo),
-    (PC, "ctrl-shift-z", Redo),
+    (PC, "ctrl-x", Command::Cut),
+    (PC, "ctrl-c", Command::Copy),
+    (PC, "ctrl-v", Command::Paste),
+    (PC, "shift-delete", Command::Cut),
+    (PC, "ctrl-insert", Command::Copy),
+    (PC, "shift-insert", Command::Paste),
+    (PC, "ctrl-a", Command::SelectAll),
+    (PC, "ctrl-z", Command::Undo),
+    (PC, "ctrl-shift-z", Command::Redo),
     // gpui-base's redo on Windows and Linux (Windows' own convention).
-    (&[Linux, Windows], "ctrl-y", Redo),
+    (&[Linux, Windows], "ctrl-y", Command::Redo),
     // _androidShortcuts, _linuxShortcuts, _windowsShortcuts: Home and End.
     (PC, "home", cmd!(Move, LineBreak, false)),
     (PC, "end", cmd!(Move, LineBreak, true)),
@@ -202,7 +219,11 @@ pub(super) const KEYS: &[(&[Family], &str, Command)] = &[
     (APPLE, "alt-shift-left", cmd!(ExtendToCaret, Word, false)),
     (APPLE, "alt-shift-right", cmd!(ExtendToCaret, Word, true)),
     (APPLE, "alt-shift-up", cmd!(ExtendToCaret, Paragraph, false)),
-    (APPLE, "alt-shift-down", cmd!(ExtendToCaret, Paragraph, true)),
+    (
+        APPLE,
+        "alt-shift-down",
+        cmd!(ExtendToCaret, Paragraph, true),
+    ),
     (APPLE, "cmd-left", cmd!(Move, LineBreak, false)),
     (APPLE, "cmd-right", cmd!(Move, LineBreak, true)),
     (APPLE, "cmd-up", cmd!(Move, Document, false)),
@@ -211,7 +232,7 @@ pub(super) const KEYS: &[(&[Family], &str, Command)] = &[
     (APPLE, "cmd-shift-right", cmd!(Expand, LineBreak, true)),
     (APPLE, "cmd-shift-up", cmd!(Expand, Document, false)),
     (APPLE, "cmd-shift-down", cmd!(Expand, Document, true)),
-    (APPLE, "ctrl-t", Transpose),
+    (APPLE, "ctrl-t", Command::Transpose),
     (APPLE, "home", cmd!(Scroll, Document, false)),
     (APPLE, "end", cmd!(Scroll, Document, true)),
     (APPLE, "shift-home", cmd!(Expand, Document, false)),
@@ -219,12 +240,12 @@ pub(super) const KEYS: &[(&[Family], &str, Command)] = &[
     (APPLE, "pageup", cmd!(Scroll, Page, false)),
     (APPLE, "pagedown", cmd!(Scroll, Page, true)),
     // Clipboard and history.
-    (APPLE, "cmd-x", Cut),
-    (APPLE, "cmd-c", Copy),
-    (APPLE, "cmd-v", Paste),
-    (APPLE, "cmd-a", SelectAll),
-    (APPLE, "cmd-z", Undo),
-    (APPLE, "cmd-shift-z", Redo),
+    (APPLE, "cmd-x", Command::Cut),
+    (APPLE, "cmd-c", Command::Copy),
+    (APPLE, "cmd-v", Command::Paste),
+    (APPLE, "cmd-a", Command::SelectAll),
+    (APPLE, "cmd-z", Command::Undo),
+    (APPLE, "cmd-shift-z", Command::Redo),
     // Emacs keys every Cocoa text view takes (Flutter's ctrl rows, then AppKit's selectors it maps).
     (APPLE, "ctrl-e", cmd!(Move, LineBreak, true)),
     (APPLE, "ctrl-a", cmd!(Move, LineBreak, false)),

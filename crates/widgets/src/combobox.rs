@@ -59,7 +59,7 @@ impl ComboboxState {
             cx.subscribe_in(&field, window, |this, _, event, window, cx| match event {
                 TextFieldEvent::Change => this.text_changed(window, cx),
                 TextFieldEvent::Submit => this.apply(ListInput::Commit, window, cx),
-                TextFieldEvent::Select(_) => {}
+                TextFieldEvent::Select(_) | TextFieldEvent::Focus | TextFieldEvent::Blur => {}
             });
         Self {
             shown: matches(&items, &text),

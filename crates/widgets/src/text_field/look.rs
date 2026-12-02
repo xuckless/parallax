@@ -29,9 +29,16 @@ pub(crate) struct Tokens {
     pub magnifier_outline: Hsla,
     /// The medium control's font size, before the OS's text scale.
     pub text_size: Pixels,
-    /// The medium control's height: the field's least height (a larger text scale or line height grows it). The
-    /// text line keeps the inherited line height, centred.
+    /// The field's least height: the medium control's height, or the touch-target minimum when larger (Flutter's
+    /// 48 px `InputDecoration`, as a button's hit area). A larger text scale or more rows grow it; the text keeps
+    /// the inherited line height, centred.
     pub height: Pixels,
+    /// An invalid field's outline and error message: `danger`.
+    pub danger: Hsla,
+    /// The helper text: `muted_foreground`, the small control's font size, the medium control's gap above it.
+    pub helper: Hsla,
+    pub helper_text_size: Pixels,
+    pub helper_gap: Pixels,
     /// The medium control's side padding.
     pub padding: Pixels,
     /// `radius.md`.
@@ -57,6 +64,7 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
     let size = &theme.size;
     let medium = size.control(ControlSize::Medium);
     let large = size.control(ControlSize::Large);
+    let small = size.control(ControlSize::Small);
     // Editing → (fill, text). To restyle a state: its row.
     let (surface, on_surface) = match editing {
         Editing::Editable | Editing::ReadOnly => (colors.background, colors.foreground),
@@ -75,7 +83,11 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
         magnifier: colors.selection,
         magnifier_outline: colors.border,
         text_size: medium.font_size,
-        height: medium.height,
+        height: medium.height.max(size.min_touch_target),
+        danger: colors.danger,
+        helper: colors.muted_foreground,
+        helper_text_size: small.font_size,
+        helper_gap: medium.gap,
         padding: medium.padding_x,
         radius: theme.radius.md,
         border_width: size.focus_ring_width,
