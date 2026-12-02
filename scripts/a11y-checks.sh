@@ -16,10 +16,10 @@
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
-# Wayland and X11 run inside a private D-Bus session, with a private runtime directory (as linux-run-check.sh), so the
-# services the app starts (portals, the bus) never touch the user's session: the script runs itself again inside one,
-# marked by --session. WESTON_RUN tools that need the user's runtime directory (podman) name it themselves
-# (docs/desktop-a11y.md#running-it).
+# Wayland and X11 run inside a private D-Bus session (atspi-session.sh), marked by --session. WESTON_RUN tools that
+# need the user's runtime directory (podman) name it themselves (docs/desktop-a11y.md#running-it).
+# shellcheck source=atspi-session.sh
+source "$repo/scripts/atspi-session.sh"
 session=false
 [[ ${1:-} == --session ]] && { session=true; shift; }
 record=false
@@ -30,14 +30,7 @@ shift
 if [[ $platform == wayland || $platform == x11 ]] && ! $session; then
   args=("$platform" "$@")
   $record && args=(--record "${args[@]}")
-  run=$(mktemp -d /tmp/a11y-checks-XXXXXX)
-  chmod 700 "$run"
-  status=0
-  XDG_RUNTIME_DIR=$run env -u DBUS_SESSION_BUS_ADDRESS -u AT_SPI_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
-    dbus-run-session -- "$0" --session "${args[@]}" || status=$?
-  for m in "$run"/doc "$run"/gvfs; do fusermount3 -u "$m" 2>/dev/null || true; done
-  rm -rf "$run" 2>/dev/null
-  exit $status
+  atspi_private_session "$0" "${args[@]}"
 fi
 
 # The checks: name | example (an `example_cmd` row) | platforms (`*`: all) | steps, `;` apart. A step is
@@ -75,18 +68,13 @@ target=${CARGO_TARGET_DIR:-$repo/target}
 out=$repo/target/a11y-checks/$platform
 mkdir -p "$tables" "$out"
 
-# --- Wayland and X11: Weston from record-traces.sh (its setup builds hello), the bus launcher with --a11y=1 (which
-# sets IsEnabled) and the registry, started by hand: some distributions start them through systemd, which a private
-# session lacks.
+# --- Wayland and X11: Weston from record-traces.sh (its setup builds hello), then the AT-SPI bus (atspi-session.sh).
 linux_setup() {
   # shellcheck source=record-traces.sh
   source "$repo/scripts/record-traces.sh" "$platform"
   "${platform}_setup"
   cargo build --quiet -p native-view
-  /usr/libexec/at-spi-bus-launcher --launch-immediately --a11y=1 >"$out/bus.log" 2>&1 &
-  sleep 1
-  /usr/libexec/at-spi2-registryd >"$out/registry.log" 2>&1 &
-  sleep 1
+  atspi_start_bus "$out"
 }
 wayland_prepare() { linux_setup; }
 x11_prepare() { linux_setup; }
