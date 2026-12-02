@@ -31,7 +31,7 @@ Why a patch: relations need node ids that only the window's tree builder knows a
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index 296b637..e098206 100644
+index bb51c48..b009668 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
 @@ -1450,6 +1450,26 @@ pub trait StatefulInteractiveElement: InteractiveElement {
@@ -61,15 +61,15 @@ index 296b637..e098206 100644
      /// Contribute synthetic accessibility nodes — nodes that don't correspond
      /// to any element — as children of this element's a11y node. For example,
      /// text runs describing an editor's text content.
-@@ -2357,6 +2377,7 @@ pub(crate) struct AriaProperties {
-     pub(crate) auto_complete: Option<accesskit::AutoComplete>,
-     pub(crate) invalid: bool,
-     pub(crate) required: bool,
+@@ -2389,6 +2409,7 @@ pub(crate) struct AriaProperties {
+     pub(crate) busy: bool,
+     pub(crate) modal: bool,
+     pub(crate) hidden: bool,
 +    pub(crate) controls: SmallVec<[SharedString; 1]>,
  }
  
  /// The interactivity struct. Powers all of the general-purpose
-@@ -2431,6 +2452,7 @@ pub struct Interactivity {
+@@ -2463,6 +2484,7 @@ pub struct Interactivity {
          Vec<(accesskit::Action, crate::window::a11y::A11yActionListener)>,
      pub(crate) a11y_synthetic_children: Option<Box<dyn FnOnce(&mut crate::A11ySubtreeBuilder)>>,
      pub(crate) report_active_descendant_focus: bool,
@@ -77,7 +77,7 @@ index 296b637..e098206 100644
      pub(crate) override_role: Option<accesskit::Role>,
      pub(crate) aria: AriaProperties,
  
-@@ -2596,6 +2618,17 @@ impl Interactivity {
+@@ -2628,6 +2650,17 @@ impl Interactivity {
                      .set_active_descendant(global_id.accesskit_node_id());
              }
          }
