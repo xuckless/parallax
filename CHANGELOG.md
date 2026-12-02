@@ -22,6 +22,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   events) and `CurvedAnimation`; `sample(window, cx)` ticks on window frames only while something moves (no idle
   frames); `div().with_motion(&entity, …)`; `ReduceMotion` (System, Always, Never) obeys the OS setting. See
   [docs/motion-values.md](docs/motion-values.md).
+- Fork patches for motion (0096–0098, [motion-layout-hooks.md](docs/motion-layout-hooks.md)):
+  `Window::record_bounds` / `previous_bounds` / `recorded_bounds` (an element's bounds this frame and the frame
+  before, under an app-chosen id, for layout and hero transitions); `Window::with_element_opacity` is public;
+  `PaintTransform` and `Window::with_paint_transform` scale and translate everything a subtree paints, on every
+  renderer, with layout and hitboxes unmoved.
 
 ## [0.2.0] - 2026-11-29 — Gate 6: accessibility on every target
 

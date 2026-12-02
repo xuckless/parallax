@@ -1,0 +1,11 @@
+# The patches: motion
+
+Patch 0096 on, one row per file in [`patches/`](../patches/), in order; the header of each says what and why.
+Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-native-a11y.md](patch-list-native-a11y.md)
+(0047–0095). How to write one: [patches.md](patches.md).
+
+| Patch | Concern |
+|---|---|
+| [0096](../patches/0096-layout-bounds-history.patch) | core: `Window::record_bounds` / `previous_bounds` / `recorded_bounds`, an element's window-space bounds this frame and the frame before under an app-chosen id, for layout and hero transitions ([motion-layout-hooks.md](motion-layout-hooks.md)) |
+| [0097](../patches/0097-public-element-opacity.patch) | core: `Window::with_element_opacity` / `element_opacity` are public, so a layout-transparent wrapper can fade any child ([motion-layout-hooks.md](motion-layout-hooks.md)) |
+| [0098](../patches/0098-paint-transform.patch) | core: `PaintTransform` and `Window::with_paint_transform`, a uniform scale and translation of everything a subtree paints, mapped on the CPU as primitives enter the scene (no renderer change) ([motion-layout-hooks.md](motion-layout-hooks.md)) |

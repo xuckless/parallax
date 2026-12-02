@@ -1,7 +1,8 @@
 # The patches: native views and accessibility
 
-Patch 0047 on, one row per file in [`patches/`](../patches/), in order; the header of each says what and why.
-The patches before them: [patch-list.md](patch-list.md). How to write one: [patches.md](patches.md).
+Patches 0047–0095, one row per file in [`patches/`](../patches/), in order; the header of each says what and why.
+The patches before them: [patch-list.md](patch-list.md); after them: [patch-list-motion.md](patch-list-motion.md).
+How to write one: [patches.md](patches.md).
 
 | Patch | Concern |
 |---|---|
