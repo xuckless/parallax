@@ -55,7 +55,7 @@
     {"screen": "tab-controls", "id": "radio-small", "role": "RadioButton", "name": "Small", "value": null, "states": {"toggled": "False", "selected": false, "position_in_set": 0}, "actions": ["Click", "Focus"], "parent": "radio-size"},
     {"screen": "tab-controls", "id": "radio-medium", "role": "RadioButton", "name": "Medium", "value": null, "states": {"toggled": "True", "selected": true, "position_in_set": 1}, "actions": ["Focus"], "parent": "radio-size"},
     {"screen": "tab-controls", "id": "radio-large", "role": "RadioButton", "name": "Large", "value": null, "states": {"toggled": "False", "selected": false, "position_in_set": 2}, "actions": ["Click", "Focus"], "parent": "radio-size"},
-    {"screen": "tab-controls", "id": "slider-volume", "role": "Slider", "name": "Volume", "value": null, "states": {"numeric_value": 2, "min_numeric_value": 0, "max_numeric_value": 10, "numeric_value_step": 1}, "actions": ["Decrement", "Focus", "Increment", "SetValue"], "parent": "screen-controls"}
+    {"screen": "tab-controls", "id": "slider-volume", "role": "Slider", "name": "Volume", "value": "2 of 10", "states": {"numeric_value": 2, "min_numeric_value": 0, "max_numeric_value": 10, "numeric_value_step": 1}, "actions": ["Decrement", "Focus", "Increment", "SetValue"], "parent": "screen-controls"}
   ],
   "checks": [
     {"widget": "button", "input": "mouse", "name": "click", "screen": "tab-buttons", "steps": [["click", "button-save"]], "expect": [{"id": "button-status", "name": "Saved 1 time"}], "focus": "button-save"},
