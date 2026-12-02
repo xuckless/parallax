@@ -1,0 +1,32 @@
+Ends each pointer event of Weston 14.0.2's test plugin (tests/weston-test.c: `move_pointer`, `send_button`,
+`send_axis`) with `wl_pointer.frame`, as libinput's devices do, applied by scripts/build-weston.sh after
+weston-test-standalone.patch. Without it Xwayland, which holds a motion until its frame, put a click at the pointer's
+previous place: every X11 click of widgets-checks.sh landed where the click before it had aimed. Wayland clients
+(GPUI) already took the motion at once.
+
+--- a/tests/weston-test.c
++++ b/tests/weston-test.c
+@@ -407,6 +407,7 @@
+ 	timespec_from_proto(&time, tv_sec_hi, tv_sec_lo, tv_nsec);
+ 
+ 	notify_motion(seat, &time, &event);
++	notify_pointer_frame(seat);
+ 
+ 	notify_pointer_position(test, resource);
+ }
+@@ -424,6 +425,7 @@
+ 	timespec_from_proto(&time, tv_sec_hi, tv_sec_lo, tv_nsec);
+ 
+ 	notify_button(seat, &time, button, state);
++	notify_pointer_frame(seat);
+ }
+ 
+ static void
+@@ -443,6 +445,7 @@
+ 	axis_event.discrete = 0;
+ 
+ 	notify_axis(seat, &time, &axis_event);
++	notify_pointer_frame(seat);
+ }
+ 
+ static void
