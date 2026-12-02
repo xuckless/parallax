@@ -106,6 +106,11 @@ ROLES = {
 # label then its value: Flutter's web `computeDomSemanticsLabel` joins them ("Upload 0", "Bluetooth On"); a screen
 # reader reads that name, so the row's value is in it. Add an API here when its names carry the value.
 NAME_WITH_VALUE = {"web"}
+# APIs whose dump has a value for text fields only (uiautomator dumps no range or selection value): other values are
+# not compared there, and TalkBack's reading of them is an owner check.
+VALUES_OF_FIELDS_ONLY = {"android"}
+# APIs whose checked state has no "mixed" (uiautomator's `checked` is a bool): a mixed check box reads as checked.
+MIXED_AS_CHECKED = {"android"}
 # APIs that write a labelled group with no children it shows (a skeleton's busy group) as text with no role:
 # Flutter's web `GenericRole` is a "group" only when it has children.
 LEAF_GROUP_AS_TEXT = {"web"}
@@ -524,6 +529,11 @@ class Run:
             return []
         node = self.find(nodes, row)
         present = row.get("present", True)
+        # A name-matched API finds an absent node's name on another (a popover's trigger shares its dialog's): only
+        # a node of the row's own role shows it present.
+        if not present and node is not None and self.backend.match == "name" \
+                and node.get("role") != api_role(self.backend.api, self.roles.get(row["id"])):
+            node = None
         if node is None or not present:
             return [] if (node is None) != present else [f"{row['id']} {'missing' if present else 'present'}"]
         out = []
@@ -538,10 +548,12 @@ class Run:
             out.append(f"{row['id']}: name {node.get('name')!r}, expected {row['name']!r}")
         name = row.get("name", self.names.get(row["id"]))
         if row.get("value") is not None and (node.get("value") or "") != row["value"] \
-                and not value_in_name(api, node, name, row["value"]):
+                and not value_in_name(api, node, name, row["value"]) \
+                and not (api in VALUES_OF_FIELDS_ONLY and node.get("value") is None):
             out.append(f"{row['id']}: value {node.get('value')!r}, expected {row['value']!r}")
         toggled = row.get("states", {}).get("toggled")
-        if toggled is not None and node.get("toggled") is not None and node["toggled"] != (toggled == "True"):
+        if toggled is not None and node.get("toggled") is not None and node["toggled"] != (toggled == "True") \
+                and not (api in MIXED_AS_CHECKED and toggled == "Mixed" and node["toggled"]):
             out.append(f"{row['id']}: toggled {node['toggled']}, expected {toggled}")
         bounds = node.get("bounds")
         if not bounds or bounds[2] <= 0 or bounds[3] <= 0:
