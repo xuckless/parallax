@@ -127,7 +127,8 @@ impl TextField {
     pub fn new(id: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             id: id.into(),
-            focus_handle: cx.focus_handle(),
+            // A tab stop: Tab reaches the field (a disabled one tracks no focus, so Tab skips it).
+            focus_handle: cx.focus_handle().tab_stop(true),
             content: String::new(),
             label: None,
             placeholder: SharedString::default(),
