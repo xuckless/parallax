@@ -176,6 +176,7 @@ impl Render for Harness {
                 MenuItem::new("Copy").disabled(true),
                 MenuItem::new("Paste").on_select(pick("Paste")),
                 MenuItem::separator(),
+                MenuItem::label("View"),
                 MenuItem::checkbox("Wrap", self.wrap).on_select(pick("Wrap")),
                 MenuItem::radio("Spaces", true),
                 MenuItem::submenu(

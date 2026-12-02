@@ -62,7 +62,7 @@ pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
-pub use menu::{ContextMenu, DropdownMenu, MenuItem, MenuState};
+pub use menu::{ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuOptions, MenuState};
 pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition};

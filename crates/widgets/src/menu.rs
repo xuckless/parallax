@@ -1,24 +1,38 @@
 // Ported from longbridge/gpui-kit crates/component/src/menu/popup_menu.rs, dropdown_menu.rs, context_menu.rs and
-// menu_item.rs @ 57db94a (gpui-base has no menu). Copyright 2024 - 2026 Longbridge. Apache-2.0, see
-// third_party/gpui-kit/LICENSE.
+// menu_item.rs, and the shortcut text from kbd.rs (`Kbd::format`), @ 57db94a (gpui-base has no menu). Copyright
+// 2024 - 2026 Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
+// The submenu pointer grace area (`Grace`, `point_in_polygon`) is ported from radix-ui/primitives
+// packages/react/menu/src/menu.tsx @ eb3a2b7 (`GraceIntent`, `isPointInPolygon`, `isPointerInGraceArea`). Copyright
+// (c) 2022 WorkOS. MIT, see third_party/radix/LICENSE.
 //
-// Kept: items as data (command, check, separator, label, submenu), Up and Down skipping what cannot be chosen and
-// wrapping, Right and Left opening and closing submenus by the side they open on, activation closing the whole menu
-// and running the command, focus going back where it was, a press outside closing it, a context menu at the pointer
-// (right click, long press, Shift+F10).
+// Kept: items as data (command, check, separator, label, submenu, action, custom element, leading slot, danger), Up
+// and Down skipping what cannot be chosen and wrapping, Right and Left opening and closing submenus by the side they
+// open on, activation closing the whole menu and running the command or dispatching the action to the action
+// context, focus going back where it was, a press outside closing it, a context menu at the pointer (right click,
+// long press, Shift+F10, the Menu key) whose long press is claimed before the children's and falls through an empty
+// menu to the enclosing one, a reopened menu keeping the focus it first captured, the trigger's tooltip hidden on open,
+// min/max width with truncated labels, max height with scrolling, the highlighted row kept in view, opening scrolled
+// to the checked row, the hover-out rule, separators collapsed, rows numbered for screen readers, submenus named
+// after their row, the shortcut hint from the action's key binding.
 // Changed: one `MenuState` holds the open path as a list of levels (component: a `PopupMenu` entity per submenu with
 // parent links); Escape closes one level (WAI-ARIA menu pattern; component closes the chain, as macOS); every look
-// value is the theme's (component: its own theme, icons, `Kbd`); the menu fades with `motion.open`/`close`.
+// value is the theme's (component: its own theme, icons, `Kbd`); the menu fades with `motion.open`/`close`; the
+// scroll offsets come from the rows as painted (component: the scroll handle's children; rows here sit in groups);
+// the shortcut text picks macOS glyphs by the running OS (component: by the build target), iOS included.
 // Added: Home and End, type-ahead, radio items, the trigger's Up and Down open it on the last or first item,
-// Right and Left mirrored in right-to-left layout, menu and item roles with checked and expanded state.
-// Dropped: actions as items (`Box<dyn Action>`, dispatched to an action context), links, icons, custom element
-// items, scrolling long menus, the app menu bar and native menus.
+// Right and Left mirrored in right-to-left layout and rows mirrored with them, menu and item roles with checked and
+// expanded state, groups for radio sets and labelled sections, `close_on_select`, `on_open_change` and a controlled
+// `open`, Tab closing the menu (WAI-ARIA).
+// Dropped: links, the external-link icon, `check_side`, the scrollbar (Parallax has none yet), the app menu bar and
+// native menus, the thread-local trigger chain (GPUI's bubble order does the same: the innermost region runs first).
 
 //! Menus: a dropdown menu on a button and a context menu on any element, with submenus, check and radio items,
-//! separators, labels and shortcut hints. Keyboard follows the WAI-ARIA menu pattern. See docs/widgets-menu.md.
+//! separators, labels, custom rows and shortcut hints. Keyboard follows the WAI-ARIA menu pattern. See
+//! docs/widgets-menu.md.
 
 use std::{
     cell::{Cell, RefCell},
+    ops::Range,
     rc::Rc,
     time::Duration,
 };
@@ -26,11 +40,12 @@ use std::{
 use web_time::Instant;
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle,
-    InteractiveElement as _, IntoElement, KeyBinding, KeyDownEvent, LongPressEvent, MouseButton,
-    ParentElement as _, Pixels, Point, Render, RenderOnce, Role, SharedString,
+    Action, Anchor, AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle,
+    HitboxBehavior, Hsla, InteractiveElement as _, IntoElement, KeyBinding, KeyContext,
+    KeyDownEvent, LongPressEvent, Modifiers, MouseButton, OperatingSystem, ParentElement as _,
+    Pixels, Point, Render, RenderOnce, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, accesskit::Toggled, actions,
-    canvas, deferred, div, prelude::FluentBuilder as _,
+    canvas, deferred, div, point, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::Motion;
 
@@ -41,13 +56,16 @@ use crate::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
     logical_anchor,
+    root::{Tab, TabPrev},
+    theme_tokens::ColorTokens,
+    tooltip::TooltipLayer,
 };
 
 actions!(
     menu,
     [
-        /// Opens the context menu of the focused element, as a right click on it would: Shift+F10, the keyboard's
-        /// way to a context menu on Windows and Linux (component's `ShowContextMenu`).
+        /// Opens the context menu of the focused element, as a right click on it would: Shift+F10 and the Menu key,
+        /// the keyboard's ways to a context menu on Windows and Linux (component's `ShowContextMenu`).
         ShowContextMenu
     ]
 );
@@ -58,6 +76,16 @@ const CONTEXT_MENU_CONTEXT: &str = "ContextMenu";
 
 /// How long typed characters keep adding to one type-ahead search (the WAI-ARIA menu example's 500 ms).
 const TYPE_AHEAD_RESET: Duration = Duration::from_millis(500);
+
+/// How many frames a row asked to scroll into view waits to be painted before it is given up (component's
+/// `SCROLL_TO_CHECKED_FRAMES`).
+const SCROLL_FRAMES: u8 = 4;
+
+/// How long the pointer may take to cross from a submenu's row to the submenu (Radix's 300 ms grace timer).
+const GRACE_DURATION: Duration = Duration::from_millis(300);
+
+/// How far the grace area's tip reaches back past the exit point, so that point is inside it (Radix's 5 px bleed).
+const GRACE_BLEED: Pixels = px(5.);
 
 pub(crate) fn init(cx: &mut App) {
     // Key → action in an open menu, on its trigger and on a context menu's region. Extend with a row per key.
@@ -71,13 +99,19 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("enter", Confirm { secondary: false }, Some(CONTEXT)),
         KeyBinding::new("space", Confirm { secondary: false }, Some(CONTEXT)),
         KeyBinding::new("escape", Cancel, Some(CONTEXT)),
+        KeyBinding::new("tab", Tab, Some(CONTEXT)),
+        KeyBinding::new("shift-tab", TabPrev, Some(CONTEXT)),
         KeyBinding::new("down", SelectDown, Some(BUTTON_CONTEXT)),
         KeyBinding::new("up", SelectUp, Some(BUTTON_CONTEXT)),
         KeyBinding::new("shift-f10", ShowContextMenu, Some(CONTEXT_MENU_CONTEXT)),
+        KeyBinding::new("menu", ShowContextMenu, Some(CONTEXT_MENU_CONTEXT)),
     ]);
 }
 
 type OnSelect = Rc<dyn Fn(&mut Window, &mut App)>;
+type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+/// Builds part of a row (a leading icon, a custom label) on every render.
+type RowElement = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// What a menu row is.
 #[derive(Clone)]
@@ -112,6 +146,15 @@ impl ItemKind {
     }
 }
 
+/// What choosing a row does.
+#[derive(Clone)]
+enum Select {
+    /// Runs the app's handler.
+    Handler(OnSelect),
+    /// Dispatches the action to the menu's action context (or where focus went back to).
+    Action(Rc<dyn Action>),
+}
+
 /// One row of a menu.
 #[derive(Clone)]
 pub struct MenuItem {
@@ -119,8 +162,12 @@ pub struct MenuItem {
     label: SharedString,
     shortcut: Option<SharedString>,
     disabled: bool,
+    danger: bool,
+    close_on_select: bool,
     accessibility_id: Option<SharedString>,
-    on_select: Option<OnSelect>,
+    select: Option<Select>,
+    leading: Option<RowElement>,
+    content: Option<RowElement>,
 }
 
 impl MenuItem {
@@ -130,8 +177,12 @@ impl MenuItem {
             label: label.into(),
             shortcut: None,
             disabled: false,
+            danger: false,
+            close_on_select: true,
             accessibility_id: None,
-            on_select: None,
+            select: None,
+            leading: None,
+            content: None,
         }
     }
 
@@ -145,12 +196,13 @@ impl MenuItem {
         Self::with_kind(ItemKind::Checkbox(checked), label)
     }
 
-    /// One of a group of exclusive options (`Role::MenuItemRadio`); the app keeps one checked.
+    /// One of a group of exclusive options (`Role::MenuItemRadio`); the app keeps one checked. Radio rows between
+    /// two separators are announced as one group.
     pub fn radio(label: impl Into<SharedString>, checked: bool) -> Self {
         Self::with_kind(ItemKind::Radio(checked), label)
     }
 
-    /// A row that opens `items` beside it.
+    /// A row that opens `items` beside it. The submenu is named after the row.
     pub fn submenu(
         label: impl Into<SharedString>,
         items: impl IntoIterator<Item = MenuItem>,
@@ -158,17 +210,19 @@ impl MenuItem {
         Self::with_kind(ItemKind::Submenu(items.into_iter().collect()), label)
     }
 
-    /// A line between groups.
+    /// A line between groups. A separator at the start or end, or next to another, is not drawn.
     pub fn separator() -> Self {
         Self::with_kind(ItemKind::Separator, "")
     }
 
-    /// A group heading: shown, read, never chosen.
+    /// A group heading: shown, never chosen; the rows after it, up to the next separator, are announced as a group
+    /// with this name.
     pub fn label(text: impl Into<SharedString>) -> Self {
         Self::with_kind(ItemKind::Label, text)
     }
 
-    /// The shortcut hint shown at the row's end and announced by screen readers ("Ctrl+C"). It binds nothing.
+    /// The shortcut hint shown at the row's end and announced by screen readers ("Ctrl+C"). It binds nothing; a row
+    /// with an [`action`](Self::action) shows the action's key binding without it.
     pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
         self.shortcut = Some(shortcut.into());
         self
@@ -180,6 +234,19 @@ impl MenuItem {
         self
     }
 
+    /// A destructive command (delete, discard): drawn in `colors.danger`, muted while disabled.
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
+    /// Whether choosing the row closes the menu (on by default). Off, a check row can be flipped several times in
+    /// one visit; its `on_select` still runs.
+    pub fn close_on_select(mut self, close: bool) -> Self {
+        self.close_on_select = close;
+        self
+    }
+
     /// The identifier accessibility clients and UI tests see for the row's node.
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.accessibility_id = Some(id.into());
@@ -188,7 +255,38 @@ impl MenuItem {
 
     /// Runs when the row is chosen, after the menu closed.
     pub fn on_select(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_select = Some(Rc::new(handler));
+        self.select = Some(Select::Handler(Rc::new(handler)));
+        self
+    }
+
+    /// Dispatches `action` when the row is chosen, to the menu's
+    /// [`action_context`](MenuBuilder::action_context) or else to where focus went back to; the row shows the
+    /// action's key binding as its shortcut.
+    pub fn action(mut self, action: Box<dyn Action>) -> Self {
+        self.select = Some(Select::Action(Rc::from(action)));
+        self
+    }
+
+    /// An element before the label: an icon, an avatar, a swatch.
+    pub fn leading<E: IntoElement>(
+        mut self,
+        build: impl Fn(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.leading = Some(Rc::new(move |window, cx| {
+            build(window, cx).into_any_element()
+        }));
+        self
+    }
+
+    /// Draws `build`'s element in place of the label text. The label stays the row's accessible name and what
+    /// type-ahead matches.
+    pub fn content<E: IntoElement>(
+        mut self,
+        build: impl Fn(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.content = Some(Rc::new(move |window, cx| {
+            build(window, cx).into_any_element()
+        }));
         self
     }
 
@@ -202,6 +300,161 @@ impl MenuItem {
             _ => None,
         }
     }
+
+    fn action_ref(&self) -> Option<&dyn Action> {
+        match &self.select {
+            Some(Select::Action(action)) => Some(action.as_ref()),
+            Some(Select::Handler(_)) | None => None,
+        }
+    }
+
+    /// What choosing the row runs, once the menu state is no longer borrowed; `focus` is where an action goes.
+    fn chosen(&self, focus: Option<FocusHandle>) -> Option<OnSelect> {
+        match self.select.clone()? {
+            Select::Handler(handler) => Some(handler),
+            Select::Action(action) => Some(Rc::new(move |window, cx| {
+                if let Some(focus) = &focus {
+                    focus.focus(window, cx);
+                }
+                window.dispatch_action(action.boxed_clone(), cx);
+            })),
+        }
+    }
+}
+
+/// Whether a menu has anything to show: an empty menu never opens (component's `is_empty`), so a context menu's
+/// press falls through to the enclosing one.
+fn has_rows(items: &[MenuItem]) -> bool {
+    items.iter().any(|item| item.kind.row().1)
+}
+
+/// The runs of rows between separators, empty runs left out: a separator is drawn only between two runs, so one at
+/// the start or end, or next to another, never shows (component's `separator()` and its trailing-separator filter).
+pub(crate) fn sections(items: &[MenuItem]) -> Vec<Range<usize>> {
+    let mut sections = Vec::new();
+    let mut start = 0;
+    for (index, item) in items.iter().enumerate() {
+        if matches!(item.kind, ItemKind::Separator) {
+            if index > start {
+                sections.push(start..index);
+            }
+            start = index + 1;
+        }
+    }
+    if items.len() > start {
+        sections.push(start..items.len());
+    }
+    sections
+}
+
+/// How a run of rows is announced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Section {
+    /// Rows on their own.
+    Plain,
+    /// A group: its radio rows are one exclusive set (WAI-ARIA menu: `group` holding `menuitemradio`).
+    Group,
+    /// A group named by its first row, a label.
+    Labelled,
+}
+
+/// The rows of a run → how they are announced. Extend with a row per kind of run.
+pub(crate) fn section(rows: &[MenuItem]) -> Section {
+    let labelled = rows
+        .first()
+        .is_some_and(|row| matches!(row.kind, ItemKind::Label));
+    let radios = rows.iter().any(|row| matches!(row.kind, ItemKind::Radio(_)));
+    match (labelled, radios) {
+        (true, _) => Section::Labelled,
+        (false, true) => Section::Group,
+        (false, false) => Section::Plain,
+    }
+}
+
+/// A row's (text colour, background), from (muted: disabled or not choosable, danger, highlighted) (component's
+/// `danger_text_color` and highlight). Extend with a row per state.
+pub(crate) fn row_colors(
+    colors: &ColorTokens,
+    muted: bool,
+    danger: bool,
+    highlighted: bool,
+) -> (Hsla, Option<Hsla>) {
+    match (muted, danger, highlighted) {
+        (true, _, _) => (colors.muted_foreground, None),
+        (false, true, true) => (colors.danger_foreground, Some(colors.danger)),
+        (false, true, false) => (colors.danger, None),
+        (false, false, true) => (colors.accent_foreground, Some(colors.accent)),
+        (false, false, false) => (colors.surface_foreground, None),
+    }
+}
+
+/// Key name → (macOS and iOS glyph, other platforms' name) (component's `Kbd::format`). The modifiers use the first
+/// four rows. Keys not listed show capitalised ("a" → "A", "f10" → "F10"). Extend with a row per key.
+const KEY_NAMES: [(&str, &str, &str); 15] = [
+    ("ctrl", "⌃", "Ctrl"),
+    ("alt", "⌥", "Alt"),
+    ("shift", "⇧", "Shift"),
+    ("cmd", "⌘", "Win"),
+    ("space", "Space", "Space"),
+    ("backspace", "⌫", "Backspace"),
+    ("delete", "⌫", "Delete"),
+    ("escape", "⎋", "Esc"),
+    ("enter", "⏎", "Enter"),
+    ("pagedown", "Page Down", "Page Down"),
+    ("pageup", "Page Up", "Page Up"),
+    ("left", "←", "Left"),
+    ("right", "→", "Right"),
+    ("up", "↑", "Up"),
+    ("down", "↓", "Down"),
+];
+
+/// A keystroke as a menu shows it on `os`: "⌃⇧⌘S" on Apple systems, "Ctrl+Shift+S" elsewhere (component's
+/// `Kbd::format`, in its modifier order ⌃⌥⇧⌘ / Ctrl+Alt+Shift+Win).
+pub(crate) fn shortcut_text(modifiers: &Modifiers, key: &str, os: OperatingSystem) -> String {
+    let apple = matches!(os, OperatingSystem::Mac | OperatingSystem::Ios);
+    let name = |key: &str| {
+        KEY_NAMES
+            .iter()
+            .find(|(name, ..)| *name == key)
+            .map(|(_, glyph, word)| if apple { *glyph } else { *word }.to_string())
+            .unwrap_or_else(|| {
+                let mut chars = key.chars();
+                chars.next().map_or_else(String::new, |first| {
+                    first.to_uppercase().chain(chars).collect()
+                })
+            })
+    };
+    let held = [
+        (modifiers.control, "ctrl"),
+        (modifiers.alt, "alt"),
+        (modifiers.shift, "shift"),
+        (modifiers.platform, "cmd"),
+    ];
+    let mut parts: Vec<String> = held
+        .iter()
+        .filter(|(down, _)| *down)
+        .map(|(_, key)| name(key))
+        .collect();
+    parts.push(name(key));
+    parts.join(if apple { "" } else { "+" })
+}
+
+/// The shortcut shown for `action`: its key binding where it would be dispatched (the `handles`, in order), else a
+/// binding with no key context.
+fn bound_shortcut(
+    action: &dyn Action,
+    handles: &[FocusHandle],
+    window: &Window,
+    os: OperatingSystem,
+) -> Option<SharedString> {
+    let binding = handles
+        .iter()
+        .find_map(|handle| window.highest_precedence_binding_for_action_in(action, handle))
+        .or_else(|| {
+            window.highest_precedence_binding_for_action_in_context(action, KeyContext::default())
+        })?;
+    let keystroke = binding.keystrokes().first()?;
+    Some(shortcut_text(keystroke.modifiers(), keystroke.key(), os).into())
 }
 
 /// A move of the highlight.
@@ -288,23 +541,152 @@ pub(crate) fn type_ahead(items: &[MenuItem], from: Option<usize>, query: &str) -
         })
 }
 
+/// Where a row scrolled into view lands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScrollAlign {
+    /// The least scrolling that shows it all (keyboard moves).
+    Nearest,
+    /// The first row in view (opening on the checked row, as a native picker opens on its value).
+    Top,
+}
+
+/// The vertical scroll offset (0 or below) that brings `row` into `viewport`, both as painted at `offset`, kept within
+/// `max` (component's `scroll_to_item` and `scroll_to_checked_item`).
+pub(crate) fn scroll_offset(
+    offset: Pixels,
+    max: Pixels,
+    viewport: Bounds<Pixels>,
+    row: Bounds<Pixels>,
+    align: ScrollAlign,
+) -> Pixels {
+    let delta = match align {
+        ScrollAlign::Top => viewport.top() - row.top(),
+        ScrollAlign::Nearest if row.top() < viewport.top() => viewport.top() - row.top(),
+        ScrollAlign::Nearest if row.bottom() > viewport.bottom() => {
+            viewport.bottom() - row.bottom()
+        }
+        ScrollAlign::Nearest => px(0.),
+    };
+    (offset + delta).min(px(0.)).max(-max)
+}
+
+/// A row waiting to be scrolled into view once it has been painted.
+struct ScrollTo {
+    row: usize,
+    align: ScrollAlign,
+    frames_left: u8,
+}
+
+/// Whether `point` is inside `polygon` (Radix's `isPointInPolygon`, after substack/point-in-polygon).
+pub(crate) fn point_in_polygon(point: Point<Pixels>, polygon: &[Point<Pixels>]) -> bool {
+    let mut inside = false;
+    let mut j = polygon.len().saturating_sub(1);
+    for (i, a) in polygon.iter().enumerate() {
+        let b = polygon[j];
+        if (a.y > point.y) != (b.y > point.y)
+            && point.x < (b.x - a.x) * ((point.y - a.y) / (b.y - a.y)) + a.x
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// The way from an open submenu's row to the submenu: while the pointer is inside it, rows of level `depth` it
+/// crosses do not take the highlight (Radix's `GraceIntent`).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Grace {
+    depth: usize,
+    area: [Point<Pixels>; 5],
+    until: Instant,
+}
+
+impl Grace {
+    /// The area from where the pointer left the row (`exit`) to the submenu's near and far edges.
+    pub(crate) fn toward(
+        depth: usize,
+        exit: Point<Pixels>,
+        submenu: Bounds<Pixels>,
+        now: Instant,
+    ) -> Self {
+        let right = submenu.center().x > exit.x;
+        let (bleed, near, far) = match right {
+            true => (-GRACE_BLEED, submenu.left(), submenu.right()),
+            false => (GRACE_BLEED, submenu.right(), submenu.left()),
+        };
+        Self {
+            depth,
+            area: [
+                point(exit.x + bleed, exit.y),
+                point(near, submenu.top()),
+                point(far, submenu.top()),
+                point(far, submenu.bottom()),
+                point(near, submenu.bottom()),
+            ],
+            until: now + GRACE_DURATION,
+        }
+    }
+
+    /// Whether a row of level `depth` under `position` at `now` keeps its hands off.
+    pub(crate) fn holds(&self, depth: usize, position: Point<Pixels>, now: Instant) -> bool {
+        self.depth == depth && now < self.until && point_in_polygon(position, &self.area)
+    }
+}
+
 /// One open level: the root menu, or a submenu opened from the row highlighted one level up.
 struct Level {
     focus: FocusHandle,
     highlighted: Option<usize>,
     /// The level's surface as last painted: a press inside any level is not a press outside the menu.
     bounds: Rc<Cell<Bounds<Pixels>>>,
-    /// Each row's bounds as last painted: a submenu opens beside its row.
+    /// Each row's bounds as last painted: a submenu opens beside its row, and a row scrolls into view by them.
     rows: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+    scroll: ScrollHandle,
+    scroll_to: Option<ScrollTo>,
 }
 
 impl Level {
-    fn new(cx: &mut App, highlighted: Option<usize>) -> Self {
+    fn new(cx: &mut App, highlighted: Option<usize>, scroll_to: Option<(usize, ScrollAlign)>) -> Self {
         Self {
             focus: cx.focus_handle(),
             highlighted,
             bounds: Rc::default(),
             rows: Rc::default(),
+            scroll: ScrollHandle::new(),
+            scroll_to: scroll_to.map(|(row, align)| ScrollTo {
+                row,
+                align,
+                frames_left: SCROLL_FRAMES,
+            }),
+        }
+    }
+
+    /// Scrolls the row asked for into view once it has been painted; asks for another frame until then.
+    fn scroll_into_view(&mut self, window: &Window) {
+        let Some(scroll_to) = &mut self.scroll_to else {
+            return;
+        };
+        let row = self.rows.borrow().get(scroll_to.row).copied();
+        let viewport = self.scroll.bounds();
+        match row {
+            Some(row) if row.size.height > px(0.) && viewport.size.height > px(0.) => {
+                let offset = self.scroll.offset();
+                let y = scroll_offset(
+                    offset.y,
+                    self.scroll.max_offset().y,
+                    viewport,
+                    row,
+                    scroll_to.align,
+                );
+                self.scroll.set_offset(point(offset.x, y));
+                self.scroll_to = None;
+            }
+            _ if scroll_to.frames_left > 0 => {
+                scroll_to.frames_left -= 1;
+                window.request_animation_frame();
+            }
+            _ => self.scroll_to = None,
         }
     }
 }
@@ -334,13 +716,95 @@ enum Stage {
     },
 }
 
+/// What the app gives a menu on every render besides its items (the [`MenuBuilder`] options).
+#[derive(Clone, Default)]
+pub struct MenuOptions {
+    label: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
+    items: Vec<MenuItem>,
+    on_open_change: Option<OnOpenChange>,
+    open: Option<bool>,
+    action_context: Option<FocusHandle>,
+    min_width: Option<Pixels>,
+    max_width: Option<Pixels>,
+    max_height: Option<Pixels>,
+}
+
+/// The options [`DropdownMenu`] and [`ContextMenu`] share.
+pub trait MenuBuilder: Sized {
+    #[doc(hidden)]
+    fn options(&mut self) -> &mut MenuOptions;
+
+    /// The menu's accessible name.
+    fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.options().label = Some(label.into());
+        self
+    }
+
+    /// The identifier accessibility clients and UI tests see for the menu's node.
+    fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.options().accessibility_id = Some(id.into());
+        self
+    }
+
+    fn items(mut self, items: impl IntoIterator<Item = MenuItem>) -> Self {
+        self.options().items.extend(items);
+        self
+    }
+
+    /// Runs after the menu opened (`true`) or closed (`false`) by the user: a click, a key, a press outside, a
+    /// choice. A controlled menu ([`open`](Self::open)) is told only when that differs from what the app said.
+    fn on_open_change(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.options().on_open_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Makes the menu controlled: it opens and closes to follow `open` (a context menu opening this way shows at
+    /// its element's start corner). User requests reach the app through [`on_open_change`](Self::on_open_change).
+    fn open(mut self, open: bool) -> Self {
+        self.options().open = Some(open);
+        self
+    }
+
+    /// Where rows with an [`action`](MenuItem::action) dispatch it and look up its key binding (component's
+    /// `action_context`). Without it, actions go to where focus returns.
+    fn action_context(mut self, focus: FocusHandle) -> Self {
+        self.options().action_context = Some(focus);
+        self
+    }
+
+    /// The narrowest the menu gets (default: four control heights).
+    fn min_w(mut self, width: impl Into<Pixels>) -> Self {
+        self.options().min_width = Some(width.into());
+        self
+    }
+
+    /// The widest the menu gets before labels truncate (default `size.menu_max_width`); never wider than the window.
+    fn max_w(mut self, width: impl Into<Pixels>) -> Self {
+        self.options().max_width = Some(width.into());
+        self
+    }
+
+    /// The tallest the menu and its submenus get before they scroll (default: `size.menu_max_height` or half the
+    /// window, whichever is less).
+    fn max_h(mut self, height: impl Into<Pixels>) -> Self {
+        self.options().max_height = Some(height.into());
+        self
+    }
+}
+
 /// A menu's state across frames, kept for its element id.
 pub struct MenuState {
     items: Rc<[MenuItem]>,
+    /// This render's options (the items moved into `items`).
+    options: MenuOptions,
     /// A dropdown's trigger as last painted: a press on it belongs to its own toggle, not to "outside".
     trigger: Rc<Cell<Bounds<Pixels>>>,
+    /// A context menu's element as last painted: Shift+F10 and a controlled open show the menu at its start corner.
+    region: Rc<Cell<Bounds<Pixels>>>,
     stage: Stage,
     type_ahead: TypeAhead,
+    grace: Option<Grace>,
     /// How far the menu shows, 0 to 1: `motion.open` and `motion.close`.
     reveal: Motion<f32>,
 }
@@ -349,9 +813,12 @@ impl MenuState {
     fn new(cx: &mut App) -> Self {
         Self {
             items: Rc::from([]),
+            options: MenuOptions::default(),
             trigger: Rc::default(),
+            region: Rc::default(),
             stage: Stage::Closed,
             type_ahead: TypeAhead::default(),
+            grace: None,
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
         }
     }
@@ -388,18 +855,43 @@ impl MenuState {
         Some(items)
     }
 
+    /// Tells the app the menu opened or closed, unless its controlled `open` already says so.
+    fn announce(&self, open: bool, window: &mut Window, cx: &mut App) {
+        if self.options.open == Some(open) {
+            return;
+        }
+        if let Some(handler) = self.options.on_open_change.clone() {
+            window.defer(cx, move |window, cx| handler(open, window, cx));
+        }
+    }
+
     /// Opens at `placing` with the highlight `nav` gives (`None`: nothing highlighted, a pointer opened it), and
-    /// focuses the menu.
+    /// focuses the menu. An empty menu stays closed. Whether it opened.
     fn open(
         &mut self,
         placing: Placing,
         nav: Option<Nav>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        let previous_focus = window.focused(cx);
+    ) -> bool {
+        if !has_rows(&self.items) {
+            return false;
+        }
+        // Reopening (a second right click, Shift+F10 inside the menu) keeps the focus the menu first took over.
+        let (previous_focus, reopened) = match std::mem::replace(&mut self.stage, Stage::Closed) {
+            Stage::Open { previous_focus, .. } => (previous_focus, true),
+            Stage::Closed | Stage::Closing { .. } => (window.focused(cx), false),
+        };
         let highlighted = nav.and_then(|nav| navigate(&self.items, None, nav));
-        let level = Level::new(cx, highlighted);
+        let scroll_to = match highlighted {
+            Some(row) => Some((row, ScrollAlign::Nearest)),
+            None => self
+                .items
+                .iter()
+                .position(|item| item.kind.checked() == Some(true))
+                .map(|row| (row, ScrollAlign::Top)),
+        };
+        let level = Level::new(cx, highlighted, scroll_to);
         level.focus.focus(window, cx);
         self.stage = Stage::Open {
             placing,
@@ -407,8 +899,17 @@ impl MenuState {
             previous_focus,
             _registration: GlobalState::register_deferred_popover(cx),
         };
+        self.grace = None;
+        // A tooltip on the trigger hides only on a left press; the menu opening over it must not leave it up.
+        if let Some(tooltips) = TooltipLayer::layer(window, cx) {
+            tooltips.update(cx, |tooltips, cx| tooltips.dismiss(cx));
+        }
         self.reveal.to(1., cx.theme().motion.open.clone());
+        if !reopened {
+            self.announce(true, window, cx);
+        }
         cx.notify();
+        true
     }
 
     /// Closes every level and gives focus back where it was, if focus was in the menu.
@@ -433,7 +934,9 @@ impl MenuState {
             }
         }
         self.stage = Stage::Closing { placing };
+        self.grace = None;
         self.reveal.to(0., cx.theme().motion.close.clone());
+        self.announce(false, window, cx);
         cx.notify();
     }
 
@@ -447,13 +950,25 @@ impl MenuState {
         }
     }
 
+    /// Highlights `index` at `depth` from the keyboard, scrolling it into view.
+    fn highlight_by_key(&mut self, depth: usize, index: Option<usize>, cx: &mut Context<Self>) {
+        self.highlight(depth, index, cx);
+        if let Some(level) = self.levels_mut().and_then(|levels| levels.get_mut(depth)) {
+            level.scroll_to = index.map(|row| ScrollTo {
+                row,
+                align: ScrollAlign::Nearest,
+                frames_left: SCROLL_FRAMES,
+            });
+        }
+    }
+
     fn navigate(&mut self, depth: usize, nav: Nav, cx: &mut Context<Self>) {
         let (Some(items), Some(levels)) = (self.items_at(depth), self.levels_mut()) else {
             return;
         };
         let from = levels.get(depth).and_then(|level| level.highlighted);
         let to = navigate(&items, from, nav);
-        self.highlight(depth, to, cx);
+        self.highlight_by_key(depth, to, cx);
     }
 
     /// Opens the submenu of the row highlighted at `depth`, if it is one; `focus`: move focus and the highlight
@@ -481,7 +996,11 @@ impl MenuState {
         };
         let highlighted = focus.then(|| navigate(submenu, None, Nav::First)).flatten();
         levels.truncate(depth + 1);
-        let level = Level::new(cx, highlighted);
+        let level = Level::new(
+            cx,
+            highlighted,
+            highlighted.map(|row| (row, ScrollAlign::Nearest)),
+        );
         if focus {
             level.focus.focus(window, cx);
         }
@@ -531,8 +1050,17 @@ impl MenuState {
         }
     }
 
-    /// Chooses row `index` at `depth`: a submenu opens; a command closes the menu and returns its handler, for the
-    /// caller to run once this state is no longer borrowed.
+    /// Tab and Shift+Tab: the whole menu closes and focus moves on from where it went back to (WAI-ARIA menu).
+    fn on_tab(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.close(window, cx);
+        match forward {
+            true => window.focus_next(cx),
+            false => window.focus_prev(cx),
+        }
+    }
+
+    /// Chooses row `index` at `depth`: a submenu opens; a command closes the menu (unless it stays open on select)
+    /// and returns what to run, for the caller to run once this state is no longer borrowed.
     fn choose(
         &mut self,
         depth: usize,
@@ -548,8 +1076,12 @@ impl MenuState {
         if self.open_submenu(depth, true, window, cx) {
             return None;
         }
+        if !item.close_on_select {
+            // Focus stays in the open menu, so an action goes up from there.
+            return item.chosen(None);
+        }
         self.close(window, cx);
-        item.on_select
+        item.chosen(self.options.action_context.clone())
     }
 
     fn on_type(&mut self, depth: usize, text: &str, now: Instant, cx: &mut Context<Self>) {
@@ -562,7 +1094,66 @@ impl MenuState {
             .and_then(|level| level.highlighted);
         let query = self.type_ahead.push(text, now).to_owned();
         if let Some(index) = type_ahead(&items, from, &query) {
-            self.highlight(depth, Some(index), cx);
+            self.highlight_by_key(depth, Some(index), cx);
+        }
+    }
+
+    /// The pointer is over row `index` at `depth`: it takes the highlight and opens its submenu, unless the pointer is
+    /// on its way to the open submenu of a sibling.
+    fn on_pointer_over(
+        &mut self,
+        depth: usize,
+        index: usize,
+        now: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let position = window.mouse_position();
+        if self
+            .grace
+            .as_ref()
+            .is_some_and(|grace| grace.holds(depth, position, now))
+        {
+            return;
+        }
+        self.grace = None;
+        self.highlight(depth, Some(index), cx);
+        self.open_submenu(depth, false, window, cx);
+        let focus = self
+            .levels_mut()
+            .and_then(|levels| levels.get(depth))
+            .map(|level| level.focus.clone());
+        if let Some(focus) = focus
+            && !focus.is_focused(window)
+        {
+            focus.focus(window, cx);
+        }
+    }
+
+    /// The pointer left row `index` at `depth`. Leaving the row of an open submenu starts the grace area toward it;
+    /// leaving another highlighted row clears the highlight, unless a key press ended the hover (component's
+    /// hover-out rule).
+    fn on_pointer_left(
+        &mut self,
+        depth: usize,
+        index: usize,
+        now: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(levels) = self.levels_mut() else {
+            return;
+        };
+        if levels.get(depth).and_then(|level| level.highlighted) != Some(index) {
+            return;
+        }
+        match levels.get(depth + 1) {
+            Some(submenu) => {
+                let submenu = submenu.bounds.get();
+                self.grace = Some(Grace::toward(depth, window.mouse_position(), submenu, now));
+            }
+            None if !window.last_input_was_keyboard() => self.highlight(depth, None, cx),
+            None => {}
         }
     }
 
@@ -606,15 +1197,18 @@ fn choose(
     }
 }
 
-/// Samples the reveal, ends a finished close, and refreshes the items: the start of every menu render.
+/// The start of every menu render: takes this render's options, samples the reveal, ends a finished close, follows
+/// a controlled `open` (opening at `placing`), and scrolls rows asked for into view.
 fn prepare(
     state: &Entity<MenuState>,
-    items: Rc<[MenuItem]>,
+    mut options: MenuOptions,
+    placing: Placing,
     window: &mut Window,
     cx: &mut App,
 ) -> f32 {
     state.update(cx, |state, cx| {
-        state.items = items;
+        state.items = std::mem::take(&mut options.items).into();
+        state.options = options;
         let reveal = state.reveal.sample(window, cx);
         // Drawn while closing until it has faded out (at once if it never showed).
         if matches!(state.stage, Stage::Closing { .. }) && reveal <= 0. {
@@ -627,6 +1221,16 @@ fn prepare(
         if let Some(levels) = state.levels_mut() {
             levels.truncate(valid.max(1));
         }
+        match (state.options.open, state.is_open()) {
+            (Some(true), false) => {
+                state.open(placing, None, window, cx);
+            }
+            (Some(false), true) => state.close(window, cx),
+            (Some(_), _) | (None, _) => {}
+        }
+        for level in state.levels_mut().into_iter().flatten() {
+            level.scroll_into_view(window);
+        }
         reveal
     })
 }
@@ -634,9 +1238,8 @@ fn prepare(
 /// The root menu's surface, with every open submenu as a deferred child beside its row. `None` when closed.
 fn render_menu(
     state: &Entity<MenuState>,
-    label: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
     reveal: f32,
+    window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
     let menu = state.read(cx);
@@ -644,18 +1247,26 @@ fn render_menu(
     if matches!(menu.stage, Stage::Closed) {
         return None;
     }
+    let (label, accessibility_id) = (
+        menu.options.label.clone(),
+        menu.options.accessibility_id.clone(),
+    );
     let depths = match &menu.stage {
         Stage::Open { levels, .. } => levels.len(),
         Stage::Closed | Stage::Closing { .. } => 1,
     };
     let mut submenus = Vec::new();
     for depth in (1..depths).rev() {
-        let surface = render_level(state, depth, None, None, reveal, open, cx)?;
-        let row = state.update(cx, |state, _| {
+        let (row, name) = state.update(cx, |state, _| {
+            let parent_items = state.items_at(depth - 1)?;
             let levels = state.levels_mut()?;
             let parent = levels.get(depth - 1)?;
-            parent.rows.borrow().get(parent.highlighted?).copied()
+            let index = parent.highlighted?;
+            let row = parent.rows.borrow().get(index).copied()?;
+            Some((row, parent_items.get(index)?.label.clone()))
         })?;
+        // A submenu is named after its row (component: `accessibility_label` from the item's label).
+        let surface = render_level(state, depth, Some(name), None, reveal, open, window, cx)?;
         let rtl = LayoutDirection::global(cx).is_rtl();
         let margin = cx.theme().size.overlay_margin;
         submenus.push(
@@ -675,7 +1286,7 @@ fn render_menu(
             .into_any_element(),
         );
     }
-    let root = render_level(state, 0, label, accessibility_id, reveal, open, cx)?;
+    let root = render_level(state, 0, label, accessibility_id, reveal, open, window, cx)?;
     Some(div().child(root).children(submenus).into_any_element())
 }
 
@@ -687,6 +1298,7 @@ fn render_level(
     accessibility_id: Option<SharedString>,
     reveal: f32,
     open: bool,
+    window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
     let menu = state.read(cx);
@@ -701,6 +1313,7 @@ fn render_level(
                 level.highlighted,
                 level.bounds.clone(),
                 level.rows.clone(),
+                level.scroll.clone(),
             )
         }),
         Stage::Closed | Stage::Closing { .. } => None,
@@ -709,32 +1322,63 @@ fn render_level(
         Stage::Open { levels, .. } => levels.len() == depth + 1,
         Stage::Closed | Stage::Closing { .. } => false,
     };
+    let previous_focus = match &menu.stage {
+        Stage::Open { previous_focus, .. } => previous_focus.clone(),
+        Stage::Closed | Stage::Closing { .. } => None,
+    };
+    // Where a row's action would be dispatched, in the order its key binding is looked up (component's
+    // `render_key_binding`).
+    let shortcut_handles: Vec<FocusHandle> = menu
+        .options
+        .action_context
+        .iter()
+        .chain(previous_focus.iter())
+        .chain(level.as_ref().map(|(focus, ..)| focus))
+        .cloned()
+        .collect();
+    let (min_width, max_width, max_height) = (
+        menu.options.min_width,
+        menu.options.max_width,
+        menu.options.max_height,
+    );
+    let os = cx.platform_info().os;
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
     let (surface, shadow) = (theme.material.surface.fill(), theme.shadow.md.clone());
     let metrics = size.control(ControlSize::Medium);
     let rtl = LayoutDirection::global(cx).is_rtl();
-    let (highlighted, bounds, rows) = match &level {
-        Some((_, highlighted, bounds, rows)) => {
-            (*highlighted, Some(bounds.clone()), Some(rows.clone()))
-        }
-        None => (None, None, None),
+    let viewport = window.viewport_size();
+    let min_width = min_width.unwrap_or(metrics.height * 4.);
+    let max_width = max_width
+        .unwrap_or(size.menu_max_width)
+        .min(viewport.width - size.overlay_margin * 2.);
+    let max_height = max_height.unwrap_or_else(|| size.menu_max_height.min(viewport.height / 2.));
+    let (highlighted, bounds, rows, scroll) = match &level {
+        Some((_, highlighted, bounds, rows, scroll)) => (
+            *highlighted,
+            Some(bounds.clone()),
+            Some(rows.clone()),
+            Some(scroll.clone()),
+        ),
+        None => (None, None, None, None),
     };
     if let Some(rows) = &rows {
         rows.borrow_mut().resize(items.len(), Bounds::default());
     }
+    // Rows are numbered for screen readers ("3 of 7"), separators and labels left out.
+    let set_size = items.iter().filter(|item| item.kind.row().1).count();
+    let mut position = 0;
 
-    let row_elements = items.iter().enumerate().map(|(index, item)| {
+    let mut row_element = |index: usize, item: &MenuItem, names_group: bool| {
         let (role, choosable_kind) = item.kind.row();
+        // A label that names its group is read as the group's name, not again as a node.
+        let role = role.filter(|_| !names_group);
         let is_highlighted = highlighted == Some(index);
         let choosable = choosable_kind && !item.disabled;
-        if matches!(item.kind, ItemKind::Separator) {
-            return div()
-                .my(metrics.gap / 2.)
-                .h(size.border_width)
-                .bg(colors.border)
-                .into_any_element();
-        }
+        let in_set = choosable_kind.then(|| {
+            position += 1;
+            position
+        });
         let expanded =
             matches!(item.kind, ItemKind::Submenu(_)).then(|| is_highlighted && !deepest && open);
         let indicator = match item.kind.checked() {
@@ -747,10 +1391,19 @@ fn render_level(
             (ItemKind::Submenu(_), true) => "‹",
             _ => "",
         };
-        let foreground = match (item.disabled || !choosable_kind, is_highlighted) {
-            (true, _) => colors.muted_foreground,
-            (false, true) => colors.accent_foreground,
-            (false, false) => colors.surface_foreground,
+        let (foreground, background) = row_colors(
+            &colors,
+            item.disabled || !choosable_kind,
+            item.danger,
+            is_highlighted && choosable,
+        );
+        let shortcut = item.shortcut.clone().or_else(|| {
+            bound_shortcut(item.action_ref()?, &shortcut_handles, window, os)
+        });
+        let leading = item.leading.as_ref().map(|build| build(window, cx));
+        let content = match &item.content {
+            Some(build) => build(window, cx),
+            None => item.label.clone().into_any_element(),
         };
         div()
             .id(("menu-item", index))
@@ -760,9 +1413,7 @@ fn render_level(
                 this.accessibility_id(id)
             })
             .aria_label(item.label.clone())
-            .when_some(item.shortcut.clone(), |this, keys| {
-                this.aria_keyshortcuts(keys)
-            })
+            .when_some(shortcut.clone(), |this, keys| this.aria_keyshortcuts(keys))
             .when_some(item.kind.checked(), |this, checked| {
                 this.aria_toggled(if checked {
                     Toggled::True
@@ -771,43 +1422,68 @@ fn render_level(
                 })
             })
             .when_some(expanded, |this, expanded| this.aria_expanded(expanded))
+            .when_some(in_set, |this, position| {
+                this.aria_position_in_set(position)
+                    .aria_size_of_set(set_size)
+            })
             .when(choosable && is_highlighted && open, |this| {
                 this.aria_active_descendant()
             })
             .flex()
-            .flex_row()
+            // Right-to-left rows run from the right: check mark, label, shortcut, arrow.
+            .map(|this| match rtl {
+                true => this.flex_row_reverse(),
+                false => this.flex_row(),
+            })
             .items_center()
             .gap(metrics.gap)
             .min_h(size.min_touch_target)
             .px(metrics.padding_x)
             .rounded(radius.sm)
             .text_color(foreground)
-            .when(is_highlighted && choosable, |this| this.bg(colors.accent))
+            .when_some(background, |this, background| this.bg(background))
             .when(choosable_kind, |this| {
                 this.child(div().w(metrics.font_size).child(indicator))
             })
-            .child(div().flex_1().child(item.label.clone()))
-            .when_some(item.shortcut.clone(), |this, keys| {
-                this.child(div().text_color(colors.muted_foreground).child(keys))
+            .children(leading)
+            .child(
+                div()
+                    .debug_selector(|| format!("menu-label:{}", item.label))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .when(rtl, |this| this.text_right())
+                    .child(content),
+            )
+            .when_some(shortcut, |this, keys| {
+                this.child(
+                    div()
+                        .debug_selector(|| format!("menu-shortcut:{}", item.label))
+                        .text_color(colors.muted_foreground)
+                        .child(keys),
+                )
             })
             .when(!arrow.is_empty(), |this| this.child(arrow))
             .when(open && choosable, |this| {
-                let (hover_state, click_state) = (state.clone(), state.clone());
+                let (hover_state, move_state, click_state) =
+                    (state.clone(), state.clone(), state.clone());
                 this.on_hover(move |hovered, window, cx| {
-                    if !*hovered {
-                        return;
-                    }
-                    hover_state.update(cx, |state, cx| {
-                        state.highlight(depth, Some(index), cx);
-                        state.open_submenu(depth, false, window, cx);
-                        let focus = state
+                    let now = cx.background_executor().now();
+                    hover_state.update(cx, |state, cx| match hovered {
+                        true => state.on_pointer_over(depth, index, now, window, cx),
+                        false => state.on_pointer_left(depth, index, now, window, cx),
+                    });
+                })
+                // A row the grace area passed over takes the highlight on the pointer's next move (Radix: pointermove).
+                .on_mouse_move(move |_, window, cx| {
+                    let now = cx.background_executor().now();
+                    move_state.update(cx, |state, cx| {
+                        let highlighted = state
                             .levels_mut()
                             .and_then(|levels| levels.get(depth))
-                            .map(|level| level.focus.clone());
-                        if let Some(focus) = focus
-                            && !focus.is_focused(window)
-                        {
-                            focus.focus(window, cx);
+                            .and_then(|level| level.highlighted);
+                        if highlighted != Some(index) {
+                            state.on_pointer_over(depth, index, now, window, cx);
                         }
                     });
                 })
@@ -834,7 +1510,45 @@ fn render_level(
             })
             .a11y_disabled(item.disabled)
             .into_any_element()
-    });
+    };
+
+    let mut blocks = Vec::new();
+    for (number, range) in sections(&items).into_iter().enumerate() {
+        if number > 0 {
+            blocks.push(
+                div()
+                    .my(metrics.gap / 2.)
+                    .h(size.border_width)
+                    .flex_shrink_0()
+                    .bg(colors.border)
+                    .into_any_element(),
+            );
+        }
+        let rows = &items[range.clone()];
+        let kind = section(rows);
+        let elements: Vec<AnyElement> = range
+            .clone()
+            .map(|index| {
+                let names_group = kind == Section::Labelled && index == range.start;
+                row_element(index, &items[index], names_group)
+            })
+            .collect();
+        match kind {
+            Section::Plain => blocks.extend(elements),
+            Section::Group | Section::Labelled => blocks.push(
+                div()
+                    .id(("menu-group", range.start))
+                    .role(Role::Group)
+                    .when(kind == Section::Labelled, |this| {
+                        this.aria_label(rows[0].label.clone())
+                    })
+                    .flex()
+                    .flex_col()
+                    .children(elements)
+                    .into_any_element(),
+            ),
+        }
+    }
 
     let element = div()
         .id(("menu", depth))
@@ -845,7 +1559,8 @@ fn render_level(
         .opacity(reveal)
         .flex()
         .flex_col()
-        .min_w(metrics.height * 4.)
+        .min_w(min_width)
+        .max_w(max_width)
         .p(metrics.gap / 2.)
         .bg(surface)
         .text_color(colors.surface_foreground)
@@ -855,8 +1570,17 @@ fn render_level(
         .rounded(radius.lg)
         .shadow(shadow)
         .occlude()
-        .children(row_elements)
-        .when_some(level, |this, (focus, _, _, _)| {
+        .child(
+            div()
+                .id(("menu-rows", depth))
+                .flex()
+                .flex_col()
+                .max_h(max_height)
+                .overflow_y_scroll()
+                .when_some(scroll, |this, scroll| this.track_scroll(&scroll))
+                .children(blocks),
+        )
+        .when_some(level, |this, (focus, ..)| {
             let (confirm_state, type_state, out_state) =
                 (state.clone(), state.clone(), state.clone());
             let state = state.clone();
@@ -873,6 +1597,8 @@ fn render_level(
             let left = on(|s, d, w, cx| s.on_horizontal(d, false, w, cx));
             let right = on(|s, d, w, cx| s.on_horizontal(d, true, w, cx));
             let escape = on(MenuState::on_escape);
+            let tab = on(|s, _, w, cx| s.on_tab(true, w, cx));
+            let tab_prev = on(|s, _, w, cx| s.on_tab(false, w, cx));
             this.track_focus(&focus)
                 .key_context(CONTEXT)
                 .on_action(move |_: &SelectDown, window, cx| next(window, cx))
@@ -882,6 +1608,8 @@ fn render_level(
                 .on_action(move |_: &SelectLeft, window, cx| left(window, cx))
                 .on_action(move |_: &SelectRight, window, cx| right(window, cx))
                 .on_action(move |_: &Cancel, window, cx| escape(window, cx))
+                .on_action(move |_: &Tab, window, cx| tab(window, cx))
+                .on_action(move |_: &TabPrev, window, cx| tab_prev(window, cx))
                 .on_action(move |_: &Confirm, window, cx| {
                     let index = confirm_state
                         .update(cx, |state, _| state.levels_mut()?.get(depth)?.highlighted);
@@ -930,43 +1658,27 @@ fn render_level(
 /// DropdownMenu::new("file")
 ///     .label("File")
 ///     .trigger(Button::new("file-button").child("File"))
-///     .items([MenuItem::new("Open").shortcut("Ctrl+O").on_select(|_, cx| …), MenuItem::separator(), …])
+///     .items([MenuItem::new("Open").action(Box::new(Open)), MenuItem::separator(), …])
 /// ```
 ///
 /// Click, tap, Enter or Space on the button toggle it (from the keyboard the first row is highlighted); Down opens
-/// it on the first row, Up on the last. Inside: see [`MenuItem`] and docs/widgets-menu.md.
+/// it on the first row, Up on the last. Inside: see [`MenuItem`], [`MenuBuilder`] and docs/widgets-menu.md.
 #[derive(IntoElement)]
 pub struct DropdownMenu {
     id: ElementId,
-    label: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
+    options: MenuOptions,
     anchor: Anchor,
     trigger: Option<Button>,
-    items: Vec<MenuItem>,
 }
 
 impl DropdownMenu {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            label: None,
-            accessibility_id: None,
+            options: MenuOptions::default(),
             anchor: Anchor::TopLeft,
             trigger: None,
-            items: Vec::new(),
         }
-    }
-
-    /// The menu's accessible name.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = Some(label.into());
-        self
-    }
-
-    /// The identifier accessibility clients and UI tests see for the menu's node.
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
-        self
     }
 
     /// Which corner of the menu hangs from the trigger (`TopLeft`: below, start-aligned; mirrored in RTL).
@@ -980,27 +1692,30 @@ impl DropdownMenu {
         self.trigger = Some(trigger);
         self
     }
+}
 
-    pub fn items(mut self, items: impl IntoIterator<Item = MenuItem>) -> Self {
-        self.items.extend(items);
-        self
+impl MenuBuilder for DropdownMenu {
+    fn options(&mut self) -> &mut MenuOptions {
+        &mut self.options
     }
 }
 
 impl RenderOnce for DropdownMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| MenuState::new(cx));
-        let reveal = prepare(&state, self.items.into(), window, cx);
+        let reveal = prepare(&state, self.options, Placing::Trigger, window, cx);
         let open = state.read(cx).is_open();
         let offset = cx.theme().size.overlay_offset;
-        let content = render_menu(&state, self.label, self.accessibility_id, reveal, cx);
+        let content = render_menu(&state, reveal, window, cx);
         let trigger = self.trigger.map(|trigger| {
             let state = state.clone();
             trigger.open(open).on_click(move |event, window, cx| {
                 let nav = event.is_keyboard().then_some(Nav::First);
                 state.update(cx, |state, cx| match state.is_open() {
                     true => state.close(window, cx),
-                    false => state.open(Placing::Trigger, nav, window, cx),
+                    false => {
+                        state.open(Placing::Trigger, nav, window, cx);
+                    }
                 });
             })
         });
@@ -1023,58 +1738,44 @@ impl RenderOnce for DropdownMenu {
             .on_action(move |_: &SelectDown, window, cx| {
                 down.update(cx, |state, cx| {
                     state.open(Placing::Trigger, Some(Nav::First), window, cx)
-                })
+                });
             })
             .on_action(move |_: &SelectUp, window, cx| {
                 up.update(cx, |state, cx| {
                     state.open(Placing::Trigger, Some(Nav::Last), window, cx)
-                })
+                });
             })
             .when_some(content, |popup, content| popup.content(content))
     }
 }
 
-/// A menu that opens on an element: a right click or long press at the pointer, Shift+F10 at the element's corner
-/// while focus is in it.
+/// A menu that opens on an element: a right click or long press at the pointer, Shift+F10 or the Menu key at the
+/// element's bottom start corner while focus is in it. A region with an empty menu lets the press through to an
+/// enclosing context menu; a long press another widget claimed first (a text field selecting) never opens it.
 ///
 /// ```ignore
-/// ContextMenu::new("row-menu").label("Row").child(row).items([MenuItem::new("Delete"), …])
+/// ContextMenu::new("row-menu").label("Row").child(row).items([MenuItem::new("Delete").danger(), …])
 /// ```
 #[derive(IntoElement)]
 pub struct ContextMenu {
     id: ElementId,
-    label: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
+    options: MenuOptions,
     children: Vec<AnyElement>,
-    items: Vec<MenuItem>,
 }
 
 impl ContextMenu {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            label: None,
-            accessibility_id: None,
+            options: MenuOptions::default(),
             children: Vec::new(),
-            items: Vec::new(),
         }
     }
+}
 
-    /// The menu's accessible name.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = Some(label.into());
-        self
-    }
-
-    /// The identifier accessibility clients and UI tests see for the menu's node.
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
-        self
-    }
-
-    pub fn items(mut self, items: impl IntoIterator<Item = MenuItem>) -> Self {
-        self.items.extend(items);
-        self
+impl MenuBuilder for ContextMenu {
+    fn options(&mut self) -> &mut MenuOptions {
+        &mut self.options
     }
 }
 
@@ -1084,53 +1785,56 @@ impl gpui::ParentElement for ContextMenu {
     }
 }
 
+/// Where the keyboard opens a context menu: the element's bottom start corner (left, or right in RTL).
+fn keyboard_corner(region: Bounds<Pixels>, rtl: bool) -> Point<Pixels> {
+    match rtl {
+        true => region.bottom_right(),
+        false => region.bottom_left(),
+    }
+}
+
 impl RenderOnce for ContextMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| MenuState::new(cx));
-        let reveal = prepare(&state, self.items.into(), window, cx);
-        let content = render_menu(&state, self.label, self.accessibility_id, reveal, cx);
+        let direction = LayoutDirection::global(cx);
+        let region = state.read(cx).region.clone();
+        let corner = keyboard_corner(region.get(), direction.is_rtl());
+        let reveal = prepare(&state, self.options, Placing::At(corner), window, cx);
+        let content = render_menu(&state, reveal, window, cx);
         let at = match state.read(cx).stage {
             Stage::Open { placing, .. } | Stage::Closing { placing } => placing,
             Stage::Closed => Placing::Trigger,
         };
         let margin = cx.theme().size.overlay_margin;
-        let anchor = logical_anchor(Anchor::TopLeft, LayoutDirection::global(cx));
-        let region = Rc::new(Cell::new(Bounds::<Pixels>::default()));
+        let anchor = logical_anchor(Anchor::TopLeft, direction);
         let (mouse, keyboard, touch) = (state.clone(), state.clone(), state);
         div()
             .id(self.id)
             .key_context(CONTEXT_MENU_CONTEXT)
-            .children(self.children)
-            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                cx.stop_propagation();
-                mouse.update(cx, |state, cx| {
-                    state.open(Placing::At(event.position), None, window, cx)
-                });
-            })
-            .on_action({
-                let region = region.clone();
-                move |_: &ShowContextMenu, window, cx| {
-                    let corner = region.get().bottom_left();
-                    keyboard.update(cx, |state, cx| {
-                        state.open(Placing::At(corner), Some(Nav::First), window, cx)
-                    });
-                }
-            })
+            // First child, so its long-press listener goes in before the children's: GPUI bubbles last registered
+            // first, so a context menu or text field inside claims a long press before this one sees it.
             .child(
                 canvas(
-                    move |bounds, _, _| region.set(bounds),
-                    move |bounds, _, window, _| {
+                    {
+                        let region = region.clone();
+                        move |bounds, window, _| {
+                            region.set(bounds);
+                            window.insert_hitbox(bounds, HitboxBehavior::Normal)
+                        }
+                    },
+                    move |_, hitbox, window, _| {
                         let touch = touch.clone();
                         window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+                            // Hovered, not just inside: a dialog or popup covering the element has the press.
                             if phase.bubble()
                                 && event.phase == TouchPhase::Started
-                                && bounds.contains(&event.start_position)
+                                && hitbox.is_hovered(window)
                                 && !window.default_prevented()
+                                && touch.update(cx, |state, cx| {
+                                    state.open(Placing::At(event.position), None, window, cx)
+                                })
                             {
                                 window.prevent_default();
-                                touch.update(cx, |state, cx| {
-                                    state.open(Placing::At(event.position), None, window, cx)
-                                });
                             }
                         });
                     },
@@ -1140,6 +1844,22 @@ impl RenderOnce for ContextMenu {
                 .top_0()
                 .left_0(),
             )
+            .children(self.children)
+            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                if mouse.update(cx, |state, cx| {
+                    state.open(Placing::At(event.position), None, window, cx)
+                }) {
+                    cx.stop_propagation();
+                }
+            })
+            .on_action(move |_: &ShowContextMenu, window, cx| {
+                let corner = keyboard_corner(region.get(), LayoutDirection::global(cx).is_rtl());
+                if !keyboard.update(cx, |state, cx| {
+                    state.open(Placing::At(corner), Some(Nav::First), window, cx)
+                }) {
+                    cx.propagate();
+                }
+            })
             .when_some(
                 content.zip(match at {
                     Placing::At(point) => Some(point),

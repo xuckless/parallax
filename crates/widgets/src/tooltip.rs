@@ -119,7 +119,7 @@ impl TooltipLayer {
         self.phase.shown().map(|request| request.text.clone())
     }
 
-    fn layer(window: &Window, cx: &App) -> Option<Entity<Self>> {
+    pub(crate) fn layer(window: &Window, cx: &App) -> Option<Entity<Self>> {
         Root::read(window, cx).ok()?.plugin::<Self>()
     }
 
