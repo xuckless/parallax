@@ -16,21 +16,16 @@ a tab focuses the screen's first control, so a keyboard user lands on it; Tab an
 
 | Tab | Screen | Widgets |
 |---|---|---|
-| Buttons | `screen-buttons` | "Save" (`button-save`) counts presses into a polite live status (`button-status`); "Details" (`popover-trigger`) opens a popover whose content (`popover-body`) has "Close" (`popover-close`); Escape closes it too |
-| Text field | `screen-text-field` | the "Name" field (`field-name`) |
-| Select | `screen-select` | batch 2: select and combobox |
+| Buttons | `screen-buttons` | "Save" (`button-save`) counts presses into a polite live status (`button-status`); "Details" (`popover-trigger`) opens a popover (dialog node `popover`) whose content (`popover-body`) has "Close" (`popover-close`); Escape closes it too |
+| Text field | `screen-text-field` | the "Name" field (`field-name`), parallax-widgets' `TextField` |
+| Select | `screen-select` | "Fruit" (`select-fruit`, list `select-fruit-listbox`: Cherry chosen, Blueberry disabled) and "Language" (`combobox-language`, its field `combobox-language-field`, list `combobox-language-listbox`) |
 | Overlays | `screen-overlays` | "Bold" (`button-bold`) has a tooltip (`tooltip-bold`); "Edit" (`menu-edit-button`) opens a menu (`menu-edit`: `menu-cut`, the `menu-wrap` check row, the `menu-share` submenu with `menu-mail`); "Delete" (`dialog-open`) opens an alert dialog (`dialog-delete`: `dialog-cancel`, `dialog-confirm`); "Filters" (`sheet-open`) a bottom sheet (`sheet-filters`: `sheet-done`). What each did shows in the live status `overlay-status` |
-| Dates | `screen-dates` | batch 2: calendar and date picker |
-| Controls | `screen-controls` | batch 2: slider, switch, checkbox, radio |
+| Dates | `screen-dates` | "Pick a date" (`date-picker`, its calendar `date-picker-calendar`) and an inline calendar (`calendar`: `calendar-prev`, `-month`, `-year`, `-next`, grid `calendar-grid-0`, days `calendar-YYYY-MM-DD`), both on 7 September 2026 |
+| Controls | `screen-controls` | "Wi-Fi" switch (`switch-wifi`), "All files" check box starting mixed (`checkbox-files`), the "Size" radio group (`radio-size`: `radio-small`, `radio-medium`, `radio-large`), the "Volume" slider (`slider-volume`) |
 
 Every node has a stable id, given as its GPUI id and its `accessibility_id` (`node(id)` in
-[stand_in.rs](../examples/widgets/src/stand_in.rs), `.accessibility_id(id)` on a widget), which the check table
-and every platform dump find it by. Batch 2 screens are `// batch 2:` rows drawing a placeholder group until their
-lane fills them.
-
-**Stand-ins** ([stand_in.rs](../examples/widgets/src/stand_in.rs)): the theme switch (until the toggles lane's
-switch) and the text field (until the text-field lane's `TextField`): the smallest node with the role, value and
-input the table needs, its look from the theme.
+[lib.rs](../examples/widgets/src/lib.rs), `.accessibility_id(id)` on a widget), which the check table and every
+platform dump find it by.
 
 ## Adding a screen or widget
 

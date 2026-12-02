@@ -5,24 +5,28 @@
 //! (scripts/widgets-checks.sh, docs/widgets-checks.md).
 
 mod screens;
-mod stand_in;
 
 #[cfg(test)]
 mod checks;
 
 use parallax::gpui::{
-    App, Bounds, Context, KeyBinding, Role, Window, WindowBounds, WindowOptions, div, prelude::*,
-    px, size,
+    App, Bounds, Context, Div, KeyBinding, Role, SharedString, Stateful, Window, WindowBounds,
+    WindowOptions, div, prelude::*, px, size,
 };
 use parallax::parallax_platform::behaviour::{Behaviour, current_behaviour};
 use parallax::parallax_widgets::{self, ActiveTheme, Appearance, Root, Switch, Theme};
 use screens::{SCREENS, Screens};
-use stand_in::node;
 
 // `actions!` expands to paths through a crate named `gpui`; through the facade it is `parallax::gpui`.
 use parallax::gpui;
 
 gpui::actions!(widgets, [FocusNext, FocusPrevious]);
+
+/// A node with `id` as both its GPUI element id and its accessibility id (the table finds nodes by it).
+fn node(id: impl Into<SharedString>) -> Stateful<Div> {
+    let id = id.into();
+    div().id(id.clone()).accessibility_id(id)
+}
 
 /// The window's content (inside parallax-widgets' `Root`): the tabs, the theme switch and the shown screen.
 pub struct Demo {

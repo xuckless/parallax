@@ -17,10 +17,7 @@ use parallax::parallax_widgets::{
     text_field,
 };
 
-use crate::{
-    Demo,
-    stand_in::{TextField, node},
-};
+use crate::{Demo, node};
 
 /// A screen draws from the demo's state; its listeners change that state.
 type Draw = fn(&Demo, &mut Window, &mut Context<Demo>) -> AnyElement;
@@ -46,7 +43,7 @@ pub const SCREENS: [Screen; 6] = [
         tab: "tab-text-field",
         label: "Text field",
         draw: text_field,
-        first: |screens, cx| Some(screens.name.read(cx).focus.clone()),
+        first: |screens, cx| Some(screens.name.focus_handle(cx)),
     },
     Screen {
         tab: "tab-select",
@@ -80,7 +77,7 @@ pub struct Screens {
     saved: usize,
     save: FocusHandle,
     /// Text field.
-    name: Entity<TextField>,
+    name: Entity<text_field::TextField>,
     /// Controls: the switch (and its focus, the screen's first control), the check box, the chosen size, the volume.
     wifi: bool,
     wifi_focus: FocusHandle,
@@ -108,7 +105,7 @@ impl Screens {
         Self {
             saved: 0,
             save: cx.focus_handle().tab_stop(true),
-            name: cx.new(|cx| TextField::new("field-name", "Name", cx)),
+            name: cx.new(|cx| text_field::TextField::new("field-name", cx).label("Name")),
             wifi: false,
             wifi_focus: cx.focus_handle(),
             files: CheckboxState::Indeterminate,
@@ -173,9 +170,8 @@ fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
             demo.screens.saved += 1;
             cx.notify();
         }));
-    // The popover's dialog node has no accessibility id of its own (Popover takes none): its content's group,
-    // `popover-body`, stands for it in the table.
     let details = Popover::new("popover")
+        .accessibility_id("popover")
         .label("Details")
         .trigger(
             Button::new("popover-trigger")
