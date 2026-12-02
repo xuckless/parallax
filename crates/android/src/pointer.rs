@@ -380,7 +380,9 @@ impl Mouse {
                     let click_count = match self.last_press {
                         Some(last)
                             if last.button == button
-                                && time_stamp - last.time_stamp <= DOUBLE_CLICK_MICROS
+                                && time_stamp >= last.time_stamp
+                                && time_stamp.saturating_sub(last.time_stamp)
+                                    <= DOUBLE_CLICK_MICROS
                                 && (last.position - position).magnitude() <= DOUBLE_CLICK_SLOP =>
                         {
                             last.click_count + 1
@@ -421,7 +423,7 @@ impl Clock {
     /// When a record stamped `time_stamp` happened, on GPUI's clock (Flutter's `PointerEvent.timeStamp`). A stamp
     /// later than the clock read (none should be) counts as now.
     fn at(self, time_stamp: i64) -> Option<Instant> {
-        let age = u64::try_from(self.uptime_micros - time_stamp).unwrap_or(0);
+        let age = u64::try_from(self.uptime_micros.saturating_sub(time_stamp)).unwrap_or(0);
         self.now.checked_sub(Duration::from_micros(age))
     }
 }
@@ -700,6 +702,7 @@ mod tests {
             ),
             ("stamped_at_the_read_is_now", 1_000_000, 1_000_000, 0),
             ("stamped_after_the_read_is_now", 1_000_000, 1_000_500, 0),
+            ("stamped_at_i64_max_does_not_overflow", 0, i64::MAX, 0),
         ];
         for (name, uptime, time_stamp, age) in cases {
             let down = with(
@@ -1231,6 +1234,15 @@ mod tests {
                     record(DOWN, TRACKPAD, MOUSE_0, 20., 40.),
                     &[(Field::Buttons, 1i64.to_le_bytes())],
                 )],
+                vec!["down Left x1 (10, 20)"],
+            ),
+            (
+                "earlier_timestamp_does_not_double_click",
+                vec![
+                    at(DOWN, 500, 20., 1),
+                    at(UP, 510, 20., 0),
+                    at(DOWN, 100, 20., 1),
+                ],
                 vec!["down Left x1 (10, 20)"],
             ),
         ];
