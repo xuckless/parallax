@@ -29,6 +29,8 @@ use crate::{
     State, StateStyle, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     menu::{MenuBuilder as _, ShowContextMenu},
+    part_style::{Pointer, apply_part, apply_pointer},
+    pointer::hover_by_touch,
     reorder::{
         MoveRowDown, MoveRowUp, OnReorder, ReorderState, RowReorder, Shift, drag_layer, grip_lines,
         release,
@@ -448,12 +450,8 @@ impl RenderOnce for ListSection {
         let (colors, lists, radius) = (theme.colors, theme.lists, theme.radius);
         let inherited = self.inherited.unwrap_or_else(Inherited::standalone);
         let style = inherited.style;
-        let parts = inherited.parts.clone();
-        let resolve = |part| {
-            let mut style = parts.resolve(part, &[]);
-            gpui::Refineable::refine(&mut style, &self.parts.resolve(part, &[]));
-            style
-        };
+        let parts = inherited.parts.then(&self.parts);
+        let resolve = |part| parts.resolve(part, &[]);
         // Style → (surface fill, horizontal margin, corner radius). Add a style with a row.
         let (fill, margin, corners) = match style {
             ListStyle::Plain => (colors.background, px(0.), px(0.)),
@@ -1108,27 +1106,25 @@ impl ListRow {
         .into_iter()
         .flatten()
         .collect();
-        let parts = inherited.parts.clone();
-        let resolve = |part: ListPart| {
-            let mut style = parts.resolve(part, &states);
-            gpui::Refineable::refine(&mut style, &self.parts.resolve(part, &states));
-            style
-        };
-        let pressed = {
-            let mut style = parts.state_style(ListPart::Row, State::Pressed);
-            gpui::Refineable::refine(
-                &mut style,
-                &self.parts.state_style(ListPart::Row, State::Pressed),
-            );
-            style
-        };
-        let focus_ring = {
-            let mut style = parts.state_style(ListPart::Row, State::FocusVisible);
-            gpui::Refineable::refine(
-                &mut style,
-                &self.parts.state_style(ListPart::Row, State::FocusVisible),
-            );
-            style
+        // The list's styles, then the row's own.
+        let parts = inherited.parts.then(&self.parts);
+        let resolve = |part: ListPart| parts.resolve(part, &states);
+        // GPUI's paint-time states on the theme's look: the row presses as one (its group) and shows the keyboard
+        // ring on its outer box.
+        let (pressed, ring) = match interactive {
+            true => (
+                vec![(
+                    State::Pressed,
+                    Pointer::Press,
+                    StyleRefinement::default().bg(colors.muted),
+                )],
+                vec![(
+                    State::FocusVisible,
+                    Pointer::FocusVisible,
+                    StyleRefinement::default().border_color(colors.ring),
+                )],
+            ),
+            false => (Vec::new(), Vec::new()),
         };
 
         // Slots: leading, text, trailing, accessories.
@@ -1269,13 +1265,6 @@ impl ListRow {
                 this.border_color(colors.ring)
             })
             .left(px(offset))
-            .when(interactive, |this| {
-                this.group_active(GROUP, move |style| {
-                    let mut style = style.bg(colors.muted);
-                    gpui::Refineable::refine(&mut style, &pressed);
-                    style
-                })
-            })
             .children(leading)
             .child(div().flex_grow(1.).min_w_0().child(text))
             .children(trailing)
@@ -1289,8 +1278,15 @@ impl ListRow {
                     lists.row_gap,
                 )
             }))
-            .children(separator)
-            .refine_style(&resolve(ListPart::Row));
+            .children(separator);
+        let surface = apply_part(
+            &parts,
+            ListPart::Row,
+            surface,
+            &states,
+            &pressed,
+            Some(GROUP.into()),
+        );
 
         // The actions a swipe reveals, behind the surface, as wide as the row has moved.
         let accessibility_id = self.accessibility_id.clone();
@@ -1501,12 +1497,8 @@ impl ListRow {
             // context menu opens and closes, so the menu's keys and focus return reach it.
             .when(interactive, |this| {
                 this.track_focus(&focus.clone().tab_stop(self.role.is_none()))
-                    .focus_visible(move |style| {
-                        let mut style = style.border_color(colors.ring);
-                        gpui::Refineable::refine(&mut style, &focus_ring);
-                        style
-                    })
             })
+            .map(|this| apply_pointer(&parts, ListPart::Row, this, &ring, None))
             .children(left_panel)
             .children(right_panel)
             .child(surface)
@@ -1516,8 +1508,7 @@ impl ListRow {
             .when(interactive, |this| {
                 let state = state.clone();
                 this.on_hover(move |hovered, window, cx| {
-                    let by_touch = window.last_input_was_touch();
-                    if *hovered && by_touch {
+                    if *hovered && hover_by_touch(window) {
                         return;
                     }
                     state.update(cx, |state, _| state.hovered = *hovered);

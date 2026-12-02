@@ -20,6 +20,7 @@ use parallax_motion::{
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StateStyle, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    part_style::{apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     tabs::Activation,
@@ -349,8 +350,10 @@ impl RenderOnce for TabBar {
                 .into_iter()
                 .flatten()
                 .collect();
-                let pressed = parts.state_style(TabBarPart::Item, State::Pressed);
-                let focus_ring = parts.state_style(TabBarPart::Item, State::FocusVisible);
+                let pointer = ring_and_press(
+                    colors.ring,
+                    (!item.disabled).then(|| StyleRefinement::default().opacity(0.7)),
+                );
                 let handle = handles[ix].clone();
                 let tracked = !item.disabled || handle.is_focused(window);
                 let ink = match (item.disabled, selected) {
@@ -442,27 +445,17 @@ impl RenderOnce for TabBar {
                     .rounded(radius.md)
                     .border(size.focus_ring_width)
                     .border_color(gpui::transparent_black())
-                    .focus_visible(move |style| {
-                        let mut style = style.border_color(colors.ring);
-                        gpui::Refineable::refine(&mut style, &focus_ring);
-                        style
-                    })
                     .when(tracked, |this| {
                         this.track_focus(&handle.tab_index(0).tab_stop(stop == Some(ix)))
                     })
                     .when(!item.disabled, |this| {
-                        this.active(move |style| {
-                            let mut style = style.opacity(0.7);
-                            gpui::Refineable::refine(&mut style, &pressed);
-                            style
-                        })
-                        .when_some(on_select, |this, on_select| {
+                        this.when_some(on_select, |this, on_select| {
                             this.on_click(move |_, window, cx| on_select(ix, window, cx))
                         })
                     })
                     .child(icon)
                     .child(label)
-                    .refine_style(&parts.resolve(TabBarPart::Item, &states))
+                    .map(|this| apply_part(parts, TabBarPart::Item, this, &states, &pointer, None))
                     .a11y_disabled(item.disabled)
                     .into_any_element()
             })

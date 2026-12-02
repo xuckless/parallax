@@ -9,10 +9,9 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, Div, HitboxBehavior, InteractiveElement, Interactivity, IntoElement,
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    PointerDevice, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind,
-    TouchDragStart, TouchPhase, Window, accesskit, canvas, div, prelude::FluentBuilder as _,
-    relative,
+    RenderOnce, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
+    StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
+    Window, accesskit, canvas, div, prelude::FluentBuilder as _, relative,
 };
 use parallax_motion::Transition;
 
@@ -21,6 +20,8 @@ use crate::{
     StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
+    part_style::{apply_part, ring_and_press},
+    pointer::press_by_touch,
     roving::{self, Arrows, Slot},
 };
 
@@ -303,13 +304,6 @@ impl InteractiveElement for SegmentedControl {
 
 impl StatefulInteractiveElement for SegmentedControl {}
 
-/// Whether a mouse event came from a finger (GPUI's tap): the touch path handles those.
-fn by_touch(window: &Window) -> bool {
-    window
-        .pointer_source()
-        .is_some_and(|source| source.device == PointerDevice::Touch)
-}
-
 impl RenderOnce for SegmentedControl {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
@@ -393,7 +387,7 @@ impl RenderOnce for SegmentedControl {
                 .into_iter()
                 .flatten()
                 .collect();
-                let focus_ring = parts.state_style(SegmentedPart::Segment, State::FocusVisible);
+                let pointer = ring_and_press(colors.ring, None);
                 let handle = handles[ix].clone();
                 let tracked = !disabled[ix] || handle.is_focused(window);
                 let text = match (disabled[ix], selected) {
@@ -426,11 +420,6 @@ impl RenderOnce for SegmentedControl {
                     .text_size(font_size)
                     .line_height(relative(1.))
                     .text_color(text)
-                    .focus_visible(move |style| {
-                        let mut style = style.border_color(colors.ring);
-                        gpui::Refineable::refine(&mut style, &focus_ring);
-                        style
-                    })
                     .when(tracked, |this| {
                         this.track_focus(&handle.tab_index(0).tab_stop(stop == Some(ix)))
                     })
@@ -444,7 +433,9 @@ impl RenderOnce for SegmentedControl {
                         Some(content) => this.child(content),
                         None => this.child(segment.label),
                     })
-                    .refine_style(&parts.resolve(SegmentedPart::Segment, &states))
+                    .map(|this| {
+                        apply_part(parts, SegmentedPart::Segment, this, &states, &pointer, None)
+                    })
                     .a11y_disabled(disabled[ix])
                     .into_any_element()
             })
@@ -500,7 +491,7 @@ impl RenderOnce for SegmentedControl {
                         if phase.bubble()
                             && event.button == MouseButton::Left
                             && hit.is_hovered(window)
-                            && !by_touch(window)
+                            && !press_by_touch(window)
                         {
                             let x = event.position.x;
                             down(
@@ -531,7 +522,9 @@ impl RenderOnce for SegmentedControl {
                     });
                     let up = feed.clone();
                     window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                        if phase.bubble() && event.button == MouseButton::Left && !by_touch(window)
+                        if phase.bubble()
+                            && event.button == MouseButton::Left
+                            && !press_by_touch(window)
                         {
                             up(&|_| Some(DragInput::Release), window, cx);
                         }

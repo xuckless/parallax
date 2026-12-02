@@ -22,6 +22,7 @@ use crate::{
     ActiveTheme as _, Customize, MotionTokens, PartStyles, ScrollbarAxis, Scrollbars, State,
     StateStyle, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
+    part_style::{apply_pointer, ring_and_press},
     refresh::{RefreshEffect, RefreshInput, RefreshState},
     theme_lists::RefreshRule,
 };
@@ -664,9 +665,6 @@ impl RenderOnce for ScrollView {
         });
         let busy = frame.state.is_refreshing();
         let states: Vec<State> = busy.then_some(State::Busy).into_iter().collect();
-        let focus_ring = self
-            .parts
-            .state_style(ScrollViewPart::Root, State::FocusVisible);
 
         let request = {
             let (refresher, refresh) = (refresher.clone(), self.refresh.clone());
@@ -727,10 +725,15 @@ impl RenderOnce for ScrollView {
                     .min_h_0()
                     .border(size.focus_ring_width)
                     .border_color(gpui::transparent_black())
-                    .focus_visible(move |style| {
-                        let mut style = style.border_color(colors.ring);
-                        gpui::Refineable::refine(&mut style, &focus_ring);
-                        style
+                    // The viewport takes focus, so it shows the root's keyboard ring.
+                    .map(|this| {
+                        apply_pointer(
+                            &self.parts,
+                            ScrollViewPart::Root,
+                            this,
+                            &ring_and_press(colors.ring, None),
+                            None,
+                        )
                     })
                     .on_action({
                         let scroll = scroll_by_key(KeyScroll::Up);

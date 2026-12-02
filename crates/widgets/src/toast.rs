@@ -25,9 +25,9 @@ use std::{cell::Cell, future::Future, rc::Rc, time::Duration};
 use gpui::{
     Anchor, AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement as _,
     IntoElement, Keystroke, Modifiers, MouseButton, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, PathBuilder, Pixels, Point, PointerDevice, Refineable as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task,
-    TouchEvent, TouchPhase, Window, accesskit::Live, anchored, canvas, deferred, div, point,
+    ParentElement as _, PathBuilder, Pixels, Point, PointerDevice, Render, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task, TouchEvent,
+    TouchPhase, Window, accesskit::Live, anchored, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px, relative,
 };
 use parallax_motion::{Motion, Release, Transition};
@@ -42,8 +42,13 @@ pub use manager::{
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection,
-    PartStyles, Root, RootPlugin, State, StateStyle, Status, StyledExt as _, animate::Tracked,
-    button::hover_by_touch, logical_anchor, positioner::window_margin, spinner::Spinner,
+    PartStyles, Root, RootPlugin, State, StateStyle, Status, StyledExt as _,
+    animate::Tracked,
+    logical_anchor,
+    part_style::{apply_part, ring_and_press},
+    pointer::{hover_by_touch, press_by_touch},
+    positioner::window_margin,
+    spinner::Spinner,
     theme_feedback::FeedbackMotionTokens,
 };
 
@@ -1220,9 +1225,7 @@ impl Render for Toasts {
                 Edge::Center => this.left(relative(0.5)).ml(-width / 2.),
             })
             .on_hover(cx.listener(|toasts, hovered: &bool, window, cx| {
-                let by_touch =
-                    hover_by_touch(window.pointer_source(), window.last_input_was_touch());
-                if !(*hovered && by_touch) {
+                if !(*hovered && hover_by_touch(window)) {
                     toasts.pause(PauseReason::Hover, *hovered, window, cx);
                 }
             }))
@@ -1312,22 +1315,9 @@ fn render_toast(
     let color = theme.feedback.status.of(toast.status);
     let (size, radius) = (theme.size, theme.radius);
     let metrics = size.control(ControlSize::Medium);
-    let resolve = |part: ToastPart| {
-        let mut style = config.parts.resolve(part, &layout.states);
-        style.refine(&toast.parts.resolve(part, &layout.states));
-        style
-    };
-    let focus_ring = {
-        let mut style = config
-            .parts
-            .state_style(ToastPart::Surface, State::FocusVisible);
-        style.refine(
-            &toast
-                .parts
-                .state_style(ToastPart::Surface, State::FocusVisible),
-        );
-        style
-    };
+    // The app's styles for every toast, then this toast's own.
+    let parts = config.parts.then(&toast.parts);
+    let resolve = |part: ToastPart| parts.resolve(part, &layout.states);
     let live = toast.live();
     let role = match live {
         Live::Assertive => Role::Alert,
@@ -1431,10 +1421,7 @@ fn render_toast(
         let (host, id) = (host.clone(), id.clone());
         move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
             // A finger's synthesized press: the touch paths handle it.
-            if window
-                .pointer_source()
-                .is_some_and(|source| source.device != PointerDevice::Mouse)
-            {
+            if press_by_touch(window) {
                 return;
             }
             _ = host.update(cx, |toasts, cx| {
@@ -1468,14 +1455,6 @@ fn render_toast(
         .text_color(color.foreground)
         .text_size(metrics.font_size * cx.text_scale_factor())
         .shadow(theme.shadow.lg.clone())
-        .focus_visible({
-            let ring = theme.colors.ring;
-            move |style| {
-                let mut style = style.border_color(ring);
-                style.refine(&focus_ring);
-                style
-            }
-        })
         .on_mouse_down(MouseButton::Left, press)
         // Claims the toast's touches (a button inside still takes its taps): a finger holds and swipes it.
         .on_touch(on_touch)
@@ -1484,7 +1463,16 @@ fn render_toast(
         .children(action)
         .children(close)
         .refine_style(&toast.style)
-        .refine_style(&resolve(ToastPart::Surface));
+        .map(|this| {
+            apply_part(
+                &parts,
+                ToastPart::Surface,
+                this,
+                &layout.states,
+                &ring_and_press(theme.colors.ring, None),
+                None,
+            )
+        });
     // Placed in the stack by a box around the surface, which also measures it (border included).
     div()
         .absolute()
