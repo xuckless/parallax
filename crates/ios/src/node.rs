@@ -191,7 +191,9 @@ impl NodeWrapper<'_> {
         };
 
         // Parallax: an option or grid cell the user picks (a list box's, a calendar's) is a button too.
-        if matches!(self.0.role(), Role::ListBoxOption | Role::GridCell) && self.0.is_clickable(&filter) {
+        if matches!(self.0.role(), Role::ListBoxOption | Role::GridCell)
+            && self.0.is_clickable(&filter)
+        {
             traits |= unsafe { UIAccessibilityTraitButton };
         }
 
