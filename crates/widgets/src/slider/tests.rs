@@ -1095,11 +1095,9 @@ fn styles_and_motion_refine_the_slider(cx: &mut TestAppContext) {
         (
             "part",
             |slider| {
-                slider.styles(|styles| {
-                    styles
-                        .part(SliderPart::Track, |s| s.h(px(10.)))
-                        .part(SliderPart::Thumb, |s| s.size(px(24.)))
-                })
+                slider
+                    .part(SliderPart::Track, |s| s.h(px(10.)))
+                    .part(SliderPart::Thumb, |s| s.size(px(24.)))
             },
             "slider-track",
             10.,
@@ -1108,11 +1106,7 @@ fn styles_and_motion_refine_the_slider(cx: &mut TestAppContext) {
             "part x state",
             |slider| {
                 slider
-                    .styles(|styles| {
-                        styles.part_state(SliderPart::Thumb, SliderStyleState::Disabled, |s| {
-                            s.size(px(30.))
-                        })
-                    })
+                    .part_state(SliderPart::Thumb, State::Disabled, |s| s.size(px(30.)))
                     .disabled(true)
             },
             "slider-thumb-End",

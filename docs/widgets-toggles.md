@@ -32,12 +32,13 @@ mirrors in right to left, as does a switch's thumb (off on the start edge).
 
 ## Styling and motion
 
-| Parts (`TogglePart`) | States (`ToggleStyleState`, resolved in order) | Motion (`ToggleMotion`) | Slot |
+| Parts (`TogglePart`) | States set (`State`) | Motion (`ToggleMotion`) | Slot |
 |---|---|---|---|
-| `Indicator` (box, circle, switch track), `Mark` (tick/dash, dot), `Thumb` (switch), `Label` | `Hovered`, `Pressed` (GPUI's, on top while enabled), `FocusVisible`, `Checked`, `Mixed`, `Invalid`, `Disabled` | `thumb` (switch slide), `check` (mark fade); default `motion.toggle` | `slot(\|toggled\| …)`: the mark, or the switch thumb's content |
+| `Indicator` (box, circle, switch track), `Mark` (tick/dash, dot), `Thumb` (switch), `Label` | `Hovered`, `Pressed` (GPUI's, over the whole control while enabled), `FocusVisible`, `Checked`, `Mixed`, `Invalid`, `Disabled` | `thumb` (switch slide), `check` (fill and mark fade); `from_theme`: `motion.toggle` | `slot(\|toggled\| …)`: the mark, or the switch thumb's content |
 
-`.styles(|s| s.part(TogglePart::Indicator, |s| …).part_state(TogglePart::Thumb, ToggleStyleState::Checked, |s| …))`;
-`.motion(|m| m.thumb(Spring…))`; `.size(ControlSize::Large)`. GPUI's `Styled` styles the control's box.
+`.part(TogglePart::Indicator, |s| …)`, `.part_state(TogglePart::Thumb, State::Checked, |s| …)`,
+`.motion(|m| m.thumb(Spring…))`, `.size(ControlSize::Large)`; GPUI's `Styled` styles the control's box. Hover and
+press are GPUI's group styles, so they land on top of the other states while the control is enabled.
 
 ## Parity
 

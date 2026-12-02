@@ -1,7 +1,7 @@
 // Ported from longbridge/gpui-kit crates/base/src/radio.rs and radio_group.rs @ 57db94a. Copyright 2024 - 2026
 // Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
-// Dropped: `RadioStyles` (`ToggleStyles` refines the indicator), the test-support observation, and the group's
+// Dropped: `RadioStyles` (`TogglePart` styles refine the indicator), the test-support observation, and the group's
 // thread-local registry with its layout-time scope element: the group takes its radios as values (`RadioGroup::radio`)
 // so it knows them in order while rendering, which also drops radios nested in wrapper elements and the second frame
 // the registry needed to settle the tab stop. Added: themed circle and dot, touch-target hit area, a group label, the

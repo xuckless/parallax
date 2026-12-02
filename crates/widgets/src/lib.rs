@@ -73,9 +73,7 @@ pub use root::{Root, RootPlugin};
 pub use select::{Select, SelectEvent, SelectState};
 pub use select_list::{ListInput, ListPopup, SelectItem, Target};
 pub use select_root::SelectRoot;
-pub use slider::{
-    Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb,
-};
+pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 pub use state_style::{Customize, PartStyles, State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
 pub use switch::Switch;
@@ -84,7 +82,7 @@ pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, RadiusTokens,
     ShadowTokens, SizeTokens, ToggleMetrics,
 };
-pub use toggle_control::{LabelSide, ToggleMotion, TogglePart, ToggleStyleState, ToggleStyles};
+pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer};
 pub use value_mapping::ValueMapping;
 

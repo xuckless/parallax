@@ -48,9 +48,9 @@ pub(crate) fn act(
 /// → the opacity it gets. Its base row first, value state next, disabled last.
 #[test]
 fn semantic_styles_follow_the_shared_priority() {
-    use ToggleStyleState::{Checked, Disabled, Mixed};
+    use crate::State::{Checked, Disabled, Mixed};
     let part = TogglePart::Indicator;
-    let styles = ToggleStyles::default()
+    let styles = crate::PartStyles::<TogglePart>::default()
         .part(part, |style| style.opacity(0.9))
         .part_state(part, Checked, |style| style.opacity(0.8))
         .part_state(part, Mixed, |style| style.opacity(0.7))
@@ -75,7 +75,7 @@ fn semantic_styles_follow_the_shared_priority() {
 
     // gpui-base's `combined` row: a checked border and a disabled opacity both apply.
     let color = gpui::hsla(0.6, 0.7, 0.5, 1.0);
-    let combined = ToggleStyles::default()
+    let combined = crate::PartStyles::<TogglePart>::default()
         .part_state(part, Checked, |style| style.border_color(color))
         .part_state(part, Disabled, |style| style.opacity(0.5))
         .resolve(part, &active_states(Toggled::True, false, false, true));
@@ -86,8 +86,8 @@ fn semantic_styles_follow_the_shared_priority() {
 /// The states a toggle is in, in style order: (toggled, focus-visible, invalid, disabled) → states.
 #[test]
 fn active_states_come_in_style_order() {
-    use ToggleStyleState::{Checked, Disabled, FocusVisible, Invalid, Mixed};
-    let rows: [(Toggled, bool, bool, bool, &[ToggleStyleState]); 4] = [
+    use crate::State::{Checked, Disabled, FocusVisible, Invalid, Mixed};
+    let rows: [(Toggled, bool, bool, bool, &[crate::State]); 4] = [
         (Toggled::False, false, false, false, &[]),
         (Toggled::True, true, false, false, &[FocusVisible, Checked]),
         (Toggled::Mixed, false, true, false, &[Mixed, Invalid]),

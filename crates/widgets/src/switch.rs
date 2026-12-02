@@ -5,8 +5,8 @@
 // (`_handleDragUpdate`, `_handleDragEnd`). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
 // third_party/flutter/LICENSE.
 //
-// Dropped: `SwitchTrack`, `SwitchThumb` and their style structs (the theme draws track and thumb; `ToggleStyles`
-// refines the track), the test-support observation; from Flutter, the reaction (press halo) animation and the
+// Dropped: `SwitchTrack`, `SwitchThumb` and their style structs (the theme draws track and thumb; part styles
+// refine the track), the test-support observation; from Flutter, the reaction (press halo) animation and the
 // position curve swap. Added: themed track and thumb, the thumb sliding on the theme's `motion.toggle` (at once under
 // reduced motion), touch-target hit area, the thumb resting on the start edge in right to left (gpui-kit
 // crates/component/src/switch.rs `inset_s`).
@@ -140,7 +140,7 @@ impl RenderOnce for Switch {
             Toggled::False
         };
         let look = self.core.look(toggled, window, cx);
-        let transition = look.thumb_motion(cx);
+        let transition = look.motion.thumb.clone();
         let theme = cx.theme();
         let (colors, t, radius) = (
             theme.colors,

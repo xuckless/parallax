@@ -22,17 +22,18 @@ use gpui::{
 use parallax_motion::{Motion, ReduceMotion, Transition};
 
 use crate::{
-    ActiveTheme as _, ColorTokens, ControlSize, LayoutDirection, StyledExt as _,
+    ActiveTheme as _, ColorTokens, ControlSize, Customize, LayoutDirection, MotionTokens,
+    PartStyles, State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    part_style::{PartStyles, Pointer},
+    part_style::{Pointer, apply_part},
 };
 
 /// Runs when a toggle is activated (click, tap, Enter, Space).
 pub(crate) type ActivateHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// A toggle's visible pieces, for [`ToggleStyles::part`]: a check box has `Indicator` (the box), `Mark` (tick or
-/// dash) and `Label`; a radio `Indicator` (the circle), `Mark` (the dot) and `Label`; a switch `Indicator` (the
-/// track), `Thumb` and `Label`. The control's own box is styled through GPUI's `Styled`.
+/// A toggle's visible pieces, for `.part(…)`: a check box has `Indicator` (the box), `Mark` (tick or dash) and
+/// `Label`; a radio `Indicator` (the circle), `Mark` (the dot) and `Label`; a switch `Indicator` (the track), `Thumb`
+/// and `Label`. The control's own box is styled through GPUI's `Styled`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TogglePart {
     Indicator,
@@ -41,74 +42,66 @@ pub enum TogglePart {
     Label,
 }
 
-/// The states a toggle part style applies in. Resolved in this order, disabled last; `Hovered` and `Pressed` follow
-/// the pointer over the whole control and land on top while it takes input.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ToggleStyleState {
-    Hovered,
-    Pressed,
-    /// Focused from the keyboard (focus-visible).
-    FocusVisible,
-    Checked,
-    /// A check box's indeterminate state.
-    Mixed,
-    Invalid,
-    Disabled,
-}
-
-/// App styles for a toggle's parts per state, over the theme's look: `.part(TogglePart::Indicator, |s| …)`,
-/// `.part_state(TogglePart::Thumb, ToggleStyleState::Checked, |s| …)`.
-pub type ToggleStyles = PartStyles<TogglePart, ToggleStyleState>;
-
 /// The group name a toggle's parts follow the pointer by.
 const TOGGLE_GROUP: &str = "parallax-toggle";
 
-/// The transitions a toggle runs, each defaulting to the theme's `motion.toggle`: the switch's thumb slide and the
-/// check box's and radio's mark appearing. Reduced motion still lands each at once.
-#[derive(Clone, Default)]
+/// The transitions a toggle runs, from the theme's `motion.toggle`; reduced motion still lands each at once.
+#[derive(Clone)]
 pub struct ToggleMotion {
-    thumb: Option<Transition>,
-    check: Option<Transition>,
+    /// The switch thumb's slide between off and on.
+    pub thumb: Transition,
+    /// The check box's fill and mark, and the radio's dot, fading in and out.
+    pub check: Transition,
 }
 
 impl ToggleMotion {
-    /// The switch thumb's slide between off and on.
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            thumb: motion.toggle.clone(),
+            check: motion.toggle.clone(),
+        }
+    }
+
+    /// The switch thumb's slide.
     pub fn thumb(mut self, transition: impl Into<Transition>) -> Self {
-        self.thumb = Some(transition.into());
+        self.thumb = transition.into();
         self
     }
 
-    /// The check box's tick or dash and the radio's dot fading in and out.
+    /// The mark's fade.
     pub fn check(mut self, transition: impl Into<Transition>) -> Self {
-        self.check = Some(transition.into());
+        self.check = transition.into();
         self
     }
 }
 
-/// One render's look of a toggle: its part styles and the states active now.
+/// One render's look of a toggle: its part styles, the states active now and its transitions.
 pub(crate) struct Look {
-    styles: ToggleStyles,
-    active: Vec<ToggleStyleState>,
+    parts: PartStyles<TogglePart>,
+    active: Vec<State>,
     interactive: bool,
-    motion: ToggleMotion,
+    pub(crate) motion: ToggleMotion,
 }
 
 impl Look {
-    /// `element` styled as `part`.
+    /// `element` styled as `part`: the states known now, and hover and press over the whole control while it takes
+    /// input.
     pub(crate) fn part<E: StatefulInteractiveElement + Styled>(
         &self,
         part: TogglePart,
         element: E,
     ) -> E {
-        let pointer: &[(ToggleStyleState, Pointer)] = if self.interactive {
+        let pointer: &[(State, Pointer)] = if self.interactive {
             &[
-                (ToggleStyleState::Hovered, Pointer::Hover),
-                (ToggleStyleState::Pressed, Pointer::Press),
+                (State::Hovered, Pointer::Hover),
+                (State::Pressed, Pointer::Press),
             ]
         } else {
             &[]
         };
-        self.styles.apply(
+        apply_part(
+            &self.parts,
             part,
             element,
             &self.active,
@@ -116,37 +109,21 @@ impl Look {
             Some(TOGGLE_GROUP.into()),
         )
     }
-
-    /// The thumb's transition: the app's, else the theme's.
-    pub(crate) fn thumb_motion(&self, cx: &App) -> Transition {
-        self.motion
-            .thumb
-            .clone()
-            .unwrap_or_else(|| cx.theme().motion.toggle.clone())
-    }
-
-    /// The mark's transition: the app's, else the theme's.
-    pub(crate) fn check_motion(&self, cx: &App) -> Transition {
-        self.motion
-            .check
-            .clone()
-            .unwrap_or_else(|| cx.theme().motion.toggle.clone())
-    }
 }
 
-/// The states active for a toggle `toggled`, in [`ToggleStyleState`] order (the pointer states are GPUI's).
+/// The states a toggle `toggled` is in, besides the pointer's (GPUI's).
 pub(crate) fn active_states(
     toggled: Toggled,
     focus_visible: bool,
     invalid: bool,
     disabled: bool,
-) -> Vec<ToggleStyleState> {
+) -> Vec<State> {
     [
-        (focus_visible, ToggleStyleState::FocusVisible),
-        (toggled == Toggled::True, ToggleStyleState::Checked),
-        (toggled == Toggled::Mixed, ToggleStyleState::Mixed),
-        (invalid, ToggleStyleState::Invalid),
-        (disabled, ToggleStyleState::Disabled),
+        (focus_visible, State::FocusVisible),
+        (toggled == Toggled::True, State::Checked),
+        (toggled == Toggled::Mixed, State::Mixed),
+        (invalid, State::Invalid),
+        (disabled, State::Disabled),
     ]
     .into_iter()
     .filter_map(|(on, state)| on.then_some(state))
@@ -163,7 +140,7 @@ pub(crate) fn check_progress(
     cx: &mut App,
 ) -> f32 {
     let target = if shown { 1. } else { 0. };
-    let transition = look.check_motion(cx);
+    let transition = look.motion.check.clone();
     let reduce_motion = cx.theme().motion.reduce_motion;
     let mark = window.use_keyed_state((id.clone(), "check"), cx, |_, _| {
         ThumbMotion::new(target, reduce_motion)
@@ -321,7 +298,7 @@ pub(crate) struct ToggleCore {
     pub(crate) id: ElementId,
     pub(crate) base: Stateful<Div>,
     pub(crate) style: StyleRefinement,
-    pub(crate) styles: ToggleStyles,
+    pub(crate) parts: PartStyles<TogglePart>,
     pub(crate) disabled: bool,
     pub(crate) children: Vec<AnyElement>,
     pub(crate) accessibility_label: Option<SharedString>,
@@ -330,7 +307,7 @@ pub(crate) struct ToggleCore {
     pub(crate) focus_handle: Option<FocusHandle>,
     pub(crate) size: ControlSize,
     pub(crate) label_side: LabelSide,
-    pub(crate) motion: ToggleMotion,
+    pub(crate) motion: Option<Customize<ToggleMotion>>,
     pub(crate) invalid: bool,
     pub(crate) required: bool,
     pub(crate) slot: Option<Slot>,
@@ -343,7 +320,7 @@ impl ToggleCore {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            styles: ToggleStyles::default(),
+            parts: PartStyles::default(),
             disabled: false,
             children: Vec::new(),
             accessibility_label: None,
@@ -352,7 +329,7 @@ impl ToggleCore {
             focus_handle: None,
             size: ControlSize::Medium,
             label_side: LabelSide::End,
-            motion: ToggleMotion::default(),
+            motion: None,
             invalid: false,
             required: false,
             slot: None,
@@ -364,10 +341,16 @@ impl ToggleCore {
         let focus_visible =
             self.focus_handle(window, cx).is_focused(window) && window.last_input_was_keyboard();
         Look {
-            styles: std::mem::take(&mut self.styles),
+            parts: std::mem::take(&mut self.parts),
             active: active_states(toggled, focus_visible, self.invalid, self.disabled),
             interactive: !self.disabled,
-            motion: std::mem::take(&mut self.motion),
+            motion: {
+                let motion = ToggleMotion::from_theme(&cx.theme().motion);
+                match self.motion.take() {
+                    Some(customize) => customize(motion),
+                    None => motion,
+                }
+            },
         }
     }
 
@@ -476,25 +459,38 @@ macro_rules! toggle_builders {
                 self
             }
 
-            /// Styles the parts per state over the theme's look ([`ToggleStyles`]($crate::ToggleStyles)).
-            pub fn styles(
+            /// Styles `part` ([`TogglePart`]($crate::TogglePart)) in every state, over the theme's look.
+            pub fn part(
                 mut self,
-                build: impl FnOnce($crate::ToggleStyles) -> $crate::ToggleStyles,
+                part: $crate::TogglePart,
+                build: impl FnOnce($crate::StateStyle) -> $crate::StateStyle,
             ) -> Self {
-                self.core.styles = build(self.core.styles);
+                self.core.parts = self.core.parts.part(part, build);
+                self
+            }
+
+            /// Styles `part` while the toggle is in `state` (hovered, pressed, focus-visible, checked, mixed,
+            /// invalid, disabled), over its base style.
+            pub fn part_state(
+                mut self,
+                part: $crate::TogglePart,
+                state: $crate::State,
+                build: impl FnOnce($crate::StateStyle) -> $crate::StateStyle,
+            ) -> Self {
+                self.core.parts = self.core.parts.part_state(part, state, build);
                 self
             }
 
             /// Sets the transitions it runs over the theme's ([`ToggleMotion`]($crate::ToggleMotion)).
             pub fn motion(
                 mut self,
-                build: impl FnOnce($crate::ToggleMotion) -> $crate::ToggleMotion,
+                build: impl FnOnce($crate::ToggleMotion) -> $crate::ToggleMotion + 'static,
             ) -> Self {
-                self.core.motion = build(self.core.motion);
+                self.core.motion = Some(Box::new(build));
                 self
             }
 
-            /// Marks the value invalid: screen readers hear it, and `ToggleStyleState::Invalid` styles apply.
+            /// Marks the value invalid: screen readers hear it, and `State::Invalid` part styles apply.
             pub fn invalid(mut self, invalid: bool) -> Self {
                 self.core.invalid = invalid;
                 self

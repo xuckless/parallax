@@ -1,7 +1,7 @@
 // Ported from longbridge/gpui-kit crates/base/src/checkbox.rs @ 57db94a. Copyright 2024 - 2026 Longbridge. Apache-2.0,
 // see third_party/gpui-kit/LICENSE.
 //
-// Dropped: `CheckboxIndicator` and `CheckboxStyles` (the theme draws the indicator; `ToggleStyles` refines it), the
+// Dropped: `CheckboxIndicator` and `CheckboxStyles` (the theme draws the indicator; `TogglePart` styles refine it), the
 // test-support observation. Changed: a disabled check box keeps a press from its parent, the one rule of every
 // control here (Button, Switch). Added: themed box, tick and dash, touch-target hit area.
 

@@ -58,10 +58,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   named apart ("Price, Minimum", or `thumb_labels`); coincident range thumbs part in the drag's direction (Flutter's
   range thumb selector); `SliderEvent::Start`; `reverse`, `tab_stop`, `track_focus`, `size`; the focus ring shows for
   keyboard focus only.
-- `parallax-widgets` styling contract on toggles and the slider: `PartStyles` rows per part and state
-  (`TogglePart`/`ToggleStyleState`, `SliderPart`/`SliderStyleState`), motion overrides (`ToggleMotion`:
-  thumb, check; `SliderMotion`: thumb), slots (`slot` for a toggle's mark or switch thumb, `Slider::thumb_slot`); a
-  check box's and radio's mark fades on the check motion.
+- `parallax-widgets` styling contract on toggles and the slider: `.part`/`.part_state` (`TogglePart`, `SliderPart`;
+  `State` gains `Mixed`), `.motion` (`ToggleMotion`: thumb, check; `SliderMotion`: thumb), slots (`slot` for a
+  toggle's mark or switch thumb, `Slider::thumb_slot`); a check box's and radio's mark fades on the check motion.
 - `parallax-widgets` styling contract (docs/widgets-styling.md): `State`, `PartStyles` (a style per widget part and
   per part × state, layered theme → instance → part → states → disabled) and `Customize` for `<Widget>Motion`
   overrides. `Button` follows it (`ButtonPart`, `ButtonMotion`, `.part`, `.part_state`, `.motion`) and gains
@@ -78,8 +77,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.
 - `parallax-platform`: `Behaviour` has a new field, `max_length`; code building a row by hand sets it.
-- `parallax-widgets`: `ToggleStyles` is `PartStyles<TogglePart, ToggleStyleState>`: `.checked(f)` becomes
-  `.part_state(TogglePart::Indicator, ToggleStyleState::Checked, f)` (likewise `mixed`, `disabled`). `SizeTokens::toggles`
+- `parallax-widgets`: `ToggleStyles` and `.styles(…)` are gone: `.styles(|s| s.checked(f))` becomes
+  `.part_state(TogglePart::Indicator, State::Checked, f)` (likewise `mixed` → `State::Mixed`, `disabled`). `SizeTokens::toggles`
   is one row per `ControlSize` (read `size.toggle(size)`). The toggles' `size(ControlSize)` shadows `Styled::size`, as
   `Button`'s does: size the box with `w`/`h`. A toggle's children sit in one label box (`TogglePart::Label`).
 

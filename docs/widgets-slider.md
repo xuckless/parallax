@@ -31,10 +31,11 @@ leaves the Tab order; `track_focus(&handle)` lets the app focus the end thumb.
 
 ## Styling and motion
 
-| Parts (`SliderPart`) | States (`SliderStyleState`, in order) | Motion (`SliderMotion`) | Slot |
+| Parts (`SliderPart`) | States set (`State`) | Motion (`SliderMotion`) | Slot |
 |---|---|---|---|
 | `Track`, `Range` (the fill), `Thumb` | `Hovered` (GPUI's: the thumb, or the slider for track and range), `Pressed` (a held thumb), `FocusVisible` (keyboard), `Disabled` | `thumb` (slide after a key, click or step; default `motion.toggle`) | `thumb_slot(\|thumb, value\| …)` inside each thumb |
 
+`.part(SliderPart::Thumb, |s| …)`, `.part_state(SliderPart::Range, State::Pressed, |s| …)`, `.motion(|m| m.thumb(…))`.
 `reverse(true)` fills from the thumb to the maximum. The focus ring shows for keyboard focus only
 (`Window::last_input_was_keyboard`, GPUI's focus-visible rule). Reduced motion lands the thumbs at once.
 

@@ -379,39 +379,27 @@ fn restyled(
 /// drawn. (row, checked, configure, selector, expected height).
 #[gpui::test]
 fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
-    use crate::{TogglePart, ToggleStyleState};
+    use crate::{State, TogglePart};
     let rows: [(&str, bool, Configure, &str, f32); 5] = [
         ("root", false, |s| s.h(px(70.)), "switch-root", 70.),
         (
             "part",
             false,
-            |s| s.styles(|st| st.part(TogglePart::Indicator, |s| s.h(px(30.)))),
+            |s| s.part(TogglePart::Indicator, |s| s.h(px(30.))),
             "switch-track",
             30.,
         ),
         (
             "part x state, off",
             false,
-            |s| {
-                s.styles(|st| {
-                    st.part_state(TogglePart::Thumb, ToggleStyleState::Checked, |s| {
-                        s.size(px(10.))
-                    })
-                })
-            },
+            |s| s.part_state(TogglePart::Thumb, State::Checked, |s| s.size(px(10.))),
             "switch-thumb",
             16.,
         ),
         (
             "part x state, on",
             true,
-            |s| {
-                s.styles(|st| {
-                    st.part_state(TogglePart::Thumb, ToggleStyleState::Checked, |s| {
-                        s.size(px(10.))
-                    })
-                })
-            },
+            |s| s.part_state(TogglePart::Thumb, State::Checked, |s| s.size(px(10.))),
             "switch-thumb",
             10.,
         ),

@@ -522,7 +522,7 @@ fn a_horizontal_group_mirrors_its_row_in_right_to_left(cx: &mut TestAppContext) 
 /// group's `invalid`/`required` reach screen readers. (row, checked, configure, selector, expected height).
 #[gpui::test]
 fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
-    use crate::{TogglePart, ToggleStyleState};
+    use crate::{State, TogglePart};
     struct Restyled {
         checked: bool,
         configure: fn(Radio) -> Radio,
@@ -546,33 +546,21 @@ fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
         (
             "part",
             true,
-            |r| r.styles(|s| s.part(TogglePart::Mark, |s| s.size(px(12.)))),
+            |r| r.part(TogglePart::Mark, |s| s.size(px(12.))),
             "radio-mark",
             12.,
         ),
         (
             "part x state, off",
             false,
-            |r| {
-                r.styles(|s| {
-                    s.part_state(TogglePart::Indicator, ToggleStyleState::Checked, |s| {
-                        s.size(px(30.))
-                    })
-                })
-            },
+            |r| r.part_state(TogglePart::Indicator, State::Checked, |s| s.size(px(30.))),
             "radio-indicator",
             16.,
         ),
         (
             "part x state, on",
             true,
-            |r| {
-                r.styles(|s| {
-                    s.part_state(TogglePart::Indicator, ToggleStyleState::Checked, |s| {
-                        s.size(px(30.))
-                    })
-                })
-            },
+            |r| r.part_state(TogglePart::Indicator, State::Checked, |s| s.size(px(30.))),
             "radio-indicator",
             30.,
         ),

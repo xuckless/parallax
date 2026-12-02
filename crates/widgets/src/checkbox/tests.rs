@@ -261,7 +261,7 @@ fn styled(
 /// configure, selector, expected height).
 #[gpui::test]
 fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
-    use crate::{TogglePart, ToggleStyleState};
+    use crate::{State, TogglePart};
     let rows: [(&str, CheckboxState, Configure, &str, f32); 4] = [
         (
             "root",
@@ -273,33 +273,21 @@ fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
         (
             "part",
             CheckboxState::Unchecked,
-            |c| c.styles(|s| s.part(TogglePart::Indicator, |s| s.size(px(30.)))),
+            |c| c.part(TogglePart::Indicator, |s| s.size(px(30.))),
             "checkbox-indicator",
             30.,
         ),
         (
             "part x state, off",
             CheckboxState::Unchecked,
-            |c| {
-                c.styles(|s| {
-                    s.part_state(TogglePart::Indicator, ToggleStyleState::Checked, |s| {
-                        s.size(px(30.))
-                    })
-                })
-            },
+            |c| c.part_state(TogglePart::Indicator, State::Checked, |s| s.size(px(30.))),
             "checkbox-indicator",
             16.,
         ),
         (
             "part x state, on",
             CheckboxState::Checked,
-            |c| {
-                c.styles(|s| {
-                    s.part_state(TogglePart::Indicator, ToggleStyleState::Checked, |s| {
-                        s.size(px(30.))
-                    })
-                })
-            },
+            |c| c.part_state(TogglePart::Indicator, State::Checked, |s| s.size(px(30.))),
             "checkbox-indicator",
             30.,
         ),

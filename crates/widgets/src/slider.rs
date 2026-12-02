@@ -8,7 +8,7 @@
 // stays a tap that jumps the thumb) instead of claiming it at touch down; a range slider's thumbs are each a focusable
 // slider node with its own keys (the WAI-ARIA multi-thumb slider) instead of the keys moving the end thumb only.
 // Added: themed track, fill and thumbs, thumb motion on the theme's `motion.toggle`, touch-target hit area. From
-// crates/component/src/slider.rs @ 57db94a: `reverse`, `tab_stop`, per-instance colours (as `SliderStyles`).
+// crates/component/src/slider.rs @ 57db94a: `reverse`, `tab_stop`, per-instance colours (as part styles).
 //
 // Also ported, each marked where it lands:
 // - flutter/flutter packages/flutter/lib/src/material/range_slider.dart @ 3.50.1 (`_defaultRangeThumbSelector`) and
@@ -34,9 +34,10 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, LayoutDirection, ValueMapping,
+    ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, PartStyles, State,
+    StateStyle, ValueMapping,
     a11y_disabled::A11yDisabledExt as _,
-    part_style::{PartStyles, Pointer},
+    part_style::{Pointer, apply_part},
     toggle_control::{Hold, ThumbMotion, TouchStep, ink, touch_drag_layer},
 };
 
@@ -686,8 +687,10 @@ struct SliderView {
     thumbs: [ThumbMotion; 2],
 }
 
-/// A slider's visible pieces, for [`SliderStyles`]: the track (the whole bar), the range (the filled part) and
-/// each thumb. The hit box around them is styled through GPUI's `Styled`.
+/// A slider's visible pieces, for [`Slider::part`]: the track (the whole bar), the range (the filled part) and each
+/// thumb. The hit box around them is styled through GPUI's `Styled`. The states a slider sets: `Hovered` (the
+/// pointer over a thumb, or over the slider for the track and range), `Pressed` (a pointer or finger holds a thumb:
+/// that thumb, the track and the range), `FocusVisible` (a thumb focused from the keyboard), `Disabled`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SliderPart {
     Track,
@@ -695,35 +698,28 @@ pub enum SliderPart {
     Thumb,
 }
 
-/// The states a slider part style applies in, resolved in this order, disabled last. `Hovered` follows the pointer
-/// (over the thumb for a thumb, over the slider for the track and range); `Pressed` holds while a pointer or finger
-/// holds a thumb (that thumb, and the track and range); `FocusVisible` is a thumb focused from the keyboard.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SliderStyleState {
-    Hovered,
-    Pressed,
-    FocusVisible,
-    Disabled,
-}
-
-/// App styles for a slider's parts per state, over the theme's look (gpui-kit's per-instance bar and thumb colours):
-/// `.part(SliderPart::Thumb, |s| …)`, `.part_state(SliderPart::Range, SliderStyleState::Pressed, |s| …)`.
-pub type SliderStyles = PartStyles<SliderPart, SliderStyleState>;
-
 /// The group name a slider's track and range follow the pointer by.
 const SLIDER_GROUP: &str = "parallax-slider";
 
-/// The transitions a slider runs, each defaulting to the theme's `motion.toggle`: the thumbs sliding after a key,
-/// click or screen reader step. Reduced motion still lands them at once.
-#[derive(Clone, Default)]
+/// The transitions a slider runs, from the theme's `motion.toggle`; reduced motion still lands them at once.
+#[derive(Clone)]
 pub struct SliderMotion {
-    thumb: Option<Transition>,
+    /// The thumbs' slide to a new value after a key, click or screen reader step (a held thumb follows the pointer
+    /// at once).
+    pub thumb: Transition,
 }
 
 impl SliderMotion {
-    /// The thumbs' slide to a new value (a held thumb follows the pointer at once).
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            thumb: motion.toggle.clone(),
+        }
+    }
+
+    /// The thumbs' slide.
     pub fn thumb(mut self, transition: impl Into<Transition>) -> Self {
-        self.thumb = Some(transition.into());
+        self.thumb = transition.into();
         self
     }
 }
@@ -756,8 +752,8 @@ pub struct Slider {
     tab_index: isize,
     tab_stop: bool,
     focus_handle: Option<FocusHandle>,
-    styles: SliderStyles,
-    motion: SliderMotion,
+    parts: PartStyles<SliderPart>,
+    motion: Option<Customize<SliderMotion>>,
     thumb_slot: Option<ThumbSlot>,
     base: Stateful<Div>,
 }
@@ -777,8 +773,8 @@ impl Slider {
             tab_index: 0,
             tab_stop: true,
             focus_handle: None,
-            styles: SliderStyles::default(),
-            motion: SliderMotion::default(),
+            parts: PartStyles::default(),
+            motion: None,
             thumb_slot: None,
         }
     }
@@ -856,15 +852,26 @@ impl Slider {
         self
     }
 
-    /// Styles the track, range and thumbs per state over the theme's look ([`SliderStyles`]).
-    pub fn styles(mut self, build: impl FnOnce(SliderStyles) -> SliderStyles) -> Self {
-        self.styles = build(self.styles);
+    /// Styles `part` ([`SliderPart`]) in every state, over the theme's look (gpui-kit's bar and thumb colours).
+    pub fn part(mut self, part: SliderPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.parts = self.parts.part(part, build);
         self
     }
 
-    /// Sets the transitions it runs over the theme's ([`SliderMotion`]).
-    pub fn motion(mut self, build: impl FnOnce(SliderMotion) -> SliderMotion) -> Self {
-        self.motion = build(self.motion);
+    /// Styles `part` while it is in `state` (hovered, pressed, focus-visible, disabled), over its base style.
+    pub fn part_state(
+        mut self,
+        part: SliderPart,
+        state: State,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part_state(part, state, build);
+        self
+    }
+
+    /// Changes the transitions it runs, over the theme's ([`SliderMotion`]).
+    pub fn motion(mut self, build: impl FnOnce(SliderMotion) -> SliderMotion + 'static) -> Self {
+        self.motion = Some(Box::new(build));
         self
     }
 
@@ -1004,15 +1011,16 @@ impl ThumbNode<'_> {
 }
 
 impl RenderOnce for Slider {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, t) = (theme.colors, theme.size, theme.size.toggle(self.size));
         let radius = theme.radius.full;
-        let transition = self
-            .motion
-            .thumb
-            .clone()
-            .unwrap_or_else(|| theme.motion.toggle.clone());
+        let motion = SliderMotion::from_theme(&theme.motion);
+        let transition = match self.motion.take() {
+            Some(customize) => customize(motion),
+            None => motion,
+        }
+        .thumb;
         let reduce_motion = theme.motion.reduce_motion;
         let (axis, disabled) = (self.axis, self.disabled);
         let rtl = LayoutDirection::global(cx).is_rtl();
@@ -1087,24 +1095,24 @@ impl RenderOnce for Slider {
             (false, false) => (0., at[1]),
             (false, true) => (at[1], 1.),
         };
-        // (state, on) in `SliderStyleState` order; the pointer's hover is GPUI's.
-        let active = |pressed: bool, focus_visible: bool| -> Vec<SliderStyleState> {
+        // The states known now; the pointer's hover is GPUI's.
+        let active = |pressed: bool, focus_visible: bool| -> Vec<State> {
             [
-                (pressed, SliderStyleState::Pressed),
-                (focus_visible, SliderStyleState::FocusVisible),
-                (disabled, SliderStyleState::Disabled),
+                (pressed, State::Pressed),
+                (focus_visible, State::FocusVisible),
+                (disabled, State::Disabled),
             ]
             .into_iter()
             .filter_map(|(on, state)| on.then_some(state))
             .collect()
         };
-        let hover: &[(SliderStyleState, Pointer)] = if disabled {
+        let hover: &[(State, Pointer)] = if disabled {
             &[]
         } else {
-            &[(SliderStyleState::Hovered, Pointer::Hover)]
+            &[(State::Hovered, Pointer::Hover)]
         };
         let bar_states = active(held_any, false);
-        let styles = &self.styles;
+        let parts = &self.parts;
         let fill = place(div(), fill_from, Some(fill_to))
             .absolute()
             .debug_selector(|| "slider-fill".into())
@@ -1113,7 +1121,8 @@ impl RenderOnce for Slider {
             .rounded(radius)
             .bg(ink)
             .id("range");
-        let fill = styles.apply(
+        let fill = apply_part(
+            parts,
             SliderPart::Range,
             fill,
             &bar_states,
@@ -1169,7 +1178,8 @@ impl RenderOnce for Slider {
                 Thumb::Start => "slider-thumb-start",
                 Thumb::End => "slider-thumb-end",
             });
-            let element = styles.apply(
+            let element = apply_part(
+                parts,
                 SliderPart::Thumb,
                 element,
                 &active(held == Some(thumb), ringed),
@@ -1202,7 +1212,8 @@ impl RenderOnce for Slider {
                 this.h_full().w(t.slider_track)
             })
             .map(|track| {
-                styles.apply(
+                apply_part(
+                    parts,
                     SliderPart::Track,
                     track,
                     &bar_states,
