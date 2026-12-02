@@ -125,6 +125,7 @@ pub fn init(cx: &mut App) {
     dialog::init(cx);
     menu::init(cx);
     time_field::init(cx);
+    calendar::init(cx);
     date_picker::init(cx);
 }
 

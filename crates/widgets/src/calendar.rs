@@ -233,6 +233,8 @@ pub struct CalendarState {
     bounds: DateBounds,
     /// Day the keyboard cursor sits on (single tab stop, ARIA grid style).
     focused_day: Option<civil::Date>,
+    /// The month or year the keyboard sits on in the month and year views (the shown one until moved).
+    picker_cursor: Option<i32>,
 }
 
 impl CalendarState {
@@ -252,6 +254,7 @@ impl CalendarState {
             disabled_matcher: None,
             bounds: DateBounds::default(),
             focused_day: None,
+            picker_cursor: None,
         }
         .year_range((i32::from(today.year()) - 50, i32::from(today.year()) + 50))
     }
@@ -505,7 +508,15 @@ impl CalendarState {
         if view.is_year() {
             self.show_year_page();
         }
+        self.picker_cursor = None;
         self.view = view;
+    }
+    /// The month (1 to 12) or year the keyboard sits on in the month or year view.
+    pub fn picker_cursor(&self) -> i32 {
+        self.picker_cursor.unwrap_or(match self.view {
+            CalendarView::Year => self.current_year,
+            CalendarView::Month | CalendarView::Day => self.current_month.into(),
+        })
     }
     pub fn current_year(&self) -> i32 {
         self.current_year
@@ -678,8 +689,8 @@ impl CalendarState {
         }
     }
 
-    /// Handles the WAI-ARIA date picker keys in the day view. Returns
-    /// whether the key was consumed.
+    /// Handles the WAI-ARIA date picker keys: the grid keys in the day view, the same table as grid moves in the
+    /// month and year views. Returns whether the key was consumed.
     fn handle_key(
         &mut self,
         key: &str,
@@ -688,12 +699,14 @@ impl CalendarState {
         direction: LayoutDirection,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.view.is_day() {
-            return false;
-        }
         let Some(mv) = key_move(key, shift) else {
             return false;
         };
+        if let Some(columns) = picker_grid_layout(self.view) {
+            self.picker_key(mv, i32::from(columns), direction);
+            cx.notify();
+            return true;
+        }
         let day = self.keyboard_day();
         if mv == KeyMove::Activate {
             self.focused_day = Some(day);
@@ -709,6 +722,79 @@ impl CalendarState {
         cx.notify();
         true
     }
+}
+
+impl CalendarState {
+    /// A key in the month or year view: arrows move the cursor across and down the grid (mirrored in right to
+    /// left), Home/End to its row's ends, PageUp/PageDown by a year (month view) or a page of years, Enter or Space
+    /// picks it. The cursor stays on a month inside the bounds and on the offered years, paging to follow.
+    fn picker_key(&mut self, mv: KeyMove, columns: i32, direction: LayoutDirection) {
+        let cursor = self.picker_cursor();
+        let (first, last, page_first) = match self.view {
+            CalendarView::Year => {
+                let all = self.years.iter().flatten();
+                let first = all.clone().next().copied().unwrap_or(cursor);
+                let last = all.last().copied().unwrap_or(cursor);
+                let page_first = self.years_on_page().first().copied().unwrap_or(first);
+                (first, last, page_first)
+            }
+            CalendarView::Month | CalendarView::Day => (1, 12, 1),
+        };
+        let row_start = page_first + (cursor - page_first).div_euclid(columns) * columns;
+        let target = match mv {
+            KeyMove::Activate => {
+                match self.view {
+                    CalendarView::Year => self.select_year(cursor),
+                    CalendarView::Month | CalendarView::Day => {
+                        if self.is_month_selectable(cursor as u8) {
+                            self.select_month(cursor as u8)
+                        }
+                    }
+                }
+                return;
+            }
+            KeyMove::Across(n) if direction.is_rtl() => cursor - n as i32,
+            KeyMove::Across(n) => cursor + n as i32,
+            KeyMove::Days(n) => cursor + n.signum() as i32 * columns,
+            KeyMove::WeekStart => row_start,
+            KeyMove::WeekEnd => row_start + columns - 1,
+            KeyMove::Months(n) if self.view.is_year() => cursor + n.signum() * 20,
+            KeyMove::Months(n) => {
+                // The month view shows one year: PageUp/PageDown show the previous or next.
+                self.current_year += n.signum();
+                return;
+            }
+        }
+        .clamp(first, last);
+        if self.view.is_month() && !self.is_month_selectable(target as u8) {
+            return;
+        }
+        self.picker_cursor = Some(target);
+        if self.view.is_year() {
+            self.year_page = self
+                .years
+                .iter()
+                .position(|page| page.contains(&target))
+                .unwrap_or(0) as i32;
+        }
+    }
+
+    /// Escape in the month or year view goes back to the day view; in the day view it is the picker's (closing it).
+    fn back(&mut self, _: &Back, _: &mut Window, cx: &mut Context<Self>) {
+        if self.view.is_day() {
+            cx.propagate();
+        } else {
+            self.set_view(CalendarView::Day);
+            cx.notify();
+        }
+    }
+}
+
+gpui::actions!(calendar, [Back]);
+
+/// The calendar's bound keys: Escape steps back to the day view before a popover or sheet closes. A row per key.
+pub(crate) fn init(cx: &mut App) {
+    cx.bind_keys([gpui::KeyBinding::new("escape", Back, Some("Calendar"))]);
 }
 
 impl Focusable for CalendarState {
@@ -1179,6 +1265,7 @@ impl RenderOnce for Calendar {
                 ),
             ] {
                 let entity = self.state.clone();
+                let focus = state.focus_handle.clone();
                 header = header.child(
                     styled_button(
                         Button::new(ElementId::Name(format!("calendar-{kind:?}").into())),
@@ -1192,7 +1279,7 @@ impl RenderOnce for Calendar {
                     .selected(view == toggles_to)
                     .accessibility_label(label(kind, value))
                     .child(label(kind, value))
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
                         entity.update(cx, |s, cx| {
                             let next = if s.view() == toggles_to {
                                 CalendarView::Day
@@ -1201,7 +1288,9 @@ impl RenderOnce for Calendar {
                             };
                             s.set_view(next);
                             cx.notify();
-                        })
+                        });
+                        // Into the grid, so the arrow keys move in the view just opened (APG).
+                        focus.focus(window, cx);
                     }),
                 );
             }
@@ -1412,6 +1501,7 @@ impl RenderOnce for Calendar {
                         .collect(),
                 };
                 let focus = state.focus_handle.clone();
+                let cursor = state.picker_cursor();
                 // Rows of `columns` items in reading order, so right to left mirrors them as it does the day rows.
                 let mut grid = div().flex().flex_col().gap(metrics.gap);
                 let mut picker_row = row(direction).gap(metrics.gap);
@@ -1438,6 +1528,13 @@ impl RenderOnce for Calendar {
                         })
                         .variant(ButtonVariant::Ghost)
                         .flex_1()
+                        // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
+                        .tab_stop(false)
+                        .when(value == cursor, |this| {
+                            this.aria_active_descendant().when(focused, |this| {
+                                this.part(ButtonPart::Root, move |s| s.border_color(colors.ring))
+                            })
+                        })
                         .selected(current)
                         .disabled(!enabled)
                         .accessibility_label(label(kind, value))
@@ -1487,6 +1584,8 @@ impl RenderOnce for Calendar {
             .gap(metrics.gap)
             .text_color(colors.foreground)
             .track_focus(&self.state.read(cx).focus_handle)
+            .key_context("Calendar")
+            .on_action(window.listener_for(&self.state, CalendarState::back))
             .on_key_down(move |event, window, cx| {
                 let modifiers = event.keystroke.modifiers;
                 if window.default_prevented()

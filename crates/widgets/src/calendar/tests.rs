@@ -114,7 +114,10 @@ fn calendar_keyboard_moves_pages_and_selects(cx: &mut TestAppContext) {
             assert_eq!(s.date(), Date::Single(Some(day)));
             assert!(!s.handle_key("a", false, first, ltr, cx));
             s.set_view(CalendarView::Month);
-            assert!(!s.handle_key("right", false, first, ltr, cx));
+            assert!(
+                s.handle_key("right", false, first, ltr, cx),
+                "the month view takes the arrows too"
+            );
         })
     });
 }
@@ -1268,3 +1271,97 @@ fn the_day_slot_draws_cells(cx: &mut TestAppContext) {
 
 /// A builder applied to the widget under test.
 type Build = fn(Calendar) -> Calendar;
+
+/// Gap: the month and year pickers had no arrow keys (every item a tab stop). Rows: (name, view, shown month or
+/// year, keys, direction, cursor after). The grids are 3 (months) and 5 (years) wide; years 2016-2035 are a page.
+#[gpui::test]
+fn arrow_keys_move_inside_the_pickers(cx: &mut TestAppContext) {
+    use CalendarView::{Month, Year};
+    use LayoutDirection::{Ltr, Rtl};
+    let rows = [
+        ("month: right", Month, 5, &["right"][..], Ltr, 6),
+        ("month: right mirrors in RTL", Month, 5, &["right"][..], Rtl, 4),
+        ("month: down is a row", Month, 5, &["down"][..], Ltr, 8),
+        ("month: up stops at January's row", Month, 2, &["up"][..], Ltr, 1),
+        ("month: home is the row's start", Month, 6, &["home"][..], Ltr, 4),
+        ("month: end is the row's end", Month, 4, &["end"][..], Ltr, 6),
+        ("year: down is five years", Year, 2026, &["down"][..], Ltr, 2031),
+        ("year: right past the page pages", Year, 2035, &["right"][..], Ltr, 2036),
+        ("year: pagedown is twenty years", Year, 2026, &["pagedown"][..], Ltr, 2046),
+    ];
+    for (name, view, from, keys, direction, to) in rows {
+        let s = state(cx, Date::Single(None));
+        s.update(cx, |s, cx| {
+            s.apply_year_range((1990, 2070));
+            s.current_year = 2026;
+            s.current_month = 1;
+            s.set_view(view);
+            s.picker_cursor = Some(from);
+            for key in keys {
+                assert!(
+                    s.handle_key(key, false, Weekday::Sunday, direction, cx),
+                    "{name}"
+                );
+            }
+            assert_eq!(s.picker_cursor(), to, "{name}");
+            assert!(s.years_on_page().contains(&s.picker_cursor()) || view == Month);
+        });
+    }
+}
+
+/// Enter picks the cursor's month or year and goes back to the day view; a month outside the bounds is skipped.
+#[gpui::test]
+fn enter_picks_in_the_pickers(cx: &mut TestAppContext) {
+    let s = state(cx, Date::Single(None));
+    s.update(cx, |s, cx| {
+        let (first, ltr) = (Weekday::Sunday, LayoutDirection::Ltr);
+        s.current_year = 2026;
+        s.set_bounds(
+            DateBounds::new(Some(date(2026, 3, 1)), Some(date(2026, 4, 30))),
+            cx,
+        );
+        s.current_month = 3;
+        s.set_view(CalendarView::Month);
+        s.handle_key("right", false, first, ltr, cx);
+        s.handle_key("right", false, first, ltr, cx);
+        assert_eq!(s.picker_cursor(), 4, "May is outside the bounds: skipped");
+        s.handle_key("enter", false, first, ltr, cx);
+        assert_eq!((s.view(), s.current_month()), (CalendarView::Day, 4));
+    });
+}
+
+/// Gap: Escape in the month or year view closed the whole picker. It steps back to the day view first; in the day
+/// view it is left to the popover (here: nothing above the calendar takes it).
+#[gpui::test]
+fn escape_steps_back_to_the_day_view(cx: &mut TestAppContext) {
+    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
+    for view in [CalendarView::Month, CalendarView::Year] {
+        calendar.update(cx, |s, cx| {
+            s.set_view(view);
+            cx.notify();
+        });
+        draw(cx);
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+        assert_eq!(calendar.read_with(cx, |s, _| s.view()), CalendarView::Day, "{view:?}");
+    }
+}
+
+/// The keyboard reaches a picker from its toggle: Enter on the month toggle opens the month view with focus in the
+/// grid, the arrows move, Enter picks.
+#[gpui::test]
+fn the_toggle_hands_the_keyboard_to_the_picker(cx: &mut TestAppContext) {
+    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
+    let center = cx
+        .debug_bounds("calendar-MonthToggle")
+        .expect("drawn")
+        .center();
+    cx.simulate_click(center, Modifiers::default());
+    draw(cx);
+    cx.simulate_keystrokes("down right enter");
+    draw(cx);
+    assert_eq!(
+        calendar.read_with(cx, |s, _| (s.view(), s.current_month())),
+        (CalendarView::Day, 5)
+    );
+}
