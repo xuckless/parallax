@@ -51,3 +51,8 @@ How to build and run it on each target: [examples-run.md](examples-run.md).
 
 The `native-view` example shows an OS-native view through GPUI's hole, one crate for every target:
 [examples-native-view.md](examples-native-view.md).
+
+## Motion
+
+The `motion` example is the motion library's demo and Gate 7's no-idle-frames app:
+[examples-motion.md](examples-motion.md).
