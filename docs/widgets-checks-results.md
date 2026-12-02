@@ -1,11 +1,13 @@
 # Widget check results (Gate 8 evidence)
 
 [widgets-checks.sh](../scripts/widgets-checks.sh) per target ([widgets-checks.md](widgets-checks.md)), branch
-`wave-19-fix2-targets`, 2026-12-02. A cell sums the widget's rows on that target: `pass` (skips: steps the target
+`wave-19-fix2-targets`, 2026-12-02. The chromium column is the merged `wave-19` (review-fix round, all six fix2 lanes) run of 2026-12-02: 191
+rows, 182 pass, 9 skip, 0 fail; the other columns are still `wave-19-fix2-targets`'s. A cell sums the widget's rows on that target: `pass` (skips: steps the target
 cannot drive), `FAIL failed/total`. Local runs: web in headless Chromium and Playwright Firefox, x11 in headless
-Weston (in a container) with Xwayland, Android on an API 35 emulator. ¹ re-run after merging fix2-shared: passed.
+Weston (in a container) with Xwayland, Android on an API 35 emulator.
 Wayland, Windows and iOS come from CI (open items below). x11 text-field/text-area rows ran before AT-SPI's
-SetValue rows became skips.
+SetValue rows became skips. The merged Firefox run did not start without an X display (headless Firefox's WebGL
+needs GLX: `FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS`); CI's `gate5-web` runs it.
 
 | Widget | chromium | firefox | firefox-touch | x11 | android |
 |---|---|---|---|---|---|
@@ -16,7 +18,7 @@ SetValue rows became skips.
 | nodes/tab-lists | pass | pass | pass | FAIL 1/1 | pass |
 | nodes/tab-navigation | pass | pass | pass | pass | pass |
 | nodes/tab-overlays | pass | pass | pass | pass | pass |
-| nodes/tab-select | pass¹ | FAIL 1/1 | FAIL 1/1 | FAIL 1/1 | pass |
+| nodes/tab-select | pass | FAIL 1/1 | FAIL 1/1 | FAIL 1/1 | pass |
 | nodes/tab-text-field | pass | pass | pass | pass | pass |
 | app bar | pass | FAIL 1/5 | FAIL 1/5 | FAIL 1/5 | FAIL 1/5 |
 | badge | pass | pass (1 skip) | pass (1 skip) | pass | pass (2 skip) |
@@ -35,7 +37,7 @@ SetValue rows became skips.
 | progress | pass | pass (1 skip) | pass (1 skip) | pass | pass (2 skip) |
 | radio | pass | pass (1 skip) | pass (1 skip) | pass | pass (2 skip) |
 | segmented control | pass | pass (1 skip) | pass (1 skip) | pass | pass (2 skip) |
-| select | pass¹ | pass (2 skip) | pass (2 skip) | FAIL 7/9 | pass (4 skip) |
+| select | pass | pass (2 skip) | pass (2 skip) | FAIL 7/9 | pass (4 skip) |
 | sheet | pass (1 skip) | pass (3 skip) | pass (3 skip) | pass (1 skip) | pass (4 skip) |
 | slider | pass (3 skip) | pass (4 skip) | pass (4 skip) | pass (3 skip) | pass (4 skip) |
 | switch | pass | pass (1 skip) | pass (1 skip) | pass | pass (2 skip) |
