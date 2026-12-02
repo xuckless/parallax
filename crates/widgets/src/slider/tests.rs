@@ -964,7 +964,7 @@ fn screen_readers_hear_rounded_values_and_value_text(cx: &mut TestAppContext) {
 /// A range's thumbs are named apart: (thumb labels given) → the two slider nodes' names, start first.
 #[gpui::test]
 fn a_range_names_its_thumbs_apart(cx: &mut TestAppContext) {
-    let rows: [(fn(Slider) -> Slider, [&str; 2]); 2] = [
+    let rows: [(Configure, [&str; 2]); 2] = [
         (|slider| slider, ["Volume, Minimum", "Volume, Maximum"]),
         (|slider| slider.thumb_labels("From", "To"), ["From", "To"]),
     ];
@@ -1026,7 +1026,7 @@ fn a_range_names_its_thumbs_apart(cx: &mut TestAppContext) {
 /// gpui-kit's `reverse`: (reversed) → where a single value's fill runs on the 200 px track at 25.
 #[gpui::test]
 fn reverse_fills_from_the_thumb_to_the_maximum(cx: &mut TestAppContext) {
-    let rows: [(fn(Slider) -> Slider, f32, f32); 2] = [
+    let rows: [(Configure, f32, f32); 2] = [
         (|slider| slider, 0., 50.),
         (|slider| slider.reverse(true), 50., 200.),
     ];
@@ -1086,19 +1086,75 @@ fn the_app_can_focus_a_slider_through_its_handle(cx: &mut TestAppContext) {
     assert_eq!(value, SliderValue::Single(51.));
 }
 
-/// gpui-kit's per-instance colours, as `SliderStyles` refinements over the theme: (part, selector) → its height.
+/// The styling contract (gpui-kit's per-instance colours, generalised): a root style, a part style, a part × state
+/// style and a motion override each take effect. (row, configure, selector, expected height).
 #[gpui::test]
-fn styles_refine_the_track_and_thumbs(cx: &mut TestAppContext) {
-    let f = configured(
-        cx,
-        SliderState::new().default_value(50.),
-        Axis::Horizontal,
-        |slider| slider.styles(|styles| styles.track(|s| s.h(px(10.))).thumb(|s| s.size(px(24.)))),
-    );
-    for (selector, height) in [("slider-track", 10.), ("slider-thumb-End", 24.)] {
+fn styles_and_motion_refine_the_slider(cx: &mut TestAppContext) {
+    let rows: [(&str, Configure, &str, f32); 3] = [
+        ("root", |slider| slider.h(px(60.)), "slider-root", 60.),
+        (
+            "part",
+            |slider| {
+                slider.styles(|styles| {
+                    styles
+                        .part(SliderPart::Track, |s| s.h(px(10.)))
+                        .part(SliderPart::Thumb, |s| s.size(px(24.)))
+                })
+            },
+            "slider-track",
+            10.,
+        ),
+        (
+            "part x state",
+            |slider| {
+                slider
+                    .styles(|styles| {
+                        styles.part_state(SliderPart::Thumb, SliderStyleState::Disabled, |s| {
+                            s.size(px(30.))
+                        })
+                    })
+                    .disabled(true)
+            },
+            "slider-thumb-End",
+            30.,
+        ),
+    ];
+    for (row, configure, selector, height) in rows {
+        let f = configured(
+            cx,
+            SliderState::new().default_value(50.),
+            Axis::Horizontal,
+            configure,
+        );
         let bounds = f.cx.debug_bounds(selector).expect(selector);
-        assert_eq!(bounds.size.height, px(height), "{selector}");
+        assert_eq!(bounds.size.height, px(height), "{row}");
     }
+
+    // Motion: a 1 s linear thumb slide is a fifth of the way after 200 ms where the theme's 150 ms is done.
+    let mut f = configured(
+        cx,
+        SliderState::new().default_value(0.),
+        Axis::Horizontal,
+        |slider| {
+            slider.motion(|motion| {
+                motion.thumb(parallax_motion::Timing::new(
+                    Duration::from_secs(1),
+                    parallax_motion::Curves::LINEAR,
+                ))
+            })
+        },
+    );
+    f.focus();
+    press(f.cx, "end");
+    f.cx.executor().advance_clock(Duration::from_millis(200));
+    f.cx.run_until_parked();
+    f.draw();
+    let thumb = f.cx.debug_bounds("slider-thumb-End").expect("thumb");
+    let centre = thumb.center().x;
+    assert!(
+        centre > px(20.) && centre < px(80.),
+        "a fifth of 200 px: {centre:?}"
+    );
 }
 
 /// The focus ring follows keyboard focus only (focus-visible): a click focuses the thumb without it, a key shows it.
@@ -1118,3 +1174,6 @@ fn the_focus_ring_is_for_keyboard_focus(cx: &mut TestAppContext) {
         "after a key"
     );
 }
+
+/// A test row's builder settings.
+type Configure = fn(Slider) -> Slider;

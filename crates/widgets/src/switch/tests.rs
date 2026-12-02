@@ -195,7 +195,7 @@ fn the_thumb_moves_with_the_theme_motion(cx: &mut TestAppContext) {
 #[gpui::test]
 fn dragging_the_thumb_past_halfway_flips_the_switch(cx: &mut TestAppContext) {
     // (input, x positions, reports, clicks that reached the parent: a drag is the switch's alone).
-    let rows: [(&str, &[f32], &[(bool, bool)], usize); 6] = [
+    let rows: [(&str, &[f32], Reported, usize); 6] = [
         ("mouse", &[15., 30.], &[(true, false)], 0),
         ("mouse", &[15., 19.], &[], 0),
         ("mouse", &[15., 40., 13.], &[], 0),
@@ -347,3 +347,131 @@ fn sizes_come_from_the_theme_table(cx: &mut TestAppContext) {
         assert_eq!(track.size, gpui::size(px(w), px(h)), "{size:?}");
     }
 }
+
+/// A switch with a test's builder settings.
+struct Restyled {
+    checked: bool,
+    configure: fn(Switch) -> Switch,
+}
+
+impl Render for Restyled {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(200.)).child((self.configure)(
+            Switch::new("restyled")
+                .debug_selector(|| "switch-root".into())
+                .checked(self.checked),
+        ))
+    }
+}
+
+fn restyled(
+    cx: &mut TestAppContext,
+    checked: bool,
+    configure: fn(Switch) -> Switch,
+) -> (&mut VisualTestContext, gpui::Entity<Restyled>) {
+    cx.update(init_with_theme);
+    let (view, cx) = cx.add_window_view(move |_, _| Restyled { checked, configure });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    (cx, view)
+}
+
+/// The styling contract: a root style, a part style and a part × state style each take effect, and a thumb slot is
+/// drawn. (row, checked, configure, selector, expected height).
+#[gpui::test]
+fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
+    use crate::{TogglePart, ToggleStyleState};
+    let rows: [(&str, bool, Configure, &str, f32); 5] = [
+        ("root", false, |s| s.h(px(70.)), "switch-root", 70.),
+        (
+            "part",
+            false,
+            |s| s.styles(|st| st.part(TogglePart::Indicator, |s| s.h(px(30.)))),
+            "switch-track",
+            30.,
+        ),
+        (
+            "part x state, off",
+            false,
+            |s| {
+                s.styles(|st| {
+                    st.part_state(TogglePart::Thumb, ToggleStyleState::Checked, |s| {
+                        s.size(px(10.))
+                    })
+                })
+            },
+            "switch-thumb",
+            16.,
+        ),
+        (
+            "part x state, on",
+            true,
+            |s| {
+                s.styles(|st| {
+                    st.part_state(TogglePart::Thumb, ToggleStyleState::Checked, |s| {
+                        s.size(px(10.))
+                    })
+                })
+            },
+            "switch-thumb",
+            10.,
+        ),
+        (
+            "slot",
+            true,
+            |s| {
+                s.slot(|_| {
+                    div()
+                        .debug_selector(|| "thumb-icon".into())
+                        .size(px(6.))
+                        .into_any_element()
+                })
+            },
+            "thumb-icon",
+            6.,
+        ),
+    ];
+    for (row, checked, configure, selector, height) in rows {
+        let (cx, _) = restyled(cx, checked, configure);
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        assert_eq!(bounds.size.height, px(height), "{row}");
+    }
+}
+
+/// The thumb motion: the theme's 150 ms slide is done after 400 ms; an app's 1 s one is still on its way.
+#[gpui::test]
+fn the_thumb_motion_can_be_overridden(cx: &mut TestAppContext) {
+    let rows: [(Configure, bool); 2] = [
+        (|s| s, false),
+        (
+            |s| {
+                s.motion(|m| {
+                    m.thumb(parallax_motion::Timing::new(
+                        Duration::from_secs(1),
+                        parallax_motion::Curves::LINEAR,
+                    ))
+                })
+            },
+            true,
+        ),
+    ];
+    for (configure, moving) in rows {
+        let (cx, view) = restyled(cx, false, configure);
+        let track = cx.debug_bounds("switch-track").expect("track").origin.x;
+        view.update(cx, |view, cx| {
+            view.checked = true;
+            cx.notify();
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.executor().advance_clock(Duration::from_millis(400));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let left = cx.debug_bounds("switch-thumb").expect("thumb").origin.x - track;
+        assert_eq!(left < px(18.), moving, "{left:?}");
+    }
+}
+
+/// A test row's builder settings.
+type Configure = fn(Switch) -> Switch;
+
+/// What a drag row expects the switch to report.
+type Reported = &'static [(bool, bool)];

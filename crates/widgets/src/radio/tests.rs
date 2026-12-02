@@ -517,3 +517,77 @@ fn a_horizontal_group_mirrors_its_row_in_right_to_left(cx: &mut TestAppContext) 
         cx.update(|_, cx| LayoutDirection::Ltr.set_global(cx));
     }
 }
+
+/// The styling contract on a radio: a root style, a part style and a part × state style each take effect, and the
+/// group's `invalid`/`required` reach screen readers. (row, checked, configure, selector, expected height).
+#[gpui::test]
+fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
+    use crate::{TogglePart, ToggleStyleState};
+    struct Restyled {
+        checked: bool,
+        configure: fn(Radio) -> Radio,
+    }
+    impl Render for Restyled {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            RadioGroup::new("restyled-group")
+                .accessibility_label("Plan")
+                .required(true)
+                .invalid(true)
+                .radio((self.configure)(
+                    Radio::new("restyled")
+                        .debug_selector(|| "radio-root".into())
+                        .checked(self.checked)
+                        .child("Pro"),
+                ))
+        }
+    }
+    let rows: [(&str, bool, Configure, &str, f32); 4] = [
+        ("root", false, |r| r.h(px(70.)), "radio-root", 70.),
+        (
+            "part",
+            true,
+            |r| r.styles(|s| s.part(TogglePart::Mark, |s| s.size(px(12.)))),
+            "radio-mark",
+            12.,
+        ),
+        (
+            "part x state, off",
+            false,
+            |r| {
+                r.styles(|s| {
+                    s.part_state(TogglePart::Indicator, ToggleStyleState::Checked, |s| {
+                        s.size(px(30.))
+                    })
+                })
+            },
+            "radio-indicator",
+            16.,
+        ),
+        (
+            "part x state, on",
+            true,
+            |r| {
+                r.styles(|s| {
+                    s.part_state(TogglePart::Indicator, ToggleStyleState::Checked, |s| {
+                        s.size(px(30.))
+                    })
+                })
+            },
+            "radio-indicator",
+            30.,
+        ),
+    ];
+    for (row, checked, configure, selector, height) in rows {
+        cx.update(init_with_theme);
+        let (_, cx) = cx.add_window_view(move |_, _| Restyled { checked, configure });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        assert_eq!(bounds.size.height, px(height), "{row}");
+        cx.simulate_a11y_activation();
+        let (_, group) = node(cx, "Plan");
+        assert!(group.is_required() && group.invalid().is_some(), "{row}");
+    }
+}
+
+/// A test row's builder settings.
+type Configure = fn(Radio) -> Radio;

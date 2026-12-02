@@ -22,7 +22,9 @@ use gpui::{
 use crate::{
     ActiveTheme as _, LayoutDirection, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    toggle_control::{ActivateHandler, ToggleCore, ink, toggle_builders},
+    toggle_control::{
+        ActivateHandler, ToggleCore, TogglePart, check_progress, ink, toggle_builders,
+    },
 };
 
 type ChangeHandler = Rc<dyn Fn(bool, &ClickEvent, &mut Window, &mut App)>;
@@ -87,7 +89,14 @@ impl Radio {
 }
 
 impl RenderOnce for Radio {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let toggled = if self.checked {
+            Toggled::True
+        } else {
+            Toggled::False
+        };
+        let look = self.core.look(toggled, window, cx);
+        let shown = check_progress(&self.core.id, self.checked, &look, window, cx);
         let theme = cx.theme();
         let (colors, t, border, radius) = (
             theme.colors,
@@ -97,7 +106,18 @@ impl RenderOnce for Radio {
         );
         let (checked, disabled) = (self.checked, self.core.disabled);
         let ink = ink(disabled, &colors);
+        let mark = match &self.core.slot {
+            Some(slot) => div().id("mark").child(slot(toggled)),
+            None => div()
+                .id("mark")
+                .debug_selector(|| "radio-mark".into())
+                .size(t.mark)
+                .rounded(radius)
+                .bg(ink),
+        };
         let indicator = div()
+            .id("indicator")
+            .debug_selector(|| "radio-indicator".into())
             .size(t.indicator)
             .flex()
             .items_center()
@@ -105,8 +125,9 @@ impl RenderOnce for Radio {
             .rounded(radius)
             .border(border)
             .border_color(ink)
-            .when(checked, |this| {
-                this.child(div().size(t.mark).rounded(radius).bg(ink))
+            // The dot fades in and out on the check motion.
+            .when(shown > 0., |this| {
+                this.child(look.part(TogglePart::Mark, mark.opacity(shown)))
             });
 
         // A checked radio takes no activation: it cannot uncheck itself.
@@ -120,13 +141,9 @@ impl RenderOnce for Radio {
                     },
                 ) as ActivateHandler
             });
-        let toggled = if checked {
-            Toggled::True
-        } else {
-            Toggled::False
-        };
         let set_position = self.set_position;
         self.core.render(
+            &look,
             toggled,
             indicator,
             on_activate,
@@ -164,6 +181,8 @@ pub struct RadioGroup {
     selection: Selection,
     on_change: Option<GroupChangeHandler>,
     disabled: bool,
+    invalid: bool,
+    required: bool,
 }
 
 impl RadioGroup {
@@ -180,7 +199,21 @@ impl RadioGroup {
             selection: Selection::PerRadio,
             on_change: None,
             disabled: false,
+            invalid: false,
+            required: false,
         }
+    }
+
+    /// Marks the group's selection invalid; screen readers hear it on the group.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// Marks the group as one the user must pick from; screen readers hear it on the group.
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
     }
 
     /// Checks the radio at `index` (none for `None`), overriding each radio's own `checked`.
@@ -416,6 +449,8 @@ impl RenderOnce for RadioGroup {
             })
             .gap(gap)
             .role(Role::RadioGroup)
+            .aria_invalid(self.invalid)
+            .aria_required(self.required)
             .aria_orientation(match self.axis {
                 Axis::Horizontal => accesskit::Orientation::Horizontal,
                 Axis::Vertical => accesskit::Orientation::Vertical,

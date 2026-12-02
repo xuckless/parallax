@@ -22,18 +22,21 @@
 
 use std::{ops::Range, rc::Rc};
 
+use parallax_motion::Transition;
+
 use gpui::{
-    AccessibleAction, Along as _, App, AppContext as _, Axis, Bounds, Context, Div, Empty, Entity,
-    EntityId, EventEmitter, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, Keystroke,
-    MouseButton, Orientation, ParentElement, Pixels, Point, Refineable as _, Render, RenderOnce,
-    Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
+    AccessibleAction, Along as _, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div,
+    Empty, Entity, EntityId, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
+    KeyDownEvent, Keystroke, MouseButton, Orientation, ParentElement, Pixels, Point, Render,
+    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
     TouchDragEvent, TouchDragKind, Window, accesskit::ActionData, canvas, div,
     prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, LayoutDirection, StateStyle, StyledExt as _, ValueMapping,
+    ActiveTheme as _, ControlSize, LayoutDirection, ValueMapping,
     a11y_disabled::A11yDisabledExt as _,
+    part_style::{PartStyles, Pointer},
     toggle_control::{Hold, ThumbMotion, TouchStep, ink, touch_drag_layer},
 };
 
@@ -407,19 +410,27 @@ impl SliderState {
         }
     }
 
-    /// Whether a pointer or finger holds a thumb (so the thumb follows it without animating).
-    fn holds_thumb(&self) -> bool {
+    /// The thumb a pointer or finger holds, if any (it follows them without animating).
+    fn held_thumb(&self) -> Option<Thumb> {
         match self.hold {
-            Hold::Pointer(Grip::Thumb(_)) | Hold::Touch { .. } => true,
-            Hold::Idle | Hold::Pointer(Grip::Coincident { .. }) | Hold::TouchOffered { .. } => {
-                false
+            Hold::Pointer(Grip::Thumb(thumb))
+            | Hold::Touch {
+                grip: Grip::Thumb(thumb),
+                ..
+            } => Some(thumb),
+            Hold::Idle
+            | Hold::Pointer(Grip::Coincident { .. })
+            | Hold::Touch {
+                grip: Grip::Coincident { .. },
+                ..
             }
+            | Hold::TouchOffered { .. } => None,
         }
     }
 
     /// Ends a press or drag: emits a release if a thumb was held.
     fn release(&mut self, cx: &mut Context<Self>) {
-        let held = self.holds_thumb();
+        let held = self.held_thumb().is_some();
         self.hold = Hold::Idle;
         if held {
             cx.emit(SliderEvent::Release(self.value));
@@ -675,36 +686,50 @@ struct SliderView {
     thumbs: [ThumbMotion; 2],
 }
 
-/// App styles refined over a slider's parts, over the theme's look (gpui-kit's per-instance bar and thumb colours).
-#[derive(Default)]
-pub struct SliderStyles {
-    track: StyleRefinement,
-    fill: StyleRefinement,
-    thumb: StyleRefinement,
+/// A slider's visible pieces, for [`SliderStyles`]: the track (the whole bar), the range (the filled part) and
+/// each thumb. The hit box around them is styled through GPUI's `Styled`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SliderPart {
+    Track,
+    Range,
+    Thumb,
 }
 
-impl SliderStyles {
-    /// Refines the track (the unfilled bar).
-    pub fn track(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.track
-            .refine(&build(StateStyle::default()).into_refinement());
-        self
-    }
+/// The states a slider part style applies in, resolved in this order, disabled last. `Hovered` follows the pointer
+/// (over the thumb for a thumb, over the slider for the track and range); `Pressed` holds while a pointer or finger
+/// holds a thumb (that thumb, and the track and range); `FocusVisible` is a thumb focused from the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SliderStyleState {
+    Hovered,
+    Pressed,
+    FocusVisible,
+    Disabled,
+}
 
-    /// Refines the fill (the bar between the minimum, or the start thumb, and the value).
-    pub fn fill(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.fill
-            .refine(&build(StateStyle::default()).into_refinement());
-        self
-    }
+/// App styles for a slider's parts per state, over the theme's look (gpui-kit's per-instance bar and thumb colours):
+/// `.part(SliderPart::Thumb, |s| …)`, `.part_state(SliderPart::Range, SliderStyleState::Pressed, |s| …)`.
+pub type SliderStyles = PartStyles<SliderPart, SliderStyleState>;
 
-    /// Refines each thumb.
-    pub fn thumb(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.thumb
-            .refine(&build(StateStyle::default()).into_refinement());
+/// The group name a slider's track and range follow the pointer by.
+const SLIDER_GROUP: &str = "parallax-slider";
+
+/// The transitions a slider runs, each defaulting to the theme's `motion.toggle`: the thumbs sliding after a key,
+/// click or screen reader step. Reduced motion still lands them at once.
+#[derive(Clone, Default)]
+pub struct SliderMotion {
+    thumb: Option<Transition>,
+}
+
+impl SliderMotion {
+    /// The thumbs' slide to a new value (a held thumb follows the pointer at once).
+    pub fn thumb(mut self, transition: impl Into<Transition>) -> Self {
+        self.thumb = Some(transition.into());
         self
     }
 }
+
+/// What a thumb shows inside it instead of nothing, given which thumb and its value.
+type ThumbSlot = Rc<dyn Fn(Thumb, f32) -> AnyElement>;
 
 /// Formats a thumb's value for screen readers (ARIA's `aria-valuetext`).
 type ValueText = Rc<dyn Fn(f32) -> SharedString>;
@@ -732,6 +757,8 @@ pub struct Slider {
     tab_stop: bool,
     focus_handle: Option<FocusHandle>,
     styles: SliderStyles,
+    motion: SliderMotion,
+    thumb_slot: Option<ThumbSlot>,
     base: Stateful<Div>,
 }
 
@@ -751,6 +778,8 @@ impl Slider {
             tab_stop: true,
             focus_handle: None,
             styles: SliderStyles::default(),
+            motion: SliderMotion::default(),
+            thumb_slot: None,
         }
     }
 
@@ -827,9 +856,21 @@ impl Slider {
         self
     }
 
-    /// Refines the track, fill and thumbs over the theme's look.
+    /// Styles the track, range and thumbs per state over the theme's look ([`SliderStyles`]).
     pub fn styles(mut self, build: impl FnOnce(SliderStyles) -> SliderStyles) -> Self {
         self.styles = build(self.styles);
+        self
+    }
+
+    /// Sets the transitions it runs over the theme's ([`SliderMotion`]).
+    pub fn motion(mut self, build: impl FnOnce(SliderMotion) -> SliderMotion) -> Self {
+        self.motion = build(self.motion);
+        self
+    }
+
+    /// Draws `slot`'s element inside each thumb (an icon, the value), given the thumb and its value.
+    pub fn thumb_slot(mut self, slot: impl Fn(Thumb, f32) -> AnyElement + 'static) -> Self {
+        self.thumb_slot = Some(Rc::new(slot));
         self
     }
 }
@@ -967,7 +1008,12 @@ impl RenderOnce for Slider {
         let theme = cx.theme();
         let (colors, size, t) = (theme.colors, theme.size, theme.size.toggle(self.size));
         let radius = theme.radius.full;
-        let (transition, reduce_motion) = (theme.motion.toggle.clone(), theme.motion.reduce_motion);
+        let transition = self
+            .motion
+            .thumb
+            .clone()
+            .unwrap_or_else(|| theme.motion.toggle.clone());
+        let reduce_motion = theme.motion.reduce_motion;
         let (axis, disabled) = (self.axis, self.disabled);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let entity_id = self.state.entity_id();
@@ -976,14 +1022,15 @@ impl RenderOnce for Slider {
 
         let (value, fractions, held) = {
             let s = self.state.read(cx);
-            (s.value, s.fractions(), s.holds_thumb())
+            (s.value, s.fractions(), s.held_thumb())
         };
+        let held_any = held.is_some();
         let view = window.use_keyed_state(("slider-view", entity_id), cx, |_, cx| SliderView {
             focus: [cx.focus_handle(), cx.focus_handle()],
             thumbs: [fractions.start, fractions.end].map(|at| ThumbMotion::new(at, reduce_motion)),
         });
         // A held thumb follows the finger; a key, click or screen reader step slides it.
-        let transition = (!held).then_some(transition);
+        let transition = (!held_any).then_some(transition);
         let (focus, at) = view.update(cx, |view, cx| {
             let [start, end] = &mut view.thumbs;
             let at = [
@@ -1040,17 +1087,42 @@ impl RenderOnce for Slider {
             (false, false) => (0., at[1]),
             (false, true) => (at[1], 1.),
         };
-        let fill = place(div().absolute(), fill_from, Some(fill_to))
+        // (state, on) in `SliderStyleState` order; the pointer's hover is GPUI's.
+        let active = |pressed: bool, focus_visible: bool| -> Vec<SliderStyleState> {
+            [
+                (pressed, SliderStyleState::Pressed),
+                (focus_visible, SliderStyleState::FocusVisible),
+                (disabled, SliderStyleState::Disabled),
+            ]
+            .into_iter()
+            .filter_map(|(on, state)| on.then_some(state))
+            .collect()
+        };
+        let hover: &[(SliderStyleState, Pointer)] = if disabled {
+            &[]
+        } else {
+            &[(SliderStyleState::Hovered, Pointer::Hover)]
+        };
+        let bar_states = active(held_any, false);
+        let styles = &self.styles;
+        let fill = place(div(), fill_from, Some(fill_to))
+            .absolute()
             .debug_selector(|| "slider-fill".into())
             .when(axis == Axis::Horizontal, |this| this.top_0().h_full())
             .when(axis == Axis::Vertical, |this| this.left_0().w_full())
             .rounded(radius)
             .bg(ink)
-            .refine_style(&self.styles.fill);
+            .id("range");
+        let fill = styles.apply(
+            SliderPart::Range,
+            fill,
+            &bar_states,
+            hover,
+            Some(SLIDER_GROUP.into()),
+        );
         let cross = (t.slider_track - t.slider_thumb) / 2.;
         let half = -(t.slider_thumb / 2.);
         let ring = size.focus_ring_width;
-        let thumb_style = &self.styles.thumb;
         let thumbs = Thumb::of(value).iter().map(|&thumb| {
             let at = match thumb {
                 Thumb::Start => at[0],
@@ -1066,7 +1138,14 @@ impl RenderOnce for Slider {
                 .border(size.border_width * 2.)
                 .border_color(ink)
                 .bg(colors.background)
-                .refine_style(thumb_style)
+                .flex()
+                .items_center()
+                .justify_center()
+                .children(
+                    self.thumb_slot
+                        .as_ref()
+                        .map(|slot| slot(thumb, value.thumb(thumb))),
+                )
                 .when(ringed, |this| {
                     this.child(
                         div()
@@ -1090,6 +1169,13 @@ impl RenderOnce for Slider {
                 Thumb::Start => "slider-thumb-start",
                 Thumb::End => "slider-thumb-end",
             });
+            let element = styles.apply(
+                SliderPart::Thumb,
+                element,
+                &active(held == Some(thumb), ringed),
+                hover,
+                None,
+            );
             // A range's thumbs are each a slider node; a single value's node is the whole slider.
             match value.is_range() {
                 true => node(thumb)
@@ -1103,6 +1189,7 @@ impl RenderOnce for Slider {
 
         let bounds_state = self.state.clone();
         let track = div()
+            .id("track")
             .debug_selector(|| "slider-track".into())
             .relative()
             .flex_none()
@@ -1114,7 +1201,15 @@ impl RenderOnce for Slider {
             .when(axis == Axis::Vertical, |this| {
                 this.h_full().w(t.slider_track)
             })
-            .refine_style(&self.styles.track)
+            .map(|track| {
+                styles.apply(
+                    SliderPart::Track,
+                    track,
+                    &bar_states,
+                    hover,
+                    Some(SLIDER_GROUP.into()),
+                )
+            })
             // Records the track's bounds, which pointer positions map through.
             .child(
                 canvas(
@@ -1144,6 +1239,8 @@ impl RenderOnce for Slider {
 
         let root = self
             .base
+            .debug_selector(|| "slider-root".into())
+            .group(SLIDER_GROUP)
             .relative()
             .flex()
             .items_center()

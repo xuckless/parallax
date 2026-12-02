@@ -8,14 +8,14 @@
 //! A check box: checked, unchecked or mixed (indeterminate), controlled by the app.
 
 use gpui::{
-    App, ClickEvent, IntoElement, ParentElement as _, PathBuilder, RenderOnce, Role,
-    StatefulInteractiveElement as _, Styled as _, Toggled, Window, canvas, div, point,
-    prelude::FluentBuilder as _,
+    App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder,
+    RenderOnce, Role, StatefulInteractiveElement as _, Styled as _, Toggled, Window, canvas, div,
+    point, prelude::FluentBuilder as _,
 };
 
 use crate::{
     ActiveTheme as _, RoleOverride,
-    toggle_control::{ToggleCore, ink, toggle_builders},
+    toggle_control::{ToggleCore, TogglePart, check_progress, ink, toggle_builders},
 };
 
 type ChangeHandler = std::rc::Rc<dyn Fn(CheckboxState, &ClickEvent, &mut Window, &mut App)>;
@@ -115,51 +115,82 @@ impl Checkbox {
 }
 
 impl RenderOnce for Checkbox {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = self.state;
+        let toggled = state.toggled();
+        let look = self.core.look(toggled, window, cx);
+        let filled = state != CheckboxState::Unchecked;
+        // The mark that fades out after an uncheck is the one last shown.
+        let last = window.use_keyed_state((self.core.id.clone(), "mark"), cx, |_, _| state);
+        let shown_mark = match state {
+            CheckboxState::Unchecked => *last.read(cx),
+            CheckboxState::Checked | CheckboxState::Indeterminate => {
+                last.update(cx, |last, _| *last = state);
+                state
+            }
+        };
+        let shown = check_progress(&self.core.id, filled, &look, window, cx);
+
         let theme = cx.theme();
         let (colors, toggles) = (theme.colors, theme.size.toggle(self.core.size));
         let (radius, border) = (theme.radius.sm, theme.size.border_width);
         let disabled = self.core.disabled;
-        let state = self.state;
         let ink = ink(disabled, &colors);
-        let filled = state != CheckboxState::Unchecked;
         let mark_color = colors.primary_foreground;
         let (mark, stroke) = (toggles.mark, toggles.mark_stroke);
 
+        let themed_mark = match shown_mark {
+            CheckboxState::Indeterminate => div().w(mark).h(stroke).bg(mark_color),
+            // A drawn tick, not a ✓ glyph: the web's embedded fonts have none.
+            CheckboxState::Checked | CheckboxState::Unchecked => div().size(mark).child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        let at = |x: f32, y: f32| {
+                            point(
+                                bounds.origin.x + bounds.size.width * x,
+                                bounds.origin.y + bounds.size.height * y,
+                            )
+                        };
+                        let mut tick = PathBuilder::stroke(stroke);
+                        tick.move_to(at(0., 0.5));
+                        tick.line_to(at(0.4, 0.875));
+                        tick.line_to(at(1., 0.125));
+                        if let Ok(path) = tick.build() {
+                            window.paint_path(path, mark_color);
+                        }
+                    },
+                )
+                .size_full(),
+            ),
+        };
+        let mark = match &self.core.slot {
+            Some(slot) => div().id("mark").child(slot(shown_mark.toggled())),
+            None => themed_mark
+                .id("mark")
+                .debug_selector(|| "checkbox-mark".into()),
+        };
         let indicator = div()
+            .id("indicator")
+            .debug_selector(|| "checkbox-indicator".into())
+            .relative()
             .size(toggles.indicator)
-            .flex()
-            .items_center()
-            .justify_center()
             .rounded(radius)
             .border(border)
             .border_color(ink)
-            .when(filled, |this| this.bg(ink))
-            .when(state == CheckboxState::Indeterminate, |this| {
-                this.child(div().w(mark).h(stroke).bg(mark_color))
-            })
-            // A drawn tick, not a ✓ glyph: the web's embedded fonts have none.
-            .when(state == CheckboxState::Checked, |this| {
+            // The fill and its mark fade in and out together on the check motion.
+            .when(shown > 0., |this| {
                 this.child(
-                    canvas(
-                        |_, _, _| {},
-                        move |bounds, _, window, _| {
-                            let at = |x: f32, y: f32| {
-                                point(
-                                    bounds.origin.x + bounds.size.width * x,
-                                    bounds.origin.y + bounds.size.height * y,
-                                )
-                            };
-                            let mut tick = PathBuilder::stroke(stroke);
-                            tick.move_to(at(0., 0.5));
-                            tick.line_to(at(0.4, 0.875));
-                            tick.line_to(at(1., 0.125));
-                            if let Ok(path) = tick.build() {
-                                window.paint_path(path, mark_color);
-                            }
-                        },
-                    )
-                    .size(mark),
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(radius)
+                        .bg(ink)
+                        .opacity(shown)
+                        .child(look.part(TogglePart::Mark, mark)),
                 )
             });
 
@@ -173,7 +204,8 @@ impl RenderOnce for Checkbox {
         });
         let role = self.role.resolve(|| Role::CheckBox);
         self.core.render(
-            state.toggled(),
+            &look,
+            toggled,
             indicator,
             on_activate,
             |node| node.when_some(role, |node, role| node.role(role)),

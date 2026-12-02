@@ -25,7 +25,7 @@ use gpui::{
 use crate::{
     ActiveTheme as _, LayoutDirection,
     toggle_control::{
-        ActivateHandler, Hold, ThumbMotion, ToggleCore, TouchStep, toggle_builders,
+        ActivateHandler, Hold, ThumbMotion, ToggleCore, TogglePart, TouchStep, toggle_builders,
         touch_drag_layer,
     },
 };
@@ -133,14 +133,21 @@ impl Switch {
 }
 
 impl RenderOnce for Switch {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let toggled = if self.checked {
+            Toggled::True
+        } else {
+            Toggled::False
+        };
+        let look = self.core.look(toggled, window, cx);
+        let transition = look.thumb_motion(cx);
         let theme = cx.theme();
         let (colors, t, radius) = (
             theme.colors,
             theme.size.toggle(self.core.size),
             theme.radius.full,
         );
-        let (transition, reduce_motion) = (theme.motion.toggle.clone(), theme.motion.reduce_motion);
+        let reduce_motion = theme.motion.reduce_motion;
         let (checked, disabled) = (self.checked, self.core.disabled);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let id = self.core.id.clone();
@@ -167,6 +174,7 @@ impl RenderOnce for Switch {
         let thumb_size = t.switch_height - t.switch_inset * 2.;
         let offset = t.switch_inset + travel * position;
         let indicator = div()
+            .id("track")
             .debug_selector(|| "switch-track".into())
             .relative()
             .w(t.switch_width)
@@ -174,21 +182,29 @@ impl RenderOnce for Switch {
             .rounded(radius)
             .bg(track)
             .child(
-                div()
-                    .debug_selector(|| "switch-thumb".into())
-                    .absolute()
-                    .top(t.switch_inset)
-                    // Off rests on the start edge: the left, or the right in right to left.
-                    .map(|this| {
-                        if rtl {
-                            this.right(offset)
-                        } else {
-                            this.left(offset)
-                        }
-                    })
-                    .size(thumb_size)
-                    .rounded(radius)
-                    .bg(colors.background),
+                look.part(
+                    TogglePart::Thumb,
+                    div()
+                        .id("thumb")
+                        .debug_selector(|| "switch-thumb".into())
+                        .absolute()
+                        .top(t.switch_inset)
+                        // Off rests on the start edge: the left, or the right in right to left.
+                        .map(|this| {
+                            if rtl {
+                                this.right(offset)
+                            } else {
+                                this.left(offset)
+                            }
+                        })
+                        .size(thumb_size)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(radius)
+                        .bg(colors.background)
+                        .children(self.core.slot.as_ref().map(|slot| slot(toggled))),
+                ),
             );
 
         let on_change = self.on_change;
@@ -199,13 +215,9 @@ impl RenderOnce for Switch {
                 },
             ) as ActivateHandler
         });
-        let toggled = if checked {
-            Toggled::True
-        } else {
-            Toggled::False
-        };
         let drag = (!disabled).then_some(on_change).flatten();
         self.core.render(
+            &look,
             toggled,
             indicator,
             on_activate,

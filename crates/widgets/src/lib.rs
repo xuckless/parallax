@@ -26,6 +26,7 @@ pub mod popover;
 
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
 pub mod checkbox;
+mod part_style;
 pub mod radio;
 pub mod slider;
 pub mod switch;
@@ -64,6 +65,7 @@ pub use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
 pub use menu::{ContextMenu, DropdownMenu, MenuItem, MenuState};
+pub use part_style::PartStyles;
 pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
@@ -81,7 +83,7 @@ pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, RadiusTokens,
     ShadowTokens, SizeTokens, ToggleMetrics,
 };
-pub use toggle_control::{LabelSide, ToggleStyles};
+pub use toggle_control::{LabelSide, ToggleMotion, TogglePart, ToggleStyleState, ToggleStyles};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer};
 pub use value_mapping::ValueMapping;
 
