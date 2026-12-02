@@ -1108,3 +1108,92 @@ fn root_part_state_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
     let reveal = cx.update(|_, cx| modals.read(cx).layers[0].reveal.value());
     assert!(reveal < 0.5, "still entering ({reveal})");
 }
+
+/// UIKit's `prefersScrollingExpandsWhenScrolledToEdge` through the body's real scroll path (review correct-a #1): a
+/// finger dragging a medium sheet's long body up grows it to large before the body scrolls. The body's own scroll
+/// listener (the sheet's hand-off) hears the scroll its Div takes (patch 0111 chains after it).
+#[gpui::test]
+fn a_body_drag_grows_a_medium_sheet_before_the_body_scrolls(cx: &mut TestAppContext) {
+    let (cx, _, _) = harness(cx, |dialog, events| {
+        (0..80).fold(sheet_with_detents(dialog, events), |dialog, line| {
+            dialog.child(format!("Line {line}"))
+        })
+    });
+    open(cx);
+    assert_eq!(detent(cx), Some(0), "opens at medium");
+    let at = bounds(cx, "dialog-body-0").center();
+    let steps = [(TouchPhase::Started, 0.)]
+        .into_iter()
+        .chain([(TouchPhase::Moved, -40.); 4])
+        .chain([(TouchPhase::Ended, 0.)]);
+    for (touch_phase, dy) in steps {
+        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+            touch_phase,
+            source: ScrollSource::Touch,
+            ..Default::default()
+        });
+        draw(cx);
+    }
+    settle(cx);
+    let modals = modals(cx);
+    let offset = cx.update(|_, cx| modals.read(cx).layers[0].body.offset().y);
+    assert_eq!(
+        (detent(cx), offset),
+        (Some(1), px(0.)),
+        "the sheet grew, the body stayed"
+    );
+}
+
+/// UIKit's `largestUndimmedDetentIdentifier` while a finger drags (review correct-a #6): across the undimmed detent
+/// the sheet turns modal (scrim, focus trap, `aria-modal`, background hidden) exactly once each way, and focus stays
+/// where it was.
+#[gpui::test]
+fn dragging_across_the_undimmed_detent_switches_modal_once_each_way(cx: &mut TestAppContext) {
+    let (cx, _, _) = harness(cx, |dialog, events| {
+        sheet_with_detents(dialog, events).largest_undimmed_detent(0)
+    });
+    cx.simulate_a11y_activation();
+    open(cx);
+    let focused = |cx: &mut VisualTestContext| cx.update(|window, cx| window.focused(cx));
+    let before = focused(cx);
+    assert!(before.is_some(), "the sheet took focus");
+    let mut modal = false;
+    let mut seen = vec![modal];
+    let mut tallest = px(0.);
+    let start = bounds(cx, "dialog-0").origin + point(px(50.), px(10.));
+    // Up 200 px (past medium's 300 px towards large), then down 250 px (below medium), 10 steps each.
+    let path = (1..=10)
+        .map(|step| px(-20.) * step as f32)
+        .chain((1..=10).map(|step| px(-200.) + px(25.) * step as f32));
+    touch(cx, TouchPhase::Started, start, Duration::ZERO);
+    for dy in path {
+        touch(
+            cx,
+            TouchPhase::Moved,
+            start + point(px(0.), dy),
+            Duration::from_millis(16),
+        );
+        if let Some((_, dialog)) = nodes(cx)
+            .into_iter()
+            .find(|(_, node)| node.role() == A11yRole::Dialog)
+        {
+            modal = dialog.is_modal();
+        }
+        tallest = tallest.max(bounds(cx, "dialog-0").size.height);
+        let trapped =
+            cx.update(|window, cx| crate::focus_trap::active_focus_trap(window, cx).is_some());
+        assert_eq!(trapped, modal, "the focus trap follows modal at {dy:?}");
+        if seen.last() != Some(&modal) {
+            seen.push(modal);
+        }
+        assert_eq!(focused(cx), before, "focus stays at {dy:?}");
+    }
+    assert_eq!(seen, [false, true, false], "modal once each way");
+    assert!(
+        tallest > px(450.),
+        "the sheet followed the finger ({tallest:?})"
+    );
+}

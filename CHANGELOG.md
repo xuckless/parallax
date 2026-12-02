@@ -215,6 +215,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   Shift+F10 in RTL opens at the element's right edge; a second right click or Shift+F10 on an open menu gives focus
   back to the element, not the old menu; opening hides the element's tooltip. Menus: the highlight leaves with the
   pointer.
+- Fork (patch 0111): a scroll view's own `on_scroll` listeners hear the scrolls it takes again, so a bottom sheet's
+  body drag grows a medium sheet before the body scrolls; scroll chaining is per axis, so a vertical wheel or a
+  near-vertical finger drag over a sideways strip (a long single-line field, tabs, a segmented control) scrolls the
+  page around it. Patch 0109: two active-descendant claims in one frame log a warning (last wins) instead of
+  panicking in debug builds.
+- `parallax-widgets` bottom sheets: a finger dragging a sheet across its largest undimmed detent keeps dragging it
+  (the sheet no longer becomes a new element as it turns modal), and below that detent Tab can leave it again
+  (the focus trap is released).
 
 ### Breaking changes and migration
 

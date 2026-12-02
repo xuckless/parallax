@@ -240,6 +240,16 @@ impl<E: InteractiveElement + ParentElement + Styled + Element + 'static> Element
     }
 }
 
+/// Stops trapping in the container `handle` focuses: a trap stays registered while its handle lives, so a container
+/// that stops being drawn as a trap (a sheet dragged below its largest undimmed detent) releases it.
+pub(crate) fn release_focus_trap(handle: &FocusHandle, cx: &mut App) {
+    if cx.has_global::<FocusTrapManager>() {
+        cx.global_mut::<FocusTrapManager>()
+            .traps
+            .retain(|_, trap| trap != handle);
+    }
+}
+
 /// Returns the focus handle for the active focus trap, if any.
 pub fn active_focus_trap(window: &Window, cx: &App) -> Option<FocusHandle> {
     FocusTrapManager::find_active_trap(window, cx)
