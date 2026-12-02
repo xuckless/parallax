@@ -58,6 +58,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `TooltipPart`, `TooltipMotion`; `Tooltip` styles the box around its trigger). `Tooltip` wraps at the new theme
   token `size.tooltip_max_width`, goes with a trigger removed while it shows, follows its trigger as it moves, stays
   while the pointer is on it (WCAG 1.4.13), and takes `.show_delay(Duration)` per trigger.
+- `parallax-widgets` navigation chrome (docs/widgets-navigation.md, docs/widgets-tabs.md): `AppBar` (title as a
+  heading, actions, a back button popping a parallax-motion `Navigator`, a large title collapsing as a linked
+  `ScrollHandle` scrolls: `ScrollBehavior::Pinned`, `EnterAlways`, `ExitUntilCollapsed`; scrolled-under tint; top
+  safe area), `TabBar` (icon, label and badge items, a tab list for the keyboard and screen readers, re-selection,
+  hide on scroll, `rail(true)` for a navigation rail; bottom safe area) with `TabStacks` (one navigator per tab,
+  each kept while hidden; re-selecting the shown tab pops it to its root), `Tabs` (tab list and panels, automatic
+  or manual activation, arrows, Home/End and RTL, a sliding indicator, a scrolling row) and `SegmentedControl`
+  (radio group semantics, a sliding thumb dragged across segments by mouse or finger). Each has its
+  `<Widget>Part`, `<Widget>Motion` and slots. Theme: `size.nav` (`NavMetrics`), `motion.indicator`,
+  `motion.bar`; styling state `State::ScrolledUnder`.
+- examples/widgets: a Navigation screen and its check rows.
 
 ### Breaking changes and migration
 

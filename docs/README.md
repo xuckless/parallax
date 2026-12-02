@@ -166,6 +166,8 @@ How the code works:
 | [widgets-calendar.md](widgets-calendar.md) | `Calendar` and `DatePicker`: values and matchers (min/max, disabled dates), the WAI-ARIA grid keys, screen-reader grid, theme look, labels for other languages |
 | [widgets-overlays.md](widgets-overlays.md) | The widget overlay layer: `Root` and its plugins, `Popup`, `Positioner` placement, focus traps, the open-popup registry, `Popover` (keyboard, touch, screen reader, motion) |
 | [widgets-toggles.md](widgets-toggles.md) | `Slider` (single and range, horizontal and vertical, steps), `Switch`, `Checkbox` (mixed), `Radio` and `RadioGroup`: WAI-ARIA keys, pointer and touch, screen reader nodes, look and thumb motion |
+| [widgets-navigation.md](widgets-navigation.md) | `AppBar` (large title collapsing on scroll, back button on a navigator, scroll behaviours), `TabBar` and rail, `TabStacks` (a navigator per tab, re-select pops to root), safe areas, parity |
+| [widgets-tabs.md](widgets-tabs.md) | `Tabs` (tab list and panels, APG keys, automatic or manual activation, sliding indicator, scrolling row) and `SegmentedControl` (radio group, sliding and dragged thumb), parity |
 | [widgets-tooltip.md](widgets-tooltip.md) | `Tooltip`: hover and keyboard-focus delay, grace switching, long press on touch, Escape, described-by, the window's tooltip layer |
 | [widgets-menu.md](widgets-menu.md) | `DropdownMenu` and `ContextMenu`: items as data (check, radio, separator, label, submenu, shortcut hint), WAI-ARIA menu keys, type-ahead, RTL, screen-reader roles |
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, the bottom sheet's drag (Flutter's rule), the modal flag |

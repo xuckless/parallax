@@ -19,6 +19,8 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 | [`tooltip`](../crates/widgets/src/tooltip.rs) | `Tooltip`, `TooltipLayer`: a trigger's description, shown on hover, keyboard focus or long press | [widgets-tooltip.md](widgets-tooltip.md) |
 | [`menu`](../crates/widgets/src/menu.rs) | `DropdownMenu`, `ContextMenu`, `MenuItem`: menus with submenus, check and radio rows | [widgets-menu.md](widgets-menu.md) |
 | [`dialog`](../crates/widgets/src/dialog.rs) | `Modals`, `Dialog`: modal and alert dialogs, sheets | [widgets-dialog.md](widgets-dialog.md) |
+| [`app_bar`](../crates/widgets/src/app_bar.rs), [`tab_bar`](../crates/widgets/src/tab_bar.rs) | `AppBar`, `TabBar` (and rail), `TabStacks`, `ScrollBehavior` | [widgets-navigation.md](widgets-navigation.md) |
+| [`tabs`](../crates/widgets/src/tabs.rs), [`segmented`](../crates/widgets/src/segmented.rs) | `Tabs`, `SegmentedControl` | [widgets-tabs.md](widgets-tabs.md) |
 | [`state_style`](../crates/widgets/src/state_style.rs) | The styling contract: `State`, `PartStyles` (part × state styles), `StateStyle`, `Customize` (`<Widget>Motion` overrides) | [widgets-styling.md](widgets-styling.md) |
 | `actions`, `component_traits`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `RoleOverride`, `Placement`, `LayoutDirection`, disabled semantics | in the code |
 
