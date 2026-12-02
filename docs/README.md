@@ -93,6 +93,7 @@ How the code works:
 | [ci.md](ci.md) | The eleven CI jobs (six targets, Java tests, patch tests, Linux touch, Windows touch, Android smoke), what each checks, when each runs, adding a target |
 | [ci-gate5.md](ci-gate5.md) | Gate 5 CI: seven `gate5-*` jobs run hello, native-view and the motion demo's idle check on Linux, Windows, macOS, iOS, the web and Android through `cargo install --path crates/cli` + `cargo parallax` from a clean checkout, app arguments after `--`, and release signing with a throwaway key |
 | [motion-idle-check.md](motion-idle-check.md) | Gate 7's no-idle-frames check: `scripts/motion-idle-check.sh` per target (Wayland commits and the web's rAF callbacks counted outside the app too), its CI steps in the gate5 jobs, measured results |
+| [widgets-checks-results.md](widgets-checks-results.md) | Gate 8 evidence: the per-target results of `scripts/widgets-checks.sh` (pass, fail, skip per widget and target) and why each failure fails |
 | [widgets-checks.md](widgets-checks.md) | Gate 8's per-widget checks: the check table in examples/widgets/a11y/expected.json (steps per input kind, expected nodes), its host run and `scripts/widgets-checks.sh` per target, CI rows, owner checks |
 | [ci-local.md](ci-local.md) | Running CI's checks locally: the commands, the Android NDK setup, desktop touch runs |
 | [audits/android-fonts.md](audits/android-fonts.md) | Android font audit: cosmic-text/fontdb gaps, fonts.xml parsing, CJK and emoji fallback (COLRv1 vs CBDT), sizing and proposed Phase 1 tasks |
