@@ -40,17 +40,18 @@ use parallax_platform::Target;
 use parallax_platform::behaviour::{MaxLengthEnforcement, current_behaviour};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::state_style::{PartStyles, State};
 use crate::{ActiveTheme as _, StyledExt as _};
 use blink_cursor::BlinkCursor;
 use element::{Shaped, ShapedField, TextElement};
 use keys::{Chord, Command, Family, Unit};
-use parts::{PartLooks, PartStyles};
+use parts::PartLooks;
 use undo::UndoHistory;
 
 pub use blink_cursor::CursorBlink;
 pub use mask_pattern::{MaskPattern, MaskToken};
 pub use parallax_ext::text_field_a11y::Editing;
-pub use parts::{TextFieldMotion, TextFieldPart, TextFieldState};
+pub use parts::{TextFieldMotion, TextFieldPart};
 
 /// Binds the field's keys for the host's conventions (`App::platform_info`); call once at launch.
 pub fn bind_keys(cx: &mut App) {
@@ -129,7 +130,7 @@ pub struct TextField {
     trailing: Option<Slot>,
     /// The app's styles: the root box's, and per part and state.
     style: StyleRefinement,
-    parts: PartStyles,
+    parts: PartStyles<TextFieldPart>,
     motion: Option<Box<dyn Fn(TextFieldMotion) -> TextFieldMotion>>,
     /// Byte offsets; `extent` is the caret end.
     selection: Selection,
@@ -336,24 +337,23 @@ impl TextField {
         part: TextFieldPart,
         style: impl FnOnce(crate::StateStyle) -> crate::StateStyle,
     ) -> Self {
-        let style = style(crate::StateStyle::default()).into_refinement();
-        self.parts.push(part, None, style);
+        self.parts = self.parts.part(part, style);
         self
     }
 
-    /// Restyles `part` while the field is in `state`.
+    /// Restyles `part` while the field is in `state` (`Focused`, `FocusVisible`, `Invalid`, `ReadOnly`, `Disabled`).
     pub fn part_state(
         mut self,
         part: TextFieldPart,
-        state: TextFieldState,
+        state: State,
         style: impl FnOnce(crate::StateStyle) -> crate::StateStyle,
     ) -> Self {
-        let style = style(crate::StateStyle::default()).into_refinement();
-        self.parts.push(part, Some(state), style);
+        self.parts = self.parts.part_state(part, state, style);
         self
     }
 
-    /// Changes the field's transitions from the theme's.
+    /// Changes the field's transitions from the theme's; applied each render, so a theme change still reaches the
+    /// fields it leaves alone (a `Fn`, not the contract's one-shot `Customize`: the field is a long-lived view).
     pub fn motion(mut self, motion: impl Fn(TextFieldMotion) -> TextFieldMotion + 'static) -> Self {
         self.motion = Some(Box::new(motion));
         self
@@ -497,18 +497,18 @@ impl TextField {
     }
 
     /// The states active now, for part styles.
-    fn states(&self, window: &Window) -> Vec<TextFieldState> {
+    fn states(&self, window: &Window) -> Vec<State> {
         let focused = self.focus_handle.is_focused(window);
         // State → whether it is active. To add a state: a row.
         [
-            (TextFieldState::Focused, focused),
+            (State::Focused, focused),
             (
-                TextFieldState::FocusVisible,
+                State::FocusVisible,
                 focused && window.last_input_was_keyboard(),
             ),
-            (TextFieldState::Invalid, self.error.is_some()),
-            (TextFieldState::ReadOnly, self.editing == Editing::ReadOnly),
-            (TextFieldState::Disabled, self.editing == Editing::Disabled),
+            (State::Invalid, self.error.is_some()),
+            (State::ReadOnly, self.editing == Editing::ReadOnly),
+            (State::Disabled, self.editing == Editing::Disabled),
         ]
         .into_iter()
         .filter_map(|(state, active)| active.then_some(state))
@@ -546,12 +546,7 @@ impl TextField {
 
     /// The field's transitions: the theme's, changed by the app's `motion`.
     fn resolved_motion(&self, cx: &App) -> TextFieldMotion {
-        let theme = &cx.theme().motion;
-        let motion = TextFieldMotion {
-            focus_ring: theme.hover.clone(),
-            error: theme.open.clone(),
-            caret_blink: theme.caret_blink,
-        };
+        let motion = TextFieldMotion::from_theme(&cx.theme().motion);
         match &self.motion {
             Some(change) => change(motion),
             None => motion,

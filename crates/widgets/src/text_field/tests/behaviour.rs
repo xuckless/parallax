@@ -10,9 +10,10 @@ use gpui::{
 use parallax_ext::text_selection::Selection;
 
 use super::super::keys::Chord;
-use super::super::{CursorBlink, TextFieldPart, TextFieldState};
+use super::super::{CursorBlink, TextFieldPart};
 use super::{Step, TextField, TextFieldEvent, field, open, run};
 use crate::ActiveTheme as _;
+use crate::state_style::State;
 
 /// The field's own state after `steps`, read through `read`.
 fn after<T>(
@@ -388,11 +389,9 @@ fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
         field
             .w(px(250.))
             .part(TextFieldPart::Caret, move |style| style.bg(red).w(px(5.)))
-            .part_state(
-                TextFieldPart::Selection,
-                TextFieldState::Focused,
-                move |style| style.bg(red),
-            )
+            .part_state(TextFieldPart::Selection, State::Focused, move |style| {
+                style.bg(red)
+            })
             .motion(|motion| motion.caret_blink(CursorBlink::steady()))
     });
     run(&form, cx, &[Step::Type("ab")]);

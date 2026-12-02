@@ -52,8 +52,8 @@ its helper text: width, margin, alignment). Parts (`part(TextFieldPart::…, |s|
 | `Caret`, `Selection` | background (the caret's colour, the highlight) and, for the caret, width |
 | `HelperText`, `ErrorText` | the lines under the field |
 
-States, layered in this order: `Focused`, `FocusVisible`, `Invalid`, `ReadOnly`, `Disabled` (last). Motion
-(`motion(|m| …)`, `TextFieldMotion`): `focus_ring` (the outline's colour, default `motion.hover`), `error` (the error
+States (the shared `State`, in its order): `Focused`, `FocusVisible`, `Invalid`, `ReadOnly`, `Disabled`. Motion
+(`motion(|m| …)`, `TextFieldMotion::from_theme`; applied each render, the field being a long-lived view): `focus_ring` (the outline's colour, default `motion.hover`), `error` (the error
 outline and message, `motion.open`), `caret_blink` (`motion.caret_blink`: gpui-base's `CursorBlink`, 500 ms, steady
 for 300 ms after each edit or move; `CursorBlink::steady()` for none). Reduce motion makes the transitions instant
 (parallax-motion) but, as in Flutter, iOS and Android, does not stop the blink.

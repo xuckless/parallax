@@ -1,12 +1,11 @@
-//! The field's style and motion contract (docs/widgets-styling.md): named parts an app restyles, the states a part
-//! style can key on, and the transitions it runs. Layering, as every widget: theme → instance → part → active part
-//! states (focused, focus-visible, invalid, read-only) → disabled last (`resolve_style`).
+//! The field's style and motion contract (docs/widgets-styling.md): its named parts and the transitions it runs. Its
+//! states are the shared `State`s `Focused`, `FocusVisible`, `Invalid`, `ReadOnly` and `Disabled`.
 
 use gpui::{Hsla, Pixels, StyleRefinement};
 use parallax_motion::Transition;
 
 use super::CursorBlink;
-use crate::state_style::resolve_style;
+use crate::MotionTokens;
 
 /// Every visible piece of a field. To add one: a variant, and where render applies it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,28 +28,6 @@ pub enum TextFieldPart {
     ErrorText,
 }
 
-/// A state a part style applies in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TextFieldState {
-    Focused,
-    /// Focused from the keyboard (`Window::last_input_was_keyboard`), as CSS's `:focus-visible`.
-    FocusVisible,
-    Invalid,
-    ReadOnly,
-    Disabled,
-}
-
-impl TextFieldState {
-    /// The fixed layering order: a later state's style wins; disabled is last.
-    pub(super) const ORDER: [TextFieldState; 5] = [
-        TextFieldState::Focused,
-        TextFieldState::FocusVisible,
-        TextFieldState::Invalid,
-        TextFieldState::ReadOnly,
-        TextFieldState::Disabled,
-    ];
-}
-
 /// The transitions a field runs; defaults come from the theme's `motion` tokens.
 #[derive(Clone)]
 pub struct TextFieldMotion {
@@ -63,6 +40,15 @@ pub struct TextFieldMotion {
 }
 
 impl TextFieldMotion {
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            focus_ring: motion.hover.clone(),
+            error: motion.open.clone(),
+            caret_blink: motion.caret_blink,
+        }
+    }
+
     pub fn focus_ring(mut self, transition: impl Into<Transition>) -> Self {
         self.focus_ring = transition.into();
         self
@@ -76,40 +62,6 @@ impl TextFieldMotion {
     pub fn caret_blink(mut self, blink: CursorBlink) -> Self {
         self.caret_blink = blink;
         self
-    }
-}
-
-/// An app's part styles: (part, the state it applies in or always, style), in the order given.
-#[derive(Default)]
-pub(super) struct PartStyles(Vec<(TextFieldPart, Option<TextFieldState>, StyleRefinement)>);
-
-impl PartStyles {
-    pub(super) fn push(
-        &mut self,
-        part: TextFieldPart,
-        state: Option<TextFieldState>,
-        style: StyleRefinement,
-    ) {
-        self.0.push((part, state, style));
-    }
-
-    /// `part`'s style with `active` states: its plain styles, then each active state's in [`TextFieldState::ORDER`].
-    pub(super) fn resolve(
-        &self,
-        part: TextFieldPart,
-        active: &[TextFieldState],
-    ) -> StyleRefinement {
-        let of = |state: Option<TextFieldState>| {
-            self.0
-                .iter()
-                .filter(move |(p, s, _)| *p == part && *s == state)
-                .map(|(.., style)| style)
-        };
-        let states = TextFieldState::ORDER
-            .iter()
-            .filter(|state| active.contains(state))
-            .flat_map(|state| of(Some(*state)));
-        resolve_style(&StyleRefinement::default(), of(None).chain(states))
     }
 }
 
