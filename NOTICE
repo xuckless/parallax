@@ -107,6 +107,14 @@ License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors. It also ports the
 License (LICENSE-DART in parallax-motion, third_party/dart/LICENSE, third_party/dart/PORTED.md). Copyright 2012, the
 Dart project authors.
 
+parallax-motion ports Flutter's animation controller, curved animation and ticker clock
+(packages/flutter/lib/src/animation/animation_controller.dart, animations.dart, scheduler/ticker.dart, 3.50.1, with
+animation_controller_test.dart), under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
+It also ports React Native Reanimated (https://github.com/software-mansion/react-native-reanimated) 4.8.0, its
+withSpring, withDecay and ReduceMotion rules (src/animation/spring/, src/animation/decay/, src/commonTypes.ts), under
+the MIT License (LICENSE-REANIMATED in parallax-motion, third_party/reanimated/LICENSE, third_party/reanimated/PORTED.md).
+Copyright (c) 2016 Software Mansion.
+
 cargo-parallax's generated Android build.gradle adapts the release signing sample of Flutter's Android
 deployment guide (https://github.com/flutter/website, sites/docs/src/content/deployment/android.md @ 7c32e59),
 whose code samples are licensed under the BSD 3-Clause License. See third_party/flutter-website/LICENSE
