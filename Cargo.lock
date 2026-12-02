@@ -4215,7 +4215,6 @@ version = "0.2.0"
 dependencies = [
  "futures-channel",
  "parallax-gpui",
- "parallax-platform",
  "thiserror 2.0.21",
  "web-time",
 ]
