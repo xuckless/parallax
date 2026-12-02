@@ -132,9 +132,17 @@ impl Tree {
         )
     }
 
-    /// The accessibility id of the focused node, if it has one.
+    /// The accessibility id of the node a screen reader is on, if it has one: the focused node, or the active
+    /// descendant it names (a listbox's highlighted row). Every AccessKit adapter reports that node as focused and
+    /// the node holding it as not (accesskit_consumer 0.38 `Tree::focus`, `Node::is_focused`), so Orca, Narrator and
+    /// NVDA follow the row through focus events.
     pub fn focused(&self) -> Option<&str> {
-        self.nodes[&self.focus].author_id()
+        let focused = &self.nodes[&self.focus];
+        let on = focused
+            .active_descendant()
+            .filter(|id| self.nodes.contains_key(id))
+            .unwrap_or(self.focus);
+        self.nodes[&on].author_id()
     }
 
     /// The nearest ancestor with an accessibility id, or "window".

@@ -18,7 +18,8 @@ of [examples/widgets](examples-widgets.md):
   `"present": false`. `screen` is the tab whose screen shows it; rows without one show on every screen.
 - `checks`: `{widget, input, name, screen, steps, expect, focus}`. `input` is `keyboard`, `mouse`, `touch` or
   `screen-reader`; `steps` run in order on a fresh window with `screen` open; then every `expect` row must hold and,
-  if given, `focus` must be on that id. Steps:
+  if given, `focus` must be on that id: the node a screen reader is on, so a listbox's highlighted row (its active
+  descendant), as every AccessKit adapter reports it (accesskit_consumer's `Tree::focus`). Steps:
 
 | Step | Does |
 |---|---|
