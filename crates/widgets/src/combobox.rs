@@ -18,12 +18,13 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
-    SharedString, StyleRefinement, Styled, Subscription, Window, div, prelude::FluentBuilder as _,
+    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
+    div, prelude::FluentBuilder as _,
 };
 
 use crate::{
-    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, PartStyles,
+    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, PartStyles, Semantics,
     StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     pointer::press_by_touch,
@@ -464,8 +465,9 @@ impl Combobox {
         self
     }
 
-    /// The id screen-reader tooling sees: the combobox is `<id>`, its list `<id>-listbox`, options
-    /// `<id>-option-<n>`.
+    /// The id screen-reader tooling sees: its list is `<id>-listbox`, options `<id>-option-<n>`, the clear button
+    /// `<id>-clear`. The combobox node is the text field (APG's editable combobox), under the field's own id.
+
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.accessibility_id = Some(id.into());
         self
@@ -599,21 +601,30 @@ impl RenderOnce for Combobox {
                             }
                         })
                     })
-                    .child(field),
+                    .child(field.clone()),
             )
             .child(trailing(clear, &look, cx));
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
 
-        // The field holds focus, so the root takes none of its own.
+        // The field holds focus, so it is the combobox (APG's editable combobox: role and states on the input; its
+        // value is its text); the root takes no focus and no role of its own.
+        let (label, id) = (self.label, self.accessibility_id);
+        field.update(cx, |field, _| {
+            field.set_a11y_override(Some(Rc::new(move |node| {
+                node.role(Role::EditableComboBox)
+                    .aria_has_popup(gpui::accesskit::HasPopup::Listbox)
+                    .aria_expanded(open)
+                    .aria_autocomplete(gpui::accesskit::AutoComplete::List)
+                    .when_some(label.clone(), |node, label| node.aria_label(label))
+                    .when_some(id.clone(), |node, id| {
+                        node.aria_controls(format!("{id}-listbox"))
+                    })
+            })))
+        });
         let root = ComboboxRoot::new("root")
+            .semantics(Semantics::Input)
             .open(open)
             .disabled(disabled)
-            .when_some(self.label, |this, label| this.accessibility_label(label))
-            .accessibility_value(text)
-            .when_some(self.accessibility_id, |this, id| {
-                this.accessibility_controls(format!("{id}-listbox"))
-                    .accessibility_id(id)
-            })
             .on_open_change({
                 let state = state.clone();
                 move |open, window, cx| {

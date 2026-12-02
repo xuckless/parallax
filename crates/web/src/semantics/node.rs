@@ -235,10 +235,18 @@ const fn text_field(text_field: TextField) -> RoleFlags {
 
 /// AccessKit role → Flutter role and flags. A role with no row has none (Flutter then picks by actions: tappable,
 /// incrementable, ...). Add a row to give another AccessKit role its Flutter counterpart.
-const ROLES: [(Role, RoleFlags); 53] = [
+const ROLES: [(Role, RoleFlags); 54] = [
     (
         Role::TextInput,
         text_field(TextField::SingleLine(SemanticsInputType::None)),
+    ),
+    // An editable combobox is its text input (APG puts the combobox role on the input).
+    (
+        Role::EditableComboBox,
+        RoleFlags {
+            role: SemanticsRole::ComboBox,
+            ..text_field(TextField::SingleLine(SemanticsInputType::None))
+        },
     ),
     (
         Role::SearchInput,

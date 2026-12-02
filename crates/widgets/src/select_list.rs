@@ -665,7 +665,8 @@ pub(crate) fn trailing(
         .justify_center()
         .min_w(touch)
         .h(touch)
-        .text_color(muted);
+        .text_color(muted)
+        .debug_selector(|| "select-trailing".into());
     match clear {
         Some((label, clear)) => slot
             .id("clear")

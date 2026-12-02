@@ -48,6 +48,16 @@ pub(crate) fn init(cx: &mut App) {
     ]);
 }
 
+/// Which node carries the combobox semantics (role, expanded, has-popup, name and value).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Semantics {
+    /// The root, which takes focus: a select's trigger.
+    Root,
+    /// The input inside the root, which takes focus: its owner gives it the combobox role and states (an editable
+    /// combobox, APG), and the root is a plain container.
+    Input,
+}
+
 type OpenChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -76,6 +86,7 @@ pub struct SelectRoot {
     key_context: &'static str,
     on_dismiss: Option<ActionHandler>,
     on_confirm: Option<ActionHandler>,
+    semantics: Semantics,
 }
 
 impl SelectRoot {
@@ -94,7 +105,14 @@ impl SelectRoot {
             key_context: CONTEXT,
             on_dismiss: None,
             on_confirm: None,
+            semantics: Semantics::Root,
         }
+    }
+
+    /// Which node carries the combobox semantics; [`Semantics::Root`] unless set.
+    pub fn semantics(mut self, semantics: Semantics) -> Self {
+        self.semantics = semantics;
+        self
     }
 
     /// Sets the application-controlled open state.
@@ -258,15 +276,16 @@ impl RenderOnce for SelectRoot {
         )]
         let focus_handle = focus_handle.clone().filter(|_| !disabled);
 
+        let (label, value) = (self.accessibility_label, self.accessibility_value);
         self.base
-            .role(Role::ComboBox)
-            .aria_has_popup(gpui::accesskit::HasPopup::Listbox)
-            .aria_expanded(open)
-            .when_some(self.accessibility_label, |this, label| {
-                this.aria_label(label)
-            })
-            .when_some(self.accessibility_value, |this, value| {
-                this.aria_value(value)
+            .map(|this| match self.semantics {
+                Semantics::Root => this
+                    .role(Role::ComboBox)
+                    .aria_has_popup(gpui::accesskit::HasPopup::Listbox)
+                    .aria_expanded(open)
+                    .when_some(label, |this, label| this.aria_label(label))
+                    .when_some(value, |this, value| this.aria_value(value)),
+                Semantics::Input => this,
             })
             .key_context(self.key_context)
             .when_some(focus_handle, |this, handle| {
