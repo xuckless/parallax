@@ -23,8 +23,16 @@ pub mod theme_tokens;
 pub mod button;
 pub mod popover;
 
+// Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
+pub mod checkbox;
+pub mod radio;
+pub mod slider;
+pub mod switch;
+mod toggle_control;
+
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonStyles, ButtonVariant};
+pub use checkbox::{Checkbox, CheckboxState};
 pub use component_traits::{Disableable, Selectable};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
@@ -33,14 +41,18 @@ pub use layout_direction::LayoutDirection;
 pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition};
+pub use radio::{Radio, RadioGroup};
 pub use root::{Root, RootPlugin};
+pub use slider::{Slider, SliderEvent, SliderState, SliderValue, Thumb};
 pub use state_style::StateStyle;
 pub use styled::{RoleOverride, StyledExt};
+pub use switch::Switch;
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, RadiusTokens,
-    ShadowTokens, SizeTokens,
+    ShadowTokens, SizeTokens, ToggleMetrics,
 };
+pub use toggle_control::ToggleStyles;
 
 use gpui::App;
 
