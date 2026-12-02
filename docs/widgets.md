@@ -19,7 +19,8 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 | [`tooltip`](../crates/widgets/src/tooltip.rs) | `Tooltip`, `TooltipLayer`: a trigger's description, shown on hover, keyboard focus or long press | [widgets-tooltip.md](widgets-tooltip.md) |
 | [`menu`](../crates/widgets/src/menu.rs) | `DropdownMenu`, `ContextMenu`, `MenuItem`: menus with submenus, check and radio rows | [widgets-menu.md](widgets-menu.md) |
 | [`dialog`](../crates/widgets/src/dialog.rs) | `Modals`, `Dialog`: modal and alert dialogs, sheets | [widgets-dialog.md](widgets-dialog.md) |
-| `actions`, `component_traits`, `state_style`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `StateStyle`, `RoleOverride`, `Placement`, `LayoutDirection`, disabled semantics | in the code |
+| [`state_style`](../crates/widgets/src/state_style.rs) | The styling contract: `State`, `PartStyles` (part × state styles), `StateStyle`, `Customize` (`<Widget>Motion` overrides) | [widgets-styling.md](widgets-styling.md) |
+| `actions`, `component_traits`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `RoleOverride`, `Placement`, `LayoutDirection`, disabled semantics | in the code |
 
 ## Start-up
 
@@ -35,16 +36,32 @@ Theme::neutral(Appearance::Light, &row).set(cx);               // no silent defa
 In `render`, `cx.theme()` (`ActiveTheme`) returns the `Theme`; a widget copies out the token groups it needs
 (`colors`, `size`, `radius` are `Copy`) and paints with them. A widget never names a colour or size of its own: a
 variant or state maps to colour *roles* through one table (`ButtonVariant::colors`), and a size picks a row of
-`size.controls` (`ControlSize`). App overrides layer on top in one fixed order (`StateStyle`, `resolve_style`):
-theme look, then value states (selected), then disabled.
+`size.controls` (`ControlSize`). App overrides layer on top in one fixed order: theme look, instance style, part
+style, state styles, disabled last ([widgets-styling.md](widgets-styling.md)), and every transition is a field of the
+widget's `<Widget>Motion`.
 
 ## Button
 
 `Button::new(id).variant(ButtonVariant::Primary).size(ControlSize::Large).child("Save").on_click(…)`. Its hit area is
-at least `size.min_touch_target` on each axis (Flutter's padded tap target), with the visible box centred in it;
-GPUI's `Styled` API styles the outer box, `.styles(|s| s.selected(…).disabled(…))` the visible one. Enter and Space
-click when focused, a tap clicks once, disabled buttons are skipped by Tab and read as disabled. As a popover's
-trigger it reads as expanded while the popover is open (`Selectable::open`).
+at least `size.min_touch_target` on each axis (Flutter's padded tap target), with the visible box centred in it.
+Enter and Space click when focused, a tap clicks once, disabled buttons are skipped by Tab and read as disabled. As a
+popover's trigger it reads as expanded while open (`Selectable::open`). `.toggled(bool)` makes a toggle button
+(`aria-pressed`, selected look while on); `.loading(bool)` keeps its look, focus and Tab stop but ignores hover,
+presses and keys; `.on_hover(f)` hears mouse and pen hover, never a tap (no sticky hover on touch screens). The
+visible box's height is a minimum and its label follows the OS text scale.
+
+| Parts (`ButtonPart`) | States it sets | Motion (`ButtonMotion`) |
+|---|---|---|
+| `Root` (hit box, focus ring; also GPUI `Styled`), `Surface` (visible box) | `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`, `Busy`, `Disabled` | `hover` (`theme.motion.hover`) |
+
+| Feature | gpui-kit | Flutter | React Aria / RN | Parallax |
+|---|---|---|---|---|
+| Toggle (`aria-pressed`) | `toggled` | `ToggleButtons` | `useToggleButton` | present |
+| Loading / pending | `loading` | — | `isPending` | present; screen readers hear busy once the a11y lane adds a busy setter |
+| App hover handler | `on_hover` | `onHover` | `onHoverChange` | present |
+| No hover after a tap | — | no hover on touch | `useHover` | present |
+| OS text scale | — | `textScaler` | `allowFontScaling` | present |
+| Tooltip shortcut, ButtonGroup, DropdownButton, long press, link variants | yes | some | some | deferred: separate widgets or part styles; long press via GPUI gestures later |
 
 ## Adding a widget
 

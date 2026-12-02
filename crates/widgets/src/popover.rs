@@ -4,7 +4,8 @@
 // Added: the surface's look from the theme (material, border, radius, shadow, padding, the trigger gap), open and
 // close animated with parallax-motion (the content stays while it fades out; under reduced motion it lands at
 // once), an accessible label for the dialog node, `appearance(false)` from gpui-kit crates/component/src/popover.rs
-// (unstyled surface), and a surface that scrolls when the popup caps it.
+// (unstyled surface), a surface that scrolls when the popup caps it, and the shared styling contract
+// (`PopoverPart`, `PopoverMotion`; docs/widgets-styling.md).
 
 //! A popover: a trigger and an anchored, non-modal dialog it opens. Enter and Space on the trigger toggle it, a
 //! press outside or Escape closes it and gives focus back to the trigger. See docs/widgets-overlays.md.
@@ -17,11 +18,11 @@ use gpui::{
     Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
     Styled, Subscription, Window, div, prelude::FluentBuilder as _,
 };
-use parallax_motion::Motion;
+use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, DeferredPopover, GlobalState, Popup, ResolvedPosition, Selectable,
-    StyledExt as _,
+    ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, PartStyles, Popup,
+    ResolvedPosition, Selectable, State, StateStyle, StyledExt as _,
     actions::{Cancel, Confirm},
     popup::OnPosition,
 };
@@ -45,6 +46,45 @@ pub(crate) fn init(cx: &mut App) {
 
 type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
+/// A popover's pieces, for [`Popover::part`] and [`Popover::part_state`]. The trigger is the app's element, and GPUI's
+/// [`Styled`] on the popover styles the box around it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PopoverPart {
+    /// The dialog panel: fill, border, radius, shadow, padding, size.
+    Surface,
+}
+
+/// The transitions a popover runs; defaults from `theme.motion`. Change them with [`Popover::motion`].
+#[derive(Clone)]
+pub struct PopoverMotion {
+    /// The content fading in (`theme.motion.open`).
+    pub open: Transition,
+    /// The content fading out (`theme.motion.close`).
+    pub close: Transition,
+}
+
+impl PopoverMotion {
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            open: motion.open.clone(),
+            close: motion.close.clone(),
+        }
+    }
+
+    /// The content fading in.
+    pub fn open(mut self, transition: impl Into<Transition>) -> Self {
+        self.open = transition.into();
+        self
+    }
+
+    /// The content fading out.
+    pub fn close(mut self, transition: impl Into<Transition>) -> Self {
+        self.close = transition.into();
+        self
+    }
+}
+
 /// State and focus lifecycle for a popover.
 ///
 /// Owns the controlled open lifecycle, dismissal, focus capture and restoration,
@@ -59,8 +99,10 @@ pub struct PopoverState {
     /// Held while open, so that a state collected without being closed — this
     /// lives in element state — takes its registration with it.
     deferred_context: Option<DeferredPopover>,
-    /// How far the content shows, 0 (gone) to 1 (open): it follows `open` with the theme's open and close motion.
+    /// How far the content shows, 0 (gone) to 1 (open): it follows `open` with `motion`'s open and close.
     reveal: Motion<f32>,
+    /// The transitions, as the last render built them.
+    motion: PopoverMotion,
 }
 
 impl PopoverState {
@@ -76,6 +118,7 @@ impl PopoverState {
             deferred_context: None,
             reveal: Motion::new(if default_open { 1. } else { 0. })
                 .with_reduce_motion(reduce_motion),
+            motion: PopoverMotion::from_theme(&cx.theme().motion),
         }
     }
 
@@ -112,11 +155,10 @@ impl PopoverState {
     pub fn set_open(&mut self, open: bool, cx: &mut Context<Self>) {
         self.open = open;
         self.deferred_context = open.then(|| GlobalState::register_deferred_popover(cx));
-        let motion = &cx.theme().motion;
         let (target, transition) = if open {
-            (1., motion.open.clone())
+            (1., self.motion.open.clone())
         } else {
-            (0., motion.close.clone())
+            (0., self.motion.close.clone())
         };
         self.reveal.to(target, transition);
     }
@@ -283,6 +325,8 @@ pub struct Popover {
     mouse_button: MouseButton,
     overlay_closable: bool,
     appearance: bool,
+    parts: PartStyles<PopoverPart>,
+    motion: Option<Customize<PopoverMotion>>,
     on_open_change: Option<OpenChangeHandler>,
 }
 
@@ -305,6 +349,8 @@ impl Popover {
             mouse_button: MouseButton::Left,
             overlay_closable: true,
             appearance: true,
+            parts: PartStyles::default(),
+            motion: None,
             on_open_change: None,
         }
     }
@@ -403,6 +449,29 @@ impl Popover {
         self
     }
 
+    /// Refines `part` in every state, over the theme's look.
+    pub fn part(mut self, part: PopoverPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.parts = self.parts.part(part, build);
+        self
+    }
+
+    /// Refines `part` while the popover is in `state`: `Open` (not while it fades out after closing).
+    pub fn part_state(
+        mut self,
+        part: PopoverPart,
+        state: State,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part_state(part, state, build);
+        self
+    }
+
+    /// Changes the popover's transitions, starting from the theme's.
+    pub fn motion(mut self, build: impl FnOnce(PopoverMotion) -> PopoverMotion + 'static) -> Self {
+        self.motion = Some(Box::new(build));
+        self
+    }
+
     pub fn on_open_change(
         mut self,
         callback: impl Fn(&bool, &mut Window, &mut App) + 'static,
@@ -436,7 +505,13 @@ impl RenderOnce for Popover {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
             PopoverState::new(self.default_open, cx)
         });
+        let motion = PopoverMotion::from_theme(&cx.theme().motion);
+        let motion = match self.motion {
+            Some(build) => build(motion),
+            None => motion,
+        };
         state.update(cx, |state, cx| {
+            state.motion = motion;
             state.track_focus(self.tracked_focus_handle);
             state.set_on_open_change(self.on_open_change);
             if let Some(open) = self.open {
@@ -505,6 +580,10 @@ impl RenderOnce for Popover {
                     .shadow(shadow)
                     .p(size.overlay_padding)
             })
+            .refine_style(&self.parts.resolve(
+                PopoverPart::Surface,
+                if open { &[State::Open] } else { &[] },
+            ))
             // Shrinks to the room the popup leaves beside the trigger and scrolls the rest.
             .overflow_y_scroll()
             .occlude()

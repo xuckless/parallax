@@ -46,6 +46,12 @@ one frame. The surface is `material.surface` with `colors.border`, `radius.lg`, 
 `size.overlay_padding`, `size.overlay_offset` from the trigger; `.appearance(false)` drops that look so the content
 draws its own panel. Controlled use: `.open(bool)` plus `.on_open_change(f)`; `.default_open(true)` starts open.
 
+| Parts (`PopoverPart`) | States it sets | Motion (`PopoverMotion`) |
+|---|---|---|
+| `Surface` (the dialog panel); GPUI `Styled` styles the box around the trigger, the trigger is the app's element | `Open` (not while fading out) | `open`, `close` (`theme.motion.open`, `close`) |
+
+Styling contract: [widgets-styling.md](widgets-styling.md).
+
 ### Parity
 
 | Feature | gpui-kit | Flutter | React Aria / Radix | Parallax |
