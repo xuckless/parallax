@@ -38,6 +38,9 @@ pub(crate) const ACTION_SET_TEXT: jint = 1 << 21;
 pub(crate) const ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE: &str =
     "ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE";
 pub(crate) const ACTION_SET_PROGRESS: jint = 0x0102003d;
+// Parallax, from Flutter's AccessibilityBridge: a custom action's Android id is its id plus this ("Value is derived
+// from ACTION_TYPE_MASK in AccessibilityNodeInfo.java"), above every standard action id.
+pub(crate) const FIRST_RESOURCE_ID: jint = 267386881;
 
 pub(crate) const ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT: &str =
     "ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT";
