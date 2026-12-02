@@ -53,7 +53,9 @@ case $target in
     # Xwayland Weston starts.
     # shellcheck source=record-traces.sh
     source "$repo/scripts/record-traces.sh" "$target"
-    "${target}_setup"
+    # The checks do not scroll: an output as tall as the longest screen (the Lists screen ends near 950 px) puts
+    # every row inside the window, where pointer and touch reach it (as android's tall display).
+    "${target}_setup" --height=1200
     cargo build --quiet -p widgets
     atspi_start_bus "$WIDGETS_OUT"
     trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$weston_runtime"' EXIT
