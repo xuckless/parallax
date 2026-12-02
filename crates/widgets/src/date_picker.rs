@@ -1153,6 +1153,7 @@ impl RenderOnce for DatePicker {
         let presentation = self.presentation;
         let (sheet_label, sheet_id) = (self.label.clone(), sub_id("sheet"));
         let sheet_content = content.clone();
+        let sheet_trigger = trigger_focus.clone();
         let popover = Popover::new(self.id.clone())
             .label(self.label.clone())
             .part(PopoverPart::Surface, move |mut s| {
@@ -1174,9 +1175,15 @@ impl RenderOnce for DatePicker {
                     (true, Panel::Popover) => {
                         state.update(cx, |state, cx| state.show(Some(Panel::Popover), cx))
                     }
-                    (true, Panel::Sheet) => {
-                        open_sheet(&state, &sheet_content, &sheet_label, &sheet_id, window, cx)
-                    }
+                    (true, Panel::Sheet) => open_sheet(
+                        &state,
+                        &sheet_content,
+                        &sheet_label,
+                        &sheet_id,
+                        &sheet_trigger,
+                        window,
+                        cx,
+                    ),
                 }
             })
             .track_focus(&focus)
@@ -1260,9 +1267,13 @@ fn open_sheet(
     content: &Rc<PanelContent>,
     label: &SharedString,
     id: &Option<SharedString>,
+    trigger: &FocusHandle,
     window: &mut Window,
     cx: &mut App,
 ) {
+    // The sheet gives focus back to whatever had it when it opened: the trigger, not the calendar the popover's press
+    // may have focused.
+    trigger.focus(window, cx);
     let (content, label, id) = (content.clone(), label.clone(), id.clone());
     let closed = state.clone();
     let opened = Modals::open(window, cx, move |dialog, _, cx| {

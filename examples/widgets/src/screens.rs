@@ -13,9 +13,9 @@ use parallax::gpui::{
 use parallax::parallax_widgets::{
     ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
     CloseReason, Combobox, ComboboxState, DateEntry, DatePicker, DatePickerState, DateRangePreset,
-    Detent, Dialog, DropdownMenu, HourCycle, KeyboardBehavior, MenuItem, Modals, Placement,
-    Popover, Radio, RadioGroup, Select, SelectItem, SelectState, Slider, SliderState, Switch,
-    TimeField, TimeFieldState, Tooltip,
+    Detent, Dialog, DropdownMenu, Granularity, HourCycle, KeyboardBehavior, MenuItem, Modals,
+    PickerPresentation, Placement, Popover, Radio, RadioGroup, Select, SelectItem, SelectState,
+    Slider, SliderState, Switch, TimeField, TimeFieldState, Tooltip,
     actions::{Cancel, Confirm},
     jiff::civil::{Time, date},
     text_field,
@@ -340,6 +340,15 @@ fn dates(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
         field.set_time(Time::constant(9, 30, 0, 0), window, cx);
         field
     });
+    // A date and time, picked in a bottom sheet (forced, so every window shows it; compact touch screens get one
+    // by the picker's own table).
+    let date_time = window.use_keyed_state("dates-date-time", cx, |window, cx| {
+        let mut picker = DatePickerState::new(window, cx)
+            .granularity(Granularity::Minute, cx)
+            .default_time(Time::constant(9, 0, 0, 0), cx);
+        picker.set_date(date(2026, 9, 7), window, cx);
+        picker
+    });
     column("screen-dates", "Calendar and Date picker", cx)
         .child(
             div().flex().child(
@@ -362,6 +371,12 @@ fn dates(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
             TimeField::new("time-field", &time)
                 .accessibility_id("time-field")
                 .label("Start time"),
+        )
+        .child(
+            DatePicker::new("date-time", &date_time)
+                .accessibility_id("date-time")
+                .label("Start")
+                .presentation(PickerPresentation::Sheet),
         )
         .into_any_element()
 }
