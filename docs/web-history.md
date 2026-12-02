@@ -31,8 +31,12 @@ Behaviour as data: `setup` and `on_pop_state` return `HistoryCall` lists, one `r
 - [web-back-check.mjs](../scripts/web-back-check.mjs) in headless Chromium: serve the demo
   (`cargo parallax build web` in `examples/motion`, then any static server on `target/parallax/web/motion`), start
   `chromium --headless=new --remote-debugging-port=9580 about:blank` and run
-  `node scripts/web-back-check.mjs http://127.0.0.1:<port>/ 9580`: push, `history.back()` pops the page
-  (`motion: navigator DidPop`) and stays on the flutter entry; a second `history.back()` leaves for `about:blank`.
+  `node scripts/web-back-check.mjs http://127.0.0.1:<port>/ 9580`. Three cases, each in a fresh tab: *back pops*
+  (push, `history.back()` pops the page, `motion: navigator DidPop`, and stays on the flutter entry; a second back
+  leaves for `about:blank`), *reload* (push, back, reload: the root route on the flutter entry, and one back leaves)
+  and *exit then push* (the demo as the tab's first entry: push, back, back with nowhere to go, push: the flutter
+  entry is back and the next back pops). It taps the Pages tab and Push button found by accessible name in the
+  semantics tree ([web-a11y.md](web-a11y.md)). CI's `gate5 web` runs it on the motion demo.
 - Owner check, a real browser: the back button and the mouse's back button, after clicking in the page. Chrome skips
   history entries a page added without a user gesture when the user presses back; the flutter entry is pushed on the
   first push, which follows a click.

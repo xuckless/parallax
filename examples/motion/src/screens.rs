@@ -7,8 +7,8 @@ use std::{rc::Rc, time::Duration};
 
 use parallax::gpui::{
     Animation, AnimationExt, AnyElement, App, Context, Div, ElementId, Entity, Hsla, MouseButton,
-    MouseDownEvent, MouseMoveEvent, Pixels, SharedString, Stateful, Window, div, prelude::*, px,
-    rgb,
+    MouseDownEvent, MouseMoveEvent, Pixels, Role, SharedString, Stateful, Window, div, prelude::*,
+    px, rgb,
 };
 use parallax::parallax_motion::{
     AnimateExt, AnimateListExt, Chain, Curve, CurvedTransition, Curves, Decay, EntryExitTransition,
@@ -185,13 +185,16 @@ const TILE: f32 = 80.;
 const OPENED: f32 = 240.;
 
 fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
         .px_3()
         .py_1()
         .rounded_md()
         .bg(rgb(0x3a5bd0))
-        .child(label.into())
+        .child(label)
 }
 
 fn dot(colour: u32) -> Div {

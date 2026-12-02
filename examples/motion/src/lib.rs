@@ -11,8 +11,8 @@ mod screens;
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use parallax::gpui::{
-    App, Bounds, Context, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px,
-    rgb, size,
+    App, Bounds, Context, Role, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*,
+    px, rgb, size,
 };
 use screens::{SCREENS, Screens};
 
@@ -72,6 +72,8 @@ impl Render for Demo {
         let tabs = SCREENS.iter().enumerate().map(|(index, (name, _))| {
             div()
                 .id(*name)
+                .role(Role::Tab)
+                .aria_label(*name)
                 .px_2()
                 .py_1()
                 .rounded_md()

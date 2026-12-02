@@ -7,16 +7,14 @@
 // --dump prints the reduced tree (role, name, properties) to stdout instead of checking it. native-view checks the
 // native-view example (its url) instead of hello: each view's placeholder owns the view's element.
 // Prints each check; exits 1 if any fails.
-import { connect } from "./cdp.mjs";
+import { connect, sleep } from "./cdp.mjs";
 
 const [url, port, flag] = process.argv.slice(2);
 // An Android phone: touch input, and the user agent that makes gpui_web treat the browser as mobile (web-checks.mjs).
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const logs = [];
 
-const { send, close } = await connect(port, (line) => logs.push(line));
-const js = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
+const { send, close, evaluate: js } = await connect(port, (line) => logs.push(line));
 const waitFor = async (expression, ms = 20000) => {
   for (const start = Date.now(); Date.now() - start < ms; await sleep(100)) if (await js(expression)) return true;
   return false;

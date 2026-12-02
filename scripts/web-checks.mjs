@@ -18,13 +18,12 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { connect } from "./cdp.mjs";
+import { connect, sleep } from "./cdp.mjs";
 
 const [url, mode, browser, suite, scale = "1"] = process.argv.slice(2);
 if (!["desktop", "mobile"].includes(mode)) throw new Error("web-checks: mode is desktop or mobile");
 // An Android phone: touch input, and the user agent that makes gpui_web treat the browser as mobile.
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // The native-view example's once-a-second line and the renderers' alpha lines: the same two regexes in every
 // native-view check script (docs/examples-native-view.md).
 const FRAMES_LINE = /native-view: gpui frames\/s ([0-9]+), view frames\/s ([0-9]+)/;

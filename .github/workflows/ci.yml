@@ -517,6 +517,15 @@ jobs:
             cargo parallax run web --port 8772
       # Gate 7: the motion demo draws no frame and runs no rAF callback while idle (docs/motion-idle-check.md).
       - run: scripts/motion-idle-check.sh web http://127.0.0.1:8772/ google-chrome
+      # The browser's back button in the motion demo (docs/web-history.md), on its own fresh headless Chromium.
+      - run: |
+          google-chrome --headless=new --remote-debugging-port=9224 --user-data-dir="$RUNNER_TEMP/chrome-back" \
+            about:blank > /dev/null 2>&1 &
+          pid=$! status=0
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:9224/json/version > /dev/null && break; sleep 0.5; done
+          node scripts/web-back-check.mjs http://127.0.0.1:8772/ 9224 || status=$?
+          kill $pid; wait $pid 2>/dev/null || true
+          exit $status
       # Fresh headless browsers per suite (docs/web-text-input.md): Chromium over CDP, Firefox through Playwright.
       - run: |
           chrome() {

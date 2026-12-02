@@ -9,12 +9,11 @@
 //   swipe <x1> <y1> <x2> <y2> <ms>      one finger moved in a line over <ms>, a move per 16 ms frame
 //   pinch <x> <y> <radius> <scale> <ms> two fingers <radius> either side of x, spread to <radius>·<scale>
 import { writeFileSync } from "node:fs";
-import { connect } from "./cdp.mjs";
+import { connect, sleep } from "./cdp.mjs";
 
 const [port, command, ...args] = process.argv.slice(2);
 const FRAME_MS = 16;
 const { send, close } = await connect(port);
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Each finger is { x, y, id }; an event lists the fingers still down (touchEnd: none). `at` (performance.now() ms) is
 // when the fingers were there: the event's time stamp, as a touchscreen stamps its samples, not when the page got it.
 const touch = (type, fingers, at = performance.now()) =>
