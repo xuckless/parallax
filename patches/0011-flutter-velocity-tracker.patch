@@ -294,10 +294,10 @@ index 21db052..1062e60 100644
              "pre-pause motion leaked into the estimate: {} px/s",
 diff --git a/gpui-pre/src/gestures/lsq_solver.rs b/gpui-pre/src/gestures/lsq_solver.rs
 new file mode 100644
-index 0000000..22fe747
+index 0000000..9b565ae
 --- /dev/null
 +++ b/gpui-pre/src/gestures/lsq_solver.rs
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,222 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/lsq_solver.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 +
@@ -400,9 +400,11 @@ index 0000000..22fe747
 +    /// When there is not enough data to fit a curve None is returned.
 +    pub(crate) fn solve(&self, degree: usize) -> Option<PolynomialFit> {
 +        let (x, y, w) = (self.x, self.y, self.w);
-+        debug_assert!(x.len() == y.len() && y.len() == w.len());
-+        if degree > x.len() {
-+            // Not enough data to fit a curve.
++        if x.len() != y.len() || y.len() != w.len() || degree > x.len() {
++            // Mismatched slices or not enough data to fit a curve.
++            return None;
++        }
++        if !x.iter().chain(y).chain(w).all(|value| value.is_finite()) {
 +            return None;
 +        }
 +
@@ -471,7 +473,14 @@ index 0000000..22fe747
 +            for j in (i + 1..n).rev() {
 +                coefficients[i] -= r.get(i, j) * coefficients[j];
 +            }
-+            coefficients[i] /= r.get(i, i);
++            let diag = r.get(i, i);
++            if !diag.is_finite() || diag.abs() < PRECISION_ERROR_TOLERANCE {
++                return None;
++            }
++            coefficients[i] /= diag;
++            if !coefficients[i].is_finite() {
++                return None;
++            }
 +        }
 +
 +        // Calculate the coefficient of determination (confidence) as:
@@ -513,10 +522,10 @@ index 0000000..22fe747
 +}
 diff --git a/gpui-pre/src/gestures/lsq_solver_test.rs b/gpui-pre/src/gestures/lsq_solver_test.rs
 new file mode 100644
-index 0000000..5631668
+index 0000000..6b463d4
 --- /dev/null
 +++ b/gpui-pre/src/gestures/lsq_solver_test.rs
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,85 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/lsq_solver_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 +
@@ -582,12 +591,32 @@ index 0000000..5631668
 +        );
 +    }
 +}
++
++#[test]
++fn least_squares_rejects_degenerate_inputs() {
++    let cases: [(&str, &[f64], &[f64], &[f64], usize); 8] = [
++        ("mismatched x and y", &[0.0, 1.0], &[0.0], &[1.0, 1.0], 1),
++        ("mismatched w", &[0.0, 1.0], &[0.0, 1.0], &[1.0], 1),
++        ("nan in x", &[0.0, f64::NAN, 2.0], &[0.0, 1.0, 2.0], &[1.0; 3], 1),
++        ("nan in y", &[0.0, 1.0, 2.0], &[0.0, f64::NAN, 2.0], &[1.0; 3], 1),
++        ("inf in w", &[0.0, 1.0, 2.0], &[0.0, 1.0, 2.0], &[1.0, f64::INFINITY, 1.0], 1),
++        ("identical x (singular)", &[1.0, 1.0, 1.0], &[0.0, 1.0, 2.0], &[1.0; 3], 1),
++        ("zero weights", &[0.0, 1.0, 2.0], &[0.0, 1.0, 2.0], &[0.0; 3], 1),
++        ("overflowing x^2", &[0.0, 1e200, 2e200], &[0.0, 1.0, 2.0], &[1.0; 3], 2),
++    ];
++    for (name, x, y, w, degree) in cases {
++        assert!(
++            LeastSquaresSolver { x, y, w }.solve(degree).is_none(),
++            "{name}"
++        );
++    }
++}
 diff --git a/gpui-pre/src/gestures/velocity_tracker.rs b/gpui-pre/src/gestures/velocity_tracker.rs
 new file mode 100644
-index 0000000..15b19d4
+index 0000000..e8a8c39
 --- /dev/null
 +++ b/gpui-pre/src/gestures/velocity_tracker.rs
-@@ -0,0 +1,274 @@
+@@ -0,0 +1,287 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/velocity_tracker.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 +//
@@ -693,11 +722,12 @@ index 0000000..15b19d4
 +                 than its predecessor: {previous_point:?}."
 +            );
 +        }
++        let point = position.map(|value| f64::from(f32::from(value)));
++        if !point.x.is_finite() || !point.y.is_finite() {
++            return;
++        }
 +        self.index = (self.index + 1) % HISTORY_SIZE;
-+        self.samples[self.index] = Some(PointAtTime {
-+            time,
-+            point: position.map(|value| f64::from(f32::from(value))),
-+        });
++        self.samples[self.index] = Some(PointAtTime { time, point });
 +    }
 +
 +    /// Returns an estimate of the velocity of the object being tracked by the
@@ -741,9 +771,18 @@ index 0000000..15b19d4
 +                self.oldest_non_null_sample(newest_sample),
 +            ),
 +        };
++        let pixels_per_second = pixels_per_second.map(|value| value as f32);
++        let offset = (newest_sample.point - oldest_sample.point).map(|value| value as f32);
++        if !pixels_per_second.x.is_finite()
++            || !pixels_per_second.y.is_finite()
++            || !offset.x.is_finite()
++            || !offset.y.is_finite()
++        {
++            return VelocityEstimate::default();
++        }
 +        VelocityEstimate {
-+            pixels_per_second: pixels_per_second.map(|value| value as f32),
-+            offset: (newest_sample.point - oldest_sample.point).map(|value| value as f32),
++            pixels_per_second,
++            offset,
 +        }
 +    }
 +
@@ -768,7 +807,10 @@ index 0000000..15b19d4
 +        // Starting with the most recent PointAtTime sample, iterate backwards while
 +        // the samples represent continuous motion.
 +        while let Some(sample) = self.samples[index] {
-+            let age = newest_sample.time.duration_since(sample.time).as_micros() as f64 / 1000.;
++            let Some(age) = newest_sample.time.checked_duration_since(sample.time) else {
++                break;
++            };
++            let age = age.as_micros() as f64 / 1000.;
 +            // Dart's `.abs()` of `sample.time - previousSample.time`.
 +            let delta = sample
 +                .time
@@ -1211,10 +1253,10 @@ index 0000000..6aa1a13
 +];
 diff --git a/gpui-pre/src/gestures/velocity_tracker_test.rs b/gpui-pre/src/gestures/velocity_tracker_test.rs
 new file mode 100644
-index 0000000..8e6a47d
+index 0000000..8fa8450
 --- /dev/null
 +++ b/gpui-pre/src/gestures/velocity_tracker_test.rs
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,297 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/velocity_tracker_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 +//
@@ -1453,5 +1495,62 @@ index 0000000..8e6a47d
 +            .or_else(|| panic.downcast_ref::<&str>().copied())
 +            .unwrap_or_default();
 +        assert!(text.contains(message), "{name}: assertion said {text:?}");
++    }
++}
++
++#[test]
++fn velocity_tracker_edge_cases() {
++    let start = Instant::now();
++    let cases: [(&str, VelocityTrackerKind, &[(u64, f32, f32)], u64); 6] = [
++        (
++            "nan position ignored (least squares)",
++            LeastSquares,
++            &[(0, 0., 0.), (10, f32::NAN, 10.), (20, 20., 20.), (30, 30., 30.)],
++            30,
++        ),
++        (
++            "inf position ignored (ios)",
++            IOSScrollViewFling,
++            &[(0, 0., 0.), (10, f32::INFINITY, 10.), (20, 20., 20.)],
++            20,
++        ),
++        (
++            "backwards timestamp stops least squares history walk",
++            LeastSquares,
++            &[(50, 0., 0.), (40, 10., 10.), (30, 20., 20.), (20, 30., 30.)],
++            50,
++        ),
++        (
++            "zero-dt duplicate timestamps (least squares)",
++            LeastSquares,
++            &[(10, 0., 0.), (10, 50., 50.), (10, 100., 100.)],
++            10,
++        ),
++        (
++            "zero-dt duplicate timestamps (ios)",
++            IOSScrollViewFling,
++            &[(10, 0., 0.), (10, 50., 50.), (10, 100., 100.)],
++            10,
++        ),
++        (
++            "overflowing velocity sanitizes to finite",
++            IOSScrollViewFling,
++            &[(0, 0., 0.), (1, f32::MAX / 2.0, 0.)],
++            1,
++        ),
++    ];
++    for (name, kind, samples, query_ms) in cases {
++        let mut tracker = VelocityTracker::with_kind(kind);
++        for &(ms, x, y) in samples {
++            tracker.add_position(start + Duration::from_millis(ms), point(px(x), px(y)));
++        }
++        let estimate = tracker.get_velocity_estimate(start + Duration::from_millis(query_ms));
++        assert!(
++            estimate.pixels_per_second.x.is_finite()
++                && estimate.pixels_per_second.y.is_finite()
++                && estimate.offset.x.is_finite()
++                && estimate.offset.y.is_finite(),
++            "{name}: non-finite estimate {estimate:?}"
++        );
 +    }
 +}
