@@ -54,13 +54,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   the browser's back button pops the page on the web, through Flutter's single-entry browser history
   ([docs/web-history.md](docs/web-history.md)). `Window::set_framework_handles_back` (fork patch 0100) tells the
   platform; the navigator calls it. cargo-parallax's Android manifest sets `android:enableOnBackInvokedCallback`.
-- `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator).
-- Fork patches for motion, fork revision 4 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
+- `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator, heroes).
+- Fork patches for motion, fork revision 5 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
   ([motion-layout-hooks.md](docs/motion-layout-hooks.md)) `Window::record_bounds` / `previous_bounds` /
   `recorded_bounds` (an element's bounds this frame and the frame before, under an app-chosen id, for layout and hero
   transitions), a public `Window::with_element_opacity`, `PaintTransform` and `Window::with_paint_transform` (scale
   and translate everything a subtree paints, on every renderer, with layout and hitboxes unmoved); 0099 makes GPUI's
-  velocity tracker public (`gpui::VelocityTracker`).
+  velocity tracker public (`gpui::VelocityTracker`); 0100 `Window::set_framework_handles_back` and 0101 the web's
+  browser history (back navigation above).
 - `examples/motion`, the motion demo (a screen per motion feature, on parallax-motion), and
   `scripts/motion-idle-check.sh`: Gate 7's check that it draws no frame while idle, run in CI on every target
   ([docs/motion-idle-check.md](docs/motion-idle-check.md)).

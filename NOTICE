@@ -121,6 +121,7 @@ AnimateList, the effect list and timing rules, and its fade, slide, move, scale,
 third_party/flutter_animate/LICENSE, third_party/flutter_animate/PORTED.md). Copyright (c) 2022, Grant Skinner. Its
 entering and exiting presets port React Native Reanimated 4.8.0's layout animation presets and builder
 (src/layoutReanimation/defaultAnimations/, animationBuilder/, src/Easing.ts) under the MIT License above.
+
 parallax-motion ports Flutter's implicit animations and animated size
 (packages/flutter/lib/src/widgets/implicit_animations.dart, rendering/animated_size.dart, 3.50.1, with their tests),
 under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors. It also ports React Native
@@ -131,6 +132,12 @@ Software Mansion.
 parallax-motion ports Flutter's hero transitions and Material arc paths (packages/flutter/lib/src/widgets/heroes.dart,
 material/arc.dart, 3.50.1, with heroes_test.dart and arc_test.dart), under the BSD 3-Clause License
 (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
+
+parallax-motion ports Flutter's page transitions (packages/flutter/lib/src/material/page_transitions_theme.dart,
+predictive_back_page_transitions_builder.dart, widgets/page_transitions_builder.dart, dual_transition_builder.dart,
+cupertino/route.dart, 3.50.1, with their tests), under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The
+Flutter Authors.
+
 cargo-parallax's generated Android build.gradle adapts the release signing sample of Flutter's Android
 deployment guide (https://github.com/flutter/website, sites/docs/src/content/deployment/android.md @ 7c32e59),
 whose code samples are licensed under the BSD 3-Clause License. See third_party/flutter-website/LICENSE

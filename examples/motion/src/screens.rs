@@ -1,6 +1,7 @@
 //! The demo's screens, one row of `SCREENS` each, on parallax-motion: its curves, `Motion` values with springs and
-//! decay, chains as data with entering and exiting presets, and the navigator. GPUI's own animation element still
-//! plays the curves. Each `// batch 2:` marks the spot a Phase 7 batch 2 API takes over (docs/examples-motion.md).
+//! decay, chains as data with entering and exiting presets, implicit values and layout transitions, hero flights, and
+//! the navigator with per-platform page transitions and platform back. GPUI's own animation element still plays the
+//! curves (docs/examples-motion.md).
 
 use std::{rc::Rc, time::Duration};
 

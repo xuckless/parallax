@@ -26,7 +26,7 @@ pub use implicit::{
     JumpingTransition, LayoutExt, LayoutTransition, LinearTransition, SequencedTransition,
 };
 
-/// Errors of parallax-motion: one enum for the crate (curves and tweens, controllers, the navigator).
+/// Errors of parallax-motion: one enum for the crate (curves and tweens, controllers, the navigator, heroes).
 #[derive(Clone, Debug, thiserror::Error, PartialEq)]
 pub enum Error {
     /// An `AnimationController` method that needs a duration ran on a controller with none (Flutter's

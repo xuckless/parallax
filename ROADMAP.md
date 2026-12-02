@@ -481,7 +481,7 @@ where the app can replace every part (owner, 2026-11-27). Built on GPUI's own an
 (`elements/animation.rs`, `spring.rs`), never a second system beside it. Sources: Flutter 3.50.1's `curves.dart`,
 `tween.dart`, `animation_controller.dart`, `navigator.dart`, `routes.dart`, `page_transitions_theme.dart`,
 Cupertino's page route and back gesture, `heroes.dart`, `implicit_animations.dart` (BSD-3); flutter_animate's effects
-and chains (MIT); React Native Reanimated's `withSpring` / `withDecay`, entering/exiting presets and layout transitions
+and chains (BSD-3); React Native Reanimated's `withSpring` / `withDecay`, entering/exiting presets and layout transitions
 (MIT); our ported velocity tracker, springs and friction (Waves 11–12). Owner decisions, 2026-12-01:
 
 - **New crate `parallax-motion`**, re-exported by the `parallax` facade; GPUI patches only for small hooks.

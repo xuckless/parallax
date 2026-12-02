@@ -9,17 +9,16 @@ Part of [examples.md](examples.md). [examples/motion](../examples/motion/) is th
 ## Screens
 
 A tab per row of `SCREENS` in [screens.rs](../examples/motion/src/screens.rs); a screen is one function that draws
-from the demo's state, on parallax-motion ([motion.md](motion.md)) and GPUI's animation element. Each `// batch 2:`
-comment marks where a Phase 7 batch 2 API takes over:
+from the demo's state, on parallax-motion ([motion.md](motion.md)) and GPUI's animation element.
 
-| Screen | What it shows | Batch 2 |
-|---|---|---|
-| Curves | a dot per row of `CURVES` (every Flutter `Curves` constant) crossing its track in 4 s; "Play" replays | — |
-| Springs | a ball (`Motion<Pixels>`) dragged along a track; let go and the drag's velocity (`track` / `release`) goes to `SPRING` (`Spring::WIGGLY`) back to the middle or, toggled, a rubber-banded decay ("fling") | — |
-| Chains | a chain as data (fade in, then slide, then grow; "Play" replays it), a list staggering in 80 ms apart, and "Add" / "Remove" items entering with `FadeInRight.springify()` and leaving with `ZoomOut` through a `Presence` ([motion-chains.md](motion-chains.md)) | done |
-| Implicit | "Toggle": implicit width (spring), colour and corner radius (timed), a label in `animate_size`; a list whose rows move with a layout transition on "Insert", "Rotate" or a tap (removes it); "Moves:" cycles Reanimated's presets (`LAYOUTS`) | done ([motion-implicit.md](motion-implicit.md)) |
-| Hero | its own `Navigator`: tap a tile and a detail page is pushed while the tile flies there (a `Hero`, Material's arc path); tap it, Escape or the mouse back button, and it flies back | done ([motion-hero.md](motion-hero.md)) |
-| Pages | the `Navigator`, out to the window's sides, with the platform's page transition or one picked from `TRANSITIONS` (any target): "Push" pushes a page, "Back" / Escape / the mouse back button / the platform's back gesture (Android's back and predictive back, iOS's swipe) / the browser's back button / a start-edge touch swipe (Cupertino) pops it; navigator events go to the log (`motion: navigator …`) | done ([motion-page-transitions.md](motion-page-transitions.md), [android-predictive-back.md](android-predictive-back.md), [web-history.md](web-history.md)) |
+| Screen | What it shows |
+|---|---|
+| Curves | a dot per row of `CURVES` (every Flutter `Curves` constant) crossing its track in 4 s; "Play" replays |
+| Springs | a ball (`Motion<Pixels>`) dragged along a track; let go and the drag's velocity (`track` / `release`) goes to `SPRING` (`Spring::WIGGLY`) back to the middle or, toggled, a rubber-banded decay ("fling") |
+| Chains | a chain as data (fade in, then slide, then grow; "Play" replays it), a list staggering in 80 ms apart, and "Add" / "Remove" items entering with `FadeInRight.springify()` and leaving with `ZoomOut` through a `Presence` ([motion-chains.md](motion-chains.md)) |
+| Implicit | "Toggle": implicit width (spring), colour and corner radius (timed), a label in `animate_size`; a list whose rows move with a layout transition on "Insert", "Rotate" or a tap (removes it); "Moves:" cycles Reanimated's presets (`LAYOUTS`) ([motion-implicit.md](motion-implicit.md)) |
+| Hero | its own `Navigator`: tap a tile and a detail page is pushed while the tile flies there (a `Hero`, Material's arc path); tap it, Escape or the mouse back button, and it flies back; it too reaches the window's sides, so the platform's back reaches it ([motion-hero.md](motion-hero.md)) |
+| Pages | the `Navigator`, out to the window's sides, with the platform's page transition or one picked from `TRANSITIONS` (any target): "Push" pushes a page, "Back" / Escape / the mouse back button / the platform's back gesture (Android's back and predictive back, iOS's swipe) / the browser's back button / a start-edge touch swipe (Cupertino) pops it; navigator events go to the log (`motion: navigator …`) ([motion-page-transitions.md](motion-page-transitions.md), [android-predictive-back.md](android-predictive-back.md), [web-history.md](web-history.md)) |
 
 To add a screen: a row in `SCREENS`, its function, and its state in `Screens`.
 
