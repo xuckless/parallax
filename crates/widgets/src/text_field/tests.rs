@@ -37,7 +37,7 @@ fn open(
     cx: &mut TestAppContext,
     build: impl FnOnce(TextField) -> TextField + 'static,
 ) -> (Entity<Form>, &mut VisualTestContext) {
-    cx.update(super::bind_keys);
+    cx.update(crate::test_support::init_with_theme);
     let (form, cx) = cx.add_window_view(|_, cx| {
         let field = cx.new(|cx| build(TextField::new("field", cx)));
         let events = cx.subscribe(&field, |form: &mut Form, _, event: &TextFieldEvent, _| {
@@ -555,6 +555,7 @@ fn mouse_selects_by_the_desktop_row(cx: &mut TestAppContext) {
         ),
     ];
     for (name, events, (base, extent)) in rows {
+        cx.update(crate::test_support::init_with_theme);
         let (field, cx) = cx.add_window_view(|_, cx| TextField {
             content: "abc def ghi".into(),
             ..TextField::new("field", cx)
@@ -603,6 +604,7 @@ fn mouse_selects_by_the_desktop_row(cx: &mut TestAppContext) {
 /// A click on a disabled field neither focuses nor selects it.
 #[gpui::test]
 fn a_disabled_field_ignores_the_mouse(cx: &mut TestAppContext) {
+    cx.update(crate::test_support::init_with_theme);
     let (field, cx) = cx.add_window_view(|_, cx| TextField {
         content: "abc def ghi".into(),
         ..TextField::new("field", cx).editing(Editing::Disabled)
@@ -662,6 +664,7 @@ fn touch_selects_by_the_android_row(cx: &mut TestAppContext) {
         ),
     ];
     for (name, touches, (base, extent)) in rows {
+        cx.update(crate::test_support::init_with_theme);
         let (fields, cx) = cx.add_window_view(|_, cx| {
             TwoFields([(); 2].map(|()| {
                 cx.new(|cx| TextField {

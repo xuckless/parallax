@@ -19,7 +19,8 @@ use parallax::gpui::{
     TextInputConfiguration, TouchEvent, TouchPhase, TouchPinch, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, size,
 };
-use parallax::parallax_widgets::text_field::{self, TextField, TextFieldEvent};
+use parallax::parallax_widgets::text_field::{TextField, TextFieldEvent};
+use parallax::parallax_widgets::{Appearance, ControlMetrics, ControlSize, Theme};
 use web_time::{Duration, Instant};
 
 use a11y::{A11yDemo, Back};
@@ -59,6 +60,38 @@ pub(crate) fn text_px(size: f32, cx: &App) -> Pixels {
 /// A field labelled (and placeheld) `name`, with `name` as its id: how hello's checks find each field.
 pub(crate) fn field(name: &'static str, cx: &mut Context<TextField>) -> TextField {
     TextField::new(name, cx).label(name).placeholder(name)
+}
+
+/// The neutral light theme in hello's own colours and field size, the look its fields had before they moved into
+/// parallax-widgets: the pixel checks find their glyphs where they always were (a 48 px field, text 8 px in).
+fn hello_theme(behaviour: &parallax::parallax_platform::behaviour::Behaviour) -> Theme {
+    let mut theme = Theme::neutral(Appearance::Light, behaviour);
+    // (token, colour). Add a row to recolour another part.
+    let colours = [
+        (&mut theme.colors.background, 0xffffff),
+        (&mut theme.colors.foreground, 0x1e1e2e),
+        (&mut theme.colors.primary, 0x3b82f6),
+        (&mut theme.colors.input, 0xffffff),
+        (&mut theme.colors.ring, 0x2563eb),
+    ];
+    for (token, colour) in colours {
+        *token = rgb(colour).into();
+    }
+    theme.size.controls[ControlSize::Medium as usize] = ControlMetrics {
+        height: px(48.),
+        padding_x: px(6.),
+        gap: theme.size.control(ControlSize::Medium).gap,
+        font_size: px(22.),
+    };
+    theme
+}
+
+/// Sets [`hello_theme`] for this target. Also used by examples/native-view, whose iOS check shows a hello field.
+pub fn set_theme(cx: &mut App) {
+    match parallax::parallax_platform::behaviour::current_behaviour() {
+        Ok(behaviour) => hello_theme(&behaviour).set(cx),
+        Err(error) => log::error!("no behaviour row, so no theme: {error}"),
+    }
 }
 
 /// Logs what the smoke and selection checks read from `field`: each selection, offsets only, and each submit, its
@@ -489,7 +522,8 @@ fn trace_pad(cx: &mut Context<Hello>) -> AnyElement {
 /// window: [`open_window`] does, once on desktop and the web, once per Activity on Android
 /// (docs/android-multi-window.md).
 pub fn launch(cx: &mut App) {
-    text_field::bind_keys(cx);
+    parallax::parallax_widgets::init(cx);
+    set_theme(cx);
     cx.bind_keys([
         KeyBinding::new("ctrl-w", CloseWindow, None),
         KeyBinding::new("tab", FocusNext, Some("A11yScreen")),

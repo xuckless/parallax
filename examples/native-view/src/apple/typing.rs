@@ -43,6 +43,7 @@ struct NativeField {
 impl Typing {
     pub fn new(window: &mut Window, cx: &mut Context<Demo>) -> Result<Self, String> {
         text_field::bind_keys(cx);
+        hello::set_theme(cx);
         let field = cx.new(|cx| {
             TextField::new("GPUI field", cx)
                 .label("GPUI field")

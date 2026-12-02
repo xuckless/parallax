@@ -17,7 +17,7 @@ use parallax_ext::text_selection::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::stand_in::{self, Tokens};
+use super::look::{self, Tokens};
 use super::{Changes, TOOLBAR, TextField, ToolbarAction};
 
 /// The masking character, one per character of a secure field's text: the one GPUI's accessibility tree uses
@@ -150,7 +150,6 @@ struct OverlayLook {
     toolbar: gpui::Hsla,
     toolbar_padding: Pixels,
     toolbar_height: Pixels,
-    toolbar_line_height: Pixels,
     toolbar_radius: Pixels,
     magnifier: gpui::Hsla,
     magnifier_outline: gpui::Hsla,
@@ -163,10 +162,9 @@ impl OverlayLook {
     fn of(look: &Tokens) -> Self {
         Self {
             accent: look.accent,
-            toolbar: look.inverse_surface,
+            toolbar: look.toolbar,
             toolbar_padding: look.toolbar_padding,
             toolbar_height: look.toolbar_height,
-            toolbar_line_height: look.toolbar_line_height,
             toolbar_radius: look.toolbar_radius,
             magnifier: look.magnifier,
             magnifier_outline: look.magnifier_outline,
@@ -210,8 +208,8 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let look = stand_in::tokens(cx);
         let field = self.field.read(cx);
+        let look = look::tokens(cx, field.editing);
         let style = window.text_style();
         let visibility = field.visibility();
         let shown = |offset| shown_offset(visibility, &field.content, offset);
@@ -300,7 +298,7 @@ impl Element for TextElement {
                         .map(|(_, label, action, _)| {
                             let runs = [TextRun {
                                 len: label.len(),
-                                color: look.on_inverse_surface,
+                                color: look.on_toolbar,
                                 ..run(0, None)
                             }];
                             let label = window.text_system().shape_line(
@@ -466,13 +464,14 @@ fn paint_overlay(overlay: &DrawnOverlay, window: &mut Window, cx: &mut App) {
         let bar = Bounds::from_corners(first.bounds.origin, last.bounds.bottom_right());
         window.paint_quad(fill(bar, look.toolbar).corner_radii(look.toolbar_radius));
         for button in &overlay.toolbar {
+            // A line the bar's height centres the label in it.
             let origin = point(
                 button.bounds.left() + look.toolbar_padding,
-                button.bounds.top() + (look.toolbar_height - look.toolbar_line_height) / 2.,
+                button.bounds.top(),
             );
             if let Err(error) = button.label.paint(
                 origin,
-                look.toolbar_line_height,
+                look.toolbar_height,
                 TextAlign::Left,
                 None,
                 window,

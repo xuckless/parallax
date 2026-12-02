@@ -9,8 +9,8 @@
 //! (Apache-2.0, Zed Industries) in examples/hello, and moved here in Wave 19.
 
 mod element;
+mod look;
 mod mask_pattern;
-mod stand_in;
 #[cfg(test)]
 mod tests;
 
@@ -720,7 +720,7 @@ impl EntityInputHandler for TextField {
 
 impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let look = stand_in::tokens(cx);
+        let look = look::tokens(cx, self.editing);
         let scale = cx.text_scale_factor();
         let focused = self.focus_handle.is_focused(window);
         let editing = self.editing;
@@ -767,7 +767,7 @@ impl Render for TextField {
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
                 .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
         } else {
-            field.opacity(look.disabled_opacity)
+            field
         };
         let leading = self.leading.as_ref().map(|slot| slot(window, cx));
         let trailing = self.trailing.as_ref().map(|slot| slot(window, cx));
@@ -775,7 +775,7 @@ impl Render for TextField {
             .w_full()
             .flex()
             .items_center()
-            .p(look.padding)
+            .px(look.padding)
             .border(look.border_width)
             .border_color(if focused {
                 look.focus_ring

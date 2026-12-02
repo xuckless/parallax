@@ -8,6 +8,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-widgets`: the theme as data (`Theme`: colour roles, control sizes, the touch-target minimum from the
+  platform behaviour table, radius, shadow, motion and material tokens; the neutral light and dark preset, set with
+  `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),
+  `Button` and `Popover` (keyboard, mouse, touch, screen reader, open and close on parallax-motion). Docs:
+  docs/widgets.md.
 - `parallax-widgets`: `text_field::TextField`, the text field that was examples/hello's (IME, Flutter's
   selection gestures and overlay, screen-reader editing), now with a label and placeholder (the placeholder is
   the accessibility node's), secure input drawn masked, an `Editing` state (editable, read-only, disabled), a
