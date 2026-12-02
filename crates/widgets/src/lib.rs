@@ -47,7 +47,7 @@ pub mod menu;
 pub mod tooltip;
 
 pub use a11y_disabled::A11yDisabledExt;
-pub use button::{Button, ButtonStyles, ButtonVariant};
+pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, Matcher,
 };
@@ -63,7 +63,7 @@ pub use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
 pub use menu::{ContextMenu, DropdownMenu, MenuItem, MenuState};
-pub use popover::{Popover, PopoverState};
+pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
 pub use radio::{Radio, RadioGroup};
@@ -75,7 +75,7 @@ pub use select_list::{
 };
 pub use select_root::SelectRoot;
 pub use slider::{Slider, SliderEvent, SliderState, SliderValue, Thumb};
-pub use state_style::StateStyle;
+pub use state_style::{Customize, PartStyles, State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
 pub use switch::Switch;
 pub use theme::{ActiveTheme, Appearance, Theme};
@@ -84,7 +84,7 @@ pub use theme_tokens::{
     ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use toggle_control::ToggleStyles;
-pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer};
+pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
 
 use gpui::App;
 
