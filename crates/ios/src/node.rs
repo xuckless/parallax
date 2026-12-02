@@ -380,13 +380,13 @@ define_class!(
 
         #[unsafe(method(accessibilityActivate))]
         fn activate(&self) -> bool {
-            if self.dispatch_action(Action::Click, None, |node| node.is_clickable(&filter)) {
-                return true;
-            }
             // Flutter: prevent sliders to receive a regular tap which will change the value (UIKit's
             // fallback taps the element's centre, which moves a slider to the middle).
-            self.resolve(|node| node.role() == Role::Slider)
-                .unwrap_or(false)
+            let unclickable_slider = self
+                .resolve(|node| !node.is_clickable(&filter) && node.role() == Role::Slider)
+                .unwrap_or(false);
+            unclickable_slider
+                || self.dispatch_action(Action::Click, None, |node| node.is_clickable(&filter))
         }
 
         #[unsafe(method(accessibilityIncrement))]
