@@ -182,9 +182,13 @@ fn bundle(
 pub const XCODE_FIX: &str = "Install the Xcode command line tools: xcode-select --install";
 
 /// `<app.name>.app`, the bundle's directory and the name Finder shows. A `/` would put it outside the build directory,
-/// a `:` is Finder's `/`, a leading `.` hides it (and `..` climbs): each is refused.
+/// a `:` is Finder's `/`, a leading `.` hides it (and `..` climbs), and control characters break paths: each is refused.
 fn bundle_name(name: &str) -> Result<String, CliError> {
-    match name.is_empty() || name.starts_with('.') || name.contains(['/', ':']) {
+    match name.is_empty()
+        || name.starts_with('.')
+        || name.contains(['/', ':'])
+        || name.chars().any(char::is_control)
+    {
         true => Err(CliError::BadBundleName(name.to_string())),
         false => Ok(format!("{name}.app")),
     }
@@ -315,6 +319,8 @@ mod tests {
             ("hidden", ".Hello", Err("BadBundleName")),
             ("dot dot", "..", Err("BadBundleName")),
             ("empty", "", Err("BadBundleName")),
+            ("newline", "Hello\nWorld", Err("BadBundleName")),
+            ("nul", "Hello\0", Err("BadBundleName")),
         ];
         for (row, name, want) in cases {
             let got = bundle_name(name).map_err(|e| e.variant());
