@@ -19,6 +19,7 @@ use parallax_platform::{Target, behaviour::behaviour};
 
 mod behaviour;
 mod keys;
+mod touch_scroll;
 
 use super::{Editing, EntityInputHandler as _, MaskPattern, MaxLength, TextField, TextFieldEvent};
 

@@ -42,7 +42,6 @@ scripts/widgets-checks.sh android [<serial>]     # adb input (touchscreen, keyev
 scripts/widgets-checks.sh ios [<simulator>]      # macOS: idb (tap, key, text), idb describe-all
 scripts/widgets-checks.sh web chromium|firefox|firefox-touch   # Playwright (widgets-web.mjs), the semantics DOM
 scripts/widgets-checks.sh web chromium popover   # only rows whose widget/input/name contains "popover"
-WIDGETS_HTTP=8811 WIDGETS_CDP=9261 scripts/widgets-checks.sh web chromium   # other ports, beside another run
 ```
 
 Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s. Compared per

@@ -24,7 +24,7 @@
 | Scroll a focused field above the on-screen keyboard | ✓ | Flutter (`scrollPadding`), native | patch 0111 |
 | IME composition (CJK, Gboard words) | ✓ | all | per target: [android-text-input.md](android-text-input.md), [ios-text-input.md](ios-text-input.md), [web-text-input.md](web-text-input.md) |
 | Screen reader: role, value, line runs, selection, editing, invalid, required, description | ✓ | all | |
-| Touch drag to scroll inside an overflowing text area | — | Flutter, native | a drag selects (Flutter's text gestures); wheel and touchpad scroll |
+| Finger drag scrolls overflowing text (fling, hand-off to the page at the edge) | ✓ | all | GPUI's scroll view with the platform's physics; patch 0111 chains scrolls |
 | Clear button | — | gpui-kit (`cleanable`), React Aria SearchField | `trailing` + `set_text` builds it |
 | Spell check, autocorrect underline, inline completion | — | native, gpui-kit (spelling) | the platform's IME corrects; no GPUI spelling hook |
 | Rich text, code editing, search | — | gpui-kit editor | not a form field (Zed's editor is GPL) |

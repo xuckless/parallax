@@ -24,6 +24,9 @@ fn after<T>(
 ) -> T {
     let (form, cx) = open(cx, build);
     run(&form, cx, steps);
+    // A scroll the caret asked for applies on the next frame (the test platform draws on demand).
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
     field(&form, cx).read_with(cx, |field, _| read(field))
 }
 
@@ -60,8 +63,11 @@ fn long_text_scrolls_to_keep_the_caret_in_view(cx: &mut TestAppContext) {
                     field.selection.extent,
                     parallax_ext::text_selection::Affinity::Downstream,
                 );
-                let x = bounds.left() - field.scroll.x + caret.x;
-                (field.scroll.x, x >= bounds.left() && x <= bounds.right())
+                let x = field.last_origin.x + caret.x;
+                (
+                    -field.scroll.offset().x,
+                    x >= bounds.left() && x <= bounds.right(),
+                )
             },
         );
         assert_eq!(scroll > px(0.), scrolled, "{row}: scroll {scroll:?}");

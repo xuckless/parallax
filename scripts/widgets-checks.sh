@@ -89,8 +89,7 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
   web)
     browser=${1:?usage: scripts/widgets-checks.sh web chromium|firefox|firefox-touch [check…]}
     shift
-    # Ports: WIDGETS_HTTP and WIDGETS_CDP override them, so parallel runs (wave agents) do not collide.
-    http=${WIDGETS_HTTP:-8790} cdp=${WIDGETS_CDP:-9240}
+    http=8790 cdp=9240
     "$repo/scripts/run-check.sh" --detach --log "$WIDGETS_OUT/server.log" "$repo/examples/widgets" \
       "at http://127.0.0.1:$http/ " -- cargo parallax run web --port "$http" | tee "$WIDGETS_OUT/run-check.txt"
     pids=$(sed -n 's/.*left running (pid \([0-9]*\)).*/\1/p' "$WIDGETS_OUT/run-check.txt")

@@ -1,4 +1,5 @@
-Scroll containers reveal what a descendant asks for with `Window::request_autoscroll`.
+Nested scroll views: a scroll container reveals what a descendant asks for (`Window::request_autoscroll`), and a
+scroll event chains from the innermost view it moves outwards.
 
 What (gpui core):
 - `elements/reveal.rs` (new): Flutter's `RenderObject.showOnScreen` / `Scrollable.ensureVisible` for a `Div` with
@@ -8,22 +9,65 @@ What (gpui core):
   does), stores it and asks for the next frame (an element prepaints once per frame, so the children move then),
   and passes `bounds`, moved by the scroll, on to the containers around it, so nested scroll views all reveal it
   (as `showOnScreen` walks every ancestor viewport).
-- `elements/div.rs`: `Div::prepaint` calls `take_reveal` when it scrolls (a few lines after its children).
+- Scroll chaining (Android's nested scrolling, a browser's scroll chaining): the scroll listener of a `Div` stops a
+  scroll event's propagation when it moved its offset within its range (`moved_within`); a view at its edge, or only
+  overscrolling, leaves the event to the scroll views around it. Upstream moved every scroll view under the pointer
+  at once, so a drag in a scrolled text area also scrolled the page.
+- `elements/div.rs`: `Div::prepaint` calls `take_reveal` when it scrolls (a few lines after its children); the scroll
+  listener measures its range (`scroll_max`) and stops a scroll it took.
 
 Why: upstream's `request_autoscroll` is honoured only by `List`; a focused text field in an ordinary scrolling
 column could not bring itself (or its caret) into view, e.g. above the on-screen keyboard. Parallax's text field
 asks for its caret's bounds plus Flutter's `scrollPadding`, grown by the keyboard's overlap (`window.insets().ime`),
-when it gains focus, is edited, or the keyboard's inset changes (parallax-widgets, text_field). Upstream-able as is.
+when it gains focus, is edited, or the keyboard's inset changes (parallax-widgets, text_field); its text sits in a
+scroll view of its own, which a finger drag scrolls and hands on to the page at its edge, as Android's `EditText`
+and iOS's `UITextView` do. Upstream-able as is.
 
 Test: `elements::reveal::tests::reveal_offset_rows` (scripts/patch-test.sh reveal); the text field's
-`a_focused_field_is_scrolled_into_view` (parallax-widgets) drives a scrolling column on GPUI's test platform.
+`a_focused_field_is_scrolled_into_view` and `text_field::tests::touch_scroll` (parallax-widgets: drag scrolls the
+text, at the edge the page, flings, long press still selects) on GPUI's test platform.
 
 Upstream PR: not filed (patch rule 14).
 
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
-@@ -2222,6 +2222,7 @@
+@@ -1620,6 +1620,34 @@
+         self
+     }
+ 
++    /// Mark this control as disabled (`aria-disabled`): assistive technology reads it as unavailable and offers no
++    /// action on it.
++    fn aria_disabled(mut self, disabled: bool) -> Self {
++        self.interactivity().aria.disabled = disabled;
++        self
++    }
++
++    /// Mark this element as busy (`aria-busy`): its content is loading or changing, so assistive technology waits
++    /// before reading it (a list fetching its rows).
++    fn aria_busy(mut self, busy: bool) -> Self {
++        self.interactivity().aria.busy = busy;
++        self
++    }
++
++    /// Mark this element as modal (`aria-modal`): a dialog or sheet the user must close before using the rest of
++    /// the window.
++    fn aria_modal(mut self, modal: bool) -> Self {
++        self.interactivity().aria.modal = modal;
++        self
++    }
++
++    /// Hide this element and its subtree from assistive technology (`aria-hidden`), while it stays on screen: a
++    /// decoration, or content that is closing.
++    fn aria_hidden(mut self, hidden: bool) -> Self {
++        self.interactivity().aria.hidden = hidden;
++        self
++    }
++
+     /// Make this element a live region: assistive technology reads its label (or value) out whenever it
+     /// changes, without moving focus there (`aria-live`). Descendants inherit it; `Live::Off` stops that.
+     /// For a one-off message, use [`Window::announce`](crate::Window::announce).
+@@ -2222,6 +2250,7 @@
          };
  
          let overscroll_position = self.interactivity.overscroll_position.clone();
@@ -31,7 +75,7 @@ diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
          let child_layout_ids = &request_layout.child_layout_ids;
          self.interactivity.prepaint(
              global_id,
-@@ -2281,6 +2282,12 @@
+@@ -2281,6 +2310,12 @@
                              }
                          }
                      });
@@ -44,6 +88,77 @@ diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
  
                      if let Some(listener) = self.prepaint_listener.as_ref() {
                          listener(children_bounds, window, cx);
+@@ -2377,6 +2412,10 @@
+     pub(crate) auto_complete: Option<accesskit::AutoComplete>,
+     pub(crate) invalid: bool,
+     pub(crate) required: bool,
++    pub(crate) disabled: bool,
++    pub(crate) busy: bool,
++    pub(crate) modal: bool,
++    pub(crate) hidden: bool,
+     pub(crate) controls: SmallVec<[SharedString; 1]>,
+ }
+ 
+@@ -3786,6 +3825,8 @@
+             let line_height = window.line_height();
+             let hitbox = hitbox.clone();
+             let current_view = window.current_view();
++            // Its scroll range, for chaining (reveal.rs).
++            let max = super::reveal::scroll_max(self.content_size, hitbox.bounds, style, window);
+             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+                     let mut scroll_offset = scroll_offset.borrow_mut();
+@@ -3905,6 +3946,11 @@
+                     if *scroll_offset != old_scroll_offset {
+                         cx.notify(current_view);
+                     }
++                    // Scroll chaining (reveal.rs): the innermost view that moved within its range takes the scroll;
++                    // one at its edge (or only overscrolling) leaves it to the views around it.
++                    if super::reveal::moved_within(old_scroll_offset, *scroll_offset, max) {
++                        cx.stop_propagation();
++                    }
+                 }
+             });
+         }
+@@ -4131,6 +4177,18 @@
+         if self.aria.required {
+             node.set_required();
+         }
++        if self.aria.disabled {
++            node.set_disabled();
++        }
++        if self.aria.busy {
++            node.set_busy();
++        }
++        if self.aria.modal {
++            node.set_modal();
++        }
++        if self.aria.hidden {
++            node.set_hidden();
++        }
+         if !self.click_listeners.is_empty() {
+             node.add_action(accesskit::Action::Click);
+         }
+@@ -5924,7 +5982,7 @@
+     #[test]
+     fn test_write_a11y_info_form_properties() {
+         type Check = fn(&accesskit::Node) -> bool;
+-        let rows: [(&str, fn(Stateful<Div>) -> Stateful<Div>, Check); 6] = [
++        let rows: [(&str, fn(Stateful<Div>) -> Stateful<Div>, Check); 10] = [
+             (
+                 "has_popup listbox",
+                 |d| d.aria_has_popup(accesskit::HasPopup::Listbox),
+@@ -5951,6 +6009,10 @@
+                 |d| d.aria_required(false),
+                 |n| !n.is_required(),
+             ),
++            ("disabled", |d| d.aria_disabled(true), |n| n.is_disabled()),
++            ("busy", |d| d.aria_busy(true), |n| n.is_busy()),
++            ("modal", |d| d.aria_modal(true), |n| n.is_modal()),
++            ("hidden", |d| d.aria_hidden(true), |n| n.is_hidden()),
+         ];
+         for (name, build, check) in rows {
+             let mut element = build(div().id("field"));
 diff --git a/gpui-pre/src/elements/mod.rs b/gpui-pre/src/elements/mod.rs
 --- a/gpui-pre/src/elements/mod.rs
 +++ b/gpui-pre/src/elements/mod.rs
@@ -59,11 +174,14 @@ diff --git a/gpui-pre/src/elements/reveal.rs b/gpui-pre/src/elements/reveal.rs
 new file mode 100644
 --- /dev/null
 +++ b/gpui-pre/src/elements/reveal.rs
-@@ -0,0 +1,97 @@
-+//! A scroll container revealing a descendant that asked for it with [`Window::request_autoscroll`] (a focused text
-+//! field, its caret): Flutter's `RenderObject.showOnScreen` / `Scrollable.ensureVisible`. The nearest scroll
-+//! container scrolls the least that shows the asked bounds (from the next frame), then passes them on, moved, so the
-+//! containers around it reveal them too. Upstream only `List` honoured the request.
+@@ -0,0 +1,107 @@
++//! Nested scroll views. A scroll container reveals a descendant that asked for it with
++//! [`Window::request_autoscroll`] (a focused text field, its caret): Flutter's `RenderObject.showOnScreen` /
++//! `Scrollable.ensureVisible`. The nearest scroll container scrolls the least that shows the asked bounds (from the
++//! next frame), then passes them on, moved, so the containers around it reveal them too. Upstream only `List`
++//! honoured the request. And a scroll event chains (Android's nested scrolling, a browser's scroll chaining): the
++//! innermost view it moves takes it (div.rs's scroll listener stops it there); one at its edge leaves it to the views
++//! around it, where upstream moved every view under the pointer at once.
 +
 +use crate::{Bounds, Pixels, Point, Size, Style, Window, px, size};
 +
@@ -80,6 +198,13 @@ new file mode 100644
 +        .map(|edge| window.pixel_snap(*edge));
 +    let padded = content_size + size(padding.left + padding.right, padding.top + padding.bottom);
 +    Point::from(padded - bounds.size).max(&Point::default())
++}
++
++/// Whether a scroll moved a view from `old` to `new` within its range (offsets are zero or negative down to
++/// `-max`): what it takes from a chain of nested views.
++pub(crate) fn moved_within(old: Point<Pixels>, new: Point<Pixels>, max: Point<Pixels>) -> bool {
++    let clamp = |offset: Point<Pixels>| offset.clamp(&-max, &Point::default());
++    clamp(old) != clamp(new)
 +}
 +
 +/// The scroll offset (content moved by it, so it is zero or negative) that shows `target` in `bounds`, moving as

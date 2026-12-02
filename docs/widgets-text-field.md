@@ -31,8 +31,12 @@ line breaks into spaces; a multi-line one keeps them (`\r\n` → `\n`).
 
 ## Scrolling and the keyboard
 
-The text scrolls inside the field (horizontally on one line, vertically past `max_rows`) so the caret stays in view;
-a wheel or touchpad scroll over overflowing text scrolls it. A focused field also asks the scroll views around it to
+The text sits in a GPUI scroll view inside the field (horizontal on one line, vertical past `max_rows`), so a
+wheel, a touchpad or a finger scrolls overflowing text with the platform's physics and flings, and the caret is kept
+in view by asking that view to reveal it. A finger drag over overflowing text scrolls rather than selects, as in
+`UITextView`, `EditText` and Flutter (an overflowing line takes horizontal drags, overflowing lines vertical ones;
+the field keeps the rest: horizontal caret drags on Android); long press, double tap and handles still select. At
+the text's edge the drag goes on to the scroll view around the field (patch 0111's chaining). A focused field also asks the scroll views around it to
 show its caret plus Flutter's 20 px `scrollPadding`, grown by what the on-screen keyboard covers
 (`window.insets().ime`): when it gains focus, on each edit, and when the keyboard's inset changes. Fork patch
 [0111](../patches/0111-scroll-reveals-requested-bounds.patch) makes every scrolling `Div` honour

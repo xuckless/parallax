@@ -26,9 +26,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClipboardItem, Context, CursorStyle, ElementId, Entity, EntityInputHandler,
-    EventEmitter, FocusHandle, Hsla, MouseButton, MouseDownEvent, Pixels, Point, SharedString,
-    StyleRefinement, Styled, Subscription, TextInputConfiguration, UTF16Selection, Window, div,
-    prelude::*, px,
+    EventEmitter, FocusHandle, Hsla, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle,
+    SharedString, StyleRefinement, Styled, Subscription, TextInputConfiguration, TouchDragKind,
+    UTF16Selection, Window, div, point, prelude::*, px,
 };
 use parallax_ext::text_field_a11y::TextFieldA11yExt as _;
 use parallax_ext::text_formatter::{TextEditingValue, limit_length};
@@ -149,8 +149,11 @@ pub struct TextField {
     last_layout: Option<Rc<Shaped>>,
     /// The text area last drawn.
     last_bounds: Option<gpui::Bounds<Pixels>>,
-    /// How far the text is scrolled inside the field.
-    scroll: Point<Pixels>,
+    /// Where the text (all of it, scrolled) started on screen last frame.
+    last_origin: Point<Pixels>,
+    /// The scroll view the text sits in: horizontal for one line, vertical for wrapped lines. GPUI's, so wheel,
+    /// touchpad and finger drags (with the platform's fling and overscroll physics) scroll it.
+    scroll: ScrollHandle,
     reveal: Reveal,
     /// The on-screen keyboard's inset the field last saw while focused: a change reveals the field again.
     ime_inset: Pixels,
@@ -225,7 +228,8 @@ impl TextField {
             selection_ui: behaviour.and_then(|behaviour| TextSelection::for_behaviour(&behaviour)),
             last_layout: None,
             last_bounds: None,
-            scroll: Point::default(),
+            last_origin: Point::default(),
+            scroll: ScrollHandle::new(),
             reveal: Reveal::Idle,
             ime_inset: px(0.),
             ime_caret: None,
@@ -586,6 +590,24 @@ impl TextField {
             .unwrap_or(self.content.len())
     }
 
+    /// How a touch drag on the field competes for the touch, if at all: the selection engine's recognizer
+    /// (Flutter's `TapAndHorizontalDrag` or `TapAndPan`), except where the text overflows its scroll view, whose
+    /// drag scrolls it as `EditableText`'s own `Scrollable` wins its axis in Flutter's arena: an overflowing single
+    /// line leaves every drag to the scroll views (horizontal scrolls the text, vertical the page); overflowing
+    /// lines leave vertical drags to their scroll view and keep horizontal ones (the caret drag).
+    fn touch_drag_kind(&self) -> Option<TouchDragKind> {
+        let engine = self
+            .selection_ui
+            .as_ref()
+            .map(TextSelection::touch_drag_kind);
+        let overflow = self.scroll.max_offset();
+        match (self.lines, overflow.x > px(0.), overflow.y > px(0.)) {
+            (LineMode::Single, true, _) => None,
+            (LineMode::Multi { .. }, _, true) => engine.map(|_| TouchDragKind::Horizontal),
+            (LineMode::Single, false, _) | (LineMode::Multi { .. }, _, false) => engine,
+        }
+    }
+
     /// The last drawn text as the selection engine's layout.
     fn layout(&self) -> ShapedField<'_> {
         let bounds = self.last_bounds.unwrap_or_default();
@@ -593,7 +615,7 @@ impl TextField {
             content: &self.content,
             shaped: self.last_layout.as_deref(),
             bounds,
-            origin: bounds.origin - self.scroll,
+            origin: self.last_origin,
             visibility: self.visibility(),
         }
     }
@@ -722,18 +744,23 @@ impl TextField {
                 window.notify_text_input_changed(&self.focus_handle);
             }
             Command::Scroll { unit, forward } => {
-                let layout = self.layout();
-                let step = match unit {
-                    Unit::Page => layout.bounds.size.height,
-                    _ => Pixels::MAX / 4.,
+                // A page, or all the way: the text's scroll view moves, the caret stays (macOS's Home, End, Page
+                // Up and Down). Offsets are negative, as GPUI's.
+                let (view, max) = (self.scroll.bounds().size, self.scroll.max_offset());
+                let offset = self.scroll.offset();
+                let step = |page: Pixels, max: Pixels| match unit {
+                    Unit::Page => page,
+                    _ => max,
                 };
-                let axis_y = matches!(self.lines, LineMode::Multi { .. });
-                let delta = if forward { step } else { -step };
-                match axis_y {
-                    true => self.scroll.y += delta,
-                    false => self.scroll.x += delta,
-                }
-                self.scroll = self.scroll.max(&Point::default());
+                let sign = if forward { -1. } else { 1. };
+                let moved = match self.lines {
+                    LineMode::Single => point(offset.x + step(view.width, max.x) * sign, offset.y),
+                    LineMode::Multi { .. } => {
+                        point(offset.x, offset.y + step(view.height, max.y) * sign)
+                    }
+                };
+                self.scroll
+                    .set_offset(moved.clamp(&-max, &Point::default()));
                 cx.notify();
             }
             Command::Transpose => self.transpose(window, cx),
@@ -900,7 +927,7 @@ impl TextField {
             content: &self.content,
             shaped: self.last_layout.as_deref(),
             bounds: self.last_bounds.unwrap_or_default(),
-            origin: self.last_bounds.unwrap_or_default().origin - self.scroll,
+            origin: self.last_origin,
             visibility: self.visibility(),
         };
         let Some(engine) = self.selection_ui.as_mut() else {
@@ -1291,6 +1318,13 @@ impl Render for TextField {
                 .update(cx, |blink, cx| blink.set_policy(motion.caret_blink, cx));
         }
         let scale = cx.text_scale_factor();
+        let text_size = px(f32::from(look.text_size) * scale);
+        // The text's line height at the field's size, as GPUI's text style works it out: the scroll view's rows.
+        let line_height = {
+            let mut style = window.text_style();
+            style.font_size = text_size.into();
+            style.line_height_in_pixels(window.rem_size())
+        };
         let focused = self.focus_handle.is_focused(window);
         let editing = self.editing;
         let states = self.states(window);
@@ -1372,14 +1406,31 @@ impl Render for TextField {
             .rounded(look.radius)
             .bg(look.surface)
             .text_color(look.on_surface)
-            .text_size(px(f32::from(look.text_size) * scale))
+            .text_size(text_size)
             .children(leading)
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(TextElement { field: cx.entity() })
-                    .refine_style(&self.parts.resolve(TextFieldPart::Input, &states)),
+                // The text's scroll view: GPUI's, so it scrolls by wheel, touchpad and finger with the platform's
+                // physics; the field keeps the caret in it by asking it to reveal the caret.
+                match self.lines {
+                    LineMode::Single => div().id("text").overflow_x_scroll(),
+                    LineMode::Multi {
+                        min_rows, max_rows, ..
+                    } => div()
+                        .id("text")
+                        .overflow_y_scroll()
+                        .min_h(line_height * min_rows as f32)
+                        .when_some(max_rows, |this, max| {
+                            this.max_h(line_height * max.max(min_rows) as f32)
+                        }),
+                }
+                .track_scroll(&self.scroll)
+                // The platform's scroll physics (flings) with no overscroll indicator: at the text's edge a drag
+                // goes on to the views around the field (patch 0111's chaining), as Android's `EditText` hands off.
+                .overscroll(gpui::overscroll::Overscroll::Bounce)
+                .flex_1()
+                .min_w_0()
+                .child(TextElement { field: cx.entity() })
+                .refine_style(&self.parts.resolve(TextFieldPart::Input, &states)),
             )
             .children(trailing)
             .refine_style(&self.parts.resolve(TextFieldPart::Field, &states));

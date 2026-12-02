@@ -7,16 +7,16 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId,
-    ElementInputHandler, Entity, GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId,
-    LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels,
-    Point, PointerDevice, ScrollEvent, ShapedLine, SharedString, Size, Style, TextAlign, TextRun,
-    TouchDragEvent, TouchDragStart, TouchPhase, UnderlineStyle, Window, WrappedLine, canvas, fill,
-    point, px, relative, size,
+    App, AvailableSpace, Bounds, DispatchPhase, Element, ElementId, ElementInputHandler, Entity,
+    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, LongPressEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, PointerDevice,
+    ShapedLine, SharedString, Size, Style, TextAlign, TextRun, TouchDragEvent, TouchDragKind,
+    TouchDragStart, TouchPhase, UnderlineStyle, Window, WrappedLine, canvas, fill, point, px,
+    relative, size,
 };
 use parallax_ext::text_selection::{
     Affinity, Clipboard, Handle, HandleGeometry, HandleType, Input, MagnifierGeometry, TextLayout,
-    TextSelection, TextVisibility, toolbar_origin,
+    TextVisibility, toolbar_origin,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -374,9 +374,10 @@ struct DrawnButton {
 
 pub(super) struct Prepaint {
     shaped: Rc<Shaped>,
-    origin: Point<Pixels>,
-    scroll: Point<Pixels>,
-    max_scroll: Point<Pixels>,
+    /// The visible text area.
+    view: Bounds<Pixels>,
+    /// How a touch drag on the field competes (`TextField::touch_drag_kind`).
+    drag_kind: Option<TouchDragKind>,
     markers: Vec<PaintQuad>,
     caret: Option<Bounds<Pixels>>,
     overlay: DrawnOverlay,
@@ -488,31 +489,31 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let mut style = Style::default();
-        style.size.width = relative(1.).into();
+        // The text's whole size: the scroll view around it (render) shows a window of it. Wrapped text is the
+        // field's width and as tall as its rows.
         let line_height = window.line_height();
         let field = self.field.read(cx);
-        let LineMode::Multi {
-            min_rows, max_rows, ..
-        } = field.lines
-        else {
-            style.size.height = line_height.into();
-            return (window.request_layout(style, [], cx), ());
-        };
-        // A multi-line field is as tall as its wrapped rows, between its least and most (Flutter's
-        // `minLines`/`maxLines`); past the most it scrolls.
-        let placeholder = field.part_looks(window, cx).placeholder;
-        let (text, runs) = text_and_runs(field, window, placeholder);
+        let parts = field.part_looks(window, cx);
+        let (text, runs) = text_and_runs(field, window, parts.placeholder);
         let font_size = window.text_style().font_size.to_pixels(window.rem_size());
+        let mut style = Style::default();
+        if let LineMode::Single = field.lines {
+            // As wide as its text (at least the field): the scroll view clips and scrolls it.
+            let shaped = Shaped::new(text, &runs, font_size, None, line_height, window);
+            style.size.width = (shaped.width + parts.caret_width).into();
+            style.min_size.width = relative(1.).into();
+            style.size.height = line_height.into();
+            style.flex_shrink = 0.;
+            return (window.request_layout(style, [], cx), ());
+        }
+        style.size.width = relative(1.).into();
         let layout = window.request_measured_layout(style, move |known, available, window, _| {
             let width = known.width.or(match available.width {
                 AvailableSpace::Definite(width) => Some(width),
                 AvailableSpace::MinContent | AvailableSpace::MaxContent => None,
             });
             let shaped = Shaped::new(text.clone(), &runs, font_size, width, line_height, window);
-            let rows = shaped.rows.len().max(min_rows);
-            let rows = max_rows.map_or(rows, |max| rows.min(max.max(min_rows)));
-            size(width.unwrap_or(shaped.width), line_height * rows as f32)
+            size(width.unwrap_or(shaped.width), shaped.height())
         });
         (layout, ())
     }
@@ -546,54 +547,43 @@ impl Element for TextElement {
         ));
         let focused = field.focus_handle.is_focused(window);
         let showing = (!field.content.is_empty()).then_some(&*shaped);
-        // The scroll keeps the caret in view (Flutter's `_scheduleShowCaretOnScreen` inside the field's own
-        // viewport), then stays within the text.
-        let unscrolled = ShapedField {
+        // The field's visible text area: the scroll view's bounds (this element is the whole text, scrolled).
+        let view = match field.scroll.bounds() {
+            view if view.size.width > px(0.) => view,
+            _ => bounds,
+        };
+        let layout = ShapedField {
             content: &field.content,
             shaped: showing,
-            bounds,
+            bounds: view,
             origin: bounds.origin,
             visibility,
         };
         let caret_width = parts.caret_width;
-        let caret = unscrolled.local(field.selection.extent, Affinity::Downstream);
-        let max_scroll = point(
-            (shaped.width + caret_width - bounds.size.width).max(px(0.)),
-            (shaped.height() - bounds.size.height).max(px(0.)),
-        );
-        let mut scroll = field.scroll;
-        if field.reveal != Reveal::Idle {
-            let follow = |scroll: Pixels, start: Pixels, end: Pixels, view: Pixels| {
-                scroll.max(end - view).min(start)
-            };
-            scroll.x = follow(scroll.x, caret.x, caret.x + caret_width, bounds.size.width);
-            scroll.y = follow(
-                scroll.y,
-                caret.y,
-                caret.y + shaped.line_height,
-                bounds.size.height,
-            );
-        }
-        let scroll = scroll.clamp(&Point::default(), &max_scroll);
-        let origin = bounds.origin - scroll;
-        let layout = ShapedField {
-            origin,
-            ..unscrolled
-        };
-        // Ask the scroll views around the field to show the caret, clear of the on-screen keyboard (Flutter's
-        // `showOnScreen` with `scrollPadding`): on focus, an edit, or the keyboard's inset changing (patch 0111).
+        // Keep the caret in view: the scroll view around the text reveals it, then the ones around the field
+        // (patch 0111). On focus, an edit or the keyboard's inset changing, the field is shown with Flutter's
+        // `scrollPadding` and above the on-screen keyboard (`showOnScreen`).
         let ime = window.insets().ime.bottom;
         // Focus just came: no caret was painted for the IME last frame.
         let focus_came = focused && field.ime_caret.is_none();
-        if focused && (focus_came || field.reveal == Reveal::OnScreen || ime != field.ime_inset) {
-            let caret = layout.caret_rect(field.selection.extent, Affinity::Downstream);
-            let target = caret.dilate(SCROLL_PADDING);
-            let clear_bottom = window.viewport_size().height - ime;
-            let covered = (target.bottom() - clear_bottom).max(px(0.));
-            window.request_autoscroll(Bounds::new(
-                target.origin,
-                size(target.size.width, target.size.height + covered),
-            ));
+        let caret_rect = layout.caret_rect(field.selection.extent, Affinity::Downstream);
+        let caret_rect = Bounds::new(caret_rect.origin, size(caret_width, caret_rect.size.height));
+        match (
+            focused && (focus_came || field.reveal == Reveal::OnScreen || ime != field.ime_inset),
+            field.reveal,
+        ) {
+            (true, _) => {
+                let padded = caret_rect.dilate(SCROLL_PADDING);
+                let clear_bottom = window.viewport_size().height - ime;
+                let covered = (padded.bottom() - clear_bottom).max(px(0.));
+                // The padding above and below only: sideways the text's own scroll view shows just the caret.
+                window.request_autoscroll(Bounds::from_corners(
+                    point(caret_rect.left(), padded.top()),
+                    point(caret_rect.right(), padded.bottom() + covered),
+                ));
+            }
+            (false, Reveal::Caret | Reveal::OnScreen) => window.request_autoscroll(caret_rect),
+            (false, Reveal::Idle) => {}
         }
         let selected = field.selected();
         let caret_shown = focused && selected.is_empty() && field.blink.read(cx).visible();
@@ -605,10 +595,8 @@ impl Element for TextElement {
                 .map(|rect| fill(rect, parts.selection))
                 .collect(),
         };
-        let caret = caret_shown.then(|| {
-            let rect = layout.caret_rect(field.selection.extent, Affinity::Downstream);
-            Bounds::new(rect.origin, size(caret_width, rect.size.height))
-        });
+        let caret = caret_shown.then_some(caret_rect);
+        let drag_kind = field.touch_drag_kind();
         let engine_field = field.engine_field(window);
         let overlay = field
             .selection_ui
@@ -704,9 +692,8 @@ impl Element for TextElement {
         window.defer_draw(on_top, Point::default(), 1, None);
         Prepaint {
             shaped,
-            origin,
-            scroll,
-            max_scroll,
+            view,
+            drag_kind,
             markers,
             caret,
             overlay,
@@ -737,47 +724,34 @@ impl Element for TextElement {
             );
         }
         let focused = focus_handle.is_focused(window);
-        // The text scrolls under the field's edges: clip it to the text area (the caret may sit on its right edge).
-        let mask = ContentMask {
-            bounds: Bounds::new(
-                bounds.origin,
-                size(
-                    bounds.size.width + prepaint.caret.map_or(px(0.), |caret| caret.size.width),
-                    bounds.size.height,
-                ),
-            ),
-        };
-        window.with_content_mask(Some(mask), |window| {
-            for marker in &prepaint.markers {
-                window.paint_quad(marker.clone());
-            }
-            if let Some(caret) = prepaint.caret {
-                window.paint_quad(fill(caret, caret_color));
-            }
-            prepaint.shaped.paint(prepaint.origin, window, cx);
-        });
-        if editing.selects() {
-            listen_for_selection_gestures(&self.field, bounds, &prepaint.overlay, window);
+        for marker in &prepaint.markers {
+            window.paint_quad(marker.clone());
         }
-        listen_for_wheel(
-            &self.field,
-            bounds,
-            prepaint.max_scroll,
-            prepaint.shaped.line_height,
-            window,
-        );
+        if let Some(caret) = prepaint.caret {
+            window.paint_quad(fill(caret, caret_color));
+        }
+        prepaint.shaped.paint(bounds.origin, window, cx);
+        if editing.selects() {
+            listen_for_selection_gestures(
+                &self.field,
+                prepaint.view,
+                &prepaint.overlay,
+                prepaint.drag_kind,
+                window,
+            );
+        }
         let shaped = prepaint.shaped.clone();
         let caret = focused.then(|| {
             prepaint.caret.unwrap_or_else(|| {
-                Bounds::new(prepaint.origin, size(px(0.), prepaint.shaped.line_height))
+                Bounds::new(bounds.origin, size(px(0.), prepaint.shaped.line_height))
             })
         });
-        let (scroll, ime) = (prepaint.scroll, window.insets().ime.bottom);
+        let (view, ime) = (prepaint.view, window.insets().ime.bottom);
         let caret_moved = self.field.update(cx, |field, _| {
             // The layout belongs to the content only when the placeholder is not showing.
             field.last_layout = (!field.content.is_empty()).then_some(shaped);
-            field.last_bounds = Some(bounds);
-            field.scroll = scroll;
+            field.last_bounds = Some(view);
+            field.last_origin = bounds.origin;
             field.reveal = Reveal::Idle;
             if focused {
                 field.ime_inset = ime;
@@ -790,39 +764,6 @@ impl Element for TextElement {
             window.invalidate_character_coordinates();
         }
     }
-}
-
-/// A wheel or touchpad scroll over a field whose text overflows scrolls the text (Flutter's `Scrollable` inside
-/// `EditableText`); at an edge, or when nothing overflows, the scroll goes on to the views around it.
-fn listen_for_wheel(
-    field: &Entity<TextField>,
-    bounds: Bounds<Pixels>,
-    max: Point<Pixels>,
-    line_height: Pixels,
-    window: &mut Window,
-) {
-    if max == Point::default() {
-        return;
-    }
-    let entity = field.clone();
-    window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
-        if phase != DispatchPhase::Bubble || !bounds.contains(&event.position) {
-            return;
-        }
-        let delta = event.delta.pixel_delta(line_height);
-        let moved = entity.update(cx, |field, cx| {
-            let scroll = (field.scroll - delta).clamp(&Point::default(), &max);
-            let moved = scroll != field.scroll;
-            field.scroll = scroll;
-            if moved {
-                cx.notify();
-            }
-            moved
-        });
-        if moved {
-            cx.stop_propagation();
-        }
-    });
 }
 
 /// The device of the pointer event being dispatched: a touch or pen's, or the mouse's (the platform reports no
@@ -891,6 +832,7 @@ fn listen_for_selection_gestures(
     field: &Entity<TextField>,
     bounds: Bounds<Pixels>,
     overlay: &DrawnOverlay,
+    drag_kind: Option<TouchDragKind>,
     window: &mut Window,
 ) {
     let send = |field: &Entity<TextField>, input, window: &mut Window, cx: &mut App| {
@@ -978,12 +920,7 @@ fn listen_for_selection_gestures(
                     // Competes, as Flutter's tap-and-drag recognizer does: taps and long presses stay the
                     // field's until the touch passes the drag's slop.
                     (false, None) if pressable.contains(&event.start_position) => {
-                        let kind = entity
-                            .read(cx)
-                            .selection_ui
-                            .as_ref()
-                            .map(TextSelection::touch_drag_kind);
-                        if let Some(kind) = kind {
+                        if let Some(kind) = drag_kind {
                             window.compete_for_touch_drag(kind);
                             cx.stop_propagation();
                         }
