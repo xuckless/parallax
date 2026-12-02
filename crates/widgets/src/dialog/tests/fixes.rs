@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gpui::{
     BackGestureEvent, BackGestureSource, Context, Modifiers, Render, ScrollDelta, ScrollEvent,
-    TestAppContext, WindowInsets,
+    ScrollHandle, TestAppContext, WindowInsets,
     accesskit::{Action, Role as A11yRole},
     point, px, size,
 };
@@ -218,19 +218,19 @@ fn the_keyboard_lifts_dialogs_and_sheets(cx: &mut TestAppContext) {
     }
 }
 
-/// Content behind the scrim: a scroll counter.
+/// Content behind the scrim: a page whose scroll offset the test reads. (Not an `on_scroll` count: patch 0111's
+/// scroll chaining stops the event at the container that moved, before its own wheel listeners hear it.)
 struct Behind {
-    scrolled: Rc<Cell<usize>>,
+    scroll: ScrollHandle,
 }
 
 impl Render for Behind {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let scrolled = self.scrolled.clone();
         div()
             .id("behind")
             .size_full()
             .overflow_y_scroll()
-            .on_scroll(move |_, _, _| scrolled.set(scrolled.get() + 1))
+            .track_scroll(&self.scroll)
             .child(div().h(px(2000.)))
     }
 }
@@ -239,11 +239,11 @@ impl Render for Behind {
 #[gpui::test]
 fn the_scrim_blocks_scrolling_behind(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let scrolled = Rc::new(Cell::new(0));
+    let scroll = ScrollHandle::new();
     let (_, cx) = cx.add_window_view({
-        let scrolled = scrolled.clone();
+        let scroll = scroll.clone();
         move |window, cx| {
-            let content = cx.new(|_| Behind { scrolled });
+            let content = cx.new(|_| Behind { scroll });
             Root::new(content, window, cx)
         }
     });
@@ -258,13 +258,14 @@ fn the_scrim_blocks_scrolling_behind(cx: &mut TestAppContext) {
         draw(cx);
     };
     wheel(cx);
-    assert_eq!(scrolled.get(), 1, "the page scrolls without a dialog");
+    let scrolled = scroll.offset().y;
+    assert!(scrolled < px(0.), "the page scrolls without a dialog");
     cx.update(|window, cx| {
         Modals::open(window, cx, |dialog, _, _| dialog.title("Modal")).expect("a root")
     });
     settle(cx);
     wheel(cx);
-    assert_eq!(scrolled.get(), 1, "the scrim takes the wheel");
+    assert_eq!(scroll.offset().y, scrolled, "the scrim takes the wheel");
 }
 
 /// gpui-kit component `!closing && on_ok`: a second Enter during the exit runs neither `on_ok` nor `on_close`.
