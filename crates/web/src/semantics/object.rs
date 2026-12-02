@@ -40,7 +40,9 @@ const FIELDS: [(Field, Changed); 20] = [
     (Field::Flags, |a, b| {
         a.flags != b.flags || a.input_type != b.input_type
     }),
-    (Field::Actions, |a, b| a.actions != b.actions),
+    (Field::Actions, |a, b| {
+        a.actions != b.actions || a.custom_actions != b.custom_actions
+    }),
     (Field::ScrollPosition, |a, b| {
         a.scroll_position != b.scroll_position
     }),

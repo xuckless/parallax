@@ -36,7 +36,9 @@ not enabled); hello's switch shows the same through idb ([ios-a11y-checks.md](io
 | Toggled radio button | toggle-button trait, value "1"/"0" (VoiceOver: "switch button") | Flutter: a button, no value; Parallax adds the selected trait when checked, UIKit's own convention for one-of-many options |
 | Slider activation | false, so UIKit taps its centre and the value jumps to the middle | Flutter: swallow it (true, no action) |
 
-Also from Flutter: a labelled leaf with no other trait (not a text field) reads as static text.
+Also from Flutter: a labelled leaf with no other trait (not a text field) reads as static text. Parallax's own rows
+(no Flutter test) are named `parallax: …`: an unfocused password field's surrogate, and custom actions (accessibility_bridge.mm's
+`FlutterCustomAccessibilityAction`, [custom_action.rs](../crates/ios/src/custom_action.rs)).
 
 ## Not ported
 

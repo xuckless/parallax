@@ -1328,6 +1328,93 @@ fn aria_states() {
     }
 }
 
+/// Parallax's custom actions (Flutter's web engine has none): a node's actions and whether it is disabled → the
+/// buttons in its element (their `aria-label`s, in order); a click on each sends its id.
+struct CustomActionRow {
+    name: &'static str,
+    role: Role,
+    disabled: bool,
+    actions: &'static [(i32, &'static str)],
+    buttons: &'static [&'static str],
+}
+
+const CUSTOM_ACTION_ROWS: &[CustomActionRow] = &[
+    CustomActionRow {
+        name: "a list item's actions are buttons, in order",
+        role: Role::ListItem,
+        disabled: false,
+        actions: &[(1, "Delete"), (2, "Archive")],
+        buttons: &["Delete", "Archive"],
+    },
+    CustomActionRow {
+        name: "a button's action",
+        role: Role::Button,
+        disabled: false,
+        actions: &[(7, "Share")],
+        buttons: &["Share"],
+    },
+    CustomActionRow {
+        name: "a disabled node offers none",
+        role: Role::ListItem,
+        disabled: true,
+        actions: &[(1, "Delete")],
+        buttons: &[],
+    },
+];
+
+#[wasm_bindgen_test]
+fn custom_actions() {
+    use gpui::accesskit::{ActionData, CustomAction};
+    for row in CUSTOM_ACTION_ROWS {
+        let mut t = SemanticsTester::new();
+        let item = node(row.role, RECT, |n| {
+            n.add_action(Action::CustomAction);
+            if row.disabled {
+                n.set_disabled();
+            }
+            for (id, description) in row.actions {
+                n.push_custom_action(CustomAction {
+                    id: *id,
+                    description: (*description).into(),
+                });
+            }
+        });
+        apply(&mut t, root_with(item));
+        let buttons = t.element(1).query_selector_all(":scope > button").unwrap();
+        let buttons: Vec<web_sys::HtmlElement> = (0..buttons.length())
+            .map(|i| buttons.get(i).unwrap().unchecked_into())
+            .collect();
+        let labels: Vec<String> = buttons
+            .iter()
+            .map(|button| button.get_attribute("aria-label").unwrap())
+            .collect();
+        assert_eq!(labels, row.buttons, "{}", row.name);
+        for button in &buttons {
+            button.click();
+        }
+        let sent: Vec<(u64, Action, Option<ActionData>)> = t
+            .actions
+            .borrow_mut()
+            .drain(..)
+            .map(|request| (request.target_node.0, request.action, request.data))
+            .collect();
+        let expected: Vec<(u64, Action, Option<ActionData>)> = row
+            .actions
+            .iter()
+            .take(row.buttons.len())
+            .map(|(id, _)| (1, Action::CustomAction, Some(ActionData::CustomAction(*id))))
+            .collect();
+        assert_eq!(sent, expected, "{}: clicks", row.name);
+        apply(&mut t, root_with(node(row.role, RECT, |_| {})));
+        assert_eq!(
+            t.element(1).query_selector("button").unwrap(),
+            None,
+            "{}: removed",
+            row.name
+        );
+    }
+}
+
 /// One row per Flutter `nodes with … role` case (semantics_test.dart's alert, tabs, table, list, menu, landmarks,
 /// forms, progressBar groups, and checkable.dart's radio group): AccessKit role → the element's tag and `role`.
 const ROLE_ELEMENTS: &[(&str, Role, &str, Option<&str>)] = &[

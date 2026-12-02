@@ -20,6 +20,9 @@
 // - `configureLabelAndValue`, `SemanticsNode.getTextFieldHint`: a text field's label and placeholder are its hint, not its description (`hint`).
 // - `configureCollection`, `configureCollectionItem`: a set's container and items get collection info (`collection`, `collection_item`), from GPUI's set size and positions.
 // - `configureExpanded`, `performAction`'s `ACTION_EXPAND` / `ACTION_COLLAPSE`: an expandable node's state and actions from API 36 (`expanded_state`), and the actions reach GPUI (adapter.rs).
+// - `configureCustomActions`, `performAction`'s default branch, `FIRST_RESOURCE_ID` (AccessibilityBridge.java): each
+//   AccessKit custom action is an `AccessibilityAction(id + FIRST_RESOURCE_ID, description)`, and that id performed
+//   asks GPUI for the custom action (`custom_actions`, adapter.rs).
 // - `configureClipboard`, `performSetText`: an editable field takes `ACTION_SET_TEXT` (`supports_set_text`), which sets its value and is predicted in the adapter's tree (action.rs, adapter.rs).
 //
 // Parallax's, for GPUI patch 0108's setters (neither AccessKit nor Flutter maps them on Android): any node with
@@ -305,6 +308,19 @@ impl NodeWrapper<'_> {
     /// Flutter's `configureClipboard` (`ACTION_SET_TEXT`): an editable field GPUI can set the value of.
     pub(crate) fn supports_set_text(&self) -> bool {
         self.is_editable() && self.0.supports_action(Action::SetValue, &filter)
+    }
+
+    /// Flutter's `configureCustomActions`: each custom action as its Android action id (`id + FIRST_RESOURCE_ID`) and
+    /// label. An id that has no such Android id (negative, or past `jint`'s end) is left out: it would collide with
+    /// a standard action.
+    pub(crate) fn custom_actions(&self) -> impl Iterator<Item = (jint, &str)> + '_ {
+        self.0.data().custom_actions().iter().filter_map(|action| {
+            let android = action
+                .id
+                .checked_add(FIRST_RESOURCE_ID)
+                .filter(|_| action.id >= 0)?;
+            Some((android, &*action.description))
+        })
     }
 
     /// Flutter's `configureHeading` (`headingLevel > 0`): AccessKit's heading role.
@@ -660,6 +676,24 @@ impl NodeWrapper<'_> {
                     "Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;",
                 )?
                 .l()?;
+            env.call_method(
+                node_info,
+                "addAction",
+                "(Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;)V",
+                &[(&action).into()],
+            )?;
+        }
+
+        for (id, label) in self.custom_actions() {
+            let action_class = env.find_class(
+                "android/view/accessibility/AccessibilityNodeInfo$AccessibilityAction",
+            )?;
+            let label = env.new_string(label)?;
+            let action = env.new_object(
+                &action_class,
+                "(ILjava/lang/CharSequence;)V",
+                &[id.into(), (&label).into()],
+            )?;
             env.call_method(
                 node_info,
                 "addAction",

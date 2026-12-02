@@ -112,6 +112,8 @@ pub enum Behavior {
     CanDisable,
     /// `aria-posinset` and `aria-setsize`: Parallax's, from AccessKit's set position (Flutter has none).
     SetPosition,
+    /// A `<button>` per custom action: Parallax's (Flutter's web engine shows none), on every role.
+    CustomActions,
 }
 
 /// What `SemanticRole.withBasics` adds, given the role's preferred label representation. `addRouteName` is dropped:
@@ -152,12 +154,13 @@ pub struct RoleSpec {
 }
 
 impl RoleSpec {
-    /// Every behaviour, basics first, in update order.
+    /// Every behaviour, basics first, in update order; custom actions last, on every role.
     pub fn all_behaviors(&self) -> Vec<Behavior> {
         let mut all = self
             .basics
             .map_or_else(Vec::new, |label| with_basics(label).to_vec());
         all.extend_from_slice(self.behaviors);
+        all.push(Behavior::CustomActions);
         all
     }
 }
