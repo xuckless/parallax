@@ -1,6 +1,6 @@
 # ROADMAP
 
-Parallax ships in twelve phases (0–10 plus NativeView), in order, across three rolling release lines. Each phase ends with a gate, and the
+Parallax ships in thirteen phases (0–11 plus NativeView), in order, across three rolling release lines. Each phase ends with a gate, and the
 next phase starts only after the gate passes. Each phase uses only what earlier phases produced.
 No dates are set. Tick a box only when the work is merged and verified (see `AGENTS.md`).
 
@@ -18,7 +18,7 @@ no fixed schedule and no planned last number.
 |---|---|---|
 | v0.1.x | 0–5 and NativeView: foundation, Android, gestures and behaviour, desktop touch, text input, native views, tooling | 0.1.1: the working prototype skeleton (Phase 1) |
 | v0.2.x | 6: accessibility | the first accessibility adapter that lands |
-| v0.3.x | 7–10: motion, stylable widgets, real OS UI, OS style presets | 0.3.0: the motion library (Phase 7) |
+| v0.3.x | 7–11: motion, stylable widgets, real OS UI, OS style presets, add-on UI crates | 0.3.0: the motion library (Phase 7) |
 
 - Every gate that passes ships a release. Merged, verified work between gates may ship one too.
 - The v0.1.x line ends when Gate 5 passes; v0.2.x starts then. v0.3.x starts when Gate 6 passes (owner decision,
@@ -542,6 +542,25 @@ Batch 2:
 - [ ] Date picker and calendar.
 - [ ] Slider, switch, checkbox, radio.
 
+Completeness round (owner, 2026-12-02: the widgets are Parallax's advertised building blocks, "as finished as
+possible"). An audit against GPUI Kit, the WAI-ARIA patterns, Flutter, React Aria, Radix and React Native libraries
+found 122 gaps a real app would hit; every one is closed, and each widget's doc carries a parity table.
+
+- [ ] Overlays flip, fit the space left and scroll, and keep clear of the safe area and on-screen keyboard.
+- [ ] Every widget's look and motion can be changed: root style, named parts per state, every transition, slots.
+- [ ] Text: each OS's editing shortcuts, the native edit menu on iOS and the text toolbar on Android, undo; a multi-line
+      text area.
+- [ ] Sheets with stops (half, full, fit content), max height, scroll hand-off, non-modal and keyboard-aware.
+- [ ] Time field and typed dates.
+- [ ] Accessibility properties GPUI lacked (has popup, controls, autocomplete, invalid, required, active option).
+
+Batch 3 (owner, 2026-12-02):
+
+- [ ] Navigation: app bar with a large title that collapses on scroll, bottom tab bar, tabs, segmented control; wired
+      to the `parallax-motion` navigator, safe areas and back.
+- [ ] Feedback: toast and snackbar (queue, swipe to dismiss), progress bar, spinner, skeleton, badge.
+- [ ] Lists and scrolling: pull to refresh, list rows and grouped sections with swipe actions, card, avatar.
+
 **Gate 8** (0.3.1): every widget works by keyboard, touch, mouse and screen reader on every target.
 
 ## Phase 9: Real OS UI (v0.3.x)
@@ -577,8 +596,27 @@ neutral (no Apple, Google or Microsoft marks).
 - [ ] Live system colours and dark mode, from React Native's `PlatformColor` / `DynamicColorIOS`
       (`ColorPropConverter.kt`, `RCTConvert`) and `RCTAppearance.mm` / `AppearanceModule.kt`.
 - [ ] Presets: iOS 27, Android, macOS 27, Windows 11, Linux.
+- [ ] A user shader and material hook in the same renderer patch, so apps can apply their own shaders to a widget's
+      parts (GPUI has no per-element shader hook; owner asked for custom shaders, 2026-12-02).
 
 **Gate 10:** each preset matches its OS's reference screenshots for the Phase 8 widgets in light and dark mode.
+
+## Phase 11: Add-on UI crates (v0.3.x)
+
+After Wave 21 (owner decision, 2026-12-02). `parallax-widgets` stays the everyday building blocks; larger ready-made
+UI ships as separate, optional crates, one or two per release, each built on `parallax-widgets`' theme, styling and
+accessibility. Port before write: GPUI Kit's `crates/component` has most of them (Apache-2.0); Zed's editor is GPL and
+never copied (patch rule 7). Crate names stay neutral.
+
+- [ ] Rich text and markdown: rendering, links, selection; HTML subset.
+- [ ] Code editor: syntax highlighting, gutter, multiple cursors, find and replace (from GPUI Kit's input editor).
+- [ ] Charts: line, bar, area, pie, with axes, hover and screen-reader data tables.
+- [ ] Data table: sorting, column resize, virtualized rows, selection, keyboard grid navigation.
+- [ ] Dockable, resizable panels: splits, tabs, drag to dock, saved layouts.
+- [ ] Colour picker.
+- [ ] Command palette: fuzzy search over actions, recent items, key hints.
+
+**Gate 11:** each crate works by keyboard, touch, mouse and screen reader on every target, like Gate 8.
 
 ## Open questions
 
