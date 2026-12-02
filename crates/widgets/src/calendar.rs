@@ -1031,34 +1031,6 @@ struct PageFade {
     opacity: Motion<f32>,
 }
 
-/// The `Button` states a widget's part forwards to a button's surface (a calendar's header, a date picker's trigger).
-const BUTTON_STATES: [State; 5] = [
-    State::Hovered,
-    State::Pressed,
-    State::FocusVisible,
-    State::Selected,
-    State::Disabled,
-];
-
-/// `button` with the app's styles for `part` (of the widget drawing it) on its visible surface, per state.
-pub(crate) fn styled_button<P: Copy + Eq>(
-    button: Button,
-    parts: &PartStyles<P>,
-    part: P,
-) -> Button {
-    let base = parts.resolve(part, &[]);
-    let button = button.part(ButtonPart::Surface, move |s| refined(s, &base));
-    BUTTON_STATES.into_iter().fold(button, |button, state| {
-        let style = parts.state_style(part, state);
-        button.part_state(ButtonPart::Surface, state, move |s| refined(s, &style))
-    })
-}
-
-fn refined(mut style: StateStyle, refinement: &StyleRefinement) -> StateStyle {
-    style.style().refine(refinement);
-    style
-}
-
 /// A calendar: header (previous, month and year toggles, next), then month grids, a month picker or a year picker.
 ///
 /// The calendar is one tab stop. In the day view the WAI-ARIA date picker grid keys move the keyboard day
@@ -1212,7 +1184,8 @@ impl RenderOnce for Calendar {
 
         let pager = |id: &'static str, kind, glyph: &'static str, disabled: bool| {
             let entity = self.state.clone();
-            styled_button(Button::new(id), parts, CalendarPart::NavButton)
+            Button::new(id)
+                .parts(parts.forward(CalendarPart::NavButton, ButtonPart::Surface))
                 .debug_selector(move || id.to_string())
                 .when_some(sub_id(&id.trim_start_matches("calendar-")), |this, id| {
                     this.accessibility_id(id)
@@ -1267,31 +1240,28 @@ impl RenderOnce for Calendar {
                 let entity = self.state.clone();
                 let focus = state.focus_handle.clone();
                 header = header.child(
-                    styled_button(
-                        Button::new(ElementId::Name(format!("calendar-{kind:?}").into())),
-                        parts,
-                        CalendarPart::ViewToggle,
-                    )
-                    .debug_selector(move || format!("calendar-{kind:?}"))
-                    .when_some(sub_id(&suffix), |this, id| this.accessibility_id(id))
-                    .variant(ButtonVariant::Ghost)
-                    .size(ControlSize::Small)
-                    .selected(view == toggles_to)
-                    .accessibility_label(label(kind, value))
-                    .child(label(kind, value))
-                    .on_click(move |_, window, cx| {
-                        entity.update(cx, |s, cx| {
-                            let next = if s.view() == toggles_to {
-                                CalendarView::Day
-                            } else {
-                                toggles_to
-                            };
-                            s.set_view(next);
-                            cx.notify();
-                        });
-                        // Into the grid, so the arrow keys move in the view just opened (APG).
-                        focus.focus(window, cx);
-                    }),
+                    Button::new(ElementId::Name(format!("calendar-{kind:?}").into()))
+                        .parts(parts.forward(CalendarPart::ViewToggle, ButtonPart::Surface))
+                        .debug_selector(move || format!("calendar-{kind:?}"))
+                        .when_some(sub_id(&suffix), |this, id| this.accessibility_id(id))
+                        .variant(ButtonVariant::Ghost)
+                        .size(ControlSize::Small)
+                        .selected(view == toggles_to)
+                        .accessibility_label(label(kind, value))
+                        .child(label(kind, value))
+                        .on_click(move |_, window, cx| {
+                            entity.update(cx, |s, cx| {
+                                let next = if s.view() == toggles_to {
+                                    CalendarView::Day
+                                } else {
+                                    toggles_to
+                                };
+                                s.set_view(next);
+                                cx.notify();
+                            });
+                            // Into the grid, so the arrow keys move in the view just opened (APG).
+                            focus.focus(window, cx);
+                        }),
                 );
             }
         } else {
@@ -1515,42 +1485,39 @@ impl RenderOnce for Calendar {
                     let entity = self.state.clone();
                     let focus = focus.clone();
                     picker_row = picker_row.child(
-                        styled_button(
-                            Button::new(ElementId::Name(
-                                format!("calendar-{kind:?}-{value}").into(),
-                            )),
-                            parts,
-                            CalendarPart::PickerItem,
-                        )
-                        .debug_selector(move || format!("calendar-{kind:?}-{value}"))
-                        .when_some(sub_id(&format!("{suffix}-{value}")), |this, id| {
-                            this.accessibility_id(id)
-                        })
-                        .variant(ButtonVariant::Ghost)
-                        .flex_1()
-                        // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
-                        .tab_stop(false)
-                        .when(value == cursor, |this| {
-                            this.aria_active_descendant().when(focused, |this| {
-                                this.part(ButtonPart::Root, move |s| s.border_color(colors.ring))
+                        Button::new(ElementId::Name(format!("calendar-{kind:?}-{value}").into()))
+                            .parts(parts.forward(CalendarPart::PickerItem, ButtonPart::Surface))
+                            .debug_selector(move || format!("calendar-{kind:?}-{value}"))
+                            .when_some(sub_id(&format!("{suffix}-{value}")), |this, id| {
+                                this.accessibility_id(id)
                             })
-                        })
-                        .selected(current)
-                        .disabled(!enabled)
-                        .accessibility_label(label(kind, value))
-                        .child(label(kind, value))
-                        .on_click(move |_, window, cx| {
-                            entity.update(cx, |s, cx| {
-                                match kind {
-                                    CalendarItemKind::Month => s.select_month(value as u8),
-                                    _ => s.select_year(value),
-                                }
-                                cx.notify();
-                            });
-                            // The pick swaps the picker for the day grid, dropping the focused button: the
-                            // keyboard day takes focus, as the APG date picker dialog keeps it in the grid.
-                            focus.focus(window, cx);
-                        }),
+                            .variant(ButtonVariant::Ghost)
+                            .flex_1()
+                            // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
+                            .tab_stop(false)
+                            .when(value == cursor, |this| {
+                                this.aria_active_descendant().when(focused, |this| {
+                                    this.part(ButtonPart::Root, move |s| {
+                                        s.border_color(colors.ring)
+                                    })
+                                })
+                            })
+                            .selected(current)
+                            .disabled(!enabled)
+                            .accessibility_label(label(kind, value))
+                            .child(label(kind, value))
+                            .on_click(move |_, window, cx| {
+                                entity.update(cx, |s, cx| {
+                                    match kind {
+                                        CalendarItemKind::Month => s.select_month(value as u8),
+                                        _ => s.select_year(value),
+                                    }
+                                    cx.notify();
+                                });
+                                // The pick swaps the picker for the day grid, dropping the focused button: the
+                                // keyboard day takes focus, as the APG date picker dialog keeps it in the grid.
+                                focus.focus(window, cx);
+                            }),
                     );
                 }
                 grid.child(picker_row)

@@ -333,6 +333,12 @@ impl Button {
         self
     }
 
+    /// Layers `parts` over the button's own part styles (a widget forwarding its part onto the button it draws).
+    pub(crate) fn parts(mut self, parts: PartStyles<ButtonPart>) -> Self {
+        self.parts = self.parts.then(&parts);
+        self
+    }
+
     /// Refines `part` while the button is in `state`: `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`,
     /// `Busy` or `Disabled`.
     pub fn part_state(
