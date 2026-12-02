@@ -23,9 +23,13 @@ pub mod theme_tokens;
 pub mod button;
 pub mod popover;
 
+// Overlays lane (Wave 19 batch 2): tooltip, menu, dialog and sheet.
+pub mod dialog;
+
 pub use a11y_disabled::A11yDisabledExt;
 pub use button::{Button, ButtonStyles, ButtonVariant};
 pub use component_traits::{Disableable, Selectable};
+pub use dialog::{CloseReason, DIALOG_PRIORITY, Dialog, DialogKind, Modals, Presentation};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
@@ -62,6 +66,7 @@ pub fn init(cx: &mut App) {
     focus_trap::init(cx);
     root::init(cx);
     popover::init(cx);
+    dialog::init(cx);
 }
 
 #[cfg(test)]

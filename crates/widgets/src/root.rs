@@ -562,7 +562,11 @@ mod tests {
                 Root::new(content, window, cx)
             });
             let id = root.read_with(cx, |root, _| {
-                assert_eq!(root.plugins.len(), 1);
+                // Once, beside the layers `init` registers (tooltips, dialogs).
+                let layers = root.plugins.iter();
+                let mounted =
+                    layers.filter(|plugin| plugin.view.clone().downcast::<Layer>().is_ok());
+                assert_eq!(mounted.count(), 1);
                 root.plugin::<Layer>()
                     .expect("the plugin is mounted")
                     .entity_id()

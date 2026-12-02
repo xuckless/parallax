@@ -63,7 +63,8 @@ fn harness(cx: &mut TestAppContext, disabled: bool) -> (&mut VisualTestContext, 
     (cx, counters)
 }
 
-fn press(cx: &mut VisualTestContext, key: &str) {
+/// A key pressed and released: GPUI's keyboard click fires on the release.
+pub(crate) fn press(cx: &mut VisualTestContext, key: &str) {
     let keystroke = cx.update(|_, cx| {
         Keystroke::parse_with_os(key, cx.platform_info().os).expect("a valid keystroke")
     });
