@@ -14,7 +14,7 @@ use gpui::{
 };
 use parallax_motion::{
     Motion, Transition,
-    navigator::{Navigator, Route},
+    navigator::{FocusScope, Navigator, Route, may_move_focus},
 };
 
 use crate::{
@@ -547,10 +547,14 @@ impl RenderOnce for TabBar {
 
 /// One navigator per tab, the selected one shown (React Navigation's bottom tabs, Flutter's `CupertinoTabScaffold`).
 /// Every tab's navigator stays drawn but hidden while another tab shows, so its pages and their element state are
-/// kept; only the shown one takes back presses and gestures. Show it with a [`TabBar`] whose `on_select` calls
-/// [`TabStacks::select`].
+/// kept; only the shown one takes back presses and gestures. Each tab is a focus scope (`CupertinoTabScaffold`'s
+/// `tabFocusNodes`): switching tabs while focus is in the shown tab (or nowhere) moves it to the new tab's last
+/// focused element, or else its first focusable; focus on the tab bar stays there. Show it with a [`TabBar`] whose
+/// `on_select` calls [`TabStacks::select`].
 pub struct TabStacks {
     navigators: Vec<Entity<Navigator>>,
+    /// One per navigator, same order.
+    scopes: Vec<FocusScope>,
     selected: usize,
 }
 
@@ -565,6 +569,7 @@ impl TabStacks {
             cx.observe(navigator, |_, _, cx| cx.notify()).detach();
         }
         Self {
+            scopes: navigators.iter().map(|_| FocusScope::new(cx)).collect(),
             navigators,
             selected: 0,
         }
@@ -580,8 +585,8 @@ impl TabStacks {
         &self.navigators
     }
 
-    /// Shows tab `ix`; when it already shows, pops its navigator to its root route (iOS, React Navigation).
-    /// An index past the last tab is ignored.
+    /// Shows tab `ix`, moving focus into it as the type's docs say; when it already shows, pops its navigator to its
+    /// root route (iOS, React Navigation). An index past the last tab is ignored.
     pub fn select(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(navigator) = self.navigators.get(ix) else {
             return;
@@ -592,7 +597,13 @@ impl TabStacks {
                 navigator.pop_until(|route| Some(route.id) == root, window, cx);
             });
         } else {
+            let shown = &mut self.scopes[self.selected];
+            let move_focus = may_move_focus(shown.handle(), window, cx);
+            shown.leave(window, cx);
             self.selected = ix;
+            if move_focus {
+                self.scopes[ix].enter(window, cx);
+            }
         }
         cx.notify();
     }
@@ -601,15 +612,20 @@ impl TabStacks {
 impl Render for TabStacks {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let selected = self.selected;
-        div()
-            .relative()
-            .size_full()
-            .children(self.navigators.iter().enumerate().map(|(ix, navigator)| {
-                div()
-                    .size_full()
-                    .when(ix != selected, |this| this.hidden())
-                    .child(navigator.clone())
-            }))
+        div().relative().size_full().children(
+            self.navigators
+                .iter()
+                .zip(&self.scopes)
+                .enumerate()
+                .map(|(ix, (navigator, scope))| {
+                    div()
+                        .size_full()
+                        .track_focus(scope.handle())
+                        .when(ix != selected, |this| this.hidden())
+                        .child(navigator.clone())
+                        .children(scope.first_focusable())
+                }),
+        )
     }
 }
 

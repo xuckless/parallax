@@ -39,7 +39,9 @@ screen readers and the keyboard (APG Tabs: one Tab stop, arrows, Home/End, autom
 tap, Enter or Space calls `on_select`, on the selected item too: `TabStacks::select` pops that stack to its root
 (iOS, React Navigation). `rail(true)`: Material's navigation rail at the start edge (Up/Down). `hide_on_scroll` slides
 the bottom bar away (`EnterAlways`). Pads itself by the bottom (rail: start) safe area. `TabStacks` keeps every
-stack drawn but hidden, so pages keep their element state; only the shown navigator hears back.
+stack drawn but hidden, so pages keep their element state; only the shown navigator hears back. Each tab is a focus
+scope ([motion-navigator.md](motion-navigator.md#how-it-works)): switching tabs from inside the shown one moves focus to
+the new tab's last focused element or first control; focus on the tab bar stays there.
 
 | Widget | Parts | States | Motion |
 |---|---|---|---|

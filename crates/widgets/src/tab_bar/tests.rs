@@ -6,7 +6,8 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use a11y_table::Tree;
 use gpui::{
-    Context, Edges, Modifiers, Render, TestAppContext, VisualTestContext, WindowInsets,
+    Context, Edges, FocusHandle, Modifiers, Render, TestAppContext, VisualTestContext,
+    WindowInsets,
     accesskit::{Orientation, Role as AxRole},
     point,
 };
@@ -397,4 +398,54 @@ fn tab_stacks_keep_each_stack_and_reselect_pops_to_the_root(cx: &mut TestAppCont
     // An index past the last tab is ignored.
     cx.update(|window, cx| stacks.update(cx, |stacks, cx| stacks.select(7, window, cx)));
     assert_eq!(stacks.read_with(cx, |s, _| s.selected()), 0);
+}
+
+/// `TabStacks` focus (`CupertinoTabScaffold`'s per-tab `FocusScope`): switching tabs moves focus into the shown tab
+/// (its first focusable) and gives a tab its focused element back. One row per step, in order.
+#[gpui::test]
+fn tab_stacks_move_focus_with_the_shown_tab(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let buttons: Vec<FocusHandle> =
+        cx.update(|cx| (0..2).map(|_| cx.focus_handle().tab_stop(true)).collect());
+    let page = |name: &'static str, button: &FocusHandle| {
+        let button = button.clone();
+        Route::new(move |_, _, _| {
+            div()
+                .size_full()
+                .child(div().id(name).track_focus(&button).size_10())
+                .into_any_element()
+        })
+    };
+    let roots = [page("home", &buttons[0]), page("inbox", &buttons[1])];
+    let (view, cx) = cx.add_window_view(|_, cx| Stacks {
+        stacks: cx.new(|cx| TabStacks::new(roots, cx)),
+    });
+    settle(cx);
+    let stacks = view.read_with(cx, |this, _| this.stacks.clone());
+    cx.update(|window, cx| window.focus(&buttons[0], cx));
+    type Step = fn(&Entity<TabStacks>, &mut Window, &mut App);
+    // The tab button that has focus once the step settled.
+    let rows: [(&str, Step, usize); 3] = [
+        (
+            "switch: the new tab's first focusable",
+            |s, window, cx| s.update(cx, |s, cx| s.select(1, window, cx)),
+            1,
+        ),
+        (
+            "back: the first tab's button again",
+            |s, window, cx| s.update(cx, |s, cx| s.select(0, window, cx)),
+            0,
+        ),
+        (
+            "and the second tab's",
+            |s, window, cx| s.update(cx, |s, cx| s.select(1, window, cx)),
+            1,
+        ),
+    ];
+    for (name, step, expected) in rows {
+        cx.update(|window, cx| step(&stacks, window, cx));
+        settle(cx);
+        let focused = cx.update(|window, cx| window.focused(cx));
+        assert_eq!(focused.as_ref(), Some(&buttons[expected]), "{name}");
+    }
 }

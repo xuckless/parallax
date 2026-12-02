@@ -226,6 +226,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   focused, a cancelled back swipe leaves focus where it was. Focus moves only while it is in the navigator or
   nowhere (`navigator::may_move_focus`, new). Before, focus stayed on the covered, unpainted page, so typing went
   nowhere. A page's element state is now keyed by its route (each page's root has an element id).
+- `parallax-widgets` `TabStacks`: each tab is a focus scope; switching tabs while focus is in the shown tab moves
+  it to the other tab's last focused element or first control (focus on the tab bar stays there).
 
 ### Breaking changes and migration
 
