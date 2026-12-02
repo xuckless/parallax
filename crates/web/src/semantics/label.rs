@@ -205,8 +205,8 @@ mod dom {
             .collect();
         for (update, (dom_width, dom_height)) in queue.iter().zip(measurements) {
             set_style(&update.dom_text, "display", "inline-block");
-            if dom_width < 1.0 && dom_height < 1.0 {
-                // Don't bother scaling if the DOM size is zero (the label is empty or the span is detached).
+            if dom_width < 1.0 || dom_height < 1.0 {
+                // Don't bother scaling if either DOM dimension is zero (empty label or detached span).
                 set_style(&update.dom_text, "transform", "");
             } else {
                 let scale_x = update.target_size.0 / dom_width;
