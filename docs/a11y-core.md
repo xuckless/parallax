@@ -64,8 +64,8 @@ the view's content gets in:
 
 Setters for ARIA's popup, autocomplete, invalid, required, disabled, busy, modal and hidden states; `aria_controls`
 (by `accessibility_id`) and `aria_active_descendant_for(&FocusHandle)` (a relation on the focused node, resolved at
-the frame's end, so a deferred popup's option counts); the topmost modal node hides what is painted under it on
-every adapter. Which widget sets what, and what each platform shows: [widgets-a11y-props.md](widgets-a11y-props.md).
+the frame's end, so a deferred popup's option counts; two claims in one frame log a warning and the last drawn wins);
+the topmost modal node hides what is painted under it on every adapter. Which widget sets what, and what each platform shows: [widgets-a11y-props.md](widgets-a11y-props.md).
 
 ## Text fields (`parallax-ext`)
 

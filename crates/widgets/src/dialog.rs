@@ -1880,11 +1880,9 @@ impl LayerView {
             })
             .when_some(dialog.title, |this, title| this.aria_label(title))
             .when_some(dialog.description, |this, text| this.aria_description(text))
-            // GPUI has no `aria_modal` setter: modal tells assistive technology that content outside the dialog
-            // is inert. Only the topmost dialog is, so a stacked alert leaves the one below out of reach too.
-            .when(topmost && modal, |this| {
-                this.a11y_synthetic_children(|builder| builder.parent_node().set_modal())
-            })
+            // Modal tells assistive technology that content outside the dialog is inert (patch 0110 hides it).
+            // Only the topmost dialog is, so a stacked alert leaves the one below out of reach too.
+            .aria_modal(topmost && modal)
             .relative()
             .left(slide.x)
             .top(slide.y)
@@ -2027,12 +2025,14 @@ impl LayerView {
                 this.child(div().absolute().inset_0().occlude())
             })
             .track_focus(&focus);
-        // A non-modal sheet lets Tab leave it.
+        // A non-modal sheet lets Tab leave it. The trap keeps the surface's id, so a sheet dragged across its
+        // largest undimmed detent stays the same element (its finger, its state) as it turns modal.
         let surface = if modal {
             surface
-                .focus_trap(("dialog-trap", id), &focus)
+                .focus_trap(("dialog", id), &focus)
                 .into_any_element()
         } else {
+            crate::focus_trap::release_focus_trap(&focus, cx);
             surface.into_any_element()
         };
 
