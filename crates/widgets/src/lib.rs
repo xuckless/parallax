@@ -25,6 +25,7 @@ pub mod popover;
 
 // Overlays lane (Wave 19 batch 2): tooltip, menu, dialog and sheet.
 pub mod dialog;
+pub mod menu;
 pub mod tooltip;
 
 pub use a11y_disabled::A11yDisabledExt;
@@ -35,6 +36,7 @@ pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use global_state::{DeferredPopover, GlobalState};
 pub use layout_direction::LayoutDirection;
+pub use menu::{ContextMenu, DropdownMenu, MenuItem, MenuState};
 pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition};
@@ -70,6 +72,7 @@ pub fn init(cx: &mut App) {
     popover::init(cx);
     tooltip::init(cx);
     dialog::init(cx);
+    menu::init(cx);
 }
 
 #[cfg(test)]
