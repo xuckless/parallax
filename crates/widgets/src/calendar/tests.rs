@@ -732,6 +732,50 @@ fn disabled_date_is_rejected(cx: &mut TestAppContext) {
     s.update(cx, |s, _| assert!(!s.select_date(date(2025, 1, 2))));
 }
 
+/// A range never spans a disabled day (React Aria: `allowsNonContiguousRanges` is false by default): with weekends
+/// disabled, (name, start, second pick, the value after).
+#[gpui::test]
+fn a_range_cannot_span_disabled_days(cx: &mut TestAppContext) {
+    let (mon, wed, fri, next_mon) = (
+        date(2026, 11, 30),
+        date(2026, 12, 2),
+        date(2026, 12, 4),
+        date(2026, 12, 7),
+    );
+    let rows = [
+        (
+            "inside one week completes",
+            mon,
+            fri,
+            Date::Range(Some(mon), Some(fri)),
+        ),
+        (
+            "across the weekend is refused, the start kept",
+            wed,
+            next_mon,
+            Date::Range(Some(wed), None),
+        ),
+    ];
+    for (name, start, end, after) in rows {
+        let s = state(cx, Date::Range(None, None));
+        let complete = s.update(cx, |s, _| {
+            s.disabled_matcher = Some(Rc::new(Matcher::DayOfWeek(vec![0, 6])));
+            s.select_date(start);
+            s.select_date(end)
+        });
+        assert_eq!(complete, after.is_complete(), "{name}");
+        assert_eq!(s.read_with(cx, |s, _| s.date()), after, "{name}");
+    }
+    let s = state(cx, Date::Range(None, None));
+    s.update(cx, |s, _| {
+        s.disabled_matcher = Some(Rc::new(Matcher::DayOfWeek(vec![0, 6])));
+        assert!(
+            !s.apply_date(Date::Range(Some(wed), Some(next_mon))),
+            "a controlled value across the weekend is refused too"
+        );
+    });
+}
+
 #[gpui::test]
 fn month_navigation_crosses_year(cx: &mut TestAppContext) {
     let s = state(cx, Date::Single(Some(date(2025, 1, 1))));

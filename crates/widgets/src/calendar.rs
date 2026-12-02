@@ -166,11 +166,17 @@ impl Matcher {
     pub fn custom<F: Fn(&civil::Date) -> bool + Send + Sync + 'static>(f: F) -> Self {
         Self::Custom(Box::new(f))
     }
+    /// Whether the value holds a matched date: a range spans none (React Aria's `allowsNonContiguousRanges`
+    /// default, false: a range across an unavailable day is invalid).
     pub fn is_match(&self, date: &Date) -> bool {
-        match date {
-            Date::Single(Some(v)) => self.matched(v),
-            Date::Range(Some(a), Some(b)) => self.matched(a) || self.matched(b),
-            _ => false,
+        match *date {
+            Date::Single(Some(v)) => self.matched(&v),
+            Date::Range(Some(a), Some(b)) => a
+                .min(b)
+                .series(jiff::Span::new().days(1))
+                .take_while(|d| *d <= a.max(b))
+                .any(|d| self.matched(&d)),
+            Date::Single(None) | Date::Range(..) => false,
         }
     }
     pub fn matched(&self, date: &civil::Date) -> bool {
