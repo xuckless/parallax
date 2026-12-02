@@ -15,18 +15,20 @@ use objc2::{
 };
 use parallax::gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, MouseButton, NativeView,
-    Subscription, TextInputConfiguration, Window, div, prelude::*, px, rgb,
+    Subscription, Window, div, prelude::*, px, rgb,
 };
+use parallax::parallax_widgets::text_field::{self, TextField};
 use std::{ffi::CStr, ptr::NonNull, sync::OnceLock};
 
 use crate::demo::{Demo, Extra};
-use hello::text_field::{self, TextField};
 
 /// `UIControlEventEditingChanged`.
 const EDITING_CHANGED: usize = 1 << 17;
 
 pub struct Typing {
     field: Entity<TextField>,
+    /// Logs its submits, as hello's fields do.
+    _field: Subscription,
     /// `None` once "Drop views" dropped it.
     native: Option<NativeField>,
 }
@@ -41,8 +43,12 @@ struct NativeField {
 impl Typing {
     pub fn new(window: &mut Window, cx: &mut Context<Demo>) -> Result<Self, String> {
         text_field::bind_keys(cx);
-        let field =
-            cx.new(|cx| TextField::new("GPUI field", TextInputConfiguration::default(), cx));
+        hello::set_theme(cx);
+        let field = cx.new(|cx| {
+            TextField::new("GPUI field", cx)
+                .label("GPUI field")
+                .placeholder("GPUI field")
+        });
         let text_field = new_text_field();
         // SAFETY: `text_field` is a live, parentless UITextField, on the main thread.
         let native_view =
@@ -57,6 +63,7 @@ impl Typing {
             let _: Bool = unsafe { msg_send![&*resign, resignFirstResponder] };
         });
         Ok(Self {
+            _field: hello::watch_field(&field, cx),
             field,
             native: Some(NativeField {
                 native_view,

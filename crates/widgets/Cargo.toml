@@ -20,6 +20,9 @@ parallax-ext.workspace = true
 parallax-motion.workspace = true
 parallax-platform.workspace = true
 thiserror.workspace = true
+# The text field: paint errors (text_field/element.rs), grapheme moves and deletes (text_field.rs).
+log = "0.4"
+unicode-segmentation = "1"
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

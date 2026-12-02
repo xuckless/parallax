@@ -5,7 +5,8 @@
 //! line with its character lengths, and the selection. It answers the screen reader's editing actions through the
 //! same handler: `SetValue` replaces the text, `ReplaceSelectedText` the selection, `SetTextSelection` moves it.
 //! A password field (`TextInputConfiguration::secure`) never exposes its text: GPUI's tree builder masks a
-//! `PasswordInput`'s value and text runs (`gpui::PASSWORD_MASKING_CHARACTER`, patch 0081).
+//! `PasswordInput`'s value and text runs (`gpui::PASSWORD_MASKING_CHARACTER`, patch 0081). A read-only or disabled
+//! field ([`Editing`]) says so and offers no editing actions.
 //! How to use it: docs/a11y-core.md.
 
 #[cfg(test)]
@@ -17,6 +18,35 @@ use gpui::accesskit::{self, Action, ActionData, NodeId, Role, TextPosition, Text
 use gpui::{Context, EntityInputHandler, StatefulInteractiveElement, Window};
 
 use crate::text_selection::Lines;
+
+/// What a field lets its user do with its text: one state, which the field obeys and assistive technology is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Editing {
+    /// Typing, pasting and a screen reader's edits change the text.
+    Editable,
+    /// The text can be focused, selected and copied, never changed (AccessKit's `read_only`).
+    ReadOnly,
+    /// No focus, selection or input (AccessKit's `disabled`).
+    Disabled,
+}
+
+impl Editing {
+    /// Whether the text may change.
+    pub fn edits(self) -> bool {
+        match self {
+            Editing::Editable => true,
+            Editing::ReadOnly | Editing::Disabled => false,
+        }
+    }
+
+    /// Whether the field takes focus and a selection.
+    pub fn selects(self) -> bool {
+        match self {
+            Editing::Editable | Editing::ReadOnly => true,
+            Editing::Disabled => false,
+        }
+    }
+}
 
 /// What a field shows assistive technology in one frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -119,12 +149,14 @@ impl FieldText {
 
 /// Builds a text field's accessibility node; see the module docs.
 pub trait TextFieldA11yExt: StatefulInteractiveElement + Sized {
-    /// Exposes `field` (the view being rendered) to screen readers as an editable text field. The element needs an
-    /// `.id(…)`, and `.track_focus(…)` for screen readers to focus it; give it a label with `.aria_label(…)`.
+    /// Exposes `field` (the view being rendered) to screen readers as a text field, editable as `editing` says. The
+    /// element needs an `.id(…)`, and `.track_focus(…)` for screen readers to focus it; give it a label with
+    /// `.aria_label(…)`.
     fn text_field_a11y<V: EntityInputHandler>(
         self,
         field: &mut V,
         lines: Lines,
+        editing: Editing,
         window: &mut Window,
         cx: &mut Context<V>,
     ) -> Self {
@@ -172,33 +204,16 @@ pub trait TextFieldA11yExt: StatefulInteractiveElement + Sized {
                     });
                 }
                 *run_ids.borrow_mut() = ids;
+                // Editing → the node's flag. To add a state: an arm.
+                match editing {
+                    Editing::Editable => {}
+                    Editing::ReadOnly => builder.parent_node().set_read_only(),
+                    Editing::Disabled => builder.parent_node().set_disabled(),
+                }
             }
         });
-        element
-            .on_a11y_action(Action::SetValue, {
-                let entity = entity.clone();
-                move |data, window, cx| {
-                    let Some(ActionData::Value(value)) = data else {
-                        return;
-                    };
-                    entity.update(cx, |field, cx| {
-                        let len = field.text_length_utf16(window, cx).unwrap_or(0);
-                        field.replace_text_in_range(Some(0..len), value, window, cx);
-                    });
-                }
-            })
-            .on_a11y_action(Action::ReplaceSelectedText, {
-                let entity = entity.clone();
-                move |data, window, cx| {
-                    let Some(ActionData::Value(value)) = data else {
-                        return;
-                    };
-                    entity.update(cx, |field, cx| {
-                        field.replace_text_in_range(None, value, window, cx)
-                    });
-                }
-            })
-            .on_a11y_action(Action::SetTextSelection, move |data, window, cx| {
+        let element = if editing.selects() {
+            element.on_a11y_action(Action::SetTextSelection, move |data, window, cx| {
                 let Some(ActionData::SetTextSelection(selection)) = data else {
                     return;
                 };
@@ -219,6 +234,34 @@ pub trait TextFieldA11yExt: StatefulInteractiveElement + Sized {
                             cx,
                         );
                     }
+                });
+            })
+        } else {
+            element
+        };
+        if !editing.edits() {
+            return element;
+        }
+        let entity = cx.entity();
+        element
+            .on_a11y_action(Action::SetValue, {
+                let entity = entity.clone();
+                move |data, window, cx| {
+                    let Some(ActionData::Value(value)) = data else {
+                        return;
+                    };
+                    entity.update(cx, |field, cx| {
+                        let len = field.text_length_utf16(window, cx).unwrap_or(0);
+                        field.replace_text_in_range(Some(0..len), value, window, cx);
+                    });
+                }
+            })
+            .on_a11y_action(Action::ReplaceSelectedText, move |data, window, cx| {
+                let Some(ActionData::Value(value)) = data else {
+                    return;
+                };
+                entity.update(cx, |field, cx| {
+                    field.replace_text_in_range(None, value, window, cx)
                 });
             })
     }
