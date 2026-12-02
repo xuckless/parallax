@@ -9,6 +9,7 @@ mod error;
 mod icon;
 mod ios;
 mod macos;
+mod macos_sign;
 mod template;
 mod version;
 mod web;
@@ -105,7 +106,10 @@ const COMMANDS: [Command; 6] = [
         name: "macos",
         kind: Kind::Desktop { host: "macos" },
         handler: macos::command,
-        flags: ["[--release]", "[--release]"],
+        flags: [
+            "[--release]",
+            "[--release] [--notarize <keychain profile>] [--dry-run]",
+        ],
     },
     Command {
         name: "linux",

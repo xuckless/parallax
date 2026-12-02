@@ -201,6 +201,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `<Widget>Part`, `<Widget>Motion` and slots. Theme: `size.nav` (`NavMetrics`), `motion.indicator`,
   `motion.bar`; styling state `State::ScrolledUnder`.
 - examples/widgets: a Navigation screen and its check rows.
+- `cargo-parallax`: macOS Developer ID signing and notarization, ported from Tauri's bundler: `[macos]
+  signing_identity` (hardened runtime, secure timestamp, nested code signed inside out, optional `entitlements`),
+  `build macos --notarize <keychain profile>` or `[macos] notarize = { keychain_profile = "…" }` (ditto zip,
+  `notarytool submit --wait`, its log on rejection, `stapler staple`, `stapler validate`, `spctl --assess`),
+  `[macos] dmg = true` (signed and notarized with the app), `build macos --dry-run` to print the steps. Ad-hoc stays
+  the default. Only certificate and keychain-profile names are read, never credentials. docs/cli-macos-signing.md.
 
 ### Fixed
 

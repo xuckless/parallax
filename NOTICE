@@ -149,6 +149,12 @@ scripts/vendor-zed.py ports the staging step of GPUI Kit's script/bump-gpui.ts
 under the Apache License 2.0. Copyright the GPUI Kit authors (Longbridge). It is a repository script; no published
 crate contains it.
 
+cargo-parallax's macOS signing and notarization (crates/cli/src/macos_sign.rs) ports Tauri
+(https://github.com/tauri-apps/tauri) @ bd9e9fd: crates/tauri-bundler/src/bundle/macos/app.rs and dmg/mod.rs, and
+crates/tauri-macos-sign/src/keychain.rs and lib.rs, licensed under the Apache License 2.0 or the MIT License, used
+under the Apache License 2.0 (third_party/tauri/LICENSE-APACHE, LICENSE-MIT, third_party/tauri/PORTED.md). Copyright
+2016-2019 Cargo-Bundle developers; Copyright 2019-2024 Tauri Programme within The Commons Conservancy.
+
 cargo-parallax includes the Gradle Wrapper 9.8.2 (https://github.com/gradle/gradle),
 crates/cli/templates/android/gradle/wrapper/gradle-wrapper.jar, licensed under the
 Apache License 2.0 (license text inside the jar, META-INF/LICENSE). Copyright Gradle, Inc.
