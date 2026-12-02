@@ -11,7 +11,7 @@ use std::{any::Any, rc::Rc, time::Duration};
 use gpui::{AnyElement, App, SharedString, WeakEntity, Window};
 
 use super::{Navigator, RouteId};
-use crate::motion::AnimationStatus;
+use crate::{hero::HeroScope, motion::AnimationStatus};
 
 /// Builds a route's page from its [`RouteContext`] (Flutter's `ModalRoute.buildPage`).
 pub type PageBuilder = Rc<dyn Fn(&RouteContext, &mut Window, &mut App) -> AnyElement>;
@@ -80,6 +80,8 @@ pub struct RouteContext {
     pub back_gesture: Option<BackGestureProgress>,
     /// The navigator, to push and pop from the page.
     pub navigator: WeakEntity<Navigator>,
+    /// Where this page's [`Hero`](crate::hero::Hero)es register and which of them a flight hides.
+    pub(crate) heroes: HeroScope,
 }
 
 /// One page of a [`Navigator`]: a route in Flutter's terms (`PageRouteBuilder` with `PopScope`).

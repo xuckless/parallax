@@ -10,7 +10,7 @@
 
 mod back;
 mod element;
-mod history;
+pub(crate) mod history;
 mod route;
 #[cfg(test)]
 mod tests;
@@ -35,7 +35,7 @@ pub use route::{
     RouteContext, SwipeEdge, TransitionBuilder,
 };
 
-use crate::Error;
+use crate::{Error, hero, hero::HeroController};
 use back::BackInput;
 use history::{Effect, History, Payload};
 
@@ -165,6 +165,10 @@ pub struct Navigator {
     edge_swipe: EdgeSwipe,
     frames: element::Frames,
     drag: element::EdgeDrag,
+    /// Hero flights between this navigator's routes (Flutter's `HeroController` observer).
+    heroes: HeroController,
+    /// The heroes and routes the last frame built.
+    built: hero::Registry,
 }
 
 impl EventEmitter<NavigatorEvent> for Navigator {}
@@ -182,7 +186,26 @@ impl Navigator {
             edge_swipe: EdgeSwipe::Off,
             frames: element::Frames::default(),
             drag: element::EdgeDrag::default(),
+            heroes: HeroController::new(),
+            built: hero::Registry::default(),
         }
+    }
+
+    /// Replaces the hero controller, for its flight path (`HeroController::create_rect_tween`). Flights in the air
+    /// stop where they are and their heroes show again.
+    pub fn set_hero_controller(&mut self, controller: HeroController, cx: &mut Context<Self>) {
+        self.heroes = controller;
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn heroes(&self) -> &HeroController {
+        &self.heroes
+    }
+
+    /// The last hero transition error since the previous call ([`Error::DuplicateHeroTag`]).
+    pub fn take_hero_error(&mut self) -> Option<Error> {
+        self.heroes.take_error()
     }
 
     /// Turns Cupertino's edge drag on or off.

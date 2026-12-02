@@ -4,8 +4,10 @@
 
 pub mod curves; // curves.dart + tween.dart: Curve, every Flutter curve, Lerp for GPUI types, Tween
 pub use curves::{Animatable, Curve, Curves, Lerp, Tween};
+pub mod hero;
 pub mod motion; // animation_controller.dart + Reanimated: Motion<T>, drivers (time, spring, decay, gesture), ticking
-pub mod navigator; // navigator.dart core: page stack, routes, back gestures
+pub mod navigator; // navigator.dart core: page stack, routes, back gestures // heroes.dart + material arc.dart: shared-element flights between a navigator's routes
+pub use hero::{Hero, HeroController, HeroFlightDirection, MaterialRectArcTween};
 
 pub use motion::{
     AnimationController, AnimationStatus, ControllerEvent, Decay, Driver, Motion, MotionExt,
@@ -62,5 +64,17 @@ pub enum Error {
     ResultType {
         /// The route popped.
         route: navigator::RouteRef,
+    },
+    /// Two heroes in one route share a tag (Flutter's "There are multiple heroes that share the same tag within a
+    /// subtree."): that navigation flies no heroes.
+    #[error(
+        "there are multiple heroes that share the same tag within a subtree: each hero in route {route:?} must have a \
+         unique tag; multiple heroes had the tag {tag}"
+    )]
+    DuplicateHeroTag {
+        /// The shared tag.
+        tag: gpui::ElementId,
+        /// The route with both heroes.
+        route: navigator::RouteId,
     },
 }

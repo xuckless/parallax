@@ -4,15 +4,16 @@
 
 use std::{cell::Cell, rc::Rc};
 
+use crate::hero::{self, HeroScope};
 use gpui::{
-    AnyElement, Bounds, Context, DispatchPhase, InteractiveElement, IntoElement, MouseButton,
-    NavigationDirection, ParentElement, Pixels, Render, Styled, TouchDragEvent, TouchDragKind,
-    TouchDragStart, TouchPhase, VelocityTracker, VelocityTrackerKind, Window, canvas, div,
-    prelude::FluentBuilder, px,
+    AnyElement, Bounds, Context, DispatchPhase, ElementId, InteractiveElement, IntoElement,
+    MouseButton, NavigationDirection, ParentElement, Pixels, Render, Styled, TouchDragEvent,
+    TouchDragKind, TouchDragStart, TouchPhase, VelocityTracker, VelocityTrackerKind, Window,
+    canvas, div, prelude::FluentBuilder, px,
 };
 
 use super::{
-    Back, EdgeSwipe, Navigator, RouteContext, SwipeEdge,
+    Back, EdgeSwipe, Navigator, RouteContext, RouteId, SwipeEdge,
     back::{BACK_GESTURE_WIDTH, BackInput},
     history::History,
 };
@@ -90,10 +91,24 @@ impl Navigator {
         if self.history.is_animating() {
             self.history.tick(cx.background_executor().now());
         }
-        if self.history.is_animating() {
+        // A pending hero transition is resolved on the next frame, from what this one measures.
+        if self.history.is_animating() || self.heroes.is_pending() {
             window.request_animation_frame();
         }
         self.after_frame(window, cx);
+        self.fly_heroes(window, cx);
+    }
+
+    /// Starts, diverts and moves hero flights from what the last frame built and measured.
+    fn fly_heroes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let navigator = cx.entity_id();
+        let built = self.built.take();
+        let locate = |route: RouteId, tag: &ElementId| {
+            let hero = window.previous_bounds(&hero::hero_bounds_id(navigator, route, tag))?;
+            let page = window.previous_bounds(&hero::page_bounds_id(navigator, route))?;
+            Some(Bounds::new(hero.origin - page.origin, hero.size))
+        };
+        self.heroes.frame(&self.history, &built, &locate);
     }
 
     /// One touch-drag step for Cupertino's edge drag.
@@ -160,7 +175,13 @@ impl Navigator {
 
     /// Runs what a frame's tick produced, without asking for another render.
     pub(crate) fn after_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let reduce_motion = cx.reduce_motion();
         for event in self.history.take_events() {
+            let built = &self.built;
+            self.heroes
+                .observe(&event, &self.history, reduce_motion, |route| {
+                    built.has_heroes(route)
+                });
             cx.emit(event);
         }
         let effects = self.history.take_effects();
@@ -176,12 +197,19 @@ impl Navigator {
     /// Builds the visible routes, each with its [`RouteContext`].
     fn build_pages(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<(AnyElement, Stage)> {
         let navigator = cx.entity().downgrade();
+        let navigator_id = cx.entity_id();
         let history = &self.history;
         let mut pages = Vec::new();
         for (index, stage) in visible_routes(history) {
             let entry = &history.entries[index];
             let Some(controller) = &entry.controller else {
                 continue;
+            };
+            self.built.add_route(entry.id);
+            // A route whose heroes are measured for a flight is built offstage for that frame (`toRoute.offstage`).
+            let stage = match self.heroes.is_measuring(entry.id) {
+                true => Stage::Offstage,
+                false => stage,
             };
             let context = RouteContext {
                 id: entry.id,
@@ -192,8 +220,23 @@ impl Navigator {
                 user_gesture_in_progress: history.user_gesture_in_progress(),
                 back_gesture: history.back_gesture_progress(entry.id),
                 navigator: navigator.clone(),
+                heroes: HeroScope {
+                    navigator: navigator_id,
+                    route: entry.id,
+                    registry: self.built.clone(),
+                    hidden: Rc::new(self.heroes.hidden_in(entry.id)),
+                },
             };
-            let page = (entry.route.page)(&context, window, cx);
+            // Heroes are located in their page, before its transition moves it.
+            let page = div()
+                .size_full()
+                .relative()
+                .child((entry.route.page)(&context, window, cx))
+                .child(hero::bounds_recorder(hero::page_bounds_id(
+                    navigator_id,
+                    entry.id,
+                )))
+                .into_any_element();
             let page = match &entry.route.transitions {
                 Some(transitions) => transitions(&context, page, window, cx),
                 None => page,
@@ -242,6 +285,13 @@ impl Render for Navigator {
                     .when(stage == Stage::Offstage, |this| this.invisible())
                     .child(page)
             }))
+            .children(hero::flight_layer(
+                self.heroes.flights(),
+                cx.entity_id(),
+                bounds.clone(),
+                window,
+                cx,
+            ))
             .child(
                 canvas(
                     move |navigator_bounds, _, _| bounds.set(navigator_bounds),
