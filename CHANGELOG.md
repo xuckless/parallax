@@ -218,7 +218,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets` date field: typing a year over 29 February no longer loses the 29th; the day is kept inside its
   month once an entry is committed, never while a segment is half-typed (React Aria).
 - `parallax-widgets` calendar: a range can no longer span a disabled day (React Aria's default); `Matcher::is_match`
-  checks every day of a range.
+  checks every day of a range. On the web, Enter in the calendar (day, month and year views, and inside a date
+  picker) picks again: gpui_web's Enter has no `key_char`, which the calendar misread as an IME composition.
 
 ### Changed (calendar and date picker; nothing published yet)
 
