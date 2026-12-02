@@ -1,0 +1,12 @@
+# cargo parallax reads this on every target (docs/getting-started.md; keys: docs/cli.md). Every other key keeps its
+# default. What it shows and checks: docs/examples-motion.md.
+[app]
+name = "Motion"
+id = "io.github.xuckless.parallax.motion"
+icon = "../../assets/brand/parallax-app-icon.svg"
+
+[android]
+abis = ["x86_64"]
+
+[web]
+title = "Parallax motion"

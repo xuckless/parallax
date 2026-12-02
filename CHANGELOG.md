@@ -4,7 +4,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 `parallax-web`, `parallax-ext`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break). Release lines: [ROADMAP.md](ROADMAP.md#releases).
 
-## [Unreleased]
+## [Unreleased] (0.3.0)
+
+### Added
+
+- `examples/motion`, the motion demo (a screen per motion feature), and `scripts/motion-idle-check.sh`: Gate 7's
+  check that it draws no frame while idle, run in CI on every target (docs/motion-idle-check.md).
 
 ### Added (0.3.0)
 
