@@ -7,13 +7,13 @@
 // @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors.
 // BSD-3-Clause, see third_party/flutter/LICENSE.
 //
-// Parallax changes: package. Only the Activity, TAG, vibrateHapticFeedback, popSystemNavigator,
-// getClipboardData and setClipboardData are kept. The constructor takes the Activity alone (no
-// PlatformChannel: GPUI's haptics and its window closing arrive through
-// ParallaxSurfaceView.nativeFrameworkCalls; Rust calls the two clipboard methods over JNI,
-// synchronously, on the main thread, as GPUI's clipboard calls are). popSystemNavigator keeps only
-// its no-delegate, plain-Activity branch (finish). Dropped: PlatformChannel,
-// PlatformPluginDelegate and mPlatformMessageHandler; destroy; system sounds, system chrome and
+// Parallax changes: package. Only the Activity, TAG, PlatformPluginDelegate, vibrateHapticFeedback,
+// setFrameworkHandlesBack, popSystemNavigator, getClipboardData and setClipboardData are kept. The
+// constructors take the Activity and its delegate (no PlatformChannel: GPUI's haptics and its
+// window closing arrive through ParallaxSurfaceView.nativeFrameworkCalls; Rust calls
+// setFrameworkHandlesBack, popSystemNavigator and the two clipboard methods over JNI,
+// synchronously, on the main thread, as GPUI's clipboard calls are). Dropped: PlatformChannel and
+// mPlatformMessageHandler; destroy; system sounds, system chrome and
 // overlays, orientation, app switcher description, clipboardHasStrings (GPUI has no such query),
 // share, the OnBackPressedDispatcherOwner branch; androidx annotations; io.flutter.Log
 // (→ android.util.Log); io.flutter.Build.API_LEVELS (→ Build.VERSION_CODES). The bridge:
@@ -40,9 +40,43 @@ public class PlatformPlugin {
   private static final String TAG = "PlatformPlugin";
 
   private final Activity activity;
+  private final PlatformPluginDelegate platformPluginDelegate;
+
+  /**
+   * The {@link PlatformPlugin} generally has default behaviors implemented for platform
+   * functionalities requested by the Flutter framework. However, functionalities exposed through
+   * this interface could be customized by the more public-facing APIs that implement this interface
+   * such as the {@link io.flutter.embedding.android.FlutterActivity} or the {@link
+   * io.flutter.embedding.android.FlutterFragment}.
+   */
+  public interface PlatformPluginDelegate {
+    /**
+     * Allow implementer to customize the behavior needed when the Flutter framework calls to pop
+     * the Android-side navigation stack.
+     *
+     * @return true if the implementation consumed the pop signal. If false, a default behavior of
+     *     finishing the activity or sending the signal to {@link
+     *     androidx.activity.OnBackPressedDispatcher} will be executed.
+     */
+    boolean popSystemNavigator();
+
+    /**
+     * The Flutter application would or would not like to handle navigation pop events itself.
+     *
+     * <p>Relevant for registering and unregistering the app's OnBackInvokedCallback for the
+     * Predictive Back feature, for example as in {@link
+     * io.flutter.embedding.android.FlutterActivity}.
+     */
+    default void setFrameworkHandlesBack(boolean frameworkHandlesBack) {}
+  }
 
   public PlatformPlugin(Activity activity) {
+    this(activity, null);
+  }
+
+  public PlatformPlugin(Activity activity, PlatformPluginDelegate delegate) {
     this.activity = activity;
+    this.platformPluginDelegate = delegate;
   }
 
   /* package */ void vibrateHapticFeedback(PlatformChannel.HapticFeedbackType feedbackType) {
@@ -81,7 +115,19 @@ public class PlatformPlugin {
     }
   }
 
+  // Called by Rust over JNI (GPUI's PlatformWindow::set_framework_handles_back).
+  /* package */ void setFrameworkHandlesBack(boolean frameworkHandlesBack) {
+    if (platformPluginDelegate != null) {
+      platformPluginDelegate.setFrameworkHandlesBack(frameworkHandlesBack);
+    }
+  }
+
   /* package */ void popSystemNavigator() {
+    if (platformPluginDelegate != null && platformPluginDelegate.popSystemNavigator()) {
+      // A custom behavior was executed by the delegate. Don't execute default behavior.
+      return;
+    }
+
     activity.finish();
   }
 

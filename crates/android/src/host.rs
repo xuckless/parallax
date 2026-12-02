@@ -13,12 +13,12 @@ use std::{
 
 use gpui::{
     AccessibilityDisplaySettings, AnyWindowHandle, App, AppLifecyclePhase, Application,
-    ApplicationHandle, AsyncApp, DevicePixels, Edges, Pixels, PlatformAtlas, size,
+    ApplicationHandle, AsyncApp, DevicePixels, Edges, Pixels, PlatformAtlas, point, px, size,
 };
 use gpui_wgpu::GpuContext;
 use jni::{
     JNIEnv, JavaVM, NativeMethod,
-    objects::{GlobalRef, JByteBuffer, JClass, JFloatArray, JObject, JString},
+    objects::{GlobalRef, JByteBuffer, JClass, JFloatArray, JObject, JString, JValue},
     sys::{JNI_ERR, JNI_FALSE, JNI_TRUE, JNI_VERSION_1_6, jboolean, jfloat, jint, jstring},
 };
 
@@ -29,6 +29,7 @@ use crate::{
     gpui_window::{GpuiEffect, GpuiEvent},
     keys,
     lifecycle::{ActivityEvent, ActivityId, Callback, Effect, Lifecycle},
+    predictive_back,
     renderer::{self, NativeWindow},
     surface::SurfaceEvent,
     text_input::EditingState,
@@ -40,7 +41,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 24] {
+fn natives() -> [NativeMethod; 25] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -88,6 +89,11 @@ fn natives() -> [NativeMethod; 24] {
             "nativeActivityEvent",
             "(III)V",
             activity_event as *mut c_void,
+        ),
+        row(
+            "nativeBackGesture",
+            "(IIFFFI)V",
+            back_gesture as *mut c_void,
         ),
         row(
             "nativeDispatchKeyData",
@@ -498,6 +504,35 @@ extern "system" fn activity_event(
     }
 }
 
+/// `ParallaxActivity`'s back callback (registered while the app handles back): a `BACK_*` step and the `BackEvent`'s
+/// touch in view pixels (NaN for none), progress and swipe edge. The edge is the touch's side, which GPUI's
+/// navigator reads from the start position, so it is not passed on.
+extern "system" fn back_gesture(
+    _env: JNIEnv,
+    _class: JClass,
+    activity: jint,
+    step: jint,
+    touch_x: jfloat,
+    touch_y: jfloat,
+    progress: jfloat,
+    _swipe_edge: jint,
+) {
+    with_window(activity, |host, window| {
+        let density = window.metrics.get().density;
+        let touch = (!touch_x.is_nan() && !touch_y.is_nan())
+            .then(|| point(px(touch_x / density), px(touch_y / density)));
+        let swipe = predictive_back::Swipe { touch, progress };
+        let Some(callback) = predictive_back::BackCallback::from_java(step, swipe) else {
+            log::error!("parallax: unknown back step {step}");
+            return;
+        };
+        if window.back_gesture(callback) {
+            log::info!("parallax: nobody handles back in Activity {activity}");
+            host.shell.finish_activity(window);
+        }
+    });
+}
+
 /// The view's `onConfigurationChanged` (the manifest handles `locale|layoutDirection` itself, as Flutter's does):
 /// the app's locales, which may not have changed. From any live Activity's view: locales are the app's, not one
 /// Activity's, and an unchanged order costs nothing.
@@ -835,32 +870,51 @@ impl Shell {
         }
     }
 
-    /// Finishes `window`'s Activity through its Java `PlatformPlugin.popSystemNavigator` (Flutter's, ported), now:
-    /// the app closed its window. A synchronous JNI call on the main thread, as the clipboard's are; `finish` only
-    /// schedules the Activity's destruction, so nothing re-enters GPUI.
-    pub(crate) fn finish_activity(&self, window: &ActivityWindow) {
-        let finished = self.vm.get_env().and_then(|mut env| {
+    /// Calls `method` (JNI signature `sig`) on `window`'s Java `PlatformPlugin` (Flutter's, ported), now: a
+    /// synchronous JNI call on the main thread, as the clipboard's are. A Java exception becomes an error and is
+    /// cleared.
+    fn call_platform_plugin(
+        &self,
+        window: &ActivityWindow,
+        method: &str,
+        sig: &str,
+        args: &[JValue],
+    ) -> jni::errors::Result<()> {
+        self.vm.get_env().and_then(|mut env| {
             let result = env.with_local_frame(4, |env| {
-                env.call_method(
-                    window.platform_plugin.as_obj(),
-                    "popSystemNavigator",
-                    "()V",
-                    &[],
-                )
-                .map(drop)
+                env.call_method(window.platform_plugin.as_obj(), method, sig, args)
+                    .map(drop)
             });
             if result.is_err() && env.exception_check()? {
                 env.exception_clear()?;
             }
             result
-        });
-        match finished {
-            Ok(()) => log::info!(
-                "parallax: the app closed Activity {}'s window: it finishes",
+        })
+    }
+
+    /// Finishes `window`'s Activity through `PlatformPlugin.popSystemNavigator`: the app closed its window, or nobody
+    /// handled back. `finish` only schedules the Activity's destruction, so nothing re-enters GPUI.
+    pub(crate) fn finish_activity(&self, window: &ActivityWindow) {
+        match self.call_platform_plugin(window, "popSystemNavigator", "()V", &[]) {
+            Ok(()) => log::info!("parallax: Activity {} finishes", window.activity.0),
+            Err(error) => log::error!(
+                "parallax: cannot finish Activity {}: {error}",
+                window.activity.0
+            ),
+        }
+    }
+
+    /// `PlatformPlugin.setFrameworkHandlesBack`: the Activity registers its back callback while the app handles back
+    /// (docs/android-predictive-back.md). Registering calls nothing back, so nothing re-enters GPUI.
+    pub(crate) fn set_framework_handles_back(&self, window: &ActivityWindow, handles: bool) {
+        let args = [JValue::Bool(u8::from(handles))];
+        match self.call_platform_plugin(window, "setFrameworkHandlesBack", "(Z)V", &args) {
+            Ok(()) => log::debug!(
+                "parallax: Activity {} handles back: {handles}",
                 window.activity.0
             ),
             Err(error) => log::error!(
-                "parallax: cannot finish Activity {}: {error}",
+                "parallax: cannot set Activity {}'s back callback: {error}",
                 window.activity.0
             ),
         }

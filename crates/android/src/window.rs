@@ -149,6 +149,11 @@ impl PlatformWindow for AndroidWindow {
         }
     }
 
+    fn set_framework_handles_back(&self, framework_handles_back: bool) {
+        self.shell
+            .set_framework_handles_back(&self.window, framework_handles_back);
+    }
+
     fn prompt(
         &self,
         _level: PromptLevel,

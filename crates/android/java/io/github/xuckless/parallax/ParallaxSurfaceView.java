@@ -122,6 +122,11 @@ final class ParallaxSurfaceView extends SurfaceView
   // value (focus flag or trim level).
   static native void nativeActivityEvent(int activity, int event, int value);
 
+  // ParallaxActivity's OnBackInvokedCallback: a step (ParallaxActivity.BACK_*) and the BackEvent's
+  // touch, progress and swipe edge (NaN touches and zeros when the step has no event).
+  static native void nativeBackGesture(
+      int activity, int step, float touchX, float touchY, float progress, int swipeEdge);
+
   // Flutter's key data packet (KeyData.toBytes, the whole direct buffer), read before the call
   // returns, the event's isCanceled() (key data has no field for it: a cancelled back release
   // must not go back) and its getMetaState() (Gboard's select mode holds Shift only there). Returns whether GPUI handled it: the reply Flutter's framework sends
