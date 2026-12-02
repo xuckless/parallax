@@ -97,6 +97,11 @@ impl Tree {
         })
     }
 
+    /// The node with this accessibility id.
+    pub fn node(&self, id: &str) -> &Node {
+        &self.nodes[&self.node_id(id)]
+    }
+
     /// Whether a node with this accessibility id is in the tree.
     pub fn has(&self, id: &str) -> bool {
         self.ids.contains_key(id)

@@ -34,6 +34,8 @@ pub enum State {
     Invalid,
     /// Waiting on work it started (a loading button): inert but focusable.
     Busy,
+    /// Content scrolls under it (an app bar over a scrolled list: Material 3's scrolled-under tint).
+    ScrolledUnder,
     /// It ignores input.
     Disabled,
 }

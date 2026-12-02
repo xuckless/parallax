@@ -1,0 +1,535 @@
+//! An app bar (top navigation bar): leading item (a back button when the linked navigator can pop), title, actions,
+//! and a large title that collapses into the bar as content scrolls (UIKit's `prefersLargeTitles`, Flutter's
+//! `CupertinoSliverNavigationBar` and `SliverAppBar`, Material 3's `LargeTopAppBar`, React Navigation's header).
+//! Written for Parallax: gpui-kit's toolbar.rs and title_bar.rs are a desktop toolbar and window title bar, not a
+//! scroll-linked navigation bar; the behaviour follows the sources above (docs/widgets-navigation.md).
+
+use gpui::{
+    AnyElement, App, Div, Entity, FontWeight, Hsla, InteractiveElement, Interactivity, IntoElement,
+    ParentElement, PathBuilder, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, div, point,
+    prelude::FluentBuilder as _, px, relative, transparent_black,
+};
+use parallax_motion::{Motion, Transition, navigator::Navigator};
+
+use crate::{
+    ActiveTheme as _, Button, ButtonVariant, Customize, LayoutDirection, MotionTokens, PartStyles,
+    State, StateStyle, StyledExt as _,
+    scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
+};
+
+/// An app bar's pieces, for [`AppBar::part`] and [`AppBar::part_state`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppBarPart {
+    /// The whole bar, safe area included: background, bottom border. GPUI's [`Styled`] on the bar styles it too.
+    Root,
+    /// The toolbar row: leading item, title, actions.
+    Bar,
+    /// The box holding the leading item (the back button).
+    Leading,
+    /// The back button the bar shows when its navigator can pop.
+    BackButton,
+    /// The toolbar title.
+    Title,
+    /// The box holding the actions.
+    Actions,
+    /// The large title's row.
+    LargeTitle,
+}
+
+/// The transitions an app bar runs; defaults from `theme.motion`. Change them with [`AppBar::motion`]. The collapse
+/// itself follows the scroll and runs no transition.
+#[derive(Clone)]
+pub struct AppBarMotion {
+    /// The background changing as content scrolls under the bar (`theme.motion.bar`).
+    pub tint: Transition,
+    /// The toolbar title fading in once the large title has collapsed, and out again (`theme.motion.bar`).
+    pub title: Transition,
+}
+
+impl AppBarMotion {
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            tint: motion.bar.clone(),
+            title: motion.bar.clone(),
+        }
+    }
+
+    /// The scrolled-under tint's transition.
+    pub fn tint(mut self, transition: impl Into<Transition>) -> Self {
+        self.tint = transition.into();
+        self
+    }
+
+    /// The toolbar title's fade.
+    pub fn title(mut self, transition: impl Into<Transition>) -> Self {
+        self.title = transition.into();
+        self
+    }
+}
+
+/// The bar's geometry for one scroll position: pure, so the collapse is a table test.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Layout {
+    /// How much of the toolbar row shows (it slides up under the safe area as `EnterAlways` hides it).
+    pub bar: Pixels,
+    /// How much of the large title's row shows.
+    pub large: Pixels,
+    /// Content scrolls under the toolbar.
+    pub scrolled_under: bool,
+    /// The toolbar title shows (no large title, or the large title has collapsed).
+    pub toolbar_title: bool,
+}
+
+/// The layout of a bar with toolbar height `bar` and large title height `large` (zero without one), `collapsed` by
+/// the scroll link, its content scrolled `offset` from the top.
+pub(crate) fn layout(bar: Pixels, large: Pixels, collapsed: Pixels, offset: Pixels) -> Layout {
+    let large_shown = (large - collapsed).max(px(0.));
+    Layout {
+        bar: bar - (collapsed - large).max(px(0.)),
+        large: large_shown,
+        scrolled_under: offset > large,
+        toolbar_title: large_shown <= px(0.),
+    }
+}
+
+/// How far `behavior` lets a bar collapse: the large title for `ExitUntilCollapsed`, everything for `EnterAlways`.
+fn collapse_limit(behavior: ScrollBehavior, bar: Pixels, large: Pixels) -> Pixels {
+    match behavior {
+        ScrollBehavior::Pinned => px(0.),
+        ScrollBehavior::EnterAlways => bar + large,
+        ScrollBehavior::ExitUntilCollapsed => large,
+    }
+}
+
+/// Per-bar state kept across frames: the scroll link, the tint and the toolbar title's opacity.
+struct AppBarState {
+    link: ScrollLink,
+    tint: Motion<Hsla>,
+    tint_target: Hsla,
+    title: Motion<f32>,
+    title_target: f32,
+}
+
+/// A top navigation bar.
+///
+/// - Leading: the app's element ([`AppBar::leading`]), else a back button while [`AppBar::navigator`]'s navigator can
+///   pop; it calls the navigator's `maybe_pop`, so pop guards hold, as the platform back gesture and key do.
+/// - Title: text ([`AppBar::title`]) or the app's element ([`AppBar::title_content`]), a heading for screen readers
+///   ([`AppBar::heading_level`], 1 by default); with [`AppBar::large_title`], a large title under the toolbar
+///   collapses into it as the content scrolls ([`AppBar::scroll`], [`ScrollBehavior`]).
+/// - Actions: the app's elements at the end ([`AppBar::action`]).
+///
+/// The bar pads itself by the window's top safe area (status bar, notch) and side insets, and tints itself while
+/// content scrolls under it (`State::ScrolledUnder`). Node ids: the heading is `<id>-title`, the back button
+/// `<id>-back`. A view showing the bar redraws when the navigator changes only if it observes it
+/// (`cx.observe(&navigator, |_, _, cx| cx.notify())`).
+#[derive(IntoElement)]
+pub struct AppBar {
+    id: SharedString,
+    base: Stateful<Div>,
+    style: StyleRefinement,
+    parts: PartStyles<AppBarPart>,
+    motion: Option<Customize<AppBarMotion>>,
+    title: Option<SharedString>,
+    title_content: Option<AnyElement>,
+    large_title: bool,
+    heading_level: usize,
+    leading: Option<AnyElement>,
+    navigator: Option<Entity<Navigator>>,
+    back_label: SharedString,
+    back_icon: Option<AnyElement>,
+    actions: Vec<AnyElement>,
+    scroll: ScrollSource,
+    behavior: ScrollBehavior,
+}
+
+impl AppBar {
+    /// A bar with no title, pinned.
+    pub fn new(id: impl Into<SharedString>) -> Self {
+        let id = id.into();
+        Self {
+            base: div().id(id.clone()),
+            id,
+            style: StyleRefinement::default(),
+            parts: PartStyles::default(),
+            motion: None,
+            title: None,
+            title_content: None,
+            large_title: false,
+            heading_level: 1,
+            leading: None,
+            navigator: None,
+            back_label: "Back".into(),
+            back_icon: None,
+            actions: Vec::new(),
+            scroll: ScrollSource::None,
+            behavior: ScrollBehavior::Pinned,
+        }
+    }
+
+    /// The title: the bar's heading and its accessible name.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// The app's own element in place of the title text (in the toolbar and the large title); [`AppBar::title`]
+    /// stays the heading's name.
+    pub fn title_content(mut self, content: impl IntoElement) -> Self {
+        self.title_content = Some(content.into_any_element());
+        self
+    }
+
+    /// Shows the title large under the toolbar, collapsing into it as the content scrolls (with
+    /// [`ScrollBehavior::ExitUntilCollapsed`], which this also sets).
+    pub fn large_title(mut self, large_title: bool) -> Self {
+        self.large_title = large_title;
+        if large_title {
+            self.behavior = ScrollBehavior::ExitUntilCollapsed;
+        }
+        self
+    }
+
+    /// The title heading's level, from 1 (`aria-level`).
+    pub fn heading_level(mut self, level: usize) -> Self {
+        self.heading_level = level.max(1);
+        self
+    }
+
+    /// The leading item, in place of the automatic back button.
+    pub fn leading(mut self, leading: impl IntoElement) -> Self {
+        self.leading = Some(leading.into_any_element());
+        self
+    }
+
+    /// The navigator the back button pops; the button shows while it can pop.
+    pub fn navigator(mut self, navigator: &Entity<Navigator>) -> Self {
+        self.navigator = Some(navigator.clone());
+        self
+    }
+
+    /// The back button's accessible name ("Back" by default; iOS reads the previous page's title).
+    pub fn back_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.back_label = label.into();
+        self
+    }
+
+    /// The back button's icon in place of the drawn chevron.
+    pub fn back_icon(mut self, icon: impl IntoElement) -> Self {
+        self.back_icon = Some(icon.into_any_element());
+        self
+    }
+
+    /// Adds an action at the end of the toolbar.
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.actions.push(action.into_any_element());
+        self
+    }
+
+    /// Links the bar to a GPUI scroll handle (the content's `track_scroll`).
+    pub fn scroll(mut self, handle: &ScrollHandle) -> Self {
+        self.scroll = ScrollSource::Handle(handle.clone());
+        self
+    }
+
+    /// Links the bar to an offset the app reads from any other scroller: distance scrolled from the top.
+    pub fn scroll_offset(mut self, offset: Pixels) -> Self {
+        self.scroll = ScrollSource::Offset(offset);
+        self
+    }
+
+    /// How the bar answers its scroll ([`ScrollBehavior::Pinned`] unless [`AppBar::large_title`] set otherwise).
+    pub fn scroll_behavior(mut self, behavior: ScrollBehavior) -> Self {
+        self.behavior = behavior;
+        self
+    }
+
+    /// Refines `part` in every state, over the theme's look.
+    pub fn part(mut self, part: AppBarPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.parts = self.parts.part(part, build);
+        self
+    }
+
+    /// Refines `part` while in `state`: `ScrolledUnder`.
+    pub fn part_state(
+        mut self,
+        part: AppBarPart,
+        state: State,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part_state(part, state, build);
+        self
+    }
+
+    /// Changes the transitions, starting from the theme's.
+    pub fn motion(mut self, build: impl FnOnce(AppBarMotion) -> AppBarMotion + 'static) -> Self {
+        self.motion = Some(Box::new(build));
+        self
+    }
+}
+
+impl Styled for AppBar {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl ParentElement for AppBar {
+    /// Children are actions.
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.actions.extend(elements);
+    }
+}
+
+impl InteractiveElement for AppBar {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for AppBar {}
+
+/// A back chevron drawn with a path (the web's embedded fonts have no arrow glyph), pointing to the start edge.
+fn chevron(size: Pixels, stroke: Pixels, color: Hsla, rtl: bool) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let at = |x: f32, y: f32| {
+                let x = if rtl { 1. - x } else { x };
+                point(
+                    bounds.origin.x + bounds.size.width * x,
+                    bounds.origin.y + bounds.size.height * y,
+                )
+            };
+            let mut path = PathBuilder::stroke(stroke);
+            path.move_to(at(0.625, 0.2));
+            path.line_to(at(0.325, 0.5));
+            path.line_to(at(0.625, 0.8));
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
+            }
+        },
+    )
+    .size(size)
+}
+
+impl RenderOnce for AppBar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let (colors, size, nav) = (theme.colors, theme.size, theme.size.nav);
+        let reduce_motion = theme.motion.reduce_motion;
+        let motion = AppBarMotion::from_theme(&theme.motion);
+        let motion = match self.motion {
+            Some(build) => build(motion),
+            None => motion,
+        };
+        let scale = cx.text_scale_factor();
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let safe = window.insets().safe_area;
+
+        let bar_height = nav.app_bar_height;
+        let large_height = match self.large_title {
+            true => nav.large_title_height,
+            false => px(0.),
+        };
+        let offset = self.scroll.offset();
+        let limit = collapse_limit(self.behavior, bar_height, large_height);
+        let rest = colors.background;
+        let state = window.use_keyed_state(
+            SharedString::from(format!("{}-state", self.id)),
+            cx,
+            |_, _| AppBarState {
+                link: ScrollLink {
+                    last: offset,
+                    collapsed: px(0.),
+                },
+                tint: Motion::new(rest).with_reduce_motion(reduce_motion),
+                tint_target: rest,
+                title: Motion::new(1.).with_reduce_motion(reduce_motion),
+                title_target: 1.,
+            },
+        );
+        let layout = state.update(cx, |state, _| {
+            state.link = state.link.step(self.behavior, offset, limit);
+            let layout = layout(bar_height, large_height, state.link.collapsed, offset);
+            let tint = match layout.scrolled_under {
+                true => colors.secondary,
+                false => rest,
+            };
+            if state.tint_target != tint {
+                state.tint_target = tint;
+                state.tint.to(tint, motion.tint.clone());
+            }
+            let title = if layout.toolbar_title { 1. } else { 0. };
+            if state.title_target != title {
+                state.title_target = title;
+                state.title.to(title, motion.title.clone());
+            }
+            layout
+        });
+        let (tint, title_opacity) = state.update(cx, |state, cx| {
+            (
+                state.tint.sample(window, cx),
+                state.title.sample(window, cx),
+            )
+        });
+
+        let states: Vec<State> = layout
+            .scrolled_under
+            .then_some(State::ScrolledUnder)
+            .into_iter()
+            .collect();
+        let title_id: SharedString = format!("{}-title", self.id).into();
+        let back_id: SharedString = format!("{}-back", self.id).into();
+        let title_text = self.title.clone().unwrap_or_default();
+        let heading_level = self.heading_level;
+        // One heading node: the large title while it shows, else the toolbar title.
+        let heading = |element: Stateful<Div>, is_heading: bool| {
+            element.when(is_heading, |this| {
+                this.accessibility_id(title_id.clone())
+                    .role(Role::Heading)
+                    .aria_level(heading_level)
+                    .aria_label(title_text.clone())
+            })
+        };
+
+        let can_pop = self
+            .navigator
+            .as_ref()
+            .is_some_and(|navigator| navigator.read(cx).can_pop());
+        let leading = match (self.leading, can_pop, self.navigator) {
+            (Some(leading), _, _) => Some(leading),
+            (None, true, Some(navigator)) => Some(
+                Button::new(back_id.clone())
+                    .accessibility_id(back_id)
+                    .accessibility_label(self.back_label)
+                    .variant(ButtonVariant::Ghost)
+                    .child(match self.back_icon {
+                        Some(icon) => icon,
+                        None => {
+                            chevron(nav.icon_size, size.focus_ring_width, colors.foreground, rtl)
+                                .into_any_element()
+                        }
+                    })
+                    .on_click(move |_, window, cx| {
+                        navigator.update(cx, |navigator, cx| navigator.maybe_pop(window, cx));
+                    })
+                    .refine_style(&self.parts.resolve(AppBarPart::BackButton, &states))
+                    .into_any_element(),
+            ),
+            (None, _, _) => None,
+        };
+
+        // The title content is the app's element, shown once: in the large title while it shows, else the toolbar.
+        let (mut toolbar_content, mut large_content) =
+            match (self.title_content, layout.toolbar_title) {
+                (Some(content), true) => (Some(content), None),
+                (Some(content), false) => (None, Some(content)),
+                (None, _) => (None, None),
+            };
+        let title_font = nav.title_font_size * scale;
+        let large_font = nav.large_title_font_size * scale;
+        let toolbar_title = heading(
+            div()
+                .id("toolbar-title")
+                .flex()
+                .items_center()
+                .when(nav.center_title, |this| this.justify_center())
+                .min_w_0()
+                .overflow_hidden()
+                .text_size(title_font)
+                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(relative(1.2))
+                .opacity(title_opacity)
+                .child(match toolbar_content.take() {
+                    Some(content) => content,
+                    None => title_text.clone().into_any_element(),
+                })
+                .refine_style(&self.parts.resolve(AppBarPart::Title, &states)),
+            !self.large_title || layout.toolbar_title,
+        );
+        let side = |id: &'static str, part: AppBarPart, children: Vec<AnyElement>| {
+            div()
+                .id(id)
+                .flex()
+                .items_center()
+                .gap(size.control(crate::ControlSize::Medium).gap)
+                .when(nav.center_title, |this| this.flex_1().flex_basis(px(0.)))
+                .when(!nav.center_title, |this| this.flex_none())
+                .when(part == AppBarPart::Actions, |this| this.justify_end())
+                .children(children)
+                .refine_style(&self.parts.resolve(part, &states))
+        };
+        let bar = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(size.overlay_offset)
+            .px(size.overlay_offset)
+            .h(bar_height)
+            // `EnterAlways` slides the row up out of the bar, which clips it.
+            .mt(layout.bar - bar_height)
+            .child(side(
+                "leading",
+                AppBarPart::Leading,
+                leading.into_iter().collect(),
+            ))
+            .child(toolbar_title.when(!nav.center_title, |this| this.flex_1()))
+            .child(side("actions", AppBarPart::Actions, self.actions))
+            .refine_style(&self.parts.resolve(AppBarPart::Bar, &states));
+
+        let large = self.large_title.then(|| {
+            div()
+                .flex_none()
+                .h(layout.large)
+                .overflow_hidden()
+                .child(heading(
+                    div()
+                        .id("large-title")
+                        .flex()
+                        .items_end()
+                        .h(large_height)
+                        // The large title slides up under the toolbar as it collapses.
+                        .mt(layout.large - large_height)
+                        .px(size.overlay_padding)
+                        .pb(size.overlay_offset)
+                        .text_size(large_font)
+                        .font_weight(FontWeight::BOLD)
+                        .line_height(relative(1.2))
+                        .child(match large_content.take() {
+                            Some(content) => content,
+                            None => title_text.clone().into_any_element(),
+                        }),
+                    !layout.toolbar_title,
+                ))
+                .refine_style(&self.parts.resolve(AppBarPart::LargeTitle, &states))
+        });
+
+        self.base
+            .flex()
+            .flex_col()
+            .flex_none()
+            .overflow_hidden()
+            .pt(safe.top)
+            .pl(safe.left)
+            .pr(safe.right)
+            .h(safe.top + layout.bar + layout.large)
+            .bg(tint)
+            .text_color(colors.foreground)
+            // A bar `EnterAlways` has hidden keeps no line behind.
+            .when(layout.bar > px(0.), |this| this.border_b(size.border_width))
+            .border_color(match layout.scrolled_under {
+                true => colors.border,
+                false => transparent_black(),
+            })
+            .child(bar)
+            .children(large)
+            .refine_style(&self.style)
+            .refine_style(&self.parts.resolve(AppBarPart::Root, &states))
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -45,8 +45,18 @@ pub mod select_root;
 pub mod dialog;
 pub mod menu;
 pub mod tooltip;
+// Navigation chrome (Wave 19 batch 3): app bar, tab bar and tab stacks, tabs, segmented control
+// (docs/widgets-navigation.md).
+pub mod app_bar;
+mod indicator;
+mod roving;
+mod scroll_link;
+pub mod segmented;
+pub mod tab_bar;
+pub mod tabs;
 
 pub use a11y_disabled::A11yDisabledExt;
+pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarState, CalendarView, Date, Matcher,
@@ -68,6 +78,8 @@ pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
 pub use radio::{Radio, RadioGroup};
 pub use root::{Root, RootPlugin};
+pub use scroll_link::ScrollBehavior;
+pub use segmented::{Segment, SegmentedControl, SegmentedMotion, SegmentedPart};
 pub use select::{Select, SelectEvent, SelectState};
 pub use select_list::{ListInput, ListPopup, SelectItem, Target};
 pub use select_root::SelectRoot;
@@ -75,10 +87,12 @@ pub use slider::{Slider, SliderEvent, SliderState, SliderValue, Thumb};
 pub use state_style::{Customize, PartStyles, State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
 pub use switch::Switch;
+pub use tab_bar::{TabBar, TabBarItem, TabBarMotion, TabBarPart, TabStacks};
+pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_tokens::{
-    ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, RadiusTokens,
-    ShadowTokens, SizeTokens, ToggleMetrics,
+    ColorTokens, ControlMetrics, ControlSize, Material, MaterialTokens, MotionTokens, NavMetrics,
+    RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
 };
 pub use toggle_control::ToggleStyles;
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};

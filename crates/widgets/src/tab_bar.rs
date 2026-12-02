@@ -1,0 +1,605 @@
+//! A bottom tab bar (navigation bar) or navigation rail, and [`TabStacks`]: one navigator per tab, each keeping its
+//! pages while another tab shows, re-selecting the shown tab popping it to its root. Behaviour after Flutter's
+//! `CupertinoTabBar` and `CupertinoTabScaffold`, Material 3's `NavigationBar` and `NavigationRail`, and React
+//! Navigation's bottom tabs (MIT, reference only: no code copied); keyboard per WAI-ARIA APG Tabs through roving.rs.
+//! See docs/widgets-navigation.md.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement,
+    Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, RenderOnce, Role,
+    ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
+    Window, accesskit, div, prelude::FluentBuilder as _, px, relative,
+};
+use parallax_motion::{
+    Motion, Transition,
+    navigator::{Navigator, Route},
+};
+
+use crate::{
+    ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StateStyle, StyledExt as _,
+    a11y_disabled::A11yDisabledExt as _,
+    roving::{self, Arrows, Slot},
+    scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
+    tabs::Activation,
+};
+
+type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// A tab bar's pieces, for [`TabBar::part`] and [`TabBar::part_state`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabBarPart {
+    /// The bar, safe area included: background, top border (a rail's end border).
+    Root,
+    /// Each item: its hit area, layout of icon and label.
+    Item,
+    /// The box around an item's icon (the selected item's pill sits behind it).
+    Icon,
+    /// An item's label.
+    Label,
+    /// The badge over an item's icon.
+    Badge,
+    /// The pill behind the selected item's icon.
+    Indicator,
+}
+
+/// The transitions a tab bar runs; defaults from `theme.motion`. Change them with [`TabBar::motion`]. Hiding on
+/// scroll follows the scroll and runs no transition.
+#[derive(Clone)]
+pub struct TabBarMotion {
+    /// The selected item's pill growing from its centre (`theme.motion.indicator`; Material 3's active indicator).
+    pub indicator: Transition,
+}
+
+impl TabBarMotion {
+    /// The theme's transitions.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            indicator: motion.indicator.clone(),
+        }
+    }
+
+    /// The pill's growth.
+    pub fn indicator(mut self, transition: impl Into<Transition>) -> Self {
+        self.indicator = transition.into();
+        self
+    }
+}
+
+/// One tab bar item: label (its accessible name), icon and badge slots.
+pub struct TabBarItem {
+    label: SharedString,
+    icon: Option<AnyElement>,
+    badge: Option<AnyElement>,
+    badge_label: Option<SharedString>,
+    disabled: bool,
+}
+
+impl TabBarItem {
+    /// An enabled item with `label` and no icon.
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            icon: None,
+            badge: None,
+            badge_label: None,
+            disabled: false,
+        }
+    }
+
+    /// The item's icon.
+    pub fn icon(mut self, icon: impl IntoElement) -> Self {
+        self.icon = Some(icon.into_any_element());
+        self
+    }
+
+    /// A badge over the icon (a count, a dot): drawn in the theme's danger pill.
+    pub fn badge(mut self, badge: impl IntoElement) -> Self {
+        self.badge = Some(badge.into_any_element());
+        self
+    }
+
+    /// What screen readers add after the label for the badge ("3 unread").
+    pub fn badge_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.badge_label = Some(label.into());
+        self
+    }
+
+    /// Sets whether the item ignores input and is skipped by the arrow keys.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+/// Per-bar state kept across frames: the pill's growth, the selection it grew for, the hide-on-scroll link.
+struct TabBarState {
+    indicator: Motion<f32>,
+    shown: Option<usize>,
+    link: ScrollLink,
+}
+
+/// A bottom tab bar, or with [`TabBar::rail`] a navigation rail at the start edge for wide windows.
+///
+/// - Items show an icon, a label and an optional badge; the selected one is tinted and has a pill behind its icon.
+/// - A click, tap, Enter or Space on an item calls [`TabBar::on_select`], also on the selected item (re-selecting:
+///   [`TabStacks::select`] pops that tab to its root, as iOS and React Navigation do).
+/// - Keyboard: a tab list, one Tab stop; Left and Right (Up and Down on a rail), Home and End move; with
+///   [`Activation::Automatic`] (the default) moving selects.
+/// - Pads itself by the window's bottom safe area (the rail: the start side's) and side insets; with
+///   [`TabBar::hide_on_scroll`] it slides away as content scrolls forward and comes back on a scroll back.
+///
+/// Each item's node id is `<id>-item-<index>`; the list's is `<id>`.
+#[derive(IntoElement)]
+pub struct TabBar {
+    id: SharedString,
+    base: Stateful<Div>,
+    style: StyleRefinement,
+    parts: PartStyles<TabBarPart>,
+    motion: Option<Customize<TabBarMotion>>,
+    items: Vec<TabBarItem>,
+    selected: Option<usize>,
+    activation: Activation,
+    rail: bool,
+    hide: ScrollSource,
+    accessibility_label: Option<SharedString>,
+    on_select: Option<SelectHandler>,
+}
+
+impl TabBar {
+    /// An empty bottom bar with nothing selected.
+    pub fn new(id: impl Into<SharedString>) -> Self {
+        let id = id.into();
+        Self {
+            base: div().id(id.clone()),
+            id,
+            style: StyleRefinement::default(),
+            parts: PartStyles::default(),
+            motion: None,
+            items: Vec::new(),
+            selected: None,
+            activation: Activation::Automatic,
+            rail: false,
+            hide: ScrollSource::None,
+            accessibility_label: None,
+            on_select: None,
+        }
+    }
+
+    /// Adds an item.
+    pub fn item(mut self, item: TabBarItem) -> Self {
+        self.items.push(item);
+        self
+    }
+
+    /// Adds items.
+    pub fn items(mut self, items: impl IntoIterator<Item = TabBarItem>) -> Self {
+        self.items.extend(items);
+        self
+    }
+
+    /// Which item is selected.
+    pub fn selected(mut self, selected: impl Into<Option<usize>>) -> Self {
+        self.selected = selected.into();
+        self
+    }
+
+    /// Whether moving focus with the arrows selects ([`Activation::Automatic`], the default) or Enter and Space do.
+    pub fn activation(mut self, activation: Activation) -> Self {
+        self.activation = activation;
+        self
+    }
+
+    /// Lays the items out as a navigation rail: a column at the start edge (Material's `NavigationRail`).
+    pub fn rail(mut self, rail: bool) -> Self {
+        self.rail = rail;
+        self
+    }
+
+    /// Hides the bottom bar as `handle`'s content scrolls forward; any scroll back shows it again.
+    pub fn hide_on_scroll(mut self, handle: &ScrollHandle) -> Self {
+        self.hide = ScrollSource::Handle(handle.clone());
+        self
+    }
+
+    /// The bar's name screen readers read.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Handles an item's activation (its index), the selected one's too.
+    pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_select = Some(Rc::new(handler));
+        self
+    }
+
+    /// Refines `part` in every state, over the theme's look.
+    pub fn part(mut self, part: TabBarPart, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+        self.parts = self.parts.part(part, build);
+        self
+    }
+
+    /// Refines `part` while in `state`: an item's `Selected`, `Pressed`, `FocusVisible` or `Disabled`.
+    pub fn part_state(
+        mut self,
+        part: TabBarPart,
+        state: State,
+        build: impl FnOnce(StateStyle) -> StateStyle,
+    ) -> Self {
+        self.parts = self.parts.part_state(part, state, build);
+        self
+    }
+
+    /// Changes the transitions, starting from the theme's.
+    pub fn motion(mut self, build: impl FnOnce(TabBarMotion) -> TabBarMotion + 'static) -> Self {
+        self.motion = Some(Box::new(build));
+        self
+    }
+}
+
+impl Styled for TabBar {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl InteractiveElement for TabBar {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for TabBar {}
+
+impl RenderOnce for TabBar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
+        let reduce_motion = theme.motion.reduce_motion;
+        let motion = TabBarMotion::from_theme(&theme.motion);
+        let motion = match self.motion {
+            Some(build) => build(motion),
+            None => motion,
+        };
+        let scale = cx.text_scale_factor();
+        let rtl = crate::LayoutDirection::global(cx).is_rtl();
+        let safe = window.insets().safe_area;
+
+        let count = self.items.len();
+        let handles = roving::focus_handles(
+            SharedString::from(format!("{}-items", self.id)),
+            count,
+            window,
+            cx,
+        );
+        let disabled: Vec<bool> = self.items.iter().map(|item| item.disabled).collect();
+        let slots: Vec<Slot> = (0..count)
+            .map(|ix| Slot {
+                disabled: disabled[ix],
+                selected: self.selected == Some(ix),
+                focused: handles[ix].is_focused(window),
+            })
+            .collect();
+        let stop = roving::tab_stop(&slots);
+
+        // The bar's full extent across its edge: a bottom bar's height with the bottom safe area, a rail's width
+        // with the start side's.
+        let start_inset = if rtl { safe.right } else { safe.left };
+        let extent = match self.rail {
+            true => nav.rail_width + start_inset,
+            false => nav.tab_bar_height + safe.bottom,
+        };
+        let offset = self.hide.offset();
+        let state = window.use_keyed_state(
+            SharedString::from(format!("{}-state", self.id)),
+            cx,
+            |_, _| TabBarState {
+                indicator: Motion::new(1.).with_reduce_motion(reduce_motion),
+                shown: self.selected,
+                link: ScrollLink {
+                    last: offset,
+                    collapsed: px(0.),
+                },
+            },
+        );
+        let behavior = match (self.rail, &self.hide) {
+            (false, ScrollSource::Handle(_) | ScrollSource::Offset(_)) => {
+                ScrollBehavior::EnterAlways
+            }
+            _ => ScrollBehavior::Pinned,
+        };
+        let (grown, hidden) = state.update(cx, |state, cx| {
+            if state.shown != self.selected {
+                state.shown = self.selected;
+                state.indicator.set(0.);
+                state.indicator.to(1., motion.indicator.clone());
+            }
+            state.link = state.link.step(behavior, offset, extent);
+            (state.indicator.sample(window, cx), state.link.collapsed)
+        });
+
+        let on_select = self.on_select;
+        let parts = &self.parts;
+        let label_size = nav.item_label_font_size * scale;
+        let items: Vec<AnyElement> = self
+            .items
+            .into_iter()
+            .enumerate()
+            .map(|(ix, item)| {
+                let selected = self.selected == Some(ix);
+                let id: SharedString = format!("{}-item-{ix}", self.id).into();
+                let states: Vec<State> = [
+                    selected.then_some(State::Selected),
+                    item.disabled.then_some(State::Disabled),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                let pressed = parts.state_style(TabBarPart::Item, State::Pressed);
+                let focus_ring = parts.state_style(TabBarPart::Item, State::FocusVisible);
+                let handle = handles[ix].clone();
+                let tracked = !item.disabled || handle.is_focused(window);
+                let ink = match (item.disabled, selected) {
+                    (true, _) => colors.muted_foreground.opacity(0.5),
+                    (false, true) => colors.foreground,
+                    (false, false) => colors.muted_foreground,
+                };
+                let pill_width = match selected {
+                    true => nav.item_indicator_width * grown,
+                    false => px(0.),
+                };
+                let pill = selected.then(|| {
+                    div()
+                        .debug_selector(|| "tab-bar-indicator".into())
+                        .absolute()
+                        .top(px(0.))
+                        .left((nav.item_indicator_width - pill_width) / 2.)
+                        .w(pill_width)
+                        .h(nav.item_indicator_height)
+                        .rounded(radius.full)
+                        .bg(colors.secondary_active)
+                        .refine_style(&parts.resolve(TabBarPart::Indicator, &states))
+                });
+                let badge = item.badge.map(|badge| {
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .right(size.overlay_offset)
+                        .min_w(nav.badge_size)
+                        .h(nav.badge_size)
+                        .px(size.overlay_offset)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(radius.full)
+                        .bg(colors.danger)
+                        .text_color(colors.danger_foreground)
+                        .text_size(label_size * 0.85)
+                        .line_height(relative(1.))
+                        .child(badge)
+                        .refine_style(&parts.resolve(TabBarPart::Badge, &states))
+                });
+                let icon = div()
+                    .relative()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .w(nav.item_indicator_width)
+                    .h(nav.item_indicator_height)
+                    .children(pill)
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(nav.icon_size)
+                            .children(item.icon),
+                    )
+                    .children(badge)
+                    .refine_style(&parts.resolve(TabBarPart::Icon, &states));
+                let label = div()
+                    .text_size(label_size)
+                    .line_height(relative(1.2))
+                    .when(selected, |this| this.font_weight(FontWeight::SEMIBOLD))
+                    .child(item.label.clone())
+                    .refine_style(&parts.resolve(TabBarPart::Label, &states));
+                let on_select = on_select.clone();
+                div()
+                    .id(id.clone())
+                    .accessibility_id(id)
+                    .role(Role::Tab)
+                    .aria_label(item.label)
+                    .when_some(item.badge_label, |this, label| this.aria_description(label))
+                    .aria_selected(selected)
+                    .aria_position_in_set(ix + 1)
+                    .aria_size_of_set(count)
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(size.overlay_offset)
+                    .when(!self.rail, |this| this.flex_1().flex_basis(Pixels::ZERO))
+                    .min_w(size.min_touch_target)
+                    .min_h(size.min_touch_target)
+                    .py(size.overlay_offset)
+                    .text_color(ink)
+                    .rounded(radius.md)
+                    .border(size.focus_ring_width)
+                    .border_color(gpui::transparent_black())
+                    .focus_visible(move |style| {
+                        let mut style = style.border_color(colors.ring);
+                        gpui::Refineable::refine(&mut style, &focus_ring);
+                        style
+                    })
+                    .when(tracked, |this| {
+                        this.track_focus(&handle.tab_index(0).tab_stop(stop == Some(ix)))
+                    })
+                    .when(!item.disabled, |this| {
+                        this.active(move |style| {
+                            let mut style = style.opacity(0.7);
+                            gpui::Refineable::refine(&mut style, &pressed);
+                            style
+                        })
+                        .when_some(on_select, |this, on_select| {
+                            this.on_click(move |_, window, cx| on_select(ix, window, cx))
+                        })
+                    })
+                    .child(icon)
+                    .child(label)
+                    .refine_style(&parts.resolve(TabBarPart::Item, &states))
+                    .a11y_disabled(item.disabled)
+                    .into_any_element()
+            })
+            .collect();
+
+        let key_handler = {
+            let (handles, activation, selected) = (handles.clone(), self.activation, self.selected);
+            let arrows = match self.rail {
+                true => Arrows::Vertical,
+                false => Arrows::Horizontal,
+            };
+            let on_select = on_select.clone();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                let Some(target) =
+                    roving::move_focus(event, arrows, &handles, &disabled, window, cx)
+                else {
+                    return;
+                };
+                if let (Activation::Automatic, true, Some(on_select)) =
+                    (activation, selected != Some(target), &on_select)
+                {
+                    on_select(target, window, cx);
+                }
+            }
+        };
+
+        let rail = self.rail;
+        // The bar's items in their full extent; the bar around them shrinks as it hides, clipping them.
+        let inner = div()
+            .flex()
+            .flex_none()
+            .border_color(colors.border)
+            .map(|this| match rail {
+                // A rail: a column of items from the top, at the start edge, inside the start safe area.
+                true => this
+                    .flex_col()
+                    .items_center()
+                    .gap(size.overlay_padding)
+                    .size_full()
+                    .pt(safe.top + size.overlay_padding)
+                    .when(rtl, |this| this.pr(start_inset).border_l(size.border_width))
+                    .when(!rtl, |this| {
+                        this.pl(start_inset).border_r(size.border_width)
+                    }),
+                // A bottom bar: a row inside the bottom and side safe areas.
+                false => this
+                    .when(rtl, |this| this.flex_row_reverse())
+                    .items_start()
+                    .w_full()
+                    .h(extent)
+                    .pb(safe.bottom)
+                    .pl(safe.left)
+                    .pr(safe.right)
+                    .pt(size.overlay_offset)
+                    .border_t(size.border_width),
+            })
+            .children(items);
+        self.base
+            .accessibility_id(self.id.clone())
+            .role(Role::TabList)
+            .aria_orientation(match rail {
+                true => accesskit::Orientation::Vertical,
+                false => accesskit::Orientation::Horizontal,
+            })
+            .when_some(self.accessibility_label, |this, label| {
+                this.aria_label(label)
+            })
+            .flex()
+            .flex_none()
+            .overflow_hidden()
+            .bg(colors.background)
+            .on_key_down(key_handler)
+            .map(|this| match rail {
+                true => this.w(extent).h_full(),
+                false => this.w_full().h(extent - hidden),
+            })
+            .child(inner)
+            .refine_style(&self.style)
+            .refine_style(&self.parts.resolve(TabBarPart::Root, &[]))
+    }
+}
+
+/// One navigator per tab, the selected one shown (React Navigation's bottom tabs, Flutter's `CupertinoTabScaffold`).
+/// Every tab's navigator stays drawn but hidden while another tab shows, so its pages and their element state are
+/// kept; only the shown one takes back presses and gestures. Show it with a [`TabBar`] whose `on_select` calls
+/// [`TabStacks::select`].
+pub struct TabStacks {
+    navigators: Vec<Entity<Navigator>>,
+    selected: usize,
+}
+
+impl TabStacks {
+    /// One tab per root route, the first shown.
+    pub fn new(roots: impl IntoIterator<Item = Route>, cx: &mut Context<Self>) -> Self {
+        let navigators: Vec<Entity<Navigator>> = roots
+            .into_iter()
+            .map(|root| cx.new(|cx| Navigator::new([root], cx)))
+            .collect();
+        for navigator in &navigators {
+            cx.observe(navigator, |_, _, cx| cx.notify()).detach();
+        }
+        Self {
+            navigators,
+            selected: 0,
+        }
+    }
+
+    /// The shown tab.
+    pub fn selected(&self) -> usize {
+        self.selected
+    }
+
+    /// The navigators, one per tab.
+    pub fn navigators(&self) -> &[Entity<Navigator>] {
+        &self.navigators
+    }
+
+    /// Shows tab `ix`; when it already shows, pops its navigator to its root route (iOS, React Navigation).
+    /// An index past the last tab is ignored.
+    pub fn select(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(navigator) = self.navigators.get(ix) else {
+            return;
+        };
+        if ix == self.selected {
+            navigator.update(cx, |navigator, cx| {
+                let root = navigator.routes().first().map(|route| route.id);
+                navigator.pop_until(|route| Some(route.id) == root, window, cx);
+            });
+        } else {
+            self.selected = ix;
+        }
+        cx.notify();
+    }
+}
+
+impl Render for TabStacks {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let selected = self.selected;
+        div()
+            .relative()
+            .size_full()
+            .children(self.navigators.iter().enumerate().map(|(ix, navigator)| {
+                div()
+                    .size_full()
+                    .when(ix != selected, |this| this.hidden())
+                    .child(navigator.clone())
+            }))
+    }
+}
+
+#[cfg(test)]
+mod tests;
