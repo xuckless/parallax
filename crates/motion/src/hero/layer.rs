@@ -7,8 +7,8 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, EntityId, GlobalElementId, InspectorElementId,
-    IntoElement as _, LayoutId, ParentElement, Pixels, Position, Style, Styled, Window, deferred,
-    div,
+    InteractiveElement as _, IntoElement as _, LayoutId, ParentElement, Pixels, Position, Style,
+    Styled, Window, deferred, div,
 };
 
 use super::{FlightPaint, FlightShuttle, flight_bounds_id};
@@ -46,11 +46,16 @@ pub(crate) fn flight_layer(
                 rect: flight.rect,
                 opacity: flight.opacity,
                 navigator_bounds: navigator_bounds.clone(),
+                // Flutter's `IgnorePointer` around the shuttle: the navigator's occluding layer for moving routes
+                // covers it, so the shuttle can't be tapped (input under it is blocked too, not passed through;
+                // docs/motion-hero.md).
                 shuttle: Some(
                     div()
+                        .relative()
                         .w(flight.rect.size.width)
                         .h(flight.rect.size.height)
                         .child(child)
+                        .child(div().absolute().inset_0().occlude())
                         .into_any_element(),
                 ),
             })

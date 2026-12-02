@@ -48,9 +48,13 @@ navigator.set_hero_controller(HeroController::new().create_rect_tween(MaterialRe
 
 ## Not ported
 
-`HeroMode`, heroes in nested navigators, the default shuttle's `MediaQuery` padding tween, `IgnorePointer` on the
-shuttle (GPUI has no pointer-ignoring subtree; the shuttle's hitboxes take input during a flight), heroes inside a
-cached view whose render is reused (they don't register that frame). Details: the ledger rows.
+`HeroMode`, heroes in nested navigators, the default shuttle's `MediaQuery` padding tween, heroes inside a cached
+view whose render is reused (they don't register that frame). Details: the ledger rows.
+
+Gap: `IgnorePointer` on the shuttle. GPUI has no pointer-ignoring subtree, so the shuttle is covered by the
+navigator's occluding layer (`div().absolute().inset_0().occlude()`, as moving routes are,
+[motion-page-transitions.md](motion-page-transitions.md)): it can't be tapped, but input under it is blocked during a
+flight rather than passed through, as Flutter's is.
 
 ## Tests
 
