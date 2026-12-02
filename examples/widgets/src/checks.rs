@@ -35,11 +35,13 @@ type Step = fn(&mut VisualTestContext, &[Value]);
 /// Step verb → how the test platform performs it. Each target's driver has the same verbs
 /// (scripts/widgets-checks.py, `STEPS`). To add a verb, add a row here and there.
 const STEPS: [(&str, Step); 6] = [
-    // Let every running motion finish (an overlay's close fade): `SETTLE` of frames, 16 ms apart.
+    // Let every running motion finish (an overlay's close fade): `SETTLE` of frames, 16 ms apart. The test platform
+    // has no frame loop, so each frame is drawn here, as a display would.
     ("settle", |cx, _| {
         for _ in 0..SETTLE.as_millis() / 16 {
             cx.executor().advance_clock(Duration::from_millis(16));
             cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
         }
     }),
     // A left mouse click at the node's centre.
@@ -124,6 +126,8 @@ fn open<'a>(cx: &'a mut TestAppContext, tab: &str) -> &'a mut VisualTestContext 
         let demo = cx.new(|cx| Demo::new(row, cx));
         Root::new(demo, window, cx)
     });
+    // A focused app's window is active; GPUI sends focus events (a tooltip on keyboard focus) to active ones only.
+    cx.update(|window, _| window.activate_window());
     cx.simulate_a11y_activation();
     run(cx, &serde_json::json!(["click", tab]));
     cx
