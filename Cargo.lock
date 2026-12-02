@@ -4283,6 +4283,7 @@ dependencies = [
 name = "parallax-widgets"
 version = "0.3.0"
 dependencies = [
+ "a11y-table",
  "jiff",
  "log",
  "parallax-ext",
