@@ -83,17 +83,18 @@ pub const SCREENS: [Screen; 9] = [
         first: |screens, _| Some(screens.lists.bluetooth.clone()),
     },
     Screen {
-        tab: "tab-navigation",
-        label: "Navigation",
-        draw: navigation,
-        // The segmented control's segments keep their own focus: Tab reaches it after the theme switch.
-        first: |_, _| None,
-    },
-    Screen {
         tab: "tab-feedback",
         label: "Feedback",
         draw: crate::feedback::feedback,
         first: |screens, _| Some(screens.feedback.first.clone()),
+    },
+    Screen {
+        tab: "tab-navigation",
+        label: "Navigation",
+        draw: navigation,
+        // The segmented control's segments keep their own focus: Tab reaches it after the theme switch. Last, so
+        // Tab from its tab goes straight to the theme switch.
+        first: |_, _| None,
     },
 ];
 
