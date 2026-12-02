@@ -4,10 +4,10 @@ description = "Stylable widgets for GPUI: select, combobox, popover, tooltip, me
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-# Ports code from GPUI Kit's gpui-base (Apache-2.0, LICENSE-GPUI-KIT), React Aria (Apache-2.0, LICENSE-REACT-ARIA) and
-# Flutter's bottom sheet drag rule
+# Ports code from GPUI Kit's gpui-base (Apache-2.0, LICENSE-GPUI-KIT), React Aria (Apache-2.0, LICENSE-REACT-ARIA),
+# Radix (MIT, LICENSE-RADIX) and Flutter's bottom sheet, switch and slider rules
 # (BSD-3-Clause, LICENSE-FLUTTER); credits in NOTICE.
-license = "Apache-2.0 AND BSD-3-Clause"
+license = "Apache-2.0 AND BSD-3-Clause AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["gpui", "widgets", "ui", "theme", "accessibility"]

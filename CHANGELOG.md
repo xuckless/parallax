@@ -61,6 +61,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `Theme::sync_system_appearance(window, cx, build)` follows the OS light/dark setting while
   the app keeps the returned subscription (opt-in; a set theme stays fixed), `Appearance::of_window`.
 - parallax-gpui test support (patch 0112): `simulate_window_insets_change`, `simulate_window_appearance_change`.
+- `parallax-widgets` toggles: `size(ControlSize)` and a logical `label_side(LabelSide)` on switches, check boxes and
+  radios, whose rows mirror in right to left; a switch's thumb rests on the start edge and can be dragged (Flutter's
+  switch drag); `RadioGroup::selected_index`, `on_change` and `disabled`, its horizontal row mirrored in RTL;
+  `invalid` and `required` on every toggle and radio group (screen readers hear them; patch 0108).
+- `parallax-widgets` slider: `ValueMapping` (linear, logarithmic, custom) is back; values snap and read at the
+  step's precision (0.3, not 0.30000001192092896); `value_text` (screen readers' value text); a range's thumbs are
+  named apart ("Price, Minimum", or `thumb_labels`); coincident range thumbs part in the drag's direction (Flutter's
+  range thumb selector); `SliderEvent::Start`; `reverse`, `tab_stop`, `track_focus`, `size`; the focus ring shows for
+  keyboard focus only.
+- `parallax-widgets` styling contract on toggles and the slider: `.part`/`.part_state` (`TogglePart`, `SliderPart`;
+  `State` gains `Mixed`), `.motion` (`ToggleMotion`: thumb, check; `SliderMotion`: thumb), slots (`slot` for a
+  toggle's mark or switch thumb, `Slider::thumb_slot`); a check box's and radio's mark fades on the check motion.
 - `parallax-widgets` styling contract (docs/widgets-styling.md): `State`, `PartStyles` (a style per widget part and
   per part × state, layered theme → instance → part → states → disabled) and `Customize` for `<Widget>Motion`
   overrides. `Button` follows it (`ButtonPart`, `ButtonMotion`, `.part`, `.part_state`, `.motion`) and gains
@@ -81,6 +93,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `Editing::Editable` for the old behaviour. A read-only node is `read_only` and offers only `SetTextSelection`;
   a disabled one is `disabled` and offers no editing action.
 - `parallax-platform`: `Behaviour` has a new field, `max_length`; code building a row by hand sets it.
+- `parallax-widgets`: `ToggleStyles` and `.styles(…)` are gone: `.styles(|s| s.checked(f))` becomes
+  `.part_state(TogglePart::Indicator, State::Checked, f)` (likewise `mixed` → `State::Mixed`, `disabled`). `SizeTokens::toggles`
+  is one row per `ControlSize` (read `size.toggle(size)`). The toggles' `size(ControlSize)` shadows `Styled::size`, as
+  `Button`'s does: size the box with `w`/`h`. A toggle's children sit in one label box (`TogglePart::Label`).
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
 

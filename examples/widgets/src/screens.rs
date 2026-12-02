@@ -10,8 +10,8 @@ use parallax::gpui::{
 use parallax::parallax_widgets::{
     ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
     CloseReason, Combobox, ComboboxState, DatePicker, DatePickerState, Dialog, DropdownMenu,
-    MenuItem, Modals, Placement, Popover, Radio, RadioGroup, Select, SelectItem, SelectState,
-    Slider, SliderState, Switch, Tooltip,
+    LabelSide, MenuItem, Modals, Placement, Popover, Radio, RadioGroup, Select, SelectItem,
+    SelectState, Slider, SliderState, Switch, Tooltip,
     actions::{Cancel, Confirm},
     jiff::civil::date,
     text_field,
@@ -264,7 +264,8 @@ const SIZES: [(&str, &str); 3] = [
     ("radio-large", "Large"),
 ];
 
-/// A switch, a check box starting mixed, a radio group and a slider, each writing its value back into the demo.
+/// A switch (label first, as a settings row), a check box starting mixed, a radio group owning its selection and a
+/// slider that speaks its value as text, each writing its value back into the demo.
 fn controls(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     let s = &demo.screens;
     let wifi = Switch::new("switch-wifi")
@@ -272,6 +273,7 @@ fn controls(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .accessibility_label("Wi-Fi")
         .track_focus(&s.wifi_focus)
         .checked(s.wifi)
+        .label_side(LabelSide::Start)
         .child("Wi-Fi")
         .on_change(write(cx, |screens, on| screens.wifi = on));
     let files = Checkbox::new("checkbox-files")
@@ -280,17 +282,17 @@ fn controls(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .state(s.files)
         .child("All files")
         .on_change(write(cx, |screens, state| screens.files = state));
-    let radios = SIZES.iter().enumerate().map(|(ix, (id, label))| {
+    let radios = SIZES.iter().map(|(id, label)| {
         Radio::new(*id)
             .accessibility_id(*id)
             .accessibility_label(*label)
-            .checked(s.size == ix)
             .child(*label)
-            .on_change(write(cx, move |screens, _| screens.size = ix))
     });
     let size = RadioGroup::new("radio-size")
         .accessibility_id("radio-size")
         .accessibility_label("Size")
+        .selected_index(Some(s.size))
+        .on_change(write(cx, |screens, ix| screens.size = ix))
         .radios(radios);
     let volume = s.volume.read(cx).value().end();
     column("screen-controls", "Slider, Switch, Checkbox and Radio", cx)
@@ -300,7 +302,8 @@ fn controls(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .child(
             Slider::new(&s.volume)
                 .accessibility_id("slider-volume")
-                .accessibility_label("Volume"),
+                .accessibility_label("Volume")
+                .value_text(|volume| format!("{volume} of 10").into()),
         )
         .child(format!("Volume: {volume}"))
         .into_any_element()

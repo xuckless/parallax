@@ -5,7 +5,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
     Context, Keystroke, Modifiers, MouseButton, PointerDevice, Render, TestAppContext, TouchEvent,
-    TouchId, VisualTestContext,
+    TouchId, TouchPhase, VisualTestContext,
     accesskit::{Action, ActionData},
     point, px,
 };
@@ -235,16 +235,18 @@ struct Harness {
     state: Entity<SliderState>,
     axis: Axis,
     disabled: bool,
+    /// The builder settings a test adds.
+    configure: fn(Slider) -> Slider,
 }
 
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(200.)).h(px(200.)).flex().child(
+        div().w(px(200.)).h(px(200.)).flex().child((self.configure)(
             Slider::new(&self.state)
                 .axis(self.axis)
                 .disabled(self.disabled)
                 .accessibility_label("Volume"),
-        )
+        ))
     }
 }
 
@@ -302,12 +304,22 @@ impl Fixture<'_> {
 }
 
 fn fixture(cx: &mut TestAppContext, state: SliderState, axis: Axis) -> Fixture<'_> {
+    configured(cx, state, axis, |slider| slider)
+}
+
+fn configured(
+    cx: &mut TestAppContext,
+    state: SliderState,
+    axis: Axis,
+    configure: fn(Slider) -> Slider,
+) -> Fixture<'_> {
     cx.update(init_with_theme);
     let events = Events::default();
     let (view, cx) = cx.add_window_view(|_, cx| Harness {
         state: cx.new(|_| state),
         axis,
         disabled: false,
+        configure,
     });
     let state = view.read_with(cx, |view, _| view.state.clone());
     cx.update({
@@ -418,8 +430,11 @@ fn a_press_jumps_and_a_drag_snaps_to_steps(cx: &mut TestAppContext) {
     assert_eq!(f.value(), SliderValue::Single(53.));
     let events = f.take();
     assert_eq!(
-        events.first(),
-        Some(&SliderEvent::Change(SliderValue::Single(8.)))
+        events[..2],
+        [
+            SliderEvent::Start(SliderValue::Single(0.)),
+            SliderEvent::Change(SliderValue::Single(8.))
+        ]
     );
     assert_eq!(
         events.last(),
@@ -633,3 +648,526 @@ fn a_range_has_a_slider_node_per_thumb(cx: &mut TestAppContext) {
     f.cx.simulate_click(point(px(20.), px(Y)), Modifiers::default());
     assert_eq!(f.value(), SliderValue::Range(10., 100.));
 }
+
+/// React Aria's `roundToStepPrecision`: (value, step) → value rounded one decimal past the step's.
+#[test]
+fn values_round_to_the_step_precision() {
+    let rows = [
+        (f64::from(0.3f32), 0.1, 0.3),
+        (f64::from(1.3f32), 0.1, 1.3),
+        (12.345_67, 0.01, 12.346),
+        (42.4, 1., 42.4),
+        (f64::from(0.15f32), 0.05, 0.15),
+    ];
+    for (value, step, rounded) in rows {
+        assert_eq!(
+            round_to_step_precision(value, step),
+            rounded,
+            "{value} step {step}"
+        );
+    }
+}
+
+/// A sum of steps picks up binary noise: 9 × 0.1 is 0.90000004 in `f32`. Snapping rounds it to the step's precision,
+/// so the value is the `f32` nearest 0.9. (value, min, max, step) → snapped.
+#[test]
+fn snapped_values_carry_no_float_noise() {
+    let rows = [
+        (0.9, 0., 10., 0.1, 0.9),
+        (1.3, 0., 10., 0.1, 1.3),
+        (0.7, 0.1, 10., 0.1, 0.7),
+        (2.4, 0.1, 10., 0.1, 2.4),
+    ];
+    for (value, min, max, step, snapped) in rows {
+        assert_eq!(
+            snap_to_step(value, min, max, step),
+            snapped,
+            "{value} from {min}"
+        );
+    }
+}
+
+/// gpui-base's mapping tests, now that `ValueMapping` is back: (name, state, fraction of the value, value at the
+/// track's middle). The asserts of `logarithmic_mapping_validation_is_preserved` became a linear fallback.
+#[test]
+fn value_mappings_place_values_along_the_track() {
+    let rows: [(&str, SliderState, f32, f32); 6] = [
+        (
+            "legacy_logarithmic_state_keeps_mapping",
+            SliderState::new()
+                .min(1.)
+                .max(1000.)
+                .mapping(ValueMapping::Logarithmic)
+                .default_value(10.),
+            1. / 3.,
+            1000f32.sqrt(),
+        ),
+        (
+            "custom_mapping_round_trips_a_value_and_its_position",
+            SliderState::new()
+                .min(0.)
+                .max(100.)
+                .mapping(ValueMapping::custom(
+                    |value| (value / 100.).sqrt(),
+                    |fraction| fraction * fraction * 100.,
+                ))
+                .default_value(25.),
+            0.5,
+            25.,
+        ),
+        (
+            "custom_mapping_clamps_its_inputs_and_outputs",
+            SliderState::new()
+                .min(0.)
+                .max(10.)
+                .mapping(ValueMapping::custom(|_| 2., |_| 1000.))
+                .default_value(5.),
+            1.,
+            10.,
+        ),
+        (
+            "custom_mapping_falls_back_from_non_finite_results",
+            SliderState::new()
+                .min(2.)
+                .max(8.)
+                .mapping(ValueMapping::custom(|_| f32::NAN, |_| f32::INFINITY))
+                .default_value(5.),
+            0.,
+            2.,
+        ),
+        (
+            "custom_mapping_tolerates_builder_bounds_in_any_order",
+            SliderState::new()
+                .max(20.)
+                .min(10.)
+                .mapping(ValueMapping::custom(
+                    |value| (value - 10.) / 10.,
+                    |fraction| 10. + fraction * 10.,
+                ))
+                .default_value(15.),
+            0.5,
+            15.,
+        ),
+        (
+            "logarithmic_mapping_validation_is_preserved: a zero min maps linearly",
+            SliderState::new()
+                .mapping(ValueMapping::Logarithmic)
+                .default_value(25.),
+            0.25,
+            50.,
+        ),
+    ];
+    for (name, state, fraction, middle) in rows {
+        assert!(
+            (state.fractions().end - fraction).abs() < 1e-4,
+            "{name}: {:?}",
+            state.fractions()
+        );
+        let at_middle = state.mapping.to_value(0.5, state.min, state.max);
+        assert!((at_middle - middle).abs() < 1e-3, "{name}: {at_middle}");
+    }
+}
+
+/// A click a third of the way along a logarithmic 1..1000 slider lands on 10.
+#[gpui::test]
+fn a_logarithmic_slider_maps_the_pointer(cx: &mut TestAppContext) {
+    let state = SliderState::new()
+        .min(1.)
+        .max(1000.)
+        .mapping(ValueMapping::Logarithmic);
+    let mut f = fixture(cx, state, Axis::Horizontal);
+    f.cx.simulate_click(point(px(200. / 3.), px(Y)), Modifiers::default());
+    assert_eq!(f.value(), SliderValue::Single(10.));
+}
+
+/// Flutter's `_defaultRangeThumbSelector`: (thumbs, tap, touch radius, travel toward the end) → thumb. All as
+/// fractions of the track.
+#[test]
+fn the_range_thumb_selector_follows_flutter() {
+    use Thumb::{End, Start};
+    let rows = [
+        (
+            0.5..0.5,
+            0.5,
+            0.1,
+            0.,
+            None,
+            "coincident, no movement: ambiguous",
+        ),
+        (
+            0.5..0.5,
+            0.5,
+            0.1,
+            -0.05,
+            Some(Start),
+            "coincident, toward the minimum",
+        ),
+        (
+            0.5..0.5,
+            0.52,
+            0.1,
+            0.05,
+            Some(End),
+            "coincident, toward the maximum",
+        ),
+        (
+            0.45..0.5,
+            0.47,
+            0.1,
+            -0.01,
+            Some(Start),
+            "overlapping touch targets",
+        ),
+        (
+            0.2..0.8,
+            0.3,
+            0.1,
+            0.,
+            Some(Start),
+            "apart: the nearer thumb",
+        ),
+        (0.2..0.8, 0.6, 0.1, 0., Some(End), "apart: the nearer thumb"),
+        (
+            0.2..0.8,
+            0.5,
+            0.1,
+            0.,
+            Some(End),
+            "the midpoint goes to the end",
+        ),
+    ];
+    for (thumbs, tap, radius, toward_end, thumb, why) in rows {
+        assert_eq!(
+            select_thumb(thumbs, tap, radius, toward_end),
+            thumb,
+            "{why}"
+        );
+    }
+}
+
+/// Coincident range thumbs part either way: a mouse press waits for the drag's direction, a touch drag uses its
+/// travel past the slop. Before, the end thumb always took the press and stuck at the start thumb when pulled left.
+/// (input, x after the press at the thumbs, value after release). A mouse's first move past GPUI's 2 px threshold
+/// starts the drag; the moves after it move the thumb.
+#[gpui::test]
+fn coincident_thumbs_part_in_the_drag_direction(cx: &mut TestAppContext) {
+    let rows = [
+        ("mouse", [97., 60.], SliderValue::Range(30., 50.)),
+        ("mouse", [103., 160.], SliderValue::Range(50., 80.)),
+        ("touch", [102., 60.], SliderValue::Range(30., 50.)),
+        ("touch", [98., 160.], SliderValue::Range(50., 80.)),
+    ];
+    for (input, xs, value) in rows {
+        let mut f = fixture(
+            cx,
+            SliderState::new().default_value((50., 50.)),
+            Axis::Horizontal,
+        );
+        match input {
+            "mouse" => {
+                f.cx.simulate_mouse_down(
+                    point(px(100.), px(Y)),
+                    MouseButton::Left,
+                    Modifiers::default(),
+                );
+                f.draw();
+                assert_eq!(f.take(), [], "{input}: a press on both thumbs waits");
+                for x in xs {
+                    f.cx.simulate_mouse_move(
+                        point(px(x), px(Y)),
+                        MouseButton::Left,
+                        Modifiers::default(),
+                    );
+                }
+                f.cx.simulate_mouse_up(
+                    point(px(xs[1]), px(Y)),
+                    MouseButton::Left,
+                    Modifiers::default(),
+                );
+                f.draw();
+            }
+            _ => {
+                f.touch(TouchPhase::Started, 100., Y);
+                for x in xs {
+                    f.touch(TouchPhase::Moved, x, Y);
+                }
+                f.touch(TouchPhase::Ended, xs[1], Y);
+            }
+        }
+        assert_eq!(f.value(), value, "{input} {xs:?}");
+        let events = f.take();
+        assert_eq!(
+            events.first(),
+            Some(&SliderEvent::Start(SliderValue::Range(50., 50.))),
+            "{input} {xs:?}"
+        );
+        assert_eq!(
+            events.last(),
+            Some(&SliderEvent::Release(value)),
+            "{input} {xs:?}"
+        );
+    }
+}
+
+/// Flutter's `onChangeStart`: a press and a touch drag report `Start` once, before their first change; keys and
+/// screen reader steps do not.
+#[gpui::test]
+fn a_held_thumb_reports_its_start(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, SliderState::new(), Axis::Horizontal);
+    f.cx.simulate_click(point(px(50.), px(Y)), Modifiers::default());
+    let start = |events: &[SliderEvent]| {
+        events
+            .iter()
+            .filter(|event| matches!(event, SliderEvent::Start(_)))
+            .count()
+    };
+    let events = f.take();
+    assert_eq!(
+        events[..2],
+        [
+            SliderEvent::Start(SliderValue::Single(0.)),
+            SliderEvent::Change(SliderValue::Single(25.))
+        ]
+    );
+    assert_eq!(start(&events), 1, "click");
+    f.touch(TouchPhase::Started, 40., Y);
+    f.touch(TouchPhase::Moved, 80., Y);
+    f.touch(TouchPhase::Moved, 100., Y);
+    f.touch(TouchPhase::Ended, 100., Y);
+    assert_eq!(start(&f.take()), 1, "touch drag");
+    press(f.cx, "right");
+    assert_eq!(start(&f.take()), 0, "key");
+}
+
+/// Screen readers hear the value at the step's precision (0.3, not 0.30000001192092896) and the app's value text.
+#[gpui::test]
+fn screen_readers_hear_rounded_values_and_value_text(cx: &mut TestAppContext) {
+    let mut f = configured(
+        cx,
+        SliderState::new().max(1.).step(0.1).default_value(0.3),
+        Axis::Horizontal,
+        |slider| slider.value_text(|value| format!("{:.0} %", value * 100.).into()),
+    );
+    f.cx.simulate_a11y_activation();
+    f.focus();
+    let (_, slider) = node(f.cx, "Volume");
+    assert_eq!(slider.numeric_value(), Some(0.3));
+    assert_eq!(slider.numeric_value_step(), Some(0.1));
+    assert_eq!(slider.max_numeric_value(), Some(1.));
+    assert_eq!(slider.value(), Some("30 %"));
+    press(f.cx, "right");
+    let (_, slider) = node(f.cx, "Volume");
+    assert_eq!(slider.numeric_value(), Some(0.4));
+    assert_eq!(slider.value(), Some("40 %"));
+}
+
+/// A range's thumbs are named apart: (thumb labels given) → the two slider nodes' names, start first.
+#[gpui::test]
+fn a_range_names_its_thumbs_apart(cx: &mut TestAppContext) {
+    let rows: [(Configure, [&str; 2]); 2] = [
+        (|slider| slider, ["Volume, Minimum", "Volume, Maximum"]),
+        (|slider| slider.thumb_labels("From", "To"), ["From", "To"]),
+    ];
+    for (configure, labels) in rows {
+        let f = configured(
+            cx,
+            SliderState::new().default_value((20., 60.)),
+            Axis::Horizontal,
+            configure,
+        );
+        f.cx.simulate_a11y_activation();
+        for (label, value) in labels.into_iter().zip([20., 60.]) {
+            let (_, thumb) = node(f.cx, label);
+            assert_eq!(thumb.role(), Role::Slider, "{label}");
+            assert_eq!(thumb.numeric_value(), Some(value), "{label}");
+        }
+    }
+    let thumb_label_rows = [
+        (
+            SliderValue::Single(1.),
+            Thumb::End,
+            Some("Volume"),
+            None,
+            Some("Volume"),
+        ),
+        (
+            SliderValue::Range(1., 2.),
+            Thumb::Start,
+            None,
+            None,
+            Some("Minimum"),
+        ),
+        (
+            SliderValue::Range(1., 2.),
+            Thumb::End,
+            Some("Price"),
+            None,
+            Some("Price, Maximum"),
+        ),
+        (
+            SliderValue::Range(1., 2.),
+            Thumb::End,
+            Some("Price"),
+            Some(["Low", "High"]),
+            Some("High"),
+        ),
+    ];
+    for (value, thumb, label, labels, expected) in thumb_label_rows {
+        let label = label.map(SharedString::from);
+        let labels = labels.map(|pair| pair.map(SharedString::from));
+        assert_eq!(
+            thumb_label(value, thumb, label.as_ref(), labels.as_ref()).as_deref(),
+            expected,
+            "{value} {thumb:?}"
+        );
+    }
+}
+
+/// gpui-kit's `reverse`: (reversed) → where a single value's fill runs on the 200 px track at 25.
+#[gpui::test]
+fn reverse_fills_from_the_thumb_to_the_maximum(cx: &mut TestAppContext) {
+    let rows: [(Configure, f32, f32); 2] = [
+        (|slider| slider, 0., 50.),
+        (|slider| slider.reverse(true), 50., 200.),
+    ];
+    for (configure, left, right) in rows {
+        let f = configured(
+            cx,
+            SliderState::new().default_value(25.),
+            Axis::Horizontal,
+            configure,
+        );
+        let fill = f.cx.debug_bounds("slider-fill").expect("fill");
+        assert_eq!((fill.left(), fill.right()), (px(left), px(right)));
+    }
+}
+
+/// gpui-kit's `tab_stop(false)`: Tab passes the slider by.
+#[gpui::test]
+fn a_slider_can_leave_the_tab_order(cx: &mut TestAppContext) {
+    let mut f = configured(
+        cx,
+        SliderState::new().default_value(50.),
+        Axis::Horizontal,
+        |slider| slider.tab_stop(false),
+    );
+    f.focus();
+    press(f.cx, "right");
+    assert_eq!(f.value(), SliderValue::Single(50.));
+}
+
+/// `track_focus`: the app focuses the slider through its own handle, and the keys then move it.
+#[gpui::test]
+fn the_app_can_focus_a_slider_through_its_handle(cx: &mut TestAppContext) {
+    struct Owned {
+        state: Entity<SliderState>,
+        focus: FocusHandle,
+    }
+    impl Render for Owned {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .w(px(200.))
+                .child(Slider::new(&self.state).track_focus(&self.focus))
+        }
+    }
+    cx.update(init_with_theme);
+    let (view, cx) = cx.add_window_view(|_, cx| Owned {
+        state: cx.new(|_| SliderState::new().default_value(50.)),
+        focus: cx.focus_handle(),
+    });
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        window.draw(cx).clear(cx);
+    });
+    press(cx, "right");
+    let value = view.read_with(cx, |view, cx| view.state.read(cx).value());
+    assert_eq!(value, SliderValue::Single(51.));
+}
+
+/// The styling contract (gpui-kit's per-instance colours, generalised): a root style, a part style, a part × state
+/// style and a motion override each take effect. (row, configure, selector, expected height).
+#[gpui::test]
+fn styles_and_motion_refine_the_slider(cx: &mut TestAppContext) {
+    let rows: [(&str, Configure, &str, f32); 3] = [
+        ("root", |slider| slider.h(px(60.)), "slider-root", 60.),
+        (
+            "part",
+            |slider| {
+                slider
+                    .part(SliderPart::Track, |s| s.h(px(10.)))
+                    .part(SliderPart::Thumb, |s| s.size(px(24.)))
+            },
+            "slider-track",
+            10.,
+        ),
+        (
+            "part x state",
+            |slider| {
+                slider
+                    .part_state(SliderPart::Thumb, State::Disabled, |s| s.size(px(30.)))
+                    .disabled(true)
+            },
+            "slider-thumb-End",
+            30.,
+        ),
+    ];
+    for (row, configure, selector, height) in rows {
+        let f = configured(
+            cx,
+            SliderState::new().default_value(50.),
+            Axis::Horizontal,
+            configure,
+        );
+        let bounds = f.cx.debug_bounds(selector).expect(selector);
+        assert_eq!(bounds.size.height, px(height), "{row}");
+    }
+
+    // Motion: a 1 s linear thumb slide is a fifth of the way after 200 ms where the theme's 150 ms is done.
+    let mut f = configured(
+        cx,
+        SliderState::new().default_value(0.),
+        Axis::Horizontal,
+        |slider| {
+            slider.motion(|motion| {
+                motion.thumb(parallax_motion::Timing::new(
+                    Duration::from_secs(1),
+                    parallax_motion::Curves::LINEAR,
+                ))
+            })
+        },
+    );
+    f.focus();
+    press(f.cx, "end");
+    f.cx.executor().advance_clock(Duration::from_millis(200));
+    f.cx.run_until_parked();
+    f.draw();
+    let thumb = f.cx.debug_bounds("slider-thumb-End").expect("thumb");
+    let centre = thumb.center().x;
+    assert!(
+        centre > px(20.) && centre < px(80.),
+        "a fifth of 200 px: {centre:?}"
+    );
+}
+
+/// The focus ring follows keyboard focus only (focus-visible): a click focuses the thumb without it, a key shows it.
+/// Before, a mouse press drew it.
+#[gpui::test]
+fn the_focus_ring_is_for_keyboard_focus(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, SliderState::new().default_value(50.), Axis::Horizontal);
+    f.cx.simulate_click(point(px(100.), px(Y)), Modifiers::default());
+    f.draw();
+    assert!(
+        f.cx.debug_bounds("slider-focus-ring").is_none(),
+        "after a click"
+    );
+    press(f.cx, "right");
+    assert!(
+        f.cx.debug_bounds("slider-focus-ring").is_some(),
+        "after a key"
+    );
+}
+
+/// A test row's builder settings.
+type Configure = fn(Slider) -> Slider;

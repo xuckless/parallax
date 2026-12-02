@@ -287,7 +287,8 @@ impl Render for Standalone {
             .checked(self.checked)
             .disabled(self.disabled)
             .accessibility_label("Choice")
-            .size(px(100.))
+            .w(px(100.))
+            .h(px(100.))
             .on_change(move |checked, event, _, _| {
                 assert!(checked);
                 reports
@@ -383,3 +384,198 @@ fn accessibility_exposes_role_state_and_action(cx: &mut TestAppContext) {
         .count();
     assert_eq!(groups, 1);
 }
+
+/// Three radios whose selection the group owns (`selected_index`, `on_change`); the first keeps its own handler.
+struct GroupOwned {
+    selected: Option<usize>,
+    disabled: bool,
+    axis: Axis,
+    /// (who reported: "group" or "own", index).
+    reports: Rc<RefCell<Vec<(&'static str, usize)>>>,
+}
+
+impl Render for GroupOwned {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (own, group) = (self.reports.clone(), self.reports.clone());
+        let entity = cx.entity();
+        let radios = (0..3).map(|ix| {
+            Radio::new(("owned", ix))
+                .accessibility_label(["Red", "Green", "Blue"][ix])
+                .debug_selector(move || format!("radio-{ix}"))
+                .w(px(60.))
+                .h(px(48.))
+                // A radio's own `checked` loses to the group's selection.
+                .checked(ix == 2)
+                .when(ix == 0, |radio| {
+                    let own = own.clone();
+                    radio.on_change(move |_, _, _, _| own.borrow_mut().push(("own", 0)))
+                })
+        });
+        RadioGroup::new("colour")
+            .axis(self.axis)
+            .accessibility_label("Colour")
+            .selected_index(self.selected)
+            .disabled(self.disabled)
+            .on_change(move |ix, _, _, cx| {
+                group.borrow_mut().push(("group", ix));
+                entity.update(cx, |this, cx| {
+                    this.selected = Some(ix);
+                    cx.notify();
+                });
+            })
+            .radios(radios)
+    }
+}
+
+fn group_owned(
+    cx: &mut TestAppContext,
+    axis: Axis,
+    disabled: bool,
+) -> (&mut VisualTestContext, Entity<GroupOwned>) {
+    cx.update(init_with_theme);
+    let (view, cx) = cx.add_window_view(move |_, _| GroupOwned {
+        selected: Some(1),
+        disabled,
+        axis,
+        reports: Rc::default(),
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    (cx, view)
+}
+
+/// gpui-kit component `RadioGroup::selected_index` and `on_change`: the group's index wins over each radio's
+/// `checked`; a click or an arrow reports the index to the group, after the radio's own handler.
+#[gpui::test]
+fn the_group_owns_the_selected_index_and_hears_each_change(cx: &mut TestAppContext) {
+    let (cx, view) = group_owned(cx, Axis::Vertical, false);
+    cx.simulate_a11y_activation();
+    let checked = |cx: &mut VisualTestContext| {
+        ["Red", "Green", "Blue"].map(|label| node(cx, label).1.toggled() == Some(Toggled::True))
+    };
+    assert_eq!(
+        checked(cx),
+        [false, true, false],
+        "the group's index, not radio 2's own"
+    );
+    // Vertical: radio 0 at the top, 48 px each.
+    cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let reports = view.read_with(cx, |this, _| this.reports.clone());
+    assert_eq!(&*reports.borrow(), &[("own", 0), ("group", 0)]);
+    assert_eq!(checked(cx), [true, false, false]);
+    reports.borrow_mut().clear();
+    press(cx, "down");
+    assert_eq!(
+        &*reports.borrow(),
+        &[("group", 1)],
+        "an arrow reports to the group too"
+    );
+}
+
+/// gpui-kit component `RadioGroup::disabled`: every radio is disabled and the group reads as disabled.
+#[gpui::test]
+fn a_disabled_group_disables_every_radio(cx: &mut TestAppContext) {
+    let (cx, view) = group_owned(cx, Axis::Vertical, true);
+    cx.simulate_a11y_activation();
+    cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
+    tap(cx, point(px(10.), px(60.)));
+    act(cx, "Red", Action::Click, None);
+    let reports = view.read_with(cx, |this, _| this.reports.clone());
+    assert!(reports.borrow().is_empty());
+    for label in ["Red", "Green", "Blue", "Colour"] {
+        assert!(node(cx, label).1.is_disabled(), "{label}");
+    }
+}
+
+/// A horizontal group runs from the start edge: in right to left the first radio is the rightmost, so the arrows
+/// (already mirrored) move the way they point.
+#[gpui::test]
+fn a_horizontal_group_mirrors_its_row_in_right_to_left(cx: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let (cx, _) = group_owned(cx, Axis::Horizontal, false);
+        let direction = if rtl {
+            LayoutDirection::Rtl
+        } else {
+            LayoutDirection::Ltr
+        };
+        cx.update(|window, cx| {
+            direction.set_global(cx);
+            window.draw(cx).clear(cx);
+        });
+        let x = |cx: &mut VisualTestContext, ix: usize| {
+            cx.debug_bounds(["radio-0", "radio-1", "radio-2"][ix])
+                .expect("radio bounds")
+                .origin
+                .x
+        };
+        let (red, blue) = (x(cx, 0), x(cx, 2));
+        assert_eq!(
+            red > blue,
+            rtl,
+            "rtl {rtl}: red at {red:?}, blue at {blue:?}"
+        );
+        cx.update(|_, cx| LayoutDirection::Ltr.set_global(cx));
+    }
+}
+
+/// The styling contract on a radio: a root style, a part style and a part × state style each take effect, and the
+/// group's `invalid`/`required` reach screen readers. (row, checked, configure, selector, expected height).
+#[gpui::test]
+fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
+    use crate::{State, TogglePart};
+    struct Restyled {
+        checked: bool,
+        configure: fn(Radio) -> Radio,
+    }
+    impl Render for Restyled {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            RadioGroup::new("restyled-group")
+                .accessibility_label("Plan")
+                .required(true)
+                .invalid(true)
+                .radio((self.configure)(
+                    Radio::new("restyled")
+                        .debug_selector(|| "radio-root".into())
+                        .checked(self.checked)
+                        .child("Pro"),
+                ))
+        }
+    }
+    let rows: [(&str, bool, Configure, &str, f32); 4] = [
+        ("root", false, |r| r.h(px(70.)), "radio-root", 70.),
+        (
+            "part",
+            true,
+            |r| r.part(TogglePart::Mark, |s| s.size(px(12.))),
+            "radio-mark",
+            12.,
+        ),
+        (
+            "part x state, off",
+            false,
+            |r| r.part_state(TogglePart::Indicator, State::Checked, |s| s.size(px(30.))),
+            "radio-indicator",
+            16.,
+        ),
+        (
+            "part x state, on",
+            true,
+            |r| r.part_state(TogglePart::Indicator, State::Checked, |s| s.size(px(30.))),
+            "radio-indicator",
+            30.,
+        ),
+    ];
+    for (row, checked, configure, selector, height) in rows {
+        cx.update(init_with_theme);
+        let (_, cx) = cx.add_window_view(move |_, _| Restyled { checked, configure });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        assert_eq!(bounds.size.height, px(height), "{row}");
+        cx.simulate_a11y_activation();
+        let (_, group) = node(cx, "Plan");
+        assert!(group.is_required() && group.invalid().is_some(), "{row}");
+    }
+}
+
+/// A test row's builder settings.
+type Configure = fn(Radio) -> Radio;

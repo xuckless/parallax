@@ -4,8 +4,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    Context, InteractiveElement as _, Modifiers, Render, TestAppContext, VisualTestContext,
-    accesskit::Action, div, point, px,
+    Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, accesskit::Action, div,
+    point, px,
 };
 
 use super::*;
@@ -227,3 +227,128 @@ fn the_hit_area_is_at_least_the_touch_target(cx: &mut TestAppContext) {
     assert!(bounds.size.width >= px(48.), "{bounds:?}");
     assert!(bounds.size.height >= px(48.), "{bounds:?}");
 }
+
+/// A check box with a test's builder settings, its state set by the test.
+struct Restyled {
+    state: CheckboxState,
+    configure: fn(Checkbox) -> Checkbox,
+}
+
+impl Render for Restyled {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(200.)).child((self.configure)(
+            Checkbox::new("styled")
+                .debug_selector(|| "checkbox-root".into())
+                .state(self.state)
+                .accessibility_label("Terms")
+                .child("I agree"),
+        ))
+    }
+}
+
+fn styled(
+    cx: &mut TestAppContext,
+    state: CheckboxState,
+    configure: fn(Checkbox) -> Checkbox,
+) -> (&mut VisualTestContext, Entity<Restyled>) {
+    cx.update(init_with_theme);
+    let (view, cx) = cx.add_window_view(move |_, _| Restyled { state, configure });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    (cx, view)
+}
+
+/// The styling contract: a root style, a part style and a part × state style each take effect. (row, state,
+/// configure, selector, expected height).
+#[gpui::test]
+fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
+    use crate::{State, TogglePart};
+    let rows: [(&str, CheckboxState, Configure, &str, f32); 4] = [
+        (
+            "root",
+            CheckboxState::Unchecked,
+            |c| c.h(px(70.)),
+            "checkbox-root",
+            70.,
+        ),
+        (
+            "part",
+            CheckboxState::Unchecked,
+            |c| c.part(TogglePart::Indicator, |s| s.size(px(30.))),
+            "checkbox-indicator",
+            30.,
+        ),
+        (
+            "part x state, off",
+            CheckboxState::Unchecked,
+            |c| c.part_state(TogglePart::Indicator, State::Checked, |s| s.size(px(30.))),
+            "checkbox-indicator",
+            16.,
+        ),
+        (
+            "part x state, on",
+            CheckboxState::Checked,
+            |c| c.part_state(TogglePart::Indicator, State::Checked, |s| s.size(px(30.))),
+            "checkbox-indicator",
+            30.,
+        ),
+    ];
+    for (row, state, configure, selector, height) in rows {
+        let (cx, _) = styled(cx, state, configure);
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        assert_eq!(bounds.size.height, px(height), "{row}");
+    }
+}
+
+/// The check motion: the tick fades out on the theme's 150 ms, or on an app's 1 s transition: (configure) → whether
+/// the mark is still drawn 400 ms after an uncheck.
+#[gpui::test]
+fn the_check_motion_can_be_overridden(cx: &mut TestAppContext) {
+    let rows: [(Configure, bool); 2] = [
+        (|c| c, false),
+        (
+            |c| {
+                c.motion(|m| {
+                    m.check(parallax_motion::Timing::new(
+                        std::time::Duration::from_secs(1),
+                        parallax_motion::Curves::LINEAR,
+                    ))
+                })
+            },
+            true,
+        ),
+    ];
+    for (configure, still_drawn) in rows {
+        let (cx, view) = styled(cx, CheckboxState::Checked, configure);
+        view.update(cx, |view, cx| {
+            view.state = CheckboxState::Unchecked;
+            cx.notify();
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(400));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert_eq!(cx.debug_bounds("checkbox-mark").is_some(), still_drawn);
+    }
+}
+
+/// `invalid` and `required` reach screen readers (patch 0108), and a slot replaces the tick.
+#[gpui::test]
+fn invalid_required_and_the_mark_slot(cx: &mut TestAppContext) {
+    let (cx, _) = styled(cx, CheckboxState::Checked, |c| {
+        c.invalid(true).required(true).slot(|_| {
+            div()
+                .debug_selector(|| "custom-mark".into())
+                .size(px(4.))
+                .into_any_element()
+        })
+    });
+    cx.simulate_a11y_activation();
+    let (_, node) = node(cx, "Terms");
+    assert!(node.is_required());
+    assert!(node.invalid().is_some());
+    assert!(cx.debug_bounds("custom-mark").is_some());
+}
+
+/// A test row's builder settings.
+type Configure = fn(Checkbox) -> Checkbox;

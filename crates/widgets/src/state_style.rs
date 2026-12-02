@@ -28,6 +28,8 @@ pub enum State {
     Selected,
     /// A check box, switch or radio is on.
     Checked,
+    /// A check box is indeterminate (mixed).
+    Mixed,
     /// The popup it controls is open, or it is the open popup.
     Open,
     /// Its value fails validation.

@@ -171,6 +171,18 @@ parallax-widgets includes code ported from React Aria (https://github.com/adobe/
 interactions/useHover.ts), licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets,
 third_party/react-aria/LICENSE, third_party/react-aria/PORTED.md). Copyright 2020 Adobe.
 
+parallax-widgets includes code ported from React Stately (https://github.com/adobe/react-spectrum,
+packages/react-stately @ 0621b6d: a slider's step precision, utils/number.ts), licensed under the Apache License 2.0
+(LICENSE-REACT-ARIA in parallax-widgets, third_party/react-aria/LICENSE). Copyright 2020 Adobe.
+
+parallax-widgets includes code ported from Radix Primitives (https://github.com/radix-ui/primitives, @ eb3a2b7: a
+range slider's thumb names, packages/react/slider/src/slider.tsx), licensed under the MIT License (LICENSE-RADIX in
+parallax-widgets, third_party/radix/LICENSE, third_party/radix/PORTED.md). Copyright (c) 2022 WorkOS.
+
+parallax-widgets ports Flutter's switch drag (packages/flutter/lib/src/material/switch.dart), range slider thumb
+selector (range_slider.dart) and slider change-start rule (slider.dart), 3.50.1, under the BSD 3-Clause License
+(LICENSE-FLUTTER in parallax-widgets, third_party/flutter/LICENSE). Copyright 2014 The Flutter Authors.
+
 parallax-ext and parallax-platform port Flutter's LengthLimitingTextInputFormatter
 (packages/flutter/lib/src/services/text_formatter.dart, 3.50.1, with text_formatter_test.dart), under the BSD
 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.

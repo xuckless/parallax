@@ -1,11 +1,12 @@
 // Ported from longbridge/gpui-kit crates/base/src/radio.rs and radio_group.rs @ 57db94a. Copyright 2024 - 2026
 // Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
-// Dropped: `RadioStyles` (`ToggleStyles` refines the indicator), the test-support observation, and the group's
+// Dropped: `RadioStyles` (`TogglePart` styles refine the indicator), the test-support observation, and the group's
 // thread-local registry with its layout-time scope element: the group takes its radios as values (`RadioGroup::radio`)
 // so it knows them in order while rendering, which also drops radios nested in wrapper elements and the second frame
 // the registry needed to settle the tab stop. Added: themed circle and dot, touch-target hit area, a group label, the
-// set position given by the group.
+// set position given by the group. From crates/component/src/radio.rs @ 57db94a: the group's `selected_index`,
+// `on_change` and `disabled`, and the horizontal row mirrored in right to left (`flex_row_dir`).
 
 //! Radios and the radio group: one Tab stop, arrows move and select, the app owns the selection.
 
@@ -20,10 +21,24 @@ use gpui::{
 
 use crate::{
     ActiveTheme as _, LayoutDirection, StyledExt as _,
-    toggle_control::{ActivateHandler, ToggleCore, ink, toggle_builders},
+    a11y_disabled::A11yDisabledExt as _,
+    toggle_control::{
+        ActivateHandler, ToggleCore, TogglePart, check_progress, ink, toggle_builders,
+    },
 };
 
 type ChangeHandler = Rc<dyn Fn(bool, &ClickEvent, &mut Window, &mut App)>;
+type GroupChangeHandler = Rc<dyn Fn(usize, &ClickEvent, &mut Window, &mut App)>;
+
+/// Who says which radio of a group is checked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Selection {
+    /// Each radio's own `checked`.
+    #[default]
+    PerRadio,
+    /// The group's `selected_index`: this radio, or none.
+    Group(Option<usize>),
+}
 
 /// A radio: focus, Space and Enter, pointer and touch activation, accessibility and its themed look.
 ///
@@ -74,17 +89,35 @@ impl Radio {
 }
 
 impl RenderOnce for Radio {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let toggled = if self.checked {
+            Toggled::True
+        } else {
+            Toggled::False
+        };
+        let look = self.core.look(toggled, window, cx);
+        let shown = check_progress(&self.core.id, self.checked, &look, window, cx);
         let theme = cx.theme();
         let (colors, t, border, radius) = (
             theme.colors,
-            theme.size.toggles,
+            theme.size.toggle(self.core.size),
             theme.size.border_width,
             theme.radius.full,
         );
         let (checked, disabled) = (self.checked, self.core.disabled);
         let ink = ink(disabled, &colors);
+        let mark = match &self.core.slot {
+            Some(slot) => div().id("mark").child(slot(toggled)),
+            None => div()
+                .id("mark")
+                .debug_selector(|| "radio-mark".into())
+                .size(t.mark)
+                .rounded(radius)
+                .bg(ink),
+        };
         let indicator = div()
+            .id("indicator")
+            .debug_selector(|| "radio-indicator".into())
             .size(t.indicator)
             .flex()
             .items_center()
@@ -92,8 +125,9 @@ impl RenderOnce for Radio {
             .rounded(radius)
             .border(border)
             .border_color(ink)
-            .when(checked, |this| {
-                this.child(div().size(t.mark).rounded(radius).bg(ink))
+            // The dot fades in and out on the check motion.
+            .when(shown > 0., |this| {
+                this.child(look.part(TogglePart::Mark, mark.opacity(shown)))
             });
 
         // A checked radio takes no activation: it cannot uncheck itself.
@@ -107,13 +141,9 @@ impl RenderOnce for Radio {
                     },
                 ) as ActivateHandler
             });
-        let toggled = if checked {
-            Toggled::True
-        } else {
-            Toggled::False
-        };
         let set_position = self.set_position;
         self.core.render(
+            &look,
             toggled,
             indicator,
             on_activate,
@@ -148,6 +178,11 @@ pub struct RadioGroup {
     axis: Axis,
     accessibility_label: Option<SharedString>,
     radios: Vec<Radio>,
+    selection: Selection,
+    on_change: Option<GroupChangeHandler>,
+    disabled: bool,
+    invalid: bool,
+    required: bool,
 }
 
 impl RadioGroup {
@@ -161,7 +196,45 @@ impl RadioGroup {
             axis: Axis::Vertical,
             accessibility_label: None,
             radios: Vec::new(),
+            selection: Selection::PerRadio,
+            on_change: None,
+            disabled: false,
+            invalid: false,
+            required: false,
         }
+    }
+
+    /// Marks the group's selection invalid; screen readers hear it on the group.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// Marks the group as one the user must pick from; screen readers hear it on the group.
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// Checks the radio at `index` (none for `None`), overriding each radio's own `checked`.
+    pub fn selected_index(mut self, index: Option<usize>) -> Self {
+        self.selection = Selection::Group(index);
+        self
+    }
+
+    /// Handles a request to select the radio at an index, after that radio's own `on_change`.
+    pub fn on_change(
+        mut self,
+        handler: impl Fn(usize, &ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Disables every radio and marks the group disabled.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 
     /// Sets the axis screen readers hear and the radios are laid out on. The arrows work the same on both.
@@ -311,8 +384,30 @@ impl RenderOnce for RadioGroup {
             handles.clone()
         });
 
-        let entries: Vec<Entry> = self
+        let (selection, group_disabled) = (self.selection, self.disabled);
+        let group_change = self.on_change.clone();
+        let radios: Vec<Radio> = self
             .radios
+            .into_iter()
+            .enumerate()
+            .map(|(ix, mut radio)| {
+                if let Selection::Group(selected) = selection {
+                    radio.checked = selected == Some(ix);
+                }
+                radio.core.disabled |= group_disabled;
+                if let Some(group_change) = group_change.clone() {
+                    let own = radio.on_change.take();
+                    radio.on_change = Some(Rc::new(move |checked, event, window, cx| {
+                        if let Some(own) = &own {
+                            own(checked, event, window, cx);
+                        }
+                        group_change(ix, event, window, cx);
+                    }));
+                }
+                radio
+            })
+            .collect();
+        let entries: Vec<Entry> = radios
             .iter()
             .zip(&handles)
             .map(|(radio, handle)| {
@@ -330,8 +425,7 @@ impl RenderOnce for RadioGroup {
             .collect();
         let slots: Vec<Slot> = entries.iter().map(|entry| entry.slot).collect();
         let stop = tab_stop(&slots);
-        let radios = self
-            .radios
+        let radios = radios
             .into_iter()
             .zip(&entries)
             .enumerate()
@@ -345,11 +439,18 @@ impl RenderOnce for RadioGroup {
 
         let entries = Rc::new(entries);
         let gap = cx.theme().size.control(crate::ControlSize::Medium).gap;
+        let rtl = LayoutDirection::global(cx).is_rtl();
         self.base
             .flex()
             .when(self.axis == Axis::Vertical, |this| this.flex_col())
+            // A horizontal group starts on the start edge: the right in right to left, as its arrows do.
+            .when(self.axis == Axis::Horizontal && rtl, |this| {
+                this.flex_row_reverse()
+            })
             .gap(gap)
             .role(Role::RadioGroup)
+            .aria_invalid(self.invalid)
+            .aria_required(self.required)
             .aria_orientation(match self.axis {
                 Axis::Horizontal => accesskit::Orientation::Horizontal,
                 Axis::Vertical => accesskit::Orientation::Vertical,
@@ -360,6 +461,7 @@ impl RenderOnce for RadioGroup {
             .on_key_down(move |event, window, cx| handle_key_down(&entries, event, window, cx))
             .children(radios)
             .refine_style(&self.style)
+            .a11y_disabled(group_disabled)
     }
 }
 
