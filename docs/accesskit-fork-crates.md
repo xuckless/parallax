@@ -35,6 +35,7 @@ The patches (headers say why; ported AccessKit fixes are named "Port AccessKit #
 | 0016 | Port AccessKit #821: both crates keep their adapter lists sorted by id, so a window activated out of order is found and removed |
 | 0017 | Linux: `invalid`, `has_popup`, `auto_complete`, `busy` as AT-SPI states (`InvalidEntry`, `HasPopup`, `SupportsAutocompletion`, `Busy`) and "haspopup" / "autocomplete" attributes (GPUI patch 0108's setters); rows in 0015's test |
 | 0018 | Windows: `invalid` as UIA `IsDataValidForForm` false and ARIA "invalid", `auto_complete` as ARIA "autocomplete"; rows in 0007's test |
+| 0019 | macOS: "AXInvalid", "AXHasPopup" / "AXPopupValue", "AXAutocompleteValue", "AXElementBusy" through `accessibilityAttributeValue:` (`cargo check` on the Mac; VoiceOver by ear is an owner check) |
 
 Hooks follow the GPUI rule ([AGENTS.md](../AGENTS.md#upstream-and-patch-rules), patch rule 4): new code in new files
 (`native_views.rs`), small hooks into AccessKit's. Licence: AccessKit's `MIT OR Apache-2.0`, unchanged; each crate
