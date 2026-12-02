@@ -55,7 +55,23 @@
     {"screen": "tab-controls", "id": "radio-small", "role": "RadioButton", "name": "Small", "value": null, "states": {"toggled": "False", "selected": false, "position_in_set": 0}, "actions": ["Click", "Focus"], "parent": "radio-size"},
     {"screen": "tab-controls", "id": "radio-medium", "role": "RadioButton", "name": "Medium", "value": null, "states": {"toggled": "True", "selected": true, "position_in_set": 1}, "actions": ["Focus"], "parent": "radio-size"},
     {"screen": "tab-controls", "id": "radio-large", "role": "RadioButton", "name": "Large", "value": null, "states": {"toggled": "False", "selected": false, "position_in_set": 2}, "actions": ["Click", "Focus"], "parent": "radio-size"},
-    {"screen": "tab-controls", "id": "slider-volume", "role": "Slider", "name": "Volume", "value": null, "states": {"numeric_value": 2, "min_numeric_value": 0, "max_numeric_value": 10, "numeric_value_step": 1}, "actions": ["Decrement", "Focus", "Increment", "SetValue"], "parent": "screen-controls"}
+    {"screen": "tab-controls", "id": "slider-volume", "role": "Slider", "name": "Volume", "value": null, "states": {"numeric_value": 2, "min_numeric_value": 0, "max_numeric_value": 10, "numeric_value_step": 1}, "actions": ["Decrement", "Focus", "Increment", "SetValue"], "parent": "screen-controls"},
+    {"id": "tab-lists", "role": "Tab", "name": "Lists", "value": null, "states": {}, "actions": ["Click", "Focus"], "parent": "tabs"},
+    {"screen": "tab-lists", "id": "tab-lists", "states": {"selected": true}},
+    {"screen": "tab-lists", "id": "screen-lists", "role": "Group", "name": "Lists, Card and Avatar", "value": null, "states": {}, "actions": [], "parent": "window"},
+    {"screen": "tab-lists", "id": "lists-scroll", "role": "ScrollView", "name": "Settings", "parent": "screen-lists"},
+    {"screen": "tab-lists", "id": "lists-settings", "role": "List", "name": "Settings list", "value": null, "parent": "lists-scroll"},
+    {"screen": "tab-lists", "id": "row-airplane", "role": "ListItem", "name": "Airplane mode", "value": null},
+    {"screen": "tab-lists", "id": "switch-airplane", "role": "Switch", "name": "Airplane mode", "states": {"toggled": "False"}, "parent": "row-airplane"},
+    {"screen": "tab-lists", "id": "row-bluetooth", "role": "Button", "name": "Bluetooth", "value": "On", "actions": ["Click", "Focus"]},
+    {"screen": "tab-lists", "id": "row-model", "role": "ListItem", "name": "Model", "value": null},
+    {"screen": "tab-lists", "id": "card-trip", "role": "Button", "name": "Lisbon trip", "actions": ["Click", "Focus"]},
+    {"screen": "tab-lists", "id": "avatars-team", "role": "Group", "name": "Team"},
+    {"screen": "tab-lists", "id": "avatar-jason", "role": "Image", "name": "Jason Lee, online"},
+    {"screen": "tab-lists", "id": "inbox", "role": "ListBox", "name": "Inbox", "parent": "screen-lists"},
+    {"screen": "tab-lists", "id": "inbox-refresh", "role": "Button", "name": "Refresh", "parent": "inbox"},
+    {"screen": "tab-lists", "id": "mail-1", "role": "ListBoxOption", "name": "Welcome", "states": {"selected": false}},
+    {"screen": "tab-lists", "id": "lists-status", "role": "Status", "name": "Last: none", "value": null, "states": {"live": "Polite"}, "actions": [], "parent": "screen-lists"}
   ],
   "checks": [
     {"widget": "button", "input": "mouse", "name": "click", "screen": "tab-buttons", "steps": [["click", "button-save"]], "expect": [{"id": "button-status", "name": "Saved 1 time"}], "focus": "button-save"},
@@ -149,6 +165,22 @@
     {"widget": "combobox", "input": "keyboard", "name": "Tab, type, Down, Enter", "screen": "tab-select", "steps": [["key", "tab"], ["type", "p"], ["key", "down"], ["key", "enter"], ["settle"]], "expect": [{"id": "combobox-language", "value": "Perl", "states": {"expanded": false}}, {"id": "combobox-language-field", "value": "Perl"}], "focus": "combobox-language-field"},
     {"widget": "combobox", "input": "mouse", "name": "click the field, type, click an option", "screen": "tab-select", "steps": [["click", "combobox-language-field"], ["type", "r"], ["click", "combobox-language-option-1"], ["settle"]], "expect": [{"id": "combobox-language-field", "value": "Ruby"}, {"id": "combobox-language-listbox", "present": false}]},
     {"widget": "combobox", "input": "touch", "name": "tap the field, type, tap an option", "screen": "tab-select", "steps": [["tap", "combobox-language-field"], ["type", "s"], ["tap", "combobox-language-option-5"], ["settle"]], "expect": [{"id": "combobox-language-field", "value": "Swift"}, {"id": "combobox-language-listbox", "present": false}]},
-    {"widget": "combobox", "input": "screen-reader", "name": "SetValue filters and opens", "screen": "tab-select", "steps": [["a11y", "combobox-language-field", "SetValue", {"value": "py"}]], "expect": [{"id": "combobox-language", "value": "py", "states": {"expanded": true}}, {"id": "combobox-language-option-2", "role": "ListBoxOption", "name": "Python"}]}
+    {"widget": "combobox", "input": "screen-reader", "name": "SetValue filters and opens", "screen": "tab-select", "steps": [["a11y", "combobox-language-field", "SetValue", {"value": "py"}]], "expect": [{"id": "combobox-language", "value": "py", "states": {"expanded": true}}, {"id": "combobox-language-option-2", "role": "ListBoxOption", "name": "Python"}]},
+    {"widget": "list-row", "input": "keyboard", "name": "Enter", "screen": "tab-lists", "steps": [["key", "enter"]], "expect": [{"id": "lists-status", "name": "Last: Opened Bluetooth"}], "focus": "row-bluetooth"},
+    {"widget": "list-row", "input": "mouse", "name": "click", "screen": "tab-lists", "steps": [["click", "row-bluetooth"]], "expect": [{"id": "lists-status", "name": "Last: Opened Bluetooth"}], "focus": "row-bluetooth"},
+    {"widget": "list-row", "input": "touch", "name": "tap", "screen": "tab-lists", "steps": [["tap", "row-bluetooth"]], "expect": [{"id": "lists-status", "name": "Last: Opened Bluetooth"}]},
+    {"widget": "list-row", "input": "screen-reader", "name": "Click", "screen": "tab-lists", "steps": [["a11y", "row-bluetooth", "Click"]], "expect": [{"id": "lists-status", "name": "Last: Opened Bluetooth"}]},
+    {"widget": "card", "input": "keyboard", "name": "Tab, Enter", "screen": "tab-lists", "steps": [["key", "tab"], ["key", "enter"]], "expect": [{"id": "lists-status", "name": "Last: Opened Lisbon trip"}], "focus": "card-trip"},
+    {"widget": "card", "input": "mouse", "name": "click", "screen": "tab-lists", "steps": [["click", "card-trip"]], "expect": [{"id": "lists-status", "name": "Last: Opened Lisbon trip"}], "focus": "card-trip"},
+    {"widget": "card", "input": "touch", "name": "tap", "screen": "tab-lists", "steps": [["tap", "card-trip"]], "expect": [{"id": "lists-status", "name": "Last: Opened Lisbon trip"}]},
+    {"widget": "card", "input": "screen-reader", "name": "Click", "screen": "tab-lists", "steps": [["a11y", "card-trip", "Click"]], "expect": [{"id": "lists-status", "name": "Last: Opened Lisbon trip"}]},
+    {"widget": "virtual-list", "input": "keyboard", "name": "Down, Enter", "screen": "tab-lists", "steps": [["key", "tab"], ["key", "tab"], ["key", "down"], ["key", "enter"]], "expect": [{"id": "lists-status", "name": "Last: Opened Welcome"}, {"id": "mail-1", "states": {"selected": true}}], "focus": "inbox"},
+    {"widget": "virtual-list", "input": "keyboard", "name": "F5 refreshes", "screen": "tab-lists", "steps": [["key", "tab"], ["key", "tab"], ["key", "f5"], ["settle"]], "expect": [{"id": "lists-status", "name": "Last: Refreshed 1"}]},
+    {"widget": "virtual-list", "input": "keyboard", "name": "Shift+F10, Enter runs a swipe action", "screen": "tab-lists", "steps": [["key", "tab"], ["key", "tab"], ["key", "down"], ["key", "shift-f10"], ["key", "enter"], ["settle"]], "expect": [{"id": "lists-status", "name": "Last: Deleted"}, {"id": "mail-1", "present": false}]},
+    {"widget": "virtual-list", "input": "mouse", "name": "click", "screen": "tab-lists", "steps": [["click", "mail-2"]], "expect": [{"id": "lists-status", "name": "Last: Opened Release notes"}, {"id": "mail-2", "states": {"selected": true}}]},
+    {"widget": "virtual-list", "input": "touch", "name": "tap", "screen": "tab-lists", "steps": [["tap", "mail-3"]], "expect": [{"id": "lists-status", "name": "Last: Opened Team lunch"}, {"id": "mail-3", "states": {"selected": true}}]},
+    {"widget": "virtual-list", "input": "screen-reader", "name": "Click", "screen": "tab-lists", "steps": [["a11y", "mail-1", "Click"]], "expect": [{"id": "lists-status", "name": "Last: Opened Welcome"}]},
+    {"widget": "virtual-list", "input": "screen-reader", "name": "Refresh button", "screen": "tab-lists", "steps": [["a11y", "inbox-refresh", "Click"], ["settle"]], "expect": [{"id": "lists-status", "name": "Last: Refreshed 1"}]},
+    {"widget": "virtual-list", "input": "screen-reader", "name": "context menu runs a swipe action", "screen": "tab-lists", "steps": [["a11y", "mail-2", "ShowContextMenu"], ["a11y", "mail-2-menu-1", "Click"], ["settle"]], "expect": [{"id": "lists-status", "name": "Last: Archived"}]}
   ]
 }
