@@ -41,7 +41,7 @@ await send("Runtime.enable");
 await send("Page.addScriptToEvaluateOnNewDocument", { source: counter });
 await send("Page.navigate", { url });
 
-// A cold page compiles the wasm first; the demo logs its line SETTLE + IDLE (5 s) after the window opens.
+// A cold page compiles the wasm first; the demo logs its line SETTLE + IDLE (8 s) after the window opens.
 const deadline = Date.now() + 120_000;
 while (!line && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 250));
 let failed = !line;

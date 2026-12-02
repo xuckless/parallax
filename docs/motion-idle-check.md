@@ -51,7 +51,9 @@ Shell (NVIDIA), headless Chromium, the API 33 emulator, an iPhone simulator (iOS
 | Windows | —, 0 | —, 2 | — |
 
 Few frames before on CI's Android (lavapipe), macOS and Windows runners: their first frames are slow or their windows
-not shown, so the 1 s animation ends within a frame or two; the check still sees it ask for a next frame and stop.
+not shown, so batch 1's 1 s animation ended within a frame or two. Since the merge the curves cross in 4 s (and
+the meter settles 6 s), so those runners draw more of it; local reruns after the merge: Wayland 108, X11 121, web
+116 (227 rAF callbacks), Android (API 33 emulator) 222 frames before, 0 while idle on each.
 Launched over ssh on the owner's Mac, the macOS app never logs its window opening (no window server session), so macOS
 has no local row.
 

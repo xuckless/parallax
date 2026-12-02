@@ -9,19 +9,17 @@ Part of [examples.md](examples.md). [examples/motion](../examples/motion/) is th
 ## Screens
 
 A tab per row of `SCREENS` in [screens.rs](../examples/motion/src/screens.rs); a screen is one function that draws
-from the demo's state. Batch 1 builds every screen on GPUI's own animation element and spring (`with_animation`,
-`with_animations`, `with_spring`, [animation.rs](../upstream/gpui-pre/src/elements/animation.rs),
-[spring.rs](../upstream/gpui-pre/src/spring.rs)), which parallax-motion builds on too. Each `// lane:` or
-`// batch 2:` comment marks where a parallax-motion API takes over:
+from the demo's state, on parallax-motion ([motion.md](motion.md)) and GPUI's animation element. Each `// batch 2:`
+comment marks where a Phase 7 batch 2 API takes over:
 
-| Screen | What it shows now | Taken over by |
+| Screen | What it shows | Batch 2 |
 |---|---|---|
-| Curves | a dot per curve (`CURVES`: GPUI's linear, quadratic, ease in out, ease out quint, bounce) crossing its track once; "Play" replays | lane curves: every `curves.dart` curve |
-| Springs | a ball dragged along a track; let go, a spring takes it back to the middle from wherever it is | lane motion: the platform's spring, the drag's release velocity handed over, a decay ("fling") driver |
-| Chains | fade in, slide, grow, one after another (`with_animations`) | batch 2 chains: flutter_animate's chains as data |
-| Implicit | "Toggle width": the box springs to its new width, keeping its speed when toggled mid-flight | batch 2 implicit and layout transitions (lane layout's bounds) |
-| Hero | a tile opens large, growing in place | batch 2 hero: the tile flies to its large place above the tree (lane layout's overlay) |
-| Pages | "Push" slides a page in, "Back" drops it | lane navigator's page stack; batch 2 per-platform page transitions |
+| Curves | a dot per row of `CURVES` (every Flutter `Curves` constant) crossing its track in 4 s; "Play" replays | — |
+| Springs | a ball (`Motion<Pixels>`) dragged along a track; let go and the drag's velocity (`track` / `release`) goes to `SPRING` (`Spring::WIGGLY`) back to the middle or, toggled, a rubber-banded decay ("fling") | — |
+| Chains | fade in, slide, grow, one after another (`with_animations`) | flutter_animate's chains as data |
+| Implicit | "Toggle width": a `Motion` springs to the new width, keeping its speed when toggled mid-flight | implicit and layout transitions (patch 0096's bounds) |
+| Hero | a tile opens large, its height a `Motion` spring | the tile flies to its large place above the tree |
+| Pages | the `Navigator`: "Push" pushes a page that slides in, "Back" / Escape / the mouse back button / a left-edge touch swipe pops it | per-platform page transitions |
 
 To add a screen: a row in `SCREENS`, its function, and its state in `Screens`.
 
@@ -30,7 +28,7 @@ To add a screen: a row in `SCREENS`, its function, and its state in `Screens`.
 [lib.rs](../examples/motion/src/lib.rs) counts the frames GPUI paints with a zero-size canvas in the root (it paints
 whenever the window draws, as [native-view's counter](examples-native-view.md#the-shared-side) does). The window
 opens on Curves, so its first frames are an animation. Every pointer press or release restarts the meter: it waits
-`SETTLE` (3 s, longer than any animation here runs), logs `motion: idle window starts, F frames so far`, counts over
+`SETTLE` (6 s, longer than any animation here runs), logs `motion: idle window starts, F frames so far`, counts over
 `IDLE` (2 s) and logs `motion: idle frames N over 2000 ms`. Logging and reading the counter never notify, so the meter
 itself draws nothing.
 

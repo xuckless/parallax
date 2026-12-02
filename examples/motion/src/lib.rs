@@ -14,10 +14,11 @@ use parallax::gpui::{
     App, Bounds, Context, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px,
     rgb, size,
 };
+use parallax::parallax_motion::navigator::bind_back_keys;
 use screens::{SCREENS, Screens};
 
 /// How long the meter waits after the last press or release: longer than any animation in screens.rs runs.
-const SETTLE: Duration = Duration::from_secs(3);
+const SETTLE: Duration = Duration::from_secs(6);
 /// How long it counts frames once everything has settled.
 const IDLE: Duration = Duration::from_secs(2);
 
@@ -35,7 +36,7 @@ impl Demo {
     fn new(cx: &mut Context<Self>) -> Self {
         let mut demo = Self {
             shown: 0,
-            screens: Screens::default(),
+            screens: Screens::new(cx),
             frames: Rc::default(),
             meter: Task::ready(()),
         };
@@ -103,8 +104,10 @@ impl Render for Demo {
     }
 }
 
-/// Setup once per process. Nothing yet: the screens use GPUI's own animation element and spring.
-pub fn launch(_: &mut App) {}
+/// Setup once per process: Escape goes back in the navigator (Pages).
+pub fn launch(cx: &mut App) {
+    bind_back_keys(cx);
+}
 
 /// Opens one window. Android and the web size it themselves and ignore the bounds.
 pub fn open_window(cx: &mut App) {
