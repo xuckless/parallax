@@ -23,7 +23,7 @@ under its opener. Upstream's claim keeps its behaviour; both in one frame: the t
 claim's relation sits on it.
 
 Tests: `window::a11y::relations::tests` on the test platform (tree out): active-descendant rows (field focused with
-or without a highlighted option, focus elsewhere, popup closed) and controls rows (open, closed, unknown name);
+or without a highlighted option, focus elsewhere, popup closed, two claims in one frame: logged, the last wins) and controls rows (open, closed, unknown name);
 scripts/patch-test.sh.
 
 Why a patch: relations need node ids that only the window's tree builder knows at the end of the frame.
@@ -31,7 +31,7 @@ Why a patch: relations need node ids that only the window's tree builder knows a
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index bb51c48..b009668 100644
+index 3ff932b..b62d3a1 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
 @@ -1450,6 +1450,26 @@ pub trait StatefulInteractiveElement: InteractiveElement {
@@ -61,15 +61,15 @@ index bb51c48..b009668 100644
      /// Contribute synthetic accessibility nodes — nodes that don't correspond
      /// to any element — as children of this element's a11y node. For example,
      /// text runs describing an editor's text content.
-@@ -2389,6 +2409,7 @@ pub(crate) struct AriaProperties {
-     pub(crate) busy: bool,
-     pub(crate) modal: bool,
-     pub(crate) hidden: bool,
+@@ -2382,6 +2402,7 @@ pub(crate) struct AriaProperties {
+     pub(crate) column_count: Option<usize>,
+     pub(crate) live: Option<accesskit::Live>,
+     pub(crate) form: crate::window::a11y::form::FormProperties,
 +    pub(crate) controls: SmallVec<[SharedString; 1]>,
  }
  
  /// The interactivity struct. Powers all of the general-purpose
-@@ -2463,6 +2484,7 @@ pub struct Interactivity {
+@@ -2456,6 +2477,7 @@ pub struct Interactivity {
          Vec<(accesskit::Action, crate::window::a11y::A11yActionListener)>,
      pub(crate) a11y_synthetic_children: Option<Box<dyn FnOnce(&mut crate::A11ySubtreeBuilder)>>,
      pub(crate) report_active_descendant_focus: bool,
@@ -77,7 +77,7 @@ index bb51c48..b009668 100644
      pub(crate) override_role: Option<accesskit::Role>,
      pub(crate) aria: AriaProperties,
  
-@@ -2628,6 +2650,17 @@ impl Interactivity {
+@@ -2621,6 +2643,17 @@ impl Interactivity {
                      .set_active_descendant(global_id.accesskit_node_id());
              }
          }
@@ -96,10 +96,10 @@ index bb51c48..b009668 100644
              global_id,
              |element_state, window| {
 diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 32b3640..a67f33c 100644
+index 7b50e82..9402807 100644
 --- a/gpui-pre/src/window/a11y.rs
 +++ b/gpui-pre/src/window/a11y.rs
-@@ -106,6 +106,7 @@ mod aria_sets;
+@@ -107,6 +107,7 @@ pub(crate) mod form;
  #[cfg(test)]
  mod form_tests;
  pub(crate) mod password;
@@ -107,7 +107,7 @@ index 32b3640..a67f33c 100644
  mod set_value;
  pub use password::PASSWORD_MASKING_CHARACTER;
  pub(crate) mod debug;
-@@ -423,6 +424,8 @@ pub(crate) struct A11yNodeBuilder {
+@@ -424,6 +425,8 @@ pub(crate) struct A11yNodeBuilder {
      /// pattern, which allows a focused container to act as if a descendant is
      /// focused.
      active_descendant: Option<NodeId>,
@@ -116,7 +116,7 @@ index 32b3640..a67f33c 100644
      #[cfg(debug_assertions)]
      node_info: FxHashMap<NodeId, debug::NodeDebugInfo>,
  }
-@@ -438,6 +441,7 @@ impl A11yNodeBuilder {
+@@ -439,6 +442,7 @@ impl A11yNodeBuilder {
              numeric_values: FxHashMap::default(),
              focus: None,
              active_descendant: None,
@@ -124,7 +124,7 @@ index 32b3640..a67f33c 100644
              #[cfg(debug_assertions)]
              node_info: FxHashMap::default(),
          }
-@@ -469,6 +473,7 @@ impl A11yNodeBuilder {
+@@ -470,6 +474,7 @@ impl A11yNodeBuilder {
      fn on_add(&mut self, id: NodeId, node: &mut accesskit::Node) {
          self.lift_set_size(node);
          self.note_numeric_value(id, node);
@@ -132,7 +132,7 @@ index 32b3640..a67f33c 100644
          if let Some(parent) = self.ids_stack.last() {
              self.parents.insert(id, *parent);
          }
-@@ -536,6 +541,7 @@ impl A11yNodeBuilder {
+@@ -537,6 +542,7 @@ impl A11yNodeBuilder {
          self.seen_ids.clear();
          self.parents.clear();
          self.numeric_values.clear();
@@ -140,7 +140,7 @@ index 32b3640..a67f33c 100644
          #[cfg(debug_assertions)]
          self.node_info.clear();
          let mut root_node = accesskit::Node::new(accesskit::Role::Window);
-@@ -642,6 +648,7 @@ impl A11yNodeBuilder {
+@@ -643,6 +649,7 @@ impl A11yNodeBuilder {
              tree_id: accesskit::TreeId::ROOT,
              focus,
          };
@@ -150,10 +150,10 @@ index 32b3640..a67f33c 100644
  
 diff --git a/gpui-pre/src/window/a11y/relations.rs b/gpui-pre/src/window/a11y/relations.rs
 new file mode 100644
-index 0000000..8d9ed57
+index 0000000..402e417
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/relations.rs
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,294 @@
 +//! Relations a node claims to other nodes: `aria_controls` (the nodes it controls, named by their
 +//! `accessibility_id`) and `aria_active_descendant_for` (the node a focused handle's node reports as its active
 +//! descendant).
@@ -239,15 +239,11 @@ index 0000000..8d9ed57
 +                .active_descendant
 +                .is_some_and(|other| other != id)
 +            {
-+                if cfg!(debug_assertions) {
-+                    panic!(
-+                        "active descendant claimed for the focused handle by two nodes in one frame"
-+                    );
-+                } else {
-+                    log::warn!(
-+                        "a11y: two nodes claimed the active descendant; using last-wins ({id:?})"
-+                    );
-+                }
++                // Reachable (a closing popup or a reorder drag draws a second copy of the active row): not a
++                // reason to panic. The last one drawn wins.
++                log::warn!(
++                    "a11y: two nodes claimed the active descendant in one frame; the last ({id:?}) wins"
++                );
 +            }
 +            self.relations.active_descendant = Some(id);
 +        }
@@ -268,7 +264,8 @@ index 0000000..8d9ed57
 +        field: FocusHandle,
 +        other: FocusHandle,
 +        open: bool,
-+        highlighted: Option<usize>,
++        /// The options that claim the field's active descendant (one, or two by mistake).
++        highlighted: &'static [usize],
 +        controls: &'static str,
 +    }
 +
@@ -285,7 +282,7 @@ index 0000000..8d9ed57
 +                .track_focus(&self.other);
 +            let options = (0..3).map(|ix| {
 +                let option = div().id(("option", ix)).role(Role::ListBoxOption);
-+                if self.highlighted == Some(ix) {
++                if self.highlighted.contains(&ix) {
 +                    option.aria_active_descendant_for(&self.field)
 +                } else {
 +                    option
@@ -323,21 +320,21 @@ index 0000000..8d9ed57
 +        Other,
 +    }
 +
-+    /// (row name, popup open, highlighted option, focus, the field's active descendant is that option, the tree's
++    /// (row name, popup open, highlighted options, focus, the field's active descendant is that option, the tree's
 +    /// focus is the field).
 +    type Row = (
 +        &'static str,
 +        bool,
-+        Option<usize>,
++        &'static [usize],
 +        Focus,
 +        Option<usize>,
 +        bool,
 +    );
-+    const ROWS: [Row; 4] = [
++    const ROWS: [Row; 5] = [
 +        (
 +            "field focused, option 1 highlighted: the field names it",
 +            true,
-+            Some(1),
++            &[1],
 +            Focus::Field,
 +            Some(1),
 +            true,
@@ -345,7 +342,7 @@ index 0000000..8d9ed57
 +        (
 +            "field focused, nothing highlighted: no active descendant",
 +            true,
-+            None,
++            &[],
 +            Focus::Field,
 +            None,
 +            true,
@@ -353,7 +350,7 @@ index 0000000..8d9ed57
 +        (
 +            "focus elsewhere: the claim is ignored",
 +            true,
-+            Some(1),
++            &[1],
 +            Focus::Other,
 +            None,
 +            false,
@@ -361,9 +358,17 @@ index 0000000..8d9ed57
 +        (
 +            "popup closed: no active descendant",
 +            false,
-+            None,
++            &[],
 +            Focus::Field,
 +            None,
++            true,
++        ),
++        (
++            "two options claim in one frame: the last drawn wins",
++            true,
++            &[0, 2],
++            Focus::Field,
++            Some(2),
 +            true,
 +        ),
 +    ];
@@ -428,7 +433,7 @@ index 0000000..8d9ed57
 +                field: cx.focus_handle(),
 +                other: cx.focus_handle(),
 +                open,
-+                highlighted: None,
++                highlighted: &[],
 +                controls,
 +            });
 +            cx.simulate_a11y_activation();
