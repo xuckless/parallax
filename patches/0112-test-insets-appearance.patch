@@ -1,0 +1,73 @@
+Test support: simulate window insets and light/dark changes from a test context.
+
+What: `TestAppContext::simulate_window_insets_change(handle, WindowInsets)` and
+`simulate_window_appearance_change(handle, WindowAppearance)`, with the `VisualTestContext` shorthands
+`simulate_insets_change` and `simulate_appearance_change`. They call the test window's existing
+`simulate_insets_change` / `simulate_appearance_change`, which only GPUI's own tests could reach (`TestWindow` is not
+public from a context), like the neighbouring `simulate_window_resize` and `simulate_window_visual_viewport_change`.
+
+Why: parallax-widgets keeps popups clear of the safe area and the on-screen keyboard (`Window::insets`) and lets a
+theme follow the OS light/dark setting (`Window::observe_window_appearance`); their tests drive both through GPUI's
+test platform. Test-support only: no behaviour change.
+
+Test: parallax-widgets `popup::tests::the_popup_opens_above_the_on_screen_keyboard` and
+`theme::tests::a_synced_theme_follows_the_os_appearance`.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre/src/app/test_context.rs b/gpui-pre/src/app/test_context.rs
+index c72a663..197f345 100644
+--- a/gpui-pre/src/app/test_context.rs
++++ b/gpui-pre/src/app/test_context.rs
+@@ -6,7 +6,8 @@ use crate::{
+     MouseMoveEvent, MouseUpEvent, Pixels, Platform, PlatformTextSystem, Point, Render, Result,
+     SharedString, Size, SystemNotification, SystemNotificationResponse, Task, TestDispatcher,
+     TestPlatform, TestScreenCaptureSource, TestWindow, TextSystem, VisualContext, Window,
+-    WindowBounds, WindowHandle, WindowOptions, WindowVisibility, app::GpuiMode,
++    WindowAppearance, WindowBounds, WindowHandle, WindowInsets, WindowOptions, WindowVisibility,
++    app::GpuiMode,
+     window::ElementArenaScope,
+ };
+ use anyhow::{anyhow, bail};
+@@ -501,6 +502,23 @@ impl TestAppContext {
+             .simulate_decorations_change(decorations);
+     }
+ 
++    /// Simulates the platform changing the regions of the window that system UI and the on-screen
++    /// keyboard cover.
++    pub fn simulate_window_insets_change(&self, window_handle: AnyWindowHandle, insets: WindowInsets) {
++        self.test_window(window_handle)
++            .simulate_insets_change(insets);
++    }
++
++    /// Simulates the OS switching the window between light and dark.
++    pub fn simulate_window_appearance_change(
++        &self,
++        window_handle: AnyWindowHandle,
++        appearance: WindowAppearance,
++    ) {
++        self.test_window(window_handle)
++            .simulate_appearance_change(appearance);
++    }
++
+     /// Simulates connecting a display.
+     pub fn simulate_display_added(
+         &self,
+@@ -1028,6 +1046,17 @@ impl VisualTestContext {
+         self.simulate_window_resize(self.window, size)
+     }
+ 
++    /// Simulates the platform changing the regions of this window that system UI and the
++    /// on-screen keyboard cover.
++    pub fn simulate_insets_change(&self, insets: WindowInsets) {
++        self.simulate_window_insets_change(self.window, insets)
++    }
++
++    /// Simulates the OS switching this window between light and dark.
++    pub fn simulate_appearance_change(&self, appearance: WindowAppearance) {
++        self.simulate_window_appearance_change(self.window, appearance)
++    }
++
+     /// Simulates a change in whether the platform is presenting this window.
+     pub fn simulate_visibility_change(&self, visibility: WindowVisibility) {
+         self.simulate_window_visibility_change(self.window, visibility);

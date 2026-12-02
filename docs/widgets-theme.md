@@ -35,6 +35,20 @@ theme.motion.open = Spring::SNAPPY.into();
 theme.set(cx);
 ```
 
+## Following the OS light/dark setting
+
+A theme set with `theme.set(cx)` stays as it is. To follow the OS, the app opts in once per window:
+
+```rust
+let row = *parallax_platform::behaviour::current_behaviour()?;
+self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row)));
+```
+
+It sets `build(appearance)` for the window's appearance now (`Appearance::of_window`: GPUI's vibrant variants count
+as light or dark) and again whenever the OS switches (`observe_window_appearance`), while the returned subscription
+lives. A "Light / Dark / System" setting keeps the subscription for System and drops it for a fixed choice. gpui-kit's
+`sync_system_appearance`, Flutter's `ThemeMode.system`.
+
 ## Reduce motion
 
 Widgets animate with `parallax_motion::Motion` values made with `theme.motion.reduce_motion` (default `System`:
@@ -47,3 +61,13 @@ closes, and a button's hover colour changes, in one frame. `Always` and `Never` 
 Add the field to its group in `theme_tokens.rs` with a doc comment saying who reads it, give it a value in the neutral
 preset (both palettes for a colour), and read it in the widget. A new palette is a `ColorTokens` const and a row in
 `Theme::neutral`'s appearance table. Tests: `cargo test -p parallax-widgets theme`.
+
+## Parity
+
+| Feature | gpui-kit | Flutter | React Aria / RN | Parallax |
+|---|---|---|---|---|
+| Light and dark palettes | yes | `theme` / `darkTheme` | CSS / `useColorScheme` | present |
+| Follow the OS setting | `sync_system_appearance` | `ThemeMode.system` | `prefers-color-scheme` / `Appearance` | present (opt-in) |
+| Typography tokens | component theme | `TextTheme` | CSS | deferred: widgets inherit the window's text style until Phase 10's OS presets |
+| Status roles (success, warning, info) | yes | `ColorScheme` | CSS | deferred: with the presets; `.styles()` restyles today |
+| Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |

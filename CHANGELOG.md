@@ -41,6 +41,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   dialogs and edge sheets: focus trapped and returned, Escape and scrim, the modal flag; a bottom sheet dragged or
   flung down closes by Flutter's `BottomSheet` rule). Theme: tooltip timing tokens. Docs: docs/widgets-tooltip.md,
   docs/widgets-menu.md, docs/widgets-dialog.md.
+- `parallax-widgets` overlays: a `Popup` (popover, select, menu, date picker) opens on its anchor's side and flips
+  to the other side when only that one has room, keeps clear of the safe area and the on-screen keyboard
+  (`window.insets()`), and caps its content at the room left so long content scrolls (React Aria's available-space
+  rule). New: `ResolvedPosition::available`, `available_size`, `max_size`, `Placement::opposite`,
+  `follow_active_item` (keeps a list's active row in view), `Popover::appearance(false)`.
+- `parallax-widgets`: `Theme::sync_system_appearance(window, cx, build)` follows the OS light/dark setting while
+  the app keeps the returned subscription (opt-in; a set theme stays fixed), `Appearance::of_window`.
+- parallax-gpui test support (patch 0112): `simulate_window_insets_change`, `simulate_window_appearance_change`.
 
 ### Breaking changes and migration
 
