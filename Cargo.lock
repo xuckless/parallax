@@ -4291,6 +4291,7 @@ dependencies = [
  "parallax-platform",
  "thiserror 2.0.21",
  "unicode-segmentation",
+ "web-time",
 ]
 
 [[package]]

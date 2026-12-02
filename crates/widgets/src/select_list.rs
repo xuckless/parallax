@@ -3,11 +3,9 @@
 //! (tested below, one row per state × input); the widgets only apply them. Behaviour follows the WAI-ARIA
 //! Authoring Practices' select-only and editable combobox patterns. See docs/widgets-select.md.
 
-use std::{
-    cell::Cell,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{cell::Cell, rc::Rc, time::Duration};
+
+use web_time::Instant;
 
 use gpui::{
     Anchor, AnyElement, App, Bounds, Context, Entity, FocusHandle, InteractiveElement as _,

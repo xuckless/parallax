@@ -22,7 +22,9 @@
 //! Modal dialogs, alert dialogs and sheets, mounted by [`crate::Root`] above the window's content. See
 //! docs/widgets-dialog.md.
 
-use std::{cell::Cell, rc::Rc, time::Instant};
+use std::{cell::Cell, rc::Rc};
+
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
