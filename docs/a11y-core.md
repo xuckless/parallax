@@ -60,6 +60,13 @@ the view's content gets in:
   Windows: [desktop-a11y-native-views.md](desktop-a11y-native-views.md)).
   `window.a11y_native_view_nodes()` returns the same list.
 
+## Properties, relations, modal (patches 0108–0110)
+
+Setters for ARIA's popup, autocomplete, invalid, required, disabled, busy, modal and hidden states; `aria_controls`
+(by `accessibility_id`) and `aria_active_descendant_for(&FocusHandle)` (a relation on the focused node, resolved at
+the frame's end, so a deferred popup's option counts); the topmost modal node hides what is painted under it on
+every adapter. Which widget sets what, and what each platform shows: [widgets-a11y-props.md](widgets-a11y-props.md).
+
 ## Text fields (`parallax-ext`)
 
 `div().id(…).track_focus(…).aria_label(…).text_field_a11y(self, Lines::Single, Editing::Editable, window, cx)` in the render of a view
@@ -75,5 +82,5 @@ offers only `SetTextSelection`; `Editing::Disabled` marks it `disabled` with no 
 
 Host tests drive a test window through 0073's test screen reader (`cx.simulate_a11y_activation()`,
 `simulate_a11y_action`, `a11y_tree_updates()`): `announce::tests`, `scroll::tests`, `set_value::tests`, `native_view::a11y::tests`
-(which play the updates through `accesskit_consumer`, as every adapter does) run with [patch-test.sh](patch-tests.md); `text_field_a11y::tests` with `cargo test -p parallax-ext`.
+(which play the updates through `accesskit_consumer`, as every adapter does), `form_tests`, `relations::tests`, `modal::tests` run with [patch-test.sh](patch-tests.md); `text_field_a11y::tests` with `cargo test -p parallax-ext`.
 `Window::debug_a11y_tree_json` shows `live`, `modal`, the scroll keys and `tree_id`.
