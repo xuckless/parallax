@@ -2,15 +2,13 @@
 //! smallest thing with the accessibility node and the input behaviour the check table (a11y/expected.json) names,
 //! its look read from the theme; the real widget replaces it and the table stays.
 //!
-//! - switch (the theme switch): stand-in until the toggles lane (batch 2) lands.
 //! - text field: stand-in until text-field lands (parallax-widgets' `TextField`).
 
 use parallax::gpui::{
-    App, Context, Div, FocusHandle, KeyDownEvent, Role, SharedString, Stateful, Toggled, Window,
+    Context, Div, FocusHandle, KeyDownEvent, Role, SharedString, Stateful, Window,
     accesskit::{Action, ActionData},
     div,
     prelude::*,
-    px,
 };
 use parallax::parallax_widgets::ActiveTheme;
 
@@ -18,39 +16,6 @@ use parallax::parallax_widgets::ActiveTheme;
 pub fn node(id: impl Into<SharedString>) -> Stateful<Div> {
     let id = id.into();
     div().id(id.clone()).accessibility_id(id)
-}
-
-/// A switch with its label, the whole row one node. stand-in until the toggles lane lands.
-pub fn switch(id: &'static str, label: &'static str, on: bool, cx: &App) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (colors, size) = (theme.colors, theme.size);
-    node(id)
-        .role(Role::Switch)
-        .aria_label(label)
-        .aria_toggled(if on { Toggled::True } else { Toggled::False })
-        .focusable()
-        .tab_stop(true)
-        .cursor_pointer()
-        .min_h(size.min_touch_target)
-        .flex()
-        .items_center()
-        .gap(size.overlay_offset)
-        .child(
-            div()
-                .w(px(44.))
-                .h(px(24.))
-                .rounded(theme.radius.full)
-                .bg(if on { colors.primary } else { colors.muted })
-                .child(
-                    div()
-                        .size(px(20.))
-                        .mt(px(2.))
-                        .ml(px(if on { 22. } else { 2. }))
-                        .rounded(theme.radius.full)
-                        .bg(colors.primary_foreground),
-                ),
-        )
-        .child(label)
 }
 
 /// A one-line text field: typed characters and Backspace edit it, a screen reader's SetValue replaces its text. No

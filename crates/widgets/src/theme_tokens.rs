@@ -159,6 +159,29 @@ pub struct SizeTokens {
     pub overlay_margin: Pixels,
     /// Inner padding of popovers, menus and dialogs.
     pub overlay_padding: Pixels,
+    /// Check boxes, radios, switches and sliders.
+    pub toggles: ToggleMetrics,
+}
+
+/// The visible sizes of the toggles (checkbox.rs, radio.rs, switch.rs, slider.rs); each control's hit area is still at
+/// least `min_touch_target`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ToggleMetrics {
+    /// A check box's or radio's box.
+    pub indicator: Pixels,
+    /// A check box's mark and a radio's dot.
+    pub mark: Pixels,
+    /// The line width of a check box's tick and dash.
+    pub mark_stroke: Pixels,
+    /// A switch's track.
+    pub switch_width: Pixels,
+    pub switch_height: Pixels,
+    /// Gap between a switch's track and its thumb.
+    pub switch_inset: Pixels,
+    /// A slider's track thickness.
+    pub slider_track: Pixels,
+    /// A slider thumb's diameter.
+    pub slider_thumb: Pixels,
 }
 
 impl SizeTokens {
@@ -182,6 +205,17 @@ impl SizeTokens {
             overlay_offset: px(4.),
             overlay_margin: px(8.),
             overlay_padding: px(12.),
+            // gpui-component's medium sizes: 16 px boxes, a 36 × 20 switch, a 6 px bar with a 16 px thumb.
+            toggles: ToggleMetrics {
+                indicator: px(16.),
+                mark: px(8.),
+                mark_stroke: px(2.),
+                switch_width: px(36.),
+                switch_height: px(20.),
+                switch_inset: px(2.),
+                slider_track: px(6.),
+                slider_thumb: px(16.),
+            },
         }
     }
 }
@@ -254,6 +288,8 @@ pub struct MotionTokens {
     pub close: Transition,
     /// A control's colour following the pointer.
     pub hover: Transition,
+    /// A switch's or slider's thumb moving to its new value (a drag follows the finger without it).
+    pub toggle: Transition,
     /// Whether widgets follow the OS (`System`), always reduce or never do.
     pub reduce_motion: ReduceMotion,
 }
@@ -265,6 +301,7 @@ impl MotionTokens {
             open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             close: Timing::new(Duration::from_millis(100), Curves::EASE_IN).into(),
             hover: Timing::new(Duration::from_millis(100), Curves::EASE).into(),
+            toggle: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             reduce_motion: ReduceMotion::System,
         }
     }

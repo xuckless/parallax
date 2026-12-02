@@ -2,10 +2,13 @@
 //! stable id, the ids a11y/expected.json's rows use (docs/examples-widgets.md).
 
 use parallax::gpui::{
-    AnyElement, Context, Div, Entity, FocusHandle, Role, Stateful, Window, accesskit::Live, div,
-    prelude::*,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Role, Stateful, Window,
+    accesskit::Live, div, prelude::*,
 };
-use parallax::parallax_widgets::{ActiveTheme, Button, ButtonVariant, Popover};
+use parallax::parallax_widgets::{
+    ActiveTheme, Button, ButtonVariant, Checkbox, CheckboxState, Popover, Radio, RadioGroup,
+    Slider, SliderState, Switch,
+};
 
 use crate::{
     Demo,
@@ -59,12 +62,11 @@ pub const SCREENS: [Screen; 6] = [
         draw: |_, _, cx| coming("screen-dates", "Calendar and Date picker", cx),
         first: |_, _| None,
     },
-    // batch 2: slider, switch, checkbox, radio (toggles lane).
     Screen {
         tab: "tab-controls",
         label: "Controls",
-        draw: |_, _, cx| coming("screen-controls", "Slider, Switch, Checkbox and Radio", cx),
-        first: |_, _| None,
+        draw: controls,
+        first: |screens, _| Some(screens.wifi_focus.clone()),
     },
 ];
 
@@ -75,6 +77,12 @@ pub struct Screens {
     save: FocusHandle,
     /// Text field.
     name: Entity<TextField>,
+    /// Controls: the switch (and its focus, the screen's first control), the check box, the chosen size, the volume.
+    wifi: bool,
+    wifi_focus: FocusHandle,
+    files: CheckboxState,
+    size: usize,
+    volume: Entity<SliderState>,
 }
 
 impl Screens {
@@ -83,6 +91,22 @@ impl Screens {
             saved: 0,
             save: cx.focus_handle().tab_stop(true),
             name: cx.new(|cx| TextField::new("field-name", "Name", cx)),
+            wifi: false,
+            wifi_focus: cx.focus_handle(),
+            files: CheckboxState::Indeterminate,
+            size: 1,
+            volume: {
+                let volume = cx.new(|_| {
+                    SliderState::new()
+                        .min(0.)
+                        .max(10.)
+                        .step(1.)
+                        .default_value(2.)
+                });
+                // The readout under the slider follows its value.
+                cx.observe(&volume, |_, _, cx| cx.notify()).detach();
+                volume
+            },
         }
     }
 }
@@ -175,4 +199,68 @@ fn text_field(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement
     column("screen-text-field", "Text fields", cx)
         .child(demo.screens.name.clone())
         .into_any_element()
+}
+
+/// (id, label) of the size radios, in order.
+const SIZES: [(&str, &str); 3] = [
+    ("radio-small", "Small"),
+    ("radio-medium", "Medium"),
+    ("radio-large", "Large"),
+];
+
+/// A switch, a check box starting mixed, a radio group and a slider, each writing its value back into the demo.
+fn controls(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let s = &demo.screens;
+    let wifi = Switch::new("switch-wifi")
+        .accessibility_id("switch-wifi")
+        .accessibility_label("Wi-Fi")
+        .track_focus(&s.wifi_focus)
+        .checked(s.wifi)
+        .child("Wi-Fi")
+        .on_change(write(cx, |screens, on| screens.wifi = on));
+    let files = Checkbox::new("checkbox-files")
+        .accessibility_id("checkbox-files")
+        .accessibility_label("All files")
+        .state(s.files)
+        .child("All files")
+        .on_change(write(cx, |screens, state| screens.files = state));
+    let radios = SIZES.iter().enumerate().map(|(ix, (id, label))| {
+        Radio::new(*id)
+            .accessibility_id(*id)
+            .accessibility_label(*label)
+            .checked(s.size == ix)
+            .child(*label)
+            .on_change(write(cx, move |screens, _| screens.size = ix))
+    });
+    let size = RadioGroup::new("radio-size")
+        .accessibility_id("radio-size")
+        .accessibility_label("Size")
+        .radios(radios);
+    let volume = s.volume.read(cx).value().end();
+    column("screen-controls", "Slider, Switch, Checkbox and Radio", cx)
+        .child(wifi)
+        .child(files)
+        .child(size)
+        .child(
+            Slider::new(&s.volume)
+                .accessibility_id("slider-volume")
+                .accessibility_label("Volume"),
+        )
+        .child(format!("Volume: {volume}"))
+        .into_any_element()
+}
+
+/// A control's `on_change`: writes the reported value into the demo's screens and redraws.
+fn write<T: 'static>(
+    cx: &Context<Demo>,
+    set: impl Fn(&mut Screens, T) + 'static,
+) -> impl Fn(T, &ClickEvent, &mut Window, &mut App) + 'static {
+    let demo = cx.entity().downgrade();
+    move |value, _, _, cx| {
+        demo.update(cx, |demo, cx| {
+            set(&mut demo.screens, value);
+            cx.notify();
+        })
+        .ok();
+    }
 }

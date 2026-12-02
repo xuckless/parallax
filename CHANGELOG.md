@@ -21,6 +21,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-ext`: `text_formatter`, Flutter's `LengthLimitingTextInputFormatter`.
 - `parallax-platform`: the behaviour table's `max_length` column (`MaxLengthEnforcement`, Flutter's
   `getDefaultMaxLengthEnforcement`).
+- `parallax-widgets`: `Slider` (one value or a range, horizontal or vertical, steps), `Switch`, `Checkbox` (with the
+  mixed state), `Radio` and `RadioGroup`, ported from gpui-base: WAI-ARIA keys (right to left mirrored), click, tap
+  and touch drags past the platform's touch slop, screen reader nodes (slider value, Increment, Decrement, SetValue;
+  toggled and mixed; radio set positions), thumbs sliding on the theme's new `motion.toggle`, sizes from the new
+  `size.toggles`. Docs: docs/widgets-toggles.md.
 
 ### Breaking changes and migration
 

@@ -10,10 +10,10 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 |---|---|---|
 | `appearance` | `Appearance` | `Light` or `Dark` |
 | `colors` | `ColorTokens` | Roles: background/foreground, surface (popovers, menus, dialogs), primary, secondary, danger (each with foreground, hover, active), muted, accent, border, input, ring (focus), overlay (scrim), selection, shadow |
-| `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, font size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding |
+| `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, font size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, `toggles` (check box and radio box, mark, switch track, slider track and thumb) |
 | `radius` | `RadiusTokens` | `sm`, `md`, `lg`, `full` |
 | `shadow` | `ShadowTokens` | `sm`, `md`, `lg` elevations |
-| `motion` | `MotionTokens` | `open`, `close`, `hover` as `parallax_motion::Transition`s (timed or spring), `reduce_motion` |
+| `motion` | `MotionTokens` | `open`, `close`, `hover`, `toggle` (a switch's or slider's thumb) as `parallax_motion::Transition`s (timed or spring), `reduce_motion` |
 | `material` | `MaterialTokens` | `surface` and `scrim` as `Material::Solid(tint)`; Phase 10 adds OS materials as new variants |
 
 ## The neutral preset
