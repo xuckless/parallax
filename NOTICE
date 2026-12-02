@@ -176,7 +176,8 @@ packages/react-stately @ 0621b6d: a slider's step precision, utils/number.ts), l
 (LICENSE-REACT-ARIA in parallax-widgets, third_party/react-aria/LICENSE). Copyright 2020 Adobe.
 
 parallax-widgets includes code ported from Radix Primitives (https://github.com/radix-ui/primitives, @ eb3a2b7: a
-range slider's thumb names, packages/react/slider/src/slider.tsx), licensed under the MIT License (LICENSE-RADIX in
+range slider's thumb names, packages/react/slider/src/slider.tsx; the submenu pointer grace area,
+packages/react/menu/src/menu.tsx), licensed under the MIT License (LICENSE-RADIX in
 parallax-widgets, third_party/radix/LICENSE, third_party/radix/PORTED.md). Copyright (c) 2022 WorkOS.
 
 parallax-widgets ports Flutter's switch drag (packages/flutter/lib/src/material/switch.dart), range slider thumb

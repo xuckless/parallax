@@ -5,8 +5,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Ports code from GPUI Kit's gpui-base (Apache-2.0, LICENSE-GPUI-KIT), React Aria (Apache-2.0, LICENSE-REACT-ARIA),
-# Radix (MIT, LICENSE-RADIX) and Flutter's bottom sheet, switch and slider rules
-# (BSD-3-Clause, LICENSE-FLUTTER); credits in NOTICE.
+# Radix's slider thumb names and menu pointer grace area (MIT, LICENSE-RADIX) and Flutter's bottom sheet, switch and
+# slider rules (BSD-3-Clause, LICENSE-FLUTTER); credits in NOTICE.
 license = "Apache-2.0 AND BSD-3-Clause AND MIT"
 repository.workspace = true
 readme = "README.md"

@@ -164,6 +164,10 @@ pub struct SizeTokens {
     pub toggles: [ToggleMetrics; 3],
     /// The tallest a select's or combobox's list grows before it scrolls (gpui-kit's 20 rem menu).
     pub list_max_height: Pixels,
+    /// The widest a menu grows before its labels truncate (gpui-kit's 31.25 rem).
+    pub menu_max_width: Pixels,
+    /// The tallest a menu grows before it scrolls, room allowing (gpui-kit's 28.125 rem).
+    pub menu_max_height: Pixels,
     /// The widest a tooltip grows before its text wraps (gpui-kit's 200 px tooltip).
     pub tooltip_max_width: Pixels,
 }
@@ -224,6 +228,8 @@ impl SizeTokens {
                 toggle(20., 10., 2.5, 44., 24., 2., 8., 20.),
             ],
             list_max_height: px(320.),
+            menu_max_width: px(500.),
+            menu_max_height: px(450.),
             tooltip_max_width: px(200.),
         }
     }

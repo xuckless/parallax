@@ -10,7 +10,7 @@ use parallax::gpui::{
 use parallax::parallax_widgets::{
     ActiveTheme, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
     CloseReason, Combobox, ComboboxState, DatePicker, DatePickerState, Dialog, DropdownMenu,
-    LabelSide, MenuItem, Modals, Placement, Popover, Radio, RadioGroup, Select, SelectItem,
+    LabelSide, MenuBuilder, MenuItem, Modals, Placement, Popover, Radio, RadioGroup, Select, SelectItem,
     SelectState, Slider, SliderState, Switch, Tooltip,
     actions::{Cancel, Confirm},
     jiff::civil::date,
@@ -422,10 +422,15 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 .shortcut("Ctrl+X")
                 .accessibility_id("menu-cut")
                 .on_select(on("Cut")),
+            MenuItem::new("Delete")
+                .danger()
+                .accessibility_id("menu-delete")
+                .on_select(on("Delete")),
+            MenuItem::separator(),
+            MenuItem::label("View"),
             MenuItem::checkbox("Word wrap", wrap)
                 .accessibility_id("menu-wrap")
                 .on_select(toggle_wrap),
-            MenuItem::separator(),
             MenuItem::submenu(
                 "Share",
                 [MenuItem::new("Mail")

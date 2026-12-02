@@ -174,7 +174,7 @@ impl TooltipLayer {
         Some(trigger.read(cx).info.borrow().text.clone())
     }
 
-    fn layer(window: &Window, cx: &App) -> Option<Entity<Self>> {
+    pub(crate) fn layer(window: &Window, cx: &App) -> Option<Entity<Self>> {
         Root::read(window, cx).ok()?.plugin::<Self>()
     }
 
