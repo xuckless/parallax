@@ -1,0 +1,150 @@
+Give Enter and Tab a key_char on the web ("\n", "\t"), as macOS does.
+
+What: `compute_key_char` asks the new pure module `key_char.rs` first: a table of named keys and their `key_char`
+(enter → "\n", tab → "\t", AppKit's `characters`), none while the browser's event `isComposing` (the key confirms or
+moves an IME composition, as macOS's marked text keeps it from the app). Two readers of `key_char` keep upstream's
+behaviour for these control characters through `key_char::inserts_text`: the unhandled-keystroke insertion into the
+input handler (a single-line field gets no line feed, a Tab no tab: macOS makes them commands) and the software
+keyboard's early return (Enter still reaches GPUI on an `<input>` mirror; a textarea's stays its `insertLineBreak`).
+
+Why: `event.key()` is "Enter" / "Tab", longer than one character, so upstream gave them no `key_char`, and GPUI reads
+a keystroke with none as an IME composition in progress (`Keystroke::is_ime_in_progress`): every widget that skips
+compositions dropped every Enter and Tab on the web (found by the widgets demo's date checks, Wave 19).
+
+Test: `key_char.rs`'s tables (`scripts/patch-test.sh`, web-pure crate): the key rows, composing rows, Enter and Tab
+not being compositions, and which key_chars are inserted. The IME mirror's tables (0034's `text_editing`) are
+unchanged; `scripts/web-checks.mjs` covers typing, Enter and the software keyboard in a browser.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+index 9c33b5a..83595d0 100644
+--- a/gpui-pre-web/src/events.rs
++++ b/gpui-pre-web/src/events.rs
+@@ -787,7 +787,7 @@ impl WebWindowInner {
+                 && !modifiers.platform
+                 && !modifiers.control
+                 && !modifiers.alt
+-                && (key_char.is_some()
++                && (key_char.as_deref().is_some_and(crate::key_char::inserts_text)
+                     || matches!(key.as_str(), "backspace" | "delete")
+                     // A textarea turns Enter into an `insertLineBreak`
+                     // beforeinput; an `<input>` has no line breaks, so its
+@@ -823,7 +823,7 @@ impl WebWindowInner {
+             }
+ 
+             if keystroke_inserts_text(&modifiers, is_mac_platform(this.os))
+-                && let Some(text) = key_char
++                && let Some(text) = key_char.filter(|text| crate::key_char::inserts_text(text))
+             {
+                 this.with_input_handler(|handler| {
+                     handler.replace_text_in_range(None, &text);
+@@ -1423,6 +1423,10 @@ fn compute_key_char(
+         return Some(" ".to_string());
+     }
+ 
++    if let Some(key_char) = crate::key_char::named_key_char(gpui_key, event.is_composing()) {
++        return Some(key_char);
++    }
++
+     let raw_key = event.key();
+ 
+     if raw_key.len() == 1 {
+diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+index ca2219f..a9583e7 100644
+--- a/gpui-pre-web/src/gpui_web.rs
++++ b/gpui-pre-web/src/gpui_web.rs
+@@ -28,6 +28,7 @@ mod ime_mirror;
+ #[cfg(target_family = "wasm")]
+ mod keyboard;
+ #[cfg(target_family = "wasm")]
++mod key_char;
+ mod keyboard_inset;
+ #[cfg(target_family = "wasm")]
+ mod logging;
+diff --git a/gpui-pre-web/src/key_char.rs b/gpui-pre-web/src/key_char.rs
+new file mode 100644
+index 0000000..9a60698
+--- /dev/null
++++ b/gpui-pre-web/src/key_char.rs
+@@ -0,0 +1,80 @@
++//! The `key_char` of a named key that is text to macOS: Enter's "\n" and Tab's "\t" (AppKit's `characters`). GPUI
++//! reads a keystroke with no `key_char` as an IME composition (`Keystroke::is_ime_in_progress`), so without these
++//! every Enter and Tab on the web looked like one and widgets that skip compositions dropped them. Pure, so it is
++//! tested on any host; `events.rs` reads the browser's event and asks here.
++
++/// GPUI key → its `key_char`, as macOS gives it. To add a key, add a row.
++const NAMED_KEY_CHARS: [(&str, &str); 2] = [("enter", "\n"), ("tab", "\t")];
++
++/// The `key_char` of a named key, or `None`: not a row, or the key arrives during an IME composition (the browser's
++/// `isComposing`), where it confirms or moves the composition rather than being typed, as macOS's marked text keeps
++/// it from the app.
++pub(crate) fn named_key_char(gpui_key: &str, composing: bool) -> Option<String> {
++    if composing {
++        return None;
++    }
++    NAMED_KEY_CHARS
++        .iter()
++        .find(|(key, _)| *key == gpui_key)
++        .map(|(_, key_char)| key_char.to_string())
++}
++
++/// Whether the platform inserts this `key_char` as text when no binding takes the keystroke, or the software
++/// keyboard edits it into the IME mirror: control characters (Enter's, Tab's) never are, as on macOS, where they
++/// become commands (`insertNewline:`, `insertTab:`).
++pub(crate) fn inserts_text(key_char: &str) -> bool {
++    !key_char.chars().any(char::is_control)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use gpui::{Keystroke, Modifiers};
++
++    #[test]
++    fn named_key_chars() {
++        // (name, GPUI key, composing) → key_char.
++        let rows: [(&str, &str, bool, Option<&str>); 6] = [
++            ("Enter is a line feed, as on macOS", "enter", false, Some("\n")),
++            ("Tab is a tab, as on macOS", "tab", false, Some("\t")),
++            ("Enter confirming a composition is not typed", "enter", true, None),
++            ("Tab during a composition is not typed", "tab", true, None),
++            ("a key without a row has none here", "escape", false, None),
++            ("an arrow has none", "left", false, None),
++        ];
++        for (name, key, composing, expected) in rows {
++            assert_eq!(named_key_char(key, composing).as_deref(), expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn enter_and_tab_are_not_compositions() {
++        // The bug: a keystroke without a key_char is an IME composition to GPUI.
++        for (key, modifiers) in [
++            ("enter", Modifiers::none()),
++            ("tab", Modifiers::none()),
++            ("tab", Modifiers::shift()),
++        ] {
++            let keystroke = Keystroke {
++                modifiers,
++                key: key.into(),
++                key_char: named_key_char(key, false),
++            };
++            assert!(!keystroke.is_ime_in_progress(), "{key} {modifiers:?}");
++        }
++    }
++
++    #[test]
++    fn control_characters_are_not_inserted() {
++        let rows: [(&str, &str, bool); 5] = [
++            ("a letter", "a", true),
++            ("a space", " ", true),
++            ("an accented letter", "é", true),
++            ("Enter's line feed", "\n", false),
++            ("Tab's tab", "\t", false),
++        ];
++        for (name, key_char, expected) in rows {
++            assert_eq!(inserts_text(key_char), expected, "{name}");
++        }
++    }
++}

@@ -31,7 +31,9 @@ carry over; the next sync writes the text afresh) and writes the attributes in o
 `Window::invalidate_character_coordinates` after a paint that moved the caret, as parallax-widgets' [text field](../crates/widgets/src/text_field.rs) does: GPUI runs
 the query at the next frame, before its layout, so asking earlier reads the old caret. [Patch 0046](../patches/0046-web-ime-mirror-os.patch)
 gives the mirror `pointer-events: none`, so the canvas keeps the clicks on the caret's pixel, and keeps the browser's
-OS once per window (`os`; mobile, Mac and iOS rules derive from it).
+OS once per window (`os`; mobile, Mac and iOS rules derive from it). [Patch 0122](../patches/0122-web-enter-tab-key-char.patch)
+gives Enter and Tab macOS's `key_char` ("\n", "\t"; none during a composition), so GPUI no longer reads them as IME
+compositions; neither is inserted as text nor ends the software keyboard's keydown early.
 
 ## The tests
 
