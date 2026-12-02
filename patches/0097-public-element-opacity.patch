@@ -1,0 +1,41 @@
+Public subtree opacity: `Window::with_element_opacity` and `Window::element_opacity`.
+
+What: the two methods `div` uses for its `opacity` style become public, with docs; no behaviour changes.
+
+Why: fades (flutter_animate's `FadeEffect`, Reanimated's `FadeIn`/`FadeOut`, page and hero transitions) wrap an
+element the motion library doesn't own. Wrapping it in a `div().opacity(..)` adds a layout box that changes how the
+child is laid out (its flex and size styles then apply inside the new box); a layout-transparent wrapper element,
+which hands its child's layout id up as `deferred` does, keeps the layout and needs to set the subtree's opacity
+itself. Flutter's `Opacity`/`FadeTransition` are such wrappers. The opacity already composes with ancestors and is
+part of a cached view's key (upstream's `cached_view_follows_inherited_opacity` covers it), so no new code is needed.
+
+Upstream could take it as is. Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -4987,7 +4987,14 @@
+         result
+     }
+ 
+-    pub(crate) fn with_element_opacity<R>(
++    /// Multiplies the opacity of everything painted inside `f` by `opacity`; `None` leaves it as is.
++    /// This is what a `div`'s `opacity` style does to its subtree, available to any element, so a
++    /// wrapper can fade a child without adding a layout box around it. Call it with the same value
++    /// in prepaint and paint, as `div` does: a cached view below compares the opacity of both
++    /// phases to decide whether its painted output can be reused.
++    ///
++    /// This method should only be called during the prepaint or paint phase of element drawing.
++    pub fn with_element_opacity<R>(
+         &mut self,
+         opacity: Option<f32>,
+         f: impl FnOnce(&mut Self) -> R,
+@@ -5083,7 +5090,7 @@
+     /// Obtain the current element opacity. This method should only be called during the
+     /// prepaint phase of element drawing.
+     #[inline]
+-    pub(crate) fn element_opacity(&self) -> f32 {
++    pub fn element_opacity(&self) -> f32 {
+         self.invalidator.debug_assert_paint_or_prepaint();
+         self.element_opacity
+     }

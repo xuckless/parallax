@@ -33,7 +33,9 @@ How the code works:
 | [gpui-fork-versions.md](gpui-fork-versions.md) | Fork crate version scheme: gpui-pre and Zed-snapshot forms, their SemVer order, revision bumps, fork-version-order.py |
 | [patches.md](patches.md) | Writing, numbering and making patches |
 | [patch-list.md](patch-list.md) | The patch table, 0001–0046: one row per patch (core, touch, gestures, text input, OS settings) |
-| [patch-list-native-a11y.md](patch-list-native-a11y.md) | The patch table, 0047 on: native views and accessibility |
+| [patch-list-native-a11y.md](patch-list-native-a11y.md) | The patch table, 0047–0095: native views and accessibility |
+| [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks |
+| [motion-layout-hooks.md](motion-layout-hooks.md) | Patches 0096–0098: bounds history (`record_bounds`, `previous_bounds`), the hero flight layer from upstream `deferred`, public subtree opacity, paint transforms (uniform scale and translation, no renderer change); how motion uses them, limits |
 | [core-patches.md](core-patches.md) | Core patches 0003–0005, 0008, 0010 and 0014: pointer source, on_touch opt-out, TextInputConfiguration keyboard fields, composition ended on focus loss, the app's gesture tuning |
 | [pointer-source.md](pointer-source.md) | Patch 0003: `Window::pointer_source()`, how core and each backend set the device and synthesized flag, the web pen limit |
 | [gesture-tuning.md](gesture-tuning.md) | Patches 0014 and 0019: `App::set_gesture_tuning` for new windows, `Window::set_gesture_tuning` retunes an open one (Android's device touch slop), their tests |

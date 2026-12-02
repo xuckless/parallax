@@ -1,0 +1,886 @@
+Paint transforms: a uniform scale and a translation for everything a subtree paints, with no renderer change.
+
+What: new module `window/paint_transform.rs`. `PaintTransform { scale, translation }` (`IDENTITY`, `scale_about`,
+`translate`, `then`, `apply`, `apply_bounds`) and `Window::with_paint_transform(transform, f)` /
+`Window::paint_transform()`. The composed transform lives in the scene being built (`Scene::paint_transform`, in
+device pixels); `Scene::try_insert_primitive` maps each primitive's bounds, clip, radii, border and underline widths,
+shadow blur and a sprite's own matrix (conjugated, so rotated SVGs stay right; a unit matrix stays unit) as it is
+inserted, so every renderer (wgpu, Metal, web, Windows) draws them unchanged. Paths are mapped in
+`Window::paint_path` before they are binned (`Path::transformed`). While painting, the subtree clips to the enclosing
+mask taken back through the transform, so ancestors' clips stay put. `Scene::replay` doesn't map a reused range
+twice; a scene-driven sprite animation keeps its transform. A cached view's key includes the transform, as it does
+opacity. Layout, hitboxes and recorded bounds are not transformed; deferred draws inside the subtree paint
+untransformed, as they ignore an ancestor's opacity. A scale of 0 or less, or not finite, paints nothing. Tests:
+`transformed_paints_as_if_laid_out_there` (each row: the transformed subtree paints exactly the primitives the same
+subtree paints laid out at the target rect, clip included, hitboxes unmoved; quads and paths; nested transforms),
+`a_transform_that_shows_nothing_paints_nothing`, `sprite_matrices_are_conjugated`,
+`cached_view_follows_the_paint_transform` (failed before the replay fix: a reused range was scaled twice).
+
+Why: motion scales whole subtrees. Flutter's `ScaleTransition`/`Transform.scale`, flutter_animate's `ScaleEffect`,
+Reanimated's `ZoomIn`/`ZoomOut`, Android's zoom page transition and predictive back (the page shrinks to 90 %) all
+scale an element and its children. GPUI only transforms monochrome and subpixel sprites (`TransformationMatrix`);
+quads, shadows, images and paths have no transform, and giving every primitive one is a change to every shader on
+every backend. Uniform scale plus translation needs none: it maps axis-aligned rectangles to axis-aligned rectangles
+and circles to circles, so each primitive can be moved on the CPU as it enters the scene. Rotation and non-uniform
+scale would need the renderer change and are left out. Glyphs and images keep the raster of their untransformed size
+(softer when scaled past 1), as iOS's snapshot zooms do.
+
+Size: about 200 lines of code plus their docs and test tables, nearly all in the new module; the hooks into upstream
+files (`scene.rs`, `window.rs`, `view.rs`, `path_builder.rs`) are about 50 lines.
+
+Upstream could take it as is (no platform code). Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -76,12 +76,15 @@
+ pub(crate) mod a11y;
+ mod bounds_history;
+ mod native_view;
++mod paint_transform;
+ mod prompts;
+ 
+ pub use a11y::{A11ySubtreeBuilder, PASSWORD_MASKING_CHARACTER};
+ pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
+ use native_view::NativeViewState;
+ pub use native_view::{InvalidGraft, NativeView, NativeViewA11yNode, NativeViewId};
++pub(crate) use paint_transform::DevicePaintTransform;
++pub use paint_transform::PaintTransform;
+ mod native_view_input;
+ pub mod native_view_placement;
+ use native_view_input::Occlusion;
+@@ -5585,7 +5588,7 @@
+         self.invalidator.debug_assert_paint();
+ 
+         let scale_factor = self.scale_factor();
+-        let content_mask = self.content_mask();
++        let (path, content_mask) = self.transform_path(path, self.content_mask());
+         let opacity = self.element_opacity();
+         let color: Background = color.into();
+         self.next_frame.scene.insert_primitive(PaintedPath::new(
+diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
+--- a/gpui-pre/src/scene.rs
++++ b/gpui-pre/src/scene.rs
+@@ -7,7 +7,7 @@
+ use crate::{
+     AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, HitboxId, Hsla,
+     NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
+-    bounds_tree::BoundsTree,
++    bounds_tree::BoundsTree, window::DevicePaintTransform,
+ };
+ use smallvec::SmallVec;
+ use std::{
+@@ -69,6 +69,8 @@
+     /// true, so a view that hides and shows again rebuilds nothing.
+     pub native_views_attached: bool,
+     animations: Vec<SpriteAnimation>,
++    /// Where primitives inserted now are moved to (`Window::with_paint_transform`).
++    pub(crate) paint_transform: Option<DevicePaintTransform>,
+ }
+ 
+ #[expect(missing_docs)]
+@@ -99,6 +101,8 @@
+     ) {
+         sprite.animation = SpriteAnimationId(self.animations.len() as u32);
+         animation.base_color = sprite.color;
++        // A replayed animation keeps the transform it was first inserted under.
++        animation.paint_transform = self.paint_transform.or(animation.paint_transform);
+         if self.try_insert_primitive(sprite.into()) {
+             self.animations.push(animation);
+         }
+@@ -127,7 +131,10 @@
+                 continue;
+             };
+             let pose = animation.transformation.at(elapsed);
+-            sprite.transformation = pose.into_matrix(animation.center, animation.scale_factor);
++            let matrix = pose.into_matrix(animation.center, animation.scale_factor);
++            sprite.transformation = animation
++                .paint_transform
++                .map_or(matrix, |transform| transform.matrix(matrix));
+             sprite.color = animation.base_color.opacity(pose.alpha_factor());
+         }
+     }
+@@ -226,7 +233,10 @@
+     }
+ 
+     /// Returns whether the primitive was kept, rather than clipped away.
+-    fn try_insert_primitive(&mut self, primitive: Primitive) -> bool {
++    fn try_insert_primitive(&mut self, mut primitive: Primitive) -> bool {
++        if let Some(transform) = &self.paint_transform {
++            transform.apply(&mut primitive);
++        }
+         let clipped_bounds = primitive.clipped_bounds();
+         if clipped_bounds.is_empty() {
+             return false;
+@@ -288,6 +298,8 @@
+     }
+ 
+     pub fn replay(&mut self, range: Range<usize>, prev_scene: &Scene) {
++        // Replayed primitives were moved by the paint transform when first inserted.
++        let paint_transform = self.paint_transform.take();
+         for operation in &prev_scene.paint_operations[range] {
+             match operation {
+                 PaintOperation::Primitive(primitive) => {
+@@ -305,6 +317,7 @@
+                 PaintOperation::EndLayer => self.pop_layer(),
+             }
+         }
++        self.paint_transform = paint_transform;
+     }
+ 
+     pub fn finish(&mut self) {
+@@ -1105,6 +1118,7 @@
+     scale_factor: f32,
+     base_color: Hsla,
+     sprite_index: usize,
++    paint_transform: Option<DevicePaintTransform>,
+ }
+ 
+ impl SpriteAnimation {
+@@ -1119,6 +1133,7 @@
+             scale_factor,
+             base_color: Hsla::default(),
+             sprite_index: usize::MAX,
++            paint_transform: None,
+         }
+     }
+ }
+diff --git a/gpui-pre/src/view.rs b/gpui-pre/src/view.rs
+--- a/gpui-pre/src/view.rs
++++ b/gpui-pre/src/view.rs
+@@ -4,7 +4,7 @@
+     LayoutId, PaintIndex, Pixels, PrepaintStateIndex, Render, RenderOnce, Size, Style,
+     StyleRefinement, TextStyle, WeakEntity,
+ };
+-use crate::{Empty, Window};
++use crate::{Empty, PaintTransform, Window};
+ use anyhow::Result;
+ use collections::FxHashSet;
+ use refineable::Refineable;
+@@ -326,6 +326,7 @@
+     content_mask: ContentMask<Pixels>,
+     text_style: TextStyle,
+     opacity: f32,
++    paint_transform: PaintTransform,
+ }
+ 
+ #[cfg(not(gpui_hot_reload))]
+@@ -538,6 +539,7 @@
+                 let content_mask = window.content_mask();
+                 let text_style = window.text_style();
+                 let opacity = window.element_opacity();
++                let paint_transform = window.paint_transform();
+ 
+                 // Opacity is compared by bits so that a NaN opacity still matches itself
+                 // and the view keeps using its cache.
+@@ -546,6 +548,7 @@
+                     && element_state.cache_key.content_mask == content_mask
+                     && element_state.cache_key.text_style == text_style
+                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
++                    && element_state.cache_key.paint_transform == paint_transform
+                     && !window.dirty_views.contains(&entity_id)
+                     && !window.refreshing
+                 {
+@@ -582,6 +585,7 @@
+                             content_mask,
+                             text_style,
+                             opacity,
++                            paint_transform,
+                         },
+                     },
+                 )
+@@ -622,6 +626,7 @@
+ 
+                     let paint_start = window.paint_index();
+                     let opacity = window.element_opacity();
++                    let paint_transform = window.paint_transform();
+ 
+                     // Prepaint can only predict the opacity paint applies: an ancestor's
+                     // hover or drag-over style depends on this frame's hit test, which
+@@ -635,9 +640,12 @@
+                         element_state.accessed_entities.extend(accessed_entities);
+                         window.refreshing = refreshing;
+                         element_state.cache_key.opacity = opacity;
++                        element_state.cache_key.paint_transform = paint_transform;
+                     } else {
+                         window.reuse_paint(element_state.paint_range.clone());
+-                        if element_state.cache_key.opacity.to_bits() != opacity.to_bits() {
++                        if element_state.cache_key.opacity.to_bits() != opacity.to_bits()
++                            || element_state.cache_key.paint_transform != paint_transform
++                        {
+                             window.request_animation_frame();
+                         }
+                     }
+diff --git a/gpui-pre/src/path_builder.rs b/gpui-pre/src/path_builder.rs
+--- a/gpui-pre/src/path_builder.rs
++++ b/gpui-pre/src/path_builder.rs
+@@ -407,6 +407,27 @@
+     pub(crate) fn bin(&self, scale: f32) -> PathTiles {
+         crate::path_winding::bin(&self.curves, self.even_odd, scale)
+     }
++
++    /// The path with every point `p` moved to `p * scale + offset`, for a paint transform.
++    /// A positive `scale` keeps each curve monotone and downward, so only points move.
++    pub(crate) fn transformed(&self, scale: f32, offset: Point<f32>) -> Self {
++        let place = |p: Point<f32>| point(p.x * scale + offset.x, p.y * scale + offset.y);
++        let stretch = |v: Point<f32>| point(v.x * scale, v.y * scale);
++        Self {
++            curves: self
++                .curves
++                .iter()
++                .map(|curve| PathCurve {
++                    p0: place(curve.p0),
++                    p1: place(curve.p1),
++                    a: stretch(curve.a),
++                    b: stretch(curve.b),
++                    ..*curve
++                })
++                .collect(),
++            even_odd: self.even_odd,
++        }
++    }
+ }
+ 
+ /// A path's contours as monotone curves, collected by [`PathBuilder`].
+diff --git a/gpui-pre/src/window/paint_transform.rs b/gpui-pre/src/window/paint_transform.rs
+new file mode 100644
+--- /dev/null
++++ b/gpui-pre/src/window/paint_transform.rs
+@@ -0,0 +1,288 @@
++//! Paint transforms: a uniform scale and a translation applied to everything a subtree paints,
++//! for motion (Flutter's `ScaleTransition` and `Transform.scale`, flutter_animate's
++//! `ScaleEffect`, Reanimated's `ZoomIn`, the zoom of Android's page transitions and predictive
++//! back) without a renderer change. Primitives are mapped in device pixels as they enter the
++//! scene, so every renderer draws them as is; paths are mapped before they're binned into tiles.
++//!
++//! Layout, hitboxes and [`Window::record_bounds`] are not transformed: input lands where layout
++//! put the element, as during a Flutter `Transform` with `transformHitTests: false`. Glyphs and
++//! images keep the raster of their untransformed size, so scaling up past 1 softens them.
++//! Rotation and non-uniform scale are out of scope: quads' corner radii are circles, which only
++//! stay circles under a uniform scale.
++//!
++//! Parallax patch 0098. Upstream could take it as is: nothing here is platform specific.
++
++use super::DrawPhase;
++use crate::{
++    Bounds, ContentMask, Corners, Edges, Path, Pixels, Point, Primitive, ScaledPixels,
++    TransformationMatrix, Window, point,
++};
++
++/// A uniform scale and a translation in window coordinates: a point `p` paints at
++/// `p * scale + translation`. Build one with [`PaintTransform::scale_about`] and
++/// [`PaintTransform::translate`], combine with [`PaintTransform::then`], and paint a subtree
++/// with it through [`Window::with_paint_transform`].
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct PaintTransform {
++    /// The factor every length is multiplied by. A factor of 0 or less, or one that isn't
++    /// finite, paints nothing.
++    pub scale: f32,
++    /// Where the window origin moves to.
++    pub translation: Point<Pixels>,
++}
++
++impl PaintTransform {
++    /// Paints everything where layout put it.
++    pub const IDENTITY: Self = Self {
++        scale: 1.,
++        translation: Point {
++            x: Pixels::ZERO,
++            y: Pixels::ZERO,
++        },
++    };
++
++    /// Scales by `scale` around `origin`, which stays where it is: Flutter's
++    /// `Transform.scale(alignment:)` with the alignment's point in window coordinates.
++    pub fn scale_about(scale: f32, origin: Point<Pixels>) -> Self {
++        Self {
++            scale,
++            translation: origin - origin * scale,
++        }
++    }
++
++    /// Moves everything by `offset`, without moving hitboxes. Prefer offsetting the subtree in
++    /// prepaint (`Window::with_element_offset`) when input should follow it.
++    pub fn translate(offset: Point<Pixels>) -> Self {
++        Self {
++            scale: 1.,
++            translation: offset,
++        }
++    }
++
++    /// This transform followed by `outer`.
++    pub fn then(self, outer: Self) -> Self {
++        Self {
++            scale: self.scale * outer.scale,
++            translation: self.translation * outer.scale + outer.translation,
++        }
++    }
++
++    /// Where `point` paints.
++    pub fn apply(&self, point: Point<Pixels>) -> Point<Pixels> {
++        point * self.scale + self.translation
++    }
++
++    /// Where `bounds` paint.
++    pub fn apply_bounds(&self, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
++        Bounds {
++            origin: self.apply(bounds.origin),
++            size: bounds.size.map(|length| length * self.scale),
++        }
++    }
++
++    /// Whether anything painted through this transform shows.
++    fn paints(&self) -> bool {
++        self.scale.is_finite() && self.scale > 0.
++    }
++
++    /// The bounds that paint at `bounds`. Only for a transform that [`Self::paints`].
++    fn unapply_bounds(&self, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
++        Bounds {
++            origin: (bounds.origin - self.translation) / self.scale,
++            size: bounds.size / self.scale,
++        }
++    }
++}
++
++/// The window's composed [`PaintTransform`] in device pixels, kept by the scene being built
++/// so it can map each primitive as it is inserted.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) struct DevicePaintTransform {
++    pub(crate) transform: PaintTransform,
++    pub(crate) scale_factor: f32,
++}
++
++impl DevicePaintTransform {
++    fn point(&self, p: Point<ScaledPixels>) -> Point<ScaledPixels> {
++        let translation = self.transform.translation.scale(self.scale_factor);
++        point(
++            p.x * self.transform.scale + translation.x,
++            p.y * self.transform.scale + translation.y,
++        )
++    }
++
++    fn bounds(&self, bounds: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
++        Bounds {
++            origin: self.point(bounds.origin),
++            size: bounds.size.map(|length| length * self.transform.scale),
++        }
++    }
++
++    fn length(&self, length: ScaledPixels) -> ScaledPixels {
++        length * self.transform.scale
++    }
++
++    fn mask(&self, mask: ContentMask<ScaledPixels>) -> ContentMask<ScaledPixels> {
++        ContentMask {
++            bounds: self.bounds(mask.bounds),
++        }
++    }
++
++    fn corners(&self, corners: Corners<ScaledPixels>) -> Corners<ScaledPixels> {
++        corners.map(|radius| self.length(*radius))
++    }
++
++    fn edges(&self, edges: Edges<ScaledPixels>) -> Edges<ScaledPixels> {
++        edges.map(|width| self.length(*width))
++    }
++
++    /// A sprite's own matrix, applied to device positions, conjugated by this transform:
++    /// `T ∘ M ∘ T⁻¹`. A uniform scale commutes with `M`'s rotation, which therefore stays.
++    pub(crate) fn matrix(&self, matrix: TransformationMatrix) -> TransformationMatrix {
++        let t = self.point(Point::default());
++        let [[xx, xy], [yx, yy]] = matrix.rotation_scale;
++        let [mx, my] = matrix.translation;
++        let s = self.transform.scale;
++        TransformationMatrix {
++            rotation_scale: matrix.rotation_scale,
++            translation: [
++                s * mx + t.x.0 - (xx * t.x.0 + xy * t.y.0),
++                s * my + t.y.0 - (yx * t.x.0 + yy * t.y.0),
++            ],
++        }
++    }
++
++    /// Moves `primitive` to where this transform paints it. Paths are left alone: they are
++    /// binned into device tiles before they reach the scene, so [`Window::paint_path`] maps them.
++    pub(crate) fn apply(&self, primitive: &mut Primitive) {
++        match primitive {
++            Primitive::Shadow(shadow) => {
++                shadow.bounds = self.bounds(shadow.bounds);
++                shadow.content_mask = self.mask(shadow.content_mask);
++                shadow.corner_radii = self.corners(shadow.corner_radii);
++                shadow.blur_radius = self.length(shadow.blur_radius);
++                shadow.shape_bounds = self.bounds(shadow.shape_bounds);
++                shadow.shape_corner_radii = self.corners(shadow.shape_corner_radii);
++            }
++            Primitive::Quad(quad) => {
++                quad.bounds = self.bounds(quad.bounds);
++                quad.content_mask = self.mask(quad.content_mask);
++                quad.corner_radii = self.corners(quad.corner_radii);
++                quad.border_widths = self.edges(quad.border_widths);
++            }
++            Primitive::Path(_) => {}
++            Primitive::Underline(underline) => {
++                underline.bounds = self.bounds(underline.bounds);
++                underline.content_mask = self.mask(underline.content_mask);
++                underline.thickness = self.length(underline.thickness);
++            }
++            Primitive::MonochromeSprite(sprite) => {
++                sprite.bounds = self.bounds(sprite.bounds);
++                sprite.content_mask = self.mask(sprite.content_mask);
++                sprite.transformation = self.matrix(sprite.transformation);
++            }
++            Primitive::SubpixelSprite(sprite) => {
++                sprite.bounds = self.bounds(sprite.bounds);
++                sprite.content_mask = self.mask(sprite.content_mask);
++                sprite.transformation = self.matrix(sprite.transformation);
++            }
++            Primitive::PolychromeSprite(sprite) => {
++                sprite.bounds = self.bounds(sprite.bounds);
++                sprite.content_mask = self.mask(sprite.content_mask);
++                sprite.corner_radii = self.corners(sprite.corner_radii);
++            }
++            Primitive::Surface(surface) => {
++                surface.bounds = self.bounds(surface.bounds);
++                surface.content_mask = self.mask(surface.content_mask);
++            }
++            // The platform places the view at these bounds, so it moves and resizes with the
++            // subtree (its own content is laid out again by the OS, not scaled).
++            Primitive::NativeView(native_view) => {
++                native_view.bounds = self.bounds(native_view.bounds);
++                native_view.content_mask = self.mask(native_view.content_mask);
++            }
++        }
++    }
++}
++
++impl Window {
++    /// Paints everything inside `f` through `transform`, composed with the transforms of
++    /// enclosing calls. Layout and hitboxes stay where they are; see [`PaintTransform`].
++    ///
++    /// Call it with the same transform in prepaint and paint, as with
++    /// [`Window::with_element_opacity`]: a cached view below compares both phases' transforms
++    /// to decide whether its painted output can be reused. Only paint applies it (in prepaint,
++    /// content masks keep clipping hitboxes in layout space).
++    ///
++    /// This method should only be called during the prepaint or paint phase of element drawing.
++    pub fn with_paint_transform<R>(
++        &mut self,
++        transform: PaintTransform,
++        f: impl FnOnce(&mut Self) -> R,
++    ) -> R {
++        self.invalidator.debug_assert_paint_or_prepaint();
++        if transform == PaintTransform::IDENTITY {
++            return f(self);
++        }
++        let composed = transform.then(self.paint_transform());
++        let previous = self.next_frame.scene.paint_transform;
++        if transform.paints() {
++            self.next_frame.scene.paint_transform = Some(DevicePaintTransform {
++                transform: composed,
++                scale_factor: self.scale_factor(),
++            });
++        }
++        // Primitives' masks are mapped with them, so the mask the subtree clips to is the
++        // enclosing mask taken back through `transform`; an empty one when nothing shows.
++        let painting = self.invalidator.inner.borrow().draw_phase == DrawPhase::Paint;
++        if painting {
++            let enclosing = self.content_mask().bounds;
++            let bounds = if transform.paints() {
++                transform.unapply_bounds(enclosing)
++            } else {
++                Bounds::new(enclosing.origin, Default::default())
++            };
++            self.content_mask_stack.push(ContentMask { bounds });
++        }
++        let result = f(self);
++        if painting {
++            self.content_mask_stack.pop();
++        }
++        self.next_frame.scene.paint_transform = previous;
++        result
++    }
++
++    /// The paint transform composed from every enclosing [`Window::with_paint_transform`].
++    ///
++    /// This method should only be called during the prepaint or paint phase of element drawing.
++    pub fn paint_transform(&self) -> PaintTransform {
++        self.next_frame
++            .scene
++            .paint_transform
++            .map_or(PaintTransform::IDENTITY, |device| device.transform)
++    }
++
++    /// `path` and the mask it clips to, mapped to where the paint transform paints them.
++    pub(super) fn transform_path(
++        &self,
++        path: Path,
++        content_mask: ContentMask<Pixels>,
++    ) -> (Path, ContentMask<Pixels>) {
++        let transform = self.paint_transform();
++        if transform == PaintTransform::IDENTITY {
++            return (path, content_mask);
++        }
++        (
++            path.transformed(
++                transform.scale,
++                point(transform.translation.x.0, transform.translation.y.0),
++            ),
++            ContentMask {
++                bounds: transform.apply_bounds(content_mask.bounds),
++            },
++        )
++    }
++}
++
++#[cfg(test)]
++mod tests;
+diff --git a/gpui-pre/src/window/paint_transform/tests.rs b/gpui-pre/src/window/paint_transform/tests.rs
+new file mode 100644
+--- /dev/null
++++ b/gpui-pre/src/window/paint_transform/tests.rs
+@@ -0,0 +1,344 @@
++use std::{cell::Cell, panic, rc::Rc};
++
++use super::*;
++use crate::{
++    AnyElement, App, AppContext as _, Context, Element, ElementId, Entity, GlobalElementId,
++    InspectorElementId, InteractiveElement, IntoElement, LayoutId, ParentElement, PathBuilder,
++    Render, StatefulInteractiveElement, Styled, TestAppContext, canvas, div, px, rgb, size,
++};
++
++/// A layout-transparent wrapper painting its child through `transform`, as a motion wrapper does.
++struct Transformed {
++    transform: PaintTransform,
++    child: AnyElement,
++}
++
++impl Element for Transformed {
++    type RequestLayoutState = ();
++    type PrepaintState = ();
++
++    fn id(&self) -> Option<ElementId> {
++        None
++    }
++
++    fn source_location(&self) -> Option<&'static panic::Location<'static>> {
++        None
++    }
++
++    fn request_layout(
++        &mut self,
++        _: Option<&GlobalElementId>,
++        _: Option<&InspectorElementId>,
++        window: &mut Window,
++        cx: &mut App,
++    ) -> (LayoutId, ()) {
++        (self.child.request_layout(window, cx), ())
++    }
++
++    fn prepaint(
++        &mut self,
++        _: Option<&GlobalElementId>,
++        _: Option<&InspectorElementId>,
++        _: Bounds<Pixels>,
++        _: &mut (),
++        window: &mut Window,
++        cx: &mut App,
++    ) {
++        window.with_paint_transform(self.transform, |window| {
++            self.child.prepaint(window, cx);
++        });
++    }
++
++    fn paint(
++        &mut self,
++        _: Option<&GlobalElementId>,
++        _: Option<&InspectorElementId>,
++        _: Bounds<Pixels>,
++        _: &mut (),
++        _: &mut (),
++        window: &mut Window,
++        cx: &mut App,
++    ) {
++        window.with_paint_transform(self.transform, |window| self.child.paint(window, cx));
++    }
++}
++
++/// What a row paints over a square: a div with a click handler (so it has a hitbox), or a path.
++#[derive(Clone, Copy)]
++enum Content {
++    Square,
++    Path,
++}
++
++/// `content` over `square`, wrapped in `transforms` (outermost first), inside a 60 px clip.
++fn scene(content: Content, square: Bounds<Pixels>, transforms: &[PaintTransform]) -> AnyElement {
++    let mut element = match content {
++        Content::Square => div()
++            .id("square")
++            .on_click(|_, _, _| {})
++            .absolute()
++            .left(square.origin.x)
++            .top(square.origin.y)
++            .w(square.size.width)
++            .h(square.size.height)
++            .bg(rgb(0xff0000))
++            .into_any_element(),
++        Content::Path => canvas(
++            |_, _, _| {},
++            move |_, _, window, _| {
++                let mut path = PathBuilder::fill();
++                path.add_polygon(
++                    &[
++                        square.origin,
++                        square.top_right(),
++                        square.bottom_right(),
++                        square.bottom_left(),
++                    ],
++                    true,
++                );
++                window.paint_path(path.build().expect("square path"), rgb(0x00ff00));
++            },
++        )
++        .size_full()
++        .into_any_element(),
++    };
++    for transform in transforms.iter().rev() {
++        element = Transformed {
++            transform: *transform,
++            child: element,
++        }
++        .into_any_element();
++    }
++    div()
++        .size(px(60.))
++        .overflow_hidden()
++        .child(element)
++        .into_any_element()
++}
++
++/// The quads, path bounds and hitbox bounds of one drawn frame.
++#[derive(Debug, PartialEq)]
++struct Painted {
++    quads: Vec<(Bounds<ScaledPixels>, ContentMask<ScaledPixels>)>,
++    paths: Vec<Bounds<ScaledPixels>>,
++    hitboxes: Vec<Bounds<Pixels>>,
++}
++
++struct Root {
++    element: Rc<dyn Fn() -> AnyElement>,
++}
++
++impl Render for Root {
++    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++        (self.element)()
++    }
++}
++
++fn paint(element: impl Fn() -> AnyElement + 'static, cx: &mut TestAppContext) -> Painted {
++    let window = cx.add_window(|_, _| Root {
++        element: Rc::new(element),
++    });
++    cx.update_window(window.into(), |_, window, _| {
++        let frame = &window.rendered_frame;
++        Painted {
++            quads: frame
++                .scene
++                .quads
++                .iter()
++                .map(|quad| (quad.bounds, quad.content_mask))
++                .collect(),
++            paths: frame
++                .scene
++                .paths
++                .iter()
++                .map(|path| *Primitive::Path(path.clone()).bounds())
++                .collect(),
++            hitboxes: frame.hitboxes.iter().map(|hitbox| hitbox.bounds).collect(),
++        }
++    })
++    .expect("read window")
++}
++
++fn at(x: f32, y: f32) -> Point<Pixels> {
++    point(px(x), px(y))
++}
++
++fn square_at(x: f32, y: f32, scale: f32) -> Bounds<Pixels> {
++    Bounds::new(at(x, y), size(px(40.) * scale, px(40.) * scale))
++}
++
++/// The oracle for each row: the transformed subtree paints exactly what the same subtree paints
++/// untransformed at the transformed place and size, clip included, while its hitboxes stay where
++/// the untransformed subtree has them.
++#[crate::test]
++fn transformed_paints_as_if_laid_out_there(cx: &mut TestAppContext) {
++    let layout = square_at(10., 10., 1.);
++    // (name, content, transforms outermost first, where and how big the square paints)
++    let rows: &[(&str, Content, &[PaintTransform], Bounds<Pixels>)] = &[
++        (
++            "identity",
++            Content::Square,
++            &[PaintTransform::IDENTITY],
++            layout,
++        ),
++        (
++            "half size about the window origin",
++            Content::Square,
++            &[PaintTransform::scale_about(0.5, at(0., 0.))],
++            square_at(5., 5., 0.5),
++        ),
++        (
++            "double size about the square's centre keeps the centre",
++            Content::Square,
++            &[PaintTransform::scale_about(2., at(30., 30.))],
++            square_at(-10., -10., 2.),
++        ),
++        (
++            "translation",
++            Content::Square,
++            &[PaintTransform::translate(at(30., 0.))],
++            square_at(40., 10., 1.),
++        ),
++        (
++            "nested transforms compose, inner first",
++            Content::Square,
++            &[
++                PaintTransform::scale_about(2., at(0., 0.)),
++                PaintTransform::translate(at(5., 0.)),
++            ],
++            square_at(30., 20., 2.),
++        ),
++        (
++            "paths are mapped before they are binned",
++            Content::Path,
++            &[PaintTransform::scale_about(0.5, at(0., 0.))],
++            square_at(5., 5., 0.5),
++        ),
++    ];
++    for (name, content, transforms, target) in rows {
++        let (content, target, transforms) = (*content, *target, transforms.to_vec());
++        let painted = paint(move || scene(content, layout, &transforms), cx);
++        let moved = paint(move || scene(content, target, &[]), cx);
++        let unmoved = paint(move || scene(content, layout, &[]), cx);
++        assert_eq!(painted.quads, moved.quads, "{name}: quads");
++        assert_eq!(painted.paths, moved.paths, "{name}: paths");
++        assert_eq!(
++            painted.hitboxes, unmoved.hitboxes,
++            "{name}: hitboxes stay in layout space"
++        );
++    }
++}
++
++#[crate::test]
++fn a_transform_that_shows_nothing_paints_nothing(cx: &mut TestAppContext) {
++    for scale in [0., -1., f32::NAN, f32::INFINITY] {
++        let transform = PaintTransform::scale_about(scale, at(30., 30.));
++        let painted = paint(
++            move || scene(Content::Square, square_at(10., 10., 1.), &[transform]),
++            cx,
++        );
++        assert_eq!(painted.quads, Vec::new(), "scale {scale}");
++    }
++}
++
++/// A sprite's own matrix, conjugated, maps a point where applying it then the transform would.
++#[test]
++fn sprite_matrices_are_conjugated() {
++    let device = DevicePaintTransform {
++        transform: PaintTransform::scale_about(1.5, at(10., 20.)),
++        scale_factor: 2.,
++    };
++    let transform = |p: Point<f32>| {
++        let p = device.point(point(ScaledPixels(p.x), ScaledPixels(p.y)));
++        point(p.x.0, p.y.0)
++    };
++    let apply = |matrix: TransformationMatrix, p: Point<f32>| {
++        let p = matrix.apply(point(px(p.x), px(p.y)));
++        point(p.x.0, p.y.0)
++    };
++    let quarter_turn = TransformationMatrix::unit()
++        .translate(point(ScaledPixels(7.), ScaledPixels(3.)))
++        .rotate(crate::radians(std::f32::consts::FRAC_PI_2));
++    // (name, the sprite's matrix)
++    let rows = [
++        ("unit", TransformationMatrix::unit()),
++        ("quarter turn", quarter_turn),
++    ];
++    for (name, matrix) in rows {
++        let conjugated = device.matrix(matrix);
++        for p in [point(0., 0.), point(12., -4.), point(30., 9.)] {
++            let expected = transform(apply(matrix, p));
++            let actual = apply(conjugated, transform(p));
++            assert!(
++                (expected.x - actual.x).abs() < 1e-3 && (expected.y - actual.y).abs() < 1e-3,
++                "{name} at {p:?}: {expected:?} vs {actual:?}"
++            );
++        }
++    }
++    // An untransformed sprite stays on the renderers' unit-matrix path.
++    assert_eq!(
++        device.matrix(TransformationMatrix::unit()),
++        TransformationMatrix::unit()
++    );
++}
++
++/// A cached view below a transform repaints when the transform changes and is reused when not.
++#[crate::test]
++fn cached_view_follows_the_paint_transform(cx: &mut TestAppContext) {
++    struct Child {
++        renders: usize,
++    }
++    impl Render for Child {
++        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++            self.renders += 1;
++            div().size_full().bg(rgb(0xff0000))
++        }
++    }
++    struct Parent {
++        scale: Rc<Cell<f32>>,
++        child: Entity<Child>,
++    }
++    impl Render for Parent {
++        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++            Transformed {
++                transform: PaintTransform::scale_about(self.scale.get(), at(0., 0.)),
++                child: self
++                    .child
++                    .clone()
++                    .cached(crate::StyleRefinement::default().size(px(40.)))
++                    .into_any_element(),
++            }
++        }
++    }
++    let scale = Rc::new(Cell::new(1.));
++    let child = cx.new(|_| Child { renders: 0 });
++    let window = cx.add_window(|_, _| Parent {
++        scale: scale.clone(),
++        child: child.clone(),
++    });
++    // (scale, painted width in device pixels at the test window's scale factor 2, the child's
++    // renders so far: opening the window rendered it once)
++    for (frame_scale, width, renders) in [(1., 80., 1), (1., 80., 1), (0.5, 40., 2), (2., 160., 3)]
++    {
++        scale.set(frame_scale);
++        window
++            .update(cx, |_, _, cx| cx.notify())
++            .expect("update parent");
++        cx.update_window(window.into(), |_, window, cx| {
++            window.draw(cx).clear(cx);
++            let quads = &window.rendered_frame.scene.quads;
++            assert_eq!(quads.len(), 1, "scale {frame_scale}");
++            assert_eq!(
++                quads[0].bounds.size.width,
++                ScaledPixels(width),
++                "scale {frame_scale}"
++            );
++        })
++        .expect("draw window");
++        assert_eq!(
++            cx.read(|cx| child.read(cx).renders),
++            renders,
++            "scale {frame_scale}"
++        );
++    }
++}
