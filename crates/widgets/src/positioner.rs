@@ -392,8 +392,14 @@ fn resolve_in(
             align,
             offset,
         } => {
-            let placement =
-                resolve_placement(trigger_bounds, popup_size, viewport_size, margin, placement);
+            let placement = resolve_placement(
+                trigger_bounds,
+                popup_size,
+                viewport_size,
+                margin,
+                offset,
+                placement,
+            );
             let origin = side_origin(
                 trigger_bounds,
                 popup_size,
@@ -411,37 +417,55 @@ fn resolve_in(
     }
 }
 
+/// Preferred side → which side a tie in room goes to. With no preference a popup prefers `Top`. Add a side with a row.
+const TIES: [(Placement, Placement); 4] = [
+    (Placement::Top, Placement::Bottom),
+    (Placement::Bottom, Placement::Bottom),
+    (Placement::Left, Placement::Left),
+    (Placement::Right, Placement::Right),
+];
+
+/// The side a popup goes on: the preferred side if it fits, else the opposite if that fits, else the roomier one
+/// (a tie by [`TIES`]). The room on each side leaves `offset` for the gap (as `available_size`, and React Aria's
+/// flip check).
 fn resolve_placement(
     trigger_bounds: Bounds<Pixels>,
     popup_size: Size<Pixels>,
     viewport_size: Size<Pixels>,
     margin: Edges<Pixels>,
+    offset: Pixels,
     preferred: Option<Placement>,
 ) -> Placement {
     let right_limit = (viewport_size.width - margin.right).max(margin.left);
     let bottom_limit = (viewport_size.height - margin.bottom).max(margin.top);
-    let available_left = (trigger_bounds.left() - margin.left).max(px(0.));
-    let available_right = (right_limit - trigger_bounds.right()).max(px(0.));
-    let available_above = (trigger_bounds.top() - margin.top).max(px(0.));
-    let available_below = (bottom_limit - trigger_bounds.bottom()).max(px(0.));
-
-    match preferred {
-        Some(Placement::Right) if popup_size.width <= available_right => Placement::Right,
-        Some(Placement::Right) if popup_size.width <= available_left => Placement::Left,
-        Some(Placement::Right) if available_right >= available_left => Placement::Right,
-        Some(Placement::Right) => Placement::Left,
-        Some(Placement::Left) if popup_size.width <= available_left => Placement::Left,
-        Some(Placement::Left) if popup_size.width <= available_right => Placement::Right,
-        Some(Placement::Left) if available_left >= available_right => Placement::Left,
-        Some(Placement::Left) => Placement::Right,
-        Some(Placement::Bottom) if popup_size.height <= available_below => Placement::Bottom,
-        Some(Placement::Bottom) if popup_size.height <= available_above => Placement::Top,
-        Some(Placement::Bottom) if available_below >= available_above => Placement::Bottom,
-        Some(Placement::Bottom) => Placement::Top,
-        Some(Placement::Top) | None if popup_size.height <= available_above => Placement::Top,
-        Some(Placement::Top) | None if popup_size.height <= available_below => Placement::Bottom,
-        Some(Placement::Top) | None if available_below >= available_above => Placement::Bottom,
-        Some(Placement::Top) | None => Placement::Top,
+    let room = |side: Placement| {
+        let room = match side {
+            Placement::Left => trigger_bounds.left() - margin.left,
+            Placement::Right => right_limit - trigger_bounds.right(),
+            Placement::Top => trigger_bounds.top() - margin.top,
+            Placement::Bottom => bottom_limit - trigger_bounds.bottom(),
+        };
+        (room - offset).max(px(0.))
+    };
+    let extent = |side: Placement| match side {
+        Placement::Left | Placement::Right => popup_size.width,
+        Placement::Top | Placement::Bottom => popup_size.height,
+    };
+    let side = preferred.unwrap_or(Placement::Top);
+    let opposite = side.opposite();
+    let tie = TIES
+        .iter()
+        .find_map(|(preferred, tie)| (*preferred == side).then_some(*tie))
+        .unwrap_or(side);
+    let fits = |side: Placement| extent(side) <= room(side);
+    match (fits(side), fits(opposite)) {
+        (true, _) => side,
+        (false, true) => opposite,
+        (false, false) => match room(side).partial_cmp(&room(opposite)) {
+            Some(std::cmp::Ordering::Greater) => side,
+            Some(std::cmp::Ordering::Less) => opposite,
+            Some(std::cmp::Ordering::Equal) | None => tie,
+        },
     }
 }
 
@@ -655,6 +679,93 @@ mod tests {
 
         assert_eq!(position.placement, Some(Placement::Top));
         assert_eq!(position.bounds.bottom(), px(200.));
+    }
+
+    /// The side rule as rows, on the 500×400 viewport with a 4 px margin: (name, trigger, popup height or width,
+    /// preferred, offset, side).
+    #[test]
+    fn placement_fits_then_flips_then_takes_the_roomier_side() {
+        type Row = (
+            &'static str,
+            Bounds<Pixels>,
+            f32,
+            Option<Placement>,
+            f32,
+            Placement,
+        );
+        let rows: [Row; 7] = [
+            (
+                "the preferred side fits",
+                trigger(200., 200., 40., 20.),
+                30.,
+                Some(Placement::Top),
+                0.,
+                Placement::Top,
+            ),
+            (
+                "else the opposite",
+                trigger(200., 10., 40., 20.),
+                60.,
+                Some(Placement::Top),
+                0.,
+                Placement::Bottom,
+            ),
+            (
+                "no preference prefers the top",
+                trigger(200., 200., 40., 20.),
+                30.,
+                None,
+                0.,
+                Placement::Top,
+            ),
+            (
+                "neither fits: the roomier",
+                trigger(200., 100., 40., 20.),
+                300.,
+                Some(Placement::Bottom),
+                0.,
+                Placement::Bottom,
+            ),
+            (
+                "a vertical tie goes below",
+                trigger(200., 190., 40., 20.),
+                300.,
+                Some(Placement::Top),
+                0.,
+                Placement::Bottom,
+            ),
+            (
+                "a horizontal tie keeps the side",
+                trigger(240., 100., 20., 20.),
+                300.,
+                Some(Placement::Right),
+                0.,
+                Placement::Right,
+            ),
+            (
+                "the room leaves the gap (review A2 #4): 100 px below, a 4 px gap, 98 px tall flips",
+                trigger(200., 276., 40., 20.),
+                98.,
+                Some(Placement::Bottom),
+                4.,
+                Placement::Top,
+            ),
+        ];
+        for (name, trigger_bounds, extent, preferred, offset, expected) in rows {
+            let popup = match preferred {
+                Some(Placement::Left | Placement::Right) => Size::new(px(extent), px(10.)),
+                Some(Placement::Top | Placement::Bottom) | None => Size::new(px(10.), px(extent)),
+            };
+            let placement = resolve_placement(
+                trigger_bounds,
+                popup,
+                viewport(),
+                Edges::all(MARGIN),
+                px(offset),
+                preferred,
+            );
+            assert_eq!(placement, expected, "{name}");
+        }
     }
 
     #[test]
