@@ -41,6 +41,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   dialogs and edge sheets: focus trapped and returned, Escape and scrim, the modal flag; a bottom sheet dragged or
   flung down closes by Flutter's `BottomSheet` rule). Theme: tooltip timing tokens. Docs: docs/widgets-tooltip.md,
   docs/widgets-menu.md, docs/widgets-dialog.md.
+- GPUI fork (patches 0108–0110): `aria_has_popup`, `aria_autocomplete`, `aria_invalid`, `aria_required`,
+  `aria_disabled`, `aria_busy`, `aria_modal`, `aria_hidden`; `aria_controls(id)` (names an `accessibility_id`) and
+  `aria_active_descendant_for(&FocusHandle)` (a combobox's highlighted option is announced while focus stays in its
+  field); the topmost modal node now hides what is painted under it from every screen reader, as Flutter's
+  `BlockSemantics`. Mapped on macOS, Windows and Linux (AccessKit fork patches 0017–0019), Android (popup, content
+  invalid, field required from API 36) and the web (`aria-haspopup`, `aria-autocomplete`, `aria-invalid`,
+  `aria-controls`, `aria-activedescendant`, `aria-busy`, `aria-hidden`, also on a focused field's IME mirror).
+  docs/widgets-a11y-props.md.
+- `parallax-web`: the semantics DOM gives combo boxes, list boxes, options, tooltips, grids and grid cells their
+  ARIA roles (`combobox`, `listbox`, `option` with `aria-selected`, `tooltip`, `grid`, `gridcell`); they read as
+  buttons and groups before. `parallax-ios`: combo boxes, menu items and clickable options and grid cells have the
+  Button trait. `parallax-android`: an alert dialog is an `android.app.Dialog`.
 
 ### Breaking changes and migration
 

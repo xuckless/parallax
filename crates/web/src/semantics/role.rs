@@ -93,6 +93,14 @@ pub enum EngineSemanticsRole {
     Form,
     /// A graphic object that can be incremented or decremented as a slider.
     Slider,
+    /// Parallax's (Flutter's web engine has none): a combo box (a select's trigger, a combobox's field), the list
+    /// box it opens and its options, a tooltip, an interactive grid (a calendar) and its cells.
+    ComboBox,
+    ListBox,
+    ListBoxOption,
+    Tooltip,
+    Grid,
+    GridCell,
 }
 
 /// The behaviours a role adds (Flutter's `add*` calls), in the order Flutter adds them, which is the order they
@@ -259,6 +267,20 @@ impl EngineSemanticsRole {
             EngineSemanticsRole::Navigation => semantics(Some("navigation"), AriaLabel, &[]),
             EngineSemanticsRole::Region => semantics(Some("region"), AriaLabel, &[]),
             EngineSemanticsRole::Form => spec(ElementKind::Form, None, Some(AriaLabel), &[]),
+            // Parallax's. A combo box reads its label and value (the chosen option) as its name, as Flutter labels
+            // every node; its popup, expanded state and active option come from `ARIA_STATES` and the basics.
+            EngineSemanticsRole::ComboBox => semantics(Some("combobox"), AriaLabel, &[Tappable]),
+            EngineSemanticsRole::ListBox => semantics(Some("listbox"), AriaLabel, &[]),
+            EngineSemanticsRole::ListBoxOption => semantics(
+                Some("option"),
+                AriaLabel,
+                &[CanDisable, Tappable, SetPosition],
+            ),
+            EngineSemanticsRole::Tooltip => semantics(Some("tooltip"), AriaLabel, &[]),
+            EngineSemanticsRole::Grid => semantics(Some("grid"), AriaLabel, &[]),
+            EngineSemanticsRole::GridCell => {
+                semantics(Some("gridcell"), AriaLabel, &[CanDisable, Tappable])
+            }
         }
     }
 
@@ -385,6 +407,14 @@ pub fn get_engine_semantics_role(node: &SemanticsNodeUpdate) -> EngineSemanticsR
         SemanticsRole::Form => Some(EngineSemanticsRole::Form),
         SemanticsRole::ProgressBar => Some(EngineSemanticsRole::ProgressBar),
         SemanticsRole::Slider => Some(EngineSemanticsRole::Slider),
+        SemanticsRole::ComboBox => Some(EngineSemanticsRole::ComboBox),
+        // A list box or grid that scrolls is a scrollable with its role, as the list is.
+        SemanticsRole::ListBox | SemanticsRole::Grid if node.is_scroll_container() => None,
+        SemanticsRole::ListBox => Some(EngineSemanticsRole::ListBox),
+        SemanticsRole::ListBoxOption => Some(EngineSemanticsRole::ListBoxOption),
+        SemanticsRole::Tooltip => Some(EngineSemanticsRole::Tooltip),
+        SemanticsRole::Grid => Some(EngineSemanticsRole::Grid),
+        SemanticsRole::GridCell => Some(EngineSemanticsRole::GridCell),
         // Fallback to checking semantics properties.
         SemanticsRole::None => None,
     };

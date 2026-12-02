@@ -176,7 +176,11 @@ impl NodeWrapper<'_> {
             | Role::Switch
             | Role::MenuItemCheckBox
             | Role::MenuItemRadio
-            | Role::Tab => unsafe { UIAccessibilityTraitButton },
+            | Role::Tab
+            // Parallax: a select's trigger and a menu item act as buttons (VoiceOver otherwise read them as plain
+            // text).
+            | Role::ComboBox
+            | Role::MenuItem => unsafe { UIAccessibilityTraitButton },
             Role::Link => unsafe { UIAccessibilityTraitLink },
             Role::Image => unsafe { UIAccessibilityTraitImage },
             Role::Label => unsafe { UIAccessibilityTraitStaticText },
@@ -185,6 +189,13 @@ impl NodeWrapper<'_> {
             Role::SearchInput => unsafe { UIAccessibilityTraitSearchField },
             _ => unsafe { UIAccessibilityTraitNone },
         };
+
+        // Parallax: an option or grid cell the user picks (a list box's, a calendar's) is a button too.
+        if matches!(self.0.role(), Role::ListBoxOption | Role::GridCell)
+            && self.0.is_clickable(&filter)
+        {
+            traits |= unsafe { UIAccessibilityTraitButton };
+        }
 
         if self.0.is_disabled() {
             traits |= unsafe { UIAccessibilityTraitNotEnabled };
@@ -861,6 +872,23 @@ mod tests {
     }
 
     #[test]
+    fn traits_button_for_options_and_cells_that_click() {
+        for (role, clickable, button) in [
+            (Role::ListBoxOption, true, true),
+            (Role::ListBoxOption, false, false),
+            (Role::GridCell, true, true),
+            (Role::GridCell, false, false),
+        ] {
+            let mut node = NodeBuilder::new(role);
+            if clickable {
+                node.add_action(Action::Click);
+            }
+            let has = node_traits(&node) & unsafe { UIAccessibilityTraitButton } != 0;
+            assert_eq!(has, button, "{role:?} clickable {clickable}");
+        }
+    }
+
+    #[test]
     fn traits_button_mapped_roles() {
         for role in [
             Role::RadioButton,
@@ -868,6 +896,8 @@ mod tests {
             Role::MenuItemCheckBox,
             Role::MenuItemRadio,
             Role::Tab,
+            Role::ComboBox,
+            Role::MenuItem,
         ] {
             let node = NodeBuilder::new(role);
             assert!(

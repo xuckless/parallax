@@ -21,18 +21,89 @@ use super::dom::{
     set_attribute, set_style,
 };
 use super::label::LabelRepresentation;
-use super::node::{ActionTarget, SemanticsAction, SemanticsNodeUpdate, SemanticsRole, Tristate};
+use super::node::{
+    ActionTarget, SemanticsAction, SemanticsNodeUpdate, SemanticsRole, SemanticsValidationResult,
+    Tristate,
+};
 use super::object::{Dirty, Field};
 use super::owner::{Env, PostUpdate, UpdateCx};
 use super::role::{ElementKind, EngineSemanticsRole};
 use super::text_field::TextField;
-use gpui::accesskit::NodeId;
+use gpui::accesskit::{AutoComplete, HasPopup, NodeId};
 use std::{cell::Cell, rc::Rc};
 use wasm_bindgen::JsCast;
 
 /// The `id` attribute of a node's element.
 pub fn get_id_attribute(id: NodeId) -> String {
     format!("{NODE_ID_PREFIX}{}", id.0)
+}
+
+/// `SemanticRole.updateAriaInvalid`: Flutter's validation result as `aria-invalid` ("false" for valid: the attribute
+/// is reversed), none removes it.
+fn aria_invalid(result: SemanticsValidationResult) -> Option<String> {
+    match result {
+        SemanticsValidationResult::None => None,
+        SemanticsValidationResult::Valid => Some("false".into()),
+        SemanticsValidationResult::Invalid => Some("true".into()),
+    }
+}
+
+/// Node ids as an ARIA id list (`aria-controls`), none when empty: `SemanticRole._updateControls`.
+fn id_list(ids: &[NodeId]) -> Option<String> {
+    let ids: Vec<String> = ids.iter().map(|id| get_id_attribute(*id)).collect();
+    (!ids.is_empty()).then(|| ids.join(" "))
+}
+
+/// An attribute an element takes from its node: name → value, `None` removes it.
+pub type AttributeRow = (&'static str, fn(&SemanticsNodeUpdate) -> Option<String>);
+
+/// The ARIA states every role's element carries (a text field's go on its `<input>` and the IME mirror): name →
+/// value from the node, `None` removes it. Flutter's `aria-invalid` and `aria-controls`, then Parallax's, from
+/// AccessKit properties Flutter's engine has no field for. Not `aria-modal`: Flutter's dialog role sets it on every
+/// dialog (its routes are all modal). Add a row to write another.
+pub const ARIA_STATES: [AttributeRow; 6] = [
+    ("aria-invalid", |n| aria_invalid(n.validation_result)),
+    ("aria-controls", |n| id_list(&n.controls)),
+    ("aria-activedescendant", |n| {
+        n.active_descendant.map(get_id_attribute)
+    }),
+    ("aria-haspopup", |n| {
+        n.has_popup.map(|popup| {
+            match popup {
+                HasPopup::Menu => "menu",
+                HasPopup::Listbox => "listbox",
+                HasPopup::Tree => "tree",
+                HasPopup::Grid => "grid",
+                HasPopup::Dialog => "dialog",
+            }
+            .into()
+        })
+    }),
+    ("aria-autocomplete", |n| {
+        n.auto_complete.map(|complete| {
+            match complete {
+                AutoComplete::Inline => "inline",
+                AutoComplete::List => "list",
+                AutoComplete::Both => "both",
+            }
+            .into()
+        })
+    }),
+    ("aria-busy", |n| n.flags.is_busy.then(|| "true".into())),
+];
+
+/// Writes `ARIA_STATES` (and any further rows) on `element`.
+pub fn write_attributes(
+    element: &web_sys::Element,
+    rows: &[AttributeRow],
+    node: &SemanticsNodeUpdate,
+) {
+    for (name, value) in rows {
+        match value(node) {
+            Some(value) => set_attribute(element, name, &value),
+            None => remove_attribute(element, name),
+        }
+    }
 }
 
 /// The kinds of checkables: a check box, a radio button, or a switch.
@@ -236,7 +307,13 @@ impl SemanticRole {
             | EngineSemanticsRole::Main
             | EngineSemanticsRole::Navigation
             | EngineSemanticsRole::Region
-            | EngineSemanticsRole::Form => RoleKind::Basic(engine_role),
+            | EngineSemanticsRole::Form
+            | EngineSemanticsRole::ComboBox
+            | EngineSemanticsRole::ListBox
+            | EngineSemanticsRole::ListBoxOption
+            | EngineSemanticsRole::Tooltip
+            | EngineSemanticsRole::Grid
+            | EngineSemanticsRole::GridCell => RoleKind::Basic(engine_role),
         };
         Some(Self {
             element,
@@ -374,9 +451,11 @@ impl SemanticRole {
             }
             RoleKind::MenuItem => {
                 self.base_update(node, dirty, cx);
-                match node.has_expanded_state() {
-                    true => set_attribute(&self.element, "aria-haspopup", "menu"),
-                    false => remove_attribute(&self.element, "aria-haspopup"),
+                // An item's own `aria_has_popup` (in `ARIA_STATES`) wins over Flutter's guess from its expanded state.
+                match (node.has_popup, node.has_expanded_state()) {
+                    (Some(_), _) => {}
+                    (None, true) => set_attribute(&self.element, "aria-haspopup", "menu"),
+                    (None, false) => remove_attribute(&self.element, "aria-haspopup"),
                 }
             }
             RoleKind::ProgressBar => {
@@ -387,8 +466,22 @@ impl SemanticRole {
         }
     }
 
-    /// `SemanticRole.update`: every behaviour updates, then the identifier and the owned nodes.
+    /// `SemanticRole.update`: the validation result (a text field's goes on its `<input>`, its
+    /// `updateValidationResult` override), every behaviour, then the identifier, the controlled nodes (with
+    /// Parallax's other `ARIA_STATES`) and the owned nodes.
     fn base_update(&mut self, node: &SemanticsNodeUpdate, dirty: Dirty, cx: &mut UpdateCx) {
+        let is_text_field = matches!(self.kind, RoleKind::TextField(_));
+        if (dirty.is(Field::States) || dirty.is(Field::Flags)) && !is_text_field {
+            write_attributes(&self.element, &ARIA_STATES, node);
+        }
+        // Flutter hides an accessibility-focus-blocked leaf (`aria-hidden`); AccessKit's `hidden` (a node behind a
+        // modal, GPUI patch 0110; `aria_hidden`) leaves the whole subtree out, as every other adapter's filter does.
+        if dirty.is(Field::Flags) {
+            match node.flags.is_hidden {
+                true => set_attribute(&self.element, "aria-hidden", "true"),
+                false => remove_attribute(&self.element, "aria-hidden"),
+            }
+        }
         for behavior in &mut self.behaviors {
             behavior.update(node, dirty, &self.element, cx);
         }
@@ -764,11 +857,19 @@ impl SemanticRole {
 
 /// The scrollable's ARIA role: a group, or AccessKit's list when the list scrolls itself.
 fn scrollable_aria_role(node: &SemanticsNodeUpdate) -> &'static str {
-    match node.role == SemanticsRole::List {
-        true => "list",
-        false => "group",
-    }
+    SCROLLABLE_ARIA_ROLES
+        .iter()
+        .find(|(role, _)| *role == node.role)
+        .map_or("group", |(_, aria_role)| aria_role)
 }
+
+/// The roles a scrollable keeps (AccessKit's containers scroll themselves); any other scrollable is a `group`.
+/// Add a row for another container that scrolls.
+const SCROLLABLE_ARIA_ROLES: [(SemanticsRole, &str); 3] = [
+    (SemanticsRole::List, "list"),
+    (SemanticsRole::ListBox, "listbox"),
+    (SemanticsRole::Grid, "grid"),
+];
 
 /// `_initElement`: DOM nodes created for semantics objects are positioned absolutely using transforms. The root's
 /// whole tree is made transparent: `filter` rather than `opacity` (stronger: `opacity` does not apply to some

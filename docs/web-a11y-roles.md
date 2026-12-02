@@ -16,19 +16,23 @@ role's element, ARIA role and behaviours (`EngineSemanticsRole::spec` in
 | `Banner`, `Header` (else) | `<header>` |
 | `Image` | `role="img"` + `aria-label` (with children: a `<px-semantics-img>` over them) |
 | `Slider`, or `Increment` / `Decrement` | `<input type="range" role="slider">`, a surrogate value, `aria-valuetext` |
-| `ScrollView`, or any node with a scroll range | `role="group"` (`"list"` for a `List`), `overflow-y` / `-x: scroll`, an overflow element sized to the extent |
+| `ScrollView`, or any node with a scroll range | `role="group"` (`"list"`, `"listbox"`, `"grid"` for those), `overflow-y` / `-x: scroll`, an overflow element sized to the extent |
 | `TextInput`, `SearchInput`, `UrlInput`, `PhoneNumberInput`, `EmailInput`, `PasswordInput`, `MultilineTextInput` | `<input type=text/search/url/tel/text+inputmode=email/password>` or `<textarea>`, below |
 | `Link` | `<a href>` (AccessKit's `url`), tappable |
 | `Dialog`, `AlertDialog` | `role="dialog"` / `"alertdialog"`, `aria-modal`, `aria-label`; focuses its first focusable node unless one asked for focus |
 | `Tab`, `TabList`, `TabPanel` | `role="tab"` (`aria-selected`) / `"tablist"` / `"tabpanel"` |
-| `Table`/`Grid`, `Row`, `Cell`/`GridCell`, `ColumnHeader` | `role="table"`, `"row"`, `"cell"`, `"columnheader"` |
+| `Table`, `Row`, `Cell`, `ColumnHeader` | `role="table"`, `"row"`, `"cell"`, `"columnheader"` |
+| `Grid`, `GridCell` (Parallax) | `role="grid"`, `"gridcell"` (`aria-selected`, tappable) |
+| `ComboBox`, `ListBox`, `ListBoxOption` (Parallax) | `role="combobox"` (label and value as its name, `aria-expanded`), `"listbox"`, `"option"` (`aria-selected`, position, tappable) |
+| `Tooltip` (Parallax) | `role="tooltip"` |
 | `List`, `ListItem` | `role="list"`, `"listitem"` + `aria-posinset` (AccessKit's position + 1) and `aria-setsize` (the item's or its list's) |
 | `Menu`, `MenuBar`, `MenuItem…` | `role="menu"` / `"menubar"` owning their items (`aria-owns`), `"menuitem"` (`aria-haspopup`), `"menuitemcheckbox"` / `"menuitemradio"` |
 | `Alert`, `Status`, `ProgressIndicator` | `role="alert"`, `"status"`, `"progressbar"` + `aria-valuemin/max/now` |
 | `Complementary`, `ContentInfo`, `Main`, `Navigation`, `Region`, `Form` | the landmark roles; `<form>` |
+| `invalid`, `controls`, `active_descendant`, `has_popup`, `auto_complete`, `busy`, `hidden` | `aria-invalid`, `aria-controls`, `aria-activedescendant`, `aria-haspopup`, `aria-autocomplete`, `aria-busy`, `aria-hidden` (`ARIA_STATES` in [roles.rs](../crates/web/src/semantics/roles.rs); a focused field's go on the IME mirror) |
 | `live` | announced through `<px-announcement-polite>` / `-assertive>` (assertive: Parallax's addition) |
 | `Focus` action | `tabindex="0"`; GPUI's focus moves DOM focus after the update |
-| `selected`, `expanded`, `required`, `description`, `owns` | `aria-current` (`aria-selected` on tabs and rows), `aria-expanded`, `aria-required`, `aria-description`, `aria-owns` |
+| `selected`, `expanded`, `required`, `description`, `owns` | `aria-current` (`aria-selected` on tabs, rows, options and grid cells), `aria-expanded`, `aria-required`, `aria-description`, `aria-owns` |
 
 ## Text fields and the IME mirror
 
@@ -37,7 +41,7 @@ field has GPUI's focus ([web-text-input.md](web-text-input.md)). The field's `<i
 ([text_field.rs](../crates/web/src/semantics/text_field.rs)) is what a screen reader finds and reads (label, value,
 hint, required, type; a password's `<input>` stays empty, as Flutter's). Focusing it sends `Focus`; GPUI focuses the field, gpui_web gives the mirror DOM focus, and
 the next update hands the field over: the mirror gets `id="px-text-editing-element"`, the field's `aria-label`,
-`aria-description` and `aria-required`, the field's element `aria-owns` it and its own `<input>` is `hidden`. Typing,
+`aria-description`, `aria-required`, `aria-expanded` and `ARIA_STATES`, the field's element `aria-owns` it and its own `<input>` is `hidden`. Typing,
 IMEs and software keyboards then work as they do without a screen reader. When GPUI's focus leaves, the mirror loses
 the labels and the `<input>` comes back. [Patch 0085](../patches/0085-web-a11y-focus-sharing.patch): the mirror keeps
 those attributes when it swaps its element (a password field), and on touch browsers gpui_web's keyboard-hide path

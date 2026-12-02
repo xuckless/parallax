@@ -21,6 +21,10 @@
 // - `configureCollection`, `configureCollectionItem`: a set's container and items get collection info (`collection`, `collection_item`), from GPUI's set size and positions.
 // - `configureExpanded`, `performAction`'s `ACTION_EXPAND` / `ACTION_COLLAPSE`: an expandable node's state and actions from API 36 (`expanded_state`), and the actions reach GPUI (adapter.rs).
 // - `configureClipboard`, `performSetText`: an editable field takes `ACTION_SET_TEXT` (`supports_set_text`), which sets its value and is predicted in the adapter's tree (action.rs, adapter.rs).
+//
+// Parallax's, for GPUI patch 0108's setters (neither AccessKit nor Flutter maps them on Android): any node with
+// `has_popup` can open a popup; `invalid` is `setContentInvalid` (TalkBack reads "invalid"); `required` is
+// `setFieldRequired` from API 36 (`is_content_invalid`, `is_field_required`).
 
 // Copyright 2025 The AccessKit Authors. All rights reserved.
 // Licensed under the Apache License, Version 2.0 (found in
@@ -218,7 +222,7 @@ impl NodeWrapper<'_> {
             Role::DescriptionList | Role::List | Role::ListBox | Role::ScrollView => {
                 "android.widget.ListView"
             }
-            Role::Dialog => "android.app.Dialog",
+            Role::Dialog | Role::AlertDialog => "android.app.Dialog",
             Role::RootWebArea => "android.webkit.WebView",
             Role::MenuItem | Role::MenuItemCheckBox | Role::MenuItemRadio => {
                 "android.view.MenuItem"
@@ -320,12 +324,23 @@ impl NodeWrapper<'_> {
         self.0.is_clickable(&filter) || (self.can_focus() && !self.is_range_control())
     }
 
-    /// Flutter's `ComboBoxRoleConfigurator` and `MenuRoleConfigurator`: a combo box or a menu opens a popup.
+    /// Flutter's `ComboBoxRoleConfigurator` and `MenuRoleConfigurator`: a combo box or a menu opens a popup; so
+    /// does any node that says it has one (`aria_has_popup`: a menu button, a date field).
     pub(crate) fn can_open_popup(&self) -> bool {
         matches!(
             self.0.role(),
             Role::ComboBox | Role::EditableComboBox | Role::Menu
-        )
+        ) || self.0.has_popup().is_some()
+    }
+
+    /// `setContentInvalid`: the node's value is invalid (`aria_invalid`).
+    pub(crate) fn is_content_invalid(&self) -> bool {
+        self.0.data().invalid().is_some()
+    }
+
+    /// `setFieldRequired` (API 36): the user must fill the node in (`aria_required`).
+    pub(crate) fn is_field_required(&self) -> bool {
+        self.0.is_required()
     }
 
     pub(crate) fn scroll_x(&self) -> Option<jint> {
@@ -570,6 +585,12 @@ impl NodeWrapper<'_> {
         }
         if self.can_open_popup() {
             env.call_method(node_info, "setCanOpenPopup", "(Z)V", &[true.into()])?;
+        }
+        if self.is_content_invalid() {
+            env.call_method(node_info, "setContentInvalid", "(Z)V", &[true.into()])?;
+        }
+        if self.is_field_required() && sdk_int(env)? >= API_FIELD_REQUIRED {
+            env.call_method(node_info, "setFieldRequired", "(Z)V", &[true.into()])?;
         }
 
         let class_name = env.new_string(self.class_name())?;
