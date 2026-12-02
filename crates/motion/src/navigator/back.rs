@@ -1,0 +1,395 @@
+// Ported from flutter/flutter @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7):
+// packages/flutter/lib/src/cupertino/route.dart (`_kBackGestureWidth`, `_kMinFlingVelocity`,
+// `_kDroppedSwipePageAnimationDuration`, `_CupertinoBackGestureDetectorState`'s drag handlers,
+// `_CupertinoBackGestureController.dragUpdate` / `dragEnd`),
+// packages/flutter/lib/src/widgets/routes.dart (`TransitionRoute`'s `PredictiveBackRoute` methods:
+// `handleStartBackGesture`, `handleUpdateBackGestureProgress`, `handleCommitBackGesture`, `handleCancelBackGesture`,
+// `_handleDragEnd`), and packages/flutter/lib/src/material/predictive_back_page_transitions_builder.dart
+// (`_PredictiveBackGestureDetectorState`: which route a system gesture drives, `1 - progress`).
+// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+
+//! Back gestures: a system back swipe (iOS edge swipe, Android predictive back), a back press without a gesture
+//! (Android's back key), and Cupertino's own edge drag, each moving the top route's animation and ending in a pop
+//! or a return.
+
+use std::time::Duration;
+
+use super::{
+    BackGestureProgress, BackGestureStyle, RouteId, SwipeEdge,
+    controller::{AnimationStatus, Controller, Curve},
+    history::History,
+};
+
+/// `_kBackGestureWidth`: the leading-edge strip, in logical pixels, where Cupertino's drag starts.
+pub const BACK_GESTURE_WIDTH: f32 = 20.;
+/// `_kMinFlingVelocity`: screen widths per second above which a release flings.
+pub const MIN_FLING_VELOCITY: f32 = 1.;
+/// `_kDroppedSwipePageAnimationDuration`: the duration for a page to animate when the user releases it mid-swipe.
+pub const DROPPED_SWIPE_PAGE_ANIMATION_DURATION: Duration = Duration::from_millis(350);
+
+/// `Curves.fastEaseInToSlowEaseOut`, which Cupertino's release animates with.
+// stand-in until curves lands: linear; swap for the curves lane's `fastEaseInToSlowEaseOut`.
+const RELEASE_CURVE: Curve = super::controller::linear;
+
+/// The back gesture the navigator follows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum BackGesture {
+    Idle,
+    /// A gesture moves `route`'s animation; `progress` is the platform's, `None` for Cupertino's own drag.
+    Tracking {
+        route: RouteId,
+        style: BackGestureStyle,
+        progress: Option<BackGestureProgress>,
+    },
+    /// A back press without a gesture (a key, or a swipe on a route that cannot be swiped): its commit is
+    /// `maybePop`, as Flutter's binding does when `handleStartBackGesture` declined.
+    Button,
+}
+
+/// One step of a back gesture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum BackInput {
+    /// A system gesture started; `button` when it has no pointer behind it (`PredictiveBackEvent.isButtonEvent`).
+    Start {
+        progress: f32,
+        swipe_edge: SwipeEdge,
+        button: bool,
+    },
+    Update {
+        progress: f32,
+    },
+    /// The platform decided to go back.
+    Commit,
+    /// The platform decided not to.
+    Cancel,
+    /// Cupertino's drag started in the edge strip.
+    DragStart,
+    /// It moved by `delta` screen widths toward going back.
+    DragUpdate {
+        delta: f32,
+    },
+    /// It ended at `velocity` screen widths per second toward going back (0 when cancelled).
+    DragEnd {
+        velocity: f32,
+    },
+}
+
+/// How a gesture ended.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Release {
+    Commit,
+    Cancel,
+    /// Cupertino's drag let go at this velocity (screen widths per second).
+    Fling(f32),
+}
+
+/// What a step does to the history.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum BackAction {
+    None,
+    /// `handleStartBackGesture` / Cupertino's controller: jump to `value` if given, start a user gesture.
+    Start {
+        route: RouteId,
+        value: Option<f32>,
+    },
+    /// `handleUpdateBackGestureProgress`.
+    SetValue {
+        route: RouteId,
+        value: f32,
+    },
+    /// `dragUpdate`: `controller.value -= delta`.
+    Nudge {
+        route: RouteId,
+        delta: f32,
+    },
+    End {
+        route: RouteId,
+        style: BackGestureStyle,
+        release: Release,
+    },
+    MaybePop,
+}
+
+impl BackGesture {
+    /// The only place the gesture changes: state × input → next and its action. `top` is the top route when a back
+    /// gesture may move it (`popGestureEnabled`), with its style. To add an input: add its rows here and in
+    /// `tests::back_gesture_transitions`.
+    pub(crate) fn next(
+        self,
+        input: BackInput,
+        top: Option<(RouteId, BackGestureStyle)>,
+    ) -> (BackGesture, BackAction) {
+        use BackAction as A;
+        use BackGesture as G;
+        use BackInput as I;
+        match (self, input) {
+            (G::Idle, I::Start { button: true, .. }) => (G::Button, A::None),
+            (
+                G::Idle,
+                I::Start {
+                    progress,
+                    swipe_edge,
+                    button: false,
+                },
+            ) => match top {
+                Some((route, style)) => (
+                    G::Tracking {
+                        route,
+                        style,
+                        progress: Some(BackGestureProgress {
+                            progress,
+                            swipe_edge,
+                        }),
+                    },
+                    A::Start {
+                        route,
+                        value: Some(1. - progress),
+                    },
+                ),
+                None => (G::Button, A::None),
+            },
+            (G::Idle, I::DragStart) => match top {
+                Some((route, _)) => (
+                    G::Tracking {
+                        route,
+                        style: BackGestureStyle::Follow,
+                        progress: None,
+                    },
+                    A::Start { route, value: None },
+                ),
+                None => (G::Idle, A::None),
+            },
+            (
+                G::Tracking {
+                    route,
+                    style,
+                    progress,
+                },
+                I::Update { progress: new },
+            ) => (
+                G::Tracking {
+                    route,
+                    style,
+                    progress: progress.map(|p| BackGestureProgress { progress: new, ..p }),
+                },
+                A::SetValue {
+                    route,
+                    value: 1. - new,
+                },
+            ),
+            (state @ G::Tracking { route, .. }, I::DragUpdate { delta }) => {
+                (state, A::Nudge { route, delta })
+            }
+            (G::Tracking { route, style, .. }, I::Commit) => (
+                G::Idle,
+                A::End {
+                    route,
+                    style,
+                    release: Release::Commit,
+                },
+            ),
+            (G::Tracking { route, style, .. }, I::Cancel) => (
+                G::Idle,
+                A::End {
+                    route,
+                    style,
+                    release: Release::Cancel,
+                },
+            ),
+            (G::Tracking { route, style, .. }, I::DragEnd { velocity }) => (
+                G::Idle,
+                A::End {
+                    route,
+                    style,
+                    release: Release::Fling(velocity),
+                },
+            ),
+            (G::Button, I::Commit) => (G::Idle, A::MaybePop),
+            (G::Button, I::Cancel) => (G::Idle, A::None),
+            // A gesture is already in progress: a second start is ignored.
+            (state @ (G::Tracking { .. } | G::Button), I::Start { .. } | I::DragStart) => {
+                (state, A::None)
+            }
+            // Steps of a gesture that is not being followed.
+            (state @ G::Button, I::Update { .. } | I::DragUpdate { .. } | I::DragEnd { .. }) => {
+                (state, A::None)
+            }
+            (
+                G::Idle,
+                I::Update { .. } | I::DragUpdate { .. } | I::DragEnd { .. } | I::Commit | I::Cancel,
+            ) => (G::Idle, A::None),
+        }
+    }
+}
+
+/// `_CupertinoBackGestureController.dragEnd`'s choice: whether the page animates back on (`true`) or off.
+pub(crate) fn animate_forward(
+    is_current: bool,
+    is_active: bool,
+    release: Release,
+    value: f32,
+) -> bool {
+    match release {
+        // If the page has already been navigated away from, then the animation direction depends on whether or not
+        // it's still in the navigation stack, regardless of velocity or drag position.
+        _ if !is_current => is_active,
+        Release::Commit => false,
+        Release::Cancel => true,
+        // If the user releases the page before mid screen with sufficient velocity, or after mid screen, we should
+        // animate the page out. Otherwise, the page should be animated back in.
+        Release::Fling(velocity) if velocity.abs() >= MIN_FLING_VELOCITY => velocity <= 0.,
+        Release::Fling(_) => value > 0.5,
+    }
+}
+
+/// A route whose release animation runs: the user gesture ends at its controller's next status change.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Settling {
+    pub(crate) route: RouteId,
+    pub(crate) status: AnimationStatus,
+}
+
+impl History {
+    /// The top route, when a back gesture may move it.
+    pub(crate) fn gesture_target(&self) -> Option<(RouteId, BackGestureStyle)> {
+        let top = self.last_present()?;
+        self.pop_gesture_enabled(top)
+            .then(|| (self.entries[top].id, self.entries[top].route.back_gesture))
+    }
+
+    /// Feeds one back step through [`BackGesture::next`] and applies its action.
+    pub(crate) fn back(&mut self, input: BackInput) {
+        let (next, action) = self.back_gesture.next(input, self.gesture_target());
+        self.back_gesture = next;
+        let reduce_motion = self.reduce_motion;
+        match action {
+            BackAction::None => {}
+            BackAction::Start { route, value } => {
+                if let (Some(value), Some(controller)) = (value, self.controller_mut(route)) {
+                    controller.set_value(value);
+                }
+                self.did_start_user_gesture();
+            }
+            BackAction::SetValue { route, value } => {
+                // If some other navigation happened during this gesture, don't mess with the transition anymore.
+                if self.is_current(route)
+                    && let Some(controller) = self.controller_mut(route)
+                {
+                    controller.set_value(value);
+                }
+            }
+            BackAction::Nudge { route, delta } => {
+                if let Some(controller) = self.controller_mut(route) {
+                    controller.set_value(controller.value() - delta);
+                }
+            }
+            BackAction::End {
+                route,
+                style,
+                release,
+            } => self.end_back_gesture(route, style, release, reduce_motion),
+            BackAction::MaybePop => {
+                // A press with no pop to make bubbles (`Ok(false)`); the shell claimed it only when the navigator
+                // handles back, so there is nothing more to do.
+                let _ = self.maybe_pop(None);
+            }
+        }
+        self.settle();
+    }
+
+    /// Cupertino's `dragEnd` (`Follow`) or `TransitionRoute._handleDragEnd` (`Predictive`).
+    fn end_back_gesture(
+        &mut self,
+        route: RouteId,
+        style: BackGestureStyle,
+        release: Release,
+        reduce_motion: bool,
+    ) {
+        let is_current = self.is_current(route);
+        let value = self.controller(route).map_or(0., Controller::value);
+        match style {
+            BackGestureStyle::Follow => {
+                if animate_forward(is_current, self.is_active(route), release, value) {
+                    if let Some(controller) = self.controller_mut(route) {
+                        controller.animate_to(
+                            1.,
+                            DROPPED_SWIPE_PAGE_ANIMATION_DURATION,
+                            RELEASE_CURVE,
+                            reduce_motion,
+                        );
+                    }
+                } else {
+                    if is_current {
+                        // This route is destined to pop at this point. Reuse navigator's pop.
+                        let _ = self.pop(None);
+                    }
+                    // The popping may have finished inline if already at the target destination.
+                    if let Some(controller) = self.controller_mut(route)
+                        && controller.is_animating()
+                    {
+                        controller.animate_back(
+                            0.,
+                            DROPPED_SWIPE_PAGE_ANIMATION_DURATION,
+                            RELEASE_CURVE,
+                            reduce_motion,
+                        );
+                    }
+                }
+            }
+            BackGestureStyle::Predictive => {
+                if is_current {
+                    if release == Release::Cancel {
+                        // Typically, handleUpdateBackGestureProgress will have already completed the animation. If
+                        // not, animate to completion.
+                        if let Some(controller) = self.controller_mut(route)
+                            && !controller.is_completed()
+                        {
+                            controller.forward(reduce_motion);
+                        }
+                    } else {
+                        let _ = self.pop(None);
+                        if let Some(controller) = self.controller_mut(route)
+                            && controller.is_animating()
+                        {
+                            controller.set_value(1.);
+                            controller.reverse(reduce_motion);
+                        }
+                    }
+                }
+            }
+        }
+        // Keep the user gesture in progress until the release animation's next status change, since transitions
+        // depend on it.
+        match self.controller(route) {
+            Some(controller) if controller.is_animating() => self.settling.push(Settling {
+                route,
+                status: controller.status(),
+            }),
+            _ => self.did_stop_user_gesture(),
+        }
+    }
+
+    /// Ends the user gesture of every release animation whose status changed (or whose route left).
+    pub(crate) fn settle_gestures(&mut self) {
+        let settling = std::mem::take(&mut self.settling);
+        for settle in settling {
+            if self.status_of(settle.route) == Some(settle.status) {
+                self.settling.push(settle);
+            } else {
+                self.did_stop_user_gesture();
+            }
+        }
+    }
+
+    /// The gesture progress the top route draws, when a system gesture moves it.
+    pub(crate) fn back_gesture_progress(&self, route: RouteId) -> Option<BackGestureProgress> {
+        match self.back_gesture {
+            BackGesture::Tracking {
+                route: tracked,
+                progress,
+                ..
+            } if tracked == route => progress,
+            BackGesture::Tracking { .. } | BackGesture::Idle | BackGesture::Button => None,
+        }
+    }
+}

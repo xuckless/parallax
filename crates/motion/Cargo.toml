@@ -16,6 +16,7 @@ categories = ["gui"]
 workspace = true
 
 [dependencies]
+futures-channel = "0.3"
 gpui.workspace = true
 parallax-platform.workspace = true
 thiserror.workspace = true
