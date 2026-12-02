@@ -81,9 +81,14 @@ pub const SCREENS: [Screen; 7] = [
 pub struct Screens {
     /// Buttons: how often "Save" was pressed, and its focus (the screen's first control).
     saved: usize,
+    pinned: bool,
     save: FocusHandle,
-    /// Text field.
+    /// Text field: a name; an email checked when it loses focus (helper text, then an error); a password with a
+    /// Show / Hide button; notes in a multi-line field (3 to 6 rows, Ctrl/Cmd+Enter submits).
     name: Entity<text_field::TextField>,
+    email: Entity<text_field::TextField>,
+    password: Entity<text_field::TextField>,
+    notes: Entity<text_field::TextField>,
     /// Controls: the switch (and its focus, the screen's first control), the check box, the chosen size, the volume.
     wifi: bool,
     wifi_focus: FocusHandle,
@@ -112,8 +117,45 @@ impl Screens {
         let languages = ["Rust", "Ruby", "Python", "Perl", "PHP", "Swift"].map(SelectItem::new);
         Self {
             saved: 0,
+            pinned: false,
             save: cx.focus_handle().tab_stop(true),
             name: cx.new(|cx| text_field::TextField::new("field-name", cx).label("Name")),
+            email: {
+                let email = cx.new(|cx| {
+                    text_field::TextField::new("field-email", cx)
+                        .label("Email")
+                        .description("We reply here")
+                        .required(true)
+                });
+                // Validated on blur (and cleared on the next change), as forms do.
+                cx.subscribe(&email, |_, email, event, cx| {
+                    let check = match event {
+                        text_field::TextFieldEvent::Blur => true,
+                        text_field::TextFieldEvent::Change => false,
+                        _ => return,
+                    };
+                    email.update(cx, |email, cx| {
+                        let invalid = check && !email.text().contains('@');
+                        email.set_invalid(invalid.then(|| "Enter an email with an @".into()), cx);
+                    });
+                })
+                .detach();
+                email
+            },
+            password: cx.new(|cx| {
+                text_field::TextField::new("field-password", cx)
+                    .label("Password")
+                    .configuration(parallax::gpui::TextInputConfiguration {
+                        secure: true,
+                        ..Default::default()
+                    })
+            }),
+            notes: cx.new(|cx| {
+                text_field::TextField::new("field-notes", cx)
+                    .label("Notes")
+                    .placeholder("Several lines")
+                    .multi_line(3, Some(6), Some(text_field::keys::Chord::Secondary))
+            }),
             wifi: false,
             wifi_focus: cx.focus_handle(),
             files: CheckboxState::Indeterminate,
@@ -163,7 +205,7 @@ pub(crate) fn column(id: &'static str, label: &'static str, cx: &Context<Demo>) 
 }
 
 /// Buttons and the popover: "Save" counts presses into a polite live status; "Details" opens a popover whose
-/// "Close" (or Escape) shuts it and gives focus back to "Details".
+/// "Close" (or Escape) shuts it and gives focus back to "Details"; "Pin" is a toggle button (pressed or not).
 fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     let saved = match demo.screens.saved {
         1 => "Saved 1 time".to_string(),
@@ -223,7 +265,19 @@ fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                         .child(saved),
                 ),
         )
-        .child(div().flex().child(details))
+        .child(
+            div().flex().child(details).child(
+                Button::new("button-pin")
+                    .accessibility_id("button-pin")
+                    .accessibility_label("Pin")
+                    .toggled(demo.screens.pinned)
+                    .child("Pin")
+                    .on_click(cx.listener(|demo, _, _, cx| {
+                        demo.screens.pinned = !demo.screens.pinned;
+                        cx.notify();
+                    })),
+            ),
+        )
         .into_any_element()
 }
 
@@ -245,10 +299,28 @@ fn select(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .into_any_element()
 }
 
-/// The text field, alone: what is typed shows in it and is its accessible value.
+/// Text fields: what is typed shows in each and is its accessible value; the email turns invalid on blur without an
+/// @; "Show" reveals the password; the notes grow to six rows.
 fn text_field(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let s = &demo.screens;
+    let shown = !s.password.read(cx).secure();
+    let password = s.password.clone();
+    let reveal = Button::new("password-reveal")
+        .accessibility_id("password-reveal")
+        .variant(ButtonVariant::Ghost)
+        .accessibility_label(if shown { "Hide" } else { "Show" })
+        .child(if shown { "Hide" } else { "Show" })
+        .on_click(move |_, window, cx| {
+            password.update(cx, |password, cx| {
+                let secure = password.secure();
+                password.set_secure(!secure, window, cx)
+            })
+        });
     column("screen-text-field", "Text fields", cx)
-        .child(demo.screens.name.clone())
+        .child(s.name.clone())
+        .child(s.email.clone())
+        .child(div().flex().gap_2().child(s.password.clone()).child(reveal))
+        .child(s.notes.clone())
         .into_any_element()
 }
 

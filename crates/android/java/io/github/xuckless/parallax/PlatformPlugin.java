@@ -8,14 +8,14 @@
 // BSD-3-Clause, see third_party/flutter/LICENSE.
 //
 // Parallax changes: package. Only the Activity, TAG, PlatformPluginDelegate, vibrateHapticFeedback,
-// setFrameworkHandlesBack, popSystemNavigator, getClipboardData and setClipboardData are kept. The
+// setFrameworkHandlesBack, popSystemNavigator, getClipboardData, setClipboardData and share are kept. The
 // constructors take the Activity and its delegate (no PlatformChannel: GPUI's haptics and its
 // window closing arrive through ParallaxSurfaceView.nativeFrameworkCalls; Rust calls
-// setFrameworkHandlesBack, popSystemNavigator and the two clipboard methods over JNI,
+// setFrameworkHandlesBack, popSystemNavigator, the two clipboard methods and share over JNI,
 // synchronously, on the main thread, as GPUI's clipboard calls are). Dropped: PlatformChannel and
 // mPlatformMessageHandler; destroy; system sounds, system chrome and
 // overlays, orientation, app switcher description, clipboardHasStrings (GPUI has no such query),
-// share, the OnBackPressedDispatcherOwner branch; androidx annotations; io.flutter.Log
+// the OnBackPressedDispatcherOwner branch; androidx annotations; io.flutter.Log
 // (→ android.util.Log); io.flutter.Build.API_LEVELS (→ Build.VERSION_CODES). The bridge:
 // docs/haptics.md, docs/android-clipboard.md, docs/android-multi-window.md. Ledger:
 // third_party/flutter/PORTED.md.
@@ -26,6 +26,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.os.Build;
@@ -204,5 +205,15 @@ public class PlatformPlugin {
         (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
     ClipData clip = ClipData.newPlainText("text label?", text);
     clipboard.setPrimaryClip(clip);
+  }
+
+  // Called by Rust over JNI (parallax-android's share_text: the text field toolbar's Share).
+  /* package */ void share(String text) {
+    Intent intent = new Intent();
+    intent.setAction(Intent.ACTION_SEND);
+    intent.setType("text/plain");
+    intent.putExtra(Intent.EXTRA_TEXT, text);
+
+    activity.startActivity(Intent.createChooser(intent, null));
   }
 }

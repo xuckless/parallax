@@ -211,6 +211,32 @@ pub fn touch_slop() -> Option<gpui::Pixels> {
         .touch_slop()
 }
 
+/// Android's share sheet for `text`: Flutter's `PlatformPlugin.share` (an `ACTION_SEND` chooser of plain text) on the
+/// newest Activity, as the text field toolbar's Share does (docs/widgets-text-parity.md). Nothing happens before an
+/// Activity has a window. Call it on the main thread.
+#[cfg(target_os = "android")]
+pub fn share_text(text: &str) -> Result<(), Error> {
+    let shell = host::shell()?;
+    let Some(window) = shell.newest_window() else {
+        return Ok(());
+    };
+    let mut env = shell.vm.get_env()?;
+    let shared = env.with_local_frame(4, |env| -> jni::errors::Result<()> {
+        let text = env.new_string(text)?;
+        env.call_method(
+            window.platform_plugin.as_obj(),
+            "share",
+            "(Ljava/lang/String;)V",
+            &[jni::objects::JValue::Object(&text)],
+        )?;
+        Ok(())
+    });
+    if shared.is_err() && env.exception_check()? {
+        env.exception_clear()?;
+    }
+    Ok(shared?)
+}
+
 /// The Android platform for GPUI, bound to the Activity that loaded the app. Call it on the main thread, once,
 /// after `JNI_OnLoad`. Apps pick platforms through `parallax_platform::current_platform`, which routes Android here.
 /// parallax-android starts its own platform on the first surface, with the app's locales from the view; this entry

@@ -123,6 +123,8 @@ pub enum Error {
 /// Binds the widgets' keys and creates the globals their behaviour keeps (open popups, focus traps). Call once at
 /// start-up, with [`Theme::set`], before opening a window.
 pub fn init(cx: &mut App) {
+    // First: composite widgets bind over the field's keys where they hold a field (combobox_root).
+    text_field::bind_keys(cx);
     GlobalState::init(cx);
     focus_trap::init(cx);
     root::init(cx);
@@ -130,7 +132,6 @@ pub fn init(cx: &mut App) {
     select_root::init(cx);
     combobox_root::init(cx);
     select_list::init(cx);
-    text_field::bind_keys(cx);
     tooltip::init(cx);
     dialog::init(cx);
     menu::init(cx);

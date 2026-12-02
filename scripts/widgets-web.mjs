@@ -52,7 +52,7 @@ page.on("pageerror", (error) => logs.push(`page error: ${error.message}`));
 // The element a screen reader reads for a node: the node's own, or the input inside it (text fields, sliders).
 const element = (id) => `(() => {
   const e = document.querySelector('[px-semantics-identifier="${id}"]');
-  return e?.querySelector(":scope > input") ?? e;
+  return e?.querySelector(":scope > input, :scope > textarea") ?? e;
 })()`;
 
 const commands = {
@@ -71,7 +71,7 @@ const commands = {
   dump: () =>
     page.evaluate(() =>
       [...document.querySelectorAll("[px-semantics-identifier]")].map((node) => {
-        const input = node.querySelector(":scope > input");
+        const input = node.querySelector(":scope > input, :scope > textarea");
         const read = input ?? node;
         const box = node.getBoundingClientRect();
         return {

@@ -1166,7 +1166,7 @@ fn shift_within_bounds_table() {
 
 #[test]
 fn toolbar_buttons_table() {
-    use ToolbarButton::{Copy, Cut, Paste, SelectAll};
+    use ToolbarButton::{Copy, Cut, Paste, SelectAll, Share as ShareButton};
     use parallax_platform::Target::{Android, MacOs};
     // (Flutter test or rule, target, text, selection, visibility, clipboard, expected buttons)
     let rows = [
@@ -1177,7 +1177,38 @@ fn toolbar_buttons_table() {
             (0, 3),
             TextVisibility::Plain,
             Clipboard::Pasteable,
+            Share::Unavailable,
             vec![Cut, Copy, Paste, SelectAll],
+        ),
+        (
+            "shareEnabled: a selected word on a platform with a share sheet offers Share last",
+            Android,
+            "abc def",
+            (0, 3),
+            TextVisibility::Plain,
+            Clipboard::Pasteable,
+            Share::Available,
+            vec![Cut, Copy, Paste, SelectAll, ShareButton],
+        ),
+        (
+            "shareEnabled: nothing obscured is shared",
+            Android,
+            "blah blah",
+            (0, 4),
+            TextVisibility::Obscured,
+            Clipboard::Pasteable,
+            Share::Available,
+            vec![Paste, SelectAll],
+        ),
+        (
+            "shareEnabled: a caret shares nothing",
+            Android,
+            "abc def",
+            (3, 3),
+            TextVisibility::Plain,
+            Clipboard::NotPasteable,
+            Share::Available,
+            vec![SelectAll],
         ),
         (
             "cut and copy are disabled in obscured mode even if explicitly set",
@@ -1186,6 +1217,7 @@ fn toolbar_buttons_table() {
             (0, 4),
             TextVisibility::Obscured,
             Clipboard::Pasteable,
+            Share::Unavailable,
             vec![Paste, SelectAll],
         ),
         (
@@ -1195,6 +1227,7 @@ fn toolbar_buttons_table() {
             (3, 3),
             TextVisibility::Plain,
             Clipboard::NotPasteable,
+            Share::Unavailable,
             vec![SelectAll],
         ),
         (
@@ -1204,6 +1237,7 @@ fn toolbar_buttons_table() {
             (0, 7),
             TextVisibility::Plain,
             Clipboard::NotPasteable,
+            Share::Unavailable,
             vec![Cut, Copy],
         ),
         (
@@ -1213,10 +1247,11 @@ fn toolbar_buttons_table() {
             (3, 3),
             TextVisibility::Plain,
             Clipboard::Pasteable,
+            Share::Unavailable,
             vec![Paste],
         ),
     ];
-    for (name, target, text, (base, extent), visibility, clipboard, expected) in rows {
+    for (name, target, text, (base, extent), visibility, clipboard, share, expected) in rows {
         let row = behaviour(Some(target)).expect("every engine target has a row");
         let engine = TextSelection::for_behaviour(row).expect("the row uses Flutter's selection");
         let field = Field {
@@ -1227,7 +1262,7 @@ fn toolbar_buttons_table() {
             screen: Bounds::new(point(px(0.), px(0.)), size(px(800.), px(600.))),
         };
         assert_eq!(
-            engine.toolbar_buttons(&field, &Mono(text), clipboard),
+            engine.toolbar_buttons(&field, &Mono(text), clipboard, share),
             expected,
             "{name}"
         );

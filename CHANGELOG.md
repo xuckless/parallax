@@ -23,6 +23,25 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   Theme: a `lists` token group (`ListTokens`) and `motion.swipe`, `motion.refresh_snap`, `motion.refresh_dismiss`.
 - `examples/widgets`: a Lists screen (settings list, card, avatars, a 503-row inbox with pull to refresh and swipe
   actions) and its check rows.
+- `parallax-widgets` `TextField`: the text sits in a GPUI scroll view, so a finger drag scrolls overflowing text
+  (vertical in a text area, horizontal in a single line) with the platform's physics and flings, long press,
+  double tap and handles still select, and at the text's edge the drag goes on to the page (patch 0111 now also
+  chains scrolls: the innermost view that moves takes a scroll event). The Android selection toolbar offers Share
+  (Flutter's `PlatformPlugin.share`, `parallax_android::share_text`; `text_field::ShareText` is the hook the facade
+  sets). `parallax-ext`: `ToolbarButton::Share` and `toolbar_buttons`' new `Share` argument (breaking).
+- `parallax-widgets` `TextField` (fix round): a multi-line mode (`multi_line(min_rows, max_rows, submit)`: wraps,
+  grows between its rows then scrolls, Enter breaks the line, a chosen Enter chord submits, Up/Down by visual line,
+  page keys, one accessibility run per line); the text scrolls inside the field so long text and the caret stay in
+  view; Flutter's per-platform key table (`text_field::keys`, chosen by the host OS, a browser on a Mac included):
+  word, line and document moves, Shift to extend, Cmd/Ctrl/Alt deletes, the Cocoa Ctrl keys on Apple hosts,
+  clipboard, Shift+Delete / Shift+Insert / Ctrl+Insert, undo and redo (Flutter's `UndoHistory`); a blinking caret
+  (gpui-base's, the theme's new `motion.caret_blink`); `Focus` and `Blur` events, `focus`, `set_selection`,
+  `selection`; `description` (helper text), `invalid` / `set_invalid` (danger outline, the message under the field,
+  AccessKit `invalid`) and `required`; `set_secure` / `set_configuration` (a password reveal button); at least the
+  touch-target minimum tall; parts, part states and `TextFieldMotion` (docs/widgets-styling.md). A focused field
+  asks the scroll views around it to show it above the on-screen keyboard.
+- GPUI fork patch 0111: a scrolling `Div` reveals bounds a descendant asks for with `Window::request_autoscroll`
+  (Flutter's `showOnScreen`), as `List` did.
 - `parallax-widgets`: the theme as data (`Theme`: colour roles, control sizes, the touch-target minimum from the
   platform behaviour table, radius, shadow, motion and material tokens; the neutral light and dark preset, set with
   `Theme::set`), the overlay layer ported from GPUI Kit's gpui-base (`Root`, `Popup`, `Positioner`, focus traps),
@@ -116,6 +135,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets` menus: `label`, `accessibility_id` and `items` on `DropdownMenu` and `ContextMenu` moved to
   the `MenuBuilder` trait (import it, or `parallax_widgets::*`). `SizeTokens` has `menu_max_width` and
   `menu_max_height`; code building it by hand sets them.
+
+### Changed
+
+- `parallax-widgets` `text_field`: the old `Backspace`, `Delete`, `Left`, `Right`, `Home`, `End`, `SelectAll` and
+  `Submit` actions are replaced by one `keys::Command` action (breaking; nothing is published yet);
+  `TextFieldEvent` gained `Focus` and `Blur`. `text_field::bind_keys` now runs first in `parallax_widgets::init`, so
+  a combobox's arrows still move its list.
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
 

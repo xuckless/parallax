@@ -51,7 +51,7 @@ have no screen-reader steps (TalkBack and VoiceOver are run by ear), Playwright'
 both (with touch on, its mouse reaches no pointer listener), so `firefox` runs the mouse rows and `firefox-touch`
 the touch rows; idb sends no chords (`shift-tab`), iOS has no mouse, and Android's `input mouse` sends no button (Flutter's processor reads it as a trackpad pan,
 [android-mouse.md](android-mouse.md)), so Android's mouse is left to parallax-android's host tests. uiautomator has no author ids, so Android finds nodes by name (a field, whose label is a hint uiautomator does
-not dump, by being the only one of its class); idb stops at a labelled group, so its frame is probed with
+not dump, by being the only one of its class, or, with several fields on a screen, by its place in the screen's rows); idb stops at a labelled group, so its frame is probed with
 `describe-point`. Logs and failed dumps:
 `target/widgets-checks/<target>/`. Needs: as [a11y-checks.md](a11y-checks.md) (Linux, Windows),
 [ios-a11y-checks.md](ios-a11y-checks.md) (idb), [web-text-input.md](web-text-input.md) (Playwright), and

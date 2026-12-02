@@ -32,18 +32,18 @@ OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks
 # are skipped there, its children still checked). A role missing for an API fails its rows with "add a ROLES row":
 # when a widget brings a new role, add it for every API.
 ROLES = {
-    "atspi": {"Button": "button", "Dialog": "dialog", "Group": "panel", "Status": "status bar",
+    "atspi": {"MultilineTextInput": "text", "PasswordInput": "password text", "Button": "button", "Dialog": "dialog", "Group": "panel", "Status": "status bar",
               "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TextInput": "entry",
               "ComboBox": "combo box", "ListBox": "list box", "ListBoxOption": "list item",
               "AlertDialog": "alert", "Menu": "menu", "MenuItem": "menu item", "MenuItemCheckBox": "check menu item",
               "MenuItemRadio": "radio menu item", "Tooltip": "tool tip", "ScrollView": "scroll pane", "List": "list",
               "ListItem": "list item", "Image": "image"},
-    "uia": {"Button": "Button", "Dialog": "Window", "Group": "Group", "Status": "StatusBar", "Switch": "Button",
+    "uia": {"MultilineTextInput": "Edit", "PasswordInput": "Edit", "Button": "Button", "Dialog": "Window", "Group": "Group", "Status": "StatusBar", "Switch": "Button",
             "Tab": "TabItem", "TabList": "Tab", "TextInput": "Edit", "ComboBox": "ComboBox", "ListBox": "List",
             "ListBoxOption": "ListItem", "AlertDialog": "Window", "Menu": "Menu", "MenuItem": "MenuItem",
             "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "RadioButton", "Tooltip": "ToolTip", "ScrollView": "Pane",
             "List": "List", "ListItem": "ListItem", "Image": "Image"},
-    "android": {"Button": "android.widget.Button", "Dialog": "android.view.View", "Group": "android.view.View",
+    "android": {"MultilineTextInput": "android.widget.EditText", "PasswordInput": "android.widget.EditText", "Button": "android.widget.Button", "Dialog": "android.view.View", "Group": "android.view.View",
                 "Status": "android.view.View", "Switch": "android.widget.ToggleButton", "Tab": "android.view.View",
                 "TabList": "android.widget.TabWidget", "TextInput": "android.widget.EditText",
                 "AlertDialog": "android.view.View", "Menu": "android.widget.Spinner", "MenuItem": "android.view.MenuItem",
@@ -51,11 +51,11 @@ ROLES = {
                 "Tooltip": "android.view.View", "ScrollView": "android.widget.ListView", "List": "android.widget.ListView",
                 "ListBox": "android.widget.ListView", "ListItem": "android.view.View",
                 "ListBoxOption": "android.view.View", "Image": "android.widget.ImageView"},
-    "idb": {"Button": "Button", "Dialog": "GenericElement", "Group": "Group", "Status": "GenericElement",
+    "idb": {"MultilineTextInput": "TextField", "PasswordInput": "TextField", "Button": "Button", "Dialog": "GenericElement", "Group": "Group", "Status": "GenericElement",
             "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TextInput": "TextField", "AlertDialog": "",
             "Menu": "", "MenuItem": "", "MenuItemCheckBox": "", "MenuItemRadio": "", "Tooltip": "", "ScrollView": "",
             "List": "", "ListBox": "", "ListItem": "", "ListBoxOption": "", "Image": "Image"},
-    "web": {"Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
+    "web": {"MultilineTextInput": "textbox", "PasswordInput": "textbox", "Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
             "Tab": "tab", "TabList": "tablist", "TextInput": "textbox", "ComboBox": "combobox", "ListBox": "listbox",
             "ListBoxOption": "option", "AlertDialog": "alertdialog", "Menu": "menu", "MenuItem": "menuitem",
             "MenuItemCheckBox": "menuitemcheckbox", "MenuItemRadio": "menuitemradio", "Tooltip": "", "ScrollView": "group",
@@ -69,9 +69,6 @@ ROLES = {
 KEYS = {
     "enter": {"web": "Enter", "evdev": [28], "android": ["KEYCODE_ENTER"], "hid": [40], "vk": [13]},
     "down": {"web": "ArrowDown", "evdev": [108], "android": ["KEYCODE_DPAD_DOWN"], "hid": [81], "vk": [40]},
-    "up": {"web": "ArrowUp", "evdev": [103], "android": ["KEYCODE_DPAD_UP"], "hid": [82], "vk": [38]},
-    "left": {"web": "ArrowLeft", "evdev": [105], "android": ["KEYCODE_DPAD_LEFT"], "hid": [80], "vk": [37]},
-    "right": {"web": "ArrowRight", "evdev": [106], "android": ["KEYCODE_DPAD_RIGHT"], "hid": [79], "vk": [39]},
     "space": {"web": " ", "evdev": [57], "android": ["KEYCODE_SPACE"], "hid": [44], "vk": [32]},
     "tab": {"web": "Tab", "evdev": [15], "android": ["KEYCODE_TAB"], "hid": [43], "vk": [9]},
     "shift-tab": {"web": "Shift+Tab", "evdev": [42, 15], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_TAB"],
@@ -223,11 +220,13 @@ class Android:
         self.adb("shell", "am", "force-stop", os.environ["WIDGETS_COMPONENT"].split("/")[0])
 
     def nodes(self):
+        import html
         import re
         package = os.environ["WIDGETS_COMPONENT"].split("/")[0]
         found = []
         for match in re.finditer(r"<node [^>]*>", self.adb("exec-out", "uiautomator", "dump", "/dev/tty")):
-            attrs = dict(re.findall(r'([a-z-]+)="([^"]*)"', match.group(0)))
+            # XML attribute values: entities (a field's line break is `&#10;`) decoded.
+            attrs = {key: html.unescape(value) for key, value in re.findall(r'([a-z-]+)="([^"]*)"', match.group(0))}
             if attrs.get("package") != package:
                 continue
             left, top, right, bottom = map(int, re.findall(r"-?\d+", attrs["bounds"]))
@@ -404,6 +403,9 @@ class Run:
         rows = table["nodes"] + [row for check in table["checks"] for row in check.get("expect", [])]
         self.names = {row["id"]: row["name"] for row in reversed(rows) if "name" in row}
         self.roles = {row["id"]: row["role"] for row in reversed(rows) if "role" in row}
+        # Each screen's node ids in table order: unnamed nodes of one API role (Android's fields) match them in
+        # on-screen order.
+        self.screen_of = {row["id"]: row.get("screen") for row in table["nodes"] if row.get("screen")}
         self.failures = 0
 
     def find(self, nodes, row):
@@ -414,9 +416,18 @@ class Run:
         # Of the nodes with that name (a popover's trigger and dialog share one), the one of the row's role first.
         named = sorted((n for n in nodes if n.get("name") == name), key=lambda n: n.get("role") != role)
         named = named[0] if named else None
-        # A node whose name the API cannot read: the only node of the row's role.
-        unnamed = [n for n in nodes if n.get("name") is None and n.get("role") == role]
-        return named or (unnamed[0] if len(unnamed) == 1 else None)
+        # A node whose name the API cannot read: the only node of the row's role, or, when the screen's rows have
+        # several of that API role, the one in the same place in on-screen order (top to bottom, left to right).
+        unnamed = sorted((n for n in nodes if n.get("name") is None and n.get("role") == role),
+                         key=lambda n: (n["bounds"][1], n["bounds"][0]))
+        screen = self.screen_of.get(row["id"])
+        peers = [i for i, s in self.screen_of.items()
+                 if s == screen and ROLES[self.backend.api].get(self.roles.get(i)) == role]
+        if len(unnamed) == 1:
+            return named or unnamed[0]
+        if row["id"] in peers and len(unnamed) == len(peers):
+            return named or unnamed[peers.index(row["id"])]
+        return named
 
     def problems(self, nodes, row):
         if ROLES[self.backend.api].get(row.get("role", self.roles.get(row["id"]))) == "":

@@ -31,7 +31,7 @@ const NOT_PROPERTIES: [&str; 3] = ["id", "present", "screen"];
 type ReadState = fn(&Node) -> Value;
 
 /// State name → its value on a node, as the table writes it. Add a row to check another AccessKit property.
-const STATES: [(&str, ReadState); 15] = [
+const STATES: [(&str, ReadState); 17] = [
     ("level", |node| json!(node.level())),
     ("toggled", |node| {
         json!(node.toggled().map(|toggled| format!("{toggled:?}")))
@@ -53,6 +53,8 @@ const STATES: [(&str, ReadState); 15] = [
     ("scroll_y_max", |node| json!(node.scroll_y_max())),
     ("expanded", |node| json!(node.is_expanded())),
     ("selected", |node| json!(node.is_selected())),
+    ("invalid", |node| json!(node.invalid().is_some())),
+    ("required", |node| json!(node.is_required())),
 ];
 
 /// The last tree the window sent, by accessibility id.
