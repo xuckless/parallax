@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{
     Error,
-    motion::{AnimationStatus, ReduceMotion},
+    motion::{AnimationStatus, MotionKind, ReduceMotion},
     navigator::{NavigatorEvent, RouteId, RouteRef, history::History},
 };
 
@@ -61,8 +61,8 @@ pub(crate) struct FlightPaint {
 /// has one; set another with [`Navigator::set_hero_controller`](crate::navigator::Navigator::set_hero_controller).
 pub struct HeroController {
     create_rect_tween: Option<CreateRectTween>,
-    /// Whether flights answer the OS reduce-motion setting: reduced, no hero flies (the heroes move with their
-    /// pages). Stand-in until fix-motion lands: their per-kind reduce table gets a hero row (no flight).
+    /// Whether flights answer the OS reduce-motion setting: reduced (`MotionKind::Hero`'s row: a jump), no hero flies
+    /// and the heroes move with their pages.
     reduce_motion: ReduceMotion,
     /// The heroes in motion, by tag, in start order.
     flights: Vec<(ElementId, Flight)>,
@@ -139,7 +139,10 @@ impl HeroController {
         os_reduce_motion: bool,
         has_heroes: impl Fn(RouteId) -> bool,
     ) {
-        let reduce_motion = self.reduce_motion.resolve(os_reduce_motion);
+        let reduce_motion = self
+            .reduce_motion
+            .reaction(MotionKind::Hero, os_reduce_motion)
+            .is_some();
         let start = |this: &mut Self, from: &RouteRef, to: &RouteRef, gesture: bool| {
             this.maybe_start_hero_transition(
                 from.id,

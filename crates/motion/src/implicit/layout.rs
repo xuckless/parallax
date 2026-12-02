@@ -12,7 +12,7 @@ use gpui::{
 use web_time::Instant;
 
 use super::{presets::LayoutTransition, size::AnimatedSize, steps::Steps};
-use crate::motion::Motion;
+use crate::motion::{Motion, MotionKind};
 
 /// Where a layout-animated element is painted, in layout space (window bounds less the element offset, so scrolling
 /// is not a move).
@@ -27,8 +27,8 @@ impl LayoutState {
     /// Painted at `rect`, resting there.
     pub(super) fn new(rect: Bounds<Pixels>) -> Self {
         LayoutState {
-            rect: Motion::new(rect),
-            opacity: Motion::new(1.),
+            rect: Motion::new(rect).with_kind(MotionKind::LayoutTransition),
+            opacity: Motion::new(1.).with_kind(MotionKind::LayoutTransition),
             target: rect,
         }
     }

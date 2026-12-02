@@ -14,7 +14,8 @@ and gets back the bounds recorded under that id in the frame before (`None`: it 
 - Ids are window-wide, not tree paths, so an element is found again after it moves to another parent or page.
   Flutter's `Hero` and Reanimated's layout animations need exactly that. Recording one id twice: the last wins.
 - Records in a cached view carry over when its prepaint is reused; `transact` rolls them back.
-- Cost: a `Vec` per frame, cleared without freeing; frames with no records never allocate (tested).
+- Cost: a `Vec` per frame, cleared without freeing, plus an id index built on the first lookup after a change, so
+  each record's look-up of the frame before is O(1); frames with no records never allocate (tested).
 - Bounds are layout bounds, before any paint transform. Code: `window/bounds_history.rs` in
   [the patch](../patches/0096-layout-bounds-history.patch).
 
@@ -51,7 +52,10 @@ paint, like opacity, so cached views below key on it.
   own matrix is conjugated); paths are mapped before binning. No renderer or shader changes, so every backend
   shows it. Ancestors' clips stay where they are.
 - Not transformed: layout, hitboxes (input lands on the layout box, Flutter's `transformHitTests: false`), recorded
-  bounds, deferred draws inside the subtree. Scale ≤ 0 or not finite paints nothing.
+  bounds, deferred draws inside the subtree. Scale ≤ 0 or not finite paints nothing (and keys a cached view below
+  as hidden, so it repaints when shown again).
+- Native views ([native-view.md](native-view.md)) move and resize with the transform, but their hitbox and occlusion stay on the layout
+  box: while a native view is scaled or moved this way, input lands where layout put it, not where it is drawn.
 - Limits: uniform scale only, no rotation (quad corners are circles; anything more needs a transform in every
   shader). Glyphs and images keep their unscaled raster, so they soften when scaled past 1.
 - Tests (`window/paint_transform/tests.rs` in [the patch](../patches/0098-paint-transform.patch)): every row paints exactly

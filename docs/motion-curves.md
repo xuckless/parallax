@@ -14,7 +14,8 @@ and `tween_sequence.dart`, ported near-verbatim (ledger: [PORTED.md](../third_pa
   `Elastic { direction, period }`, `Linear`, `Decelerate`. Flutter's three elastic classes and three bounce
   singletons are one type each with a `Direction` (`In`, `Out`, `InOut`).
 - **Any function is a curve**: `impl<F: Fn(f32) -> f32> Curve for F`, called as given (no endpoint rule), so GPUI's
-  own easing functions (`gpui::ease_in_out`, `gpui::bounce(…)`) need no copies here.
+  own easing functions (`gpui::ease_in_out`, `gpui::bounce(…)`) need no copies here. A shared curve (`Rc<C>`, also
+  `Rc<dyn Curve>`) is the curve it shares, so `Interval { curve: rc, .. }` and `FlippedCurve(rc)` take one as is.
 - **Into GPUI**: `Animation::new(d).with_easing(Curves::EASE.easing())`.
 - **`CatmullRomSpline` / `CatmullRomCurve`** (`Curve2D`) compute in `f64` like Flutter. Flutter's sampler draws
   subdivision points from Dart's seeded `Random`; that generator is ported too ([third_party/dart](../third_party/dart/PORTED.md)),

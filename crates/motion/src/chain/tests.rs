@@ -272,6 +272,54 @@ fn flutter_animate_effect_tests() {
 }
 
 #[test]
+fn a_tint_wraps_innermost_so_it_follows_the_moves() {
+    // (chain, the looks from innermost to outermost)
+    let rows = [
+        (
+            "move then tint",
+            Effects::new().move_x(px(30.), px(30.)).tint(blue(), 1., 1.),
+            vec![Look::Tint(blue()), translate(30., 0.)],
+        ),
+        (
+            "tint, scale, fade: the tint stays innermost, the rest in order",
+            Effects::new()
+                .tint(blue(), 1., 1.)
+                .scale(0.5, 0.5)
+                .fade(0.5, 0.5),
+            vec![Look::Tint(blue()), scale(0.5), opacity(0.5)],
+        ),
+    ];
+    for (name, chain, expected) in rows {
+        let resolved = resolve(&chain.rows);
+        let looks: Vec<Look> = animate::wrapping_order(&resolved, 1.0, VIEWPORT)
+            .into_iter()
+            .filter_map(|(entry, effect, progress)| effect.look(progress, entry, VIEWPORT))
+            .collect();
+        assert!(
+            looks.len() == expected.len() && looks.iter().zip(&expected).all(|(a, b)| same(a, b)),
+            "{name}: {looks:?}"
+        );
+    }
+}
+
+#[test]
+fn a_row_of_no_length_is_a_step() {
+    // A 100 ms chain whose fade has no length and starts at 50 ms.
+    let chain = Effects::new()
+        .custom(None, None, |child, _, _| child)
+        .duration(ms(100))
+        .fade_in()
+        .delay(ms(50))
+        .duration(ms(0));
+    // (time, the fade's opacity)
+    let rows = [(0, 0.), (49, 0.), (50, 1.), (100, 1.)];
+    for (at, expected) in rows {
+        let looks = looks(&chain, ms(at));
+        assert!(same(&looks[0], &opacity(expected)), "at {at} ms: {looks:?}");
+    }
+}
+
+#[test]
 fn then_effect_doc_example_timing() {
     // ThenEffect's doc comment: fadeIn(delay: 300, duration: 500) ends at 800; then; slide(400) starts at 800, ends
     // at 1200; then(delay: 300) sets the baseline to 1500; blur(delay: -150) starts at 1350; tint inherits 1350;
@@ -348,17 +396,24 @@ fn reanimated_preset_rows() {
         (BounceOut.into(), 270, 1., 0., 0., 1.2),
         (BounceOut.into(), 600, 1., 0., 0., MIN),
         // Modifiers: delay and duration, the default easing in-out quad half-way.
-        (FadeIn.duration(500).delay(100), 100, 0., 0., 0., 1.),
-        (FadeIn.duration(500).delay(100), 350, 0.5, 0., 0., 1.),
+        (FadeIn.duration(ms(500)).delay(ms(100)), 100, 0., 0., 0., 1.),
         (
-            FadeIn.duration(400).easing(Curves::LINEAR),
+            FadeIn.duration(ms(500)).delay(ms(100)),
+            350,
+            0.5,
+            0.,
+            0.,
+            1.,
+        ),
+        (
+            FadeIn.duration(ms(400)).easing(Curves::LINEAR),
             100,
             0.25,
             0.,
             0.,
             1.,
         ),
-        (BounceIn.duration(1000), 550, 1., 0., 0., 1.2),
+        (BounceIn.duration(ms(1000)), 550, 1., 0., 0., 1.2),
         (
             FadeIn.with_initial_values(Values {
                 opacity: Some(0.5),
@@ -390,8 +445,8 @@ fn springify_runs_on_a_spring() {
     assert!(gentle.duration() > ms(100));
     assert_eq!(gentle.transform(1.), 1.);
     // `springify` clears an earlier duration; a later one is the spring's (perceptual) duration.
-    assert_eq!(FadeIn.duration(500).springify().duration, None);
-    let timed = FadeIn.springify().duration(500).damping_ratio(0.5);
+    assert_eq!(FadeIn.duration(ms(500)).springify().base.duration, None);
+    let timed = FadeIn.springify().duration(ms(500)).damping_ratio(0.5);
     assert_eq!(
         timed.spring().form,
         SpringForm::Duration {
@@ -422,7 +477,7 @@ fn items(keys: &[(&'static str, Life)]) -> Vec<Item> {
         .map(|(key, life)| Item {
             key: (*key).into(),
             build: Rc::new(|_, _| div().into_any_element()),
-            life: life.clone(),
+            life: *life,
         })
         .collect()
 }
@@ -441,13 +496,8 @@ fn shown(items: &[Item]) -> Vec<String> {
         .iter()
         .map(|item| match &item.life {
             Life::Present { generation } => format!("{} in{generation}", item.key),
-            Life::Exiting { generation, done } => {
-                format!(
-                    "{} out{generation}{}",
-                    item.key,
-                    if done.get() { " done" } else { "" }
-                )
-            }
+            Life::Exiting { generation } => format!("{} out{generation}", item.key),
+            Life::Exited { generation } => format!("{} exited{generation}", item.key),
         })
         .collect()
 }
@@ -455,10 +505,8 @@ fn shown(items: &[Item]) -> Vec<String> {
 #[test]
 fn presence_merge_table() {
     let present = |generation| Life::Present { generation };
-    let exiting = |done: bool| Life::Exiting {
-        generation: 0,
-        done: Rc::new(std::cell::Cell::new(done)),
-    };
+    let exiting = Life::Exiting { generation: 0 };
+    let exited = Life::Exited { generation: 0 };
     // (case, children before, keys listed now, has an exiting chain, children now)
     type Row = (
         &'static str,
@@ -498,21 +546,28 @@ fn presence_merge_table() {
         ),
         (
             "a finished exit is dropped",
-            items(&[("a", present(0)), ("b", exiting(true))]),
+            items(&[("a", present(0)), ("b", exited)]),
             &["a"],
             true,
             &["a in0"],
         ),
         (
             "an unfinished exit stays",
-            items(&[("a", present(0)), ("b", exiting(false))]),
+            items(&[("a", present(0)), ("b", exiting)]),
             &["a"],
             true,
             &["a in0", "b out0"],
         ),
         (
             "coming back while exiting enters again",
-            items(&[("a", present(0)), ("b", exiting(false))]),
+            items(&[("a", present(0)), ("b", exiting)]),
+            &["a", "b"],
+            true,
+            &["a in0", "b in1"],
+        ),
+        (
+            "coming back after the exit completed enters again",
+            items(&[("a", present(0)), ("b", exited)]),
             &["a", "b"],
             true,
             &["a in0", "b in1"],
@@ -527,6 +582,40 @@ fn presence_merge_table() {
     ];
     for (case, before, now, exits, expected) in rows {
         assert_eq!(shown(&merge(before, next(now), exits)), expected, "{case}");
+    }
+}
+
+#[test]
+fn presence_exit_completed_table() {
+    // (life, the exit generation that completed, next life)
+    let rows = [
+        (
+            Life::Exiting { generation: 1 },
+            1,
+            Life::Exited { generation: 1 },
+        ),
+        (
+            Life::Exiting { generation: 2 },
+            1,
+            Life::Exiting { generation: 2 },
+        ),
+        (
+            Life::Present { generation: 2 },
+            1,
+            Life::Present { generation: 2 },
+        ),
+        (
+            Life::Exited { generation: 1 },
+            1,
+            Life::Exited { generation: 1 },
+        ),
+    ];
+    for (life, completed, next) in rows {
+        assert_eq!(
+            life.exit_completed(completed),
+            next,
+            "{life:?} after exit {completed}"
+        );
     }
 }
 

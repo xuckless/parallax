@@ -12,7 +12,8 @@
 // (Reanimated: the config's `velocity`, so a retargeted spring with no config velocity and no displacement ends at
 // once). Dropped: `clamp` and `scaleZetaToMatchClamps` (per-scalar bounds), the "triggered twice" continuation, the
 // config `velocity` (a motion carries its own; hand one over with `Motion::release`), `checkIfConfigIsValid`'s
-// warnings, `reduceMotion` (per motion, see reduce.rs).
+// warnings (its rule is kept: an invalid config skips the animation, landing on the target at once; a NaN is invalid
+// too, where JavaScript's `NaN <= 0` lets it through), `reduceMotion` (per motion, see reduce.rs).
 
 use std::time::Duration;
 
@@ -122,14 +123,27 @@ impl Spring {
         }
     }
 
+    /// `checkIfConfigIsValid`: every field the form uses, the mass and the energy threshold must be above zero (a
+    /// negative duration can't be written).
+    fn check_if_config_is_valid(&self) -> bool {
+        let positive = |value: f32| value > 0.0;
+        let form = match self.form {
+            SpringForm::Physical { stiffness, damping } => positive(stiffness) && positive(damping),
+            SpringForm::Duration { damping_ratio, .. } => positive(damping_ratio),
+        };
+        form && positive(self.mass) && positive(self.energy_threshold)
+    }
+
     pub(super) fn driver<T: MotionValue>(self, from: T, velocity: T, target: T) -> SpringDriver<T> {
         let (from, velocity, targets) = (
             from.to_components(),
             velocity.to_components(),
             target.to_components(),
         );
+        // `config.skipAnimation = !checkIfConfigIsValid(config)`.
+        let skip = !self.check_if_config_is_valid();
         let lanes = std::array::from_fn(|i| {
-            (i < T::COMPONENTS).then(|| self.lane(from[i], velocity[i], targets[i]))
+            (i < T::COMPONENTS).then(|| self.lane(from[i], velocity[i], targets[i], skip))
         });
         SpringDriver {
             spring: self,
@@ -140,8 +154,8 @@ impl Spring {
         }
     }
 
-    /// `onStart` for one component.
-    fn lane(&self, value: f32, velocity: f32, to_value: f32) -> Lane {
+    /// `onStart` for one component; `skip` lands it on the target at once.
+    fn lane(&self, value: f32, velocity: f32, to_value: f32, skip: bool) -> Lane {
         let x0 = value - to_value;
         // Clip velocity that would drive the first frame away from the new target.
         // Inertia is only preserved when it already points toward toValue.
@@ -153,7 +167,7 @@ impl Spring {
             };
         let (config, skip) = match self.form {
             SpringForm::Physical { stiffness, damping } => {
-                (SpringConfig::new(stiffness, damping, self.mass), false)
+                (SpringConfig::new(stiffness, damping, self.mass), skip)
             }
             SpringForm::Duration {
                 duration,
@@ -169,7 +183,7 @@ impl Spring {
                 ) as f32;
                 (
                     SpringConfig::with_damping_ratio(self.mass, stiffness, damping_ratio),
-                    duration.is_zero(),
+                    skip || duration.is_zero(),
                 )
             }
         };
@@ -438,6 +452,50 @@ mod tests {
                 "{name}: settled after {} frames",
                 frames.len()
             );
+        }
+    }
+
+    #[test]
+    fn an_invalid_config_skips_to_the_target() {
+        // (field made invalid, the spring): `checkIfConfigIsValid` rows, plus NaN.
+        let physical = |stiffness, damping, mass, energy_threshold| Spring {
+            form: SpringForm::Physical { stiffness, damping },
+            mass,
+            overshoot_clamping: false,
+            energy_threshold,
+        };
+        let duration =
+            |damping_ratio| Spring::with_duration(Duration::from_millis(300), damping_ratio);
+        let rows = [
+            ("stiffness 0", physical(0.0, 120.0, 4.0, ENERGY_THRESHOLD)),
+            (
+                "stiffness negative",
+                physical(-1.0, 120.0, 4.0, ENERGY_THRESHOLD),
+            ),
+            ("damping 0", physical(900.0, 0.0, 4.0, ENERGY_THRESHOLD)),
+            (
+                "damping NaN",
+                physical(900.0, f32::NAN, 4.0, ENERGY_THRESHOLD),
+            ),
+            ("mass 0", physical(900.0, 120.0, 0.0, ENERGY_THRESHOLD)),
+            (
+                "mass negative",
+                physical(900.0, 120.0, -4.0, ENERGY_THRESHOLD),
+            ),
+            ("energy threshold 0", physical(900.0, 120.0, 4.0, 0.0)),
+            ("dampingRatio 0", duration(0.0)),
+            ("dampingRatio negative", duration(-0.5)),
+            ("duration 0", Spring::with_duration(Duration::ZERO, 1.0)),
+        ];
+        for (name, spring) in rows {
+            let frames = run(spring, 0.0, 0.0, 100.0);
+            assert_eq!(frames.len(), 1, "{name}: ran {} frames", frames.len());
+            assert_eq!(
+                (frames[0].value, frames[0].velocity),
+                (100.0, 0.0),
+                "{name}"
+            );
+            assert!(frames[0].done, "{name}");
         }
     }
 

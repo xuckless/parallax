@@ -19,7 +19,7 @@ pub use tween::{
 };
 
 use gpui::Point;
-use std::f32::consts::PI;
+use std::{f32::consts::PI, rc::Rc};
 
 /// An easing curve: maps a unit interval to a unit interval (Flutter's `Curve`).
 ///
@@ -67,6 +67,17 @@ impl<F: Fn(f32) -> f32> Curve for F {
 
     fn transform(&self, t: f32) -> f32 {
         self(t)
+    }
+}
+
+/// A shared curve is the curve it shares (`Rc<dyn Curve>` in a chain row or a `Timing`), with its own endpoint rule.
+impl<C: Curve + ?Sized> Curve for Rc<C> {
+    fn transform_internal(&self, t: f32) -> f32 {
+        (**self).transform_internal(t)
+    }
+
+    fn transform(&self, t: f32) -> f32 {
+        (**self).transform(t)
     }
 }
 
@@ -298,18 +309,6 @@ impl Curve for ThreePointCubic {
                 * scale_y
                 + midpoint.y
         }
-    }
-}
-
-// stand-in until fix-motion lands: their identical `impl Curve for Rc<C>`.
-/// A shared curve is the curve it shares.
-impl<C: Curve + ?Sized> Curve for std::rc::Rc<C> {
-    fn transform_internal(&self, t: f32) -> f32 {
-        (**self).transform_internal(t)
-    }
-
-    fn transform(&self, t: f32) -> f32 {
-        (**self).transform(t)
     }
 }
 

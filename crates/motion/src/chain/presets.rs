@@ -15,8 +15,10 @@
 // `withInitialValues` takes `Values` (opacity, translate x/y in pixels, scale). Dropped: presets that rotate, skew
 // or scale one axis (`*Rotate`, Flip, Stretch, Roll, Pinwheel, LightSpeed, Rotate; GPUI's paint transform is uniform
 // scale and translation), the `*EasyUp`/`*EasyDown` zooms (they need the element's height before layout),
-// `withTargetValues`, `withCallback` and `reduceMotion` (set on the `Animate` or `Presence`), `randomDelay`, the
-// `rotate` modifier, `restDisplacementThreshold`/`restSpeedThreshold` (no-ops in Reanimated 4).
+// `withTiming`, `withCallback` and `reduceMotion` (set on the `Animate` or `Presence`), `randomDelay`, the
+// `rotate` modifier, `restDisplacementThreshold`/`restSpeedThreshold` (no-ops in Reanimated 4). `duration` and
+// `delay` take a `Duration` (Reanimated: milliseconds), through `BaseAnimationBuilder`, which the layout transitions
+// (implicit/presets.rs) share.
 
 use std::{rc::Rc, time::Duration};
 
@@ -28,7 +30,7 @@ use crate::curves::Curve;
 use crate::motion::{Motion, Spring, SpringForm};
 
 /// Reanimated's entering and exiting presets: `use parallax_motion::chain::Preset::*;` then
-/// `FadeIn.duration(300).delay(100).springify()`. To add one: a variant and its row in `Preset::row`.
+/// `FadeIn.duration(ms(300)).delay(ms(100)).springify()`. To add one: a variant and its row in `Preset::row`.
 #[allow(
     missing_docs,
     reason = "each variant is the Reanimated preset of the same name"
@@ -108,7 +110,7 @@ struct Track {
 
 /// How a preset's keyframes are timed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Timing {
+enum Pacing {
     /// By the builder: `duration`/`easing`, or `springify`; default 300 ms.
     Builder,
     /// Bounce: fixed `withTiming` keyframes, default 600 ms; the builder's easing and spring are ignored.
@@ -133,10 +135,10 @@ const OUT: [f32; 4] = [0.15, 0.15, 0.15, 0.55];
 impl Preset {
     /// The preset's tracks and timing: Reanimated's `initialValues` and `animations`. One row per preset.
     #[rustfmt::skip]
-    fn row(self) -> (Timing, &'static [Track]) {
+    fn row(self) -> (Pacing, &'static [Track]) {
         use Preset::*;
         use Prop::{Opacity, Scale, X, Y};
-        use Timing::{Builder as B, Keyframes as K};
+        use Pacing::{Builder as B, Keyframes as K};
         const ONE: f32 = 1.0;
         match self {
             FadeIn => (B, const { &[track!(Opacity, n(0.), &[(n(1.), ONE)])] }),
@@ -221,10 +223,8 @@ pub enum Driven {
 pub struct LayoutAnimation {
     /// The preset.
     pub preset: Preset,
-    /// `durationV`: the timing's duration, or with `springify` the spring's perceptual duration.
-    pub duration: Option<Duration>,
-    /// `delayV`.
-    pub delay: Duration,
+    /// `durationV` (the timing's duration, or with `springify` the spring's perceptual duration) and `delayV`.
+    pub base: Base,
     /// `easingV` (timing only; default `Easing.inOut(Easing.quad)`).
     pub easing: Option<Rc<dyn Curve>>,
     /// Timing or spring.
@@ -249,8 +249,7 @@ impl From<Preset> for LayoutAnimation {
     fn from(preset: Preset) -> Self {
         LayoutAnimation {
             preset,
-            duration: None,
-            delay: Duration::ZERO,
+            base: Base::default(),
             easing: None,
             driven: Driven::Timing,
             damping: None,
@@ -264,23 +263,64 @@ impl From<Preset> for LayoutAnimation {
     }
 }
 
-/// Reanimated's builder modifiers, on a [`Preset`] or a [`LayoutAnimation`].
+/// Reanimated's `withTiming` default duration (`BaseAnimationBuilder.getDuration`'s 300 ms): every entering, exiting
+/// and layout preset that names none.
+pub const TIMING_DURATION: Duration = Duration::from_millis(300);
+
+/// `durationV` and `delayV`, the fields of Reanimated's `BaseAnimationBuilder`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Base {
+    /// The duration (`None`: the preset's default).
+    pub duration: Option<Duration>,
+    /// How long to wait before starting.
+    pub delay: Duration,
+}
+
+/// Reanimated's `BaseAnimationBuilder` modifiers, shared by the entering and exiting presets ([`Preset`],
+/// [`LayoutAnimation`]) and the layout transitions (`LinearTransition`, …). `Output` is what a modifier returns: a
+/// [`Preset`] becomes a [`LayoutAnimation`].
+pub trait BaseAnimationBuilder: Sized {
+    /// What the modifiers return.
+    type Output;
+
+    /// Changes the base fields with `edit`.
+    fn edit_base(self, edit: impl FnOnce(&mut Base)) -> Self::Output;
+
+    /// `duration(ms)`.
+    fn duration(self, duration: Duration) -> Self::Output {
+        self.edit_base(|base| base.duration = Some(duration))
+    }
+
+    /// `delay(ms)`.
+    fn delay(self, delay: Duration) -> Self::Output {
+        self.edit_base(|base| base.delay = delay)
+    }
+}
+
+impl BaseAnimationBuilder for LayoutAnimation {
+    type Output = LayoutAnimation;
+
+    fn edit_base(mut self, edit: impl FnOnce(&mut Base)) -> LayoutAnimation {
+        edit(&mut self.base);
+        self
+    }
+}
+
+impl BaseAnimationBuilder for Preset {
+    type Output = LayoutAnimation;
+
+    fn edit_base(self, edit: impl FnOnce(&mut Base)) -> LayoutAnimation {
+        LayoutAnimation::from(self).edit_base(edit)
+    }
+}
+
+/// Reanimated's `ComplexAnimationBuilder` modifiers, on a [`Preset`] or a [`LayoutAnimation`].
 pub trait AnimationBuilder: Into<LayoutAnimation> {
     /// Changes the animation with `edit`.
     fn edit(self, edit: impl FnOnce(&mut LayoutAnimation)) -> LayoutAnimation {
         let mut animation = self.into();
         edit(&mut animation);
         animation
-    }
-
-    /// `duration(ms)`.
-    fn duration(self, ms: u64) -> LayoutAnimation {
-        self.edit(|a| a.duration = Some(Duration::from_millis(ms)))
-    }
-
-    /// `delay(ms)`.
-    fn delay(self, ms: u64) -> LayoutAnimation {
-        self.edit(|a| a.delay = Duration::from_millis(ms))
     }
 
     /// `easing(curve)` (timing only).
@@ -292,7 +332,7 @@ pub trait AnimationBuilder: Into<LayoutAnimation> {
     /// spring's perceptual duration.
     fn springify(self) -> LayoutAnimation {
         self.edit(|a| {
-            a.duration = None;
+            a.base.duration = None;
             a.driven = Driven::Spring;
         })
     }
@@ -336,10 +376,8 @@ pub trait AnimationBuilder: Into<LayoutAnimation> {
 impl AnimationBuilder for Preset {}
 impl AnimationBuilder for LayoutAnimation {}
 
-/// Reanimated's `BaseAnimationBuilder.getDuration` default.
-const DEFAULT_MS: u64 = 300;
 /// Bounce's `getDuration` default.
-const BOUNCE_MS: u64 = 600;
+const BOUNCE_DURATION: Duration = Duration::from_millis(600);
 
 /// Reanimated's `withTiming` default easing, `Easing.inOut(Easing.quad)`.
 pub fn in_out_quad(t: f32) -> f32 {
@@ -354,11 +392,11 @@ pub fn in_out_quad(t: f32) -> f32 {
 impl LayoutAnimation {
     /// The spring `springify` runs: Reanimated's config defaults with this builder's values.
     pub fn spring(&self) -> Spring {
-        let base = match self.duration {
+        let base = match self.base.duration {
             Some(_) => Spring::GENTLE_WITH_DURATION,
             None => Spring::GENTLE,
         };
-        let form = match (base.form, self.duration) {
+        let form = match (base.form, self.base.duration) {
             (SpringForm::Duration { damping_ratio, .. }, Some(duration)) => SpringForm::Duration {
                 duration,
                 damping_ratio: self.damping_ratio.unwrap_or(damping_ratio),
@@ -384,22 +422,18 @@ impl From<LayoutAnimation> for Effects {
     fn from(animation: LayoutAnimation) -> Effects {
         let (timing, tracks) = animation.preset.row();
         let (duration, curve): (Duration, Rc<dyn Curve>) = match (timing, animation.driven) {
-            (Timing::Keyframes, _) => (
-                animation
-                    .duration
-                    .unwrap_or(Duration::from_millis(BOUNCE_MS)),
+            (Pacing::Keyframes, _) => (
+                animation.base.duration.unwrap_or(BOUNCE_DURATION),
                 Rc::new(in_out_quad),
             ),
-            (Timing::Builder, Driven::Timing) => (
-                animation
-                    .duration
-                    .unwrap_or(Duration::from_millis(DEFAULT_MS)),
+            (Pacing::Builder, Driven::Timing) => (
+                animation.base.duration.unwrap_or(TIMING_DURATION),
                 animation
                     .easing
                     .clone()
                     .unwrap_or_else(|| Rc::new(in_out_quad)),
             ),
-            (Timing::Builder, Driven::Spring) => {
+            (Pacing::Builder, Driven::Spring) => {
                 let curve = SpringCurve::new(animation.spring());
                 (curve.duration(), Rc::new(curve))
             }
@@ -407,7 +441,7 @@ impl From<LayoutAnimation> for Effects {
         let mut rows = Vec::new();
         for track in tracks {
             let mut from = animation.initial.get(track.prop).unwrap_or(track.from);
-            let mut at = animation.delay;
+            let mut at = animation.base.delay;
             for (index, &(to, share)) in track.keyframes.iter().enumerate() {
                 let length = duration.mul_f32(share);
                 let effect = keyframe(track.prop, index == 0, from, to);

@@ -15,7 +15,7 @@ use gpui::{
 };
 use web_time::Instant;
 
-use crate::motion::{Motion, Transition};
+use crate::motion::{Motion, MotionKind, Transition};
 
 /// Flutter's `RenderAnimatedSizeState` (minus `start`, which is "no state yet").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +66,7 @@ impl SizeMotion {
     /// `_layoutStart`: at the child's size.
     pub(super) fn new(child: Size<Pixels>) -> Self {
         SizeMotion {
-            size: Motion::new(child),
+            size: Motion::new(child).with_kind(MotionKind::AnimatedSize),
             target: child,
             state: SizeState::Stable,
         }

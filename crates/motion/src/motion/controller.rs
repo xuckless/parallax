@@ -7,9 +7,12 @@
 // in element.rs emits them as GPUI events). The frame clock is `Ticker` (ticker.rs); `tick(now, os_reduce_motion)`
 // is Flutter's `_tick`. Simulations are GPUI's `physics::Simulation` (patch 0012's port of Flutter's physics), the
 // fling spring its `SpringSimulation` over GPUI's `SpringConfig`.
-// Changed: `AnimationBehavior` is `ReduceMotion` (`normal` = `System`, `preserve` = `Never`, plus `Always`), read
-// against the OS setting last passed to `tick` or `set_os_reduce_motion` (Flutter reads the global
-// `SemanticsBinding.disableAnimations`); the duration asserts return `Error`s; `_RepeatingSimulation`'s
+// Changed: `AnimationBehavior` is `ReduceMotion` (`normal` = `System`, `preserve` = `Never`, plus `Always`), and what
+// reduced does is the controller's `MotionKind` row (reduce.rs; Flutter's 5% rule for `Controller` and `Route`, a jump
+// for chains), decided on a run's first tick against the OS setting `tick` passes (Flutter reads the global
+// `SemanticsBinding.disableAnimations` when the run starts); the duration asserts return `Error`s, as do a non-finite
+// `animateTo` target and a zero repeat period; a remaining duration Flutter's `Duration *` can't represent (equal
+// bounds, a target far past them) is zero, a jump; `_RepeatingSimulation`'s
 // `directionSetter` callback is `RepeatingSimulation::direction_at`, applied by the controller where Flutter's `x`
 // called it. Dropped: `TickerFuture` (completion is the `Completed`/`Dismissed` status event), `resync`, `dispose`
 // and its asserts (Rust ownership), `view`, `debugLabel`, `toStringDetails`, the underdamped-fling assert.
@@ -22,7 +25,10 @@ use gpui::{
 };
 use web_time::Instant;
 
-use super::{reduce::ReduceMotion, ticker::Ticker};
+use super::{
+    reduce::{MotionKind, REDUCED_DURATION_SCALE, REDUCED_FLING_SCALE, ReduceMotion, Reduced},
+    ticker::Ticker,
+};
 use crate::Error;
 use crate::curves::{Animatable, Curve, Curves};
 
@@ -66,14 +72,14 @@ impl AnimationStatus {
         }
     }
 
-    // stand-in until fix-motion lands: their identical `AnimationStatus::reversed`.
-    /// The status through Flutter's `ReverseAnimation`: forward and reverse swap, as do completed and dismissed.
-    pub fn reversed(self) -> AnimationStatus {
+    /// The status seen through Flutter's `ReverseAnimation`: forward and reverse swap, as do completed and
+    /// dismissed.
+    pub fn reversed(self) -> Self {
         match self {
-            AnimationStatus::Dismissed => AnimationStatus::Completed,
             AnimationStatus::Forward => AnimationStatus::Reverse,
             AnimationStatus::Reverse => AnimationStatus::Forward,
             AnimationStatus::Completed => AnimationStatus::Dismissed,
+            AnimationStatus::Dismissed => AnimationStatus::Completed,
         }
     }
 }
@@ -104,13 +110,6 @@ const FLING_TOLERANCE: Tolerance = Tolerance {
     distance: 0.01,
     time: Tolerance::DEFAULT_TOLERANCE.time,
 };
-
-/// How fast timed animations run when motion is reduced: Flutter runs them "at 5% of the normal duration to limit
-/// most animations to a single frame" rather than at zero, so an eternally repeating chain still yields a frame.
-const REDUCED_DURATION_SCALE: f64 = 0.05;
-/// How much harder a fling throws when motion is reduced ("arbitrary (it was chosen because it worked for the drawer
-/// widget)").
-const REDUCED_FLING_SCALE: f64 = 200.0;
 
 /// Options of [`AnimationController::repeat`] (Flutter's named arguments).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -159,10 +158,10 @@ pub struct InterpolationSimulation {
 }
 
 impl InterpolationSimulation {
-    /// From `begin` to `end` over `duration × scale` (`duration` must be above zero).
-    pub fn new(begin: f64, end: f64, duration: Duration, curve: Rc<dyn Curve>, scale: f64) -> Self {
+    /// From `begin` to `end` over `duration` (which must be above zero).
+    pub fn new(begin: f64, end: f64, duration: Duration, curve: Rc<dyn Curve>) -> Self {
         InterpolationSimulation {
-            duration_in_seconds: duration.as_secs_f64() * scale,
+            duration_in_seconds: duration.as_secs_f64(),
             begin,
             end,
             curve,
@@ -266,10 +265,41 @@ impl Simulation for RepeatingSimulation {
     }
 }
 
+/// A fling's spring and what it was thrown with, so a reduced first tick can throw it again harder.
+struct FlingSimulation {
+    spring: SpringConfig,
+    start: f64,
+    target: f64,
+    velocity: f64,
+    /// The fling's own setting (`Fling::reduce_motion`, else the controller's).
+    reduce_motion: ReduceMotion,
+    simulation: SpringSimulation,
+}
+
+impl FlingSimulation {
+    fn new(
+        spring: SpringConfig,
+        start: f64,
+        target: f64,
+        velocity: f64,
+        reduce_motion: ReduceMotion,
+    ) -> Self {
+        FlingSimulation {
+            spring,
+            start,
+            target,
+            velocity,
+            reduce_motion,
+            simulation: SpringSimulation::new(spring, start, target, velocity, FLING_TOLERANCE),
+        }
+    }
+}
+
 /// The simulation a running controller follows. Only a repeating one reports a direction.
 enum ControllerSimulation {
     Interpolation(InterpolationSimulation),
     Repeating(RepeatingSimulation),
+    Fling(FlingSimulation),
     Other(Box<dyn Simulation>),
 }
 
@@ -278,7 +308,47 @@ impl ControllerSimulation {
         match self {
             ControllerSimulation::Interpolation(simulation) => simulation,
             ControllerSimulation::Repeating(simulation) => simulation,
+            ControllerSimulation::Fling(fling) => &fling.simulation,
             ControllerSimulation::Other(simulation) => simulation.as_ref(),
+        }
+    }
+
+    /// The setting this run answers: a fling's own, else the controller's.
+    fn reduce_motion(&self, controller: ReduceMotion) -> ReduceMotion {
+        match self {
+            ControllerSimulation::Fling(fling) => fling.reduce_motion,
+            ControllerSimulation::Interpolation(_)
+            | ControllerSimulation::Repeating(_)
+            | ControllerSimulation::Other(_) => controller,
+        }
+    }
+
+    /// [`Reduced::Faster`]: a timed run at 5% of its duration, a fling 200 times harder; the rest unchanged.
+    fn run_faster(&mut self) {
+        match self {
+            ControllerSimulation::Interpolation(interpolation) => {
+                interpolation.duration_in_seconds *= REDUCED_DURATION_SCALE;
+            }
+            ControllerSimulation::Fling(fling) => {
+                *fling = FlingSimulation::new(
+                    fling.spring,
+                    fling.start,
+                    fling.target,
+                    fling.velocity * REDUCED_FLING_SCALE,
+                    fling.reduce_motion,
+                );
+            }
+            ControllerSimulation::Repeating(_) | ControllerSimulation::Other(_) => {}
+        }
+    }
+
+    /// Where [`Reduced::Jump`] lands: the run's end, a repeat's upper end; `None` (stay) for a simulation.
+    fn end(&self) -> Option<f64> {
+        match self {
+            ControllerSimulation::Interpolation(interpolation) => Some(interpolation.end),
+            ControllerSimulation::Repeating(repeating) => Some(repeating.max),
+            ControllerSimulation::Fling(fling) => Some(fling.target),
+            ControllerSimulation::Other(_) => None,
         }
     }
 }
@@ -308,7 +378,8 @@ pub struct AnimationController {
     pub reverse_duration: Option<Duration>,
     /// How this controller answers the OS reduce-motion setting (Flutter's `animationBehavior`).
     pub reduce_motion: ReduceMotion,
-    os_reduce_motion: bool,
+    /// Whose row of the reduce-motion table ([`MotionKind::reduced`]) a reduced run follows.
+    pub kind: MotionKind,
     value: f64,
     direction: AnimationDirection,
     status: AnimationStatus,
@@ -332,7 +403,7 @@ impl AnimationController {
             duration: None,
             reverse_duration: None,
             reduce_motion: ReduceMotion::System,
-            os_reduce_motion: false,
+            kind: MotionKind::Controller,
             value: lower_bound,
             direction: AnimationDirection::Forward,
             status: AnimationStatus::Dismissed,
@@ -373,6 +444,12 @@ impl AnimationController {
     /// Sets [`Self::reduce_motion`].
     pub fn with_reduce_motion(mut self, reduce_motion: ReduceMotion) -> Self {
         self.reduce_motion = reduce_motion;
+        self
+    }
+
+    /// Sets [`Self::kind`].
+    pub fn with_kind(mut self, kind: MotionKind) -> Self {
+        self.kind = kind;
         self
     }
 
@@ -431,11 +508,6 @@ impl AnimationController {
     /// `animatable` at the current value (Flutter's `controller.drive(tween)` and `tween.animate(controller)`).
     pub fn drive<T>(&self, animatable: &impl Animatable<T>) -> T {
         animatable.evaluate(self.value as f32)
-    }
-
-    /// Sets the OS reduce-motion setting the next animations read (`tick` also sets it).
-    pub fn set_os_reduce_motion(&mut self, os_reduce_motion: bool) {
-        self.os_reduce_motion = os_reduce_motion;
     }
 
     /// Takes the notifications queued since the last call, oldest first.
@@ -534,8 +606,8 @@ impl AnimationController {
         Ok(())
     }
 
-    /// Drives the animation from its current value to `target`, over `duration` (default: the controller's
-    /// duration scaled by the distance left), along `curve`.
+    /// Drives the animation from its current value to `target` (finite), over `duration` (default: the
+    /// controller's duration scaled by the distance left), along `curve`.
     pub fn animate_to(
         &mut self,
         target: f64,
@@ -544,6 +616,9 @@ impl AnimationController {
     ) -> Result<(), Error> {
         if self.duration.is_none() && duration.is_none() {
             return Err(Error::NoDuration("animateTo"));
+        }
+        if !target.is_finite() {
+            return Err(Error::TargetNotFinite("animateTo", target));
         }
         self.direction = AnimationDirection::Forward;
         self.animate_to_internal(target, duration, curve);
@@ -560,6 +635,9 @@ impl AnimationController {
         if self.duration.is_none() && self.reverse_duration.is_none() && duration.is_none() {
             return Err(Error::NoDuration("animateBack"));
         }
+        if !target.is_finite() {
+            return Err(Error::TargetNotFinite("animateBack", target));
+        }
         self.direction = AnimationDirection::Reverse;
         self.animate_to_internal(target, duration, curve);
         Ok(())
@@ -571,15 +649,6 @@ impl AnimationController {
         duration: Option<Duration>,
         curve: Rc<dyn Curve>,
     ) {
-        // Ideally, the framework would be able to handle zero duration animations; however, the common
-        // pattern of an eternally repeating animation might cause an endless loop if it weren't delayed
-        // for at least one frame.
-        // Instead, it's run at 5% of the normal duration to limit most animations to a single frame.
-        let scale = if self.reduce_motion.resolve(self.os_reduce_motion) {
-            REDUCED_DURATION_SCALE
-        } else {
-            1.0
-        };
         let simulation_duration = match duration {
             // Already at target, don't animate.
             Some(_) if target == self.value => Duration::ZERO,
@@ -595,7 +664,10 @@ impl AnimationController {
                     (AnimationDirection::Reverse, Some(reverse_duration)) => reverse_duration,
                     _ => self.duration.unwrap_or_default(),
                 };
-                direction_duration.mul_f64(remaining_fraction)
+                // Flutter's `Duration * double`; a product no `Duration` holds (NaN for equal bounds, overflow for a
+                // target far past them) is zero, so the controller jumps.
+                Duration::try_from_secs_f64(direction_duration.as_secs_f64() * remaining_fraction)
+                    .unwrap_or(Duration::ZERO)
             }
         };
         self.stop();
@@ -609,7 +681,7 @@ impl AnimationController {
             return;
         }
         self.start_simulation(ControllerSimulation::Interpolation(
-            InterpolationSimulation::new(self.value, target, simulation_duration, curve, scale),
+            InterpolationSimulation::new(self.value, target, simulation_duration, curve),
         ));
     }
 
@@ -626,6 +698,9 @@ impl AnimationController {
         }
         if repeat.count == Some(0) {
             return Err(Error::RepeatCount);
+        }
+        if period.is_zero() {
+            return Err(Error::RepeatPeriod);
         }
         self.stop();
         self.start_simulation(ControllerSimulation::Repeating(RepeatingSimulation::new(
@@ -659,22 +734,15 @@ impl AnimationController {
         } else {
             self.upper_bound + FLING_TOLERANCE.distance
         };
-        let behavior = fling.reduce_motion.unwrap_or(self.reduce_motion);
-        // The "200.0" value is arbitrary (it was chosen because it worked for the drawer widget).
-        let scale = if behavior.resolve(self.os_reduce_motion) {
-            REDUCED_FLING_SCALE
-        } else {
-            1.0
-        };
-        let simulation = SpringSimulation::new(
+        let simulation = FlingSimulation::new(
             spring,
             self.value,
             target,
-            fling.velocity * scale,
-            FLING_TOLERANCE,
+            fling.velocity,
+            fling.reduce_motion.unwrap_or(self.reduce_motion),
         );
         self.stop();
-        self.start_simulation(ControllerSimulation::Other(Box::new(simulation)));
+        self.start_simulation(ControllerSimulation::Fling(simulation));
     }
 
     /// Drives the animation according to the given simulation (status `Forward`). The values from the simulation
@@ -734,7 +802,6 @@ impl AnimationController {
     /// Advances to the frame at `now` (Flutter's `_tick`); `os_reduce_motion` is `App::reduce_motion`. Returns
     /// whether the controller still runs (and so wants another frame).
     pub fn tick(&mut self, now: Instant, os_reduce_motion: bool) -> bool {
-        self.os_reduce_motion = os_reduce_motion;
         let Run::Animating {
             simulation,
             ticker,
@@ -743,6 +810,32 @@ impl AnimationController {
         else {
             return false;
         };
+        // A run answers reduce motion on its first frame, the first time the OS setting is known (a run started
+        // from a click has seen no frame yet).
+        let reaction = match ticker {
+            Ticker::Started => simulation
+                .reduce_motion(self.reduce_motion)
+                .reaction(self.kind, os_reduce_motion),
+            Ticker::Ticking { .. } => None,
+        };
+        match reaction {
+            None => {}
+            // Ideally, the framework would be able to handle zero duration animations; however, the common
+            // pattern of an eternally repeating animation might cause an endless loop if it weren't delayed
+            // for at least one frame.
+            // Instead, it's run at 5% of the normal duration to limit most animations to a single frame.
+            Some(Reduced::Faster) => simulation.run_faster(),
+            Some(Reduced::Jump) => {
+                if let Some(end) = simulation.end() {
+                    self.value = clamp_double(end, self.lower_bound, self.upper_bound);
+                }
+                self.status = self.end_status();
+                self.stop();
+                self.notify_listeners();
+                self.check_status_changed();
+                return false;
+            }
+        }
         let elapsed = ticker.elapsed(now);
         *last_elapsed = elapsed;
         let elapsed_in_seconds = elapsed.as_secs_f64();
@@ -750,7 +843,9 @@ impl AnimationController {
             ControllerSimulation::Repeating(repeating) => {
                 Some(repeating.direction_at(elapsed_in_seconds))
             }
-            ControllerSimulation::Interpolation(_) | ControllerSimulation::Other(_) => None,
+            ControllerSimulation::Interpolation(_)
+            | ControllerSimulation::Fling(_)
+            | ControllerSimulation::Other(_) => None,
         };
         let x = simulation.simulation().x(elapsed_in_seconds);
         let done = simulation.simulation().is_done(elapsed_in_seconds);

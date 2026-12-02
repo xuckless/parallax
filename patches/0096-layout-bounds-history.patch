@@ -3,11 +3,13 @@ Layout bounds history: an element records its window-space bounds under an id, a
 What: new file `window/bounds_history.rs`. `Window::record_bounds(id, bounds)` (prepaint) records an element's layout
 bounds for this frame under an app-chosen `ElementId` and returns the bounds recorded under that id in the frame
 before; `Window::previous_bounds(&id)` reads the last drawn frame's record, `Window::recorded_bounds(&id)` this frame's
-so far (deferred draws prepaint after the tree, so they see every record). The records are one
-`Vec<(ElementId, Bounds<Pixels>)>` in `Frame`, cleared with the frame, rolled back by `transact` and carried over
+so far (deferred draws prepaint after the tree, so they see every record). The records are one `BoundsRecords` in
+`Frame` (the records in order plus an id → bounds index built on the first lookup after a change, so a frame of N
+records looks the last frame up in O(N), not O(N²)), cleared with the frame, rolled back by `transact` and carried over
 when a cached view's prepaint is reused (`PrepaintStateIndex::bounds_records_index`). When one id is recorded twice
 in a frame the last record wins. Tests: `records_previous_and_current_bounds` (entering, moving, leaving, opted out),
-`opted_out_frames_allocate_nothing`, `cached_view_keeps_its_records`, and `a_deferred_flight_paints_above_at_recorded_bounds`:
+`opted_out_frames_allocate_nothing`, `the_last_record_of_an_id_wins`, `cached_view_keeps_its_records`, and
+`a_deferred_flight_paints_above_at_recorded_bounds`:
 the hero-flight layer built from upstream `deferred` + `prepaint_as_root`, reading this frame's records.
 
 Why: layout and shared-element transitions paint an element between where it was and where layout now puts it.
@@ -34,7 +36,7 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
      pub(crate) inspector_hitboxes: FxHashMap<HitboxId, crate::InspectorElementId>,
      pub(crate) tab_stops: TabStopMap,
 +    /// Window-space bounds recorded by [`Window::record_bounds`] this frame.
-+    pub(crate) bounds_records: Vec<(ElementId, Bounds<Pixels>)>,
++    pub(crate) bounds_records: bounds_history::BoundsRecords,
  }
  
  #[derive(Clone, Default)]
@@ -50,7 +52,7 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
              #[cfg(any(feature = "inspector", debug_assertions))]
              inspector_hitboxes: FxHashMap::default(),
              tab_stops: TabStopMap::default(),
-+            bounds_records: Vec::new(),
++            bounds_records: Default::default(),
          }
      }
  
@@ -89,7 +91,7 @@ diff --git a/gpui-pre/src/window/bounds_history.rs b/gpui-pre/src/window/bounds_
 new file mode 100644
 --- /dev/null
 +++ b/gpui-pre/src/window/bounds_history.rs
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,474 @@
 +//! Layout bounds history: an element that opts in records its window-space bounds while it
 +//! prepaints, and any element can read where that id was on the frame before. Layout transitions
 +//! need both rects: Reanimated's layout animations compare a view's previous and current layout,
@@ -99,7 +101,9 @@ new file mode 100644
 +//!
 +//! Parallax patch 0096. Upstream could take it as is: nothing here is platform specific.
 +
-+use std::ops::Range;
++use std::{cell::OnceCell, ops::Range};
++
++use collections::FxHashMap;
 +
 +use crate::{Bounds, ElementId, Pixels, Window};
 +
@@ -122,36 +126,70 @@ new file mode 100644
 +        self.invalidator.debug_assert_prepaint();
 +        let id = id.into();
 +        let previous = self.previous_bounds(&id);
-+        self.next_frame.bounds_records.push((id, bounds));
++        self.next_frame.bounds_records.push(id, bounds);
 +        previous
 +    }
 +
 +    /// The bounds recorded under `id` in the last frame drawn. While a frame is being drawn this
 +    /// is the frame before it; `None` if the id wasn't recorded then (it is entering).
 +    pub fn previous_bounds(&self, id: &ElementId) -> Option<Bounds<Pixels>> {
-+        last_record(&self.rendered_frame.bounds_records, id)
++        self.rendered_frame.bounds_records.last(id)
 +    }
 +
 +    /// The bounds recorded under `id` so far in the frame being drawn. Deferred draws prepaint
 +    /// after the whole tree, so a flying element drawn with [`Window::defer_draw`] sees every
 +    /// record of the frame, wherever its destination sits in the tree.
 +    pub fn recorded_bounds(&self, id: &ElementId) -> Option<Bounds<Pixels>> {
-+        last_record(&self.next_frame.bounds_records, id)
++        self.next_frame.bounds_records.last(id)
 +    }
 +
 +    pub(super) fn reuse_bounds_records(&mut self, range: Range<usize>) {
-+        self.next_frame
-+            .bounds_records
-+            .extend_from_slice(&self.rendered_frame.bounds_records[range]);
++        let reused = &self.rendered_frame.bounds_records.records[range];
++        self.next_frame.bounds_records.extend(reused);
 +    }
 +}
 +
-+fn last_record(records: &[(ElementId, Bounds<Pixels>)], id: &ElementId) -> Option<Bounds<Pixels>> {
-+    records
-+        .iter()
-+        .rev()
-+        .find(|(recorded, _)| recorded == id)
-+        .map(|(_, bounds)| *bounds)
++/// One frame's records, in order, and an index of each id's last record built on the first
++/// lookup after a change. A drawn frame never changes, so every `record_bounds` of the next frame
++/// looks its id up in one index rather than scanning the records.
++#[derive(Default)]
++pub(crate) struct BoundsRecords {
++    records: Vec<(ElementId, Bounds<Pixels>)>,
++    index: OnceCell<FxHashMap<ElementId, Bounds<Pixels>>>,
++}
++
++impl BoundsRecords {
++    fn push(&mut self, id: ElementId, bounds: Bounds<Pixels>) {
++        self.records.push((id, bounds));
++        self.index.take();
++    }
++
++    fn extend(&mut self, records: &[(ElementId, Bounds<Pixels>)]) {
++        self.records.extend_from_slice(records);
++        self.index.take();
++    }
++
++    pub(crate) fn len(&self) -> usize {
++        self.records.len()
++    }
++
++    pub(crate) fn truncate(&mut self, len: usize) {
++        self.records.truncate(len);
++        self.index.take();
++    }
++
++    pub(crate) fn clear(&mut self) {
++        self.records.clear();
++        self.index.take();
++    }
++
++    /// The last record under `id`.
++    fn last(&self, id: &ElementId) -> Option<Bounds<Pixels>> {
++        self.index
++            .get_or_init(|| self.records.iter().cloned().collect())
++            .get(id)
++            .copied()
++    }
 +}
 +
 +#[cfg(test)]
@@ -320,10 +358,45 @@ new file mode 100644
 +        run(&[UNTRACKED, UNTRACKED, UNTRACKED], cx);
 +        let window = cx.update(|cx| cx.windows()[0]);
 +        cx.update_window(window, |_, window, _| {
-+            assert_eq!(window.rendered_frame.bounds_records.capacity(), 0);
-+            assert_eq!(window.next_frame.bounds_records.capacity(), 0);
++            assert_eq!(window.rendered_frame.bounds_records.records.capacity(), 0);
++            assert_eq!(window.next_frame.bounds_records.records.capacity(), 0);
 +        })
 +        .expect("window");
++    }
++
++    /// An id recorded twice in a frame reads as its last record, in that frame and the next.
++    #[crate::test]
++    fn the_last_record_of_an_id_wins(cx: &mut TestAppContext) {
++        struct Twice;
++        impl Render for Twice {
++            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++                canvas(
++                    |_, window, _| {
++                        window.record_bounds("twice", square(0.));
++                        window.record_bounds("other", square(10.));
++                        window.record_bounds("twice", square(40.));
++                        assert_eq!(
++                            window.recorded_bounds(&ElementId::from("twice")),
++                            Some(square(40.))
++                        );
++                    },
++                    |_, _, _, _| {},
++                )
++                .size_full()
++            }
++        }
++        let window = cx.add_window(|_, _| Twice);
++        cx.update_window(window.into(), |_, window, _| {
++            assert_eq!(
++                window.previous_bounds(&ElementId::from("twice")),
++                Some(square(40.))
++            );
++            assert_eq!(
++                window.previous_bounds(&ElementId::from("other")),
++                Some(square(10.))
++            );
++        })
++        .expect("read window");
 +    }
 +
 +    /// A cached view whose prepaint is reused still has its records in the next frame.

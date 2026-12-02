@@ -1,12 +1,13 @@
 //! Motion for GPUI: see the crate README and `docs/motion.md`.
 //!
-//! One module per Wave 18 lane; each lane fills its own module and adds its re-exports here.
+//! One module per area, each with its own doc (listed in docs/motion.md); the common types are re-exported here.
 
 pub mod curves; // curves.dart + tween.dart: Curve, every Flutter curve, Lerp for GPUI types, Tween
 pub use curves::{Animatable, Curve, Curves, Lerp, Tween};
 pub mod chain; // flutter_animate chains as data + Reanimated entering/exiting presets, Presence
 pub use chain::{
-    Animate, AnimateExt, AnimateList, AnimateListExt, Chain, Controlled, Effects, Presence, Preset,
+    Animate, AnimateExt, AnimateList, AnimateListExt, AnimationBuilder, BaseAnimationBuilder,
+    Chain, Controlled, Effects, Presence, Preset,
 };
 pub mod hero; // heroes.dart + material arc.dart: shared-element flights between a navigator's routes
 pub use hero::{Hero, HeroController, HeroFlightDirection, MaterialRectArcTween};
@@ -18,7 +19,7 @@ pub use transitions::{PageTransition, PageTransitions};
 
 pub use motion::{
     AnimationController, AnimationStatus, ControllerEvent, Decay, Driver, Motion, MotionExt,
-    ReduceMotion, Release, Spring, Timing, Transition,
+    MotionKind, ReduceMotion, Reduced, Release, Spring, Timing, Transition,
 };
 
 pub use implicit::{
@@ -44,6 +45,12 @@ pub enum Error {
     /// `AnimationController::repeat` with a count of zero ("Count shall be greater than zero if not null").
     #[error("AnimationController.repeat() count shall be greater than zero")]
     RepeatCount,
+    /// `AnimationController::repeat` with a period of zero: no run would ever end.
+    #[error("AnimationController.repeat() period shall be greater than zero")]
+    RepeatPeriod,
+    /// An `AnimationController` method given a target that is NaN or infinite.
+    #[error("AnimationController.{0}() target {1} is not finite")]
+    TargetNotFinite(&'static str, f64),
     /// `CatmullRomSpline` needs at least four control points.
     #[error("there must be at least four control points to create a CatmullRomSpline, got {0}")]
     TooFewSplinePoints(usize),

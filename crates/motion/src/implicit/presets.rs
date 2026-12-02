@@ -19,8 +19,9 @@ use gpui::{Bounds, Pixels};
 
 use super::steps::Step;
 use crate::{
-    // Reanimated's `Easing.inOut(Easing.quad)`, `withTiming`'s default easing: one port, the chain presets'.
-    chain::in_out_quad,
+    // Reanimated's `Easing.inOut(Easing.quad)`, `withTiming`'s defaults and `BaseAnimationBuilder`: one port, the
+    // chain presets'.
+    chain::{Base, BaseAnimationBuilder, TIMING_DURATION, in_out_quad},
     curves::{Curve, Curves},
     motion::{Spring, Timing, Transition},
 };
@@ -35,8 +36,6 @@ fn out_exp(t: f32) -> f32 {
     1. - in_exp(1. - t)
 }
 
-/// `withTiming`'s default duration.
-const TIMING: Duration = Duration::from_millis(300);
 /// `SequencedTransition`'s and `FadingTransition`'s default duration (both halves).
 const SEQUENCED: Duration = Duration::from_millis(500);
 
@@ -78,7 +77,8 @@ impl Default for LayoutTransition {
 }
 
 impl LayoutTransition {
-    /// The steps from the rect `current` (where the element is painted now) to `target` (its new layout).
+    /// The steps from the rect `current` (where the element is painted now) to `target` (its new layout). One arm
+    /// per preset; a new preset adds its arm here and its row in `base_builder!`.
     pub fn plan(&self, current: Bounds<Pixels>, target: Bounds<Pixels>) -> Plan {
         let (c, t) = (components(current), components(target));
         match self {
@@ -110,19 +110,16 @@ fn delayed(delay: Duration, hold: Duration, mut steps: Vec<Step>) -> Vec<Step> {
     steps
 }
 
-/// `duration` and `delay`, shared by every preset (`BaseAnimationBuilder`).
+/// `BaseAnimationBuilder` (`duration`, `delay`) and the `LayoutTransition` variant of each preset. To add a preset:
+/// a struct with a `base: Base` field, a `LayoutTransition` variant, its arm in `LayoutTransition::plan`, and its row
+/// here.
 macro_rules! base_builder {
     ($($preset:ident => $variant:ident),*) => {$(
-        impl $preset {
-            /// The duration (the preset's default if unset).
-            pub fn duration(mut self, duration: Duration) -> Self {
-                self.duration = Some(duration);
-                self
-            }
+        impl BaseAnimationBuilder for $preset {
+            type Output = $preset;
 
-            /// Waits this long before starting.
-            pub fn delay(mut self, delay: Duration) -> Self {
-                self.delay = delay;
+            fn edit_base(mut self, edit: impl FnOnce(&mut Base)) -> $preset {
+                edit(&mut self.base);
                 self
             }
         }
@@ -139,8 +136,7 @@ macro_rules! base_builder {
 /// the velocity of the move it interrupts (`.springify()`).
 #[derive(Clone, Default)]
 pub struct LinearTransition {
-    duration: Option<Duration>,
-    delay: Duration,
+    base: Base,
     easing: Option<Rc<dyn Curve>>,
     spring: Option<Spring>,
 }
@@ -170,16 +166,16 @@ impl LinearTransition {
         let transition: Transition = match (self.spring, &self.easing) {
             (Some(spring), _) => spring.into(),
             (None, Some(easing)) => Timing {
-                duration: self.duration.unwrap_or(TIMING),
+                duration: self.base.duration.unwrap_or(TIMING_DURATION),
                 curve: easing.clone(),
             }
             .into(),
-            (None, None) => timing(self.duration.unwrap_or(TIMING)),
+            (None, None) => timing(self.base.duration.unwrap_or(TIMING_DURATION)),
         };
         let step = |target| {
             delayed(
-                self.delay,
-                self.delay,
+                self.base.delay,
+                self.base.delay,
                 vec![Step::To(target, transition.clone())],
             )
         };
@@ -193,8 +189,7 @@ impl LinearTransition {
 /// Moves x and width first, then y and height (`.reverse()`: y and height first), each half of 500 ms.
 #[derive(Clone, Default)]
 pub struct SequencedTransition {
-    duration: Option<Duration>,
-    delay: Duration,
+    base: Base,
     reversed: bool,
 }
 
@@ -206,7 +201,7 @@ impl SequencedTransition {
     }
 
     fn plan(&self, current: [f32; 4], target: [f32; 4]) -> Plan {
-        let half = timing(self.duration.unwrap_or(SEQUENCED) / 2);
+        let half = timing(self.base.duration.unwrap_or(SEQUENCED) / 2);
         // Per component: whether it moves in the first half (x and width; y and height reversed).
         let first = [!self.reversed, self.reversed, !self.reversed, self.reversed];
         let rect = std::array::from_fn(|i| {
@@ -215,7 +210,7 @@ impl SequencedTransition {
                 Step::To(midway, half.clone()),
                 Step::To(target[i], half.clone()),
             ];
-            delayed(self.delay, self.delay, steps)
+            delayed(self.base.delay, self.base.delay, steps)
         });
         Plan {
             rect,
@@ -227,24 +222,23 @@ impl SequencedTransition {
 /// Fades out where it was over half of 500 ms, jumps, fades in at the new place.
 #[derive(Clone, Default)]
 pub struct FadingTransition {
-    duration: Option<Duration>,
-    delay: Duration,
+    base: Base,
 }
 
 impl FadingTransition {
     fn plan(&self, target: [f32; 4]) -> Plan {
-        let half = self.duration.unwrap_or(SEQUENCED) / 2;
+        let half = self.base.duration.unwrap_or(SEQUENCED) / 2;
         let opacity = vec![Step::To(0., timing(half)), Step::To(1., timing(half))];
         // The rect always waits (`withDelay`, not the delay function).
         let jump = |target| {
             vec![
-                Step::Hold(self.delay + half),
+                Step::Hold(self.base.delay + half),
                 Step::To(target, timing(Duration::ZERO)),
             ]
         };
         Plan {
             rect: target.map(jump),
-            opacity: Some(delayed(self.delay, self.delay, opacity)),
+            opacity: Some(delayed(self.base.delay, self.base.delay, opacity)),
         }
     }
 }
@@ -252,13 +246,12 @@ impl FadingTransition {
 /// Jumps up and bounces down into the new place over 300 ms; x and size move straight.
 #[derive(Clone, Default)]
 pub struct JumpingTransition {
-    duration: Option<Duration>,
-    delay: Duration,
+    base: Base,
 }
 
 impl JumpingTransition {
     fn plan(&self, current: [f32; 4], target: [f32; 4]) -> Plan {
-        let duration = self.duration.unwrap_or(TIMING);
+        let duration = self.base.duration.unwrap_or(TIMING_DURATION);
         let half = duration / 2;
         let d = (target[0] - current[0])
             .abs()
@@ -273,7 +266,8 @@ impl JumpingTransition {
         ];
         let [x, _, width, height] = target.map(straight);
         Plan {
-            rect: [x, y, width, height].map(|steps| delayed(self.delay, self.delay, steps)),
+            rect: [x, y, width, height]
+                .map(|steps| delayed(self.base.delay, self.base.delay, steps)),
             opacity: None,
         }
     }
@@ -283,16 +277,14 @@ impl JumpingTransition {
 /// width `Easing.in(Easing.exp)`, height `Easing.out(Easing.exp)`, so the element travels along a curve.
 #[derive(Clone)]
 pub struct CurvedTransition {
-    duration: Option<Duration>,
-    delay: Duration,
+    base: Base,
     easings: [Rc<dyn Curve>; 4],
 }
 
 impl Default for CurvedTransition {
     fn default() -> Self {
         CurvedTransition {
-            duration: None,
-            delay: Duration::ZERO,
+            base: Base::default(),
             // `Easing.in(Easing.ease)` is `Bezier(0.42, 0, 1, 1)`, Flutter's `easeIn`; `Easing.out` of it is
             // `easeOut`.
             easings: [
@@ -331,11 +323,11 @@ impl CurvedTransition {
     }
 
     fn plan(&self, target: [f32; 4]) -> Plan {
-        let duration = self.duration.unwrap_or(TIMING);
+        let duration = self.base.duration.unwrap_or(TIMING_DURATION);
         let rect = std::array::from_fn(|i| {
             let curve = self.easings[i].clone();
             let step = Step::To(target[i], Timing { duration, curve }.into());
-            delayed(self.delay, self.delay, vec![step])
+            delayed(self.base.delay, self.base.delay, vec![step])
         });
         Plan {
             rect,
@@ -347,26 +339,25 @@ impl CurvedTransition {
 /// Fades out (Reanimated's `FadeOut`, 300 ms) while it moves to the new place, then fades in there (`FadeIn`).
 #[derive(Clone, Default)]
 pub struct EntryExitTransition {
-    duration: Option<Duration>,
-    delay: Duration,
+    base: Base,
 }
 
 impl EntryExitTransition {
     fn plan(&self, target: [f32; 4]) -> Plan {
         // `exitingV.getDuration()`: `FadeOut`'s, 300 ms unless set.
-        let exiting = self.duration.unwrap_or(TIMING);
+        let exiting = self.base.duration.unwrap_or(TIMING_DURATION);
         let opacity = vec![
             Step::To(0., timing(exiting)),
             Step::To(0., timing(Duration::ZERO)),
-            Step::To(1., timing(TIMING)),
+            Step::To(1., timing(TIMING_DURATION)),
         ];
         let moving = |target| {
             let steps = vec![Step::To(target, timing(exiting))];
-            delayed(self.delay, self.delay + exiting, steps)
+            delayed(self.base.delay, self.base.delay + exiting, steps)
         };
         Plan {
             rect: target.map(moving),
-            opacity: Some(delayed(self.delay, self.delay, opacity)),
+            opacity: Some(delayed(self.base.delay, self.base.delay, opacity)),
         }
     }
 }

@@ -21,6 +21,7 @@ use super::{
     size::{SizeMotion, SizeState},
 };
 use crate::{
+    chain::BaseAnimationBuilder,
     curves::{Curve, Curves},
     motion::{MotionValue, Spring, Timing, Transition},
 };
@@ -186,6 +187,27 @@ fn a_retargeted_spring_keeps_its_velocity_and_ends_once() {
         })
         .count();
     assert_eq!((ends, implicit.value()), (1, px(300.)));
+}
+
+#[test]
+fn a_target_that_is_not_finite_is_ignored() {
+    // (name, target): each frame keeps the running animation to 1.0 and its phase.
+    let rows = [
+        ("NaN", f32::NAN),
+        ("infinity", f32::INFINITY),
+        ("minus infinity", f32::NEG_INFINITY),
+    ];
+    for (name, bad) in rows {
+        let start = Instant::now();
+        let mut implicit = super::Implicit::new(0.0_f32);
+        implicit.update(1.0, flutter_timing(), start, false);
+        let before = implicit.update(1.0, flutter_timing(), start + ms(50), false);
+        let value = implicit.update(bad, flutter_timing(), start + ms(100), false);
+        assert!(value.is_finite() && value > before, "{name}: {value}");
+        assert_eq!(implicit.phase(), Phase::Animating, "{name}");
+        let end = implicit.update(bad, flutter_timing(), start + ms(1100), false);
+        assert_eq!((end, implicit.phase()), (1.0, Phase::Ended), "{name}");
+    }
 }
 
 #[test]

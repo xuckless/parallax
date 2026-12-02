@@ -10,11 +10,14 @@ inserted, so every renderer (wgpu, Metal, web, Windows) draws them unchanged. Pa
 mask taken back through the transform, so ancestors' clips stay put. `Scene::replay` doesn't map a reused range
 twice; a scene-driven sprite animation keeps its transform. A cached view's key includes the transform, as it does
 opacity. Layout, hitboxes and recorded bounds are not transformed; deferred draws inside the subtree paint
-untransformed, as they ignore an ancestor's opacity. A scale of 0 or less, or not finite, paints nothing. Tests:
+untransformed, as they ignore an ancestor's opacity. A scale of 0 or less, or not finite, paints nothing: the scene
+drops every primitive, and the composed transform stays set as one hidden value, so a cached view below keys on it and
+repaints when the subtree shows again. Tests:
 `transformed_paints_as_if_laid_out_there` (each row: the transformed subtree paints exactly the primitives the same
 subtree paints laid out at the target rect, clip included, hitboxes unmoved; quads and paths; nested transforms),
 `a_transform_that_shows_nothing_paints_nothing`, `sprite_matrices_are_conjugated`,
-`cached_view_follows_the_paint_transform` (failed before the replay fix: a reused range was scaled twice).
+`cached_view_follows_the_paint_transform` (failed before the replay fix: a reused range was scaled twice; its 0 → 1
+rows failed while a hidden subtree keyed as the enclosing transform and replayed its empty paint).
 
 Why: motion scales whole subtrees. Flutter's `ScaleTransition`/`Transform.scale`, flutter_animate's `ScaleEffect`,
 Reanimated's `ZoomIn`/`ZoomOut`, Android's zoom page transition and predictive back (the page shrinks to 90 %) all
@@ -100,19 +103,22 @@ diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
              sprite.color = animation.base_color.opacity(pose.alpha_factor());
          }
      }
-@@ -226,7 +233,10 @@
+@@ -226,7 +233,13 @@
      }
  
      /// Returns whether the primitive was kept, rather than clipped away.
 -    fn try_insert_primitive(&mut self, primitive: Primitive) -> bool {
 +    fn try_insert_primitive(&mut self, mut primitive: Primitive) -> bool {
 +        if let Some(transform) = &self.paint_transform {
++            if !transform.transform.paints() {
++                return false;
++            }
 +            transform.apply(&mut primitive);
 +        }
          let clipped_bounds = primitive.clipped_bounds();
          if clipped_bounds.is_empty() {
              return false;
-@@ -288,6 +298,8 @@
+@@ -288,6 +301,8 @@
      }
  
      pub fn replay(&mut self, range: Range<usize>, prev_scene: &Scene) {
@@ -121,7 +127,7 @@ diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
          for operation in &prev_scene.paint_operations[range] {
              match operation {
                  PaintOperation::Primitive(primitive) => {
-@@ -305,6 +317,7 @@
+@@ -305,6 +320,7 @@
                  PaintOperation::EndLayer => self.pop_layer(),
              }
          }
@@ -129,7 +135,7 @@ diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
      }
  
      pub fn finish(&mut self) {
-@@ -1105,6 +1118,7 @@
+@@ -1105,6 +1121,7 @@
      scale_factor: f32,
      base_color: Hsla,
      sprite_index: usize,
@@ -137,7 +143,7 @@ diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
  }
  
  impl SpriteAnimation {
-@@ -1119,6 +1133,7 @@
+@@ -1119,6 +1136,7 @@
              scale_factor,
              base_color: Hsla::default(),
              sprite_index: usize::MAX,
@@ -246,7 +252,7 @@ diff --git a/gpui-pre/src/window/paint_transform.rs b/gpui-pre/src/window/paint_
 new file mode 100644
 --- /dev/null
 +++ b/gpui-pre/src/window/paint_transform.rs
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,303 @@
 +//! Paint transforms: a uniform scale and a translation applied to everything a subtree paints,
 +//! for motion (Flutter's `ScaleTransition` and `Transform.scale`, flutter_animate's
 +//! `ScaleEffect`, Reanimated's `ZoomIn`, the zoom of Android's page transitions and predictive
@@ -329,8 +335,18 @@ new file mode 100644
 +        }
 +    }
 +
++    /// The composed transform of a subtree that shows nothing: one value for every scale of 0
++    /// or less or not finite, so a cached view below keys on it (a NaN never equals itself).
++    const HIDDEN: Self = Self {
++        scale: 0.,
++        translation: Point {
++            x: Pixels::ZERO,
++            y: Pixels::ZERO,
++        },
++    };
++
 +    /// Whether anything painted through this transform shows.
-+    fn paints(&self) -> bool {
++    pub(crate) fn paints(&self) -> bool {
 +        self.scale.is_finite() && self.scale > 0.
 +    }
 +
@@ -475,12 +491,16 @@ new file mode 100644
 +        }
 +        let composed = transform.then(self.paint_transform());
 +        let previous = self.next_frame.scene.paint_transform;
-+        if transform.paints() {
-+            self.next_frame.scene.paint_transform = Some(DevicePaintTransform {
-+                transform: composed,
-+                scale_factor: self.scale_factor(),
-+            });
-+        }
++        // Kept even when nothing shows, so `paint_transform` (a cached view's key) sees it; the
++        // scene then drops every primitive.
++        self.next_frame.scene.paint_transform = Some(DevicePaintTransform {
++            transform: if composed.paints() {
++                composed
++            } else {
++                PaintTransform::HIDDEN
++            },
++            scale_factor: self.scale_factor(),
++        });
 +        // Primitives' masks are mapped with them, so the mask the subtree clips to is the
 +        // enclosing mask taken back through `transform`; an empty one when nothing shows.
 +        let painting = self.invalidator.inner.borrow().draw_phase == DrawPhase::Paint;
@@ -518,7 +538,8 @@ new file mode 100644
 +        content_mask: ContentMask<Pixels>,
 +    ) -> (Path, ContentMask<Pixels>) {
 +        let transform = self.paint_transform();
-+        if transform == PaintTransform::IDENTITY {
++        // A hidden path is dropped by the scene; it is not mapped, so binning never sees a 0 scale.
++        if transform == PaintTransform::IDENTITY || !transform.paints() {
 +            return (path, content_mask);
 +        }
 +        (
@@ -539,7 +560,7 @@ diff --git a/gpui-pre/src/window/paint_transform/tests.rs b/gpui-pre/src/window/
 new file mode 100644
 --- /dev/null
 +++ b/gpui-pre/src/window/paint_transform/tests.rs
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,358 @@
 +use std::{cell::Cell, panic, rc::Rc};
 +
 +use super::*;
@@ -858,21 +879,35 @@ new file mode 100644
 +        scale: scale.clone(),
 +        child: child.clone(),
 +    });
-+    // (scale, painted width in device pixels at the test window's scale factor 2, the child's
-+    // renders so far: opening the window rendered it once)
-+    for (frame_scale, width, renders) in [(1., 80., 1), (1., 80., 1), (0.5, 40., 2), (2., 160., 3)]
-+    {
++    // (scale, painted width in device pixels at the test window's scale factor 2 (`None`: nothing
++    // paints), the child's renders so far: opening the window rendered it once). Hidden then shown
++    // again repaints: a hidden subtree's key is its own, not the enclosing transform's.
++    let rows: &[(f32, Option<f32>, usize)] = &[
++        (1., Some(80.), 1),
++        (1., Some(80.), 1),
++        (0.5, Some(40.), 2),
++        (2., Some(160.), 3),
++        (0., None, 4),
++        (f32::NAN, None, 4),
++        (1., Some(80.), 5),
++    ];
++    for &(frame_scale, width, renders) in rows {
 +        scale.set(frame_scale);
 +        window
 +            .update(cx, |_, _, cx| cx.notify())
 +            .expect("update parent");
 +        cx.update_window(window.into(), |_, window, cx| {
 +            window.draw(cx).clear(cx);
-+            let quads = &window.rendered_frame.scene.quads;
-+            assert_eq!(quads.len(), 1, "scale {frame_scale}");
++            let widths: Vec<_> = window
++                .rendered_frame
++                .scene
++                .quads
++                .iter()
++                .map(|quad| quad.bounds.size.width)
++                .collect();
 +            assert_eq!(
-+                quads[0].bounds.size.width,
-+                ScaledPixels(width),
++                widths,
++                width.map(ScaledPixels).into_iter().collect::<Vec<_>>(),
 +                "scale {frame_scale}"
 +            );
 +        })
