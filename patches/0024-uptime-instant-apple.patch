@@ -19,10 +19,10 @@ the clock maths serves both, instead of macOS copying iOS's. No cfg beyond the c
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-apple/src/process_info.rs b/gpui-pre-apple/src/process_info.rs
-index a988581..db85889 100644
+index a988581..e0763ca 100644
 --- a/gpui-pre-apple/src/process_info.rs
 +++ b/gpui-pre-apple/src/process_info.rs
-@@ -7,6 +7,22 @@ use objc2_foundation::{
+@@ -7,6 +7,25 @@ use objc2_foundation::{
      NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalState,
      NSProcessInfoThermalStateDidChangeNotification,
  };
@@ -39,6 +39,9 @@ index a988581..db85889 100644
 +/// `NSProcessInfo.systemUptime` does, so the event's age is taken off the current instant; a stamp later than now
 +/// counts as now.
 +pub fn uptime_instant(timestamp: f64) -> Option<Instant> {
++    if !timestamp.is_finite() {
++        return None;
++    }
 +    let age = NSProcessInfo::processInfo().systemUptime() - timestamp;
 +    Instant::now().checked_sub(Duration::try_from_secs_f64(age.max(0.)).ok()?)
 +}

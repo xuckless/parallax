@@ -46,7 +46,7 @@ in (`cfg(target_os = "windows")` is the crate's own); the behaviour follows the 
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
-index d7511dc..31b53aa 100644
+index d7511dc..c12692d 100644
 --- a/gpui-pre-windows/src/events.rs
 +++ b/gpui-pre-windows/src/events.rs
 @@ -1,4 +1,4 @@
@@ -114,19 +114,20 @@ index d7511dc..31b53aa 100644
  pub(crate) const WM_GPUI_CURSOR_STYLE_CHANGED: u32 = WM_USER + 1;
  pub(crate) const WM_GPUI_CLOSE_ONE_WINDOW: u32 = WM_USER + 2;
  pub(crate) const WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD: u32 = WM_USER + 3;
-@@ -86,6 +122,11 @@ impl WindowsWindowInner {
+@@ -86,6 +122,12 @@ impl WindowsWindowInner {
          wparam: WPARAM,
          lparam: LPARAM,
      ) -> LRESULT {
 +        // Windows also makes mouse messages from touch and pen. GPUI takes those from WM_POINTER*, so the mouse
 +        // copies skip GPUI and a tap fires once (Flutter's embedder drops them the same way).
++        // SAFETY: Win32 thread-message query and default window procedure for this live HWND.
 +        if pointer::is_promoted_mouse_message(msg, unsafe { GetMessageExtraInfo() }.0) {
 +            return unsafe { DefWindowProcW(handle, msg, wparam, lparam) };
 +        }
          let handled = match msg {
              // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
              // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
-@@ -147,6 +188,11 @@ impl WindowsWindowInner {
+@@ -147,6 +189,11 @@ impl WindowsWindowInner {
              }
              WM_MOUSEWHEEL => self.handle_mouse_wheel_msg(handle, wparam, lparam),
              WM_MOUSEHWHEEL => self.handle_mouse_horizontal_wheel_msg(handle, wparam, lparam),
@@ -138,7 +139,7 @@ index d7511dc..31b53aa 100644
              WM_SYSKEYUP => self.handle_syskeyup_msg(wparam, lparam),
              WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
              WM_CHAR => self.handle_char_msg(wparam),
-@@ -394,6 +440,178 @@ impl WindowsWindowInner {
+@@ -394,6 +441,183 @@ impl WindowsWindowInner {
          if handled { Some(0) } else { Some(1) }
      }
  
@@ -154,6 +155,7 @@ index d7511dc..31b53aa 100644
 +    fn handle_pointer_msg(&self, handle: HWND, wparam: WPARAM) -> Option<isize> {
 +        let pointer_id = wparam.loword() as u32;
 +        let mut pointer_type = POINTER_INPUT_TYPE::default();
++        // SAFETY: `pointer_type` is a valid, writable out-parameter for this call.
 +        unsafe { GetPointerType(pointer_id, &mut pointer_type) }.ok()?;
 +        let device = pointer::device(pointer_type.0)?;
 +
@@ -183,6 +185,7 @@ index d7511dc..31b53aa 100644
 +
 +        let mut performance_count = 0i64;
 +        let mut performance_frequency = 0i64;
++        // SAFETY: out-parameters are valid stack locals; `GetTickCount` takes no pointers.
 +        unsafe { QueryPerformanceCounter(&mut performance_count) }.log_err();
 +        unsafe { QueryPerformanceFrequency(&mut performance_frequency) }.log_err();
 +        let clock = pointer::Clock {
@@ -192,6 +195,7 @@ index d7511dc..31b53aa 100644
 +            tick_count: unsafe { GetTickCount() },
 +        };
 +        let mut client_origin = POINT::default();
++        // SAFETY: `handle` is this window's live HWND and `client_origin` outlives the call.
 +        if unsafe { ClientToScreen(handle, &mut client_origin) }
 +            .ok()
 +            .log_err()
@@ -207,6 +211,7 @@ index d7511dc..31b53aa 100644
 +        for (pointer_info, pressure) in history.iter().rev() {
 +            let mut device_rect = RECT::default();
 +            let mut display_rect = RECT::default();
++            // SAFETY: `sourceDevice` comes from Windows' `POINTER_INFO`; both `RECT` out-params outlive the call.
 +            let himetric = unsafe {
 +                GetPointerDeviceRects(
 +                    pointer_info.sourceDevice,
@@ -262,6 +267,7 @@ index d7511dc..31b53aa 100644
 +    /// unless the real cursor is still over the client area.
 +    fn handle_pointer_leave_msg(&self, handle: HWND, wparam: WPARAM) -> Option<isize> {
 +        let mut pointer_info = POINTER_INFO::default();
++        // SAFETY: `handle` is this window's live HWND and all out-parameters are valid stack locals.
 +        unsafe { GetPointerInfo(wparam.loword() as u32, &mut pointer_info) }.ok()?;
 +        let mut cursor = POINT::default();
 +        let mut client = RECT::default();
