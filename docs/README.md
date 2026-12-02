@@ -164,7 +164,8 @@ How the code works:
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, sizes and the touch target, radius, shadow, motion, material), the neutral preset, reduce motion, adding a token |
 | [widgets-calendar.md](widgets-calendar.md) | `Calendar` and `DatePicker`: values and matchers (min/max, disabled dates), the WAI-ARIA grid keys, screen-reader grid, theme look, labels for other languages |
 | [widgets-overlays.md](widgets-overlays.md) | The widget overlay layer: `Root` and its plugins, `Popup`, `Positioner` placement, focus traps, the open-popup registry, `Popover` (keyboard, touch, screen reader, motion) |
-| [widgets-toggles.md](widgets-toggles.md) | `Slider` (single and range, horizontal and vertical, steps), `Switch`, `Checkbox` (mixed), `Radio` and `RadioGroup`: WAI-ARIA keys, pointer and touch, screen reader nodes, look and thumb motion |
+| [widgets-toggles.md](widgets-toggles.md) | `Switch` (thumb drag), `Checkbox` (mixed), `Radio` and `RadioGroup` (group value): WAI-ARIA keys, pointer and touch, screen reader nodes, sizes, label side and RTL, parts, states, motion, parity |
+| [widgets-slider.md](widgets-slider.md) | `Slider` (single and range, horizontal and vertical, steps, value mappings): keys, pointer and touch, coincident thumbs, events, screen reader values and names, parts, states, motion, parity |
 | [widgets-tooltip.md](widgets-tooltip.md) | `Tooltip`: hover and keyboard-focus delay, grace switching, long press on touch, Escape, described-by, the window's tooltip layer |
 | [widgets-menu.md](widgets-menu.md) | `DropdownMenu` and `ContextMenu`: items as data (check, radio, separator, label, submenu, shortcut hint), WAI-ARIA menu keys, type-ahead, RTL, screen-reader roles |
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, the bottom sheet's drag (Flutter's rule), the modal flag |
