@@ -38,7 +38,8 @@ pub struct SemanticsTester {
     pub mirror: web_sys::HtmlElement,
     node_updates: Vec<(NodeId, Node)>,
     focus: NodeId,
-    applied: bool,
+    /// The tree's root, sent with the first update and after [`Self::set_root`].
+    root: Option<NodeId>,
 }
 
 impl SemanticsTester {
@@ -80,13 +81,19 @@ impl SemanticsTester {
             mirror,
             node_updates: Vec::new(),
             focus: NodeId(0),
-            applied: false,
+            root: Some(NodeId(0)),
         }
     }
 
     /// Updates one semantics node (applied by [`Self::apply`]).
     pub fn update_node(&mut self, id: u64, node: Node) -> &mut Self {
         self.node_updates.push((NodeId(id), node));
+        self
+    }
+
+    /// A new root for the tree, sent with the next update.
+    pub fn set_root(&mut self, id: u64) -> &mut Self {
+        self.root = Some(NodeId(id));
         self
     }
 
@@ -100,11 +107,10 @@ impl SemanticsTester {
     pub fn apply(&mut self) -> &mut Self {
         let update = TreeUpdate {
             nodes: std::mem::take(&mut self.node_updates),
-            tree: (!self.applied).then(|| Tree::new(NodeId(0))),
+            tree: self.root.take().map(Tree::new),
             tree_id: TreeId::ROOT,
             focus: self.focus,
         };
-        self.applied = true;
         self.tree.update(update);
         self
     }

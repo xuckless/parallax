@@ -383,6 +383,8 @@ impl SemanticRole {
                             remove_attribute(&self.element, "disabled");
                         }
                     }
+                    // Parallax: a mixed checkbox says "mixed" (ARIA's tristate); Flutter's `SemanticsCheckable` writes
+                    // only true/false.
                     let checked = match node.flags.is_checked {
                         super::node::CheckedState::Mixed => "mixed",
                         super::node::CheckedState::IsTrue => "true",
@@ -607,6 +609,7 @@ impl SemanticRole {
     }
 
     /// `SemanticsProgressBar._updateAriaAttributes`: the range and the value, a percentage as a value in the range.
+    /// Parallax: an attribute whose value became empty is removed (Flutter leaves the stale one).
     fn update_progress_bar(&self, node: &SemanticsNodeUpdate) {
         for (name, value) in [
             ("aria-valuemin", node.min_value.as_str()),

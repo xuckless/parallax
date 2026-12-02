@@ -15,9 +15,7 @@
 //! is obscured (Flutter leaves every one empty, flutter#147200), and its font is 16 px everywhere (`_applyIosMinimumFontSize`: invisible, and
 //! no framework style ever comes).
 
-use super::dom::{
-    Listener, focus_without_scroll, remove_attribute, remove_style, set_attribute, set_style,
-};
+use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute, set_style};
 use super::node::{
     SemanticsAction, SemanticsInputType, SemanticsNodeUpdate, SemanticsRole, Tristate,
 };
@@ -316,12 +314,8 @@ impl TextField {
     }
 
     fn update_input_type(&self, node: &SemanticsNodeUpdate) {
-        // A text area has no `type` attribute, so update its obscurity style instead.
+        // A text area can't be annotated with an input type.
         let Some(input) = self.editable_element.dyn_ref::<web_sys::HtmlInputElement>() else {
-            match node.flags.is_obscured {
-                true => set_style(&self.editable_element, "-webkit-text-security", "circle"),
-                false => remove_style(&self.editable_element, "-webkit-text-security"),
-            }
             return;
         };
         if node.flags.is_obscured {

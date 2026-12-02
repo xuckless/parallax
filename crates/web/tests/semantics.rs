@@ -426,6 +426,16 @@ const ROWS: &[Row] = &[
             r#"<sem role="checkbox" px-tappable aria-checked="true"></sem>"#,
         );
     }),
+    ("Parallax: renders a mixed checkbox", |t| {
+        apply(
+            t,
+            [(0, checkable(Role::CheckBox, Toggled::Mixed, false, None))],
+        );
+        t.expect_semantics(
+            "",
+            r#"<sem role="checkbox" px-tappable aria-checked="mixed"></sem>"#,
+        );
+    }),
     ("renders a checked disabled checkbox", |t| {
         apply(
             t,
@@ -2216,6 +2226,66 @@ const ROLE_ROWS: &[Row] = &[
             );
         }
     }),
+    (
+        "Parallax: a progress bar that loses its range and value drops them",
+        |t| {
+            apply(
+                t,
+                [(
+                    0,
+                    node(Role::ProgressIndicator, RECT, |n| {
+                        n.set_min_numeric_value(0.0);
+                        n.set_max_numeric_value(100.0);
+                        n.set_numeric_value(50.0);
+                    }),
+                )],
+            );
+            apply(t, [(0, node(Role::ProgressIndicator, RECT, |_| {}))]);
+            let element = t.element(0);
+            for name in [
+                "aria-valuemin",
+                "aria-valuemax",
+                "aria-valuenow",
+                "aria-valuetext",
+            ] {
+                assert_eq!(element.get_attribute(name), None, "{name}");
+            }
+        },
+    ),
+    (
+        "Parallax: a field made obscured without a value change empties its input",
+        |t| {
+            apply(
+                t,
+                root_with(text_field(Role::TextInput, |n| n.set_value("hello"))),
+            );
+            let input: web_sys::HtmlInputElement = editable(t, 1).unchecked_into();
+            assert_eq!(input.value(), "hello", "plain");
+            apply(
+                t,
+                root_with(text_field(Role::PasswordInput, |n| n.set_value("hello"))),
+            );
+            let input: web_sys::HtmlInputElement = editable(t, 1).unchecked_into();
+            assert_eq!(input.value(), "", "obscured");
+        },
+    ),
+    (
+        "Parallax: a new root id removes the old root's element",
+        |t| {
+            apply(t, root_with(button(|n| n.set_label("old"))));
+            t.set_root(5);
+            apply(t, [(5, node(Role::Window, (0.0, 0.0, 20.0, 20.0), |_| {}))]);
+            assert!(
+                t.host
+                    .query_selector("#px-semantic-node-0")
+                    .unwrap()
+                    .is_none(),
+                "the old root's element is gone: {}",
+                t.host.inner_html()
+            );
+            t.element(5);
+        },
+    ),
 ];
 
 /// semantics_test.dart's `platform view` group: the placeholder's element `aria-owns` the view's element.
