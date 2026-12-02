@@ -2,14 +2,13 @@ Scroll containers reveal what a descendant asks for with `Window::request_autosc
 
 What (gpui core):
 - `elements/reveal.rs` (new): Flutter's `RenderObject.showOnScreen` / `Scrollable.ensureVisible` for a `Div` with
-  overflow scroll. `prepaint_revealing` prepaints the children inside `Window::transact`; when one of them called
-  `Window::request_autoscroll(bounds)`, the container takes the request, scrolls the least that shows `bounds`
-  (`reveal_offset`: the leading edge wins when they are larger than the view; clamped to the scroll range, measured
-  as `clamp_scroll_position` does), prepaints the children again at the new offset, and passes `bounds`, moved by
-  the scroll, on to the containers around it, so nested scroll views all reveal it (as `showOnScreen` walks every
-  ancestor viewport). A request it can already show is passed on unchanged.
-- `elements/div.rs`: `Div::prepaint` runs its children through `prepaint_revealing` when it scrolls, and stores the
-  offset it settled on.
+  overflow scroll. After its children prepaint, `take_reveal` takes a request one of them made with
+  `Window::request_autoscroll(bounds)`, works out the least scroll that shows `bounds` (`reveal_offset`: the leading
+  edge wins when they are larger than the view; clamped to the scroll range, measured as `clamp_scroll_position`
+  does), stores it and asks for the next frame (an element prepaints once per frame, so the children move then),
+  and passes `bounds`, moved by the scroll, on to the containers around it, so nested scroll views all reveal it
+  (as `showOnScreen` walks every ancestor viewport).
+- `elements/div.rs`: `Div::prepaint` calls `take_reveal` when it scrolls (a few lines after its children).
 
 Why: upstream's `request_autoscroll` is honoured only by `List`; a focused text field in an ordinary scrolling
 column could not bring itself (or its caret) into view, e.g. above the on-screen keyboard. Parallax's text field
