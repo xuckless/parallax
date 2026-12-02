@@ -78,3 +78,6 @@ close button is `<id>-close` ("Close"). The newest modal dialog is marked modal 
 `cargo test -p parallax-widgets dialog`: gpui-base's rows ([tests.rs](../crates/widgets/src/dialog/tests.rs)) and
 one row per gap closed in the completeness round ([tests/fixes.rs](../crates/widgets/src/dialog/tests/fixes.rs)).
 Demo rows: examples/widgets' Overlays screen ([widgets-checks.md](widgets-checks.md)).
+Android back (API 35 emulator, 2026-12-02): with "Delete…" open, `adb shell input keyevent 4` closes it ("Last:
+Kept") and the Activity stays; on "Details" the first back hides the keyboard, the second closes the sheet, a third
+with nothing open finishes the Activity.
