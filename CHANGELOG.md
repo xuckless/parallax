@@ -4,7 +4,32 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 `parallax-web`, `parallax-ext`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break). Release lines: [ROADMAP.md](ROADMAP.md#releases).
 
-## [Unreleased] (0.3.0)
+## [Unreleased]
+
+## [0.3.0] - 2026-12-02 — Gate 7: motion library
+
+Motion (ROADMAP.md, Phase 7), opening the v0.3.x line: the new `parallax-motion` crate, re-exported by `parallax`, with
+Flutter's curves, tweens, `AnimationController` and page stack, flutter_animate's chains, React Native Reanimated's
+springs, decay, presets and layout transitions, implicit and shared-element (hero) transitions, per-platform page
+transitions and back navigation from every platform (Android predictive back, iOS's edge swipe, the browser's back
+button); the motion demo draws no frame while idle on every target. Fork `parallax-gpui*`
+0.3.15-parallax.0.zed.20261128.5.gec7624f (patches 0096–0101) and `parallax-accesskit-*` published with it. Crates:
+`parallax`, `parallax-platform`, `parallax-android`, `parallax-ext`, `parallax-web`, `parallax-ios`, `parallax-motion`
+(new) and `cargo-parallax` 0.3.0.
+
+### Breaking changes and migration
+
+- Android 13+: cargo-parallax's manifest sets `android:enableOnBackInvokedCallback`, so the back key no longer
+  reaches the view; it reaches the app only while something calls `window.set_framework_handles_back(true)` during the
+  draw (the navigator does while it paints). Migration: an app that claims back with `on_back_gesture` without a
+  navigator calls it every draw while it does (Flutter's model; [docs/android-keys.md](docs/android-keys.md#back)),
+  or back finishes the Activity.
+- Escape is not a back key: the navigator goes back on the platform's Back key, the mouse back button and the
+  platform's back gestures only (Flutter's rule). Migration: an app that wants Escape to go back binds it, as
+  `examples/motion` does.
+- Reanimated's entering and exiting presets take `.duration(Duration)` and `.delay(Duration)`, not Reanimated's
+  milliseconds. Migration: `FadeIn.duration(Duration::from_millis(300))` where Reanimated has
+  `FadeIn.duration(300)`.
 
 ### Added
 
@@ -59,11 +84,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   the browser's back button pops the page on the web, through Flutter's single-entry browser history
   ([docs/web-history.md](docs/web-history.md)). `Window::set_framework_handles_back` (fork patch 0100) tells the
   platform, ORed over each draw; the navigator calls it while it paints. cargo-parallax's Android manifest sets
-  `android:enableOnBackInvokedCallback`.
-  **Migration (Android 13+):** with that flag the back key no longer reaches the view; it reaches the app only while
-  something calls `window.set_framework_handles_back(true)` during the draw. An app that claims back with
-  `on_back_gesture` without a navigator must call it every draw while it does (Flutter's model;
-  [docs/android-keys.md](docs/android-keys.md#back)), or back finishes the Activity.
+  `android:enableOnBackInvokedCallback` (migration above).
 - `parallax_motion::Error`, the crate's one error enum (curves, tweens, controllers, the navigator, heroes).
 - Fork patches for motion, fork revision 5 ([patch-list-motion.md](docs/patch-list-motion.md)): 0096–0098
   ([motion-layout-hooks.md](docs/motion-layout-hooks.md)) `Window::record_bounds` / `previous_bounds` /
@@ -970,5 +991,6 @@ Verified on the Android emulator (no real-device testing yet).
 - `cargo parallax run android --release` still builds a debug-signed APK.
 - iOS builds in CI only; not run.
 
+[0.3.0]: https://github.com/xuckless/parallax/releases/tag/v0.3.0
 [0.2.0]: https://github.com/xuckless/parallax/releases/tag/v0.2.0
 [0.1.1]: https://github.com/xuckless/parallax/releases/tag/v0.1.1
