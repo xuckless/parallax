@@ -426,7 +426,8 @@ fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext)
     let rows = [
         ("Save", false, true, None),
         ("Delete", true, false, None),
-        ("More", false, false, Some(false)),
+        // A popup trigger offers Click even without a click handler of its own.
+        ("More", false, true, Some(false)),
     ];
     let nodes = cx.a11y_tree_updates().pop().expect("a tree update").nodes;
     for (label, disabled, click, expanded) in rows {

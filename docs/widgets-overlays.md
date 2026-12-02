@@ -20,6 +20,7 @@ else the side with more room. Alignment `Start`/`End` follows `LayoutDirection` 
 ```rust
 Popover::new("filters")
     .label("Filters")                                   // the dialog's accessible name
+    .accessibility_id("filters")                        // its stable id for platform dumps and UI tests
     .anchor(Anchor::TopLeft)                            // which corner hangs from the trigger
     .trigger(Button::new("open").child("Filters"))     // any `Selectable` element
     .content(|state, window, cx| div().child("…"))
@@ -30,7 +31,7 @@ Popover::new("filters")
 | Click or tap on the trigger, Enter or Space on it | Opens; focus moves into the content (a tab group) |
 | Escape in the content | Closes; focus returns to what had it (the trigger) |
 | Press or tap outside | Closes, unless it lands in a popup opened from inside |
-| Screen reader | Content is a `Dialog` node with the label; the trigger's node is expanded while open |
+| Screen reader | The trigger's node offers Click (each Click toggles; GPUI answers it with a press at its centre) and is expanded while open; the content is a `Dialog` node with the label and `.accessibility_id(id)` (UIA `AutomationId`, `AXIdentifier`, AT-SPI `AccessibleId`) |
 
 `PopoverState` keeps `open` and a `reveal` motion (0 to 1): open runs `theme.motion.open`, close
 `theme.motion.close`, and the content stays drawn while it fades out (`is_shown`); under reduced motion it lands in

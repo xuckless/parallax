@@ -385,6 +385,7 @@ impl RenderOnce for Button {
         });
 
         let visual_style = self.resolved_style();
+        let trigger_without_click = !disabled && self.expanded.is_some() && self.on_click.is_none();
         let on_click = self.on_click;
         let visual = div()
             .id("visual")
@@ -462,6 +463,10 @@ impl RenderOnce for Button {
                     })
                 },
             )
+            // A popup trigger with no click handler of its own still offers screen readers Click: GPUI advertises it
+            // for elements with a click listener, and answers it with a press at the node's centre, which reaches
+            // the popup's own press handler (Popover's). Keyboard and pointer paths are unchanged.
+            .when(trigger_without_click, |this| this.on_click(|_, _, _| {}))
             .child(visual)
             .refine_style(&self.style)
             .a11y_disabled(disabled)
