@@ -1,7 +1,8 @@
 //! The widgets demo (docs/examples-widgets.md): one window, a tab per widget group (screens.rs) and a light/dark
-//! theme switch, inside the safe area on every side. Every widget's node has a stable id; a11y/expected.json says
-//! what each must show and how each input (keyboard, mouse, touch, screen reader) drives it, and Gate 8's checks
-//! replay it here (checks.rs) and on every target (scripts/widgets-checks.sh, docs/widgets-checks.md).
+//! theme switch, inside the safe area on every side, on parallax-widgets with its neutral theme. Every widget's node
+//! has a stable id; a11y/expected.json says what each must show and how each input (keyboard, mouse, touch, screen
+//! reader) drives it, and Gate 8's checks replay it here (checks.rs) and on every target
+//! (scripts/widgets-checks.sh, docs/widgets-checks.md).
 
 mod screens;
 mod stand_in;
@@ -11,28 +12,31 @@ mod checks;
 
 use parallax::gpui::{
     App, Bounds, Context, KeyBinding, Role, Window, WindowBounds, WindowOptions, div, prelude::*,
-    px, rgb, size,
+    px, size,
 };
+use parallax::parallax_platform::behaviour::{Behaviour, current_behaviour};
+use parallax::parallax_widgets::{self, ActiveTheme, Appearance, Root, Theme};
 use screens::{SCREENS, Screens};
-use stand_in::{Mode, node};
+use stand_in::node;
 
 // `actions!` expands to paths through a crate named `gpui`; through the facade it is `parallax::gpui`.
 use parallax::gpui;
 
 gpui::actions!(widgets, [FocusNext, FocusPrevious]);
 
-/// The window's root: the tabs, the theme switch and the shown screen.
+/// The window's content (inside parallax-widgets' `Root`): the tabs, the theme switch and the shown screen.
 pub struct Demo {
     shown: usize,
-    mode: Mode,
+    /// This target's behaviour row: the theme's touch-target minimum comes from it.
+    behaviour: Behaviour,
     screens: Screens,
 }
 
 impl Demo {
-    fn new(cx: &mut Context<Self>) -> Self {
+    fn new(behaviour: Behaviour, cx: &mut Context<Self>) -> Self {
         Self {
             shown: 0,
-            mode: Mode::Light,
+            behaviour,
             screens: Screens::new(cx),
         }
     }
@@ -50,8 +54,8 @@ impl Demo {
 
 impl Render for Demo {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = stand_in::palette(self.mode);
-        let screen = (SCREENS[self.shown].draw)(self, palette, window, cx);
+        let screen = (SCREENS[self.shown].draw)(self, window, cx);
+        let colors = cx.theme().colors;
         let tabs = SCREENS.iter().enumerate().map(|(index, row)| {
             let shown = index == self.shown;
             node(row.tab)
@@ -61,32 +65,29 @@ impl Render for Demo {
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .min_h(px(48.))
+                .min_h(cx.theme().size.min_touch_target)
                 .flex()
                 .items_center()
-                .px(px(12.))
-                .rounded_md()
-                .bg(rgb(if shown {
-                    palette.accent
+                .px(cx.theme().size.overlay_padding)
+                .rounded(cx.theme().radius.md)
+                .bg(if shown { colors.primary } else { colors.secondary })
+                .text_color(if shown {
+                    colors.primary_foreground
                 } else {
-                    palette.surface
-                }))
-                .text_color(rgb(if shown {
-                    palette.on_accent
-                } else {
-                    palette.text
-                }))
+                    colors.secondary_foreground
+                })
                 .child(row.label)
                 .on_click(cx.listener(move |demo, _, window, cx| demo.show(index, window, cx)))
         });
-        let dark = self.mode == Mode::Dark;
-        let theme = stand_in::switch("theme", "Dark theme", dark, palette).on_click(cx.listener(
-            |demo, _, _, cx| {
-                demo.mode = match demo.mode {
-                    Mode::Light => Mode::Dark,
-                    Mode::Dark => Mode::Light,
+        let dark = cx.theme().appearance == Appearance::Dark;
+        let theme = stand_in::switch("theme", "Dark theme", dark, cx).on_click(cx.listener(
+            move |demo, _, _, cx| {
+                let next = if dark {
+                    Appearance::Light
+                } else {
+                    Appearance::Dark
                 };
-                cx.notify();
+                Theme::neutral(next, &demo.behaviour).set(cx);
             },
         ));
         // Inside the status bar, the home indicator and any cutout: the safe area on every side.
@@ -101,22 +102,22 @@ impl Render for Demo {
             .pr(safe.right)
             .pb(safe.bottom)
             .pl(safe.left)
-            .bg(rgb(palette.background))
-            .text_color(rgb(palette.text))
+            .bg(colors.background)
+            .text_color(colors.foreground)
             .child(
                 div()
                     .size_full()
                     .flex()
                     .flex_col()
-                    .gap(px(16.))
-                    .p(px(16.))
+                    .gap(cx.theme().size.overlay_padding)
+                    .p(cx.theme().size.overlay_padding)
                     .child(
                         node("tabs")
                             .role(Role::TabList)
                             .aria_label("Widgets")
                             .flex()
                             .flex_wrap()
-                            .gap(px(8.))
+                            .gap(cx.theme().size.overlay_offset)
                             .children(tabs),
                     )
                     .child(theme)
@@ -125,22 +126,37 @@ impl Render for Demo {
     }
 }
 
-/// Setup once per process, after the facade's: Tab and Shift-Tab move focus through the demo's controls.
+/// Setup once per process, after the facade's: parallax-widgets' bindings, and Tab and Shift-Tab moving focus
+/// through the demo's controls. The theme is set as the window opens.
 pub fn launch(cx: &mut App) {
+    parallax_widgets::init(cx);
     cx.bind_keys([
         KeyBinding::new("tab", FocusNext, Some("Widgets")),
         KeyBinding::new("shift-tab", FocusPrevious, Some("Widgets")),
     ]);
 }
 
-/// Opens one window. Android and the web size it themselves and ignore the bounds.
+/// Opens one window, its content in parallax-widgets' `Root` (overlays draw above it). Android and the web size it
+/// themselves and ignore the bounds.
 pub fn open_window(cx: &mut App) {
+    let behaviour = match current_behaviour() {
+        Ok(behaviour) => behaviour,
+        Err(error) => {
+            log::error!("widgets: no behaviour row for this target: {error}");
+            return;
+        }
+    };
+    Theme::neutral(Appearance::Light, &behaviour).set(cx);
     let bounds = Bounds::centered(None, size(px(420.), px(720.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         ..Default::default()
     };
-    match cx.open_window(options, |_, cx| cx.new(Demo::new)) {
+    let opened = cx.open_window(options, |window, cx| {
+        let demo = cx.new(|cx| Demo::new(behaviour, cx));
+        cx.new(|cx| Root::new(demo, window, cx))
+    });
+    match opened {
         Ok(_) => log::info!("widgets: window open"),
         Err(error) => log::error!("widgets: cannot open the window: {error:#}"),
     }
@@ -151,10 +167,8 @@ pub fn open_window(cx: &mut App) {
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
 pub fn main() -> Result<(), parallax::parallax_platform::Error> {
     // stderr logger: warnings from every crate, `info` from widgets, unless RUST_LOG says otherwise.
-    env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or("warn,widgets=info"),
-    )
-    .init();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,widgets=info"))
+        .init();
     parallax::run(|cx| {
         launch(cx);
         open_window(cx);

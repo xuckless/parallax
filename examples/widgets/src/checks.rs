@@ -12,12 +12,15 @@ use std::{collections::BTreeSet, time::Duration};
 
 use a11y_table::{Tree, press};
 use gpui::{
+    AppContext as _,
     KeyUpEvent, Keystroke, Modifiers, Pixels, Point, PointerDevice, TestAppContext, TouchEvent,
     TouchId, TouchPhase, VisualTestContext,
 };
 use serde_json::Value;
 
 use crate::{Demo, launch, screens::SCREENS};
+use parallax::parallax_platform::{Target, behaviour::behaviour};
+use parallax::parallax_widgets::{Appearance, Root, Theme};
 
 const EXPECTED: &str = include_str!("../a11y/expected.json");
 
@@ -103,8 +106,15 @@ fn run(cx: &mut VisualTestContext, step: &Value) {
 /// The demo's window (its key bindings set up as at launch) with a screen reader on, showing the screen whose tab is `tab` (clicked with the mouse, which
 /// also focuses the screen's first control).
 fn open<'a>(cx: &'a mut TestAppContext, tab: &str) -> &'a mut VisualTestContext {
-    cx.update(launch);
-    let (_, cx) = cx.add_window_view(|_, cx| Demo::new(cx));
+    let row = *behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
+    cx.update(|cx| {
+        launch(cx);
+        Theme::neutral(Appearance::Light, &row).set(cx);
+    });
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let demo = cx.new(|cx| Demo::new(row, cx));
+        Root::new(demo, window, cx)
+    });
     cx.simulate_a11y_activation();
     run(cx, &serde_json::json!(["click", tab]));
     cx

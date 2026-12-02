@@ -8,7 +8,7 @@
 // Commands (coordinates in CSS px):
 //   ["launch"]                 load the page afresh, wait for "window open", turn semantics on (the placeholder a
 //                              screen reader activates, web-a11y.md)
-//   ["dump"]                   every semantics element with an id: [{id, role, name, value, toggled, focused, bounds}]
+//   ["dump"]                   every semantics element with an id: [{id, role, name, value, toggled, focused: null, bounds}]
 //   ["click", x, y]            a left mouse click    ["tap", x, y]   a touch tap
 //   ["key", "Enter"]           a key press (Playwright's key names)    ["type", "Ada"]   text typed
 //   ["a11y", id, "Click"]      a screen reader's activation of the element: a click on it
@@ -49,7 +49,7 @@ page.on("pageerror", (error) => logs.push(`page error: ${error.message}`));
 // The element a screen reader reads for a node: the node's own, or the input inside it (text fields, sliders).
 const element = (id) => `(() => {
   const e = document.querySelector('[px-semantics-identifier="${id}"]');
-  return e?.querySelector("input") ?? e;
+  return e?.querySelector(":scope > input") ?? e;
 })()`;
 
 const commands = {
@@ -63,22 +63,21 @@ const commands = {
     await page.waitForSelector("px-semantics-host px-semantics", { state: "attached", timeout: 20000 });
     await sleep(500);
   },
+  // Names as a screen reader gets them: aria-label, else the element's text (parallax-web writes a leaf's label as
+  // text). Focus is not reported: GPUI's focus reaches the DOM only for text fields (their IME mirror).
   dump: () =>
     page.evaluate(() =>
       [...document.querySelectorAll("[px-semantics-identifier]")].map((node) => {
-        const input = node.querySelector("input");
+        const input = node.querySelector(":scope > input");
         const read = input ?? node;
         const box = node.getBoundingClientRect();
-        const active = document.activeElement;
-        const focusedId = active?.closest?.("[px-semantics-identifier]")?.getAttribute("px-semantics-identifier");
         return {
           id: node.getAttribute("px-semantics-identifier"),
           role: read.getAttribute("role") ?? (input ? "textbox" : null),
-          name: read.getAttribute("aria-label") ?? node.getAttribute("aria-label"),
+          name: read.getAttribute("aria-label") ?? node.getAttribute("aria-label") ?? (node.textContent.trim() || null),
           value: input ? input.value : null,
           toggled: read.getAttribute("aria-checked"),
-          expanded: read.getAttribute("aria-expanded"),
-          focused: focusedId === node.getAttribute("px-semantics-identifier"),
+          focused: null,
           bounds: [box.left, box.top, box.width, box.height],
         };
       }),

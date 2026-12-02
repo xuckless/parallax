@@ -2,16 +2,18 @@
 //! stable id, the ids a11y/expected.json's rows use (docs/examples-widgets.md).
 
 use parallax::gpui::{
-    AnyElement, Context, Entity, FocusHandle, Role, Window, accesskit::Live, div, prelude::*, px,
+    AnyElement, Context, Div, Entity, FocusHandle, Role, Stateful, Window, accesskit::Live, div,
+    prelude::*,
 };
+use parallax::parallax_widgets::{ActiveTheme, Button, ButtonVariant, Popover};
 
 use crate::{
     Demo,
-    stand_in::{self, Palette, TextField, node},
+    stand_in::{TextField, node},
 };
 
 /// A screen draws from the demo's state; its listeners change that state.
-type Draw = fn(&Demo, &Palette, &mut Window, &mut Context<Demo>) -> AnyElement;
+type Draw = fn(&Demo, &mut Window, &mut Context<Demo>) -> AnyElement;
 
 /// One tab: its node's id and label, how it draws, and which control takes focus when it opens (so a keyboard user
 /// lands on the screen; `None`: nothing to focus yet).
@@ -40,47 +42,37 @@ pub const SCREENS: [Screen; 6] = [
     Screen {
         tab: "tab-select",
         label: "Select",
-        draw: |_, _, _, _| coming("screen-select", "Select and Combobox"),
+        draw: |_, _, cx| coming("screen-select", "Select and Combobox", cx),
         first: |_, _| None,
     },
     // batch 2: tooltip, menu, dialog, sheet (overlays lane).
     Screen {
         tab: "tab-overlays",
         label: "Overlays",
-        draw: |_, _, _, _| coming("screen-overlays", "Tooltip, Menu, Dialog and Sheet"),
+        draw: |_, _, cx| coming("screen-overlays", "Tooltip, Menu, Dialog and Sheet", cx),
         first: |_, _| None,
     },
     // batch 2: calendar + date picker (dates lane).
     Screen {
         tab: "tab-dates",
         label: "Dates",
-        draw: |_, _, _, _| coming("screen-dates", "Calendar and Date picker"),
+        draw: |_, _, cx| coming("screen-dates", "Calendar and Date picker", cx),
         first: |_, _| None,
     },
-    // batch 2: slider, switch, checkbox, radio (controls lane).
+    // batch 2: slider, switch, checkbox, radio (toggles lane).
     Screen {
         tab: "tab-controls",
         label: "Controls",
-        draw: |_, _, _, _| coming("screen-controls", "Slider, Switch, Checkbox and Radio"),
+        draw: |_, _, cx| coming("screen-controls", "Slider, Switch, Checkbox and Radio", cx),
         first: |_, _| None,
     },
 ];
 
-/// Whether a popover shows.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Popover {
-    Closed,
-    Open,
-}
-
 /// Each screen's state.
 pub struct Screens {
-    /// Buttons: how often "Save" was pressed, its focus, the popover and its trigger's focus.
+    /// Buttons: how often "Save" was pressed, and its focus (the screen's first control).
     saved: usize,
     save: FocusHandle,
-    popover: Popover,
-    details: FocusHandle,
-    close: FocusHandle,
     /// Text field.
     name: Entity<TextField>,
 }
@@ -90,82 +82,82 @@ impl Screens {
         Self {
             saved: 0,
             save: cx.focus_handle().tab_stop(true),
-            popover: Popover::Closed,
-            details: cx.focus_handle().tab_stop(true),
-            close: cx.focus_handle().tab_stop(true),
             name: cx.new(|cx| TextField::new("field-name", "Name", cx)),
         }
     }
 }
 
 /// A screen's column: its id names the screen's node, so a check knows which screen shows.
-fn column(id: &'static str, label: &'static str) -> parallax::gpui::Stateful<parallax::gpui::Div> {
+fn column(id: &'static str, label: &'static str, cx: &Context<Demo>) -> Stateful<Div> {
     node(id)
         .role(Role::Group)
         .aria_label(label)
         .flex()
         .flex_col()
-        .gap(px(16.))
+        .gap(cx.theme().size.overlay_padding)
 }
 
 /// A batch 2 spot: the screen's label until its lane fills it.
-fn coming(id: &'static str, label: &'static str) -> AnyElement {
-    column(id, label)
+fn coming(id: &'static str, label: &'static str, cx: &mut Context<Demo>) -> AnyElement {
+    column(id, label, cx)
         .child(format!("{label}: coming in batch 2"))
         .into_any_element()
 }
 
 /// Buttons and the popover: "Save" counts presses into a polite live status; "Details" opens a popover whose
 /// "Close" (or Escape) shuts it and gives focus back to "Details".
-fn buttons(demo: &Demo, palette: &Palette, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
-    let screens = &demo.screens;
-    let saved = match screens.saved {
+fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let saved = match demo.screens.saved {
         1 => "Saved 1 time".to_string(),
         n => format!("Saved {n} times"),
     };
-    let close = |demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>| {
-        demo.screens.popover = Popover::Closed;
-        window.focus(&demo.screens.details, cx);
-        cx.notify();
-    };
-    let entity = cx.entity();
-    let open = screens.popover == Popover::Open;
-    let details = stand_in::button("popover-trigger", "Details", &screens.details, palette)
-        .aria_expanded(open)
-        .on_click(cx.listener(move |demo, _, window, cx| {
-            demo.screens.popover = match demo.screens.popover {
-                Popover::Closed => Popover::Open,
-                Popover::Open => Popover::Closed,
-            };
-            if demo.screens.popover == Popover::Open {
-                window.focus(&demo.screens.close, cx);
-            }
+    let save = Button::new("button-save")
+        .accessibility_id("button-save")
+        .accessibility_label("Save")
+        .variant(ButtonVariant::Primary)
+        .track_focus(&demo.screens.save)
+        .child("Save")
+        .on_click(cx.listener(|demo, _, _, cx| {
+            demo.screens.saved += 1;
             cx.notify();
         }));
-    let panel = div()
-        .flex()
-        .flex_col()
-        .gap(px(12.))
-        .child("Saved files stay on this device.")
-        .child(
-            stand_in::button("popover-close", "Close", &screens.close, palette)
-                .on_click(cx.listener(move |demo, _, window, cx| close(demo, window, cx))),
+    // The popover's dialog node has no accessibility id of its own (Popover takes none): its content's group,
+    // `popover-body`, stands for it in the table.
+    let details = Popover::new("popover")
+        .label("Details")
+        .trigger(
+            Button::new("popover-trigger")
+                .accessibility_id("popover-trigger")
+                .accessibility_label("Details")
+                .variant(ButtonVariant::Secondary)
+                .child("Details"),
         )
-        .into_any_element();
-    column("screen-buttons", "Buttons and Popover")
+        .content(|_, _, cx| {
+            let state = cx.entity();
+            node("popover-body")
+                .role(Role::Group)
+                .aria_label("Details panel")
+                .flex()
+                .flex_col()
+                .gap(cx.theme().size.overlay_offset)
+                .child("Saved files stay on this device.")
+                .child(
+                    Button::new("popover-close")
+                        .accessibility_id("popover-close")
+                        .accessibility_label("Close")
+                        .child("Close")
+                        .on_click(move |_, window, cx| {
+                            state.update(cx, |state, cx| state.dismiss(window, cx))
+                        }),
+                )
+        });
+    column("screen-buttons", "Buttons and Popover", cx)
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(16.))
-                .child(
-                    stand_in::button("button-save", "Save", &screens.save, palette).on_click(
-                        cx.listener(|demo, _, _, cx| {
-                            demo.screens.saved += 1;
-                            cx.notify();
-                        }),
-                    ),
-                )
+                .gap(cx.theme().size.overlay_padding)
+                .child(save)
                 .child(
                     node("button-status")
                         .role(Role::Status)
@@ -174,25 +166,13 @@ fn buttons(demo: &Demo, palette: &Palette, _: &mut Window, cx: &mut Context<Demo
                         .child(saved),
                 ),
         )
-        .child(
-            div()
-                .flex()
-                .child(div().child(details).when(open, |trigger| {
-                    trigger.child(stand_in::popover(
-                        "popover",
-                        "Details",
-                        panel,
-                        move |window, cx| entity.update(cx, |demo, cx| close(demo, window, cx)),
-                        palette,
-                    ))
-                })),
-        )
+        .child(div().flex().child(details))
         .into_any_element()
 }
 
 /// The text field, alone: what is typed shows in it and is its accessible value.
-fn text_field(demo: &Demo, _: &Palette, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
-    column("screen-text-field", "Text fields")
+fn text_field(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    column("screen-text-field", "Text fields", cx)
         .child(demo.screens.name.clone())
         .into_any_element()
 }
