@@ -53,7 +53,8 @@ ROLES = {
     "web": {"Button": "button", "Dialog": "dialog", "Group": "group", "Status": "status", "Switch": "switch",
             "Tab": "tab", "TabList": "tablist", "TextInput": "textbox", "ComboBox": "combobox", "ListBox": "listbox",
             "ListBoxOption": "option", "AlertDialog": "alertdialog", "Menu": "menu", "MenuItem": "menuitem",
-            "MenuItemCheckBox": "menuitemcheckbox", "MenuItemRadio": "menuitemradio", "Tooltip": ""},
+            "MenuItemCheckBox": "menuitemcheckbox", "MenuItemRadio": "menuitemradio", "Tooltip": "",
+            "CheckBox": "checkbox", "RadioGroup": "radiogroup", "RadioButton": "radio", "Slider": "slider"},
 }
 
 # Key (GPUI's keystroke syntax, as the table writes it) → each tool's name or codes for it: Playwright's key name,
@@ -63,6 +64,11 @@ ROLES = {
 KEYS = {
     "enter": {"web": "Enter", "evdev": [28], "android": ["KEYCODE_ENTER"], "hid": [40], "vk": [13]},
     "down": {"web": "ArrowDown", "evdev": [108], "android": ["KEYCODE_DPAD_DOWN"], "hid": [81], "vk": [40]},
+    "up": {"web": "ArrowUp", "evdev": [103], "android": ["KEYCODE_DPAD_UP"], "hid": [82], "vk": [38]},
+    "right": {"web": "ArrowRight", "evdev": [106], "android": ["KEYCODE_DPAD_RIGHT"], "hid": [79], "vk": [39]},
+    "left": {"web": "ArrowLeft", "evdev": [105], "android": ["KEYCODE_DPAD_LEFT"], "hid": [80], "vk": [37]},
+    "home": {"web": "Home", "evdev": [102], "android": ["KEYCODE_MOVE_HOME"], "hid": [74], "vk": [36]},
+    "end": {"web": "End", "evdev": [107], "android": ["KEYCODE_MOVE_END"], "hid": [77], "vk": [35]},
     "space": {"web": " ", "evdev": [57], "android": ["KEYCODE_SPACE"], "hid": [44], "vk": [32]},
     "tab": {"web": "Tab", "evdev": [15], "android": ["KEYCODE_TAB"], "hid": [43], "vk": [9]},
     "shift-tab": {"web": "Shift+Tab", "evdev": [42, 15], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_TAB"],
@@ -380,6 +386,9 @@ def unsupported(backend, step):
         return f"no {args[0]} key on {backend.api}"
     if verb == "a11y" and args[1] not in backend.a11y_verbs:
         return f"no screen-reader {args[1]} on {backend.api}"
+    # Every backend's SetValue types text; a slider's numeric SetValue is the host test's.
+    if verb == "a11y" and args[1] == "SetValue" and "value" not in (args[2] if len(args) > 2 else {}):
+        return f"no numeric SetValue on {backend.api}"
     return None
 
 
@@ -389,7 +398,7 @@ class Run:
         self.table = table
         # The table's names and roles by id, from every row (a `nodes` row wins): a name-matched API finds a row
         # without a name by them.
-        rows = table["nodes"] + [row for check in table["checks"] for row in check["expect"]]
+        rows = table["nodes"] + [row for check in table["checks"] for row in check.get("expect", [])]
         self.names = {row["id"]: row["name"] for row in reversed(rows) if "name" in row}
         self.roles = {row["id"]: row["role"] for row in reversed(rows) if "role" in row}
         self.failures = 0
@@ -515,7 +524,7 @@ class Run:
                     self.perform(step)
                     time.sleep(0.5)
                 focus = row.get("focus")
-                self.report(name, self.settle(row["expect"], focus))
+                self.report(name, self.settle(row.get("expect", []), focus))
             except RuntimeError as error:
                 self.report(name, [str(error)])
 
