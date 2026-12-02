@@ -1,0 +1,83 @@
+Let the app tell the platform whether it handles back.
+
+What: `Window::set_framework_handles_back(bool)` (Flutter's `SystemNavigator.setFrameworkHandlesBack`) and its
+getter `Window::framework_handles_back()`. The window remembers the value (starting `false`) and passes changes only
+to `PlatformWindow::set_framework_handles_back`, a no-op by default. parallax-android implements it (registers or
+unregisters the Activity's `OnBackInvokedCallback`, as Flutter's FlutterActivity does); gpui_web implements it in
+patch 0101 (installs Flutter's single-entry browser history the first time it is `true`).
+
+Why: Android 13+ decides before a back gesture starts whether the app gets it (predictive back: the system shows the
+back-to-home animation only when no callback is registered), so the app must say so ahead of time; per gesture
+claiming (`on_back_gesture`) answers too late. The window is the only per-window path from app code (the page stack
+in parallax-motion, platform-agnostic) to its platform window; neither a Parallax crate nor an extension trait can
+reach `PlatformWindow`. No cfg: the setter is core and the same on every platform.
+
+Test: through parallax-motion's navigator tests (the navigator sets it on push and pop) and the platforms' own.
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+index f714bcc..64bc36b 100644
+--- a/gpui-pre/src/platform.rs
++++ b/gpui-pre/src/platform.rs
+@@ -1587,6 +1587,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// follows it.
+     fn set_gesture_tuning(&self, _tuning: crate::GestureTuning) {}
+ 
++    /// Whether the app handles back itself changed
++    /// ([`Window::set_framework_handles_back`](crate::Window::set_framework_handles_back)).
++    /// The default ignores it: platforms without a system back (desktops, iOS,
++    /// whose edge swipe the app claims per gesture) need no notice.
++    fn set_framework_handles_back(&self, _framework_handles_back: bool) {}
++
+     /// Initialize the accessibility adapter with callbacks.
+     fn a11y_init(&self, _callbacks: A11yCallbacks) {}
+ 
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 1c94f73..21eaf03 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -1332,6 +1332,8 @@ pub struct Window {
+     pub(crate) window_profiler: profiler::WindowProfiler,
+     last_input_modality: InputModality,
+     touch_gestures: TouchGestureRecognizer,
++    /// Whether the app takes back presses ([`Window::set_framework_handles_back`]).
++    framework_handles_back: bool,
+     touch_prediction_enabled: bool,
+     /// `Some` only while a pointer event is being dispatched.
+     pointer_source: Option<PointerSource>,
+@@ -2624,6 +2626,7 @@ impl Window {
+             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
+             last_input_modality: InputModality::Mouse,
+             touch_gestures: TouchGestureRecognizer::new(gesture_tuning),
++            framework_handles_back: false,
+             touch_prediction_enabled: true,
+             pointer_source: None,
+             touch_routes: FxHashMap::default(),
+@@ -4112,6 +4115,26 @@ impl Window {
+         self.platform_window.set_gesture_tuning(tuning);
+     }
+ 
++    /// Tells the platform whether the app handles back itself (Flutter's
++    /// `SystemNavigator.setFrameworkHandlesBack`): a page stack calls it with
++    /// `true` while it can pop or a page vetoes pops. Android then routes back
++    /// presses and predictive back gestures to the app as
++    /// [`BackGestureEvent`](crate::BackGestureEvent)s instead of finishing the
++    /// Activity; the web traps the browser's back button. Starts `false`; the
++    /// platform window hears only changes.
++    pub fn set_framework_handles_back(&mut self, framework_handles_back: bool) {
++        if self.framework_handles_back != framework_handles_back {
++            self.framework_handles_back = framework_handles_back;
++            self.platform_window
++                .set_framework_handles_back(framework_handles_back);
++        }
++    }
++
++    /// The last [`Window::set_framework_handles_back`].
++    pub fn framework_handles_back(&self) -> bool {
++        self.framework_handles_back
++    }
++
+     /// The current state of the keyboard's modifiers
+     pub fn modifiers(&self) -> Modifiers {
+         self.modifiers
