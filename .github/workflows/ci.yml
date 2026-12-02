@@ -452,7 +452,8 @@ jobs:
       - run: scripts/motion-idle-check.sh macos
       # Gate 8 on macOS is an owner check (the AX API needs Accessibility access, docs/widgets-checks.md): the demo
       # opens here.
-      - run: scripts/run-check.sh --log widgets-macos.log examples/widgets "widgets: window open" -- cargo parallax run macos
+      - run: |
+          scripts/run-check.sh --log widgets-macos.log examples/widgets "widgets: window open" -- cargo parallax run macos
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
