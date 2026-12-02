@@ -123,6 +123,7 @@ pub struct Avatar {
     status: Option<AvatarStatus>,
     status_slot: Option<AnyElement>,
     accessibility_label: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
 }
 
 impl Default for Avatar {
@@ -144,6 +145,7 @@ impl Avatar {
             status: None,
             status_slot: None,
             accessibility_label: None,
+            accessibility_id: None,
         }
     }
 
@@ -191,6 +193,12 @@ impl Avatar {
     /// The accessible name, instead of the name and status.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// The identifier accessibility clients and UI tests see for the avatar.
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -285,6 +293,7 @@ impl RenderOnce for Avatar {
             .flex_none()
             .size(diameter)
             .rounded(radius.full)
+            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .map(|this| match label {
                 Some(label) => this.role(Role::Image).aria_label(label),
                 // No name: decorative, as an `<img alt="">`.
@@ -319,6 +328,7 @@ pub struct AvatarGroup {
     size: AvatarSize,
     limit: usize,
     label: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
 }
 
 impl AvatarGroup {
@@ -330,6 +340,7 @@ impl AvatarGroup {
             size: AvatarSize::Medium,
             limit: 3,
             label: None,
+            accessibility_id: None,
         }
     }
 
@@ -352,6 +363,12 @@ impl AvatarGroup {
     /// Every avatar's size.
     pub fn size(mut self, size: AvatarSize) -> Self {
         self.size = size;
+        self
+    }
+
+    /// The identifier accessibility clients and UI tests see for the group.
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -421,6 +438,7 @@ impl RenderOnce for AvatarGroup {
             .id(self.id)
             .role(Role::Group)
             .when_some(self.label, |this, label| this.aria_label(label))
+            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .flex()
             .when(!rtl, |this| this.flex_row_reverse())
             .justify_end()

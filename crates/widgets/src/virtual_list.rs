@@ -25,6 +25,7 @@ use crate::{
     actions::{
         Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
     },
+    menu::ShowContextMenu,
     refresh::RefreshInput,
     scroll_view::{IndicatorSlot, Refresh, RefreshHandler, Refresher, ScrollViewMotion, indicator},
     select_list::PAGE_SIZE,
@@ -55,6 +56,8 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("space", Confirm { secondary: true }, Some(CONTEXT)),
         KeyBinding::new("ctrl-a", SelectAll, Some(CONTEXT)),
         KeyBinding::new("cmd-a", SelectAll, Some(CONTEXT)),
+        KeyBinding::new("shift-f10", ShowContextMenu, Some(CONTEXT)),
+        KeyBinding::new("menu", ShowContextMenu, Some(CONTEXT)),
         KeyBinding::new("f5", Refresh, Some(CONTEXT)),
         KeyBinding::new("ctrl-r", Refresh, Some(CONTEXT)),
         KeyBinding::new("cmd-r", Refresh, Some(CONTEXT)),
@@ -210,6 +213,8 @@ fn choose(mode: SelectionMode, selected: &BTreeSet<RowIndex>, row: RowIndex) -> 
 /// position and the pull to refresh.
 pub struct VirtualListState {
     focus: FocusHandle,
+    /// Lent to the highlighted row, so Shift+F10 on the list opens that row's context menu (its swipe actions).
+    row_focus: FocusHandle,
     list: gpui::ListState,
     layout: Layout,
     mode: SelectionMode,
@@ -236,6 +241,7 @@ impl VirtualListState {
         let tokens = cx.theme().motion.clone();
         Self {
             focus: cx.focus_handle().tab_stop(true),
+            row_focus: cx.focus_handle(),
             list: gpui::ListState::new(layout.len(), ListAlignment::Top, px(200.)),
             layout,
             mode: SelectionMode::None,
@@ -379,6 +385,7 @@ pub struct VirtualList {
     indicator: Option<IndicatorSlot>,
     label: Option<SharedString>,
     refresh_label: SharedString,
+    accessibility_id: Option<SharedString>,
 }
 
 impl VirtualList {
@@ -398,6 +405,7 @@ impl VirtualList {
             indicator: None,
             label: None,
             refresh_label: "Refresh".into(),
+            accessibility_id: None,
         }
     }
 
@@ -459,6 +467,12 @@ impl VirtualList {
         self
     }
 
+    /// The identifier accessibility clients and UI tests see for the list (its refresh button: the id and `-refresh`).
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
+        self
+    }
+
     /// The refresh button's accessible name (default "Refresh").
     pub fn refresh_label(mut self, label: impl Into<SharedString>) -> Self {
         self.refresh_label = label.into();
@@ -505,10 +519,11 @@ impl RenderOnce for VirtualList {
             None => motion,
         };
         let state = self.state.clone();
-        let (focus, list_state, refresher, layout, mode) = {
+        let (focus, row_focus, list_state, refresher, layout, mode) = {
             let state = state.read(cx);
             (
                 state.focus.clone(),
+                state.row_focus.clone(),
                 state.list.clone(),
                 state.refresher.clone(),
                 state.layout.clone(),
@@ -523,6 +538,7 @@ impl RenderOnce for VirtualList {
         let (list_style, separators) = (self.list_style, self.separators);
         let items = {
             let (state, layout, focus) = (state.clone(), layout.clone(), focus.clone());
+            let row_focus = row_focus.clone();
             move |index: usize, window: &mut Window, cx: &mut App| -> AnyElement {
                 match layout.item(index) {
                     Some(Item::Header(section)) => match &header {
@@ -549,6 +565,7 @@ impl RenderOnce for VirtualList {
                         let pick = state.clone();
                         let focus = focus.clone();
                         row(ix, window, cx)
+                            .when(active, |row| row.track_focus(&row_focus))
                             .listbox_option(active, &focus)
                             .in_list(list_style, separators, last)
                             .when(mode != SelectionMode::None, |row| row.selected(selected))
@@ -593,6 +610,7 @@ impl RenderOnce for VirtualList {
         let indicator = self.refresh.is_some().then(|| {
             indicator(
                 &self.id,
+                self.accessibility_id.clone(),
                 frame,
                 self.refresh_label.clone(),
                 self.indicator.as_ref(),
@@ -618,6 +636,9 @@ impl RenderOnce for VirtualList {
             .min_h_0()
             .role(Role::ListBox)
             .when_some(self.label, |this, label| this.aria_label(label))
+            .when_some(self.accessibility_id.clone(), |this, id| {
+                this.accessibility_id(id)
+            })
             .key_context(CONTEXT)
             .track_focus(&focus)
             .border(ring_width)
@@ -649,7 +670,12 @@ impl RenderOnce for VirtualList {
             })
             .on_action({
                 let state = state.clone();
-                move |confirm: &Confirm, _, cx| {
+                move |confirm: &Confirm, window, cx| {
+                    // A focused row (after its context menu) clicks itself on Enter and Space.
+                    if !state.read(cx).focus.is_focused(window) {
+                        cx.propagate();
+                        return;
+                    }
                     state.update(cx, |state, cx| {
                         // Enter acts on the row (and chooses it in a single-selection list); Space chooses, or acts
                         // in a list without selection.
@@ -661,6 +687,18 @@ impl RenderOnce for VirtualList {
                             false => cx.emit(VirtualListEvent::Activate(row)),
                         }
                     })
+                }
+            })
+            .on_action({
+                let (state, focus) = (state.clone(), focus.clone());
+                move |_: &ShowContextMenu, window, cx| {
+                    // From the list itself only: the highlighted row, once focused, takes it (or lets it pass).
+                    if !focus.is_focused(window) || state.read(cx).active.is_none() {
+                        return;
+                    }
+                    let row = state.read(cx).row_focus.clone();
+                    window.focus(&row, cx);
+                    window.dispatch_action(Box::new(ShowContextMenu), cx);
                 }
             })
             .on_action({
@@ -875,7 +913,7 @@ mod tests {
     };
 
     use crate::{
-        ListRow,
+        ListRow, SwipeAction,
         button::tests::{press, tap},
         test_support::init_with_theme,
     };
@@ -888,19 +926,26 @@ mod tests {
         state: Entity<VirtualListState>,
         built: Rc<Cell<usize>>,
         refreshes: Rc<Cell<usize>>,
+        deleted: Rc<Cell<usize>>,
         build: Build,
     }
 
     impl Render for Inbox {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let (built, refreshes) = (self.built.clone(), self.refreshes.clone());
+            let deleted = self.deleted.clone();
             let list = VirtualList::new("inbox", &self.state)
                 .label("Inbox")
                 .size_full()
                 .row(move |ix, _, _| {
                     built.set(built.get() + 1);
+                    let deleted = deleted.clone();
                     ListRow::new(("mail", ix.section * 1000 + ix.row))
                         .title(format!("Mail {}.{}", ix.section, ix.row))
+                        .trailing_actions([SwipeAction::new("Delete", move |_, _| {
+                            deleted.set(deleted.get() + 1)
+                        })
+                        .destructive()])
                 })
                 .header(|section, _, _| ["Pinned", "All"][section].into_any_element())
                 .on_refresh(move |_, _| {
@@ -918,12 +963,17 @@ mod tests {
         state: Entity<VirtualListState>,
         built: Rc<Cell<usize>>,
         refreshes: Rc<Cell<usize>>,
+        deleted: Rc<Cell<usize>>,
         events: Events,
     }
 
     fn open(cx: &mut TestAppContext, build: Build) -> Opened<'_> {
         cx.update(init_with_theme);
-        let (built, refreshes) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+        let (built, refreshes, deleted) = (
+            Rc::new(Cell::new(0)),
+            Rc::new(Cell::new(0)),
+            Rc::new(Cell::new(0)),
+        );
         let events: Events = Rc::default();
         let state = cx.update(|cx| {
             cx.new(|cx| {
@@ -939,10 +989,12 @@ mod tests {
         });
         let (_, cx) = cx.add_window_view({
             let (state, built, refreshes) = (state.clone(), built.clone(), refreshes.clone());
+            let deleted = deleted.clone();
             move |_, _| Inbox {
                 state,
                 built,
                 refreshes,
+                deleted,
                 build,
             }
         });
@@ -953,6 +1005,7 @@ mod tests {
             state,
             built,
             refreshes,
+            deleted,
             events,
         }
     }
@@ -1024,6 +1077,24 @@ mod tests {
         assert_eq!(option.role(), A11yRole::ListBoxOption);
         assert_eq!(option.is_selected(), Some(true));
         assert_eq!(list.active_descendant(), Some(active));
+    }
+
+    /// The keyboard's way to a row's swipe actions: Shift+F10 on the list opens the highlighted row's context menu.
+    #[gpui::test]
+    fn shift_f10_opens_the_highlighted_rows_actions(cx: &mut TestAppContext) {
+        let Opened {
+            cx, state, deleted, ..
+        } = open(cx, |list| list);
+        let focus = state.read_with(cx, |state, _| state.focus.clone());
+        cx.update(|window, cx| window.focus(&focus, cx));
+        press(cx, "down");
+        press(cx, "shift-f10");
+        let item = live(cx)
+            .into_iter()
+            .find(|(_, node)| node.label() == Some("Delete") && node.role() == A11yRole::MenuItem);
+        assert!(item.is_some(), "the menu lists the row's Delete");
+        press(cx, "enter");
+        assert_eq!(deleted.get(), 1);
     }
 
     /// A tap on a row chooses it and acts on it; tapping it again in a multiple-selection list unchooses it.

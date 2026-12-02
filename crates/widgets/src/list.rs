@@ -209,6 +209,7 @@ pub struct List {
     parts: PartStyles<ListPart>,
     motion: Option<Rc<dyn Fn(ListMotion) -> ListMotion>>,
     label: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
     sections: Vec<ListSection>,
 }
 
@@ -222,6 +223,7 @@ impl List {
             parts: PartStyles::default(),
             motion: None,
             label: None,
+            accessibility_id: None,
             sections: Vec::new(),
         }
     }
@@ -241,6 +243,12 @@ impl List {
     /// The list's accessible name.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// The identifier accessibility clients and UI tests see for the list.
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -304,6 +312,7 @@ impl RenderOnce for List {
             .id(self.id)
             .role(Role::List)
             .when_some(self.label, |this, label| this.aria_label(label))
+            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .flex()
             .flex_col()
             .gap(gap)
@@ -499,6 +508,7 @@ pub struct ListRow {
     trailing_actions: Vec<SwipeAction>,
     full_swipe: bool,
     accessibility_label: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
     role: Option<Role>,
     focus: Option<FocusHandle>,
     /// In a virtual list: the list's focus handle, which this row is the active descendant of while highlighted.
@@ -527,6 +537,7 @@ impl ListRow {
             trailing_actions: Vec::new(),
             full_swipe: true,
             accessibility_label: None,
+            accessibility_id: None,
             role: None,
             focus: None,
             list_focus: None,
@@ -612,6 +623,12 @@ impl ListRow {
     /// The name screen readers read instead of the title.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// The identifier accessibility clients and UI tests see for the row (its swipe actions: the id, `-action-` and the action's index; their menu items: `-menu-` and the index, leading actions first).
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -1010,6 +1027,7 @@ impl ListRow {
             .refine_style(&resolve(ListPart::Row));
 
         // The actions a swipe reveals, behind the surface, as wide as the row has moved.
+        let accessibility_id = self.accessibility_id.clone();
         let action_panel = |actions: &Vec<SwipeAction>, right: bool| {
             let shown = match right {
                 true => (-offset).max(0.),
@@ -1036,6 +1054,9 @@ impl ListRow {
                         let state = state.clone();
                         div()
                             .id(("swipe-action", index))
+                            .when_some(accessibility_id.clone(), |this, id| {
+                                this.accessibility_id(format!("{id}-action-{index}"))
+                            })
                             .role(Role::Button)
                             .aria_label(action.label.clone())
                             .flex()
@@ -1174,6 +1195,9 @@ impl ListRow {
             .relative()
             .overflow_hidden()
             .role(role)
+            .when_some(self.accessibility_id.clone(), |this, id| {
+                this.accessibility_id(id)
+            })
             .when_some(label, |this, label| this.aria_label(label))
             .when_some(self.subtitle, |this, subtitle| {
                 this.aria_description(subtitle)
@@ -1183,8 +1207,10 @@ impl ListRow {
             .when_some(self.list_focus.filter(|_| self.active), |this, list| {
                 this.aria_active_descendant_for(&list)
             })
-            .when(interactive && self.role.is_none(), |this| {
-                this.track_focus(&focus.clone().tab_stop(true))
+            // A list row is a Tab stop; a virtual list's option is not (the list is), but takes focus while its
+            // context menu opens and closes, so the menu's keys and focus return reach it.
+            .when(interactive, |this| {
+                this.track_focus(&focus.clone().tab_stop(self.role.is_none()))
                     .focus_visible(move |style| {
                         let mut style = style.border_color(colors.ring);
                         gpui::Refineable::refine(&mut style, &focus_ring);
@@ -1249,10 +1275,14 @@ impl ListRow {
             }
         });
         ContextMenu::new(ElementId::Name(format!("{}-actions", self.id).into()))
-            .items(actions.into_iter().map(|action| {
+            .items(actions.into_iter().enumerate().map(|(index, action)| {
                 let handler = action.handler.clone();
                 let item = MenuItem::new(action.label.clone())
                     .on_select(move |window, cx| handler(window, cx));
+                let item = match &self.accessibility_id {
+                    Some(id) => item.accessibility_id(format!("{id}-menu-{index}")),
+                    None => item,
+                };
                 match action.destructive {
                     true => item.danger(),
                     false => item,

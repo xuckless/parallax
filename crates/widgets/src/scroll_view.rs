@@ -326,6 +326,7 @@ pub(crate) struct IndicatorFrame {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn indicator(
     id: &ElementId,
+    accessibility_id: Option<SharedString>,
     frame: IndicatorFrame,
     label: SharedString,
     slot: Option<&IndicatorSlot>,
@@ -352,6 +353,9 @@ pub(crate) fn indicator(
     div()
         .id(ElementId::Name(format!("{id}-refresh").into()))
         .role(Role::Button)
+        .when_some(accessibility_id, |this, id| {
+            this.accessibility_id(format!("{id}-refresh"))
+        })
         .aria_label(label)
         .aria_busy(busy)
         // A listener, not a click: an idle indicator sits above the viewport, where a click at its centre lands on
@@ -435,6 +439,7 @@ pub struct ScrollView {
     refresh_label: SharedString,
     handle: Option<ScrollHandle>,
     focus: Option<FocusHandle>,
+    accessibility_id: Option<SharedString>,
 }
 
 /// Per-scroll-view state kept across frames.
@@ -458,6 +463,7 @@ impl ScrollView {
             refresh_label: "Refresh".into(),
             handle: None,
             focus: None,
+            accessibility_id: None,
         }
     }
 
@@ -483,6 +489,12 @@ impl ScrollView {
     /// The scroll view's accessible name.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// The identifier accessibility clients and UI tests see for the scroll view (its refresh button: the id and `-refresh`).
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -627,6 +639,7 @@ impl RenderOnce for ScrollView {
         let indicator = self.refresh.is_some().then(|| {
             indicator(
                 &self.id,
+                self.accessibility_id.clone(),
                 frame,
                 self.refresh_label.clone(),
                 self.indicator.as_ref(),
@@ -663,6 +676,9 @@ impl RenderOnce for ScrollView {
                     .id(ElementId::Name(format!("{}-viewport", self.id).into()))
                     .role(Role::ScrollView)
                     .when_some(self.label, |this, label| this.aria_label(label))
+                    .when_some(self.accessibility_id.clone(), |this, id| {
+                        this.accessibility_id(id)
+                    })
                     .key_context(CONTEXT)
                     .track_focus(&focus)
                     .track_scroll(&handle)

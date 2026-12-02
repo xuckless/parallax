@@ -95,6 +95,7 @@ pub struct Card {
     on_click: Option<ClickHandler>,
     disabled: bool,
     label: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
 }
 
 impl Card {
@@ -111,6 +112,7 @@ impl Card {
             on_click: None,
             disabled: false,
             label: None,
+            accessibility_id: None,
         }
     }
 
@@ -147,6 +149,12 @@ impl Card {
     /// The card's accessible name (a pressable card's button label; a group's name).
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// The identifier accessibility clients and UI tests see for the card.
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -260,6 +268,7 @@ impl RenderOnce for Card {
             .border_color(colors.border)
             .shadow(shadow)
             .role(role)
+            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .when_some(self.label, |this, label| this.aria_label(label))
             .children(media)
             .children(header)
