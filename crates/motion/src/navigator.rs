@@ -9,7 +9,6 @@
 //! ```
 
 mod back;
-mod controller;
 mod element;
 mod history;
 mod route;
@@ -31,12 +30,12 @@ use gpui::{
 };
 
 pub use back::{BACK_GESTURE_WIDTH, DROPPED_SWIPE_PAGE_ANIMATION_DURATION, MIN_FLING_VELOCITY};
-pub use controller::AnimationStatus;
 pub use route::{
     BackGestureProgress, BackGestureStyle, PageBuilder, PopInvoked, PopInvokedCallback, Route,
     RouteContext, SwipeEdge, TransitionBuilder,
 };
 
+use crate::Error;
 use back::BackInput;
 use history::{Effect, History, Payload};
 
@@ -110,20 +109,6 @@ pub enum PopDisposition {
     DoNotPop,
     /// Nothing here to pop (the first route): the platform handles it (Android finishes the Activity).
     Bubble,
-}
-
-/// What a navigator operation can refuse.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum NavigatorError {
-    #[error("the navigator has no route")]
-    Empty,
-    #[error("route {0:?} is not in the navigator")]
-    NotPresent(RouteId),
-    #[error("no route below {0:?}")]
-    NothingBelow(RouteId),
-    /// Flutter's `_debugCheckCanConsumeResult`: the result is not the type the route was pushed with.
-    #[error("route {route:?} was pushed with another result type")]
-    ResultType { route: RouteRef },
 }
 
 /// A pushed route's result (Flutter's `Future<T?>` from `push`): `Some` when it popped with a result of type `T`,
@@ -226,7 +211,7 @@ impl Navigator {
         result: Option<R>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<Popped<T>, NavigatorError> {
+    ) -> Result<Popped<T>, Error> {
         let (sender, popped, result_type) = completer::<T>();
         let pushed =
             self.history
@@ -257,7 +242,7 @@ impl Navigator {
         route: Route,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<Popped<T>, NavigatorError> {
+    ) -> Result<Popped<T>, Error> {
         let (sender, popped, result_type) = completer::<T>();
         let replaced = self.history.replace(old, route, result_type, sender);
         self.after(window, cx);
@@ -265,11 +250,7 @@ impl Navigator {
     }
 
     /// Pops the top route without a result, ignoring pop guards (`pop`).
-    pub fn pop(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Result<(), NavigatorError> {
+    pub fn pop(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Result<(), Error> {
         let popped = self.history.pop(None);
         self.after(window, cx);
         popped
@@ -281,7 +262,7 @@ impl Navigator {
         result: R,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<(), NavigatorError> {
+    ) -> Result<(), Error> {
         let popped = self.history.pop(payload(result));
         self.after(window, cx);
         popped
@@ -301,7 +282,7 @@ impl Navigator {
         result: R,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<bool, NavigatorError> {
+    ) -> Result<bool, Error> {
         let handled = self.history.maybe_pop(payload(result));
         self.after(window, cx);
         handled
@@ -324,7 +305,7 @@ impl Navigator {
         route: RouteId,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<(), NavigatorError> {
+    ) -> Result<(), Error> {
         let removed = self.history.remove_route(route, None);
         self.after(window, cx);
         removed
@@ -336,7 +317,7 @@ impl Navigator {
         anchor: RouteId,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<(), NavigatorError> {
+    ) -> Result<(), Error> {
         let removed = self.history.remove_route_below(anchor, None);
         self.after(window, cx);
         removed
@@ -348,7 +329,7 @@ impl Navigator {
         route: RouteId,
         can_pop: bool,
         cx: &mut Context<Self>,
-    ) -> Result<(), NavigatorError> {
+    ) -> Result<(), Error> {
         let set = self.history.set_can_pop(route, can_pop);
         cx.notify();
         set

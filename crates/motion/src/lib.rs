@@ -12,7 +12,7 @@ pub use motion::{
     ReduceMotion, Release, Spring, Timing, Transition,
 };
 
-/// Errors of parallax-motion.
+/// Errors of parallax-motion: one enum for the crate (curves and tweens, controllers, the navigator).
 #[derive(Clone, Debug, thiserror::Error, PartialEq)]
 pub enum Error {
     /// An `AnimationController` method that needs a duration ran on a controller with none (Flutter's
@@ -30,4 +30,37 @@ pub enum Error {
     /// `AnimationController::repeat` with a count of zero ("Count shall be greater than zero if not null").
     #[error("AnimationController.repeat() count shall be greater than zero")]
     RepeatCount,
+    /// `CatmullRomSpline` needs at least four control points.
+    #[error("there must be at least four control points to create a CatmullRomSpline, got {0}")]
+    TooFewSplinePoints(usize),
+    /// A spline's tension must be in `0.0..=1.0`.
+    #[error("tension {0} must be between 0.0 and 1.0")]
+    TensionOutOfRange(f64),
+    /// A spline control point or handle is not finite.
+    #[error("the CatmullRomSpline {0} is not finite")]
+    NotFinite(&'static str),
+    /// `CatmullRomCurve::validate_control_points` failed; one reason per broken rule.
+    #[error("control points could not be validated: {}", .0.join("; "))]
+    InvalidControlPoints(Vec<String>),
+    /// A `TweenSequence` needs at least one item.
+    #[error("a TweenSequence needs at least one item")]
+    EmptyTweenSequence,
+    /// Every `TweenSequenceItem` weight must be positive.
+    #[error("TweenSequenceItem weight {0} must be greater than 0.0")]
+    NonPositiveWeight(f32),
+    /// A navigator operation found no route.
+    #[error("the navigator has no route")]
+    NoRoute,
+    /// A navigator operation named a route that is not in the navigator.
+    #[error("route {0:?} is not in the navigator")]
+    RouteNotPresent(navigator::RouteId),
+    /// `Navigator::remove_route_below` on the bottom route.
+    #[error("no route below {0:?}")]
+    NoRouteBelow(navigator::RouteId),
+    /// Flutter's `_debugCheckCanConsumeResult`: a pop's result is not the type the route was pushed with.
+    #[error("route {route:?} was pushed with another result type")]
+    ResultType {
+        /// The route popped.
+        route: navigator::RouteRef,
+    },
 }

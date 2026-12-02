@@ -21,29 +21,6 @@ pub use tween::{
 use gpui::Point;
 use std::f32::consts::PI;
 
-/// Errors from building a curve or a tween sequence whose inputs break Flutter's contract (Flutter asserts these).
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum CurveError {
-    /// `CatmullRomSpline` needs at least four control points.
-    #[error("there must be at least four control points to create a CatmullRomSpline, got {0}")]
-    TooFewSplinePoints(usize),
-    /// A spline's tension must be in `0.0..=1.0`.
-    #[error("tension {0} must be between 0.0 and 1.0")]
-    TensionOutOfRange(f64),
-    /// A spline control point or handle is not finite.
-    #[error("the CatmullRomSpline {0} is not finite")]
-    NotFinite(&'static str),
-    /// `CatmullRomCurve::validate_control_points` failed; one reason per broken rule.
-    #[error("control points could not be validated: {}", .0.join("; "))]
-    InvalidControlPoints(Vec<String>),
-    /// A `TweenSequence` needs at least one item.
-    #[error("a TweenSequence needs at least one item")]
-    EmptyTweenSequence,
-    /// Every `TweenSequenceItem` weight must be positive.
-    #[error("TweenSequenceItem weight {0} must be greater than 0.0")]
-    NonPositiveWeight(f32),
-}
-
 /// An easing curve: maps a unit interval to a unit interval (Flutter's `Curve`).
 ///
 /// Implement `transform_internal`; `transform` adds Flutter's rules: `t == 0.0` and `t == 1.0` come back exactly,

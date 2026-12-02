@@ -14,7 +14,7 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
 
 - **Operations** (`Navigator`): `push`, `pop`, `pop_with(result)`, `maybe_pop` (consults pop guards), `can_pop`,
   `push_replacement`, `push_and_remove_until`, `replace`, `pop_until`, `remove_route`, `remove_route_below`. A result
-  of another type than the route was pushed with is refused (`NavigatorError::ResultType`).
+  of another type than the route was pushed with is refused (`Error::ResultType`, the crate's one error enum).
 - **A route** (`Route`, `PageRouteBuilder`'s defaults): a page builder, optional `transitions` (`buildTransitions`),
   300 ms both ways, `opaque`, `maintain_state`, `can_pop` + `on_pop_invoked` (`PopScope`; change with
   `Navigator::set_can_pop`), `back_gesture` style. With no transition a page appears as its push starts and stays
@@ -31,9 +31,9 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
   One `Lifecycle` enum (Flutter's `_RouteLifecycle` without `staging`/`disposing`) and one `Lifecycle::next(state,
   event)` table. Operations queue observer events and `Effect`s (pop callbacks, results) for the shell.
 - [route.rs](../crates/motion/src/navigator/route.rs): the route's configuration and `RouteContext`.
-- [controller.rs](../crates/motion/src/navigator/controller.rs): a stand-in for the motion lane's
-  `AnimationController` (value, status, `forward`/`reverse`/`animate_to`/`animate_back`, 5% duration under reduce
-  motion). Replace it with `crate::motion`'s when that lands.
+- Each route runs on motion's `AnimationController` ([motion-values.md](motion-values.md#animationcontroller)): its
+  reduce-motion rule (5% of the duration) is the navigator's too; the history passes the OS setting to every
+  controller and ticks them at the frame time.
 - [element.rs](../crates/motion/src/navigator/element.rs): the `Render`: Flutter's `Overlay` rule (routes onstage
   from the top down to the first opaque route whose push finished; below it `maintain_state` routes are built
   invisible), the frame ticker (frames only while a controller runs), and the input listeners.
@@ -50,8 +50,8 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
 | Mouse back button | `MouseButton::Navigate(Back)` (desktop, web) | `maybe_pop` |
 
 `BackGestureStyle::Follow` ends as Cupertino's controller (animate from where the page is, 350 ms); `Predictive` as
-Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duration). The release curve is linear
-until the curves lane lands `fastEaseInToSlowEaseOut`. The velocity comes from patch 0011's tracker, public since
+Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duration). Both release with
+`Curves::FAST_EASE_IN_TO_SLOW_EASE_OUT`. The velocity comes from patch 0011's tracker, public since
 [patch 0099](../patches/0099-public-velocity-tracker.patch).
 
 ## Not yet

@@ -6,14 +6,16 @@
 use std::{any::TypeId, cell::RefCell, rc::Rc, time::Duration};
 
 use futures_channel::oneshot;
+use web_time::Instant;
+
+use crate::Error;
 use gpui::{
     AppContext, BackGestureEvent, BackGesturePhase, BackGestureSource, Context, Empty, IntoElement,
     MouseButton, NavigationDirection, TestAppContext, VisualTestContext, point, px,
 };
 
 use super::{
-    BackGestureStyle, Navigator, NavigatorError, NavigatorEvent, PopDisposition, Route, RouteRef,
-    SwipeEdge,
+    BackGestureStyle, Navigator, NavigatorEvent, PopDisposition, Route, RouteRef, SwipeEdge,
     back::{BackAction, BackGesture, BackInput, Release, animate_forward},
     element::{Stage, visible_routes},
     history::{Effect, History, Lifecycle, LifecycleEvent, Payload},
@@ -425,6 +427,8 @@ struct Harness {
     events: Vec<String>,
     pop_invoked: Vec<(bool, Option<String>)>,
     results: Vec<(&'static str, Option<String>)>,
+    /// The frame clock: the time of the last frame.
+    now: Instant,
 }
 
 fn text(result: &Option<Payload>) -> Option<String> {
@@ -476,6 +480,7 @@ impl Harness {
             events: Vec::new(),
             pop_invoked: Vec::new(),
             results: Vec::new(),
+            now: Instant::now(),
         };
         harness.deliver();
         harness
@@ -587,11 +592,14 @@ impl Harness {
             Op::StartUserGesture => self.history.did_start_user_gesture(),
             Op::Back(input) => self.history.back(input),
             Op::Tick(ms) => {
-                // Frames of 10 ms, as a display would tick.
+                // A frame now (time zero of the runs that just started, Flutter's `pump()`), then frames of 10 ms,
+                // as a display would tick.
+                self.history.tick(self.now);
                 let mut left = ms;
                 while left > 0 {
                     let step = left.min(10);
-                    self.history.tick(Duration::from_millis(step));
+                    self.now += Duration::from_millis(step);
+                    self.history.tick(self.now);
                     left -= step;
                 }
             }
@@ -646,7 +654,7 @@ impl Harness {
                     .expect("the row names a route in the history");
                 let entry = &self.history.entries[index];
                 let actual = (
-                    entry.controller.as_ref().map_or(0., |c| c.value()),
+                    entry.controller.as_ref().map_or(0., |c| c.value() as f32),
                     self.history.animation_value(entry.secondary),
                 );
                 assert!(
@@ -1074,6 +1082,32 @@ fn navigator_scenarios() {
             ],
         ),
         (
+            // Page 2's left edge is 800 * (1 - value), page 1's is -800 / 3 * page 2's value (Flutter: -100 and 500,
+            // then -61 and 614, then -26 and 721, each ±1 px).
+            "Pop gesture snapping is not linear",
+            &["1"],
+            vec![
+                Push("2"),
+                Tick(1000),
+                Back(BackInput::DragStart),
+                Back(drag(500.)),
+                Back(BackInput::DragEnd { velocity: 0. }),
+                Values("2", 0.375, 0.),
+                Values("1", 1., 0.375),
+                UserGesture(true),
+                Tick(50),
+                Values("2", 0.2325, 0.),
+                Values("1", 1., 0.2325),
+                // Rate of change is slowing down.
+                Tick(50),
+                Values("2", 0.0988, 0.),
+                Values("1", 1., 0.0988),
+                Tick(300),
+                UserGesture(false),
+                Stack(&["1"]),
+            ],
+        ),
+        (
             "test edge swipe then drop back at ending point works",
             &["/"],
             vec![
@@ -1175,7 +1209,8 @@ fn navigator_scenarios() {
                 Values("2", 0.7, 0.),
                 Back(BackInput::Commit),
                 Tick(175),
-                Values("2", 0.35, 0.),
+                // Cupertino's release curve, `fastEaseInToSlowEaseOut`, is 94% of the way at half time.
+                Values("2", 0.0404, 0.),
                 Tick(176),
                 Stack(&["1"]),
                 Visible(&[("1", Onstage)]),
@@ -1353,6 +1388,7 @@ fn routes_test_lifecycle_traces() {
             events: Vec::new(),
             pop_invoked: Vec::new(),
             results: Vec::new(),
+            now: Instant::now(),
         };
         for op in ops {
             harness.apply(row, op);
@@ -1365,15 +1401,15 @@ fn a_pop_with_the_wrong_result_type_is_refused() {
     // navigator_test.dart 'Navigator.pop throws FlutterError when popped with mismatched type' and its maybePop twin.
     let mut harness = Harness::new(&["/"]);
     harness.push("/A", route("/A"));
-    harness.history.tick(Duration::from_secs(1));
+    harness.apply("settle", Op::Tick(1000));
     let wrong = || Some(Box::new(42_u32) as Payload);
     assert!(matches!(
         harness.history.pop(wrong()),
-        Err(NavigatorError::ResultType { .. })
+        Err(Error::ResultType { .. })
     ));
     assert!(matches!(
         harness.history.maybe_pop(wrong()),
-        Err(NavigatorError::ResultType { .. })
+        Err(Error::ResultType { .. })
     ));
     assert_eq!(harness.history.entries.len(), 2);
 }
@@ -1382,9 +1418,9 @@ fn a_pop_with_the_wrong_result_type_is_refused() {
 fn reduce_motion_runs_transitions_at_five_percent() {
     // `AnimationBehavior.normal` under `disableAnimations`: 300 ms becomes 15 ms.
     let mut harness = Harness::new(&["/"]);
-    harness.history.reduce_motion = true;
+    harness.history.set_reduce_motion(true);
     harness.push("/A", route("/A"));
-    harness.history.tick(Duration::from_millis(16));
+    harness.apply("reduce motion", Op::Tick(16));
     harness.apply("reduce motion", Op::Values("/A", 1., 0.));
 }
 

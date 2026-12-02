@@ -12,13 +12,10 @@
 //! (Android's back key), and Cupertino's own edge drag, each moving the top route's animation and ending in a pop
 //! or a return.
 
-use std::time::Duration;
+use std::{rc::Rc, time::Duration};
 
-use super::{
-    BackGestureProgress, BackGestureStyle, RouteId, SwipeEdge,
-    controller::{AnimationStatus, Controller, Curve},
-    history::History,
-};
+use super::{BackGestureProgress, BackGestureStyle, RouteId, SwipeEdge, history::History};
+use crate::{curves::Curves, motion::AnimationStatus};
 
 /// `_kBackGestureWidth`: the leading-edge strip, in logical pixels, where Cupertino's drag starts.
 pub const BACK_GESTURE_WIDTH: f32 = 20.;
@@ -26,10 +23,6 @@ pub const BACK_GESTURE_WIDTH: f32 = 20.;
 pub const MIN_FLING_VELOCITY: f32 = 1.;
 /// `_kDroppedSwipePageAnimationDuration`: the duration for a page to animate when the user releases it mid-swipe.
 pub const DROPPED_SWIPE_PAGE_ANIMATION_DURATION: Duration = Duration::from_millis(350);
-
-/// `Curves.fastEaseInToSlowEaseOut`, which Cupertino's release animates with.
-// stand-in until curves lands: linear; swap for the curves lane's `fastEaseInToSlowEaseOut`.
-const RELEASE_CURVE: Curve = super::controller::linear;
 
 /// The back gesture the navigator follows.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -261,12 +254,11 @@ impl History {
     pub(crate) fn back(&mut self, input: BackInput) {
         let (next, action) = self.back_gesture.next(input, self.gesture_target());
         self.back_gesture = next;
-        let reduce_motion = self.reduce_motion;
         match action {
             BackAction::None => {}
             BackAction::Start { route, value } => {
                 if let (Some(value), Some(controller)) = (value, self.controller_mut(route)) {
-                    controller.set_value(value);
+                    controller.set_value(f64::from(value));
                 }
                 self.did_start_user_gesture();
             }
@@ -275,19 +267,19 @@ impl History {
                 if self.is_current(route)
                     && let Some(controller) = self.controller_mut(route)
                 {
-                    controller.set_value(value);
+                    controller.set_value(f64::from(value));
                 }
             }
             BackAction::Nudge { route, delta } => {
                 if let Some(controller) = self.controller_mut(route) {
-                    controller.set_value(controller.value() - delta);
+                    controller.set_value(controller.value() - f64::from(delta));
                 }
             }
             BackAction::End {
                 route,
                 style,
                 release,
-            } => self.end_back_gesture(route, style, release, reduce_motion),
+            } => self.end_back_gesture(route, style, release),
             BackAction::MaybePop => {
                 // A press with no pop to make bubbles (`Ok(false)`); the shell claimed it only when the navigator
                 // handles back, so there is nothing more to do.
@@ -298,25 +290,26 @@ impl History {
     }
 
     /// Cupertino's `dragEnd` (`Follow`) or `TransitionRoute._handleDragEnd` (`Predictive`).
-    fn end_back_gesture(
-        &mut self,
-        route: RouteId,
-        style: BackGestureStyle,
-        release: Release,
-        reduce_motion: bool,
-    ) {
+    #[allow(
+        clippy::expect_used,
+        reason = "install gives every route controller both durations"
+    )]
+    fn end_back_gesture(&mut self, route: RouteId, style: BackGestureStyle, release: Release) {
         let is_current = self.is_current(route);
-        let value = self.controller(route).map_or(0., Controller::value);
+        let value = self.controller(route).map_or(0., |c| c.value() as f32);
+        // This curve has been determined through rigorously eyeballing native iOS animations.
+        let animation_curve = Rc::new(Curves::FAST_EASE_IN_TO_SLOW_EASE_OUT);
         match style {
             BackGestureStyle::Follow => {
                 if animate_forward(is_current, self.is_active(route), release, value) {
                     if let Some(controller) = self.controller_mut(route) {
-                        controller.animate_to(
-                            1.,
-                            DROPPED_SWIPE_PAGE_ANIMATION_DURATION,
-                            RELEASE_CURVE,
-                            reduce_motion,
-                        );
+                        controller
+                            .animate_to(
+                                1.,
+                                Some(DROPPED_SWIPE_PAGE_ANIMATION_DURATION),
+                                animation_curve.clone(),
+                            )
+                            .expect("an explicit duration");
                     }
                 } else {
                     if is_current {
@@ -327,12 +320,13 @@ impl History {
                     if let Some(controller) = self.controller_mut(route)
                         && controller.is_animating()
                     {
-                        controller.animate_back(
-                            0.,
-                            DROPPED_SWIPE_PAGE_ANIMATION_DURATION,
-                            RELEASE_CURVE,
-                            reduce_motion,
-                        );
+                        controller
+                            .animate_back(
+                                0.,
+                                Some(DROPPED_SWIPE_PAGE_ANIMATION_DURATION),
+                                animation_curve.clone(),
+                            )
+                            .expect("an explicit duration");
                     }
                 }
             }
@@ -342,17 +336,20 @@ impl History {
                         // Typically, handleUpdateBackGestureProgress will have already completed the animation. If
                         // not, animate to completion.
                         if let Some(controller) = self.controller_mut(route)
-                            && !controller.is_completed()
+                            && !controller.status().is_completed()
                         {
-                            controller.forward(reduce_motion);
+                            controller
+                                .forward(None)
+                                .expect("install sets the route's durations");
                         }
                     } else {
                         let _ = self.pop(None);
                         if let Some(controller) = self.controller_mut(route)
                             && controller.is_animating()
                         {
-                            controller.set_value(1.);
-                            controller.reverse(reduce_motion);
+                            controller
+                                .reverse(Some(1.))
+                                .expect("install sets the route's durations");
                         }
                     }
                 }

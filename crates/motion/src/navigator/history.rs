@@ -13,15 +13,18 @@
 use std::{
     any::{Any, TypeId},
     collections::VecDeque,
-    time::Duration,
 };
 
 use futures_channel::oneshot;
+use web_time::Instant;
 
 use super::{
-    NavigatorError, NavigatorEvent, PopDisposition, PopInvokedCallback, Route, RouteId, RouteRef,
+    NavigatorEvent, PopDisposition, PopInvokedCallback, Route, RouteId, RouteRef,
     back::{BackGesture, Settling},
-    controller::{AnimationStatus, Controller},
+};
+use crate::{
+    Error,
+    motion::{AnimationController, AnimationStatus},
 };
 
 /// A pop result on its way to the pusher, type-erased; [`super::Popped`] downcasts it.
@@ -171,7 +174,7 @@ pub(crate) struct Entry {
     pub(crate) route: Route,
     pub(crate) state: Lifecycle,
     /// The route's animation controller, created at install (`createAnimationController`).
-    pub(crate) controller: Option<Controller>,
+    pub(crate) controller: Option<AnimationController>,
     /// The type `Popped<T>` expects, so a pop with another type is refused (`_debugCheckCanConsumeResult`); `None`
     /// takes any (an initial route: Flutter's `Route<dynamic>`).
     result_type: Option<TypeId>,
@@ -229,8 +232,8 @@ pub(crate) struct History {
     /// The back gesture being followed, and release animations that still hold the user gesture.
     pub(crate) back_gesture: BackGesture,
     pub(crate) settling: Vec<Settling>,
-    /// The OS asks for less motion: transitions run at 5% of their duration (`AnimationBehavior.normal`).
-    pub(crate) reduce_motion: bool,
+    /// The OS asks for less motion (`App::reduce_motion`): every controller reads it, see [`Self::set_reduce_motion`].
+    reduce_motion: bool,
     /// Flutter's route call log (`install`, `didPush`, …), the oracle `routes_test.dart` reads.
     #[cfg(test)]
     pub(crate) trace: Vec<String>,
@@ -380,17 +383,17 @@ impl History {
             && self.entries[i]
                 .controller
                 .as_ref()
-                .is_some_and(Controller::is_completed)
+                .is_some_and(|controller| controller.status().is_completed())
     }
 
     pub(crate) fn user_gesture_in_progress(&self) -> bool {
         self.user_gestures > 0
     }
 
-    fn check_result(&self, i: usize, result: &Option<Payload>) -> Result<(), NavigatorError> {
+    fn check_result(&self, i: usize, result: &Option<Payload>) -> Result<(), Error> {
         match (result, self.entries[i].result_type) {
             (Some(result), Some(result_type)) if result.as_ref().type_id() != result_type => {
-                Err(NavigatorError::ResultType {
+                Err(Error::ResultType {
                     route: self.entries[i].route_ref(),
                 })
             }
@@ -440,8 +443,8 @@ impl History {
         result_type: TypeId,
         completer: Completer,
         result: Option<Payload>,
-    ) -> Result<RouteId, NavigatorError> {
-        let top = self.last_present().ok_or(NavigatorError::Empty)?;
+    ) -> Result<RouteId, Error> {
+        let top = self.last_present().ok_or(Error::NoRoute)?;
         self.check_result(top, &result)?;
         self.complete(top, result, true);
         Ok(self.push_entry(route, Lifecycle::PushReplace, result_type, completer))
@@ -476,7 +479,7 @@ impl History {
         route: Route,
         result_type: TypeId,
         completer: Completer,
-    ) -> Result<RouteId, NavigatorError> {
+    ) -> Result<RouteId, Error> {
         let index = self.present_index(old)?;
         let entry = self.new_entry(
             route,
@@ -491,10 +494,10 @@ impl History {
         Ok(id)
     }
 
-    fn present_index(&self, id: RouteId) -> Result<usize, NavigatorError> {
+    fn present_index(&self, id: RouteId) -> Result<usize, Error> {
         self.index_of(id)
             .filter(|&i| self.entries[i].state.is_present())
-            .ok_or(NavigatorError::NotPresent(id))
+            .ok_or(Error::RouteNotPresent(id))
     }
 
     /// `_RouteEntry.complete`.
@@ -511,8 +514,8 @@ impl History {
     }
 
     /// `pop`: pops the top route with `result`.
-    pub(crate) fn pop(&mut self, result: Option<Payload>) -> Result<(), NavigatorError> {
-        let top = self.last_present().ok_or(NavigatorError::Empty)?;
+    pub(crate) fn pop(&mut self, result: Option<Payload>) -> Result<(), Error> {
+        let top = self.last_present().ok_or(Error::NoRoute)?;
         self.check_result(top, &result)?;
         self.entries[top].pending_result = result;
         self.set_state(top, LifecycleEvent::Pop);
@@ -522,7 +525,7 @@ impl History {
 
     /// `maybePop`: consults the top route's [`PopDisposition`]. `Ok(false)` means nothing here handles the pop (the
     /// platform should: on Android, finish the Activity).
-    pub(crate) fn maybe_pop(&mut self, result: Option<Payload>) -> Result<bool, NavigatorError> {
+    pub(crate) fn maybe_pop(&mut self, result: Option<Payload>) -> Result<bool, Error> {
         let Some(top) = self.last_present() else {
             return Ok(false);
         };
@@ -574,7 +577,7 @@ impl History {
         &mut self,
         id: RouteId,
         result: Option<Payload>,
-    ) -> Result<(), NavigatorError> {
+    ) -> Result<(), Error> {
         let index = self.present_index(id)?;
         self.check_result(index, &result)?;
         self.complete(index, result, false);
@@ -587,12 +590,12 @@ impl History {
         &mut self,
         anchor: RouteId,
         result: Option<Payload>,
-    ) -> Result<(), NavigatorError> {
+    ) -> Result<(), Error> {
         let anchor_index = self.present_index(anchor)?;
         let index = (0..anchor_index)
             .rev()
             .find(|&i| self.entries[i].state.is_present())
-            .ok_or(NavigatorError::NothingBelow(anchor))?;
+            .ok_or(Error::NoRouteBelow(anchor))?;
         self.check_result(index, &result)?;
         self.complete(index, result, false);
         self.flush_history_updates();
@@ -600,31 +603,44 @@ impl History {
     }
 
     /// `PopScope.canPop` changed.
-    pub(crate) fn set_can_pop(&mut self, id: RouteId, can_pop: bool) -> Result<(), NavigatorError> {
-        let index = self.index_of(id).ok_or(NavigatorError::NotPresent(id))?;
+    pub(crate) fn set_can_pop(&mut self, id: RouteId, can_pop: bool) -> Result<(), Error> {
+        let index = self.index_of(id).ok_or(Error::RouteNotPresent(id))?;
         self.entries[index].route.can_pop = can_pop;
         Ok(())
     }
 
-    /// Advances every running controller by `dt`, then runs the status listeners. Returns whether anything moved.
-    pub(crate) fn tick(&mut self, dt: Duration) -> bool {
-        let mut moved = false;
+    /// Advances every running controller to the frame at `now`, then runs the status listeners. The history reads
+    /// statuses directly, so the controllers' queued events are dropped.
+    pub(crate) fn tick(&mut self, now: Instant) {
         for controller in self
             .entries
             .iter_mut()
             .filter_map(|entry| entry.controller.as_mut())
         {
-            moved |= controller.tick(dt);
+            controller.tick(now, self.reduce_motion);
+            controller.take_events();
         }
         self.settle();
-        moved
+    }
+
+    /// Sets the OS reduce-motion setting (`App::reduce_motion`) for every controller and the ones installed later:
+    /// transitions then run at 5% of their duration (Flutter's `AnimationBehavior.normal`, motion's one rule).
+    pub(crate) fn set_reduce_motion(&mut self, reduce_motion: bool) {
+        self.reduce_motion = reduce_motion;
+        for controller in self
+            .entries
+            .iter_mut()
+            .filter_map(|entry| entry.controller.as_mut())
+        {
+            controller.set_os_reduce_motion(reduce_motion);
+        }
     }
 
     pub(crate) fn is_animating(&self) -> bool {
         self.entries
             .iter()
             .filter_map(|entry| entry.controller.as_ref())
-            .any(Controller::is_animating)
+            .any(AnimationController::is_animating)
     }
 
     /// The controller listeners: a finished push goes idle (`didPush`'s `TickerFuture`), a pop that reached dismissed
@@ -637,7 +653,9 @@ impl History {
             };
             let event = match entry.state {
                 Lifecycle::Pushing if !controller.is_animating() => LifecycleEvent::PushDone,
-                Lifecycle::Popping if controller.is_dismissed() => LifecycleEvent::Finalize,
+                Lifecycle::Popping if controller.status().is_dismissed() => {
+                    LifecycleEvent::Finalize
+                }
                 _ => continue,
             };
             if let Some(next) = entry.state.next(event) {
@@ -679,12 +697,12 @@ impl History {
         }
     }
 
-    pub(crate) fn controller_mut(&mut self, id: RouteId) -> Option<&mut Controller> {
+    pub(crate) fn controller_mut(&mut self, id: RouteId) -> Option<&mut AnimationController> {
         let index = self.index_of(id)?;
         self.entries[index].controller.as_mut()
     }
 
-    pub(crate) fn controller(&self, id: RouteId) -> Option<&Controller> {
+    pub(crate) fn controller(&self, id: RouteId) -> Option<&AnimationController> {
         let index = self.index_of(id)?;
         self.entries[index].controller.as_ref()
     }
@@ -692,11 +710,11 @@ impl History {
     /// The value of `id`'s animation, or 0 once it is gone (`kAlwaysDismissedAnimation`).
     pub(crate) fn animation_value(&self, id: Option<RouteId>) -> f32 {
         id.and_then(|id| self.controller(id))
-            .map_or(0., Controller::value)
+            .map_or(0., |controller| controller.value() as f32)
     }
 
     pub(crate) fn status_of(&self, id: RouteId) -> Option<AnimationStatus> {
-        self.controller(id).map(Controller::status)
+        self.controller(id).map(AnimationController::status)
     }
 
     // The flush: `_flushHistoryUpdates` and the `_RouteEntry.handle…` methods it calls.
@@ -888,10 +906,11 @@ impl History {
     /// `TransitionRoute.install`: the route gets its controller.
     fn install(&mut self, i: usize) {
         let route = &self.entries[i].route;
-        self.entries[i].controller = Some(Controller::new(
-            route.transition_duration,
-            route.reverse_transition_duration,
-        ));
+        let mut controller = AnimationController::new()
+            .with_duration(route.transition_duration)
+            .with_reverse_duration(route.reverse_transition_duration);
+        controller.set_os_reduce_motion(self.reduce_motion);
+        self.entries[i].controller = Some(controller);
         self.log(i, |_| "install".into());
     }
 
@@ -909,6 +928,10 @@ impl History {
     }
 
     /// `_RouteEntry.handlePush`.
+    #[allow(
+        clippy::expect_used,
+        reason = "install gives every route controller both durations"
+    )]
     fn handle_push(
         &mut self,
         i: usize,
@@ -918,17 +941,22 @@ impl History {
     ) {
         let previous_state = self.entries[i].state;
         self.install(i);
-        let reduce_motion = self.reduce_motion;
         match previous_state {
             Lifecycle::Push | Lifecycle::PushReplace => {
                 self.log(i, |_| "didPush".into());
                 if let Some(controller) = self.entries[i].controller.as_mut() {
-                    controller.forward(reduce_motion);
+                    controller
+                        .forward(None)
+                        .expect("install sets the route's durations");
                 }
             }
             _ => {
-                let old_value = previous
-                    .and_then(|p| self.entries[p].controller.as_ref().map(Controller::value));
+                let old_value = previous.and_then(|p| {
+                    self.entries[p]
+                        .controller
+                        .as_ref()
+                        .map(AnimationController::value)
+                });
                 if let (Some(value), Some(controller)) =
                     (old_value, self.entries[i].controller.as_mut())
                 {
@@ -985,9 +1013,12 @@ impl History {
     }
 
     /// `_RouteEntry.handlePop` with `TransitionRoute.didPop`: reverse, complete, `onPopInvokedWithResult(true)`.
+    #[allow(
+        clippy::expect_used,
+        reason = "install gives every route controller both durations"
+    )]
     fn handle_pop(&mut self, i: usize) {
         self.set_state(i, LifecycleEvent::HandlePop);
-        let reduce_motion = self.reduce_motion;
         let result = self.entries[i].pending_result.take();
         self.log(i, |_| {
             format!(
@@ -1000,8 +1031,10 @@ impl History {
         });
         let entry = &mut self.entries[i];
         if let Some(controller) = entry.controller.as_mut() {
-            controller.reverse(reduce_motion);
-            if controller.is_dismissed() {
+            controller
+                .reverse(None)
+                .expect("install sets the route's durations");
+            if controller.status().is_dismissed() {
                 // `_handleStatusChanged(dismissed)` → `finalizeRoute`, inline.
                 entry.state = Lifecycle::Dispose;
             }

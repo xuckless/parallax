@@ -12,14 +12,15 @@
 | `to(target, Timing::new(d, curve))` | timed, any `Curve` or `Fn(f32) -> f32`; velocity not carried | Flutter `_InterpolationSimulation`, Reanimated `withTiming` |
 | `to(target, Spring::GENTLE)` | spring per component, keeps velocity toward the target | Reanimated `withSpring` on GPUI's `SpringConfig::step` |
 | `decay(Decay::new().clamp(min, max))` | coast to a stop; `.rubber_band(min, max)` springs back | Reanimated `withDecay` on patch 0012's `FrictionSimulation` / `BouncingScrollSimulation` |
-| `set(v)` then `release(velocity, Release::To(..) / Release::Decay(..))` | a gesture or scroll offset moves it; on release its velocity goes to a spring or decay | |
+| `track(v, now)` per move, then `release(Release::To(..) / Release::Decay(..), now)` | a gesture moves it; on release the velocity GPUI's tracker measured goes to a spring or decay | Flutter `DragGestureRecognizer` (least-squares tracker, patch 0011) |
 | `drive(Simulated(sim))` | any `gpui::physics::Simulation` on a one-component value | Flutter `animateWith` |
 | `drive(my_driver)` | the app's `Driver` (`frame(elapsed) -> Frame`, `reduced(current)`) | |
 
 `T: MotionValue`: a `Lerp` (curves) split into up to four `f32` components (`f32`, `Pixels`, `Point`, `Size`,
 `Bounds`, `Hsla`, `Rgba`; add a type with one row in [components.rs](../crates/motion/src/motion/components.rs)).
-Velocities are `T`s in units per second. The release velocity comes from the app today: patch 0011's velocity tracker
-is crate-private in the fork, and exposing it needs a small hook (see the Wave 18 motion report).
+Velocities are `T`s in units per second. `track` feeds each pair of components to a `gpui::VelocityTracker` (public
+since [patch 0099](../patches/0099-public-velocity-tracker.patch)); a value held still 40 ms releases at rest. `set(v)`
+jumps without tracking.
 
 Reanimated's `withSpring` names: `stiffness`/`damping` or `duration`/`dampingRatio` → `SpringForm`, `mass`,
 `overshootClamping`, `energyThreshold` (Reanimated 4 replaced `restDisplacementThreshold`/`restSpeedThreshold` with

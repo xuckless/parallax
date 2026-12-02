@@ -10,7 +10,8 @@ use std::{any::Any, rc::Rc, time::Duration};
 
 use gpui::{AnyElement, App, SharedString, WeakEntity, Window};
 
-use super::{AnimationStatus, Navigator, RouteId};
+use super::{Navigator, RouteId};
+use crate::motion::AnimationStatus;
 
 /// Builds a route's page from its [`RouteContext`] (Flutter's `ModalRoute.buildPage`).
 pub type PageBuilder = Rc<dyn Fn(&RouteContext, &mut Window, &mut App) -> AnyElement>;

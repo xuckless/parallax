@@ -47,7 +47,7 @@ samples the estimate used: the recognizer flings only when it exceeds the physic
 
 `VelocityTracker` and `VelocityEstimate` are public ([patch 0099](../patches/0099-public-velocity-tracker.patch)):
 code that follows a claimed touch drag feeds one itself, as Flutter's `DragGestureRecognizer` does (the navigator's
-Cupertino edge drag, [motion-navigator.md](motion-navigator.md#back), uses `LeastSquares`).
+Cupertino edge drag, [motion-navigator.md](motion-navigator.md#back), uses `LeastSquares`, and so does `Motion::track`, [motion-values.md](motion-values.md)).
 
 ## Tests
 

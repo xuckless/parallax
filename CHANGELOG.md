@@ -22,7 +22,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-motion` motion values: `Motion<T>`, an animated value that retargets mid-flight and keeps its velocity,
   driven by `Timing` (any curve), `Spring` (React Native Reanimated 4.8's `withSpring` config and presets on GPUI's
   spring), `Decay` (Reanimated's `withDecay` on Flutter's friction and bounce simulations), a gesture's release
-  velocity (`set` / `release`), any `gpui::physics::Simulation`, or the app's own `Driver`; Flutter's
+  velocity (`track` / `release`, measured by GPUI's velocity tracker), any `gpui::physics::Simulation`, or the app's own `Driver`; Flutter's
   `AnimationController` (forward, reverse, toggle, animate to/back, repeat, fling, animate with a simulation, status
   events) and `CurvedAnimation`; `sample(window, cx)` ticks on window frames only while something moves (no idle
   frames); `div().with_motion(&entity, …)`; `ReduceMotion` (System, Always, Never) obeys the OS setting. See
@@ -37,7 +37,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   animation and the next route's as secondary, opaque and maintain-state rules; pop guards (`can_pop`,
   `on_pop_invoked`); back from Android's back key, iOS's edge swipe, Cupertino's edge drag (opt-in), Escape and the
   mouse back button ([docs/motion-navigator.md](docs/motion-navigator.md)).
-- Fork: patch 0099 makes GPUI's velocity tracker public (fork revision 4).
+- Fork: patch 0099 makes GPUI's velocity tracker public (`gpui::VelocityTracker`), fork revision 4.
+- `parallax_motion::Error` is the crate's one error enum: curves, tweens, controllers and the navigator.
 
 ## [0.2.0] - 2026-11-29 — Gate 6: accessibility on every target
 

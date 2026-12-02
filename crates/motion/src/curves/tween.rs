@@ -7,7 +7,8 @@
 // error instead of Flutter's runtime `FlutterError`. Every `Curve` is an `Animatable<f32>` with Flutter's
 // `CurveTween` rule, so `tween.chain(Curves::EASE)` reads as Flutter's `tween.chain(CurveTween(curve: ...))`.
 
-use super::{Curve, CurveError, Lerp};
+use super::{Curve, Lerp};
+use crate::Error;
 use gpui::Hsla;
 
 /// Maps a parameter `t` (usually an animation's value in `[0, 1]`) to a value (Flutter's `Animatable`).
@@ -187,15 +188,15 @@ pub struct TweenSequence<T> {
 
 impl<T> TweenSequence<T> {
     /// A sequence of `items`; fails when it is empty or a weight is not positive (Flutter asserts both).
-    pub fn new(items: Vec<TweenSequenceItem<T>>) -> Result<Self, CurveError> {
+    pub fn new(items: Vec<TweenSequenceItem<T>>) -> Result<Self, Error> {
         if items.is_empty() {
-            return Err(CurveError::EmptyTweenSequence);
+            return Err(Error::EmptyTweenSequence);
         }
         if let Some(item) = items
             .iter()
             .find(|item| item.weight <= 0.0 || item.weight.is_nan())
         {
-            return Err(CurveError::NonPositiveWeight(item.weight));
+            return Err(Error::NonPositiveWeight(item.weight));
         }
         let total_weight: f32 = items.iter().map(|item| item.weight).sum();
         let mut start = 0.0;

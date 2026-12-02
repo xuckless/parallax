@@ -10,6 +10,7 @@
 #![allow(clippy::type_complexity)] // Table rows are plain tuples.
 
 use super::*;
+use crate::Error;
 use gpui::{
     Bounds, Corners, DefiniteLength, Edges, Hsla, Pixels, Rgba, Size, point as gpoint, px, rgba,
 };
@@ -475,7 +476,7 @@ fn catmull_rom_spline_enforces_contract() {
         f64,
         Option<Point<f64>>,
         Option<Point<f64>>,
-        CurveError,
+        Error,
     )> = vec![
         (
             "no points",
@@ -483,7 +484,7 @@ fn catmull_rom_spline_enforces_contract() {
             0.0,
             None,
             None,
-            CurveError::TooFewSplinePoints(0),
+            Error::TooFewSplinePoints(0),
         ),
         (
             "one point",
@@ -491,7 +492,7 @@ fn catmull_rom_spline_enforces_contract() {
             0.0,
             None,
             None,
-            CurveError::TooFewSplinePoints(1),
+            Error::TooFewSplinePoints(1),
         ),
         (
             "two points",
@@ -499,7 +500,7 @@ fn catmull_rom_spline_enforces_contract() {
             0.0,
             None,
             None,
-            CurveError::TooFewSplinePoints(2),
+            Error::TooFewSplinePoints(2),
         ),
         (
             "three points",
@@ -507,7 +508,7 @@ fn catmull_rom_spline_enforces_contract() {
             0.0,
             None,
             None,
-            CurveError::TooFewSplinePoints(3),
+            Error::TooFewSplinePoints(3),
         ),
         (
             "tension -1.0",
@@ -515,7 +516,7 @@ fn catmull_rom_spline_enforces_contract() {
             -1.0,
             None,
             None,
-            CurveError::TensionOutOfRange(-1.0),
+            Error::TensionOutOfRange(-1.0),
         ),
         (
             "tension 2.0",
@@ -523,7 +524,7 @@ fn catmull_rom_spline_enforces_contract() {
             2.0,
             None,
             None,
-            CurveError::TensionOutOfRange(2.0),
+            Error::TensionOutOfRange(2.0),
         ),
         (
             "infinite x",
@@ -531,7 +532,7 @@ fn catmull_rom_spline_enforces_contract() {
             0.0,
             None,
             None,
-            CurveError::NotFinite("control point"),
+            Error::NotFinite("control point"),
         ),
         (
             "infinite y",
@@ -539,7 +540,7 @@ fn catmull_rom_spline_enforces_contract() {
             0.0,
             None,
             None,
-            CurveError::NotFinite("control point"),
+            Error::NotFinite("control point"),
         ),
         (
             "infinite startHandle",
@@ -547,7 +548,7 @@ fn catmull_rom_spline_enforces_contract() {
             0.0,
             Some(pt(0.0, inf)),
             None,
-            CurveError::NotFinite("startHandle"),
+            Error::NotFinite("startHandle"),
         ),
         (
             "infinite endHandle",
@@ -555,7 +556,7 @@ fn catmull_rom_spline_enforces_contract() {
             0.0,
             None,
             Some(pt(0.0, inf)),
-            CurveError::NotFinite("endHandle"),
+            Error::NotFinite("endHandle"),
         ),
     ];
     for (name, points, tension, start, end, error) in rows {
@@ -629,7 +630,7 @@ fn catmull_rom_curve_enforces_contract() {
         assert!(
             matches!(
                 CatmullRomCurve::new(points, 0.0),
-                Err(CurveError::InvalidControlPoints(_))
+                Err(Error::InvalidControlPoints(_))
             ),
             "{name}: new"
         );
@@ -932,12 +933,12 @@ fn tween_sequence() {
 /// TweenSequence's asserts become errors: (case, items, error).
 #[test]
 fn tween_sequence_contract() {
-    let rows: Vec<(&str, Vec<TweenSequenceItem<f32>>, CurveError)> = vec![
-        ("no items", vec![], CurveError::EmptyTweenSequence),
+    let rows: Vec<(&str, Vec<TweenSequenceItem<f32>>, Error)> = vec![
+        ("no items", vec![], Error::EmptyTweenSequence),
         (
             "zero weight",
             vec![TweenSequenceItem::new(Tween::new(0.0, 1.0), 0.0)],
-            CurveError::NonPositiveWeight(0.0),
+            Error::NonPositiveWeight(0.0),
         ),
         (
             "negative weight",
@@ -945,7 +946,7 @@ fn tween_sequence_contract() {
                 TweenSequenceItem::new(Tween::new(0.0, 1.0), 1.0),
                 TweenSequenceItem::new(ConstantTween(1.0), -1.0),
             ],
-            CurveError::NonPositiveWeight(-1.0),
+            Error::NonPositiveWeight(-1.0),
         ),
     ];
     for (name, items, error) in rows {

@@ -9,7 +9,8 @@
 // Flutter computes a spline's segments (and a curve's samples) lazily unless built with `.precompute`; here they
 // are always computed when built, so a bad input is an error from `new`, not an assertion at first use.
 
-use super::{Curve, CurveError};
+use super::Curve;
+use crate::Error;
 use gpui::Point;
 
 /// A 2D curve over a parameter `t` in `[0, 1]` (Flutter's `Curve2D`), in `f64` as Flutter's.
@@ -160,22 +161,22 @@ impl CatmullRomSpline {
         tension: f64,
         start_handle: Option<Point<f64>>,
         end_handle: Option<Point<f64>>,
-    ) -> Result<Self, CurveError> {
+    ) -> Result<Self, Error> {
         if !(0.0..=1.0).contains(&tension) {
-            return Err(CurveError::TensionOutOfRange(tension));
+            return Err(Error::TensionOutOfRange(tension));
         }
         if control_points.len() <= 3 {
-            return Err(CurveError::TooFewSplinePoints(control_points.len()));
+            return Err(Error::TooFewSplinePoints(control_points.len()));
         }
         let finite = |p: &Point<f64>| p.x.is_finite() && p.y.is_finite();
         if !start_handle.as_ref().is_none_or(finite) {
-            return Err(CurveError::NotFinite("startHandle"));
+            return Err(Error::NotFinite("startHandle"));
         }
         if !end_handle.as_ref().is_none_or(finite) {
-            return Err(CurveError::NotFinite("endHandle"));
+            return Err(Error::NotFinite("endHandle"));
         }
         if !control_points.iter().all(finite) {
-            return Err(CurveError::NotFinite("control point"));
+            return Err(Error::NotFinite("control point"));
         }
         let n = control_points.len();
         // If not specified, select the first and last control points (which are
@@ -263,9 +264,9 @@ pub struct CatmullRomCurve {
 impl CatmullRomCurve {
     /// A curve through `control_points` (at least two); fails with every broken rule when
     /// `validate_control_points` does.
-    pub fn new(control_points: Vec<Point<f64>>, tension: f64) -> Result<Self, CurveError> {
+    pub fn new(control_points: Vec<Point<f64>>, tension: f64) -> Result<Self, Error> {
         Self::validate_control_points(&control_points, tension)
-            .map_err(CurveError::InvalidControlPoints)?;
+            .map_err(Error::InvalidControlPoints)?;
         // Force the first and last control points for the spline to be (0, 0)
         // and (1, 1), respectively.
         let spline = CatmullRomSpline::new(&with_unit_ends(&control_points), tension, None, None)?;

@@ -1,10 +1,11 @@
 //! [`Motion`]: an animated value that can be retargeted mid-flight and keeps its velocity (Reanimated's shared value
 //! with `withTiming`, `withSpring` and `withDecay`: a new animation starts from the current value and velocity).
 
+use gpui::{VelocityTracker, VelocityTrackerKind, point, px};
 use web_time::Instant;
 
 use super::{
-    components::{MotionValue, zero},
+    components::{Components, MAX_COMPONENTS, MotionValue, zero},
     decay::Decay,
     driver::{Driver, Release, Transition},
     reduce::ReduceMotion,
@@ -15,6 +16,9 @@ use super::{
 enum State<T> {
     /// At rest: no frames wanted.
     Rest,
+    /// A gesture moves the value: one velocity tracker per pair of components (GPUI's port of Flutter's
+    /// `VelocityTracker`, public since patch 0099) estimates the release velocity. No frames wanted.
+    Tracking { trackers: Vec<VelocityTracker> },
     /// A driver moves the value from its first frame on.
     Running {
         driver: Box<dyn Driver<T>>,
@@ -22,9 +26,9 @@ enum State<T> {
     },
 }
 
-/// An animated value. Start it with [`Self::to`] (timed or spring), [`Self::decay`] or [`Self::drive`]; link it to a
-/// gesture or scroll offset with [`Self::set`] and hand the gesture's velocity over with [`Self::release`]. Each
-/// start begins at the current value and velocity, so retargeting mid-flight is smooth.
+/// An animated value. Start it with [`Self::to`] (timed or spring), [`Self::decay`] or [`Self::drive`]; let a gesture
+/// move it with [`Self::track`] and hand the gesture's velocity over with [`Self::release`]. Each start begins at the
+/// current value and velocity, so retargeting mid-flight is smooth.
 ///
 /// Pure: [`Self::tick`] advances it to a frame time. In a view, call [`Self::sample`] while rendering: it ticks and
 /// asks for the next frame only while the value moves.
@@ -87,15 +91,43 @@ impl<T: MotionValue> Motion<T> {
         self.start(Box::new(driver));
     }
 
-    /// Sets the value and stops (Flutter's `value` setter): what a gesture or scroll offset does on each move.
+    /// Sets the value and stops (Flutter's `value` setter).
     pub fn set(&mut self, value: T) {
         self.value = value;
         self.stop();
     }
 
-    /// Ends a gesture: takes `velocity` (the gesture's, from the velocity tracker) and hands it to `then`.
-    pub fn release(&mut self, velocity: T, then: Release<T>) {
-        self.velocity = velocity;
+    /// A gesture moved the value to `value` at `now` (the event's frame time, `cx.background_executor().now()`):
+    /// sets it, stops any animation and records the sample the release velocity is estimated from. Flutter's
+    /// `DragGestureRecognizer` tracks a drag with the least-squares tracker; so does this.
+    pub fn track(&mut self, value: T, now: Instant) {
+        let components = value.to_components();
+        self.value = value;
+        self.velocity = zero();
+        if !matches!(self.state, State::Tracking { .. }) {
+            let trackers = (0..T::COMPONENTS.div_ceil(2))
+                .map(|_| VelocityTracker::with_kind(VelocityTrackerKind::LeastSquares))
+                .collect();
+            self.state = State::Tracking { trackers };
+        }
+        if let State::Tracking { trackers } = &mut self.state {
+            for (pair, tracker) in components.chunks(2).zip(trackers) {
+                tracker.add_position(now, point(px(pair[0]), px(pair[1])));
+            }
+        }
+    }
+
+    /// Ends a gesture at `now`: the velocity the tracked samples give (zero if the value was not tracked, or held
+    /// still for 40 ms) goes to `then`.
+    pub fn release(&mut self, then: Release<T>, now: Instant) {
+        let mut velocity: Components = [0.; MAX_COMPONENTS];
+        if let State::Tracking { trackers } = &self.state {
+            for (pair, tracker) in velocity.chunks_mut(2).zip(trackers) {
+                let estimate = tracker.get_velocity(now);
+                pair.copy_from_slice(&[estimate.x, estimate.y]);
+            }
+        }
+        self.velocity = T::from_components(velocity);
         match then {
             Release::To(target, transition) => self.to(target, transition),
             Release::Decay(decay) => self.decay(decay),
@@ -119,6 +151,7 @@ impl<T: MotionValue> Motion<T> {
     /// moves (and so wants another frame).
     pub fn tick(&mut self, now: Instant, os_reduce_motion: bool) -> bool {
         let State::Running { driver, ticker } = &mut self.state else {
+            // At rest or tracking a gesture: nothing moves on its own.
             return false;
         };
         if self.reduce_motion.resolve(os_reduce_motion) {
@@ -147,6 +180,18 @@ mod tests {
 
     fn ms(millis: u64) -> Duration {
         Duration::from_millis(millis)
+    }
+
+    /// A gesture moving the value at a steady `velocity` for 40 ms from `start` (a sample every 10 ms); returns the
+    /// time of the last sample, when it lets go.
+    fn fling<T: MotionValue>(motion: &mut Motion<T>, velocity: T, start: Instant) -> Instant {
+        let (from, velocity) = (motion.value().to_components(), velocity.to_components());
+        for sample in 0..=4 {
+            let seconds = sample as f32 * 0.01;
+            let value = std::array::from_fn(|i| from[i] + velocity[i] * seconds);
+            motion.track(T::from_components(value), start + ms(sample * 10));
+        }
+        start + ms(40)
     }
 
     /// Ticks at 60 Hz from `start` until the motion rests; returns how many frames moved it.
@@ -208,21 +253,38 @@ mod tests {
         let start = Instant::now();
         let mut motion: Motion<Pixels> = Motion::new(px(0.));
         // The gesture moves the value directly; no frames.
-        motion.set(px(40.));
-        assert!(!motion.is_animating() && !motion.tick(start, false));
-        motion.release(px(1000.), Release::Decay(Decay::new()));
+        let released = fling(&mut motion, px(1000.), start);
+        assert!(!motion.is_animating() && !motion.tick(released, false));
+        assert_eq!(motion.value(), px(40.));
+        motion.release(Release::Decay(Decay::new()), released);
         assert!(motion.is_animating());
-        let frames = settle(&mut motion, start);
+        assert!(
+            (motion.velocity() - px(1000.)).abs() < px(1.),
+            "the tracker's velocity: {:?}",
+            motion.velocity()
+        );
+        let frames = settle(&mut motion, released);
         assert!(frames > 10, "coasted {frames} frames");
         assert!(motion.value() > px(40.) && motion.velocity() == px(0.));
+    }
+
+    #[test]
+    fn a_gesture_held_still_releases_without_velocity() {
+        // Flutter's tracker assumes the pointer stopped after 40 ms without a move.
+        let start = Instant::now();
+        let mut motion = Motion::new(0.0_f32);
+        let released = fling(&mut motion, 1000.0, start) + ms(41);
+        motion.release(Release::Decay(Decay::new()), released);
+        assert_eq!(motion.velocity(), 0.0);
     }
 
     #[test]
     fn a_clamped_decay_stops_at_the_bound() {
         let start = Instant::now();
         let mut motion = Motion::new(0.0_f32);
-        motion.release(5000.0, Release::Decay(Decay::new().clamp(-10.0, 100.0)));
-        settle(&mut motion, start);
+        let released = fling(&mut motion, 5000.0, start);
+        motion.release(Release::Decay(Decay::new().clamp(-10.0, 100.0)), released);
+        settle(&mut motion, released);
         assert_eq!(motion.value(), 100.0);
     }
 
@@ -230,13 +292,14 @@ mod tests {
     fn a_rubber_band_decay_springs_back_to_the_bound() {
         let start = Instant::now();
         let mut motion = Motion::new(0.0_f32);
+        let released = fling(&mut motion, 5000.0, start);
         motion.release(
-            5000.0,
             Release::Decay(Decay::new().rubber_band(-10.0, 100.0)),
+            released,
         );
         let mut furthest = 0.0_f32;
         for frame in 0..1000 {
-            if !motion.tick(start + Duration::from_micros(frame * 16_667), false) {
+            if !motion.tick(released + Duration::from_micros(frame * 16_667), false) {
                 break;
             }
             furthest = furthest.max(motion.value());
@@ -266,8 +329,9 @@ mod tests {
         }
         // A decay has no target: it clamps into its bounds and stops.
         let mut motion = Motion::new(150.0_f32).with_reduce_motion(ReduceMotion::Always);
-        motion.release(1000.0, Release::Decay(Decay::new().clamp(0.0, 100.0)));
-        assert!(!motion.tick(Instant::now(), false));
+        let released = fling(&mut motion, 1000.0, Instant::now());
+        motion.release(Release::Decay(Decay::new().clamp(0.0, 100.0)), released);
+        assert!(!motion.tick(released, false));
         assert_eq!(motion.value(), 100.0);
     }
 

@@ -2,7 +2,7 @@
 //! their controllers, and the listeners that turn back buttons, back gestures and Cupertino's edge drag into
 //! navigator calls.
 
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, Bounds, Context, DispatchPhase, InteractiveElement, IntoElement, MouseButton,
@@ -10,7 +10,6 @@ use gpui::{
     TouchDragStart, TouchPhase, VelocityTracker, VelocityTrackerKind, Window, canvas, div,
     prelude::FluentBuilder, px,
 };
-use web_time::Instant;
 
 use super::{
     Back, EdgeSwipe, Navigator, RouteContext, SwipeEdge,
@@ -39,7 +38,7 @@ pub(crate) fn visible_routes(history: &History) -> Vec<(usize, Stage)> {
             true => {
                 visible.push((index, Stage::Onstage));
                 // `TransitionRoute._handleStatusChanged`: the overlay entry is opaque only once the push completed.
-                onstage = !(entry.route.opaque && controller.is_completed());
+                onstage = !(entry.route.opaque && controller.status().is_completed());
             }
             false if entry.route.maintain_state => visible.push((index, Stage::Offstage)),
             false => {}
@@ -49,10 +48,9 @@ pub(crate) fn visible_routes(history: &History) -> Vec<(usize, Stage)> {
     visible
 }
 
-/// The shell's ticker: when the last frame ran (while something animates), and where the navigator was laid out.
+/// Where the navigator was laid out.
 #[derive(Default)]
 pub(crate) struct Frames {
-    last: Option<Instant>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
 }
 
@@ -86,22 +84,14 @@ pub(crate) enum EdgeDrag {
 }
 
 impl Navigator {
-    /// Advances the route controllers by the time since the last frame and asks for the next frame while any runs.
+    /// Advances the route controllers to this frame and asks for the next frame while any runs.
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.history.reduce_motion = cx.reduce_motion();
-        let now = cx.background_executor().now();
+        self.history.set_reduce_motion(cx.reduce_motion());
         if self.history.is_animating() {
-            let dt = self
-                .frames
-                .last
-                .map_or(Duration::ZERO, |last| now.saturating_duration_since(last));
-            self.history.tick(dt);
-            self.frames.last = Some(now);
+            self.history.tick(cx.background_executor().now());
         }
         if self.history.is_animating() {
             window.request_animation_frame();
-        } else {
-            self.frames.last = None;
         }
         self.after_frame(window, cx);
     }
@@ -196,7 +186,7 @@ impl Navigator {
             let context = RouteContext {
                 id: entry.id,
                 name: entry.route.name.clone(),
-                animation: controller.value(),
+                animation: controller.value() as f32,
                 animation_status: controller.status(),
                 secondary_animation: history.animation_value(entry.secondary),
                 user_gesture_in_progress: history.user_gesture_in_progress(),
