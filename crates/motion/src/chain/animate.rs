@@ -9,7 +9,8 @@
 // a new chain length or `target`/`value` plays again. Changed: callbacks also get the window and app;
 // `onPlay: (c) => c.repeat(reverse: true)` is also `Play::Repeat`; `Animate.delay` waits on a timer that re-renders
 // the view (no frames while waiting); reduce motion (`ReduceMotion`, default the OS setting) jumps the chain to where
-// it is heading, as Reanimated does, where Flutter's controller only runs it faster. Dropped: `onInit`, an external
+// it is heading (the controller's `MotionKind::Chain` row, Reanimated's rule), where Flutter's controller only runs it
+// faster; `target` and the repeat of `onPlay` are one `Play`. Dropped: `onInit`, an external
 // `controller` (`target`, `value` and the callbacks' controller cover its uses), `adapter`s, `AnimateList.ignoreTypes`
 // (no runtime widget types in Rust: leave such children out of the list).
 
@@ -17,21 +18,23 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Task, Window,
+    LayoutId, Pixels, Size, Task, Window,
 };
 use web_time::Instant;
 
-use super::{Chain, EffectRow, Effects, RowKind, resolve};
+use super::{Chain, Effect, EffectEntry, EffectRow, Effects, Look, Resolved, RowKind, resolve};
 use crate::curves::Curves;
-use crate::motion::{AnimationController, AnimationStatus, ControllerEvent, ReduceMotion, Repeat};
+use crate::motion::{
+    AnimationController, AnimationStatus, ControllerEvent, MotionKind, ReduceMotion, Repeat,
+};
 
 /// A chain callback (flutter_animate's `AnimateCallback`): the chain's controller, to stop, reverse or loop it.
 pub type Callback = Rc<dyn Fn(&mut AnimationController, &mut Window, &mut App)>;
 
-/// What playing the chain does after `forward` (flutter_animate's common `onPlay` uses as data).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// How the chain plays (flutter_animate's `target`, and its common `onPlay` uses as data).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Play {
-    /// Once, then rest at the end.
+    /// Forward once, then rest at the end.
     #[default]
     Once,
     /// Forever (`controller.repeat(reverse: …)`), running back down after each run up when `reverse`.
@@ -39,6 +42,8 @@ pub enum Play {
         /// Run back down after each run up.
         reverse: bool,
     },
+    /// To this position (0 start, 1 end) instead of playing, and again whenever it changes (`target`).
+    Target(f64),
 }
 
 /// How a chain plays (flutter_animate's `Animate` arguments besides its effects).
@@ -48,18 +53,18 @@ pub struct Controls {
     pub on_play: Option<Callback>,
     /// Called when the chain completes (`onComplete`).
     pub on_complete: Option<Callback>,
-    /// Whether the chain starts by itself (`autoPlay`, default true).
+    /// Whether the chain starts by itself (`autoPlay`, default true; a `Play::Target` always animates).
     pub auto_play: bool,
     /// A wait before the chain starts, outside its length (`delay`).
     pub delay: Duration,
-    /// Animate to this position (0 start, 1 end) instead of playing; change it to animate again (`target`).
-    pub target: Option<f64>,
     /// Jump to this position (`value`).
     pub value: Option<f64>,
-    /// Once or repeating.
+    /// Once, repeating, or to a target.
     pub play: Play,
     /// How the chain answers the OS reduce-motion setting.
     pub reduce_motion: ReduceMotion,
+    /// Whose row of the reduce-motion table the chain follows (`Chain`; a `Presence` child's `Presence`).
+    pub kind: MotionKind,
 }
 
 impl Default for Controls {
@@ -69,10 +74,10 @@ impl Default for Controls {
             on_complete: None,
             auto_play: true,
             delay: Duration::ZERO,
-            target: None,
             value: None,
             play: Play::Once,
             reduce_motion: ReduceMotion::System,
+            kind: MotionKind::Chain,
         }
     }
 }
@@ -112,9 +117,9 @@ pub trait Controlled: Sized {
         self
     }
 
-    /// Animates to `target` (0 start, 1 end) and again whenever it changes.
+    /// Animates to `target` (0 start, 1 end) and again whenever it changes, in place of playing.
     fn target(mut self, target: f64) -> Self {
-        self.controls_mut().target = Some(target);
+        self.controls_mut().play = Play::Target(target);
         self
     }
 
@@ -182,7 +187,7 @@ struct Seen {
 }
 
 /// Where a chain is in its life.
-enum Phase {
+enum Stage {
     /// Waiting out `Animate.delay`; `_wake` re-renders the view when it ends (dropping it cancels the timer).
     Delayed { until: Instant, _wake: Task<()> },
     /// Played, or waiting for the app (`auto_play` off): the controller runs the chain.
@@ -192,7 +197,7 @@ enum Phase {
 /// `_AnimateState`.
 struct State {
     controller: AnimationController,
-    phase: Phase,
+    stage: Stage,
     seen: Seen,
 }
 
@@ -201,20 +206,21 @@ impl State {
     fn new(seen: Seen, controls: &Controls, window: &mut Window, cx: &mut App) -> Self {
         let mut controller = AnimationController::new()
             .with_duration(seen.duration)
-            .with_reduce_motion(ReduceMotion::Never);
+            .with_reduce_motion(controls.reduce_motion)
+            .with_kind(controls.kind);
         if let Some(value) = controls.value {
             controller.set_value(value);
         }
         let mut state = State {
             controller,
-            phase: Phase::Started,
+            stage: Stage::Started,
             seen,
         };
         if controls.delay.is_zero() {
             state.play(controls, window, cx);
         } else {
             let until = cx.background_executor().now() + controls.delay;
-            state.phase = Phase::Delayed {
+            state.stage = Stage::Delayed {
                 until,
                 _wake: wake(until, window, cx),
             };
@@ -222,63 +228,58 @@ impl State {
         state
     }
 
-    /// `didUpdateWidget`: a new length restarts the controller's run; a new target or value plays again.
+    /// `didUpdateWidget`: a new length, target or value plays again (over the new length).
     fn update(&mut self, seen: Seen, controls: &Controls, window: &mut Window, cx: &mut App) {
-        let previous = std::mem::replace(&mut self.seen, seen);
-        if previous.duration != seen.duration {
+        if std::mem::replace(&mut self.seen, seen) != seen {
             self.controller.duration = Some(seen.duration);
-            self.play(controls, window, cx);
-        } else if previous.target != seen.target || previous.value != seen.value {
             self.play(controls, window, cx);
         }
     }
 
     /// `_play`.
     fn play(&mut self, controls: &Controls, window: &mut Window, cx: &mut App) {
-        self.phase = Phase::Started;
+        self.stage = Stage::Started;
         if let Some(value) = controls.value {
             self.controller.set_value(value);
         }
-        // The controller always has a duration (set in `new` and `update`), so these cannot fail.
-        if let Some(target) = controls.target {
-            self.controller
-                .animate_to(target, None, Rc::new(Curves::LINEAR))
-                .ok();
-        } else if controls.auto_play {
-            self.controller
-                .forward(Some(controls.value.unwrap_or(0.0)))
-                .ok();
-            if let Play::Repeat { reverse } = controls.play {
-                let repeat = Repeat {
-                    reverse,
-                    ..Repeat::default()
-                };
-                self.controller.repeat(repeat).ok();
+        // The controller always has a duration (set in `new` and `update`), so these fail only on a target that is
+        // not finite, which leaves the chain where it is.
+        let played = match (controls.play, controls.auto_play) {
+            (Play::Target(target), _) => {
+                self.controller
+                    .animate_to(target, None, Rc::new(Curves::LINEAR))
+                    .ok();
+                false
             }
-            if let Some(on_play) = &controls.on_play {
-                on_play(&mut self.controller, window, cx);
+            (Play::Once | Play::Repeat { .. }, false) => false,
+            (Play::Once | Play::Repeat { .. }, true) => {
+                self.controller
+                    .forward(Some(controls.value.unwrap_or(0.0)))
+                    .ok();
+                // flutter_animate's `onPlay: (c) => c.repeat(reverse: …)`, after `forward`.
+                if let Play::Repeat { reverse } = controls.play {
+                    let repeat = Repeat {
+                        reverse,
+                        ..Repeat::default()
+                    };
+                    self.controller.repeat(repeat).ok();
+                }
+                true
             }
+        };
+        if let (true, Some(on_play)) = (played, &controls.on_play) {
+            on_play(&mut self.controller, window, cx);
         }
     }
 
-    /// One frame: start after the delay, jump when motion is reduced, tick, call `onComplete`, and ask for the next
-    /// frame only while the chain runs.
+    /// One frame: start after the delay, tick (reduced motion is the controller's `kind` row), call `onComplete`, and
+    /// ask for the next frame only while the chain runs.
     fn frame(&mut self, controls: &Controls, window: &mut Window, cx: &mut App) {
         let now = cx.background_executor().now();
-        if let Phase::Delayed { until, .. } = self.phase
+        if let Stage::Delayed { until, .. } = self.stage
             && now >= until
         {
             self.play(controls, window, cx);
-        }
-        if controls.reduce_motion.resolve(cx.reduce_motion()) && self.controller.is_animating() {
-            let heading = match self.controller.status() {
-                AnimationStatus::Reverse => self.controller.lower_bound(),
-                AnimationStatus::Forward
-                | AnimationStatus::Completed
-                | AnimationStatus::Dismissed => self.controller.upper_bound(),
-            };
-            self.controller
-                .set_value(controls.target.unwrap_or(heading));
         }
         self.controller.tick(now, cx.reduce_motion());
         for event in self.controller.take_events() {
@@ -295,6 +296,30 @@ impl State {
             window.request_animation_frame();
         }
     }
+}
+
+/// The drawing rows at controller `value` with their progress, in the order they wrap the element, innermost first:
+/// tints, then the rest in chain order. A tint paints over the element's own box, so innermost it moves, shakes and
+/// scales with the element (Flutter's colour filter commutes with those transforms and with a fade).
+pub(super) fn wrapping_order(
+    resolved: &Resolved,
+    value: f64,
+    viewport: Size<Pixels>,
+) -> Vec<(&EffectEntry, &Rc<dyn Effect>, f32)> {
+    let (mut tints, others): (Vec<_>, Vec<_>) = resolved
+        .entries
+        .iter()
+        .filter_map(|entry| match &entry.kind {
+            RowKind::Draw(effect) => {
+                Some((entry, effect, entry.progress(value, resolved.duration)))
+            }
+            RowKind::Timing | RowKind::Then => None,
+        })
+        .partition(|(entry, effect, progress)| {
+            matches!(effect.look(*progress, entry, viewport), Some(Look::Tint(_)))
+        });
+    tints.extend(others);
+    tints
 }
 
 /// Re-renders the current view at `at` (upstream `AnimationState::render_at`'s timer).
@@ -340,7 +365,10 @@ impl<E: IntoElement + 'static> Element for Animate<E> {
         let controls = &self.controls;
         let seen = Seen {
             duration: resolved.duration,
-            target: controls.target,
+            target: match controls.play {
+                Play::Target(target) => Some(target),
+                Play::Once | Play::Repeat { .. } => None,
+            },
             value: controls.value,
         };
         let value = window.with_element_state(
@@ -362,11 +390,8 @@ impl<E: IntoElement + 'static> Element for Animate<E> {
             .take()
             .expect("request_layout runs once per element")
             .into_any_element();
-        for entry in &resolved.entries {
-            if let RowKind::Draw(effect) = &entry.kind {
-                let progress = entry.progress(value, resolved.duration);
-                element = effect.build(element, progress, entry, window);
-            }
+        for (entry, effect, progress) in wrapping_order(&resolved, value, window.viewport_size()) {
+            element = effect.build(element, progress, entry, window);
         }
         (element.request_layout(window, cx), element)
     }
@@ -460,7 +485,10 @@ impl IntoIterator for AnimateList {
                 child: Some(child),
                 effects: self.effects.clone(),
                 controls: Controls {
-                    delay: self.controls.delay + self.interval * index as u32,
+                    delay: self.controls.delay.saturating_add(
+                        self.interval
+                            .saturating_mul(u32::try_from(index).unwrap_or(u32::MAX)),
+                    ),
                     ..self.controls.clone()
                 },
             })

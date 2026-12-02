@@ -34,7 +34,8 @@ pub use effects::{
 };
 pub use presence::{Builder, Presence};
 pub use presets::{
-    AnimationBuilder, Driven, LayoutAnimation, Preset, SpringCurve, Values, in_out_quad,
+    AnimationBuilder, Base, BaseAnimationBuilder, Driven, LayoutAnimation, Preset, SpringCurve,
+    TIMING_DURATION, Values, in_out_quad,
 };
 
 use crate::curves::{Curve, Curves, Interval};
@@ -116,17 +117,24 @@ impl EffectEntry {
     }
 
     /// Its eased progress when the chain's controller is at `value` (0 to 1 over `total`): flutter_animate's
-    /// `buildAnimation`, `Interval(begin / total, end / total, curve)`. A chain of no length is at its value.
+    /// `buildAnimation`, `Interval(begin / total, end / total, curve)`. A chain of no length is at its value; a row
+    /// of no length is a step, 0 before it and 1 from its start on (an `Interval` would divide by zero).
     pub fn progress(&self, value: f64, total: Duration) -> f32 {
         if total.is_zero() {
             return value as f32;
         }
         let total = total.as_secs_f64();
-        let curve = &self.curve;
+        let (begin, end) = (
+            (self.delay.as_secs_f64() / total) as f32,
+            (self.end().as_secs_f64() / total) as f32,
+        );
+        if begin == end {
+            return if value as f32 >= end { 1.0 } else { 0.0 };
+        }
         Interval {
-            begin: (self.delay.as_secs_f64() / total) as f32,
-            end: (self.end().as_secs_f64() / total) as f32,
-            curve: |t| curve.transform(t),
+            begin,
+            end,
+            curve: self.curve.clone(),
         }
         .transform(value as f32)
     }
