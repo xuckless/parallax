@@ -49,6 +49,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   invalid, field required from API 36) and the web (`aria-haspopup`, `aria-autocomplete`, `aria-invalid`,
   `aria-controls`, `aria-activedescendant`, `aria-busy`, `aria-hidden`, also on a focused field's IME mirror).
   docs/widgets-a11y-props.md.
+- `parallax-web`: the semantics DOM gives combo boxes, list boxes, options, tooltips, grids and grid cells their
+  ARIA roles (`combobox`, `listbox`, `option` with `aria-selected`, `tooltip`, `grid`, `gridcell`); they read as
+  buttons and groups before. `parallax-ios`: combo boxes, menu items and clickable options and grid cells have the
+  Button trait. `parallax-android`: an alert dialog is an `android.app.Dialog`.
 
 ### Breaking changes and migration
 
