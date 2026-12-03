@@ -20,7 +20,24 @@ parallax-android.workspace = true
 parallax-ext.workspace = true
 parallax-motion.workspace = true
 parallax-platform.workspace = true
+parallax-widgets.workspace = true
 
 # The web's semantics tree and its switch (`parallax::run` installs it, docs/web-a11y.md).
 [target.'cfg(target_family = "wasm")'.dependencies]
 parallax-web.workspace = true
+
+# `parallax::linux`: a Wayland native view's buffers (`NativeViewBuffers`, behind gpui_linux's `wayland`).
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_linux = { workspace = true, features = ["wayland"] }
+
+# `parallax::windows`: GPUI's DirectComposition device for hosted visuals.
+[target.'cfg(target_os = "windows")'.dependencies]
+gpui_windows.workspace = true
+
+# tests/macros.rs runs `#[parallax::gpui::test]` on GPUI's test platform.
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[features]
+# GPUI's test platform (`TestAppContext`, `#[parallax::gpui::test]`): an app's [dev-dependencies] turns it on.
+test-support = ["gpui/test-support"]

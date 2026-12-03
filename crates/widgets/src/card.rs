@@ -1,0 +1,329 @@
+// After flutter/flutter packages/flutter/lib/src/material/card.dart @ 3.50.1 (a surface with elevation, a rounded
+// clip, `semanticContainer`) and its `Card.outlined`; the slots after gpui-kit crates/component (header, content,
+// footer). Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+
+//! A card: a surface with header, media, content and footer slots; pressable as one button when given a click. See
+//! docs/widgets-lists.md.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, MouseButton, ParentElement, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, transparent_black,
+};
+use parallax_motion::{Motion, Transition};
+
+use crate::{
+    ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StyledExt as _,
+    a11y_disabled::A11yDisabledExt as _,
+    part_style::{apply_part, ring_and_press},
+    pointer::hover_by_touch,
+};
+
+type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+const GROUP: &str = "parallax-card";
+
+/// A card's pieces, for [`Card::part`] and [`Card::part_state`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CardPart {
+    /// The surface: fill, border, radius, shadow, the focus ring (GPUI's [`Styled`] on the card styles it too).
+    Root,
+    /// The header slot's box.
+    Header,
+    /// The media slot's box: edge to edge, clipped to the card's corners.
+    Media,
+    /// The content's box.
+    Content,
+    /// The footer slot's box (actions).
+    Footer,
+}
+
+/// The transitions a card runs; defaults from `theme.motion`. Change them with [`Card::motion`].
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct CardMotion {
+    /// A pressable card's fill following the pointer (`theme.motion.hover`).
+    pub highlight: Transition,
+}
+
+impl CardMotion {
+    /// The theme's transitions for a card.
+    pub fn from_theme(motion: &MotionTokens) -> Self {
+        Self {
+            highlight: motion.hover.clone(),
+        }
+    }
+
+    /// Moves a pressable card's fill with `transition`.
+    pub fn highlight(mut self, transition: impl Into<Transition>) -> Self {
+        self.highlight = transition.into();
+        self
+    }
+}
+
+/// What a card does with input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Activity {
+    /// No click: a group of content.
+    Static,
+    /// A button: focus, Enter and Space, pointer and touch.
+    Pressable,
+    Disabled,
+}
+
+struct CardState {
+    focus: FocusHandle,
+    hovered: bool,
+    fill: Motion<Hsla>,
+    target: Hsla,
+}
+
+/// A card. Without a click it is a group (its children are read and reached one by one); with
+/// [`on_click`](Self::on_click) the whole card is one button, so put no other controls inside a pressable card.
+///
+/// ```ignore
+/// Card::new("trip").header("Lisbon").media(img(photo)).child("Three days by the sea").footer(book_button)
+/// ```
+#[derive(IntoElement)]
+pub struct Card {
+    id: ElementId,
+    style: StyleRefinement,
+    parts: PartStyles<CardPart>,
+    motion: Option<Customize<CardMotion>>,
+    header: Option<AnyElement>,
+    media: Option<AnyElement>,
+    children: Vec<AnyElement>,
+    footer: Option<AnyElement>,
+    on_click: Option<ClickHandler>,
+    disabled: bool,
+    label: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
+}
+
+impl Card {
+    /// An empty, static card; `id` keys its state.
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            style: StyleRefinement::default(),
+            parts: PartStyles::default(),
+            motion: None,
+            header: None,
+            media: None,
+            children: Vec::new(),
+            footer: None,
+            on_click: None,
+            disabled: false,
+            label: None,
+            accessibility_id: None,
+        }
+    }
+
+    /// The header slot at the top (a title).
+    pub fn header(mut self, header: impl IntoElement) -> Self {
+        self.header = Some(header.into_any_element());
+        self
+    }
+
+    /// An image or other media, edge to edge.
+    pub fn media(mut self, media: impl IntoElement) -> Self {
+        self.media = Some(media.into_any_element());
+        self
+    }
+
+    /// The footer slot at the bottom (actions).
+    pub fn footer(mut self, footer: impl IntoElement) -> Self {
+        self.footer = Some(footer.into_any_element());
+        self
+    }
+
+    /// Makes the whole card a button.
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// Greys a pressable card out and ignores presses on it.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The card's accessible name (a pressable card's button label; a group's name).
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
+    }
+
+    /// The identifier accessibility clients and UI tests see for the card.
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
+        self
+    }
+}
+
+crate::state_style::stylable!(
+    Card,
+    CardPart,
+    parts,
+    "Refines `part` while the card is in `state`: `Hovered`, `Pressed`, `FocusVisible` or `Disabled`.",
+    CardMotion,
+    motion,
+    "Changes its transitions, starting from the theme's.",
+);
+
+impl Styled for Card {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl ParentElement for Card {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for Card {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let padding = theme.lists.card_padding;
+        let shadow = theme.shadow.sm.clone();
+        let reduce_motion = theme.motion.reduce_motion;
+        let motion = CardMotion::from_theme(&theme.motion);
+        let motion = match self.motion {
+            Some(build) => build(motion),
+            None => motion,
+        };
+        let activity = match (self.disabled, self.on_click.is_some()) {
+            (true, _) => Activity::Disabled,
+            (false, true) => Activity::Pressable,
+            (false, false) => Activity::Static,
+        };
+        let rest = colors.surface;
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| CardState {
+            focus: cx.focus_handle().tab_stop(true),
+            hovered: false,
+            fill: Motion::new(rest).with_reduce_motion(reduce_motion),
+            target: rest,
+        });
+        let hovered = activity == Activity::Pressable && state.read(cx).hovered;
+        let target = if hovered { colors.accent } else { rest };
+        let (fill, focus) = state.update(cx, |state, cx| {
+            if state.target != target {
+                state.target = target;
+                state.fill.to(target, motion.highlight.clone());
+            }
+            (state.fill.sample(window, cx), state.focus.clone())
+        });
+        let states: Vec<State> = [
+            hovered.then_some(State::Hovered),
+            (activity == Activity::Disabled).then_some(State::Disabled),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let resolve = |part| self.parts.resolve(part, &states);
+        // GPUI's paint-time states, on the theme's look: only a pressable card with a click handler takes them.
+        let pointer = match (activity, self.on_click.is_some()) {
+            (Activity::Pressable, true) => ring_and_press(
+                colors.ring,
+                Some(StyleRefinement::default().bg(colors.muted)),
+            ),
+            (Activity::Pressable, false) | (Activity::Static | Activity::Disabled, _) => Vec::new(),
+        };
+        let slot = |content: Option<AnyElement>, part: CardPart, padded: bool| {
+            content.map(|content| {
+                div()
+                    .when(padded, |this| this.px(padding).pt(padding))
+                    .child(content)
+                    .refine_style(&resolve(part))
+            })
+        };
+        let header = slot(self.header, CardPart::Header, true);
+        let media = slot(self.media, CardPart::Media, false);
+        let footer = slot(self.footer, CardPart::Footer, true).map(|footer| footer.pb(padding));
+        let content = (!self.children.is_empty()).then(|| {
+            div()
+                .p(padding)
+                .children(self.children)
+                .refine_style(&resolve(CardPart::Content))
+        });
+        let role = match activity {
+            Activity::Pressable => Role::Button,
+            Activity::Static | Activity::Disabled => Role::Group,
+        };
+        div()
+            .id(self.id)
+            .group(GROUP)
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .rounded(radius.lg)
+            .bg(fill)
+            .border(size.border_width)
+            .border_color(colors.border)
+            .shadow(shadow)
+            .role(role)
+            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
+            .when_some(self.label, |this, label| this.aria_label(label))
+            .children(media)
+            .children(header)
+            .children(content)
+            .children(footer)
+            .map(|this| match (activity, self.on_click) {
+                (Activity::Pressable, Some(on_click)) => this
+                    .track_focus(&focus)
+                    .cursor_pointer()
+                    .on_hover({
+                        let state = state.clone();
+                        move |hovered, window, cx| {
+                            if *hovered && hover_by_touch(window) {
+                                return;
+                            }
+                            state.update(cx, |state, _| state.hovered = *hovered);
+                            window.refresh();
+                        }
+                    })
+                    .on_click(move |event, window, cx| on_click(event, window, cx)),
+                (Activity::Disabled, _) => this
+                    .bg(colors.muted)
+                    .text_color(colors.muted_foreground)
+                    .border_color(transparent_black())
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                (Activity::Static | Activity::Pressable, _) => this,
+            })
+            .refine_style(&self.style)
+            .map(|this| {
+                apply_part(
+                    &self.parts,
+                    CardPart::Root,
+                    this,
+                    &states,
+                    &pointer,
+                    Some(GROUP.into()),
+                )
+            })
+            .a11y_disabled(activity == Activity::Disabled)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -10,6 +10,7 @@
 
 mod back;
 mod element;
+mod focus;
 pub(crate) mod history;
 mod route;
 #[cfg(test)]
@@ -17,6 +18,7 @@ mod tests;
 
 use std::{
     any::{Any, TypeId},
+    collections::HashMap,
     future::Future,
     marker::PhantomData,
     pin::Pin,
@@ -30,6 +32,7 @@ use gpui::{
 };
 
 pub use back::{BACK_GESTURE_WIDTH, DROPPED_SWIPE_PAGE_ANIMATION_DURATION, MIN_FLING_VELOCITY};
+pub use focus::{FocusScope, may_move_focus};
 pub use route::{
     BackGestureProgress, BackGestureStyle, PageBuilder, PopGesture, PopInvoked, PopInvokedCallback,
     Route, RouteAnimation, RouteContext, SwipeEdge, TransitionBuilder,
@@ -73,37 +76,59 @@ pub struct RouteId(pub(crate) u64);
 /// A route as observers and predicates see it: its id and name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteRef {
+    /// The route's id in its navigator.
     pub id: RouteId,
+    /// The route's name (Flutter's `RouteSettings.name`), if it has one.
     pub name: Option<SharedString>,
 }
 
 /// Flutter's `NavigatorObserver` calls, emitted by the [`Navigator`] entity (`cx.subscribe`).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NavigatorEvent {
+    /// `didPush`: `route` was pushed.
     DidPush {
+        /// The pushed route.
         route: RouteRef,
+        /// The route below it (`previousRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didPop`: `route` was popped.
     DidPop {
+        /// The popped route.
         route: RouteRef,
+        /// The route below it, now uncovered (`previousRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didRemove`: `route` was removed without a pop.
     DidRemove {
+        /// The removed route.
         route: RouteRef,
+        /// The route below it (`previousRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didReplace`: `old` was replaced by `new`.
     DidReplace {
+        /// The route that took its place (`newRoute`).
         new: RouteRef,
+        /// The replaced route (`oldRoute`).
         old: Option<RouteRef>,
     },
+    /// `didChangeTop`: a different route is now on top.
     DidChangeTop {
+        /// The new top route (`topRoute`).
         top: RouteRef,
+        /// The route that was on top before (`previousTopRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didStartUserGesture`: a back gesture started moving `route`.
     DidStartUserGesture {
+        /// The route the gesture moves.
         route: RouteRef,
+        /// The route below it (`previousRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didStopUserGesture`: the last running back gesture ended.
     DidStopUserGesture,
 }
 
@@ -160,6 +185,7 @@ fn payload<R: 'static>(result: R) -> Option<Payload> {
 /// gesture and needs none; which targets turn it on is a row of the behaviour table (`PageTransitions::edge_swipe`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeSwipe {
+    /// No in-navigator edge swipe.
     Off,
     /// A touch drag from the start edge strip ([`BACK_GESTURE_WIDTH`]): the left one, the right one right to left.
     Cupertino,
@@ -179,6 +205,9 @@ pub struct Navigator {
     heroes: HeroController,
     /// The heroes and routes the last frame built.
     built: hero::Registry,
+    /// Each route's focus scope (`_ModalScopeState.focusScopeNode`), kept in step with the history by
+    /// `after_frame`.
+    scopes: HashMap<RouteId, FocusScope>,
 }
 
 impl EventEmitter<NavigatorEvent> for Navigator {}
@@ -201,6 +230,7 @@ impl Navigator {
             drag_velocity: VelocityTracker::with_kind(VelocityTrackerKind::LeastSquares),
             heroes: HeroController::new(),
             built: hero::Registry::default(),
+            scopes: HashMap::new(),
         }
     }
 
@@ -214,6 +244,11 @@ impl Navigator {
     #[cfg(test)]
     pub(crate) fn heroes(&self) -> &HeroController {
         &self.heroes
+    }
+
+    #[cfg(test)]
+    pub(crate) fn scope(&self, route: RouteId) -> Option<&FocusHandle> {
+        self.scopes.get(&route).map(FocusScope::handle)
     }
 
     /// The last hero transition error since the previous call ([`Error::DuplicateHeroTag`]).

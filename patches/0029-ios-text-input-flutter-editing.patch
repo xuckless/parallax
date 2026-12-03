@@ -195,7 +195,15 @@ index 8a1c3be..6ac9f7e 100644
          });
          unsafe { msg_send![super(this), initWithFrame: frame] }
      }
-@@ -554,6 +618,51 @@ impl TextInputView {
+@@ -525,6 +589,7 @@ impl TextInputView {
+     fn invalidate_session(&self) {
+         // Retaining the token in native objects prevents identity reuse, even
+         // after returning to a field or destroying and recreating a responder.
+         *self.ivars().session.borrow_mut() = Rc::new(());
++        self.ivars().temporarily_deleted_composed_character.take();
+     }
+ 
+@@ -554,6 +619,51 @@ impl TextInputView {
          self.with_handler(document_range).flatten()
      }
  
@@ -247,7 +255,7 @@ index 8a1c3be..6ac9f7e 100644
      fn bounds(&self, range: Range<usize>) -> Option<CGRect> {
          self.with_handler(|handler| {
              if !allowed_range(handler, &range) {
-@@ -699,6 +808,47 @@ fn checked_range(location: usize, length: usize, document_length: usize) -> Opti
+@@ -699,6 +809,47 @@ fn checked_range(location: usize, length: usize, document_length: usize) -> Opti
      (end <= document_length).then_some(location..end)
  }
  

@@ -376,6 +376,20 @@ fn node_infos() {
             holds: |info| !info.is_heading(),
         },
         InfoRow {
+            name: "itSetsIdentifierCorrectly",
+            node: || {
+                let mut node = Node::new(Role::Button);
+                node.set_author_id("identifier");
+                node
+            },
+            holds: |info| info.view_id_resource_name() == "identifier",
+        },
+        InfoRow {
+            name: "itSetsIdentifierCorrectly: a node without one has an empty resource id",
+            node: || Node::new(Role::Button),
+            holds: |info| info.view_id_resource_name().is_empty(),
+        },
+        InfoRow {
             name: "itDescribesTextFieldsWithTextAndHint",
             node: || {
                 let mut node = Node::new(Role::TextInput);

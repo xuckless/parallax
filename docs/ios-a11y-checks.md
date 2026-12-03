@@ -26,7 +26,9 @@ every dump) lands in `target/ios-a11y-checks/`. CI's `gate5 ios` job runs it aft
 - **Taps, not VoiceOver actions.** idb drives touches; the values read afterwards are VoiceOver's. VoiceOver's own
   actions (activate, increment, the rotor) are the owner's check.
 - **Reads are retried.** Right after launch the simulator's accessibility service can miss idb's frontmost request
-  or answer with the bare application, so each dump is read again (every 2 s, up to 20 s) until a node has an id.
+  or answer with the bare application, and on a slow CI runner a tap can reach the app a minute late, so each dump is
+  read again (every 2 s, up to 90 s) until the node it waits for shows (the screen's Back button after tapping
+  Accessibility) and, after each tap, until the expected values show.
 
 Last run (2026-11-28, iPhone 17 Pro, iOS 26.5): every node, the rows on screen and the three taps match.
 

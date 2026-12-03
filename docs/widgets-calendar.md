@@ -1,0 +1,80 @@
+# Calendar
+
+[`Calendar`](../crates/widgets/src/calendar.rs), ported from gpui-base's `calendar.rs`
+([ledger](../third_party/gpui-kit/PORTED.md)); the picker around it is [widgets-date-picker.md](widgets-date-picker.md).
+Dates are [jiff](https://docs.rs/jiff) `civil::Date`s, re-exported as `parallax_widgets::jiff`. Today comes from the
+system time zone; on the web from the browser (jiff's `js` feature).
+
+```rust
+let calendar = cx.new(|cx| CalendarState::new(window, cx)
+    .bounds(DateBounds::new(Some(min), Some(max)))        // first and last day: paging, keys, years stop there
+    .disabled_matcher(Matcher::DayOfWeek(vec![0, 6])));   // weekdays, intervals, ranges, closures
+Calendar::new("cal", &calendar).first_day_of_week(Weekday::Monday)
+    .label(|kind, value| …).day_name(|date| …)            // the app's language
+```
+
+`Date` is `Picked<civil::Date>` (`DateTime`, the date picker's, is `Picked<civil::DateTime>`): `Single(Option<date>)`
+or `Range(start, end)`. The first pick starts a range, a later day completes it unless the span holds a disabled day
+(refused, as React Aria's default), an earlier one restarts it. A complete pick emits `CalendarEvent::Selected`. `month_days(first_day)` / `days(first_day)`
+give the shown weeks.
+
+## Input
+
+| Input | Result |
+|---|---|
+| ← → | Previous / next day (mirrored when `LayoutDirection::Rtl`) |
+| ↑ ↓ | Same weekday, previous / next week |
+| Home / End | First / last day of the week, by `first_day_of_week` |
+| PageUp / PageDown, with Shift | Same day, previous / next month (year); 31 March → 29 February |
+| Enter, Space, click or tap on a day | Picks it (not if disabled or outside the bounds) |
+| Header buttons | Previous / next month (a page of years in the year view), month and year pickers |
+
+Keys are one table (`DAY_KEYS`). The keyboard day stays inside the bounds; moving past the shown month pages to it.
+The calendar is one tab stop. In the month and year views (mirrored in right to left) the same keys move a cursor
+over the grid (Home/End the row; PageUp/PageDown a year or a page of years), Enter or Space picks, Escape goes back
+to the days (a second Escape is the popup's). The toggles hand focus to the grid; the year view opens on the page
+holding the shown year; a pick returns to the day view, the keyboard day on the same day of the month. Header
+buttons are ordinary `Button`s, disabled at the bounds.
+
+## Screen readers
+
+Each month is a `Grid` named by its heading ("September 2026"), with a `Row` of seven `ColumnHeader`s and a `Row`
+per week of `GridCell`s. A cell is named by its full date ("Monday, 7 September 2026", Flutter's `formatFullDate`;
+`day_name` for another language), so moving into another month by keyboard announces it; it reads as selected when
+picked or inside the range, disabled when matched or outside the bounds, and today's carries "Today". The keyboard
+day is the active descendant. Automation ids from `accessibility_id("cal")`: `cal`, `cal-prev`, `cal-next`,
+`cal-month`, `cal-year`, `cal-grid-<n>`, `cal-<date>` (days of a shown month), `cal-month-<m>`, `cal-year-<y>`.
+
+## Look, parts and motion
+
+Every look is the theme's: a day's hit area is at least `size.min_touch_target`, its box `size.controls[Medium]`;
+tones by priority (`DayTone::colors`): picked end `primary`, in range `accent`, outside or disabled
+`muted_foreground`, today `secondary`. [The styling contract](widgets-styling.md):
+
+| Part | States set | Notes |
+|---|---|---|
+| `Header`, `Weekday`, `Grid` | — | rows and grids |
+| `NavButton`, `ViewToggle`, `PickerItem` | `Hovered`, `Pressed`, `FocusVisible`, `Selected`, `Disabled` | ghost `Button` surfaces |
+| `Day` | `Selected`, `Hovered`, `FocusVisible` (keyboard day), `Disabled` | every day's box |
+| `Today`, `RangeDay`, `OutsideDay` | as `Day` | refine `Day` for those days |
+
+`CalendarMotion::page` (`theme.motion.open`): a new month, page of years or view fades in. Slot: `Calendar::day(|cell:
+DayCell, …| …)` draws a day's content (marks, prices); the cell keeps its hit area, keys, name and tone.
+
+## Parity
+
+| Feature | gpui-kit | Flutter | React Aria | Here |
+|---|---|---|---|---|
+| Month grid, single and range, disabled dates, grid keys | yes | yes | yes | yes |
+| Min/max limiting navigation | year range only | `firstDate`/`lastDate` | `minValue`/`maxValue` | yes (`DateBounds`) |
+| Full-date cell names, localisable | no | yes | yes | yes (`day_name`) |
+| Month and year views | yes | year only | no (selects) | yes, mirrored in RTL |
+| Day content slot | `item` slot | `CalendarDatePicker` builder | `CalendarCell` render | yes (`day`) |
+| Arrow keys inside month/year pickers | no | yes | n/a | yes (the day table as grid moves, Enter picks) |
+| Escape back to the day view | no | mode toggle | n/a | yes (then the picker closes) |
+| Range across disabled days refused | no | no | yes (default) | yes; `allowsNonContiguousRanges` not ported |
+| Hover preview of a range | no | no | yes | deferred: pointer-only, cosmetic |
+| Swipe between months | no | `PageView` | no | deferred: needs the gesture table |
+| Haptic on pick, live month announcement | no | yes | live region | deferred: behaviour-table row later; full-date names cover keyboard moves |
+
+Tests: `cargo test -p parallax-widgets -- calendar` (gpui-base's rows, keys, bounds, ranges, RTL, a11y, styling).

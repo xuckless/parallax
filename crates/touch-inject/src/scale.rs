@@ -13,7 +13,9 @@ pub fn relative_step(percent: u32, min: i32) -> Option<i32> {
 
 /// The percent of relative step `current`, given `min`.
 pub fn percent(current: i32, min: i32) -> Option<u32> {
-    STEPS.get(usize::try_from(current - min).ok()?).copied()
+    STEPS
+        .get(usize::try_from(current.checked_sub(min)?).ok()?)
+        .copied()
 }
 
 #[cfg(test)]
@@ -36,5 +38,6 @@ mod tests {
             }
         }
         assert_eq!(percent(-3, -2), None, "below the lowest step");
+        assert_eq!(percent(0, i32::MIN), None, "overflow-safe subtraction");
     }
 }

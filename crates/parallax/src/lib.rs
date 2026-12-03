@@ -1,15 +1,100 @@
-//! Facade crate: re-exports GPUI and the Parallax crates an app needs, and starts the app with the platform
-//! behaviour table applied (docs/behaviour.md).
+//! Facade crate: the one crate apps and plugins depend on (docs/facade.md). It re-exports GPUI (`parallax::gpui`, not
+//! wrapped) and the Parallax crates under short names, and starts the app with the platform behaviour table applied
+//! (docs/behaviour.md).
 
+/// Our GPUI fork (`parallax-gpui`), whole. GPUI's macros (`actions!`, `#[derive(IntoElement)]`, `#[gpui::test]`) find
+/// it through this crate, so an app needs no `gpui` dependency or `use parallax::gpui;` (patch 0123).
 pub use gpui;
-pub use parallax_android;
-pub use parallax_ext;
-pub use parallax_motion;
-pub use parallax_platform;
-#[cfg(target_family = "wasm")]
-pub use parallax_web;
 
-use parallax_platform::behaviour::{TuningSource, current_behaviour};
+/// The OS extension traits on GPUI elements (text selection, formatters).
+pub use ::parallax_ext as ext;
+/// Motion: curves, springs, implicit and layout transitions, the navigator, heroes.
+pub use ::parallax_motion as motion;
+/// The target → platform table and the platform behaviour table.
+pub use ::parallax_platform as platform;
+/// The widget library and its theme.
+pub use ::parallax_widgets as widgets;
+
+/// Android hooks an app may call (JNI, surfaces, sharing).
+#[cfg(target_os = "android")]
+pub use ::parallax_android as android;
+/// The web's semantics tree switch (docs/web-a11y.md).
+#[cfg(target_family = "wasm")]
+pub use ::parallax_web as web;
+
+/// Linux backend items: a Wayland native view's buffers (docs/native-view-wayland.md).
+#[cfg(target_os = "linux")]
+pub mod linux {
+    pub use gpui_linux::{Committed, NativeViewBuffers};
+}
+
+/// Windows backend items: GPUI's DirectComposition device for hosted visuals (docs/native-view-webview2.md) and a native
+/// view's UI Automation provider (docs/desktop-a11y-native-views.md).
+#[cfg(target_os = "windows")]
+pub mod windows {
+    pub use gpui_windows::{
+        composition_device, on_composition_device_changed, set_native_view_automation_provider,
+    };
+}
+
+/// What an app writes daily: GPUI's prelude and core types, the common widgets and theme, the extension traits of
+/// widgets, motion and ext, and [`run`]. `use parallax::prelude::*;`. To extend: add an item every example or
+/// template imports, or a trait whose methods apps call daily.
+pub mod prelude {
+    pub use crate::run;
+    pub use ::parallax_ext::text_field_a11y::TextFieldA11yExt;
+    pub use ::parallax_motion::{
+        Animatable, AnimateExt, AnimateListExt, Chain, Curve, Curves, ImplicitExt, LayoutExt, Lerp,
+        MotionExt,
+    };
+    pub use ::parallax_widgets::{
+        A11yDisabledExt, ActiveTheme, Appearance, Button, ButtonVariant, Checkbox, Disableable,
+        FocusTrapElement, MenuBuilder, Root, Selectable, StyledExt, Switch, Theme,
+    };
+    pub use gpui::prelude::*;
+    pub use gpui::{
+        AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, EventEmitter, FocusHandle,
+        Focusable, Hsla, KeyBinding, Pixels, SharedString, Stateful, Subscription, Task, Window,
+        WindowOptions, actions, div, hsla, px, rems, rgb, size,
+    };
+}
+
+/// The error [`run`] and [`set_platform_gesture_tuning`] return: no GPUI platform or behaviour row for this target.
+pub use ::parallax_platform::Error;
+
+/// `android_main!`'s path to parallax-android on every target (it expands to nothing off Android).
+#[doc(hidden)]
+pub use ::parallax_android as __android;
+
+// Pre-0.4.0 names, removed no earlier than 0.6.0 (docs/facade.md). rustc warns when a `use` names the module itself;
+// paths through it (`parallax::parallax_widgets::Theme`) compile without a warning.
+#[deprecated(since = "0.4.0", note = "use `parallax::android`")]
+pub mod parallax_android {
+    pub use ::parallax_android::*;
+}
+#[deprecated(since = "0.4.0", note = "use `parallax::ext`")]
+pub mod parallax_ext {
+    pub use ::parallax_ext::*;
+}
+#[deprecated(since = "0.4.0", note = "use `parallax::motion`")]
+pub mod parallax_motion {
+    pub use ::parallax_motion::*;
+}
+#[deprecated(since = "0.4.0", note = "use `parallax::platform`")]
+pub mod parallax_platform {
+    pub use ::parallax_platform::*;
+}
+#[deprecated(since = "0.4.0", note = "use `parallax::web`")]
+#[cfg(target_family = "wasm")]
+pub mod parallax_web {
+    pub use ::parallax_web::*;
+}
+#[deprecated(since = "0.4.0", note = "use `parallax::widgets`")]
+pub mod parallax_widgets {
+    pub use ::parallax_widgets::*;
+}
+
+use platform::behaviour::{TuningSource, current_behaviour};
 
 /// Who set the app's gesture tuning last: a GPUI global, so it lives in the app's own state. Unset until the
 /// platform row or the app sets the tuning.
@@ -21,10 +106,10 @@ impl gpui::Global for TuningOwner {}
 /// gesture tuning, for windows opened after it, with the touch slop the device reports (Android) resolved in, and
 /// records the platform as its owner. [`run`] and [`android_main!`] call it before the app's `launch`; an app
 /// overrides the tuning afterwards with [`set_gesture_tuning`] (docs/behaviour.md).
-pub fn set_platform_gesture_tuning(cx: &mut gpui::App) -> Result<(), parallax_platform::Error> {
+pub fn set_platform_gesture_tuning(cx: &mut gpui::App) -> Result<(), platform::Error> {
     let behaviour = current_behaviour()?;
     let reported_touch_slop = cfg_select! {
-        target_os = "android" => parallax_android::touch_slop(),
+        target_os = "android" => android::touch_slop(),
         _ => None,
     };
     cx.set_gesture_tuning(behaviour.gesture_tuning(reported_touch_slop));
@@ -52,7 +137,14 @@ pub fn apply_platform_behaviour(cx: &mut gpui::App) {
         Ok(behaviour) => behaviour.page_transitions.set(cx),
         Err(error) => log::warn!("navigators keep Flutter's fallback page transitions: {error}"),
     }
-    parallax_motion::navigator::bind_back_keys(cx);
+    motion::navigator::bind_back_keys(cx);
+    // The text field toolbar's Share: Android's share sheet (iOS's edit menu has its own).
+    #[cfg(target_os = "android")]
+    cx.set_global(widgets::text_field::ShareText(|text| {
+        if let Err(error) = android::share_text(text) {
+            log::error!("cannot share the selected text: {error}");
+        }
+    }));
 }
 
 /// An Activity's view reported a new device touch slop, `touch_slop`, while the app runs (Android, a density change):
@@ -98,13 +190,13 @@ pub fn device_touch_slop_changed(
 /// [`android_main!`] instead.
 ///
 /// On the web the platform carries parallax-web's semantics tree, and its switch is the app's global
-/// (`parallax_web::set_semantics_mode`, docs/web-a11y.md).
-pub fn run(launch: impl FnOnce(&mut gpui::App) + 'static) -> Result<(), parallax_platform::Error> {
+/// (`parallax::web::set_semantics_mode`, docs/web-a11y.md).
+pub fn run(launch: impl FnOnce(&mut gpui::App) + 'static) -> Result<(), platform::Error> {
     #[cfg(target_family = "wasm")]
-    let semantics = parallax_web::Semantics::new();
+    let semantics = web::Semantics::new();
     let platform = cfg_select! {
-        target_family = "wasm" => parallax_platform::web_platform(&semantics),
-        _ => parallax_platform::current_platform(false)?,
+        target_family = "wasm" => platform::web_platform(&semantics),
+        _ => platform::current_platform(false)?,
     };
     gpui::Application::with_platform(platform).run(move |cx| {
         #[cfg(target_family = "wasm")]
@@ -126,7 +218,7 @@ pub fn run(launch: impl FnOnce(&mut gpui::App) + 'static) -> Result<(), parallax
 #[macro_export]
 macro_rules! android_main {
     ($launch:expr, $open_window:expr) => {
-        $crate::parallax_android::android_main!(
+        $crate::__android::android_main!(
             |cx: &mut $crate::gpui::App| {
                 $crate::apply_platform_behaviour(cx);
                 ($launch)(cx)

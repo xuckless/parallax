@@ -25,6 +25,7 @@ use super::{
     history::{Delivery, History, Lifecycle, LifecycleEvent, Payload},
 };
 
+mod a11y_focus;
 mod back_shell;
 mod transition_rows;
 mod transition_shell;
@@ -1607,12 +1608,12 @@ fn back(cx: &mut VisualTestContext, phase: BackGesturePhase, source: BackGesture
     cx.update(|window, cx| {
         window
             .dispatch_event(
-                gpui::InputEvent::to_platform_input(BackGestureEvent {
+                gpui::InputEvent::to_platform_input(BackGestureEvent::new(
                     phase,
-                    start_position: point(px(0.), px(100.)),
-                    progress: 0.,
+                    point(px(0.), px(100.)),
+                    0.,
                     source,
-                }),
+                )),
                 cx,
             )
             .default_prevented
@@ -1737,15 +1738,10 @@ fn the_platform_hears_whether_the_navigator_handles_back(cx: &mut TestAppContext
 fn touch(cx: &mut VisualTestContext, phase: gpui::TouchPhase, x: f32) {
     cx.update(|window, cx| {
         window.dispatch_event(
-            gpui::InputEvent::to_platform_input(gpui::TouchEvent {
-                id: gpui::TouchId(1),
-                phase,
-                position: point(px(x), px(100.)),
-                predicted_position: None,
-                force: None,
-                device: gpui::PointerDevice::Touch,
-                time_stamp: None,
-            }),
+            gpui::InputEvent::to_platform_input(
+                gpui::TouchEvent::new(gpui::TouchId(1), phase, point(px(x), px(100.)))
+                    .with_device(gpui::PointerDevice::Touch),
+            ),
             cx,
         );
     });

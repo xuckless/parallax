@@ -2,7 +2,8 @@
 # Move upstream/ to a gpui-pre snapshot from crates.io: re-vendor it, rewrite upstream/UPSTREAM, reset
 # the fork revision to 1 on a new version (fork-version.sh, which repins Cargo.toml), check every patch
 # (listing all that no longer apply), rebuild build/ with apply-patches.sh, regenerate the [patch.crates-io] rows from
-# the fork crates it built, then `cargo check --workspace`.
+# the fork crates it built, then `cargo check --workspace`, then print the sync's verdict: `patch` (the fork's API broke
+# nothing: ships in the current line) or `line` (it waits for the next 0.N line), from semver-check.sh --fork.
 # Usage: scripts/sync-upstream.sh [VERSION]              (default: latest gpui-pre on crates.io)
 #        scripts/sync-upstream.sh --zed REV [VERSION]    fallback when gpui-pre stops: vendor Zed's crates at REV
 #                                                        with vendor-zed.py (default VERSION: next patch of the
@@ -189,3 +190,8 @@ echo "regenerated the [patch.crates-io] rows"
 
 cargo check --workspace
 echo "synced to gpui-pre $version (zed $zed_rev)"
+
+# The verdict never fails the sync: without the tools it says how to get one (docs/api-checks.md).
+verdict=0
+scripts/semver-check.sh --fork || verdict=$?
+((verdict < 2)) || echo "warning: no sync verdict: rerun scripts/semver-check.sh --fork once it can run (above)" >&2

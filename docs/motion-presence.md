@@ -1,0 +1,17 @@
+# `Presence`: keeping a removed child
+
+Part of [motion chains](motion-chains.md): how a child removed from the tree keeps painting while its exit chain runs.
+
+```rust
+Presence::new("toasts", div().flex().flex_col())
+    .entering(FadeInRight.springify())
+    .exiting(ZoomOut.duration(ms(250)))
+    .children(toasts.iter().map(|t| (ElementId::from(("toast", t.id)), builder(t))))
+```
+
+GPUI elements live one frame, so the host stores each child's builder (`Rc<dyn Fn(&mut Window, &mut App) ->
+AnyElement>`) in its element state. Each frame [`merge`](../crates/motion/src/chain/presence.rs) lines the app's keys
+up with the last frame's: a new key enters; a missing key keeps its last builder and plays `exiting` in its old place
+(after the child it followed); when that chain completes its `Life` goes `Exiting` → `Exited` and one frame is
+asked for, which drops it; a key that comes back enters again. Without `exiting` a child goes at once. Like framer's
+`AnimatePresence`; siblings jump when it goes (a layout transition smooths that).

@@ -10,6 +10,8 @@
 
 use super::dom::{append, create, set_attribute, set_style};
 use gpui::{Assertiveness, LIVE_MESSAGE_DURATION};
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 use wasm_bindgen::{JsCast, closure::Closure};
 
@@ -21,6 +23,8 @@ pub struct AccessibilityAnnouncements {
     host: web_sys::HtmlElement,
     polite_element: web_sys::HtmlElement,
     assertive_element: web_sys::HtmlElement,
+    polite_generation: Rc<Cell<u64>>,
+    assertive_generation: Rc<Cell<u64>>,
 }
 
 impl AccessibilityAnnouncements {
@@ -36,6 +40,8 @@ impl AccessibilityAnnouncements {
             host,
             polite_element,
             assertive_element,
+            polite_generation: Rc::new(Cell::new(0)),
+            assertive_generation: Rc::new(Cell::new(0)),
         })
     }
 
@@ -43,6 +49,13 @@ impl AccessibilityAnnouncements {
         match assertiveness {
             Assertiveness::Polite => &self.polite_element,
             Assertiveness::Assertive => &self.assertive_element,
+        }
+    }
+
+    fn generation_for(&self, assertiveness: Assertiveness) -> &Rc<Cell<u64>> {
+        match assertiveness {
+            Assertiveness::Polite => &self.polite_generation,
+            Assertiveness::Assertive => &self.assertive_generation,
         }
     }
 
@@ -54,22 +67,32 @@ impl AccessibilityAnnouncements {
         let Some(window) = web_sys::window() else {
             return;
         };
+        let generation_cell = self.generation_for(assertiveness);
+        let generation = generation_cell.get().wrapping_add(1);
+        generation_cell.set(generation);
         let modal_dialog = find_topmost_modal_dialog(&window);
         let aria_live_element = self.aria_live_element_for(assertiveness).clone();
-        let original_parent = aria_live_element.parent_element();
-        if let (Some(modal_dialog), Some(_)) = (&modal_dialog, &original_parent) {
+        let host = self.host.clone();
+        if let Some(modal_dialog) = &modal_dialog {
             append(modal_dialog, &aria_live_element);
         }
         let message_text = message.to_string();
         // Set the text in a separate task, so the screen reader sees a change after the region exists.
         let element = aria_live_element.clone();
+        let set_gen = generation_cell.clone();
         set_timeout(&window, Duration::ZERO, move || {
-            element.set_text_content(Some(&message_text))
+            if set_gen.get() == generation {
+                element.set_text_content(Some(&message_text));
+            }
         });
+        let clear_gen = generation_cell.clone();
         set_timeout(&window, LIVE_MESSAGE_DURATION, move || {
+            if clear_gen.get() != generation {
+                return;
+            }
             aria_live_element.set_text_content(Some(""));
-            if let (Some(_), Some(original_parent)) = (&modal_dialog, &original_parent) {
-                append(original_parent, &aria_live_element);
+            if modal_dialog.is_some() {
+                append(&host, &aria_live_element);
             }
         });
     }
@@ -77,6 +100,13 @@ impl AccessibilityAnnouncements {
 
 impl Drop for AccessibilityAnnouncements {
     fn drop(&mut self) {
+        // Invalidate pending timers and remove both regions even if one is currently inside a modal dialog.
+        self.polite_generation
+            .set(self.polite_generation.get().wrapping_add(1));
+        self.assertive_generation
+            .set(self.assertive_generation.get().wrapping_add(1));
+        self.polite_element.remove();
+        self.assertive_element.remove();
         self.host.remove();
     }
 }

@@ -1,0 +1,43 @@
+[package]
+name = "parallax-widgets"
+description = "Stylable widgets for GPUI: select, combobox, popover, tooltip, menu, dialog, sheet, text field, date picker, slider, switch, checkbox, radio, lists, scroll view, card, avatar, app bar, tab bar, tabs, segmented control, toast, progress bar, spinner, skeleton, badge; theme as data."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Ports code from GPUI Kit's gpui-base (Apache-2.0, LICENSE-GPUI-KIT), React Aria (Apache-2.0, LICENSE-REACT-ARIA),
+# Radix's slider thumb names and menu pointer grace area (MIT, LICENSE-RADIX), React Native Gesture Handler's swipe
+# release (MIT, LICENSE-RN-GESTURE-HANDLER), Sonner's toast rules (MIT, LICENSE-SONNER), flutter_animate's shimmer
+# (BSD-3-Clause, LICENSE-FLUTTER-ANIMATE) and Flutter's bottom sheet, switch, slider, dropdown menu open-on-tap rules,
+# text editing (undo history, shortcuts), pull to refresh, full swipe, dismissible, snack bar and indicators
+# (BSD-3-Clause, LICENSE-FLUTTER); credits in NOTICE.
+license = "Apache-2.0 AND BSD-3-Clause AND MIT"
+repository.workspace = true
+readme = "README.md"
+keywords = ["gpui", "widgets", "ui", "theme", "accessibility"]
+categories = ["gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui.workspace = true
+parallax-ext.workspace = true
+parallax-motion.workspace = true
+parallax-platform.workspace = true
+thiserror.workspace = true
+# The text field: paint errors (text_field/element.rs), grapheme moves and deletes (text_field.rs).
+log = "0.4"
+unicode-segmentation = "1"
+# Calendar dates (gpui-base's choice). MIT OR Unlicense.
+jiff = "1.0"
+# The Instant GPUI's clock returns (gpui-pre-scheduler's `web_time::Instant`): select type-ahead, sheet drags.
+web-time = "1.1"
+
+# Today's date from the browser on the web, as gpui-base reads it.
+[target.'cfg(target_family = "wasm")'.dependencies]
+jiff = { version = "1.0", features = ["js"] }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+# The accessibility tree by accessibility id, in window px (the navigation widgets' tests).
+a11y-table = { path = "../a11y-table" }

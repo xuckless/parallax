@@ -146,8 +146,12 @@ define_class!(
             let text = self.ivars().text.borrow().clone();
             range.zip(text).and_then(|(range, text)| {
                 let range = *range.ivars();
-                // Avoids crashes (flutter/flutter#138464) from a range past the text (NSNotFound among them).
-                (range.end() <= text.length()).then(|| text.substringWithRange(range))
+                // Avoids crashes (flutter/flutter#138464) from a range past the text or overflowing (NSNotFound).
+                range
+                    .location
+                    .checked_add(range.length)
+                    .is_some_and(|end| end <= text.length())
+                    .then(|| text.substringWithRange(range))
             })
         }
 
@@ -217,7 +221,8 @@ define_class!(
                 .downcast_ref::<InactiveTextPosition>()
                 .map(|to| *to.ivars());
             from.zip(to).map(|(from, to)| {
-                InactiveTextRange::new(NSRange::new(from, to.saturating_sub(from)), self.mtm())
+                let (start, end) = (from.min(to), from.max(to));
+                InactiveTextRange::new(NSRange::new(start, end - start), self.mtm())
             })
         }
 

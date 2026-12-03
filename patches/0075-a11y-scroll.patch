@@ -29,11 +29,11 @@ scrolled row.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index db88cb6..28405c2 100644
+index c048d94..6f25e9b 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
-@@ -2607,7 +2607,7 @@ impl Interactivity {
-                             };
+@@ -2619,7 +2619,7 @@ impl Interactivity {
+                             }
  
                              let scroll_offset =
 -                                self.clamp_scroll_position(bounds, &style, window, cx);
@@ -41,7 +41,7 @@ index db88cb6..28405c2 100644
                              let result = window.with_element_opacity(style.opacity, |window| {
                                  f(&style, scroll_offset, hitbox, window, cx)
                              });
-@@ -2650,6 +2650,7 @@ impl Interactivity {
+@@ -2662,6 +2662,7 @@ impl Interactivity {
  
      fn clamp_scroll_position(
          &self,
@@ -49,7 +49,7 @@ index db88cb6..28405c2 100644
          bounds: Bounds<Pixels>,
          style: &Style,
          window: &mut Window,
-@@ -2761,6 +2762,22 @@ impl Interactivity {
+@@ -2773,6 +2774,22 @@ impl Interactivity {
                  scroll_handle_state.bounds = bounds;
              }
  
@@ -73,10 +73,10 @@ index db88cb6..28405c2 100644
          } else {
              Point::default()
 diff --git a/gpui-pre/src/elements/list.rs b/gpui-pre/src/elements/list.rs
-index 3428b38..98389cd 100644
+index 0f2f21b..dd3e7a1 100644
 --- a/gpui-pre/src/elements/list.rs
 +++ b/gpui-pre/src/elements/list.rs
-@@ -30,6 +30,7 @@ pub fn list(
+@@ -29,6 +29,7 @@ pub fn list(
          render_item: Box::new(render_item),
          style: StyleRefinement::default(),
          sizing_behavior: ListSizingBehavior::default(),
@@ -84,7 +84,7 @@ index 3428b38..98389cd 100644
      }
  }
  
-@@ -39,6 +40,16 @@ pub struct List {
+@@ -38,6 +39,16 @@ pub struct List {
      render_item: Box<RenderItemFn>,
      style: StyleRefinement,
      sizing_behavior: ListSizingBehavior,
@@ -101,7 +101,7 @@ index 3428b38..98389cd 100644
  }
  
  impl List {
-@@ -47,6 +58,24 @@ impl List {
+@@ -46,6 +57,24 @@ impl List {
          self.sizing_behavior = behavior;
          self
      }
@@ -126,7 +126,7 @@ index 3428b38..98389cd 100644
  }
  
  /// The list state that views must hold on behalf of the list element.
-@@ -1457,13 +1486,23 @@ impl Element for List {
+@@ -1456,13 +1485,23 @@ impl Element for List {
      type PrepaintState = ListPrepaintState;
  
      fn id(&self) -> Option<crate::ElementId> {
@@ -151,7 +151,7 @@ index 3428b38..98389cd 100644
      fn request_layout(
          &mut self,
          _id: Option<&GlobalElementId>,
-@@ -1542,14 +1581,15 @@ impl Element for List {
+@@ -1541,14 +1580,15 @@ impl Element for List {
  
      fn prepaint(
          &mut self,
@@ -169,7 +169,7 @@ index 3428b38..98389cd 100644
          state.reset = false;
  
          let mut style = Style::default();
-@@ -1603,6 +1643,19 @@ impl Element for List {
+@@ -1602,6 +1642,19 @@ impl Element for List {
  
          state.last_layout_bounds = Some(bounds);
          state.last_padding = Some(padding);
@@ -221,10 +221,10 @@ index d94ebd1..50ce941 100644
  mod test {
      use crate::TestAppContext;
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index fdf36d2..68f95c2 100644
+index 2a654b9..ee6dbb3 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -8204,6 +8204,20 @@ impl Window {
+@@ -8515,6 +8515,20 @@ impl Window {
              accesskit::Action::Blur => {
                  self.blur(cx);
              }
@@ -246,7 +246,7 @@ index fdf36d2..68f95c2 100644
                  log::debug!(
                      "Unhandled a11y action: {:?} on {:?}",
 diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 66b78b2..55a9f53 100644
+index 0759595..920cf90 100644
 --- a/gpui-pre/src/window/a11y.rs
 +++ b/gpui-pre/src/window/a11y.rs
 @@ -102,6 +102,7 @@ use crate::*;
@@ -283,7 +283,7 @@ index 66b78b2..55a9f53 100644
      }
  
 @@ -380,6 +385,8 @@ pub(crate) struct A11yNodeBuilder {
-     /// `HashMap<NodeId, Node>` to remove the need for `seen_ids`
+     /// `FxHashMap<NodeId, Node>` to remove the need for `seen_ids`
      all_nodes: Vec<(NodeId, accesskit::Node)>,
      seen_ids: FxHashSet<NodeId>,
 +    /// Each node's parent this frame, for `ScrollIntoView` to find the scroll containers around a node.
@@ -346,7 +346,7 @@ index 66b78b2..55a9f53 100644
          self.node_info.clear();
          let mut root_node = accesskit::Node::new(accesskit::Role::Window);
 diff --git a/gpui-pre/src/window/a11y/debug.rs b/gpui-pre/src/window/a11y/debug.rs
-index 8cdc427..9670b32 100644
+index 606bd76..bde0d27 100644
 --- a/gpui-pre/src/window/a11y/debug.rs
 +++ b/gpui-pre/src/window/a11y/debug.rs
 @@ -277,6 +277,21 @@ fn node_to_json(
@@ -373,10 +373,10 @@ index 8cdc427..9670b32 100644
      if let Some(v) = node.numeric_value() {
 diff --git a/gpui-pre/src/window/a11y/scroll.rs b/gpui-pre/src/window/a11y/scroll.rs
 new file mode 100644
-index 0000000..4f47064
+index 0000000..50c79a6
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/scroll.rs
-@@ -0,0 +1,413 @@
+@@ -0,0 +1,438 @@
 +//! Scroll containers in the accessibility tree: their scroll position and range, and the screen reader's scroll
 +//! actions (`ScrollUp` / `Down` / `Left` / `Right`, `SetScrollOffset`, `ScrollIntoView`).
 +//!
@@ -691,10 +691,18 @@ index 0000000..4f47064
 +    }
 +}
 +
++fn clamp_axis(value: Pixels, max: Pixels) -> Pixels {
++    let max = if max.0.is_finite() { max.max(px(0.)) } else { px(0.) };
++    match value.0.is_finite() {
++        true => value.clamp(px(0.), max),
++        false => px(0.),
++    }
++}
++
 +fn clamped(container: &ScrollContainer, to: Point<Pixels>) -> Point<Pixels> {
 +    point(
-+        to.x.clamp(px(0.), container.max.x),
-+        to.y.clamp(px(0.), container.max.y),
++        clamp_axis(to.x, container.max.x),
++        clamp_axis(to.y, container.max.y),
 +    )
 +}
 +
@@ -704,7 +712,7 @@ index 0000000..4f47064
 +
 +#[cfg(test)]
 +mod clamp_tests {
-+    use super::{Reveal, clamp_offset, reveal};
++    use super::{Reveal, clamp_axis, clamp_offset, px, reveal};
 +
 +    /// `RevealedOffset.clampOffset`'s branches (Flutter tests it only through whole viewports):
 +    /// (row, leading, trailing, current, expected).
@@ -787,6 +795,23 @@ index 0000000..4f47064
 +        ];
 +        for (name, how, current, target, viewport, expected) in rows {
 +            assert_eq!(reveal(how, current, target, viewport), expected, "{name}");
++        }
++    }
++
++    /// (row, value, max, expected): negative max and non-finite inputs never panic or propagate NaN.
++    #[test]
++    fn clamp_axis_rows() {
++        let rows = [
++            ("in range", 40., 100., 40.),
++            ("below zero", -10., 100., 0.),
++            ("above max", 150., 100., 100.),
++            ("negative max clamps to zero", 10., -5., 0.),
++            ("NaN value becomes zero", f32::NAN, 100., 0.),
++            ("infinite value becomes zero", f32::INFINITY, 100., 0.),
++            ("NaN max clamps to zero", 10., f32::NAN, 0.),
++        ];
++        for (name, value, max, expected) in rows {
++            assert_eq!(clamp_axis(px(value), px(max)), px(expected), "{name}");
 +        }
 +    }
 +}

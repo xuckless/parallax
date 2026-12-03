@@ -236,12 +236,12 @@ fn a_key_press_beside_a_sidebar_reaches_the_navigator(cx: &mut TestAppContext) {
         cx.update(|window, cx| {
             window
                 .dispatch_event(
-                    gpui::InputEvent::to_platform_input(BackGestureEvent {
+                    gpui::InputEvent::to_platform_input(BackGestureEvent::new(
                         phase,
-                        start_position: at,
-                        progress: 0.,
-                        source: BackGestureSource::Key,
-                    }),
+                        at,
+                        0.,
+                        BackGestureSource::Key,
+                    )),
                     cx,
                 )
                 .default_prevented

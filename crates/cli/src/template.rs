@@ -4,12 +4,27 @@ use std::path::Path;
 
 use crate::error::CliError;
 
-/// `template` with every `{{key}}` replaced by its value.
+/// `template` with every `{{key}}` replaced by its value in one pass, so a value containing `{{other}}` is never
+/// expanded by a later key.
 pub fn render(template: &str, vars: &[(&str, String)]) -> String {
-    vars.iter()
-        .fold(template.to_string(), |text, (key, value)| {
-            text.replace(&format!("{{{{{key}}}}}"), value)
-        })
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(open) = rest.find("{{") {
+        out.push_str(&rest[..open]);
+        let after_open = &rest[open + 2..];
+        let Some(close) = after_open.find("}}") else {
+            out.push_str(&rest[open..]);
+            return out;
+        };
+        let key = &after_open[..close];
+        match vars.iter().find(|(k, _)| *k == key) {
+            Some((_, value)) => out.push_str(value),
+            None => out.push_str(&rest[open..open + 2 + close + 2]),
+        }
+        rest = &after_open[close + 2..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Text for inside an XML (or HTML) element or attribute.
@@ -70,7 +85,7 @@ mod tests {
     fn render_and_escape_table() {
         // (row name, template, vars, expected)
         type Case<'a> = (&'a str, &'a str, Vec<(&'a str, String)>, &'a str);
-        let cases: [Case; 3] = [
+        let cases: [Case; 5] = [
             (
                 "fills every key",
                 "{{a}}-{{b}}-{{a}}",
@@ -88,6 +103,18 @@ mod tests {
                 "<s>{{n}}</s>",
                 vec![("n", xml_escape("Tom & 'J' <x>"))],
                 "<s>Tom &amp; &apos;J&apos; &lt;x&gt;</s>",
+            ),
+            (
+                "value holding another placeholder is not re-expanded",
+                "{{a}}-{{b}}",
+                vec![("a", "{{b}}".into()), ("b", "secret".into())],
+                "{{b}}-secret",
+            ),
+            (
+                "unclosed placeholder stays literal",
+                "x{{a",
+                vec![("a", "1".into())],
+                "x{{a",
             ),
         ];
         for (name, template, vars, want) in cases {

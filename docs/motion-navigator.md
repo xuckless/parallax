@@ -45,28 +45,21 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
   pages so a nested navigator hears input first; one that takes it stops it). A route takes no input while it moves
   either way (a push paints it away from its hitboxes) or a user gesture runs. Cupertino's edge drag is one
   `EdgeDrag::next(state, step)` table.
+- Accessibility and focus (Flutter's `ModalBarrier` `BlockSemantics`, `Offstage` and the route `FocusScope`): only
+  the top built route is in the accessibility tree, from the frame it is pushed until it has popped; every page
+  under it is wrapped in a `hidden` group, which every adapter drops, but stays painted through the transition.
+  Each route owns a [`FocusScope`](../crates/motion/src/navigator/focus.rs) tracked on its page: on `didChangeTop`
+  the old top remembers its focused element and the new top focuses its own (a pop restores it), or else its first
+  focusable right after the page is drawn (the page itself when it has none; Flutter web's route default focus), so
+  a screen reader's focus lands on a node and web keys keep reaching GPUI through it. Focus moves only while it is in the navigator or nowhere
+  (`may_move_focus`), so a navigator never takes it from a tab bar or sidebar; a cancelled back swipe leaves it
+  alone; initial routes take none. `TabStacks` (parallax-widgets) gives each tab a `FocusScope` the same way.
 - [back.rs](../crates/motion/src/navigator/back.rs): one `BackGesture` state machine (state × input → next, action).
   A start that meets a gesture whose end never came (its navigator stopped drawing) cancels it and starts afresh.
 
 ## Back
 
-| Input | Where it comes from | What it does |
-|---|---|---|
-| Back press | Android back key and button ([android-keys.md](android-keys.md#back), [android-predictive-back.md](android-predictive-back.md)), the browser's back button ([web-history.md](web-history.md)), `BackGestureSource::Key` | hit-tested at the navigator's centre (it has no position), innermost navigator first; claimed when `handles_back` (can pop, or the top route vetoes); commit → `maybe_pop`; unclaimed → the platform (Activity finishes, the page leaves) |
-| System back swipe | iOS edge swipe (upstream `UIScreenEdgePanGestureRecognizer`), Android 14+ predictive back | claimed only when the top route may be swiped (`popGestureEnabled`; a `Predictive` route claims as a press); top route follows `1 - progress`; the platform's commit pops, cancel returns; it takes over a Cupertino drag on the same touches |
-| Cupertino edge drag | the row's `edge_swipe` or `Navigator::set_edge_swipe(EdgeSwipe::Cupertino)`: a touch on the navigator within 20 px of its start edge (right edge with `set_text_direction(Rtl)`) that wins as a horizontal drag; innermost navigator first | `dragUpdate`/`dragEnd`: fling ≥ 1 width/s decides by direction, else past halfway pops; 350 ms release |
-| Back key | `bind_back_keys(cx)` (the facade calls it) binds `BACK_KEYS` (GPUI's `back`: a keyboard's Back key) to `navigator::Back`. Escape is not one (Flutter binds it to dismissing); an app opts in with its own binding, as the motion demo does | `maybe_pop` (the navigator must be in the focus path); on the first route the action propagates |
-| Mouse back button | `MouseButton::Navigate(Back)` (desktop, web) | `maybe_pop` |
-
-While it paints, the navigator tells the platform whether it handles back (`Window::set_framework_handles_back`, patch
-0100, Flutter's `setFrameworkHandlesBack`). The window ORs the answers of a draw's navigators (nested ones, side by
-side; an offstage page's is not painted) and passes changes on: Android registers its back callback only then, the web
-installs its history trap.
-
-`BackGestureStyle::Follow` ends as Cupertino's controller (animate from where the page is, 350 ms); `Predictive` as
-Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duration). Both release with
-`Curves::FAST_EASE_IN_TO_SLOW_EASE_OUT`. The velocity comes from patch 0011's tracker, public since
-[patch 0099](../patches/0099-public-velocity-tracker.patch).
+Back presses, system swipes, the Cupertino edge drag, keys and the mouse: [motion-navigator-back.md](motion-navigator-back.md).
 
 ## Not yet
 
@@ -78,5 +71,7 @@ Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duratio
 [tests.rs](../crates/motion/src/navigator/tests.rs): the lifecycle and back-gesture tables, rows named after
 navigator_test.dart, routes_test.dart (route call traces), pop_scope_test.dart and cupertino/route_test.dart, run on
 the pure history; and GPUI test-platform runs of the shell (back key, results, mouse back, `Back`, the edge drag).
+[tests/a11y_focus.rs](../crates/motion/src/navigator/tests/a11y_focus.rs): the tree and focus after push, pop,
+replace and back swipes.
 [tests/back_shell.rs](../crates/motion/src/navigator/tests/back_shell.rs): the edge drag's table, navigators drawn
 together and hidden, a key press beside a sidebar, `Back` propagating from the first route.

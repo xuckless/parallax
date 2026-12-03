@@ -4,7 +4,11 @@ pyatspi, the library Orca itself uses.
 
 Usage (inside the check's private D-Bus session):
   a11y-atspi.py dump <pid>              print the app's tree, one node a line (format below)
-  a11y-atspi.py do <pid> <name> <verb>  perform <verb> (a VERBS row) on the first node named <name>
+  a11y-atspi.py do <pid> <name> <verb>  perform <verb> (a VERBS row) on the first node named <name> (or whose
+                                        accessible id is <name>)
+  a11y-atspi.py nodes <pid>             print the app's nodes as one JSON list, for widgets-checks.py: per node its
+                                        accessible id, role, name, text or value, checked, focused and bounds
+                                        (window coordinates)
   a11y-atspi.py listen <pid> <seconds>  print the app's announcements for <seconds>, one a line (format below)
 
 Dump line: two spaces of indent per depth, then `role "name" [states] {actions} value=… @ x,y wxh`, with only the
@@ -57,9 +61,10 @@ def actions(node):
     return [action.getName(i) for i in range(action.nActions)]
 
 
-# The roles whose text a dump shows (Text interface): the editable ones, where a password must read masked. To show
-# another, add a row.
-TEXT_ROLES = ["password text", "entry"]
+# The roles whose text a dump shows (Text interface): the editable ones, where a password must read masked, and an
+# editable combo box (AccessKit gives it the Text interface; a select's combo box has none, so its value comes from
+# "valuetext"). To show another, add a row.
+TEXT_ROLES = ["password text", "entry", "combo box"]
 
 
 def text(node):
@@ -87,13 +92,17 @@ def extents(node):
         return None
 
 
+def attrs(node):
+    return dict(a.split(":", 1) for a in node.getAttributes() if ":" in a)
+
+
 def line(node, window):
     parts = [node.getRoleName()]
     if node.name:
         parts.append(f'"{node.name}"')
     if node.description:
         parts.append(f'desc="{node.description}"')
-    have = dict(a.split(":", 1) for a in node.getAttributes() if ":" in a)
+    have = attrs(node)
     parts += [f"{name}={have[name]}" for name in ATTRIBUTES if name in have]
     if s := states(node):
         parts.append("[" + " ".join(s) + "]")
@@ -136,8 +145,50 @@ def dump(pid):
     print("\n".join(out))
 
 
+def accessible_id(node):
+    try:
+        return node.get_accessible_id() or None
+    except AttributeError:
+        return None
+
+
+# Role names older libatspi gives a role that newer ones renamed → the newer name, so nodes() reads the same on
+# every distribution (Ubuntu 24.04's at-spi2-core 2.52 says "push button"; CI's newer one "button"). To extend: a row.
+RENAMED_ROLES = {"push button": "button"}
+
+
+def nodes(pid):
+    import json
+
+    out = []
+
+    def visit(node):
+        have = node.getState()
+        box = extents(node)
+        t = text(node)
+        # Text inputs read through the Text interface; non-text controls (combo box, spin button, slider) through the
+        # AT-SPI "valuetext" object attribute (AccessKit patch 0022), as Orca does.
+        val = t if t is not None else attrs(node).get("valuetext")
+        out.append({
+            "id": accessible_id(node),
+            "role": RENAMED_ROLES.get(node.getRoleName(), node.getRoleName()),
+            "name": node.name,
+            "value": val,
+            "toggled": have.contains(pyatspi.STATE_CHECKED) if have.contains(pyatspi.STATE_CHECKABLE) else None,
+            "focused": have.contains(pyatspi.STATE_FOCUSED),
+            "bounds": [box.x, box.y, box.width, box.height] if box is not None else None,
+        })
+        for child in node:
+            if child is not None:
+                visit(child)
+
+    for frame in app_of(pid):
+        visit(frame)
+    print(json.dumps(out))
+
+
 def find(node, name):
-    if node.name == name:
+    if node.name == name or accessible_id(node) == name:
         return node
     for child in node:
         if child is not None and (hit := find(child, name)):
@@ -152,7 +203,7 @@ def click(node):
 
 
 # The verbs `do` performs, each through the AT-SPI interface a screen reader uses for it. `set-value=N` sets the
-# Value interface (Orca's slider keys). To add a verb, add a row.
+# Value interface (Orca's slider keys), `set-text=T` a field's EditableText. To add a verb, add a row.
 VERBS = {
     "click": click,
     "focus": lambda node: node.queryComponent().grabFocus(),
@@ -167,8 +218,18 @@ def do(pid, name, verb):
     if verb.startswith("set-value="):
         node.queryValue().currentValue = float(verb.split("=", 1)[1])
         return
+    if verb.startswith("set-text="):
+        node.queryEditableText().setTextContents(verb.split("=", 1)[1])
+        return
+    if verb.startswith("action="):
+        # A custom action (patch 0120) is an Action-interface action named by its label.
+        action, label = node.queryAction(), verb.split("=", 1)[1]
+        names = [action.getName(i) for i in range(action.nActions)]
+        if label not in names or not action.doAction(names.index(label)):
+            sys.exit(f'a11y-atspi: "{name}" has no action "{label}" (has {names})')
+        return
     if verb not in VERBS:
-        sys.exit(f"a11y-atspi: unknown verb {verb}; one of {', '.join(VERBS)} or set-value=N")
+        sys.exit(f"a11y-atspi: unknown verb {verb}; one of {', '.join(VERBS)}, set-value=N, set-text=T or action=LABEL")
     if not VERBS[verb](node):
         sys.exit(f'a11y-atspi: "{name}" refused {verb}')
 
@@ -193,6 +254,7 @@ def listen(pid, seconds):
 
 COMMANDS = {
     "dump": (1, lambda pid: dump(int(pid))),
+    "nodes": (1, lambda pid: nodes(int(pid))),
     "listen": (2, lambda pid, seconds: listen(int(pid), int(seconds))),
     "do": (3, lambda pid, name, verb: do(int(pid), name, verb)),
 }

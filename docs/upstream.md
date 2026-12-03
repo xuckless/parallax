@@ -53,8 +53,8 @@ scripts/sync-upstream.sh --zed ec7624f   # fallback if gpui-pre stops: vendor Ze
    ([gpui-fork-crates.md](gpui-fork-versions.md): `=<version>-parallax.<revision>`, or a Zed snapshot's form).
 3. Warns if Zed's toolchain differs from [`rust-toolchain.toml`](../rust-toolchain.toml). Bumping it is a manual step.
 4. Checks every patch in order and lists **all** that no longer apply, then exits non-zero.
-5. Otherwise runs `apply-patches.sh` (fork crates included), regenerates the `[patch.crates-io]` rows from
-   `build/parallax-gpui/`, and runs `cargo check --workspace`.
+5. Otherwise runs `apply-patches.sh`, regenerates the `[patch.crates-io]` rows from `build/parallax-gpui/`, runs
+   `cargo check --workspace`, and prints the sync's verdict, `patch` or `line` ([api-checks.md](api-checks.md)).
 
 Review the result with `git diff`, then commit the sync as one concern (`upstream/`, `UPSTREAM`, `FORK_REVISION`,
 `Cargo.toml`, `Cargo.lock`). To add a platform crate, add a vendor root in the script. Publish the new fork crates
@@ -71,10 +71,10 @@ The sync leaves `upstream/` and `Cargo.toml` on the new version and lists the fa
    merges them).
 2. **Code moved?** [`scripts/rebase-patches.sh`](../scripts/rebase-patches.sh) applies them in order in
    `build/rebase/`, regenerates fuzzed ones and stops at a conflict for you to fix (header and number kept).
-3. **No longer needed or wrong now?** Fix or drop it, and note why in `ROADMAP.md` "Upstream notes".
+3. **No longer needed or wrong now?** Fix or drop it, and note why in [upstream-notes.md](upstream-notes.md).
 
 Patches that apply can still drift: [`scripts/patch-drift.sh`](../scripts/patch-drift.sh) lists, per patch, the files
 Zed changed under it; read those diffs. Rerun `scripts/sync-upstream.sh <version>` until it ends with `synced to gpui-pre
 <version>`. Lessons from a rehearsal: [upstream-rehearsal.md](upstream-rehearsal.md); a weekly CI job runs these
-against Zed main ([upstream-drift.md](upstream-drift.md)). Upstream behaviour that surprised you goes under
-"Upstream notes" in [ROADMAP.md](../ROADMAP.md) with the Zed commit.
+against Zed main ([upstream-drift.md](upstream-drift.md)). Upstream behaviour that surprised you goes in
+[upstream-notes.md](upstream-notes.md) with the Zed commit.

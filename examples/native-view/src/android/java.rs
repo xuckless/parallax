@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use parallax::parallax_android::jni::{
+use parallax::android::jni::{
     self, JNIEnv, JavaVM,
     objects::{GlobalRef, JObject, JObjectArray, JValue},
 };
@@ -193,7 +193,7 @@ fn native_surface<'local>(
                 .call_method(&holder, "getSurface", "()Landroid/view/Surface;", &[])?
                 .l()?;
             if kind == SurfaceKind::Hosted {
-                let hosted = parallax::parallax_android::in_surface(env, &view)
+                let hosted = parallax::android::in_surface(env, &view)
                     .map_err(|_| jni::errors::Error::JavaException)?;
                 (hosted, surface)
             } else {

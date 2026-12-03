@@ -2,7 +2,7 @@
 
 Screen readers cannot read GPUI's canvas, so on the web [parallax-web](../crates/web/) keeps a hidden ARIA DOM over it,
 built from GPUI's AccessKit tree: Flutter's web engine semantics (`lib/web_ui/lib/src/engine/semantics/`), ported
-([PORTED.md](../third_party/flutter/PORTED.md)). Plan and owner decisions: [ROADMAP.md](../ROADMAP.md), Phase 6.
+([PORTED.md](../third_party/flutter/PORTED.md)). Owner decisions: [AGENTS.md](../AGENTS.md), Accessibility; gate: [gate-6.md](gate-6.md).
 
 ## How it fits
 
@@ -16,7 +16,9 @@ built from GPUI's AccessKit tree: Flutter's web engine semantics (`lib/web_ui/li
   those focus moved between) to the owner, and calls deactivation when forced off.
 - **Owner** ([owner.rs](../crates/web/src/semantics/owner.rs)): Flutter's update loop. Nodes update themselves and
   their roles, then children (the longest run that did not move stays put, [children.rs](../crates/web/src/semantics/children.rs)),
-  then positions; unreachable nodes go; then focus, span sizes, scroll positions and `aria-owns`.
+  then positions; unreachable nodes go (DOM focus inside one goes back to GPUI's IME mirror unless the update focuses
+  something, so keys keep reaching GPUI); then focus, span sizes, scroll positions and `aria-owns`; custom action
+  buttons follow their node last.
 - **Nodes** ([node.rs](../crates/web/src/semantics/node.rs)): the one place that reads AccessKit: role → Flutter
   flags (`ROLES`), actions both ways (`ACTIONS`). [role.rs](../crates/web/src/semantics/role.rs) picks the role by
   Flutter's precedence and says what each is made of (element, ARIA role, behaviours).
@@ -34,11 +36,14 @@ going back to GPUI: [web-a11y-roles.md](web-a11y-roles.md).
 
 `SemanticsMode::Auto` (default, Flutter's): the enabler ([helper.rs](../crates/web/src/semantics/helper.rs)) shows an
 "Enable accessibility" placeholder: desktop, a 1×1 button at (-1, -1); mobile, a button over the canvas taking no pointer events (a finger reaches GPUI), activated by
-a tap exactly at its centre. Once on, it stays on. Force it: `parallax::parallax_web::set_semantics_mode(cx,
+a tap exactly at its centre. Once on, it stays on. Force it: `parallax::web::set_semantics_mode(cx,
 SemanticsMode::On)` (or `Off`, which tears the tree down and stops GPUI building it).
 
 Text scale ([patch 0078](../patches/0078-web-text-scale.patch)): `App::text_scale_factor` is the root font size over
 16 px (the browser's font size setting), followed by a hidden paragraph's `ResizeObserver`, logged on change.
+
+Custom actions (GPUI patch 0120) are Parallax's: each is a transparent `<button>` inside its node's element, named by
+the action, whose click sends AccessKit `CustomAction` ([widgets-a11y-actions.md](widgets-a11y-actions.md)).
 
 ## Tests
 

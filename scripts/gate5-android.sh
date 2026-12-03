@@ -2,9 +2,10 @@
 # Gate 5 on Android (docs/ci-gate5.md), on the one running emulator or device: hello through `cargo parallax run
 # android` and android-smoke.sh's steps, debug, then release (R8-shrunk, signed with examples/hello/parallax.toml's
 # [android.release] key, PARALLAX_KEYSTORE_PASSWORD set: scripts/throwaway-upload-key.sh); then native-view with
-# `-- --no-view`, which passes only when logcat shows the line that Intent extra causes; then the motion demo's
-# no-idle-frames check (motion-idle-check.sh android). CI's gate5-android job runs it inside the emulator runner;
-# it runs the same locally.
+# `-- --no-view`, which passes only when logcat shows the line that Intent extra causes. CI's gate5-android job runs
+# it inside the emulator runner; it runs the same locally. The motion demo's no-idle-frames check
+# (motion-idle-check.sh android) and Gate 8's widget checks (widgets-checks.sh android) run in essentials-android
+# (docs/ci-tiers.md).
 #
 # Usage: scripts/gate5-android.sh
 # Needs: cargo-parallax on PATH (`cargo install --path crates/cli`) and what android-smoke.sh needs.
@@ -31,6 +32,3 @@ for pattern in "native-view: window open" "no native view: no-view"; do
   done
   echo "gate5-android: ok: \"$pattern\""
 done
-
-# Gate 7: the motion demo draws no frame while idle (docs/motion-idle-check.md).
-"$repo/scripts/motion-idle-check.sh" android

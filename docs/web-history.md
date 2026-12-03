@@ -2,7 +2,7 @@
 
 How the browser's back button goes back in a GPUI app's page stack: Flutter's single-entry browser history, ported
 into gpui_web by [patch 0101](../patches/0101-web-browser-history.patch). Ledger row:
-[PORTED.md](../third_party/flutter/PORTED.md). The navigator side: [motion-navigator.md](motion-navigator.md#back).
+[PORTED.md](../third_party/flutter/PORTED.md). The navigator side: [motion-navigator.md](motion-navigator-back.md).
 
 ## How it works
 

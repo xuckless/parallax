@@ -18,9 +18,11 @@ once per process, when the first Activity's first surface exists (GPUI needs one
 runs on every Activity's first surface, the first one's right after `launch`
 ([android-multi-window.md](android-multi-window.md)).
 Apps that pick a platform themselves call `parallax_platform::current_platform`, which routes Android to
-`parallax_android::current_platform` ([platform.md](platform.md)).
+`parallax_android::current_platform` (hidden, [platform.md](platform.md)).
 
-`Error` is public and exhaustive on 0.1.x, so variants are only added or deprecated (`AddFonts`, unused since patch 0002); it becomes `#[non_exhaustive]`, and deprecated variants go, on the next breaking line.
+This crate's own `android_main!`, `on_load` and `TouchSlopChanged` are `#[doc(hidden)]`: apps write the facade's
+macro. `Error` is `#[non_exhaustive]` since 0.4.0 (the deprecated `OneWindow` and `AddFonts` are gone), so new
+variants are not breaking changes ([api-surface-core.md](api-surface-core.md)).
 
 What GPUI asks of a platform that Android does not do yet: [android-stubs.md](android-stubs.md).
 

@@ -1,0 +1,2 @@
+        <!-- Placed inside the app's <application> by cargo-parallax; PluginHello.greeting reads it. -->
+        <meta-data android:name="com.example.plugin_hello.greeting" android:value="from the manifest" />

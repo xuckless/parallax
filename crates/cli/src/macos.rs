@@ -13,6 +13,7 @@ use std::process::Command;
 use crate::cargo::{App, Profile, step};
 use crate::config::Config;
 use crate::error::CliError;
+use crate::macos_sign::{self, Mode, Signing};
 use crate::template::{self, render, write, xml_escape};
 use crate::{Verb, icon, version};
 
@@ -41,8 +42,9 @@ const MIN_MACOS: &str = "12.0";
 
 const INFO_PLIST: &str = include_str!("../templates/macos/Info.plist");
 
-/// `build macos [--release]` makes the bundle; `run macos [--release] [-- <app args>]` also runs it, the app's
-/// arguments going to the bundle's executable.
+/// `build macos [--release] [--notarize <keychain profile>] [--dry-run]` makes, signs and (with a profile) notarizes
+/// the bundle; `run macos [--release] [-- <app args>]` also runs it, the app's arguments going to the bundle's
+/// executable.
 pub fn command(
     verb: Verb,
     app_dir: &Path,
@@ -50,7 +52,10 @@ pub fn command(
     flags: &[String],
     app: &[String],
 ) -> Result<(), CliError> {
-    let executable = bundle(app_dir, config, Profile::from_flags(flags)?)?;
+    let flags = parse_flags(verb, flags)?;
+    // Checked before the long build.
+    let signing = macos_sign::resolve(verb, &config.macos, flags.notarize)?;
+    let executable = bundle(app_dir, config, flags.profile, &signing, flags.mode)?;
     if verb == Verb::Build {
         return Ok(());
     }
@@ -64,8 +69,51 @@ pub fn command(
     )
 }
 
-/// Builds and assembles the bundle; returns the executable inside it.
-fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, CliError> {
+/// `macos` flags after the verb.
+#[derive(Debug, PartialEq)]
+struct Flags {
+    profile: Profile,
+    /// `--notarize <keychain profile>`: the notarytool keychain profile's name.
+    notarize: Option<String>,
+    mode: Mode,
+}
+
+/// `[--release]`; `build` also `[--notarize <keychain profile>] [--dry-run]` (`run` only signs, for this Mac).
+fn parse_flags(verb: Verb, args: &[String]) -> Result<Flags, CliError> {
+    let mut flags = Flags {
+        profile: Profile::Debug,
+        notarize: None,
+        mode: Mode::Execute,
+    };
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match (verb, arg.as_str()) {
+            (_, "--release") => flags.profile = Profile::Release,
+            (Verb::Build, "--notarize") => {
+                let profile = rest.next().filter(|p| !p.starts_with("--"));
+                flags.notarize = Some(profile.ok_or(CliError::NoKeychainProfile)?.clone());
+            }
+            (Verb::Build, "--dry-run") => flags.mode = Mode::DryRun,
+            (Verb::Run, "--notarize" | "--dry-run") => {
+                return Err(CliError::Usage(format!(
+                    "{arg} is for build macos; run macos signs for this Mac only"
+                )));
+            }
+            (_, other) => return Err(CliError::Usage(format!("unknown argument {other:?}"))),
+        }
+    }
+    Ok(flags)
+}
+
+/// Builds, assembles and signs the bundle (and, for `build`, notarizes and packs it as `signing` says); returns the
+/// executable inside it.
+fn bundle(
+    app_dir: &Path,
+    config: &Config,
+    profile: Profile,
+    signing: &Signing,
+    mode: Mode,
+) -> Result<PathBuf, CliError> {
     // Checked before the long build, like the icon.
     bundle_name(&config.name)?;
     // Rendered before the long build so a bad SVG fails fast.
@@ -79,7 +127,7 @@ fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, 
 
     let archs = &config.macos.archs;
     let triples: Vec<&str> = archs.iter().map(|a| a.rust_target).collect();
-    cargo_app.build(&["--bin", bin], profile, &triples, &[])?;
+    cargo_app.build(&["--bin", bin], profile, &triples, &[], &[])?;
 
     let app = cargo_app
         .generated("macos")
@@ -124,26 +172,23 @@ fn bundle(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathBuf, 
             String::new(),
         )?,
     }
-    if config.macos.codesign {
-        step(
-            Command::new("codesign")
-                .args(["--force", "--sign", "-"])
-                .arg(&app),
-            "codesign --sign -",
-            XCODE_FIX,
-            "Or set macos.codesign = false in parallax.toml".into(),
-        )?;
-    }
     println!("cargo parallax: bundle at {}", app.display());
+    let mut nested = Vec::new();
+    macos_sign::nested_code(&contents, &mut nested);
+    macos_sign::run(&macos_sign::plan(signing, app_dir, &app, &nested), mode)?;
     Ok(executable)
 }
 
-const XCODE_FIX: &str = "Install the Xcode command line tools: xcode-select --install";
+pub const XCODE_FIX: &str = "Install the Xcode command line tools: xcode-select --install";
 
 /// `<app.name>.app`, the bundle's directory and the name Finder shows. A `/` would put it outside the build directory,
-/// a `:` is Finder's `/`, a leading `.` hides it (and `..` climbs): each is refused.
+/// a `:` is Finder's `/`, a leading `.` hides it (and `..` climbs), and control characters break paths: each is refused.
 fn bundle_name(name: &str) -> Result<String, CliError> {
-    match name.is_empty() || name.starts_with('.') || name.contains(['/', ':']) {
+    match name.is_empty()
+        || name.starts_with('.')
+        || name.contains(['/', ':'])
+        || name.chars().any(char::is_control)
+    {
         true => Err(CliError::BadBundleName(name.to_string())),
         false => Ok(format!("{name}.app")),
     }
@@ -190,6 +235,68 @@ mod tests {
         }
     }
 
+    #[test]
+    fn parse_flags_table() {
+        // (row name, verb, flags, expected (profile dir, --notarize profile, mode) or the error variant)
+        type Case = (
+            &'static str,
+            Verb,
+            &'static [&'static str],
+            Result<(&'static str, Option<&'static str>, Mode), &'static str>,
+        );
+        let cases: [Case; 9] = [
+            ("none", Verb::Build, &[], Ok(("debug", None, Mode::Execute))),
+            (
+                "release",
+                Verb::Run,
+                &["--release"],
+                Ok(("release", None, Mode::Execute)),
+            ),
+            (
+                "release, notarize, dry run",
+                Verb::Build,
+                &["--release", "--notarize", "notary", "--dry-run"],
+                Ok(("release", Some("notary"), Mode::DryRun)),
+            ),
+            (
+                "--notarize without a name",
+                Verb::Build,
+                &["--notarize"],
+                Err("NoKeychainProfile"),
+            ),
+            (
+                "--notarize followed by a flag",
+                Verb::Build,
+                &["--notarize", "--release"],
+                Err("NoKeychainProfile"),
+            ),
+            (
+                "--notarize on run",
+                Verb::Run,
+                &["--notarize", "notary"],
+                Err("Usage"),
+            ),
+            ("--dry-run on run", Verb::Run, &["--dry-run"], Err("Usage")),
+            ("unknown flag", Verb::Build, &["--sign"], Err("Usage")),
+            (
+                "no --signing-identity flag: the identity lives in parallax.toml",
+                Verb::Build,
+                &["--signing-identity", "x"],
+                Err("Usage"),
+            ),
+        ];
+        for (name, verb, args, want) in cases {
+            let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+            let got = parse_flags(verb, &args)
+                .map(|f| (f.profile.row().dir, f.notarize, f.mode))
+                .map_err(|e| e.variant());
+            let want = want
+                .map(|(dir, notarize, mode)| (dir, notarize.map(String::from), mode))
+                .map_err(String::from);
+            assert_eq!(got, want, "{name}");
+        }
+    }
+
     fn config(name: &str, touch_native: bool) -> Config {
         let mut config =
             Config::parse("[app]\nname = \"x\"\nid = \"io.github.xuckless.parallax.hello\"\n")
@@ -212,6 +319,8 @@ mod tests {
             ("hidden", ".Hello", Err("BadBundleName")),
             ("dot dot", "..", Err("BadBundleName")),
             ("empty", "", Err("BadBundleName")),
+            ("newline", "Hello\nWorld", Err("BadBundleName")),
+            ("nul", "Hello\0", Err("BadBundleName")),
         ];
         for (row, name, want) in cases {
             let got = bundle_name(name).map_err(|e| e.variant());

@@ -4,7 +4,7 @@ The **Accessibility** button, last on hello's main screen so nothing above it mo
 [smoke and trace scripts](examples-run.md), opens a screen with one of each control a screen reader has to read and
 drive: [a11y.rs](../examples/hello/src/a11y.rs). **Back** returns to the main screen. It works by touch, mouse and
 keyboard (Tab and Shift-Tab move focus) on every target, and with a screen reader where the target has an adapter
-([ROADMAP.md](../ROADMAP.md), Phase 6).
+([gate-6.md](gate-6.md)).
 
 | Id | What it is |
 |---|---|
@@ -13,7 +13,7 @@ keyboard (Tab and Shift-Tab move focus) on every target, and with a screen reade
 | `a11y-controls`, `a11y-text`, `a11y-image-heading`, `a11y-list-heading` | level-2 headings |
 | `a11y-increment`, `a11y-counter` | "Add one" and the polite live counter it changes |
 | `a11y-checkbox`, `a11y-switch`, `a11y-slider` | a check box, a switch, a 0–100 slider in steps of 10 |
-| `Name` | a text field: a field's id and label are its placeholder ([text_field.rs](../examples/hello/src/text_field.rs)) |
+| `Name` | a text field: its id, label and placeholder are all `Name` (parallax-widgets' [`TextField`](../crates/widgets/src/text_field.rs), [widgets-text-field.md](widgets-text-field.md)) |
 | `a11y-image` | an image drawn as shapes, labelled |
 | `a11y-list`, `a11y-row-1` … `a11y-row-60` | a list taller than its box, each row with its position and set size |
 | `a11y-open-dialog`, `a11y-dialog`, `a11y-dialog-close` | a modal dialog; its Close button takes focus |
@@ -34,7 +34,8 @@ One row per line, so shell checks can grep it.
   `level` and `position_in_set` (both from 0, AccessKit's terms; hello passes ARIA's 1-based numbers,
   [patches 0091](../patches/0091-a11y-level-from-one.patch) and [0080](../patches/0080-a11y-aria-set-position.patch)),
   `toggled`, `numeric_value` and its range and step, `size_of_set` (on the
-  list, where 0080 moves it), `modal`, `live`, `scroll_y` and its min and max in physical pixels), its exact
+  list, where 0080 moves it), `modal`, `live`, `busy`, `description`, `scroll_y` and its min and max in physical
+  pixels), its exact
   `actions`, and `parent`: the nearest ancestor with an id, or `window`. Mapping a role to each platform's name is the
   adapter's job.
 - `actions`: `(id, action, data)` (`data`: `numeric_value` or `value`) sent on a fresh screen after the `given` actions, then the rows in `expect` (only
@@ -46,7 +47,7 @@ To add a control: add it to a11y.rs with an id, add its row (and an action row i
 
 ## Host test
 
-[a11y/tests.rs](../examples/hello/src/a11y/tests.rs) runs on GPUI's test platform with a test screen reader
+[a11y/tests.rs](../examples/hello/src/a11y/tests.rs) runs on GPUI's test platform, through [crates/a11y-table](../crates/a11y-table/) (shared with the widgets checks, [widgets-checks.md](widgets-checks.md)), with a test screen reader
 ([patch 0073](../patches/0073-test-platform-a11y.patch): `simulate_a11y_activation`, `simulate_a11y_action`,
 `a11y_tree_updates`). It opens hello, presses `entry`, checks every `nodes` row against the last tree update, then
 replays each `actions` row on a fresh window:

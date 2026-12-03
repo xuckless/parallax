@@ -314,21 +314,30 @@ fn subtags(tag: &str) -> impl Iterator<Item = &str> {
     tag.split(['-', '_'])
 }
 
+/// Subtags after the language and before any BCP-47 singleton (`-u-`, `-t-`, `-x-`): script and region never follow
+/// an extension or private-use singleton (Android 14+ Regional Preferences append `-u-nu-latn`, `-u-ca-…`).
+fn core_subtags(tag: &str) -> impl Iterator<Item = &str> {
+    subtags(tag).skip(1).take_while(|subtag| subtag.len() > 1)
+}
+
 fn language(tag: &str) -> &str {
     subtags(tag).next().unwrap_or("")
 }
 
-/// The script subtag a tag names itself (`zh-Hant-TW`): the one four letters long.
+/// The script subtag a tag names itself (`zh-Hant-TW`): four ASCII letters before any extension.
 fn explicit_script(tag: &str) -> Option<&str> {
-    subtags(tag).skip(1).find(|subtag| subtag.len() == 4)
+    core_subtags(tag)
+        .find(|subtag| subtag.len() == 4 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()))
 }
 
 /// The script subtag (`zh-Hant-TW`), else the likely one for the language and region.
 fn script(tag: &str) -> Option<&str> {
     explicit_script(tag).or_else(|| {
-        let region = subtags(tag)
-            .skip(1)
-            .find(|subtag| subtag.len() == 2 || subtag.len() == 3)
+        let region = core_subtags(tag)
+            .find(|subtag| {
+                (subtag.len() == 2 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()))
+                    || (subtag.len() == 3 && subtag.bytes().all(|byte| byte.is_ascii_digit()))
+            })
             .unwrap_or("");
         LIKELY_SCRIPTS
             .iter()
@@ -716,6 +725,30 @@ mod tests {
                 FONTS_XML_28,
                 &["en-US", "ko-KR", "ja-JP"],
                 cjk([1, 0, 2, 3]),
+            ),
+            (
+                "zh-CN-u-nu-latn: extension subtag not misread as script",
+                FONTS_XML_28,
+                &["zh-CN-u-nu-latn"],
+                cjk([2, 3, 0, 1]),
+            ),
+            (
+                "zh-TW-u-nu-latn: extension subtag not misread as script (Hant)",
+                FONTS_XML_28,
+                &["zh-TW-u-nu-latn"],
+                cjk([3, 2, 0, 1]),
+            ),
+            (
+                "zh-Hant-TW-u-ca-roc: explicit script before extension",
+                FONTS_XML_28,
+                &["zh-Hant-TW-u-ca-roc"],
+                cjk([3, 2, 0, 1]),
+            ),
+            (
+                "zh-u-ca-tw: extension subtag not misread as TW region",
+                FONTS_XML_28,
+                &["zh-u-ca-tw"],
+                cjk([2, 3, 0, 1]),
             ),
         ];
         for (name, xml, locales, expected) in rows {

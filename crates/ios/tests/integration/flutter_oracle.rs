@@ -177,6 +177,17 @@ pub const TESTS: &[Test] = &[
         name: "testAccessibilityObjectDidBecomeFocused",
         run: focus_moves_no_keyboard_focus,
     },
+    // SemanticsObjectContainer for a node with a value and a child to act on (no Flutter test: Flutter shows every
+    // node with children this way).
+    Test {
+        name: "parallax: a select is an element beside its Clear button",
+        run: select_beside_its_clear_button,
+    },
+    // accessibility_bridge.mm's custom actions and `onCustomAccessibilityAction:` (Flutter has no test for them).
+    Test {
+        name: "parallax: custom actions are UIAccessibilityCustomActions",
+        run: custom_actions,
+    },
 ];
 
 // ---- fixture ----
@@ -720,6 +731,66 @@ fn child_container_is_parent() {
     });
 }
 
+/// A select (a combo box with a value) whose Clear button is its child, as parallax-widgets draws it.
+fn select_with_clear() -> Fixture {
+    let mut select = at(
+        with_children(labelled(Role::ComboBox, "select", "City"), &[2]),
+        0.,
+        0.,
+        200.,
+        50.,
+    );
+    select.set_value("Nairobi");
+    select.add_action(Action::Click);
+    select.add_action(Action::Focus);
+    let mut clear = at(labelled(Role::Button, "clear", "Clear"), 150., 0., 50., 50.);
+    clear.add_action(Action::Click);
+    fixture(vec![
+        (ROOT, window_root(&[1])),
+        (NodeId(1), select),
+        (NodeId(2), clear),
+    ])
+}
+
+fn is_element(element: &AnyObject) -> bool {
+    let is: Bool = unsafe { msg_send![element, isAccessibilityElement] };
+    is.as_bool()
+}
+
+fn select_beside_its_clear_button() {
+    autoreleasepool(|_| {
+        let fixture = select_with_clear();
+        let select = fixture.element("select");
+        let clear = fixture.element("clear");
+        assert!(is_element(&select) && is_element(&clear));
+        assert_eq!(
+            (label(&select).as_deref(), value(&select).as_deref()),
+            (Some("City"), Some("Nairobi"))
+        );
+        // One container holds the select's element first, then the button.
+        let holder = container(&select).expect("the select's container");
+        let clears = container(&clear).expect("the button's container");
+        assert!(same(&clears, &holder));
+        assert!(!is_element(&holder));
+        // The container sits where the select would, in the root's element.
+        let root = fixture.elements().into_iter().next().expect("the root");
+        assert!(same(&container(&holder).expect("its container"), &root));
+        let elements: Retained<NSArray<NSObject>> =
+            unsafe { msg_send![&*holder, accessibilityElements] };
+        let ids: Vec<_> = array_items(&elements)
+            .iter()
+            .map(|e| identifier(e))
+            .collect();
+        assert_eq!(ids, vec![Some("select".into()), Some("clear".into())]);
+        // VoiceOver's touch and double tap reach each one.
+        let hit = |x, y| fixture.hit_test(x, y).and_then(|hit| identifier(&hit));
+        assert_eq!(hit(50., 25.).as_deref(), Some("select"));
+        assert_eq!(hit(175., 25.).as_deref(), Some("clear"));
+        assert!(activate(&clear));
+        assert_eq!(fixture.actions(), vec![(Action::Click, NodeId(2))]);
+    });
+}
+
 fn update_semantics_empty() {
     autoreleasepool(|_| {
         let fixture = fixture(vec![(ROOT, Node::new(Role::Window))]);
@@ -1028,5 +1099,62 @@ fn text_field_forwards_edit_actions() {
                 sel!(delete:)
             ]
         );
+    });
+}
+
+// ---- custom actions ----
+
+/// A row with GPUI's custom actions lists one `UIAccessibilityCustomAction` each, named by its description and
+/// targeting the row's element; performing one sends GPUI `CustomAction` with its id. A node without any lists none.
+fn custom_actions() {
+    autoreleasepool(|_| {
+        let mut row = labelled(Role::ListItem, "1", "Message");
+        row.add_action(Action::CustomAction);
+        for (id, description) in [(1, "Delete"), (2, "Archive")] {
+            row.push_custom_action(accesskit::CustomAction {
+                id,
+                description: description.into(),
+            });
+        }
+        let (fixture, element) = single(row);
+        let actions: Option<Retained<NSArray<NSObject>>> =
+            unsafe { msg_send![&*element, accessibilityCustomActions] };
+        let actions = array_items(&actions.expect("a row with custom actions lists them"));
+        let names: Vec<String> = actions
+            .iter()
+            .map(|action| {
+                let name: Retained<NSString> = unsafe { msg_send![&**action, name] };
+                name.to_string()
+            })
+            .collect();
+        assert_eq!(names, ["Delete", "Archive"]);
+        for action in &actions {
+            let target: Option<Retained<AnyObject>> = unsafe { msg_send![&**action, target] };
+            let selector: Sel = unsafe { msg_send![&**action, selector] };
+            let target = target.expect("the row's element is alive");
+            assert!(same(&target, &element), "the action targets its element");
+            assert_eq!(selector, sel!(onCustomAccessibilityAction:));
+            let performed: Bool =
+                unsafe { msg_send![&*target, onCustomAccessibilityAction: &**action] };
+            assert!(performed.as_bool());
+        }
+        let sent: Vec<(Action, Option<accesskit::ActionData>)> = fixture
+            .actions
+            .borrow()
+            .iter()
+            .map(|request| (request.action, request.data.clone()))
+            .collect();
+        assert_eq!(
+            sent,
+            [1, 2].map(|id| (
+                Action::CustomAction,
+                Some(accesskit::ActionData::CustomAction(id))
+            ))
+        );
+
+        let (_fixture, plain) = single(labelled(Role::ListItem, "1", "Message"));
+        let none: Option<Retained<NSArray<NSObject>>> =
+            unsafe { msg_send![&*plain, accessibilityCustomActions] };
+        assert_eq!(none.map(|actions| actions.count()), Some(0));
     });
 }

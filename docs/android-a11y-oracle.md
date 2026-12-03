@@ -38,10 +38,11 @@ emulator's dump checks. AccessKit's behaviour is the expected one where it diffe
   `itDescribesTextFieldsWithTextAndHint` (a field's label is its hint, as an `EditText`'s), `itAddsCollectionInfoAPI32/33`
   and `itAddsCollectionItemInfoAPI32/33` (from GPUI's set size and positions; Flutter's rule for nested scroll views,
   which keys off the accessibility focus, is not ported), `itSetsExpandedStateBasedOnFlagsCorrectly` and expand / collapse
-  (from API 36, as Flutter: the emulator's API 35 shows none), `itCanPerformSetText` (predicted, as Flutter; a password's prediction is masked).
+  (from API 36, as Flutter: the emulator's API 35 shows none), `itCanPerformSetText` (predicted, as Flutter; a password's prediction is masked),
+  `itSetsIdentifierCorrectly` (the author id is the resource id uiautomator finds a node by).
 - **Passwords:** the adapter keeps no masker: GPUI masks every tree, grafts included, before it arrives
   (`a_grafted_password_reaches_the_adapter_masked` drives GPUI's test platform into the adapter end to end).
 - **Gaps (AccessKit sets none of it):** `itSetsNodeImportantForAccessibility*`, `itSetsTraversalAfter`,
-  `itSetsTooltipCorrectly`, `itSetsIdentifierCorrectly`, the API 36 checked/expanded content changes.
+  `itSetsTooltipCorrectly`, the API 36 checked/expanded content changes.
 - **Not applicable:** channels, routes and announcements, locale spans, OS flags (bold text, invert colours, high
   contrast, animations: [os-settings.md](os-settings.md)), release.

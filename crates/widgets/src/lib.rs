@@ -1,0 +1,211 @@
+//! Stylable widgets for GPUI: behaviour ported from GPUI Kit's `gpui-base`, every look read from a [`theme`] given as
+//! data. See docs/widgets.md.
+
+#![warn(missing_docs)]
+
+// Foundation: theme, overlay infrastructure and shared helpers (docs/widgets-theme.md, docs/widgets-overlays.md).
+mod a11y_disabled;
+pub mod actions;
+pub mod component_traits;
+pub mod focus_trap;
+pub mod geometry;
+mod global_state;
+pub mod layout_direction;
+pub mod popup;
+pub mod positioner;
+pub mod root;
+pub mod state_style;
+pub mod styled;
+pub mod text_field;
+pub mod theme;
+pub mod theme_tokens;
+mod type_ahead;
+
+// Foundation widgets.
+pub mod button;
+pub mod popover;
+
+// Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
+pub mod checkbox;
+mod part_style;
+mod pointer;
+pub mod radio;
+pub mod slider;
+pub mod switch;
+mod toggle_control;
+pub mod value_mapping;
+
+// Calendar, date picker, time and date fields (docs/widgets-calendar.md, widgets-date-picker.md, widgets-time-field.md).
+pub mod calendar;
+pub mod date_field;
+pub mod date_picker;
+pub mod time_field;
+
+// Select and combobox (docs/widgets-select.md).
+pub mod combobox;
+mod combobox_root;
+pub mod select;
+pub mod select_list;
+mod select_root;
+// Feedback: toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
+mod animate;
+pub mod badge;
+pub mod progress;
+pub mod skeleton;
+pub mod spinner;
+pub mod theme_feedback;
+pub mod toast;
+// Overlays lane: tooltip, menu, dialog and sheet.
+pub mod dialog;
+pub mod menu;
+pub mod tooltip;
+// Lists and scrolling: scroll view with pull to refresh, list rows and sections, virtual list,
+// card, avatar (docs/widgets-lists.md).
+pub mod avatar;
+pub mod card;
+pub mod list;
+pub mod refresh;
+mod reorder;
+pub mod scroll_view;
+pub mod scrollbar;
+pub mod swipe;
+pub mod theme_lists;
+pub mod virtual_list;
+// Navigation chrome: app bar, tab bar and tab stacks, tabs, segmented control
+// (docs/widgets-navigation.md).
+pub mod app_bar;
+mod indicator;
+mod roving;
+mod scroll_link;
+pub mod segmented;
+pub mod tab_bar;
+pub mod tabs;
+
+pub use a11y_disabled::A11yDisabledExt;
+pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
+pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
+pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
+pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
+pub use calendar::{
+    Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
+    CalendarView, Date, DateBounds, DateTime, DayCell, Matcher, Picked,
+};
+pub use card::{Card, CardMotion, CardPart};
+pub use checkbox::{Checkbox, CheckboxState};
+pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
+pub(crate) use combobox_root::ComboboxRoot;
+pub use component_traits::{Disableable, Selectable};
+pub use date_field::{DateField, DateFieldEvent, DateFieldState};
+pub use date_picker::{
+    DateEntry, DatePicker, DatePickerEvent, DatePickerMotion, DatePickerPart, DatePickerState,
+    DatePresetValue, DateRangePreset, Granularity, Panel, PickerPresentation,
+};
+pub use dialog::{
+    CloseReason, DIALOG_PRIORITY, Detent, Dialog, DialogKind, DialogMotion, DialogPart,
+    KeyboardBehavior, Modals, Presentation,
+};
+pub use focus_trap::FocusTrapElement;
+pub use geometry::Placement;
+pub(crate) use global_state::{DeferredPopover, GlobalState};
+pub use jiff;
+pub use layout_direction::LayoutDirection;
+pub use list::{
+    Accessory, List, ListMotion, ListPart, ListRow, ListSection, ListStyle, Separators, SwipeAction,
+};
+pub use menu::{
+    ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
+};
+pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
+pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
+pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
+pub use progress::{ProgressBar, ProgressMotion, ProgressPart};
+pub use radio::{Radio, RadioGroup};
+pub use refresh::RefreshState;
+pub use root::{Root, RootPlugin};
+pub use scroll_link::ScrollBehavior;
+pub use scroll_view::{
+    IndicatorSlot, RefreshHandler, ScrollView, ScrollViewMotion, ScrollViewPart,
+};
+pub use scrollbar::{
+    Scrollbar, ScrollbarAxis, ScrollbarHandle, ScrollbarMode, ScrollbarMotion, ScrollbarPart,
+    Scrollbars,
+};
+pub use segmented::{SegmentItem, SegmentedControl, SegmentedMotion, SegmentedPart};
+pub use select::{RenderValue, Select, SelectEvent, SelectState};
+pub use select_list::{
+    Filter, RenderItem, SelectItem, SelectMotion, SelectPart, contains, starts_with,
+};
+pub(crate) use select_root::{SelectRoot, Semantics};
+pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
+pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
+pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
+pub(crate) use state_style::{Customize, PartStyles};
+pub use state_style::{State, StateStyle};
+pub use styled::{RoleOverride, StyledExt};
+pub use swipe::SwipeSide;
+pub use switch::Switch;
+pub use tab_bar::{TabBar, TabBarItem, TabBarMotion, TabBarPart, TabStacks};
+pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
+pub use theme::{ActiveTheme, Appearance, Theme};
+pub use theme_feedback::{
+    BadgeTokens, FeedbackMotionTokens, FeedbackTokens, ProgressTokens, SkeletonEffect,
+    SkeletonTokens, SpinnerLook, SpinnerTokens, Status, StatusColor, StatusColors, ToastTokens,
+};
+pub use theme_lists::{ListTokens, RefreshRule, RefreshStyle, Trigger};
+pub use theme_tokens::{
+    ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
+    MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
+};
+pub use time_field::{
+    DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,
+    TimeFieldState, TimePrecision,
+};
+pub use toast::{
+    TOAST_PRIORITY, Toast, ToastCloseReason, ToastConfig, ToastIcon, ToastId, ToastMode,
+    ToastMotion, ToastPart, ToastSwipe, ToastTimeout, Toasts,
+};
+pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
+pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
+pub use value_mapping::ValueMapping;
+pub use virtual_list::{RowIndex, SelectionMode, VirtualList, VirtualListEvent, VirtualListState};
+
+use gpui::App;
+
+/// Errors of parallax-widgets: one enum for the crate.
+#[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// A widget or the app read the theme before the app set one with [`Theme::set`].
+    #[error("no theme: call Theme::set before opening a window that shows widgets")]
+    NoTheme,
+    /// The window's root view is not a [`Root`].
+    #[error("the window's root view is not a parallax_widgets::Root")]
+    NoRoot,
+}
+
+/// Binds the widgets' keys and creates the globals their behaviour keeps (open popups, focus traps). Call once at
+/// start-up, with [`Theme::set`], before opening a window.
+pub fn init(cx: &mut App) {
+    // First: composite widgets bind over the field's keys where they hold a field (combobox_root).
+    text_field::bind_keys(cx);
+    GlobalState::init(cx);
+    focus_trap::init(cx);
+    root::init(cx);
+    popover::init(cx);
+    select_root::init(cx);
+    combobox_root::init(cx);
+    select_list::init(cx);
+    tooltip::init(cx);
+    dialog::init(cx);
+    menu::init(cx);
+    time_field::init(cx);
+    calendar::init(cx);
+    date_picker::init(cx);
+    scroll_view::init(cx);
+    list::init(cx);
+    virtual_list::init(cx);
+    toast::init(cx);
+}
+
+#[cfg(test)]
+mod test_support;

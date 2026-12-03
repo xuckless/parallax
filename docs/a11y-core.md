@@ -4,7 +4,7 @@ Upstream GPUI builds an AccessKit tree from every element with an id and a role
 ([`window/a11y.rs`](../upstream/gpui-pre/src/window/a11y.rs), its `_accessibility` guide). Patches 0074–0076 and
 `parallax-ext`'s [`text_field_a11y`](../crates/ext/src/text_field_a11y.rs) fill four gaps. Platform adapters (Android,
 iOS, web, desktop) read the same tree; their docs say how each platform shows it. Activation's answer (patch 0094)
-and the heading level rule (patch 0091): [a11y-activation.md](a11y-activation.md). The plan: [ROADMAP.md](../ROADMAP.md) Phase 6.
+and the heading level rule (patch 0091): [a11y-activation.md](a11y-activation.md). Gate: [gate-6.md](gate-6.md).
 
 ## Live regions and announcements (patch 0074)
 
@@ -31,7 +31,12 @@ handles, unless the app's own `on_a11y_action` takes them:
 | `SetScrollOffset` | to the point given (physical pixels), clamped |
 | `ScrollIntoView` (on any node) | every container around it, innermost first: no move if shown, else the nearer edge (Flutter's `showInViewport`); a `ScrollHint` aligns that edge |
 
-Node bounds, and the `Click` fallback that clicks a node's centre, already follow scrolling; tests pin both. Virtual
+Node bounds, and the `Click` fallback that clicks a node's centre, already follow scrolling; tests pin both. A
+`Click` no listener takes first scrolls its node into view as `ScrollIntoView` does and, if anything moved, draws on
+the spot, so a button below the fold gets the press ([patch 0124](../patches/0124-a11y-click-reveals-node.patch):
+why a press and not a direct call to its click handler). An `Expand` or `Collapse` no listener takes is that
+`Click` (Narrator opens a popup trigger through ExpandCollapse, [patch 0127](../patches/0127-a11y-expand-collapse-as-click.patch);
+a popup button without an expanded state gets Invoke, [AccessKit patch 0023](accesskit-fork-crates.md)). Virtual
 lists put only the rows they show in the tree, and AccessKit 0.24 has no child count, so rows carry
 `aria_position_in_set` / `aria_size_of_set`; `ScrollIntoView` reaches only rows in the tree.
 
@@ -44,34 +49,30 @@ Flutter's web engine does for its `<input type="range">` ([patch 0092](../patche
 
 ## Native views (patch 0076)
 
-Each `NativeView`'s element is a placeholder node: id `("native-view", n)` under its parents, its bounds,
-`Role::Group` or `view.set_accessibility_role(role)`, `view.set_accessibility_label(label)`, and `Focus`. Two ways
-the view's content gets in:
+Each `NativeView`'s element is a placeholder node; its content is grafted (a whole AccessKit tree from the view) or
+stitched by the platform adapter: [a11y-native-view-nodes.md](a11y-native-view-nodes.md).
 
-- **Graft:** `view.set_accessibility_tree(Some(tree_update), cx)?` with the view's whole tree (CEF's accessibility
-  handler, say); a tree AccessKit could not take (no `tree`, a root, focus or child it lacks) is refused with
-  `InvalidGraft`. The placeholder becomes a graft node and the tree goes to the adapter after the window's, whenever
-  it changes or its node comes back; `view.on_accessibility_action(|request, window, cx| …)` gets its actions. A
-  focused view's graft node is the tree's focus only once the adapter holds its tree (AccessKit's consumer panics
-  otherwise): until then the root is, and a focus-only update follows the tree.
-- **Platform stitching:** before each tree update the platform window gets
-  `PlatformWindow::a11y_native_views(&[NativeViewA11yNode { node_id, view }])`, the placeholders without a graft
-  (a grafted one is never passed: its graft is its content); an adapter puts the platform view at `node_id` (Android `addChild`, iOS `accessibilityElements`, web `aria-owns`, macOS and
-  Windows: [desktop-a11y-native-views.md](desktop-a11y-native-views.md)).
-  `window.a11y_native_view_nodes()` returns the same list.
+## Properties, relations, modal (patches 0108–0110)
+
+Setters for ARIA's popup, autocomplete, invalid, required, disabled, busy, modal and hidden states; `aria_controls`
+(by `accessibility_id`) and `aria_active_descendant_for(&FocusHandle)` (a relation on the focused node, resolved at
+the frame's end, so a deferred popup's option counts; two claims in one frame log a warning and the last drawn wins);
+the topmost modal node hides what is painted under it on every adapter. Which widget sets what, and what each platform shows: [widgets-a11y-props.md](widgets-a11y-props.md).
 
 ## Text fields (`parallax-ext`)
 
-`div().id(…).track_focus(…).aria_label(…).text_field_a11y(self, Lines::Single, window, cx)` in the render of a view
+`div().id(…).track_focus(…).aria_label(…).text_field_a11y(self, Lines::Single, Editing::Editable, window, cx)` in the render of a view
 that implements `EntityInputHandler` makes it a `TextInput` (`MultilineTextInput`, or `PasswordInput` when
 `TextInputConfiguration::secure`) with its value, a `TextRun` per line and the selection. `SetValue`,
 `ReplaceSelectedText` and `SetTextSelection` go through the input handler. A password reads as one U+2022 per
 character, always: GPUI masks every tree before it leaves, the window's at the frame's end and each grafted tree when
-it is set ([patch 0081](../patches/0081-a11y-password-mask.patch)). hello's text fields use it.
+it is set ([patch 0081](../patches/0081-a11y-password-mask.patch)). `Editing::ReadOnly` marks the node `read_only` and
+offers only `SetTextSelection`; `Editing::Disabled` marks it `disabled` with no editing action. parallax-widgets'
+[text field](widgets-text-field.md) uses it.
 
 ## Tests
 
 Host tests drive a test window through 0073's test screen reader (`cx.simulate_a11y_activation()`,
 `simulate_a11y_action`, `a11y_tree_updates()`): `announce::tests`, `scroll::tests`, `set_value::tests`, `native_view::a11y::tests`
-(which play the updates through `accesskit_consumer`, as every adapter does) run with [patch-test.sh](patch-tests.md); `text_field_a11y::tests` with `cargo test -p parallax-ext`.
+(which play the updates through `accesskit_consumer`, as every adapter does), `form_tests`, `relations::tests`, `modal::tests` run with [patch-test.sh](patch-tests.md); `text_field_a11y::tests` with `cargo test -p parallax-ext`.
 `Window::debug_a11y_tree_json` shows `live`, `modal`, the scroll keys and `tree_id`.

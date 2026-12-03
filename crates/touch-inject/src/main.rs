@@ -11,7 +11,9 @@
 //!                                        set the display's resolution and scale; prints the old "width height percent"
 //!        touch-inject <pid> <command>, every point in the process's window's logical px:
 //!   raise                  keep the window above all others (the CI runner's own console can cover it)
+//!   place <width> <height> move the window to the screen's top-left corner, its client area that size
 //!   scale                  the window's scale factor (its DPI / 96)
+//!   client-origin          the client area's top-left corner on screen, physical px: x y
 //!   screenshot <file>      the client area as a raw RGBA image (scripts/locate-colour.py reads it)
 //!   shots <count> <prefix> that many screenshots as fast as they come, to <prefix>1.raw, <prefix>2.raw, …
 //!   window-rect            the window's frame on screen, physical px: left top right bottom
@@ -19,7 +21,9 @@
 //!   click <x> <y>          a left mouse click there
 //!   move <x> <y>           the mouse cursor moved there
 //!   scroll <x> <y> <notches>  the mouse wheel turned there, positive away from the user
-//!   key <code>             press and release a virtual-key code (decimal), into the focused window
+//!   key <code>…            press and release virtual-key codes (decimal) as one chord (modifiers first), into the
+//!                          focused window
+//!   type <text>            type text into the focused window as Appium's Windows driver does (typing.rs)
 
 #[cfg_attr(
     not(target_os = "windows"),
@@ -37,6 +41,14 @@ mod frames;
     )
 )]
 mod scale;
+#[cfg_attr(
+    not(target_os = "windows"),
+    allow(
+        dead_code,
+        reason = "only the Windows tool and the host tests use the strokes"
+    )
+)]
+mod typing;
 
 #[cfg(target_os = "windows")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -76,8 +88,8 @@ mod windows_tool {
             Input::{
                 KeyboardAndMouse::{
                     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-                    KEYEVENTF_KEYUP, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_WHEEL,
-                    MOUSEINPUT, SendInput, VIRTUAL_KEY,
+                    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MOUSEEVENTF_LEFTDOWN,
+                    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VIRTUAL_KEY,
                 },
                 Pointer::{
                     InjectSyntheticPointerInput, POINTER_FLAG_DOWN, POINTER_FLAG_INCONTACT,
@@ -88,7 +100,7 @@ mod windows_tool {
             WindowsAndMessaging::{
                 EnumWindows, GetClientRect, GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST,
                 IsWindowVisible, PEN_MASK_PRESSURE, POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH,
-                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetCursorPos, SetWindowPos,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursorPos, SetWindowPos,
                 TOUCH_MASK_CONTACTAREA, TOUCH_MASK_PRESSURE,
             },
         },
@@ -112,6 +124,7 @@ mod windows_tool {
 
     use crate::frames::{self, Contact, Point, Pointers, parse_frame, to_screen};
     use crate::scale;
+    use crate::typing::{self, Stroke};
 
     // frames.rs writes WinUser.h's values out so its tests build on any host; they must be the windows crate's.
     const _: () = {
@@ -187,7 +200,32 @@ mod windows_tool {
                     )
                 }?;
             }
+            ("place", [w, h]) => {
+                // The frame's border and title bar keep their size; only the client area takes the new one.
+                let mut frame = RECT::default();
+                // SAFETY: `window` is live and `frame` outlives the call.
+                unsafe { GetWindowRect(window, &mut frame) }?;
+                let to_physical =
+                    |logical: &String, now: i32, client: i32| -> Result<i32, Box<dyn Error>> {
+                        Ok((logical.parse::<f64>()? * scale).round() as i32 + now - client)
+                    };
+                let frame_width = to_physical(w, frame.right - frame.left, width)?;
+                let frame_height = to_physical(h, frame.bottom - frame.top, height)?;
+                // SAFETY: `window` is live; no pointers. No z-order change keeps `raise`'s topmost.
+                unsafe {
+                    SetWindowPos(
+                        window,
+                        None,
+                        0,
+                        0,
+                        frame_width,
+                        frame_height,
+                        SWP_NOZORDER | SWP_NOACTIVATE,
+                    )
+                }?;
+            }
             ("scale", []) => println!("{scale}"),
+            ("client-origin", []) => println!("{} {}", origin.0, origin.1),
             ("screenshot", [file]) => std::fs::write(file, screenshot(origin, width, height)?)?,
             ("shots", [count, prefix]) => {
                 // Taken first, written after, so they sample the screen as often as BitBlt allows.
@@ -198,7 +236,11 @@ mod windows_tool {
                     std::fs::write(format!("{prefix}{}.raw", n + 1), shot)?;
                 }
             }
-            ("key", [code]) => key(code.parse()?)?,
+            ("key", codes) if !codes.is_empty() => key(&codes
+                .iter()
+                .map(|code| code.parse())
+                .collect::<Result<Vec<u16>, _>>()?)?,
+            ("type", [text]) => type_text(text)?,
             ("window-rect", []) => {
                 let mut rect = RECT::default();
                 // SAFETY: `window` is live and `rect` outlives the call.
@@ -600,9 +642,10 @@ mod windows_tool {
         send(&[button(MOUSEEVENTF_LEFTDOWN), button(MOUSEEVENTF_LEFTUP)])
     }
 
-    /// A press and release of virtual-key `code`, to whatever window has the keyboard focus.
-    fn key(code: u16) -> Result<(), Box<dyn Error>> {
-        let key = |flags| INPUT {
+    /// A chord of virtual keys `codes` (one key, or modifiers then a key): each pressed in order, then released in
+    /// reverse, to whatever window has the keyboard focus.
+    fn key(codes: &[u16]) -> Result<(), Box<dyn Error>> {
+        let key = |code, flags| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT {
@@ -612,7 +655,39 @@ mod windows_tool {
                 },
             },
         };
-        send(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)])
+        let presses = codes.iter().map(|code| key(*code, KEYBD_EVENT_FLAGS(0)));
+        let releases = codes.iter().rev().map(|code| key(*code, KEYEVENTF_KEYUP));
+        send(&presses.chain(releases).collect::<Vec<_>>())
+    }
+
+    /// Each of `text`'s keystrokes (typing.rs) pressed and released, to whatever window has the keyboard focus.
+    fn type_text(text: &str) -> Result<(), Box<dyn Error>> {
+        let input = |stroke: Stroke, up: KEYBD_EVENT_FLAGS| {
+            let (code, kind) = match stroke {
+                Stroke::Scan(code) => (code, KEYEVENTF_SCANCODE),
+                Stroke::Unicode(unit) => (unit, KEYEVENTF_UNICODE),
+            };
+            INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wScan: code,
+                        dwFlags: kind | up,
+                        ..Default::default()
+                    },
+                },
+            }
+        };
+        let inputs: Vec<INPUT> = typing::strokes(text)
+            .into_iter()
+            .flat_map(|stroke| {
+                [
+                    input(stroke, KEYBD_EVENT_FLAGS(0)),
+                    input(stroke, KEYEVENTF_KEYUP),
+                ]
+            })
+            .collect();
+        send(&inputs)
     }
 
     fn send(inputs: &[INPUT]) -> Result<(), Box<dyn Error>> {

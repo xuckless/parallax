@@ -1,0 +1,54 @@
+pub mod parallax_android
+pub use parallax_android::jni
+#[non_exhaustive] pub enum parallax_android::Error
+pub parallax_android::Error::FontsXml(roxmltree::parse::Error)
+pub parallax_android::Error::FontsXmlAttribute
+pub parallax_android::Error::FontsXmlAttribute::attribute: &'static str
+pub parallax_android::Error::FontsXmlAttribute::element: alloc::string::String
+pub parallax_android::Error::FontsXmlAttribute::value: core::option::Option<alloc::string::String>
+pub parallax_android::Error::FontsXmlRoot(alloc::string::String)
+pub parallax_android::Error::Jni(jni::wrapper::errors::Error)
+pub parallax_android::Error::KeyCharacter
+pub parallax_android::Error::KeyEventType(i64)
+pub parallax_android::Error::KeyPacketLength(usize)
+pub parallax_android::Error::NoActivityForWindow
+pub parallax_android::Error::NoBackend
+pub parallax_android::Error::NoFontList(&'static [&'static str])
+pub parallax_android::Error::NoLooper
+pub parallax_android::Error::NoSurface
+pub parallax_android::Error::NoSystemFont
+pub parallax_android::Error::NotANativeView
+pub parallax_android::Error::NotLoaded
+pub parallax_android::Error::NotYet(&'static str)
+pub parallax_android::Error::Os(&'static str, core::io::error::Error)
+pub parallax_android::Error::PacketLength(usize)
+pub parallax_android::Error::PointerChange(i64)
+pub parallax_android::Error::PointerKind(i64)
+pub parallax_android::Error::PointerSignal(i64)
+pub parallax_android::Error::Renderer(alloc::string::String)
+impl core::convert::From<jni::wrapper::errors::Error> for parallax_android::Error
+pub fn parallax_android::Error::from(jni::wrapper::errors::Error) -> Self
+impl core::error::Error for parallax_android::Error
+pub fn parallax_android::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for parallax_android::Error
+pub fn parallax_android::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for parallax_android::Error
+pub fn parallax_android::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum parallax_android::TouchForwarding
+pub parallax_android::TouchForwarding::Exclusive = 2
+pub parallax_android::TouchForwarding::Off = 0
+pub parallax_android::TouchForwarding::On = 1
+impl core::clone::Clone for parallax_android::TouchForwarding
+pub fn parallax_android::TouchForwarding::clone(&self) -> Self
+impl core::cmp::Eq for parallax_android::TouchForwarding
+impl core::cmp::PartialEq for parallax_android::TouchForwarding
+pub fn parallax_android::TouchForwarding::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_android::TouchForwarding
+pub fn parallax_android::TouchForwarding::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_android::TouchForwarding
+impl core::marker::StructuralPartialEq for parallax_android::TouchForwarding
+pub fn parallax_android::forward_touches(&gpui::window::Window, &jni::wrapper::objects::jobject::JObject<'_>, parallax_android::TouchForwarding) -> core::result::Result<(), parallax_android::Error>
+pub fn parallax_android::in_surface<'local>(&mut jni::wrapper::jnienv::JNIEnv<'local>, &jni::wrapper::objects::jobject::JObject<'_>) -> core::result::Result<jni::wrapper::objects::jobject::JObject<'local>, parallax_android::Error>
+pub fn parallax_android::share_text(&str) -> core::result::Result<(), parallax_android::Error>
+pub fn parallax_android::touch_slop() -> core::option::Option<gpui::geometry::Pixels>
+pub fn parallax_android::with_activity<R>(&gpui::window::Window, impl core::ops::function::FnOnce(&mut jni::wrapper::jnienv::JNIEnv<'_>, &jni::wrapper::objects::jobject::JObject<'_>) -> R) -> core::result::Result<R, parallax_android::Error>

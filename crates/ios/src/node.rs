@@ -3,7 +3,8 @@
 // Parallax changes, each marked "Flutter:" and ported from flutter/flutter engine/src/flutter/shell/platform/darwin/
 // ios/framework/Source/SemanticsObject.mm @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7), Copyright 2014 The
 // Flutter Authors, BSD-3-Clause, see third_party/flutter/LICENSE: scroll to visible and show on screen, a radio
-// button as a button without a value, a slider swallowing activation; plus native views in `accessibilityElements`
+// button as a button without a value, a slider swallowing activation, custom actions (custom_action.rs), a node
+// shown beside its children (`SemanticsObjectContainer`, container.rs); plus native views in `accessibilityElements`
 // and the text field element class (text_input.rs).
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
@@ -17,8 +18,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE.chromium file.
 
-use accesskit::{Action, ActionRequest, Live, Rect, Role, Toggled};
-use accesskit_consumer::{FilterResult, Node, NodeId, Tree};
+use accesskit::{Action, ActionData, ActionRequest, Live, Rect, Role, Toggled};
+use accesskit_consumer::{Node, NodeId, Tree};
 use objc2::{
     ClassType, DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -27,8 +28,8 @@ use objc2::{
 use objc2_core_foundation::CGRect;
 use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
-    UIAccessibilityContainerType, UIAccessibilityElement, UIAccessibilityExpandedStatus,
-    UIAccessibilityScrollDirection, UIAccessibilityTraitAdjustable,
+    UIAccessibilityContainerType, UIAccessibilityCustomAction, UIAccessibilityElement,
+    UIAccessibilityExpandedStatus, UIAccessibilityScrollDirection, UIAccessibilityTraitAdjustable,
     UIAccessibilityTraitAllowsDirectInteraction, UIAccessibilityTraitButton,
     UIAccessibilityTraitHeader, UIAccessibilityTraitImage, UIAccessibilityTraitLink,
     UIAccessibilityTraitNone, UIAccessibilityTraitNotEnabled, UIAccessibilityTraitSearchField,
@@ -39,7 +40,8 @@ use std::rc::{Rc, Weak};
 
 use crate::{
     context::Context,
-    filters::{filter, filter_for_is_accessibility_element},
+    custom_action::CustomAccessibilityAction,
+    filters::{Exposure, exposure, filter},
     text_input::TextInputNode,
     util::{to_cg_rect, to_screen_rect},
 };
@@ -81,6 +83,31 @@ const NON_SCROLL_ACTIONS: [Action; 10] = [
     Action::ReplaceSelectedText,
     Action::SetTextSelection,
     Action::SetValue,
+];
+
+/// When a role gets the button trait.
+enum ButtonTrait {
+    Always,
+    /// Parallax: only when the user picks it (a list box's option, a calendar's day).
+    WhenClickable,
+}
+
+/// Role → when it is a button to VoiceOver. To make a role a button, add a row.
+const BUTTON_ROLES: [(Role, ButtonTrait); 13] = [
+    (Role::Button, ButtonTrait::Always),
+    (Role::DefaultButton, ButtonTrait::Always),
+    (Role::DisclosureTriangle, ButtonTrait::Always),
+    (Role::CheckBox, ButtonTrait::Always),
+    (Role::RadioButton, ButtonTrait::Always),
+    (Role::Switch, ButtonTrait::Always),
+    (Role::MenuItemCheckBox, ButtonTrait::Always),
+    (Role::MenuItemRadio, ButtonTrait::Always),
+    (Role::Tab, ButtonTrait::Always),
+    // Parallax: a select's trigger and a menu item act as buttons (VoiceOver otherwise read them as plain text).
+    (Role::ComboBox, ButtonTrait::Always),
+    (Role::MenuItem, ButtonTrait::Always),
+    (Role::ListBoxOption, ButtonTrait::WhenClickable),
+    (Role::GridCell, ButtonTrait::WhenClickable),
 ];
 
 /// Flutter: the roles iOS shows as a radio button (a button, selected when checked). Add a role here to give it
@@ -168,15 +195,6 @@ impl NodeWrapper<'_> {
     fn traits(&self) -> UIAccessibilityTraits {
         // SAFETY (every block in this function): reading UIKit's constant traits, all present from iOS 17.
         let mut traits = match self.0.role() {
-            Role::Button
-            | Role::DefaultButton
-            | Role::DisclosureTriangle
-            | Role::CheckBox
-            | Role::RadioButton
-            | Role::Switch
-            | Role::MenuItemCheckBox
-            | Role::MenuItemRadio
-            | Role::Tab => unsafe { UIAccessibilityTraitButton },
             Role::Link => unsafe { UIAccessibilityTraitLink },
             Role::Image => unsafe { UIAccessibilityTraitImage },
             Role::Label => unsafe { UIAccessibilityTraitStaticText },
@@ -185,6 +203,17 @@ impl NodeWrapper<'_> {
             Role::SearchInput => unsafe { UIAccessibilityTraitSearchField },
             _ => unsafe { UIAccessibilityTraitNone },
         };
+
+        let button = BUTTON_ROLES
+            .iter()
+            .find(|(role, _)| *role == self.0.role())
+            .is_some_and(|(_, when)| match when {
+                ButtonTrait::Always => true,
+                ButtonTrait::WhenClickable => self.0.is_clickable(&filter),
+            });
+        if button {
+            traits |= unsafe { UIAccessibilityTraitButton };
+        }
 
         if self.0.is_disabled() {
             traits |= unsafe { UIAccessibilityTraitNotEnabled };
@@ -221,7 +250,7 @@ impl NodeWrapper<'_> {
         traits
     }
 
-    fn container_type(&self) -> UIAccessibilityContainerType {
+    pub(crate) fn container_type(&self) -> UIAccessibilityContainerType {
         match self.0.role() {
             Role::Table | Role::Grid | Role::TreeGrid | Role::ListGrid => {
                 UIAccessibilityContainerType::DataTable
@@ -240,6 +269,9 @@ impl NodeWrapper<'_> {
             | Role::Region
             | Role::Search => UIAccessibilityContainerType::Landmark,
             Role::Group => UIAccessibilityContainerType::SemanticGroup,
+            // Parallax: a dialog groups its contents, which VoiceOver names as it enters (filters.rs keeps it a
+            // container, as UIKit's own alerts are).
+            Role::Dialog | Role::AlertDialog => UIAccessibilityContainerType::SemanticGroup,
             _ => UIAccessibilityContainerType::None,
         }
     }
@@ -280,7 +312,7 @@ define_class!(
 
         #[unsafe(method(isAccessibilityElement))]
         fn is_element(&self) -> bool {
-            self.resolve(|node| filter_for_is_accessibility_element(node) == FilterResult::Include)
+            self.resolve(|node| exposure(node).is_element())
                 .unwrap_or(false)
         }
 
@@ -352,59 +384,26 @@ define_class!(
 
         #[unsafe(method(accessibilityActivate))]
         fn activate(&self) -> bool {
-            self.resolve_with_context(|node, tree, context| {
-                if !node.is_clickable(&filter) {
-                    // Flutter: prevent sliders to receive a regular tap which will change the value (UIKit's
-                    // fallback taps the element's centre, which moves a slider to the middle).
-                    return node.role() == Role::Slider;
-                }
-                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                    return false;
-                };
-                context.do_action(ActionRequest {
-                    action: Action::Click,
-                    target_tree,
-                    target_node,
-                    data: None,
-                });
-                true
-            })
-            .unwrap_or(false)
+            // Flutter: prevent sliders to receive a regular tap which will change the value (UIKit's
+            // fallback taps the element's centre, which moves a slider to the middle).
+            let unclickable_slider = self
+                .resolve(|node| !node.is_clickable(&filter) && node.role() == Role::Slider)
+                .unwrap_or(false);
+            unclickable_slider
+                || self.dispatch_action(Action::Click, None, |node| node.is_clickable(&filter))
         }
 
         #[unsafe(method(accessibilityIncrement))]
         fn increment(&self) {
-            self.resolve_with_context(|node, tree, context| {
-                if !node.supports_increment(&filter) {
-                    return;
-                }
-                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                    return;
-                };
-                context.do_action(ActionRequest {
-                    action: Action::Increment,
-                    target_tree,
-                    target_node,
-                    data: None,
-                });
+            self.dispatch_action(Action::Increment, None, |node| {
+                node.supports_increment(&filter)
             });
         }
 
         #[unsafe(method(accessibilityDecrement))]
         fn decrement(&self) {
-            self.resolve_with_context(|node, tree, context| {
-                if !node.supports_decrement(&filter) {
-                    return;
-                }
-                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                    return;
-                };
-                context.do_action(ActionRequest {
-                    action: Action::Decrement,
-                    target_tree,
-                    target_node,
-                    data: None,
-                });
+            self.dispatch_action(Action::Decrement, None, |node| {
+                node.supports_decrement(&filter)
             });
         }
 
@@ -424,22 +423,9 @@ define_class!(
                 UIAccessibilityScrollDirection::Down => Action::ScrollUp,
                 _ => return Bool::NO,
             };
-            self.resolve_with_context(|node, tree, context| {
-                if !node.supports_action(action, &filter) {
-                    return Bool::NO;
-                }
-                let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                    return Bool::NO;
-                };
-                context.do_action(ActionRequest {
-                    action,
-                    target_tree,
-                    target_node,
-                    data: None,
-                });
-                Bool::YES
-            })
-            .unwrap_or(Bool::NO)
+            Bool::new(
+                self.dispatch_action(action, None, |node| node.supports_action(action, &filter)),
+            )
         }
 
         #[unsafe(method_id(accessibilityElements))]
@@ -448,13 +434,15 @@ define_class!(
                 // If this node is itself a leaf accessibility element, hide
                 // its descendants — they contribute to the node's label, not
                 // independent focus targets.
-                if filter_for_is_accessibility_element(node) == FilterResult::Include {
+                // Parallax: so is one shown beside its children; they are in its container (container.rs).
+                if exposure(node).is_element() {
                     return NSArray::new();
                 }
-                // Parallax: a native view stands at its placeholder (Flutter's platform view semantics container).
+                // Parallax: a native view stands at its placeholder (Flutter's platform view semantics container),
+                // a node shown beside its children by its container.
                 let children: Vec<Retained<NSObject>> = node
                     .filtered_children(|child| context.filter(child))
-                    .filter_map(|child| context.element(&child))
+                    .filter_map(|child| context.listed(&child))
                     .collect();
                 NSArray::from_retained_slice(&children)
             })
@@ -513,6 +501,37 @@ define_class!(
             });
         }
 
+        // Flutter: accessibility_bridge.mm's custom actions, one per AccessKit custom action (custom_action.rs).
+        #[unsafe(method_id(accessibilityCustomActions))]
+        fn custom_actions(&self) -> Option<Retained<NSArray<UIAccessibilityCustomAction>>> {
+            self.resolve_with_context(|node, _, context| {
+                let actions: Vec<Retained<UIAccessibilityCustomAction>> = node
+                    .data()
+                    .custom_actions()
+                    .iter()
+                    .map(|action| {
+                        Retained::into_super(CustomAccessibilityAction::new(
+                            action.id,
+                            &action.description,
+                            self,
+                            context.mtm,
+                        ))
+                    })
+                    .collect();
+                NSArray::from_retained_slice(&actions)
+            })
+        }
+
+        // Flutter: `onCustomAccessibilityAction:`, the target of every custom action of this element.
+        #[unsafe(method(onCustomAccessibilityAction:))]
+        fn on_custom_accessibility_action(&self, action: &CustomAccessibilityAction) -> bool {
+            self.dispatch_action(
+                Action::CustomAction,
+                Some(ActionData::CustomAction(action.uid())),
+                |node| node.supports_action(Action::CustomAction, &filter),
+            )
+        }
+
         #[unsafe(method_id(accessibilityIdentifier))]
         fn identifier(&self) -> Option<Retained<NSString>> {
             self.resolve(|node| node.author_id().map(NSString::from_str))
@@ -526,10 +545,6 @@ impl PlatformNode {
         let element = Retained::into_super(this);
         let responder = Retained::into_super(element);
         Retained::into_super(responder)
-    }
-
-    pub(crate) fn into_any_object(this: Retained<Self>) -> Retained<AnyObject> {
-        Retained::into_super(Self::into_ns_object(this))
     }
 
     pub(crate) fn new(
@@ -563,19 +578,41 @@ impl PlatformNode {
         self.isKindOfClass(TextInputNode::class())
     }
 
+    /// Locates the node and checks `allowed` under `context.tree.borrow()`, then drops the borrow before invoking
+    /// `context.do_action`, so a synchronous tree update triggered by the action never panics on `RefCell`.
+    fn dispatch_action(
+        &self,
+        action: Action,
+        data: Option<ActionData>,
+        allowed: impl FnOnce(&Node) -> bool,
+    ) -> bool {
+        let pending = self
+            .resolve_with_context(|node, tree, context| {
+                if !allowed(node) {
+                    return None;
+                }
+                let (target_node, target_tree) = tree.state().locate_node(node.id())?;
+                Some((
+                    Rc::clone(context),
+                    ActionRequest {
+                        action,
+                        target_tree,
+                        target_node,
+                        data,
+                    },
+                ))
+            })
+            .flatten();
+        let Some((context, request)) = pending else {
+            return false;
+        };
+        context.do_action(request);
+        true
+    }
+
     /// Flutter's `showOnScreen`: asks the app to scroll the node into view (GPUI's `ScrollIntoView`, patch 0075).
     pub(crate) fn show_on_screen(&self) {
-        self.resolve_with_context(|node, tree, context| {
-            let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) else {
-                return;
-            };
-            context.do_action(ActionRequest {
-                action: Action::ScrollIntoView,
-                target_tree,
-                target_node,
-                data: None,
-            });
-        });
+        self.dispatch_action(Action::ScrollIntoView, None, |_| true);
     }
 
     pub(crate) fn resolve<F, T>(&self, f: F) -> Option<T>
@@ -600,22 +637,16 @@ impl PlatformNode {
         Some(f(&node, &tree, &context))
     }
 
+    /// Parallax: Flutter's `accessibilityContainer`: a node shown beside its children is in its own container;
+    /// any other is in what lists it (`Context::container_of_child`).
     fn resolve_container(&self) -> Option<Retained<AnyObject>> {
         let context = self.ivars().context.upgrade()?;
-        let parent_id = {
-            let tree = context.tree.borrow();
-            let node = tree.state().node_by_id(self.ivars().node_id)?;
-            node.parent().map(|p| p.id())
-        };
-        match parent_id {
-            Some(parent_id) => context
-                .get_or_create_platform_node(parent_id)
-                .map(PlatformNode::into_any_object),
-            None => {
-                let view = context.view.load()?;
-                Some(Retained::into_super(Retained::into_super(
-                    Retained::into_super(view),
-                )))
+        let tree = context.tree.borrow();
+        let node = tree.state().node_by_id(self.ivars().node_id)?;
+        match exposure(&node) {
+            Exposure::ElementAndChildren => context.listed(&node).map(Retained::into_super),
+            Exposure::Leaf | Exposure::Container | Exposure::Hidden => {
+                context.container_of_child(node.id())
             }
         }
     }
@@ -861,6 +892,23 @@ mod tests {
     }
 
     #[test]
+    fn traits_button_for_options_and_cells_that_click() {
+        for (role, clickable, button) in [
+            (Role::ListBoxOption, true, true),
+            (Role::ListBoxOption, false, false),
+            (Role::GridCell, true, true),
+            (Role::GridCell, false, false),
+        ] {
+            let mut node = NodeBuilder::new(role);
+            if clickable {
+                node.add_action(Action::Click);
+            }
+            let has = node_traits(&node) & unsafe { UIAccessibilityTraitButton } != 0;
+            assert_eq!(has, button, "{role:?} clickable {clickable}");
+        }
+    }
+
+    #[test]
     fn traits_button_mapped_roles() {
         for role in [
             Role::RadioButton,
@@ -868,6 +916,8 @@ mod tests {
             Role::MenuItemCheckBox,
             Role::MenuItemRadio,
             Role::Tab,
+            Role::ComboBox,
+            Role::MenuItem,
         ] {
             let node = NodeBuilder::new(role);
             assert!(
@@ -1078,11 +1128,14 @@ mod tests {
 
     #[test]
     fn container_type_semantic_group_for_group() {
-        let node = NodeBuilder::new(Role::Group);
-        assert_eq!(
-            node_container_type(&node),
-            UIAccessibilityContainerType::SemanticGroup,
-        );
+        for role in [Role::Group, Role::Dialog, Role::AlertDialog] {
+            let node = NodeBuilder::new(role);
+            assert_eq!(
+                node_container_type(&node),
+                UIAccessibilityContainerType::SemanticGroup,
+                "role {role:?}",
+            );
+        }
     }
 
     #[test]

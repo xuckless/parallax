@@ -43,7 +43,7 @@ fields from `TextInputConfiguration` in `set_text_input_configuration` (iOS: pat
 | `autofill` | `Option<AutofillHint>` | `Username`, `Password`, `NewPassword`, `OneTimeCode`, `Email`, `Phone`, `Name`, `PostalAddress`, `PostalCode`, `CreditCardNumber` |
 
 Each `AutofillHint` maps to an HTML `autocomplete` token, an Android `AUTOFILL_HINT_*` and an iOS
-`UITextContentType`. Android reads the fields in the text-input port ([android-text-input.md](android-text-input.md#configuration)),
+`UITextContentType`. Android reads the fields in the text-input port ([android-text-input.md](android-text-input.md#the-sync-protocol)),
 autofill included ([android-autofill.md](android-autofill.md)). iOS and web don't read them yet.
 
 ## 0010: composition ends on focus loss

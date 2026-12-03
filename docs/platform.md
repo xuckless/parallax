@@ -5,8 +5,8 @@ Rules it follows: [AGENTS.md](../AGENTS.md) (Caveman Code, errors).
 
 ## The table
 
-`TABLE` in [lib.rs](../crates/platform/src/lib.rs) has one row per target: the crate that provides its backend and
-that backend's `Status`.
+`TABLE` in [lib.rs](../crates/platform/src/lib.rs) (crate-private since 0.4.0; apps see `Target`, `CURRENT_TARGET`
+and `current_platform`) has one row per target: the crate that provides its backend and that backend's `Status`.
 
 | Target | Backend crate | Status |
 |---|---|---|
@@ -19,9 +19,8 @@ that backend's `Status`.
 
 `Upstream`: upstream `gpui_platform` builds it. `UpstreamWithHost`: upstream's backend, built here with the
 arguments `gpui_platform::current_platform` gives it, plus a Parallax crate as its accessibility host. `Parallax`: a
-Parallax crate builds it. `NotYet`: planned, not built
-(no row uses it today). `CURRENT_TARGET` is the only place that reads `cfg` to pick a target. `lookup(target)` is pure: it returns the row, or
-a typed `Error`, so the table is tested on any host.
+Parallax crate builds it. `CURRENT_TARGET` is the only place that reads `cfg` to pick a target. `lookup(target)` is
+pure: it returns the row, or a typed `Error`, so the table is tested on any host.
 
 ## How an app gets its platform
 
@@ -34,7 +33,7 @@ parallax::run(|cx| { /* open windows */ })?; // the platform plus its behaviour 
 
 On the web, call `parallax_platform::web_init()` first (upstream's panic hook and console logger, re-exported on
 wasm only), as upstream's web examples do; [hello](../examples/hello/src/lib.rs) shows it. The web row's platform is
-built here rather than by `gpui_platform` (`web_platform`): the same `WebPlatform`, with parallax-web's semantics
+built here rather than by `gpui_platform` (`web_platform`, hidden: the facade's): the same `WebPlatform`, with parallax-web's semantics
 tree as its accessibility host; `parallax::run` makes it with the app's switch ([web-a11y.md](web-a11y.md)). The
 iOS row's platform is built here too (both are `UpstreamWithHost` rows): `gpui_ios::IosPlatform::new()` with parallax-ios as its accessibility host, so
 VoiceOver reads GPUI's tree ([ios-a11y-wiring.md](ios-a11y-wiring.md)); `gpui_platform` is not a dependency on iOS.
@@ -49,7 +48,8 @@ window). On Android an app does not call it directly: `android_main!` starts GPU
 
 `current_platform` never panics. It returns:
 
-- `Error::NotYet { target, backend }` for a row whose backend is not built yet, or not built for this target.
+- `Error::NotYet { target, backend }` for a row whose backend is not built for this target (an `Upstream` row on
+  Android or iOS).
 - `Error::Android(..)` on Android when the backend cannot start (e.g. called before `JNI_OnLoad` or off the main thread).
 - `Error::UnsupportedTarget` when the target has no row (`CURRENT_TARGET` is `None`, e.g. FreeBSD, which upstream
   supports but Parallax does not list).

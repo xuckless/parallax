@@ -1166,7 +1166,7 @@ fn shift_within_bounds_table() {
 
 #[test]
 fn toolbar_buttons_table() {
-    use ToolbarButton::{Copy, Cut, Paste, SelectAll};
+    use ToolbarButton::{Copy, Cut, Paste, SelectAll, Share as ShareButton};
     use parallax_platform::Target::{Android, MacOs};
     // (Flutter test or rule, target, text, selection, visibility, clipboard, expected buttons)
     let rows = [
@@ -1177,7 +1177,38 @@ fn toolbar_buttons_table() {
             (0, 3),
             TextVisibility::Plain,
             Clipboard::Pasteable,
+            Share::Unavailable,
             vec![Cut, Copy, Paste, SelectAll],
+        ),
+        (
+            "shareEnabled: a selected word on a platform with a share sheet offers Share last",
+            Android,
+            "abc def",
+            (0, 3),
+            TextVisibility::Plain,
+            Clipboard::Pasteable,
+            Share::Available,
+            vec![Cut, Copy, Paste, SelectAll, ShareButton],
+        ),
+        (
+            "shareEnabled: nothing obscured is shared",
+            Android,
+            "blah blah",
+            (0, 4),
+            TextVisibility::Obscured,
+            Clipboard::Pasteable,
+            Share::Available,
+            vec![Paste, SelectAll],
+        ),
+        (
+            "shareEnabled: a caret shares nothing",
+            Android,
+            "abc def",
+            (3, 3),
+            TextVisibility::Plain,
+            Clipboard::NotPasteable,
+            Share::Available,
+            vec![SelectAll],
         ),
         (
             "cut and copy are disabled in obscured mode even if explicitly set",
@@ -1186,6 +1217,7 @@ fn toolbar_buttons_table() {
             (0, 4),
             TextVisibility::Obscured,
             Clipboard::Pasteable,
+            Share::Unavailable,
             vec![Paste, SelectAll],
         ),
         (
@@ -1195,6 +1227,7 @@ fn toolbar_buttons_table() {
             (3, 3),
             TextVisibility::Plain,
             Clipboard::NotPasteable,
+            Share::Unavailable,
             vec![SelectAll],
         ),
         (
@@ -1204,6 +1237,7 @@ fn toolbar_buttons_table() {
             (0, 7),
             TextVisibility::Plain,
             Clipboard::NotPasteable,
+            Share::Unavailable,
             vec![Cut, Copy],
         ),
         (
@@ -1213,10 +1247,11 @@ fn toolbar_buttons_table() {
             (3, 3),
             TextVisibility::Plain,
             Clipboard::Pasteable,
+            Share::Unavailable,
             vec![Paste],
         ),
     ];
-    for (name, target, text, (base, extent), visibility, clipboard, expected) in rows {
+    for (name, target, text, (base, extent), visibility, clipboard, share, expected) in rows {
         let row = behaviour(Some(target)).expect("every engine target has a row");
         let engine = TextSelection::for_behaviour(row).expect("the row uses Flutter's selection");
         let field = Field {
@@ -1227,7 +1262,7 @@ fn toolbar_buttons_table() {
             screen: Bounds::new(point(px(0.), px(0.)), size(px(800.), px(600.))),
         };
         assert_eq!(
-            engine.toolbar_buttons(&field, &Mono(text), clipboard),
+            engine.toolbar_buttons(&field, &Mono(text), clipboard, share),
             expected,
             "{name}"
         );
@@ -1315,4 +1350,95 @@ fn affinity_at_a_soft_wrap_table() {
         Bounds::from_corners(point(px(1.), px(0.)), point(px(51.), px(20.))),
         "_buildMagnifier: the line's end is upstream, so the loupe's line runs to its right end"
     );
+}
+
+#[test]
+fn reversed_selection_handle_drag_table() {
+    use parallax_platform::Target::Android;
+    let layout = Mono("abcdefghijkl");
+    // (row name, handle dragged, drag start x, drag to x, expected selection)
+    let rows = [
+        (
+            "dragging End handle on reversed selection keeps start",
+            Handle::End,
+            80.,
+            100.,
+            Selection {
+                base: 3,
+                extent: 10,
+            },
+        ),
+        (
+            "dragging Start handle on reversed selection keeps end",
+            Handle::Start,
+            30.,
+            10.,
+            Selection { base: 1, extent: 8 },
+        ),
+        (
+            "dragging Start handle inward on reversed selection shrinks without locking up",
+            Handle::Start,
+            30.,
+            50.,
+            Selection { base: 5, extent: 8 },
+        ),
+        (
+            "dragging Start handle past end on reversed selection is rejected",
+            Handle::Start,
+            30.,
+            90.,
+            Selection { base: 8, extent: 3 },
+        ),
+    ];
+    for (name, handle, start_x, to_x, expected) in rows {
+        let row = behaviour(Some(Android)).expect("Android has a row");
+        let mut engine =
+            TextSelection::for_behaviour(row).expect("Android uses Flutter's selection");
+        let mut field = Field {
+            selection: Selection { base: 8, extent: 3 },
+            focused: true,
+            lines: Lines::Single,
+            text: TextVisibility::Plain,
+            screen: Bounds::new(point(px(0.), px(0.)), size(px(800.), px(600.))),
+        };
+        engine.handle(
+            Input::HandleDown {
+                handle,
+                position: point(px(start_x), px(25.)),
+                touch_slop: px(1.),
+            },
+            &field,
+            &layout,
+        );
+        // Move past slop to enter HandleDrag, then move to `to_x`.
+        engine.handle(
+            Input::HandleMove {
+                position: point(px(start_x + 2.), px(25.)),
+            },
+            &field,
+            &layout,
+        );
+        let effects = engine.handle(
+            Input::HandleMove {
+                position: point(px(to_x), px(25.)),
+            },
+            &field,
+            &layout,
+        );
+        if let Some(selection) = effects.selection {
+            field.selection = selection;
+        }
+        assert_eq!(field.selection, expected, "{name}");
+    }
+}
+
+#[test]
+fn toolbar_origin_wider_than_screen_clamps_to_left_padding() {
+    let screen = Bounds::new(point(px(0.), px(0.)), size(px(100.), px(400.)));
+    let anchors = ToolbarAnchors {
+        primary: point(px(90.), px(200.)),
+        secondary: point(px(90.), px(220.)),
+    };
+    let origin = toolbar_origin(anchors, size(px(150.), px(44.)), screen, px(0.));
+    assert_eq!(origin.x, px(8.));
 }

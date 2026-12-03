@@ -709,7 +709,7 @@ new file mode 100644
 index 0000000..34bfa5c
 --- /dev/null
 +++ b/gpui-pre-web/src/text_editing.rs
-@@ -0,0 +1,474 @@
+@@ -0,0 +1,519 @@
 +// Ported from flutter/flutter engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/ @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): input_type.dart (`inputmodeAttribute`, `createDomElement`),
 +// input_action.dart (`configureInputAction`), text_capitalization.dart (`setAutocapitalizeAttribute`),
@@ -870,13 +870,26 @@ index 0000000..34bfa5c
 +            .take_while(|(old_unit, new_unit)| old_unit == new_unit)
 +            .count()
 +    });
-+    let prefix_length = old_units
++    // Never split a UTF-16 surrogate pair across the edit boundary: two SMP characters (e.g.
++    // two emojis) often share a high or low surrogate, and splitting it corrupts `inserted` into
++    // U+FFFD and replaces half a character.
++    let suffix_length = if suffix_length > 0
++        && (0xDC00..=0xDFFF).contains(&old_units[old_units.len() - suffix_length])
++    {
++        suffix_length - 1
++    } else {
++        suffix_length
++    };
++    let mut prefix_length = old_units
 +        .iter()
 +        .zip(&new_units)
 +        .take_while(|(old_unit, new_unit)| old_unit == new_unit)
 +        .count()
 +        .min(old_units.len() - suffix_length)
 +        .min(new_units.len() - suffix_length);
++    if prefix_length > 0 && (0xD800..=0xDBFF).contains(&old_units[prefix_length - 1]) {
++        prefix_length -= 1;
++    }
 +    Edit {
 +        replaced: prefix_length..old_units.len() - suffix_length,
 +        inserted: String::from_utf16_lossy(
@@ -1106,7 +1119,7 @@ index 0000000..34bfa5c
 +    /// `deltaText`), plus GPUI's own ambiguity row: (name, old value, new value, post-edit caret, replaced, inserted).
 +    #[test]
 +    fn edits() {
-+        let rows: [(&str, &str, &str, usize, Range<usize>, &str); 8] = [
++        let rows: [(&str, &str, &str, usize, Range<usize>, &str); 12] = [
 +            (
 +                "Verify correct delta is inferred - insertion",
 +                "worl",
@@ -1170,6 +1183,38 @@ index 0000000..34bfa5c
 +                7,
 +                0..0,
 +                "pactor ",
++            ),
++            (
++                "GPUI: replacing an emoji sharing a high surrogate keeps the whole pair",
++                "😀",
++                "😁",
++                2,
++                0..2,
++                "😁",
++            ),
++            (
++                "GPUI: replacing a non-BMP char sharing a low surrogate keeps the whole pair",
++                "\u{1F000}",
++                "\u{1F400}",
++                2,
++                0..2,
++                "\u{1F400}",
++            ),
++            (
++                "GPUI: editing after an emoji preserves the emoji",
++                "😀a",
++                "😀b",
++                3,
++                2..3,
++                "b",
++            ),
++            (
++                "GPUI: editing before an emoji preserves the emoji",
++                "a😀",
++                "b😀",
++                1,
++                0..1,
++                "b",
 +            ),
 +        ];
 +        for (name, old, new, caret, replaced, inserted) in rows {

@@ -27,7 +27,8 @@ reaches it through `onApplyWindowInsets`), then `gesture tuning's touch slop now
 Android scales it with the density, so most changes keep it (`wm density 450` makes it 23 px / 2.8125 = 8.18).
 
 **Override:** call `parallax::set_gesture_tuning(cx, tuning)` in `launch` with a changed copy, e.g.
-`GestureTuning { touch_slop: px(12.), ..cx.gesture_tuning() }`. Windows opened later use it, and the app owns the
+`let mut tuning = cx.gesture_tuning(); tuning.touch_slop = px(12.);` (`GestureTuning` is `#[non_exhaustive]`,
+patch 0125). Windows opened later use it, and the app owns the
 tuning from then on: density changes never touch it, even when it equals the platform's.
 
 **Read by GPUI:** `overscroll` is `GestureTuning::overscroll`, the default every scroll container follows (a
@@ -36,4 +37,4 @@ container may set its own): [overscroll.md](overscroll.md). `haptics.long_press`
 `touch_slop` ([pinch.md](pinch.md)). `haptics.selection_handle_drag` is what `parallax_ext::text_selection` asks the app to play while a handle moves
 ([text-selection.md](text-selection.md)). The other `haptics` rows (`tap`, `picker_item`: no
 GPUI widget plays them yet), `min_touch_target`, the pan and scale slops and `drag_start_distance_motion_threshold`
-are data GPUI doesn't take yet; the widgets that later waves wire read them (ROADMAP Phase 2).
+are data GPUI doesn't take yet; widgets that need them read them from the table ([known-gaps.md](known-gaps.md)).

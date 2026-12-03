@@ -42,19 +42,7 @@ file or log holds them. Debug builds run Gradle with both variables removed from
 
 ## Errors
 
-| Error | Fix it says |
-|---|---|
-| `ReleaseNotConfigured` | The `keytool -genkey` command and the `[android.release]` table to add; or drop `--release` |
-| `KeystoreMissing` | The path is relative to `parallax.toml`; how to create one |
-| `ReleaseKeyIncomplete` | `[android.release]` needs both `keystore` and `key_alias` |
-| `PasswordInConfig` | Remove the key; the passwords come from the two env vars or the prompt |
-| `NoPassword` | Set `PARALLAX_KEYSTORE_PASSWORD`, or run in a terminal |
-| `EmptyPassword` | Which password is empty (keystore or key) and which env var to set or unset |
-| `WrongKeystorePassword` | Check `PARALLAX_KEYSTORE_PASSWORD`, or unset it to be asked |
-| `AliasNotInKeystore` | Fix `key_alias`; `keytool -list -keystore <path>` lists the aliases |
-| Wrong key password | Gradle's own message (`Failed to read key <alias> from store …`), above `gradle failed` |
-
-keytool's messages → errors is the `KEYTOOL_ERRORS` table; add a row for a new phrase.
+Moved to [cli-android-release-errors.md](cli-android-release-errors.md).
 
 ## What a release build changes
 

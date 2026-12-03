@@ -2,7 +2,7 @@
 
 A `NativeView` shows an OS-native view (a browser page, video, map) under GPUI's content, through a hole GPUI
 paints. The view's own frames reach the screen through the OS compositor and draw no GPUI frame
-([ROADMAP.md, Phase: NativeView](../ROADMAP.md#phase-nativeview), issue #1). Upstream GPUI has it on macOS only; this
+([issue #1](https://github.com/xuckless/parallax/issues/1); gate: [native-view-gate.md](native-view-gate.md)). Upstream GPUI has it on macOS only; this
 page is what every target shares. Per target: [native-view-wayland.md](native-view-wayland.md),
 [native-view-windows.md](native-view-windows.md) (and [WebView2](native-view-webview2.md)), [native-view-apple.md](native-view-apple.md),
 [native-view-android.md](native-view-android.md), [native-view-web.md](native-view-web.md). Runtime checks per target:
@@ -20,7 +20,7 @@ last frame: the whole view, so pointer positions stay view-relative when a clip 
 cuts (scrolled partly out of a container) shows only the part the clip leaves, at its full size and position, on
 every target (a clipping container on Apple, a clip visual on Windows, a crop on Wayland, `setClipBounds` or a
 `SurfaceControl` crop on Android, API 33+ for the crop; the slot's clip on the web); clipped away entirely, it
-hides. On Wayland the app commits every buffer through `gpui_linux::NativeViewBuffers`, which sets that crop for
+hides. On Wayland the app commits every buffer through `parallax::linux::NativeViewBuffers`, which sets that crop for
 each buffer's size ([native-view-wayland.md](native-view-wayland.md#clipped-views)).
 
 ## Placement

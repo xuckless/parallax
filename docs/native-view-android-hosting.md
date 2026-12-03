@@ -42,7 +42,7 @@ exactly 60 frames/s by a deadline, the example's producer gave strips up to 34 p
 ## GL and Vulkan
 
 The wgpu renderer cuts holes with a surface that has alpha. wgpu-hal's GL surfaces offer only `Opaque` (30.0.2,
-ROADMAP Upstream notes), and the emulator's GL config is 16-bit RGB 565, so on GL a hole is black. When a window first
+[upstream-notes.md](upstream-notes.md)), and the emulator's GL config is 16-bit RGB 565, so on GL a hole is black. When a window first
 shows a native view on GL, [activity_window.rs](../crates/android/src/activity_window.rs) rebuilds the renderer on
 Vulkan through `renderer::recover` (the atlas stays; the rule is `FOR_NATIVE_VIEWS` in
 [backend.rs](../crates/android/src/backend.rs)), once per renderer. API 30+ only: on API 28–29 the emulator's GL

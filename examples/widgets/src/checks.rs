@@ -1,0 +1,214 @@
+//! Gate 8's per-widget checks on GPUI's test platform (docs/widgets-checks.md): a11y/expected.json's `nodes` rows
+//! against each screen's tree, then every `checks` row (a widget, an input kind, steps, the nodes expected after them)
+//! replayed on a fresh window, with the test platform playing mouse, touchscreen, keyboard and screen reader. The
+//! same table drives scripts/widgets-checks.sh on every target.
+
+#![allow(
+    clippy::panic,
+    reason = "a test: a row the window does not match should stop it (AGENTS.md, Errors)"
+)]
+
+use std::{collections::BTreeSet, time::Duration};
+
+use a11y_table::{Tree, press};
+use parallax::gpui::{
+    AppContext as _, KeyUpEvent, Keystroke, Modifiers, Pixels, Point, TestAppContext, TouchEvent,
+    TouchId, TouchPhase, VisualTestContext,
+};
+use serde_json::Value;
+
+use crate::{Demo, launch, screens::SCREENS};
+use parallax::platform::{Target, behaviour::behaviour};
+use parallax::widgets::{Appearance, Root, Theme};
+
+const EXPECTED: &str = include_str!("../a11y/expected.json");
+
+/// The input kinds every widget must have a row for (Gate 8: keyboard, touch, mouse and screen reader).
+const INPUTS: [&str; 4] = ["keyboard", "mouse", "touch", "screen-reader"];
+
+/// How long a `settle` step lets motion run: longer than any theme transition.
+const SETTLE: Duration = Duration::from_millis(1000);
+
+/// One step: what it does on the test platform, given its arguments (the step's array after the verb).
+type Step = fn(&mut VisualTestContext, &[Value]);
+
+/// Step verb → how the test platform performs it. Each target's driver has the same verbs
+/// (scripts/widgets-checks.py, `STEPS`). To add a verb, add a row here and there.
+const STEPS: [(&str, Step); 6] = [
+    // Let every running motion finish (an overlay's close fade): `SETTLE` of frames, 16 ms apart. The test platform
+    // has no frame loop, so each frame is drawn here, as a display would.
+    ("settle", |cx, _| {
+        for _ in 0..SETTLE.as_millis() / 16 {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    }),
+    // A left mouse click at the node's centre.
+    ("click", |cx, args| {
+        let at = centre(cx, id(args));
+        cx.simulate_click(at, Modifiers::none());
+    }),
+    // A finger down and up at the node's centre, a frame apart.
+    ("tap", |cx, args| {
+        let at = centre(cx, id(args));
+        for phase in [TouchPhase::Started, TouchPhase::Ended] {
+            cx.simulate_event(TouchEvent::new(TouchId(0), phase, at));
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+        }
+    }),
+    // One key pressed and released (GPUI's keystroke syntax: `enter`, `shift-tab`); a focused control clicks on
+    // Enter or Space at the release.
+    ("key", |cx, args| {
+        cx.simulate_keystrokes(text(args));
+        let os = cx.update(|_, cx| cx.platform_info().os);
+        let keystroke =
+            Keystroke::parse_with_os(text(args), os).expect("a key step is one keystroke");
+        cx.simulate_event(KeyUpEvent { keystroke });
+    }),
+    // Text typed into the focused control.
+    ("type", |cx, args| cx.simulate_input(text(args))),
+    // A screen reader's AccessKit action on the node, with its data if any (`{"value": …}`).
+    ("a11y", |cx, args| {
+        let action = args
+            .get(1)
+            .and_then(Value::as_str)
+            .expect("an a11y step names its action");
+        press(cx, id(args), action, args.get(2));
+    }),
+];
+
+fn id(args: &[Value]) -> &str {
+    args.first()
+        .and_then(Value::as_str)
+        .expect("this step names a node id")
+}
+
+fn text(args: &[Value]) -> &str {
+    args.first()
+        .and_then(Value::as_str)
+        .expect("this step names its keys or text")
+}
+
+fn centre(cx: &mut VisualTestContext, id: &str) -> Point<Pixels> {
+    Tree::last(cx).bounds(id).center()
+}
+
+fn run(cx: &mut VisualTestContext, step: &Value) {
+    let step = step.as_array().expect("a step is [verb, args…]");
+    let verb = step[0].as_str().expect("a step starts with its verb");
+    let (_, perform) = STEPS
+        .iter()
+        .find(|(name, _)| *name == verb)
+        .unwrap_or_else(|| panic!("expected.json: no step verb {verb} in STEPS"));
+    perform(cx, &step[1..]);
+    cx.run_until_parked();
+}
+
+/// The demo's window (its key bindings set up as at launch) with a screen reader on, showing the screen whose tab is `tab` (clicked with the mouse, which
+/// also focuses the screen's first control).
+fn open<'a>(cx: &'a mut TestAppContext, tab: &str) -> &'a mut VisualTestContext {
+    let row = *behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
+    cx.update(|cx| {
+        launch(cx);
+        Theme::neutral(Appearance::Light, &row).set(cx);
+    });
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let demo = cx.new(|cx| Demo::new(row, window, cx));
+        Root::new(demo, window, cx)
+    });
+    // A focused app's window is active; GPUI sends focus events (a tooltip on keyboard focus) to active ones only.
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_a11y_activation();
+    run(cx, &serde_json::json!(["click", tab]));
+    cx
+}
+
+fn table() -> Value {
+    serde_json::from_str(EXPECTED).expect("a11y/expected.json is JSON")
+}
+
+fn rows<'a>(table: &'a Value, key: &str) -> &'a Vec<Value> {
+    table[key]
+        .as_array()
+        .unwrap_or_else(|| panic!("expected.json: {key} is a list"))
+}
+
+/// A row's screen: the tab that shows it. Rows without one (the tabs, the theme switch) show on every screen.
+fn screen(row: &Value) -> Option<&str> {
+    row.get("screen").and_then(Value::as_str)
+}
+
+#[parallax::gpui::test]
+fn every_screen_matches_its_node_rows(cx: &mut TestAppContext) {
+    let table = table();
+    for shown in &SCREENS {
+        let cx = open(cx, shown.tab);
+        let tree = Tree::last(cx);
+        let mine = rows(&table, "nodes")
+            .iter()
+            .filter(|row| screen(row).is_none_or(|tab| tab == shown.tab));
+        for row in mine {
+            tree.check(row, shown.tab);
+        }
+    }
+}
+
+#[parallax::gpui::test]
+fn every_check_row_passes(cx: &mut TestAppContext) {
+    let table = table();
+    for row in rows(&table, "checks") {
+        let case = format!("{} by {}: {}", row["widget"], row["input"], row["name"]);
+        let tab = screen(row).expect("a check row names its screen's tab");
+        let cx = open(cx, tab);
+        for step in row["steps"].as_array().expect("a check has steps") {
+            run(cx, step);
+        }
+        let tree = Tree::last(cx);
+        for expected in row["expect"].as_array().into_iter().flatten() {
+            tree.check(expected, &case);
+        }
+        if let Some(focus) = row.get("focus").and_then(Value::as_str) {
+            assert_eq!(tree.focused(), Some(focus), "{case}: focus");
+        }
+    }
+}
+
+#[parallax::gpui::test]
+fn every_widget_has_a_row_per_input_kind() {
+    let table = table();
+    let checks = rows(&table, "checks");
+    let widgets: BTreeSet<&str> = checks
+        .iter()
+        .filter_map(|row| row["widget"].as_str())
+        .collect();
+    for widget in widgets {
+        let have: BTreeSet<&str> = checks
+            .iter()
+            .filter(|row| row["widget"] == widget)
+            .filter_map(|row| row["input"].as_str())
+            .collect();
+        for input in INPUTS {
+            assert!(have.contains(input), "{widget} has no {input} row");
+        }
+        assert!(
+            have.iter().all(|input| INPUTS.contains(input)),
+            "{widget}: unknown input kind in {have:?}"
+        );
+    }
+}
+
+#[parallax::gpui::test]
+fn every_screen_has_node_rows() {
+    let table = table();
+    for shown in &SCREENS {
+        assert!(
+            rows(&table, "nodes")
+                .iter()
+                .any(|row| screen(row) == Some(shown.tab)),
+            "{} has no node rows",
+            shown.tab
+        );
+    }
+}

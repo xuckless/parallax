@@ -1,0 +1,313 @@
+Linux: custom actions on the AT-SPI Action interface.
+
+What: a node's Action interface lists click (when clickable), then each AccessKit custom action, as Chromium's
+`AXPlatformNodeAuraLinux` does: `NActions` counts them, `GetName` / `GetLocalizedName` / `GetDescription` give a
+custom action's description (click keeps "click" and no description), `DoAction` sends AccessKit `CustomAction` with
+the action's id. A node with only custom actions now has the Action interface. Upstream's `do_action` sent Click for
+index 0 even to a node that listed no action; an index past the list now returns false.
+
+Why: GPUI patch 0120 (`aria_custom_action`) puts custom actions on a node (a list row's swipe actions: Delete,
+Archive), and accesskit_atspi_common 0.19.1 (and AccessKit main 0977e030) lists none, so Orca could not reach them.
+Orca lists a node's actions in its "perform action" dialog. Test: 0015's `parallax_tests`, `custom_actions` rows.
+
+diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
+index 029c8b7..6665313 100644
+--- a/accesskit_atspi_common/src/node.rs
++++ b/accesskit_atspi_common/src/node.rs
+@@ -24,12 +24,12 @@ use std::{
+ };
+ 
+ use crate::{
+-    Action as AtspiAction, Error, ObjectEvent, Property, Rect as AtspiRect, Result,
+     adapter::Adapter,
+     context::{AppContext, Context},
+     filters::filter,
+     text_attributes::ATTRIBUTE_GETTERS,
+     util::*,
++    Action as AtspiAction, Error, ObjectEvent, Property, Rect as AtspiRect, Result,
+ };
+ 
+ /// Parallax: WAI-ARIA 1.2's implicit `aria-valuemin` and `aria-valuemax` per role, (minimum, maximum). A spin button
+@@ -48,6 +48,12 @@ fn aria_range_default(role: Role) -> Option<(f64, f64)> {
+         .map(|(_, bounds)| *bounds)
+ }
+ 
++/// Parallax: one entry of a node's AT-SPI Action interface (`NodeWrapper::atspi_actions`).
++enum AtspiNodeAction<'a> {
++    Click,
++    Custom(&'a accesskit::CustomAction),
++}
++
+ pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
+ 
+ impl NodeWrapper<'_> {
+@@ -504,7 +510,7 @@ impl NodeWrapper<'_> {
+     }
+ 
+     fn supports_action(&self) -> bool {
+-        self.0.is_clickable(&filter)
++        !self.atspi_actions().is_empty()
+     }
+ 
+     fn supports_component(&self) -> bool {
+@@ -559,19 +565,45 @@ impl NodeWrapper<'_> {
+         }
+     }
+ 
++    // Parallax: the Action interface's list, by index: click when the node is clickable, then each custom action
++    // (GPUI's `aria_custom_action`), as Chromium lists them (`AXPlatformNodeAuraLinux`'s action interface).
++    fn atspi_actions(&self) -> Vec<AtspiNodeAction<'_>> {
++        let click = self
++            .0
++            .is_clickable(&filter)
++            .then_some(AtspiNodeAction::Click);
++        let custom = self
++            .0
++            .data()
++            .custom_actions()
++            .iter()
++            .map(AtspiNodeAction::Custom);
++        click.into_iter().chain(custom).collect()
++    }
++
++    fn atspi_action(&self, index: i32) -> Option<AtspiNodeAction<'_>> {
++        let index = usize::try_from(index).ok()?;
++        self.atspi_actions().into_iter().nth(index)
++    }
++
+     fn n_actions(&self) -> i32 {
+-        if self.0.is_clickable(&filter) { 1 } else { 0 }
++        self.atspi_actions().len().try_into().unwrap_or(i32::MAX)
+     }
+ 
+     fn get_action_name(&self, index: i32) -> String {
+-        if index != 0 {
+-            return String::new();
++        match self.atspi_action(index) {
++            Some(AtspiNodeAction::Click) => "click".into(),
++            Some(AtspiNodeAction::Custom(action)) => action.description.to_string(),
++            None => String::new(),
++        }
++    }
++
++    // Parallax: a custom action's description is also its name; click has none.
++    fn get_action_description(&self, index: i32) -> String {
++        match self.atspi_action(index) {
++            Some(AtspiNodeAction::Custom(action)) => action.description.to_string(),
++            Some(AtspiNodeAction::Click) | None => String::new(),
+         }
+-        String::from(if self.0.is_clickable(&filter) {
+-            "click"
+-        } else {
+-            ""
+-        })
+     }
+ 
+     fn raw_bounds_and_transform(&self) -> (Option<Rect>, Affine) {
+@@ -1096,7 +1128,7 @@ impl PlatformNode {
+             for i in 0..n_actions {
+                 actions.push(AtspiAction {
+                     localized_name: wrapper.get_action_name(i as i32),
+-                    description: "".into(),
++                    description: wrapper.get_action_description(i as i32),
+                     key_binding: "".into(),
+                 });
+             }
+@@ -1104,15 +1136,34 @@ impl PlatformNode {
+         })
+     }
+ 
++    pub fn action_description(&self, index: i32) -> Result<String> {
++        self.resolve(|node| {
++            let wrapper = NodeWrapper(&node);
++            Ok(wrapper.get_action_description(index))
++        })
++    }
++
++    // Parallax: the action at `index` of `atspi_actions` (click, then the custom actions). Upstream sent Click for
++    // index 0 even to a node that lists no action.
+     pub fn do_action(&self, index: i32) -> Result<bool> {
+-        if index != 0 {
++        let request = self.resolve(|node| {
++            Ok(match NodeWrapper(&node).atspi_action(index) {
++                Some(AtspiNodeAction::Click) => Some((Action::Click, None)),
++                Some(AtspiNodeAction::Custom(custom)) => Some((
++                    Action::CustomAction,
++                    Some(ActionData::CustomAction(custom.id)),
++                )),
++                None => None,
++            })
++        })?;
++        let Some((action, data)) = request else {
+             return Ok(false);
+-        }
++        };
+         self.do_action_internal(self.id, |_, _, target_node, target_tree| ActionRequest {
+-            action: Action::Click,
++            action,
+             target_tree,
+             target_node,
+-            data: None,
++            data,
+         })?;
+         Ok(true)
+     }
+diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
+index e925529..02388a9 100644
+--- a/accesskit_atspi_common/src/parallax_tests.rs
++++ b/accesskit_atspi_common/src/parallax_tests.rs
+@@ -5,8 +5,10 @@
+ //! AT-SPI with), one row each. Built the way adapter.rs' tests build an adapter.
+ 
+ use accesskit::{
+-    ActionHandler, ActionRequest, Node, NodeId as LocalNodeId, Role, Tree, TreeId, TreeUpdate,
++    Action, ActionData, ActionHandler, ActionRequest, CustomAction, Node, NodeId as LocalNodeId,
++    Role, Tree, TreeId, TreeUpdate,
+ };
++use std::sync::{Arc, Mutex};
+ 
+ use crate::{
+     Adapter, AdapterCallback, AppContext, Event, InterfaceSet, NodeId, PlatformNode, State,
+@@ -66,8 +68,23 @@ fn tree() -> TreeUpdate {
+     combobox.set_auto_complete(accesskit::AutoComplete::List);
+     let mut busy_list = node(Role::List, "Busy list");
+     busy_list.set_busy();
++    // Patch 0020: a row with two custom actions, one clickable with one.
++    let custom = |node: &mut Node, actions: &[(i32, &str)]| {
++        node.add_action(Action::CustomAction);
++        for (id, description) in actions {
++            node.push_custom_action(CustomAction {
++                id: *id,
++                description: (*description).into(),
++            });
++        }
++    };
++    let mut row = node(Role::ListItem, "Row");
++    custom(&mut row, &[(1, "Delete"), (2, "Archive")]);
++    let mut clickable_row = node(Role::Button, "Clickable row");
++    clickable_row.add_action(Action::Click);
++    custom(&mut clickable_row, &[(5, "Share")]);
+     let mut root = Node::new(Role::Window);
+-    root.set_children((1..=9).chain(13..=14).map(LocalNodeId).collect::<Vec<_>>());
++    root.set_children((1..=9).chain(13..=16).map(LocalNodeId).collect::<Vec<_>>());
+     TreeUpdate {
+         nodes: vec![
+             (LocalNodeId(0), root),
+@@ -84,6 +101,8 @@ fn tree() -> TreeUpdate {
+             (LocalNodeId(12), label),
+             (LocalNodeId(13), combobox),
+             (LocalNodeId(14), busy_list),
++            (LocalNodeId(15), row),
++            (LocalNodeId(16), clickable_row),
+         ],
+         tree: Some(Tree::new(LocalNodeId(0))),
+         tree_id: TreeId::ROOT,
+@@ -201,3 +220,92 @@ fn adapters_made_out_of_id_order_are_removed() {
+     drop(second);
+     assert_eq!(first.platform_root().child_count().ok(), Some(1));
+ }
++
++/// GPUI's action callback, recording what it was asked.
++#[derive(Clone, Default)]
++struct Recorder(Arc<Mutex<Vec<ActionRequest>>>);
++
++impl ActionHandler for Recorder {
++    fn do_action(&mut self, request: ActionRequest) {
++        self.0.lock().expect("one test thread").push(request);
++    }
++}
++
++/// Patch 0020: (row, node name, the Action interface's (name, description) per index, the request each index sends:
++/// its action and custom action id).
++type CustomActionRow = (
++    &'static str,
++    &'static str,
++    &'static [(&'static str, &'static str)],
++    &'static [(Action, Option<i32>)],
++);
++
++#[rustfmt::skip]
++const CUSTOM_ACTION_ROWS: &[CustomActionRow] = &[
++    ("custom_actions: listed in order, named by their descriptions", "Row",
++        &[("Delete", "Delete"), ("Archive", "Archive")],
++        &[(Action::CustomAction, Some(1)), (Action::CustomAction, Some(2))]),
++    ("custom_actions: after click", "Clickable row",
++        &[("click", ""), ("Share", "Share")],
++        &[(Action::Click, None), (Action::CustomAction, Some(5))]),
++    ("custom_actions: a node without any lists none", "List", &[], &[]),
++];
++
++#[test]
++fn custom_actions() {
++    let app_context = AppContext::new(None);
++    let recorder = Recorder::default();
++    let adapter = Adapter::new(
++        &app_context,
++        NoOpCallback,
++        tree(),
++        false,
++        WindowBounds::default(),
++        recorder.clone(),
++    );
++    for (row, name, listed, sent) in CUSTOM_ACTION_ROWS {
++        let node = find(&adapter, adapter.root_id(), name)
++            .unwrap_or_else(|| panic!("{row}: no node named {name:?}"));
++        let count = node.n_actions().expect("the node is in the tree");
++        let got: Vec<(String, String)> = (0..count)
++            .map(|i| {
++                (
++                    node.action_name(i).expect("the node is in the tree"),
++                    node.action_description(i).expect("the node is in the tree"),
++                )
++            })
++            .collect();
++        let want: Vec<(String, String)> = listed
++            .iter()
++            .map(|(name, description)| (name.to_string(), description.to_string()))
++            .collect();
++        assert_eq!(got, want, "{row}: listed");
++        assert_eq!(
++            node.supports_action().expect("the node is in the tree"),
++            !listed.is_empty(),
++            "{row}: the Action interface"
++        );
++        for i in 0..count {
++            assert_eq!(node.do_action(i).ok(), Some(true), "{row}: index {i}");
++        }
++        assert_eq!(
++            node.do_action(count).ok(),
++            Some(false),
++            "{row}: past the end"
++        );
++        let requests: Vec<(Action, Option<i32>)> = recorder
++            .0
++            .lock()
++            .expect("one test thread")
++            .drain(..)
++            .map(|request| {
++                let id = match request.data {
++                    Some(ActionData::CustomAction(id)) => Some(id),
++                    _ => None,
++                };
++                (request.action, id)
++            })
++            .collect();
++        assert_eq!(requests, *sent, "{row}: requests");
++    }
++}
+diff --git a/accesskit_unix/src/atspi/interfaces/action.rs b/accesskit_unix/src/atspi/interfaces/action.rs
+index e982468..027cdca 100644
+--- a/accesskit_unix/src/atspi/interfaces/action.rs
++++ b/accesskit_unix/src/atspi/interfaces/action.rs
+@@ -25,8 +25,9 @@ impl ActionInterface {
+         self.0.n_actions().map_err(self.map_error())
+     }
+ 
+-    fn get_description(&self, _index: i32) -> &str {
+-        ""
++    // Parallax: a custom action's description (patch 0020).
++    fn get_description(&self, index: i32) -> fdo::Result<String> {
++        self.0.action_description(index).map_err(self.map_error())
+     }
+ 
+     fn get_name(&self, index: i32) -> fdo::Result<String> {

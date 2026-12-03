@@ -61,12 +61,14 @@ const MACOS_DEFAULTS: MacosDefaults = MacosDefaults {
     archs: &["arm64"],
     // Ad-hoc signature, so the bundle launches without Gatekeeper's "damaged" prompt.
     codesign: true,
+    dmg: false,
 };
 
 struct MacosDefaults {
     touch_native: bool,
     archs: &'static [&'static str],
     codesign: bool,
+    dmg: bool,
 }
 
 /// `parallax.toml` as written; `None` means "take the default".
@@ -133,6 +135,18 @@ struct MacosToml {
     touch_native: Option<bool>,
     archs: Option<Vec<String>>,
     codesign: Option<bool>,
+    signing_identity: Option<String>,
+    entitlements: Option<String>,
+    notarize: Option<NotarizeToml>,
+    dmg: Option<bool>,
+}
+
+/// `[macos] notarize = { keychain_profile = "…" }`: the name of a notarytool keychain profile, never credentials
+/// (docs/cli-desktop.md).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NotarizeToml {
+    keychain_profile: Option<String>,
 }
 
 /// `parallax.toml` with defaults filled in and every value checked.
@@ -199,8 +213,28 @@ pub struct Macos {
     pub touch_native: bool,
     /// One arch is copied into the bundle; several are joined with `lipo` into a universal binary.
     pub archs: Vec<&'static Arch>,
-    /// Ad-hoc `codesign --sign -` of the finished bundle.
-    pub codesign: bool,
+    /// How the finished bundle is signed (macos_sign.rs).
+    pub sign: Sign,
+    /// `macos.notarize.keychain_profile`: every `build macos` notarizes with this notarytool keychain profile.
+    pub notarize: Option<String>,
+    /// `build macos` also packs the bundle into `<app.name>.dmg`.
+    pub dmg: bool,
+}
+
+/// The bundle's signature: one mode, from `macos.codesign` and `macos.signing_identity`.
+#[derive(Debug, PartialEq)]
+pub enum Sign {
+    /// `codesign = false`.
+    Unsigned,
+    /// The default: `codesign --sign -`, trusted on this Mac only.
+    AdHoc,
+    /// `signing_identity`: a Developer ID certificate in the developer's own keychain, passed to codesign by name.
+    /// Hardened runtime and a secure timestamp; `entitlements` relative to parallax.toml, none by default (GPUI
+    /// needs none).
+    DeveloperId {
+        identity: String,
+        entitlements: Option<PathBuf>,
+    },
 }
 
 /// Names from `parallax.toml` (else `defaults`) looked up in a target's table by `name`; an empty list is `empty`.
@@ -330,6 +364,33 @@ impl Config {
             CliError::UnknownArch,
         )?;
 
+        let sign = match (
+            raw.macos.codesign.unwrap_or(MACOS_DEFAULTS.codesign),
+            raw.macos.signing_identity,
+            raw.macos.entitlements,
+        ) {
+            (false, Some(_), _) => return Err(CliError::SignConflict),
+            (_, None, Some(_)) => return Err(CliError::EntitlementsNeedIdentity),
+            (true, Some(identity), _) if identity.is_empty() || identity == "-" => {
+                return Err(CliError::BadSigningIdentity(identity));
+            }
+            (true, Some(identity), entitlements) => Sign::DeveloperId {
+                identity,
+                entitlements: entitlements.map(PathBuf::from),
+            },
+            (true, None, None) => Sign::AdHoc,
+            (false, None, None) => Sign::Unsigned,
+        };
+        let notarize = match raw.macos.notarize.map(|n| n.keychain_profile) {
+            None => None,
+            Some(None) => return Err(CliError::NoKeychainProfile),
+            Some(Some(profile)) if profile.is_empty() => return Err(CliError::NoKeychainProfile),
+            Some(Some(profile)) => Some(profile),
+        };
+        if notarize.is_some() && !matches!(sign, Sign::DeveloperId { .. }) {
+            return Err(CliError::NotarizeNeedsIdentity);
+        }
+
         Ok(Config {
             name: raw.app.name,
             id: raw.app.id,
@@ -350,7 +411,9 @@ impl Config {
                     .touch_native
                     .unwrap_or(MACOS_DEFAULTS.touch_native),
                 archs,
-                codesign: raw.macos.codesign.unwrap_or(MACOS_DEFAULTS.codesign),
+                sign,
+                notarize,
+                dmg: raw.macos.dmg.unwrap_or(MACOS_DEFAULTS.dmg),
             },
         })
     }
@@ -490,7 +553,31 @@ mod tests {
         Macos {
             touch_native,
             archs: archs.to_vec(),
-            codesign,
+            sign: if codesign {
+                Sign::AdHoc
+            } else {
+                Sign::Unsigned
+            },
+            notarize: None,
+            dmg: false,
+        }
+    }
+
+    const DEV_ID: &str = "Developer ID Application: Jane Doe (ABCDE12345)";
+
+    /// `[macos]` signed with `DEV_ID`, the rest default.
+    fn developer_id(entitlements: Option<&str>, notarize: Option<&str>, dmg: bool) -> Config {
+        Config {
+            macos: Macos {
+                sign: Sign::DeveloperId {
+                    identity: DEV_ID.into(),
+                    entitlements: entitlements.map(PathBuf::from),
+                },
+                notarize: notarize.map(String::from),
+                dmg,
+                ..macos(false, &[ARM64_MAC], true)
+            },
+            ..config(28, 35, &[ARM64, X86_64])
         }
     }
 
@@ -678,6 +765,77 @@ mod tests {
                 "[macos] unknown arch",
                 format!("{APP}[macos]\narchs = [\"aarch64\"]\n"),
                 Err("UnknownArch"),
+            ),
+            (
+                "[macos] Developer ID",
+                format!("{APP}[macos]\nsigning_identity = \"{DEV_ID}\"\n"),
+                Ok(developer_id(None, None, false)),
+            ),
+            (
+                "[macos] Developer ID, entitlements, notarize, dmg",
+                format!(
+                    "{APP}[macos]\nsigning_identity = \"{DEV_ID}\"\nentitlements = \"macos/app.entitlements\"\nnotarize = {{ keychain_profile = \"notary\" }}\ndmg = true\n"
+                ),
+                Ok(developer_id(
+                    Some("macos/app.entitlements"),
+                    Some("notary"),
+                    true,
+                )),
+            ),
+            (
+                "[macos] dmg, ad-hoc",
+                format!("{APP}[macos]\ndmg = true\n"),
+                Ok(Config {
+                    macos: Macos {
+                        dmg: true,
+                        ..macos(false, &[ARM64_MAC], true)
+                    },
+                    ..config(28, 35, &[ARM64, X86_64])
+                }),
+            ),
+            (
+                "[macos] codesign = false with an identity",
+                format!("{APP}[macos]\ncodesign = false\nsigning_identity = \"{DEV_ID}\"\n"),
+                Err("SignConflict"),
+            ),
+            (
+                "[macos] entitlements without an identity",
+                format!("{APP}[macos]\nentitlements = \"app.entitlements\"\n"),
+                Err("EntitlementsNeedIdentity"),
+            ),
+            (
+                "[macos] identity \"-\" (ad-hoc is the default)",
+                format!("{APP}[macos]\nsigning_identity = \"-\"\n"),
+                Err("BadSigningIdentity"),
+            ),
+            (
+                "[macos] empty identity",
+                format!("{APP}[macos]\nsigning_identity = \"\"\n"),
+                Err("BadSigningIdentity"),
+            ),
+            (
+                "[macos] notarize without an identity",
+                format!("{APP}[macos]\nnotarize = {{ keychain_profile = \"notary\" }}\n"),
+                Err("NotarizeNeedsIdentity"),
+            ),
+            (
+                "[macos] notarize without a profile",
+                format!("{APP}[macos]\nsigning_identity = \"{DEV_ID}\"\nnotarize = {{}}\n"),
+                Err("NoKeychainProfile"),
+            ),
+            (
+                "[macos] notarize with an empty profile",
+                format!(
+                    "{APP}[macos]\nsigning_identity = \"{DEV_ID}\"\nnotarize = {{ keychain_profile = \"\" }}\n"
+                ),
+                Err("NoKeychainProfile"),
+            ),
+            (
+                "[macos] notarize with credentials",
+                format!(
+                    "{APP}[macos]\nsigning_identity = \"{DEV_ID}\"\nnotarize = {{ keychain_profile = \"n\", apple_id = \"x\" }}\n"
+                ),
+                Err("ConfigSyntax"),
             ),
             (
                 "wrong type",

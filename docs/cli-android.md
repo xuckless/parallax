@@ -29,8 +29,10 @@ foreground: the whole SVG in the centre 72dp of the 108dp layer).
 1. Reads `ANDROID_HOME`, finds the NDK and its `Pkg.Revision`, checks `platform-tools/adb`.
 2. Picks the device before the long build: `--device` must be online in `adb devices`; without it exactly one must be.
    With `--release`, the key's passwords are read and checked here too.
-3. `cargo metadata`: the app package, its `cdylib` name, the target directory, and the `parallax-android` package,
-   whose `java/` holds `ParallaxActivity` and the ported Flutter embedding (path, git or crates.io dependency).
+3. `cargo metadata`: the app package, its `cdylib` name, the target directory, and every package it depends on
+   that declares native code in `[package.metadata.parallax.android]` ([plugins.md](plugins.md)): their Java dirs,
+   permissions, `<application>` fragments and keep rules. `parallax-android` declares its `java/` (`ParallaxActivity`
+   and the ported Flutter embedding) that way; path, git and crates.io dependencies all work.
 4. One `cargo build --lib --target <t>…` for all ABIs. The linker, `CC_*`, `CXX_*` and `AR_*` point at the NDK's
    `<clang target><min_sdk>-clang` (no cargo-ndk needed). ABI → Rust target → clang is `ABIS`; host OS → NDK layout
    is `HOSTS`.

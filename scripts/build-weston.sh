@@ -13,17 +13,20 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 # Weston 14.0.2: needs wayland 1.22 (Ubuntu 24.04) or later. Bump both lines together.
 tag=14.0.2
 commit=015b3b4d4c05da44a22349ea6e651d1a8f678c59
+# Applied in order to the plugin (each patch's header says why). The checkout and build are named after them, so a
+# changed or added patch builds afresh rather than reusing a cached plugin. To add one, add it here.
+patches=(weston-test-standalone.patch weston-test-pointer-frame.patch)
+stamp=$(cd "$repo/scripts" && cat "${patches[@]}" | sha256sum | cut -c1-12)
 dir=$repo/target/weston
-src=$dir/src-$tag
-out=$dir/build-$tag
+src=$dir/src-$tag-$stamp
+out=$dir/build-$tag-$stamp
 
 # Clone unless $src is already that commit's own checkout. A cache (CI's rust-cache keeps target/) can restore part
 # of it, or none of its .git, so git would answer for the enclosing repository: start again then.
 if [[ $(git -C "$src" rev-parse --show-toplevel HEAD 2>/dev/null) != "$src"$'\n'"$commit" ]]; then
   rm -rf "$src" "$out"
   git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" https://gitlab.freedesktop.org/wayland/weston.git "$src"
-  # The plugin assumes Weston's test runner; standalone it needs four NULL guards (see the patch's header).
-  git -C "$src" apply "$repo/scripts/weston-test-standalone.patch"
+  for patch in "${patches[@]}"; do git -C "$src" apply "$repo/scripts/$patch"; done
 fi
 [[ $(git -C "$src" rev-parse HEAD) == "$commit" ]] || { echo "build-weston: $tag is not $commit" >&2; exit 1; }
 

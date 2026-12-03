@@ -111,7 +111,7 @@ impl Render for Demo {
 pub fn launch(cx: &mut App) {
     cx.bind_keys([KeyBinding::new(
         "escape",
-        parallax::parallax_motion::navigator::Back,
+        parallax::motion::navigator::Back,
         Some("Navigator"),
     )]);
 }
@@ -132,7 +132,7 @@ pub fn open_window(cx: &mut App) {
 
 /// Desktop and iOS entry point (main.rs). `parallax::run` applies the platform behaviour table first.
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-pub fn main() -> Result<(), parallax::parallax_platform::Error> {
+pub fn main() -> Result<(), parallax::platform::Error> {
     // stderr logger: warnings from every crate, `info` from motion, unless RUST_LOG says otherwise.
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,motion=info"))
         .init();
@@ -149,7 +149,7 @@ parallax::android_main!(launch, open_window);
 #[cfg(target_family = "wasm")]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
-    parallax::parallax_platform::web_init();
+    parallax::platform::web_init();
     let started = parallax::run(|cx| {
         let font = include_bytes!("../../hello/fonts/NotoSans-Regular.ttf");
         match cx.text_system().add_fonts(vec![font.as_slice().into()]) {

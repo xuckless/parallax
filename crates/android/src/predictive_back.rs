@@ -77,12 +77,12 @@ pub(crate) struct Gesture {
 
 impl Gesture {
     pub(crate) fn event(self) -> BackGestureEvent {
-        BackGestureEvent {
-            phase: self.phase,
-            start_position: self.offer.start_position,
-            progress: self.progress,
-            source: self.offer.source,
-        }
+        BackGestureEvent::new(
+            self.phase,
+            self.offer.start_position,
+            self.progress,
+            self.offer.source,
+        )
     }
 }
 

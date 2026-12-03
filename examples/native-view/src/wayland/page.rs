@@ -2,8 +2,8 @@
 //! own event queue and thread, and commits a new shm buffer to it about `fps` times a second, without GPUI, each
 //! through the view's `NativeViewBuffers`, which crops it to the view's clip.
 
-use gpui_linux::{Committed, NativeViewBuffers};
 use parallax::gpui::size;
+use parallax::linux::{Committed, NativeViewBuffers};
 use std::{
     ffi::c_void,
     os::fd::{AsFd, FromRawFd, OwnedFd},

@@ -93,6 +93,14 @@ pub enum EngineSemanticsRole {
     Form,
     /// A graphic object that can be incremented or decremented as a slider.
     Slider,
+    /// Parallax's (Flutter's web engine has none): a combo box (a select's trigger, a combobox's field), the list
+    /// box it opens and its options, a tooltip, an interactive grid (a calendar) and its cells.
+    ComboBox,
+    ListBox,
+    ListBoxOption,
+    Tooltip,
+    Grid,
+    GridCell,
 }
 
 /// The behaviours a role adds (Flutter's `add*` calls), in the order Flutter adds them, which is the order they
@@ -112,6 +120,8 @@ pub enum Behavior {
     CanDisable,
     /// `aria-posinset` and `aria-setsize`: Parallax's, from AccessKit's set position (Flutter has none).
     SetPosition,
+    /// A `<button>` per custom action: Parallax's (Flutter's web engine shows none), on every role.
+    CustomActions,
 }
 
 /// What `SemanticRole.withBasics` adds, given the role's preferred label representation. `addRouteName` is dropped:
@@ -152,12 +162,13 @@ pub struct RoleSpec {
 }
 
 impl RoleSpec {
-    /// Every behaviour, basics first, in update order.
+    /// Every behaviour, basics first, in update order; custom actions last, on every role.
     pub fn all_behaviors(&self) -> Vec<Behavior> {
         let mut all = self
             .basics
             .map_or_else(Vec::new, |label| with_basics(label).to_vec());
         all.extend_from_slice(self.behaviors);
+        all.push(Behavior::CustomActions);
         all
     }
 }
@@ -259,6 +270,23 @@ impl EngineSemanticsRole {
             EngineSemanticsRole::Navigation => semantics(Some("navigation"), AriaLabel, &[]),
             EngineSemanticsRole::Region => semantics(Some("region"), AriaLabel, &[]),
             EngineSemanticsRole::Form => spec(ElementKind::Form, None, Some(AriaLabel), &[]),
+            // Parallax's. A combo box is named by its label and shows its value (the chosen option) as its content,
+            // as APG's select-only combo box; its popup, expanded state and active option come from `ARIA_STATES`
+            // and the basics.
+            EngineSemanticsRole::ComboBox => {
+                semantics(Some("combobox"), AriaLabelValueAsText, &[Tappable])
+            }
+            EngineSemanticsRole::ListBox => semantics(Some("listbox"), AriaLabel, &[]),
+            EngineSemanticsRole::ListBoxOption => semantics(
+                Some("option"),
+                AriaLabel,
+                &[CanDisable, Tappable, SetPosition],
+            ),
+            EngineSemanticsRole::Tooltip => semantics(Some("tooltip"), AriaLabel, &[]),
+            EngineSemanticsRole::Grid => semantics(Some("grid"), AriaLabel, &[]),
+            EngineSemanticsRole::GridCell => {
+                semantics(Some("gridcell"), AriaLabel, &[CanDisable, Tappable])
+            }
         }
     }
 
@@ -385,6 +413,16 @@ pub fn get_engine_semantics_role(node: &SemanticsNodeUpdate) -> EngineSemanticsR
         SemanticsRole::Form => Some(EngineSemanticsRole::Form),
         SemanticsRole::ProgressBar => Some(EngineSemanticsRole::ProgressBar),
         SemanticsRole::Slider => Some(EngineSemanticsRole::Slider),
+        // An editable combo box is a text field (its `<input>` says combobox, text_field.rs).
+        SemanticsRole::ComboBox if node.flags.is_text_field => None,
+        SemanticsRole::ComboBox => Some(EngineSemanticsRole::ComboBox),
+        // A list box or grid that scrolls is a scrollable with its role, as the list is.
+        SemanticsRole::ListBox | SemanticsRole::Grid if node.is_scroll_container() => None,
+        SemanticsRole::ListBox => Some(EngineSemanticsRole::ListBox),
+        SemanticsRole::ListBoxOption => Some(EngineSemanticsRole::ListBoxOption),
+        SemanticsRole::Tooltip => Some(EngineSemanticsRole::Tooltip),
+        SemanticsRole::Grid => Some(EngineSemanticsRole::Grid),
+        SemanticsRole::GridCell => Some(EngineSemanticsRole::GridCell),
         // Fallback to checking semantics properties.
         SemanticsRole::None => None,
     };

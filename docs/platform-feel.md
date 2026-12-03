@@ -31,7 +31,9 @@ Change a copy of the current tuning in `launch` and hand it back with `parallax:
 use parallax::gpui::{px, App, GestureTuning};
 
 fn launch(cx: &mut App) {
-    let tuning = GestureTuning { touch_slop: px(12.), ..cx.gesture_tuning() };
+    // `GestureTuning` is `#[non_exhaustive]` (patch 0125): change fields on a copy.
+    let mut tuning = cx.gesture_tuning();
+    tuning.touch_slop = px(12.);
     parallax::set_gesture_tuning(cx, tuning);
 }
 ```

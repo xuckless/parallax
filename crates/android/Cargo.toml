@@ -59,3 +59,9 @@ serde_json = "1"
 # Distinct `FocusId`s (GPUI's slotmap keys) for the text-input session's tests, and their autofill ids.
 slotmap = "1"
 thiserror.workspace = true
+
+# The Activity and the ported Flutter embedding, and the keep rules for the Java that Rust calls over JNI, declared
+# the way every plugin declares its native code (docs/plugins.md): cargo-parallax compiles them into the app.
+[package.metadata.parallax.android]
+java = "java"
+proguard = "proguard-rules.pro"

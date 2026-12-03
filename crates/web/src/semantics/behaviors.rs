@@ -10,8 +10,16 @@
 //! Tappable sends the DOM `click` straight to GPUI as a click: Parallax's semantics elements take no pointer events
 //! (GPUI's own input listeners are on the canvas), so every click on one comes from assistive technology, and
 //! Flutter's `ClickDebouncer` (which tells those from a pointer's clicks) is not needed.
+//!
+//! `CustomActions` is Parallax's: Flutter's web engine shows no custom actions, so each becomes a `<button>` that a
+//! screen reader lists and activates. The buttons are the node element's next siblings, over its rect, not its
+//! children: a row is often `role="button"`, whose children ARIA makes presentational (a button nested in a button
+//! is invalid, and browsers prune it), so inside the row they would never reach the screen reader.
 
-use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute};
+use super::dom::{
+    Listener, create, focus_without_scroll, remove_attribute, remove_style, set_attribute,
+    set_style,
+};
 use super::label::LabelAndValue;
 use super::node::{
     ActionTarget, CheckedState, SemanticsAction, SemanticsNodeUpdate, SemanticsRole, Tristate,
@@ -19,6 +27,7 @@ use super::node::{
 use super::object::{Dirty, Field};
 use super::owner::{Env, PostUpdate, UpdateCx};
 use super::role::Behavior;
+use gpui::accesskit::{ActionData, CustomAction};
 use std::{cell::Cell, rc::Rc};
 
 /// One behaviour with its state (Flutter's `SemanticBehavior` subclasses).
@@ -36,6 +45,8 @@ pub enum SemanticBehavior {
     Checkable,
     CanDisable,
     SetPosition,
+    /// The buttons shown for the node's custom actions, in its order.
+    CustomActions(Vec<CustomActionButton>),
 }
 
 impl SemanticBehavior {
@@ -57,6 +68,7 @@ impl SemanticBehavior {
             Behavior::Checkable => SemanticBehavior::Checkable,
             Behavior::CanDisable => SemanticBehavior::CanDisable,
             Behavior::SetPosition => SemanticBehavior::SetPosition,
+            Behavior::CustomActions => SemanticBehavior::CustomActions(Vec::new()),
         }
     }
 
@@ -188,6 +200,23 @@ impl SemanticBehavior {
                     }
                 }
             }
+            // A disabled node offers none. The list is rebuilt whenever it changes: rows offer one or two.
+            SemanticBehavior::CustomActions(buttons) => {
+                let wanted: &[CustomAction] = match node.flags.is_enabled {
+                    Tristate::IsFalse => &[],
+                    Tristate::IsTrue | Tristate::None => &node.custom_actions,
+                };
+                if buttons.iter().map(|button| &button.action).eq(wanted) {
+                    return;
+                }
+                for button in buttons.drain(..) {
+                    button.element.remove();
+                }
+                *buttons = wanted
+                    .iter()
+                    .filter_map(|action| CustomActionButton::new(action, node.target, cx))
+                    .collect();
+            }
         }
     }
 
@@ -201,6 +230,11 @@ impl SemanticBehavior {
             SemanticBehavior::Tappable(listener) => {
                 if listener.take().is_some() {
                     remove_attribute(element, "px-tappable");
+                }
+            }
+            SemanticBehavior::CustomActions(buttons) => {
+                for button in buttons.drain(..) {
+                    button.element.remove();
                 }
             }
             SemanticBehavior::LiveRegion { .. }
@@ -224,7 +258,8 @@ impl SemanticBehavior {
             | SemanticBehavior::Tappable(_)
             | SemanticBehavior::Checkable
             | SemanticBehavior::CanDisable
-            | SemanticBehavior::SetPosition => None,
+            | SemanticBehavior::SetPosition
+            | SemanticBehavior::CustomActions(_) => None,
         }
     }
 
@@ -239,7 +274,8 @@ impl SemanticBehavior {
             | SemanticBehavior::Tappable(_)
             | SemanticBehavior::Checkable
             | SemanticBehavior::CanDisable
-            | SemanticBehavior::SetPosition => None,
+            | SemanticBehavior::SetPosition
+            | SemanticBehavior::CustomActions(_) => None,
         }
     }
 
@@ -254,14 +290,99 @@ impl SemanticBehavior {
             | SemanticBehavior::Tappable(_)
             | SemanticBehavior::Checkable
             | SemanticBehavior::CanDisable
-            | SemanticBehavior::SetPosition => None,
+            | SemanticBehavior::SetPosition
+            | SemanticBehavior::CustomActions(_) => None,
+        }
+    }
+
+    pub fn custom_action_buttons(&self) -> &[CustomActionButton] {
+        match self {
+            SemanticBehavior::CustomActions(buttons) => buttons,
+            SemanticBehavior::Focusable(_)
+            | SemanticBehavior::LiveRegion { .. }
+            | SemanticBehavior::LabelAndValue(_)
+            | SemanticBehavior::Selectable
+            | SemanticBehavior::Expandable
+            | SemanticBehavior::Requirable
+            | SemanticBehavior::Tappable(_)
+            | SemanticBehavior::Checkable
+            | SemanticBehavior::CanDisable
+            | SemanticBehavior::SetPosition => &[],
         }
     }
 }
 
+/// A custom action's `<button>`, a sibling right after its node's element ([`place_custom_action_buttons`]): the
+/// node's box (the tree is transparent), named by the action's description; a click (a screen reader activating it) sends AccessKit's `CustomAction` with its id.
+pub struct CustomActionButton {
+    action: CustomAction,
+    element: web_sys::HtmlElement,
+    _click: Listener,
+}
+
+impl CustomActionButton {
+    fn new(action: &CustomAction, target: ActionTarget, cx: &UpdateCx) -> Option<Self> {
+        let element = create(cx.document, "button")?;
+        set_attribute(&element, "aria-label", &action.description);
+        set_style(&element, "position", "absolute");
+        let (env, id) = (cx.env.clone(), action.id);
+        let click = Listener::new(&element, "click", move |event| {
+            // The click is the action's alone, never also a tap on a node around it.
+            event.stop_propagation();
+            env.invoke_on_semantics_action(
+                target,
+                SemanticsAction::CustomAction,
+                Some(ActionData::CustomAction(id)),
+            );
+        });
+        Some(Self {
+            action: action.clone(),
+            element,
+            _click: click,
+        })
+    }
+}
+
+/// The node element's styles a custom action button copies, so it sits over the node's rect (siblings share the
+/// parent's coordinates). Add a style when `recompute_position_and_size` sets a new one.
+const PLACEMENT_STYLES: [&str; 7] = [
+    "width",
+    "height",
+    "transform",
+    "transform-origin",
+    "top",
+    "left",
+    "z-index",
+];
+
+/// Puts the buttons right after `element`, in order, over its rect. Run once every node is in place: the element needs
+/// its parent, and reordering or moving it leaves its buttons behind until then. A detached element places nothing.
+pub fn place_custom_action_buttons(element: &web_sys::HtmlElement, buttons: &[CustomActionButton]) {
+    let style = element.style();
+    let mut anchor: web_sys::Element = element.clone().into();
+    for button in buttons {
+        let in_place = anchor.next_element_sibling().as_ref() == Some(button.element.as_ref());
+        if !in_place && let Err(error) = anchor.after_with_node_1(&button.element) {
+            log::warn!("semantics: cannot place a custom action: {error:?}");
+        }
+        for property in PLACEMENT_STYLES {
+            match style.get_property_value(property) {
+                Ok(value) if !value.is_empty() => set_style(&button.element, property, &value),
+                Ok(_) | Err(_) => remove_style(&button.element, property),
+            }
+        }
+        anchor = button.element.clone().into();
+    }
+}
+
 /// Roles confirmed to support `aria-selected` according to ARIA (gridcell, option, row, tab; Flutter supports row
-/// and tab). Others say `aria-current`. Add a role when Flutter does.
-const ROLES_SUPPORTING_ARIA_SELECTED: [SemanticsRole; 2] = [SemanticsRole::Row, SemanticsRole::Tab];
+/// and tab, Parallax adds option and gridcell). Others say `aria-current`. Add a role when it gains its ARIA role.
+const ROLES_SUPPORTING_ARIA_SELECTED: [SemanticsRole; 4] = [
+    SemanticsRole::Row,
+    SemanticsRole::Tab,
+    SemanticsRole::ListBoxOption,
+    SemanticsRole::GridCell,
+];
 
 fn bool_text(value: bool) -> &'static str {
     match value {

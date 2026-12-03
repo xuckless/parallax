@@ -12,7 +12,7 @@
 #[path = "support/tester.rs"]
 mod tester;
 
-use gpui::accesskit::{Action, Live, NodeId, Role, Toggled};
+use gpui::accesskit::{Action, AutoComplete, HasPopup, Invalid, Live, NodeId, Role, Toggled};
 use parallax_web::semantics::helper::{EnablerKind, SemanticsEnabler};
 use std::{cell::Cell, rc::Rc};
 use tester::{SemanticsTester, node};
@@ -424,6 +424,16 @@ const ROWS: &[Row] = &[
         t.expect_semantics(
             "",
             r#"<sem role="checkbox" px-tappable aria-checked="true"></sem>"#,
+        );
+    }),
+    ("Parallax: renders a mixed checkbox", |t| {
+        apply(
+            t,
+            [(0, checkable(Role::CheckBox, Toggled::Mixed, false, None))],
+        );
+        t.expect_semantics(
+            "",
+            r#"<sem role="checkbox" px-tappable aria-checked="mixed"></sem>"#,
         );
     }),
     ("renders a checked disabled checkbox", |t| {
@@ -1203,7 +1213,417 @@ const TEXT_FIELD_ROWS: &[Row] = &[
             assert_eq!(t.mirror.get_attribute("aria-label"), None);
         },
     ),
+    (
+        "an editable combo box is its input, with role=\"combobox\" and the combo box's states (APG; Parallax)",
+        |t| {
+            apply(
+                t,
+                root_with(text_field(Role::EditableComboBox, |n| {
+                    n.set_label("Language");
+                    n.set_has_popup(HasPopup::Listbox);
+                    n.set_auto_complete(AutoComplete::List);
+                    n.set_expanded(false);
+                })),
+            );
+            let input = editable(t, 1);
+            for (name, value) in [
+                ("role", "combobox"),
+                ("aria-label", "Language"),
+                ("aria-haspopup", "listbox"),
+                ("aria-autocomplete", "list"),
+                ("aria-expanded", "false"),
+            ] {
+                assert_eq!(
+                    input.get_attribute(name).as_deref(),
+                    Some(value),
+                    "input {name}"
+                );
+            }
+            assert_eq!(t.element(1).get_attribute("role"), None, "the element");
+        },
+    ),
+    (
+        "the mirror takes a combobox field's states: popup, completion, expanded, controls, active option, invalid (Parallax)",
+        |t| {
+            t.focus(1);
+            apply(
+                t,
+                root_with(text_field(Role::TextInput, |n| {
+                    n.set_label("Fruit");
+                    n.set_has_popup(HasPopup::Listbox);
+                    n.set_auto_complete(AutoComplete::List);
+                    n.set_expanded(true);
+                    n.set_invalid(Invalid::True);
+                    n.set_controls(vec![NodeId(0)]);
+                    n.set_active_descendant(NodeId(0));
+                })),
+            );
+            let states = [
+                ("aria-haspopup", "listbox"),
+                ("aria-autocomplete", "list"),
+                ("aria-expanded", "true"),
+                ("aria-invalid", "true"),
+                ("aria-controls", "px-semantic-node-0"),
+                ("aria-activedescendant", "px-semantic-node-0"),
+            ];
+            for (name, value) in states {
+                assert_eq!(
+                    t.mirror.get_attribute(name).as_deref(),
+                    Some(value),
+                    "mirror {name}"
+                );
+            }
+            // The field's own `<input>` has them too (`updateValidationResult` puts `aria-invalid` there).
+            assert_eq!(
+                editable(t, 1).get_attribute("aria-invalid").as_deref(),
+                Some("true")
+            );
+            t.focus(0);
+            apply(t, [(0, node(Role::Window, RECT, |_| {}))]);
+            for (name, _) in states {
+                assert_eq!(t.mirror.get_attribute(name), None, "cleared {name}");
+            }
+        },
+    ),
 ];
+
+/// ARIA states on a role's own element (Flutter's `aria-invalid`, `aria-controls`; Parallax's others): one row per
+/// state, AccessKit node -> the attribute it must give, then cleared when the property goes.
+type StateRow = (
+    &'static str,
+    Role,
+    fn(&mut gpui::accesskit::Node),
+    &'static str,
+    &'static str,
+);
+const ARIA_STATE_ROWS: &[StateRow] = &[
+    (
+        "busy list",
+        Role::List,
+        |n| n.set_busy(),
+        "aria-busy",
+        "true",
+    ),
+    (
+        "hidden group (behind a modal): its subtree is hidden",
+        Role::Group,
+        |n| n.set_hidden(),
+        "aria-hidden",
+        "true",
+    ),
+    (
+        "a selected option is aria-selected",
+        Role::ListBoxOption,
+        |n| n.set_selected(true),
+        "aria-selected",
+        "true",
+    ),
+    (
+        "a selected grid cell is aria-selected",
+        Role::GridCell,
+        |n| n.set_selected(true),
+        "aria-selected",
+        "true",
+    ),
+    (
+        "a combo box's expanded state",
+        Role::ComboBox,
+        |n| n.set_expanded(true),
+        "aria-expanded",
+        "true",
+    ),
+    (
+        "hidden text field",
+        Role::TextInput,
+        |n| n.set_hidden(),
+        "aria-hidden",
+        "true",
+    ),
+    (
+        "menu button with a menu",
+        Role::Button,
+        |n| n.set_has_popup(HasPopup::Menu),
+        "aria-haspopup",
+        "menu",
+    ),
+    (
+        "date field with a dialog",
+        Role::Button,
+        |n| n.set_has_popup(HasPopup::Dialog),
+        "aria-haspopup",
+        "dialog",
+    ),
+    (
+        "invalid check box",
+        Role::CheckBox,
+        |n| n.set_invalid(Invalid::True),
+        "aria-invalid",
+        "true",
+    ),
+    (
+        "a list controlling the window",
+        Role::List,
+        |n| n.set_controls(vec![NodeId(0)]),
+        "aria-controls",
+        "px-semantic-node-0",
+    ),
+];
+
+#[wasm_bindgen_test]
+fn aria_states() {
+    for (name, role, build, attribute, value) in ARIA_STATE_ROWS {
+        let mut t = SemanticsTester::new();
+        apply(&mut t, root_with(node(*role, RECT, *build)));
+        assert_eq!(
+            t.element(1).get_attribute(attribute).as_deref(),
+            Some(*value),
+            "{name}"
+        );
+        apply(&mut t, root_with(node(*role, RECT, |_| {})));
+        assert_eq!(
+            t.element(1).get_attribute(attribute),
+            None,
+            "{name}: cleared"
+        );
+    }
+}
+
+/// Parallax's custom actions (Flutter's web engine has none): a node's actions and whether it is disabled → the
+/// buttons right after its element (their `aria-label`s, in order), never inside it (a `role="button"` row's
+/// children are presentational, correct-a #3); a click on each sends its id.
+struct CustomActionRow {
+    name: &'static str,
+    role: Role,
+    disabled: bool,
+    actions: &'static [(i32, &'static str)],
+    buttons: &'static [&'static str],
+}
+
+const CUSTOM_ACTION_ROWS: &[CustomActionRow] = &[
+    CustomActionRow {
+        name: "a list item's actions are buttons, in order",
+        role: Role::ListItem,
+        disabled: false,
+        actions: &[(1, "Delete"), (2, "Archive")],
+        buttons: &["Delete", "Archive"],
+    },
+    CustomActionRow {
+        name: "a button's action",
+        role: Role::Button,
+        disabled: false,
+        actions: &[(7, "Share")],
+        buttons: &["Share"],
+    },
+    CustomActionRow {
+        name: "a disabled node offers none",
+        role: Role::ListItem,
+        disabled: true,
+        actions: &[(1, "Delete")],
+        buttons: &[],
+    },
+];
+
+#[wasm_bindgen_test]
+fn custom_actions() {
+    use gpui::accesskit::{ActionData, CustomAction};
+    for row in CUSTOM_ACTION_ROWS {
+        let mut t = SemanticsTester::new();
+        let item = node(row.role, RECT, |n| {
+            n.add_action(Action::CustomAction);
+            if row.disabled {
+                n.set_disabled();
+            }
+            for (id, description) in row.actions {
+                n.push_custom_action(CustomAction {
+                    id: *id,
+                    description: (*description).into(),
+                });
+            }
+        });
+        apply(&mut t, root_with(item));
+        assert_eq!(
+            t.element(1).query_selector("button").unwrap(),
+            None,
+            "{}: no button inside the node's element",
+            row.name
+        );
+        let buttons: Vec<web_sys::HtmlElement> =
+            std::iter::successors(t.element(1).next_element_sibling(), |e| {
+                e.next_element_sibling()
+            })
+            .take_while(|e| e.tag_name() == "BUTTON")
+            .map(|e| e.unchecked_into())
+            .collect();
+        let labels: Vec<String> = buttons
+            .iter()
+            .map(|button| button.get_attribute("aria-label").unwrap())
+            .collect();
+        assert_eq!(labels, row.buttons, "{}", row.name);
+        for button in &buttons {
+            button.click();
+        }
+        let sent: Vec<(u64, Action, Option<ActionData>)> = t
+            .actions
+            .borrow_mut()
+            .drain(..)
+            .map(|request| (request.target_node.0, request.action, request.data))
+            .collect();
+        let expected: Vec<(u64, Action, Option<ActionData>)> = row
+            .actions
+            .iter()
+            .take(row.buttons.len())
+            .map(|(id, _)| (1, Action::CustomAction, Some(ActionData::CustomAction(*id))))
+            .collect();
+        assert_eq!(sent, expected, "{}: clicks", row.name);
+        apply(&mut t, root_with(node(row.role, RECT, |_| {})));
+        assert_eq!(
+            t.element(0).query_selector("button").unwrap(),
+            None,
+            "{}: removed",
+            row.name
+        );
+    }
+}
+
+/// Label and value per role: (name, role, label, value) → the element's `aria-label` and its own text. Flutter joins
+/// the value to the label; a combo box (Parallax) keeps its label as its name and shows its value as its content,
+/// which browsers read as a combo box's value (APG's select-only combo box).
+type LabelValueRow = (
+    &'static str,
+    Role,
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+    &'static str,
+);
+
+const LABEL_VALUE_ROWS: &[LabelValueRow] = &[
+    (
+        "a button joins its value to its label (Flutter)",
+        Role::Button,
+        "Bluetooth",
+        "On",
+        None,
+        "Bluetooth On",
+    ),
+    (
+        "an option without a value is its label",
+        Role::ListBoxOption,
+        "Apple",
+        "",
+        Some("Apple"),
+        "",
+    ),
+    (
+        "a combo box: label as name, value as content",
+        Role::ComboBox,
+        "Fruit",
+        "Cherry",
+        Some("Fruit"),
+        "Cherry",
+    ),
+    (
+        "a combo box without a label still shows its value",
+        Role::ComboBox,
+        "",
+        "Cherry",
+        None,
+        "Cherry",
+    ),
+    (
+        "a combo box without a value is named by its label",
+        Role::ComboBox,
+        "Fruit",
+        "",
+        Some("Fruit"),
+        "",
+    ),
+];
+
+#[wasm_bindgen_test]
+fn label_and_value_per_role() {
+    for (name, role, label, value, aria_label, text) in LABEL_VALUE_ROWS {
+        let mut t = SemanticsTester::new();
+        let labelled = |value: &'static str| {
+            node(*role, RECT, move |n| {
+                n.set_label(*label);
+                n.set_value(value);
+            })
+        };
+        apply(&mut t, root_with(labelled(value)));
+        let element = t.element(1);
+        assert_eq!(
+            element.get_attribute("aria-label").as_deref(),
+            *aria_label,
+            "{name}: aria-label"
+        );
+        assert_eq!(
+            element.text_content().unwrap_or_default(),
+            *text,
+            "{name}: text"
+        );
+        // A changed value replaces the shown one, never adds a second.
+        apply(&mut t, root_with(labelled("Kiwi")));
+        let element = t.element(1);
+        let changed = format!(
+            "{} {}",
+            element.get_attribute("aria-label").unwrap_or_default(),
+            element.text_content().unwrap_or_default()
+        );
+        assert_eq!(
+            changed.matches("Kiwi").count(),
+            1,
+            "{name}: changed value {changed:?}"
+        );
+    }
+}
+
+/// Parallax: removing the element that has DOM focus (a closed dialog's button, a deleted row) gives focus back to
+/// GPUI's IME mirror, where keys reach GPUI, instead of leaving it on <body>; focus elsewhere stays put.
+/// (name, focus the node's element before its removal) → focus lands on the mirror.
+const REMOVED_FOCUS_ROWS: [(&str, bool, bool); 2] = [
+    (
+        "the focused element removed: focus goes to the mirror",
+        true,
+        true,
+    ),
+    ("an unfocused element removed: focus stays", false, false),
+];
+
+#[wasm_bindgen_test]
+fn removed_focus_returns_to_the_mirror() {
+    let document = web_sys::window().unwrap().document().unwrap();
+    for (name, focus_node, on_mirror) in REMOVED_FOCUS_ROWS {
+        let mut t = SemanticsTester::new();
+        let outside: web_sys::HtmlElement =
+            document.create_element("input").unwrap().unchecked_into();
+        document.body().unwrap().append_child(&outside).unwrap();
+        outside.focus().unwrap();
+        apply(&mut t, root_with(button(|_| {})));
+        if focus_node {
+            let element = t.element(1);
+            element.set_tab_index(0);
+            element.focus().unwrap();
+        }
+        apply(
+            &mut t,
+            [(
+                0,
+                node(Role::Window, (0.0, 0.0, 20.0, 20.0), |n| {
+                    n.set_children(vec![])
+                }),
+            )],
+        );
+        let active = document.active_element();
+        assert_eq!(
+            active.as_ref() == Some(t.mirror.as_ref()),
+            on_mirror,
+            "{name}: focus on {:?}",
+            active.map(|e| e.tag_name())
+        );
+        outside.remove();
+    }
+}
 
 /// One row per Flutter `nodes with … role` case (semantics_test.dart's alert, tabs, table, list, menu, landmarks,
 /// forms, progressBar groups, and checkable.dart's radio group): AccessKit role → the element's tag and `role`.
@@ -1370,6 +1790,38 @@ const ROLE_ELEMENTS: &[(&str, Role, &str, Option<&str>)] = &[
         Role::Banner,
         "header",
         None,
+    ),
+    // Parallax's roles (Flutter's web engine has none of them).
+    (
+        "combo box (Parallax)",
+        Role::ComboBox,
+        "px-semantics",
+        Some("combobox"),
+    ),
+    (
+        "list box (Parallax)",
+        Role::ListBox,
+        "px-semantics",
+        Some("listbox"),
+    ),
+    (
+        "list box option (Parallax)",
+        Role::ListBoxOption,
+        "px-semantics",
+        Some("option"),
+    ),
+    (
+        "tooltip (Parallax)",
+        Role::Tooltip,
+        "px-semantics",
+        Some("tooltip"),
+    ),
+    ("grid (Parallax)", Role::Grid, "px-semantics", Some("grid")),
+    (
+        "grid cell (Parallax)",
+        Role::GridCell,
+        "px-semantics",
+        Some("gridcell"),
     ),
 ];
 
@@ -1774,6 +2226,67 @@ const ROLE_ROWS: &[Row] = &[
             );
         }
     }),
+    (
+        "Parallax: a progress bar that loses its range and value drops them",
+        |t| {
+            apply(
+                t,
+                [(
+                    0,
+                    node(Role::ProgressIndicator, RECT, |n| {
+                        n.set_min_numeric_value(0.0);
+                        n.set_max_numeric_value(100.0);
+                        n.set_numeric_value(50.0);
+                    }),
+                )],
+            );
+            apply(t, [(0, node(Role::ProgressIndicator, RECT, |_| {}))]);
+            let element = t.element(0);
+            for name in [
+                "aria-valuemin",
+                "aria-valuemax",
+                "aria-valuenow",
+                "aria-valuetext",
+            ] {
+                assert_eq!(element.get_attribute(name), None, "{name}");
+            }
+        },
+    ),
+    (
+        "Parallax: a field made obscured without a value change empties its input",
+        |t| {
+            apply(
+                t,
+                root_with(text_field(Role::TextInput, |n| n.set_value("hello"))),
+            );
+            let input: web_sys::HtmlInputElement = editable(t, 1).unchecked_into();
+            assert_eq!(input.value(), "hello", "plain");
+            apply(
+                t,
+                root_with(text_field(Role::PasswordInput, |n| n.set_value("hello"))),
+            );
+            let input: web_sys::HtmlInputElement = editable(t, 1).unchecked_into();
+            assert_eq!(input.value(), "", "obscured");
+        },
+    ),
+    (
+        "Parallax: a new root id removes the old root's element",
+        |t| {
+            apply(t, root_with(button(|n| n.set_label("old"))));
+            // Focus moves with the root: AccessKit refuses an update whose focus is not in the tree.
+            t.set_root(5).focus(5);
+            apply(t, [(5, node(Role::Window, (0.0, 0.0, 20.0, 20.0), |_| {}))]);
+            assert!(
+                t.host
+                    .query_selector("#px-semantic-node-0")
+                    .unwrap()
+                    .is_none(),
+                "the old root's element is gone: {}",
+                t.host.inner_html()
+            );
+            t.element(5);
+        },
+    ),
 ];
 
 /// semantics_test.dart's `platform view` group: the placeholder's element `aria-owns` the view's element.

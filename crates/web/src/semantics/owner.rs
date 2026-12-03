@@ -10,7 +10,7 @@
 //! work (focus, span sizes, scroll positions, owned nodes) runs, once every node is in place.
 //!
 //! Dropped: hot restart, the multi-view view id, the debug consistency checks, `identifiersToIds` (only
-//! `controlsNodes` reads it, and AccessKit's `controls` are not in GPUI's tree).
+//! `controlsNodes` reads it, and GPUI resolves `controls` to node ids itself, patch 0109).
 //!
 //! Added: the platform views (which nodes are native views' placeholders, as the platform window says before each
 //! update, patch 0086) and the root's size (GPUI's root node has no bounds: the root element takes the window's).
@@ -216,6 +216,14 @@ impl Owner {
 
     /// Updates the semantics tree from `updates` (each a node whose fields changed), `root_id` being the tree's root.
     pub fn update_semantics(&mut self, root_id: NodeId, updates: Vec<SemanticsNodeUpdate>) {
+        if let Some(old_root) = self.root_id
+            && old_root != root_id
+        {
+            self.detachments.push(old_root);
+            if let Some(old_element) = self.root_element.take() {
+                old_element.remove();
+            }
+        }
         self.root_id = Some(root_id);
         let ids: Vec<NodeId> = updates.iter().map(|update| update.id).collect();
         // First, update each object's information about itself. This information is later used to fix the
@@ -306,6 +314,12 @@ impl Owner {
             _ => false,
         };
         let Some(mut role) = SemanticRole::new(kind, &object.node, is_root, &mut cx) else {
+            if let Some(previous) = previous {
+                previous.element.remove();
+                if self.root_element.as_ref() == Some(&previous.element) {
+                    self.root_element = None;
+                }
+            }
             return;
         };
         // A new role takes every field as changed.
@@ -451,12 +465,18 @@ impl Owner {
                 }
             }
         }
+        // Parallax: DOM focus inside a removed element (a closed dialog's button, a deleted row) would fall to
+        // <body>, where no key reaches GPUI's listeners; it goes back to GPUI's IME mirror below, unless the update
+        // focuses something else.
+        let focused = self.document.active_element();
+        let mut focus_removed = false;
         for removal in removals {
             if let Some(mut role) = self
                 .tree
                 .remove(&removal)
                 .and_then(|mut object| object.role.take())
             {
+                focus_removed |= role.element.contains(focused.as_ref().map(AsRef::as_ref));
                 role.element.remove();
                 role.dispose(removal, &self.env);
             }
@@ -485,13 +505,29 @@ impl Owner {
                     }
                 }
                 PostUpdate::ActivateTextField(activation) => {
-                    if let Some(strategy) = &self.env.text_editing {
+                    if self.tree.contains_key(&activation.id())
+                        && let Some(strategy) = &self.env.text_editing
+                    {
                         activation.run(strategy);
                     }
                 }
             }
         }
         self.has_node_requesting_focus = false;
+        let stranded = self
+            .document
+            .active_element()
+            .is_none_or(|active| Some(active) == self.document.body().map(Into::into));
+        if focus_removed
+            && stranded
+            && let Some(text_editing) = &self.env.text_editing
+        {
+            text_editing.focus_mirror();
+        }
+        // Last, once every element is in place and placed: custom action buttons follow their node's element.
+        for role in self.tree.values().filter_map(|object| object.role.as_ref()) {
+            role.place_custom_actions();
+        }
     }
 
     /// `_setDefaultFocus`: visits the route's nodes depth first in traversal order until one takes the focus.
@@ -560,7 +596,10 @@ impl Owner {
                 false => queue.extend(object.node.children.iter().copied()),
             }
         }
-        set_attribute(element, "aria-owns", &ids.join(" "));
+        match ids.is_empty() {
+            true => super::dom::remove_attribute(element, "aria-owns"),
+            false => set_attribute(element, "aria-owns", &ids.join(" ")),
+        }
     }
 
     /// The scrollable's post-update work: scroll the element to the node's position, size the overflow, place the

@@ -1,6 +1,7 @@
 // Ported from AccessKit/accesskit platforms/ios/src/context.rs @ accesskit_ios-v0.1.2 (c88605b9), moved to objc2 0.6.
 // Parallax additions: `Embedded` (the views GPUI's window shows alongside the tree), `Context::filter`,
-// `native_view` and `element`, and the text input kind in `get_or_create_platform_node`.
+// `native_view` and `element`, and the text input kind in `get_or_create_platform_node`; Flutter's
+// `SemanticsObjectContainer` (container.rs): `platform_containers`, `listed`, `container_of_child`.
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -15,13 +16,19 @@ use hashbrown::HashMap;
 use objc2::{
     MainThreadMarker,
     rc::{Retained, Weak as WeakId},
+    runtime::AnyObject,
 };
 use objc2_foundation::NSObject;
 use objc2_ui_kit::UIView;
 use std::fmt::Debug;
 use std::{cell::RefCell, rc::Rc};
 
-use crate::{filters::filter, node::PlatformNode, text_input::InactiveTextInput};
+use crate::{
+    container::NodeContainer,
+    filters::{Exposure, exposure, filter},
+    node::PlatformNode,
+    text_input::InactiveTextInput,
+};
 
 /// Parallax: the views GPUI's window shows alongside its tree, shared by every context an adapter makes.
 pub(crate) struct Embedded {
@@ -67,6 +74,8 @@ pub(crate) struct Context {
     pub(crate) tree: RefCell<Tree>,
     pub(crate) action_handler: Rc<dyn ActionHandlerNoMut>,
     platform_nodes: RefCell<HashMap<NodeId, Retained<PlatformNode>>>,
+    /// Parallax: the container of each node shown beside its children (container.rs).
+    platform_containers: RefCell<HashMap<NodeId, Retained<NodeContainer>>>,
     pub(crate) platform_focus: RefCell<Option<NodeId>>,
     pub(crate) mtm: MainThreadMarker,
     pub(crate) embedded: Rc<Embedded>,
@@ -98,6 +107,7 @@ impl Context {
             tree: RefCell::new(tree),
             action_handler,
             platform_nodes: RefCell::new(HashMap::new()),
+            platform_containers: RefCell::new(HashMap::new()),
             platform_focus: RefCell::new(None),
             mtm,
             embedded,
@@ -157,7 +167,41 @@ impl Context {
         }
     }
 
+    /// Parallax: what stands for `node` among its parent's elements (Flutter's `accessibilityElementAtIndex:`): its
+    /// container when it is an element beside its children, else `element`.
+    pub(crate) fn listed(self: &Rc<Self>, node: &Node) -> Option<Retained<NSObject>> {
+        if self.native_view(node).is_some() || exposure(node) != Exposure::ElementAndChildren {
+            return self.element(node);
+        }
+        if let Some(container) = self.platform_containers.borrow().get(&node.id()) {
+            return Some(NodeContainer::into_ns_object(container.clone()));
+        }
+        let container = NodeContainer::new(self, node.id())?;
+        self.platform_containers
+            .borrow_mut()
+            .insert(node.id(), container.clone());
+        Some(NodeContainer::into_ns_object(container))
+    }
+
+    /// Parallax: the `accessibilityContainer` of what stands for node `id` (Flutter's `SemanticsObject` and
+    /// `SemanticsObjectContainer` getters): the object that lists it, i.e. the container of a parent shown beside
+    /// its children, else the parent's element, or the view at the root.
+    pub(crate) fn container_of_child(self: &Rc<Self>, id: NodeId) -> Option<Retained<AnyObject>> {
+        let tree = self.tree.borrow();
+        let node = tree.state().node_by_id(id)?;
+        match node.filtered_parent(&|node: &Node| self.filter(node)) {
+            Some(parent) => self.listed(&parent).map(Retained::into_super),
+            None => {
+                let view = self.view.load()?;
+                Some(Retained::into_super(Retained::into_super(
+                    Retained::into_super(view),
+                )))
+            }
+        }
+    }
+
     pub(crate) fn remove_platform_node(&self, id: NodeId) -> Option<Retained<PlatformNode>> {
+        self.platform_containers.borrow_mut().remove(&id);
         let mut platform_nodes = self.platform_nodes.borrow_mut();
         platform_nodes.remove(&id)
     }

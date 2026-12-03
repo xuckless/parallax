@@ -8,7 +8,9 @@
 //! Flutter's role and behaviour code is kept as it is and the AccessKit glue is this file's tables.
 
 use gpui::Assertiveness;
-use gpui::accesskit::{Action, Live, NodeId, Role, Toggled, TreeId};
+use gpui::accesskit::{
+    Action, AutoComplete, CustomAction, HasPopup, Live, NodeId, Role, Toggled, TreeId,
+};
 
 /// Flutter's `ui.Tristate`: a flag the node may have no opinion on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,6 +41,16 @@ pub enum CheckedState {
     Mixed,
 }
 
+/// Flutter's `ui.SemanticsValidationResult`: whether a form control's value passed validation (`aria-invalid`).
+/// AccessKit says only `invalid`, so `Valid` never comes from GPUI's tree; it is kept for Flutter's mapping.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SemanticsValidationResult {
+    #[default]
+    None,
+    Valid,
+    Invalid,
+}
+
 /// Flutter's `ui.SemanticsFlags`, the flags the ported roles and behaviours read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SemanticsFlags {
@@ -63,6 +75,8 @@ pub struct SemanticsFlags {
     pub is_header: bool,
     /// The route names itself: a dialog (AccessKit's only routes) with a label.
     pub names_route: bool,
+    /// Parallax's, from AccessKit (Flutter has none): the content is loading (`aria-busy`).
+    pub is_busy: bool,
 }
 
 /// Flutter's `ui.SemanticsAction`, the actions the ported roles send or read.
@@ -77,11 +91,13 @@ pub enum SemanticsAction {
     Decrease,
     Focus,
     ScrollToOffset,
+    /// `customAction`: one of the node's [`SemanticsNodeUpdate::custom_actions`], named by the request's data.
+    CustomAction,
 }
 
 /// Flutter action ↔ AccessKit action, both ways: a node supports the Flutter action when it supports the AccessKit
 /// one, and a DOM event that sends the Flutter action sends the AccessKit request. Add a row to map another action.
-pub const ACTIONS: [(SemanticsAction, Action); 9] = [
+pub const ACTIONS: [(SemanticsAction, Action); 10] = [
     (SemanticsAction::Tap, Action::Click),
     (SemanticsAction::ScrollLeft, Action::ScrollLeft),
     (SemanticsAction::ScrollRight, Action::ScrollRight),
@@ -91,6 +107,7 @@ pub const ACTIONS: [(SemanticsAction, Action); 9] = [
     (SemanticsAction::Decrease, Action::Decrement),
     (SemanticsAction::Focus, Action::Focus),
     (SemanticsAction::ScrollToOffset, Action::SetScrollOffset),
+    (SemanticsAction::CustomAction, Action::CustomAction),
 ];
 
 impl SemanticsAction {
@@ -137,6 +154,14 @@ pub enum SemanticsRole {
     Form,
     ProgressBar,
     Slider,
+    /// Parallax's, for roles Flutter's web engine has no `ui.SemanticsRole` for (its `comboBox` is unimplemented):
+    /// AccessKit's combo box, list box and option, tooltip, and an interactive grid and its cells (a calendar).
+    ComboBox,
+    ListBox,
+    ListBoxOption,
+    Tooltip,
+    Grid,
+    GridCell,
 }
 
 /// Flutter's `ui.SemanticsInputType`: the kind of text a text field takes.
@@ -210,10 +235,19 @@ const fn text_field(text_field: TextField) -> RoleFlags {
 
 /// AccessKit role → Flutter role and flags. A role with no row has none (Flutter then picks by actions: tappable,
 /// incrementable, ...). Add a row to give another AccessKit role its Flutter counterpart.
-const ROLES: [(Role, RoleFlags); 49] = [
+const ROLES: [(Role, RoleFlags); 54] = [
     (
         Role::TextInput,
         text_field(TextField::SingleLine(SemanticsInputType::None)),
+    ),
+    // An editable combobox is its text input (APG puts the combobox role on the input): a text field whose role is
+    // the combo box's, which its `<input>` (and the IME mirror while editing) carries as `role="combobox"`.
+    (
+        Role::EditableComboBox,
+        RoleFlags {
+            role: SemanticsRole::ComboBox,
+            ..text_field(TextField::SingleLine(SemanticsInputType::None))
+        },
     ),
     (
         Role::SearchInput,
@@ -275,10 +309,14 @@ const ROLES: [(Role, RoleFlags); 49] = [
     (Role::TabPanel, role(SemanticsRole::TabPanel)),
     (Role::TabList, role(SemanticsRole::TabBar)),
     (Role::Table, role(SemanticsRole::Table)),
-    (Role::Grid, role(SemanticsRole::Table)),
+    (Role::Grid, role(SemanticsRole::Grid)),
     (Role::TreeGrid, role(SemanticsRole::Table)),
     (Role::Cell, role(SemanticsRole::Cell)),
-    (Role::GridCell, role(SemanticsRole::Cell)),
+    (Role::GridCell, role(SemanticsRole::GridCell)),
+    (Role::ComboBox, role(SemanticsRole::ComboBox)),
+    (Role::ListBox, role(SemanticsRole::ListBox)),
+    (Role::ListBoxOption, role(SemanticsRole::ListBoxOption)),
+    (Role::Tooltip, role(SemanticsRole::Tooltip)),
     (Role::Row, role(SemanticsRole::Row)),
     (Role::ColumnHeader, role(SemanticsRole::ColumnHeader)),
     (Role::RadioGroup, role(SemanticsRole::RadioGroup)),
@@ -434,6 +472,21 @@ pub struct SemanticsNodeUpdate {
     pub platform_view: Option<PlatformView>,
     /// Where the node's actions go: its id in the AccessKit tree it belongs to (the window's, or a graft's).
     pub target: ActionTarget,
+    /// Flutter's `validationResult` (`aria-invalid`).
+    pub validation_result: SemanticsValidationResult,
+    /// The nodes this node controls (`aria-controls`): AccessKit's `controls`, which GPUI resolves from authors'
+    /// identifiers (patch 0109), so Flutter's `controlsNodes` identifiers and `identifiersToIds` are not needed.
+    pub controls: Vec<NodeId>,
+    /// Parallax's, from AccessKit (Flutter has none of them): the node it reports as focused while it keeps DOM
+    /// focus (`aria-activedescendant`), the popup it opens (`aria-haspopup`), how it completes typing
+    /// (`aria-autocomplete`).
+    pub active_descendant: Option<NodeId>,
+    pub has_popup: Option<HasPopup>,
+    pub auto_complete: Option<AutoComplete>,
+    /// The node's custom actions (GPUI's `aria_custom_action`): Flutter's `additionalActions` holds their ids and
+    /// its custom action updates their labels; AccessKit's node carries both. Flutter's web engine shows none;
+    /// Parallax gives each a button (`SemanticBehavior::CustomActions`).
+    pub custom_actions: Vec<CustomAction>,
 }
 
 /// A native view's element, which its placeholder's element `aria-owns` (Flutter's `getPlatformViewDomId`).
@@ -506,6 +559,12 @@ impl Default for SemanticsNodeUpdate {
             size_of_set: None,
             platform_view: None,
             target: ActionTarget::root(NodeId(0)),
+            validation_result: SemanticsValidationResult::None,
+            controls: Vec::new(),
+            active_descendant: None,
+            has_popup: None,
+            auto_complete: None,
+            custom_actions: Vec::new(),
         }
     }
 }
@@ -627,6 +686,7 @@ impl SemanticsNodeUpdate {
                 is_link: role_flags.is_link,
                 is_header: role_flags.is_header,
                 names_route,
+                is_busy: data.is_busy(),
             },
             // Flutter can step a value when its framework names the next one; AccessKit, when the action is there
             // and the value is short of its limit.
@@ -686,6 +746,23 @@ impl SemanticsNodeUpdate {
                 node: local_id,
                 tree: tree_id,
             },
+            validation_result: match data.invalid() {
+                Some(_) => SemanticsValidationResult::Invalid,
+                None => SemanticsValidationResult::None,
+            },
+            controls: data
+                .controls()
+                .iter()
+                .filter_map(|controlled| state.node_by_tree_local_id(*controlled, tree_id))
+                .map(|controlled| semantics_id(controlled.id()))
+                .collect(),
+            active_descendant: data
+                .active_descendant()
+                .and_then(|active| state.node_by_tree_local_id(active, tree_id))
+                .map(|active| semantics_id(active.id())),
+            has_popup: data.has_popup(),
+            auto_complete: data.auto_complete(),
+            custom_actions: data.custom_actions().to_vec(),
         }
     }
 
@@ -702,7 +779,7 @@ fn format_number(number: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::accesskit::{Node, Tree, TreeId, TreeUpdate};
+    use gpui::accesskit::{Invalid, Node, Tree, TreeId, TreeUpdate};
 
     fn update_for(node: Node, focused: bool) -> SemanticsNodeUpdate {
         let root = NodeId(0);
@@ -735,7 +812,26 @@ mod tests {
     #[test]
     fn accesskit_nodes_read_as_flutter_fields() {
         type Check = fn(&SemanticsNodeUpdate) -> bool;
-        let rows: [(&str, Node, bool, Check); 22] = [
+        let rows: [(&str, Node, bool, Check); 28] = [
+            (
+                "custom actions: each with its id and label, and the customAction action",
+                node(Role::ListItem, |n| {
+                    n.add_action(Action::CustomAction);
+                    n.push_custom_action(CustomAction {
+                        id: 3,
+                        description: "Delete".into(),
+                    });
+                }),
+                false,
+                |u| {
+                    u.has_action(SemanticsAction::CustomAction)
+                        && u.custom_actions
+                            == [CustomAction {
+                                id: 3,
+                                description: "Delete".into(),
+                            }]
+                },
+            ),
             ("button: isButton", node(Role::Button, |_| {}), false, |u| {
                 u.flags.is_button
             }),
@@ -883,6 +979,42 @@ mod tests {
                 node(Role::Dialog, |n| n.set_label("Close the dialog?")),
                 false,
                 |u| u.role == SemanticsRole::Dialog && u.flags.names_route,
+            ),
+            (
+                "invalid: Flutter's invalid validation result",
+                node(Role::TextInput, |n| n.set_invalid(Invalid::True)),
+                false,
+                |u| u.validation_result == SemanticsValidationResult::Invalid,
+            ),
+            ("busy", node(Role::List, |n| n.set_busy()), false, |u| {
+                u.flags.is_busy
+            }),
+            (
+                "has popup and autocomplete",
+                node(Role::ComboBox, |n| {
+                    n.set_has_popup(HasPopup::Listbox);
+                    n.set_auto_complete(AutoComplete::List);
+                }),
+                false,
+                |u| {
+                    u.has_popup == Some(HasPopup::Listbox)
+                        && u.auto_complete == Some(AutoComplete::List)
+                },
+            ),
+            (
+                "controls: the controlled node's id",
+                node(Role::ComboBox, |n| n.set_controls(vec![NodeId(0)])),
+                false,
+                |u| u.controls == [NodeId(0)],
+            ),
+            (
+                "a focused node keeps DOM focus and names its active descendant",
+                node(Role::ComboBox, |n| {
+                    n.add_action(Action::Focus);
+                    n.set_active_descendant(NodeId(0));
+                }),
+                true,
+                |u| u.active_descendant == Some(NodeId(0)) && u.has_focus(),
             ),
             (
                 "a node in the window's tree keeps its id and targets the window's tree",

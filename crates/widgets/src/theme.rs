@@ -1,0 +1,249 @@
+// Ported from longbridge/gpui-kit crates/base/src/theme.rs @ 57db94a. Copyright 2024 - 2026 Longbridge. Apache-2.0,
+// see third_party/gpui-kit/LICENSE.
+//
+// Dropped: the scrollbar, resizable, plot and cursor-blink themes (widgets not ported), `Default` and the silent
+// fallback to it in `Theme::global` (the app sets a theme; reading none is `Error::NoTheme`), serde. Added: the
+// size, motion and material groups, the neutral preset, `Theme::set`, and `Theme::sync_system_appearance` after
+// gpui-kit crates/component/src/theme/mod.rs (`sync_system_appearance`: the window's appearance, kept in step
+// through `observe_window_appearance`; the light/dark theme pair is the app's `build` function).
+
+//! Theme as data: one [`Theme`] value of tokens in a GPUI global the app sets, read by every widget. See
+//! docs/widgets-theme.md.
+
+use gpui::{App, Global, Subscription, Window, WindowAppearance};
+use parallax_platform::behaviour::Behaviour;
+
+use crate::{
+    Error,
+    theme_feedback::FeedbackTokens,
+    theme_lists::ListTokens,
+    theme_tokens::{
+        ColorTokens, MaterialTokens, MotionTokens, RadiusTokens, ShadowTokens, SizeTokens,
+    },
+};
+
+/// Light or dark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Appearance {
+    /// Dark text on light surfaces.
+    Light,
+    /// Light text on dark surfaces.
+    Dark,
+}
+
+impl Appearance {
+    /// Light or dark for GPUI's window appearance: the vibrant (translucent) variants are their base.
+    pub fn of_window(appearance: WindowAppearance) -> Self {
+        match appearance {
+            WindowAppearance::Light | WindowAppearance::VibrantLight => Appearance::Light,
+            WindowAppearance::Dark | WindowAppearance::VibrantDark => Appearance::Dark,
+        }
+    }
+}
+
+/// Every look value a widget reads. Build one from a preset ([`Theme::neutral`]) and change any field; set it with
+/// [`Theme::set`].
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct Theme {
+    /// Light or dark: which palette the colours came from.
+    pub appearance: Appearance,
+    /// Colour roles every widget paints with.
+    pub colors: ColorTokens,
+    /// Control metrics, the touch-target minimum, toggle and navigation sizes.
+    pub size: SizeTokens,
+    /// Corner radii.
+    pub radius: RadiusTokens,
+    /// Drop shadows by elevation.
+    pub shadow: ShadowTokens,
+    /// Default transitions, reduced motion and tooltip timing.
+    pub motion: MotionTokens,
+    /// What surfaces and the scrim are made of.
+    pub material: MaterialTokens,
+    /// Lists, scroll views, cards and avatars (docs/widgets-lists.md).
+    pub lists: ListTokens,
+    /// Toasts, progress, spinner, skeleton and badge (docs/widgets-feedback.md).
+    pub feedback: FeedbackTokens,
+}
+
+impl Global for Theme {}
+
+impl Theme {
+    /// The neutral built-in preset (gpui-base's palette) in `appearance`, with the touch-target minimum of the
+    /// platform behaviour row `behaviour` (`parallax_platform::behaviour::current_behaviour()?` for this target).
+    pub fn neutral(appearance: Appearance, behaviour: &Behaviour) -> Self {
+        // Preset table: appearance → palette. Add a palette as a `ColorTokens` const and a row here.
+        let colors = match appearance {
+            Appearance::Light => ColorTokens::NEUTRAL_LIGHT,
+            Appearance::Dark => ColorTokens::NEUTRAL_DARK,
+        };
+        Theme {
+            appearance,
+            colors,
+            size: SizeTokens::neutral(behaviour.min_touch_target),
+            radius: RadiusTokens::NEUTRAL,
+            shadow: ShadowTokens::elevations(colors.shadow),
+            motion: MotionTokens::neutral(),
+            material: MaterialTokens::solid(&colors),
+            lists: ListTokens::neutral(behaviour.target),
+            feedback: FeedbackTokens::neutral(appearance, &colors),
+        }
+    }
+
+    /// Makes `self` the app's theme and redraws every window.
+    pub fn set(self, cx: &mut App) {
+        cx.set_global(self);
+        cx.refresh_windows();
+    }
+
+    /// Follows the OS light/dark setting: sets `build(appearance)` for `window`'s appearance now, and again each time
+    /// the OS switches. Nothing follows the OS unless the app calls this (a fixed theme stays fixed); the theme
+    /// follows while the returned subscription lives, so drop it to stop (a "Light / Dark / System" setting keeps
+    /// it only for System).
+    ///
+    /// ```ignore
+    /// let row = *parallax_platform::behaviour::current_behaviour()?;
+    /// let sync = Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row));
+    /// ```
+    pub fn sync_system_appearance(
+        window: &mut Window,
+        cx: &mut App,
+        build: impl Fn(Appearance) -> Theme + 'static,
+    ) -> Subscription {
+        build(Appearance::of_window(window.appearance())).set(cx);
+        window.observe_window_appearance(move |window, cx| {
+            build(Appearance::of_window(window.appearance())).set(cx)
+        })
+    }
+
+    /// The app's theme, or [`Error::NoTheme`] before [`Theme::set`].
+    pub fn try_global(cx: &App) -> Result<&Theme, Error> {
+        cx.try_global::<Theme>().ok_or(Error::NoTheme)
+    }
+}
+
+/// How widgets read the theme while rendering: `cx.theme()`.
+pub trait ActiveTheme {
+    /// The app's theme. The app sets one with [`Theme::set`] before opening a window; like every GPUI global
+    /// (`App::global`), reading it before then panics. Use [`Theme::try_global`] to check.
+    fn theme(&self) -> &Theme;
+}
+
+impl ActiveTheme for App {
+    fn theme(&self) -> &Theme {
+        self.global::<Theme>()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use parallax_platform::{Target, behaviour::behaviour};
+
+    use super::*;
+
+    /// The touch-target minimum comes from each target's behaviour row, never from a default.
+    #[test]
+    fn neutral_reads_the_touch_target_from_the_behaviour_table() {
+        let rows = [
+            (Target::Android, 48.),
+            (Target::Ios, 44.),
+            (Target::MacOs, 36.),
+            (Target::Linux, 48.),
+        ];
+        for (target, expected) in rows {
+            let row = behaviour(Some(target)).expect("every target has a behaviour row");
+            let theme = Theme::neutral(Appearance::Light, row);
+            assert_eq!(
+                theme.size.min_touch_target,
+                gpui::px(expected),
+                "{target:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn appearance_picks_the_palette_row() {
+        let row = behaviour(Some(Target::Linux)).expect("linux row");
+        let rows = [
+            (Appearance::Light, ColorTokens::NEUTRAL_LIGHT),
+            (Appearance::Dark, ColorTokens::NEUTRAL_DARK),
+        ];
+        for (appearance, colors) in rows {
+            let theme = Theme::neutral(appearance, row);
+            assert_eq!(theme.colors, colors, "{appearance:?}");
+            assert_eq!(
+                theme.material.surface.fill(),
+                colors.surface,
+                "{appearance:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn window_appearance_maps_to_light_or_dark() {
+        let rows = [
+            (WindowAppearance::Light, Appearance::Light),
+            (WindowAppearance::VibrantLight, Appearance::Light),
+            (WindowAppearance::Dark, Appearance::Dark),
+            (WindowAppearance::VibrantDark, Appearance::Dark),
+        ];
+        for (window, appearance) in rows {
+            assert_eq!(Appearance::of_window(window), appearance, "{window:?}");
+        }
+    }
+
+    struct Empty;
+
+    impl gpui::Render for Empty {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            gpui::Empty
+        }
+    }
+
+    /// gpui-kit's `sync_system_appearance`: the theme matches the OS at once and after each switch, and stops
+    /// following when the app drops the subscription.
+    #[gpui::test]
+    fn a_synced_theme_follows_the_os_appearance(cx: &mut gpui::TestAppContext) {
+        let row = *behaviour(Some(Target::Linux)).expect("linux row");
+        let (_, cx) = cx.add_window_view(|_, _| Empty);
+        let sync = cx.update(|window, cx| {
+            Theme::sync_system_appearance(window, cx, move |appearance| {
+                Theme::neutral(appearance, &row)
+            })
+        });
+        let appearance =
+            |cx: &mut gpui::VisualTestContext| cx.update(|_, cx| cx.theme().appearance);
+        assert_eq!(appearance(cx), Appearance::Light, "the window starts light");
+
+        // (OS switches to, theme appearance after)
+        let rows = [
+            (WindowAppearance::Dark, Appearance::Dark),
+            (WindowAppearance::VibrantLight, Appearance::Light),
+            (WindowAppearance::VibrantDark, Appearance::Dark),
+        ];
+        for (os, expected) in rows {
+            cx.simulate_appearance_change(os);
+            cx.run_until_parked();
+            assert_eq!(appearance(cx), expected, "{os:?}");
+        }
+
+        drop(sync);
+        cx.simulate_appearance_change(WindowAppearance::Light);
+        cx.run_until_parked();
+        assert_eq!(appearance(cx), Appearance::Dark, "dropped: the theme stays");
+    }
+
+    #[gpui::test]
+    fn reading_before_set_is_an_error(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            assert_eq!(Theme::try_global(cx).err(), Some(Error::NoTheme));
+            let row = behaviour(Some(Target::Linux)).expect("linux row");
+            Theme::neutral(Appearance::Dark, row).set(cx);
+            assert_eq!(cx.theme().appearance, Appearance::Dark);
+        });
+    }
+}

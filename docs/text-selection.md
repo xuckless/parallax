@@ -1,7 +1,7 @@
 # Text selection (Android and touch desktops)
 
 Flutter's text selection behaviour, ported as a pure state machine in `parallax-ext` (published, and re-exported by
-the facade as `parallax::parallax_ext`)
+the facade as `parallax::ext`)
 ([text_selection/mod.rs](../crates/ext/src/text_selection/mod.rs), geometry in
 [geometry.rs](../crates/ext/src/text_selection/geometry.rs)). Pointer input in; the new selection and the overlay
 (handles, toolbar anchors, magnifier) out, as plain values. The app draws the overlay itself; there is no Material or
@@ -31,8 +31,9 @@ Cupertino look. iOS keeps UIKit's `UITextInteraction` (AGENTS.md, "iOS text sele
    `toolbar` anchors (place it with `toolbar_origin`, its buttons from `toolbar_buttons`), `magnifier` (`rect`;
    animate a `jumped_line` move over `jumpBetweenLinesAnimationDuration`).
 
-[hello's text field](../examples/hello/src/text_field.rs) is the worked example: handles as a circle plus a square,
-the loupe as a bordered pill (GPUI can't magnify what's behind it), a Cut / Copy / Paste / Select all toolbar.
+parallax-widgets' [text field](../crates/widgets/src/text_field.rs) is the worked example ([widgets-text-field.md](widgets-text-field.md)):
+handles as a circle plus a square, the loupe as a bordered pill (GPUI can't magnify what's behind it), a Cut / Copy /
+Paste / Select all toolbar (Copy and Select all only when read-only), all in the theme's colours.
 
 ## The engine
 

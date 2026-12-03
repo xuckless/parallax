@@ -26,7 +26,9 @@ use super::{Affinity, Selection, TextLayout};
 /// Which handle a drag or a rect belongs to: the selection's start or end (a collapsed selection has only `Start`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Handle {
+    /// The selection's start (or the caret).
     Start,
+    /// The selection's end.
     End,
 }
 
@@ -34,8 +36,11 @@ pub enum Handle {
 /// pointing at the text: `Left` points up-right, `Right` up-left, `Collapsed` straight up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandleType {
+    /// `TextSelectionHandleType.left`: points up-right.
     Left,
+    /// `TextSelectionHandleType.right`: points up-left.
     Right,
+    /// `TextSelectionHandleType.collapsed`: the caret's, points straight up.
     Collapsed,
 }
 
@@ -43,9 +48,13 @@ pub enum HandleType {
 /// `kMinInteractiveDimension` square, centred on it).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HandleGeometry {
+    /// Which end of the selection this handle drags.
     pub handle: Handle,
+    /// The shape to draw.
     pub kind: HandleType,
+    /// The drawn handle.
     pub rect: Bounds<Pixels>,
+    /// The area that takes a touch.
     pub hit: Bounds<Pixels>,
 }
 
@@ -154,7 +163,9 @@ pub fn handle_dy(
 /// (`secondary`, below it).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ToolbarAnchors {
+    /// Above the selection, where the toolbar tries to sit.
     pub primary: Point<Pixels>,
+    /// Below the selection, the fallback.
     pub secondary: Point<Pixels>,
 }
 
@@ -221,7 +232,7 @@ fn center_on(position: Pixels, width: Pixels, max: Pixels) -> Pixels {
     if position - width / 2. < px(0.) {
         px(0.)
     } else if position + width / 2. > max {
-        max - width
+        (max - width).max(px(0.))
     } else {
         position - width / 2.
     }
@@ -230,9 +241,13 @@ fn center_on(position: Pixels, width: Pixels, max: Pixels) -> Pixels {
 /// `MagnifierInfo`: what the magnifier positions itself by, in window coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MagnifierInfo {
+    /// The field's text area (`fieldBounds`).
     pub field_bounds: Bounds<Pixels>,
+    /// Where the gesture is (`globalGesturePosition`).
     pub gesture_position: Point<Pixels>,
+    /// The caret under the gesture (`caretRect`).
     pub caret_rect: Bounds<Pixels>,
+    /// The caret's line, from its start's top to its end's bottom (`currentLineBoundaries`).
     pub current_line_boundaries: Bounds<Pixels>,
 }
 
@@ -259,11 +274,12 @@ pub fn magnifier_info(
     }
 }
 
-// material/magnifier.dart's Magnifier.
+/// The magnifier's size (material/magnifier.dart's `Magnifier.kDefaultMagnifierSize`).
 pub const kDefaultMagnifierSize: Size<Pixels> = Size {
     width: px(77.37),
     height: px(37.9),
 };
+/// How far below the lens's centre its focal point sits (`Magnifier.kStandardVerticalFocalPointShift`).
 pub const kStandardVerticalFocalPointShift: Pixels = px(22.0);
 const _magnification: f32 = 1.25;
 /// `TextMagnifier.jumpBetweenLinesAnimationDuration`: how long the loupe animates when it changes lines.
@@ -275,8 +291,11 @@ pub const jumpBetweenLinesAnimationDuration: Duration = Duration::from_millis(70
 /// `jumpBetweenLinesAnimationDuration`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MagnifierGeometry {
+    /// Where the lens is drawn.
     pub rect: Bounds<Pixels>,
+    /// `Magnifier.additionalFocalPointOffset`.
     pub focal_point_offset: Point<Pixels>,
+    /// Whether the lens just changed lines, so the move animates.
     pub jumped_line: bool,
 }
 

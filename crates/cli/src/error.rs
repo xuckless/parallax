@@ -135,9 +135,39 @@ pub enum CliError {
     )]
     NotCdylib(String),
     #[error(
-        "package {0} does not depend on parallax-android, which holds the Activity's Java sources. Add it to [dependencies]"
+        "package {0} does not depend on parallax-android (through the parallax facade), which holds the Activity's Java sources. Add parallax to [dependencies]"
     )]
     NoParallaxAndroid(String),
+    #[error(
+        "parallax-android {0} declares no Java sources in [package.metadata.parallax.android]; this cargo-parallax needs parallax 0.4 or later (docs/compatibility.md)"
+    )]
+    AndroidJavaMissing(String),
+    #[error(
+        "{plugin}: [package.metadata.parallax] does not parse: {reason}. Keys: docs/plugins.md"
+    )]
+    PluginMetadata { plugin: String, reason: String },
+    #[error("{plugin}: [package.metadata.parallax] {key} names {path}, which does not exist")]
+    PluginPathMissing {
+        plugin: String,
+        key: &'static str,
+        path: PathBuf,
+    },
+    #[error(
+        "Info.plist key {key} is set by both {first} and {second} with different values; one plugin must drop it"
+    )]
+    PluginPlistConflict {
+        key: String,
+        first: String,
+        second: String,
+    },
+    #[error(
+        "{plugin}: Info.plist key {key} is cargo parallax's own (templates/ios/Runner/Info.plist); a plugin cannot set it"
+    )]
+    PluginPlistKeyTaken { plugin: String, key: String },
+    #[error("plugin name {name:?}: {reason}")]
+    PluginName { name: String, reason: &'static str },
+    #[error("{0} already exists; cargo parallax new writes only into a new directory")]
+    DirExists(PathBuf),
     #[error(
         "no Android device online (adb devices). Start an emulator or plug in a device with USB debugging on"
     )]
@@ -154,6 +184,35 @@ pub enum CliError {
     NoArchs,
     #[error("parallax.toml: unknown macOS arch {0:?}; supported: {supported}", supported = ARCHS.map(|a| a.name).join(", "))]
     UnknownArch(String),
+    #[error(
+        "parallax.toml: macos.codesign = false and macos.signing_identity are both set; drop one (codesign = false leaves the bundle unsigned)"
+    )]
+    SignConflict,
+    #[error(
+        "parallax.toml: macos.entitlements needs macos.signing_identity (entitlements go with a Developer ID signature)"
+    )]
+    EntitlementsNeedIdentity,
+    #[error(
+        "parallax.toml: macos.signing_identity {0:?} is not a certificate name. Set it to the Developer ID certificate's name, e.g. \"Developer ID Application: Your Name (TEAMID)\" (security find-identity -v -p codesigning lists them); leave it out for an ad-hoc signature"
+    )]
+    BadSigningIdentity(String),
+    #[error(
+        "notarizing needs a Developer ID signature: set macos.signing_identity = \"Developer ID Application: Your Name (TEAMID)\" in parallax.toml (docs/cli-desktop.md)"
+    )]
+    NotarizeNeedsIdentity,
+    #[error(
+        "notarizing needs a notarytool keychain profile name: macos.notarize = {{ keychain_profile = \"<name>\" }} in parallax.toml, or --notarize <name>. Create the profile once on this Mac: xcrun notarytool store-credentials <name>"
+    )]
+    NoKeychainProfile,
+    #[error(
+        "Apple rejected {file} (notarization {status}, submission {id}). notarytool's log:\n{log}"
+    )]
+    NotarizeRejected {
+        file: PathBuf,
+        status: String,
+        id: String,
+        log: String,
+    },
     #[error(
         "package {0} has no bin target, which iOS and macOS bundle. Add src/main.rs (or a [[bin]]) that calls parallax::run"
     )]

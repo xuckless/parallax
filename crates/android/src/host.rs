@@ -310,6 +310,9 @@ impl MainThreadHost {
 /// per-app locales on API 33+ included, which the system property cosmic-text reads lacks. Unreadable: none (logged),
 /// so the fonts keep fonts.xml order.
 fn locales(env: &mut JNIEnv, tags: &JString) -> Vec<String> {
+    if tags.is_null() {
+        return Vec::new();
+    }
     match env.get_string(tags) {
         Ok(tags) => String::from(tags)
             .split(',')
@@ -317,6 +320,9 @@ fn locales(env: &mut JNIEnv, tags: &JString) -> Vec<String> {
             .map(str::to_string)
             .collect(),
         Err(error) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
             log::error!("parallax: unreadable locales, fonts keep fonts.xml order: {error}");
             Vec::new()
         }
@@ -653,6 +659,9 @@ extern "system" fn bounds_for_range(
     let (Ok(start), Ok(end)) = (usize::try_from(start), usize::try_from(end)) else {
         return JNI_FALSE;
     };
+    if start > end {
+        return JNI_FALSE;
+    }
     let mut bounds = None;
     with_window(activity, |_, window| {
         bounds = window.bounds_for_range(start..end)

@@ -10,15 +10,18 @@
 //!
 //! Dropped: the editing strategy's own editing (`enable`, `addEventHandlers`, the `input` / `selectionchange` /
 //! `keydown` handlers, the editing state, autofill forms, the framework's style; the mirror has them), the blur rule
-//! (the field deactivates when GPUI's focus leaves it), `SemanticsValidationResult` (`aria-invalid`: AccessKit's
-//! `invalid` is not in GPUI's tree), `hitTestBehavior`. Changed: the `<input>`'s value is the node's value unless the field
+//! (the field deactivates when GPUI's focus leaves it), `hitTestBehavior`. Added: the mirror also takes the field's
+//! [`ARIA_STATES`] and `aria-expanded` (a combobox's field keeps DOM focus while its listbox's option is active). Changed: the `<input>`'s value is the node's value unless the field
 //! is obscured (Flutter leaves every one empty, flutter#147200), and its font is 16 px everywhere (`_applyIosMinimumFontSize`: invisible, and
 //! no framework style ever comes).
 
 use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute, set_style};
-use super::node::{SemanticsAction, SemanticsInputType, SemanticsNodeUpdate, Tristate};
+use super::node::{
+    SemanticsAction, SemanticsInputType, SemanticsNodeUpdate, SemanticsRole, Tristate,
+};
 use super::object::{Dirty, Field};
 use super::owner::{PostUpdate, UpdateCx};
+use super::roles::{ARIA_STATES, AttributeRow, write_attributes};
 use gpui::accesskit::NodeId;
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
@@ -29,8 +32,43 @@ pub const EDITING_ELEMENT_ID: &str = "px-text-editing-element";
 /// The smallest font size that does not make iOS zoom the page when it focuses an editable element.
 const IOS_MINIMUM_EDITABLE_FONT_SIZE: &str = "16px";
 
-/// The mirror's attributes a field sets while it is active (and clears after), besides the `id`.
-const MIRROR_ATTRIBUTES: [&str; 3] = ["aria-label", "aria-description", "aria-required"];
+/// The attributes a field puts on its `<input>` and, while it is active, on the mirror (which clears them after),
+/// besides the `id` and the [`ARIA_STATES`]: name → value from the node, `None` removes it. Flutter's label,
+/// description (the hint, so validation errors passed as hints are read) and required state; Parallax's
+/// `aria-expanded` (a combobox's field, whose popup the mirror must announce) and `role="combobox"` (an editable
+/// combo box, APG's: the role on the input). Add a row to forward another.
+const FIELD_ATTRIBUTES: [AttributeRow; 5] = [
+    ("role", |n| {
+        (n.role == SemanticsRole::ComboBox).then(|| "combobox".to_string())
+    }),
+    ("aria-label", |n| n.has_label().then(|| n.label.clone())),
+    ("aria-description", |n| {
+        (!n.hint.trim().is_empty()).then(|| n.hint.clone())
+    }),
+    ("aria-required", |n| tristate(n.flags.is_required)),
+    ("aria-expanded", |n| tristate(n.flags.is_expanded)),
+];
+
+/// A flag Flutter may have no opinion on, as an ARIA boolean.
+fn tristate(value: Tristate) -> Option<String> {
+    match value {
+        Tristate::None => None,
+        Tristate::IsTrue => Some("true".into()),
+        Tristate::IsFalse => Some("false".into()),
+    }
+}
+
+/// Every attribute the mirror takes from its field, with its value.
+type MirrorAttributes = Vec<(&'static str, Option<String>)>;
+
+/// The names and values of `FIELD_ATTRIBUTES` and `ARIA_STATES` for `node`.
+fn mirror_attributes(node: &SemanticsNodeUpdate) -> MirrorAttributes {
+    FIELD_ATTRIBUTES
+        .iter()
+        .chain(ARIA_STATES.iter())
+        .map(|(name, value)| (*name, value(node)))
+        .collect()
+}
 
 /// The field whose editing the mirror is doing.
 struct ActiveTextField {
@@ -64,9 +102,17 @@ impl SemanticsTextEditingStrategy {
             .ok()
     }
 
+    /// Gives DOM focus back to GPUI's IME mirror, whose keys GPUI's listeners read (after the focused semantics
+    /// element was removed).
+    pub fn focus_mirror(&self) {
+        if let Some(mirror) = self.mirror() {
+            focus_without_scroll(&mirror);
+        }
+    }
+
     /// Attaches the field to the mirror: the mirror takes its label, description and required state and DOM focus,
     /// and the field's element owns it in place of its own `<input>`.
-    fn activate(&self, field: ActiveTextField, attributes: [Option<String>; 3]) {
+    fn activate(&self, field: ActiveTextField, attributes: MirrorAttributes) {
         let Some(mirror) = self.mirror() else {
             return log::warn!("semantics: no IME mirror to edit the text field in");
         };
@@ -80,7 +126,7 @@ impl SemanticsTextEditingStrategy {
         if let Some(other) = other {
             self.deactivate(other);
         }
-        for (name, value) in MIRROR_ATTRIBUTES.into_iter().zip(attributes) {
+        for (name, value) in attributes {
             match value {
                 Some(value) if mirror.get_attribute(name).as_deref() != Some(&value) => {
                     set_attribute(&mirror, name, &value)
@@ -116,7 +162,8 @@ impl SemanticsTextEditingStrategy {
         };
         drop(active);
         if let Some(mirror) = self.mirror() {
-            for name in MIRROR_ATTRIBUTES.into_iter().chain(["id"]) {
+            let names = FIELD_ATTRIBUTES.iter().chain(ARIA_STATES.iter());
+            for name in names.map(|(name, _)| *name).chain(["id"]) {
                 remove_attribute(&mirror, name);
             }
         }
@@ -129,10 +176,14 @@ impl SemanticsTextEditingStrategy {
 /// node is in place).
 pub struct ActivateTextField {
     field: ActiveTextField,
-    attributes: [Option<String>; 3],
+    attributes: MirrorAttributes,
 }
 
 impl ActivateTextField {
+    pub fn id(&self) -> NodeId {
+        self.field.id
+    }
+
     pub fn run(self, strategy: &SemanticsTextEditingStrategy) {
         strategy.activate(self.field, self.attributes);
     }
@@ -217,33 +268,14 @@ impl TextField {
         self.update_enabled_state(node);
         set_style(editable, "width", &format!("{}px", node.rect.width()));
         set_style(editable, "height", &format!("{}px", node.rect.height()));
-        let label = node.has_label().then(|| node.label.clone());
-        if dirty.is(Field::Label) {
-            match &label {
-                Some(label) => set_attribute(editable, "aria-label", label),
-                None => remove_attribute(editable, "aria-label"),
-            }
-        }
-        let required = match node.flags.is_required {
-            Tristate::None => None,
-            Tristate::IsTrue => Some("true".to_string()),
-            Tristate::IsFalse => Some("false".to_string()),
-        };
-        match &required {
-            Some(required) => set_attribute(editable, "aria-required", required),
-            None => remove_attribute(editable, "aria-required"),
-        }
-        // Apply hint as aria-description on the editable element so screen readers announce it along with the input
-        // field. This enables form validation errors to be announced when the error text is passed via the hint.
-        let description = (!node.hint.trim().is_empty()).then(|| node.hint.clone());
-        match &description {
-            Some(hint) => set_attribute(editable, "aria-description", hint),
-            None => remove_attribute(editable, "aria-description"),
-        }
+        // Label, hint as aria-description (so validation errors passed as hints are read), required state, and
+        // the validation result (`updateValidationResult`'s override: on the `<input>`), with Parallax's states.
+        write_attributes(editable, &FIELD_ATTRIBUTES, node);
+        write_attributes(editable, &ARIA_STATES, node);
         self.update_input_type(node);
-        if dirty.is(Field::Value) {
+        if dirty.is(Field::Value) || dirty.is(Field::Flags) {
             // An obscured field's `<input>` stays empty, as Flutter's always does: no value of a password, even a
-            // masked one, reaches the DOM.
+            // masked one, reaches the DOM (including when `is_obscured` toggles without the value changing).
             self.set_value(if node.flags.is_obscured {
                 ""
             } else {
@@ -259,7 +291,7 @@ impl TextField {
                         element: element.clone(),
                         editable_element: editable.clone(),
                     },
-                    attributes: [label, description, required],
+                    attributes: mirror_attributes(node),
                 }));
         } else if let Some(strategy) = &cx.env.text_editing {
             strategy.deactivate(node.id);

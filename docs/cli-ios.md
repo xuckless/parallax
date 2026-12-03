@@ -30,7 +30,9 @@ versions are `app.version` (else the crate's) through Flutter's build-name / bui
    `transportType` one Flutter's `IOSCoreDevice.connectionInterface` knows (`wired`, `localNetwork`; the
    `CONNECTION_INTERFACES` table), so a device devicectl only remembers is never picked unnamed; or the one named.
    `--device` needs `ios.team`.
-3. `cargo build --bin <bin> --target <t>` with `IPHONEOS_DEPLOYMENT_TARGET`; host CPU → Rust target is the row's
+3. Plugins' `.swift` and `.m` files ([plugins.md](plugins.md)) compiled for `<t>` by `xcrun swiftc` / `clang`,
+   then `cargo build --bin <bin> --target <t>` (`cargo rustc` with the objects, Swift runtime paths and frameworks as
+   link arguments when a plugin has any) with `IPHONEOS_DEPLOYMENT_TARGET`; host CPU → Rust target is the row's
    `rust_targets` (`aarch64-apple-ios-sim`, `x86_64-apple-ios` on Intel, `aarch64-apple-ios`).
 4. Writes the project to `<target dir>/parallax/ios/<package>/`: `Runner/` is deleted and every `PROJECT_FILES` row is
    rewritten, plus `Parallax/Generated.xcconfig` (binary path per SDK, versions, `DEVELOPMENT_TEAM`). `build/` stays.
@@ -55,7 +57,7 @@ Ported from Flutter's `packages/flutter_tools/templates/app/ios.tmpl` @ 3.50.1 (
 | File | Notes |
 |---|---|
 | [project.pbxproj](../crates/cli/templates/ios/Runner.xcodeproj/project.pbxproj) | One `Runner` target: "Run Script" copies `$PARALLAX_BINARY` in as the executable, then Resources. `TARGETED_DEVICE_FAMILY = "1,2"`: iPads run natively, not scaled |
-| [Info.plist](../crates/cli/templates/ios/Runner/Info.plist) | GPUI's scene delegate `GPUIIosSceneDelegate` under "Default Configuration", Flutter's orientations, 120 Hz on ProMotion phones |
+| [Info.plist](../crates/cli/templates/ios/Runner/Info.plist) | GPUI's scene delegate `GPUIIosSceneDelegate` under "Default Configuration", Flutter's orientations, 120 Hz on ProMotion phones; plugins' `info_plist` keys last |
 | [LaunchScreen.storyboard](../crates/cli/templates/ios/Runner/Base.lproj/LaunchScreen.storyboard) | White until GPUI's first frame |
 | [AppIcon Contents.json](../crates/cli/templates/ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json) | Flutter's set, verbatim; its `images` are the table of PNGs `app.icon` is rendered to (no `app.icon`: no PNGs, iOS's blank icon) |
 | [Debug/Release.xcconfig](../crates/cli/templates/ios/Parallax/) | Include `Generated.xcconfig` |

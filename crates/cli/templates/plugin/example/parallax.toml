@@ -1,0 +1,4 @@
+# cargo parallax reads this on every target (keys: Parallax's docs/cli.md).
+[app]
+name = "{{class}} example"
+id = "com.example.{{bundle}}.example"

@@ -17,6 +17,8 @@ workspace = true
 [dependencies]
 gpui.workspace = true
 parallax-platform.workspace = true
+# Grapheme clusters: what a max length counts (text_formatter.rs).
+unicode-segmentation = "1"
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

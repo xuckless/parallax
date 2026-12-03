@@ -67,9 +67,89 @@ pub fn for_native_views(current: Backend, api_level: u32) -> Option<[Backend; 2]
         .and_then(|(_, _, backends)| *backends)
 }
 
+/// Whether a live shared `GpuContext` is kept when seeding for `backends`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SeedPolicy {
+    /// Adopt any live context: opening a second window or recovering after another window already recovered,
+    /// so a fallback backend (or a native-view upgrade) is not torn down under live windows.
+    AdoptLive,
+    /// Keep only when already on `backends[0]`: upgrading GL to Vulkan for native views.
+    PreferFirst,
+}
+
+/// Whether a live shared context on `current` can be kept under `policy` and `backends`.
+pub fn keep_live(current: Option<Backend>, backends: [Backend; 2], policy: SeedPolicy) -> bool {
+    match (current, policy) {
+        (Some(_), SeedPolicy::AdoptLive) => true,
+        (Some(backend), SeedPolicy::PreferFirst) => backend == backends[0],
+        (None, _) => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keep_live_table() {
+        let vulkan_first = [Backend::Vulkan, Backend::Gl];
+        let gl_first = [Backend::Gl, Backend::Vulkan];
+        // (row name, current live backend, target backends, policy, keep?)
+        let rows = [
+            (
+                "adopt_live_keeps_preferred",
+                Some(Backend::Vulkan),
+                vulkan_first,
+                SeedPolicy::AdoptLive,
+                true,
+            ),
+            (
+                "adopt_live_keeps_fallback",
+                Some(Backend::Gl),
+                vulkan_first,
+                SeedPolicy::AdoptLive,
+                true,
+            ),
+            (
+                "adopt_live_keeps_upgraded_on_emulator",
+                Some(Backend::Vulkan),
+                gl_first,
+                SeedPolicy::AdoptLive,
+                true,
+            ),
+            (
+                "adopt_live_none_seeds",
+                None,
+                vulkan_first,
+                SeedPolicy::AdoptLive,
+                false,
+            ),
+            (
+                "prefer_first_keeps_matching",
+                Some(Backend::Vulkan),
+                vulkan_first,
+                SeedPolicy::PreferFirst,
+                true,
+            ),
+            (
+                "prefer_first_replaces_gl_for_vulkan",
+                Some(Backend::Gl),
+                vulkan_first,
+                SeedPolicy::PreferFirst,
+                false,
+            ),
+            (
+                "prefer_first_none_seeds",
+                None,
+                vulkan_first,
+                SeedPolicy::PreferFirst,
+                false,
+            ),
+        ];
+        for (name, current, backends, policy, expected) in rows {
+            assert_eq!(keep_live(current, backends, policy), expected, "{name}");
+        }
+    }
 
     #[test]
     fn native_views_rebuild_gl_on_vulkan_from_api_30() {

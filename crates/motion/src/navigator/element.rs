@@ -2,7 +2,9 @@
 // (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `_ModalScopeState._shouldIgnoreFocusRequest` (a route ignores
 // pointers while it pops or a user gesture runs) and `ModalRoute._buildModalBarrier` / `buildModalBarrier` (the
 // barrier under a route blocks the routes below while it heads forward or rests on top, coloured by `barrierColor`
-// through `barrierCurve`). Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+// through `barrierCurve`); `_ModalScope`'s `Offstage` and modal_barrier.dart's `BlockSemantics` (only the top route
+// is in the semantics tree) and `_ModalScopeState`'s focus scope (`setFirstFocus` when a route becomes current).
+// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
 //! The navigator's rendering and input glue: routes stacked as Flutter's `Overlay` paints them with their barriers,
 //! the frame ticker for their controllers, and the listeners that turn back buttons, back gestures and Cupertino's
@@ -14,15 +16,17 @@ use crate::hero::{self, HeroScope};
 use gpui::{
     AnyElement, BackGestureEvent, BackGesturePhase, BackGestureSource, Bounds, Context,
     DispatchPhase, ElementId, Hitbox, HitboxBehavior, Hsla, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, NavigationDirection, ParentElement, Pixels, Render, Styled,
-    TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, VelocityTracker,
-    VelocityTrackerKind, WeakEntity, Window, canvas, div, prelude::FluentBuilder, px,
+    MouseButton, MouseDownEvent, NavigationDirection, ParentElement, Pixels, Render,
+    StatefulInteractiveElement, Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
+    VelocityTracker, VelocityTrackerKind, WeakEntity, Window, accesskit::Role, canvas, div,
+    prelude::FluentBuilder, px,
 };
 
 use super::{
-    Back, EdgeSwipe, Navigator, RouteContext, RouteId,
+    Back, EdgeSwipe, FocusScope, Navigator, NavigatorEvent, RouteContext, RouteId,
     back::{BACK_GESTURE_WIDTH, BackInput},
     history::History,
+    may_move_focus,
     route::RouteTransition,
 };
 use crate::{
@@ -309,12 +313,22 @@ impl Navigator {
     /// Runs what a frame's tick produced, without asking for another render.
     pub(crate) fn after_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let reduce_motion = cx.reduce_motion();
+        self.scopes
+            .retain(|route, _| self.history.entries.iter().any(|entry| entry.id == *route));
+        for entry in &self.history.entries {
+            self.scopes
+                .entry(entry.id)
+                .or_insert_with(|| FocusScope::new(cx));
+        }
         for event in self.history.take_events() {
             let built = &self.built;
             self.heroes
                 .observe(&event, &self.history, reduce_motion, |route| {
                     built.has_heroes(route)
                 });
+            if let NavigatorEvent::DidChangeTop { top, previous } = &event {
+                self.move_focus(top.id, previous.as_ref().map(|route| route.id), window, cx);
+            }
             cx.emit(event);
         }
         let effects = self.history.take_effects();
@@ -327,12 +341,33 @@ impl Navigator {
         }
     }
 
+    /// A new top route takes focus (`ModalRoute.didPush` and `_routeSetState` → `setFirstFocus`): the old top's scope
+    /// remembers its focused element, the new one focuses its own (restored on pop) or itself, when
+    /// [`may_move_focus`] says so (a navigator in a hidden tab never takes focus from what shows).
+    fn move_focus(
+        &mut self,
+        top: RouteId,
+        previous: Option<RouteId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !may_move_focus(&self.focus, window, cx) {
+            return;
+        }
+        if let Some(previous) = previous.and_then(|route| self.scopes.get_mut(&route)) {
+            previous.leave(window, cx);
+        }
+        if let Some(top) = self.scopes.get(&top) {
+            top.enter(window, cx);
+        }
+    }
+
     /// Builds the visible routes, each with its [`RouteContext`] and how input reaches it.
     fn build_pages(
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Vec<(AnyElement, Stage, PageInput)> {
+    ) -> Vec<(RouteId, AnyElement, Stage, PageInput)> {
         let navigator = cx.entity().downgrade();
         let navigator_id = cx.entity_id();
         let history = &self.history;
@@ -374,7 +409,7 @@ impl Navigator {
             };
             let input = page_input(&context, barrier_color, covers_a_route);
             covers_a_route |= stage == Stage::Onstage;
-            pages.push((page, stage, input));
+            pages.push((entry.id, page, stage, input));
         }
         pages
     }
@@ -384,6 +419,7 @@ impl Render for Navigator {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tick(window, cx);
         let pages = self.build_pages(window, cx);
+        let built = pages.len();
         let handles_back = self.history.handles_back();
         // Listen while a swipe could start, and through a drag in progress (its route is no longer at rest).
         let edge_drag = self.edge_swipe == EdgeSwipe::Cupertino
@@ -424,20 +460,41 @@ impl Render for Navigator {
                 .absolute()
                 .size_0(),
             )
-            .children(pages.into_iter().map(|(page, stage, input)| {
-                div()
-                    .absolute()
-                    .inset_0()
-                    .size_full()
-                    .when(stage == Stage::Offstage, |this| this.invisible())
-                    .when_some(input.barrier, |this, color| {
-                        this.child(div().absolute().inset_0().bg(color).occlude())
-                    })
-                    .child(page)
-                    .when(input.ignore, |this| {
-                        this.child(div().absolute().inset_0().occlude())
-                    })
-            }))
+            .children(
+                pages
+                    .into_iter()
+                    .enumerate()
+                    .map(|(ix, (route, page, stage, input))| {
+                        // `ModalBarrier`'s `BlockSemantics`: a route's barrier drops the semantics of every
+                        // route below it while the route is in the overlay, popping included; `Offstage` drops
+                        // its own.
+                        let accessible = ix + 1 == built && stage == Stage::Onstage;
+                        div()
+                            .id(("navigator-route", route.0))
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .when_some(self.scopes.get(&route), |this, scope| {
+                                this.track_focus(scope.handle())
+                            })
+                            .when(stage == Stage::Offstage, |this| this.invisible())
+                            // AccessKit's `hidden` drops the subtree in every adapter (`accesskit_consumer`'s
+                            // filter, the web's semantics DOM); a node needs a role to be written.
+                            .when(!accessible, |this| this.role(Role::Group).aria_hidden(true))
+                            .when_some(input.barrier, |this, color| {
+                                this.child(div().absolute().inset_0().bg(color).occlude())
+                            })
+                            .child(page)
+                            .when(input.ignore, |this| {
+                                this.child(div().absolute().inset_0().occlude())
+                            })
+                            .children(
+                                self.scopes
+                                    .get(&route)
+                                    .and_then(FocusScope::first_focusable),
+                            )
+                    }),
+            )
             .children(hero::flight_layer(
                 self.heroes.flights(),
                 navigator_id,

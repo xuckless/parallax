@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use crate::{
     Error, a11y,
-    backend::{self, Device},
+    backend::{self, Device, SeedPolicy},
     gpui_window::{Gpui, GpuiEffect, GpuiEvent},
     haptics, keys,
     lifecycle::ActivityId,
@@ -379,6 +379,7 @@ impl ActivityWindow {
                         Some(window) => renderer::recover(
                             &self.gpu,
                             self.device.backends(),
+                            SeedPolicy::AdoptLive,
                             renderer,
                             &window,
                             size,
@@ -489,7 +490,14 @@ impl ActivityWindow {
         log::info!("parallax: native views need a surface with alpha: rebuilding on {backends:?}");
         let rebuilt = self
             .with_renderer(|renderer| {
-                renderer::recover(&self.gpu, backends, renderer, &window, size)
+                renderer::recover(
+                    &self.gpu,
+                    backends,
+                    SeedPolicy::PreferFirst,
+                    renderer,
+                    &window,
+                    size,
+                )
             })
             .unwrap_or(Err(Error::NoSurface));
         if let Err(error) = rebuilt {

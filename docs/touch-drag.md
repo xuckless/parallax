@@ -50,7 +50,7 @@ A touch the pan has not taken yet is no tap or long press once it strays past `t
 ## Who uses it
 
 The behaviour table's `SelectionRules::drag_recognizer` is a `TouchDragKind` ([behaviour.md](behaviour.md)); parallax-ext's
-`TextSelection::touch_drag_kind` returns it, and [hello's text field](../examples/hello/src/text_field.rs) competes
+`TextSelection::touch_drag_kind` returns it, and parallax-widgets' [text field](../crates/widgets/src/text_field/element.rs) competes
 with it for every touch on the field that isn't on a handle or the toolbar, then feeds the won drag to the selection
 engine as a touch press at the start and its moves ([text-selection.md](text-selection.md)).
 

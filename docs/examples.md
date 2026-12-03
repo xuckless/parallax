@@ -11,8 +11,7 @@ the next colour of `COLOURS` in [lib.rs](../examples/hello/src/lib.rs), and the 
 from a mouse, a tap or a key; a tap outside a field blurs it. A two-finger or trackpad pinch resizes the box within
 `ZOOM` and its label shows the zoom and the pinch's rotation; `hello: pinch end: …` logs each end
 ([pinch.md](pinch.md)). Hovering or long-pressing the box shows its colour as a tooltip; the long press plays the
-platform's long-press haptic ([haptics.md](haptics.md)) with no app code. It is the app of Milestone 0.1.1 in
-[ROADMAP.md](../ROADMAP.md): it opens, draws and reacts to a tap on desktop, web and Android. A dim line under the
+platform's long-press haptic ([haptics.md](haptics.md)) with no app code. It was the app of the 0.1.1 skeleton: it opens, draws and reacts to a tap on desktop, web and Android. A dim line under the
 box or grid (`Shown::guide`, in `GUIDE_TEXT`, a colour no check looks for) and one on the trace pad say what to try.
 
 Two Android checks ride along: 直骨 in `SCRIPTS` change glyph form with the app's language
@@ -24,16 +23,15 @@ and a swipe, sideways too, never does ([touch-drag.md](touch-drag.md)). Ctrl-W c
 finishes its Activity: [android-multi-window-check.md](android-multi-window-check.md)). "Record touches" swaps the window for a trace pad
 that logs every touch in the trace format ([traces.md](traces.md)). `hello: lifecycle …` logs each app lifecycle
 phase and `hello: keyboard inset …` each change of the keyboard's inset ([web-lifecycle.md](web-lifecycle.md)).
-`hello::text_field: text field selection: base..extent` logs each selection the selection engine sets, offsets only
+`hello: text field selection: base..extent` logs each selection change of a field, offsets only
 ([text-selection-tests.md](text-selection-tests.md#live-checks)).
 "Accessibility", last on the main screen, opens a screen with one of each control a screen reader reads, every node
 with a stable id, and the tables every adapter checks against ([examples-a11y.md](examples-a11y.md)).
 
-The field ([text_field.rs](../examples/hello/src/text_field.rs), configured per instance) is example-local:
-upstream GPUI has no text field outside Zed's editor (GPL, never copied), so it is upstream's `examples/input.rs`
-(Apache-2.0) cut down to one `EntityInputHandler` with UTF-16 ranges, composition and grapheme deletes; on Android
-it drives the IME ([android-text-input.md](android-text-input.md)). A paint that moves its caret calls
-`invalidate_character_coordinates`, so the web's IME mirror follows the caret ([web-text-input.md](web-text-input.md)).
+The fields are parallax-widgets' [`TextField`](../crates/widgets/src/text_field.rs) ([widgets-text-field.md](widgets-text-field.md)), each
+with its name as id, label and placeholder; `watch_field` logs their selections and submits (also for
+examples/native-view). On Android the field drives the IME ([android-text-input.md](android-text-input.md)); on
+the web its caret moves the IME mirror ([web-text-input.md](web-text-input.md)). The password field draws masked.
 
 What it shows: one shared `launch(cx)` (setup, once per process) and `open_window(cx)` (one window), and a thin entry
 point per target, all through the `parallax` facade.
@@ -46,6 +44,11 @@ point per target, all through the `parallax` facade.
 | iOS | [main.rs](../examples/hello/src/main.rs), the desktop one: `parallax::run` on UIKit | `cargo parallax run ios`: the bin inside a generated Xcode project's `Runner.app`, launched by `simctl` or `devicectl` ([cli-ios.md](cli-ios.md)) |
 
 How to build and run it on each target: [examples-run.md](examples-run.md).
+
+## Widgets
+
+[examples/widgets](../examples/widgets/): a screen per widget group of parallax-widgets and a light/dark theme
+switch, the app of Gate 8's per-widget checks ([examples-widgets.md](examples-widgets.md)).
 
 ## Native views
 

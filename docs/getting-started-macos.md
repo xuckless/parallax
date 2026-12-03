@@ -18,9 +18,9 @@ cargo parallax run macos        # or just: cargo parallax run
 ```
 
 It builds a real `<app.name>.app` in `target/parallax/macos/<package>/` (Info.plist, the icon from `app.icon`, an
-ad-hoc signature) and starts its binary, so the log streams into the terminal and Ctrl-C stops it.
-`cargo parallax build macos [--release]` stops at the bundle; double-click it or `open` it like any app.
-`cargo run -p hello` still works for a quick look, without the bundle.
+ad-hoc signature) and starts its binary, so the log streams into the terminal and Ctrl-C stops it. `cargo parallax
+build macos [--release]` stops at the bundle (open it like any app); `cargo run -p hello` skips the bundle.
+
 
 ## Keys in parallax.toml
 
@@ -32,6 +32,27 @@ codesign = true               # ad-hoc signature, so Gatekeeper opens it on this
 ```
 
 The ad-hoc signature is not a Developer ID one: a bundle copied to another Mac is still quarantined.
+
+## Ship it: Developer ID and notarization
+
+Once per Mac (needs a paid Apple Developer account; cargo-parallax never sees the credentials):
+1. Xcode → Settings → Accounts → Manage Certificates → + → **Developer ID Application**. It lands in your login
+   keychain; `security find-identity -v -p codesigning` prints its name.
+2. `xcrun notarytool store-credentials parallax-notary` and answer its prompts (Apple ID, team id, an app-specific
+   password from account.apple.com, or an App Store Connect API key). It saves them in your keychain as the profile
+   `parallax-notary`.
+
+Then, in the app's `parallax.toml` (names only):
+```toml
+[macos]
+signing_identity = "Developer ID Application: Your Name (TEAMID)"
+notarize = { keychain_profile = "parallax-notary" }   # or pass --notarize parallax-notary per build
+dmg = true                                             # optional: a notarized .dmg too
+```
+
+`cargo parallax build macos --release` signs with the hardened runtime, notarizes (a few minutes), staples the
+ticket and checks it (`spctl`: `source=Notarized Developer ID`); `--dry-run` prints the steps first. Keys, steps and
+troubleshooting: [cli-macos-signing.md](cli-macos-signing.md).
 
 ## Touch on a Mac: Sidecar and touchscreens
 
