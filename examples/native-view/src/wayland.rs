@@ -9,8 +9,8 @@ mod page;
 
 use std::sync::atomic::Ordering;
 
-use gpui_linux::NativeViewBuffers;
 use parallax::gpui::{Context, NativeView, Window};
+use parallax::linux::NativeViewBuffers;
 use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 
 use crate::demo::{

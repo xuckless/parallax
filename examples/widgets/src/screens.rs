@@ -11,8 +11,8 @@ use parallax::gpui::{
     prelude::*,
     px,
 };
-use parallax::parallax_motion::navigator::{Navigator, Route};
-use parallax::parallax_widgets::{
+use parallax::motion::navigator::{Navigator, Route};
+use parallax::widgets::{
     ActiveTheme, AppBar, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
     CloseReason, Combobox, ComboboxState, DateEntry, DatePicker, DatePickerState, DateRangePreset,
     Detent, Dialog, DropdownMenu, Granularity, HourCycle, KeyboardBehavior, LabelSide, MenuBuilder,

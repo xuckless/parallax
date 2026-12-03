@@ -19,16 +19,13 @@ use parallax::gpui::{
     TextInputConfiguration, TouchEvent, TouchPhase, TouchPinch, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, size,
 };
-use parallax::parallax_widgets::text_field::{CursorBlink, TextField, TextFieldEvent};
-use parallax::parallax_widgets::{Appearance, ControlMetrics, ControlSize, Theme};
+use parallax::widgets::text_field::{CursorBlink, TextField, TextFieldEvent};
+use parallax::widgets::{Appearance, ControlMetrics, ControlSize, Theme};
 use web_time::{Duration, Instant};
 
 use a11y::{A11yDemo, Back};
 
-// `actions!` expands to paths through a crate named `gpui`; through the facade it is `parallax::gpui`.
-use parallax::gpui;
-
-gpui::actions!(hello, [CloseWindow, FocusNext, FocusPrevious]);
+parallax::gpui::actions!(hello, [CloseWindow, FocusNext, FocusPrevious]);
 
 /// How long after Ctrl-W the window closes: time to send the app to the background first, so the Android check
 /// closes a window whose Activity is stopped (docs/android-multi-window-check.md).
@@ -64,7 +61,7 @@ pub(crate) fn field(name: &'static str, cx: &mut Context<TextField>) -> TextFiel
 
 /// The neutral light theme in hello's own colours and field size, the look its fields had before they moved into
 /// parallax-widgets: the pixel checks find their glyphs where they always were (a 48 px field, text 8 px in).
-fn hello_theme(behaviour: &parallax::parallax_platform::behaviour::Behaviour) -> Theme {
+fn hello_theme(behaviour: &parallax::platform::behaviour::Behaviour) -> Theme {
     let mut theme = Theme::neutral(Appearance::Light, behaviour);
     // (token, colour). Add a row to recolour another part.
     let colours = [
@@ -96,7 +93,7 @@ pub(crate) fn fields_line(cx: &App) -> parallax::gpui::Div {
 
 /// Sets [`hello_theme`] for this target. Also used by examples/native-view, whose iOS check shows a hello field.
 pub fn set_theme(cx: &mut App) {
-    match parallax::parallax_platform::behaviour::current_behaviour() {
+    match parallax::platform::behaviour::current_behaviour() {
         Ok(behaviour) => hello_theme(&behaviour).set(cx),
         Err(error) => log::error!("no behaviour row, so no theme: {error}"),
     }
@@ -531,7 +528,7 @@ fn trace_pad(cx: &mut Context<Hello>) -> AnyElement {
 /// window: [`open_window`] does, once on desktop and the web, once per Activity on Android
 /// (docs/android-multi-window.md).
 pub fn launch(cx: &mut App) {
-    parallax::parallax_widgets::init(cx);
+    parallax::widgets::init(cx);
     set_theme(cx);
     cx.bind_keys([
         KeyBinding::new("ctrl-w", CloseWindow, None),
@@ -588,7 +585,7 @@ const WEB_FONTS: [&[u8]; 2] = [
 #[cfg(target_family = "wasm")]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
-    parallax::parallax_platform::web_init();
+    parallax::platform::web_init();
     // parallax::run applies the platform behaviour table first (docs/behaviour.md).
     let started = parallax::run(|cx| {
         let fonts = WEB_FONTS.iter().map(|font| (*font).into()).collect();
