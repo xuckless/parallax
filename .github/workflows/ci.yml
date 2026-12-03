@@ -11,6 +11,9 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  # Nightly: every tier, and the jobs only full runs reach (the presets parity job, docs/ci-tiers.md).
+  schedule:
+    - cron: "0 3 * * *"
 
 # A newer run of the same ref and event cancels the one it supersedes (a manual run leaves the push run alone).
 concurrency:
@@ -791,6 +794,10 @@ jobs:
         run: scripts/motion-idle-check.sh x11
       # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS) and the macOS OS-UI rules (AX_OS_ROWS).
       - run: python3 -I scripts/widgets-checks.py --test
+      # Gate 10 level 2: the widgets Gallery rendered headless on lavapipe against its committed goldens
+      # (docs/presets-checks.md).
+      - if: ${{ !cancelled() }}
+        run: scripts/presets-checks.sh host
       # Every widget of examples/widgets by keyboard, mouse, touch and screen reader in Weston, read through AT-SPI.
       # Both run even when the first fails.
       - if: ${{ !cancelled() }}
@@ -807,6 +814,7 @@ jobs:
           path: |
             target/linux-run-check/
             target/widgets-checks/
+            target/presets-checks/
 
   essentials-windows:
     name: essentials windows
@@ -1016,6 +1024,68 @@ jobs:
           path: |
             target/motion-idle-check/
             target/widgets-checks/
+
+  # Gate 10 level 3 (docs/presets-checks.md): examples/widgets' Gallery and the Compose reference app (refapps/compose)
+  # on the emulator, light and dark, three shots each (the noise floor) and ours against Compose per widget crop. Runs
+  # on nightly, main and tags and when its own paths change (tier presets). Only numbers are uploaded: the shots
+  # hold the reference app's OS renders, which are never published.
+  presets:
+    name: presets android
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'presets')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21.0.13+9
+          cache: gradle
+      - run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: presets
+      # android-smoke's cached AVD.
+      - uses: actions/cache@v6.1.0
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ env.AVD_API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_PROFILE }}-runner-${{ env.AVD_RUNNER }}-${{ env.AVD_CACHE_BUMP }}
+      - if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ env.AVD_API_LEVEL }}
+          target: ${{ env.AVD_TARGET }}
+          arch: ${{ env.AVD_ARCH }}
+          profile: ${{ env.AVD_PROFILE }}
+          force-avd-creation: false
+          emulator-options: ${{ env.EMULATOR_OPTIONS }}
+          disable-animations: false
+          script: echo "AVD snapshot made for the cache"
+      - uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ env.AVD_API_LEVEL }}
+          target: ${{ env.AVD_TARGET }}
+          arch: ${{ env.AVD_ARCH }}
+          profile: ${{ env.AVD_PROFILE }}
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
+          disable-animations: true
+          script: |
+            scripts/presets-checks.sh android --runs 3 --ref compose
+            scripts/presets-checks.sh android --runs 3 --ref compose --appearance dark
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: presets-android
+          path: target/widgets-checks/android/presets/report-*.json
 
   # parallax-native-ui's checks per target (docs/native-ui-checks.md): plugins/native-ui/example/checks/expected.json
   # through widgets-checks.sh --app native-ui, each row on the targets whose route it names (the OS UI found by the
