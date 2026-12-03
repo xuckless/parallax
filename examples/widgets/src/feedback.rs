@@ -6,7 +6,7 @@ use std::time::Duration;
 use parallax::gpui::{AnyElement, Context, FocusHandle, Window, div, prelude::*};
 use parallax::widgets::{
     ActiveTheme, Badge, BadgeContent, Button, ButtonVariant, ProgressBar, Skeleton, SkeletonGroup,
-    SkeletonShape, Spinner, SpinnerLook, Status, Toast, Toasts,
+    SkeletonShape, Spinner, SpinnerLook, Status, Toast, ToastTimeout, Toasts,
 };
 
 use crate::{Demo, screens::column};
@@ -43,7 +43,7 @@ fn shown<T>(result: Result<T, parallax::widgets::Error>) {
     }
 }
 
-/// "Show toast" (an info toast), "Show error" (a danger toast with Retry) and "Upload" (a loading toast that becomes
+/// "Show toast" (an info toast, up until closed), "Show error" (a danger toast with Retry) and "Upload" (a loading toast that becomes
 /// a success); "Step" adds a quarter to the upload bar; an endless bar, both spinner looks, a loading card's
 /// skeleton; "Inbox" with an unread badge, which pressing clears.
 pub fn feedback(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
@@ -58,10 +58,13 @@ pub fn feedback(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyEleme
                 .variant(ButtonVariant::Primary)
                 .track_focus(&s.first)
                 .on_click(|_, window, cx| {
+                    // Up until closed: the widget checks read it settled however slow the reader (idb takes
+                    // 1.5-3.5 s a screen), and each check starts a fresh app.
                     let toast = Toast::new("Saved")
                         .id("toast-saved")
                         .description("The file is on this device.")
-                        .status(Status::Info);
+                        .status(Status::Info)
+                        .timeout(ToastTimeout::Never);
                     shown(Toasts::show(window, cx, toast));
                 }),
         )
