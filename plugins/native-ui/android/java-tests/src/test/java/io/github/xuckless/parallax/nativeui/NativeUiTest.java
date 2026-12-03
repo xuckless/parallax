@@ -4,6 +4,7 @@ package io.github.xuckless.parallax.nativeui;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -22,11 +23,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import io.github.xuckless.parallax.Activities;
 import io.github.xuckless.parallax.ParallaxActivity;
 import io.github.xuckless.parallax.ShadowSurfaceNatives;
+import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import org.json.JSONArray;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
@@ -188,6 +192,29 @@ public class NativeUiTest {
     assertEquals(
         List.of(Uri.parse("content://a/1"), Uri.parse("content://a/2")),
         ImagePickerModule.collectUrisFromData(several));
+  }
+
+  // Correctness review nit: a copy that cannot read its source failed silently, so the pick
+  // answered an empty file as the asset.
+  @Test
+  public void copyUriFailsInsteadOfAShortCopy() {
+    Uri missing = Uri.fromFile(new File(activity.getCacheDir(), "missing.jpg"));
+    Uri copy = Uri.fromFile(new File(activity.getCacheDir(), "copy.jpg"));
+
+    assertThrows(
+        IOException.class,
+        () -> ImagePickerModule.copyUri(missing, copy, activity.getContentResolver()));
+  }
+
+  // Correctness review nit: a null display name failed the whole pick (a NullPointerException in
+  // the extension and type lookups); it falls back to the URI's last segment.
+  @Test
+  public void nullDisplayNameIsTheLastSegment() {
+    Robolectric.setupContentProvider(NamelessProvider.class, NamelessProvider.AUTHORITY);
+    Uri uri = Uri.parse("content://" + NamelessProvider.AUTHORITY + "/media/photo.png");
+
+    assertEquals("photo.png", ImagePickerModule.getFileName(uri, activity));
+    assertEquals("png", ImagePickerModule.getMimeTypeForContent(uri, activity));
   }
 
   @Test

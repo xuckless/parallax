@@ -18,7 +18,10 @@
 // ActivityEventListener; the androidx contracts are this file's createIntent (image-picker calls
 // them); the options are mediaType and selectionLimit only; the callback gets each asset's copy,
 // name and type (Asset) or a cancel or an error message instead of a ReadableMap, on the main
-// thread (the copies are made on image-picker's single-thread executor). Dropped: the camera
+// thread (the copies are made on image-picker's single-thread executor); copyUri throws instead of
+// printing (a short copy is a failed pick, not an asset); a provider with no display name gives the
+// URI's last segment, and getAppSpecificStorageUri reads the name through getFileNameForContent
+// (its own cursor was never closed). Dropped: the camera
 // (launchCamera, the capture request codes, FileProvider URIs for the camera, saveToPhotos,
 // permissions), restrictMimeTypes, resizing and JPEG conversion, dimensions, file size, base64,
 // EXIF and video metadata, the original path; androidx's launch tab, accent colour, ordered
@@ -42,6 +45,7 @@ import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 import io.github.xuckless.parallax.ParallaxActivity;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -129,8 +133,8 @@ public class ImagePickerModule
           try {
             List<Asset> assets = getResponseAssets(fileUris, activity);
             activity.runOnUiThread(() -> callback.onAssets(assets));
-          } catch (RuntimeException exception) {
-            activity.runOnUiThread(() -> callback.onError(exception.getMessage()));
+          } catch (IOException | RuntimeException exception) {
+            activity.runOnUiThread(() -> callback.onError(String.valueOf(exception.getMessage())));
           }
         });
     executor.shutdown();
@@ -186,9 +190,12 @@ public class ImagePickerModule
     }
   }
 
-  public static void copyUri(Uri fromUri, Uri toUri, ContentResolver resolver) {
+  public static void copyUri(Uri fromUri, Uri toUri, ContentResolver resolver) throws IOException {
     try (OutputStream os = resolver.openOutputStream(toUri);
         InputStream is = resolver.openInputStream(fromUri)) {
+      if (os == null || is == null) {
+        throw new FileNotFoundException("cannot open " + (is == null ? fromUri : toUri));
+      }
 
       byte[] buffer = new byte[8192];
       int bytesRead;
@@ -196,13 +203,12 @@ public class ImagePickerModule
       while ((bytesRead = is.read(buffer)) != -1) {
         os.write(buffer, 0, bytesRead);
       }
-    } catch (IOException e) {
-      e.printStackTrace();
     }
   }
 
   // Make a copy of shared storage files inside app specific storage so that users can access it later.
-  public static Uri getAppSpecificStorageUri(Uri sharedStorageUri, Context context) {
+  public static Uri getAppSpecificStorageUri(Uri sharedStorageUri, Context context)
+      throws IOException {
     if (sharedStorageUri == null) {
       return null;
     }
@@ -210,15 +216,11 @@ public class ImagePickerModule
     String fileType = getFileTypeFromMime(contentResolver.getType(sharedStorageUri));
 
     if (fileType == null) {
-      Cursor cursor = contentResolver.query(sharedStorageUri, null, null, null, null);
-      if (cursor.moveToFirst()) {
-        int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-        String fileName = cursor.getString(nameIndex);
-        int lastDotIndex = fileName.lastIndexOf('.');
+      String fileName = getFileNameForContent(sharedStorageUri, context);
+      int lastDotIndex = fileName.lastIndexOf('.');
 
-        if (lastDotIndex != -1) {
-          fileType = fileName.substring(lastDotIndex + 1);
-        }
+      if (lastDotIndex != -1) {
+        fileType = fileName.substring(lastDotIndex + 1);
       }
     }
 
@@ -307,20 +309,21 @@ public class ImagePickerModule
     return "Unknown";
   }
 
-  private static String getFileNameForContent(Uri uri, Context context) {
+  // Never null: a provider without a display name (no cursor, no column, a null value) gives the
+  // URI's last segment, then "Unknown" (getFileName's fallback).
+  static String getFileNameForContent(Uri uri, Context context) {
     ContentResolver contentResolver = context.getContentResolver();
-    Cursor cursor = contentResolver.query(uri, null, null, null, null);
-
-    String fileName = uri.getLastPathSegment();
-    try {
-      if (cursor.moveToFirst()) {
+    String fileName = null;
+    try (Cursor cursor = contentResolver.query(uri, null, null, null, null)) {
+      if (cursor != null && cursor.moveToFirst()) {
         int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-        fileName = cursor.getString(nameIndex);
+        fileName = nameIndex < 0 ? null : cursor.getString(nameIndex);
       }
-    } finally {
-      cursor.close();
     }
-    return fileName;
+    if (fileName == null) {
+      fileName = uri.getLastPathSegment();
+    }
+    return fileName == null ? "Unknown" : fileName;
   }
 
   static List<Uri> collectUrisFromData(Intent data) {
@@ -342,7 +345,7 @@ public class ImagePickerModule
 
   // getResponseMap, keeping each asset's copy, name and type.
   static List<Asset> getResponseAssets(List<Uri> fileUris, Context context)
-      throws RuntimeException {
+      throws IOException {
     List<Asset> assets = new ArrayList<>(fileUris.size());
 
     for (int i = 0; i < fileUris.size(); ++i) {
