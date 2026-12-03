@@ -2273,7 +2273,8 @@ const ROLE_ROWS: &[Row] = &[
         "Parallax: a new root id removes the old root's element",
         |t| {
             apply(t, root_with(button(|n| n.set_label("old"))));
-            t.set_root(5);
+            // Focus moves with the root: AccessKit refuses an update whose focus is not in the tree.
+            t.set_root(5).focus(5);
             apply(t, [(5, node(Role::Window, (0.0, 0.0, 20.0, 20.0), |_| {}))]);
             assert!(
                 t.host
