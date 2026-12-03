@@ -3,10 +3,14 @@
 //! answers once through one of the `parallax_native_ui_answer_*` functions here (ios/ParallaxNativeUI.h), on the
 //! main thread GPUI runs on.
 
+use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::PathBuf;
 
-use parallax::gpui::{App, Bounds, Pixels, Point, Rgba, Window};
+use parallax::gpui::{
+    AnyElement, AnyWindowHandle, App, AsyncApp, Bounds, Hitbox, HitboxBehavior, Pixels, Point,
+    Rgba, SharedString, Window, canvas, div, point, prelude::*, px,
+};
 use parallax::widgets::jiff::civil::DateTime;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -14,9 +18,9 @@ use crate::alert::{ActionSheet, ButtonRole};
 use crate::colour::from_components;
 use crate::date::{DateMode, DatePick};
 use crate::files::{FileSource, ImageKinds, ImagePick, PickedFile};
-use crate::menu::{Grouping, MenuItemId, NativeMenuItem, rn_menu_actions};
+use crate::menu::{Grouping, MenuItemId, NativeMenuItem, OnSelect, Rows, rn_menu_actions};
 use crate::pending::{self, Answer, Outcome, Token};
-use crate::{ColourPick, Error, Share, ShareOutcome};
+use crate::{ColourPick, Error, NativeContextMenu, Share, ShareOutcome};
 
 /// UIKit's `CGRect` (four `CGFloat`s, doubles on 64-bit iOS): where a popover points.
 #[repr(C)]
@@ -128,6 +132,7 @@ unsafe extern "C" {
         supports_alpha: bool,
         anchor: CgRect,
     ) -> bool;
+    fn parallax_native_ui_context_menu_install(view: *mut c_void);
     // ios/ParallaxPresent.m
     fn parallax_native_ui_has_menu_bar() -> bool;
 }
@@ -193,6 +198,176 @@ pub(crate) fn popup_menu(
         )
     };
     Ok(())
+}
+
+/// An element's context menu as last painted: what UIKit's context menu interaction on GPUI's view asks about.
+#[derive(Clone)]
+struct Region {
+    /// GPUI's `UIView`, as an address: the interaction asks with its own view.
+    view: usize,
+    window: AnyWindowHandle,
+    id: SharedString,
+    hitbox: Hitbox,
+    items: Rows,
+    on_select: OnSelect,
+    cx: AsyncApp,
+}
+
+/// Every window's context menu regions, and the one whose menu UIKit last opened (its choice arrives after the menu
+/// closed, when a new paint may have replaced the region).
+#[derive(Default)]
+struct ContextMenus {
+    regions: Vec<Region>,
+    open: Option<Region>,
+}
+
+thread_local! {
+    /// A thread-local because the OS forces it: UIKit's interaction asks through Objective-C callbacks with no GPUI
+    /// context, on the main thread GPUI runs on (as pending.rs's slot).
+    static CONTEXT_MENUS: RefCell<ContextMenus> = RefCell::default();
+}
+
+/// `.native_context_menu` on iOS: each paint records the element's region for UIKit's context menu interaction
+/// (installed on GPUI's view once), which opens it on UIKit's own long press or secondary click, with its lifted
+/// preview. A region keeps its place by window and id; later regions are painted later, so the last one under the
+/// press is the innermost.
+pub(crate) fn context_menu(menu: NativeContextMenu) -> AnyElement {
+    let NativeContextMenu {
+        id,
+        child,
+        items,
+        on_select,
+    } = menu;
+    let region_id = id.clone();
+    div()
+        .id(id)
+        .relative()
+        .child(
+            canvas(
+                |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+                move |_, hitbox, window, cx| {
+                    let Ok(view) = ui_view(window) else {
+                        return;
+                    };
+                    let region = Region {
+                        view: view as usize,
+                        window: Window::window_handle(window),
+                        id: region_id,
+                        hitbox,
+                        items,
+                        on_select,
+                        cx: cx.to_async(),
+                    };
+                    CONTEXT_MENUS.with_borrow_mut(|menus| {
+                        menus
+                            .regions
+                            .retain(|old| !(old.window == region.window && old.id == region.id));
+                        menus.regions.push(region);
+                    });
+                    // SAFETY: GPUI's live view, on the main thread; the call adds the interaction only once.
+                    unsafe { parallax_native_ui_context_menu_install(view) };
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
+        )
+        .child(child)
+        .into_any_element()
+}
+
+/// The interaction's question: is a context menu's region under (x, y) in `view`? Writes its bounds (the lifted
+/// preview's shape) and keeps it as the open one. Regions of closed windows are dropped on the way.
+///
+/// # Safety
+/// `bounds` points at a writable `CGRect` (ParallaxMenu.swift's call).
+#[unsafe(no_mangle)]
+unsafe extern "C" fn parallax_native_ui_context_menu_at(
+    view: *mut c_void,
+    x: f64,
+    y: f64,
+    bounds: *mut CgRect,
+) -> bool {
+    let at = point(px(x as f32), px(y as f32));
+    let regions = CONTEXT_MENUS.with_borrow(|menus| menus.regions.clone());
+    let mut closed = Vec::new();
+    let found = regions
+        .iter()
+        .rev()
+        .filter(|region| region.view == view as usize)
+        .find(|region| {
+            let mut cx = region.cx.clone();
+            let hovered = region.window.update(&mut cx, |_, window, _| {
+                region.hitbox.is_hovered_at(at, window)
+            });
+            hovered.unwrap_or_else(|_| {
+                closed.push(region.window);
+                false
+            })
+        })
+        .cloned();
+    CONTEXT_MENUS.with_borrow_mut(|menus| {
+        menus
+            .regions
+            .retain(|region| !closed.contains(&region.window));
+        menus.open = found.clone();
+    });
+    let Some(region) = found else {
+        return false;
+    };
+    // SAFETY: the function's contract.
+    unsafe { *bounds = anchor(Some(region.hitbox.bounds)) };
+    true
+}
+
+/// The open menu's rows as react-native-menu's actions (JSON), built now; null when none is open or its window
+/// closed. The caller frees it with `parallax_native_ui_free_string`.
+#[unsafe(no_mangle)]
+extern "C" fn parallax_native_ui_context_menu_rows() -> *mut c_char {
+    let Some(region) = CONTEXT_MENUS.with_borrow(|menus| menus.open.clone()) else {
+        return std::ptr::null_mut();
+    };
+    let mut cx = region.cx.clone();
+    let rows = region
+        .window
+        .update(&mut cx, |_, window, cx| (region.items)(window, cx));
+    let json = rows.map(|rows| rn_menu_actions(&rows, Grouping::InlineGroups).to_string());
+    match json.ok().and_then(|json| CString::new(json).ok()) {
+        Some(json) => json.into_raw(),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// The open menu's choice: its `on_select` gets the id.
+///
+/// # Safety
+/// `id` is a NUL-terminated string that lives for the call.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn parallax_native_ui_context_menu_chosen(id: *const c_char) {
+    // SAFETY: the function's contract.
+    let Some(id) = (unsafe { text(id) }) else {
+        return;
+    };
+    let Some(region) = CONTEXT_MENUS.with_borrow(|menus| menus.open.clone()) else {
+        return;
+    };
+    let mut cx = region.cx.clone();
+    let _ = region.window.update(&mut cx, |_, window, cx| {
+        (region.on_select)(&MenuItemId::from(id), window, cx)
+    });
+}
+
+/// Frees a string Rust handed to Swift.
+///
+/// # Safety
+/// `text` came from `CString::into_raw` here and is freed once.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn parallax_native_ui_free_string(text: *mut c_char) {
+    if !text.is_null() {
+        // SAFETY: the function's contract.
+        drop(unsafe { CString::from_raw(text) });
+    }
 }
 
 /// `action_sheet`'s native arm: UIAlertController's action sheet (RCTActionSheetManager.mm). Each role is

@@ -9,9 +9,9 @@ mod checks;
 use std::fmt::Display;
 
 use parallax::gpui::{
-    App, AppContext as _, Bounds, Context, Entity, Global, KeyBinding, Menu, MenuItem, Pixels,
-    Role, SharedString, Task, WeakEntity, Window, WindowBounds, WindowOptions, div, prelude::*, px,
-    size,
+    App, AppContext as _, BackGesturePhase, Bounds, Context, Entity, Global, KeyBinding, Menu,
+    MenuItem, Pixels, Role, SharedString, Task, WeakEntity, Window, WindowBounds, WindowOptions,
+    div, prelude::*, px, size,
 };
 use parallax::platform::behaviour::current_behaviour;
 use parallax::widgets::jiff::civil::{DateTime, date};
@@ -261,9 +261,20 @@ impl Render for Demo {
                 },
             );
         let safe = window.insets().safe_area;
+        let back_demo = demo.clone();
         div()
             .id("native-ui")
             .key_context("NativeUi")
+            // iOS's edge swipe reaches GPUI beside UIKit's context menu interaction (patch 0135): the checks swipe
+            // and read this line. Other targets keep their back (Android's leaves the app).
+            .when(cfg!(target_os = "ios"), |demo| {
+                demo.on_back_gesture(move |event, _, cx| {
+                    if event.phase == BackGesturePhase::Committed {
+                        let line = "native-ui: back committed".to_string();
+                        back_demo.update(cx, |demo, cx| demo.show(line, cx));
+                    }
+                })
+            })
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
             .size_full()

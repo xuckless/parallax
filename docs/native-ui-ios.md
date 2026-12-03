@@ -11,11 +11,12 @@ and the presentation's token ([pending.rs](../plugins/native-ui/src/pending.rs))
 |---|---|---|
 | `alert`, `window.prompt` | `UIAlertController` alert | fork patch 0129 (React Native `RCTAlertManager.mm`) |
 | `action_sheet` | `UIAlertController` action sheet | React Native `RCTActionSheetManager.mm` |
-| `popup_menu`, `.native_context_menu` | `UIEditMenuInteraction` at the press | react-native-menu `RCTMenuItem.swift` (rows), glue `ParallaxMenu.swift` |
+| `popup_menu` | UIKit's context menu at the point: react-native-menu's button there, opened with `performPrimaryAction()` (iOS 17.4; before, `UIEditMenuInteraction`) | react-native-menu `MenuViewImplementation.swift`, `RCTMenuItem.swift` (rows), glue `ParallaxMenu.swift` |
+| `.native_context_menu` | one `UIContextMenuInteraction` on GPUI's view (patch 0135): UIKit's long press or secondary click over the element's region (GPUI's hit test, src/ios.rs) opens its menu, the region lifted as the preview | react-native-menu `MenuViewImplementation.swift` (`configurationForMenuAtLocation`), glue |
 | `pick_date` | `UIDatePicker` (calendar for dates, wheels for times) in a half-height sheet | datetimepicker `RNDateTimePicker.m` |
 | `share` | `UIActivityViewController` (text, link, files) | `RCTActionSheetManager.mm`, expo-sharing's file rule |
 | `pick_images` | `PHPickerViewController`, picks copied to `tmp/parallax-picked/` | react-native-image-picker `ImagePickerManager.mm` |
-| `pick_colour` | `UIColorPickerViewController` | glue (`ParallaxColourPicker.m`) |
+| `pick_colour` | `UIColorPickerViewController`: closed (its button, a swipe, a tap outside) it answers the colour chosen, `None` when none was (the web input's rule) | glue (`ParallaxColourPicker.m`) |
 | `pick_files`, `save_file`, menu bar | document picker, iPad menu bar | fork patches 0130, 0131 |
 
 **Presenting** ([ParallaxPresent.m](../plugins/native-ui/ios/ParallaxPresent.m), React Native's
@@ -23,17 +24,18 @@ and the presentation's token ([pending.rs](../plugins/native-ui/src/pending.rs))
 controller is a popover pointing at the call's `anchor` (centred with no arrow without one: colour and photos take
 none); on a phone each keeps its own style. A dismissal the controller does not report itself (a swipe down, a tap
 outside a popover) answers as a cancel. Every answer waits for its dismissal to end (`ParallaxAfterDismissal`), so the
-app may present the next item at once; a presentation UIKit refuses (one is still on screen) answers `Os`. A share
+app may present the next item at once; a presentation UIKit would refuse (one is still presenting or dismissing, asked before presenting: a remote
+controller such as the colour picker has no presenting controller until its service answers) answers `Os`. A share
 that UIKit closes after a backed-out activity, with no later call, answers `Dismissed`. Dates are Gregorian in the
-local time zone whatever the person's calendar. The menu bar route is `Native` only on an iPad (`MenuBar` probe).
+local time zone whatever the person's calendar. The menu bar route is `Native` only on an iPad (`MenuBar` probe): GPUI's
+first menu joins the app menu (macOS's rule), the others replace or join UIKit's (patch 0131).
 
 **Differences from the other targets**, by UIKit's design:
 
 | What | Why |
 |---|---|
-| Menus draw no check marks and no lifted preview | `UIEditMenuInteraction` is UIKit's only menu at a point from code; `checked` rows show as plain rows |
-| The context menu opens on GPUI's long press (or a right click), not UIKit's | `UIContextMenuInteraction` on GPUI's view is cancelled about 250 ms into the press (Wave 21 spike; Wave 22) |
-| `pick_colour` answers the colour shown when closed, never `None` | the colour picker has no cancel: closing it finishes |
+| Before iOS 17.4 a popup menu draws no check marks | `UIEditMenuInteraction` was UIKit's only menu at a point from code |
+| The edge swipe back is an owner check | idb's synthetic touches never start UIKit's screen-edge recognizer; patch 0135 keeps it GPUI's (its delegate is the view) |
 | An iPad action sheet hides its cancel action; a tap outside chooses it | UIKit's popover rule |
 
 ## Checks

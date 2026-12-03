@@ -28,7 +28,7 @@ UIViewController *_Nullable ParallaxPresentedViewController(UIView *_Nonnull vie
 // with no arrow when `anchor` is empty (React Native's rule: anchors only on iPads, where iOS 26 honours them); on
 // a phone it keeps the controller's own style. `dismissed` (may be nil) runs once when the person dismisses it
 // without the controller's own answer (a swipe down, a tap outside the popover). NO when there is no window, or when
-// UIKit refused to present (another presentation is still presenting or dismissing).
+// another presentation is still presenting or dismissing (UIKit would refuse it).
 // Answers must wait for a dismissal's completion, so the app's next presentation never meets one in progress.
 BOOL ParallaxPresent(UIViewController *_Nonnull controller, UIView *_Nonnull view, CGRect anchor,
                      void (^_Nullable dismissed)(void));

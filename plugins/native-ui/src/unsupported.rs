@@ -6,10 +6,10 @@
 #![allow(dead_code)]
 #![cfg_attr(any(target_os = "macos", target_os = "ios"), allow(unused_imports))]
 
-use parallax::gpui::{App, Pixels, Point, Window};
+use parallax::gpui::{AnyElement, App, Pixels, Point, Window};
 
 use crate::pending::Token;
-use crate::{ActionSheet, ColourPick, DatePick, Error, NativeMenuItem, Share};
+use crate::{ActionSheet, ColourPick, DatePick, Error, NativeContextMenu, NativeMenuItem, Share};
 
 fn unavailable(item: &str) -> Result<(), Error> {
     Err(Error::Unavailable {
@@ -50,4 +50,9 @@ pub(crate) fn pick_colour(
     _: ColourPick,
 ) -> Result<(), Error> {
     unavailable("colour picker")
+}
+
+/// No context menu: the element as it is.
+pub(crate) fn context_menu(menu: NativeContextMenu) -> AnyElement {
+    menu.child
 }
