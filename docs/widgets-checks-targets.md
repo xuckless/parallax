@@ -37,6 +37,11 @@ not dump, by being the only one of its class, or, with several fields on a scree
 [ios-a11y-checks.md](ios-a11y-checks.md) (idb), [web-text-input.md](web-text-input.md) (Playwright), and
 cargo-parallax on PATH.
 
+**Wayland and X11 on a desktop**: run the whole script inside a container (Weston's build dependencies, Xwayland,
+at-spi2-core, python3-pyatspi; the checkout at its own path, its `target/` on a volume of its own), never with
+`WESTON_RUN` alone: the container's own network namespace keeps Xwayland's abstract X socket apart from the
+desktop's, so the demo can never open on a display of the desktop session. The container needs a `/tmp/.X11-unix`.
+
 **macOS** is not automated: the AX API needs Accessibility access, which ssh and CI lack (as
 [a11y-checks.md](a11y-checks.md)). Owner checks below.
 
