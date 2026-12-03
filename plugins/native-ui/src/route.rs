@@ -73,16 +73,28 @@ pub enum Route {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Probe {
     Always,
+    /// The browser's inputs have `showPicker()` (date, time and colour pickers opened from code).
+    ShowPicker,
+    /// The browser has `navigator.share` (Chromium on Windows, macOS, ChromeOS and Android; Safari; not Firefox
+    /// on desktops).
+    WebShare,
 }
 
 fn holds(probe: Probe) -> bool {
     match probe {
         Probe::Always => true,
+        #[cfg(target_family = "wasm")]
+        Probe::ShowPicker => crate::web::has_show_picker(),
+        #[cfg(target_family = "wasm")]
+        Probe::WebShare => crate::web::has_share(),
+        // Only the web's rows name these probes.
+        #[cfg(not(target_family = "wasm"))]
+        Probe::ShowPicker | Probe::WebShare => false,
     }
 }
 
 use Item::*;
-use Probe::Always;
+use Probe::{Always, ShowPicker, WebShare};
 use Route::{Fallback, Native, Unsupported};
 use Target::{Android, Ios, Linux, MacOs, Web, Windows};
 
@@ -129,19 +141,23 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickImages, Linux, Always, Native),
     (PickColour, Linux, Always, Fallback),
     (FileFilters, Linux, Always, Native),
-    // The web: no native UI yet (file input, showPicker and navigator.share land with their probes).
+    // The web (web.rs): a file input, `showSaveFilePicker` or `<a download>`; `showPicker()` and `navigator.share`
+    // where the browser has them, else the widgets.
     (AppMenus, Web, Always, Fallback),
     (PopupMenu, Web, Always, Fallback),
     (ContextMenu, Web, Always, Fallback),
     (Alert, Web, Always, Fallback),
     (ActionSheet, Web, Always, Fallback),
+    (PickDate, Web, ShowPicker, Native),
     (PickDate, Web, Always, Fallback),
+    (Share, Web, WebShare, Native),
     (Share, Web, Always, Fallback),
-    (PickFiles, Web, Always, Unsupported),
-    (SaveFile, Web, Always, Unsupported),
-    (PickImages, Web, Always, Unsupported),
+    (PickFiles, Web, Always, Native),
+    (SaveFile, Web, Always, Native),
+    (PickImages, Web, Always, Native),
+    (PickColour, Web, ShowPicker, Native),
     (PickColour, Web, Always, Fallback),
-    (FileFilters, Web, Always, Unsupported),
+    (FileFilters, Web, Always, Native),
     // iOS: gpui_ios's prompt and pickers are stubs until their fork patches; no widget file browser.
     (AppMenus, Ios, Always, Fallback),
     (PopupMenu, Ios, Always, Fallback),
@@ -276,7 +292,9 @@ mod tests {
             (Alert, Some(MacOs), Native),
             (Alert, Some(Linux), Fallback),
             (PickFiles, Some(Linux), Native),
-            (PickFiles, Some(Web), Unsupported),
+            (PickFiles, Some(Web), Native),
+            // A probe that fails (always on the host): the item's `Always` row.
+            (Share, Some(Web), Fallback),
             (AppMenus, Some(Android), Unsupported),
             (Alert, None, Unsupported),
         ];

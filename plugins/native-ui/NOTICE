@@ -11,3 +11,8 @@ opened at the point. Apache License 2.0 (LICENSE-GPUI-KIT). Copyright 2024 Longb
 The per-OS ports of Wave 21's lanes add their credits here: React Native (MIT, LICENSE-REACT-NATIVE;
 Copyright (c) Meta Platforms, Inc. and affiliates) and Chromium's share and
 colour glue (BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2015 The Chromium Authors). Ledgers: third_party/*/PORTED.md.
+
+The web's pickers and share (src/web.rs) port flutter/packages file_selector_web (BSD 3-Clause, LICENSE-FLUTTER;
+Copyright 2013 The Flutter Authors), fluttercommunity/plus_plugins share_plus_web (BSD 3-Clause,
+LICENSE-PLUS-PLUGINS; Copyright 2017, the Flutter project authors) and rfd's web download (MIT, LICENSE-RFD;
+Copyright (c) 2022 Bartłomiej Maryńczak).

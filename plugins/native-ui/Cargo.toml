@@ -33,7 +33,11 @@ ashpd = { version = "0.13", default-features = false, features = ["async-io", "e
 [target.'cfg(target_family = "wasm")'.dependencies]
 js-sys = "0.3"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Blob", "File"] }
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+  "Blob", "BlobPropertyBag", "CssStyleDeclaration", "Document", "Element", "Event", "EventTarget", "File", "FileList",
+  "HtmlAnchorElement", "HtmlElement", "HtmlInputElement", "Navigator", "Url", "Window",
+] }
 
 [dev-dependencies]
 # GPUI's test platform (`#[parallax::gpui::test]`): every fallback driven by keyboard, mouse, touch and screen reader.

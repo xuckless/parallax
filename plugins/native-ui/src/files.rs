@@ -221,8 +221,17 @@ fn picker_error(error: impl std::fmt::Display) -> Error {
     }
 }
 
-/// Opens GPUI's file dialog (with the filters, where the fork has them) and answers into `token`.
-fn open_paths(cx: &mut App, token: Token, multiple: bool, filters: Vec<PathFilter>) {
+/// Opens GPUI's file dialog (with the filters, where the fork has them) and answers into `token`; on the web, the
+/// browser's file input (web.rs), as gpui_web has no file dialog.
+fn open_paths(
+    cx: &mut App,
+    token: Token,
+    multiple: bool,
+    filters: Vec<PathFilter>,
+) -> Result<(), Error> {
+    if cfg!(target_family = "wasm") {
+        return crate::web::pick_files(token, multiple, &filters);
+    }
     let options = PathPromptOptions {
         files: true,
         directories: false,
@@ -241,6 +250,7 @@ fn open_paths(cx: &mut App, token: Token, multiple: bool, filters: Vec<PathFilte
         pending::finish(token, outcome);
     })
     .detach();
+    Ok(())
 }
 
 /// Shows the OS's open dialog. Answers the picked files; an empty list when the person dismissed it.
@@ -254,10 +264,7 @@ pub fn pick_files(
             window,
             cx,
             Item::PickFiles,
-            move |token, _, cx| {
-                open_paths(cx, token, pick.multiple, pick.filters);
-                Ok(())
-            },
+            move |token, _, cx| open_paths(cx, token, pick.multiple, pick.filters),
             files,
             Vec::new(),
         ),
@@ -282,8 +289,7 @@ pub fn pick_images(
             cx,
             Item::PickImages,
             move |token, _, cx| {
-                open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds));
-                Ok(())
+                open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds))
             },
             files,
             Vec::new(),
@@ -308,6 +314,9 @@ pub fn save_file(
             cx,
             Item::SaveFile,
             move |token, _, cx| {
+                if cfg!(target_family = "wasm") {
+                    return crate::web::save_file(token, save);
+                }
                 // The dialog opens in the home folder; the OS remembers the last one where it can.
                 let start = std::env::home_dir().unwrap_or_default();
                 let chosen = cx.prompt_for_new_path_filtered(

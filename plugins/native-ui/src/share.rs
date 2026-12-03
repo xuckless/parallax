@@ -6,7 +6,8 @@ use parallax::gpui::{App, Bounds, Pixels, SharedString, Task, Window};
 
 use crate::fallback;
 use crate::pending::{self, Answer};
-use crate::route::require;
+use crate::route::{Drawn, require};
+use crate::web;
 use crate::{Error, Item};
 
 /// Something to share ([`share`]): text, a link and files, any of them.
@@ -80,16 +81,25 @@ pub enum ShareOutcome {
 
 /// Shows the share sheet.
 pub fn share(window: &mut Window, cx: &mut App, share: Share) -> Task<Result<ShareOutcome, Error>> {
-    // No target routes it natively yet: the lanes that land UIActivityViewController, ACTION_SEND,
-    // NSSharingServicePicker, the Windows share window and navigator.share give `Drawn::Native` its own arm here.
-    if let Err(error) = require(Item::Share) {
-        return Task::ready(Err(error));
-    }
+    // Native on the web (`navigator.share`; share_plus's rule: what `canShare` refuses gets the fallback sheet);
+    // the lanes that land UIActivityViewController, ACTION_SEND, NSSharingServicePicker and the Windows share
+    // window add their target to the native arm.
+    let drawn = match require(Item::Share) {
+        Ok(drawn) => drawn,
+        Err(error) => return Task::ready(Err(error)),
+    };
     pending::present(
         window,
         cx,
         Item::Share,
-        move |token, window, cx| fallback::share(window, cx, token, share),
+        move |token, window, cx| match drawn {
+            Drawn::Native => match web::share(token, &share) {
+                Ok(true) => Ok(()),
+                Ok(false) => fallback::share(window, cx, token, share),
+                Err(error) => Err(error),
+            },
+            Drawn::Fallback => fallback::share(window, cx, token, share),
+        },
         |answer| match answer {
             Answer::Share(outcome) => Some(outcome),
             _ => None,

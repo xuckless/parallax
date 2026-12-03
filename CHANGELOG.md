@@ -13,6 +13,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (`Error::Busy`). The OS's UI where Parallax drives it today (macOS and Windows alerts and file dialogs, the Linux
   portal, the macOS menu bar), parallax-widgets fallbacks elsewhere; Wave 21's lanes add the rest. Apps add
   `parallax-native-ui = "0.4"` beside `parallax`.
+- `parallax-native-ui` on the web (docs/native-ui-web.md): `pick_files` and `pick_images` through a file input
+  (`accept` from the filters), `save_file` through `showSaveFilePicker` or an `<a download>`, `pick_date` and
+  `pick_colour` through `showPicker()` (opaque colours) and `share` through `navigator.share` where the browser has
+  them (route probes; the widgets fallbacks otherwise); a call outside user activation answers
+  `Error::NeedsUserActivation`. Ported from file_selector_web, share_plus_web and rfd.
 
 - Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
   `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
