@@ -77,7 +77,11 @@ case $target in
     serial=${device:-${ANDROID_SERIAL:-}}
     [[ -n $serial ]] || serial=$(only_device widgets-checks ANDROID_SERIAL)
     (cd "$repo/examples/widgets" && cargo parallax build android) | tee "$WIDGETS_OUT/build.log"
-    "$adb" -s "$serial" install -r "$(sed -n 's/^cargo parallax: built //p' "$WIDGETS_OUT/build.log")" >/dev/null
+    apk=$(sed -n 's/^cargo parallax: built //p' "$WIDGETS_OUT/build.log")
+    # An install over the demo signed with another key (a release build) fails: uninstall it first, as `cargo
+    # parallax run android` does.
+    "$adb" -s "$serial" install -r "$apk" >/dev/null 2>&1 ||
+      { "$adb" -s "$serial" uninstall io.github.xuckless.parallax.widgets >/dev/null; "$adb" -s "$serial" install "$apk" >/dev/null; }
     # uiautomator dumps only what is on screen and the harness does not scroll: a display as tall as the longest
     # screen (the Dates screen ends near 2200 px) shows every row. The device's own size comes back on exit.
     "$adb" -s "$serial" shell wm size 1080x4200
