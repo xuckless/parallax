@@ -69,10 +69,9 @@ each, about 12 minutes a run: 5/5 runs 179 pass, 12 skip, 0 fail on both. No row
 flaky. CI `linux-touch` passed on e3b65c4 (run 47006500686). Windows failed deterministically on that run: UI
 Automation's screen coordinates were used as client-area coordinates (fixed in ff422aa).
 
-Windows on CI (`essentials-windows`), after UI Automation's bounds were fixed (0764106e): `toast/mouse/click shows it, its
-close button closes it` failed once (`toast-saved present`, run 47038141723) and passed in runs 47029873102 and
-47034550232 at the same layout; its touch row passed every time. Suspected: the close button's bounds read while the
-toast still slides in. A failed row's dump now holds where each pointer step landed (`steps`) beside the final tree.
+Windows CI (`essentials-windows`): `toast/mouse/click shows it, its close button closes it` failed in runs 47038141723
+and 47049557022 (passed in 47029873102, 47034550232): the close button was clicked at y 1007, below the window, while
+the toast still slid in (it rests at 929); a failed row's dump holds where each pointer step landed (`steps`).
 
 ## Why the failures fail
 
