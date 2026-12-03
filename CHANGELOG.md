@@ -7,6 +7,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Fixed
+
+- `parallax-motion`: `Motion::to` with the target the motion rests at or already heads to is a no-op (Flutter's
+  `animateTo` and implicit-animation rule). It restarted the motion, so a view that retargets on every render, as
+  `TextField` does with its outline and error fade, asked for a frame forever: any window with a text field redrew
+  at the frame rate while idle (29 frames/s in an unfocused window headless on Wayland and X11, 0 now; idle CPU
+  1.6–2.9% to 0.0–0.2%).
+
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
 The first line under the API rule (docs/api-stability.md): apps and plugins depend on `parallax` alone, its own API
