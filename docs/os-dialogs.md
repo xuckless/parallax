@@ -40,7 +40,8 @@ with no filters, as macOS, Windows and Linux do.
 (React Native's RCTAlertController):
 `msg` the title, `detail` the message, answers as actions in order; the tapped one's index is the answer. The cancel
 answer gets the cancel style (only the first: UIKit allows one), the first other answer is `preferredAction`, no
-answers is one "OK" (React Native's RCTAlertManager rules). The level isn't shown (iOS 17 has no severity).
+answers is one "OK" (React Native's RCTAlertManager rules). The level isn't shown (iOS 17 has no severity). The alert
+window is freed after a tap, or when its scene disconnects with the alert still up.
 
 ## iOS document picker (patch [0130](../patches/0130-ios-document-picker.patch))
 
