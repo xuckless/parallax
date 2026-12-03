@@ -500,9 +500,10 @@ pub(crate) fn share(
 ) -> Result<(), Error> {
     let body = share.body();
     let files = share.files;
-    let guard = Guard::new(token);
+    let guard = Rc::new(Guard::new(token));
     Modals::open(window, cx, move |dialog: Dialog, _, _| {
-        // The sheet owns the presentation: closed by the app, it is cancelled.
+        // The sheet owns the presentation: closed by the app, it is cancelled (the Email row keeps it while the
+        // portal answers).
         let _owner = &guard;
         let copy = (!body.is_empty()).then(|| {
             let body = body.clone();
@@ -525,7 +526,7 @@ pub(crate) fn share(
             .children(summary.map(|summary| div().child(summary)))
             .on_close(move |_, _, _| pending::finish(token, Outcome::Cancelled))
             .children(copy)
-            .children(email_row(token, &body, &files))
+            .children(email_row(&guard, &body, &files))
             .footer(footer_button(
                 "native-ui-share-cancel".into(),
                 "Cancel".into(),
@@ -546,14 +547,14 @@ fn files_summary(files: &[PathBuf]) -> Option<String> {
 
 /// Linux's Email row: the desktop portal's Email request with the body and the files attached.
 #[cfg(target_os = "linux")]
-fn email_row(token: Token, body: &str, files: &[PathBuf]) -> Option<Button> {
-    let (body, files) = (body.to_string(), files.to_vec());
+fn email_row(guard: &Rc<Guard>, body: &str, files: &[PathBuf]) -> Option<Button> {
+    let (body, files, guard) = (body.to_string(), files.to_vec(), guard.clone());
     Some(footer_button(
         "native-ui-share-email".into(),
         "Email".into(),
         ButtonVariant::Secondary,
         move |_, cx| {
-            let (body, files) = (body.clone(), files.clone());
+            let (body, files, guard) = (body.clone(), files.clone(), guard.clone());
             cx.spawn(async move |_| {
                 let outcome = match email(body, files).await {
                     Ok(()) => Outcome::Done(Answer::Share(ShareOutcome::Shared {
@@ -561,7 +562,7 @@ fn email_row(token: Token, body: &str, files: &[PathBuf]) -> Option<Button> {
                     })),
                     Err(error) => Outcome::Failed(error),
                 };
-                pending::finish(token, outcome);
+                guard.finish(outcome);
             })
             .detach();
         },
@@ -569,7 +570,7 @@ fn email_row(token: Token, body: &str, files: &[PathBuf]) -> Option<Button> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn email_row(_: Token, _: &str, _: &[PathBuf]) -> Option<Button> {
+fn email_row(_: &Rc<Guard>, _: &str, _: &[PathBuf]) -> Option<Button> {
     None
 }
 

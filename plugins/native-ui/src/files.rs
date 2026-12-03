@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 
-#[cfg(not(target_family = "wasm"))]
 use parallax::gpui::AppContext as _;
 #[cfg(target_family = "wasm")]
 use parallax::gpui::AsyncApp;

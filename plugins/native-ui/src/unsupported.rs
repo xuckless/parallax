@@ -2,10 +2,9 @@
 //! an item here (its row is `Fallback` or `Unsupported`), so each answers `Unavailable` should a row and this list
 //! ever disagree.
 
-#![cfg_attr(
-    any(target_os = "macos", target_os = "ios"),
-    allow(dead_code, unused_imports)
-)]
+// Each target uses the stubs for the items it has no OS UI for (macOS and iOS none).
+#![allow(dead_code)]
+#![cfg_attr(any(target_os = "macos", target_os = "ios"), allow(unused_imports))]
 
 use parallax::gpui::{App, Pixels, Point, Window};
 
