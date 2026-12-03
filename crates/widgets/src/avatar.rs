@@ -26,11 +26,17 @@ use crate::{
 /// How big an avatar is: a row of the theme's `lists.avatar_sizes`, or any size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AvatarSize {
+    /// The theme's smallest size.
     XSmall,
+    /// The theme's small size.
     Small,
+    /// The theme's medium size (the default).
     Medium,
+    /// The theme's large size.
     Large,
+    /// The theme's largest size.
     XLarge,
+    /// Any diameter.
     Custom(Pixels),
 }
 
@@ -51,9 +57,13 @@ impl AvatarSize {
 /// A presence shown as a dot at the avatar's bottom trailing corner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AvatarStatus {
+    /// Online and available.
     Online,
+    /// Away from the device.
     Away,
+    /// Busy: do not disturb.
     Busy,
+    /// Not online.
     Offline,
 }
 
@@ -82,6 +92,7 @@ impl AvatarStatus {
 
 /// An avatar's pieces, for [`Avatar::part`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AvatarPart {
     /// The round box (GPUI's [`Styled`] on the avatar styles it too).
     Root,
@@ -95,7 +106,7 @@ pub enum AvatarPart {
 
 /// The initials of a name: the first letters of its first two words, or its first two letters (gpui-kit's
 /// `extract_text_initials`), upper case.
-pub fn initials(name: &str) -> String {
+pub(crate) fn initials(name: &str) -> String {
     let words: String = name
         .split_whitespace()
         .filter_map(|word| word.chars().next())
@@ -132,6 +143,7 @@ impl Default for Avatar {
 }
 
 impl Avatar {
+    /// An empty medium avatar: set a picture, a name or an icon.
     pub fn new() -> Self {
         Self {
             id: None,
@@ -172,6 +184,7 @@ impl Avatar {
         self
     }
 
+    /// How big the avatar is (default: medium).
     pub fn size(mut self, size: AvatarSize) -> Self {
         self.size = size;
         self
@@ -321,6 +334,7 @@ pub struct AvatarGroup {
 }
 
 impl AvatarGroup {
+    /// An empty group of medium avatars showing up to 3; `id` keys its element.
     pub fn new(id: impl Into<gpui::ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -333,11 +347,13 @@ impl AvatarGroup {
         }
     }
 
+    /// Adds `avatar` to the end of the row.
     pub fn child(mut self, avatar: Avatar) -> Self {
         self.avatars.push(avatar);
         self
     }
 
+    /// Adds `avatars` to the end of the row.
     pub fn children(mut self, avatars: impl IntoIterator<Item = Avatar>) -> Self {
         self.avatars.extend(avatars);
         self
@@ -362,9 +378,18 @@ impl AvatarGroup {
     }
 
     /// The group's accessible name (a list of the people, "Alice, Bob and 3 more").
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 }
 
@@ -375,7 +400,7 @@ impl Styled for AvatarGroup {
 }
 
 /// How many avatars show and how many the "+N" counts: (shown, more).
-pub fn group_split(count: usize, limit: usize) -> (usize, usize) {
+pub(crate) fn group_split(count: usize, limit: usize) -> (usize, usize) {
     let shown = count.min(limit);
     (shown, count - shown)
 }

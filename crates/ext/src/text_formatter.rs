@@ -19,8 +19,11 @@ use crate::text_selection::Selection;
 /// Flutter's `TextEditingValue`: the text, its selection and the IME's composing range (`None`: not composing).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TextEditingValue {
+    /// The field's text.
     pub text: String,
+    /// The selection, in UTF-8 byte offsets.
     pub selection: Selection,
+    /// The IME's composing range (`None`: not composing).
     pub composing: Option<Range<usize>>,
 }
 

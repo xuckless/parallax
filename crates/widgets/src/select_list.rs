@@ -74,7 +74,7 @@ pub(crate) fn init(cx: &mut App) {
 }
 
 /// APG: Page Up and Page Down jump ten options.
-pub const PAGE_SIZE: usize = 10;
+pub(crate) const PAGE_SIZE: usize = 10;
 
 /// The glyphs the list draws: the trigger's caret, the clear button and the chosen row's check (gpui-kit's
 /// `IconName::ChevronDown`, `Close` and `Check`).
@@ -84,6 +84,7 @@ const CHECK: &str = "✓";
 
 /// One option: the value it stands for, what it reads as, and how it is drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SelectItem {
     /// What the option stands for: a select keeps its choice by value when its options change. The label unless
     /// set.
@@ -97,10 +98,12 @@ pub struct SelectItem {
     /// The title of the group the option is in (gpui-kit's `SelectGroup`). Options with the same group sit
     /// together; a new group starts with a divider and, unless its title is empty, a header row.
     pub group: Option<SharedString>,
+    /// Drawn muted; the keyboard skips it and it cannot be chosen.
     pub disabled: bool,
 }
 
 impl SelectItem {
+    /// An option with this label, which is also its value.
     pub fn new(label: impl Into<SharedString>) -> Self {
         let label = label.into();
         Self {
@@ -113,16 +116,19 @@ impl SelectItem {
         }
     }
 
+    /// Sets the value it stands for, when it differs from the label.
     pub fn value(mut self, value: impl Into<SharedString>) -> Self {
         self.value = value.into();
         self
     }
 
+    /// Adds a muted second line under the label.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
     }
 
+    /// Adds a leading glyph or emoji.
     pub fn icon(mut self, icon: impl Into<SharedString>) -> Self {
         self.icon = Some(icon.into());
         self
@@ -150,6 +156,7 @@ pub type RenderItem = Rc<dyn Fn(&SelectItem, &mut Window, &mut App) -> AnyElemen
 /// `Invalid`, `Disabled`; an option's `Hovered` (pointer), `Selected` (the highlighted one), `Checked` (the chosen
 /// one), `Disabled`; the surface's and loading row's `Busy` (loading).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SelectPart {
     /// The select's trigger box (a combobox's field draws itself).
     Trigger,
@@ -181,6 +188,7 @@ pub enum SelectPart {
 /// `motion.hover`), so an app restyles every list with the theme; one widget overrides with `.motion(|m| …)`.
 /// Reduced motion still applies (parallax-motion's `MotionKind` table).
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SelectMotion {
     /// The list appearing (its opacity 0 → 1).
     pub open: Transition,
@@ -200,16 +208,19 @@ impl SelectMotion {
         }
     }
 
+    /// Sets how the list appears.
     pub fn open(mut self, transition: impl Into<Transition>) -> Self {
         self.open = transition.into();
         self
     }
 
+    /// Sets how the list goes away.
     pub fn close(mut self, transition: impl Into<Transition>) -> Self {
         self.close = transition.into();
         self
     }
 
+    /// Sets how the highlight fades in on a newly active option.
     pub fn highlight(mut self, transition: impl Into<Transition>) -> Self {
         self.highlight = transition.into();
         self
@@ -230,7 +241,7 @@ pub fn starts_with(item: &SelectItem, query: &str) -> bool {
 }
 
 /// The indices of the options `filter` keeps for `query`: APG list autocomplete.
-pub fn matches(
+pub(crate) fn matches(
     items: &[SelectItem],
     query: &str,
     filter: &dyn Fn(&SelectItem, &str) -> bool,
@@ -245,7 +256,7 @@ pub fn matches(
 
 /// Where the active option goes. Indices are into the list as shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target {
+pub(crate) enum Target {
     /// The committed option, else the first enabled one.
     Selected,
     First,
@@ -260,7 +271,7 @@ pub enum Target {
 
 /// The popup's state: closed, or open with an active (visually focused) option.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ListPopup {
+pub(crate) enum ListPopup {
     Closed,
     Open { active: Option<usize> },
 }
@@ -280,7 +291,7 @@ impl ListPopup {
 
 /// What a key, a pointer or the controlled root asks of the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ListInput {
+pub(crate) enum ListInput {
     /// Open with the active option at the target.
     Open(Target),
     /// Move the active option while open (keys, code): the list scrolls it into view.
@@ -307,7 +318,7 @@ impl ListInput {
 /// more are coming. An empty list does not open unless it is loading (React Aria). Inputs that do not apply to the
 /// state are rejected: the state comes back unchanged and nothing is committed. Every pair is listed, so a new
 /// input or state must say what it does here.
-pub fn transition(
+pub(crate) fn transition(
     popup: ListPopup,
     input: ListInput,
     selected: Option<usize>,
@@ -346,7 +357,7 @@ pub(crate) const LISTBOX: Rule = Rule {
 };
 
 /// Where `target` puts the active option, from `from`. Disabled options are skipped; a move past either end stays.
-pub fn resolve(
+pub(crate) fn resolve(
     target: Target,
     from: Option<usize>,
     selected: Option<usize>,
@@ -369,11 +380,11 @@ pub fn resolve(
     }
 }
 
-pub use crate::type_ahead::{TypeAhead, type_ahead};
+pub(crate) use crate::type_ahead::{TypeAhead, type_ahead};
 
 /// One line of the drawn list. Every line is one row tall (the list is a `uniform_list`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Line {
+pub(crate) enum Line {
     /// A group's title: not an option, not focusable, not counted in the set.
     Header { title: SharedString, divider: bool },
     /// The option at this row of the list as shown.
@@ -385,7 +396,7 @@ pub enum Line {
 /// The lines for options in these groups (one entry per option shown): a group starts where the title changes,
 /// with a divider above it (but not above the first line) and a header row unless the title is empty or none.
 /// `loading` adds a loading line at the end.
-pub fn lines(groups: &[Option<&str>], loading: bool) -> Vec<Line> {
+pub(crate) fn lines(groups: &[Option<&str>], loading: bool) -> Vec<Line> {
     let mut lines = Vec::with_capacity(groups.len() + 1);
     for (row, group) in groups.iter().enumerate() {
         let starts = row > 0 && groups[row - 1] != *group;

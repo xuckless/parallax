@@ -112,7 +112,7 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
         });
     let settings = List::new("lists-settings")
         .accessibility_id("lists-settings")
-        .label("Settings list")
+        .accessibility_label("Settings list")
         .list_style(ListStyle::InsetGrouped)
         .section(
             ListSection::new("section-connections")
@@ -149,7 +149,7 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
         );
     // After the inbox, so the rows above keep their Tab order.
     let favourites = List::new("lists-favourites")
-        .label("Favourites")
+        .accessibility_label("Favourites")
         .list_style(ListStyle::InsetGrouped)
         .section(
             ListSection::new("section-favourites")
@@ -174,7 +174,7 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
         );
     let card = Card::new("card-trip")
         .accessibility_id("card-trip")
-        .label("Lisbon trip")
+        .accessibility_label("Lisbon trip")
         .header("Lisbon")
         .child("Three days by the sea")
         .on_click(cx.listener(|demo, _, _, cx| record(demo, "Opened Lisbon trip", cx)));
@@ -193,7 +193,7 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
         .child(
             AvatarGroup::new("avatars-team")
                 .accessibility_id("avatars-team")
-                .label("Team")
+                .accessibility_label("Team")
                 .size(AvatarSize::Small)
                 .children(team),
         )
@@ -208,7 +208,7 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
     let demo_entity = cx.entity().downgrade();
     let inbox = VirtualList::new("inbox", &s.inbox)
         .accessibility_id("inbox")
-        .label("Inbox")
+        .accessibility_label("Inbox")
         .h(px(170.))
         .text_value({
             let mail = s.mail.clone();
@@ -294,7 +294,7 @@ pub fn lists(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement 
         .child(
             ScrollView::new("lists-scroll")
                 .accessibility_id("lists-scroll")
-                .label("Settings")
+                .accessibility_label("Settings")
                 .h(px(190.))
                 .child(settings),
         )

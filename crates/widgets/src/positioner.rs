@@ -68,6 +68,7 @@ impl Mirror for Align {
 
 /// The bounds a popup resolved to, and the side it ended up on.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ResolvedPosition {
     /// Final popup bounds in window coordinates.
     pub bounds: Bounds<Pixels>,

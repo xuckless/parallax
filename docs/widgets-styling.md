@@ -1,8 +1,8 @@
 # Styling and motion contract
 
 Every [parallax-widgets](widgets.md) widget's look and motion can be changed by the app; nothing is locked in. The
-shared pieces live in [state_style.rs](../crates/widgets/src/state_style.rs): `State`, `PartStyles<P>`, `StateStyle`,
-`Customize<T>`. [`Button`](../crates/widgets/src/button.rs) is the reference implementation.
+shared pieces live in [state_style.rs](../crates/widgets/src/state_style.rs): `State` and `StateStyle` (public), and
+the crate-internal `PartStyles<P>` and `Customize<T>` a widget stores them in. [`Button`](../crates/widgets/src/button.rs) is the reference implementation.
 
 ## Layering (one fixed order)
 

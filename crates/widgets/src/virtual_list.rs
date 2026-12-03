@@ -115,11 +115,14 @@ pub(crate) fn init(cx: &mut App) {
 /// A row by its section and its place in the section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RowIndex {
+    /// The section, from 0.
     pub section: usize,
+    /// The row's place in its section, from 0.
     pub row: usize,
 }
 
 impl RowIndex {
+    /// Row `row` of section `section`.
     pub fn new(section: usize, row: usize) -> Self {
         Self { section, row }
     }
@@ -138,6 +141,7 @@ pub enum SelectionMode {
 
 /// What a virtual list tells the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VirtualListEvent {
     /// The row was clicked, tapped or had Enter pressed on it (React Aria's `onAction`).
     Activate(RowIndex),
@@ -256,7 +260,7 @@ impl Layout {
 
 /// A key that moves the highlight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Move {
+pub(crate) enum Move {
     Up,
     Down,
     PageUp,
@@ -388,6 +392,7 @@ impl VirtualListState {
         self
     }
 
+    /// How rows are chosen: not at all, one at a time or many.
     pub fn selection_mode(mut self, mode: SelectionMode) -> Self {
         self.mode = mode;
         self
@@ -414,6 +419,7 @@ impl VirtualListState {
         self.selected.iter().copied()
     }
 
+    /// Whether `row` is chosen.
     pub fn is_selected(&self, row: RowIndex) -> bool {
         self.selected.contains(&row)
     }
@@ -601,6 +607,7 @@ pub struct VirtualList {
 }
 
 impl VirtualList {
+    /// A list showing `state`'s rows; `id` keys its element.
     pub fn new(id: impl Into<ElementId>, state: &Entity<VirtualListState>) -> Self {
         Self {
             id: id.into(),
@@ -683,11 +690,13 @@ impl VirtualList {
         self
     }
 
+    /// Plain, grouped or inset grouped (default plain).
     pub fn list_style(mut self, style: ListStyle) -> Self {
         self.list_style = style;
         self
     }
 
+    /// The lines between rows (default inset).
     pub fn separators(mut self, separators: Separators) -> Self {
         self.separators = separators;
         self
@@ -712,9 +721,18 @@ impl VirtualList {
     }
 
     /// The list's accessible name.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// The identifier accessibility clients and UI tests see for the list (its refresh button: the id and `-refresh`).
@@ -1301,7 +1319,7 @@ mod tests {
             let (built, refreshes) = (self.built.clone(), self.refreshes.clone());
             let deleted = self.deleted.clone();
             let list = VirtualList::new("inbox", &self.state)
-                .label("Inbox")
+                .accessibility_label("Inbox")
                 .size_full()
                 .row(move |ix, _, _| {
                     built.set(built.get() + 1);

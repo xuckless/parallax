@@ -49,6 +49,7 @@ type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 /// A popover's pieces, for [`Popover::part`] and [`Popover::part_state`]. The trigger is the app's element, and GPUI's
 /// [`Styled`] on the popover styles the box around it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PopoverPart {
     /// The dialog panel: fill, border, radius, shadow, padding, size.
     Surface,
@@ -56,6 +57,7 @@ pub enum PopoverPart {
 
 /// The transitions a popover runs; defaults from `theme.motion`. Change them with [`Popover::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct PopoverMotion {
     /// The content fading in (`theme.motion.open`).
     pub open: Transition,
@@ -106,6 +108,7 @@ pub struct PopoverState {
 }
 
 impl PopoverState {
+    /// A popover's state, open at once when `default_open` (shown without animating in).
     pub fn new(default_open: bool, cx: &mut App) -> Self {
         let reduce_motion = cx.theme().motion.reduce_motion;
         Self {
@@ -122,6 +125,7 @@ impl PopoverState {
         }
     }
 
+    /// Whether the popover is open (false while it fades out after closing).
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -131,6 +135,7 @@ impl PopoverState {
         self.open || self.reveal.value() > 0.
     }
 
+    /// Closes the popover if open, giving focus back to where it was before.
     pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.open {
             self.toggle_open(window, cx);
@@ -145,6 +150,7 @@ impl PopoverState {
             .is_some_and(|context| GlobalState::has_deferred_popover_after(context, cx))
     }
 
+    /// Opens the popover if closed, moving focus into it.
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.open {
             self.toggle_open(window, cx);
@@ -331,6 +337,7 @@ pub struct Popover {
 }
 
 impl Popover {
+    /// A closed popover; `id` keys its state. Give it a [`trigger`](Self::trigger) and [`content`](Self::content).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -355,6 +362,7 @@ impl Popover {
         }
     }
 
+    /// The side of the trigger it opens on and how it aligns (default `TopLeft`: below, start-aligned).
     pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
         self.anchor = anchor.into();
         self
@@ -367,9 +375,18 @@ impl Popover {
     }
 
     /// The name screen readers give the popover's dialog.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// A stable identifier for the popover's dialog node, visible outside the process (UIA `AutomationId`,
@@ -395,11 +412,13 @@ impl Popover {
         self
     }
 
+    /// The mouse button that toggles it on the trigger (default left).
     pub fn mouse_button(mut self, mouse_button: MouseButton) -> Self {
         self.mouse_button = mouse_button;
         self
     }
 
+    /// The element that opens it; it reads as expanded while the popover is open.
     pub fn trigger<T>(mut self, trigger: T) -> Self
     where
         T: Selectable + IntoElement + 'static,
@@ -421,21 +440,25 @@ impl Popover {
         self
     }
 
+    /// Opens it on its first render; after that it keeps its own open state.
     pub fn default_open(mut self, open: bool) -> Self {
         self.default_open = open;
         self
     }
 
+    /// Controls it: open or closed as `open` says on every render.
     pub fn open(mut self, open: bool) -> Self {
         self.open = Some(open);
         self
     }
 
+    /// The handle that takes focus when it opens, instead of the popover's own surface.
     pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
         self.tracked_focus_handle = Some(handle.clone());
         self
     }
 
+    /// Whether a press outside closes it (default: yes).
     pub fn overlay_closable(mut self, closable: bool) -> Self {
         self.overlay_closable = closable;
         self
@@ -449,6 +472,7 @@ impl Popover {
         self
     }
 
+    /// Calls `callback` with the new open state when the user opens or closes it (not when [`open`](Self::open) does).
     pub fn on_open_change(
         mut self,
         callback: impl Fn(&bool, &mut Window, &mut App) + 'static,
@@ -457,6 +481,7 @@ impl Popover {
         self
     }
 
+    /// Builds what the popover shows while open, given its state (to [`dismiss`](PopoverState::dismiss) it).
     pub fn content<F, E>(mut self, content: F) -> Self
     where
         E: IntoElement,

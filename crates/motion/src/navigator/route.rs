@@ -53,7 +53,9 @@ pub enum BackGestureStyle {
 /// Where a system back swipe started (Flutter's `SwipeEdge`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwipeEdge {
+    /// The left edge.
     Left,
+    /// The right edge.
     Right,
 }
 
@@ -84,6 +86,7 @@ pub enum PopGesture {
 pub struct RouteAnimation {
     /// 0 (off screen) to 1 (on top), uncurved.
     pub value: f32,
+    /// Flutter's `AnimationStatus`: running forward or back, or resting at either end.
     pub status: AnimationStatus,
     /// The status the run started with, held until it stops; the status itself while stopped. Reversing a
     /// transition midway keeps it, so the transition plays its forward half backwards.

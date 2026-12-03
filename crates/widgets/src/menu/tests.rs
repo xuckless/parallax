@@ -234,7 +234,7 @@ impl Render for Harness {
             .flex_col()
             .child(
                 DropdownMenu::new("edit")
-                    .label("Edit")
+                    .accessibility_label("Edit")
                     .accessibility_id("edit-menu")
                     .trigger(
                         Button::new("edit-button")
@@ -249,7 +249,7 @@ impl Render for Harness {
             .child(
                 div().pl(px(200.)).w(px(300.)).child(
                     ContextMenu::new("region")
-                        .label("Region")
+                        .accessibility_label("Region")
                         .child(
                             div()
                                 .id("region-child")
@@ -1005,7 +1005,7 @@ fn long_menu(checked: Option<usize>) -> DropdownMenu {
         "Row 37", "Row 38", "Row 39",
     ];
     DropdownMenu::new("long")
-        .label("Long")
+        .accessibility_label("Long")
         .max_h(px(200.))
         .trigger(button("long-button", "Long"))
         .items(

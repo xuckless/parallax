@@ -6,7 +6,7 @@ physics and overscroll (patches 0012 and 0017: iOS bounces, Android stretches, p
 on a [`VirtualList`](widgets-lists.md).
 
 ```rust
-ScrollView::new("feed").label("Feed")
+ScrollView::new("feed").accessibility_label("Feed")
     .on_refresh(|_, cx| cx.spawn(async move |cx| load(cx).await))   // a Task that ends with the work
     .children(posts)
 ```

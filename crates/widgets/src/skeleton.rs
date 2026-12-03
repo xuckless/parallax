@@ -31,6 +31,7 @@ use crate::{
 
 /// A skeleton's pieces, for [`Skeleton::part`]. GPUI's `Styled` on the skeleton styles its box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SkeletonPart {
     /// One grey shape (each line of a text skeleton).
     Bone,
@@ -46,24 +47,30 @@ pub enum SkeletonShape {
     /// A circle (an avatar) of the box's height.
     Circle,
     /// Lines of text, the last one shorter.
-    Text { lines: usize },
+    Text {
+        /// How many lines.
+        lines: usize,
+    },
 }
 
 /// The transitions a skeleton runs; defaults from `theme.feedback.skeleton`. Change them with
 /// [`Skeleton::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SkeletonMotion {
     /// One pulse (there and back) or one sweep, and its curve.
     pub cycle: Timing,
 }
 
 impl SkeletonMotion {
+    /// The theme's period, eased in and out.
     pub fn from_theme(tokens: &SkeletonTokens) -> Self {
         Self {
             cycle: Timing::new(tokens.period, Curves::EASE_IN_OUT),
         }
     }
 
+    /// Sets one pulse's or sweep's length and curve.
     pub fn cycle(mut self, period: Duration, curve: impl parallax_motion::Curve + 'static) -> Self {
         self.cycle = Timing::new(period, curve);
         self
@@ -95,6 +102,7 @@ impl Skeleton {
         }
     }
 
+    /// Sets what it stands in for. The default is a rectangle.
     pub fn shape(mut self, shape: SkeletonShape) -> Self {
         self.shape = shape;
         self
@@ -279,6 +287,7 @@ pub struct SkeletonGroup {
 }
 
 impl SkeletonGroup {
+    /// An empty group.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id.into()),

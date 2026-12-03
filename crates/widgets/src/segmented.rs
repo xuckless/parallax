@@ -28,6 +28,7 @@ type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A segmented control's pieces, for [`SegmentedControl::part`] and [`SegmentedControl::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SegmentedPart {
     /// The visible track holding the segments (the outer box is the touch-target hit area).
     Track,
@@ -40,6 +41,7 @@ pub enum SegmentedPart {
 /// The transitions a segmented control runs; defaults from `theme.motion`. Change them with
 /// [`SegmentedControl::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SegmentedMotion {
     /// The thumb sliding to a segment (`theme.motion.indicator`).
     pub thumb: Transition,

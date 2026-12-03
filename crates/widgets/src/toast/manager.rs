@@ -21,6 +21,7 @@ pub type ToastId = SharedString;
 
 /// Why a toast went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ToastCloseReason {
     /// Its time ran out.
     Timeout,
@@ -62,12 +63,15 @@ pub enum PauseReason {
 
 /// A toast's phase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Life {
     /// Waiting for room (queue mode).
     Queued,
     /// On screen. `remaining` counts down from `since` while nothing pauses it; `None` stays until closed.
     Shown {
+        /// Time left before it goes; `None` stays until closed.
         remaining: Option<Duration>,
+        /// When `remaining` last started counting down.
         since: Instant,
     },
     /// Going: shown until its exit motion ends, then removed by the host.

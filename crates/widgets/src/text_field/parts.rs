@@ -9,6 +9,7 @@ use crate::MotionTokens;
 
 /// Every visible piece of a field. To add one: a variant, and where render applies it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TextFieldPart {
     /// The bordered box (its fill, border, radius, padding, height).
     Field,
@@ -22,14 +23,17 @@ pub enum TextFieldPart {
     Selection,
     /// The leading and trailing slots' boxes.
     Leading,
+    /// The trailing slot's box.
     Trailing,
     /// The helper text under the field, and the error message shown in its place while invalid.
     HelperText,
+    /// The error message, shown in the helper text's place while invalid.
     ErrorText,
 }
 
 /// The transitions a field runs; defaults come from the theme's `motion` tokens.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct TextFieldMotion {
     /// The outline's colour moving to and from the focus ring (`motion.hover`).
     pub focus_ring: Transition,
@@ -49,16 +53,19 @@ impl TextFieldMotion {
         }
     }
 
+    /// Sets the outline's move to and from the focus ring.
     pub fn focus_ring(mut self, transition: impl Into<Transition>) -> Self {
         self.focus_ring = transition.into();
         self
     }
 
+    /// Sets how the error message and outline appear.
     pub fn error(mut self, transition: impl Into<Transition>) -> Self {
         self.error = transition.into();
         self
     }
 
+    /// Sets the caret's blink.
     pub fn caret_blink(mut self, blink: CursorBlink) -> Self {
         self.caret_blink = blink;
         self

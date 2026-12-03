@@ -23,8 +23,10 @@ type ChangeHandler = std::rc::Rc<dyn Fn(CheckboxState, &ClickEvent, &mut Window,
 /// A check box's value.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum CheckboxState {
+    /// Not checked.
     #[default]
     Unchecked,
+    /// Checked.
     Checked,
     /// Mixed: some of what it stands for is checked (a "select all" over a partial selection).
     Indeterminate,

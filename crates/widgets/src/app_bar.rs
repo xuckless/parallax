@@ -20,6 +20,7 @@ use crate::{
 
 /// An app bar's pieces, for [`AppBar::part`] and [`AppBar::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AppBarPart {
     /// The whole bar, safe area included: background, bottom border. GPUI's [`Styled`] on the bar styles it too.
     Root,
@@ -40,6 +41,7 @@ pub enum AppBarPart {
 /// The transitions an app bar runs; defaults from `theme.motion`. Change them with [`AppBar::motion`]. The collapse
 /// itself follows the scroll and runs no transition.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct AppBarMotion {
     /// The background changing as content scrolls under the bar (`theme.motion.bar`).
     pub tint: Transition,

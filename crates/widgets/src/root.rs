@@ -18,7 +18,15 @@ use gpui::{
 };
 use std::{any::TypeId, rc::Rc};
 
-actions!(root, [Tab, TabPrev]);
+actions!(
+    root,
+    [
+        /// Tab: focus moves to the next tab stop, kept inside an active focus trap.
+        Tab,
+        /// Shift-Tab: focus moves to the previous tab stop, kept inside an active focus trap.
+        TabPrev
+    ]
+);
 const CONTEXT: &str = "Root";
 
 /// Scan at most one cycle of the rendered tab order, preserving containment
@@ -203,6 +211,7 @@ impl Root {
         }
     }
 
+    /// A root around `view`, with every registered [`RootPlugin`] built for this window.
     pub fn new(view: impl Into<AnyView>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let factories = cx
             .try_global::<PluginRegistry>()

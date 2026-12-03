@@ -37,6 +37,10 @@ theme.motion.open = Spring::SNAPPY.into();
 theme.set(cx);
 ```
 
+`Theme` and every token group are `#[non_exhaustive]` (new tokens are additions, not breaks), so an app starts
+from a preset and assigns fields instead of writing a struct literal; `ControlMetrics::new` builds one control
+size.
+
 ## Following the OS light/dark setting
 
 A theme set with `theme.set(cx)` stays as it is. To follow the OS, the app opts in once per window:

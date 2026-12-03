@@ -16,6 +16,7 @@ use crate::swipe::Dismiss;
 
 /// How a pull to refresh looks and when it fires: Flutter's `RefreshIndicator.adaptive` picks per platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RefreshStyle {
     /// Material's `RefreshIndicator`: a spinner slides over the content; it fires when the finger lifts past the
     /// trigger distance (a quarter of the viewport).
@@ -31,14 +32,24 @@ pub enum Trigger {
     /// When the finger lifts with the pull at or past this fraction of the viewport's height (Flutter's
     /// `_kDragContainerExtentPercentage`); armed (the indicator fully shown) from `armed` of it
     /// (`1 / _kDragSizeFactorLimit`).
-    OnRelease { viewport_fraction: f32, armed: f32 },
+    OnRelease {
+        /// The fraction of the viewport's height the pull must reach.
+        viewport_fraction: f32,
+        /// The fraction of that distance from which the indicator is fully shown.
+        armed: f32,
+    },
     /// As soon as the pull reaches `distance` (`_defaultRefreshTriggerPullDistance`).
-    OnReach { distance: Pixels },
+    OnReach {
+        /// How far the pull must go.
+        distance: Pixels,
+    },
 }
 
 /// One row of [`RefreshStyle::rule`]: everything the refresh state machine and its indicator read.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct RefreshRule {
+    /// When the refresh fires.
     pub trigger: Trigger,
     /// Whether the content moves down by the indicator while refreshing (`Inset`, iOS) or the indicator floats over
     /// it (Material).
@@ -86,6 +97,7 @@ impl RefreshStyle {
 
 /// Sizes of lists, scroll views, cards and avatars.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ListTokens {
     /// A row's least height (also at least `size.min_touch_target`): Cupertino's 44, Material's one-line 56 is a
     /// preset away.
@@ -123,9 +135,13 @@ pub struct ListTokens {
     /// A scrollbar thumb's thickness at rest and under the pointer or a drag (gpui-kit's 6 and 8), its distance
     /// from the edge, its least length (gpui-kit's 48) and how long an auto-hiding bar stays after a scroll (2 s).
     pub scrollbar_thumb: Pixels,
+    /// The thumb's thickness under the pointer or a drag.
     pub scrollbar_thumb_active: Pixels,
+    /// The thumb's distance from the edge.
     pub scrollbar_inset: Pixels,
+    /// The thumb's least length.
     pub scrollbar_min_thumb: Pixels,
+    /// How long an auto-hiding bar stays after a scroll.
     pub scrollbar_idle: Duration,
 }
 

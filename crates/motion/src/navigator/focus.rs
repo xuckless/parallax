@@ -40,6 +40,7 @@ pub struct FocusScope {
 }
 
 impl FocusScope {
+    /// A scope with its own focus handle and no element remembered yet.
     pub fn new(cx: &mut App) -> Self {
         Self {
             handle: cx.focus_handle(),

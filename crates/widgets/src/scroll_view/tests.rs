@@ -31,7 +31,7 @@ impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let refreshes = self.refreshes.clone();
         let view = ScrollView::new("feed")
-            .label("Feed")
+            .accessibility_label("Feed")
             .size_full()
             .on_refresh(move |_, cx| {
                 refreshes.set(refreshes.get() + 1);

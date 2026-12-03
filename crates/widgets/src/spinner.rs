@@ -38,6 +38,7 @@ use crate::{
 
 /// A spinner's pieces, for [`Spinner::part`]. A painted part's colour is its style's text colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SpinnerPart {
     /// The ring behind a determinate circular spinner.
     Track,
@@ -47,6 +48,7 @@ pub enum SpinnerPart {
 
 /// The transitions a spinner runs; defaults from `theme.feedback`. Change them with [`Spinner::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SpinnerMotion {
     /// A shown value moving to a new one (`theme.feedback.motion.progress`).
     pub value: Transition,
@@ -57,6 +59,7 @@ pub struct SpinnerMotion {
 }
 
 impl SpinnerMotion {
+    /// The theme's transitions and periods.
     pub fn from_theme(motion: &FeedbackMotionTokens, spinner: &SpinnerTokens) -> Self {
         Self {
             value: motion.progress.clone(),
@@ -65,16 +68,19 @@ impl SpinnerMotion {
         }
     }
 
+    /// Sets how a shown value moves to a new one.
     pub fn value(mut self, transition: impl Into<Transition>) -> Self {
         self.value = transition.into();
         self
     }
 
+    /// Sets how long one turn of the spokes takes.
     pub fn spokes_period(mut self, period: Duration) -> Self {
         self.spokes_period = period;
         self
     }
 
+    /// Sets how long the circular look's whole cycle takes.
     pub fn circular_period(mut self, period: Duration) -> Self {
         self.circular_period = period;
         self
@@ -97,6 +103,7 @@ pub struct Spinner {
 }
 
 impl Spinner {
+    /// An endless spinner in the theme's look.
     pub fn new(id: impl Into<ElementId>) -> Self {
         let id = id.into();
         Self {

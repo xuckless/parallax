@@ -86,6 +86,7 @@ impl AnimationStatus {
 
 /// A notification Flutter's controller sends its listeners: value listeners get `Value`, status listeners `Status`.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ControllerEvent {
     /// The value changed (to this value; consecutive changes are merged into the last one).
     Value(f64),

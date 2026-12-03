@@ -35,10 +35,15 @@ pub(crate) type ActivateHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>
 /// `Label`; a radio `Indicator` (the circle), `Mark` (the dot) and `Label`; a switch `Indicator` (the track), `Thumb`
 /// and `Label`. The control's own box is styled through GPUI's `Styled`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TogglePart {
+    /// The box, circle or track.
     Indicator,
+    /// The tick, dash or dot.
     Mark,
+    /// A switch's thumb.
     Thumb,
+    /// The label beside it.
     Label,
 }
 
@@ -47,6 +52,7 @@ const TOGGLE_GROUP: &str = "parallax-toggle";
 
 /// The transitions a toggle runs, from the theme's `motion.toggle`; reduced motion still lands each at once.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ToggleMotion {
     /// The switch thumb's slide between off and on.
     pub thumb: Transition,

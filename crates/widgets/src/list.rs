@@ -69,6 +69,7 @@ pub enum ListStyle {
 /// The lines between rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Separators {
+    /// No lines.
     None,
     /// Edge to edge.
     Full,
@@ -78,6 +79,7 @@ pub enum Separators {
 
 /// A mark at a row's trailing end.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Accessory {
     /// The row opens something (UIKit's `disclosureIndicator`); mirrored in right-to-left layouts.
     Chevron,
@@ -102,6 +104,7 @@ pub struct SwipeAction {
 }
 
 impl SwipeAction {
+    /// An action named `label` that runs `handler` when chosen.
     pub fn new(
         label: impl Into<SharedString>,
         handler: impl Fn(&mut Window, &mut App) + 'static,
@@ -130,6 +133,7 @@ impl SwipeAction {
 /// A list's, section's or row's pieces, for `.part` and `.part_state` on [`List`], [`ListSection`] or [`ListRow`]
 /// (a list's part styles reach every section and row in it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ListPart {
     /// The list's outer box.
     List,
@@ -162,6 +166,7 @@ pub enum ListPart {
 
 /// The transitions a row runs; defaults from `theme.motion`. Change them with `.motion` on [`List`] or [`ListRow`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ListMotion {
     /// The row's background following the pointer, a press and selection (`theme.motion.hover`).
     pub highlight: Transition,
@@ -246,6 +251,7 @@ pub struct List {
 }
 
 impl List {
+    /// An empty plain list with inset separators; `id` keys its state.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -273,9 +279,18 @@ impl List {
     }
 
     /// The list's accessible name.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// The identifier accessibility clients and UI tests see for the list.
@@ -284,11 +299,13 @@ impl List {
         self
     }
 
+    /// Adds `section` after the others.
     pub fn section(mut self, section: ListSection) -> Self {
         self.sections.push(section);
         self
     }
 
+    /// Adds `sections` after the others.
     pub fn sections(mut self, sections: impl IntoIterator<Item = ListSection>) -> Self {
         self.sections.extend(sections);
         self
@@ -359,6 +376,7 @@ pub struct ListSection {
 }
 
 impl ListSection {
+    /// An empty section with no header or footer; `id` keys its state.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -385,11 +403,13 @@ impl ListSection {
         self
     }
 
+    /// Adds `row` after the others.
     pub fn row(mut self, row: ListRow) -> Self {
         self.rows.push(row);
         self
     }
 
+    /// Adds `rows` after the others.
     pub fn rows(mut self, rows: impl IntoIterator<Item = ListRow>) -> Self {
         self.rows.extend(rows);
         self
@@ -611,6 +631,7 @@ pub struct ListRow {
 }
 
 impl ListRow {
+    /// An empty, static row; `id` keys its state.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -691,6 +712,7 @@ impl ListRow {
         self
     }
 
+    /// Mutes the row and skips it: no presses, swipes or keyboard focus.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

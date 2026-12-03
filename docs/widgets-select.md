@@ -2,7 +2,7 @@
 
 [`Select`](../crates/widgets/src/select.rs) is a dropdown (WAI-ARIA APG's select-only combobox);
 [`Combobox`](../crates/widgets/src/combobox.rs) is an editable one with list autocomplete and automatic selection,
-its input the [`TextField`](widgets-text-field.md). Both sit on gpui-base's controlled roots
+its input the [`TextField`](widgets-text-field.md). Both sit on gpui-base's controlled roots, crate-internal since 0.4.0
 ([`SelectRoot`](../crates/widgets/src/select_root.rs), [`ComboboxRoot`](../crates/widgets/src/combobox_root.rs)) and
 the overlay layer ([widgets-overlays.md](widgets-overlays.md)); the shared list is
 [select_list.rs](../crates/widgets/src/select_list.rs). Ports: gpui-kit's component select, combobox and searchable

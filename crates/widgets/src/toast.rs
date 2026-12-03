@@ -35,9 +35,8 @@ use web_time::Instant;
 
 mod manager;
 
-pub use manager::{
-    Life, PauseReason, Pushed, ToastCloseReason, ToastId, ToastManager, ToastMode, stack_geometry,
-};
+pub use manager::{Life, ToastCloseReason, ToastId, ToastMode};
+pub(crate) use manager::{PauseReason, ToastManager, stack_geometry};
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection,
@@ -64,6 +63,7 @@ type CloseHandler = Rc<dyn Fn(ToastCloseReason, &mut Window, &mut App)>;
 
 /// A toast's pieces, for [`Toast::part`] and [`ToastConfig::part`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ToastPart {
     /// The box that holds every toast (placed at the configured corner). GPUI's `Styled` on [`ToastConfig`] too.
     Region,
@@ -71,7 +71,9 @@ pub enum ToastPart {
     Surface,
     /// The status glyph, spinner or the app's icon.
     Icon,
+    /// The title text.
     Title,
+    /// The description text under the title.
     Description,
     /// The action button.
     Action,
@@ -82,6 +84,7 @@ pub enum ToastPart {
 /// The transitions toasts run; defaults from `theme.feedback.motion`. Change them per toast with [`Toast::motion`]
 /// or for every toast with [`ToastConfig::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ToastMotion {
     /// Coming in: fades in and slides from its edge.
     pub enter: Transition,
@@ -104,21 +107,25 @@ impl ToastMotion {
         }
     }
 
+    /// Brings a toast in with `transition`.
     pub fn enter(mut self, transition: impl Into<Transition>) -> Self {
         self.enter = transition.into();
         self
     }
 
+    /// Takes a toast out with `transition`.
     pub fn exit(mut self, transition: impl Into<Transition>) -> Self {
         self.exit = transition.into();
         self
     }
 
+    /// Moves a toast to its new place in the stack with `transition`.
     pub fn reflow(mut self, transition: impl Into<Transition>) -> Self {
         self.reflow = transition.into();
         self
     }
 
+    /// Brings a toast back after a swipe that did not dismiss it with `transition`.
     pub fn settle(mut self, transition: impl Into<Transition>) -> Self {
         self.settle = transition.into();
         self
@@ -127,6 +134,7 @@ impl ToastMotion {
 
 /// What a toast shows before its text.
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum ToastIcon {
     /// Its status's glyph (none for `Status::Neutral`).
     Status,
@@ -143,6 +151,7 @@ pub enum ToastIcon {
 pub enum ToastTimeout {
     /// The theme's `feedback.toast.duration`; with an action, until closed while a screen reader runs (Flutter).
     Theme,
+    /// Goes after this long.
     After(Duration),
     /// Until closed.
     Never,
@@ -151,10 +160,13 @@ pub enum ToastTimeout {
 /// Which way a toast is swiped away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToastSwipe {
+    /// Toward the top edge.
     Up,
+    /// Toward the bottom edge.
     Down,
     /// Toward the start edge: left, or right in right to left.
     Start,
+    /// Toward the end edge: right, or left in right to left.
     End,
     /// Not swipeable.
     Off,
@@ -223,6 +235,7 @@ impl Toast {
         self
     }
 
+    /// A second, longer line of text under the title.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
@@ -234,6 +247,7 @@ impl Toast {
         self
     }
 
+    /// What shows before its text (default: the status's glyph).
     pub fn icon(mut self, icon: ToastIcon) -> Self {
         self.icon = icon;
         self
@@ -255,6 +269,7 @@ impl Toast {
         self
     }
 
+    /// How long it stays (default: the theme's duration).
     pub fn timeout(mut self, timeout: ToastTimeout) -> Self {
         self.timeout = timeout;
         self
@@ -401,9 +416,18 @@ impl ToastConfig {
     }
 
     /// The toast region's name for screen readers (default "Notifications").
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// The close buttons' name for screen readers (default "Close").

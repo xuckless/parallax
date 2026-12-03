@@ -55,7 +55,9 @@ pub struct FieldText {
     pub text: String,
     /// The selection in UTF-16 offsets, `reversed` when the caret is at its start.
     pub selection: Option<(Range<usize>, bool)>,
+    /// Whether the field is a password field (`TextInputConfiguration::secure`); its text is masked.
     pub password: bool,
+    /// Single or multi line, which picks the role.
     pub lines: Lines,
 }
 

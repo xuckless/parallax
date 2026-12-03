@@ -36,7 +36,13 @@ use crate::{
     TimeField, TimeFieldEvent, TimeFieldState, TimePrecision,
 };
 
-actions!(date_picker, [Clear]);
+actions!(
+    date_picker,
+    [
+        /// Delete or Backspace on the trigger: clears a cleanable picker's value.
+        Clear
+    ]
+);
 
 const CONTEXT: &str = "DatePickerTrigger";
 
@@ -54,8 +60,11 @@ pub enum Granularity {
     /// Dates only.
     #[default]
     Day,
+    /// A date and the hour.
     Hour,
+    /// A date and the time to the minute.
     Minute,
+    /// A date and the time to the second.
     Second,
 }
 
@@ -73,6 +82,7 @@ impl Granularity {
 
 /// Events emitted by [`DatePickerState`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DatePickerEvent {
     /// The user committed a value: a picked day, a range's second end, a preset, a typed date, an edited time, or a
     /// clear.
@@ -82,7 +92,9 @@ pub enum DatePickerEvent {
 /// What a preset commits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatePresetValue {
+    /// One date.
     Single(civil::Date),
+    /// A range: its start date, then its end date.
     Range(civil::Date, civil::Date),
 }
 
@@ -127,6 +139,7 @@ pub enum PickerPresentation {
     /// By the window's size class and the pointer that opened it (`PRESENTATION`).
     #[default]
     Auto,
+    /// A popover anchored to the trigger.
     Popover,
     /// A bottom sheet fitting its content.
     Sheet,
@@ -135,7 +148,9 @@ pub enum PickerPresentation {
 /// The surface an open picker shows its calendar in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
+    /// A popover anchored to the trigger.
     Popover,
+    /// A bottom sheet.
     Sheet,
 }
 
@@ -321,6 +336,7 @@ impl DatePickerState {
         self
     }
 
+    /// Changes the first and last selectable day.
     pub fn set_bounds(&mut self, bounds: DateBounds, cx: &mut Context<Self>) {
         self.calendar
             .update(cx, |calendar, cx| calendar.set_bounds(bounds, cx));
@@ -393,6 +409,7 @@ impl DatePickerState {
         &self.time_field
     }
 
+    /// Whether the calendar is showing.
     pub fn is_open(&self) -> bool {
         self.open.is_some()
     }
@@ -607,6 +624,7 @@ type TimeCustomizer = Rc<dyn Fn(TimeField) -> TimeField>;
 /// (docs/widgets-styling.md). The calendar and the typed fields take their own parts through
 /// [`DatePicker::calendar`], [`DatePicker::field`] and [`DatePicker::time_field`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DatePickerPart {
     /// The trigger button's visible box ([`DateEntry::Button`]); `Selected` while the calendar shows, `Disabled`.
     Trigger,
@@ -626,6 +644,7 @@ pub enum DatePickerPart {
 /// calendar's month change is [`CalendarMotion::page`](crate::CalendarMotion), through [`DatePicker::calendar`]; the
 /// bottom sheet moves by the dialog's motion.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct DatePickerMotion {
     /// The popover fading in (`theme.motion.open`).
     pub open: Transition,
@@ -642,11 +661,13 @@ impl DatePickerMotion {
         }
     }
 
+    /// Fades the popover in with `transition`.
     pub fn open(mut self, transition: impl Into<Transition>) -> Self {
         self.open = transition.into();
         self
     }
 
+    /// Fades the popover out with `transition`.
     pub fn close(mut self, transition: impl Into<Transition>) -> Self {
         self.close = transition.into();
         self
@@ -785,6 +806,7 @@ pub struct DatePicker {
 }
 
 impl DatePicker {
+    /// A picker showing `state` behind a button, one month, weeks starting on Sunday; `id` keys its element.
     pub fn new(id: impl Into<ElementId>, state: &Entity<DatePickerState>) -> Self {
         Self {
             id: id.into(),
@@ -884,6 +906,7 @@ impl DatePicker {
         self
     }
 
+    /// Greys the trigger out and keeps the calendar closed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -926,6 +949,7 @@ impl DatePicker {
         self
     }
 
+    /// Draws the calendar with `count` months side by side (at least 1).
     pub fn number_of_months(mut self, count: usize) -> Self {
         self.number_of_months = count.max(1);
         self
@@ -938,6 +962,7 @@ impl DatePicker {
         self
     }
 
+    /// The weekday the calendar's weeks start on (default Sunday).
     pub fn first_day_of_week(mut self, day: Weekday) -> Self {
         self.first_day_of_week = day;
         self
@@ -1088,7 +1113,7 @@ impl RenderOnce for DatePicker {
         let sheet_content = content.clone();
         let sheet_trigger = trigger_focus.clone();
         let popover = Popover::new(self.id.clone())
-            .label(self.label.clone())
+            .accessibility_label(self.label.clone())
             .part(PopoverPart::Surface, move |mut s| {
                 s.style().refine(&surface);
                 s
