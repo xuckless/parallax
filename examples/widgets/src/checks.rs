@@ -11,15 +11,15 @@
 use std::{collections::BTreeSet, time::Duration};
 
 use a11y_table::{Tree, press};
-use gpui::{
+use parallax::gpui::{
     AppContext as _, KeyUpEvent, Keystroke, Modifiers, Pixels, Point, PointerDevice,
     TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext,
 };
 use serde_json::Value;
 
 use crate::{Demo, launch, screens::SCREENS};
-use parallax::parallax_platform::{Target, behaviour::behaviour};
-use parallax::parallax_widgets::{Appearance, Root, Theme};
+use parallax::platform::{Target, behaviour::behaviour};
+use parallax::widgets::{Appearance, Root, Theme};
 
 const EXPECTED: &str = include_str!("../a11y/expected.json");
 
@@ -148,7 +148,7 @@ fn screen(row: &Value) -> Option<&str> {
     row.get("screen").and_then(Value::as_str)
 }
 
-#[gpui::test]
+#[parallax::gpui::test]
 fn every_screen_matches_its_node_rows(cx: &mut TestAppContext) {
     let table = table();
     for shown in &SCREENS {
@@ -163,7 +163,7 @@ fn every_screen_matches_its_node_rows(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[parallax::gpui::test]
 fn every_check_row_passes(cx: &mut TestAppContext) {
     let table = table();
     for row in rows(&table, "checks") {
@@ -183,7 +183,7 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[parallax::gpui::test]
 fn every_widget_has_a_row_per_input_kind() {
     let table = table();
     let checks = rows(&table, "checks");
@@ -207,7 +207,7 @@ fn every_widget_has_a_row_per_input_kind() {
     }
 }
 
-#[gpui::test]
+#[parallax::gpui::test]
 fn every_screen_has_node_rows() {
     let table = table();
     for shown in &SCREENS {

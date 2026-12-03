@@ -8,7 +8,7 @@ history and selection gestures and overlay ([text-selection.md](text-selection.m
 How it compares with Flutter, the native fields, gpui-kit and React Aria: [widgets-text-parity.md](widgets-text-parity.md).
 
 ```rust
-use parallax::parallax_widgets::text_field::{keys::Chord, TextField, TextFieldEvent, TextFieldPart};
+use parallax::widgets::text_field::{keys::Chord, TextField, TextFieldEvent, TextFieldPart};
 
 let email = cx.new(|cx| TextField::new("email", cx).label("Email").description("We reply here").required(true));
 let notes = cx.new(|cx| TextField::new("notes", cx).label("Notes").multi_line(3, Some(6), Some(Chord::Secondary)));

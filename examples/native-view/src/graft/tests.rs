@@ -3,12 +3,12 @@
 
 use std::ptr::NonNull;
 
-use gpui::{TestAppContext, VisualTestContext};
 use parallax::gpui::{
     Context, IntoElement, NativeView, ParentElement as _, Render, Styled as _, Window,
     accesskit::{Action, ActionRequest, Rect, Role, TreeId, TreeUpdate},
     div, px,
 };
+use parallax::gpui::{TestAppContext, VisualTestContext};
 
 use super::{BUTTON, Graft, LINK};
 
@@ -38,7 +38,7 @@ fn label(update: &TreeUpdate, id: parallax::gpui::accesskit::NodeId) -> Option<S
     node.label().map(str::to_string)
 }
 
-#[gpui::test]
+#[parallax::gpui::test]
 fn the_page_is_grafted_where_its_view_shows(cx: &mut TestAppContext) {
     let (host, cx) = cx.add_window_view(|window, cx| Host {
         // SAFETY: The test platform never reads the view it is given.

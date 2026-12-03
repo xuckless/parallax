@@ -16,7 +16,7 @@ use parallax::gpui::{
     px, relative, rgb, rgba,
 };
 
-use parallax::parallax_widgets::text_field::TextField;
+use parallax::widgets::text_field::TextField;
 
 use crate::{field, text_px, watch_field};
 

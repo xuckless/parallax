@@ -11,6 +11,20 @@ Upstream sync: GPUI from Zed main `0ad6d70` (2026-12-03) through the gpui-pre fa
 `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.1.g0ad6d70. All patches carried, none dropped (upstream fixed
 nothing we patch); Rust stays 1.100.0.
 
+### Added
+
+- From upstream: `App::set_restart_arguments`; `Window::can_preview_files` / `preview_file` (macOS Quick Look);
+  `VisualTestContext::simulate_accessibility_activation` (same as `simulate_a11y_activation`, patch 0073).
+- `parallax` is the one crate apps and plugins depend on (docs/facade.md): short module names `parallax::widgets`,
+  `::motion`, `::platform`, `::ext`, and `::android` (Android) and `::web` (web); `parallax::prelude` (GPUI's
+  prelude and core types, common widgets and theme, motion's extension traits, `run`); a `test-support` feature
+  (GPUI's test platform); backend items for native views, `parallax::linux::{NativeViewBuffers, Committed}` and
+  `parallax::windows::{composition_device, on_composition_device_changed, set_native_view_automation_provider}`.
+- `parallax-gpui` (fork patch 0123): GPUI's macros (`actions!`, `#[derive(IntoElement)]`, `#[gpui::test]`, ...)
+  resolve through `parallax::gpui`, so an app needs no `use parallax::gpui;`.
+- `scripts/check-facade-deps.sh`: fails when an example or plugin depends on `parallax-gpui*` or an inner
+  `parallax-*` crate.
+
 ### Migration
 
 - The fork crates are `0.3.16-parallax.0.zed.20261203.1.g0ad6d70`. Apps that name `parallax-gpui*` directly move
@@ -27,6 +41,14 @@ nothing we patch); Rust stays 1.100.0.
   (`occlude`, `block_mouse_except_scroll`), on every target (upstream `48293a7`); before, any hitbox did, so a
   scrollbar's hover area kept clicks from a web view under it. Elements over a view that don't block hear no
   mouse moves or scrolling there. Migration: add `.occlude()` to an overlay that must take presses over a view.
+- `parallax::parallax_widgets`, `parallax_motion`, `parallax_platform`, `parallax_ext`, `parallax_android` and
+  `parallax_web` are deprecated: use `parallax::widgets`, `motion`, `platform`, `ext`, `android`, `web`. They still
+  compile; rustc warns only on `use parallax::parallax_widgets;`-style imports, so search for `parallax::parallax_`.
+- Drop `use parallax::gpui;` added only for `actions!` and derives; write `parallax::gpui::actions!` or use the
+  prelude.
+- Replace direct dependencies: `gpui = { .., features = ["test-support"] }` in `[dev-dependencies]` becomes
+  `parallax = { .., features = ["test-support"] }` (tests: `#[parallax::gpui::test]`); `gpui_linux` /
+  `gpui_windows` become `parallax::linux` / `parallax::windows`.
 
 ### Changed
 
@@ -37,11 +59,6 @@ nothing we patch); Rust stays 1.100.0.
 - From upstream, web: transparent window backgrounds are honoured on WebGPU (`set_background_appearance`).
 - From upstream, Windows: tab stops every four spaces (as on Apple); pop-up windows draw no system border.
 - From upstream, wgpu: running out of memory while configuring the surface no longer panics.
-
-### Added
-
-- From upstream: `App::set_restart_arguments`; `Window::can_preview_files` / `preview_file` (macOS Quick Look);
-  `VisualTestContext::simulate_accessibility_activation` (same as `simulate_a11y_activation`, patch 0073).
 
 ## [Unreleased] (0.3.1)
 

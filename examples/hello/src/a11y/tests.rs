@@ -3,7 +3,7 @@
 //! docs/examples-a11y.md.
 
 use a11y_table::{Tree, press};
-use gpui::{TestAppContext, VisualTestContext};
+use parallax::gpui::{TestAppContext, VisualTestContext};
 use serde_json::Value;
 
 use crate::Hello;
@@ -14,10 +14,8 @@ const EXPECTED: &str = include_str!("../../a11y/expected.json");
 fn open<'a>(cx: &'a mut TestAppContext, table: &Value) -> &'a mut VisualTestContext {
     // The theme hello's launch sets, with the Linux row: the tree does not depend on the host.
     cx.update(|cx| {
-        let row = parallax::parallax_platform::behaviour::behaviour(Some(
-            parallax::parallax_platform::Target::Linux,
-        ))
-        .expect("Linux has a row");
+        let row = parallax::platform::behaviour::behaviour(Some(parallax::platform::Target::Linux))
+            .expect("Linux has a row");
         crate::hello_theme(row).set(cx);
     });
     let (_, cx) = cx.add_window_view(|_, cx| Hello::new(cx));
@@ -42,7 +40,7 @@ fn table() -> Value {
     serde_json::from_str(EXPECTED).expect("a11y/expected.json is JSON")
 }
 
-#[gpui::test]
+#[parallax::gpui::test]
 fn the_tree_matches_the_node_table(cx: &mut TestAppContext) {
     let table = table();
     let cx = open(cx, &table);
@@ -52,7 +50,7 @@ fn the_tree_matches_the_node_table(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[parallax::gpui::test]
 fn each_action_changes_what_the_action_table_says(cx: &mut TestAppContext) {
     let table = table();
     for row in table["actions"].as_array().expect("actions is a list") {
