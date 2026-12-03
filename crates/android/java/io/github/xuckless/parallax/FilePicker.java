@@ -14,8 +14,9 @@
 // ActivityResultListener instead of Tauri's @ActivityCallback / Expo's OnActivityResult; picks are
 // always copied to the cache (GPUI wants paths), each into a directory of its own keeping the
 // document's display name (Expo names the copy by a UUID); a save returns a cache file that is
-// copied to the chosen document each time the app closes it after writing (a FileObserver), since
-// GPUI writes to the path after the prompt returns. Dropped: Tauri's picker modes (image, video,
+// copied to the chosen document when Rust commits it (commitSavedFile, with the copy's error) and
+// each time the app closes it after writing or renames a file onto it (a FileObserver on its
+// directory), since GPUI writes to the path after the prompt returns. Dropped: Tauri's picker modes (image, video,
 // media), its message dialog (DialogModule serves prompts), getPathFromUri and the file details
 // (size, dates, dimensions, duration, base64 data); Expo's DocumentDetailsReader and result types.
 // Ledgers: third_party/tauri/PORTED.md, third_party/expo/PORTED.md. How it fits together:
@@ -40,8 +41,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -68,8 +71,11 @@ final class FilePicker
   private final Activity activity;
   private Pending pending;
 
-  /** Saved files being written back to their documents; stopped when the Activity goes. */
-  private final List<FileObserver> saves = new ArrayList<>();
+  /**
+   * Saved files being written back to their documents, by the cache file's absolute path; stopped
+   * when the Activity goes. Main thread only. Visible for tests.
+   */
+  final Map<String, WriteBack> saves = new HashMap<>();
 
   FilePicker(ParallaxActivity activity) {
     this.activity = activity;
@@ -126,6 +132,24 @@ final class FilePicker
     return true;
   }
 
+  /**
+   * Copies the cache file at {@code path}, which a save prompt answered, to its document now: null
+   * once copied, else why not. Rust's commit_saved_file; the app calls it after writing the file.
+   */
+  String commitSavedFile(String path) {
+    WriteBack save = saves.get(new File(path).getAbsolutePath());
+    if (save == null) {
+      return "no save prompt of this Activity answered " + path;
+    }
+    try {
+      save.writeBack();
+      return null;
+    } catch (IOException | RuntimeException e) {
+      Log.e(TAG, "cannot write " + path + " back", e);
+      return String.valueOf(e.getMessage());
+    }
+  }
+
   @Override
   public boolean onActivityResult(int requestCode, int resultCode, Intent data) {
     if (pending == null || requestCode != pending.requestCode) {
@@ -157,7 +181,7 @@ final class FilePicker
       ParallaxSurfaceView.nativePathsResult(pending.token, null, null);
       pending = null;
     }
-    for (FileObserver save : saves) {
+    for (FileObserver save : saves.values()) {
       save.stopWatching();
     }
     saves.clear();
@@ -198,35 +222,48 @@ final class FilePicker
     if (!file.createNewFile()) {
       throw new IOException("cannot create " + file);
     }
-    FileObserver save = new WriteBack(file, document);
+    WriteBack save = new WriteBack(file, document);
     save.startWatching();
-    saves.add(save);
+    saves.put(file.getAbsolutePath(), save);
     return file.getAbsolutePath();
   }
 
-  // FileObserver(File, int) is API 29; API 28 has only the path form.
+  // Watches the file's own directory, not its inode: an atomic write (a temp file renamed over the
+  // path) is a MOVED_TO there and leaves the first inode behind. Each save has a directory of its
+  // own, so only the file's name matters. FileObserver(File, int) is API 29; API 28 has only the
+  // path form.
   @SuppressWarnings("deprecation")
-  private final class WriteBack extends FileObserver {
+  final class WriteBack extends FileObserver {
     private final File file;
     private final Uri document;
 
     WriteBack(File file, Uri document) {
-      super(file.getAbsolutePath(), FileObserver.CLOSE_WRITE);
+      super(file.getParent(), FileObserver.CLOSE_WRITE | FileObserver.MOVED_TO);
       this.file = file;
       this.document = document;
     }
 
-    // On FileObserver's own thread.
+    // On FileObserver's own thread; an app that wants the copy's error commits the file itself.
     @Override
     public void onEvent(int event, String path) {
+      if (!file.getName().equals(path)) {
+        return;
+      }
+      try {
+        writeBack();
+      } catch (IOException | RuntimeException e) {
+        Log.e(TAG, "cannot write " + file + " back to " + document, e);
+      }
+    }
+
+    // Synchronized: a commit on the main thread and the observer's copy write the same document.
+    synchronized void writeBack() throws IOException {
       try (InputStream in = new FileInputStream(file);
           OutputStream out = activity.getContentResolver().openOutputStream(document, "wt")) {
         if (out == null) {
           throw new FileNotFoundException("OutputStream for " + document + " was null.");
         }
         copy(in, out);
-      } catch (IOException | RuntimeException e) {
-        Log.e(TAG, "cannot write " + file + " back to " + document, e);
       }
     }
   }

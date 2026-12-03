@@ -304,7 +304,7 @@ fn with_env<R>(f: impl FnOnce(&mut JNIEnv) -> Result<R, jni::errors::Error>) -> 
 }
 
 /// The Activity showing `window`, and its native views.
-fn activity_window(window: &Window) -> Result<Rc<ActivityWindow>, Error> {
+pub(crate) fn activity_window(window: &Window) -> Result<Rc<ActivityWindow>, Error> {
     crate::host::shell()?
         .window_for(window.window_handle())
         .ok_or(Error::NoActivityForWindow)

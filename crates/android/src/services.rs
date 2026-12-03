@@ -6,7 +6,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use futures::channel::oneshot;
@@ -246,6 +246,35 @@ pub(crate) fn prompt_for_file(shell: &Shell, prompt: FilePrompt, filters: &[Stri
         Ok(true) => {}
         Ok(false) => send_paths(shell, token, Err(Error::Busy("a file prompt").into())),
         Err(error) => send_paths(shell, token, Err(error.into())),
+    }
+}
+
+/// [`crate::commit_saved_file`]: `FilePicker.commitSavedFile` on `window`'s Activity, which answers null once the copy
+/// is written or why it is not.
+pub(crate) fn commit_saved_file(window: &ActivityWindow, path: &Path) -> Result<(), Error> {
+    let failure = call_module(
+        window,
+        "filePicker",
+        "Lio/github/xuckless/parallax/FilePicker;",
+        |env, picker| {
+            let path = env.new_string(path.to_string_lossy())?;
+            let failure = env
+                .call_method(
+                    picker,
+                    "commitSavedFile",
+                    "(Ljava/lang/String;)Ljava/lang/String;",
+                    &[JValue::Object(&path)],
+                )?
+                .l()?;
+            if failure.is_null() {
+                return Ok(None);
+            }
+            Ok(Some(String::from(env.get_string(&JString::from(failure))?)))
+        },
+    )?;
+    match failure {
+        None => Ok(()),
+        Some(message) => Err(Error::Documents(message)),
     }
 }
 

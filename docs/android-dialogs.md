@@ -32,9 +32,12 @@ first, which answers its Cancel (or nothing). An Activity being destroyed dismis
 - **Open:** each picked document is copied to `cache/DocumentPicker/<uuid>/<its display name>` (Expo's copy), on the
   main thread, so a very large file stalls the UI while it copies. Folders (`files: false`) are tree URIs, not paths:
   `Error::NotYet`. The app owns the copies; Android may clear the cache.
-- **Save:** the path is an empty `cache/parallax-save/<uuid>/<name>`. Each time the app closes it after writing, a
-  `FileObserver` copies it to the chosen document. Writes after the Activity is destroyed are not copied.
-  `directory` is ignored: the picker opens where it last was.
+- **Save:** the path is an empty `cache/parallax-save/<uuid>/<name>`, not the document. An app that writes it calls
+  `parallax::android::commit_saved_file(window, &path)` right after: it copies the file to the chosen document on
+  the main thread and returns the copy's error (parallax-native-ui's `save_file` does, and answers `Saved` only
+  then). Otherwise a `FileObserver` on the file's directory copies it whenever the app closes it after writing
+  (`CLOSE_WRITE`) or renames a file onto it (`MOVED_TO`: an atomic write), and can only log a failure. Writes after
+  the Activity is destroyed are not copied. `directory` is ignored: the picker opens where it last was.
 - Process death while the picker is open loses the answer (Flutter's `retrieveLostData`: later).
 
 ## Plugins

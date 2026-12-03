@@ -6,6 +6,8 @@ package io.github.xuckless.parallax;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,6 +21,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.FileObserver;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -150,6 +153,61 @@ public class FilePickerTest {
     assertEquals("chosen.txt", target.getName());
     assertTrue(target.exists());
     assertEquals(0, target.length());
+    picker.onDestroy();
+  }
+
+  /** Runs a save prompt answered with {@code document}; returns the cache path Rust gets. */
+  private String save(int token, File document) {
+    picker.showSaveDialog(token, document.getName(), new String[] {});
+    activity.onActivityResult(
+        FilePicker.CREATE_DOCUMENT_CODE, Activity.RESULT_OK, new Intent().setData(Uri.fromFile(document)));
+    ArgumentCaptor<String[]> paths = ArgumentCaptor.forClass(String[].class);
+    verify(ShadowParallaxSurfaceView.services).pathsResult(eq(token), paths.capture(), isNull());
+    return paths.getValue()[0];
+  }
+
+  private static String read(File file) throws Exception {
+    return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+  }
+
+  // Correctness review S14: Rust's commit_saved_file copies the written file to its document now
+  // and gets the copy's error, instead of a later copy whose failure is only logged.
+  @Test
+  public void commitCopiesTheSaveNow() throws Exception {
+    File document = new File(activity.getCacheDir(), "committed.txt");
+    String path = save(11, document);
+    Files.write(new File(path).toPath(), "saved".getBytes(StandardCharsets.UTF_8));
+
+    assertNull("copied", picker.commitSavedFile(path));
+    assertEquals("saved", read(document));
+    assertNotNull("not a save's path", picker.commitSavedFile(document.getPath()));
+    picker.onDestroy();
+  }
+
+  @Test
+  public void commitReportsAFailedCopy() {
+    File document = new File(new File(activity.getCacheDir(), "gone"), "lost.txt");
+    String path = save(12, document);
+    assertNotNull("the document's folder is gone", picker.commitSavedFile(path));
+    picker.onDestroy();
+  }
+
+  // Correctness review S14: an atomic write (a temp file renamed over the path) is a MOVED_TO of the
+  // file's name in its directory; other names there are the app's temp files.
+  @Test
+  public void watcherCopiesAnAtomicRename() throws Exception {
+    File document = new File(activity.getCacheDir(), "renamed.txt");
+    String path = save(13, document);
+    File target = new File(path);
+    File temp = new File(target.getParentFile(), "renamed.txt.tmp");
+    Files.write(temp.toPath(), "atomic".getBytes(StandardCharsets.UTF_8));
+    FilePicker.WriteBack watcher = picker.saves.get(path);
+
+    watcher.onEvent(FileObserver.CLOSE_WRITE, temp.getName());
+    assertFalse("a temp file is not the save", document.exists());
+    assertTrue(temp.renameTo(target));
+    watcher.onEvent(FileObserver.MOVED_TO, target.getName());
+    assertEquals("atomic", read(document));
     picker.onDestroy();
   }
 

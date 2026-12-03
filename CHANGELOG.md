@@ -62,8 +62,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `RCTActionSheetManager.mm`, react-native-menu, react-native-datetimepicker and react-native-image-picker. New
   `Error::Invalid` (additive: `#[non_exhaustive]`): `pick_date` with `min` after `max` (datetimepicker's rule).
 - `scripts/widgets-checks.sh` runs on macOS's bash 3.2 again (its app table is a `case`).
+- `parallax::android::jni_helpers` (`framed`, `optional_string`, `string_array`, `read_string_array`): the JNI
+  helpers parallax-android's services use, for plugins (docs/plugins.md). Additive.
+- `parallax::android::commit_saved_file(window, path)`: copies a saved file to the document the user chose now and
+  returns the copy's error (docs/android-dialogs.md). Additive.
 
 ### Fixed
+
+- Android save prompts: the write-back watcher follows the file's directory, so an atomic write (a temp file renamed
+  over the path) reaches the document; it was never copied.
 
 - `parallax-motion`: `Motion::to` with the target the motion rests at or already heads to is a no-op (Flutter's
   `animateTo` and implicit-animation rule). It restarted the motion, so a view that retargets on every render, as
