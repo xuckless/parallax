@@ -510,6 +510,24 @@ jobs:
         run: |
           xcrun simctl bootstatus "$IPAD"
           IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --device "$IPAD" ios
+      # Diagnostic (temporary): does the runner's iPad show a software keyboard after one tap on AM/PM?
+      - if: ${{ !cancelled() }}
+        run: |
+          idb_companion --udid "$IPAD" --grpc-port 10890 > /dev/null 2>&1 &
+          companion=$!
+          sleep 5
+          idb="$RUNNER_TEMP/idb/bin/idb"
+          "$idb" connect localhost 10890
+          xcrun simctl terminate "$IPAD" io.github.xuckless.parallax.widgets || true
+          xcrun simctl launch "$IPAD" io.github.xuckless.parallax.widgets
+          sleep 5
+          "$idb" ui tap --udid "$IPAD" 389 66
+          sleep 2
+          "$idb" ui tap --udid "$IPAD" 87 596
+          sleep 2
+          mkdir -p target/widgets-checks/ios
+          xcrun simctl io "$IPAD" screenshot target/widgets-checks/ios/ampm-after-one-tap.png
+          kill "$companion"
       - if: always()
         run: xcrun simctl shutdown all
       - if: always()
