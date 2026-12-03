@@ -109,8 +109,9 @@ NAME_WITH_VALUE = {"web"}
 # APIs whose dump leaves some values out (uiautomator dumps no range value: a slider's): a node without one is not
 # compared there, and TalkBack's reading of it is an owner check.
 VALUES_OF_FIELDS_ONLY = {"android"}
-# APIs whose checked state has no "mixed" (uiautomator's `checked` is a bool): a mixed check box reads as checked.
-MIXED_AS_CHECKED = {"android"}
+# APIs whose checked state has no "mixed" (uiautomator's `checked` is a bool; UIKit's toggle value is 0 or 1, and
+# parallax-ios gives a mixed one 1, node.rs `value_toggled_mixed`): a mixed check box reads as checked.
+MIXED_AS_CHECKED = {"android", "idb"}
 # APIs that write a labelled group with no children it shows (a skeleton's busy group) as text with no role:
 # Flutter's web `GenericRole` is a "group" only when it has children.
 LEAF_GROUP_AS_TEXT = {"web"}
@@ -376,7 +377,8 @@ class Idb:
     """An iOS simulator through idb, on the Mac running it: IOS_UDID, WIDGETS_BUNDLE, IDB (the client's command line,
     e.g. its venv's `idb`). Bounds and input are points. idb sends no chords and has no screen-reader steps
     (VoiceOver runs by ear). idb lists a labelled group but not what is inside it (it stops at an accessibility
-    element, where VoiceOver walks in), so each group's frame is probed with `describe-point` every `PROBE` points."""
+    element, where VoiceOver walks in), so each group's frame is probed with `describe-point` every `PROBE` points, and
+    each node the grid missed at its centre."""
     api, open_verb = "idb", "tap"
     keys = "hid"
     a11y_verbs = {}
@@ -409,6 +411,22 @@ class Idb:
         elements = json.loads(self.idb("ui", "describe-all"))
         for group in [e for e in elements if e.get("type") == "Group" and e.get("frame")]:
             elements += self.probe(group["frame"])
+        # The grid steps over nodes shorter or narrower than PROBE (a date field's 20 × 22 pt segments, a progress
+        # bar): the view tree (`--api axbridge`, which walks into groups but names types its own way) gives every
+        # node's frame, and each one the grid missed is read at its centre.
+        probed = {None} | {e.get("AXUniqueId") for e in elements}
+        tree = json.loads(self.idb("ui", "describe-all", "--nested", "--api", "axbridge"))
+        while tree:
+            node = tree.pop()
+            tree += node.get("children") or []
+            frame = node.get("frame") or {}
+            if node.get("AXUniqueId") in probed or not frame.get("width") or not frame.get("height"):
+                continue
+            x, y = frame["x"] + frame["width"] / 2, frame["y"] + frame["height"] / 2
+            try:
+                elements.append(json.loads(self.idb("ui", "describe-point", str(int(x)), str(int(y)))))
+            except (RuntimeError, ValueError):
+                pass
         found, seen = [], set()
         for element in elements:
             if element.get("AXUniqueId") in seen:
