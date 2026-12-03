@@ -18,6 +18,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 log = "0.4"
 parallax = { path = "../../crates/parallax" }
+# The Materials screen's ripple clock (std's Instant panics in the browser).
+web-time = "1.1"
 
 # The #[wasm_bindgen(start)] attribute that starts the app in the browser.
 [target.'cfg(target_family = "wasm")'.dependencies]
