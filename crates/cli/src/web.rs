@@ -411,6 +411,7 @@ enum Reply {
 #[derive(Debug, PartialEq, Clone, Copy)]
 enum Status {
     Ok,
+    NotModified,
     BadRequest,
     NotFound,
     MethodNotAllowed,
@@ -420,6 +421,7 @@ impl Status {
     fn line(self) -> &'static str {
         match self {
             Status::Ok => "200 OK",
+            Status::NotModified => "304 Not Modified",
             Status::BadRequest => "400 Bad Request",
             Status::NotFound => "404 Not Found",
             Status::MethodNotAllowed => "405 Method Not Allowed",
@@ -486,8 +488,29 @@ fn mime_type(path: &str) -> &'static str {
         .unwrap_or(DEFAULT_MIME)
 }
 
+/// A file's validator: its size and modification time, so a rebuild changes it and nothing reads the file for it.
+fn etag(meta: &std::fs::Metadata) -> String {
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .unwrap_or_default();
+    format!("W/\"{:x}-{:x}\"", meta.len(), modified.as_nanos())
+}
+
+/// Whether an `If-None-Match` value (`*` or a list of tags, compared weakly: RFC 9110 section 13.1.2) names `etag`.
+fn not_modified(if_none_match: &str, etag: &str) -> bool {
+    let opaque = |tag: &str| tag.trim().trim_start_matches("W/").to_string();
+    if_none_match.trim() == "*"
+        || if_none_match
+            .split(',')
+            .any(|tag| opaque(tag) == opaque(etag))
+}
+
 /// Answers one connection: reads the request head (at most `HEAD_LIMIT` bytes, each read within `READ_TIMEOUT`),
 /// writes one response, closes. A client that hangs up early, stalls or sends a huge head only loses its own response.
+/// Files carry an `ETag` and `Cache-Control: no-cache`: the browser asks on every load, so a rebuild shows on reload,
+/// and an unchanged file is a `304` answered from its cache, where Chromium also keeps the compiled `.wasm`.
 fn respond(stream: TcpStream, dist: &Path) {
     if stream.set_read_timeout(Some(READ_TIMEOUT)).is_err() {
         return;
@@ -497,21 +520,50 @@ fn respond(stream: TcpStream, dist: &Path) {
     if !matches!(reader.read_line(&mut request_line), Ok(n) if n > 0) {
         return;
     }
-    // The headers: read to the blank line so the client sees its request taken, then ignored.
+    // The headers: read to the blank line so the client sees its request taken; only `If-None-Match` is kept.
     let mut header = String::new();
+    let mut if_none_match = None;
     while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
+        if let Some((name, value)) = header.split_once(':')
+            && name.trim().eq_ignore_ascii_case("if-none-match")
+        {
+            if_none_match = Some(value.trim().to_string());
+        }
         header.clear();
     }
-    let (status, mime, bytes, body) = match route(&request_line) {
-        Reply::File { path, body } => match std::fs::read(dist.join(&path)) {
-            Ok(bytes) => (Status::Ok, mime_type(&path), bytes, body),
-            Err(_) => (Status::NotFound, DEFAULT_MIME, Vec::new(), body),
-        },
-        Reply::Error(status) => (status, DEFAULT_MIME, Vec::new(), true),
+    let (status, mime, tag, bytes, body) = match route(&request_line) {
+        Reply::File { path, body } => {
+            let file = dist.join(&path);
+            let tag = std::fs::metadata(&file).map(|meta| etag(&meta));
+            match tag {
+                Ok(tag)
+                    if if_none_match
+                        .as_deref()
+                        .is_some_and(|v| not_modified(v, &tag)) =>
+                {
+                    (
+                        Status::NotModified,
+                        mime_type(&path),
+                        Some(tag),
+                        Vec::new(),
+                        false,
+                    )
+                }
+                Ok(tag) => match std::fs::read(&file) {
+                    Ok(bytes) => (Status::Ok, mime_type(&path), Some(tag), bytes, body),
+                    Err(_) => (Status::NotFound, DEFAULT_MIME, None, Vec::new(), body),
+                },
+                Err(_) => (Status::NotFound, DEFAULT_MIME, None, Vec::new(), body),
+            }
+        }
+        Reply::Error(status) => (status, DEFAULT_MIME, None, Vec::new(), true),
     };
     println!("{} → {}", request_line.trim_end(), status.line());
+    let tag = tag
+        .map(|tag| format!("ETag: {tag}\r\n"))
+        .unwrap_or_default();
     let head = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n{tag}Cache-Control: no-cache\r\nConnection: close\r\n\r\n",
         status.line(),
         bytes.len()
     );
@@ -752,6 +804,23 @@ mod tests {
         ];
         for (name, line, want) in cases {
             assert_eq!(route(line), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn not_modified_table() {
+        // (row name, If-None-Match, whether the file tagged W/"1d-2a" is a 304)
+        let cases = [
+            ("same tag", r#"W/"1d-2a""#, true),
+            ("strong form of the tag", r#""1d-2a""#, true),
+            ("one of a list", r#""x", W/"1d-2a""#, true),
+            ("any", "*", true),
+            ("rebuilt file", r#"W/"1d-2b""#, false),
+            ("another tag", r#""1d""#, false),
+            ("empty", "", false),
+        ];
+        for (name, if_none_match, want) in cases {
+            assert_eq!(not_modified(if_none_match, r#"W/"1d-2a""#), want, "{name}");
         }
     }
 
