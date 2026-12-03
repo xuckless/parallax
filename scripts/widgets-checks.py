@@ -264,7 +264,14 @@ class Uia:
 
     def launch(self):
         self.inject("park")
-        self.pid = self.inject("launch", os.environ["WIDGETS_BIN"], os.path.join(OUT, "app.log")).strip()
+        # The app inherits touch-inject's handles, so the pid comes through a file, never a pipe: reading a pipe
+        # waits for the app to exit (as a11y-checks.sh, crates/touch-inject's `launch`).
+        pid = os.path.join(OUT, "pid")
+        with open(pid, "w") as out, open(os.path.join(OUT, "launch.log"), "w") as err:
+            subprocess.run([os.environ["TOUCH_INJECT"], "launch", os.environ["WIDGETS_BIN"],
+                            os.path.join(OUT, "app.log")], stdout=out, stderr=err, timeout=TOOL_TIMEOUT, check=True)
+        with open(pid) as out:
+            self.pid = out.read().strip()
         time.sleep(2)
         self.inject(self.pid, "raise")
         self.scale = float(self.inject(self.pid, "scale"))
