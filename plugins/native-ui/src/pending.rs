@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 
 use futures_channel::oneshot;
-use parallax::gpui::{App, AsyncApp, Hsla, Task, Window};
+use parallax::gpui::{App, AsyncApp, Hsla, Task, Window, WindowId};
 use parallax::widgets::jiff::civil::DateTime;
 
 use crate::{Error, Item, MenuItemId, PickedFile, SavedFile, ShareOutcome};
@@ -18,6 +18,10 @@ pub(crate) enum Answer {
     Share(ShareOutcome),
     Files(Vec<PickedFile>),
     Saved(SavedFile),
+    #[allow(
+        dead_code,
+        reason = "the ColorPicker fallback (lane W) and the OS pickers answer it"
+    )]
     Colour(Hsla),
 }
 
@@ -38,6 +42,8 @@ enum Slot {
     Presenting {
         token: Token,
         item: Item,
+        /// The window it shows over: a presentation whose window closed is over (cancelled).
+        window: WindowId,
         reply: oneshot::Sender<Outcome>,
     },
 }
@@ -56,15 +62,34 @@ impl Pending {
         }
     }
 
-    /// `Idle → Presenting`: a token and where its answer arrives. `Presenting` refuses with `Busy`.
-    fn begin(&mut self, item: Item) -> Result<(Token, oneshot::Receiver<Outcome>), Error> {
+    /// `Idle → Presenting`: a token and where its answer arrives. `Presenting` refuses with `Busy`, unless its
+    /// window is no longer among `open`: that presentation ended with its window and is cancelled first.
+    fn begin(
+        &mut self,
+        item: Item,
+        window: WindowId,
+        open: &[WindowId],
+    ) -> Result<(Token, oneshot::Receiver<Outcome>), Error> {
+        if let Slot::Presenting { token, window, .. } = self.slot
+            && !open.contains(&window)
+        {
+            self.finish(token, Outcome::Cancelled);
+        }
         match self.slot {
-            Slot::Presenting { .. } => Err(Error::Busy),
+            Slot::Presenting { item: up, .. } => {
+                log::warn!("native-ui: {item:?} refused while {up:?} is up");
+                Err(Error::Busy)
+            }
             Slot::Idle => {
                 let token = Token(self.next);
                 self.next += 1;
                 let (reply, answer) = oneshot::channel();
-                self.slot = Slot::Presenting { token, item, reply };
+                self.slot = Slot::Presenting {
+                    token,
+                    item,
+                    window,
+                    reply,
+                };
                 Ok((token, answer))
             }
         }
@@ -89,6 +114,7 @@ impl Pending {
         }
     }
 
+    #[cfg(test)]
     fn presenting(&self) -> Option<Item> {
         match self.slot {
             Slot::Idle => None,
@@ -101,18 +127,14 @@ thread_local! {
     /// The app's one slot. A thread-local because the OS forces it: Android's and iOS's pickers answer through JNI
     /// and Objective-C callbacks with no GPUI context, on the main thread GPUI runs on (AGENTS.md: implicit state
     /// only where the OS forces it). Fallbacks use it too, so `Busy` holds across native and fallback items.
+    // Clippy flags even the `const` form on Android (a false positive on this toolchain, as in parallax-android).
+    #[allow(clippy::missing_const_for_thread_local)]
     static SLOT: RefCell<Pending> = const { RefCell::new(Pending::new()) };
 }
 
 /// Delivers a presentation's outcome (a stale token is dropped). Called on the main thread.
 pub(crate) fn finish(token: Token, outcome: Outcome) {
     SLOT.with(|slot| slot.borrow_mut().finish(token, outcome));
-}
-
-/// The item being presented, if any.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn presenting() -> Option<Item> {
-    SLOT.with(|slot| slot.borrow().presenting())
 }
 
 impl Outcome {
@@ -137,7 +159,9 @@ pub(crate) fn present<T: 'static>(
     pick: fn(Answer) -> Option<T>,
     cancelled: T,
 ) -> Task<Result<T, Error>> {
-    let begun = SLOT.with(|slot| slot.borrow_mut().begin(item));
+    let open_windows: Vec<WindowId> = cx.windows().iter().map(|w| w.window_id()).collect();
+    let shown_over = window.window_handle().window_id();
+    let begun = SLOT.with(|slot| slot.borrow_mut().begin(item, shown_over, &open_windows));
     let (token, answer) = match begun {
         Ok(begun) => begun,
         Err(error) => return Task::ready(Err(error)),
@@ -159,29 +183,57 @@ mod tests {
 
     /// A step on the slot and what it must return.
     enum Step {
-        Begin(Item, Result<u64, Error>),
+        /// Begin `item` over window 1 while windows `open` are open.
+        Begin(Item, &'static [u64], Result<u64, Error>),
         Finish(u64, bool),
     }
+
+    const ONE: &[u64] = &[1];
 
     #[test]
     fn slot_rows() {
         use Step::*;
         // (name, steps from a fresh slot, the item presenting after them)
-        let rows: [(&str, Vec<Step>, Option<Item>); 5] = [
-            ("idle begins", vec![Begin(Item::Alert, Ok(0))], Some(Item::Alert)),
+        let rows: [(&str, Vec<Step>, Option<Item>); 6] = [
+            (
+                "idle begins",
+                vec![Begin(Item::Alert, ONE, Ok(0))],
+                Some(Item::Alert),
+            ),
             (
                 "a second begin is busy",
-                vec![Begin(Item::Alert, Ok(0)), Begin(Item::Share, Err(Error::Busy))],
+                vec![
+                    Begin(Item::Alert, ONE, Ok(0)),
+                    Begin(Item::Share, ONE, Err(Error::Busy)),
+                ],
                 Some(Item::Alert),
             ),
             (
                 "finish frees the slot",
-                vec![Begin(Item::Alert, Ok(0)), Finish(0, true), Begin(Item::Share, Ok(1))],
+                vec![
+                    Begin(Item::Alert, ONE, Ok(0)),
+                    Finish(0, true),
+                    Begin(Item::Share, ONE, Ok(1)),
+                ],
                 Some(Item::Share),
             ),
             (
                 "a stale token changes nothing",
-                vec![Begin(Item::Alert, Ok(0)), Finish(0, true), Begin(Item::Share, Ok(1)), Finish(0, false)],
+                vec![
+                    Begin(Item::Alert, ONE, Ok(0)),
+                    Finish(0, true),
+                    Begin(Item::Share, ONE, Ok(1)),
+                    Finish(0, false),
+                ],
+                Some(Item::Share),
+            ),
+            (
+                "a closed window's presentation is cancelled by the next",
+                vec![
+                    Begin(Item::Alert, ONE, Ok(0)),
+                    Begin(Item::Share, &[2], Ok(1)),
+                    Finish(0, false),
+                ],
                 Some(Item::Share),
             ),
             ("finish while idle is refused", vec![Finish(0, false)], None),
@@ -190,12 +242,20 @@ mod tests {
             let mut slot = Pending::new();
             for step in steps {
                 match step {
-                    Begin(item, want) => {
-                        let got = slot.begin(item).map(|(Token(t), _)| t);
+                    Begin(item, open, want) => {
+                        let open: Vec<WindowId> =
+                            open.iter().map(|&id| WindowId::from(id)).collect();
+                        let got = slot
+                            .begin(item, WindowId::from(1), &open)
+                            .map(|(Token(t), _)| t);
                         assert_eq!(got, want, "{name}: begin {item:?}");
                     }
                     Finish(token, want) => {
-                        assert_eq!(slot.finish(Token(token), Outcome::Cancelled), want, "{name}: finish {token}");
+                        assert_eq!(
+                            slot.finish(Token(token), Outcome::Cancelled),
+                            want,
+                            "{name}: finish {token}"
+                        );
                     }
                 }
             }
@@ -213,11 +273,17 @@ mod tests {
         let rows = [
             ("done", Outcome::Done(Answer::Index(2)), Ok(Some(2))),
             ("cancelled", Outcome::Cancelled, Ok(None)),
-            ("failed", Outcome::Failed(Error::NoWindow), Err(Error::NoWindow)),
+            (
+                "failed",
+                Outcome::Failed(Error::NoWindow),
+                Err(Error::NoWindow),
+            ),
             (
                 "another kind",
                 Outcome::Done(Answer::Colour(Hsla::default())),
-                Err(Error::Os("the presentation answered another kind of value".into())),
+                Err(Error::Os(
+                    "the presentation answered another kind of value".into(),
+                )),
             ),
         ];
         for (name, outcome, want) in rows {

@@ -130,8 +130,8 @@ pub fn popup_menu(
     )
 }
 
-type Rows = Rc<dyn Fn(&mut Window, &mut App) -> Vec<NativeMenuItem>>;
-type OnSelect = Rc<dyn Fn(&MenuItemId, &mut Window, &mut App)>;
+pub(crate) type Rows = Rc<dyn Fn(&mut Window, &mut App) -> Vec<NativeMenuItem>>;
+pub(crate) type OnSelect = Rc<dyn Fn(&MenuItemId, &mut Window, &mut App)>;
 
 /// Gives any element a context menu.
 pub trait NativeContextMenuExt: IntoElement + Sized {
@@ -180,7 +180,8 @@ impl RenderOnce for NativeContextMenu {
                         let handle = window.window_handle();
                         cx.spawn(async move |cx| {
                             if let Ok(Some(id)) = chosen.await {
-                                let _ = handle.update(cx, |_, window, cx| on_select(&id, window, cx));
+                                let _ =
+                                    handle.update(cx, |_, window, cx| on_select(&id, window, cx));
                             }
                         })
                         .detach();
@@ -250,7 +251,7 @@ impl RenderOnce for AppMenuBar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         match require(Item::AppMenus) {
             Ok(Drawn::Fallback) => match cx.try_global::<AppMenus>() {
-                Some(AppMenus(menus)) => fallback::menu_bar(menus, cx),
+                Some(AppMenus(menus)) => fallback::menu_bar(menus),
                 None => div().into_any_element(),
             },
             Ok(Drawn::Native) | Err(_) => div().into_any_element(),

@@ -19,6 +19,7 @@
 #![warn(missing_docs)]
 
 mod alert;
+mod colour;
 mod date;
 mod error;
 mod fallback;
@@ -29,11 +30,12 @@ mod route;
 mod share;
 
 pub use alert::{ActionSheet, Alert, AlertButton, ButtonRole, action_sheet, alert};
-pub use date::{DateMode, DatePick, pick_colour, pick_date, ColourPick};
+pub use colour::{ColourPick, pick_colour};
+pub use date::{DateMode, DatePick, pick_date};
 pub use error::Error;
 pub use files::{
-    FileFilter, FilePick, FileSource, ImageKinds, ImagePick, PickedFile, SaveFile, SavedFile,
-    pick_files, pick_images, save_file,
+    FilePick, FileSource, ImageKinds, ImagePick, PickedFile, SaveFile, SavedFile, pick_files,
+    pick_images, save_file,
 };
 pub use menu::{
     AppMenuBar, MenuItemId, NativeContextMenu, NativeContextMenuExt, NativeMenuItem, popup_menu,

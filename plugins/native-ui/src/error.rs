@@ -16,7 +16,9 @@ pub enum Error {
     #[error("the browser needs a user gesture: call it from an input handler")]
     NeedsUserActivation,
     /// The window cannot present it: gone, or a fallback's window whose root view is not a widgets `Root`.
-    #[error("the window cannot present it (closed, or its root view is not a parallax::widgets::Root)")]
+    #[error(
+        "the window cannot present it (closed, or its root view is not a parallax::widgets::Root)"
+    )]
     NoWindow,
     /// The OS refused or failed; the text is its reason.
     #[error("the OS failed: {0}")]

@@ -1,4 +1,11 @@
-# cargo parallax reads this on every target (keys: Parallax's docs/cli.md).
+# cargo parallax reads this on every target (keys: docs/cli.md).
 [app]
-name = "NativeUi example"
-id = "com.example.nativeui.example"
+name = "Native UI"
+id = "io.github.xuckless.parallax.nativeui.example"
+icon = "../../../assets/brand/parallax-app-icon.svg"
+
+[android]
+abis = ["x86_64"]
+
+[web]
+title = "Parallax native UI"

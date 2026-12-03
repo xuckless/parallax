@@ -3068,6 +3068,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-ui-example"
+version = "0.4.0"
+dependencies = [
+ "a11y-table",
+ "env_logger",
+ "log",
+ "parallax",
+ "parallax-native-ui",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "native-view"
 version = "0.4.0"
 dependencies = [
@@ -4217,6 +4230,21 @@ dependencies = [
  "parallax-gpui",
  "thiserror 2.0.21",
  "web-time",
+]
+
+[[package]]
+name = "parallax-native-ui"
+version = "0.4.0"
+dependencies = [
+ "ashpd",
+ "futures-channel",
+ "js-sys",
+ "log",
+ "parallax",
+ "serde_json",
+ "thiserror 2.0.21",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

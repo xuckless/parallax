@@ -102,7 +102,7 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (SaveFile, MacOs, Always, Native),
     (PickImages, MacOs, Always, Native),
     (PickColour, MacOs, Always, Unsupported),
-    (FileFilters, MacOs, Always, Unsupported),
+    (FileFilters, MacOs, Always, Native),
     // Windows: TaskDialog and the file dialogs are upstream GPUI's; the menu bar only stores the menus.
     (AppMenus, Windows, Always, Fallback),
     (PopupMenu, Windows, Always, Fallback),
@@ -115,7 +115,7 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (SaveFile, Windows, Always, Native),
     (PickImages, Windows, Always, Native),
     (PickColour, Windows, Always, Unsupported),
-    (FileFilters, Windows, Always, Unsupported),
+    (FileFilters, Windows, Always, Native),
     // Linux: the portal's file chooser is the only OS UI (GTK is not linked); everything else is a widget.
     (AppMenus, Linux, Always, Fallback),
     (PopupMenu, Linux, Always, Fallback),
@@ -128,7 +128,7 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (SaveFile, Linux, Always, Native),
     (PickImages, Linux, Always, Native),
     (PickColour, Linux, Always, Unsupported),
-    (FileFilters, Linux, Always, Unsupported),
+    (FileFilters, Linux, Always, Native),
     // The web: no native UI yet (file input, showPicker and navigator.share land with their probes).
     (AppMenus, Web, Always, Fallback),
     (PopupMenu, Web, Always, Fallback),
@@ -234,6 +234,37 @@ mod tests {
                     .filter(|(i, t, p, _)| *i == item && *t == target && *p == Always)
                     .count();
                 assert_eq!(rows, 1, "{item:?} on {target:?}");
+            }
+        }
+    }
+
+    /// The example's check table names each item's route per target (which rows run where): it must be this table.
+    #[test]
+    fn the_check_table_has_these_routes() {
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../example/checks/expected.json"))
+                .expect("the check table is JSON");
+        let names = [
+            (MacOs, "macos"),
+            (Windows, "windows"),
+            (Linux, "linux"),
+            (Web, "web"),
+            (Ios, "ios"),
+            (Android, "android"),
+        ];
+        for item in ITEMS {
+            for (target, name) in names {
+                let want = match route_on(item, Some(target)) {
+                    Native => "native",
+                    Fallback => "fallback",
+                    Unsupported => "unsupported",
+                };
+                assert_eq!(
+                    table["routes"][item.name()][name],
+                    want,
+                    "checks/expected.json routes.{}.{name}",
+                    item.name()
+                );
             }
         }
     }

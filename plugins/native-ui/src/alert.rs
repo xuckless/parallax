@@ -1,8 +1,6 @@
 //! Alerts and action sheets: a title, a message and a choice of buttons.
 
-use parallax::gpui::{
-    App, Bounds, Pixels, PromptButton, PromptLevel, SharedString, Task, Window,
-};
+use parallax::gpui::{App, Bounds, Pixels, PromptButton, PromptLevel, SharedString, Task, Window};
 
 use crate::fallback::{self, Look};
 use crate::pending::{self, Answer, Outcome};
@@ -147,7 +145,11 @@ fn index(answer: Answer) -> Option<Option<usize>> {
 
 /// Shows `alert` over `window`. Answers the chosen button's index; Escape and back choose the `Cancel` button,
 /// and with none the alert stays until a button is chosen. `None` when the OS dismissed it without a choice.
-pub fn alert(window: &mut Window, cx: &mut App, alert: Alert) -> Task<Result<Option<usize>, Error>> {
+pub fn alert(
+    window: &mut Window,
+    cx: &mut App,
+    alert: Alert,
+) -> Task<Result<Option<usize>, Error>> {
     let drawn = match require(Item::Alert) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
@@ -159,7 +161,10 @@ pub fn alert(window: &mut Window, cx: &mut App, alert: Alert) -> Task<Result<Opt
         move |token, window, cx| match drawn {
             // The OS's alert through GPUI's own prompt (NSAlert, TaskDialog).
             Drawn::Native => {
-                let destructive = alert.buttons.iter().any(|b| b.role == ButtonRole::Destructive);
+                let destructive = alert
+                    .buttons
+                    .iter()
+                    .any(|b| b.role == ButtonRole::Destructive);
                 let level = match destructive {
                     true => PromptLevel::Warning,
                     false => PromptLevel::Info,

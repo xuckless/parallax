@@ -1,31 +1,35 @@
-# native-ui
+# parallax-native-ui
 
-A [Parallax](https://github.com/xuckless/parallax) plugin: `native_ui::greeting(window)` answers from Java on
-Android, Swift on iOS and Rust on the desktop and the web.
+Native OS UI for [Parallax](https://github.com/xuckless/parallax) apps: alerts, action sheets, popup and context
+menus, the app's menu bar, date, file, image and colour pickers, and the share sheet. One function per item, the
+same on every OS; where the OS has none, a parallax-widgets stand-in. Built by `cargo parallax new --plugin`, it
+keeps the plugin contract (docs/plugins.md): it depends on the `parallax` facade only and is not re-exported by it.
+
+```toml
+[dependencies]
+parallax = "0.4"
+parallax-native-ui = "0.4"
+```
+
+```rust
+parallax::widgets::init(cx);
+parallax_native_ui::init(cx);
+let answer = parallax_native_ui::alert(window, cx, Alert::new("Delete the file?")
+    .button(AlertButton::cancel("Cancel"))
+    .button(AlertButton::destructive("Delete")));
+```
+
+What each OS shows: `parallax_native_ui::route(item)` and docs/native-ui-routes.md. Guide: docs/native-ui.md.
 
 ## Compatibility
 
-| native-ui | parallax | Rust |
+| parallax-native-ui | parallax | Rust |
 |---|---|---|
-| 0.1.x | 0.4.x | 1.100.0 |
-
-Add a row for every release. A plugin depends on the `parallax` facade only: one line pins GPUI and every Parallax
-crate, so cargo refuses to mix a plugin built for one line with an app on another (Parallax's docs/compatibility.md).
-
-## Layout
-
-| Path | What it is |
-|---|---|
-| `src/` | The Rust API; `android.rs` calls the Java over JNI, `ios.rs` the Swift through a C symbol |
-| `android/java/` | Java compiled into the app; `android/application.xml` goes inside its `<application>`; `android/proguard-rules.pro` keeps the Java Rust calls |
-| `ios/` | Swift (and Objective-C `.m`) compiled and linked into the app's binary |
-| `Cargo.toml` `[package.metadata.parallax]` | Declares all of the above, plus permissions, frameworks and Info.plist keys, to `cargo parallax` |
-| `example/` | An app using the plugin: `cd example && cargo parallax run android` (or `ios`, `web`, none for this desktop) |
-| `.github/workflows/ci.yml` | Tests, lints and builds on every target against the facade, checks the facade-only rule, runs semver checks |
-
-The keys are in Parallax's docs/plugins.md. Native code is compiled only by `cargo parallax`; a plain `cargo build`
-of an app that uses the plugin builds the Rust side alone.
+| 0.4.x | 0.4.x | 1.100.0 |
 
 ## Licence
 
-MIT OR Apache-2.0, at your option: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE).
+Apache-2.0 ([LICENSE](LICENSE)) for Parallax's code, with code ported from GPUI Kit (Apache-2.0,
+[LICENSE-GPUI-KIT](LICENSE-GPUI-KIT)), React Native (MIT, [LICENSE-REACT-NATIVE](LICENSE-REACT-NATIVE)) and
+Chromium (BSD-3-Clause, [LICENSE-CHROMIUM](LICENSE-CHROMIUM)): `Apache-2.0 AND MIT AND BSD-3-Clause`. Credits in
+[NOTICE](NOTICE).
