@@ -184,7 +184,9 @@ pub fn parse(args: &[String]) -> Option<Result<&str, CliError>> {
         [new, rest @ ..] if new == "new" => Some(match rest {
             [flag, name] if flag == "--plugin" => Ok(name.as_str()),
             _ => Err(CliError::Usage(
-                "new takes --plugin <name> (apps: copy examples/hello)".into(),
+                "new takes --plugin <name>; an app is five files, written out in \
+                 https://github.com/xuckless/parallax/blob/main/docs/new-app.md"
+                    .into(),
             )),
         }),
         _ => None,

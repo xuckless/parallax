@@ -134,6 +134,9 @@ const USAGE_NOTES: [&str; 3] = [
     "  cargo parallax new --plugin <name>   (a plugin crate in ./<name>, docs/plugins.md)",
 ];
 
+/// The spellings of a request for the usage text, which prints it and exits 0. To add one: a row.
+const HELP: [&str; 3] = ["--help", "-h", "help"];
+
 /// Every command and its flags, one line each, from `COMMANDS`, then `USAGE_NOTES`.
 pub fn usage() -> String {
     COMMANDS
@@ -150,6 +153,10 @@ pub fn usage() -> String {
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if wants_help(&args) {
+        println!("usage:\n{}", usage());
+        return Ok(());
+    }
     // `new` makes a crate, so it runs before there is a parallax.toml to read.
     if let Some(name) = new::parse(&args) {
         new::plugin(&std::env::current_dir()?, name?)?;
@@ -163,6 +170,15 @@ fn main() -> anyhow::Result<()> {
     let config = Config::parse(&text)?;
     (command.handler)(verb, &app_dir, &config, flags, app_args)?;
     Ok(())
+}
+
+/// Whether `args` (after an optional leading `parallax`) ask for the usage text.
+fn wants_help(args: &[String]) -> bool {
+    let first = match args.first().map(String::as_str) {
+        Some("parallax") => args.get(1),
+        _ => args.first(),
+    };
+    first.is_some_and(|arg| HELP.contains(&arg.as_str()))
 }
 
 /// The command, its verb, its flags, then the app's own arguments after `--`.
@@ -387,6 +403,23 @@ mod tests {
                 })
                 .map_err(String::from);
             assert_eq!(got, want, "{name}");
+        }
+    }
+
+    #[test]
+    fn help_table() {
+        // (row name, argv after the binary, whether it prints the usage and exits 0)
+        let cases: [(&str, &[&str], bool); 6] = [
+            ("cargo parallax --help", &["parallax", "--help"], true),
+            ("binary -h", &["-h"], true),
+            ("help as a command", &["parallax", "help"], true),
+            ("a command is no help", &["parallax", "run", "android"], false),
+            ("--help after a command goes to the handler", &["run", "--help"], false),
+            ("nothing", &[], false),
+        ];
+        for (name, args, want) in cases {
+            let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+            assert_eq!(wants_help(&args), want, "{name}");
         }
     }
 
