@@ -16,3 +16,8 @@ The web's pickers and share (src/web.rs) port flutter/packages file_selector_web
 Copyright 2013 The Flutter Authors), fluttercommunity/plus_plugins share_plus_web (BSD 3-Clause,
 LICENSE-PLUS-PLUGINS; Copyright 2017, the Flutter project authors) and rfd's web download (MIT, LICENSE-RFD;
 Copyright (c) 2022 Bartłomiej Maryńczak).
+
+The macOS backend (src/macos.rs) ports GPUI Kit's native_menu/macos.rs (Apache License 2.0, LICENSE-GPUI-KIT;
+Copyright 2024 Longbridge), microsoft/react-native-macos RCTActionSheetManager.mm (MIT, LICENSE-REACT-NATIVE;
+Copyright (c) Meta Platforms, Inc. and affiliates) and Chromium's sharing_service_picker.mm and color_panel_bridge.mm
+(BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2019, 2021 The Chromium Authors).

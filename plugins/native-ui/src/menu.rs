@@ -112,16 +112,23 @@ pub fn popup_menu(
     position: Point<Pixels>,
     items: Vec<NativeMenuItem>,
 ) -> Task<Result<Option<MenuItemId>, Error>> {
-    // No target routes it natively yet: the lanes that land NSMenu, TrackPopupMenuEx, PopupMenu and
-    // UIEditMenuInteraction give `Drawn::Native` its own arm here.
-    if let Err(error) = require(Item::PopupMenu) {
-        return Task::ready(Err(error));
-    }
+    // Native on macOS (NSMenu); the lanes that land TrackPopupMenuEx, PopupMenu and UIEditMenuInteraction add
+    // their target to the native arm.
+    let drawn = match require(Item::PopupMenu) {
+        Ok(drawn) => drawn,
+        Err(error) => return Task::ready(Err(error)),
+    };
     pending::present(
         window,
         cx,
         Item::PopupMenu,
-        move |token, window, cx| fallback::open_menu(window, cx, token, position, items),
+        move |token, window, cx| match drawn {
+            #[cfg(target_os = "macos")]
+            Drawn::Native => crate::macos::popup_menu(token, window, cx, position, items),
+            #[cfg(not(target_os = "macos"))]
+            Drawn::Native => fallback::open_menu(window, cx, token, position, items),
+            Drawn::Fallback => fallback::open_menu(window, cx, token, position, items),
+        },
         |answer| match answer {
             Answer::MenuItem(id) => Some(Some(id)),
             _ => None,

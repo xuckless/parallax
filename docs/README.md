@@ -24,6 +24,7 @@ For app developers, start here:
 | [native-ui.md](native-ui.md) | `parallax-native-ui`, the native OS UI plugin: one call per item (alert, sheets, menus, menu bar, date, share, files, photos, colour), its errors, routes, the one-presentation slot and the widget fallbacks |
 | [native-ui-routes.md](native-ui-routes.md) | The native UI route table per item and target (native, fallback, unsupported), which Wave 21 lane flips each row, how to change one |
 | [native-ui-checks.md](native-ui-checks.md) | The native UI checks: the example's table, its OS step verbs (ported from Appium), the Linux portal mock, `widgets-checks.sh --app native-ui` |
+| [native-ui-macos.md](native-ui-macos.md) | The native UI on macOS: NSMenu popups, context menus and action sheets, the NSDatePicker popover, NSSharingServicePicker, NSColorPanel; deferred tracking loops, answers, the `ax` checks |
 | [native-ui-web.md](native-ui-web.md) | The native UI on the web: file input, `showSaveFilePicker` or `<a download>`, `showPicker()` on date, time and colour inputs, `navigator.share`; the user-activation rule, probes, and the Playwright checks (filechooser, download, init-script spies) |
 | [plugins-android.md](plugins-android.md) | Android plugin Java: `ParallaxActivity` result and destroy listeners (Flutter's `ActivityPluginBinding` shape), request codes |
 | [plugins.md](plugins.md) | Writing a plugin: depend on `parallax` only, `cargo parallax new --plugin`, `[package.metadata.parallax]` native code (Java, Swift, manifest and Info.plist), the sample plugin's results |

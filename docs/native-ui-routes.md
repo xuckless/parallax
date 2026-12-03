@@ -1,6 +1,6 @@
 # Native UI routes per target
 
-[route.rs](../plugins/native-ui/src/route.rs)'s `ROUTES` as it stands, and which Wave 21 lane flips each row (plan:
+[route.rs](../plugins/native-ui/src/route.rs)'s `ROUTES` as it stands, and which Wave 21 lane flips each row (macOS: [native-ui-macos.md](native-ui-macos.md); plan:
 `drafts/plans/w21-phase9-plan.md`). N = the OS draws it, F = a parallax-widgets fallback, U = unsupported
 (`Error::Unavailable`). The check table names the same routes, and a test fails when they differ
 ([native-ui-checks.md](native-ui-checks.md)).
@@ -8,15 +8,15 @@
 | Item | macOS | Windows | Linux | Web | iOS | Android |
 |---|---|---|---|---|---|---|
 | `AppMenus` | N (upstream NSMenu) | F → N (G, muda HMENU; custom title bar stays F) | F | F | F → N (B, 0131) | U (no menu bar) |
-| `PopupMenu` | F → N (F, NSMenu) | F → N (G, TrackPopupMenuEx) | F | F | F → N (E) | F → N (D, PopupMenu) |
-| `ContextMenu` | F → N (F) | F → N (G) | F | F | F → N (E, UIContextMenuInteraction) | F → N (D) |
+| `PopupMenu` | N (F, NSMenu) | F → N (G, TrackPopupMenuEx) | F | F | F → N (E) | F → N (D, PopupMenu) |
+| `ContextMenu` | N (F, NSMenu at a right click) | F → N (G) | F | F | F → N (E, UIContextMenuInteraction) | F → N (D) |
 | `Alert` | N (upstream NSAlert) | N (upstream TaskDialog) | F | F | F → N (B, 0129) | F → N (C, AlertDialog) |
-| `ActionSheet` | F → N (F, menu at the anchor) | F → N (G) | F | F | F → N (E) | F → N (D, list dialog) |
-| `PickDate` | F → N (F, NSDatePicker) | F | F | N with `showPicker()`, else F (W) | F → N (E) | F → N (D) |
-| `Share` | F → N (F) | F → N (G) | F (Copy, Email portal) | N with `navigator.share`, else F (W) | F → N (E) | F → N (D) |
+| `ActionSheet` | N (F, NSMenu at the anchor) | F → N (G) | F | F | F → N (E) | F → N (D, list dialog) |
+| `PickDate` | N (F, NSDatePicker popover) | F | F | N with `showPicker()`, else F (W) | F → N (E) | F → N (D) |
+| `Share` | N (F, NSSharingServicePicker) | F → N (G) | F (Copy, Email portal) | N with `navigator.share`, else F (W) | F → N (E) | F → N (D) |
 | `PickFiles`, `SaveFile` | N (upstream panels) | N (upstream dialogs) | N (portal) | N (W: file input; `showSaveFilePicker` or `<a download>`) | U → N (B, 0130) | U → N (C, SAF) |
 | `PickImages` | N (file dialog, image filters) | N | N | N (W: file input, `accept`) | U → N (E, PHPicker) | U → N (D) |
-| `PickColour` | F → N (F, NSColorPanel) | F → N (G, ChooseColorW) | F (widgets `ColorPicker`) | N with `showPicker()`, opaque, else F (W) | F → N (E) | F |
+| `PickColour` | N (F, NSColorPanel) | F → N (G, ChooseColorW) | F (widgets `ColorPicker`) | N with `showPicker()`, opaque, else F (W) | F → N (E) | F |
 | `FileFilters` | N (0128) | N (0128) | N (0128, portal `filters`) | N (W: `accept`) | U → N (B) | U → N (C) |
 
 ## Changing a row

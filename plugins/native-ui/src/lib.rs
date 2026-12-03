@@ -24,6 +24,7 @@ mod date;
 mod error;
 mod fallback;
 mod files;
+mod macos;
 mod menu;
 mod pending;
 mod route;

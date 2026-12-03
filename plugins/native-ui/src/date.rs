@@ -6,6 +6,7 @@ use parallax::widgets::jiff::civil::DateTime;
 use crate::fallback;
 use crate::pending::{self, Answer};
 use crate::route::{Drawn, require};
+#[cfg(not(target_os = "macos"))]
 use crate::web;
 use crate::{Error, Item};
 
@@ -83,8 +84,8 @@ pub fn pick_date(
     cx: &mut App,
     pick: DatePick,
 ) -> Task<Result<Option<DateTime>, Error>> {
-    // Native on the web (`showPicker()`); the lanes that land UIDatePicker, Date/TimePickerDialog and NSDatePicker
-    // add their target to the native arm.
+    // Native on the web (`showPicker()`) and macOS (NSDatePicker); the lanes that land UIDatePicker and
+    // Date/TimePickerDialog add their target to the native arm.
     let drawn = match require(Item::PickDate) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
@@ -94,6 +95,9 @@ pub fn pick_date(
         cx,
         Item::PickDate,
         move |token, window, cx| match drawn {
+            #[cfg(target_os = "macos")]
+            Drawn::Native => crate::macos::pick_date(token, window, pick),
+            #[cfg(not(target_os = "macos"))]
             Drawn::Native => web::pick_date(token, pick),
             Drawn::Fallback => fallback::date(window, cx, token, pick),
         },

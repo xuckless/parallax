@@ -7,6 +7,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+- `parallax-native-ui` on macOS (docs/native-ui-macos.md): `popup_menu`, `.native_context_menu` and
+  `action_sheet` as NSMenus, `pick_date` as an NSDatePicker popover, `share` through NSSharingServicePicker and
+  `pick_colour` through NSColorPanel. Ported from GPUI Kit, react-native-macos and Chromium.
 - New plugin `parallax-native-ui` (docs/native-ui.md): `alert`, `action_sheet`, `popup_menu`,
   `.native_context_menu`, `set_app_menus` with an in-window `AppMenuBar`, `pick_date`, `share`, `pick_files`,
   `pick_images`, `save_file` (with `PathFilter`s), `pick_colour`, `route(Item)`; one presentation at a time

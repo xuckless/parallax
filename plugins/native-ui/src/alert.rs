@@ -213,28 +213,42 @@ pub fn action_sheet(
     cx: &mut App,
     sheet: ActionSheet,
 ) -> Task<Result<Option<usize>, Error>> {
-    // No target routes it natively yet: the lane that lands one (Android's list dialog, UIAlertController, a
-    // desktop popup menu at the anchor) gives `Drawn::Native` its own arm here.
-    if let Err(error) = require(Item::ActionSheet) {
-        return Task::ready(Err(error));
-    }
+    // Native on macOS (an NSMenu at the anchor, RN-macos's rule); the lanes that land Android's list dialog,
+    // UIAlertController and the Windows popup menu add their target to the native arm.
+    let drawn = match require(Item::ActionSheet) {
+        Ok(drawn) => drawn,
+        Err(error) => return Task::ready(Err(error)),
+    };
     pending::present(
         window,
         cx,
         Item::ActionSheet,
-        move |token, window, cx| {
-            fallback::choice(
-                window,
-                cx,
-                Look::Sheet,
-                sheet.title,
-                sheet.message,
-                sheet.actions,
-                move |choice, _, _| pending::finish(token, chosen(choice)),
-            )
+        move |token, window, cx| match drawn {
+            #[cfg(target_os = "macos")]
+            Drawn::Native => crate::macos::action_sheet(token, window, cx, sheet),
+            #[cfg(not(target_os = "macos"))]
+            Drawn::Native => sheet_fallback(token, window, cx, sheet),
+            Drawn::Fallback => sheet_fallback(token, window, cx, sheet),
         },
         index,
         None,
+    )
+}
+
+fn sheet_fallback(
+    token: pending::Token,
+    window: &mut Window,
+    cx: &mut App,
+    sheet: ActionSheet,
+) -> Result<(), Error> {
+    fallback::choice(
+        window,
+        cx,
+        Look::Sheet,
+        sheet.title,
+        sheet.message,
+        sheet.actions,
+        move |choice, _, _| pending::finish(token, chosen(choice)),
     )
 }
 
