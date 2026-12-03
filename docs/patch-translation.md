@@ -20,16 +20,19 @@ counterpart in Zed's tree:
 
 - **`Cargo.toml`: refused, or dropped.** crates.io rewrites manifests on publish (workspace inheritance resolved,
   `gpui-pre-*` package names, paths dropped). A vendored manifest hunk has no mechanical Zed equivalent, and a
-  silently wrong translation is worse than none. `to-zed --drop-manifests` leaves every `*/Cargo.toml` section out
+  silently wrong translation is worse than none. `to-zed --fork` leaves every `*/Cargo.toml` section out
   instead; the Zed manifest change is hand-written once, as `patches/zed/<name>.manifest.patch` (only the Zed
   manifest's diff, e.g. 0018's UIKit features in Zed's workspace `Cargo.toml`).
-  [`sync-fork.sh`](../scripts/sync-fork.sh) translates every patch with `--drop-manifests` and appends that file; it
+  [`sync-fork.sh`](../scripts/sync-fork.sh) translates every patch with `--fork` and appends that file; it
   stops when a patch changes a `Cargo.toml` and has none. Change it only when the patch's manifest hunk changes.
   When Zed's manifest already has the change (0065: dev-dependencies the gpui-pre package dropped), the file holds
   only its header and the patch's Zed commit is empty.
 - **Packaging artifacts: refused.** `Cargo.toml.orig`, `Cargo.lock`, `.cargo-checksum.json` exist only in the vendored copy.
-- **gpui-pre's own files: refused.** `gpui-pre-apple/vendor/` (a copy of `crates/gpui` sources for its `build.rs`;
-  patch `gpui-pre/` instead) and `gpui-pre-macros/src/gpui_pre_facade_paths.rs`.
+- **gpui-pre's own files: refused, or dropped.** `gpui-pre-apple/vendor/` (a copy of `crates/gpui` sources for its
+  `build.rs`; patch `gpui-pre/` instead) is refused. `gpui-pre-macros/src/gpui_pre_facade_paths.rs` (gpui-kit's
+  macro path rewrite, 0123) has no Zed counterpart: `--fork` leaves it out, so 0123 is an empty commit on the fork
+  branch and there is nothing to file. The `drop` column of the `untranslatable` table says which files `--fork`
+  leaves out.
 - **Files gpui-pre rewrote: warning.** The snapshot is not byte-identical to Zed: gpui-pre edits a few sources and
   marks each with a first-line `// Modified for gpui-pre` comment (at 0.3.14: `gpui/src/action.rs`,
   `gpui_apple/build.rs`, `gpui_macros/src/gpui_macros.rs`, three `gpui_wgpu` files). `git apply` absorbs the
