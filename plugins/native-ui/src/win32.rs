@@ -5,7 +5,7 @@
 // - tauri-apps/muda src/platform_impl/windows/mod.rs (`init_for_hwnd`, `attach_item`, `menu_subclass_proc`: the menu
 //   bar on the window, `WM_COMMAND` through `SetWindowSubclass`, command ids from 1000) and
 //   src/accelerator/windows.rs (`write_modifiers`, `named_key_display`, `character_display`) @ muda-v0.22.0.
-//   Copyright 2022-2022 Tauri Programme within The Commons Conservancy. Apache-2.0 OR MIT, see third_party/muda/.
+//   Copyright 2022-2022 Tauri Programme within The Commons Conservancy. Apache-2.0 OR MIT (taken under Apache-2.0), see LICENSE-MUDA.
 // - chromium/chromium chrome/browser/webshare/win/show_share_ui_for_window_operation.cc (`Run`,
 //   `GetDataTransferManagerHandles`, the 30 s `kMaxExecutionTime`) and share_operation.cc
 //   (`PutShareContentInEventArgs`, `PutShareContentInDataPackage`: a blank title, text, web link, files behind a
@@ -25,7 +25,9 @@
 //! (`IDataTransferManagerInterop::ShowShareUIForWindow`). Alerts and file dialogs are upstream GPUI's.
 
 #[cfg(any(windows, test))]
-use parallax::gpui::{Hsla, Modifiers, Rgba};
+use parallax::gpui::{Hsla, Modifiers};
+#[cfg(any(windows, test))]
+use parallax::widgets::color8;
 
 /// The first menu bar command id: muda's `COMMAND_IDS` range starts here, clear of dialog control ids and zero (a
 /// dismissed menu and every separator).
@@ -75,24 +77,25 @@ fn accelerator(modifiers: &Modifiers, key: &str) -> String {
     text
 }
 
-/// A colour as a `COLORREF` (0x00BBGGRR, Chromium's `SkColorToCOLORREF`); the alpha is dropped.
+/// A colour as a `COLORREF` (0x00BBGGRR, Chromium's `SkColorToCOLORREF`, `color8`'s rounding); the alpha is dropped.
 #[cfg(any(windows, test))]
 fn colorref(colour: Hsla) -> u32 {
-    let rgba = Rgba::from(colour);
-    let byte = |v: f32| (v.clamp(0., 1.) * 255.).round() as u32;
-    byte(rgba.r) | (byte(rgba.g) << 8) | (byte(rgba.b) << 16)
+    let [r, g, b, _] = color8::to_rgba8(colour);
+    u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)
 }
 
-/// A `COLORREF` back as a colour with `alpha` (the dialog has no opacity: the initial colour's is kept).
+/// A `COLORREF` back as a colour with `initial`'s alpha (the dialog has no opacity: the initial colour's is kept).
 #[cfg(any(windows, test))]
-fn from_colorref(colorref: u32, alpha: f32) -> Hsla {
-    let channel = |shift: u32| ((colorref >> shift) & 0xff) as f32 / 255.;
-    Hsla::from(Rgba {
-        r: channel(0),
-        g: channel(8),
-        b: channel(16),
-        a: alpha,
-    })
+fn from_colorref(colorref: u32, initial: Hsla) -> Hsla {
+    let [r, g, b] = [0, 8, 16].map(|shift| ((colorref >> shift) & 0xff) as u8);
+    let [.., a] = color8::to_rgba8(initial);
+    color8::from_rgba8([r, g, b, a])
+}
+
+/// A label as a Win32 menu shows it literally: `&` marks a mnemonic there, so a real one is doubled.
+#[cfg(any(windows, test))]
+fn menu_label(label: &str) -> String {
+    label.replace('&', "&&")
 }
 
 #[cfg(windows)]
@@ -109,7 +112,7 @@ mod shell {
     use parallax::gpui::{Action, App, AppContext as _, OwnedMenuItem, Pixels, Point, Window};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows::ApplicationModel::DataTransfer::{
-        DataPackage, DataRequestDeferral, DataRequestedEventArgs, DataTransferManager,
+        DataPackage, DataRequest, DataRequestDeferral, DataRequestedEventArgs, DataTransferManager,
     };
     use windows::Foundation::{TypedEventHandler, Uri};
     use windows::Storage::{IStorageItem, StorageFile};
@@ -124,17 +127,18 @@ mod shell {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         AppendMenuW, CreateMenu, CreatePopupMenu, DefWindowProcW, DestroyMenu, DrawMenuBar,
-        GetWindowRect, HMENU, HTMENU, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING,
-        SetForegroundWindow, SetMenu, TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_TOPALIGN,
-        TrackPopupMenuEx, WM_COMMAND, WM_NCDESTROY, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
-        WM_NCRBUTTONDOWN,
+        GetWindowRect, HMENU, HTMENU, MENU_ITEM_FLAGS, MF_CHECKED, MF_GRAYED, MF_POPUP,
+        MF_SEPARATOR, MF_STRING, PostMessageW, SetForegroundWindow, SetMenu, TPM_LEFTALIGN,
+        TPM_NONOTIFY, TPM_RETURNCMD, TPM_TOPALIGN, TrackPopupMenuEx, WM_COMMAND, WM_NCDESTROY,
+        WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCRBUTTONDOWN, WM_NULL,
     };
     use windows::core::{HSTRING, IUnknown, Interface, PCWSTR};
 
-    use super::{FIRST_COMMAND, accelerator, colorref, from_colorref};
-    use crate::menu::{AppMenus, MenuItemId, NativeMenuItem, RowKind};
+    use super::{FIRST_COMMAND, accelerator, colorref, from_colorref, menu_label};
+    use crate::alert::desktop_sheet;
+    use crate::menu::{AppMenus, NativeMenuItem, Row, plan};
     use crate::pending::{self, Answer, Outcome, Token};
-    use crate::{ColourPick, Error, Share, ShareOutcome};
+    use crate::{ActionSheet, ColourPick, Error, Share, ShareOutcome};
 
     fn os(error: windows::core::Error) -> Error {
         Error::Os(error.message())
@@ -172,56 +176,79 @@ mod shell {
         client.y <= frame.top
     }
 
-    /// GPUI Kit's `build_menu`: `items` as a popup `HMENU`; each choice's command id is 1 + its index in `ids`.
+    /// What a menu is: the window's bar or a popup.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum MenuKind {
+        Bar,
+        Popup,
+    }
+
+    /// A popup's first command id: 0 is a dismissal (and every separator and disabled row).
+    const POPUP_FIRST: usize = 1;
+
+    /// GPUI Kit's `build_menu` and muda's `attach_item`: `rows` as a menu; a choice's command id is `first` + its
+    /// command (0 without one: it cannot be chosen).
     ///
     /// # Safety
-    /// Win32 menu calls; the caller destroys the returned menu (its submenus go with it).
-    unsafe fn build_popup(
-        items: &[NativeMenuItem],
-        ids: &mut Vec<MenuItemId>,
-    ) -> Result<HMENU, Error> {
+    /// Win32 menu calls; the caller destroys the returned menu or gives it to a window (its submenus go with it).
+    unsafe fn build_menu(rows: &[Row], kind: MenuKind, first: usize) -> Result<HMENU, Error> {
         // SAFETY: as the function's.
-        let menu = unsafe { CreatePopupMenu() }.map_err(os)?;
-        for item in items {
-            let label = wide(&item.label);
-            let (flags, id) = match &item.kind {
-                RowKind::Separator => (MF_SEPARATOR, 0),
-                // Windows menus have no destructive style (parity §1.2).
-                RowKind::Choice {
-                    id,
+        let menu = match kind {
+            MenuKind::Bar => unsafe { CreateMenu() },
+            MenuKind::Popup => unsafe { CreatePopupMenu() },
+        }
+        .map_err(os)?;
+        for row in rows {
+            let grayed = |enabled: bool| match enabled {
+                true => MENU_ITEM_FLAGS(0),
+                false => MF_GRAYED,
+            };
+            let (flags, id, label) = match row {
+                Row::Separator => (MF_SEPARATOR, 0, String::new()),
+                Row::Choice {
+                    title,
                     enabled,
                     checked,
-                    ..
+                    command,
                 } => {
-                    ids.push(id.clone());
-                    let mut flags = MF_STRING;
-                    if !enabled {
-                        flags |= MF_GRAYED;
-                    }
-                    if *checked == Some(true) {
-                        flags |= MF_CHECKED;
-                    }
-                    (flags, ids.len())
+                    let check = match checked {
+                        true => MF_CHECKED,
+                        false => MENU_ITEM_FLAGS(0),
+                    };
+                    let id = command.map_or(0, |command| first + command);
+                    (MF_STRING | grayed(*enabled) | check, id, menu_label(title))
                 }
-                // SAFETY: as the function's; the submenu is owned by `menu` once appended.
-                RowKind::Submenu(rows) => (MF_POPUP, unsafe { build_popup(rows, ids) }?.0 as usize),
+                Row::Submenu {
+                    title,
+                    enabled,
+                    rows,
+                } => {
+                    // SAFETY: as the function's; the submenu is owned by `menu` once appended.
+                    let submenu = unsafe { build_menu(rows, MenuKind::Popup, first) }?;
+                    (
+                        MF_POPUP | grayed(*enabled),
+                        submenu.0 as usize,
+                        menu_label(title),
+                    )
+                }
             };
+            let label = wide(&label);
             // SAFETY: `label` outlives the call, which copies it.
             unsafe { AppendMenuW(menu, flags, id, PCWSTR(label.as_ptr())) }.map_err(os)?;
         }
         Ok(menu)
     }
 
-    /// GPUI Kit's `show`: a menu of `items` at `at` (window coordinates). `TrackPopupMenuEx` runs a modal loop, so it
-    /// opens from a foreground task after the current update, never inside it; `answer` turns the chosen row (or
-    /// `None`, dismissed) into the presentation's outcome.
-    pub(crate) fn popup_menu(
+    /// GPUI Kit's `show`: `rows` as a menu at `at` (window coordinates). `TrackPopupMenuEx` runs a modal loop, so it
+    /// opens from a foreground task after the current update, never inside it; `answer` turns the chosen row's
+    /// command (or `None`, dismissed) into the presentation's outcome.
+    fn track_popup(
         token: Token,
         window: &mut Window,
         cx: &mut App,
         at: Point<Pixels>,
-        items: Vec<NativeMenuItem>,
-        answer: impl FnOnce(Option<MenuItemId>) -> Outcome + 'static,
+        rows: Vec<Row>,
+        answer: impl FnOnce(Option<usize>) -> Outcome + 'static,
     ) -> Result<(), Error> {
         let hwnd = hwnd(window)?;
         // `at` is logical pixels; Win32 wants physical ones.
@@ -231,27 +258,26 @@ mod shell {
             y: (f32::from(at.y) * scale).round() as i32,
         };
         cx.spawn(async move |_| {
-            let mut ids = Vec::new();
             // SAFETY: Win32 menu calls on a live window of this (the main) thread; the menu is destroyed before
             // the block ends.
             let chosen = unsafe {
-                build_popup(&items, &mut ids).map(|menu| {
+                build_menu(&rows, MenuKind::Popup, POPUP_FIRST).map(|menu| {
                     let _ = ClientToScreen(hwnd, &mut point);
                     // Required so the menu dismisses when the person clicks elsewhere.
                     let _ = SetForegroundWindow(hwnd);
                     let flags = TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_NONOTIFY;
                     let id = TrackPopupMenuEx(menu, flags.0, point.x, point.y, hwnd, None).0;
+                    // TrackPopupMenu's documented fix: a message to the window so the next click is not lost.
+                    let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
                     let _ = DestroyMenu(menu);
                     id
                 })
             };
             let outcome = match chosen {
-                // Ids are 1-based: 0 is a dismissal.
                 Ok(id) => answer(
                     usize::try_from(id)
                         .ok()
-                        .and_then(|id| ids.get(id.checked_sub(1)?))
-                        .cloned(),
+                        .and_then(|id| id.checked_sub(POPUP_FIRST)),
                 ),
                 Err(error) => Outcome::Failed(error),
             };
@@ -259,6 +285,33 @@ mod shell {
         })
         .detach();
         Ok(())
+    }
+
+    pub(crate) fn popup_menu(
+        token: Token,
+        window: &mut Window,
+        cx: &mut App,
+        (at, items): (Point<Pixels>, Vec<NativeMenuItem>),
+    ) -> Result<(), Error> {
+        let mut ids = Vec::new();
+        let rows = plan(&items, &mut ids);
+        track_popup(token, window, cx, at, rows, move |command| {
+            let chosen = command.and_then(|command| ids.get(command).cloned());
+            Outcome::chosen(chosen.map(Answer::MenuItem))
+        })
+    }
+
+    /// The action sheet as a menu at its anchor (alert.rs's `desktop_sheet`, as on macOS).
+    pub(crate) fn action_sheet(
+        token: Token,
+        window: &mut Window,
+        cx: &mut App,
+        sheet: ActionSheet,
+    ) -> Result<(), Error> {
+        let (at, rows, cancel) = desktop_sheet(&sheet, window.mouse_position());
+        track_popup(token, window, cx, at, rows, move |command| {
+            Outcome::chosen(command.or(cancel).map(Answer::Index))
+        })
     }
 
     /// Chromium's `ColorChooserDialog::ExecuteOpen`: `ChooseColorW` on its own thread, owned by the window (as
@@ -290,6 +343,7 @@ mod shell {
                 let result = match unsafe { ChooseColorW(&mut dialog) }.as_bool() {
                     true => Ok(Some(dialog.rgbResult.0)),
                     // Cancelled, unless the dialog failed (CommDlgExtendedError names why).
+                    // SAFETY: a plain query of this thread's last common dialog error.
                     false => match unsafe { CommDlgExtendedError() }.0 {
                         0 => Ok(None),
                         code => Err(format!("ChooseColorW failed: {code:#x}")),
@@ -298,10 +352,12 @@ mod shell {
                 let _ = reply.send(result);
             })
             .map_err(|error| Error::Os(error.to_string()))?;
-        let alpha = pick.initial.a;
+        let initial = pick.initial;
         cx.spawn(async move |_| {
             let outcome = match chosen.await {
-                Ok(Ok(Some(colour))) => Outcome::Done(Answer::Colour(from_colorref(colour, alpha))),
+                Ok(Ok(Some(colour))) => {
+                    Outcome::Done(Answer::Colour(from_colorref(colour, initial)))
+                }
                 Ok(Ok(None)) | Err(_) => Outcome::Cancelled,
                 Ok(Err(error)) => Outcome::Failed(Error::Os(error)),
             };
@@ -329,7 +385,7 @@ mod shell {
     /// Chromium's `PutShareContentInEventArgs` / `PutShareContentInDataPackage`: the title (required: blank when
     /// none), text and link; files through a deferral, read on a worker thread (Chromium's async handlers).
     fn on_data_requested(args: Option<&DataRequestedEventArgs>, content: &Content, reply: &Reply) {
-        let filled = (|| -> windows::core::Result<Option<(DataPackage, DataRequestDeferral)>> {
+        let filled = (|| -> windows::core::Result<Option<(DataRequest, DataPackage, DataRequestDeferral)>> {
             let Some(args) = args else {
                 return Err(windows::core::Error::empty());
             };
@@ -344,12 +400,15 @@ mod shell {
             }
             match content.files.is_empty() {
                 true => Ok(None),
-                false => Ok(Some((package, request.GetDeferral()?))),
+                false => {
+                    let deferral = request.GetDeferral()?;
+                    Ok(Some((request, package, deferral)))
+                }
             }
         })();
         match filled {
             Ok(None) => answer(reply, Ok(())),
-            Ok(Some((package, deferral))) => {
+            Ok(Some((request, package, deferral))) => {
                 let (files, reply) = (content.files.clone(), reply.clone());
                 std::thread::spawn(move || {
                     let items = files
@@ -367,6 +426,11 @@ mod shell {
                             package
                                 .SetStorageItems(&windows_collections::IIterable::from(items), true)
                         });
+                    // A file that cannot be shared fails the whole share (the window shows why), so text and link
+                    // are not shared on their own while the call answers the failure.
+                    if let Err(error) = &items {
+                        let _ = request.FailWithDisplayText(&HSTRING::from(error.message()));
+                    }
                     let _ = deferral.Complete();
                     answer(&reply, items.map_err(|error| error.message()));
                 });
@@ -460,40 +524,25 @@ mod shell {
         chosen: mpsc::UnboundedSender<Box<dyn Action>>,
     }
 
-    /// One menu bar row as plain values (muda's `attach_item` arguments): planned in the frame, where the window
-    /// knows each action's shortcut, and built after it.
-    enum BarRow {
-        Separator,
-        /// The next action in the plan's list.
-        Action {
-            label: String,
-            checked: bool,
-            disabled: bool,
-        },
-        Submenu {
-            label: String,
-            disabled: bool,
-            rows: Vec<BarRow>,
-        },
-    }
-
-    /// GPUI's menus as rows, each action row `name\tshortcut`, and their actions in command id order.
-    fn plan(
+    /// GPUI's menus as menu rows (muda's `attach_item` arguments), planned in the frame where the window knows each
+    /// action's shortcut: an action row is `name\tshortcut` and its command is its index in `actions` (an enabled
+    /// row only, menu.rs's `plan` rule).
+    fn plan_bar(
         items: &[OwnedMenuItem],
         window: &Window,
         actions: &mut Vec<Box<dyn Action>>,
-    ) -> Vec<BarRow> {
-        let mut rows = Vec::new();
-        for item in items {
-            rows.push(match item {
-                OwnedMenuItem::Separator => BarRow::Separator,
-                OwnedMenuItem::Submenu(menu) => BarRow::Submenu {
-                    label: menu.name.to_string(),
-                    disabled: menu.disabled,
-                    rows: plan(&menu.items, window, actions),
-                },
+    ) -> Vec<Row> {
+        items
+            .iter()
+            .filter_map(|item| match item {
+                OwnedMenuItem::Separator => Some(Row::Separator),
+                OwnedMenuItem::Submenu(menu) => Some(Row::Submenu {
+                    title: menu.name.clone(),
+                    enabled: !menu.disabled,
+                    rows: plan_bar(&menu.items, window, actions),
+                }),
                 // macOS's Services menu: Windows has none.
-                OwnedMenuItem::SystemMenu(_) => continue,
+                OwnedMenuItem::SystemMenu(_) => None,
                 OwnedMenuItem::Action {
                     name,
                     action,
@@ -509,69 +558,22 @@ mod shell {
                                 accelerator(keystroke.modifiers(), keystroke.key())
                             })
                         });
-                    actions.push(action.boxed_clone());
-                    BarRow::Action {
-                        label: match shortcut {
-                            Some(shortcut) => format!("{name}\t{shortcut}"),
-                            None => name.to_string(),
+                    let enabled = !disabled;
+                    Some(Row::Choice {
+                        title: match shortcut {
+                            Some(shortcut) => format!("{name}\t{shortcut}").into(),
+                            None => name.clone(),
                         },
+                        enabled,
                         checked: *checked,
-                        disabled: *disabled,
-                    }
+                        command: enabled.then(|| {
+                            actions.push(action.boxed_clone());
+                            actions.len() - 1
+                        }),
+                    })
                 }
-            });
-        }
-        rows
-    }
-
-    /// `rows` as a menu (a bar when `bar`, else a popup); action rows take command ids from `next` on.
-    ///
-    /// # Safety
-    /// Win32 menu calls; the caller destroys the returned menu or gives it to a window.
-    unsafe fn build_menu(rows: &[BarRow], bar: bool, next: &mut usize) -> Result<HMENU, Error> {
-        // SAFETY: as the function's.
-        let menu = match bar {
-            true => unsafe { CreateMenu() },
-            false => unsafe { CreatePopupMenu() },
-        }
-        .map_err(os)?;
-        for row in rows {
-            let (flags, id, label) = match row {
-                BarRow::Separator => (MF_SEPARATOR, 0, ""),
-                BarRow::Action {
-                    label,
-                    checked,
-                    disabled,
-                } => {
-                    let mut flags = MF_STRING;
-                    if *disabled {
-                        flags |= MF_GRAYED;
-                    }
-                    if *checked {
-                        flags |= MF_CHECKED;
-                    }
-                    *next += 1;
-                    (flags, *next - 1, label.as_str())
-                }
-                BarRow::Submenu {
-                    label,
-                    disabled,
-                    rows,
-                } => {
-                    // SAFETY: as the function's; the submenu is owned by `menu` once appended.
-                    let submenu = unsafe { build_menu(rows, false, next) }?;
-                    let flags = match disabled {
-                        true => MF_POPUP | MF_GRAYED,
-                        false => MF_POPUP,
-                    };
-                    (flags, submenu.0 as usize, label.as_str())
-                }
-            };
-            let label = wide(label);
-            // SAFETY: `label` outlives the call, which copies it.
-            unsafe { AppendMenuW(menu, flags, id, PCWSTR(label.as_ptr())) }.map_err(os)?;
-        }
-        Ok(menu)
+            })
+            .collect()
     }
 
     /// The window's bar, when its subclass is on.
@@ -605,12 +607,12 @@ mod shell {
             return Ok(());
         }
         let mut actions = Vec::new();
-        let rows: Vec<BarRow> = menus
+        let rows: Vec<Row> = menus
             .iter()
-            .map(|menu| BarRow::Submenu {
-                label: menu.name.to_string(),
-                disabled: menu.disabled,
-                rows: plan(&menu.items, window, &mut actions),
+            .map(|menu| Row::Submenu {
+                title: menu.name.clone(),
+                enabled: !menu.disabled,
+                rows: plan_bar(&menu.items, window, &mut actions),
             })
             .collect();
         let handle = Window::window_handle(window);
@@ -621,9 +623,8 @@ mod shell {
             if current == Some(generation) {
                 return;
             }
-            let mut next = FIRST_COMMAND;
             // SAFETY: Win32 menu calls on a live window of this thread, outside GPUI's update.
-            let menu = match unsafe { build_menu(&rows, true, &mut next) } {
+            let menu = match unsafe { build_menu(&rows, MenuKind::Bar, FIRST_COMMAND) } {
                 Ok(menu) => menu,
                 Err(error) => return log::error!("native-ui: the Windows menu bar: {error}"),
             };
@@ -681,6 +682,10 @@ mod shell {
 
     /// muda's `menu_subclass_proc`: a `WM_COMMAND` from the bar (high word 0, no control) sends its action; the
     /// window's end frees the bar.
+    ///
+    /// # Safety
+    /// Windows calls it, on the window's thread, only for a window `menu_bar` subclassed: `data` is then that
+    /// window's boxed `MenuBar`, alive until `WM_NCDESTROY` frees it here.
     unsafe extern "system" fn menu_bar_proc(
         hwnd: HWND,
         message: u32,
@@ -779,12 +784,12 @@ mod tests {
     #[test]
     fn colorref_rows() {
         let rgb = |hex: u32, a: f32| {
-            Hsla::from(Rgba {
+            Hsla::from(parallax::gpui::Rgba {
                 a,
                 ..parallax::gpui::rgb(hex)
             })
         };
-        // (name, colour, COLORREF): 0x00BBGGRR, the alpha dropped.
+        // (name, colour, COLORREF): 0x00BBGGRR, the alpha dropped going in and kept (8-bit) coming back.
         let rows = [
             ("red", rgb(0xff0000, 1.), 0x0000ff),
             ("blue", rgb(0x0000ff, 1.), 0xff0000),
@@ -793,14 +798,26 @@ mod tests {
         ];
         for (name, colour, want) in rows {
             assert_eq!(colorref(colour), want, "{name}");
-            let back = Rgba::from(from_colorref(want, colour.a));
-            let byte = |v: f32| (v * 255.).round() as u32;
+            let back = from_colorref(want, colour);
+            assert_eq!(colorref(back), want, "{name}: back from the COLORREF");
             assert_eq!(
-                byte(back.r) | byte(back.g) << 8 | byte(back.b) << 16,
-                want,
-                "{name}: back from the COLORREF"
+                color8::to_rgba8(back)[3],
+                color8::to_rgba8(colour)[3],
+                "{name}: alpha kept"
             );
-            assert!((back.a - colour.a).abs() < 1e-6, "{name}: alpha kept");
+        }
+    }
+
+    #[test]
+    fn menu_label_rows() {
+        // (label, what Win32 is given): `&` would underline the next letter.
+        let rows = [
+            ("Save", "Save"),
+            ("Fish & Chips", "Fish && Chips"),
+            ("&&", "&&&&"),
+        ];
+        for (label, want) in rows {
+            assert_eq!(menu_label(label), want, "{label}");
         }
     }
 }

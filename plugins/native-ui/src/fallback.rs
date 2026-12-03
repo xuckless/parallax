@@ -1,6 +1,7 @@
 //! The parallax-widgets stand-ins, for the items whose route is `Fallback`: alerts and action sheets as `Dialog`s,
 //! menus as `ContextMenu` / `DropdownMenu`, the date picker as `Calendar` + `TimeField`, the share sheet as a sheet
-//! with Copy (and the portal's Email on Linux). Each answers through `pending::finish` with its token. Node ids
+//! with Copy (and the portal's Email on Linux). Each answers through `pending::finish` with its token and owns a
+//! `pending::Guard`, so a dialog the app closes (or a root replaced) cancels its presentation. Node ids
 //! (`native-ui-…`) are what the checks find (plugins/native-ui/example/checks/expected.json).
 
 use std::path::PathBuf;
@@ -12,7 +13,6 @@ use parallax::gpui::{
     SharedString, Window, div, fallback_prompt_renderer, prelude::*, px,
 };
 use parallax::gpui::{EventEmitter, FocusHandle, Focusable, OwnedMenu, OwnedMenuItem, Render};
-use parallax::widgets::jiff::civil::Date;
 use parallax::widgets::{
     Button, ButtonVariant, Calendar, CalendarState, ColorPicker, ColorPickerState, ContextMenu,
     DateBounds, Dialog, DropdownMenu, MenuBuilder, MenuItem, Modals, Picked, Placement, Root,
@@ -22,7 +22,7 @@ use parallax::widgets::{
 use crate::alert::{AlertButton, ButtonRole};
 use crate::date::{DateMode, DatePick};
 use crate::menu::{MenuItemId, NativeMenuItem, OnSelect, RowKind, Rows};
-use crate::pending::{self, Answer, Outcome, Token};
+use crate::pending::{self, Answer, Guard, Outcome, Token};
 use crate::{ColourPick, Error, Item, Route, Share, ShareOutcome, route};
 
 pub(crate) fn init(cx: &mut App) {
@@ -228,9 +228,10 @@ fn menu_rows(items: &[NativeMenuItem], select: &Answer1<MenuItemId>) -> Vec<Menu
         .collect()
 }
 
-/// An open popup menu: its token, where it opened, its rows.
+/// An open popup menu: its presentation (replaced or dropped with the window's root, it is cancelled), where it
+/// opened, its rows.
 struct OpenMenu {
-    token: Token,
+    guard: Guard,
     at: Point<Pixels>,
     items: Vec<NativeMenuItem>,
 }
@@ -253,7 +254,7 @@ impl Render for MenuLayer {
         let Some(open) = &self.open else {
             return div();
         };
-        let token = open.token;
+        let token = open.guard.token();
         let layer = cx.entity().downgrade();
         let close = move |cx: &mut App| {
             let _ = layer.update(cx, |layer, cx| {
@@ -297,7 +298,11 @@ pub(crate) fn open_menu(
         .and_then(|root| root.plugin::<MenuLayer>())
         .ok_or(Error::NoWindow)?;
     layer.update(cx, |layer, cx| {
-        layer.open = Some(OpenMenu { token, at, items });
+        layer.open = Some(OpenMenu {
+            guard: Guard::new(token),
+            at,
+            items,
+        });
         cx.notify();
     });
     Ok(())
@@ -398,9 +403,10 @@ enum Step {
 pub(crate) fn date(
     window: &mut Window,
     cx: &mut App,
-    token: Token,
+    guard: Rc<Guard>,
     pick: DatePick,
 ) -> Result<(), Error> {
+    let token = guard.token();
     let initial = pick.initial;
     // (title, the mode a Done moves on to)
     let (title, then) = match pick.mode {
@@ -423,6 +429,9 @@ pub(crate) fn date(
     };
     let step = Rc::new(step);
     Modals::open(window, cx, move |dialog: Dialog, _, _| {
+        // The dialog owns the presentation: closed by the app (`Modals::close_all`), it is cancelled; a DateTime's
+        // time step takes it over from the day step.
+        let chain = guard.clone();
         let body = match step.as_ref() {
             Step::Days(days) => Calendar::new("native-ui-date-calendar", days)
                 .accessibility_id("native-ui-date-calendar")
@@ -436,10 +445,11 @@ pub(crate) fn date(
         let done = move |window: &mut Window, cx: &mut App| {
             let picked = match step.as_ref() {
                 Step::Days(days) => match days.read(cx).date() {
-                    Picked::Single(Some(day)) => Date::to_datetime(day, initial.time()),
+                    Picked::Single(Some(day)) => DateMode::Date.merge(initial, day.at(0, 0, 0, 0)),
                     _ => initial,
                 },
-                Step::Time(time) => initial.date().to_datetime(time.read(cx).time(cx)),
+                Step::Time(time) => DateMode::Time
+                    .merge(initial, initial.date().to_datetime(time.read(cx).time(cx))),
             };
             match then {
                 None => pending::finish(token, Outcome::Done(Answer::Date(picked))),
@@ -450,9 +460,10 @@ pub(crate) fn date(
                         initial: picked,
                         ..pick.clone()
                     };
+                    let chain = chain.clone();
                     window.defer(cx, move |window, cx| {
-                        if let Err(error) = date(window, cx, token, next) {
-                            pending::finish(token, Outcome::Failed(error));
+                        if let Err(error) = date(window, cx, chain.clone(), next) {
+                            chain.finish(Outcome::Failed(error));
                         }
                     });
                 }
@@ -489,7 +500,10 @@ pub(crate) fn share(
 ) -> Result<(), Error> {
     let body = share.body();
     let files = share.files;
+    let guard = Guard::new(token);
     Modals::open(window, cx, move |dialog: Dialog, _, _| {
+        // The sheet owns the presentation: closed by the app, it is cancelled.
+        let _owner = &guard;
         let copy = (!body.is_empty()).then(|| {
             let body = body.clone();
             footer_button(
@@ -588,7 +602,10 @@ pub(crate) fn colour(
 ) -> Result<(), Error> {
     let state = cx
         .new(|cx| ColorPickerState::new("native-ui-colour-picker", cx).default_value(pick.initial));
+    let guard = Guard::new(token);
     Modals::open(window, cx, move |dialog: Dialog, _, _| {
+        // The dialog owns the presentation: closed by the app, it is cancelled.
+        let _owner = &guard;
         let chosen = state.clone();
         dialog
             .accessibility_id("native-ui-colour")

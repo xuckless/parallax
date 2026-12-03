@@ -1,7 +1,7 @@
 {
   "_doc": "parallax-native-ui's checks (docs/native-ui-checks.md). routes: item x target -> native | fallback | unsupported, the same as plugins/native-ui/src/route.rs ROUTES (checks.rs fails when they differ). nodes: the example's own nodes. checks: like examples/widgets/a11y/expected.json's rows, plus `item` and `route`: a row runs on a target only where routes[item][target] is its route; `backends` limits it to some drivers. Step verbs: settle, click, tap, key, type, a11y (as the widget checks), and os [locator] (wait until the OS UI is up), os-button accept|dismiss|label, back, result <line> (the status node shows `native-ui: <item> <result>`).",
   "routes": {
-    "app-menus": {"macos": "native", "windows": "native", "linux": "fallback", "web": "fallback", "ios": "native", "android": "unsupported"},
+    "app-menus": {"macos": "native", "windows": "native", "linux": "fallback", "web": "fallback", "ios": "unsupported", "ios-ipad": "native", "android": "unsupported"},
     "popup-menu": {"macos": "native", "windows": "native", "linux": "fallback", "web": "fallback", "ios": "native", "android": "native"},
     "context-menu": {"macos": "native", "windows": "native", "linux": "fallback", "web": "fallback", "ios": "native", "android": "native"},
     "alert": {"macos": "native", "windows": "native", "linux": "fallback", "web": "fallback", "ios": "native", "android": "native"},

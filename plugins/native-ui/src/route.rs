@@ -82,6 +82,8 @@ enum Probe {
     /// The window draws its own title bar (GPUI's `appears_transparent` on Windows): no room for the OS menu bar.
     /// Holds only for a call that names its window.
     CustomTitleBar,
+    /// UIKit shows the main menu as a menu bar: an iPad (an iPhone only lists its shortcuts).
+    MenuBar,
 }
 
 #[cfg_attr(not(windows), allow(unused_variables))]
@@ -93,6 +95,11 @@ fn holds(probe: Probe, window: Option<&Window>) -> bool {
         // Only Windows' rows name this probe.
         #[cfg(not(windows))]
         Probe::CustomTitleBar => false,
+        #[cfg(target_os = "ios")]
+        Probe::MenuBar => crate::ios::has_menu_bar(),
+        // Only iOS's rows name this probe.
+        #[cfg(not(target_os = "ios"))]
+        Probe::MenuBar => false,
         #[cfg(target_family = "wasm")]
         Probe::ShowPicker => crate::web::has_show_picker(),
         #[cfg(target_family = "wasm")]
@@ -104,13 +111,13 @@ fn holds(probe: Probe, window: Option<&Window>) -> bool {
 }
 
 use Item::*;
-use Probe::{Always, CustomTitleBar, ShowPicker, WebShare};
+use Probe::{Always, CustomTitleBar, MenuBar, ShowPicker, WebShare};
 use Route::{Fallback, Native, Unsupported};
 use Target::{Android, Ios, Linux, MacOs, Web, Windows};
 
 /// (item, target, probe, route): the first row whose item, target and probe match wins; every item has an `Always`
-/// row per target. A Phase 9 lane that lands an OS's native UI flips its rows from `Fallback` or `Unsupported` to
-/// `Native` (docs/native-ui-routes.md says which lane owns which row).
+/// row per target. A target that gains an OS's native UI for an item flips its row to `Native` (and native.rs points
+/// at the module that shows it); docs/native-ui-routes.md shows the table per target.
 const ROUTES: &[(Item, Target, Probe, Route)] = &[
     // macOS: menu bar, NSAlert and the panels are upstream GPUI's; menus, date, share and colour are macos.rs.
     (AppMenus, MacOs, Always, Native),
@@ -171,8 +178,9 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickColour, Web, Always, Fallback),
     (FileFilters, Web, Always, Native),
     // iOS: the alert, file pickers and iPad menu bar are the fork's (patches 0129-0131); menus, action sheets,
-    // date, share, photos and colour are this crate's Swift and Objective-C (ios.rs).
-    (AppMenus, Ios, Always, Native),
+    // date, share, photos and colour are this crate's Swift and Objective-C (ios.rs). An iPhone has no menu bar.
+    (AppMenus, Ios, MenuBar, Native),
+    (AppMenus, Ios, Always, Unsupported),
     (PopupMenu, Ios, Always, Native),
     (ContextMenu, Ios, Always, Native),
     (Alert, Ios, Always, Native),
@@ -301,6 +309,18 @@ mod tests {
         }
     }
 
+    /// The file pickers have no widget stand-in (their calls take no `Fallback` arm): a `Fallback` row for them
+    /// would need one first.
+    #[test]
+    fn no_fallback_file_pickers() {
+        for item in [PickFiles, SaveFile, PickImages] {
+            let fallback = ROUTES
+                .iter()
+                .find(|(i, _, _, route)| *i == item && *route == Fallback);
+            assert_eq!(fallback, None, "{item:?}");
+        }
+    }
+
     #[test]
     fn route_rows() {
         // (item, target, route): one row per kind of answer.
@@ -312,6 +332,8 @@ mod tests {
             // A probe that fails (always on the host): the item's `Always` row.
             (Share, Some(Web), Fallback),
             (AppMenus, Some(Android), Unsupported),
+            // The iPad probe fails on the host: an iPhone's answer.
+            (AppMenus, Some(Ios), Unsupported),
             // A window probe without a window: the `Always` row (Windows' menu bar in a system title bar).
             (AppMenus, Some(Windows), Native),
             (Alert, None, Unsupported),

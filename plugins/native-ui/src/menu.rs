@@ -8,12 +8,9 @@ use parallax::gpui::{
     Task, TouchPhase, Window, canvas, div, prelude::*,
 };
 
-use crate::fallback;
-#[cfg(windows)]
-use crate::pending::Outcome;
 use crate::pending::{self, Answer};
 use crate::route::{Drawn, require};
-use crate::{Error, Item, Route, route};
+use crate::{Error, Item, Route, fallback, native, route};
 
 /// Names a menu row: what [`popup_menu`] answers and a context menu's `on_select` gets.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -108,36 +105,24 @@ impl NativeMenuItem {
 }
 
 /// Shows a menu of `items` at `position` (window coordinates). Answers the chosen row's id, or `None` when the
-/// person dismissed it.
+/// person dismissed it. A menu with no rows (nothing, or only separators) answers `None` without showing.
 pub fn popup_menu(
     window: &mut Window,
     cx: &mut App,
     position: Point<Pixels>,
     items: Vec<NativeMenuItem>,
 ) -> Task<Result<Option<MenuItemId>, Error>> {
-    // Native on iOS (UIEditMenuInteraction), macOS (NSMenu), Windows (TrackPopupMenuEx) and Android (PopupMenu on
-    // a 1×1 anchor).
-    let drawn = match require(Item::PopupMenu, window) {
-        Ok(drawn) => drawn,
-        Err(error) => return Task::ready(Err(error)),
-    };
+    // A menu with no rows never opens (widgets' `ContextMenu`, Android's PopupMenu, UIKit's edit menu), so it would
+    // never answer either.
+    if !shows_rows(&items) {
+        return Task::ready(Ok(None));
+    }
     pending::present(
         window,
         cx,
         Item::PopupMenu,
-        move |token, window, cx| match drawn {
-            #[cfg(target_os = "ios")]
-            Drawn::Native => crate::ios::popup_menu(token, window, position, &items),
-            #[cfg(target_os = "macos")]
-            Drawn::Native => crate::macos::popup_menu(token, window, cx, position, items),
-            #[cfg(windows)]
-            Drawn::Native => {
-                crate::win32::popup_menu(token, window, cx, position, items, |chosen| {
-                    chosen.map_or(Outcome::Cancelled, |id| Outcome::Done(Answer::MenuItem(id)))
-                })
-            }
-            #[cfg(not(any(target_os = "ios", target_os = "macos", windows)))]
-            Drawn::Native => crate::android::popup_menu(window, token, position, &items),
+        move |drawn, token, window, cx| match drawn {
+            Drawn::Native => native::popup_menu(token, window, cx, (position, items)),
             Drawn::Fallback => fallback::open_menu(window, cx, token, position, items),
         },
         |answer| match answer {
@@ -148,11 +133,95 @@ pub fn popup_menu(
     )
 }
 
+/// Whether a menu level has a row to show: anything but separators (widgets' `has_rows`).
+fn shows_rows(items: &[NativeMenuItem]) -> bool {
+    items.iter().any(|item| item.kind != RowKind::Separator)
+}
+
+/// One OS menu row as the macOS and Windows shells build it. `command` is what choosing it answers, an index whose
+/// meaning the caller gives (into the plan's ids, an action sheet's actions, the menu bar's actions); a row without
+/// one cannot be chosen.
+#[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Row {
+    Separator,
+    Choice {
+        title: SharedString,
+        enabled: bool,
+        /// A check mark.
+        checked: bool,
+        command: Option<usize>,
+    },
+    Submenu {
+        title: SharedString,
+        enabled: bool,
+        rows: Vec<Row>,
+    },
+}
+
+/// GPUI Kit's `build_menu` rule: each enabled row's command is its index in `ids`, so the chosen command maps back
+/// to its id; a disabled row gets none. Submenus share `ids`. Neither NSMenu nor Win32 menus have a destructive
+/// style (RN-macos's note), so a destructive row looks like any other.
+#[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
+pub(crate) fn plan(items: &[NativeMenuItem], ids: &mut Vec<MenuItemId>) -> Vec<Row> {
+    items
+        .iter()
+        .map(|item| match &item.kind {
+            RowKind::Separator => Row::Separator,
+            RowKind::Submenu(items) => Row::Submenu {
+                title: item.label.clone(),
+                enabled: true,
+                rows: plan(items, ids),
+            },
+            RowKind::Choice {
+                id,
+                enabled,
+                checked,
+                destructive: _,
+            } => Row::Choice {
+                title: item.label.clone(),
+                enabled: *enabled,
+                checked: *checked == Some(true),
+                command: enabled.then(|| {
+                    ids.push(id.clone());
+                    ids.len() - 1
+                }),
+            },
+        })
+        .collect()
+}
+
+/// How a target's react-native-menu port shows separators and submenus. To add a target's rule: a variant and its
+/// arms in `rn_level`.
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "android", test)),
+    allow(dead_code)
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Grouping {
+    /// iOS (RCTMenuItem.swift): separators split a level into inline groups (`displayInline`), as UIKit draws a
+    /// line between them; submenus nest without limit.
+    InlineGroups,
+    /// Android (MenuView.java): a separator is a `{"separator": true}` row, and one level of submenus nests (a
+    /// submenu's own separators and submenus are left out).
+    SeparatorRows,
+}
+
 /// Rows as react-native-menu's action dictionaries (its JavaScript `MenuAction`: `id`, `title`, `attributes`,
-/// `state`, `subactions`, `displayInline`), which its iOS `RCTMenuAction` turns into UIKit menu elements. A level
-/// with separators becomes inline groups (react-native-menu's `displayInline`), as UIKit draws a line between them.
-#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
-pub(crate) fn rn_menu_actions(items: &[NativeMenuItem]) -> serde_json::Value {
+/// `state`, `subactions`, `displayInline`), which its iOS `RCTMenuAction` and its Android MenuView read.
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "android", test)),
+    allow(dead_code)
+)]
+pub(crate) fn rn_menu_actions(items: &[NativeMenuItem], grouping: Grouping) -> serde_json::Value {
+    rn_level(items, grouping, true)
+}
+
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "android", test)),
+    allow(dead_code)
+)]
+fn rn_level(items: &[NativeMenuItem], grouping: Grouping, top: bool) -> serde_json::Value {
     use serde_json::json;
     let action = |item: &NativeMenuItem| match &item.kind {
         RowKind::Choice {
@@ -169,28 +238,38 @@ pub(crate) fn rn_menu_actions(items: &[NativeMenuItem]) -> serde_json::Value {
             if let Some(on) = checked {
                 action["state"] = json!(if *on { "on" } else { "off" });
             }
-            action
+            Some(action)
         }
-        RowKind::Submenu(children) => {
-            json!({ "title": item.label.as_ref(), "subactions": rn_menu_actions(children) })
-        }
-        RowKind::Separator => json!(null),
+        // An empty submenu has nothing to choose: left out (UIKit would answer a made-up id for it).
+        RowKind::Submenu(children) if !shows_rows(children) => None,
+        RowKind::Submenu(children) => match (grouping, top) {
+            (Grouping::InlineGroups, _) | (Grouping::SeparatorRows, true) => Some(json!({
+                "title": item.label.as_ref(),
+                "subactions": rn_level(children, grouping, false),
+            })),
+            (Grouping::SeparatorRows, false) => None,
+        },
+        RowKind::Separator => match (grouping, top) {
+            (Grouping::SeparatorRows, true) => Some(json!({"separator": true})),
+            (Grouping::SeparatorRows, false) | (Grouping::InlineGroups, _) => None,
+        },
     };
     let separated = items.iter().any(|item| item.kind == RowKind::Separator);
-    let groups = items
-        .split(|item| item.kind == RowKind::Separator)
-        .filter(|group| !group.is_empty());
-    match separated {
-        false => items.iter().map(action).collect(),
-        true => groups
+    match (grouping, separated) {
+        (Grouping::InlineGroups, true) => items
+            .split(|item| item.kind == RowKind::Separator)
+            .filter(|group| shows_rows(group))
             .map(|group| {
                 json!({
                     "title": "",
                     "displayInline": true,
-                    "subactions": group.iter().map(action).collect::<Vec<_>>(),
+                    "subactions": group.iter().filter_map(action).collect::<Vec<_>>(),
                 })
             })
             .collect(),
+        (Grouping::InlineGroups, false) | (Grouping::SeparatorRows, _) => {
+            items.iter().filter_map(action).collect()
+        }
     }
 }
 
@@ -384,18 +463,36 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Rows as react-native-menu's `MenuAction`s (its src/types.ts), what RCTMenuItem.swift reads.
+    /// Rows as react-native-menu's `MenuAction`s (its src/types.ts), what RCTMenuItem.swift and MenuView.java read.
     #[test]
     fn rn_menu_action_rows() {
-        // (name, rows, actions)
+        use Grouping::{InlineGroups, SeparatorRows};
+        let off = json!({"disabled": false, "destructive": false});
+        let nested = || {
+            vec![
+                NativeMenuItem::new("copy", "Copy"),
+                NativeMenuItem::separator(),
+                NativeMenuItem::submenu(
+                    "Share",
+                    vec![
+                        NativeMenuItem::new("mail", "Mail"),
+                        NativeMenuItem::separator(),
+                        NativeMenuItem::submenu("More", vec![NativeMenuItem::new("x", "X")]),
+                    ],
+                ),
+            ]
+        };
+        // (name, grouping, rows, actions)
         let rows = [
             (
                 "a plain row",
+                InlineGroups,
                 vec![NativeMenuItem::new("copy", "Copy")],
-                json!([{"id": "copy", "title": "Copy", "attributes": {"disabled": false, "destructive": false}}]),
+                json!([{"id": "copy", "title": "Copy", "attributes": off}]),
             ),
             (
                 "checked, disabled and destructive",
+                SeparatorRows,
                 vec![
                     NativeMenuItem::new("wrap", "Wrap").checked(true),
                     NativeMenuItem::new("ruler", "Ruler")
@@ -404,22 +501,14 @@ mod tests {
                     NativeMenuItem::new("delete", "Delete").destructive(),
                 ],
                 json!([
-                    {"id": "wrap", "title": "Wrap", "attributes": {"disabled": false, "destructive": false}, "state": "on"},
+                    {"id": "wrap", "title": "Wrap", "attributes": off, "state": "on"},
                     {"id": "ruler", "title": "Ruler", "attributes": {"disabled": true, "destructive": false}, "state": "off"},
                     {"id": "delete", "title": "Delete", "attributes": {"disabled": false, "destructive": true}},
                 ]),
             ),
             (
-                "a submenu has subactions",
-                vec![NativeMenuItem::submenu(
-                    "Share",
-                    vec![NativeMenuItem::new("mail", "Mail")],
-                )],
-                json!([{"title": "Share", "subactions": [
-                    {"id": "mail", "title": "Mail", "attributes": {"disabled": false, "destructive": false}}]}]),
-            ),
-            (
-                "separators make inline groups, empty ones dropped",
+                "iOS: separators make inline groups, empty ones dropped",
+                InlineGroups,
                 vec![
                     NativeMenuItem::separator(),
                     NativeMenuItem::new("a", "A"),
@@ -428,15 +517,146 @@ mod tests {
                     NativeMenuItem::new("b", "B"),
                 ],
                 json!([
-                    {"title": "", "displayInline": true, "subactions": [
-                        {"id": "a", "title": "A", "attributes": {"disabled": false, "destructive": false}}]},
-                    {"title": "", "displayInline": true, "subactions": [
-                        {"id": "b", "title": "B", "attributes": {"disabled": false, "destructive": false}}]},
+                    {"title": "", "displayInline": true, "subactions": [{"id": "a", "title": "A", "attributes": off}]},
+                    {"title": "", "displayInline": true, "subactions": [{"id": "b", "title": "B", "attributes": off}]},
                 ]),
+            ),
+            (
+                "iOS: submenus nest, with their own groups",
+                InlineGroups,
+                nested(),
+                json!([
+                    {"title": "", "displayInline": true, "subactions": [{"id": "copy", "title": "Copy", "attributes": off}]},
+                    {"title": "", "displayInline": true, "subactions": [{"title": "Share", "subactions": [
+                        {"title": "", "displayInline": true, "subactions": [{"id": "mail", "title": "Mail", "attributes": off}]},
+                        {"title": "", "displayInline": true, "subactions": [{"title": "More", "subactions": [
+                            {"id": "x", "title": "X", "attributes": off}]}]},
+                    ]}]},
+                ]),
+            ),
+            (
+                "Android: separator rows, one nesting level",
+                SeparatorRows,
+                nested(),
+                json!([
+                    {"id": "copy", "title": "Copy", "attributes": off},
+                    {"separator": true},
+                    {"title": "Share", "subactions": [{"id": "mail", "title": "Mail", "attributes": off}]},
+                ]),
+            ),
+            (
+                "an empty submenu is left out",
+                InlineGroups,
+                vec![
+                    NativeMenuItem::new("a", "A"),
+                    NativeMenuItem::submenu("Empty", vec![]),
+                ],
+                json!([{"id": "a", "title": "A", "attributes": off}]),
+            ),
+        ];
+        for (name, grouping, items, want) in rows {
+            assert_eq!(rn_menu_actions(&items, grouping), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn shows_rows_rows() {
+        // (name, rows, whether the menu shows)
+        let rows = [
+            ("no rows", vec![], false),
+            (
+                "separators only",
+                vec![NativeMenuItem::separator(), NativeMenuItem::separator()],
+                false,
+            ),
+            (
+                "a disabled row shows",
+                vec![NativeMenuItem::new("a", "A").disabled(true)],
+                true,
+            ),
+            (
+                "a submenu shows",
+                vec![NativeMenuItem::submenu("More", vec![])],
+                true,
             ),
         ];
         for (name, items, want) in rows {
-            assert_eq!(rn_menu_actions(&items), want, "{name}");
+            assert_eq!(shows_rows(&items), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn plan_rows() {
+        let choice = |title: &str, enabled, checked, command| Row::Choice {
+            title: SharedString::from(title.to_string()),
+            enabled,
+            checked,
+            command,
+        };
+        // (name, items, planned rows, ids in command order): GPUI Kit's tagging rule.
+        let rows = [
+            (
+                "rows get commands in order",
+                vec![
+                    NativeMenuItem::new("copy", "Copy"),
+                    NativeMenuItem::new("paste", "Paste"),
+                ],
+                vec![
+                    choice("Copy", true, false, Some(0)),
+                    choice("Paste", true, false, Some(1)),
+                ],
+                vec!["copy", "paste"],
+            ),
+            (
+                "a disabled row has no command",
+                vec![
+                    NativeMenuItem::new("a", "A").disabled(true),
+                    NativeMenuItem::new("b", "B"),
+                ],
+                vec![
+                    choice("A", false, false, None),
+                    choice("B", true, false, Some(0)),
+                ],
+                vec!["b"],
+            ),
+            (
+                "checked is a check mark, unchecked and destructive are plain",
+                vec![
+                    NativeMenuItem::new("w", "Wrap").checked(true),
+                    NativeMenuItem::new("x", "X").checked(false),
+                    NativeMenuItem::new("d", "Delete").destructive(),
+                ],
+                vec![
+                    choice("Wrap", true, true, Some(0)),
+                    choice("X", true, false, Some(1)),
+                    choice("Delete", true, false, Some(2)),
+                ],
+                vec!["w", "x", "d"],
+            ),
+            (
+                "submenus share the commands",
+                vec![
+                    NativeMenuItem::new("r", "Rename"),
+                    NativeMenuItem::separator(),
+                    NativeMenuItem::submenu("Share", vec![NativeMenuItem::new("mail", "Mail")]),
+                ],
+                vec![
+                    choice("Rename", true, false, Some(0)),
+                    Row::Separator,
+                    Row::Submenu {
+                        title: "Share".into(),
+                        enabled: true,
+                        rows: vec![choice("Mail", true, false, Some(1))],
+                    },
+                ],
+                vec!["r", "mail"],
+            ),
+        ];
+        for (name, items, want, want_ids) in rows {
+            let mut ids = Vec::new();
+            assert_eq!(plan(&items, &mut ids), want, "{name}");
+            let ids: Vec<&str> = ids.iter().map(MenuItemId::as_str).collect();
+            assert_eq!(ids, want_ids, "{name}");
         }
     }
 }

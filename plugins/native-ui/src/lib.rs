@@ -29,9 +29,11 @@ mod files;
 mod ios;
 mod macos;
 mod menu;
+mod native;
 mod pending;
 mod route;
 mod share;
+mod unsupported;
 mod web;
 mod win32;
 
@@ -53,9 +55,8 @@ pub use share::{Share, ShareOutcome, share};
 use parallax::gpui::App;
 
 /// Sets the plugin up once per app, after `parallax::widgets::init` and before a window opens: where the alert
-/// route is `Fallback` (Linux, the web; Android and iOS until their native alert lands), GPUI's own
-/// `window.prompt` shows the widgets' alert dialog too, and the layer fallback menus open in joins every widgets
-/// `Root`.
+/// route is `Fallback` (Linux, the web), GPUI's own `window.prompt` shows the widgets' alert dialog too, and the layer
+/// fallback menus open in joins every widgets `Root`.
 pub fn init(cx: &mut App) {
     fallback::init(cx);
 }

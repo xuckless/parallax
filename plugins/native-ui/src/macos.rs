@@ -2,10 +2,10 @@
 // - longbridge/gpui-kit crates/component/src/native_menu/macos.rs (`MenuTarget`, `run_menu`, `build_menu`,
 //   `ns_view_ptr`: an NSMenu popped up at a point from a deferred task, rows tagged by index) @ 57db94a. Apache-2.0,
 //   see third_party/gpui-kit/LICENSE.
-// - microsoft/react-native-macos packages/react-native/React/CoreModules/RCTActionSheetManager.mm (`presentMenu`:
-//   a desktop action sheet is an NSMenu under its anchor, or at the pointer without one; the cancel button is left
-//   out, since clicking outside the menu cancels) @ react-native-macos@0.83.0. Copyright (c) Meta Platforms, Inc.
-//   and affiliates. MIT, see third_party/react-native/LICENSE.
+// - microsoft/react-native-macos packages/react-native/React/CoreModules/RCTActionSheetManager.mm
+//   (`sharingService:didShareItems:`'s activity type; its desktop action sheet rule is alert.rs's `desktop_sheet`,
+//   shown here as an NSMenu) @ react-native-macos@0.83.0. Copyright (c) Meta Platforms, Inc. and affiliates. MIT,
+//   see third_party/react-native/LICENSE.
 // - chromium/src content/app_shim_remote_cocoa/sharing_service_picker.mm (`SharingServicePicker`: the picker's and
 //   the chosen service's delegate, a nil service is a cancel, NSUserCancelledError too, a 1×1 rect at the pointer)
 //   and components/remote_cocoa/app_shim/color_panel_bridge.mm (`ColorPanelListener`: NSColorPanel's target, the
@@ -13,8 +13,7 @@
 //   159.0.8154.59. Copyright 2019, 2021 The Chromium Authors. BSD-3-Clause, see third_party/chromium/LICENSE.
 //
 // Dropped (ledgers say more): GPUI Kit's menu icons and action dispatch (rows answer the presentation's token);
-// RN's callbacks map, `disabledButtonIndices`, excluded activities and subject, and its index that skips the cancel
-// button (a fix: each row keeps its action's own index); Chromium's mojo plumbing, file staging and the colour
+// RN's callbacks map, excluded activities and subject; Chromium's mojo plumbing, file staging and the colour
 // panel's never-freed singleton (one listener per presentation). Added (glue, no port source): NSDatePicker in a
 // transient NSPopover (RN-macos has no date picker), the action sheet's dismissal answering its Cancel action.
 
@@ -24,134 +23,19 @@
 
 // The pure rules below decide for the AppKit shell (macOS only) and its tests.
 #[cfg(any(target_os = "macos", test))]
-use parallax::gpui::{Hsla, Rgba, SharedString};
-#[cfg(any(target_os = "macos", test))]
-use parallax::widgets::jiff::{Timestamp, civil::DateTime, tz::Offset};
-
-#[cfg(any(target_os = "macos", test))]
 use crate::DateMode;
-#[cfg(any(target_os = "macos", test))]
-use crate::alert::{AlertButton, ButtonRole};
-#[cfg(any(target_os = "macos", test))]
-use crate::menu::{MenuItemId, NativeMenuItem, RowKind};
 
-/// One NSMenu row as the shell builds it. `tag` is what choosing it answers; a row without one cannot be chosen.
-#[cfg(any(target_os = "macos", test))]
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Planned {
-    Separator,
-    Choice {
-        title: SharedString,
-        enabled: bool,
-        /// NSControlStateValueOn (a check mark).
-        on: bool,
-        tag: Option<isize>,
-    },
-    Submenu {
-        title: SharedString,
-        rows: Vec<Planned>,
-    },
-}
-
-/// GPUI Kit's `build_menu` rule: each enabled row gets a tag equal to its index in `ids`, so the chosen tag maps back
-/// to its id; a disabled row gets none. Submenus are planned the same way, sharing `ids`.
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn plan(items: &[NativeMenuItem], ids: &mut Vec<MenuItemId>) -> Vec<Planned> {
-    items
-        .iter()
-        .map(|item| match &item.kind {
-            RowKind::Separator => Planned::Separator,
-            RowKind::Submenu(items) => Planned::Submenu {
-                title: item.label.clone(),
-                rows: plan(items, ids),
-            },
-            // NSMenu has no destructive style (RN-macos's note): the row looks like any other.
-            RowKind::Choice {
-                id,
-                enabled,
-                checked,
-                destructive: _,
-            } => {
-                let tag = enabled.then(|| {
-                    ids.push(id.clone());
-                    ids.len() as isize - 1
-                });
-                Planned::Choice {
-                    title: item.label.clone(),
-                    enabled: *enabled,
-                    on: *checked == Some(true),
-                    tag,
-                }
-            }
-        })
-        .collect()
-}
-
-/// RN-macos's action sheet as a menu: one row per action tagged with the action's own index, the `Cancel` one left
-/// out (clicking outside cancels). Also answers the index dismissing it chooses: the `Cancel` action's, if any.
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn sheet_plan(actions: &[AlertButton]) -> (Vec<Planned>, Option<usize>) {
-    let cancel = actions.iter().position(|a| a.role == ButtonRole::Cancel);
-    let rows = actions
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| Some(*index) != cancel)
-        .map(|(index, action)| Planned::Choice {
-            title: action.label.clone(),
-            enabled: true,
-            on: false,
-            tag: Some(index as isize),
-        })
-        .collect();
-    (rows, cancel)
-}
-
-/// Date mode → NSDatePickerElementFlags (YearMonthDay 0x00e0, HourMinute 0x000c). To add a mode: a row.
-#[cfg(any(target_os = "macos", test))]
-const ELEMENTS: [(DateMode, usize); 3] = [
-    (DateMode::Date, 0x00e0),
-    (DateMode::Time, 0x000c),
-    (DateMode::DateTime, 0x00e0 | 0x000c),
-];
-
+/// Date mode → NSDatePickerElementFlags (YearMonthDay 0x00e0, HourMinute 0x000c). Exhaustive: a new mode is a
+/// compile error here.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn elements(mode: DateMode) -> usize {
-    ELEMENTS
-        .iter()
-        .find(|(m, _)| *m == mode)
-        .map_or(0x00e0, |(_, flags)| *flags)
-}
-
-/// A civil date-time as an NSDate's seconds since 1970. The picker runs in GMT, so the civil value shows and comes
-/// back unchanged whatever the Mac's time zone.
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn seconds(at: DateTime) -> Option<f64> {
-    Some(Offset::UTC.to_timestamp(at).ok()?.as_second() as f64)
-}
-
-/// An NSDate's seconds as a civil date-time (GMT), the mode's other part kept from `initial` (DateMode's rule).
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn picked(mode: DateMode, initial: DateTime, seconds: f64) -> Option<DateTime> {
-    let at = Offset::UTC.to_datetime(Timestamp::from_second(seconds.floor() as i64).ok()?);
-    Some(match mode {
-        DateMode::Date => at.date().to_datetime(initial.time()),
-        DateMode::Time => initial.date().to_datetime(at.time()),
-        DateMode::DateTime => at,
-    })
-}
-
-/// Chromium's `didChooseColor:`: the panel's RGB components as 8-bit channels (`SkScalarRoundToInt(255 * c)`), so
-/// the answer is what the panel's own fields show.
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn colour(r: f64, g: f64, b: f64, a: f64) -> Hsla {
-    let byte = |c: f64| (255.0 * c.clamp(0.0, 1.0)).round() as f32 / 255.0;
-    Rgba {
-        r: byte(r),
-        g: byte(g),
-        b: byte(b),
-        a: byte(a),
+    const YEAR_MONTH_DAY: usize = 0x00e0;
+    const HOUR_MINUTE: usize = 0x000c;
+    match mode {
+        DateMode::Date => YEAR_MONTH_DAY,
+        DateMode::Time => HOUR_MINUTE,
+        DateMode::DateTime => YEAR_MONTH_DAY | HOUR_MINUTE,
     }
-    .into()
 }
 
 /// RN-macos's `sharingService:didShareItems:`: the service's activity type is the `[com.apple.share.…]` part of its
@@ -188,39 +72,41 @@ mod shell {
         NSArray, NSDate, NSError, NSNotification, NSNotificationCenter, NSPoint, NSRect,
         NSRectEdge, NSSize, NSString, NSTimeZone, NSURL, NSUserCancelledError,
     };
-    use parallax::gpui::{
-        AnyWindowHandle, App, Bounds, Hsla, Pixels, Point, Rgba, Window, px, size,
-    };
+    use parallax::gpui::{AnyWindowHandle, App, Bounds, Pixels, Point, Rgba, Window, px, size};
     use parallax::widgets::jiff::civil::DateTime;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-    use super::{Planned, activity_type, colour, elements, picked, plan, seconds, sheet_plan};
-    use crate::ShareOutcome;
+    use super::{activity_type, elements};
+    use crate::alert::desktop_sheet;
+    use crate::colour::from_components;
+    use crate::date::{from_utc_millis, utc_millis};
+    use crate::menu::{Row, plan};
     use crate::pending::{self, Answer, Outcome, Token};
-    use crate::{ActionSheet, ColourPick, DatePick, Error, MenuItemId, NativeMenuItem, Share};
+    use crate::{
+        ActionSheet, ColourPick, DateMode, DatePick, Error, MenuItemId, NativeMenuItem, Share,
+        ShareOutcome,
+    };
 
-    thread_local! {
-        /// The delegate of the presentation that is up. AppKit holds delegates and targets weakly, so something
-        /// must own it until it answers; the OS forces this (AGENTS.md: implicit state only where forced), and one
-        /// presentation at a time (pending.rs) needs one slot.
-        static SHOWN: RefCell<Option<Retained<NSObject>>> = const { RefCell::new(None) };
+    /// A presentation's AppKit object (a delegate or target), held by the presentation slot until the presentation
+    /// ends: AppKit holds delegates and targets weakly, so something must own it (`pending::hold`). When it goes,
+    /// `detach` unhooks it from AppKit (an end the OS did not report: the window closed), and the release waits for
+    /// the current autorelease pool, since the end often runs inside the object's own method.
+    struct Kept<T: Message> {
+        object: Retained<T>,
+        detach: fn(&T),
     }
 
-    /// Ends the presentation: delivers `outcome` and lets go of its delegate. The release waits for the current
-    /// autorelease pool (the end of AppKit's event), since this often runs inside the delegate's own method.
-    fn end(token: Token, outcome: Outcome) {
-        pending::finish(token, outcome);
-        if let Some(shown) = SHOWN.with(|shown| shown.borrow_mut().take()) {
-            let _ = Retained::autorelease_ptr(shown);
+    impl<T: Message> Drop for Kept<T> {
+        fn drop(&mut self) {
+            (self.detach)(&self.object);
+            let _ = Retained::autorelease_ptr(self.object.clone());
         }
     }
 
-    fn keep(delegate: Retained<NSObject>) {
-        SHOWN.with(|shown| *shown.borrow_mut() = Some(delegate));
-    }
-
     fn main_thread() -> Result<MainThreadMarker, Error> {
-        MainThreadMarker::new().ok_or_else(|| Error::Os("AppKit UI off the main thread".into()))
+        MainThreadMarker::new().ok_or_else(|| {
+            Error::Os("a bug in parallax-native-ui: AppKit UI off the main thread".into())
+        })
     }
 
     /// GPUI Kit's `ns_view_ptr`: the window's AppKit view, retained so a deferred task may use it.
@@ -292,6 +178,7 @@ mod shell {
             }
         }
 
+        // SAFETY: NSObjectProtocol has no required methods; the class is an NSObject subclass.
         unsafe impl NSObjectProtocol for MenuTarget {}
     );
 
@@ -305,29 +192,26 @@ mod shell {
         }
     }
 
-    fn build_menu(
-        rows: &[Planned],
-        target: &MenuTarget,
-        mtm: MainThreadMarker,
-    ) -> Retained<NSMenu> {
+    /// The plan's rows as an NSMenu; a row's command is its tag.
+    fn build_menu(rows: &[Row], target: &MenuTarget, mtm: MainThreadMarker) -> Retained<NSMenu> {
         let menu = NSMenu::new(mtm);
         // Rows are configured explicitly, so AppKit's automatic enabling is off.
         menu.setAutoenablesItems(false);
         for row in rows {
             match row {
-                Planned::Separator => menu.addItem(&NSMenuItem::separatorItem(mtm)),
-                Planned::Choice {
+                Row::Separator => menu.addItem(&NSMenuItem::separatorItem(mtm)),
+                Row::Choice {
                     title,
                     enabled,
-                    on,
-                    tag,
+                    checked,
+                    command,
                 } => {
                     let item = NSMenuItem::new(mtm);
                     item.setTitle(&NSString::from_str(title));
                     item.setEnabled(*enabled);
-                    item.setState(isize::from(*on));
-                    if let Some(tag) = tag {
-                        item.setTag(*tag);
+                    item.setState(isize::from(*checked));
+                    if let Some(tag) = command.and_then(|c| isize::try_from(c).ok()) {
+                        item.setTag(tag);
                         // SAFETY: the target outlives the menu's tracking loop (`run_menu` owns both).
                         unsafe { item.setTarget(Some(target as &AnyObject)) };
                         // SAFETY: `menuItemClicked:` is MenuTarget's method, taking the sender.
@@ -335,9 +219,14 @@ mod shell {
                     }
                     menu.addItem(&item);
                 }
-                Planned::Submenu { title, rows } => {
+                Row::Submenu {
+                    title,
+                    enabled,
+                    rows,
+                } => {
                     let item = NSMenuItem::new(mtm);
                     item.setTitle(&NSString::from_str(title));
+                    item.setEnabled(*enabled);
                     item.setSubmenu(Some(&build_menu(rows, target, mtm)));
                     menu.addItem(&item);
                 }
@@ -346,32 +235,27 @@ mod shell {
         menu
     }
 
-    /// Shows the menu at `at` and blocks until it closes: the chosen row's tag, or `None`.
-    fn run_menu(view: &NSView, rows: &[Planned], at: Point<Pixels>) -> Option<isize> {
+    /// Shows the menu at `at` and blocks until it closes: the chosen row's command, or `None`.
+    fn run_menu(view: &NSView, rows: &[Row], at: Point<Pixels>) -> Option<usize> {
         let mtm = MainThreadMarker::new()?;
         let target = MenuTarget::new(mtm);
         let menu = build_menu(rows, &target, mtm);
         menu.popUpMenuPositioningItem_atLocation_inView(None, ns_point(view, at), Some(view));
-        let tag = target.ivars().selected.get();
-        (tag >= 0).then_some(tag)
+        usize::try_from(target.ivars().selected.get()).ok()
     }
 
     pub(crate) fn popup_menu(
         token: Token,
         window: &mut Window,
         cx: &mut App,
-        at: Point<Pixels>,
-        items: Vec<NativeMenuItem>,
+        (at, items): (Point<Pixels>, Vec<NativeMenuItem>),
     ) -> Result<(), Error> {
         let view = ns_view(window)?;
         let mut ids: Vec<MenuItemId> = Vec::new();
         let rows = plan(&items, &mut ids);
         deferred(window, cx, move || {
-            let outcome = match run_menu(&view, &rows, at).and_then(|tag| ids.get(tag as usize)) {
-                Some(id) => Outcome::Done(Answer::MenuItem(id.clone())),
-                None => Outcome::Cancelled,
-            };
-            pending::finish(token, outcome);
+            let chosen = run_menu(&view, &rows, at).and_then(|command| ids.get(command).cloned());
+            pending::finish(token, Outcome::chosen(chosen.map(Answer::MenuItem)));
         });
         Ok(())
     }
@@ -383,28 +267,17 @@ mod shell {
         sheet: ActionSheet,
     ) -> Result<(), Error> {
         let view = ns_view(window)?;
-        let (rows, cancel) = sheet_plan(&sheet.actions);
-        // RN-macos: under the anchor (its leading edge), or at the pointer without one.
-        let at = match sheet.anchor.size.width > px(0.) && sheet.anchor.size.height > px(0.) {
-            true => sheet.anchor.bottom_left(),
-            false => window.mouse_position(),
-        };
+        let (at, rows, cancel) = desktop_sheet(&sheet, window.mouse_position());
         deferred(window, cx, move || {
-            let chosen = run_menu(&view, &rows, at)
-                .map(|tag| tag as usize)
-                .or(cancel);
-            let outcome = match chosen {
-                Some(index) => Outcome::Done(Answer::Index(index)),
-                None => Outcome::Cancelled,
-            };
-            pending::finish(token, outcome);
+            let chosen = run_menu(&view, &rows, at).or(cancel);
+            pending::finish(token, Outcome::chosen(chosen.map(Answer::Index)));
         });
         Ok(())
     }
 
     struct DateIvars {
         token: Token,
-        mode: crate::DateMode,
+        mode: DateMode,
         initial: DateTime,
         /// The person's last change, as an NSDate's seconds; none yet is a dismissal.
         chosen: Cell<Option<f64>>,
@@ -427,29 +300,36 @@ mod shell {
             }
         }
 
+        // SAFETY: NSObjectProtocol has no required methods; the class is an NSObject subclass.
         unsafe impl NSObjectProtocol for DateDelegate {}
 
+        // SAFETY: the class implements the protocol's methods with the signatures objc2 checks.
         unsafe impl NSPopoverDelegate for DateDelegate {
             #[unsafe(method(popoverDidClose:))]
             fn popover_did_close(&self, _: &NSNotification) {
                 let ivars = self.ivars();
                 ivars.popover.borrow_mut().take();
-                let outcome = match ivars.chosen.get().and_then(|s| picked(ivars.mode, ivars.initial, s)) {
-                    Some(at) => Outcome::Done(Answer::Date(at)),
-                    None => Outcome::Cancelled,
-                };
-                end(ivars.token, outcome);
+                // Fractions of a second are dropped: the picker shows whole minutes.
+                let picked = ivars
+                    .chosen
+                    .get()
+                    .and_then(|seconds| from_utc_millis(seconds.floor() as i64 * 1000))
+                    .map(|at| ivars.mode.merge(ivars.initial, at));
+                pending::finish(ivars.token, Outcome::chosen(picked.map(Answer::Date)));
             }
         }
     );
 
+    /// A civil date-time as an NSDate. The picker runs in GMT, so the civil value shows and comes back unchanged
+    /// whatever the Mac's time zone.
     fn ns_date(at: DateTime) -> Option<Retained<NSDate>> {
-        seconds(at).map(NSDate::dateWithTimeIntervalSince1970)
+        utc_millis(at).map(|ms| NSDate::dateWithTimeIntervalSince1970(ms as f64 / 1000.))
     }
 
     pub(crate) fn pick_date(
         token: Token,
         window: &mut Window,
+        _: &mut App,
         pick: DatePick,
     ) -> Result<(), Error> {
         let mtm = main_thread()?;
@@ -473,7 +353,8 @@ mod shell {
         });
         // SAFETY: NSObject's `init` on a freshly allocated instance.
         let delegate: Retained<DateDelegate> = unsafe { msg_send![super(delegate), init] };
-        // SAFETY: the delegate is kept in SHOWN until the popover closes; `dateChanged:` takes the sender.
+        // SAFETY: the delegate is held by the presentation until the popover closes; `dateChanged:` takes the
+        // sender.
         unsafe {
             picker.setTarget(Some(&delegate));
             picker.setAction(Some(sel!(dateChanged:)));
@@ -487,7 +368,19 @@ mod shell {
         popover.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         let at = ns_rect(&view, anchor_or_pointer(window, pick.anchor));
         *delegate.ivars().popover.borrow_mut() = Some(popover.clone());
-        keep(delegate.into_super());
+        pending::hold(
+            token,
+            Kept {
+                object: delegate,
+                // Still shown when the presentation ended another way (its window closed): close it.
+                detach: |delegate: &DateDelegate| {
+                    let shown = delegate.ivars().popover.borrow_mut().take();
+                    if let Some(popover) = shown {
+                        popover.close();
+                    }
+                },
+            },
+        );
         popover.showRelativeToRect_ofView_preferredEdge(at, &view, NSRectEdge::MaxY);
         Ok(())
     }
@@ -507,14 +400,16 @@ mod shell {
         #[ivars = ShareIvars]
         struct ShareDelegate;
 
+        // SAFETY: NSObjectProtocol has no required methods; the class is an NSObject subclass.
         unsafe impl NSObjectProtocol for ShareDelegate {}
 
+        // SAFETY: the class implements the protocol's methods with the signatures objc2 checks.
         unsafe impl NSSharingServicePickerDelegate for ShareDelegate {
             // When the picker is dismissed this is the only method called, with a nil service.
             #[unsafe(method(sharingServicePicker:didChooseSharingService:))]
             fn did_choose(&self, _: &NSSharingServicePicker, service: Option<&NSSharingService>) {
                 if service.is_none() {
-                    end(self.ivars().token, Outcome::Cancelled);
+                    pending::finish(self.ivars().token, Outcome::Cancelled);
                 }
             }
 
@@ -528,13 +423,14 @@ mod shell {
             }
         }
 
+        // SAFETY: the class implements the protocol's methods with the signatures objc2 checks.
         unsafe impl NSSharingServiceDelegate for ShareDelegate {
             #[unsafe(method(sharingService:didShareItems:))]
             fn did_share(&self, service: &NSSharingService, _: &NSArray) {
                 // SAFETY: `description` answers an NSString for every NSObject.
                 let description: Retained<NSString> = unsafe { msg_send![service, description] };
                 let target = activity_type(&description.to_string()).map(Into::into);
-                end(
+                pending::finish(
                     self.ivars().token,
                     Outcome::Done(Answer::Share(ShareOutcome::Shared { target })),
                 );
@@ -546,7 +442,7 @@ mod shell {
                     true => Outcome::Cancelled,
                     false => Outcome::Failed(Error::Os(error.localizedDescription().to_string())),
                 };
-                end(self.ivars().token, outcome);
+                pending::finish(self.ivars().token, outcome);
             }
 
             #[unsafe(method(sharingService:sourceWindowForShareItems:sharingContentScope:))]
@@ -613,7 +509,14 @@ mod shell {
         let delegate: Retained<ShareDelegate> = unsafe { msg_send![super(delegate), init] };
         picker.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         let at = ns_rect(&view, anchor_or_pointer(window, share.anchor));
-        keep(delegate.into_super());
+        // The picker's delegate is weak and AppKit closes the picker itself: nothing to unhook.
+        pending::hold(
+            token,
+            Kept {
+                object: delegate,
+                detach: |_: &ShareDelegate| {},
+            },
+        );
         deferred(window, cx, move || {
             picker.showRelativeToRect_ofView_preferredEdge(at, &view, NSRectEdge::MinY)
         });
@@ -624,7 +527,25 @@ mod shell {
         token: Token,
         /// A change the app made (`setColor:` answering through the action) is not the person's.
         non_user_change: Cell<bool>,
-        chosen: Cell<Option<Hsla>>,
+        chosen: Cell<Option<parallax::gpui::Hsla>>,
+        /// The panel is closing (its `windowWillClose:` ran): nothing left to unhook or close.
+        closed: Cell<bool>,
+    }
+
+    /// Stops `listener` being the panel's target and observer; closes the panel unless it is closing already.
+    fn unhook_colour(listener: &ColourListener) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let panel = NSColorPanel::sharedColorPanel(mtm);
+        // SAFETY: clearing the panel's target and this listener's observations before it is let go.
+        unsafe {
+            panel.setTarget(None);
+            NSNotificationCenter::defaultCenter().removeObserver(listener);
+        }
+        if !listener.ivars().closed.replace(true) {
+            panel.close();
+        }
     }
 
     define_class!(
@@ -639,18 +560,10 @@ mod shell {
         impl ColourListener {
             #[unsafe(method(windowWillClose:))]
             fn window_will_close(&self, _: &NSNotification) {
-                let Some(mtm) = MainThreadMarker::new() else { return };
-                let panel = NSColorPanel::sharedColorPanel(mtm);
-                // SAFETY: clearing the panel's target and this listener's observations before it is let go.
-                unsafe {
-                    panel.setTarget(None);
-                    NSNotificationCenter::defaultCenter().removeObserver(self);
-                }
-                let outcome = match self.ivars().chosen.get() {
-                    Some(colour) => Outcome::Done(Answer::Colour(colour)),
-                    None => Outcome::Cancelled,
-                };
-                end(self.ivars().token, outcome);
+                self.ivars().closed.set(true);
+                unhook_colour(self);
+                let chosen = self.ivars().chosen.get().map(Answer::Colour);
+                pending::finish(self.ivars().token, Outcome::chosen(chosen));
             }
 
             #[unsafe(method(windowDidResignKey:))]
@@ -685,19 +598,26 @@ mod shell {
                 let (mut r, mut g, mut b, mut a) = (0.0, 0.0, 0.0, 0.0);
                 // SAFETY: an RGB colour (converted above) answers its four components.
                 unsafe { color.getRed_green_blue_alpha(&mut r, &mut g, &mut b, &mut a) };
-                ivars.chosen.set(Some(colour(r, g, b, a)));
+                ivars.chosen.set(Some(from_components(r, g, b, a)));
             }
         }
 
+        // SAFETY: NSObjectProtocol has no required methods; the class is an NSObject subclass.
         unsafe impl NSObjectProtocol for ColourListener {}
     );
 
-    pub(crate) fn pick_colour(token: Token, pick: ColourPick) -> Result<(), Error> {
+    pub(crate) fn pick_colour(
+        token: Token,
+        _: &mut Window,
+        _: &mut App,
+        pick: ColourPick,
+    ) -> Result<(), Error> {
         let mtm = main_thread()?;
         let listener = ColourListener::alloc(mtm).set_ivars(ColourIvars {
             token,
             non_user_change: Cell::new(false),
             chosen: Cell::new(None),
+            closed: Cell::new(false),
         });
         // SAFETY: NSObject's `init` on a freshly allocated instance.
         let listener: Retained<ColourListener> = unsafe { msg_send![super(listener), init] };
@@ -710,8 +630,8 @@ mod shell {
             rgba.b.into(),
             rgba.a.into(),
         );
-        // SAFETY: the listener is kept in SHOWN until the panel closes, where it stops observing and is no longer
-        // the target; both selectors are its methods taking the notification or the panel.
+        // SAFETY: the listener is held by the presentation until it ends, when `unhook_colour` stops it observing
+        // and being the target; both selectors are its methods taking the notification or the panel.
         unsafe {
             center.addObserver_selector_name_object(
                 &listener,
@@ -733,7 +653,13 @@ mod shell {
         listener.ivars().non_user_change.set(true);
         panel.setColor(&initial);
         listener.ivars().non_user_change.set(false);
-        keep(listener.into_super());
+        pending::hold(
+            token,
+            Kept {
+                object: listener,
+                detach: unhook_colour,
+            },
+        );
         panel.makeKeyAndOrderFront(None);
         Ok(())
     }
@@ -741,228 +667,18 @@ mod shell {
 
 #[cfg(test)]
 mod tests {
-    use parallax::widgets::jiff::civil::date;
-
     use super::*;
 
     #[test]
-    fn menu_plan_rows() {
-        // (name, items, planned rows, ids in tag order): GPUI Kit's tagging rule.
+    fn element_rows() {
+        // (mode, NSDatePickerElementFlags)
         let rows = [
-            (
-                "rows get tags in order",
-                vec![
-                    NativeMenuItem::new("copy", "Copy"),
-                    NativeMenuItem::new("paste", "Paste"),
-                ],
-                vec![
-                    Planned::Choice {
-                        title: "Copy".into(),
-                        enabled: true,
-                        on: false,
-                        tag: Some(0),
-                    },
-                    Planned::Choice {
-                        title: "Paste".into(),
-                        enabled: true,
-                        on: false,
-                        tag: Some(1),
-                    },
-                ],
-                vec!["copy", "paste"],
-            ),
-            (
-                "a disabled row has no tag",
-                vec![
-                    NativeMenuItem::new("a", "A").disabled(true),
-                    NativeMenuItem::new("b", "B"),
-                ],
-                vec![
-                    Planned::Choice {
-                        title: "A".into(),
-                        enabled: false,
-                        on: false,
-                        tag: None,
-                    },
-                    Planned::Choice {
-                        title: "B".into(),
-                        enabled: true,
-                        on: false,
-                        tag: Some(0),
-                    },
-                ],
-                vec!["b"],
-            ),
-            (
-                "checked is on, unchecked and destructive are plain",
-                vec![
-                    NativeMenuItem::new("w", "Wrap").checked(true),
-                    NativeMenuItem::new("x", "X").checked(false),
-                    NativeMenuItem::new("d", "Delete").destructive(),
-                ],
-                vec![
-                    Planned::Choice {
-                        title: "Wrap".into(),
-                        enabled: true,
-                        on: true,
-                        tag: Some(0),
-                    },
-                    Planned::Choice {
-                        title: "X".into(),
-                        enabled: true,
-                        on: false,
-                        tag: Some(1),
-                    },
-                    Planned::Choice {
-                        title: "Delete".into(),
-                        enabled: true,
-                        on: false,
-                        tag: Some(2),
-                    },
-                ],
-                vec!["w", "x", "d"],
-            ),
-            (
-                "submenus share the tags",
-                vec![
-                    NativeMenuItem::new("r", "Rename"),
-                    NativeMenuItem::separator(),
-                    NativeMenuItem::submenu("Share", vec![NativeMenuItem::new("mail", "Mail")]),
-                ],
-                vec![
-                    Planned::Choice {
-                        title: "Rename".into(),
-                        enabled: true,
-                        on: false,
-                        tag: Some(0),
-                    },
-                    Planned::Separator,
-                    Planned::Submenu {
-                        title: "Share".into(),
-                        rows: vec![Planned::Choice {
-                            title: "Mail".into(),
-                            enabled: true,
-                            on: false,
-                            tag: Some(1),
-                        }],
-                    },
-                ],
-                vec!["r", "mail"],
-            ),
+            (DateMode::Date, 0x00e0),
+            (DateMode::Time, 0x000c),
+            (DateMode::DateTime, 0x00ec),
         ];
-        for (name, items, want, want_ids) in rows {
-            let mut ids = Vec::new();
-            assert_eq!(plan(&items, &mut ids), want, "{name}");
-            let ids: Vec<&str> = ids.iter().map(MenuItemId::as_str).collect();
-            assert_eq!(ids, want_ids, "{name}");
-        }
-    }
-
-    #[test]
-    fn sheet_plan_rows() {
-        // (name, actions, tags shown, what dismissing answers): RN-macos leaves the cancel button out; each row
-        // keeps its action's own index (RN's skipped index is not copied).
-        let rows = [
-            (
-                "cancel last",
-                vec![
-                    AlertButton::new("Save"),
-                    AlertButton::destructive("Delete"),
-                    AlertButton::cancel("Cancel"),
-                ],
-                vec![0, 1],
-                Some(2),
-            ),
-            (
-                "cancel first: later rows keep their index",
-                vec![
-                    AlertButton::cancel("Cancel"),
-                    AlertButton::new("Save"),
-                    AlertButton::new("Copy"),
-                ],
-                vec![1, 2],
-                Some(0),
-            ),
-            ("no cancel", vec![AlertButton::new("Save")], vec![0], None),
-        ];
-        for (name, actions, want_tags, want_cancel) in rows {
-            let (planned, cancel) = sheet_plan(&actions);
-            let tags: Vec<isize> = planned
-                .iter()
-                .filter_map(|row| match row {
-                    Planned::Choice { tag, .. } => *tag,
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(tags, want_tags, "{name}");
-            assert_eq!(cancel, want_cancel, "{name}");
-        }
-    }
-
-    #[test]
-    fn date_rows() {
-        let initial = date(2026, 12, 3).at(9, 30, 0, 0);
-        let chosen = date(2027, 1, 15).at(18, 45, 0, 0);
-        let at = seconds(chosen).expect("in range");
-        // (mode, flags, answer when `chosen` is picked)
-        let rows = [
-            (DateMode::Date, 0x00e0, date(2027, 1, 15).at(9, 30, 0, 0)),
-            (DateMode::Time, 0x000c, date(2026, 12, 3).at(18, 45, 0, 0)),
-            (DateMode::DateTime, 0x00ec, chosen),
-        ];
-        for (mode, flags, want) in rows {
-            assert_eq!(elements(mode), flags, "{mode:?} flags");
-            assert_eq!(picked(mode, initial, at), Some(want), "{mode:?} answer");
-        }
-        assert_eq!(
-            seconds(date(1970, 1, 1).at(0, 0, 0, 0)),
-            Some(0.0),
-            "the epoch, in GMT"
-        );
-        assert_eq!(
-            picked(DateMode::DateTime, initial, at + 0.75),
-            Some(chosen),
-            "fractions dropped"
-        );
-    }
-
-    #[test]
-    fn colour_rows() {
-        // (name, panel components, answer): Chromium's 8-bit rounding.
-        let rows = [
-            (
-                "opaque blue",
-                (0.231, 0.51, 0.965, 1.0),
-                Rgba {
-                    r: 59. / 255.,
-                    g: 130. / 255.,
-                    b: 246. / 255.,
-                    a: 1.,
-                },
-            ),
-            (
-                "half alpha",
-                (1.0, 0.0, 0.0, 0.5),
-                Rgba {
-                    r: 1.,
-                    g: 0.,
-                    b: 0.,
-                    a: 128. / 255.,
-                },
-            ),
-            (
-                "out of range clamps",
-                (1.2, -0.1, 0.0, 1.0),
-                Rgba {
-                    r: 1.,
-                    g: 0.,
-                    b: 0.,
-                    a: 1.,
-                },
-            ),
-        ];
-        for (name, (r, g, b, a), want) in rows {
-            assert_eq!(colour(r, g, b, a), Hsla::from(want), "{name}");
+        for (mode, flags) in rows {
+            assert_eq!(elements(mode), flags, "{mode:?}");
         }
     }
 

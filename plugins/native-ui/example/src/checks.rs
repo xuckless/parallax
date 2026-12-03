@@ -244,3 +244,180 @@ fn every_fallback_item_has_a_row_per_input(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// How a presentation's caller learns it ended when nothing answered it (pending.rs's safety net): the slot is free
+/// after each, so one stuck presentation never makes every later call `Busy`.
+#[derive(Clone, Copy, Debug)]
+enum End {
+    /// The app closed its dialogs (navigation, back): the fallback's guard goes with them.
+    AppClosesDialogs,
+    /// The window closed.
+    WindowCloses,
+    /// Nothing: a call that answers without showing.
+    Nothing,
+}
+
+#[parallax::gpui::test]
+fn every_presentation_ends(cx: &mut TestAppContext) {
+    use std::{cell::RefCell, rc::Rc};
+
+    use parallax::gpui::{Bounds, Pixels, Task, Window, point, px};
+    use parallax::widgets::Modals;
+    use parallax::widgets::jiff::civil::date;
+    use parallax_native_ui::{
+        ActionSheet, Alert, AlertButton, ColourPick, DateMode, DatePick, Error, NativeMenuItem,
+        Share,
+    };
+
+    /// A row's call; its answer lands in the cell as text.
+    type Answered = Rc<RefCell<Option<String>>>;
+    type Present = fn(&mut Window, &mut parallax::gpui::App, Answered);
+    fn text<T: std::fmt::Debug + 'static>(
+        answered: Answered,
+        task: Task<Result<T, Error>>,
+        cx: &mut parallax::gpui::App,
+    ) {
+        cx.spawn(async move |_| *answered.borrow_mut() = Some(format!("{:?}", task.await)))
+            .detach();
+    }
+    let alert: Present = |window, cx, answered| {
+        let alert = Alert::new("Delete?").button(AlertButton::new("OK"));
+        text(answered, parallax_native_ui::alert(window, cx, alert), cx)
+    };
+    let sheet: Present = |window, cx, answered| {
+        let sheet = ActionSheet::new(Bounds::default()).action(AlertButton::new("Save"));
+        text(
+            answered,
+            parallax_native_ui::action_sheet(window, cx, sheet),
+            cx,
+        )
+    };
+    let empty_sheet: Present = |window, cx, answered| {
+        text(
+            answered,
+            parallax_native_ui::action_sheet(
+                window,
+                cx,
+                ActionSheet::new(Bounds::<Pixels>::default()),
+            ),
+            cx,
+        )
+    };
+    let pick_date: Present = |window, cx, answered| {
+        let pick = DatePick::new(DateMode::DateTime, date(2026, 12, 3).at(9, 30, 0, 0));
+        text(
+            answered,
+            parallax_native_ui::pick_date(window, cx, pick),
+            cx,
+        )
+    };
+    let share: Present = |window, cx, answered| {
+        text(
+            answered,
+            parallax_native_ui::share(window, cx, Share::new().text("Hi")),
+            cx,
+        )
+    };
+    let colour: Present = |window, cx, answered| {
+        text(
+            answered,
+            parallax_native_ui::pick_colour(window, cx, ColourPick::new(Default::default())),
+            cx,
+        )
+    };
+    let menu: Present = |window, cx, answered| {
+        let items = vec![NativeMenuItem::new("copy", "Copy")];
+        text(
+            answered,
+            parallax_native_ui::popup_menu(window, cx, point(px(10.), px(10.)), items),
+            cx,
+        )
+    };
+    let empty_menu: Present = |window, cx, answered| {
+        let items = vec![NativeMenuItem::separator()];
+        text(
+            answered,
+            parallax_native_ui::popup_menu(window, cx, point(px(10.), px(10.)), items),
+            cx,
+        )
+    };
+    // (name, call, how it ends, its answer)
+    let rows: [(&str, Present, End, &str); 10] = [
+        (
+            "an alert the app closes",
+            alert,
+            End::AppClosesDialogs,
+            "Ok(None)",
+        ),
+        (
+            "an alert whose window closes",
+            alert,
+            End::WindowCloses,
+            "Ok(None)",
+        ),
+        (
+            "an action sheet the app closes",
+            sheet,
+            End::AppClosesDialogs,
+            "Ok(None)",
+        ),
+        (
+            "a date picker the app closes",
+            pick_date,
+            End::AppClosesDialogs,
+            "Ok(None)",
+        ),
+        (
+            "a share sheet the app closes",
+            share,
+            End::AppClosesDialogs,
+            "Ok(Dismissed)",
+        ),
+        (
+            "a colour picker the app closes",
+            colour,
+            End::AppClosesDialogs,
+            "Ok(None)",
+        ),
+        (
+            "a popup menu whose window closes",
+            menu,
+            End::WindowCloses,
+            "Ok(None)",
+        ),
+        (
+            "a menu of separators answers at once",
+            empty_menu,
+            End::Nothing,
+            "Ok(None)",
+        ),
+        (
+            "an action sheet without actions is invalid",
+            empty_sheet,
+            End::Nothing,
+            "Err(Invalid { reason: \"action_sheet: no actions\" })",
+        ),
+        (
+            "a date picker the app closes, again",
+            pick_date,
+            End::AppClosesDialogs,
+            "Ok(None)",
+        ),
+    ];
+    for (name, present, end, want) in rows {
+        let cx = open(cx);
+        let answered = Answered::default();
+        let cell = answered.clone();
+        cx.update(|window, cx| present(window, cx, cell));
+        cx.run_until_parked();
+        match end {
+            End::AppClosesDialogs => cx.update(|window, cx| {
+                Modals::close_all(window, cx).expect("the window's root is a widgets Root")
+            }),
+            End::WindowCloses => cx.update(|window, _| window.remove_window()),
+            End::Nothing => {}
+        }
+        cx.run_until_parked();
+        assert_eq!(answered.borrow().as_deref(), Some(want), "{name}");
+    }
+}

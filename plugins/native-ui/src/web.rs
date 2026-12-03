@@ -54,20 +54,14 @@ pub(crate) fn accept(filters: &[PathFilter]) -> String {
     all.join(",")
 }
 
-/// Date mode → the input's `type` (HTML's date and time inputs). To add a mode: a row.
-#[cfg(any(target_family = "wasm", test))]
-const INPUT_TYPES: [(DateMode, &str); 3] = [
-    (DateMode::Date, "date"),
-    (DateMode::Time, "time"),
-    (DateMode::DateTime, "datetime-local"),
-];
-
+/// Date mode → the input's `type` (HTML's date and time inputs). Exhaustive: a new mode is a compile error here.
 #[cfg(any(target_family = "wasm", test))]
 pub(crate) fn input_type(mode: DateMode) -> &'static str {
-    INPUT_TYPES
-        .iter()
-        .find(|(m, _)| *m == mode)
-        .map_or("date", |(_, kind)| kind)
+    match mode {
+        DateMode::Date => "date",
+        DateMode::Time => "time",
+        DateMode::DateTime => "datetime-local",
+    }
 }
 
 /// `at` as the input's value (and its `min` and `max`): HTML's date, time (`HH:MM`) and local date-time strings.
@@ -80,65 +74,46 @@ pub(crate) fn input_value(mode: DateMode, at: DateTime) -> String {
     }
 }
 
-/// The value the input answered, kept with `initial`'s other half (a date keeps the initial time of day, a time the
-/// initial day). `None` for an empty or malformed value.
+/// The value the input answered, merged with `initial` (`DateMode::merge`). `None` for an empty or malformed value.
 #[cfg(any(target_family = "wasm", test))]
 pub(crate) fn picked(mode: DateMode, initial: DateTime, value: &str) -> Option<DateTime> {
+    let at = match mode {
+        DateMode::Date => value.parse::<Date>().ok()?.to_datetime(Time::midnight()),
+        DateMode::Time => initial.date().to_datetime(value.parse::<Time>().ok()?),
+        DateMode::DateTime => value.parse::<DateTime>().ok()?,
+    };
+    Some(mode.merge(initial, at))
+}
+
+/// When an input's pick is final. Every picker also ends when it closes (its `cancel` event, or the page's next
+/// pointer or key press where a browser has no `cancel`), answering the value then if it changed.
+#[cfg(any(target_family = "wasm", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ends {
+    /// At its `change` event: files, a date, a colour.
+    OnChange,
+    /// Only when it closes: Chromium fires `change` on each column of a time (the hour before the minutes).
+    OnClose,
+}
+
+/// Date mode → when its input's pick is final. Exhaustive, as `input_type`.
+#[cfg(any(target_family = "wasm", test))]
+pub(crate) fn date_ends(mode: DateMode) -> Ends {
     match mode {
-        DateMode::Date => value
-            .parse::<Date>()
-            .ok()
-            .map(|day| day.to_datetime(initial.time())),
-        DateMode::Time => value
-            .parse::<Time>()
-            .ok()
-            .map(|time| initial.date().to_datetime(time)),
-        DateMode::DateTime => value.parse::<DateTime>().ok(),
+        DateMode::Date => Ends::OnChange,
+        DateMode::Time | DateMode::DateTime => Ends::OnClose,
     }
+}
+
+/// What a closing picker answers: the input's value when it differs from the one written (a colour dragged but
+/// not committed when the press outside arrived first), else a dismissal.
+#[cfg(any(target_family = "wasm", test))]
+pub(crate) fn closed_with(written: &str, value: &str) -> Option<String> {
+    (value != written && !value.is_empty()).then(|| value.to_string())
 }
 
 #[cfg(target_family = "wasm")]
 pub(crate) use dom::*;
-
-/// Off the web no route reaches these: each answers `Unavailable`, so the items' calls read the same everywhere.
-/// A target with its own native arm for an item (iOS's and macOS's date, colour and share) leaves that stub unused.
-#[cfg(not(target_family = "wasm"))]
-#[cfg_attr(any(target_os = "ios", target_os = "macos", windows), allow(dead_code))]
-mod off_web {
-    use parallax::gpui::{Hsla, PathFilter};
-
-    use crate::pending::Token;
-    use crate::{DatePick, Error, SaveFile, Share};
-
-    fn not_web() -> Error {
-        Error::Unavailable {
-            reason: "the browser's pickers exist only on the web".into(),
-        }
-    }
-
-    pub(crate) fn pick_files(_: Token, _: bool, _: &[PathFilter]) -> Result<(), Error> {
-        Err(not_web())
-    }
-
-    pub(crate) fn pick_date(_: Token, _: DatePick) -> Result<(), Error> {
-        Err(not_web())
-    }
-
-    pub(crate) fn pick_colour(_: Token, _: Hsla) -> Result<(), Error> {
-        Err(not_web())
-    }
-
-    pub(crate) fn share(_: Token, _: &Share) -> Result<bool, Error> {
-        Err(not_web())
-    }
-
-    pub(crate) fn save_file(_: Token, _: SaveFile) -> Result<(), Error> {
-        Err(not_web())
-    }
-}
-
-#[cfg(not(target_family = "wasm"))]
-pub(crate) use off_web::*;
 
 /// The DOM shell: every browser call, decided by the pure functions above.
 #[cfg(target_family = "wasm")]
@@ -146,16 +121,21 @@ mod dom {
     use std::{cell::RefCell, rc::Rc};
 
     use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
-    use parallax::gpui::{Hsla, Rgba};
+    use parallax::gpui::{App, Window};
+    use parallax::widgets::color8;
     use wasm_bindgen::{JsCast, JsValue, closure::Closure};
     use web_sys::{
         Blob, BlobPropertyBag, Document, Event, HtmlAnchorElement, HtmlElement, HtmlInputElement,
         Url,
     };
 
-    use super::{accept, input_type, input_value, picked};
+    use super::{Ends, accept, closed_with, date_ends, input_type, input_value, picked};
+    use crate::files::media_filters;
     use crate::pending::{self, Answer, Outcome, Token};
-    use crate::{DatePick, Error, FileSource, PickedFile, SaveFile, SavedFile, Share};
+    use crate::{
+        ColourPick, DatePick, Error, FilePick, FileSource, ImagePick, PickedFile, SaveFile,
+        SavedFile, Share,
+    };
 
     fn document() -> Result<Document, Error> {
         web_sys::window()
@@ -163,26 +143,36 @@ mod dom {
             .ok_or(Error::NoWindow)
     }
 
-    fn js_error(error: JsValue) -> Error {
-        let name = Reflect::get(&error, &"name".into())
+    fn error_name(error: &JsValue) -> Option<String> {
+        Reflect::get(error, &"name".into())
             .ok()
-            .and_then(|name| name.as_string());
-        match name.as_deref() {
-            Some("NotAllowedError" | "SecurityError") => Error::NeedsUserActivation,
+            .and_then(|name| name.as_string())
+    }
+
+    /// A browser error as this crate's: `NotAllowedError` and `SecurityError` mean no user activation only when
+    /// the page has none (a permissions policy refuses with the same name while the page is active).
+    fn js_error(error: JsValue) -> Error {
+        match (error_name(&error).as_deref(), user_activation()) {
+            (Some("NotAllowedError" | "SecurityError"), Some(false) | None) => {
+                Error::NeedsUserActivation
+            }
             _ => Error::Os(format!("{error:?}")),
         }
     }
 
-    /// `navigator.userActivation.isActive`, where the browser has it: a file input's `click()` outside an input
-    /// handler does nothing at all, so the call answers the refusal itself.
-    fn activation_required() -> Result<(), Error> {
-        let navigator = web_sys::window().map(|window| JsValue::from(window.navigator()));
-        let active = navigator
-            .and_then(|navigator| Reflect::get(&navigator, &"userActivation".into()).ok())
+    /// `navigator.userActivation.isActive`, where the browser has it.
+    fn user_activation() -> Option<bool> {
+        let navigator = web_sys::window().map(|window| JsValue::from(window.navigator()))?;
+        Reflect::get(&navigator, &"userActivation".into())
+            .ok()
             .filter(|activation| !activation.is_undefined())
             .and_then(|activation| Reflect::get(&activation, &"isActive".into()).ok())
-            .and_then(|active| active.as_bool());
-        match active {
+            .and_then(|active| active.as_bool())
+    }
+
+    /// A file input's `click()` outside an input handler does nothing at all, so the call answers the refusal itself.
+    fn activation_required() -> Result<(), Error> {
+        match user_activation() {
             Some(false) => Err(Error::NeedsUserActivation),
             Some(true) | None => Ok(()),
         }
@@ -207,20 +197,25 @@ mod dom {
     /// forgotten, as a closure may not be freed while it runs (the answer runs inside one).
     type Listeners = Rc<RefCell<Vec<(web_sys::EventTarget, String, Function)>>>;
 
-    /// A hidden input in the page that answers `token` once: `on_change` reads it, `cancel` (and for a picker
-    /// without one, the page's next pointer or key press) cancels.
+    /// Ends an input's presentation: removes it and its listeners, then answers. A second end finds the token stale.
+    type End = Rc<dyn Fn(Outcome)>;
+
+    /// A hidden input in the page holding `written`, that answers `token` once: `read` turns its value into the
+    /// answer at its `change` (`Ends::OnChange`) or when it closes (`closed_with`); `error` fails it.
     fn answering_input(
         token: Token,
         kind: &str,
-        on_change: impl Fn(&HtmlInputElement) -> Outcome + 'static,
-        ends_on_next_press: bool,
-    ) -> Result<HtmlInputElement, Error> {
+        written: &str,
+        read: impl Fn(&HtmlInputElement) -> Outcome + 'static,
+        ends: Ends,
+    ) -> Result<(HtmlInputElement, End), Error> {
         let document = document()?;
         let input: HtmlInputElement = document
             .create_element("input")
             .and_then(|element| element.dyn_into().map_err(JsValue::from))
             .map_err(js_error)?;
         input.set_type(kind);
+        input.set_value(written);
         let style = HtmlElement::style(&input);
         for (property, value) in [
             ("position", "fixed"),
@@ -235,7 +230,7 @@ mod dom {
         body.append_child(&input).map_err(js_error)?;
 
         let listeners: Listeners = Rc::default();
-        let end = {
+        let end: End = {
             let input = input.clone();
             let listeners = listeners.clone();
             Rc::new(move |outcome: Outcome| {
@@ -244,8 +239,23 @@ mod dom {
                     let _ =
                         target.remove_event_listener_with_callback_and_bool(&name, &function, true);
                 }
-                // A second event before the listeners went finds the token stale.
                 pending::finish(token, outcome);
+            })
+        };
+        let read = Rc::new(read);
+        let close = {
+            let (end, read, input, written) = (
+                end.clone(),
+                read.clone(),
+                input.clone(),
+                written.to_string(),
+            );
+            Rc::new(move || {
+                let outcome = match closed_with(&written, &input.value()) {
+                    Some(_) => read(&input),
+                    None => Outcome::Cancelled,
+                };
+                end(outcome)
             })
         };
         let listen = |target: &web_sys::EventTarget, name: &str, f: Box<dyn FnMut(Event)>| {
@@ -257,14 +267,20 @@ mod dom {
                 .add_event_listener_with_callback_and_bool(name, &function, true)
                 .map_err(js_error)
         };
-        {
-            let end = end.clone();
-            let read = input.clone();
-            listen(&input, "change", Box::new(move |_| end(on_change(&read))))?;
+        match ends {
+            Ends::OnChange => {
+                let (end, read, input) = (end.clone(), read.clone(), input.clone());
+                listen(
+                    &input.clone(),
+                    "change",
+                    Box::new(move |_| end(read(&input))),
+                )?;
+            }
+            Ends::OnClose => {}
         }
         {
-            let end = end.clone();
-            listen(&input, "cancel", Box::new(move |_| end(Outcome::Cancelled)))?;
+            let close = close.clone();
+            listen(&input, "cancel", Box::new(move |_| close()))?;
         }
         {
             let end = end.clone();
@@ -274,26 +290,27 @@ mod dom {
                 Box::new(move |event| end(Outcome::Failed(Error::Os(event.type_())))),
             )?;
         }
-        if ends_on_next_press {
-            let window = web_sys::window().ok_or(Error::NoWindow)?;
-            for name in ["pointerdown", "keydown"] {
-                let end = end.clone();
-                listen(&window, name, Box::new(move |_| end(Outcome::Cancelled)))?;
-            }
+        // A browser without the `cancel` event (Safari < 16.4, Chrome < 113) never says a picker closed: the page's
+        // next press ends it (a pick's `change` arrives before it).
+        let window = web_sys::window().ok_or(Error::NoWindow)?;
+        for name in ["pointerdown", "keydown"] {
+            let close = close.clone();
+            listen(&window, name, Box::new(move |_| close()))?;
         }
-        Ok(input)
+        Ok((input, end))
     }
 
     /// file_selector_web's `getFiles`: a file input with `accept` and `multiple`, clicked.
-    pub(crate) fn pick_files(
+    fn open_files(
         token: Token,
         multiple: bool,
         filters: &[parallax::gpui::PathFilter],
     ) -> Result<(), Error> {
         activation_required()?;
-        let input = answering_input(
+        let (input, _) = answering_input(
             token,
             "file",
+            "",
             |input| {
                 let files = input.files();
                 let picked = (0..files.as_ref().map_or(0, |files| files.length()))
@@ -306,7 +323,7 @@ mod dom {
                     .collect();
                 Outcome::Done(Answer::Files(picked))
             },
-            false,
+            Ends::OnChange,
         )?;
         input.set_accept(&accept(filters));
         input.set_multiple(multiple);
@@ -314,19 +331,42 @@ mod dom {
         Ok(())
     }
 
+    pub(crate) fn pick_files(
+        token: Token,
+        _: &mut Window,
+        _: &mut App,
+        pick: FilePick,
+    ) -> Result<(), Error> {
+        open_files(token, pick.multiple, &pick.filters)
+    }
+
+    pub(crate) fn pick_images(
+        token: Token,
+        _: &mut Window,
+        _: &mut App,
+        pick: ImagePick,
+    ) -> Result<(), Error> {
+        open_files(token, pick.limit != Some(1), &media_filters(pick.kinds))
+    }
+
     /// `showPicker()` on a date, time or date-and-time input holding the pick's value and bounds.
-    pub(crate) fn pick_date(token: Token, pick: DatePick) -> Result<(), Error> {
+    pub(crate) fn pick_date(
+        token: Token,
+        _: &mut Window,
+        _: &mut App,
+        pick: DatePick,
+    ) -> Result<(), Error> {
         let (mode, initial) = (pick.mode, pick.initial);
-        let input = answering_input(
+        let (input, end) = answering_input(
             token,
             input_type(mode),
-            move |input| match picked(mode, initial, &input.value()) {
-                Some(date) => Outcome::Done(Answer::Date(date)),
-                None => Outcome::Cancelled,
+            &input_value(mode, initial),
+            move |input| {
+                let date = picked(mode, initial, &input.value());
+                Outcome::chosen(date.map(Answer::Date))
             },
-            true,
+            date_ends(mode),
         )?;
-        input.set_value(&input_value(mode, initial));
         if let Some(min) = pick.min {
             input.set_min(&input_value(mode, min));
         }
@@ -336,59 +376,63 @@ mod dom {
         if mode != crate::DateMode::Date {
             input.set_step(&(u32::from(pick.minute_interval) * 60).to_string());
         }
-        show_picker(&input, token)
+        show_picker(&input, &end)
     }
 
     /// `showPicker()` on a colour input: `#rrggbb`, opaque (the input has no alpha).
-    pub(crate) fn pick_colour(token: Token, initial: Hsla) -> Result<(), Error> {
-        let input = answering_input(
+    pub(crate) fn pick_colour(
+        token: Token,
+        _: &mut Window,
+        _: &mut App,
+        pick: ColourPick,
+    ) -> Result<(), Error> {
+        let opaque = parallax::gpui::Hsla {
+            a: 1.,
+            ..pick.initial
+        };
+        let (input, end) = answering_input(
             token,
             "color",
-            |input| {
-                let value = input.value();
-                let parsed = u32::from_str_radix(value.trim_start_matches('#'), 16);
-                match parsed {
-                    Ok(rgb) => Outcome::Done(Answer::Colour(parallax::gpui::rgb(rgb).into())),
-                    Err(_) => Outcome::Cancelled,
-                }
-            },
-            true,
+            &color8::to_hex(opaque).to_lowercase(),
+            |input| Outcome::chosen(color8::from_hex(&input.value()).map(Answer::Colour)),
+            Ends::OnChange,
         )?;
-        let rgba = Rgba::from(initial);
-        let byte = |value: f32| (value.clamp(0., 1.) * 255.).round() as u8;
-        input.set_value(&format!(
-            "#{:02x}{:02x}{:02x}",
-            byte(rgba.r),
-            byte(rgba.g),
-            byte(rgba.b)
-        ));
-        show_picker(&input, token)
+        show_picker(&input, &end)
     }
 
-    fn show_picker(input: &HtmlInputElement, token: Token) -> Result<(), Error> {
+    /// `showPicker()`; a browser without it, or one that throws, ends the presentation with listeners and input
+    /// removed.
+    fn show_picker(input: &HtmlInputElement, end: &End) -> Result<(), Error> {
         let show = Reflect::get(input, &"showPicker".into())
             .ok()
-            .and_then(|show| show.dyn_into::<Function>().ok())
-            .ok_or_else(|| Error::Unavailable {
+            .and_then(|show| show.dyn_into::<Function>().ok());
+        let failed = match show {
+            Some(show) => show.call0(input).err().map(js_error),
+            None => Some(Error::Unavailable {
                 reason: "no showPicker() on this browser's inputs".into(),
-            })?;
-        if let Err(error) = show.call0(input) {
-            input.remove();
-            pending::finish(token, Outcome::Failed(js_error(error)));
+            }),
+        };
+        if let Some(error) = failed {
+            end(Outcome::Failed(error));
         }
         Ok(())
     }
 
     /// share_plus_web's `share`: `canShare` first (no: the widgets sheet), then `navigator.share`; AbortError is a
-    /// dismissal. `Ok(false)` asks the caller for the fallback.
-    pub(crate) fn share(token: Token, share: &Share) -> Result<bool, Error> {
+    /// dismissal.
+    pub(crate) fn share(
+        token: Token,
+        window: &mut Window,
+        cx: &mut App,
+        share: Share,
+    ) -> Result<(), Error> {
         if !share.files.is_empty() {
             return Err(Error::Unavailable {
                 reason: "a page has no file paths to share".into(),
             });
         }
-        let window = web_sys::window().ok_or(Error::NoWindow)?;
-        let navigator = JsValue::from(window.navigator());
+        let browser = web_sys::window().ok_or(Error::NoWindow)?;
+        let navigator = JsValue::from(browser.navigator());
         let data = Object::new();
         for (key, value) in [("text", &share.text), ("url", &share.url)] {
             if let Some(value) = value {
@@ -404,7 +448,7 @@ mod dom {
                     .and_then(|ok| ok.as_bool())
             });
         if let Some(Some(false)) | Some(None) = can_share {
-            return Ok(false);
+            return crate::fallback::share(window, cx, token, share);
         }
         let share_fn = Reflect::get(&navigator, &"share".into())
             .ok()
@@ -420,23 +464,24 @@ mod dom {
         wasm_bindgen_futures::spawn_local(async move {
             let outcome = match wasm_bindgen_futures::JsFuture::from(promise).await {
                 Ok(_) => Outcome::Done(Answer::Share(crate::ShareOutcome::Shared { target: None })),
-                Err(error) => match Reflect::get(&error, &"name".into())
-                    .ok()
-                    .and_then(|name| name.as_string())
-                    .as_deref()
-                {
+                Err(error) => match error_name(&error).as_deref() {
                     Some("AbortError") => Outcome::Cancelled,
                     _ => Outcome::Failed(js_error(error)),
                 },
             };
             pending::finish(token, outcome);
         });
-        Ok(true)
+        Ok(())
     }
 
     /// `showSaveFilePicker` where the browser has it (the person picks the place), else rfd's `<a download>` of a
     /// Blob (the browser's downloads take it; the page never learns where).
-    pub(crate) fn save_file(token: Token, save: SaveFile) -> Result<(), Error> {
+    pub(crate) fn save_file(
+        token: Token,
+        _: &mut Window,
+        _: &mut App,
+        save: SaveFile,
+    ) -> Result<(), Error> {
         let window = web_sys::window().ok_or(Error::NoWindow)?;
         let picker = Reflect::get(&window, &"showSaveFilePicker".into())
             .ok()
@@ -497,14 +542,9 @@ mod dom {
         let handle = match JsFuture::from(picked).await {
             Ok(handle) => handle,
             Err(error) => {
-                let aborted = Reflect::get(&error, &"name".into())
-                    .ok()
-                    .and_then(|name| name.as_string())
-                    .is_some_and(|name| name == "AbortError");
-                return if aborted {
-                    Ok(None)
-                } else {
-                    Err(js_error(error))
+                return match error_name(&error).as_deref() {
+                    Some("AbortError") => Ok(None),
+                    _ => Err(js_error(error)),
                 };
             }
         };
@@ -534,7 +574,8 @@ mod dom {
             .and_then(|name| name.as_string()))
     }
 
-    /// rfd's `set_download_link`, clicked: a Blob of the bytes behind an `<a download>`.
+    /// rfd's `set_download_link`, clicked: a Blob of the bytes behind an `<a download>`. The object URL is revoked
+    /// on the next turn, once the click has started the download (it would hold the bytes for the page's life).
     fn download(name: &str, bytes: &Uint8Array) -> Result<(), Error> {
         let document = document()?;
         let parts = Array::of1(bytes);
@@ -553,6 +594,12 @@ mod dom {
         body.append_child(&anchor).map_err(js_error)?;
         anchor.click();
         anchor.remove();
+        let revoke = Closure::once_into_js(move || {
+            let _ = Url::revoke_object_url(&url);
+        });
+        if let Some(window) = web_sys::window() {
+            let _ = window.set_timeout_with_callback(revoke.unchecked_ref());
+        }
         Ok(())
     }
 }
@@ -654,6 +701,35 @@ mod tests {
                 want,
                 "{mode:?} {answered:?}"
             );
+        }
+    }
+
+    /// A time's `change` comes per column in Chromium: a time ends only when its picker closes, answering the value
+    /// then; a press outside that beats a colour's `change` still answers the colour.
+    #[test]
+    fn closing_rows() {
+        let ends = [
+            (DateMode::Date, Ends::OnChange),
+            (DateMode::Time, Ends::OnClose),
+            (DateMode::DateTime, Ends::OnClose),
+        ];
+        for (mode, want) in ends {
+            assert_eq!(date_ends(mode), want, "{mode:?}");
+        }
+        // (name, value written, value when the picker closed, answer)
+        let rows = [
+            ("unchanged is a dismissal", "#3b82f6", "#3b82f6", None),
+            (
+                "a colour dragged, not committed",
+                "#3b82f6",
+                "#ff0000",
+                Some("#ff0000"),
+            ),
+            ("a time picked", "09:30", "13:45", Some("13:45")),
+            ("a file input never picked", "", "", None),
+        ];
+        for (name, written, value, want) in rows {
+            assert_eq!(closed_with(written, value).as_deref(), want, "{name}");
         }
     }
 }

@@ -1,12 +1,15 @@
 //! The date and time picker.
 
+use std::rc::Rc;
+
 use parallax::gpui::{App, Bounds, Pixels, Task, Window};
 use parallax::widgets::jiff::civil::DateTime;
+#[cfg(any(target_os = "macos", target_os = "android", test))]
+use parallax::widgets::jiff::{Timestamp, tz::Offset};
 
-use crate::fallback;
-use crate::pending::{self, Answer};
-use crate::route::{Drawn, require};
-use crate::{Error, Item};
+use crate::pending::{self, Answer, Guard};
+use crate::route::Drawn;
+use crate::{Error, Item, fallback, native};
 
 /// What [`pick_date`] asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,31 +95,18 @@ pub fn pick_date(
     cx: &mut App,
     pick: DatePick,
 ) -> Task<Result<Option<DateTime>, Error>> {
+    if let Err(error) = pick.validate() {
+        return Task::ready(Err(error));
+    }
     // Native on the web (`showPicker()`), iOS (UIDatePicker), macOS (NSDatePicker) and Android
     // (Date/TimePickerDialog, chained for DateTime).
-    let drawn = match pick
-        .validate()
-        .and_then(|()| require(Item::PickDate, window))
-    {
-        Ok(drawn) => drawn,
-        Err(error) => return Task::ready(Err(error)),
-    };
     pending::present(
         window,
         cx,
         Item::PickDate,
-        move |token, window, cx| match drawn {
-            #[cfg(target_os = "ios")]
-            Drawn::Native => crate::ios::pick_date(token, window, &pick),
-            #[cfg(target_os = "macos")]
-            Drawn::Native => crate::macos::pick_date(token, window, pick),
-            #[cfg(not(any(target_os = "ios", target_os = "macos")))]
-            Drawn::Native if cfg!(target_os = "android") => {
-                crate::android::pick_date(window, token, pick)
-            }
-            #[cfg(not(any(target_os = "ios", target_os = "macos")))]
-            Drawn::Native => crate::web::pick_date(token, pick),
-            Drawn::Fallback => fallback::date(window, cx, token, pick),
+        move |drawn, token, window, cx| match drawn {
+            Drawn::Native => native::pick_date(token, window, cx, pick),
+            Drawn::Fallback => fallback::date(window, cx, Rc::new(Guard::new(token)), pick),
         },
         |answer| match answer {
             Answer::Date(date) => Some(Some(date)),
@@ -124,6 +114,31 @@ pub fn pick_date(
         },
         None,
     )
+}
+
+impl DateMode {
+    /// The answer for a `picked` value: a date keeps `initial`'s time of day, a time keeps `initial`'s day, a date
+    /// and time is the pick. Every picker answers through it.
+    pub(crate) fn merge(self, initial: DateTime, picked: DateTime) -> DateTime {
+        match self {
+            DateMode::Date => picked.date().to_datetime(initial.time()),
+            DateMode::Time => initial.date().to_datetime(picked.time()),
+            DateMode::DateTime => picked,
+        }
+    }
+}
+
+/// A civil date-time as milliseconds since 1970 read in UTC: how macOS's and Android's pickers, set to GMT, carry
+/// it, so the day and time shown are these whatever the device's time zone. `None` out of range.
+#[cfg(any(target_os = "macos", target_os = "android", test))]
+pub(crate) fn utc_millis(at: DateTime) -> Option<i64> {
+    Some(Offset::UTC.to_timestamp(at).ok()?.as_millisecond())
+}
+
+/// `utc_millis` back as a civil date-time.
+#[cfg(any(target_os = "macos", target_os = "android", test))]
+pub(crate) fn from_utc_millis(millis: i64) -> Option<DateTime> {
+    Some(Offset::UTC.to_datetime(Timestamp::from_millisecond(millis).ok()?))
 }
 
 #[cfg(test)]
@@ -188,6 +203,44 @@ mod tests {
                 })
             });
             assert_eq!(pick.validate(), want, "{name}");
+        }
+    }
+
+    /// DateMode's rule, which every picker answers through.
+    #[test]
+    fn merge_rows() {
+        let initial = date(2026, 12, 3).at(9, 30, 0, 0);
+        let chosen = date(2027, 1, 15).at(18, 45, 0, 0);
+        // (mode, answer when `chosen` is picked)
+        let rows = [
+            (DateMode::Date, date(2027, 1, 15).at(9, 30, 0, 0)),
+            (DateMode::Time, date(2026, 12, 3).at(18, 45, 0, 0)),
+            (DateMode::DateTime, chosen),
+        ];
+        for (mode, want) in rows {
+            assert_eq!(mode.merge(initial, chosen), want, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn utc_millis_rows() {
+        // (name, civil time, milliseconds since 1970 in UTC)
+        let rows = [
+            ("the epoch", date(1970, 1, 1).at(0, 0, 0, 0), 0),
+            (
+                "the example's initial",
+                date(2026, 12, 3).at(9, 30, 0, 0),
+                1_796_290_200_000,
+            ),
+            (
+                "before the epoch (Android's DatePicker floor, 1900)",
+                date(1900, 1, 1).at(0, 0, 0, 0),
+                -2_208_988_800_000,
+            ),
+        ];
+        for (name, at, ms) in rows {
+            assert_eq!(utc_millis(at), Some(ms), "{name}: to millis");
+            assert_eq!(from_utc_millis(ms), Some(at), "{name}: back");
         }
     }
 }

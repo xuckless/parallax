@@ -4,10 +4,9 @@ use std::path::PathBuf;
 
 use parallax::gpui::{App, Bounds, Pixels, SharedString, Task, Window};
 
-use crate::fallback;
 use crate::pending::{self, Answer};
-use crate::route::{Drawn, require};
-use crate::{Error, Item};
+use crate::route::Drawn;
+use crate::{Error, Item, fallback, native};
 
 /// Something to share ([`share`]): text, a link and files, any of them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -83,31 +82,12 @@ pub fn share(window: &mut Window, cx: &mut App, share: Share) -> Task<Result<Sha
     // Native on the web (`navigator.share`; share_plus's rule: what `canShare` refuses gets the fallback sheet),
     // iOS (UIActivityViewController), macOS (NSSharingServicePicker), Windows (the share window, win32.rs) and
     // Android's chooser (ACTION_SEND).
-    let drawn = match require(Item::Share, window) {
-        Ok(drawn) => drawn,
-        Err(error) => return Task::ready(Err(error)),
-    };
     pending::present(
         window,
         cx,
         Item::Share,
-        move |token, window, cx| match drawn {
-            #[cfg(target_os = "ios")]
-            Drawn::Native => crate::ios::share(token, window, &share),
-            #[cfg(target_os = "macos")]
-            Drawn::Native => crate::macos::share(token, window, cx, share),
-            #[cfg(windows)]
-            Drawn::Native => crate::win32::share(token, window, cx, &share),
-            #[cfg(not(any(target_os = "ios", target_os = "macos", windows)))]
-            Drawn::Native if cfg!(target_os = "android") => {
-                crate::android::share(window, token, &share)
-            }
-            #[cfg(not(any(target_os = "ios", target_os = "macos", windows)))]
-            Drawn::Native => match crate::web::share(token, &share) {
-                Ok(true) => Ok(()),
-                Ok(false) => fallback::share(window, cx, token, share),
-                Err(error) => Err(error),
-            },
+        move |drawn, token, window, cx| match drawn {
+            Drawn::Native => native::share(token, window, cx, share),
             Drawn::Fallback => fallback::share(window, cx, token, share),
         },
         |answer| match answer {

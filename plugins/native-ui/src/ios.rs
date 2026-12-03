@@ -6,14 +6,15 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::PathBuf;
 
-use parallax::gpui::{Bounds, Hsla, Pixels, Point, Rgba, Window};
+use parallax::gpui::{App, Bounds, Pixels, Point, Rgba, Window};
 use parallax::widgets::jiff::civil::DateTime;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use crate::alert::{ActionSheet, ButtonRole};
+use crate::colour::from_components;
 use crate::date::{DateMode, DatePick};
 use crate::files::{FileSource, ImageKinds, ImagePick, PickedFile};
-use crate::menu::{MenuItemId, NativeMenuItem, rn_menu_actions};
+use crate::menu::{Grouping, MenuItemId, NativeMenuItem, rn_menu_actions};
 use crate::pending::{self, Answer, Outcome, Token};
 use crate::{ColourPick, Error, Share, ShareOutcome};
 
@@ -38,7 +39,7 @@ fn anchor(bounds: Option<Bounds<Pixels>>) -> CgRect {
     }
 }
 
-/// A civil date-time for ios/RNDateTimePicker.m, read in the person's calendar and time zone.
+/// A civil date-time for ios/RNDateTimePicker.m: a Gregorian date and time of day in the person's time zone.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct Civil {
@@ -63,6 +64,9 @@ impl From<DateTime> for Civil {
     }
 }
 
+// The ios/ presenters (ParallaxNativeUI.h). Their contract: called on the main thread with GPUI's live UIView;
+// strings are NUL-terminated UTF-8 and arrays hold `count` entries, all only borrowed for the call (copied before it
+// returns); each presentation that returns true (or that answered already) answers its token exactly once.
 unsafe extern "C" {
     // ios/ParallaxMenu.swift
     fn parallax_native_ui_popup_menu(
@@ -124,11 +128,19 @@ unsafe extern "C" {
         supports_alpha: bool,
         anchor: CgRect,
     ) -> bool;
+    // ios/ParallaxPresent.m
+    fn parallax_native_ui_has_menu_bar() -> bool;
+}
+
+/// The `AppMenus` route's probe: UIKit shows the main menu as a bar only on an iPad.
+pub(crate) fn has_menu_bar() -> bool {
+    // SAFETY: a plain query of UIDevice, no arguments; the route is asked on the main thread.
+    unsafe { parallax_native_ui_has_menu_bar() }
 }
 
 /// GPUI's `UIView` for `window`: what every presentation hangs off.
 fn ui_view(window: &Window) -> Result<*mut c_void, Error> {
-    let handle = HasWindowHandle::window_handle(window).map_err(|e| Error::Os(e.to_string()))?;
+    let handle = HasWindowHandle::window_handle(window).map_err(|_| Error::NoWindow)?;
     match handle.as_raw() {
         RawWindowHandle::UiKit(handle) => Ok(handle.ui_view.as_ptr()),
         _ => Err(Error::NoWindow),
@@ -136,7 +148,9 @@ fn ui_view(window: &Window) -> Result<*mut c_void, Error> {
 }
 
 fn c_string(text: &str) -> Result<CString, Error> {
-    CString::new(text).map_err(|e| Error::Os(e.to_string()))
+    CString::new(text).map_err(|e| Error::Invalid {
+        reason: format!("text with a NUL byte: {e}"),
+    })
 }
 
 fn optional(text: Option<&str>) -> Result<Option<CString>, Error> {
@@ -147,25 +161,28 @@ fn ptr(text: &Option<CString>) -> *const c_char {
     text.as_ref().map_or(std::ptr::null(), |text| text.as_ptr())
 }
 
-/// A presenter's "no window to present in".
+/// A presenter's refusal: no window to present in, or UIKit refused (another presentation is still presenting or
+/// dismissing).
 fn shown(presented: bool) -> Result<(), Error> {
     match presented {
         true => Ok(()),
-        false => Err(Error::NoWindow),
+        false => Err(Error::Os(
+            "UIKit did not present it: no window, or another presentation is still on screen"
+                .into(),
+        )),
     }
 }
 
 /// `popup_menu`'s native arm: UIEditMenuInteraction at `position` (ParallaxMenu.swift).
 pub(crate) fn popup_menu(
     token: Token,
-    window: &Window,
-    position: Point<Pixels>,
-    items: &[NativeMenuItem],
+    window: &mut Window,
+    _: &mut App,
+    (position, items): (Point<Pixels>, Vec<NativeMenuItem>),
 ) -> Result<(), Error> {
     let view = ui_view(window)?;
-    let json = c_string(&rn_menu_actions(items).to_string())?;
-    // SAFETY: `view` is GPUI's live UIView (its window is borrowed); `json` is NUL-terminated and Swift copies it
-    // before returning; main thread.
+    let json = c_string(&rn_menu_actions(&items, Grouping::InlineGroups).to_string())?;
+    // SAFETY: the block's contract; `json` lives until the call returns.
     unsafe {
         parallax_native_ui_popup_menu(
             token.raw(),
@@ -178,21 +195,14 @@ pub(crate) fn popup_menu(
     Ok(())
 }
 
-/// Button role → `ParallaxButtonRole` in RCTActionSheetManager.mm, which takes the first cancel as React Native's
-/// `cancelButtonIndex` and every destructive one into `destructiveButtonIndices`.
-fn role_byte(role: ButtonRole) -> u8 {
-    match role {
-        ButtonRole::Default => 0,
-        ButtonRole::Cancel => 1,
-        ButtonRole::Destructive => 2,
-    }
-}
-
-/// `action_sheet`'s native arm: UIAlertController's action sheet (RCTActionSheetManager.mm).
+/// `action_sheet`'s native arm: UIAlertController's action sheet (RCTActionSheetManager.mm). Each role is
+/// `ParallaxButtonRole` there, which takes the first cancel as React Native's `cancelButtonIndex` and every
+/// destructive one into `destructiveButtonIndices`.
 pub(crate) fn action_sheet(
     token: Token,
-    window: &Window,
-    sheet: &ActionSheet,
+    window: &mut Window,
+    _: &mut App,
+    sheet: ActionSheet,
 ) -> Result<(), Error> {
     let view = ui_view(window)?;
     let title = optional(sheet.title.as_deref())?;
@@ -203,9 +213,16 @@ pub(crate) fn action_sheet(
         .map(|action| c_string(&action.label))
         .collect::<Result<Vec<_>, _>>()?;
     let label_ptrs: Vec<*const c_char> = labels.iter().map(|label| label.as_ptr()).collect();
-    let roles: Vec<u8> = sheet.actions.iter().map(|a| role_byte(a.role)).collect();
-    // SAFETY: every pointer lives until the call returns and Objective-C copies the strings; `count` is both
-    // arrays' length; `view` is GPUI's live UIView; main thread.
+    let roles: Vec<u8> = sheet
+        .actions
+        .iter()
+        .map(|action| match action.role {
+            ButtonRole::Default => 0,
+            ButtonRole::Cancel => 1,
+            ButtonRole::Destructive => 2,
+        })
+        .collect();
+    // SAFETY: the block's contract; every pointer lives until the call returns, `count` is both arrays' length.
     shown(unsafe {
         parallax_native_ui_action_sheet(
             token.raw(),
@@ -221,7 +238,12 @@ pub(crate) fn action_sheet(
 }
 
 /// `share`'s native arm: UIActivityViewController (RCTActionSheetManager.mm).
-pub(crate) fn share(token: Token, window: &Window, share: &Share) -> Result<(), Error> {
+pub(crate) fn share(
+    token: Token,
+    window: &mut Window,
+    _: &mut App,
+    share: Share,
+) -> Result<(), Error> {
     let view = ui_view(window)?;
     let message = optional(share.text.as_deref())?;
     let url = optional(share.url.as_deref())?;
@@ -245,24 +267,26 @@ pub(crate) fn share(token: Token, window: &Window, share: &Share) -> Result<(), 
     })
 }
 
-/// `DateMode` → the row of `ParallaxDateModes` in RNDateTimePicker.m.
-fn mode_byte(mode: DateMode) -> u8 {
-    match mode {
+/// `pick_date`'s native arm: UIDatePicker in a sheet, or a popover on an iPad (RNDateTimePicker.m). The mode is
+/// a row of `ParallaxDateModes` there.
+pub(crate) fn pick_date(
+    token: Token,
+    window: &mut Window,
+    _: &mut App,
+    pick: DatePick,
+) -> Result<(), Error> {
+    let view = ui_view(window)?;
+    let mode = match pick.mode {
         DateMode::Date => 0,
         DateMode::Time => 1,
         DateMode::DateTime => 2,
-    }
-}
-
-/// `pick_date`'s native arm: UIDatePicker in a sheet, or a popover on an iPad (RNDateTimePicker.m).
-pub(crate) fn pick_date(token: Token, window: &Window, pick: &DatePick) -> Result<(), Error> {
-    let view = ui_view(window)?;
-    // SAFETY: plain values only; `view` is GPUI's live UIView; main thread.
+    };
+    // SAFETY: the block's contract; plain values only.
     shown(unsafe {
         parallax_native_ui_pick_date(
             token.raw(),
             view,
-            mode_byte(pick.mode),
+            mode,
             pick.initial.into(),
             pick.min.is_some(),
             pick.min.map(Civil::from).unwrap_or_default(),
@@ -274,39 +298,37 @@ pub(crate) fn pick_date(token: Token, window: &Window, pick: &DatePick) -> Resul
     })
 }
 
-/// `ImageKinds` → the row of `ParallaxMediaTypes` in ImagePickerManager.mm (react-native-image-picker's
-/// `mediaType`: photo, video, mixed).
-fn kind_byte(kinds: ImageKinds) -> u8 {
-    match kinds {
-        ImageKinds::Images => 0,
-        ImageKinds::Videos => 1,
-        ImageKinds::Both => 2,
-    }
-}
-
-/// `pick_images`'s native arm: PHPickerViewController (ImagePickerManager.mm). PHPicker's limit 0 is "no limit".
-pub(crate) fn pick_images(token: Token, window: &Window, pick: ImagePick) -> Result<(), Error> {
+/// `pick_images`' native arm: PHPickerViewController (ImagePickerManager.mm). The kind is a row of
+/// `ParallaxMediaTypes` there (react-native-image-picker's `mediaType`); PHPicker's limit 0 is "no limit".
+pub(crate) fn pick_images(
+    token: Token,
+    window: &mut Window,
+    _: &mut App,
+    pick: ImagePick,
+) -> Result<(), Error> {
     let view = ui_view(window)?;
     let limit = pick
         .limit
         .map_or(0, |limit| i64::try_from(limit.max(1)).unwrap_or(i64::MAX));
-    // SAFETY: plain values only; `view` is GPUI's live UIView; main thread.
-    shown(unsafe {
-        parallax_native_ui_pick_images(
-            token.raw(),
-            view,
-            kind_byte(pick.kinds),
-            limit,
-            anchor(None),
-        )
-    })
+    let kind = match pick.kinds {
+        ImageKinds::Images => 0,
+        ImageKinds::Videos => 1,
+        ImageKinds::Both => 2,
+    };
+    // SAFETY: the block's contract; plain values only.
+    shown(unsafe { parallax_native_ui_pick_images(token.raw(), view, kind, limit, anchor(None)) })
 }
 
 /// `pick_colour`'s native arm: UIColorPickerViewController (ParallaxColourPicker.m).
-pub(crate) fn pick_colour(token: Token, window: &Window, pick: ColourPick) -> Result<(), Error> {
+pub(crate) fn pick_colour(
+    token: Token,
+    window: &mut Window,
+    _: &mut App,
+    pick: ColourPick,
+) -> Result<(), Error> {
     let view = ui_view(window)?;
     let rgba = Rgba::from(pick.initial);
-    // SAFETY: plain values only; `view` is GPUI's live UIView; main thread.
+    // SAFETY: the block's contract; plain values only.
     shown(unsafe {
         parallax_native_ui_pick_colour(
             token.raw(),
@@ -322,10 +344,13 @@ pub(crate) fn pick_colour(token: Token, window: &Window, pick: ColourPick) -> Re
 }
 
 /// A C string from Objective-C or Swift as text; `None` for null.
-fn text(ptr: *const c_char) -> Option<String> {
+///
+/// # Safety
+/// `ptr` is null, or a NUL-terminated string that lives for the call.
+unsafe fn text(ptr: *const c_char) -> Option<String> {
     match ptr.is_null() {
         true => None,
-        // SAFETY: non-null pointers from ios/ are NUL-terminated and live for the call.
+        // SAFETY: the function's contract.
         false => Some(
             unsafe { CStr::from_ptr(ptr) }
                 .to_string_lossy()
@@ -337,33 +362,35 @@ fn text(ptr: *const c_char) -> Option<String> {
 /// An action sheet's chosen index; -1 when it was dismissed.
 #[unsafe(no_mangle)]
 extern "C" fn parallax_native_ui_answer_index(token: u64, index: i64) {
-    let outcome = match usize::try_from(index) {
-        Ok(index) => Outcome::Done(Answer::Index(index)),
-        Err(_) => Outcome::Cancelled,
-    };
-    pending::finish(Token::from_raw(token), outcome);
+    let index = usize::try_from(index).ok().map(Answer::Index);
+    pending::finish(Token::from_raw(token), Outcome::chosen(index));
 }
 
 /// A popup menu's chosen action id; null when it was dismissed.
+///
+/// # Safety
+/// `id` is null or a NUL-terminated string that lives for the call (ParallaxNativeUI.h's contract).
 #[unsafe(no_mangle)]
-extern "C" fn parallax_native_ui_answer_menu(token: u64, id: *const c_char) {
-    let outcome = match text(id) {
-        Some(id) => Outcome::Done(Answer::MenuItem(MenuItemId::from(id))),
-        None => Outcome::Cancelled,
-    };
-    pending::finish(Token::from_raw(token), outcome);
+unsafe extern "C" fn parallax_native_ui_answer_menu(token: u64, id: *const c_char) {
+    // SAFETY: the function's contract.
+    let id = unsafe { text(id) }.map(|id| Answer::MenuItem(MenuItemId::from(id)));
+    pending::finish(Token::from_raw(token), Outcome::chosen(id));
 }
 
 /// The share sheet's end: completed with the activity type, or closed without sharing.
+///
+/// # Safety
+/// `activity` is null or a NUL-terminated string that lives for the call.
 #[unsafe(no_mangle)]
-extern "C" fn parallax_native_ui_answer_shared(
+unsafe extern "C" fn parallax_native_ui_answer_shared(
     token: u64,
     completed: bool,
     activity: *const c_char,
 ) {
     let outcome = match completed {
         true => ShareOutcome::Shared {
-            target: text(activity).map(Into::into),
+            // SAFETY: the function's contract.
+            target: unsafe { text(activity) }.map(Into::into),
         },
         false => ShareOutcome::Dismissed,
     };
@@ -373,7 +400,7 @@ extern "C" fn parallax_native_ui_answer_shared(
     );
 }
 
-/// The date picker's answer, in the person's calendar; `picked` false when it was cancelled.
+/// The date picker's answer, a Gregorian date and time; `picked` false when it was cancelled.
 #[unsafe(no_mangle)]
 extern "C" fn parallax_native_ui_answer_date(
     token: u64,
@@ -419,8 +446,12 @@ fn civil(at: Civil) -> Option<DateTime> {
 }
 
 /// The photo picker's copies (paths under tmp, names, MIME types or null); none when it was dismissed.
+///
+/// # Safety
+/// With `count` above 0, `paths`, `names` and `mimes` each point at `count` entries, each null or a NUL-terminated
+/// string, all living for the call (ImagePickerManager.mm's answer).
 #[unsafe(no_mangle)]
-extern "C" fn parallax_native_ui_answer_files(
+unsafe extern "C" fn parallax_native_ui_answer_files(
     token: u64,
     count: usize,
     paths: *const *const c_char,
@@ -429,19 +460,25 @@ extern "C" fn parallax_native_ui_answer_files(
 ) {
     let files = (0..count)
         .filter_map(|i| {
-            // SAFETY: Objective-C passes three arrays of `count` entries that live for the call (none when 0).
-            let (path, name, mime) = unsafe { (*paths.add(i), *names.add(i), *mimes.add(i)) };
+            // SAFETY: the function's contract: `i < count` entries of three live arrays, each entry a C string.
+            let (path, name, mime) = unsafe {
+                (
+                    text(*paths.add(i)),
+                    text(*names.add(i)),
+                    text(*mimes.add(i)),
+                )
+            };
             Some(PickedFile {
-                name: text(name).unwrap_or_default(),
-                mime: text(mime),
-                source: FileSource::Path(PathBuf::from(text(path)?)),
+                name: name.unwrap_or_default(),
+                mime,
+                source: FileSource::Path(PathBuf::from(path?)),
             })
         })
         .collect();
     pending::finish(Token::from_raw(token), Outcome::Done(Answer::Files(files)));
 }
 
-/// The colour picker's colour (sRGB components, clamped to 0…1).
+/// The colour picker's colour (sRGB components), rounded to 8 bits as every target answers.
 #[unsafe(no_mangle)]
 extern "C" fn parallax_native_ui_answer_colour(
     token: u64,
@@ -451,22 +488,17 @@ extern "C" fn parallax_native_ui_answer_colour(
     blue: f64,
     alpha: f64,
 ) {
-    let channel = |value: f64| value.clamp(0., 1.) as f32;
-    let outcome = match picked {
-        true => Outcome::Done(Answer::Colour(Hsla::from(Rgba {
-            r: channel(red),
-            g: channel(green),
-            b: channel(blue),
-            a: channel(alpha),
-        }))),
-        false => Outcome::Cancelled,
-    };
-    pending::finish(Token::from_raw(token), outcome);
+    let colour = picked.then(|| Answer::Colour(from_components(red, green, blue, alpha)));
+    pending::finish(Token::from_raw(token), Outcome::chosen(colour));
 }
 
 /// A presentation that failed after it began.
+///
+/// # Safety
+/// `reason` is null or a NUL-terminated string that lives for the call.
 #[unsafe(no_mangle)]
-extern "C" fn parallax_native_ui_answer_failed(token: u64, reason: *const c_char) {
-    let reason = text(reason).unwrap_or_default();
+unsafe extern "C" fn parallax_native_ui_answer_failed(token: u64, reason: *const c_char) {
+    // SAFETY: the function's contract.
+    let reason = unsafe { text(reason) }.unwrap_or_default();
     pending::finish(Token::from_raw(token), Outcome::Failed(Error::Os(reason)));
 }

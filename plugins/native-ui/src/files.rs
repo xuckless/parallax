@@ -3,11 +3,14 @@
 
 use std::path::{Path, PathBuf};
 
-use parallax::gpui::{App, AppContext as _, AsyncApp, PathFilter, PathPromptOptions, Task, Window};
+#[cfg(not(target_family = "wasm"))]
+use parallax::gpui::AppContext as _;
+#[cfg(target_family = "wasm")]
+use parallax::gpui::AsyncApp;
+use parallax::gpui::{App, PathFilter, Task, Window};
 
-use crate::pending::{self, Answer, Outcome, Token};
-use crate::route::{Drawn, require};
-use crate::{Error, Item};
+use crate::pending::{self, Answer};
+use crate::{Error, Item, native};
 
 /// Where a picked file's bytes are.
 #[derive(Clone, Debug)]
@@ -175,7 +178,7 @@ impl ImagePick {
 
 /// The desktop filters for each kind (Flutter's image_picker_{macos,windows,linux} hand the file picker the same
 /// rule). To widen a kind: add extensions to its row. iOS picks from the photo library instead (ios.rs).
-#[cfg_attr(target_os = "ios", allow(dead_code))]
+#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
 const MEDIA: [(&str, &[&str], &str); 2] = [
     (
         "Images",
@@ -189,8 +192,8 @@ const MEDIA: [(&str, &[&str], &str); 2] = [
     ),
 ];
 
-#[cfg_attr(target_os = "ios", allow(dead_code))]
-fn media_filters(kinds: ImageKinds) -> Vec<PathFilter> {
+#[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+pub(crate) fn media_filters(kinds: ImageKinds) -> Vec<PathFilter> {
     let wanted: &[&str] = match kinds {
         ImageKinds::Images => &["Images"],
         ImageKinds::Videos => &["Videos"],
@@ -223,59 +226,124 @@ fn picker_error(error: impl std::fmt::Display) -> Error {
     }
 }
 
-/// Opens GPUI's file dialog (with the filters, where the fork has them) and answers into `token`; on the web, the
-/// browser's file input (web.rs), as gpui_web has no file dialog.
-fn open_paths(
-    cx: &mut App,
-    token: Token,
-    multiple: bool,
-    filters: Vec<PathFilter>,
-) -> Result<(), Error> {
-    if cfg!(target_family = "wasm") {
-        return crate::web::pick_files(token, multiple, &filters);
-    }
-    let options = PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple,
-        prompt: None,
-    };
-    let chosen = cx.prompt_for_paths_filtered(options, filters);
-    cx.spawn(async move |_: &mut AsyncApp| {
-        let outcome = match chosen.await {
-            Ok(Ok(Some(paths))) => Outcome::Done(Answer::Files(
-                paths.into_iter().map(PickedFile::at).collect(),
-            )),
-            Ok(Ok(None)) | Err(_) => Outcome::Cancelled,
-            Ok(Err(error)) => Outcome::Failed(picker_error(error)),
+/// The pickers through GPUI's own file prompts (with the filters, fork patches 0128 and 0140–0142): every target's
+/// but the web's, which has none (web.rs).
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+pub(crate) mod os {
+    use std::path::PathBuf;
+
+    use parallax::gpui::{App, AsyncApp, PathFilter, PathPromptOptions, Window};
+
+    use super::{PickedFile, media_filters, picker_error, saved, write};
+    use crate::pending::{self, Answer, Outcome, Token};
+    use crate::{Error, FilePick, ImagePick, SaveFile};
+
+    /// GPUI's open dialog, answered into `token`.
+    fn open_paths(cx: &mut App, token: Token, multiple: bool, filters: Vec<PathFilter>) {
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple,
+            prompt: None,
         };
-        pending::finish(token, outcome);
-    })
-    .detach();
-    Ok(())
+        let chosen = cx.prompt_for_paths_filtered(options, filters);
+        cx.spawn(async move |_: &mut AsyncApp| {
+            let outcome = match chosen.await {
+                Ok(Ok(Some(paths))) => Outcome::Done(Answer::Files(
+                    paths.into_iter().map(PickedFile::at).collect(),
+                )),
+                Ok(Ok(None)) | Err(_) => Outcome::Cancelled,
+                Ok(Err(error)) => Outcome::Failed(picker_error(error)),
+            };
+            pending::finish(token, outcome);
+        })
+        .detach();
+    }
+
+    pub(crate) fn pick_files(
+        token: Token,
+        _: &mut Window,
+        cx: &mut App,
+        pick: FilePick,
+    ) -> Result<(), Error> {
+        open_paths(cx, token, pick.multiple, pick.filters);
+        Ok(())
+    }
+
+    /// The open dialog with media filters (Flutter's image_picker on desktops).
+    #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+    pub(crate) fn pick_images(
+        token: Token,
+        _: &mut Window,
+        cx: &mut App,
+        pick: ImagePick,
+    ) -> Result<(), Error> {
+        open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds));
+        Ok(())
+    }
+
+    /// GPUI's save dialog, then the write; answers `Saved` only once the bytes are where the person said (on
+    /// Android: copied into the picked document too, `parallax::android::commit_saved_file`).
+    pub(crate) fn save_file(
+        token: Token,
+        window: &mut Window,
+        cx: &mut App,
+        save: SaveFile,
+    ) -> Result<(), Error> {
+        // The dialog opens in the home folder; the OS remembers the last one where it can.
+        let start = std::env::home_dir().unwrap_or_default();
+        let chosen =
+            cx.prompt_for_new_path_filtered(&start, Some(&save.suggested_name), save.filters);
+        let contents = save.contents;
+        let background = cx.background_executor().clone();
+        #[cfg_attr(not(target_os = "android"), allow(unused_variables))]
+        let handle = window.window_handle();
+        cx.spawn(async move |cx: &mut AsyncApp| {
+            let path: PathBuf = match chosen.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(Ok(None)) | Err(_) => return pending::finish(token, Outcome::Cancelled),
+                Ok(Err(error)) => {
+                    return pending::finish(token, Outcome::Failed(picker_error(error)));
+                }
+            };
+            let written = background.spawn(write(path.clone(), contents)).await;
+            #[cfg(target_os = "android")]
+            let written = written.and_then(|()| {
+                handle
+                    .update(cx, |_, window, _| {
+                        parallax::android::commit_saved_file(window, &path)
+                    })
+                    .map_err(|_| Error::NoWindow)?
+                    .map_err(|error| Error::Os(error.to_string()))
+            });
+            #[cfg(not(target_os = "android"))]
+            let _ = cx;
+            let outcome = match written {
+                Ok(()) => Outcome::Done(Answer::Saved(saved(&path))),
+                Err(error) => Outcome::Failed(error),
+            };
+            pending::finish(token, outcome);
+        })
+        .detach();
+        Ok(())
+    }
 }
 
-/// Shows the OS's open dialog. Answers the picked files; an empty list when the person dismissed it.
+/// Shows the OS's open dialog. Answers the picked files; an empty list when the person dismissed it. No widget
+/// file browser stands in: the route is `Native` or `Unsupported` (route.rs checks).
 pub fn pick_files(
     window: &mut Window,
     cx: &mut App,
     pick: FilePick,
 ) -> Task<Result<Vec<PickedFile>, Error>> {
-    match require(Item::PickFiles, window) {
-        Ok(Drawn::Native) => pending::present(
-            window,
-            cx,
-            Item::PickFiles,
-            move |token, _, cx| open_paths(cx, token, pick.multiple, pick.filters),
-            files,
-            Vec::new(),
-        ),
-        // No widget file browser (LATER-PLUGIN): a picker is native or unsupported.
-        Ok(Drawn::Fallback) => Task::ready(Err(Error::Unavailable {
-            reason: "no fallback file browser".into(),
-        })),
-        Err(error) => Task::ready(Err(error)),
-    }
+    pending::present(
+        window,
+        cx,
+        Item::PickFiles,
+        move |_, token, window, cx| native::pick_files(token, window, cx, pick),
+        files,
+        Vec::new(),
+    )
 }
 
 /// Shows the OS's photo picker (the open dialog with image and video filters on desktops). Answers the picked
@@ -285,97 +353,44 @@ pub fn pick_images(
     cx: &mut App,
     pick: ImagePick,
 ) -> Task<Result<Vec<PickedFile>, Error>> {
-    match require(Item::PickImages, window) {
-        Ok(Drawn::Native) => pending::present(
-            window,
-            cx,
-            Item::PickImages,
-            move |token, window, cx| {
-                // iOS: the photo library's PHPicker; Android: the photo picker (image-picker's launchImageLibrary);
-                // elsewhere the file picker with media filters.
-                #[cfg(target_os = "ios")]
-                let opened = {
-                    let _ = cx;
-                    crate::ios::pick_images(token, window, pick)
-                };
-                #[cfg(not(target_os = "ios"))]
-                let opened = match cfg!(target_os = "android") {
-                    true => crate::android::pick_images(window, token, pick),
-                    false => {
-                        open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds))
-                    }
-                };
-                opened
-            },
-            files,
-            Vec::new(),
-        ),
-        Ok(Drawn::Fallback) => Task::ready(Err(Error::Unavailable {
-            reason: "no fallback photo picker".into(),
-        })),
-        Err(error) => Task::ready(Err(error)),
-    }
+    // iOS: the photo library's PHPicker; Android: the photo picker (image-picker's launchImageLibrary); elsewhere
+    // the file picker with media filters.
+    pending::present(
+        window,
+        cx,
+        Item::PickImages,
+        move |_, token, window, cx| native::pick_images(token, window, cx, pick),
+        files,
+        Vec::new(),
+    )
 }
 
-/// Shows the OS's save dialog and writes `save.contents` where the person chose. Answers the saved file, or `None`
-/// when the person dismissed the dialog.
+/// Shows the OS's save dialog and writes `save.contents` where the person chose. Answers the saved file once it is
+/// written, or `None` when the person dismissed the dialog.
 pub fn save_file(
     window: &mut Window,
     cx: &mut App,
     save: SaveFile,
 ) -> Task<Result<Option<SavedFile>, Error>> {
-    match require(Item::SaveFile, window) {
-        Ok(Drawn::Native) => pending::present(
-            window,
-            cx,
-            Item::SaveFile,
-            move |token, _, cx| {
-                if cfg!(target_family = "wasm") {
-                    return crate::web::save_file(token, save);
-                }
-                // The dialog opens in the home folder; the OS remembers the last one where it can.
-                let start = std::env::home_dir().unwrap_or_default();
-                let chosen = cx.prompt_for_new_path_filtered(
-                    &start,
-                    Some(&save.suggested_name),
-                    save.filters,
-                );
-                let contents = save.contents;
-                let background = cx.background_executor().clone();
-                cx.spawn(async move |_: &mut AsyncApp| {
-                    let outcome = match chosen.await {
-                        Ok(Ok(Some(path))) => {
-                            let written = background.spawn(write(path.clone(), contents)).await;
-                            match written {
-                                Ok(()) => Outcome::Done(Answer::Saved(saved(&path))),
-                                Err(error) => Outcome::Failed(error),
-                            }
-                        }
-                        Ok(Ok(None)) | Err(_) => Outcome::Cancelled,
-                        Ok(Err(error)) => Outcome::Failed(picker_error(error)),
-                    };
-                    pending::finish(token, outcome);
-                })
-                .detach();
-                Ok(())
-            },
-            |answer| match answer {
-                Answer::Saved(saved) => Some(Some(saved)),
-                _ => None,
-            },
-            None,
-        ),
-        Ok(Drawn::Fallback) => Task::ready(Err(Error::Unavailable {
-            reason: "no fallback save dialog".into(),
-        })),
-        Err(error) => Task::ready(Err(error)),
-    }
+    pending::present(
+        window,
+        cx,
+        Item::SaveFile,
+        move |_, token, window, cx| native::save_file(token, window, cx, save),
+        |answer| match answer {
+            Answer::Saved(saved) => Some(Some(saved)),
+            _ => None,
+        },
+        None,
+    )
 }
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 async fn write(path: PathBuf, contents: Vec<u8>) -> Result<(), Error> {
     std::fs::write(&path, contents).map_err(|error| Error::Os(error.to_string()))
 }
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn saved(path: &Path) -> SavedFile {
     SavedFile {
         name: path
