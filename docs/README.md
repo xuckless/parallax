@@ -59,6 +59,7 @@ How the code works:
 | [os-dialogs.md](os-dialogs.md) | Patches 0128–0131: file-type filters on path prompts, the iOS alert, document picker and iPad menu bar; what each platform does with them |
 | [material.md](material.md) | Patch 0150: backdrop materials (`Styled::backdrop`, `BackdropMaterial`), the tier table, how the scene orders a backdrop, the layout renderer patches read |
 | [material-wgpu.md](material-wgpu.md) | Patch 0151: backdrop materials on wgpu (Vulkan, GL, WebGPU, WebGL2): capture, blur pyramid, reuse by hash, the opaque-prepass cut, the off-screen frame, GPU tiers |
+| [material-metal.md](material-metal.md) | Patch 0152: backdrop materials on Metal (macOS, iOS): capture from the drawable, the per-batch pyramid and its reuse, depth across a split, GPU tiers, GPU time per frame and per pane |
 | [material-goldens.md](material-goldens.md) | The backdrop golden set every renderer is held to: `gpui::material_goldens` rows, the ΔE rule, adding a row |
 | [core-patches.md](core-patches.md) | Core patches 0003–0005, 0008, 0010 and 0014: pointer source, on_touch opt-out, TextInputConfiguration keyboard fields, composition ended on focus loss, the app's gesture tuning |
 | [pointer-source.md](pointer-source.md) | Patch 0003: `Window::pointer_source()`, how core and each backend set the device and synthesized flag, the web pen limit |

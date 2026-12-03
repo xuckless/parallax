@@ -21,6 +21,10 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   glass (refraction, dispersion, rim light, frost, tint, saturation, luminosity, grain) on Vulkan and WebGPU, frost
   and tint on GL and WebGL2. Each batch captures only its backdrops' reach, blurs through a shared pyramid, and
   reuses last frame's pyramid while nothing under it changed. `WgpuRenderer::gpu_tier()`.
+- Metal draws backdrop materials (fork patch 0152, docs/material-metal.md) on macOS and iOS: the full glass on Apple7
+  and Mac2 GPU families (A14, M1 and later), frost and tint on older ones, matching wgpu's goldens. Each batch
+  captures only its reach from the drawable, blurs through its own kept pyramid, and skips capture, blur and the
+  pass split while nothing under it changed. `MetalRenderer::gpu_tier()`.
 - Test support: `gpui::material_goldens`, the golden scenes and ΔE check every renderer's backdrop rows share
   (docs/material-goldens.md).
 - `CornerShape` (`Circular`) on `Style` (`Styled::corner_shape`), `PaintQuad`, `Quad` and `Shadow`, so continuous
