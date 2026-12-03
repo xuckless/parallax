@@ -106,8 +106,8 @@ ROLES = {
 # label then its value: Flutter's web `computeDomSemanticsLabel` joins them ("Upload 0", "Bluetooth On"); a screen
 # reader reads that name, so the row's value is in it. Add an API here when its names carry the value.
 NAME_WITH_VALUE = {"web"}
-# APIs whose dump has a value for text fields only (uiautomator dumps no range or selection value): other values are
-# not compared there, and TalkBack's reading of them is an owner check.
+# APIs whose dump leaves some values out (uiautomator dumps no range value: a slider's): a node without one is not
+# compared there, and TalkBack's reading of it is an owner check.
 VALUES_OF_FIELDS_ONLY = {"android"}
 # APIs whose checked state has no "mixed" (uiautomator's `checked` is a bool): a mixed check box reads as checked.
 MIXED_AS_CHECKED = {"android"}
@@ -120,6 +120,17 @@ def api_role(api, role, states=None):
     """The API's role for a row's AccessKit role (a `/toggled` row first when the row has a toggled state), or None."""
     toggled = f"{role}/toggled"
     return ROLES[api].get(toggled if "toggled" in (states or {}) and toggled in ROLES[api] else role)
+
+
+def inside(node, outer):
+    """Whether `node` lies within `outer`'s bounds: AccessKit gives the platform focus to the focused node's active
+    descendant (a list's active row, accesskit_consumer `focus_id`), which is what the screen reader reads, so a
+    focus row naming the list holds on its row. Dumps without parents (uiautomator) place it by bounds."""
+    if not node or not outer or not node.get("bounds") or not outer.get("bounds"):
+        return False
+    x, y, w, h = node["bounds"]
+    ox, oy, ow, oh = outer["bounds"]
+    return ox <= x and oy <= y and x + w <= ox + ow and y + h <= oy + oh
 
 
 def same_name(api, found, expected):
@@ -190,7 +201,7 @@ class Atspi:
     """Wayland and X11 in Weston's headless backend (widgets-checks.sh starts it, the AT-SPI bus and registry):
     WIDGETS_BIN the demo's binary, WIDGETS_APP_ENV its display variables, WESTON_ENV Weston's socket for
     weston-touch.py. Bounds are window px = Weston's logical px (kiosk shell, scale 1)."""
-    api, match, open_verb = "atspi", "id", "click"
+    api, open_verb = "atspi", "click"
     keys = "evdev"
     # No SetValue: AccessKit's AT-SPI adapter has no EditableText interface (Orca edits by typing).
     a11y_verbs = {"Click": lambda data: "click", "CustomAction": lambda data: f"action={data['label']}"}
@@ -252,7 +263,7 @@ class Uia:
     """Windows (Git Bash): WIDGETS_BIN the demo's .exe and TOUCH_INJECT the tool's (Windows paths). touch-inject
     launches, raises and drives the window in its logical px; UI Automation reports physical px, divided here by
     the window's scale."""
-    api, match, open_verb = "uia", "id", "click"
+    api, open_verb = "uia", "click"
     keys = "vk"
     a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}"}
 
@@ -303,10 +314,12 @@ class Uia:
 
 class Android:
     """An Android emulator with the demo installed: ANDROID_SERIAL, WIDGETS_COMPONENT (package/activity), ADB.
-    uiautomator's dump has no author ids: nodes are found by name. Bounds and input are device px. No mouse steps:
+    Nodes are found by resource id, which parallax-android sets to the author id (Flutter's identifier). A node's
+    content description is its name and its text its value; a field's or spin button's label is its hint, which
+    uiautomator does not dump (TalkBack reads it): no name, not compared. Bounds and input are device px. No mouse steps:
     `input mouse` sends no button, which Flutter's processor reads as a trackpad pan (android-mouse.md); no
     screen-reader steps: TalkBack runs by ear (docs/widgets-checks.md#owner-checks)."""
-    api, match, open_verb = "android", "name", "tap"
+    api, open_verb = "android", "tap"
     keys = "android"
     a11y_verbs = {}
 
@@ -330,13 +343,11 @@ class Android:
             if attrs.get("package") != package:
                 continue
             left, top, right, bottom = map(int, re.findall(r"-?\d+", attrs["bounds"]))
-            edit = attrs.get("class") == "android.widget.EditText"
             found.append({
-                "id": None,
+                "id": attrs.get("resource-id") or None,
                 "role": attrs.get("class"),
-                # A field's label is its hint, which uiautomator does not dump: unknown (None), found by its class.
-                "name": None if edit else attrs.get("content-desc") or attrs.get("text"),
-                "value": attrs.get("text") if edit else None,
+                "name": attrs.get("content-desc") or None,
+                "value": attrs.get("text") or None,
                 "toggled": attrs.get("checked") == "true" if attrs.get("checkable") == "true" else None,
                 "focused": attrs.get("focused") == "true",
                 "bounds": [left, top, right - left, bottom - top],
@@ -359,7 +370,7 @@ class Idb:
     e.g. its venv's `idb`). Bounds and input are points. idb sends no chords and has no screen-reader steps
     (VoiceOver runs by ear). idb lists a labelled group but not what is inside it (it stops at an accessibility
     element, where VoiceOver walks in), so each group's frame is probed with `describe-point` every `PROBE` points."""
-    api, match, open_verb = "idb", "id", "tap"
+    api, open_verb = "idb", "tap"
     keys = "hid"
     a11y_verbs = {}
     # Smaller than any control (the theme's touch-target minimum is 44 pt on iOS), so every one inside is hit.
@@ -425,7 +436,7 @@ class Web:
     `firefox-touch`), PLAYWRIGHT_DIR. Bounds and input are CSS px; the nodes are parallax-web's semantics elements.
     Playwright's Firefox page has touch or a mouse, not both (with touch on, its mouse reaches no pointer listener):
     `firefox` runs the mouse rows, `firefox-touch` the touch rows, both the keyboard and screen-reader rows."""
-    api, match, open_verb = "web", "id", "click"
+    api, open_verb = "web", "click"
     keys = "web"
     a11y_verbs = {"Click": None, "SetValue": None, "CustomAction": None}
 
@@ -501,50 +512,21 @@ class Run:
     def __init__(self, backend, table):
         self.backend = backend
         self.table = table
-        # The table's names and roles by id, from every row (a `nodes` row wins): a name-matched API finds a row
-        # without a name by them.
+        # The table's names and roles by id, from every row (a `nodes` row wins): an `expect` row without them is
+        # read with them.
         rows = table["nodes"] + [row for check in table["checks"] for row in check.get("expect", [])]
         self.names = {row["id"]: row["name"] for row in reversed(rows) if "name" in row}
         self.roles = {row["id"]: row["role"] for row in reversed(rows) if "role" in row}
-        # Each screen's node ids in table order: unnamed nodes of one API role (Android's fields) match them in
-        # on-screen order.
-        self.screen_of = {row["id"]: row.get("screen") for row in table["nodes"] if row.get("screen")}
         self.failures = 0
 
     def find(self, nodes, row):
-        if self.backend.match == "id":
-            return next((n for n in nodes if n.get("id") == row["id"]), None)
-        name = row.get("name", self.names.get(row["id"]))
-        role = ROLES[self.backend.api].get(row.get("role", self.roles.get(row["id"])))
-        # Of the nodes with that name (a popover's trigger and dialog share one), the one of the row's role first.
-        named = sorted((n for n in nodes if n.get("name") == name), key=lambda n: n.get("role") != role)
-        named = named[0] if named else None
-        # A node whose name the API cannot read: the only node of the row's role, or, when the screen's rows have
-        # several of that API role, the one in the same place in on-screen order (top to bottom, left to right).
-        unnamed = sorted((n for n in nodes if n.get("name") is None and n.get("role") == role),
-                         key=lambda n: (n["bounds"][1], n["bounds"][0]))
-        screen = self.screen_of.get(row["id"])
-        peers = [i for i, s in self.screen_of.items()
-                 if s == screen and ROLES[self.backend.api].get(self.roles.get(i)) == role]
-        if len(unnamed) == 1:
-            return named or unnamed[0]
-        if row["id"] in peers and len(unnamed) == len(peers):
-            return named or unnamed[peers.index(row["id"])]
-        return named
+        return next((n for n in nodes if n.get("id") == row["id"]), None)
 
     def problems(self, nodes, row):
         if api_role(self.backend.api, row.get("role", self.roles.get(row["id"])), row.get("states")) == "":
             return []
-        # A name-matched API cannot find a node the table gives no name (the calendar's unnamed group).
-        if self.backend.match == "name" and row.get("name", self.names.get(row["id"])) is None:
-            return []
         node = self.find(nodes, row)
         present = row.get("present", True)
-        # A name-matched API finds an absent node's name on another (a popover's trigger shares its dialog's): only
-        # a node of the row's own role shows it present.
-        if not present and node is not None and self.backend.match == "name" \
-                and node.get("role") != api_role(self.backend.api, self.roles.get(row["id"])):
-            node = None
         if node is None or not present:
             return [] if (node is None) != present else [f"{row['id']} {'missing' if present else 'present'}"]
         out = []
@@ -582,8 +564,9 @@ class Run:
             else:
                 found = [p for row in rows for p in self.problems(nodes, row)]
                 focused = next((n for n in nodes if n.get("focused")), None)
-                if focus and self.backend.match == "id" and any(n.get("focused") is not None for n in nodes) \
-                        and (focused or {}).get("id") != focus:
+                if focus and any(n.get("focused") is not None for n in nodes) \
+                        and (focused or {}).get("id") != focus \
+                        and not inside(focused, self.find(nodes, {"id": focus})):
                     found.append(f"focus on {(focused or {}).get('id')!r}, expected {focus!r}")
             if not found or time.time() > end:
                 self.last = nodes

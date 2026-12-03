@@ -22,15 +22,17 @@ on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 
 Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s, and a tool
 call that hangs fails its row after 120 s. Compared per
 target: presence, role (`ROLES`), name, a text field's value (a slider's value text on the web), a toggle's state, non-empty bounds, and focus where
-the API reports it (AT-SPI, UIA, uiautomator). The web reads values as a screen reader does (an
+the API reports it (AT-SPI, UIA, uiautomator; a list's active row inside it counts, as AccessKit gives it the platform focus). The web reads values as a screen reader does (an
 input's value, a range's `aria-valuetext`, a combo box's content); for a role ARIA gives no value it names the node by
 its label and value, as Flutter's web engine ("Upload 0", "Bluetooth On"), and writes a group with no shown
 children as text with no role; `NAME_WITH_VALUE` and `LEAF_GROUP_AS_TEXT` in widgets-checks.py accept those. A row a target cannot drive prints `skip` with why: Android and iOS
 have no screen-reader steps (TalkBack and VoiceOver are run by ear), Playwright's Firefox page has a mouse or a touchscreen, not
 both (with touch on, its mouse reaches no pointer listener), so `firefox` runs the mouse rows and `firefox-touch`
 the touch rows; idb sends no chords (`shift-tab`), iOS has no mouse, and Android's `input mouse` sends no button (Flutter's processor reads it as a trackpad pan,
-[android-mouse.md](android-mouse.md)), so Android's mouse is left to parallax-android's host tests. uiautomator has no author ids, so Android finds nodes by name (a field, whose label is a hint uiautomator does
-not dump, by being the only one of its class, or, with several fields on a screen, by its place in the screen's rows); idb stops at a labelled group, so its frame is probed with
+[android-mouse.md](android-mouse.md)), so Android's mouse is left to parallax-android's host tests. Android finds nodes by resource id, which
+parallax-android sets to the author id (Flutter's `setViewIdResourceName(identifier)`); a node's content description
+is its name and its text its value. A field's or spin button's label is its hint, which uiautomator does not dump:
+its name is not compared there (TalkBack reads it: an owner check); idb stops at a labelled group, so its frame is probed with
 `describe-point`. Every target's SetValue types text, so a slider's numeric SetValue row is the host's only. Logs and failed dumps:
 `target/widgets-checks/<target>/` (`web-<browser>/`). Needs: as [a11y-checks.md](a11y-checks.md) (Linux, Windows),
 [ios-a11y-checks.md](ios-a11y-checks.md) (idb), [web-text-input.md](web-text-input.md) (Playwright), and
