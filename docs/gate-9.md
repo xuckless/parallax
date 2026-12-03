@@ -25,7 +25,7 @@ it, the date, the result. Checks: [native-ui-checks.md](native-ui-checks.md); ro
 | Android API 35 + 28 (emulator) | each item's OS node via ported AlertHelpers; real file and photo pick; chooser | | lanes C, D |
 | iOS simulator, iPhone and iPad | each controller via ported FBAlert; PHPicker pick; iPad menu bar and popovers | | lanes B, E |
 | macOS 27 (pixl-mac, CI) | menu bar, alert, panels with filters, popover, sharing picker, colour panel | | lane F |
-| Windows 11 (CI) | menu bar, popups, TaskDialog, file dialogs with filters, share window, ChooseColor | | lane G |
+| Windows (CI runner, `native-ui windows`) | menu bar, popups, TaskDialog, file dialogs with filters, share window, ChooseColor ([native-ui-windows.md](native-ui-windows.md)) | 2026-12-03 (run 47103549077, `wave-21-g`) | 20/20 pass: TaskDialog accept and Escape, `window.prompt`, File > New from the HMENU bar, popup Copy and Escape, context menu Rename by right click, action sheet Delete and Escape, ChooseColor typed `#ff0000` and Escape, the share window got the data, Open with the `Text` and `Images` filters and Escape, Save As; owed by hand: the share window with a real target |
 | Web Chromium, Firefox (CI) | filechooser and download, `showPicker`/share spies under activation, fallbacks ([native-ui-web.md](native-ui-web.md)) | 2026-12-03 (local, `wave-21-w`) | Chromium 34 pass, 0 fail (native rows by spy; share native); Firefox 29 pass, 6 skip (no touch), share by fallback, save by `<a download>`; Firefox with touch 12 pass, 23 skip (no mouse) |
 
 ## Owner checks
