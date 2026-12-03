@@ -46,5 +46,6 @@ scripts/widgets-checks.sh --app native-ui wayland   # or x11, windows, android, 
 `--app native-ui` swaps the demo for the example (an `APPS` row in [widgets-checks.sh](../scripts/widgets-checks.sh));
 output goes to `target/widgets-checks/native-ui-<target>/`. Locally on a desktop, Weston runs in a container:
 `WESTON_RUN="env XDG_RUNTIME_DIR=/run/user/$UID podman exec <container>"` (the container shares the checkout and
-`/tmp`, `--security-opt label=disable` on SELinux hosts), as [traces-desktop.md](traces-desktop.md) describes. CI:
+`/tmp`, `--security-opt label=disable` on SELinux hosts), as [traces-desktop.md](traces-desktop.md) describes; stopping
+`podman exec` leaves Weston running in the container, so restart it between runs. CI:
 the `native-ui-*` jobs ([ci-tiers.md](ci-tiers.md#plugins)). Results: [gate-9.md](gate-9.md).

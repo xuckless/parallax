@@ -20,7 +20,8 @@ it, the date, the result. Checks: [native-ui-checks.md](native-ui-checks.md); ro
 
 | Target | Evidence owed | Date | Result |
 |---|---|---|---|
-| Linux Wayland, X11 (Weston, AT-SPI) | every fallback row; portal mock saw `OpenFile`/`SaveFile` with the filters and `ComposeEmail`, returned the file | | |
+| Linux Wayland (Weston, AT-SPI; local, `wave-21-a`) | every fallback row by 4 inputs; the portal mock saw `OpenFile` with the `Text` and `Images` filters and `SaveFile` with `Text` (patch 0128), returned the file; `ComposeEmail` from the share sheet | 2026-12-03 | 38/38 pass |
+| Linux X11 (Xwayland in Weston) | the same rows | 2026-12-03 | local container run: screen-reader rows pass, pointer and key rows reach nothing (the widgets demo's X11 row failed in the same container too); owed: the `native-ui linux` CI job |
 | Android API 35 + 28 (emulator) | each item's OS node via ported AlertHelpers; real file and photo pick; chooser | | lanes C, D |
 | iOS simulator, iPhone and iPad | each controller via ported FBAlert; PHPicker pick; iPad menu bar and popovers | | lanes B, E |
 | macOS 27 (pixl-mac, CI) | menu bar, alert, panels with filters, popover, sharing picker, colour panel | | lane F |
