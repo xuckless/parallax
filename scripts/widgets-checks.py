@@ -687,8 +687,21 @@ class Idb:
     # instead), first match wins; one with none keeps the tree's type, so its row fails until a row is added here.
     COVERED_TYPES = (("Adjustable", "Slider"),)
 
+    # The words idb ends an error with when the read may be run again (FBSimulatorAX AccessibilityError.swift: the
+    # accessibility service did not answer in time, or SpringBoard just restarted; "Retrying is safe").
+    RETRY_READ = "retry the read"
+
     def idb(self, *args):
-        return run([*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]])
+        """idb's answer; a read idb says to retry runs once more (the first read after a launch can outwait the
+        simulator's 10 s accessibility timeout). WebDriverAgent has no such retry to port: XCTest retries its own
+        snapshot requests."""
+        command = [*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]]
+        try:
+            return run(command)
+        except RuntimeError as error:
+            if self.RETRY_READ not in str(error):
+                raise
+            return run(command)
 
     def launch(self):
         udid, bundle = os.environ["IOS_UDID"], os.environ["WIDGETS_BUNDLE"]
@@ -1308,8 +1321,23 @@ UIA_OS_ROWS = [
 ]
 
 
+# Idb.idb's retry rows: (name, what each run does in turn: an error's text or None for an answer, how many runs, the
+# error the caller gets or None). To extend: a row.
+IDB_RETRY_ROWS = [
+    ("an answer is read once", [None], 1, None),
+    ("the query timeout is read again", [
+        "The simulator's accessibility service did not answer within the query's 10.0s timeout, 10.0s into the read; "
+        "retry the read.", None], 2, None),
+    ("a SpringBoard restart is read again", [
+        "SpringBoard restarted 1.0 seconds ago. The simulator's accessibility service still answers for the SpringBoard "
+        "that exited (pid 9) until it refreshes, which takes a few seconds; retry the read.", None], 2, None),
+    ("a second timeout fails the read", ["retry the read.", "retry the read."], 2, "retry the read."),
+    ("another error is not retried", ["SpringBoard is not running on the simulator", None], 1,
+     "SpringBoard is not running"),
+]
+
 def self_test():
-    global FIND_INTERVAL
+    global FIND_INTERVAL, run
     FIND_SECONDS["fake"], FIND_INTERVAL = 0.05, 0.001
     failed = 0
     for name, frames, clicks, error in STABLE_ROWS:
@@ -1337,12 +1365,31 @@ def self_test():
         ok = (found or {}).get("hwnd") == want
         failed += not ok
         print(f"{'pass' if ok else 'FAIL'} [{name}]: {locator} found window {(found or {}).get("hwnd")}")
+    os.environ.setdefault("IOS_UDID", "test")
+    real_run = run
+    for name, outcomes, runs, error in IDB_RETRY_ROWS:
+        calls = []
+
+        def run(command, **_kwargs):
+            calls.append(command)
+            if outcomes[len(calls) - 1]:
+                raise RuntimeError(f"{shlex.join(command)}: {outcomes[len(calls) - 1]}")
+            return "[]"
+        try:
+            Idb().idb("ui", "describe-all")
+            got = None
+        except RuntimeError as e:
+            got = str(e)
+        ok = len(calls) == runs and (got == error or (got is not None and error is not None and error in got))
+        failed += not ok
+        print(f"{'pass' if ok else 'FAIL'} [{name}]: {len(calls)} runs, error {got!r}")
+    run = real_run
     # Every backend has its per-backend rows (a backend added without one fails its first step with a KeyError).
     for table_name, table in [("FIND_SECONDS", FIND_SECONDS), ("TARGETS", TARGETS)]:
         missing = sorted(set(BACKENDS) - set(table))
         failed += bool(missing)
         print(f"{'FAIL' if missing else 'pass'} [every backend has a {table_name} row]: missing {missing}")
-    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS) + 2
+    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS) + len(IDB_RETRY_ROWS) + 2
     print(f"{total - failed}/{total} rows pass")
     sys.exit(1 if failed else 0)
 
