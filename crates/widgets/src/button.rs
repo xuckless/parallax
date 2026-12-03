@@ -37,6 +37,7 @@ const GROUP: &str = "parallax-button";
 
 /// What a button is for, which picks its colour roles ([`ButtonVariant::colors`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ButtonVariant {
     /// The main action.
     Primary,
@@ -52,11 +53,17 @@ pub enum ButtonVariant {
 
 /// The colours one button state paints with.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ButtonColors {
+    /// The fill at rest.
     pub rest: Hsla,
+    /// The fill under a hovering pointer.
     pub hover: Hsla,
+    /// The fill while pressed.
     pub active: Hsla,
+    /// Text and icons.
     pub foreground: Hsla,
+    /// The outline.
     pub border: Hsla,
 }
 
@@ -173,6 +180,7 @@ impl ButtonState {
 
 /// A button's pieces, for [`Button::part`] and [`Button::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ButtonPart {
     /// The outer box: the hit area (at least the touch target) and the focus ring. GPUI's [`Styled`] on the button
     /// styles it too.
@@ -183,6 +191,7 @@ pub enum ButtonPart {
 
 /// The transitions a button runs; defaults from `theme.motion`. Change them with [`Button::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ButtonMotion {
     /// The fill following the pointer in and out (`theme.motion.hover`).
     pub hover: Transition,

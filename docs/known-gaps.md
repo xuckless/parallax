@@ -41,13 +41,6 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
   canvas fallback.
 - Patch 0010's `discardMarkedText` on macOS is unchecked with a real Japanese IME.
 
-## iOS
-
-- The widget checks skip rows that expect the demo's toast (`toast-saved`) on iOS: VoiceOver reads it, but idb's
-  read of a screen (1.5-3.5 s) sees the 4 s toast once or twice, often mid-entrance, where `describe-point` misses
-  it (`KNOWN_GAPS` in [widgets-checks.py](../scripts/widgets-checks.py)). A check that keeps the toast up (a longer
-  timeout in the demo, or a faster reader) closes it.
-
 ## Hardware
 
 - No touchscreen laptop: desktop traces are injected ([traces-desktop.md](traces-desktop.md)); pens are recorded on

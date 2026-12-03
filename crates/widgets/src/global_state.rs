@@ -37,6 +37,7 @@ impl GlobalState {
 
     /// Returns whether any deferred popup currently owns an open interaction
     /// context.
+    #[cfg(test)] // a probe for the ported gpui-base tests
     pub fn is_in_deferred_context(cx: &App) -> bool {
         cx.try_global::<Self>().is_some_and(|state| {
             state

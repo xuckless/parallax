@@ -39,14 +39,19 @@ pub enum BadgeContent {
 /// Which corner of its child a badge sits on; start and end follow the layout direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BadgeCorner {
+    /// The top corner on the end side (top right in left to right).
     TopEnd,
+    /// The top corner on the start side (top left in left to right).
     TopStart,
+    /// The bottom corner on the end side.
     BottomEnd,
+    /// The bottom corner on the start side.
     BottomStart,
 }
 
 /// A badge's pieces, for [`Badge::part`]. GPUI's `Styled` on the badge styles the box around its child.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BadgePart {
     /// The badge's shape: fill, size, radius, where it sits.
     Badge,
@@ -56,18 +61,21 @@ pub enum BadgePart {
 
 /// The transitions a badge runs; defaults from `theme.motion`. Change them with [`Badge::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct BadgeMotion {
     /// Fading in when it appears and out when it goes (`theme.motion.open`).
     pub show: Transition,
 }
 
 impl BadgeMotion {
+    /// The theme's transitions for a badge.
     pub fn from_theme(motion: &crate::MotionTokens) -> Self {
         Self {
             show: motion.open.clone(),
         }
     }
 
+    /// Fades the badge in and out with `transition`.
     pub fn show(mut self, transition: impl Into<Transition>) -> Self {
         self.show = transition.into();
         self
@@ -119,6 +127,7 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> Badge<E> {
         }
     }
 
+    /// Puts the badge on `corner` of its child (default: top end).
     pub fn corner(mut self, corner: BadgeCorner) -> Self {
         self.corner = corner;
         self

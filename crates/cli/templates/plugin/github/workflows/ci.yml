@@ -1,0 +1,104 @@
+# {{name}}'s CI, from `cargo parallax new --plugin`: the plugin's own tests, its build against the `parallax` facade
+# on every target (the example app, through cargo parallax, so the native code compiles too), the facade-only rule
+# and semver checks. Toolchain and targets: rust-toolchain.toml.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  # GPUI's Linux backend links these.
+  LINUX_PACKAGES: libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # A plugin names the facade only: never parallax-gpui*, gpui* or the inner parallax-* crates (Parallax's
+  # docs/plugins.md), so one parallax version decides every GPUI and Parallax crate it builds against.
+  facade-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install
+      # Parallax's own check, from the line's release tag.
+      - run: |
+          curl -fsSL -o check-facade-deps.sh \
+            https://raw.githubusercontent.com/xuckless/parallax/v{{line}}.0/scripts/check-facade-deps.sh
+          bash check-facade-deps.sh --manifest-path Cargo.toml
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  # One row per mobile or web target: clippy on the plugin, then the example app through cargo parallax.
+  target:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: android
+            os: ubuntu-latest
+            triple: aarch64-linux-android
+            build: cargo parallax build android
+          - target: ios
+            os: macos-latest
+            triple: aarch64-apple-ios
+            build: cargo parallax build ios
+          - target: web
+            os: ubuntu-latest
+            triple: wasm32-unknown-unknown
+            build: cargo build --target wasm32-unknown-unknown
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - if: matrix.target == 'android'
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      # The runner has several NDKs; cargo parallax needs one named.
+      - if: matrix.target == 'android'
+        run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: cargo clippy -p {{name}} --all-targets --target ${{ matrix.triple }} -- -D warnings
+      - if: matrix.target != 'web'
+        run: cargo install cargo-parallax --version "^{{line}}" --locked
+      - working-directory: example
+        run: ${{ matrix.build }}
+
+  # Semver checks against the last version on crates.io; skipped until the first release.
+  semver:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
+      - run: rustup toolchain install
+      - run: |
+          if cargo info {{name}} >/dev/null 2>&1; then
+            cargo install cargo-semver-checks --locked
+            cargo semver-checks -p {{name}}
+          else
+            echo "{{name}} is not on crates.io yet: nothing to compare with"
+          fi

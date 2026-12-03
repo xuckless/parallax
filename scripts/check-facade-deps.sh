@@ -3,7 +3,8 @@
 # parallax-motion, ...) instead of `parallax` alone (docs/facade.md). Reads `cargo metadata`; every dependency kind
 # (normal, dev, build) and every target counts.
 # Usage: scripts/check-facade-deps.sh [--manifest-path PATH/Cargo.toml]   (default: this workspace)
-# Checked: workspace members under examples/ or plugins/, and any member with [package.metadata.parallax] (a plugin).
+# Checked: workspace members under examples/ or plugins/, and any member with [package.metadata.parallax] (a plugin)
+# outside crates/ (parallax-android declares its own Java that way and sits behind the facade).
 # Forbidden: every parallax-* crate the facade itself depends on (so a crate added to the facade is covered without an
 # edit here), and every parallax-gpui* crate. Needs jq.
 set -euo pipefail
@@ -24,7 +25,8 @@ violations="$(jq -r '
     | .packages[]
     | select(.id as $id | $members | index($id))
     | select(.name != "parallax")
-    | select((.manifest_path | ltrimstr($root + "/") | test("^(examples|plugins)/")) or (.metadata.parallax != null))
+    | (.manifest_path | ltrimstr($root + "/")) as $path
+    | select(($path | test("^(examples|plugins)/")) or (.metadata.parallax != null and ($path | test("^crates/") | not)))
     | .name as $package
     | .dependencies[]
     | select(.name as $dep | ($inner | index($dep)) or ($dep | startswith("parallax-gpui")))

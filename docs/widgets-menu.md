@@ -15,8 +15,8 @@ let items = [
     MenuItem::new("Red").leading(|_, _| swatch()).content(|_, _| fancy_label()),
     MenuItem::submenu("Share", [MenuItem::new("Mail")]),
 ];
-DropdownMenu::new("edit").label("Edit").action_context(editor_focus).trigger(Button::new("b").child("Edit")).items(items.clone());
-ContextMenu::new("row").label("Row").on_open_change(|open, _, _| …).child(row).items(items);
+DropdownMenu::new("edit").accessibility_label("Edit").action_context(editor_focus).trigger(Button::new("b").child("Edit")).items(items.clone());
+ContextMenu::new("row").accessibility_label("Row").on_open_change(|open, _, _| …).child(row).items(items);
 ```
 
 Items are data given on every render. A chosen row closes the menu, gives focus back, then runs its handler or

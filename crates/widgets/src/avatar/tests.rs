@@ -63,7 +63,7 @@ impl Render for Harness {
             .child(Avatar::new().id("anonymous"))
             .child(
                 AvatarGroup::new("team")
-                    .label("Team")
+                    .accessibility_label("Team")
                     .size(AvatarSize::Small)
                     .children(
                         ["Ada", "Bob", "Cy", "Dee", "Eve"].map(|name| Avatar::new().name(name)),

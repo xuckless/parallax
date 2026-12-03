@@ -250,6 +250,17 @@ diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
 index 2599174..167dadd 100644
 --- a/gpui-pre-web/src/events.rs
 +++ b/gpui-pre-web/src/events.rs
+@@ -5,8 +5,8 @@ use gpui::{
+     Capslock, ClipboardEntry, ClipboardItem, ClipboardString, DispatchEventResult, Image,
+     ImageFormat, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, ModifiersChangedEvent,
+     MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
+-    Pixels, PlatformInput, Point, PointerDevice, ScrollDelta, ScrollEvent, ScrollSource,
+-    TouchEvent, TouchId, TouchPhase, point, px,
++    Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource, TouchEvent, TouchId,
++    TouchPhase, point, px,
+ };
+ use wasm_bindgen::prelude::*;
+ use web_time::Instant;
 @@ -304,15 +304,10 @@ impl WebWindowInner {
                      this.touch_tap_candidate
                          .set(Some((event.pointer_id(), position)));

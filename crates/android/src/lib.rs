@@ -76,7 +76,8 @@ mod window;
 #[doc(hidden)]
 #[cfg(target_os = "android")]
 pub use host::{TouchSlopChanged, on_load};
-#[doc(hidden)]
+/// The `jni` crate this backend is built on: what a plugin's Rust calls its Java with, inside [`with_activity`]
+/// (docs/plugins.md). Tier A: its major version changes only with a new Parallax line.
 #[cfg(target_os = "android")]
 pub use jni;
 #[cfg(target_os = "android")]

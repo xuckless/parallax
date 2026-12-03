@@ -9,7 +9,7 @@ The layer widgets draw above the app, ported from gpui-base ([ledger](../third_p
 | [`Popup`](../crates/widgets/src/popup.rs) | Anything anchored to a trigger (popover, menu, select list, date picker) | `Popup::new(id, trigger).anchor(Anchor).offset(px).boundary(bounds).on_position(f).content(el)`; the anchor names the side and alignment (`TopLeft`: below, start-aligned) and the popup flips like `Positioner::side`; content is capped at the room left (see below); paints through GPUI's `deferred` at `POPUP_PRIORITY`, occluding what it covers; `follow_active_item(&scroll, before, after)` keeps a list's active row in view |
 | [`Positioner`](../crates/widgets/src/positioner.rs) | Placing an element by a trigger's bounds | `Positioner::side(trigger).placement(Placement).align(Align).offset(px)` flips to the other side when it does not fit, else the roomier side, then clamps; `Positioner::corner(anchor, point)` clamps without flipping; `.boundary`, `.margin`, `.occlude`, `.on_position(\|ResolvedPosition\| …)` with `bounds`, `placement` and `available`; `available_size` and `max_size` are the pure rules |
 | [`FocusTrapElement`](../crates/widgets/src/focus_trap.rs) | Modal surfaces: Tab cycles inside | `el.focus_trap(id, &container_handle)`; Root's Tab/Shift-Tab keep focus in the innermost trap holding focus |
-| [`GlobalState`](../crates/widgets/src/global_state.rs) | Knowing which popups are open | `register_deferred_popover(cx)` returns a token held while open (drop closes it); `has_deferred_popover_after(&token, cx)`: a popup opened from inside this one is open |
+| [`GlobalState`](../crates/widgets/src/global_state.rs) (crate-internal) | Knowing which popups are open | `register_deferred_popover(cx)` returns a token held while open (drop closes it); `has_deferred_popover_after(&token, cx)`: a popup opened from inside this one is open |
 
 Placement rule (gpui-base's, unchanged): the preferred side if the popup fits, else the opposite side if it fits,
 else the side with more room. Alignment `Start`/`End` follows `LayoutDirection` (set it with
@@ -26,7 +26,7 @@ Popover's does. A list moving its active row calls `follow_active_item`.
 
 ```rust
 Popover::new("filters")
-    .label("Filters")                                   // the dialog's accessible name
+    .accessibility_label("Filters")                     // the dialog's accessible name
     .accessibility_id("filters")                        // its stable id for platform dumps and UI tests
     .anchor(Anchor::TopLeft)                            // which corner hangs from the trigger
     .trigger(Button::new("open").child("Filters"))     // any `Selectable` element

@@ -27,7 +27,9 @@ pub enum CursorBlink {
     /// Visible and hidden phases of `interval` each; with an `idle_timeout`, steady and visible once that long has
     /// passed since the last focus, edit or caret move.
     Blinking {
+        /// How long each visible and hidden phase lasts.
         interval: Duration,
+        /// How long after the last focus, edit or caret move the caret stops blinking; `None` blinks forever.
         idle_timeout: Option<Duration>,
     },
 }

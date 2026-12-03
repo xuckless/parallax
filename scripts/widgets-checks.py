@@ -118,14 +118,7 @@ MIXED_AS_CHECKED = {"android", "idb"}
 LEAF_GROUP_AS_TEXT = {"web": None, "idb": "StaticText"}
 # Nodes an API's adapter does not show yet, with why: their node rows and every check that steps on them or expects
 # them present print `skip` there. Each one is a line in docs/known-gaps.md; fix the adapter, then delete both.
-KNOWN_GAPS = {
-    "idb": {
-        # Not the adapter (VoiceOver lands on the toast and reads it, flutter_oracle.rs and describe-point show it):
-        # idb reads a screen in 1.5-3.5 s, so it sees the 4 s toast once or twice, the first time often still sliding
-        # in, where describe-point misses it.
-        "toast-saved": "idb reads the screen too slowly to catch a 4 s toast settled (docs/known-gaps.md)",
-    },
-}
+KNOWN_GAPS = {}
 # Checks whose steps a platform answers differently by design, by check name, with why: they print `skip` there.
 PLATFORM_ROWS = {
     "idb": {

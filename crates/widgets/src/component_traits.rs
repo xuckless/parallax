@@ -16,7 +16,9 @@
 /// means something else, such as a sidebar row that is selected when it is
 /// the current view, overrides `open` and `is_open` to keep the two apart.
 pub trait Selectable: Sized {
+    /// Sets whether it is selected.
     fn selected(self, selected: bool) -> Self;
+    /// Whether it is selected.
     fn is_selected(&self) -> bool;
 
     /// Sets the open state a popover, menu or dropdown holds on its trigger
@@ -38,6 +40,7 @@ pub trait Selectable: Sized {
 
 /// An element or component that can be disabled.
 pub trait Disableable {
+    /// Sets whether it is disabled.
     fn disabled(self, disabled: bool) -> Self;
 }
 

@@ -185,7 +185,7 @@ impl Screens {
                 text_field::TextField::new("field-notes", cx)
                     .label("Notes")
                     .placeholder("Several lines")
-                    .multi_line(3, Some(6), Some(text_field::keys::Chord::Secondary))
+                    .multi_line(3, Some(6), Some(text_field::Chord::Secondary))
             }),
             wifi: false,
             wifi_focus: cx.focus_handle(),
@@ -284,7 +284,7 @@ fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         }));
     let details = Popover::new("popover")
         .accessibility_id("popover")
-        .label("Details")
+        .accessibility_label("Details")
         .trigger(
             Button::new("popover-trigger")
                 .accessibility_id("popover-trigger")
@@ -585,7 +585,7 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 }),
         );
     let menu = DropdownMenu::new("menu-edit")
-        .label("Edit")
+        .accessibility_label("Edit")
         .accessibility_id("menu-edit")
         .trigger(
             Button::new("menu-edit-button")
@@ -622,10 +622,8 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         Rc::new(move |reason: CloseReason, cx: &mut App| {
             let last = match reason {
                 CloseReason::Confirm => done,
-                CloseReason::Cancel
-                | CloseReason::ScrimPress
-                | CloseReason::Drag
-                | CloseReason::Back => kept,
+                // Cancel, ScrimPress, Drag, Back and any reason a later release adds (`#[non_exhaustive]`).
+                _ => kept,
             };
             record(&entity, last, cx);
         })

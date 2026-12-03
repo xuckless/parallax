@@ -1,6 +1,8 @@
 //! Stylable widgets for GPUI: behaviour ported from GPUI Kit's `gpui-base`, every look read from a [`theme`] given as
 //! data. See docs/widgets.md.
 
+#![warn(missing_docs)]
+
 // Foundation: theme, overlay infrastructure and shared helpers (docs/widgets-theme.md, docs/widgets-overlays.md).
 mod a11y_disabled;
 pub mod actions;
@@ -17,7 +19,7 @@ pub mod styled;
 pub mod text_field;
 pub mod theme;
 pub mod theme_tokens;
-pub mod type_ahead;
+mod type_ahead;
 
 // Foundation widgets.
 pub mod button;
@@ -41,10 +43,10 @@ pub mod time_field;
 
 // Select and combobox (docs/widgets-select.md).
 pub mod combobox;
-pub mod combobox_root;
+mod combobox_root;
 pub mod select;
 pub mod select_list;
-pub mod select_root;
+mod select_root;
 // Feedback: toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
 mod animate;
 pub mod badge;
@@ -63,7 +65,7 @@ pub mod avatar;
 pub mod card;
 pub mod list;
 pub mod refresh;
-pub mod reorder;
+mod reorder;
 pub mod scroll_view;
 pub mod scrollbar;
 pub mod swipe;
@@ -91,7 +93,7 @@ pub use calendar::{
 pub use card::{Card, CardMotion, CardPart};
 pub use checkbox::{Checkbox, CheckboxState};
 pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
-pub use combobox_root::ComboboxRoot;
+pub(crate) use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
 pub use date_field::{DateField, DateFieldEvent, DateFieldState};
 pub use date_picker::{
@@ -104,7 +106,7 @@ pub use dialog::{
 };
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
-pub use global_state::{DeferredPopover, GlobalState};
+pub(crate) use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
 pub use list::{
@@ -118,7 +120,7 @@ pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
 pub use progress::{ProgressBar, ProgressMotion, ProgressPart};
 pub use radio::{Radio, RadioGroup};
-pub use refresh::{RefreshEffect, RefreshInput, RefreshState};
+pub use refresh::RefreshState;
 pub use root::{Root, RootPlugin};
 pub use scroll_link::ScrollBehavior;
 pub use scroll_view::{
@@ -131,16 +133,16 @@ pub use scrollbar::{
 pub use segmented::{SegmentItem, SegmentedControl, SegmentedMotion, SegmentedPart};
 pub use select::{RenderValue, Select, SelectEvent, SelectState};
 pub use select_list::{
-    Filter, ListInput, ListPopup, RenderItem, SelectItem, SelectMotion, SelectPart, Target,
-    contains, starts_with,
+    Filter, RenderItem, SelectItem, SelectMotion, SelectPart, contains, starts_with,
 };
-pub use select_root::{SelectRoot, Semantics};
+pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
-pub use state_style::{Customize, PartStyles, State, StateStyle};
+pub(crate) use state_style::{Customize, PartStyles};
+pub use state_style::{State, StateStyle};
 pub use styled::{RoleOverride, StyledExt};
-pub use swipe::{Swipe, SwipeSide};
+pub use swipe::SwipeSide;
 pub use switch::Switch;
 pub use tab_bar::{TabBar, TabBarItem, TabBarMotion, TabBarPart, TabStacks};
 pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
@@ -171,6 +173,7 @@ use gpui::App;
 
 /// Errors of parallax-widgets: one enum for the crate.
 #[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     /// A widget or the app read the theme before the app set one with [`Theme::set`].
     #[error("no theme: call Theme::set before opening a window that shows widgets")]

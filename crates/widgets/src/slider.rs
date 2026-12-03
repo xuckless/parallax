@@ -43,6 +43,7 @@ use crate::{
 
 /// Events emitted by the [`SliderState`].
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SliderEvent {
     /// A pointer or finger picked up a thumb, before its first change (Flutter's `onChangeStart`): pause a media
     /// seek here.
@@ -56,7 +57,9 @@ pub enum SliderEvent {
 /// A slider's value: one value, or a range from a start thumb to an end thumb.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SliderValue {
+    /// One thumb at this value.
     Single(f32),
+    /// Two thumbs: the start value, then the end value.
     Range(f32, f32),
 }
 
@@ -140,7 +143,9 @@ impl SliderValue {
 /// A slider's thumbs: a range has both, a single value only `End`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Thumb {
+    /// A range's thumb at its start (minimum) value.
     Start,
+    /// The thumb at the end (maximum) value; a single value's only thumb.
     End,
 }
 
@@ -264,18 +269,22 @@ impl SliderState {
         cx.notify();
     }
 
+    /// The current value.
     pub fn value(&self) -> SliderValue {
         self.value
     }
 
+    /// The minimum.
     pub fn min_value(&self) -> f32 {
         self.min
     }
 
+    /// The maximum.
     pub fn max_value(&self) -> f32 {
         self.max
     }
 
+    /// The step; not a positive finite number for a continuous slider.
     pub fn step_value(&self) -> f32 {
         self.step
     }
@@ -692,9 +701,13 @@ struct SliderView {
 /// pointer over a thumb, or over the slider for the track and range), `Pressed` (a pointer or finger holds a thumb:
 /// that thumb, the track and the range), `FocusVisible` (a thumb focused from the keyboard), `Disabled`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SliderPart {
+    /// The whole bar.
     Track,
+    /// The filled part of the track.
     Range,
+    /// Each thumb.
     Thumb,
 }
 
@@ -703,6 +716,7 @@ const SLIDER_GROUP: &str = "parallax-slider";
 
 /// The transitions a slider runs, from the theme's `motion.toggle`; reduced motion still lands them at once.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SliderMotion {
     /// The thumbs' slide to a new value after a key, click or screen reader step (a held thumb follows the pointer
     /// at once).
@@ -759,6 +773,7 @@ pub struct Slider {
 }
 
 impl Slider {
+    /// A horizontal, medium slider showing `state`.
     pub fn new(state: &Entity<SliderState>) -> Self {
         Self {
             base: div().id(("slider", state.entity_id())),
@@ -779,14 +794,17 @@ impl Slider {
         }
     }
 
+    /// Lays the slider out from the start edge to the end edge (the default).
     pub fn horizontal(self) -> Self {
         self.axis(Axis::Horizontal)
     }
 
+    /// Lays the slider out from the bottom (minimum) to the top.
     pub fn vertical(self) -> Self {
         self.axis(Axis::Vertical)
     }
 
+    /// Lays the slider out along `axis`.
     pub fn axis(mut self, axis: Axis) -> Self {
         self.axis = axis;
         self

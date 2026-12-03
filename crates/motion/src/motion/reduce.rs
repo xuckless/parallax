@@ -59,6 +59,7 @@ pub(crate) const REDUCED_FLING_SCALE: f64 = 200.0;
 
 /// The kinds of animation parallax-motion runs, each with one row in [`Self::reduced`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MotionKind {
     /// A [`Motion`](super::Motion).
     Motion,

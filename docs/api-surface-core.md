@@ -10,7 +10,7 @@ the versioning rules are in [ROADMAP.md](../ROADMAP.md) ("Releases") and the Wav
 |---|---|
 | [`parallax-platform`](../crates/platform/src/lib.rs) | `Target`, `CURRENT_TARGET`, `current_platform`, `Error`, `web_init` (wasm) |
 | [`behaviour`](../crates/platform/src/behaviour.rs) | the behaviour table: `TABLE`, `Behaviour` and its field types, `behaviour`, `web_behaviour`, `current_behaviour`, `Behaviour::gesture_tuning`, the `k*` sizes, `Haptic` and `Overscroll` re-exports |
-| [`parallax-android`](../crates/android/src/lib.rs) | native views (`in_surface`, `with_activity`, `forward_touches`, `TouchForwarding`), `share_text`, `touch_slop`, `Error` (Android only) |
+| [`parallax-android`](../crates/android/src/lib.rs) | native views (`in_surface`, `with_activity`, `forward_touches`, `TouchForwarding`), `share_text`, `touch_slop`, `jni` (the crate plugins call Java with), `Error` (Android only) |
 | [`parallax-web`](../crates/web/src/lib.rs) | `set_semantics_mode`, `SemanticsMode` |
 | [`parallax-ios`](../crates/ios/src/lib.rs) | `host_factory`, `Error` (iOS only); apps never name it |
 
@@ -21,8 +21,8 @@ the versioning rules are in [ROADMAP.md](../ROADMAP.md) ("Releases") and the Wav
 Public for a sibling crate or for tests outside the crate, never for apps, and not covered by semver:
 
 - `parallax-platform`: `web_platform`, `Behaviour::retune`, `TuningSource` (the facade's `run` and slop hook).
-- `parallax-android`: `android_main!`, `on_load`, `TouchSlopChanged`, `jni` (what the facade's `android_main!`
-  expands to), `current_platform` (the platform table's Android arm).
+- `parallax-android`: `android_main!`, `on_load`, `TouchSlopChanged` (what the facade's `android_main!` expands
+  to), `current_platform` (the platform table's Android arm).
 - `parallax-web`: the `semantics` module (the ported Flutter tests in `tests/`) and `Semantics` (the facade's `run`).
 - `parallax-ios`: `Adapter`, `SubclassingAdapter`, `QueuedEvents` and the objc2 re-exports (the ported AccessKit
   tests in `tests/integration`).

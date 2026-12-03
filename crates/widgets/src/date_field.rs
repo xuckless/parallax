@@ -18,6 +18,7 @@ use crate::{State, StateStyle};
 
 /// A semantic notification from a [`DateFieldState`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DateFieldEvent {
     /// Typing or stepping changed the field: the date once every segment is set, else `None`.
     Change(Option<civil::Date>),
@@ -33,6 +34,7 @@ pub struct DateFieldState {
 }
 
 impl DateFieldState {
+    /// An empty field in year, month, day order.
     pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         let today = crate::calendar::today();
         let segments = cx.new(|cx| Segments::for_date(DateOrder::default(), today, cx));
@@ -52,6 +54,7 @@ impl DateFieldState {
         self
     }
 
+    /// Changes the segment order.
     pub fn set_order(&mut self, order: DateOrder, cx: &mut App) {
         self.segments.update(cx, |s, cx| {
             s.set_order(order);
@@ -84,6 +87,7 @@ impl DateFieldState {
         });
     }
 
+    /// Moves keyboard focus into the field.
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         let focus = self.segments.read(cx).focus_handle().clone();
         focus.focus(window, cx);
@@ -115,6 +119,7 @@ pub struct DateField {
 }
 
 impl DateField {
+    /// A field showing `state`; `id` keys its element.
     pub fn new(id: impl Into<ElementId>, state: &Entity<DateFieldState>) -> Self {
         Self {
             id: id.into(),
@@ -141,6 +146,7 @@ impl DateField {
         self
     }
 
+    /// Greys the field out, skips it on Tab and ignores input.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.look.disabled = disabled;
         self

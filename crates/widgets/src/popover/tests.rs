@@ -319,7 +319,7 @@ struct KeyboardPopoverHarness {
 impl Render for KeyboardPopoverHarness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         Popover::new("keyboard-popover")
-            .label("Filters")
+            .accessibility_label("Filters")
             .accessibility_id("filters-popover")
             .trigger(
                 Button::new("keyboard-trigger")

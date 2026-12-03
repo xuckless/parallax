@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ElementId, FocusHandle, IntoElement, KeyBinding, ParentElement, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, prelude::FluentBuilder as _,
+    StyleRefinement, Styled, Window, prelude::FluentBuilder as _,
 };
 
 use crate::{
@@ -64,10 +64,6 @@ pub struct ComboboxRoot {
     on_open_change: Option<OpenChangeHandler>,
     on_confirm: Option<ActionHandler>,
     on_dismiss: Option<ActionHandler>,
-    accessibility_label: Option<SharedString>,
-    accessibility_value: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
-    accessibility_controls: Option<SharedString>,
     semantics: Semantics,
 }
 
@@ -84,10 +80,6 @@ impl ComboboxRoot {
             on_open_change: None,
             on_confirm: None,
             on_dismiss: None,
-            accessibility_label: None,
-            accessibility_value: None,
-            accessibility_id: None,
-            accessibility_controls: None,
             semantics: Semantics::Root,
         }
     }
@@ -96,30 +88,6 @@ impl ComboboxRoot {
     /// (`Role::EditableComboBox`), states, name, autocomplete and controls, and the root is a plain container.
     pub fn semantics(mut self, semantics: Semantics) -> Self {
         self.semantics = semantics;
-        self
-    }
-
-    /// Sets the accessible name. See [`SelectRoot::accessibility_label`].
-    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.accessibility_label = Some(label.into());
-        self
-    }
-
-    /// Sets the accessible value: an editable combobox's text.
-    pub fn accessibility_value(mut self, value: impl Into<SharedString>) -> Self {
-        self.accessibility_value = Some(value.into());
-        self
-    }
-
-    /// Names the listbox this combobox controls. See [`SelectRoot::accessibility_controls`].
-    pub fn accessibility_controls(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_controls = Some(id.into());
-        self
-    }
-
-    /// Sets the identifier screen-reader tooling sees. See [`SelectRoot::accessibility_id`].
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -133,11 +101,13 @@ impl ComboboxRoot {
         self
     }
 
+    #[cfg(test)] // the ported gpui-base tests drive these; the themed Combobox keeps focus in its field
     pub fn focus_handle(mut self, focus_handle: &FocusHandle) -> Self {
         self.focus_handle = Some(focus_handle.clone());
         self
     }
 
+    #[cfg(test)] // the ported gpui-base tests drive these; the themed Combobox keeps focus in its field
     pub fn content_focus_handle(mut self, focus_handle: &FocusHandle) -> Self {
         self.content_focus_handle = Some(focus_handle.clone());
         self
@@ -162,6 +132,7 @@ impl ComboboxRoot {
     /// This runs before the controlled open state is asked to close, so a
     /// combobox that commits its pending value on dismissal can still read
     /// that value here.
+    #[cfg(test)] // the ported gpui-base tests drive these; the themed Combobox keeps focus in its field
     pub fn on_dismiss(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_dismiss = Some(Rc::new(handler));
         self
@@ -185,16 +156,6 @@ impl RenderOnce for ComboboxRoot {
         SelectRoot::new(self.id)
             .semantics(self.semantics)
             .open(self.open)
-            .when_some(self.accessibility_label, |this, label| {
-                this.accessibility_label(label)
-            })
-            .when_some(self.accessibility_value, |this, value| {
-                this.accessibility_value(value)
-            })
-            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
-            .when_some(self.accessibility_controls, |this, id| {
-                this.accessibility_controls(id)
-            })
             .when(self.semantics == Semantics::Root, |this| {
                 this.accessibility_autocomplete(gpui::accesskit::AutoComplete::List)
             })

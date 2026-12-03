@@ -36,11 +36,14 @@ pub use geometry::{
 /// Flutter's `TextSelection`: `base` stays put, `extent` moves; offsets are the app's (any unit its layout uses).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Selection {
+    /// Where the selection started (Flutter's `baseOffset`).
     pub base: usize,
+    /// Where the selection ends, the side that moves (Flutter's `extentOffset`).
     pub extent: usize,
 }
 
 impl Selection {
+    /// A caret at `offset` (Flutter's `TextSelection.collapsed`).
     pub fn collapsed(offset: usize) -> Self {
         Self {
             base: offset,
@@ -48,14 +51,17 @@ impl Selection {
         }
     }
 
+    /// The smaller offset (Flutter's `start`).
     pub fn start(&self) -> usize {
         self.base.min(self.extent)
     }
 
+    /// The larger offset (Flutter's `end`).
     pub fn end(&self) -> usize {
         self.base.max(self.extent)
     }
 
+    /// Whether this is a caret, not a range (Flutter's `isCollapsed`).
     pub fn is_collapsed(&self) -> bool {
         self.base == self.extent
     }
@@ -65,6 +71,7 @@ impl Selection {
 pub trait TextLayout {
     /// The text's length, in the unit of the offsets.
     fn len(&self) -> usize;
+    /// Whether the text is empty.
     fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -91,9 +98,13 @@ pub trait TextLayout {
 /// The field as the engine sees it on each call: what the app owns.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Field {
+    /// The field's current selection.
     pub selection: Selection,
+    /// Whether the field has focus.
     pub focused: bool,
+    /// Single or multi line.
     pub lines: Lines,
+    /// Plain or obscured (password) text.
     pub text: TextVisibility,
     /// The window's area the magnifier must stay in.
     pub screen: Bounds<Pixels>,
@@ -102,31 +113,42 @@ pub struct Field {
 /// `maxLines == 1` or not: a single-line field selects all on a triple tap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lines {
+    /// `maxLines == 1`.
     Single,
+    /// More than one line.
     Multi,
 }
 
 /// `obscureText`: a password field's text is one word (`getWordAtOffset`) and can't be copied or cut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextVisibility {
+    /// Ordinary text.
     Plain,
+    /// `obscureText`: a password field.
     Obscured,
 }
 
 /// Flutter's `TextAffinity`: which caret an offset at a soft line wrap means (see [`TextLayout::caret_rect`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Affinity {
+    /// The end of the line before the wrap.
     Upstream,
+    /// The start of the line after the wrap.
     Downstream,
 }
 
 /// Flutter's `ContextMenuButtonType`, the buttons of the selection toolbar this engine offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolbarButton {
+    /// `ContextMenuButtonType.cut`.
     Cut,
+    /// `ContextMenuButtonType.copy`.
     Copy,
+    /// `ContextMenuButtonType.paste`.
     Paste,
+    /// `ContextMenuButtonType.selectAll`.
     SelectAll,
+    /// `ContextMenuButtonType.share`.
     Share,
 }
 
@@ -134,14 +156,18 @@ pub enum ToolbarButton {
 /// iOS's) and the selection holds more than spaces (its `textInside(...).trim() != ''`), as the app knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Share {
+    /// The toolbar may offer Share.
     Available,
+    /// No share sheet, or nothing but spaces selected.
     Unavailable,
 }
 
 /// Whether the clipboard holds something to paste (Flutter's `ClipboardStatus`, without its `unknown`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Clipboard {
+    /// The clipboard holds text to paste (`ClipboardStatus.pasteable`).
     Pasteable,
+    /// Nothing to paste (`ClipboardStatus.notPasteable`).
     NotPasteable,
 }
 
@@ -153,9 +179,13 @@ pub enum Clipboard {
 pub enum Input {
     /// A mouse press (and a touch tap's press, on release).
     Down {
+        /// Where it went down.
         position: Point<Pixels>,
+        /// Mouse, touch or pen.
         device: PointerDevice,
+        /// GPUI's click count (Flutter's `consecutiveTapCount`).
         tap_count: usize,
+        /// Whether Shift was held (extends the selection where the platform does).
         shift: bool,
         /// The device's touch slop: the window's `GestureTuning::touch_slop`, the one GPUI's recognizer judges the
         /// drag by (Flutter's `DeviceGestureSettings.touchSlop`, which its tap-and-drag recognizers use too).
@@ -163,40 +193,59 @@ pub enum Input {
     },
     /// The pressed pointer moved: a mouse drag, or a won drag's move.
     Move {
+        /// Where the pointer is now.
         position: Point<Pixels>,
     },
+    /// The pressed pointer was released.
     Up,
     /// GPUI's recognizer let the field's competing drag win (`TouchDragStart::PastSlop`): it went down at `origin`
     /// and won at `position`. The tap-and-drag recognizer's `_checkTapDown`, `_checkDragStart` and first update.
     DragWon {
+        /// Where the drag went down.
         origin: Point<Pixels>,
+        /// Where the drag won.
         position: Point<Pixels>,
+        /// The dragging device.
         device: PointerDevice,
     },
     /// The pointer's gesture was cancelled (the touch was): the tap-and-drag recognizer's `onCancel`, a long
     /// press's `onSingleLongTapCancel`, a handle pan's end. A cancelled press never places the caret.
     Cancel,
+    /// A secondary (right) click (Flutter's `onSecondaryTap`).
     SecondaryTap {
+        /// Where it tapped.
         position: Point<Pixels>,
+        /// The tapping device.
         device: PointerDevice,
     },
+    /// A touch long press began (`onSingleLongTapStart`).
     LongPressStart {
+        /// Where it pressed.
         position: Point<Pixels>,
     },
+    /// The long-pressing touch moved (`onSingleLongTapMoveUpdate`).
     LongPressMove {
+        /// Where the touch is now.
         position: Point<Pixels>,
     },
+    /// The long-pressing touch lifted (`onSingleLongTapEnd`).
     LongPressEnd,
     /// A touch went down on a handle (the app claims it). The handle's tap and pan recognizers then compete: a
     /// release within `touch_slop` taps the handle, a move past it drags the handle.
     HandleDown {
+        /// The handle touched.
         handle: Handle,
+        /// Where the touch went down.
         position: Point<Pixels>,
+        /// The device's touch slop, as in `Down`.
         touch_slop: Pixels,
     },
+    /// The touch on a handle moved.
     HandleMove {
+        /// Where the touch is now.
         position: Point<Pixels>,
     },
+    /// The touch on a handle lifted.
     HandleUp,
     /// The text changed from the keyboard or IME (`SelectionChangedCause.keyboard`): the overlay hides.
     Typed,
@@ -218,8 +267,11 @@ pub struct Effects {
 /// What the overlay shows now, for the app to draw.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Overlay {
+    /// The selection handles to draw.
     pub handles: Vec<HandleGeometry>,
+    /// Where the toolbar goes, when it shows.
     pub toolbar: Option<ToolbarAnchors>,
+    /// The magnifier, when it shows.
     pub magnifier: Option<MagnifierGeometry>,
 }
 

@@ -7,56 +7,61 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased] (0.4.0)
 
+The first line under the API rule (docs/api-stability.md): apps and plugins depend on `parallax` alone, its own API
+(Tier A) is semver-checked, GPUI is re-exported as `parallax::gpui` (Tier B). It also closes Gate 8 (the widgets
+below in 0.3.1, never published on their own).
+
 Upstream sync: GPUI from Zed main `0ad6d70` (2026-12-03) through the gpui-pre fallback (docs/vendor-zed.md), fork
 `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.1.g0ad6d70. All patches carried, none dropped (upstream fixed
 nothing we patch); Rust stays 1.100.0.
 
 ### Added
 
-- From upstream: `App::set_restart_arguments`; `Window::can_preview_files` / `preview_file` (macOS Quick Look);
-  `VisualTestContext::simulate_accessibility_activation` (same as `simulate_a11y_activation`, patch 0073).
 - `parallax` is the one crate apps and plugins depend on (docs/facade.md): short module names `parallax::widgets`,
   `::motion`, `::platform`, `::ext`, and `::android` (Android) and `::web` (web); `parallax::prelude` (GPUI's
-  prelude and core types, common widgets and theme, motion's extension traits, `run`); a `test-support` feature
-  (GPUI's test platform); backend items for native views, `parallax::linux::{NativeViewBuffers, Committed}` and
-  `parallax::windows::{composition_device, on_composition_device_changed, set_native_view_automation_provider}`.
+  prelude and core types, common widgets and theme, the extension traits apps call daily from widgets, motion and
+  ext, `run`); `parallax::Error`; a `test-support` feature (GPUI's test platform); backend items for native views,
+  `parallax::linux::{NativeViewBuffers, Committed}` and `parallax::windows::{composition_device,
+  on_composition_device_changed, set_native_view_automation_provider}`.
+- `parallax::android::jni`: the `jni` crate plugins call their Java with, re-exported as Tier A (docs/plugins.md).
 - `parallax-gpui` (fork patch 0123): GPUI's macros (`actions!`, `#[derive(IntoElement)]`, `#[gpui::test]`, ...)
   resolve through `parallax::gpui`, so an app needs no `use parallax::gpui;`.
-- `scripts/check-facade-deps.sh`: fails when an example or plugin depends on `parallax-gpui*` or an inner
-  `parallax-*` crate.
-
-### Migration
-
-- The fork crates are `0.3.16-parallax.0.zed.20261203.1.g0ad6d70`. Apps that name `parallax-gpui*` directly move
-  their `=` pins to it.
-- `LineWrapper::should_truncate_line` (returned the cut index) is now `truncation_range`, returning the byte range
-  the truncation affix replaces (grapheme boundaries, so emoji and combining marks are never split). Migration:
-  call `truncation_range` and replace that range.
-- `PlatformAtlas` gains two required methods, `remove_where` and `texture_bytes` (upstream's sprite-atlas leak
-  fix). Migration: only for code implementing its own GPUI platform atlas; implement both.
-- GPUI no longer depends on Zed's `collections` crate: its maps are `gpui_util::collections::{FxHashMap,
-  FxHashSet}` (the same types as before; `collections::HashMap` was an alias of `FxHashMap`). Migration: code that
-  imported `parallax-gpui-collections` for GPUI's map types imports them from `parallax-gpui-util` instead.
-- Native views: a GPUI element painted over a native view keeps the mouse from it only if it blocks the mouse
-  (`occlude`, `block_mouse_except_scroll`), on every target (upstream `48293a7`); before, any hitbox did, so a
-  scrollbar's hover area kept clicks from a web view under it. Elements over a view that don't block hear no
-  mouse moves or scrolling there. Migration: add `.occlude()` to an overlay that must take presses over a view.
-- `parallax::gpui::TouchEvent` and `BackGestureEvent` are `#[non_exhaustive]` (fork patch 0126), so later fields
-  are not breaking. Migration: `TouchEvent { id, phase, position, ..Default::default() }` becomes
-  `TouchEvent::new(id, phase, position)` plus `with_device`, `with_force`, `with_predicted_position`,
-  `with_time_stamp` for the rest; `BackGestureEvent { phase, start_position, progress, source }` becomes
-  `BackGestureEvent::new(phase, start_position, progress, source)`. Patterns need a trailing `..`.
-- `parallax::parallax_widgets`, `parallax_motion`, `parallax_platform`, `parallax_ext`, `parallax_android` and
-  `parallax_web` are deprecated: use `parallax::widgets`, `motion`, `platform`, `ext`, `android`, `web`. They still
-  compile; rustc warns only on `use parallax::parallax_widgets;`-style imports, so search for `parallax::parallax_`.
-- Drop `use parallax::gpui;` added only for `actions!` and derives; write `parallax::gpui::actions!` or use the
-  prelude.
-- Replace direct dependencies: `gpui = { .., features = ["test-support"] }` in `[dev-dependencies]` becomes
-  `parallax = { .., features = ["test-support"] }` (tests: `#[parallax::gpui::test]`); `gpui_linux` /
-  `gpui_windows` become `parallax::linux` / `parallax::windows`.
+- `cargo parallax new --plugin <name>`: a plugin crate on the `parallax` facade only (`parallax = "0.4"`), with Java
+  and Swift skeletons declared in `[package.metadata.parallax]`, an example app, a README with the plugin ↔ parallax
+  compatibility row, `MIT OR Apache-2.0` licence files, the line's `rust-toolchain.toml` and a CI workflow for the
+  plugin's own repository (facade-only check, tests, `cargo parallax build` on Android, iOS and the web, semver checks)
+  (docs/plugins.md).
+- Plugin native code: `cargo parallax` reads `[package.metadata.parallax]` from every package the app depends on.
+  Android: `java` (a source dir), `permissions`, `application` (XML placed inside `<application>`) and `proguard`
+  (keep rules); iOS: `sources` (`.swift` and `.m`, compiled per target and linked into the app's binary),
+  `frameworks` and `info_plist` keys. Pattern from Expo's module autolinking, Flutter's plugin pubspec and Tauri's
+  mobile plugin folders (ledger rows in third_party/expo, flutter and tauri).
+- `examples/plugin-hello`: the sample plugin, made by the template, whose Java and Swift read back a manifest
+  `<meta-data>` and an Info.plist key (never published).
+- `parallax-widgets` `ControlMetrics::new(height, padding_x, gap, font_size)` builds one control size.
+- From upstream: `App::set_restart_arguments`; `Window::can_preview_files` / `preview_file` (macOS Quick Look);
+  `VisualTestContext::simulate_accessibility_activation` (same as `simulate_a11y_activation`, patch 0073).
+- Policy docs: docs/api-stability.md (Tier A and B, semver per line, what counts as breaking, deprecation over two
+  lines, `release/0.N` branches), docs/compatibility.md (line → fork version, Zed commit, Rust, minimum iOS and
+  Android), docs/migration-template.md.
+- Tooling: tiered CI, a change runs only the tiers it can break (core, essentials, plugins, docs), with one required
+  `tier <name>` check per tier; main, `release/*`, tags and manual runs run everything (docs/ci-tiers.md).
+  Public-API snapshots in `api/` (cargo-public-api) and cargo-semver-checks against the last published versions of
+  `parallax`, `parallax-widgets` and `parallax-motion`; `scripts/sync-upstream.sh` prints whether a sync is a patch
+  or the next line (docs/api-checks.md). `scripts/check-facade-deps.sh` fails when an example or plugin depends on
+  `parallax-gpui*` or an inner `parallax-*` crate.
 
 ### Changed
 
+- Every published crate is version 0.4.0 (the 0.4 line).
+- `parallax-platform`, `parallax-android`, `parallax-ios` and `parallax-web` expose only what apps and plugins use;
+  every public item is documented (`#![warn(missing_docs)]`). The list, and what is hidden: docs/api-surface-core.md.
+- `parallax-widgets`, `parallax-motion`, `parallax-ext`: a deliberate public surface. Every public item is documented
+  (`#![warn(missing_docs)]`); internals apps never needed are crate-private; types that will grow are
+  `#[non_exhaustive]`; every widget names its screen-reader label `accessibility_label`.
+- cargo-parallax: the Gradle project takes its Java from every package's `[package.metadata.parallax.android]`;
+  `parallax-android` declares its own `java/` and keep rules that way, so cargo-parallax 0.4 needs
+  `parallax-android` 0.4 (the crates move in lockstep; an older `parallax-android` fails with `AndroidJavaMissing`).
 - From upstream: text truncation keeps grapheme clusters whole; each glyph is placed from an anchor when a line is
   painted; color glyphs are detected from font tables; the sprite atlas frees image and animation textures
   (`Window::has_image_frame_atlas_entry` new); `BoundsTree` (hit testing) is self-balancing; a tooltip no longer
@@ -64,33 +69,6 @@ nothing we patch); Rust stays 1.100.0.
 - From upstream, web: transparent window backgrounds are honoured on WebGPU (`set_background_appearance`).
 - From upstream, Windows: tab stops every four spaces (as on Apple); pop-up windows draw no system border.
 - From upstream, wgpu: running out of memory while configuring the surface no longer panics.
-
-### Changed (core crates' public surface)
-
-- `parallax-platform`, `parallax-android`, `parallax-ios` and `parallax-web` expose only what apps and plugins use;
-  every public item is documented (`#![warn(missing_docs)]`). The list, and what is hidden: docs/api-surface-core.md.
-
-### Migration (core crates)
-
-- **`GestureTuning` is `#[non_exhaustive]`** (patch 0125), so new tuning fields stop being breaking changes. Struct
-  literals no longer compile outside GPUI. Before: `GestureTuning { touch_slop: px(12.), ..cx.gesture_tuning() }`.
-  After: `let mut tuning = cx.gesture_tuning(); tuning.touch_slop = px(12.);`, then
-  `parallax::set_gesture_tuning(cx, tuning)`.
-- **`Behaviour`, `SelectionRules` and `Haptics` are `#[non_exhaustive]`.** Read a row, or change a copy:
-  `let mut row = parallax_platform::behaviour::current_behaviour()?; row.min_touch_target = px(44.);`. Struct
-  literals and `..row` updates no longer compile outside `parallax-platform`.
-- **`parallax_platform::Error`, `parallax_android::Error` and `parallax_ios::Error` are `#[non_exhaustive]`.** A
-  `match` on them needs a final `_` arm. `parallax_android::Error::OneWindow` and `AddFonts` (deprecated, never
-  constructed since 0.1.9 and 0.1.3) are removed.
-- **The platform table is private:** `parallax_platform::{TABLE, Row, Status, lookup}` leave the API, and
-  `Status::NotYet` (no row used it) is removed. Use `CURRENT_TARGET` and `current_platform`.
-- **`parallax_platform::behaviour::detect_operating_system` is private** (the web's host detection;
-  `current_behaviour` runs it).
-- **Hidden (`#[doc(hidden)]`, outside semver):** `parallax_platform::web_platform`, `Behaviour::retune` and
-  `TuningSource` (the facade's); `parallax_android::{android_main!, on_load, TouchSlopChanged, current_platform}`
-  (apps write `parallax::android_main!` and call `parallax_platform::current_platform`); `parallax_web::semantics`
-  and `parallax_web::Semantics` (use `set_semantics_mode` and `SemanticsMode`; `parallax::run` installs the tree);
-  `parallax_ios::{Adapter, SubclassingAdapter, QueuedEvents}` and its objc2 re-exports (`host_factory` stays).
 
 ### Fixed
 
@@ -109,6 +87,108 @@ nothing we patch); Rust stays 1.100.0.
 - API checks: public-API snapshots in `api/` (cargo-public-api) and cargo-semver-checks against the last published
   versions of `parallax`, `parallax-widgets` and `parallax-motion`; `scripts/sync-upstream.sh` prints whether a sync
   is a patch or the next line. docs/api-checks.md.
+
+### Migration
+
+**Dependencies and paths**
+
+- Depend on `parallax` only. Replace direct dependencies: `gpui = { .., features = ["test-support"] }` in
+  `[dev-dependencies]` becomes `parallax = { .., features = ["test-support"] }` (tests: `#[parallax::gpui::test]`);
+  `gpui_linux` / `gpui_windows` become `parallax::linux` / `parallax::windows`. Apps that still name
+  `parallax-gpui*` directly move their `=` pins to `0.3.16-parallax.0.zed.20261203.1.g0ad6d70`.
+- `parallax::parallax_widgets`, `parallax_motion`, `parallax_platform`, `parallax_ext`, `parallax_android` and
+  `parallax_web` are deprecated: use `parallax::widgets`, `motion`, `platform`, `ext`, `android`, `web`. They still
+  compile; rustc warns only on `use parallax::parallax_widgets;`-style imports, so search for `parallax::parallax_`.
+- Drop `use parallax::gpui;` added only for `actions!` and derives; write `parallax::gpui::actions!` or use the
+  prelude.
+
+**GPUI (Tier B, from the sync and fork patches)**
+
+- `parallax::gpui::TouchEvent` and `BackGestureEvent` are `#[non_exhaustive]` (fork patch 0126), so later fields
+  are not breaking. `TouchEvent { id, phase, position, ..Default::default() }` becomes
+  `TouchEvent::new(id, phase, position)` plus `with_device`, `with_force`, `with_predicted_position`,
+  `with_time_stamp` for the rest; `BackGestureEvent { phase, start_position, progress, source }` becomes
+  `BackGestureEvent::new(phase, start_position, progress, source)`. Patterns need a trailing `..`.
+- `GestureTuning` is `#[non_exhaustive]` (patch 0125). Before: `GestureTuning { touch_slop: px(12.),
+  ..cx.gesture_tuning() }`. After: `let mut tuning = cx.gesture_tuning(); tuning.touch_slop = px(12.);`, then
+  `parallax::set_gesture_tuning(cx, tuning)`.
+- `LineWrapper::should_truncate_line` (returned the cut index) is now `truncation_range`, returning the byte range
+  the truncation affix replaces (grapheme boundaries, so emoji and combining marks are never split): call
+  `truncation_range` and replace that range.
+- `PlatformAtlas` gains two required methods, `remove_where` and `texture_bytes` (upstream's sprite-atlas leak
+  fix): only code implementing its own GPUI platform atlas implements both.
+- GPUI no longer depends on Zed's `collections` crate: its maps are `gpui_util::collections::{FxHashMap,
+  FxHashSet}` (the same types as before; `collections::HashMap` was an alias of `FxHashMap`). Code that imported
+  `parallax-gpui-collections` for GPUI's map types imports them from `parallax-gpui-util` instead.
+- Native views: a GPUI element painted over a native view keeps the mouse from it only if it blocks the mouse
+  (`occlude`, `block_mouse_except_scroll`), on every target (upstream `48293a7`); before, any hitbox did, so a
+  scrollbar's hover area kept clicks from a web view under it. Elements over a view that don't block hear no
+  mouse moves or scrolling there. Add `.occlude()` to an overlay that must take presses over a view.
+
+**Core crates**
+
+- `Behaviour`, `SelectionRules` and `Haptics` are `#[non_exhaustive]`. Read a row, or change a copy:
+  `let mut row = parallax::platform::behaviour::current_behaviour()?; row.min_touch_target = px(44.);`. Struct
+  literals and `..row` updates no longer compile outside `parallax-platform`.
+- `parallax_platform::Error`, `parallax_android::Error` and `parallax_ios::Error` are `#[non_exhaustive]`: a
+  `match` on them needs a final `_` arm. `parallax_android::Error::OneWindow` and `AddFonts` (deprecated, never
+  constructed since 0.1.9 and 0.1.3) are removed.
+- The platform table is private: `parallax_platform::{TABLE, Row, Status, lookup}` leave the API, and
+  `Status::NotYet` (no row used it) is removed. Use `CURRENT_TARGET` and `current_platform`.
+- `parallax_platform::behaviour::detect_operating_system` is private (the web's host detection;
+  `current_behaviour` runs it).
+- Hidden (`#[doc(hidden)]`, outside semver): `parallax_platform::web_platform`, `Behaviour::retune` and
+  `TuningSource` (the facade's); `parallax_android::{android_main!, on_load, TouchSlopChanged, current_platform}`
+  (apps write `parallax::android_main!` and call `parallax::platform::current_platform`); `parallax_web::semantics`
+  and `parallax_web::Semantics` (use `set_semantics_mode` and `SemanticsMode`; `parallax::run` installs the tree);
+  `parallax_ios::{Adapter, SubclassingAdapter, QueuedEvents}` and its objc2 re-exports (`host_factory` stays).
+
+**Widgets, motion and ext**
+
+- `#[non_exhaustive]` (new variants and fields become additions, not breaks). A `match` on one of these enums
+  outside the crate needs a `_ =>` arm; a struct is built from its preset or constructor, then its fields assigned
+  (no struct literal, no `..preset` update syntax).
+  - `parallax-widgets` enums: every `<Widget>Part` (`ButtonPart` … `TextFieldPart`, `TogglePart`, `FieldPart`,
+    `SelectPart`), `State`, every `<Widget>Event` (`TextFieldEvent`, `SliderEvent`, `CalendarEvent`,
+    `DateFieldEvent`, `DatePickerEvent`, `TimeFieldEvent`, `ComboboxEvent`, `SelectEvent`, `VirtualListEvent`),
+    `Error`, `CloseReason`, `ToastCloseReason`, `Accessory`, `ButtonVariant`, `CalendarItemKind`, `Status`,
+    `ToastIcon`, `Material`, `SpinnerLook`, `SkeletonEffect`, `RefreshStyle`, `RefreshState`, `Life`.
+  - `parallax-widgets` structs: `Theme` and every token group (`ColorTokens`, `SizeTokens`, `ControlMetrics`,
+    `DialogMetrics`, `NavMetrics`, `ToggleMetrics`, `RadiusTokens`, `ShadowTokens`, `MotionTokens`, `MaterialTokens`,
+    `StatusColors`, `FeedbackTokens`, `FeedbackMotionTokens`, `ToastTokens`, `ProgressTokens`, `SpinnerTokens`,
+    `SkeletonTokens`, `BadgeTokens`, `ListTokens`, `RefreshRule`, `Dismiss`); every `<Widget>Motion` (built by
+    `from_theme`); `SelectItem` (`SelectItem::new` and its builders); the values widgets hand out (`ButtonColors`,
+    `ResolvedPosition`, `DayCell`, `SegmentCell`).
+  - `parallax-motion`: `Error`, `NavigatorEvent`, `ControllerEvent`, `MotionKind`.
+  - Before: `theme.size.controls[i] = ControlMetrics { height, padding_x, gap, font_size };` After:
+    `ControlMetrics::new(height, padding_x, gap, font_size)`. Before: `match reason { CloseReason::Confirm => a,
+    CloseReason::Cancel | … => b }` After: `match reason { CloseReason::Confirm => a, _ => b }`.
+- Renamed (the old name stays one line as a `#[deprecated]` shim): `.label(…)` → `.accessibility_label(…)` on
+  `Popover`, `Card`, `List`, `ScrollView`, `VirtualList`, `AvatarGroup`, `ToastConfig` and menus (`MenuBuilder`:
+  `DropdownMenu`, `ContextMenu`), as on every other widget. Field labels shown on screen (`TextField`, `Select`,
+  `Combobox`, `DatePicker`, `TimeField`, `DateField`) keep `.label`.
+- Moved: `parallax::widgets::text_field::keys::Chord` → `parallax::widgets::text_field::Chord`.
+- No longer public (crate-internal; use the replacement):
+  - `SelectRoot`, `ComboboxRoot`, `Semantics` (modules `select_root`, `combobox_root`): use `Select` and `Combobox`.
+  - `GlobalState`, `DeferredPopover`: popups register themselves (`Popover`, `Popup`, menus, selects).
+  - `PartStyles`, `Customize`: use each widget's `.part`, `.part_state` and `.motion`.
+  - Module `type_ahead` (`TypeAhead`, `type_ahead`, `MENU_TIMEOUT`, `LISTBOX_TIMEOUT`, `GRID_LIST_TIMEOUT`, also
+    re-exported from `select_list`): menus, selects and virtual lists run it.
+  - Module `reorder` (`Reorder`, `Shift`, `landing`, `edge_scroll`, `filled`, `Slots`, `OnReorder`, `ReorderState`,
+    `MoveRowUp`, `MoveRowDown`): use `ListSection::on_reorder` and `VirtualList::on_reorder`.
+  - The select list's state machine: `select_list::{PAGE_SIZE, matches, Target, ListPopup, ListInput, transition,
+    resolve, Line, lines}` (and the root's `ListInput`, `ListPopup`, `Target`): use `Select`, `Combobox` and
+    `SelectItem`; filters stay public (`Filter`, `contains`, `starts_with`).
+  - The toast queue: `toast::{ToastManager, PauseReason, Pushed, stack_geometry}`: use `Toasts`.
+  - Swipe and scrollbar geometry: `Swipe` (also at the root), `swipe::{SwipeGeometry, Settle, physical_right,
+    side_on}`, `scrollbar::{wants_visible, ThumbGeometry, page_toward}`: use `SwipeAction` and `Scrollbar`.
+  - Pull to refresh's inputs: `RefreshInput`, `RefreshEffect`, `RefreshState::next`; `RefreshState` stays public
+    (an indicator slot reads it).
+  - `avatar::{initials, group_split}`, `virtual_list::Move`, `text_field::keys` (`Family`, `Unit`, `Command`).
+
+**cargo-parallax and plugins**
+
+- Run cargo-parallax 0.4 with `parallax-android` 0.4 (they move in lockstep); nothing else changes for apps.
 
 ## [Unreleased] (0.3.1)
 

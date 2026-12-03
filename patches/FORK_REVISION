@@ -3,4 +3,4 @@
 # drifts. Change both only with scripts/fork-version.sh (bump / reset), which also repins Cargo.toml.
 # See docs/gpui-fork-crates.md.
 revision = 1
-content = fce0e8365bd7597c4847786c357c526dce93d15f91374f8e3b1a8009b65412cf
+content = 6d17822b1700d401a3b2f2f216028f42e89f72a69d4c0a90c14d4e0dca3b767a

@@ -34,7 +34,9 @@ use crate::{
 /// [`DateTime`]s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Picked<T> {
+    /// One value, `None` until picked.
     Single(Option<T>),
+    /// A range's start and end, each `None` until picked.
     Range(Option<T>, Option<T>),
 }
 
@@ -70,32 +72,39 @@ impl<T> From<(T, T)> for Picked<T> {
 }
 
 impl<T: Copy + PartialOrd> Picked<T> {
+    /// Whether anything is picked: the value, or a range's start.
     pub fn is_some(&self) -> bool {
         self.start().is_some()
     }
+    /// Whether the value is picked, or both of a range's ends.
     pub fn is_complete(&self) -> bool {
         matches!(self, Self::Single(Some(_)) | Self::Range(Some(_), Some(_)))
     }
+    /// The single value, or a range's start.
     pub fn start(&self) -> Option<T> {
         match self {
             Self::Single(v) | Self::Range(v, _) => *v,
         }
     }
+    /// A range's end; `None` for a single value.
     pub fn end(&self) -> Option<T> {
         match self {
             Self::Range(_, v) => *v,
             Self::Single(_) => None,
         }
     }
+    /// Whether `value` is the picked value or one of a range's ends.
     pub fn is_active(&self, value: &T) -> bool {
         match self {
             Self::Single(v) => *v == Some(*value),
             Self::Range(a, b) => *a == Some(*value) || *b == Some(*value),
         }
     }
+    /// Whether this picks one value rather than a range.
     pub fn is_single(&self) -> bool {
         matches!(self, Self::Single(_))
     }
+    /// Whether `value` lies inside a complete range, ends included.
     pub fn is_in_range(&self, value: &T) -> bool {
         matches!(self, Self::Range(Some(a), Some(b)) if value >= a && value <= b)
     }
@@ -128,10 +137,12 @@ impl DateTime {
     }
 }
 
+/// The dates before one day or after another, for [`Matcher::Interval`]; build with [`Matcher::interval`].
 pub struct IntervalMatcher {
     before: Option<civil::Date>,
     after: Option<civil::Date>,
 }
+/// The dates from one day to another, for [`Matcher::Range`]; build with [`Matcher::range`].
 pub struct RangeMatcher {
     from: Option<civil::Date>,
     to: Option<civil::Date>,
@@ -144,6 +155,7 @@ pub enum Matcher {
     Interval(IntervalMatcher),
     /// From `from` to `to`, inclusive.
     Range(RangeMatcher),
+    /// The dates the function returns `true` for.
     Custom(Box<dyn Fn(&civil::Date) -> bool + Send + Sync>),
 }
 impl From<Vec<u32>> for Matcher {
@@ -157,12 +169,15 @@ impl<F: Fn(&civil::Date) -> bool + Send + Sync + 'static> From<F> for Matcher {
     }
 }
 impl Matcher {
+    /// Matches dates before `before` or after `after`; `None` leaves that side open.
     pub fn interval(before: Option<civil::Date>, after: Option<civil::Date>) -> Self {
         Self::Interval(IntervalMatcher { before, after })
     }
+    /// Matches dates from `from` to `to`, inclusive; `None` leaves that end open.
     pub fn range(from: Option<civil::Date>, to: Option<civil::Date>) -> Self {
         Self::Range(RangeMatcher { from, to })
     }
+    /// Matches the dates `f` returns `true` for.
     pub fn custom<F: Fn(&civil::Date) -> bool + Send + Sync + 'static>(f: F) -> Self {
         Self::Custom(Box::new(f))
     }
@@ -179,6 +194,7 @@ impl Matcher {
             Date::Single(None) | Date::Range(..) => false,
         }
     }
+    /// Whether `date` is matched (disabled).
     pub fn matched(&self, date: &civil::Date) -> bool {
         match self {
             Self::DayOfWeek(days) => {
@@ -195,19 +211,26 @@ impl Matcher {
     }
 }
 
+/// What a calendar shows below its header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalendarView {
+    /// The month grids of days.
     Day,
+    /// The twelve months of the shown year, to pick one.
     Month,
+    /// A page of years, to pick one.
     Year,
 }
 impl CalendarView {
+    /// Whether this is the day view.
     pub fn is_day(self) -> bool {
         self == Self::Day
     }
+    /// Whether this is the month view.
     pub fn is_month(self) -> bool {
         self == Self::Month
     }
+    /// Whether this is the year view.
     pub fn is_year(self) -> bool {
         self == Self::Year
     }
@@ -226,14 +249,18 @@ fn picker_grid_layout(view: CalendarView) -> Option<u16> {
 /// `minValue` / `maxValue`); either end may be open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DateBounds {
+    /// The first day; `None` for no first day.
     pub min: Option<civil::Date>,
+    /// The last day; `None` for no last day.
     pub max: Option<civil::Date>,
 }
 
 impl DateBounds {
+    /// Bounds from `min` to `max`, inclusive; `None` leaves that end open.
     pub fn new(min: Option<civil::Date>, max: Option<civil::Date>) -> Self {
         Self { min, max }
     }
+    /// Whether `date` is inside the bounds, ends included.
     pub fn contains(&self, date: &civil::Date) -> bool {
         !self.min.is_some_and(|min| *date < min) && !self.max.is_some_and(|max| *date > max)
     }
@@ -247,12 +274,16 @@ impl DateBounds {
     }
 }
 
+/// Events emitted by [`CalendarState`].
+#[non_exhaustive]
 pub enum CalendarEvent {
     /// A complete value was picked: a day, or a range's second end.
     Selected(Date),
 }
 
+/// A calendar's value, shown month, view, bounds and disabled dates, and its keyboard day.
 pub struct CalendarState {
+    /// The calendar's single tab stop: arrows move inside it.
     pub focus_handle: FocusHandle,
     view: CalendarView,
     date: Date,
@@ -272,6 +303,7 @@ pub struct CalendarState {
 }
 
 impl CalendarState {
+    /// A single-date calendar with nothing picked, on today's month, offering years 50 either side of today's.
     pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         let today = today();
         Self {
@@ -292,10 +324,12 @@ impl CalendarState {
         }
         .year_range((i32::from(today.year()) - 50, i32::from(today.year()) + 50))
     }
+    /// Disables the dates `matcher` matches: they cannot be picked.
     pub fn disabled_matcher(mut self, matcher: impl Into<Matcher>) -> Self {
         self.disabled_matcher = Some(Rc::new(matcher.into()));
         self
     }
+    /// Changes which dates are disabled.
     pub fn set_disabled_matcher(
         &mut self,
         matcher: impl Into<Matcher>,
@@ -305,9 +339,11 @@ impl CalendarState {
         self.disabled_matcher = Some(Rc::new(matcher.into()));
         cx.notify();
     }
+    /// Disables the dates a shared `matcher` matches (`None`: none), without a redraw.
     pub fn set_disabled_matcher_shared(&mut self, matcher: Option<Rc<Matcher>>) {
         self.disabled_matcher = matcher;
     }
+    /// The matcher of disabled dates, if any.
     pub fn disabled_matcher_ref(&self) -> Option<&Matcher> {
         self.disabled_matcher.as_deref()
     }
@@ -317,10 +353,12 @@ impl CalendarState {
         self.apply_bounds(bounds);
         self
     }
+    /// Changes the bounds, as [`bounds`](Self::bounds) sets them.
     pub fn set_bounds(&mut self, bounds: DateBounds, cx: &mut Context<Self>) {
         self.apply_bounds(bounds);
         cx.notify();
     }
+    /// The first and last day the calendar allows.
     pub fn date_bounds(&self) -> DateBounds {
         self.bounds
     }
@@ -339,6 +377,7 @@ impl CalendarState {
                 .as_ref()
                 .is_some_and(|m| m.matched(date))
     }
+    /// Sets the value and shows its month, unless it is out of bounds or disabled; does not emit an event.
     pub fn set_date(&mut self, date: impl Into<Date>, _: &mut Window, cx: &mut Context<Self>) {
         if self.apply_date(date.into()) {
             cx.notify();
@@ -394,22 +433,27 @@ impl CalendarState {
         cx.notify();
         complete
     }
+    /// The value: the picked day, or a range's ends.
     pub fn date(&self) -> Date {
         self.date
     }
+    /// Shows `n` months side by side.
     pub fn set_number_of_months(&mut self, n: usize, _: &mut Window, cx: &mut Context<Self>) {
         if self.number_of_months != n {
             self.number_of_months = n;
             cx.notify();
         }
     }
+    /// How many months show side by side.
     pub fn number_of_months(&self) -> usize {
         self.number_of_months
     }
+    /// The years the year view offers, end exclusive (default: 50 either side of today's), narrowed by the bounds.
     pub fn year_range(mut self, range: (i32, i32)) -> Self {
         self.apply_year_range(range);
         self
     }
+    /// Changes the years the year view offers, end exclusive.
     pub fn set_year_range(&mut self, range: (i32, i32), cx: &mut Context<Self>) {
         self.apply_year_range(range);
         cx.notify();
@@ -439,6 +483,7 @@ impl CalendarState {
             .position(|v| v.contains(&self.current_year))
             .unwrap_or(0) as i32;
     }
+    /// The year and month (1 to 12) `offset` months after the first shown one.
     pub fn offset_year_month(&self, offset: usize) -> (i32, u32) {
         let n = self.current_month as i64 - 1 + offset as i64;
         (
@@ -486,12 +531,15 @@ impl CalendarState {
             _ => true,
         }
     }
+    /// Whether the year view has an earlier page of years.
     pub fn has_prev_year_page(&self) -> bool {
         self.year_page > 0
     }
+    /// Whether the year view has a later page of years.
     pub fn has_next_year_page(&self) -> bool {
         self.year_page < self.years.len() as i32 - 1
     }
+    /// Shows the earlier page of years; returns `false` (and stays) on the first page.
     pub fn prev_year_page(&mut self) -> bool {
         if !self.has_prev_year_page() {
             false
@@ -500,6 +548,7 @@ impl CalendarState {
             true
         }
     }
+    /// Shows the later page of years; returns `false` (and stays) on the last page.
     pub fn next_year_page(&mut self) -> bool {
         if !self.has_next_year_page() {
             false
@@ -534,6 +583,7 @@ impl CalendarState {
         }
         true
     }
+    /// The view shown: days, months or years.
     pub fn view(&self) -> CalendarView {
         self.view
     }
@@ -552,9 +602,11 @@ impl CalendarState {
             CalendarView::Month | CalendarView::Day => self.current_month.into(),
         })
     }
+    /// The year of the first shown month.
     pub fn current_year(&self) -> i32 {
         self.current_year
     }
+    /// The first shown month, 1 to 12.
     pub fn current_month(&self) -> u8 {
         self.current_month
     }
@@ -563,6 +615,7 @@ impl CalendarState {
     pub fn today(&self) -> civil::Date {
         today()
     }
+    /// The years on the year view's current page (up to 20).
     pub fn years_on_page(&self) -> &[i32] {
         self.years
             .get(self.year_page as usize)
@@ -582,11 +635,15 @@ impl CalendarState {
             _ => false,
         }
     }
+    /// Shows `month` (1 to 12) of the shown year and goes back to the day view, the keyboard day kept on its day
+    /// of the month.
     pub fn select_month(&mut self, month: u8) {
         let day = self.keyboard_day();
         self.current_month = month;
         self.keep_keyboard_day(day);
     }
+    /// Shows the shown month of `year` and goes back to the day view, the keyboard day kept on its day of the
+    /// month.
     pub fn select_year(&mut self, year: i32) {
         let day = self.keyboard_day();
         self.current_year = year;
@@ -824,7 +881,14 @@ impl CalendarState {
     }
 }
 
-gpui::actions!(calendar, [Back]);
+gpui::actions!(
+    calendar,
+    [
+        /// Escape: from the month or year view back to the day view; in the day view it goes on to the popover or
+        /// sheet holding the calendar, which closes.
+        Back
+    ]
+);
 
 /// The calendar's bound keys: Escape steps back to the day view before a popover or sheet closes. A row per key.
 pub(crate) fn init(cx: &mut App) {
@@ -846,6 +910,7 @@ impl Render for CalendarState {
 
 /// The semantic kind of a calendar control rendered by [`Calendar`]: what [`Calendar::label`] is asked to name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CalendarItemKind {
     /// The previous month (day view) or page of years: its accessible name.
     Previous,
@@ -986,6 +1051,7 @@ const DAY_GROUP: &str = "parallax-calendar-day";
 
 /// A calendar's pieces, for [`Calendar::part`] and [`Calendar::part_state`] (docs/widgets-styling.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CalendarPart {
     /// The header row: previous, the month and year toggles (or the shown months' names), next.
     Header,
@@ -1012,6 +1078,7 @@ pub enum CalendarPart {
 
 /// The transitions a calendar runs; defaults from `theme.motion`. Change them with [`Calendar::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct CalendarMotion {
     /// A new page fading in: another month, page of years, or view (`theme.motion.open`).
     pub page: Transition,
@@ -1034,15 +1101,19 @@ impl CalendarMotion {
 
 /// What a day cell shows, for [`Calendar::day`]'s slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DayCell {
+    /// The day.
     pub date: civil::Date,
     /// A picked day, or a picked range's end.
     pub selected: bool,
     /// Inside a picked range.
     pub in_range: bool,
+    /// Today's date.
     pub today: bool,
     /// In a neighbouring month, shown to fill a week.
     pub outside: bool,
+    /// Outside the bounds or matched by the disabled matcher: it cannot be picked.
     pub disabled: bool,
     /// The keyboard day while the calendar has focus.
     pub keyboard: bool,
@@ -1087,6 +1158,7 @@ pub struct Calendar {
 }
 
 impl Calendar {
+    /// A calendar showing `state`, one month, weeks starting on Sunday, English labels; `id` keys its element.
     pub fn new(id: impl Into<ElementId>, state: &Entity<CalendarState>) -> Self {
         Self {
             id: id.into(),
@@ -1135,6 +1207,7 @@ impl Calendar {
         self.day = Some(Rc::new(render));
         self
     }
+    /// Draws the calendar with `count` months side by side (at least 1).
     pub fn number_of_months(mut self, count: usize) -> Self {
         self.number_of_months = count.max(1);
         self
