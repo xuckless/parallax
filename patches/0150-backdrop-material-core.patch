@@ -1,0 +1,1387 @@
+Backdrop materials in the scene: glass and frost drawn from what is behind an element.
+
+What: a new primitive, `PaintBackdrop` (`Primitive::Backdrop`, `PrimitiveBatch::Backdrops`), painted by
+`Style.backdrop` / `Styled::backdrop` (before the background, CSS `backdrop-filter` order) through
+`Window::paint_backdrop`. `BackdropMaterial` holds the parameter rows of the owner's glass shader (private) @ 8bba8d9
+(the Parallax owner's own code, contributed under Apache-2.0) in the order the shaders read them, with `const fn`
+constructors (`glass`, `clear`, `frosted`) and setters; `Backdrop` is the style value.
+
+`MaterialTier { Solid, Blur, Full }` comes from one pure table, `tier(gpu, reduce_transparency, cap)`: the lowest
+ceiling of the renderer's `PlatformWindow::gpu_tier()` (default `GpuTier::None`), `App::reduce_transparency` and
+`App::set_material_tier_cap`. `Window::material_tier()` is set at the start of every draw. A Solid backdrop, or one
+over a native view painted before it, enters the scene as its fallback quad, so renderers only see Blur and Full.
+
+The scene draws a backdrop where it was painted: `insert_layer_around_native_views` becomes
+`insert_layer_in_paint_order`, which splits a layer around every kind that keeps paint order (native views and
+backdrops, one table). `PrimitiveKind::Backdrop` is the last kind, so a backdrop sharing a draw order is drawn over
+what it reads, and it is ordered by its reach (bounds plus blur and bend), so what it reads is drawn before it and
+what is painted after it over that area covers it.
+
+`Primitive` and `PrimitiveBatch` become `#[non_exhaustive]`, so later kinds are additions. `CornerShape` (only
+`Circular`) joins `Style`, `PaintQuad`, `Quad`, `Shadow` and `PaintBackdrop` now, so continuous corners (patch 0155)
+add only a variant. In `Quad` it shares the word `border_style` had (`BorderStyle` is now `repr(u16)`) and in `Shadow`
+half its padding word, so no instance layout or shader changes. The renderers (wgpu, Metal, Direct3D 11) get an arm
+for the new batch; they draw nothing new until patches 0151-0153, since their windows report `GpuTier::None`.
+
+The test platform records each frame's backdrops (`TestWindow::backdrops`) and takes a GPU tier
+(`TestWindow::set_gpu_tier`), so row tests can check them.
+
+Why a patch: the scene, `Style`, `Styled` and the renderers' batch loops are GPUI's own types; a backdrop has to be
+ordered by the scene among the other primitives, which no crate outside GPUI can do. New code is in a new file,
+`material.rs`; upstream files get small hooks.
+
+Upstream: not filed (patch rule 14). Docs: docs/material.md.
+
+diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
+index 32982d2..b4ff3af 100644
+--- a/gpui-pre-apple/src/metal_renderer.rs
++++ b/gpui-pre-apple/src/metal_renderer.rs
+@@ -848,6 +848,11 @@ impl MetalRenderer {
+                     self.draw_native_views(range, instance_bindings, &command_encoder)
+                 }
+                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
++                // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
++                // holds none for this renderer.
++                PrimitiveBatch::Backdrops(_) => {}
++                // Kinds newer than this renderer draw nothing.
++                _ => {}
+             }
+         }
+ 
+diff --git a/gpui-pre-platform/benches/primitives.rs b/gpui-pre-platform/benches/primitives.rs
+index 422dbd4..dc23a3b 100644
+--- a/gpui-pre-platform/benches/primitives.rs
++++ b/gpui-pre-platform/benches/primitives.rs
+@@ -309,6 +309,7 @@ fn insert_primitives(scene: &mut Scene, rectangles: &[Rectangle]) {
+             Kind::Quad => scene.insert_primitive(gpui::Quad {
+                 order: 0,
+                 border_style: Default::default(),
++                corner_shape: Default::default(),
+                 bounds,
+                 content_mask,
+                 background: rectangle.background,
+@@ -326,6 +327,7 @@ fn insert_primitives(scene: &mut Scene, rectangles: &[Rectangle]) {
+                 shape_bounds: bounds,
+                 shape_corner_radii: Corners::all(gpui::ScaledPixels(4.)),
+                 inset: false.into(),
++                corner_shape: Default::default(),
+                 pad: 0,
+             }),
+             Kind::Underline => scene.insert_primitive(gpui::Underline {
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
+index 29dfb4c..fbfcbee 100644
+--- a/gpui-pre-wgpu/src/wgpu_renderer.rs
++++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
+@@ -1655,6 +1655,11 @@ impl WgpuRendererCore {
+                             self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
+                         }
+                     }
++                    // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
++                    // holds none for this renderer.
++                    PrimitiveBatch::Backdrops(_) => {}
++                    // Kinds newer than this renderer draw nothing.
++                    _ => {}
+                 }
+             }
+         }
+@@ -2728,6 +2733,7 @@ mod tests {
+         Quad {
+             order: 0,
+             border_style: BorderStyle::Solid,
++            corner_shape: Default::default(),
+             bounds,
+             content_mask: ContentMask { bounds },
+             background: color.into(),
+@@ -2908,6 +2914,7 @@ mod tests {
+         let quad = Quad {
+             order: 41,
+             border_style: BorderStyle::Dashed,
++            corner_shape: Default::default(),
+             bounds: Bounds {
+                 origin: Point {
+                     x: 1.0.into(),
+diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
+index 2ee7310..15d10b3 100644
+--- a/gpui-pre-windows/src/directx_renderer.rs
++++ b/gpui-pre-windows/src/directx_renderer.rs
+@@ -459,6 +459,11 @@ impl DirectXRenderer {
+                 }
+                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
+                 PrimitiveBatch::NativeViews(range) => self.draw_native_view_holes(range),
++                // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
++                // holds none for this renderer.
++                PrimitiveBatch::Backdrops(_) => Ok(()),
++                // Kinds newer than this renderer draw nothing.
++                _ => Ok(()),
+             }
+             .with_context(|| {
+                 format!(
+diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
+index 919d5ab..e7dd7e3 100644
+--- a/gpui-pre/src/app.rs
++++ b/gpui-pre/src/app.rs
+@@ -49,6 +49,7 @@ pub use visual_test_context::*;
+ use crate::InspectorElementRegistry;
+ use crate::asset_cache::CachedLoad;
+ use crate::subscription::SingleSubscriberSet;
++use crate::MaterialTier;
+ use crate::{
+     AccessibilityDisplaySettings, Action, ActionBuildError, ActionRegistry, ActivationPolicy,
+     ActivityGuard, Any, AnyView, AnyWindowHandle, AppContext, AppLifecyclePhase, Arena, ArenaBox,
+@@ -1059,6 +1060,8 @@ pub struct App {
+     pub(crate) cursor_hide_mode: CursorHideMode,
+     pub(crate) reduce_motion: bool,
+     reduce_transparency: bool,
++    /// The highest material tier the app's windows draw ([`App::set_material_tier_cap`]).
++    material_tier_cap: MaterialTier,
+     /// What the app follows of the OS's display settings ([`App::follow_os_display`]).
+     os_display: OsDisplay,
+     /// The app's override of the platform's gesture tuning, set by [`App::set_gesture_tuning`].
+@@ -1217,6 +1220,7 @@ impl App {
+                 cursor_hide_mode: CursorHideMode::default(),
+                 reduce_motion: startup_display.reduce_motion,
+                 reduce_transparency: startup_display.reduce_transparency,
++                material_tier_cap: MaterialTier::Full,
+                 os_display: OsDisplay {
+                     last: accessibility_display,
+                     motion: SetBy::Os,
+@@ -1619,6 +1623,20 @@ impl App {
+         }
+     }
+ 
++    /// The highest material tier the app's windows draw. [`MaterialTier::Full`] unless the app lowers it.
++    pub fn material_tier_cap(&self) -> MaterialTier {
++        self.material_tier_cap
++    }
++
++    /// Caps how much of a backdrop material the app's windows draw, below what their GPU and the OS allow
++    /// ([`crate::tier`]): [`MaterialTier::Blur`] drops refraction, [`MaterialTier::Solid`] draws fallback colours.
++    pub fn set_material_tier_cap(&mut self, cap: MaterialTier) {
++        if self.material_tier_cap != cap {
++            self.material_tier_cap = cap;
++            self.refresh_windows();
++        }
++    }
++
+     /// The platform's report of the OS's display settings: each setting it applies to (`os_report_applies`)
+     /// takes the OS's value, and is the OS's again.
+     fn follow_os_display(&mut self, report: AccessibilityDisplaySettings) {
+diff --git a/gpui-pre/src/debug_overlay.rs b/gpui-pre/src/debug_overlay.rs
+index 0cca543..cf3d8c9 100644
+--- a/gpui-pre/src/debug_overlay.rs
++++ b/gpui-pre/src/debug_overlay.rs
+@@ -219,6 +219,7 @@ fn solid_quad(
+     Quad {
+         order: 0,
+         border_style: BorderStyle::Solid,
++        corner_shape: Default::default(),
+         bounds,
+         content_mask: *content_mask,
+         background: color.into(),
+diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
+index a896095..83ed84d 100644
+--- a/gpui-pre/src/gpui.rs
++++ b/gpui-pre/src/gpui.rs
+@@ -44,6 +44,7 @@ mod inspector;
+ mod interactive;
+ mod key_dispatch;
+ mod keymap;
++mod material;
+ mod path_builder;
+ mod path_winding;
+ mod platform;
+@@ -141,6 +142,7 @@ pub use input::*;
+ pub use inspector::*;
+ pub use interactive::*;
+ pub use keymap::*;
++pub use material::*;
+ pub use path_builder::*;
+ pub(crate) use path_winding::*;
+ pub use platform::*;
+diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
+new file mode 100644
+index 0000000..b73622c
+--- /dev/null
++++ b/gpui-pre/src/material.rs
+@@ -0,0 +1,433 @@
++//! Backdrop materials: glass and frost drawn from what is behind an element.
++//!
++//! The parameter rows are ported from the owner's glass shader (private) @ 8bba8d9 (`engine.ts`'s `Pane` and
++//! `pane()` defaults, `widgets.ts`'s `GLASS` house finish); the Parallax owner's own code, contributed under
++//! Apache-2.0. The renderers draw them (one patch per backend); this module holds the data, the tier table that
++//! picks how much of a material a window draws, and the primitive the scene hands to the renderers.
++
++use crate::{
++    Bounds, ContentMask, Corners, DrawOrder, Edges, Hsla, Primitive, Quad, ScaledPixels, hsla,
++};
++use schemars::JsonSchema;
++use serde::{Deserialize, Serialize};
++
++/// The glass material a renderer draws from what is behind an element: blur, refraction at a curved bezel, tint and
++/// rim light.
++///
++/// Lengths are logical pixels. The fields are four rows of four (the order the shaders read them) plus two colours;
++/// build one from [`BackdropMaterial::glass`], [`BackdropMaterial::clear`] or [`BackdropMaterial::frosted`] and
++/// change fields with the setters of the same name.
++#[non_exhaustive]
++#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
++#[repr(C)]
++pub struct BackdropMaterial {
++    // Row 0: the shape of the glass.
++    /// Width of the curved edge. Set it to the radius for a lens.
++    pub bezel: f32,
++    /// 1 = hemispherical edge, larger = flatter. For a lens, radius of curvature = curve × bezel.
++    pub curve: f32,
++    /// Glass under the curved surface.
++    pub depth: f32,
++    /// Bezel profile. 0 = circular arc (bends light across the whole bezel), 1 = squircle (bends it in a thin line
++    /// at the edge).
++    pub soft: f32,
++    // Row 1: optics.
++    /// Index of refraction.
++    pub ior: f32,
++    /// Index spread between red and blue.
++    pub dispersion: f32,
++    /// Air between the glass and the backdrop. This is what makes a lens magnify.
++    pub gap: f32,
++    /// Blur radius of the surface finish.
++    pub frost: f32,
++    // Row 2: what shows through.
++    /// How much of `tint` is mixed in.
++    pub milk: f32,
++    /// How strongly the glass filters light through `tint`. Overlapping stained glass multiplies.
++    pub stain: f32,
++    /// Saturation of what shows through. 1 leaves it alone, above 1 is the vivid look system glass has.
++    pub saturation: f32,
++    /// How much of the backdrop's brightness is replaced by `tint`'s (an acrylic's luminosity opacity). 0 keeps it.
++    pub luminosity: f32,
++    // Row 3: surface and light.
++    /// Sanded surface: how far the blur's sample points jitter, in blur radii.
++    pub grain: f32,
++    /// Strength of the dark rim hugging the edge.
++    pub edge: f32,
++    /// Strength of the rim light.
++    pub shine: f32,
++    /// How much of the material shows: 1 all, 0 none. The element's opacity multiplies it when painted.
++    pub opacity: f32,
++    // Rows 4 and 5.
++    /// The colour `milk`, `stain` and `luminosity` mix in.
++    pub tint: Hsla,
++    /// What the Solid tier draws instead ([`MaterialTier::Solid`]), and what a look gives for reduced transparency.
++    pub fallback: Hsla,
++}
++
++/// One `const fn` setter per field, so a look's material rows stay `const`. Add a row per new field.
++macro_rules! setters {
++    ($($field:ident: $ty:ty),* $(,)?) => {
++        $(
++            #[doc = concat!("Sets `", stringify!($field), "`.")]
++            pub const fn $field(mut self, $field: $ty) -> Self {
++                self.$field = $field;
++                self
++            }
++        )*
++    };
++}
++
++impl BackdropMaterial {
++    /// Plain glass from `engine.ts`'s `pane()` defaults: a thick refracting bezel, no frost.
++    const PANE: Self = Self {
++        bezel: 20.,
++        curve: 1.06,
++        depth: 14.,
++        soft: 0.,
++        ior: 1.5,
++        dispersion: 0.015,
++        gap: 0.,
++        frost: 0.,
++        milk: 0.,
++        stain: 0.,
++        saturation: 1.,
++        luminosity: 0.,
++        grain: 0.3,
++        edge: 0.,
++        shine: 1.,
++        opacity: 1.,
++        tint: hsla(0., 0., 1., 1.),
++        fallback: hsla(0., 0., 0.96, 0.92),
++    };
++
++    /// The house finish (`widgets.ts`'s `GLASS`): a thin squircle bezel over frosted, milky, vivid glass.
++    pub const fn glass() -> Self {
++        Self {
++            bezel: 2.,
++            depth: 10.,
++            frost: 18.,
++            milk: 0.24,
++            saturation: 1.4,
++            soft: 1.,
++            edge: 0.45,
++            shine: 0.9,
++            dispersion: 0.,
++            ..Self::PANE
++        }
++    }
++
++    /// The house finish without frost or milk: the backdrop shows sharp, bent only at the edge.
++    pub const fn clear() -> Self {
++        Self::glass().frost(0.).milk(0.)
++    }
++
++    /// Blur only, as CSS `backdrop-filter: blur(radius)`: no bezel, no tint, no rim.
++    pub const fn frosted(radius: f32) -> Self {
++        Self {
++            bezel: 0.,
++            depth: 0.,
++            dispersion: 0.,
++            frost: radius,
++            shine: 0.,
++            ..Self::PANE
++        }
++    }
++
++    setters! {
++        bezel: f32, curve: f32, depth: f32, soft: f32,
++        ior: f32, dispersion: f32, gap: f32, frost: f32,
++        milk: f32, stain: f32, saturation: f32, luminosity: f32,
++        grain: f32, edge: f32, shine: f32, opacity: f32,
++        tint: Hsla, fallback: Hsla,
++    }
++
++    /// How far outside its bounds the material reads the backdrop, in its own units: the blur radius plus the
++    /// deepest bend (thickness and air gap). Renderers capture the bounds grown by this much.
++    pub fn reach(&self) -> f32 {
++        self.frost + self.depth + self.gap
++    }
++
++    /// The material with its lengths in device pixels.
++    pub(crate) fn scale(self, factor: f32) -> Self {
++        Self {
++            bezel: self.bezel * factor,
++            depth: self.depth * factor,
++            gap: self.gap * factor,
++            frost: self.frost * factor,
++            ..self
++        }
++    }
++}
++
++/// What an element draws behind its background, from what is behind it ([`crate::Styled::backdrop`]).
++#[non_exhaustive]
++#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
++pub enum Backdrop {
++    /// The built-in glass material.
++    Material(BackdropMaterial),
++}
++
++impl From<BackdropMaterial> for Backdrop {
++    fn from(material: BackdropMaterial) -> Self {
++        Backdrop::Material(material)
++    }
++}
++
++/// The shape of an element's rounded corners.
++///
++/// Packed beside [`crate::BorderStyle`] in a quad's second word, so shaders read the border style from its low half.
++#[non_exhaustive]
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
++#[repr(u16)]
++pub enum CornerShape {
++    /// Circular arcs, as CSS `border-radius`.
++    #[default]
++    Circular = 0,
++}
++
++/// How much of a backdrop material a window draws, lowest first.
++#[non_exhaustive]
++#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
++#[repr(u16)]
++pub enum MaterialTier {
++    /// The material's fallback colour, drawn as a plain quad.
++    Solid = 0,
++    /// Frost, tint, saturation and luminosity; no refraction or rim.
++    Blur = 1,
++    /// Everything the material has.
++    Full = 2,
++}
++
++/// What the GPU a window renders with can draw of a backdrop material.
++#[non_exhaustive]
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum GpuTier {
++    /// A renderer that draws no backdrops (yet), such as the test platform without a renderer.
++    None,
++    /// GL, WebGL2, software adapters, Direct3D below feature level 11_0.
++    Low,
++    /// Vulkan, Metal, Direct3D 12, WebGPU, Direct3D 11 at feature level 11_0 and up.
++    High,
++}
++
++impl GpuTier {
++    /// The highest material tier this GPU draws. One row per GPU tier.
++    pub const fn material_ceiling(self) -> MaterialTier {
++        match self {
++            GpuTier::None => MaterialTier::Solid,
++            GpuTier::Low => MaterialTier::Blur,
++            GpuTier::High => MaterialTier::Full,
++        }
++    }
++}
++
++/// The material tier a window draws: the lowest of the ceilings its inputs set.
++///
++/// One ceiling per input; add a row for a new input. The scene adds one more per backdrop: one over a native view
++/// draws Solid, since the view is composited beneath the window where no renderer can read it.
++pub fn tier(gpu: GpuTier, reduce_transparency: bool, cap: MaterialTier) -> MaterialTier {
++    let reduce_transparency_ceiling = match reduce_transparency {
++        true => MaterialTier::Solid,
++        false => MaterialTier::Full,
++    };
++    [gpu.material_ceiling(), reduce_transparency_ceiling, cap]
++        .into_iter()
++        .fold(MaterialTier::Full, Ord::min)
++}
++
++/// A backdrop material in the scene: the renderer draws `material` from what it drew before it in `bounds`.
++///
++/// The scene never holds a Solid one: it inserts that as its fallback quad.
++#[derive(Clone, Copy, Debug, PartialEq)]
++#[repr(C)]
++pub struct PaintBackdrop {
++    /// The backdrop's position among the scene's other primitives.
++    pub order: DrawOrder,
++    /// How much of the material to draw: [`MaterialTier::Blur`] or [`MaterialTier::Full`].
++    pub tier: MaterialTier,
++    /// The shape of the corners.
++    pub corner_shape: CornerShape,
++    /// Where the material shows.
++    pub bounds: Bounds<ScaledPixels>,
++    /// The clip applied to it.
++    pub content_mask: ContentMask<ScaledPixels>,
++    /// The radii of its corners.
++    pub corner_radii: Corners<ScaledPixels>,
++    /// The material, lengths in device pixels.
++    pub material: BackdropMaterial,
++}
++
++impl From<PaintBackdrop> for Primitive {
++    fn from(backdrop: PaintBackdrop) -> Self {
++        Primitive::Backdrop(backdrop)
++    }
++}
++
++impl PaintBackdrop {
++    /// The bounds the material reads from: its bounds grown by its reach.
++    pub fn reach_bounds(&self) -> Bounds<ScaledPixels> {
++        self.bounds.dilate(ScaledPixels(self.material.reach()))
++    }
++
++    /// The plain quad the Solid tier draws instead.
++    pub(crate) fn fallback_quad(&self) -> Quad {
++        Quad {
++            order: self.order,
++            bounds: self.bounds,
++            content_mask: self.content_mask,
++            background: self.material.fallback.opacity(self.material.opacity).into(),
++            corner_radii: self.corner_radii,
++            corner_shape: self.corner_shape,
++            border_widths: Edges::default(),
++            ..Quad::default()
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::{point, size};
++
++    #[test]
++    fn the_tier_is_the_lowest_ceiling() {
++        use GpuTier as Gpu;
++        use MaterialTier::*;
++        // (name, GPU tier, reduce transparency, app cap) → tier. One row per rule of the table in docs/material.md.
++        let rows = [
++            ("a high GPU draws everything", Gpu::High, false, Full, Full),
++            ("a low GPU draws blur", Gpu::Low, false, Full, Blur),
++            ("no renderer draws solid", Gpu::None, false, Full, Solid),
++            (
++                "reduce transparency draws solid",
++                Gpu::High,
++                true,
++                Full,
++                Solid,
++            ),
++            (
++                "reduce transparency on a low GPU",
++                Gpu::Low,
++                true,
++                Full,
++                Solid,
++            ),
++            (
++                "the app's cap lowers a high GPU",
++                Gpu::High,
++                false,
++                Blur,
++                Blur,
++            ),
++            ("the app's cap to solid", Gpu::High, false, Solid, Solid),
++            (
++                "the app's cap never raises a low GPU",
++                Gpu::Low,
++                false,
++                Full,
++                Blur,
++            ),
++            (
++                "a cap above the GPU changes nothing",
++                Gpu::None,
++                false,
++                Blur,
++                Solid,
++            ),
++        ];
++        for (name, gpu, reduce_transparency, cap, expected) in rows {
++            assert_eq!(tier(gpu, reduce_transparency, cap), expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn material_rows() {
++        // (name, material, expected) for each constructor and the units the scene converts.
++        let rows = [
++            (
++                "glass is the house finish",
++                BackdropMaterial::glass(),
++                [
++                    2., 1.06, 10., 1., 1.5, 0., 0., 18., 0.24, 0., 1.4, 0., 0.3, 0.45, 0.9, 1.,
++                ],
++            ),
++            (
++                "clear drops frost and milk",
++                BackdropMaterial::clear(),
++                [
++                    2., 1.06, 10., 1., 1.5, 0., 0., 0., 0., 0., 1.4, 0., 0.3, 0.45, 0.9, 1.,
++                ],
++            ),
++            (
++                "frosted only blurs",
++                BackdropMaterial::frosted(12.),
++                [
++                    0., 1.06, 0., 0., 1.5, 0., 0., 12., 0., 0., 1., 0., 0.3, 0., 0., 1.,
++                ],
++            ),
++            (
++                "scale converts lengths only",
++                BackdropMaterial::glass().gap(1.).scale(2.),
++                [
++                    4., 1.06, 20., 1., 1.5, 0., 2., 36., 0.24, 0., 1.4, 0., 0.3, 0.45, 0.9, 1.,
++                ],
++            ),
++        ];
++        for (name, material, expected) in rows {
++            let m = material;
++            let actual = [
++                m.bezel,
++                m.curve,
++                m.depth,
++                m.soft,
++                m.ior,
++                m.dispersion,
++                m.gap,
++                m.frost,
++                m.milk,
++                m.stain,
++                m.saturation,
++                m.luminosity,
++                m.grain,
++                m.edge,
++                m.shine,
++                m.opacity,
++            ];
++            assert_eq!(actual, expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn a_backdrop_reads_its_reach_around_its_bounds() {
++        let backdrop = PaintBackdrop {
++            order: 0,
++            tier: MaterialTier::Full,
++            corner_shape: CornerShape::Circular,
++            bounds: Bounds::new(
++                point(ScaledPixels(50.), ScaledPixels(50.)),
++                size(ScaledPixels(10.), ScaledPixels(10.)),
++            ),
++            content_mask: ContentMask::default(),
++            corner_radii: Corners::default(),
++            material: BackdropMaterial::glass().gap(2.),
++        };
++        // frost 18 + depth 10 + gap 2.
++        assert_eq!(
++            backdrop.reach_bounds(),
++            Bounds::new(
++                point(ScaledPixels(20.), ScaledPixels(20.)),
++                size(ScaledPixels(70.), ScaledPixels(70.)),
++            )
++        );
++    }
++
++    #[test]
++    fn the_gpu_layout_is_rows_of_four() {
++        // Shaders read the material as six vec4 rows and the primitive at these offsets; a new field moves both.
++        assert_eq!(std::mem::size_of::<BackdropMaterial>(), 6 * 16);
++        assert_eq!(std::mem::offset_of!(PaintBackdrop, bounds), 8);
++        assert_eq!(std::mem::offset_of!(PaintBackdrop, material), 56);
++        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 152);
++    }
++}
+diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+index 2af8459..3fe6ce6 100644
+--- a/gpui-pre/src/platform.rs
++++ b/gpui-pre/src/platform.rs
+@@ -46,6 +46,7 @@ use crate::{
+     ShapedGlyph, ShapedRun, SharedString, Size, SvgRenderer, SystemWindowTab, Task, Window,
+     WindowControlArea, hash, point, px, size,
+ };
++use crate::GpuTier;
+ #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+ use anyhow::bail;
+ use anyhow::{Context as _, Result};
+@@ -1565,6 +1566,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     fn set_client_corner_radii(&self, _radii: Corners<Pixels>) {}
+     fn gpu_specs(&self) -> Option<GpuSpecs>;
+ 
++    /// What the window's renderer draws of a backdrop material ([`crate::tier`]). A renderer that draws backdrops
++    /// reports its GPU's tier; until then the window draws every backdrop as its fallback colour.
++    fn gpu_tier(&self) -> GpuTier {
++        GpuTier::None
++    }
++
+     fn update_ime_position(&self, _bounds: Bounds<Pixels>);
+ 
+     // Mobile platform methods.
+diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
+index 87ba418..3b20d4f 100644
+--- a/gpui-pre/src/platform/test/window.rs
++++ b/gpui-pre/src/platform/test/window.rs
+@@ -6,6 +6,7 @@ use crate::{
+     TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
+     WindowBounds, WindowControlArea, WindowInsets, WindowParams, WindowVisibility,
+ };
++use crate::{GpuTier, PaintBackdrop};
+ use gpui_util::ResultExt as _;
+ #[cfg(any(test, feature = "test-support"))]
+ use image::RgbaImage;
+@@ -71,6 +72,8 @@ pub(crate) struct TestWindowState {
+     external_drag_files: Vec<(PathBuf, bool)>,
+     start_external_drag_result: bool,
+     pub(crate) a11y: super::a11y::TestA11y,
++    gpu_tier: GpuTier,
++    backdrops: Vec<PaintBackdrop>,
+ }
+ 
+ #[derive(Clone)]
+@@ -137,6 +140,8 @@ impl TestWindow {
+             insets_callback: None,
+             virtual_keyboard_requests: 0,
+             haptics: Vec::new(),
++            gpu_tier: GpuTier::None,
++            backdrops: Vec::new(),
+             virtual_keyboard_dismissals: 0,
+             composition_ends: 0,
+             moved_callback: None,
+@@ -253,6 +258,16 @@ impl TestWindow {
+         self.0.lock().virtual_keyboard_dismissals
+     }
+ 
++    /// Makes the window report `gpu_tier` from the next draw on, as a renderer that draws backdrops would.
++    pub fn set_gpu_tier(&self, gpu_tier: GpuTier) {
++        self.0.lock().gpu_tier = gpu_tier;
++    }
++
++    /// The backdrop materials in the last frame drawn, in drawing order. Solid ones are quads, so never here.
++    pub fn backdrops(&self) -> Vec<PaintBackdrop> {
++        self.0.lock().backdrops.clone()
++    }
++
+     /// The haptics GPUI played on this window, oldest first.
+     pub fn haptics(&self) -> Vec<crate::Haptic> {
+         self.0.lock().haptics.clone()
+@@ -761,6 +776,7 @@ impl PlatformWindow for TestWindow {
+         let mut state = self.0.lock();
+         state.frame_callback_pending = true;
+         state.frame_scheduled = true;
++        state.backdrops.clone_from(&scene.backdrops);
+         let device_size: Size<DevicePixels> = state.bounds.size.to_device_pixels(scale_factor);
+         if let Some(renderer) = &mut state.renderer {
+             renderer.render_scene(scene, device_size).warn_on_err();
+@@ -821,6 +837,10 @@ impl PlatformWindow for TestWindow {
+         None
+     }
+ 
++    fn gpu_tier(&self) -> GpuTier {
++        self.0.lock().gpu_tier
++    }
++
+     fn window_decorations(&self) -> Decorations {
+         self.0.lock().decorations
+     }
+diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
+index 7a191de..47a1599 100644
+--- a/gpui-pre/src/scene.rs
++++ b/gpui-pre/src/scene.rs
+@@ -9,6 +9,7 @@ use crate::{
+     NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
+     bounds_tree::BoundsTree, window::DevicePaintTransform,
+ };
++use crate::{CornerShape, MaterialTier, PaintBackdrop};
+ use smallvec::SmallVec;
+ use std::{
+     collections::VecDeque, fmt::Debug, iter::Peekable, ops::Range, rc::Rc, slice, time::Duration,
+@@ -43,9 +44,10 @@ struct Layer {
+     bounds: Bounds<ScaledPixels>,
+     max_kind: PrimitiveKind,
+     max_shared_kind: PrimitiveKind,
+-    /// Whether a native view was painted in the layer, which then can't be
+-    /// drawn as one: what was painted after the view has to cover it.
+-    has_native_view: bool,
++    /// Whether a primitive that keeps paint order (a native view, a backdrop)
++    /// was painted in the layer, which then can't be drawn as one: what was
++    /// painted after it has to cover it.
++    keeps_paint_order: bool,
+ }
+ 
+ #[derive(Default)]
+@@ -64,6 +66,10 @@ pub struct Scene {
+     pub polychrome_sprites: Vec<PolychromeSprite>,
+     pub surfaces: Vec<PaintSurface>,
+     pub native_views: Vec<PaintNativeView>,
++    pub backdrops: Vec<PaintBackdrop>,
++    /// The clipped bounds of the native views painted so far, so a backdrop
++    /// painted over one can draw solid: the renderer can't read the view.
++    native_view_bounds: Vec<Bounds<ScaledPixels>>,
+     /// Whether the window has native views attached, shown or not. A renderer keeps
+     /// what showing one needs (a blending alpha mode, its hole pipeline) while this is
+     /// true, so a view that hides and shows again rebuilds nothing.
+@@ -91,6 +97,8 @@ impl Scene {
+         self.polychrome_sprites.clear();
+         self.surfaces.clear();
+         self.native_views.clear();
++        self.backdrops.clear();
++        self.native_view_bounds.clear();
+         self.animations.clear();
+         self.paint_animations.clear();
+     }
+@@ -153,8 +161,8 @@ impl Scene {
+             primitives: SmallVec::new(),
+             bounds: Bounds::default(),
+             max_kind: PrimitiveKind::Shadow,
+-            max_shared_kind: PrimitiveKind::NativeView,
+-            has_native_view: false,
++            max_shared_kind: PrimitiveKind::Backdrop,
++            keeps_paint_order: false,
+         });
+         self.paint_operations.push(PaintOperation::StartLayer);
+     }
+@@ -173,8 +181,8 @@ impl Scene {
+         if layer.primitives.is_empty() {
+             return;
+         }
+-        if layer.has_native_view {
+-            self.insert_layer_around_native_views(layer);
++        if layer.keeps_paint_order {
++            self.insert_layer_in_paint_order(layer);
+             return;
+         }
+         let order =
+@@ -188,20 +196,21 @@ impl Scene {
+         }
+     }
+ 
+-    /// Inserts a layer that a native view was painted in.
++    /// Inserts a layer that a native view or a backdrop was painted in.
+     ///
+     /// A layer's primitives share one place in the drawing order, where they
+     /// are drawn by kind and not in the order they were painted. A native
+-    /// view erases what is drawn before it, so the layer is inserted in parts:
+-    /// what was painted before each view, the view, and what was painted after.
+-    fn insert_layer_around_native_views(&mut self, layer: Layer) {
++    /// view erases what is drawn before it and a backdrop reads it, so the
++    /// layer is inserted in parts: what was painted before each of them, the
++    /// view or backdrop, and what was painted after.
++    fn insert_layer_in_paint_order(&mut self, layer: Layer) {
+         let mut part = Vec::new();
+         for index in layer.primitives.into_iter().flatten() {
+             let PaintOperation::Primitive(primitive) = &self.paint_operations[index] else {
+                 continue;
+             };
+             let primitive = primitive.clone();
+-            if primitive.kind() == PrimitiveKind::NativeView {
++            if primitive.kind().keeps_paint_order() {
+                 self.insert_layer_part(std::mem::take(&mut part));
+                 self.insert_layer_part(vec![primitive]);
+             } else {
+@@ -215,12 +224,12 @@ impl Scene {
+         let Some(first) = primitives.first() else {
+             return;
+         };
+-        let mut bounds = first.clipped_bounds();
++        let mut bounds = first.order_bounds();
+         let mut max_kind = PrimitiveKind::Shadow;
+-        let mut max_shared_kind = PrimitiveKind::NativeView;
++        let mut max_shared_kind = PrimitiveKind::Backdrop;
+         for primitive in &primitives {
+             let kind = primitive.kind();
+-            bounds = bounds.join(&primitive.clipped_bounds());
++            bounds = bounds.join(&primitive.order_bounds());
+             max_kind = max_kind.max(kind);
+             max_shared_kind = max_shared_kind.min(kind.max_shared_kind());
+         }
+@@ -248,15 +257,29 @@ impl Scene {
+         if clipped_bounds.is_empty() {
+             return false;
+         }
++        match &primitive {
++            Primitive::NativeView(_) => self.native_view_bounds.push(clipped_bounds),
++            Primitive::Backdrop(backdrop) => {
++                let over_native_view = self
++                    .native_view_bounds
++                    .iter()
++                    .any(|view| view.intersects(&backdrop.reach_bounds()));
++                if backdrop.tier == MaterialTier::Solid || over_native_view {
++                    primitive = Primitive::Quad(backdrop.fallback_quad());
++                }
++            }
++            _ => {}
++        }
+ 
+         let kind = primitive.kind();
++        let order_bounds = primitive.order_bounds();
+         if let Some(&layer) = self.layer_stack.last()
+             && let Some(layer) = self.layers.get_mut(layer)
+         {
+-            layer.bounds = layer.bounds.join(&clipped_bounds);
++            layer.bounds = layer.bounds.join(&order_bounds);
+             layer.max_kind = layer.max_kind.max(kind);
+             layer.max_shared_kind = layer.max_shared_kind.min(kind.max_shared_kind());
+-            layer.has_native_view |= kind == PrimitiveKind::NativeView;
++            layer.keeps_paint_order |= kind.keeps_paint_order();
+             let index = self.paint_operations.len();
+             match layer.primitives.last_mut() {
+                 Some(range) if range.end == index => range.end += 1,
+@@ -265,7 +288,7 @@ impl Scene {
+         } else {
+             let order = self
+                 .primitive_bounds
+-                .insert(clipped_bounds, kind, kind.max_shared_kind());
++                .insert(order_bounds, kind, kind.max_shared_kind());
+             self.push_primitive(primitive.clone(), order);
+         }
+         self.paint_operations
+@@ -301,6 +324,9 @@ impl Scene {
+                 order,
+                 ..native_view
+             }),
++            Primitive::Backdrop(backdrop) => {
++                self.backdrops.push(PaintBackdrop { order, ..backdrop })
++            }
+         }
+     }
+ 
+@@ -347,6 +373,7 @@ impl Scene {
+         self.native_views
+             .sort_by_key(|native_view| native_view.order);
+         self.keep_first_painted_native_views();
++        self.backdrops.sort_by_key(|backdrop| backdrop.order);
+ 
+         // Sorting moved the sprites, so animations learn where theirs ended up.
+         if !self.animations.is_empty() {
+@@ -413,6 +440,8 @@ impl Scene {
+             surfaces_iter: self.surfaces.iter().peekable(),
+             native_views_start: 0,
+             native_views_iter: self.native_views.iter().peekable(),
++            backdrops_start: 0,
++            backdrops_iter: self.backdrops.iter().peekable(),
+         }
+     }
+ }
+@@ -487,6 +516,9 @@ pub(crate) enum PrimitiveKind {
+     PolychromeSprite,
+     Surface,
+     NativeView,
++    /// Last, so a backdrop sharing a draw order is drawn over everything else
++    /// in it, which it reads.
++    Backdrop,
+ }
+ 
+ impl PrimitiveKind {
+@@ -504,6 +536,23 @@ impl PrimitiveKind {
+             kind => kind,
+         }
+     }
++
++    /// Whether primitives of this kind are drawn exactly where they were
++    /// painted, splitting the layer they are painted in: a native view erases
++    /// what is drawn before it, a backdrop reads it. One row per kind.
++    fn keeps_paint_order(self) -> bool {
++        match self {
++            Self::NativeView | Self::Backdrop => true,
++            Self::Shadow
++            | Self::Quad
++            | Self::Path
++            | Self::Underline
++            | Self::MonochromeSprite
++            | Self::SubpixelSprite
++            | Self::PolychromeSprite
++            | Self::Surface => false,
++        }
++    }
+ }
+ 
+ pub(crate) enum PaintOperation {
+@@ -513,6 +562,7 @@ pub(crate) enum PaintOperation {
+ }
+ 
+ #[derive(Clone)]
++#[non_exhaustive]
+ #[expect(missing_docs)]
+ pub enum Primitive {
+     Shadow(Shadow),
+@@ -524,6 +574,7 @@ pub enum Primitive {
+     PolychromeSprite(PolychromeSprite),
+     Surface(PaintSurface),
+     NativeView(PaintNativeView),
++    Backdrop(PaintBackdrop),
+ }
+ 
+ #[expect(missing_docs)]
+@@ -539,6 +590,7 @@ impl Primitive {
+             Primitive::PolychromeSprite(_) => PrimitiveKind::PolychromeSprite,
+             Primitive::Surface(_) => PrimitiveKind::Surface,
+             Primitive::NativeView(_) => PrimitiveKind::NativeView,
++            Primitive::Backdrop(_) => PrimitiveKind::Backdrop,
+         }
+     }
+ 
+@@ -553,6 +605,7 @@ impl Primitive {
+             Primitive::PolychromeSprite(sprite) => &sprite.bounds,
+             Primitive::Surface(surface) => &surface.bounds,
+             Primitive::NativeView(native_view) => &native_view.bounds,
++            Primitive::Backdrop(backdrop) => &backdrop.bounds,
+         }
+     }
+ 
+@@ -581,6 +634,16 @@ impl Primitive {
+             Primitive::PolychromeSprite(sprite) => &sprite.content_mask,
+             Primitive::Surface(surface) => &surface.content_mask,
+             Primitive::NativeView(native_view) => &native_view.content_mask,
++            Primitive::Backdrop(backdrop) => &backdrop.content_mask,
++        }
++    }
++
++    /// The bounds that order the primitive against others: what it covers,
++    /// and for a backdrop also what it reads, which must be drawn before it.
++    fn order_bounds(&self) -> Bounds<ScaledPixels> {
++        match self {
++            Primitive::Backdrop(backdrop) => backdrop.reach_bounds(),
++            _ => self.clipped_bounds(),
+         }
+     }
+ }
+@@ -611,6 +674,8 @@ struct BatchIterator<'a> {
+     surfaces_iter: Peekable<slice::Iter<'a, PaintSurface>>,
+     native_views_start: usize,
+     native_views_iter: Peekable<slice::Iter<'a, PaintNativeView>>,
++    backdrops_start: usize,
++    backdrops_iter: Peekable<slice::Iter<'a, PaintBackdrop>>,
+ }
+ 
+ impl<'a> Iterator for BatchIterator<'a> {
+@@ -653,6 +718,10 @@ impl<'a> Iterator for BatchIterator<'a> {
+                     .map(|native_view| native_view.order),
+                 PrimitiveKind::NativeView,
+             ),
++            (
++                self.backdrops_iter.peek().map(|backdrop| backdrop.order),
++                PrimitiveKind::Backdrop,
++            ),
+         ];
+         orders_and_kinds.sort_by_key(|(order, kind)| (order.unwrap_or(u32::MAX), *kind));
+ 
+@@ -814,6 +883,20 @@ impl<'a> Iterator for BatchIterator<'a> {
+                     native_views_start..native_views_end,
+                 ))
+             }
++            PrimitiveKind::Backdrop => {
++                let backdrops_start = self.backdrops_start;
++                let mut backdrops_end = backdrops_start + 1;
++                self.backdrops_iter.next();
++                while self
++                    .backdrops_iter
++                    .next_if(|backdrop| (backdrop.order, batch_kind) < max_order_and_kind)
++                    .is_some()
++                {
++                    backdrops_end += 1;
++                }
++                self.backdrops_start = backdrops_end;
++                Some(PrimitiveBatch::Backdrops(backdrops_start..backdrops_end))
++            }
+         }
+     }
+ }
+@@ -827,6 +910,7 @@ impl<'a> Iterator for BatchIterator<'a> {
+     allow(dead_code)
+ )]
+ #[allow(missing_docs)]
++#[non_exhaustive]
+ pub enum PrimitiveBatch {
+     Shadows(Range<usize>),
+     Quads(Range<usize>),
+@@ -847,6 +931,8 @@ pub enum PrimitiveBatch {
+     },
+     Surfaces(Range<usize>),
+     NativeViews(Range<usize>),
++    /// Backdrop materials, read from what was drawn before them.
++    Backdrops(Range<usize>),
+ }
+ 
+ impl PrimitiveBatch {
+@@ -880,6 +966,7 @@ impl PrimitiveBatch {
+             }
+             Self::Surfaces(range) => format!("surfaces ({})", range.len()),
+             Self::NativeViews(range) => format!("native views ({})", range.len()),
++            Self::Backdrops(range) => format!("backdrops ({})", range.len()),
+         }
+     }
+ }
+@@ -890,6 +977,9 @@ impl PrimitiveBatch {
+ pub struct Quad {
+     pub order: DrawOrder,
+     pub border_style: BorderStyle,
++    /// Shares the 32-bit word that `border_style` had alone, so the instance
++    /// layout is unchanged; shaders read the border style from its low half.
++    pub corner_shape: CornerShape,
+     pub bounds: Bounds<ScaledPixels>,
+     pub content_mask: ContentMask<ScaledPixels>,
+     pub background: Background,
+@@ -936,7 +1026,9 @@ pub struct Shadow {
+     pub shape_bounds: Bounds<ScaledPixels>,
+     pub shape_corner_radii: Corners<ScaledPixels>,
+     pub inset: PaddedBool32,
+-    pub pad: u32, // align to 8 bytes
++    /// Fills half the word that was padding, so the layout is unchanged.
++    pub corner_shape: CornerShape,
++    pub pad: u16, // align to 8 bytes
+ }
+ 
+ impl From<Shadow> for Primitive {
+@@ -947,7 +1039,7 @@ impl From<Shadow> for Primitive {
+ 
+ /// The style of a border.
+ #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+-#[repr(C)]
++#[repr(u16)]
+ pub enum BorderStyle {
+     /// A solid border.
+     #[default]
+diff --git a/gpui-pre/src/style.rs b/gpui-pre/src/style.rs
+index 7ec12d3..85bed0c 100644
+--- a/gpui-pre/src/style.rs
++++ b/gpui-pre/src/style.rs
+@@ -11,6 +11,7 @@ use crate::{
+     PointRefinement, Rgba, SharedString, Size, SizeRefinement, Styled, TextRun, Window, black, phi,
+     point, px, quad, rems, size,
+ };
++use crate::{Backdrop, CornerShape};
+ use gpui_util::collections::FxHashSet;
+ use refineable::Refineable;
+ use schemars::JsonSchema;
+@@ -288,6 +289,12 @@ pub struct Style {
+     #[refineable]
+     pub corner_radii: Corners<AbsoluteLength>,
+ 
++    /// The shape of the corners of this element
++    pub corner_shape: CornerShape,
++
++    /// The material drawn from what is behind this element, under its background (CSS `backdrop-filter`)
++    pub backdrop: Option<Backdrop>,
++
+     /// Box shadow of the element
+     pub box_shadow: Vec<BoxShadow>,
+ 
+@@ -710,6 +717,10 @@ impl Style {
+ 
+         window.paint_drop_shadows(bounds, corner_radii, &self.box_shadow);
+ 
++        if let Some(backdrop) = self.backdrop {
++            window.paint_backdrop(bounds, corner_radii, self.corner_shape, backdrop);
++        }
++
+         let background_color = self.background.as_ref().and_then(Fill::color);
+         if background_color.is_some_and(|color| !color.is_transparent()) {
+             let mut border_color = match background_color {
+@@ -727,14 +738,17 @@ impl Style {
+                 None => Hsla::default(),
+             };
+             border_color.a = 0.;
+-            window.paint_quad(quad(
+-                bounds,
+-                corner_radii,
+-                background_color.unwrap_or_default(),
+-                Edges::default(),
+-                border_color,
+-                self.border_style,
+-            ));
++            window.paint_quad(
++                quad(
++                    bounds,
++                    corner_radii,
++                    background_color.unwrap_or_default(),
++                    Edges::default(),
++                    border_color,
++                    self.border_style,
++                )
++                .corner_shape(self.corner_shape),
++            );
+         }
+ 
+         window.paint_inset_shadows(bounds, corner_radii, &self.box_shadow);
+@@ -745,14 +759,17 @@ impl Style {
+             let border_widths = self.border_widths.to_pixels(rem_size);
+             let mut background = self.border_color.unwrap_or_default();
+             background.a = 0.;
+-            window.paint_quad(quad(
+-                bounds,
+-                corner_radii,
+-                background,
+-                border_widths,
+-                self.border_color.unwrap_or_default(),
+-                self.border_style,
+-            ));
++            window.paint_quad(
++                quad(
++                    bounds,
++                    corner_radii,
++                    background,
++                    border_widths,
++                    self.border_color.unwrap_or_default(),
++                    self.border_style,
++                )
++                .corner_shape(self.corner_shape),
++            );
+         }
+ 
+         #[cfg(debug_assertions)]
+@@ -805,6 +822,8 @@ impl Default for Style {
+             border_color: None,
+             border_style: BorderStyle::default(),
+             corner_radii: Corners::default(),
++            corner_shape: CornerShape::Circular,
++            backdrop: None,
+             box_shadow: Default::default(),
+             text: TextStyleRefinement::default(),
+             mouse_cursor: None,
+diff --git a/gpui-pre/src/styled.rs b/gpui-pre/src/styled.rs
+index aa77a20..0b4ebc2 100644
+--- a/gpui-pre/src/styled.rs
++++ b/gpui-pre/src/styled.rs
+@@ -5,6 +5,7 @@ use crate::{
+     SharedString, StrikethroughStyle, StyleRefinement, TextAlign, TextOverflow,
+     TextStyleRefinement, UnderlineStyle, WhiteSpace, px, relative, rems,
+ };
++use crate::{Backdrop, CornerShape};
+ pub use gpui_macros::{
+     border_style_methods, box_shadow_style_methods, cursor_style_methods, margin_style_methods,
+     overflow_style_methods, padding_style_methods, position_style_methods,
+@@ -502,6 +503,19 @@ pub trait Styled: Sized {
+         self
+     }
+ 
++    /// Sets the shape of the element's rounded corners.
++    fn corner_shape(mut self, corner_shape: CornerShape) -> Self {
++        self.style().corner_shape = Some(corner_shape);
++        self
++    }
++
++    /// Draws a material from what is behind the element, under its background (CSS `backdrop-filter`):
++    /// `div().backdrop(BackdropMaterial::glass())`.
++    fn backdrop(mut self, backdrop: impl Into<Backdrop>) -> Self {
++        self.style().backdrop = Some(backdrop.into());
++        self
++    }
++
+     /// Returns a mutable reference to the text style that has been configured on this element.
+     fn text_style(&mut self) -> &mut TextStyleRefinement {
+         let style: &mut StyleRefinement = self.style();
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index a2956d0..80547ff 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -28,6 +28,7 @@ use crate::{
+     WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
+ };
+ 
++use crate::{Backdrop, CornerShape, MaterialTier, PaintBackdrop};
+ use crate::gestures::{
+     BackGestureSource, PanAxes, PinchArena, PinchChange, RecognizedTouchGesture,
+     TouchGestureRecognizer,
+@@ -1525,6 +1526,8 @@ pub struct Window {
+     pub(crate) image_cache_stack: Vec<AnyImageCache>,
+     pub(crate) rendered_frame: Frame,
+     pub(crate) next_frame: Frame,
++    /// See [`Window::material_tier`].
++    material_tier: MaterialTier,
+     next_hitbox_id: HitboxId,
+     native_views: Vec<std::rc::Weak<NativeViewState>>,
+     next_native_view_id: u64,
+@@ -2831,6 +2834,8 @@ impl Window {
+             focused_text_input: None,
+             rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
+             next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
++            // Set from the renderer and the app at the start of every draw, before anything paints.
++            material_tier: MaterialTier::Solid,
+             next_frame_callbacks,
+             next_hitbox_id: HitboxId(0),
+             native_views: Vec::new(),
+@@ -4469,6 +4474,11 @@ impl Window {
+         {
+             self.platform_window.end_composition();
+         }
++        self.material_tier = crate::tier(
++            self.platform_window.gpu_tier(),
++            cx.reduce_transparency(),
++            cx.material_tier_cap(),
++        );
+         self.invalidate_entities();
+         cx.entities.clear_accessed();
+         debug_assert!(self.rendered_entity_stack.is_empty());
+@@ -5693,6 +5703,7 @@ impl Window {
+                 shape_bounds,
+                 shape_corner_radii: corner_radii.scale(scale_factor),
+                 inset: false.into(),
++                corner_shape: CornerShape::Circular,
+                 pad: 0,
+             });
+         }
+@@ -5738,6 +5749,7 @@ impl Window {
+                 shape_bounds: self.cover_bounds(hole),
+                 shape_corner_radii: hole_corner_radii.scale(scale_factor),
+                 inset: true.into(),
++                corner_shape: CornerShape::Circular,
+                 pad: 0,
+             });
+         }
+@@ -5809,10 +5821,50 @@ impl Window {
+             corner_radii: quad.corner_radii.scale(self.scale_factor()),
+             border_widths: snapped_border_widths,
+             border_style: quad.border_style,
++            corner_shape: quad.corner_shape,
+         };
+         self.insert_quad(quad);
+     }
+ 
++    /// Paints a backdrop material into the scene for the next frame at the current z-index: the renderer draws it
++    /// from what was painted before it within `bounds` and the material's reach. The window's
++    /// [`Window::material_tier`] decides how much of it draws; at the Solid tier it is a quad of its fallback colour.
++    ///
++    /// This method should only be called as part of the paint phase of element drawing.
++    pub fn paint_backdrop(
++        &mut self,
++        bounds: Bounds<Pixels>,
++        corner_radii: Corners<Pixels>,
++        corner_shape: CornerShape,
++        backdrop: Backdrop,
++    ) {
++        self.invalidator.debug_assert_paint();
++
++        let opacity = self.element_opacity();
++        let scale_factor = self.scale_factor();
++        let material = match backdrop {
++            Backdrop::Material(material) => material,
++        };
++        let material = material
++            .opacity(material.opacity * opacity)
++            .scale(scale_factor);
++        self.next_frame.scene.insert_primitive(PaintBackdrop {
++            order: 0,
++            tier: self.material_tier,
++            corner_shape,
++            bounds: self.snap_bounds(bounds),
++            content_mask: self.snapped_content_mask(),
++            corner_radii: corner_radii.scale(scale_factor),
++            material,
++        });
++    }
++
++    /// How much of a backdrop material this window draws ([`crate::tier`]): from its renderer's GPU tier, the app's
++    /// reduce-transparency setting and its cap ([`App::set_material_tier_cap`]). Updated at the start of every draw.
++    pub fn material_tier(&self) -> MaterialTier {
++        self.material_tier
++    }
++
+     fn insert_quad(&mut self, quad: Quad) {
+         let has_background = !quad.background.is_transparent();
+         let has_border =
+@@ -9329,9 +9381,19 @@ pub struct PaintQuad {
+     pub border_color: Hsla,
+     /// The style of the quad's borders.
+     pub border_style: BorderStyle,
++    /// The shape of the quad's corners.
++    pub corner_shape: CornerShape,
+ }
+ 
+ impl PaintQuad {
++    /// Sets the shape of the quad's corners.
++    pub fn corner_shape(self, corner_shape: CornerShape) -> Self {
++        PaintQuad {
++            corner_shape,
++            ..self
++        }
++    }
++
+     /// Sets the corner radii of the quad.
+     pub fn corner_radii(self, corner_radii: impl Into<Corners<Pixels>>) -> Self {
+         PaintQuad {
+@@ -9381,6 +9443,7 @@ pub fn quad(
+         border_widths: border_widths.into(),
+         border_color: border_color.into(),
+         border_style,
++        corner_shape: CornerShape::Circular,
+     }
+ }
+ 
+@@ -9393,6 +9456,7 @@ pub fn fill(bounds: impl Into<Bounds<Pixels>>, background: impl Into<Background>
+         border_widths: (0.).into(),
+         border_color: transparent_black(),
+         border_style: BorderStyle::default(),
++        corner_shape: CornerShape::Circular,
+     }
+ }
+ 
+@@ -9409,6 +9473,7 @@ pub fn outline(
+         border_widths: (1.).into(),
+         border_color: border_color.into(),
+         border_style,
++        corner_shape: CornerShape::Circular,
+     }
+ }
+ 
+diff --git a/gpui-pre/src/window/paint_transform.rs b/gpui-pre/src/window/paint_transform.rs
+index a785f1b..cc36ff6 100644
+--- a/gpui-pre/src/window/paint_transform.rs
++++ b/gpui-pre/src/window/paint_transform.rs
+@@ -211,6 +211,12 @@ impl DevicePaintTransform {
+                 native_view.bounds = self.bounds(native_view.bounds);
+                 native_view.content_mask = self.mask(native_view.content_mask);
+             }
++            Primitive::Backdrop(backdrop) => {
++                backdrop.bounds = self.bounds(backdrop.bounds);
++                backdrop.content_mask = self.mask(backdrop.content_mask);
++                backdrop.corner_radii = self.corners(backdrop.corner_radii);
++                backdrop.material = backdrop.material.scale(self.length(ScaledPixels(1.)).0);
++            }
+         }
+     }
+ }
