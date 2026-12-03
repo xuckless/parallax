@@ -58,7 +58,7 @@ case $target in
     "${target}_setup" --height=1200
     cargo build --quiet -p widgets
     atspi_start_bus "$WIDGETS_OUT"
-    trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$weston_runtime"' EXIT
+    trap weston_stop EXIT
     export WESTON_ENV="${weston_env[*]}" WIDGETS_BIN=$repo/target/debug/widgets
     if [[ $target == wayland ]]; then
       export WIDGETS_APP_ENV="${weston_env[*]}"
