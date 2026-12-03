@@ -58,16 +58,22 @@ apply. Security-scoped access lasts until the app exits (GPUI's answer is a path
 ## iPad menu bar (patch [0131](../patches/0131-ios-menu-builder.patch))
 
 `cx.set_menus(menus)` keeps the menus (`cx.get_menus()` returns them) and rebuilds UIKit's main menu, which the app
-delegate fills in `buildMenuWithBuilder:`. The first menu's items open the application menu; "File", "Edit",
-"View", "Window" and "Help" replace the system menu of that title; others go before Window. Separators make inline
-groups, checked and disabled carry over, an action's first one-keystroke binding is its key command (also shown in
-the hold-⌘ overlay). A chosen item reaches `cx.on_app_menu_action`. `on_validate_app_menu_command` isn't wired.
+delegate fills in `buildMenuWithBuilder:`. The first menu's items join the application menu; "Edit" joins UIKit's
+Edit menu, keeping its cut, copy, paste and select all for text fields; "File", "View", "Window" and "Help" replace
+the system menu of that title (keeping its identifier); others go before Window. Items whose `os_action` is Cut,
+Copy, Paste or Select All are left to UIKit's own (same selectors as macOS sends); an own Undo or Redo removes
+UIKit's. Separators make inline groups, checked and disabled (or in a disabled menu) carry over. An action's binding,
+chosen as macOS chooses its key equivalent, is its key command (also in the hold-⌘ overlay) only when it is one
+keystroke with ⌘ or ⌃: UIKit matches key commands before the focused view, so a plain key would be lost while typing.
+A chosen item reaches `cx.on_app_menu_action`; one chosen from menus `set_menus` replaced before UIKit rebuilt does
+nothing. `on_validate_app_menu_command` isn't wired.
 
 ## Tests
 
 Table rows in the fork, run by [patch-test.sh](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)):
 `path_filter_builds_and_globs`, `dropdowns_get_all_supported_first`, `test_path_prompt_filters_reach_the_platform`
 (through the test platform), `filters_become_type_queries` (gpui_apple, `apple-pure`), `filters_become_portal_filters`
-(gpui_linux); gpui_ios's `answers_become_alert_actions`, `options_become_open_requests`, `suggested_names_become_export_sources`,
-`menus_become_the_menu_bar`, `keys_become_key_inputs` and `menu_indices_find_their_actions` (`ios-pure`). The
-UIKit side is checked on the iOS simulator (alert answer, open and save, the iPad menu bar).
+(gpui_linux); gpui_ios's `answers_become_alert_actions`, `options_become_open_requests`,
+`suggested_names_become_export_sources`, `menus_become_the_menu_bar`, `keys_become_key_inputs`,
+`bindings_become_shortcuts` and `menu_tags_find_their_actions` (`ios-pure`). The UIKit side is checked on the iOS
+simulator (alert answer, open and save, the iPad menu bar).

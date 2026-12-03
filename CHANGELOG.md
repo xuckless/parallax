@@ -53,7 +53,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `theme.color_picker` (`ColorPickerTokens`). Ported from GPUI Kit's `color_picker.rs`. Additive.
 - Fork, iOS: `window.prompt` shows a `UIAlertController` (patch 0129), file open and save go through
   `UIDocumentPickerViewController` (patch 0130), and `set_menus` fills the iPad menu bar, with `get_menus` and
-  `on_app_menu_action` (patch 0131). They answered `None`, an error or nothing before.
+  `on_app_menu_action` (patch 0131: an "Edit" menu joins UIKit's, so its cut, copy, paste and select all keep
+  working; only ⌘ or ⌃ chords become key commands). They answered `None`, an error or nothing before.
 - `cargo-parallax`: a plugin's `ios.sources` also compiles `.mm` (Objective-C++) files, by `clang++`, and links
   libc++ when it has one, so React Native's `.mm` modules port as they are. docs/plugins.md.
 - `parallax-native-ui` on iOS (docs/native-ui-ios.md): the alert, action sheet (iPad popover at its anchor),
