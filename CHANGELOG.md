@@ -5,6 +5,35 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
+## [Unreleased] (0.4.0)
+
+### Changed (core crates' public surface)
+
+- `parallax-platform`, `parallax-android`, `parallax-ios` and `parallax-web` expose only what apps and plugins use;
+  every public item is documented (`#![warn(missing_docs)]`). The list, and what is hidden: docs/api-surface-core.md.
+
+### Migration (core crates)
+
+- **`GestureTuning` is `#[non_exhaustive]`** (patch 0125), so new tuning fields stop being breaking changes. Struct
+  literals no longer compile outside GPUI. Before: `GestureTuning { touch_slop: px(12.), ..cx.gesture_tuning() }`.
+  After: `let mut tuning = cx.gesture_tuning(); tuning.touch_slop = px(12.);`, then
+  `parallax::set_gesture_tuning(cx, tuning)`.
+- **`Behaviour`, `SelectionRules` and `Haptics` are `#[non_exhaustive]`.** Read a row, or change a copy:
+  `let mut row = parallax_platform::behaviour::current_behaviour()?; row.min_touch_target = px(44.);`. Struct
+  literals and `..row` updates no longer compile outside `parallax-platform`.
+- **`parallax_platform::Error`, `parallax_android::Error` and `parallax_ios::Error` are `#[non_exhaustive]`.** A
+  `match` on them needs a final `_` arm. `parallax_android::Error::OneWindow` and `AddFonts` (deprecated, never
+  constructed since 0.1.9 and 0.1.3) are removed.
+- **The platform table is private:** `parallax_platform::{TABLE, Row, Status, lookup}` leave the API, and
+  `Status::NotYet` (no row used it) is removed. Use `CURRENT_TARGET` and `current_platform`.
+- **`parallax_platform::behaviour::detect_operating_system` is private** (the web's host detection;
+  `current_behaviour` runs it).
+- **Hidden (`#[doc(hidden)]`, outside semver):** `parallax_platform::web_platform`, `Behaviour::retune` and
+  `TuningSource` (the facade's); `parallax_android::{android_main!, on_load, TouchSlopChanged, current_platform}`
+  (apps write `parallax::android_main!` and call `parallax_platform::current_platform`); `parallax_web::semantics`
+  and `parallax_web::Semantics` (use `set_semantics_mode` and `SemanticsMode`; `parallax::run` installs the tree);
+  `parallax_ios::{Adapter, SubclassingAdapter, QueuedEvents}` and its objc2 re-exports (`host_factory` stays).
+
 ## [Unreleased] (0.3.1)
 
 ### Added
