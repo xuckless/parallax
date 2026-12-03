@@ -1,0 +1,256 @@
+//! Item × target × probe → who draws it: the OS (`Native`), a parallax-widgets stand-in (`Fallback`), or nobody
+//! yet (`Unsupported`). One table, `ROUTES`; docs/native-ui-routes.md shows it per target.
+
+use parallax::platform::{CURRENT_TARGET, Target};
+
+use crate::Error;
+
+/// A piece of native UI this crate presents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Item {
+    /// The app's menu bar ([`set_app_menus`](crate::set_app_menus), [`AppMenuBar`](crate::AppMenuBar)).
+    AppMenus,
+    /// A menu at a point ([`popup_menu`](crate::popup_menu)).
+    PopupMenu,
+    /// An element's context menu ([`native_context_menu`](crate::NativeContextMenuExt::native_context_menu)).
+    ContextMenu,
+    /// An alert ([`alert`](crate::alert)); also what GPUI's `window.prompt` shows.
+    Alert,
+    /// An action sheet ([`action_sheet`](crate::action_sheet)).
+    ActionSheet,
+    /// A date, time or date-and-time picker ([`pick_date`](crate::pick_date)).
+    PickDate,
+    /// The share sheet ([`share`](crate::share)).
+    Share,
+    /// Opening files ([`pick_files`](crate::pick_files)).
+    PickFiles,
+    /// Saving a file ([`save_file`](crate::save_file)).
+    SaveFile,
+    /// Picking photos and videos ([`pick_images`](crate::pick_images)).
+    PickImages,
+    /// A colour picker ([`pick_colour`](crate::pick_colour)).
+    PickColour,
+    /// File-type filters in the file pickers: where `Unsupported`, a picker shows every file.
+    FileFilters,
+}
+
+impl Item {
+    /// The item's stable name, as the example's `native-ui: <item> <result>` lines and the check table write it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Item::AppMenus => "app-menus",
+            Item::PopupMenu => "popup-menu",
+            Item::ContextMenu => "context-menu",
+            Item::Alert => "alert",
+            Item::ActionSheet => "action-sheet",
+            Item::PickDate => "pick-date",
+            Item::Share => "share",
+            Item::PickFiles => "pick-files",
+            Item::SaveFile => "save-file",
+            Item::PickImages => "pick-images",
+            Item::PickColour => "pick-colour",
+            Item::FileFilters => "file-filters",
+        }
+    }
+}
+
+/// Who draws an item on this target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Route {
+    /// The OS's own UI.
+    Native,
+    /// A parallax-widgets stand-in, inside the window.
+    Fallback,
+    /// Nothing yet: the call answers [`Error::Unavailable`].
+    Unsupported,
+}
+
+/// A run-time condition a row needs besides its target (a browser feature, the window's title bar). Rows that need
+/// one sit above the same item and target's `Always` row, which is the answer when the probe fails. To add a probe:
+/// a variant and its arm in `holds`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Probe {
+    Always,
+}
+
+fn holds(probe: Probe) -> bool {
+    match probe {
+        Probe::Always => true,
+    }
+}
+
+use Item::*;
+use Probe::Always;
+use Route::{Fallback, Native, Unsupported};
+use Target::{Android, Ios, Linux, MacOs, Web, Windows};
+
+/// (item, target, probe, route): the first row whose item, target and probe match wins; every item has an `Always`
+/// row per target. A Phase 9 lane that lands an OS's native UI flips its rows from `Fallback` or `Unsupported` to
+/// `Native` (docs/native-ui-routes.md says which lane owns which row).
+const ROUTES: &[(Item, Target, Probe, Route)] = &[
+    // macOS: menu bar, NSAlert and the panels are upstream GPUI's.
+    (AppMenus, MacOs, Always, Native),
+    (PopupMenu, MacOs, Always, Fallback),
+    (ContextMenu, MacOs, Always, Fallback),
+    (Alert, MacOs, Always, Native),
+    (ActionSheet, MacOs, Always, Fallback),
+    (PickDate, MacOs, Always, Fallback),
+    (Share, MacOs, Always, Fallback),
+    (PickFiles, MacOs, Always, Native),
+    (SaveFile, MacOs, Always, Native),
+    (PickImages, MacOs, Always, Native),
+    (PickColour, MacOs, Always, Unsupported),
+    (FileFilters, MacOs, Always, Unsupported),
+    // Windows: TaskDialog and the file dialogs are upstream GPUI's; the menu bar only stores the menus.
+    (AppMenus, Windows, Always, Fallback),
+    (PopupMenu, Windows, Always, Fallback),
+    (ContextMenu, Windows, Always, Fallback),
+    (Alert, Windows, Always, Native),
+    (ActionSheet, Windows, Always, Fallback),
+    (PickDate, Windows, Always, Fallback),
+    (Share, Windows, Always, Fallback),
+    (PickFiles, Windows, Always, Native),
+    (SaveFile, Windows, Always, Native),
+    (PickImages, Windows, Always, Native),
+    (PickColour, Windows, Always, Unsupported),
+    (FileFilters, Windows, Always, Unsupported),
+    // Linux: the portal's file chooser is the only OS UI (GTK is not linked); everything else is a widget.
+    (AppMenus, Linux, Always, Fallback),
+    (PopupMenu, Linux, Always, Fallback),
+    (ContextMenu, Linux, Always, Fallback),
+    (Alert, Linux, Always, Fallback),
+    (ActionSheet, Linux, Always, Fallback),
+    (PickDate, Linux, Always, Fallback),
+    (Share, Linux, Always, Fallback),
+    (PickFiles, Linux, Always, Native),
+    (SaveFile, Linux, Always, Native),
+    (PickImages, Linux, Always, Native),
+    (PickColour, Linux, Always, Unsupported),
+    (FileFilters, Linux, Always, Unsupported),
+    // The web: no native UI yet (file input, showPicker and navigator.share land with their probes).
+    (AppMenus, Web, Always, Fallback),
+    (PopupMenu, Web, Always, Fallback),
+    (ContextMenu, Web, Always, Fallback),
+    (Alert, Web, Always, Fallback),
+    (ActionSheet, Web, Always, Fallback),
+    (PickDate, Web, Always, Fallback),
+    (Share, Web, Always, Fallback),
+    (PickFiles, Web, Always, Unsupported),
+    (SaveFile, Web, Always, Unsupported),
+    (PickImages, Web, Always, Unsupported),
+    (PickColour, Web, Always, Unsupported),
+    (FileFilters, Web, Always, Unsupported),
+    // iOS: gpui_ios's prompt and pickers are stubs until their fork patches; no widget file browser.
+    (AppMenus, Ios, Always, Fallback),
+    (PopupMenu, Ios, Always, Fallback),
+    (ContextMenu, Ios, Always, Fallback),
+    (Alert, Ios, Always, Fallback),
+    (ActionSheet, Ios, Always, Fallback),
+    (PickDate, Ios, Always, Fallback),
+    (Share, Ios, Always, Fallback),
+    (PickFiles, Ios, Always, Unsupported),
+    (SaveFile, Ios, Always, Unsupported),
+    (PickImages, Ios, Always, Unsupported),
+    (PickColour, Ios, Always, Unsupported),
+    (FileFilters, Ios, Always, Unsupported),
+    // Android: no app menu bar on phones; parallax-android's prompt and pickers are stubs until filled.
+    (AppMenus, Android, Always, Unsupported),
+    (PopupMenu, Android, Always, Fallback),
+    (ContextMenu, Android, Always, Fallback),
+    (Alert, Android, Always, Fallback),
+    (ActionSheet, Android, Always, Fallback),
+    (PickDate, Android, Always, Fallback),
+    (Share, Android, Always, Fallback),
+    (PickFiles, Android, Always, Unsupported),
+    (SaveFile, Android, Always, Unsupported),
+    (PickImages, Android, Always, Unsupported),
+    (PickColour, Android, Always, Unsupported),
+    (FileFilters, Android, Always, Unsupported),
+];
+
+/// Who draws `item` on this target, now (a probe may read the browser).
+pub fn route(item: Item) -> Route {
+    route_on(item, CURRENT_TARGET)
+}
+
+/// `item`'s route on `target`; `None` (a target Parallax has no backend for) has none.
+pub(crate) fn route_on(item: Item, target: Option<Target>) -> Route {
+    ROUTES
+        .iter()
+        .find(|(i, t, probe, _)| *i == item && Some(*t) == target && holds(*probe))
+        .map_or(Unsupported, |(.., route)| *route)
+}
+
+/// Who shows an item that can be shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Drawn {
+    Native,
+    Fallback,
+}
+
+/// Who shows `item` here, or the error its call answers when nobody can.
+pub(crate) fn require(item: Item) -> Result<Drawn, Error> {
+    match route(item) {
+        Native => Ok(Drawn::Native),
+        Fallback => Ok(Drawn::Fallback),
+        Unsupported => Err(Error::Unavailable {
+            reason: format!(
+                "no native {} and no fallback on {} yet",
+                item.name(),
+                CURRENT_TARGET.map_or("this target".into(), |target| format!("{target:?}"))
+            ),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TARGETS: [Target; 6] = [MacOs, Windows, Linux, Web, Ios, Android];
+    const ITEMS: [Item; 12] = [
+        AppMenus,
+        PopupMenu,
+        ContextMenu,
+        Alert,
+        ActionSheet,
+        PickDate,
+        Share,
+        PickFiles,
+        SaveFile,
+        PickImages,
+        PickColour,
+        FileFilters,
+    ];
+
+    #[test]
+    fn every_item_has_one_always_row_per_target() {
+        for item in ITEMS {
+            for target in TARGETS {
+                let rows = ROUTES
+                    .iter()
+                    .filter(|(i, t, p, _)| *i == item && *t == target && *p == Always)
+                    .count();
+                assert_eq!(rows, 1, "{item:?} on {target:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn route_rows() {
+        // (item, target, route): one row per kind of answer.
+        let cases = [
+            (Alert, Some(MacOs), Native),
+            (Alert, Some(Linux), Fallback),
+            (PickFiles, Some(Linux), Native),
+            (PickFiles, Some(Web), Unsupported),
+            (AppMenus, Some(Android), Unsupported),
+            (Alert, None, Unsupported),
+        ];
+        for (item, target, want) in cases {
+            assert_eq!(route_on(item, target), want, "{item:?} on {target:?}");
+        }
+    }
+}

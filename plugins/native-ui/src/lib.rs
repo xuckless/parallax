@@ -1,65 +1,53 @@
-//! native-ui: a Parallax plugin. `greeting` is answered by Java on Android (android/java), Swift on iOS (ios/) and
-//! Rust everywhere else. The native code reaches the app through `[package.metadata.parallax]` in Cargo.toml.
+//! Native OS UI for Parallax apps (docs/native-ui.md): alerts, action sheets, popup and context menus, the app's
+//! menu bar, date, file, image and colour pickers and the share sheet, each one function that is the same on every
+//! OS. [`route`] says per item and target whether the OS draws it (`Native`), a Parallax widget stands in
+//! (`Fallback`), or neither exists yet (`Unsupported`); one table decides it ([`route`]'s `ROUTES`).
+//!
+//! ```ignore
+//! parallax::widgets::init(cx);
+//! parallax_native_ui::init(cx); // after the widgets: fallbacks draw with them
+//! let answer = parallax_native_ui::alert(window, cx, Alert::new("Delete the file?")
+//!     .button(AlertButton::cancel("Cancel"))
+//!     .button(AlertButton::destructive("Delete")));
+//! cx.spawn(async move |_| match answer.await { Ok(Some(1)) => delete(), _ => {} }).detach();
+//! ```
+//!
+//! Every presenting call takes the window it shows over and answers once through its `Task`: a choice, or `None`
+//! (an empty list) when the person dismissed it. One presentation at a time: a second call while one is up answers
+//! [`Error::Busy`]. Fallbacks need the window's root view to be a [`parallax::widgets::Root`] and a theme set.
 
-#[cfg(target_os = "android")]
-mod android;
-#[cfg(target_os = "ios")]
-mod ios;
+#![warn(missing_docs)]
 
-use parallax::gpui::Window;
+mod alert;
+mod date;
+mod error;
+mod fallback;
+mod files;
+mod menu;
+mod pending;
+mod route;
+mod share;
 
-/// Why the native side gave no greeting.
-#[derive(Debug)]
-pub enum Error {
-    /// The Java or Swift call failed; the text says how.
-    Native(String),
-}
+pub use alert::{ActionSheet, Alert, AlertButton, ButtonRole, action_sheet, alert};
+pub use date::{DateMode, DatePick, pick_colour, pick_date, ColourPick};
+pub use error::Error;
+pub use files::{
+    FileFilter, FilePick, FileSource, ImageKinds, ImagePick, PickedFile, SaveFile, SavedFile,
+    pick_files, pick_images, save_file,
+};
+pub use menu::{
+    AppMenuBar, MenuItemId, NativeContextMenu, NativeContextMenuExt, NativeMenuItem, popup_menu,
+    set_app_menus,
+};
+pub use route::{Item, Route, route};
+pub use share::{Share, ShareOutcome, share};
 
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Error::Native(reason) => write!(f, "native greeting failed: {reason}"),
-        }
-    }
-}
+use parallax::gpui::App;
 
-impl std::error::Error for Error {}
-
-/// A greeting from the platform `window` runs on. Call it on the main thread, where GPUI runs.
-pub fn greeting(window: &Window) -> Result<String, Error> {
-    #[cfg(target_os = "android")]
-    return android::greeting(window);
-    #[cfg(target_os = "ios")]
-    return {
-        let _ = window;
-        ios::greeting()
-    };
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    return {
-        let _ = window;
-        Ok(rust_greeting(std::env::consts::OS))
-    };
-}
-
-/// The greeting of a target with no native code.
-#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
-fn rust_greeting(os: &str) -> String {
-    format!("Hello from Rust on {os}")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rust_greeting_table() {
-        // (OS, expected greeting)
-        let cases = [
-            ("linux", "Hello from Rust on linux"),
-            ("windows", "Hello from Rust on windows"),
-        ];
-        for (os, want) in cases {
-            assert_eq!(rust_greeting(os), want, "{os}");
-        }
-    }
+/// Sets the plugin up once per app, after `parallax::widgets::init` and before a window opens: where the alert
+/// route is `Fallback` (Linux, the web; Android and iOS until their native alert lands), GPUI's own
+/// `window.prompt` shows the widgets' alert dialog too, and the layer fallback menus open in joins every widgets
+/// `Root`.
+pub fn init(cx: &mut App) {
+    fallback::init(cx);
 }
