@@ -17,7 +17,7 @@ screen reader for every fallback item (a test checks it).
 |---|---|
 | `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
 | `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS, Windows), `label:<text>` (iOS: anything so labelled), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS), `window:`, `menu:`, `menubar:`, `share` (Windows); `a \| b` is either (the UI differs per OS version) |
-| `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button; on Android also `id:<resource-id>` and any node reading `<label>` (a list or menu row, a file, a day), `a \| b` tries each |
+| `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button; on Android also `id:<resource-id>` and any node reading `<label>` (a list or menu row, a file, a day), `a \| b` tries each; on Windows `click:<label>` clicks it by mouse |
 | `back` | the system back (Android) |
 | `hold` `<id>` | a long press on our node (Android: a context menu) |
 | `right-click` | a right click on a node (Windows: touch-inject) |
