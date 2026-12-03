@@ -476,7 +476,8 @@ jobs:
     name: gate5 ios
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: macos-latest
-    timeout-minutes: 75
+    # The widget checks relaunch the demo per row through idb: about two hours on their own.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/gate5-setup
@@ -497,8 +498,12 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
           IDB="$RUNNER_TEMP/idb/bin/idb" scripts/ios-a11y-checks.sh "$SIMULATOR"
       # Gate 8: every widget of examples/widgets by touch and keyboard through idb (docs/widgets-checks.md).
+      # On the tallest iPad simulator: the checks never scroll, and an iPhone's screen ends above the longest
+      # screens' last rows (the Lists screen ends near 950 pt), as Weston's tall output and Android's display.
       - if: ${{ !cancelled() }}
-        run: IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --device "$SIMULATOR" ios
+        run: |
+          ipad=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"].startswith("iPad")]; print(next((d["udid"] for d in ds if "13-inch" in d["name"] or "12.9-inch" in d["name"]), ds[0]["udid"]))')
+          IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --device "$ipad" ios
       - if: always()
         run: xcrun simctl shutdown all
       - if: always()
@@ -515,7 +520,8 @@ jobs:
     name: gate5 web
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # The widget checks take about 30 minutes per browser (Chromium, Firefox, Firefox with touch).
+    timeout-minutes: 150
     env:
       PLAYWRIGHT_DIR: ${{ github.workspace }}/target/playwright
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/target/playwright/browsers
