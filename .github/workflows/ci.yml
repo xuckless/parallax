@@ -189,7 +189,8 @@ jobs:
 
   # The API checks (docs/api-checks.md), on the pinned nightly of api/tools.env: the public-API snapshots in api/ must
   # match the code, cargo-semver-checks against the last published versions, and apps and plugins naming the facade
-  # only. Essentials tier: the snapshots cover the facade, widgets and motion.
+  # only. Essentials tier (a core change cascades to it): the snapshots cover every Tier A crate (API_CRATES), Android's
+  # documented for aarch64-linux-android.
   api:
     name: api
     needs: changes
@@ -198,7 +199,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: grep '^[A-Z]' api/tools.env >> "$GITHUB_ENV"
-      - run: rustup toolchain install && rustup toolchain install "$API_NIGHTLY" --profile minimal
+      - run: rustup toolchain install && rustup toolchain install "$API_NIGHTLY" --profile minimal --target aarch64-linux-android
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: api

@@ -3,8 +3,8 @@
 # here with the pinned nightly: the current crate inside the workspace (its [patch] to build/ applies), the baseline
 # in a scratch crate that depends on the published version from crates.io.
 #
-# Usage: scripts/semver-check.sh          each API_CRATES row (api/tools.env) against its newest published version
-#                                         at or below the workspace's; fails on a break the version number does not
+# Usage: scripts/semver-check.sh          each API_CRATES row (api/tools.env; `crate@target`: for that target) against
+#                                         its newest published version at or below the workspace's; fails on a break the version number does not
 #                                         allow (a break opens the next 0.N line). A crate never published is skipped.
 #        scripts/semver-check.sh --fork   parallax-gpui in build/ (scripts/apply-patches.sh) against the newest
 #                                         published fork: the sync verdict, `patch` (exit 0) or `line` (exit 1, the
@@ -47,23 +47,24 @@ vs = [v for v in sys.stdin.read().split() if key(v) <= key(sys.argv[1])]
 print(max(vs, key=key) if vs else "")' "$1"
 }
 
-# rustdoc JSON of package $2 in the workspace at manifest $1, moved to $3. Only the package itself is documented, so
-# the one JSON file in doc/ is its own.
+# rustdoc JSON of package $2 in the workspace at manifest $1, moved to $3; for target $4 when given, else the host.
+# Only the package itself is documented, so the one JSON file in doc/ is its own.
 rustdoc_json() {
-  rm -f "$work"/doc/*.json
-  cargo +"$API_NIGHTLY" rustdoc --quiet --manifest-path "$1" -p "$2" --lib --target-dir "$work" \
+  local doc=$work${4:+/$4}/doc
+  rm -f "$doc"/*.json
+  cargo +"$API_NIGHTLY" rustdoc --quiet --manifest-path "$1" -p "$2" --lib --target-dir "$work" ${4:+--target "$4"} \
     -- -Zunstable-options --output-format json --cap-lints allow || die "rustdoc failed for $2"
-  mv "$work"/doc/*.json "$3"
+  mv "$doc"/*.json "$3"
 }
 
-# rustdoc JSON of the published $1 version $2, from a scratch crate depending on exactly it, moved to $3.
+# rustdoc JSON of the published $1 version $2, from a scratch crate depending on exactly it, moved to $3; target $4.
 baseline_json() {
   local dir=$work/baseline/$1-$2
   mkdir -p "$dir/src"
   touch "$dir/src/lib.rs"
   printf '[package]\nname = "baseline"\nversion = "0.0.0"\nedition = "2024"\n\n[workspace]\n\n[dependencies]\n%s = "=%s"\n' \
     "$1" "$2" > "$dir/Cargo.toml"
-  rustdoc_json "$dir/Cargo.toml" "$1@$2" "$3"
+  rustdoc_json "$dir/Cargo.toml" "$1@$2" "$3" "${4:-}"
 }
 
 # cargo-semver-checks on two rustdoc JSON files ($2, $3) of package $1, extra flags after: exit 0 when nothing broke,
@@ -98,7 +99,9 @@ fi
 
 failed=()
 IFS=, read -ra crates <<< "$API_CRATES"
-for crate in "${crates[@]}"; do
+for row in "${crates[@]}"; do
+  crate=${row%@*} target=${row#*@}
+  [[ $target != "$row" ]] || target=
   current=$(cargo metadata --format-version 1 --no-deps \
     | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == sys.argv[1]))' "$crate")
   baseline=$(published "$crate" | at_or_below "$current")
@@ -107,8 +110,8 @@ for crate in "${crates[@]}"; do
     continue
   fi
   echo "semver-check: $crate $current against $baseline"
-  baseline_json "$crate" "$baseline" "$work/json/$crate-baseline.json"
-  rustdoc_json Cargo.toml "$crate" "$work/json/$crate-current.json"
+  baseline_json "$crate" "$baseline" "$work/json/$crate-baseline.json" "$target"
+  rustdoc_json Cargo.toml "$crate" "$work/json/$crate-current.json" "$target"
   semver "$crate" "$work/json/$crate-baseline.json" "$work/json/$crate-current.json" || failed+=("$crate")
 done
 if ((${#failed[@]})); then

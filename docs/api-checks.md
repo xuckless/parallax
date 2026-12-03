@@ -4,8 +4,9 @@ Tier A, Parallax's own API, stays source-compatible within a 0.N line; a break o
 stability policy, `docs/api-stability.md`). Two tools check it, both reading rustdoc
 JSON from one pinned nightly, and CI's `api` job runs them in the essentials tier ([ci-tiers.md](ci-tiers.md)).
 
-The pins and the crate list live in [api/tools.env](../api/tools.env): `API_CRATES` (the facade, widgets and motion),
-`API_NIGHTLY`, `CARGO_PUBLIC_API`, `CARGO_SEMVER_CHECKS`. Add a crate there to check it; bump the nightly together
+The pins and the crate list live in [api/tools.env](../api/tools.env): `API_CRATES` (every Tier A crate the facade
+re-exports: the facade, widgets, motion, platform, ext and android), `API_NIGHTLY`, `CARGO_PUBLIC_API`,
+`CARGO_SEMVER_CHECKS`. Add a crate there to check it; bump the nightly together
 with the tools (cargo-public-api's README lists which nightlies each version reads) and rewrite the snapshots.
 Why a nightly: cargo-public-api asks for one, and a pin keeps the JSON format fixed (stable with `RUSTC_BOOTSTRAP=1`
 also writes rustdoc JSON, but its format moves with every toolchain bump).
@@ -16,8 +17,11 @@ also writes rustdoc JSON, but its format moves with every toolchain bump).
 impls left out) to `api/<crate>.txt`, checked in. A change that moves a Tier A API rewrites its snapshot in the same
 commit, so every review shows the API diff. `--check` (CI) fails with the diff when a snapshot is stale.
 
-- Host only (Linux): `cfg`-gated items of other targets are not in the snapshot.
-- The facade's `pub use gpui` shows as one line: GPUI (Tier B) is not snapshotted.
+- On the host (Linux), except a row written `crate@target`: `parallax-android@aarch64-linux-android` is documented
+  for Android, since all its API is `cfg(target_os = "android")` (the nightly needs that target: `rustup target add
+  --toolchain "$API_NIGHTLY" aarch64-linux-android`). Other `cfg`-gated items of other targets are not snapshotted.
+- The facade's `pub use` of a crate shows as one line (cargo-public-api does not expand other crates), so each crate
+  behind the facade has its own row. GPUI (Tier B) is not snapshotted.
 
 ## Semver: cargo-semver-checks
 
@@ -39,7 +43,7 @@ Exit 2 from either script: it could not check (a tool or the nightly missing, a 
 
 ```sh
 . api/tools.env
-rustup toolchain install "$API_NIGHTLY" --profile minimal
+rustup toolchain install "$API_NIGHTLY" --profile minimal --target aarch64-linux-android
 cargo install --locked cargo-public-api --version "$CARGO_PUBLIC_API"
 cargo install --locked cargo-semver-checks --version "$CARGO_SEMVER_CHECKS"
 scripts/apply-patches.sh
