@@ -43,6 +43,7 @@ use crate::{
 
 /// Events emitted by the [`SliderState`].
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SliderEvent {
     /// A pointer or finger picked up a thumb, before its first change (Flutter's `onChangeStart`): pause a media
     /// seek here.
@@ -692,6 +693,7 @@ struct SliderView {
 /// pointer over a thumb, or over the slider for the track and range), `Pressed` (a pointer or finger holds a thumb:
 /// that thumb, the track and the range), `FocusVisible` (a thumb focused from the keyboard), `Disabled`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SliderPart {
     Track,
     Range,
@@ -703,6 +705,7 @@ const SLIDER_GROUP: &str = "parallax-slider";
 
 /// The transitions a slider runs, from the theme's `motion.toggle`; reduced motion still lands them at once.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SliderMotion {
     /// The thumbs' slide to a new value after a key, click or screen reader step (a held thumb follows the pointer
     /// at once).

@@ -35,15 +35,19 @@ impl Render for Harness {
             .gap(px(10.))
             .child((self.build)(
                 Card::new("trip")
-                    .label("Lisbon trip")
+                    .accessibility_label("Lisbon trip")
                     .header("Lisbon")
                     .child("Three days by the sea")
                     .on_click(move |_, _, _| presses.set(presses.get() + 1)),
             ))
-            .child(Card::new("note").label("Note").child("Plain card"))
+            .child(
+                Card::new("note")
+                    .accessibility_label("Note")
+                    .child("Plain card"),
+            )
             .child(
                 Card::new("off")
-                    .label("Off")
+                    .accessibility_label("Off")
                     .disabled(true)
                     .on_click(|_, _, _| {}),
             )

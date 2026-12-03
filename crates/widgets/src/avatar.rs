@@ -82,6 +82,7 @@ impl AvatarStatus {
 
 /// An avatar's pieces, for [`Avatar::part`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AvatarPart {
     /// The round box (GPUI's [`Styled`] on the avatar styles it too).
     Root,
@@ -95,7 +96,7 @@ pub enum AvatarPart {
 
 /// The initials of a name: the first letters of its first two words, or its first two letters (gpui-kit's
 /// `extract_text_initials`), upper case.
-pub fn initials(name: &str) -> String {
+pub(crate) fn initials(name: &str) -> String {
     let words: String = name
         .split_whitespace()
         .filter_map(|word| word.chars().next())
@@ -362,9 +363,18 @@ impl AvatarGroup {
     }
 
     /// The group's accessible name (a list of the people, "Alice, Bob and 3 more").
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 }
 
@@ -375,7 +385,7 @@ impl Styled for AvatarGroup {
 }
 
 /// How many avatars show and how many the "+N" counts: (shown, more).
-pub fn group_split(count: usize, limit: usize) -> (usize, usize) {
+pub(crate) fn group_split(count: usize, limit: usize) -> (usize, usize) {
     let shown = count.min(limit);
     (shown, count - shown)
 }

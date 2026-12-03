@@ -39,7 +39,7 @@ impl Render for Harness {
         let c = self.counters.clone();
         let (open, delete, archive) = (c.clone(), c.clone(), c.clone());
         let list = List::new("settings")
-            .label("Settings")
+            .accessibility_label("Settings")
             .list_style(ListStyle::InsetGrouped)
             .section(
                 ListSection::new("network")

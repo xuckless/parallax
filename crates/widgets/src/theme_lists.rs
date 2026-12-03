@@ -16,6 +16,7 @@ use crate::swipe::Dismiss;
 
 /// How a pull to refresh looks and when it fires: Flutter's `RefreshIndicator.adaptive` picks per platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RefreshStyle {
     /// Material's `RefreshIndicator`: a spinner slides over the content; it fires when the finger lifts past the
     /// trigger distance (a quarter of the viewport).
@@ -38,6 +39,7 @@ pub enum Trigger {
 
 /// One row of [`RefreshStyle::rule`]: everything the refresh state machine and its indicator read.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct RefreshRule {
     pub trigger: Trigger,
     /// Whether the content moves down by the indicator while refreshing (`Inset`, iOS) or the indicator floats over
@@ -86,6 +88,7 @@ impl RefreshStyle {
 
 /// Sizes of lists, scroll views, cards and avatars.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ListTokens {
     /// A row's least height (also at least `size.min_touch_target`): Cupertino's 44, Material's one-line 56 is a
     /// preset away.

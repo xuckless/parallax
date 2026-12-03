@@ -28,6 +28,7 @@ const GROUP: &str = "parallax-card";
 
 /// A card's pieces, for [`Card::part`] and [`Card::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CardPart {
     /// The surface: fill, border, radius, shadow, the focus ring (GPUI's [`Styled`] on the card styles it too).
     Root,
@@ -43,6 +44,7 @@ pub enum CardPart {
 
 /// The transitions a card runs; defaults from `theme.motion`. Change them with [`Card::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct CardMotion {
     /// A pressable card's fill following the pointer (`theme.motion.hover`).
     pub highlight: Transition,
@@ -149,9 +151,18 @@ impl Card {
     }
 
     /// The card's accessible name (a pressable card's button label; a group's name).
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// The identifier accessibility clients and UI tests see for the card.

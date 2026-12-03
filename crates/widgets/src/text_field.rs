@@ -13,7 +13,7 @@
 
 mod blink_cursor;
 mod element;
-pub mod keys;
+mod keys;
 mod look;
 mod mask_pattern;
 mod parts;
@@ -48,7 +48,8 @@ use crate::state_style::{PartStyles, State};
 use crate::{ActiveTheme as _, StyledExt as _};
 use blink_cursor::BlinkCursor;
 use element::{Shaped, ShapedField, TextElement};
-use keys::{Chord, Command, Family, Unit};
+pub use keys::Chord;
+use keys::{Command, Family, Unit};
 use parts::PartLooks;
 use undo::UndoHistory;
 
@@ -64,6 +65,7 @@ pub fn bind_keys(cx: &mut App) {
 
 /// What a field tells its app.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum TextFieldEvent {
     /// The user changed the text (typing, the IME, paste, cut, undo, a screen reader); [`TextField::text`] has it.
     Change,

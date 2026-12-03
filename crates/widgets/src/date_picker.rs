@@ -73,6 +73,7 @@ impl Granularity {
 
 /// Events emitted by [`DatePickerState`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DatePickerEvent {
     /// The user committed a value: a picked day, a range's second end, a preset, a typed date, an edited time, or a
     /// clear.
@@ -607,6 +608,7 @@ type TimeCustomizer = Rc<dyn Fn(TimeField) -> TimeField>;
 /// (docs/widgets-styling.md). The calendar and the typed fields take their own parts through
 /// [`DatePicker::calendar`], [`DatePicker::field`] and [`DatePicker::time_field`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DatePickerPart {
     /// The trigger button's visible box ([`DateEntry::Button`]); `Selected` while the calendar shows, `Disabled`.
     Trigger,
@@ -626,6 +628,7 @@ pub enum DatePickerPart {
 /// calendar's month change is [`CalendarMotion::page`](crate::CalendarMotion), through [`DatePicker::calendar`]; the
 /// bottom sheet moves by the dialog's motion.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct DatePickerMotion {
     /// The popover fading in (`theme.motion.open`).
     pub open: Transition,
@@ -1088,7 +1091,7 @@ impl RenderOnce for DatePicker {
         let sheet_content = content.clone();
         let sheet_trigger = trigger_focus.clone();
         let popover = Popover::new(self.id.clone())
-            .label(self.label.clone())
+            .accessibility_label(self.label.clone())
             .part(PopoverPart::Surface, move |mut s| {
                 s.style().refine(&surface);
                 s

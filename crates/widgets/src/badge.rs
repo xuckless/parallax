@@ -47,6 +47,7 @@ pub enum BadgeCorner {
 
 /// A badge's pieces, for [`Badge::part`]. GPUI's `Styled` on the badge styles the box around its child.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BadgePart {
     /// The badge's shape: fill, size, radius, where it sits.
     Badge,
@@ -56,6 +57,7 @@ pub enum BadgePart {
 
 /// The transitions a badge runs; defaults from `theme.motion`. Change them with [`Badge::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct BadgeMotion {
     /// Fading in when it appears and out when it goes (`theme.motion.open`).
     pub show: Transition,

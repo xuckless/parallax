@@ -38,6 +38,7 @@ use crate::{
 
 /// A spinner's pieces, for [`Spinner::part`]. A painted part's colour is its style's text colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SpinnerPart {
     /// The ring behind a determinate circular spinner.
     Track,
@@ -47,6 +48,7 @@ pub enum SpinnerPart {
 
 /// The transitions a spinner runs; defaults from `theme.feedback`. Change them with [`Spinner::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SpinnerMotion {
     /// A shown value moving to a new one (`theme.feedback.motion.progress`).
     pub value: Transition,

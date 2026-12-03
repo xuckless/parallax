@@ -34,6 +34,7 @@ use crate::{
 
 /// What a [`SelectState`] tells its subscribers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SelectEvent {
     /// The user chose another option (its index), or cleared the choice (`None`).
     Change(Option<usize>),

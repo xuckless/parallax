@@ -31,6 +31,7 @@ use crate::{
 
 /// A skeleton's pieces, for [`Skeleton::part`]. GPUI's `Styled` on the skeleton styles its box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SkeletonPart {
     /// One grey shape (each line of a text skeleton).
     Bone,
@@ -52,6 +53,7 @@ pub enum SkeletonShape {
 /// The transitions a skeleton runs; defaults from `theme.feedback.skeleton`. Change them with
 /// [`Skeleton::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SkeletonMotion {
     /// One pulse (there and back) or one sweep, and its curve.
     pub cycle: Timing,

@@ -138,6 +138,7 @@ pub enum SelectionMode {
 
 /// What a virtual list tells the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VirtualListEvent {
     /// The row was clicked, tapped or had Enter pressed on it (React Aria's `onAction`).
     Activate(RowIndex),
@@ -256,7 +257,7 @@ impl Layout {
 
 /// A key that moves the highlight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Move {
+pub(crate) enum Move {
     Up,
     Down,
     PageUp,
@@ -712,9 +713,18 @@ impl VirtualList {
     }
 
     /// The list's accessible name.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// The identifier accessibility clients and UI tests see for the list (its refresh button: the id and `-refresh`).
@@ -1301,7 +1311,7 @@ mod tests {
             let (built, refreshes) = (self.built.clone(), self.refreshes.clone());
             let deleted = self.deleted.clone();
             let list = VirtualList::new("inbox", &self.state)
-                .label("Inbox")
+                .accessibility_label("Inbox")
                 .size_full()
                 .row(move |ix, _, _| {
                     built.set(built.get() + 1);

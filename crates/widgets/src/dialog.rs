@@ -171,6 +171,7 @@ pub enum KeyboardBehavior {
 
 /// Why a dialog closed, as `on_close` hears it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CloseReason {
     /// Escape, the close button, or a control that dispatched [`Cancel`].
     Cancel,
@@ -187,6 +188,7 @@ pub enum CloseReason {
 
 /// A dialog's or sheet's pieces, for [`Dialog::part`] and [`Dialog::part_state`] (docs/widgets-styling.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DialogPart {
     /// The dimming layer over the window.
     Scrim,
@@ -212,6 +214,7 @@ pub enum DialogPart {
 /// The transitions a dialog or sheet runs; defaults from `theme.motion`. Change them with [`Dialog::motion`]. Reduce
 /// motion still applies (parallax-motion's table).
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct DialogMotion {
     /// Appearing: a dialog's fade, a sheet's slide (`theme.motion.open`).
     pub enter: Transition,

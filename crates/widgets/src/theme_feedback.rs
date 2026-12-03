@@ -17,6 +17,7 @@ use crate::{Appearance, ColorTokens, swipe::Dismiss};
 
 /// A status: what a toast or badge says about its message. Picks a [`StatusColors`] row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Status {
     /// No particular status: the surface's colours.
     Neutral,
@@ -35,6 +36,7 @@ pub struct StatusColor {
 
 /// Colour per [`Status`], one field each.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct StatusColors {
     pub neutral: StatusColor,
     pub info: StatusColor,
@@ -87,6 +89,7 @@ impl StatusColors {
 
 /// Toasts: their box, the stack (gpui-kit's Sonner geometry) and how long one stays.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ToastTokens {
     /// A toast's width, capped by the window (Sonner's 356).
     pub width: Pixels,
@@ -110,6 +113,7 @@ pub struct ToastTokens {
 
 /// A progress bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ProgressTokens {
     /// Bar thickness (Material's `_kLinearProgressIndicatorHeight`, 4).
     pub height: Pixels,
@@ -119,6 +123,7 @@ pub struct ProgressTokens {
 
 /// The spinner's two looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SpinnerLook {
     /// Material's circular indicator: an arc that grows, shrinks and turns.
     Circular,
@@ -128,6 +133,7 @@ pub enum SpinnerLook {
 
 /// The spinner: which look, its size and timing.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct SpinnerTokens {
     pub look: SpinnerLook,
     /// Diameter (Cupertino's radius 10 → 20).
@@ -142,6 +148,7 @@ pub struct SpinnerTokens {
 
 /// How a skeleton shows it is loading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SkeletonEffect {
     /// Fades between full and half opacity (gpui-kit's skeleton).
     Pulse,
@@ -151,6 +158,7 @@ pub enum SkeletonEffect {
 
 /// Skeleton placeholders.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct SkeletonTokens {
     pub effect: SkeletonEffect,
     /// One pulse or sweep (gpui-kit pulses over 2 s, flutter_animate sweeps over 1 s).
@@ -165,6 +173,7 @@ pub struct SkeletonTokens {
 
 /// Badges (Flutter's Material 3 `Badge`).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct BadgeTokens {
     /// A dot's diameter (`smallSize`, 6).
     pub dot: Pixels,
@@ -182,6 +191,7 @@ pub struct BadgeTokens {
 /// The transitions the feedback widgets run by default: toast enter, exit, stack reflow and swipe; a progress
 /// value change. A widget's `<Widget>Motion` starts from these.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct FeedbackMotionTokens {
     /// A toast coming in (gpui-kit's Sonner 400 ms).
     pub toast_enter: Transition,
@@ -197,6 +207,7 @@ pub struct FeedbackMotionTokens {
 
 /// `theme.feedback`: toasts, progress, spinner, skeleton and badge.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct FeedbackTokens {
     pub status: StatusColors,
     pub toast: ToastTokens,

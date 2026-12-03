@@ -949,6 +949,7 @@ impl EntityInputHandler for Segments {
 
 /// A semantic notification from a [`TimeFieldState`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TimeFieldEvent {
     /// Keyboard (or screen reader) editing changed the time.
     Change(Time),
@@ -1114,6 +1115,7 @@ impl FieldLook {
 /// A segmented field's pieces ([`TimeField`], [`DateField`](crate::DateField)), for their `part` and `part_state`
 /// builders (docs/widgets-styling.md). The fields run no transitions, so they have no motion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FieldPart {
     /// The visible box: fill, outline, radius, padding, height. States: `FocusVisible` (focused), `Invalid`,
     /// `Disabled`.
@@ -1128,6 +1130,7 @@ pub enum FieldPart {
 
 /// What a segment shows, for the `render_segment` slot.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SegmentCell {
     pub segment: Segment,
     /// The displayed value (the hour on the field's clock; 0 AM, 1 PM), `None` while empty.

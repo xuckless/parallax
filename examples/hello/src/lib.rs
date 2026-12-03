@@ -77,12 +77,12 @@ fn hello_theme(behaviour: &parallax::parallax_platform::behaviour::Behaviour) ->
     for (token, colour) in colours {
         *token = rgb(colour).into();
     }
-    theme.size.controls[ControlSize::Medium as usize] = ControlMetrics {
-        height: px(48.),
-        padding_x: px(6.),
-        gap: theme.size.control(ControlSize::Medium).gap,
-        font_size: px(22.),
-    };
+    theme.size.controls[ControlSize::Medium as usize] = ControlMetrics::new(
+        px(48.),
+        px(6.),
+        theme.size.control(ControlSize::Medium).gap,
+        px(22.),
+    );
     // A steady caret: the pixel checks look for it at any moment, never between blinks.
     theme.motion.caret_blink = CursorBlink::Steady;
     theme
@@ -120,7 +120,8 @@ pub fn watch_field<V: 'static>(field: &Entity<TextField>, cx: &mut Context<V>) -
                 field.read(cx).text().len()
             );
         }
-        TextFieldEvent::Change | TextFieldEvent::Focus | TextFieldEvent::Blur => {}
+        // Change, Focus, Blur and any event a later release adds (`TextFieldEvent` is `#[non_exhaustive]`).
+        _ => {}
     })
 }
 

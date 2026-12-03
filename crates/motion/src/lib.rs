@@ -2,6 +2,8 @@
 //!
 //! One module per area, each with its own doc (listed in docs/motion.md); the common types are re-exported here.
 
+#![warn(missing_docs)]
+
 pub mod curves; // curves.dart + tween.dart: Curve, every Flutter curve, Lerp for GPUI types, Tween
 pub use curves::{Animatable, Curve, Curves, Lerp, Tween};
 pub mod chain; // flutter_animate chains as data + Reanimated entering/exiting presets, Presence
@@ -29,6 +31,7 @@ pub use implicit::{
 
 /// Errors of parallax-motion: one enum for the crate (curves and tweens, controllers, the navigator, heroes).
 #[derive(Clone, Debug, thiserror::Error, PartialEq)]
+#[non_exhaustive]
 pub enum Error {
     /// An `AnimationController` method that needs a duration ran on a controller with none (Flutter's
     /// "AnimationController.forward() called with no default duration.").

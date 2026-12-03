@@ -11,7 +11,7 @@ use gpui::{Refineable as _, StyleRefinement, Styled, prelude::FluentBuilder};
 
 /// An app's change to a widget value built from the theme (its `<Widget>Motion`): `.motion(|m| m.open(spring))`.
 /// `Fn`, not `FnOnce`: a list or a toast host applies its one override to every row or toast it draws.
-pub type Customize<T> = std::rc::Rc<dyn Fn(T) -> T>;
+pub(crate) type Customize<T> = std::rc::Rc<dyn Fn(T) -> T>;
 
 /// The styling contract's builders on a widget, one signature everywhere (docs/widgets-styling.md): `part`,
 /// `part_state` and, when the widget animates, `motion`. Arguments: the widget type, its part enum, the path of its
@@ -64,6 +64,7 @@ pub(crate) use stylable;
 /// Declaration order is the layering order: a later state wins over an earlier one where both set a field, and
 /// `Disabled` is last. Add a state where it belongs in that order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum State {
     /// The pointer is over it (never set by a touch).
     Hovered,
@@ -95,7 +96,7 @@ pub enum State {
 
 /// An app's styles for a widget's parts: one per part, and one per (part, state). `P` is the widget's
 /// `<Widget>Part` enum. Built with `.part(…)` and `.part_state(…)` on the widget, read when it renders.
-pub struct PartStyles<P> {
+pub(crate) struct PartStyles<P> {
     // (part, state or none for the part's base style, style); a few rows, so a list beats a map.
     rows: Vec<(P, Option<State>, StyleRefinement)>,
 }

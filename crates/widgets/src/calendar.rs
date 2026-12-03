@@ -247,6 +247,7 @@ impl DateBounds {
     }
 }
 
+#[non_exhaustive]
 pub enum CalendarEvent {
     /// A complete value was picked: a day, or a range's second end.
     Selected(Date),
@@ -846,6 +847,7 @@ impl Render for CalendarState {
 
 /// The semantic kind of a calendar control rendered by [`Calendar`]: what [`Calendar::label`] is asked to name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CalendarItemKind {
     /// The previous month (day view) or page of years: its accessible name.
     Previous,
@@ -986,6 +988,7 @@ const DAY_GROUP: &str = "parallax-calendar-day";
 
 /// A calendar's pieces, for [`Calendar::part`] and [`Calendar::part_state`] (docs/widgets-styling.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CalendarPart {
     /// The header row: previous, the month and year toggles (or the shown months' names), next.
     Header,
@@ -1012,6 +1015,7 @@ pub enum CalendarPart {
 
 /// The transitions a calendar runs; defaults from `theme.motion`. Change them with [`Calendar::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct CalendarMotion {
     /// A new page fading in: another month, page of years, or view (`theme.motion.open`).
     pub page: Transition,
@@ -1034,6 +1038,7 @@ impl CalendarMotion {
 
 /// What a day cell shows, for [`Calendar::day`]'s slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DayCell {
     pub date: civil::Date,
     /// A picked day, or a picked range's end.

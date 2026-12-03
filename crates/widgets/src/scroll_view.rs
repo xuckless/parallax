@@ -62,6 +62,7 @@ pub type IndicatorSlot = Rc<dyn Fn(RefreshState, f32, &mut Window, &mut App) -> 
 
 /// A scroll view's pieces, for [`ScrollView::part`] and [`ScrollView::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScrollViewPart {
     /// The outer box (GPUI's [`Styled`] on the scroll view styles it too).
     Root,
@@ -75,6 +76,7 @@ pub enum ScrollViewPart {
 
 /// The transitions a scroll view runs; defaults from `theme.motion`. Change them with [`ScrollView::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ScrollViewMotion {
     /// The indicator moving to where it rests while refreshing, and the content making room for it
     /// (`theme.motion.refresh_snap`).
@@ -521,9 +523,18 @@ impl ScrollView {
     }
 
     /// The scroll view's accessible name.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// The identifier accessibility clients and UI tests see for the scroll view (its refresh button: the id and `-refresh`).

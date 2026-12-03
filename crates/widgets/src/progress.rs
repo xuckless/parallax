@@ -36,6 +36,7 @@ use crate::{
 
 /// A progress bar's pieces, for [`ProgressBar::part`]. GPUI's `Styled` on the bar styles its box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProgressPart {
     /// The whole length behind the value.
     Track,
@@ -47,6 +48,7 @@ pub enum ProgressPart {
 
 /// The transitions a progress bar runs; defaults from `theme.feedback`. Change them with [`ProgressBar::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ProgressMotion {
     /// The value moving to a new one (`theme.feedback.motion.progress`).
     pub value: Transition,

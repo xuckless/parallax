@@ -42,6 +42,7 @@ impl Appearance {
 /// Every look value a widget reads. Build one from a preset ([`Theme::neutral`]) and change any field; set it with
 /// [`Theme::set`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Theme {
     pub appearance: Appearance,
     pub colors: ColorTokens,

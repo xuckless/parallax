@@ -20,6 +20,7 @@ use crate::{LayoutDirection, layout_direction::Mirror};
 /// Flutter `Dismissible`'s release rule and its constants, as theme data (`ListTokens::swipe_dismiss`,
 /// `ToastTokens::swipe_dismiss`).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Dismiss {
     /// `_kDismissThreshold`: the fraction of its size a drag must pass to dismiss without a fling.
     pub threshold: f32,
@@ -62,7 +63,7 @@ pub enum SwipeSide {
 
 /// Where a row with swipe actions is.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Swipe {
+pub(crate) enum Swipe {
     /// At rest, closed.
     Closed,
     /// A finger drags it: `from` is where it rested when the drag started (offset px, positive to the right), `drag`
@@ -76,7 +77,7 @@ pub enum Swipe {
 
 /// One row's geometry: its width and the width of each side's actions, in physical (left, right) order.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SwipeGeometry {
+pub(crate) struct SwipeGeometry {
     pub row_width: f32,
     pub left: f32,
     pub right: f32,
@@ -89,7 +90,7 @@ pub struct SwipeGeometry {
 
 /// Where a released row goes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Settle {
+pub(crate) enum Settle {
     /// To this offset (0 closed, `left` or `-right` open).
     Rest(f32),
     /// Off the row's edge on this physical side (`true`: right), running that side's outermost action.
@@ -160,7 +161,7 @@ impl SwipeGeometry {
 
 impl Swipe {
     /// The offset this resting state shows (a drag's offset comes from [`SwipeGeometry::offset`]).
-    pub fn rest(self, geometry: &SwipeGeometry, direction: LayoutDirection) -> f32 {
+    pub(crate) fn rest(self, geometry: &SwipeGeometry, direction: LayoutDirection) -> f32 {
         match self {
             Swipe::Closed => 0.,
             Swipe::Dragging { from, drag } => geometry.offset(from, drag),
@@ -188,12 +189,12 @@ impl Mirror for SwipeSide {
 }
 
 /// Whether `side`'s actions sit on the physical right in `direction`.
-pub fn physical_right(side: SwipeSide, direction: LayoutDirection) -> bool {
+pub(crate) fn physical_right(side: SwipeSide, direction: LayoutDirection) -> bool {
     direction.mirror(side) == SwipeSide::Trailing
 }
 
 /// The logical side whose actions show on the physical left (`right` false) or right in `direction`.
-pub fn side_on(right: bool, direction: LayoutDirection) -> SwipeSide {
+pub(crate) fn side_on(right: bool, direction: LayoutDirection) -> SwipeSide {
     direction.mirror(match right {
         true => SwipeSide::Trailing,
         false => SwipeSide::Leading,

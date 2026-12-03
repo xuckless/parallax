@@ -49,6 +49,7 @@ type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 /// A popover's pieces, for [`Popover::part`] and [`Popover::part_state`]. The trigger is the app's element, and GPUI's
 /// [`Styled`] on the popover styles the box around it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PopoverPart {
     /// The dialog panel: fill, border, radius, shadow, padding, size.
     Surface,
@@ -56,6 +57,7 @@ pub enum PopoverPart {
 
 /// The transitions a popover runs; defaults from `theme.motion`. Change them with [`Popover::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct PopoverMotion {
     /// The content fading in (`theme.motion.open`).
     pub open: Transition,
@@ -367,9 +369,18 @@ impl Popover {
     }
 
     /// The name screen readers give the popover's dialog.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// A stable identifier for the popover's dialog node, visible outside the process (UIA `AutomationId`,

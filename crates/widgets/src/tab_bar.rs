@@ -30,6 +30,7 @@ type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A tab bar's pieces, for [`TabBar::part`] and [`TabBar::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TabBarPart {
     /// The bar, safe area included: background, top border (a rail's end border).
     Root,
@@ -48,6 +49,7 @@ pub enum TabBarPart {
 /// The transitions a tab bar runs; defaults from `theme.motion`. Change them with [`TabBar::motion`]. Hiding on
 /// scroll follows the scroll and runs no transition.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct TabBarMotion {
     /// The selected item's pill growing from its centre (`theme.motion.indicator`; Material 3's active indicator).
     pub indicator: Transition,

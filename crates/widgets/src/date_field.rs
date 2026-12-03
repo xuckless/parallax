@@ -18,6 +18,7 @@ use crate::{State, StateStyle};
 
 /// A semantic notification from a [`DateFieldState`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DateFieldEvent {
     /// Typing or stepping changed the field: the date once every segment is set, else `None`.
     Change(Option<civil::Date>),

@@ -39,6 +39,7 @@ use crate::{
 
 /// What a [`ComboboxState`] tells its subscribers.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ComboboxEvent {
     /// The choice changed: an option was chosen (its index; the text is now its label), or the choice was cleared
     /// (`None`: the text was cleared, the clear button pressed, or custom text committed).

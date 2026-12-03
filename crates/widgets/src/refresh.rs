@@ -21,6 +21,7 @@ use crate::theme_lists::{RefreshRule, Trigger};
 
 /// Where a pull to refresh is.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum RefreshState {
     /// No pull: the indicator is hidden.
     Idle,
@@ -37,7 +38,7 @@ pub enum RefreshState {
 
 /// What happened to a pull.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum RefreshInput {
+pub(crate) enum RefreshInput {
     /// A touch or trackpad drag moved by `delta` (positive pulls down) while the content was at (or past) its top
     /// (`at_top`).
     Pull { delta: Pixels, at_top: bool },
@@ -53,7 +54,7 @@ pub enum RefreshInput {
 
 /// What the scroll view does after a transition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RefreshEffect {
+pub(crate) enum RefreshEffect {
     None,
     /// Run the app's refresh; `haptic`: a pull fired it on a style with a haptic (Cupertino).
     Refresh {
@@ -64,7 +65,7 @@ pub enum RefreshEffect {
 impl RefreshState {
     /// The state after `input`, and what to do: state × input → next. `viewport` is the scroll view's height (a
     /// Material trigger is a fraction of it).
-    pub fn next(
+    pub(crate) fn next(
         self,
         input: RefreshInput,
         rule: &RefreshRule,

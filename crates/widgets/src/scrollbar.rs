@@ -132,7 +132,7 @@ impl ScrollbarMode {
 
 /// gpui-kit's `wants_visible`: shown always, while dragged, while hovered in hover mode, or within `idle` of the
 /// last scroll.
-pub fn wants_visible(
+pub(crate) fn wants_visible(
     mode: ScrollbarMode,
     hovered: bool,
     dragging: bool,
@@ -149,7 +149,7 @@ pub fn wants_visible(
 /// The same longitudinal geometry drives painting, track clicks and dragging (gpui-kit's `ThumbGeometry`).
 /// `length` excludes the inset, while `travel` excludes the full logical thumb.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ThumbGeometry {
+pub(crate) struct ThumbGeometry {
     pub origin: Pixels,
     pub inset: Pixels,
     pub length: Pixels,
@@ -194,7 +194,7 @@ impl ThumbGeometry {
 }
 
 /// A click on the track: one page (the viewport less a line, as browsers) toward the click, clamped.
-pub fn page_toward(
+pub(crate) fn page_toward(
     offset: Pixels,
     thumb_start: Pixels,
     click: Pixels,
@@ -240,6 +240,7 @@ impl Scrollbars {
 
 /// A scrollbar's pieces, for [`Scrollbar::part`] and [`Scrollbar::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScrollbarPart {
     /// The track (its background shows only in `Always` mode by default).
     Track,
@@ -249,6 +250,7 @@ pub enum ScrollbarPart {
 
 /// The transitions a scrollbar runs; defaults from `theme.motion`.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ScrollbarMotion {
     /// Fading in (`theme.motion.open`).
     pub show: Transition,

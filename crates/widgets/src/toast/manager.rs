@@ -21,6 +21,7 @@ pub type ToastId = SharedString;
 
 /// Why a toast went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ToastCloseReason {
     /// Its time ran out.
     Timeout,
@@ -62,6 +63,7 @@ pub enum PauseReason {
 
 /// A toast's phase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Life {
     /// Waiting for room (queue mode).
     Queued,

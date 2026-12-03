@@ -78,6 +78,7 @@ pub enum Separators {
 
 /// A mark at a row's trailing end.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Accessory {
     /// The row opens something (UIKit's `disclosureIndicator`); mirrored in right-to-left layouts.
     Chevron,
@@ -130,6 +131,7 @@ impl SwipeAction {
 /// A list's, section's or row's pieces, for `.part` and `.part_state` on [`List`], [`ListSection`] or [`ListRow`]
 /// (a list's part styles reach every section and row in it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ListPart {
     /// The list's outer box.
     List,
@@ -162,6 +164,7 @@ pub enum ListPart {
 
 /// The transitions a row runs; defaults from `theme.motion`. Change them with `.motion` on [`List`] or [`ListRow`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ListMotion {
     /// The row's background following the pointer, a press and selection (`theme.motion.hover`).
     pub highlight: Transition,
@@ -273,9 +276,18 @@ impl List {
     }
 
     /// The list's accessible name.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// The identifier accessibility clients and UI tests see for the list.

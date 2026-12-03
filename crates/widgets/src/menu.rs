@@ -723,6 +723,7 @@ enum Stage {
 /// The visible pieces of a menu, each styled with [`MenuBuilder::part`] (docs/widgets-styling.md). Extend with a
 /// variant per new piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MenuPart {
     /// Each level's panel: the root menu and every submenu. The menu's own `Styled` calls style it too.
     Surface,
@@ -747,6 +748,7 @@ pub enum MenuPart {
 /// Every transition a menu runs (docs/widgets-styling.md), from the theme's motion tokens unless the app sets one
 /// with [`MenuBuilder::motion`]. Reduce motion still applies to each.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct MenuMotion {
     /// The menu fading in.
     pub open: Transition,

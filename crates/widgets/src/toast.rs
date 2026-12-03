@@ -35,9 +35,8 @@ use web_time::Instant;
 
 mod manager;
 
-pub use manager::{
-    Life, PauseReason, Pushed, ToastCloseReason, ToastId, ToastManager, ToastMode, stack_geometry,
-};
+pub use manager::{Life, ToastCloseReason, ToastId, ToastMode};
+pub(crate) use manager::{PauseReason, ToastManager, stack_geometry};
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection,
@@ -64,6 +63,7 @@ type CloseHandler = Rc<dyn Fn(ToastCloseReason, &mut Window, &mut App)>;
 
 /// A toast's pieces, for [`Toast::part`] and [`ToastConfig::part`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ToastPart {
     /// The box that holds every toast (placed at the configured corner). GPUI's `Styled` on [`ToastConfig`] too.
     Region,
@@ -82,6 +82,7 @@ pub enum ToastPart {
 /// The transitions toasts run; defaults from `theme.feedback.motion`. Change them per toast with [`Toast::motion`]
 /// or for every toast with [`ToastConfig::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ToastMotion {
     /// Coming in: fades in and slides from its edge.
     pub enter: Transition,
@@ -127,6 +128,7 @@ impl ToastMotion {
 
 /// What a toast shows before its text.
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum ToastIcon {
     /// Its status's glyph (none for `Status::Neutral`).
     Status,
@@ -401,9 +403,18 @@ impl ToastConfig {
     }
 
     /// The toast region's name for screen readers (default "Notifications").
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    pub fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// The close buttons' name for screen readers (default "Close").

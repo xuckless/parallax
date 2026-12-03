@@ -16,6 +16,7 @@ use crate::text_field::CursorBlink;
 
 /// Colour roles. Widgets name a role, never a colour; a preset fills every role.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ColorTokens {
     /// The window's background.
     pub background: Hsla,
@@ -135,15 +136,33 @@ pub enum ControlSize {
 
 /// A control size's metrics: its visible height, inner padding, gap between children and font size.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ControlMetrics {
+    /// The control's visible height (its hit area is still at least `SizeTokens::min_touch_target`).
     pub height: Pixels,
+    /// Space between the control's edge and its content, left and right.
     pub padding_x: Pixels,
+    /// Space between the control's children (an icon and its label).
     pub gap: Pixels,
+    /// The label's font size.
     pub font_size: Pixels,
+}
+
+impl ControlMetrics {
+    /// One control size's metrics; the theme's presets build theirs with it.
+    pub const fn new(height: Pixels, padding_x: Pixels, gap: Pixels, font_size: Pixels) -> Self {
+        ControlMetrics {
+            height,
+            padding_x,
+            gap,
+            font_size,
+        }
+    }
 }
 
 /// Sizes: control metrics per [`ControlSize`], the touch-target minimum, lines and overlay spacing.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct SizeTokens {
     /// Small, medium and large, in [`ControlSize`] order. Read with [`SizeTokens::control`].
     pub controls: [ControlMetrics; 3],
@@ -180,6 +199,7 @@ pub struct SizeTokens {
 
 /// Dialog and sheet sizes (dialog.rs); each still fits the window's visible area.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct DialogMetrics {
     /// A centred dialog's width (gpui-kit component `Dialog`'s 448 px).
     pub width: Pixels,
@@ -192,6 +212,7 @@ pub struct DialogMetrics {
 /// The sizes of the navigation chrome (app_bar.rs, tab_bar.rs, tabs.rs, segmented.rs). Heights are the visible bar,
 /// without the safe area the bar adds below or above it; each item's hit area is still at least `min_touch_target`.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct NavMetrics {
     /// An app bar's toolbar row (Material's 56 px small top app bar; iOS's is 44).
     pub app_bar_height: Pixels,
@@ -247,6 +268,7 @@ impl NavMetrics {
 /// The visible sizes of the toggles (checkbox.rs, radio.rs, switch.rs, slider.rs); each control's hit area is still at
 /// least `min_touch_target`.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ToggleMetrics {
     /// A check box's or radio's box.
     pub indicator: Pixels,
@@ -282,9 +304,9 @@ impl SizeTokens {
     pub const fn neutral(min_touch_target: Pixels) -> Self {
         SizeTokens {
             controls: [
-                control(28., 10., 6., 13.),
-                control(36., 16., 8., 14.),
-                control(44., 20., 8., 16.),
+                ControlMetrics::new(px(28.), px(10.), px(6.), px(13.)),
+                ControlMetrics::new(px(36.), px(16.), px(8.), px(14.)),
+                ControlMetrics::new(px(44.), px(20.), px(8.), px(16.)),
             ],
             min_touch_target,
             border_width: px(1.),
@@ -336,17 +358,9 @@ const fn toggle(
     }
 }
 
-const fn control(height: f32, padding_x: f32, gap: f32, font_size: f32) -> ControlMetrics {
-    ControlMetrics {
-        height: px(height),
-        padding_x: px(padding_x),
-        gap: px(gap),
-        font_size: px(font_size),
-    }
-}
-
 /// Corner radii.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct RadiusTokens {
     pub sm: Pixels,
     pub md: Pixels,
@@ -366,6 +380,7 @@ impl RadiusTokens {
 
 /// Drop shadows by elevation.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ShadowTokens {
     pub sm: Vec<BoxShadow>,
     pub md: Vec<BoxShadow>,
@@ -397,6 +412,7 @@ fn box_shadow(x: f32, y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow 
 /// reduce-motion setting. Widgets animate with a `parallax_motion::Motion` (`MotionKind::Motion`), whose
 /// reduce-motion row is `Reduced::Jump`: under reduced motion every open, close and hover lands at once.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct MotionTokens {
     /// A popup, popover or dialog appearing.
     pub open: Transition,
@@ -466,6 +482,7 @@ impl MotionTokens {
 /// What a surface is made of. Phase 10 adds the OS materials (blur, vibrancy) as new variants; today every
 /// surface is a solid tint.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Material {
     /// One opaque or translucent colour.
     Solid(Hsla),
@@ -482,6 +499,7 @@ impl Material {
 
 /// Materials by surface role.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MaterialTokens {
     /// Popovers, menus, dialogs and sheets.
     pub surface: Material,

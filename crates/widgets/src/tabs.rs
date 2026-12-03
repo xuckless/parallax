@@ -41,6 +41,7 @@ pub enum Activation {
 
 /// A tab list's pieces, for [`Tabs::part`] and [`Tabs::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TabsPart {
     /// The tab row (`role=tablist`): scrolls when its tabs overflow.
     List,
@@ -54,6 +55,7 @@ pub enum TabsPart {
 
 /// The transitions tabs run; defaults from `theme.motion`. Change them with [`Tabs::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct TabsMotion {
     /// The indicator sliding to the newly selected tab (`theme.motion.indicator`).
     pub indicator: Transition,

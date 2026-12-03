@@ -82,6 +82,7 @@ pub struct RouteRef {
 
 /// Flutter's `NavigatorObserver` calls, emitted by the [`Navigator`] entity (`cx.subscribe`).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NavigatorEvent {
     DidPush {
         route: RouteRef,

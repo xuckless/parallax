@@ -45,6 +45,7 @@ pub(crate) fn init(cx: &mut App) {
 
 /// A tooltip's pieces, for [`Tooltip::part`]. GPUI's [`Styled`] on the tooltip styles the box around the trigger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TooltipPart {
     /// The tooltip itself: fill, border, radius, shadow, padding, text, max width.
     Surface,
@@ -52,6 +53,7 @@ pub enum TooltipPart {
 
 /// The transitions a tooltip runs; defaults from `theme.motion`. Change them with [`Tooltip::motion`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct TooltipMotion {
     /// The tooltip fading in (`theme.motion.open`). It goes at once: WAI-ARIA wants it gone when dismissed.
     pub open: Transition,
