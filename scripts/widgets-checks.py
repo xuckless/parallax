@@ -5,7 +5,9 @@ screen-reader API. widgets-checks.sh sets the target up (builds, starts the comp
 browser) and runs this; the same table runs on GPUI's test platform in `cargo test -p widgets`
 (examples/widgets/src/checks.rs).
 
-Usage: widgets-checks.py <backend> [check…]   backend: atspi, uia, android, idb, web (a BACKENDS row)
+Usage: widgets-checks.py [--table <json>] <backend> [check…]   backend: atspi, uia, android, idb, web (a BACKENDS row)
+       --table: another app's table, e.g. plugins/native-ui/example/checks/expected.json (docs/native-ui-checks.md):
+       its rows name an `item` and a `route`, and run only where `routes[item][target]` is that route
        widgets-checks.py --test                 run the engine's own rows (STABLE_ROWS) on a fake backend
   check: run only rows whose "widget/input/name" contains it. Each backend reads its setup from the environment
   (the class says which variables). Output: one line per screen and check, `pass`, `FAIL …` or `skip …` (a step the
@@ -29,6 +31,10 @@ SETTLE = 1.0
 FIND_SECONDS, FIND_INTERVAL = 10, 0.5
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
+# Backend → the target name a table's `routes` use (plugins/native-ui/example/checks/expected.json).
+TARGETS = {"atspi": "linux", "uia": "windows", "android": "android", "idb": "ios", "web": "web"}
+# How long an `os` step waits for the OS UI to come up, seconds.
+OS_SECONDS = 15
 OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks"))
 
 # AccessKit role (the table's) → the role each API reports for it; "" where the API shows no node for it (its rows
@@ -44,7 +50,7 @@ ROLES = {
         "ComboBox": "combo box", "Dialog": "dialog", "EditableComboBox": "combo box", "Grid": "table", "GridCell": "table cell", "Group": "panel",
         "Heading": "heading", "Image": "image", "List": "list", "ListBox": "list box", "ListBoxOption": "list item",
         "ListItem": "list item", "Menu": "menu", "MenuItem": "menu item", "MenuItemCheckBox": "check menu item",
-        "MenuItemRadio": "radio menu item", "MultilineTextInput": "entry", "PasswordInput": "password text",
+        "MenuItemRadio": "radio menu item", "MenuBar": "menu bar", "MultilineTextInput": "entry", "PasswordInput": "password text",
         "ProgressIndicator": "progress bar", "RadioButton": "radio button", "RadioGroup": "panel",
         "ScrollView": "panel", "Slider": "slider", "SpinButton": "spin button", "Status": "status bar",
         "Switch": "toggle button", "Tab": "page tab", "TabList": "page tab list", "TabPanel": "scroll pane",
@@ -54,8 +60,8 @@ ROLES = {
         "AlertDialog": "Window", "Button": "Button", "CheckBox": "CheckBox", "ComboBox": "ComboBox",
         "Dialog": "Window", "EditableComboBox": "ComboBox", "Grid": "DataGrid", "GridCell": "DataItem", "Group": "Group", "Heading": "Text",
         "Image": "Image", "List": "List", "ListBox": "List", "ListBoxOption": "ListItem", "ListItem": "ListItem",
-        "Menu": "Menu", "MenuItem": "MenuItem", "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "RadioButton",
-        "MultilineTextInput": "Edit", "PasswordInput": "Edit", "ProgressIndicator": "ProgressBar",
+        "Menu": "Menu", "MenuBar": "MenuBar", "MenuItem": "MenuItem", "MenuItemCheckBox": "CheckBox",
+        "MenuItemRadio": "RadioButton", "MultilineTextInput": "Edit", "PasswordInput": "Edit", "ProgressIndicator": "ProgressBar",
         "RadioButton": "RadioButton", "RadioGroup": "Group", "ScrollView": "Pane", "Slider": "Slider",
         "SpinButton": "Spinner", "Status": "StatusBar", "Switch": "Button", "Tab": "TabItem", "TabList": "Tab",
         "TabPanel": "Pane", "TextInput": "Edit", "Tooltip": "ToolTip",
@@ -68,6 +74,7 @@ ROLES = {
         "GridCell": "android.view.View", "Group": "android.view.View", "Heading": "android.view.View",
         "Image": "android.widget.ImageView", "List": "android.widget.ListView", "ListBox": "android.widget.ListView",
         "ListBoxOption": "android.view.View", "ListItem": "android.view.View", "Menu": "android.widget.Spinner",
+        "MenuBar": "android.view.View",
         "MenuItem": "android.view.MenuItem", "MenuItemCheckBox": "android.view.MenuItem",
         "MenuItemRadio": "android.view.MenuItem", "MultilineTextInput": "android.widget.EditText",
         "PasswordInput": "android.widget.EditText", "ProgressIndicator": "android.widget.ProgressBar",
@@ -83,7 +90,7 @@ ROLES = {
         "AlertDialog": "", "Button": "Button", "Button/toggled": "CheckBox", "CheckBox": "CheckBox",
         "ComboBox": "Button", "Dialog": "Group", "EditableComboBox": "TextField", "Grid": "", "GridCell": "Button", "Group": "Group",
         "Heading": "Heading", "Image": "Image", "List": "", "ListBox": "", "ListBoxOption": "Button", "ListItem": "",
-        "Menu": "", "MenuItem": "Button", "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "Button",
+        "Menu": "", "MenuBar": "", "MenuItem": "Button", "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "Button",
         "MultilineTextInput": "TextField", "PasswordInput": "TextField", "ProgressIndicator": "GenericElement",
         "RadioButton": "Button", "RadioGroup": "", "ScrollView": "", "Slider": "Slider", "SpinButton": "TextField",
         "Status": "GenericElement", "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TabPanel": "",
@@ -93,14 +100,14 @@ ROLES = {
         "AlertDialog": "alertdialog", "Button": "button", "CheckBox": "checkbox", "ComboBox": "combobox",
         "Dialog": "dialog", "EditableComboBox": "combobox", "Grid": "grid", "GridCell": "gridcell", "Group": "group", "Heading": "heading",
         "Image": "img", "List": "list", "ListBox": "listbox", "ListBoxOption": "option", "ListItem": "listitem",
-        "Menu": "menu", "MenuItem": "menuitem", "MenuItemCheckBox": "menuitemcheckbox",
+        "Menu": "menu", "MenuBar": "menubar", "MenuItem": "menuitem", "MenuItemCheckBox": "menuitemcheckbox",
         "MenuItemRadio": "menuitemradio", "MultilineTextInput": "textbox", "PasswordInput": "textbox",
         "ProgressIndicator": "progressbar", "RadioButton": "radio", "RadioGroup": "radiogroup", "ScrollView": "group",
         "Slider": "slider", "SpinButton": "slider", "Status": "status", "Switch": "switch", "Tab": "tab",
         "TabList": "tablist", "TabPanel": "tabpanel", "TextInput": "textbox", "Tooltip": "",
     },
 }
-# Unverified (from the adapter's mapping, no run has shown them yet): every API's EditableComboBox; atspi
+# Unverified (from the adapter's mapping, no run has shown them yet): every API's EditableComboBox and MenuBar; atspi
 # AlertDialog, Menu, MenuItem, MenuItemCheckBox, MenuItemRadio, Tooltip; uia all; android all; idb AlertDialog, Grid,
 # List, ListBox, ListBoxOption, ListItem, Menu, MenuItem, MenuItemCheckBox, MenuItemRadio, MultilineTextInput,
 # PasswordInput, ProgressIndicator, RadioGroup, ScrollView, TabPanel, Tooltip; web none.
@@ -266,6 +273,23 @@ class Atspi:
         run([sys.executable, "-I", os.path.join(REPO, "scripts", "a11y-atspi.py"), "do", str(self.app.pid),
              node["id"], self.a11y_verbs[action](data)])
 
+    def os_up(self, locator):
+        """Linux's only OS UI is the desktop portal: `portal:<Method>[:<filter name>]` is up once the mock
+        (portal-mock.py in PORTAL_MOCK_DIR) has a request for that method, with that filter when named."""
+        kind, method, *named = locator.split(":", 2)
+        if kind != "portal":
+            raise RuntimeError(f"os: no {kind} UI on Linux")
+        log = os.path.join(os.environ["PORTAL_MOCK_DIR"], "requests.jsonl")
+        requests = [json.loads(line) for line in open(log)] if os.path.exists(log) else []
+        return any(r["method"] == method and (not named or named[0] in [f[0] for f in r["options"].get("filters", [])])
+                   for r in requests)
+
+    def os_button(self, which):
+        if which not in ("accept", "dismiss"):
+            raise RuntimeError(f"os-button: the portal mock answers accept or dismiss, not {which!r}")
+        with open(os.path.join(os.environ["PORTAL_MOCK_DIR"], "answer"), "w") as answer:
+            answer.write(which)
+
 
 class Uia:
     """Windows (Git Bash): WIDGETS_BIN the demo's .exe and TOUCH_INJECT the tool's (Windows paths). touch-inject
@@ -379,6 +403,49 @@ class Android:
     def tap(self, x, y):
         self.adb("shell", "input", "touchscreen", "tap", str(int(x)), str(int(y)))
 
+    # appium-uiautomator2-server's AlertHelpers.java @ 4a8139161cbb3aad078e36539995eb734297d56e (Apache-2.0,
+    # third_party/appium/PORTED.md): an alert is a window holding a title node, its buttons `android:id/button<n>`
+    # (button1 the positive one, button2 the negative). Over `uiautomator dump`, which lists every window.
+    ALERT_TITLE = r".+:id/(alertTitle|alert_title|custom)$"
+    ALERT_BUTTON = r"^android:id/button\d+$"
+
+    def os_nodes(self):
+        import html
+        import re
+        found = []
+        for match in re.finditer(r"<node [^>]*>", self.adb("exec-out", "uiautomator", "dump", "/dev/tty")):
+            attrs = {key: html.unescape(value) for key, value in re.findall(r'([a-z-]+)="([^"]*)"', match.group(0))}
+            left, top, right, bottom = map(int, re.findall(r"-?\d+", attrs["bounds"]))
+            found.append({"id": attrs.get("resource-id", ""), "text": attrs.get("text", ""),
+                          "bounds": [left, top, right - left, bottom - top]})
+        return found
+
+    def os_up(self, locator):
+        """`alert:<title>`: an alert whose title node (AlertHelpers' rule) reads <title>; `package:<name>`: a window
+        of another app (DocumentsUI, the chooser)."""
+        import re
+        kind, _, wanted = locator.partition(":")
+        nodes = self.os_nodes()
+        if kind == "alert":
+            return any(re.match(self.ALERT_TITLE, n["id"]) and n["text"] == wanted for n in nodes)
+        if kind == "package":
+            return wanted in self.adb("exec-out", "uiautomator", "dump", "/dev/tty")
+        raise RuntimeError(f"os: no {kind} locator on Android")
+
+    def os_button(self, which):
+        import re
+        buttons = {n["id"]: n for n in self.os_nodes() if re.match(self.ALERT_BUTTON, n["id"])}
+        by_label = {n["text"]: n for n in buttons.values()}
+        node = {"accept": buttons.get("android:id/button1"),
+                "dismiss": buttons.get("android:id/button2")}.get(which) or by_label.get(which)
+        if node is None:
+            raise RuntimeError(f"os-button: no {which!r} button (found {sorted(by_label)})")
+        x, y, w, h = node["bounds"]
+        self.tap(x + w / 2, y + h / 2)
+
+    def back(self):
+        self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
     def key(self, name):
         codes = KEYS[name][self.keys]
         self.adb("shell", "input", *(["keycombination"] if len(codes) > 1 else ["keyevent"]), *codes)
@@ -463,6 +530,39 @@ class Idb:
     def tap(self, x, y):
         self.idb("ui", "tap", str(int(x)), str(int(y)))
 
+    # WebDriverAgent's FBAlert.m @ 02cb92f0e93c8b021443bcbb8eeb80932c113220 (BSD-3-Clause, third_party/appium):
+    # an alert or sheet anywhere on screen (the app's, or a system one: idb's describe-all is the whole screen);
+    # accept is the last button and dismiss the first for an alert, the other way round for a sheet.
+    def os_alert(self):
+        elements = json.loads(self.idb("ui", "describe-all"))
+        alert = next((e for e in elements if e.get("type") in ("Alert", "Sheet")), None)
+        if alert is None:
+            return None, []
+        box = alert["frame"]
+        inside = [e for e in elements if e.get("type") == "Button" and box["x"] <= e["frame"]["x"] < box["x"] + box["width"]
+                  and box["y"] <= e["frame"]["y"] < box["y"] + box["height"]]
+        return alert, inside
+
+    def os_up(self, locator):
+        """`alert:<title>`: an alert or sheet whose label reads <title>."""
+        kind, _, wanted = locator.partition(":")
+        if kind != "alert":
+            raise RuntimeError(f"os: no {kind} locator on iOS")
+        alert, _ = self.os_alert()
+        return alert is not None and wanted in (alert.get("AXLabel") or "")
+
+    def os_button(self, which):
+        alert, buttons = self.os_alert()
+        if alert is None or not buttons:
+            raise RuntimeError("os-button: no alert with buttons on screen")
+        sheet = alert.get("type") == "Sheet"
+        pick = {"accept": buttons[0] if sheet else buttons[-1], "dismiss": buttons[-1] if sheet else buttons[0]}
+        node = pick.get(which) or next((b for b in buttons if b.get("AXLabel") == which), None)
+        if node is None:
+            raise RuntimeError(f"os-button: no {which!r} button")
+        f = node["frame"]
+        self.tap(f["x"] + f["width"] / 2, f["y"] + f["height"] / 2)
+
     def key(self, name):
         (code,) = KEYS[name][self.keys]
         self.idb("ui", "key", str(code))
@@ -534,8 +634,11 @@ BACKENDS = {"atspi": Atspi, "uia": Uia, "android": Android, "idb": Idb, "web": W
 def unsupported(backend, step):
     """Why the backend cannot perform this step, or None."""
     verb, *args = step
-    if verb == "settle":
+    if verb in ("settle", "result"):
         return None
+    if verb in STEPS:
+        method = STEPS[verb][0]
+        return None if getattr(backend, method, None) else f"no {verb} on {backend.api}"
     if getattr(backend, verb, None) is None:
         return f"no {verb} on {backend.api}"
     if verb == "key" and backend.keys not in KEYS[args[0]]:
@@ -619,6 +722,8 @@ class Run:
         verb, *args = step
         if verb == "settle":
             return time.sleep(SETTLE)
+        if verb in STEPS:
+            return STEPS[verb][1](self, *args)
         if verb in ("key", "type"):
             return getattr(self.backend, verb)(args[0])
         node = self.actionable(verb, args[0])
@@ -655,9 +760,11 @@ class Run:
         self.trail = []
         self.backend.stop()
         self.backend.launch()
-        if self.settle([{"id": tab}], seconds=30):
-            raise RuntimeError(f"no tab {tab} after launch")
-        self.perform([self.backend.open_verb, tab])
+        first = tab or self.table["nodes"][0]["id"]
+        if self.settle([{"id": first}], seconds=30):
+            raise RuntimeError(f"no {first} after launch")
+        if tab:
+            self.perform([self.backend.open_verb, tab])
         time.sleep(1)
 
     def report(self, name, problems):
@@ -691,6 +798,11 @@ class Run:
             name = f"{row['widget']}/{row['input']}/{row['name']}"
             if wanted and not any(w in name for w in wanted):
                 continue
+            target = TARGETS[self.backend.api]
+            if "routes" in self.table and self.table["routes"][row["item"]][target] != row["route"]:
+                continue
+            if self.backend.api not in row.get("backends", [self.backend.api]):
+                continue
             # A key the table names but KEYS lacks is the table's mistake: a failure, not a skip.
             unknown = [step[1] for step in row["steps"] if step[0] == "key" and step[1] not in KEYS]
             if unknown:
@@ -705,7 +817,7 @@ class Run:
                 print(f"skip [{name}]: {why}", flush=True)
                 continue
             try:
-                self.fresh(row["screen"])
+                self.fresh(row.get("screen"))
                 for step in row["steps"]:
                     self.perform(step)
                     time.sleep(0.5)
@@ -713,6 +825,33 @@ class Run:
                 self.report(name, self.settle(row.get("expect", []), focus))
             except RuntimeError as error:
                 self.report(name, [str(error)])
+
+
+def os_wait(checks, locator):
+    """Waits until the OS UI `locator` names is up (the backend's `os_up`, read every FIND_INTERVAL)."""
+    end = time.time() + OS_SECONDS
+    while not checks.backend.os_up(locator):
+        if time.time() > end:
+            raise RuntimeError(f"os: {locator} not up in {OS_SECONDS} s")
+        time.sleep(FIND_INTERVAL)
+
+
+def result(checks, line):
+    """The app's status node shows `line` (plugins/native-ui/example: `native-ui: <item> <result>`)."""
+    problems = checks.settle([{"id": "native-ui-status", "name": line}])
+    if problems:
+        raise RuntimeError("result: " + "; ".join(problems))
+
+
+# Verbs for UI outside the app's tree (docs/native-ui-checks.md): verb → (the backend method it needs, how it runs).
+# examples' checks.rs files have the same verbs where the test platform can play them. To add one: a row here, and
+# the method on each backend that can drive it (a backend without it skips the row).
+STEPS = {
+    "os": ("os_up", os_wait),
+    "os-button": ("os_button", lambda checks, which: checks.backend.os_button(which)),
+    "back": ("back", lambda checks: checks.backend.back()),
+    "result": (None, result),
+}
 
 
 class Fake:
@@ -758,8 +897,11 @@ def self_test():
 
 
 def main(argv):
+    global EXPECTED
     if argv[1:] == ["--test"]:
         self_test()
+    if argv[1:2] == ["--table"]:
+        EXPECTED, argv = os.path.abspath(argv[2]), argv[:1] + argv[3:]
     if len(argv) < 2 or argv[1] not in BACKENDS:
         sys.exit(__doc__)
     os.makedirs(OUT, exist_ok=True)

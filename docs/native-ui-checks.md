@@ -1,0 +1,50 @@
+# Native UI checks
+
+[plugins/native-ui/example](../plugins/native-ui/example/src/lib.rs) has a button per item and mode; each result
+shows in its live status node `native-ui-status` (and the log) as `native-ui: <item> <result>`. Its table,
+[checks/expected.json](../plugins/native-ui/example/checks/expected.json), drives the same checks everywhere, as
+Gate 8's widget table does ([widgets-checks.md](widgets-checks.md)).
+
+## The table
+
+`routes`: item × target → `native` / `fallback` / `unsupported`, equal to [route.rs](../plugins/native-ui/src/route.rs)
+(`the_check_table_has_these_routes` fails otherwise). `nodes`: the example's own nodes. `checks`: rows like the
+widget table's plus `item` and `route`; a row runs on a target only where `routes[item][target]` is its route, and
+`backends` limits it further (the portal's Email row is Linux's). Fallback rows cover keyboard, mouse, touch and
+screen reader for every fallback item (a test checks it).
+
+| Verb | Does |
+|---|---|
+| `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
+| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS), `package:<name>` (Android), `portal:<Method>[:<filter>]` (Linux) |
+| `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button |
+| `back` | the system back (Android) |
+| `result` `<line>` | the status node reads the line |
+
+The OS verbs are one `STEPS` row each in [widgets-checks.py](../scripts/widgets-checks.py), a method per backend.
+Their rules are ported, not written ([appium ledger](../third_party/appium/PORTED.md)): Android's from Appium's
+uiautomator2 `AlertHelpers.java` (title `.+:id/(alertTitle|alert_title|custom)$`, buttons `android:id/button<n>`,
+button1 accepts) over `uiautomator dump`; iOS's from WebDriverAgent's `FBAlert.m` (an alert anywhere on screen,
+accept the last button, dismiss the first, reversed for sheets) over idb's `describe-all`. Windows (UIA from the
+desktop root), web (Playwright `filechooser`, spies) and macOS land with lanes G, W and F; until then those
+backends skip `os` rows.
+
+## Linux: the portal mock
+
+[portal-mock.py](../scripts/portal-mock.py) owns `org.freedesktop.portal.Desktop` on the checks' private session bus
+and answers FileChooser `OpenFile`/`SaveFile` and Email `ComposeEmail`: it logs each request (title, options,
+filters) and answers when the row's `os-button` says (`accept` returns a file in its folder). Written for Parallax:
+xdg-desktop-portal's test backend is LGPL, reference only. Never run on a desktop session.
+
+## Running
+
+```sh
+cargo test -p native-ui-example                     # the table on GPUI's test platform (fallback rows)
+scripts/widgets-checks.sh --app native-ui wayland   # or x11, windows, android, ios, web (widgets-checks-targets.md)
+```
+
+`--app native-ui` swaps the demo for the example (an `APPS` row in [widgets-checks.sh](../scripts/widgets-checks.sh));
+output goes to `target/widgets-checks/native-ui-<target>/`. Locally on a desktop, Weston runs in a container:
+`WESTON_RUN="env XDG_RUNTIME_DIR=/run/user/$UID podman exec <container>"` (the container shares the checkout and
+`/tmp`, `--security-opt label=disable` on SELinux hosts), as [traces-desktop.md](traces-desktop.md) describes. CI:
+the `native-ui-*` jobs ([ci-tiers.md](ci-tiers.md#plugins)). Results: [gate-9.md](gate-9.md).

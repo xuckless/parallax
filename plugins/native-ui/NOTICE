@@ -1,0 +1,13 @@
+parallax-native-ui
+Copyright 2026 Syed Ali (xuckless)
+
+Part of Parallax, built on GPUI (https://github.com/zed-industries/gpui), Apache License 2.0. Copyright 2022 - 2025
+Zed Industries, Inc. Parallax is not affiliated with or endorsed by Zed Industries.
+
+The popup menu fallback (src/fallback.rs, MenuLayer) follows GPUI Kit's native_menu fallback rule
+(https://github.com/longbridge/gpui-kit crates/component/src/native_menu/fallback.rs @ 57db94a): the component menu
+opened at the point. Apache License 2.0 (LICENSE-GPUI-KIT). Copyright 2024 Longbridge.
+
+The per-OS ports of Wave 21's lanes add their credits here: React Native (MIT, LICENSE-REACT-NATIVE;
+Copyright (c) Meta Platforms, Inc. and affiliates) and Chromium's share and
+colour glue (BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2015 The Chromium Authors). Ledgers: third_party/*/PORTED.md.

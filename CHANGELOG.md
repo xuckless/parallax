@@ -7,6 +7,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+- New plugin `parallax-native-ui` (docs/native-ui.md): `alert`, `action_sheet`, `popup_menu`,
+  `.native_context_menu`, `set_app_menus` with an in-window `AppMenuBar`, `pick_date`, `share`, `pick_files`,
+  `pick_images`, `save_file` (with `PathFilter`s), `pick_colour`, `route(Item)`; one presentation at a time
+  (`Error::Busy`). The OS's UI where Parallax drives it today (macOS and Windows alerts and file dialogs, the Linux
+  portal, the macOS menu bar), parallax-widgets fallbacks elsewhere; Wave 21's lanes add the rest. Apps add
+  `parallax-native-ui = "0.4"` beside `parallax`.
+
+- Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
+  `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
+  (patch 0128; additive, the old methods are unchanged). docs/os-dialogs.md.
+
 - `parallax::widgets::ColorPicker` and `ColorPickerState` (docs/widgets-color-picker.md): a saturation × brightness
   area, hue and optional alpha sliders, a hex field and named swatches, by keyboard (React Aria's area keys), pointer,
   touch and screen reader (a slider per area channel with React Aria's value text, a list box of swatches);
