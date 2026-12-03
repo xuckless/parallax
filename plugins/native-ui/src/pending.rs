@@ -33,6 +33,20 @@ pub(crate) enum Outcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Token(u64);
 
+impl Token {
+    /// The token as Java holds it (a `long`): Android's answers carry it back (android.rs).
+    #[cfg(target_os = "android")]
+    pub(crate) fn raw(self) -> i64 {
+        self.0 as i64
+    }
+
+    /// The token a Java answer carries.
+    #[cfg(target_os = "android")]
+    pub(crate) fn from_raw(raw: i64) -> Self {
+        Self(raw as u64)
+    }
+}
+
 enum Slot {
     Idle,
     Presenting {

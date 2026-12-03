@@ -1,0 +1,176 @@
+// Ported from facebook/react-native
+// packages/react-native/ReactAndroid/src/test/java/com/facebook/react/modules/share/ShareModuleTest.kt
+// @ v0.88.1 (c30b7f86850d47422637a64c70508e7411dbd8ea). Copyright (c) Meta Platforms, Inc. and
+// affiliates. MIT, see third_party/react-native/LICENSE.
+//
+// Parallax changes: Kotlin -> Java, package; a ParallaxActivity instead of a FragmentActivity and
+// React context; the chooser is started for a result (Expo's rule), so it is read with
+// getNextStartedActivityForResult and the promise resolves when the result arrives; SimplePromise
+// keeps the counts and the error code only. Both cases kept: testShareDialog, testInvalidContent.
+// Parallax's own rows, marked: one file, two files, the Activity's destruction.
+// Ledger: third_party/react-native/PORTED.md.
+package io.github.xuckless.parallax.nativeui;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import io.github.xuckless.parallax.Activities;
+import io.github.xuckless.parallax.ParallaxActivity;
+import io.github.xuckless.parallax.ShadowSurfaceNatives;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowActivity;
+
+@RunWith(AndroidJUnit4.class)
+@Config(shadows = ShadowSurfaceNatives.class)
+public class ShareModuleTest {
+
+  private ParallaxActivity activity;
+  private ShareModule shareModule;
+
+  @Before
+  public void prepareModules() {
+    activity = Activities.parallaxActivity();
+    shareModule = new ShareModule(activity);
+  }
+
+  @Test
+  public void testShareDialog() {
+    String title = "Title";
+    String message = "Message";
+    String dialogTitle = "Dialog Title";
+
+    Bundle content = new Bundle();
+    content.putString("title", title);
+    content.putString("message", message);
+
+    SimplePromise promise = new SimplePromise();
+
+    shareModule.share(content, dialogTitle, promise);
+
+    ShadowActivity.IntentForResult started =
+        shadowOf(activity).getNextStartedActivityForResult();
+    assertNotNull(started);
+    Intent chooserIntent = started.intent;
+    assertEquals(Intent.ACTION_CHOOSER, chooserIntent.getAction());
+    assertEquals(dialogTitle, chooserIntent.getExtras().getString(Intent.EXTRA_TITLE));
+
+    Intent contentIntent = chooserIntent.getExtras().getParcelable(Intent.EXTRA_INTENT, Intent.class);
+    assertNotNull(contentIntent);
+    assertEquals(Intent.ACTION_SEND, contentIntent.getAction());
+
+    assertEquals(title, contentIntent.getExtras().getString(Intent.EXTRA_SUBJECT));
+    assertEquals(message, contentIntent.getExtras().getString(Intent.EXTRA_TEXT));
+
+    // Parallax: resolved when the chooser closes (Expo's rule), not when it opens.
+    assertEquals(0, promise.resolved);
+    shadowOf(activity).receiveResult(chooserIntent, Activity.RESULT_CANCELED, null);
+    assertEquals(1, promise.resolved);
+    assertEquals(ShareModule.ACTION_SHARED, promise.value);
+  }
+
+  @Test
+  public void testInvalidContent() {
+    String dialogTitle = "Dialog Title";
+
+    SimplePromise promise = new SimplePromise();
+
+    shareModule.share(null, dialogTitle, promise);
+
+    assertEquals(1, promise.rejected);
+    assertEquals(ShareModule.ERROR_INVALID_CONTENT, promise.errorCode);
+  }
+
+  // Parallax's own: one file goes as a content URI of the plugin's FileProvider, readable by the
+  // target, with its own type.
+  @Test
+  public void oneFileIsAContentUri() throws Exception {
+    Bundle content = new Bundle();
+    content.putStringArray("files", new String[] {stage("photo.png")});
+
+    shareModule.share(content, null, new SimplePromise());
+
+    Intent contentIntent = sent();
+    assertEquals(Intent.ACTION_SEND, contentIntent.getAction());
+    assertEquals("image/png", contentIntent.getType());
+    Uri uri = contentIntent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+    assertEquals("content", uri.getScheme());
+    assertEquals(FileProvider.authority(activity), uri.getAuthority());
+    assertTrue(uri.getPath().startsWith("/" + FileProvider.SHARE_ROOT + "/"));
+    assertTrue(uri.getPath().endsWith("/photo.png"));
+    assertTrue((contentIntent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
+    assertEquals(1, contentIntent.getClipData().getItemCount());
+  }
+
+  // Parallax's own: several files are one ACTION_SEND_MULTIPLE.
+  @Test
+  public void twoFilesAreOneSendMultiple() throws Exception {
+    Bundle content = new Bundle();
+    content.putStringArray("files", new String[] {stage("a.txt"), stage("b.txt")});
+
+    shareModule.share(content, null, new SimplePromise());
+
+    Intent contentIntent = sent();
+    assertEquals(Intent.ACTION_SEND_MULTIPLE, contentIntent.getAction());
+    ArrayList<Uri> uris = contentIntent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
+    assertEquals(2, uris.size());
+    assertEquals(2, contentIntent.getClipData().getItemCount());
+  }
+
+  // Parallax's own: an Activity destroyed while the chooser is up resolves the share.
+  @Test
+  public void destructionResolves() {
+    Bundle content = new Bundle();
+    content.putString("message", "Message");
+    SimplePromise promise = new SimplePromise();
+
+    shareModule.share(content, null, promise);
+    Activities.destroy(activity);
+
+    assertEquals(1, promise.resolved);
+  }
+
+  private Intent sent() {
+    Intent chooserIntent = shadowOf(activity).getNextStartedActivityForResult().intent;
+    return chooserIntent.getExtras().getParcelable(Intent.EXTRA_INTENT, Intent.class);
+  }
+
+  private String stage(String name) throws Exception {
+    File file = new File(activity.getFilesDir(), name);
+    try (FileOutputStream out = new FileOutputStream(file)) {
+      out.write(new byte[] {1, 2, 3});
+    }
+    return file.getPath();
+  }
+
+  static class SimplePromise implements ShareModule.Promise {
+    int resolved = 0;
+    int rejected = 0;
+    String value;
+    String errorCode;
+
+    @Override
+    public void resolve(String value) {
+      resolved++;
+      this.value = value;
+    }
+
+    @Override
+    public void reject(String code, String message) {
+      rejected++;
+      errorCode = code;
+    }
+  }
+}

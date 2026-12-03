@@ -171,19 +171,20 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickImages, Ios, Always, Unsupported),
     (PickColour, Ios, Always, Fallback),
     (FileFilters, Ios, Always, Unsupported),
-    // Android: no app menu bar on phones; parallax-android's prompt and pickers are stubs until filled.
+    // Android: no app menu bar on phones; parallax-android fills GPUI's prompt and file prompts (AlertDialog, the
+    // storage access framework); the rest is this crate's Java (android.rs).
     (AppMenus, Android, Always, Unsupported),
-    (PopupMenu, Android, Always, Fallback),
-    (ContextMenu, Android, Always, Fallback),
-    (Alert, Android, Always, Fallback),
-    (ActionSheet, Android, Always, Fallback),
-    (PickDate, Android, Always, Fallback),
-    (Share, Android, Always, Fallback),
-    (PickFiles, Android, Always, Unsupported),
-    (SaveFile, Android, Always, Unsupported),
-    (PickImages, Android, Always, Unsupported),
+    (PopupMenu, Android, Always, Native),
+    (ContextMenu, Android, Always, Native),
+    (Alert, Android, Always, Native),
+    (ActionSheet, Android, Always, Native),
+    (PickDate, Android, Always, Native),
+    (Share, Android, Always, Native),
+    (PickFiles, Android, Always, Native),
+    (SaveFile, Android, Always, Native),
+    (PickImages, Android, Always, Native),
     (PickColour, Android, Always, Fallback),
-    (FileFilters, Android, Always, Unsupported),
+    (FileFilters, Android, Always, Native),
 ];
 
 /// Who draws `item` on this target, now (a probe may read the browser).

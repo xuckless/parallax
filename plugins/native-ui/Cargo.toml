@@ -6,7 +6,9 @@ authors.workspace = true
 edition.workspace = true
 # Parallax's own code is Apache-2.0 (LICENSE); its menu fallback follows GPUI Kit's native_menu rule (Apache-2.0,
 # LICENSE-GPUI-KIT). The per-OS ports (Phase 9 lanes) bring React Native code (MIT, LICENSE-REACT-NATIVE)
-# and Chromium's share and colour glue (BSD-3-Clause, LICENSE-CHROMIUM). Credits in NOTICE.
+# and Chromium's share and colour glue (BSD-3-Clause, LICENSE-CHROMIUM); the Android Java ports Expo,
+# react-native-menu, datetimepicker and image-picker (MIT: LICENSE-EXPO, -MENU, -DATETIMEPICKER, -IMAGE-PICKER) and
+# AndroidX (Apache-2.0, LICENSE-ANDROIDX). Credits in NOTICE.
 license = "Apache-2.0 AND MIT AND BSD-3-Clause"
 repository.workspace = true
 readme = "README.md"
@@ -39,8 +41,18 @@ web-sys = { version = "0.3", features = [
   "HtmlAnchorElement", "HtmlElement", "HtmlInputElement", "Navigator", "Url", "Window",
 ] }
 
+# Android's popup menu rows, as the JSON MenuView reads (android/java/.../nativeui/MenuView.java).
+[target.'cfg(target_os = "android")'.dependencies]
+serde_json = "1"
+
 [dev-dependencies]
 # GPUI's test platform (`#[parallax::gpui::test]`): every fallback driven by keyboard, mouse, touch and screen reader.
 parallax = { path = "../../crates/parallax", features = ["test-support"] }
 # route.rs checks the example's check table names the same routes.
 serde_json = "1"
+
+# The Android side (docs/native-ui-android.md): cargo-parallax compiles it into every app that depends on this crate.
+[package.metadata.parallax.android]
+java = "android/java"
+application = "android/application.xml"
+proguard = "android/proguard-rules.pro"

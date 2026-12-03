@@ -209,6 +209,8 @@ impl Render for Demo {
         let context = div()
             .id("context-region")
             .accessibility_id("context-region")
+            // A node of its own, so the checks can long-press it (Android's context menu row).
+            .role(Role::Group)
             .aria_label("Context menu region")
             .p(cx.theme().size.overlay_padding)
             .border_1()

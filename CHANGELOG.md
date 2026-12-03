@@ -18,6 +18,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `pick_colour` through `showPicker()` (opaque colours) and `share` through `navigator.share` where the browser has
   them (route probes; the widgets fallbacks otherwise); a call outside user activation answers
   `Error::NeedsUserActivation`. Ported from file_selector_web, share_plus_web and rfd.
+- `parallax-native-ui` on Android (docs/native-ui-android.md): `action_sheet` as the list dialog, `popup_menu` and
+  `.native_context_menu` as `PopupMenu` (the context menu after a long press), `pick_date` as the date and time
+  dialogs (DateTime: the day, then the time), `share` through the chooser with files as content URIs (a ported
+  `FileProvider`; the plugin adds its `<provider>`), `pick_images` through the photo picker; `alert`, `pick_files`
+  and `save_file` now use parallax-android's dialogs. Ported from React Native, Expo, react-native-menu,
+  datetimepicker, image-picker and AndroidX. `ParallaxActivity.dialogModule()` (Java) lets plugins show their
+  dialogs through the Activity's one `DialogModule`.
 
 - Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
   `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal

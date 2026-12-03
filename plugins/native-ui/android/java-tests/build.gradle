@@ -1,0 +1,63 @@
+// JVM tests for parallax-native-ui's Java (Robolectric), set up as parallax-android's
+// crates/android/java-tests/build.gradle (its versions and JVM flags). See docs/native-ui-android.md.
+plugins {
+    id 'com.android.library' version '9.3.1'
+}
+
+// Robolectric 4.17 needs Java 21 to emulate SDK 37; the sources stay at Java 17 (compileOptions).
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+android {
+    namespace = 'io.github.xuckless.parallax.nativeui'
+    compileSdk = 37
+
+    defaultConfig {
+        minSdk = 28
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        // The code under test as an app builds it: the plugin's Java next to parallax-android's
+        // (ParallaxActivity, DialogModule), both compiled as they are.
+        main.java.srcDirs = ['../java', '../../../../crates/android/java']
+    }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+        }
+        unitTests.all {
+            // The flag set Robolectric 4.17 asks for on JDK 17+, copied from Flutter's test_runner.
+            jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED',
+                    '--add-opens=java.base/java.util=ALL-UNNAMED',
+                    '--add-opens=java.base/java.io=ALL-UNNAMED',
+                    '--add-opens=java.base/java.net=ALL-UNNAMED',
+                    '--add-opens=java.base/java.security=ALL-UNNAMED',
+                    '--add-opens=java.base/java.text=ALL-UNNAMED',
+                    '--add-opens=java.base/jdk.internal.access=ALL-UNNAMED',
+                    '--add-opens=java.desktop/java.awt.font=ALL-UNNAMED',
+                    '--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED'
+            // One sandbox per emulated SDK stays loaded; the default 512 MB runs out.
+            maxHeapSize = '2g'
+            testLogging {
+                events 'failed'
+                exceptionFormat 'full'
+            }
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'androidx.test:core:1.6.1'
+    testImplementation 'androidx.test.ext:junit:1.2.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.17'
+}

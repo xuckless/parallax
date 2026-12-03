@@ -52,7 +52,7 @@ The date picker shows one widget per dialog (DateTime is the day, then the time,
 accessibility tree takes one active descendant per frame, and a calendar and a time field each claim one.
 
 Native code for Android and iOS goes in `android/java/io/github/xuckless/parallax/nativeui/` and `ios/` (Swift
-module `parallax_native_ui`), declared in `[package.metadata.parallax]` when the first lands.
+module `parallax_native_ui`), declared in `[package.metadata.parallax]`. Android: [native-ui-android.md](native-ui-android.md).
 
 ## Checks
 

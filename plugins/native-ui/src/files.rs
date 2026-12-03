@@ -288,8 +288,10 @@ pub fn pick_images(
             window,
             cx,
             Item::PickImages,
-            move |token, _, cx| {
-                open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds))
+            move |token, window, cx| match cfg!(target_os = "android") {
+                // The photo picker (image-picker's launchImageLibrary).
+                true => crate::android::pick_images(window, token, pick),
+                false => open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds)),
             },
             files,
             Vec::new(),

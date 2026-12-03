@@ -3,10 +3,12 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, App, Global, IntoElement, Menu, MenuItem, MouseButton, OwnedMenu, OwnedMenuItem,
-    ParentElement, Pixels, Point, RenderOnce, SharedString, Task, Window, div, prelude::*,
+    AnyElement, App, Global, HitboxBehavior, IntoElement, LongPressEvent, Menu, MenuItem,
+    MouseButton, OwnedMenu, OwnedMenuItem, ParentElement, Pixels, Point, RenderOnce, SharedString,
+    Task, TouchPhase, Window, canvas, div, prelude::*,
 };
 
+use crate::android;
 use crate::fallback;
 use crate::pending::{self, Answer};
 use crate::route::{Drawn, require};
@@ -112,16 +114,20 @@ pub fn popup_menu(
     position: Point<Pixels>,
     items: Vec<NativeMenuItem>,
 ) -> Task<Result<Option<MenuItemId>, Error>> {
-    // No target routes it natively yet: the lanes that land NSMenu, TrackPopupMenuEx, PopupMenu and
-    // UIEditMenuInteraction give `Drawn::Native` its own arm here.
-    if let Err(error) = require(Item::PopupMenu) {
-        return Task::ready(Err(error));
-    }
+    // Native on Android (PopupMenu on a 1×1 anchor); the lanes that land NSMenu, TrackPopupMenuEx and
+    // UIEditMenuInteraction add their target to the native arm.
+    let drawn = match require(Item::PopupMenu) {
+        Ok(drawn) => drawn,
+        Err(error) => return Task::ready(Err(error)),
+    };
     pending::present(
         window,
         cx,
         Item::PopupMenu,
-        move |token, window, cx| fallback::open_menu(window, cx, token, position, items),
+        move |token, window, cx| match drawn {
+            Drawn::Native => android::popup_menu(window, token, position, &items),
+            Drawn::Fallback => fallback::open_menu(window, cx, token, position, items),
+        },
         |answer| match answer {
             Answer::MenuItem(id) => Some(Some(id)),
             _ => None,
@@ -167,15 +173,14 @@ impl RenderOnce for NativeContextMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         match route(Item::ContextMenu) {
             Route::Native => {
-                // The OS menu at the pointer through `popup_menu`; touch targets' lanes add their own trigger
-                // (Android's long press, iOS's UIContextMenuInteraction).
+                // The OS menu at the pointer through `popup_menu`: a right click, or GPUI's long press on touch
+                // (Android's PopupMenu after the long press, as react-native-menu opens on one). iOS's
+                // UIContextMenuInteraction lane adds its own trigger.
                 let (items, on_select) = (self.items, self.on_select);
-                div()
-                    .id(self.id)
-                    .child(self.child)
-                    .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                let open = Rc::new(
+                    move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
                         let rows = items(window, cx);
-                        let chosen = popup_menu(window, cx, event.position, rows);
+                        let chosen = popup_menu(window, cx, at, rows);
                         let on_select = on_select.clone();
                         let handle = window.window_handle();
                         cx.spawn(async move |cx| {
@@ -185,6 +190,42 @@ impl RenderOnce for NativeContextMenu {
                             }
                         })
                         .detach();
+                    },
+                );
+                let long_press = open.clone();
+                div()
+                    .id(self.id)
+                    // First child, so its long-press listener goes in before the children's (GPUI bubbles last
+                    // registered first): a context menu inside claims the press first, as widgets' ContextMenu does.
+                    .child(
+                        canvas(
+                            |bounds, window, _| {
+                                window.insert_hitbox(bounds, HitboxBehavior::Normal)
+                            },
+                            move |_, hitbox, window, _| {
+                                let open = long_press.clone();
+                                window.on_mouse_event(
+                                    move |event: &LongPressEvent, phase, window, cx| {
+                                        if phase.bubble()
+                                            && event.phase == TouchPhase::Started
+                                            && hitbox.is_hovered(window)
+                                            && !window.default_prevented()
+                                        {
+                                            window.prevent_default();
+                                            open(event.position, window, cx);
+                                        }
+                                    },
+                                );
+                            },
+                        )
+                        .absolute()
+                        .size_full()
+                        .top_0()
+                        .left_0(),
+                    )
+                    .child(self.child)
+                    .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                        open(event.position, window, cx)
                     })
                     .into_any_element()
             }

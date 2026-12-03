@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use parallax::gpui::{App, Bounds, Pixels, SharedString, Task, Window};
 
+use crate::android;
 use crate::fallback;
 use crate::pending::{self, Answer};
 use crate::route::{Drawn, require};
@@ -82,8 +83,8 @@ pub enum ShareOutcome {
 /// Shows the share sheet.
 pub fn share(window: &mut Window, cx: &mut App, share: Share) -> Task<Result<ShareOutcome, Error>> {
     // Native on the web (`navigator.share`; share_plus's rule: what `canShare` refuses gets the fallback sheet);
-    // the lanes that land UIActivityViewController, ACTION_SEND, NSSharingServicePicker and the Windows share
-    // window add their target to the native arm.
+    // Android's chooser (ACTION_SEND); the lanes that land UIActivityViewController, NSSharingServicePicker and the
+    // Windows share window add their target to the native arm.
     let drawn = match require(Item::Share) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
@@ -93,6 +94,7 @@ pub fn share(window: &mut Window, cx: &mut App, share: Share) -> Task<Result<Sha
         cx,
         Item::Share,
         move |token, window, cx| match drawn {
+            Drawn::Native if cfg!(target_os = "android") => android::share(window, token, &share),
             Drawn::Native => match web::share(token, &share) {
                 Ok(true) => Ok(()),
                 Ok(false) => fallback::share(window, cx, token, share),

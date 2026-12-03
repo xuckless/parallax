@@ -19,6 +19,7 @@
 #![warn(missing_docs)]
 
 mod alert;
+mod android;
 mod colour;
 mod date;
 mod error;
