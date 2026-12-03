@@ -1,0 +1,86 @@
+Windows: a popup button with no expanded state has Invoke.
+
+What: `is_invoke_pattern_supported` is also true for a clickable node (not a text input) that has `has_popup` and no
+`expanded` state, as Chromium's `AXPlatformNodeWin` invokes a button with `aria-haspopup` and no `aria-expanded`.
+
+Why: accesskit_consumer's `is_invocable` leaves out every node that `supports_expand_collapse`, which any `has_popup`
+makes true; without an expanded state the ExpandCollapse state is LeafNode and `Expand` / `Collapse` fail (upstream's
+"TODO: Handle the menu button case. (#27)", still open in accesskit_windows 0.35.2). So such a button (Parallax's
+dialog and sheet openers: `aria_has_popup(Dialog)`) had no UIA pattern that presses it: Narrator could not open a
+dialog (essentials-windows run 47034550232). A node with an expanded state keeps ExpandCollapse only (GPUI patch
+0127 makes its Expand a Click).
+
+Test: 0007's `properties`, `popup_invoke` rows (CI's windows-touch runs it).
+
+--- a/accesskit_windows/src/node.rs
++++ b/accesskit_windows/src/node.rs
+@@ -623,6 +623,13 @@
+         // focuses it, but a spin button that takes `Click` does something (upstream GPUI's counter steps up).
+         self.node.is_invocable(&filter)
+             || (self.node.role() == Role::SpinButton && self.node.is_clickable(&filter))
++            // Parallax: a clickable node with a popup but no open or closed state (a dialog opener) is a button to
++            // press. AccessKit gives it ExpandCollapse instead, whose state is then LeafNode (upstream's "menu
++            // button case", #27), so neither pattern could press it. Chromium's UIA provider invokes it.
++            || (self.node.has_popup().is_some()
++                && self.node.data().is_expanded().is_none()
++                && self.node.is_clickable(&filter)
++                && !self.node.is_text_input())
+     }
+ 
+     fn is_value_pattern_supported(&self) -> bool {
+--- a/accesskit_windows/src/tests/parallax.rs
++++ b/accesskit_windows/src/tests/parallax.rs
+@@ -1,7 +1,7 @@
+ // Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
+ // option, as the rest of this crate.
+ 
+-//! Parallax: the UIA properties Parallax's patches 0003-0006 and 0018 fix, read back through the UIA client, one row each,
++//! Parallax: the UIA properties Parallax's patches 0003-0006, 0018 and 0023 fix, read back through the UIA client, one row each,
+ //! and patch 0002's rule that a native view's provider is never called under AccessKit's tree lock.
+ 
+ use accesskit::{Action, ActivationHandler, Node, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
+@@ -51,8 +51,15 @@
+     volume.set_numeric_value(150.0);
+     let mut invalid_field = node(Role::TextInput, "Invalid field");
+     invalid_field.set_invalid(accesskit::Invalid::True);
++    let mut dialog_opener = node(Role::Button, "Dialog opener");
++    dialog_opener.add_action(Action::Click);
++    dialog_opener.set_has_popup(accesskit::HasPopup::Dialog);
++    let mut menu_button = node(Role::Button, "Menu button");
++    menu_button.add_action(Action::Click);
++    menu_button.set_has_popup(accesskit::HasPopup::Menu);
++    menu_button.set_expanded(false);
+     let mut root = Node::new(Role::Window);
+-    root.set_children((1..=10).chain([13, 14]).map(NodeId).collect::<Vec<_>>());
++    root.set_children((1..=10).chain([13, 14, 15, 16]).map(NodeId).collect::<Vec<_>>());
+     TreeUpdate {
+         nodes: vec![
+             (NodeId(0), root),
+@@ -70,6 +77,8 @@
+             (NodeId(12), label),
+             (NodeId(13), volume),
+             (NodeId(14), invalid_field),
++            (NodeId(15), dialog_opener),
++            (NodeId(16), menu_button),
+         ],
+         tree: Some(Tree::new(NodeId(0))),
+         tree_id: TreeId::ROOT,
+@@ -156,6 +165,18 @@
+         Expected::Bool(true),
+     ),
+     (
++        "popup_invoke: a popup button with no expanded state is invoked",
++        "Dialog opener",
++        UIA_IsInvokePatternAvailablePropertyId,
++        Expected::Bool(true),
++    ),
++    (
++        "popup_invoke: one with an expanded state keeps ExpandCollapse only",
++        "Menu button",
++        UIA_IsInvokePatternAvailablePropertyId,
++        Expected::Bool(false),
++    ),
++    (
+         "range_bounds: given minimum",
+         "Counter",
+         UIA_RangeValueMinimumPropertyId,

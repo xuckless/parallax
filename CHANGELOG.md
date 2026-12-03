@@ -75,7 +75,8 @@ nothing we patch); Rust stays 1.100.0.
 - A screen reader's Click on a control scrolled out of view now runs it: GPUI first scrolls it into view through
   every scroll view around it, then presses it (patch 0124, `parallax-gpui*`).
 - Narrator opens and closes popup triggers (menu button, select, popover, date picker, dialog and sheet openers):
-  an `Expand` or `Collapse` no listener takes is a `Click` on the node (patch 0127, `parallax-gpui*`).
+  an `Expand` or `Collapse` no listener takes is a `Click` on the node (patch 0127, `parallax-gpui*`), and a
+  popup button without an open state (a dialog opener) has UIA's Invoke (`parallax-accesskit-windows` patch 0023).
 - VoiceOver reaches a button inside a control with a value or actions (a select's Clear) and lands on a labelled
   node with a button in it (a toast and its close button): `parallax-ios` shows such a node beside its children, as
   Flutter's `SemanticsObjectContainer` does.
