@@ -15,6 +15,7 @@
     "file-filters": {"macos": "native", "windows": "native", "linux": "native", "web": "unsupported", "ios": "unsupported", "android": "unsupported"}
   },
   "nodes": [
+    {"id": "native-ui-status", "role": "Status", "name": "native-ui: ready"},
     {"id": "open-alert", "role": "Button", "name": "Alert"},
     {"id": "open-prompt", "role": "Button", "name": "window.prompt"},
     {"id": "open-sheet", "role": "Button", "name": "Action sheet"},
@@ -26,8 +27,7 @@
     {"id": "open-files", "role": "Button", "name": "Open files"},
     {"id": "open-images", "role": "Button", "name": "Photos"},
     {"id": "open-save", "role": "Button", "name": "Save file"},
-    {"id": "open-colour", "role": "Button", "name": "Colour"},
-    {"id": "native-ui-status", "role": "Status", "name": "native-ui: ready"}
+    {"id": "open-colour", "role": "Button", "name": "Colour"}
   ],
   "checks": [
     {"item": "alert", "route": "fallback", "widget": "alert", "input": "mouse", "name": "Delete answers 1",
@@ -110,7 +110,7 @@
      "steps": [["a11y", "open-share", "Click"], ["settle"], ["a11y", "native-ui-share-copy", "Click"], ["settle"], ["result", "native-ui: share copied"]],
      "expect": []},
     {"item": "share", "route": "fallback", "widget": "share", "input": "os", "name": "Email through the portal", "backends": ["atspi"],
-     "steps": [["click", "open-share"], ["settle"], ["click", "native-ui-share-email"], ["os", "portal:Email"], ["os-button", "accept"], ["result", "native-ui: share shared email"]],
+     "steps": [["click", "open-share"], ["settle"], ["click", "native-ui-share-email"], ["os", "portal:ComposeEmail"], ["os-button", "accept"], ["result", "native-ui: share shared email"]],
      "expect": []},
     {"item": "app-menus", "route": "fallback", "widget": "app-menus", "input": "mouse", "name": "File > New",
      "steps": [["click", "native-ui-menubar-0"], ["settle"], ["click", "native-ui-menubar-0-0"], ["settle"], ["result", "native-ui: app-menus new"]],

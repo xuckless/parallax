@@ -6,8 +6,8 @@ Written for Parallax: xdg-desktop-portal's own test backend is LGPL (reference o
 
 Usage: portal-mock.py <dir>    runs until killed, in the session bus of DBUS_SESSION_BUS_ADDRESS
   <dir>/requests.jsonl   one JSON line per request: {"method", "title", "options"} (filters as [name, [patterns]])
-  <dir>/answer           a check writes `accept` or `dismiss`; the oldest waiting request is answered and the file
-                         removed. accept answers <dir>/picked.txt (OpenFile) or <dir>/saved.txt (SaveFile).
+  <dir>/answer           a check writes `accept` or `dismiss`; the newest waiting request is answered and the file
+                         removed (older waiting requests are dropped). accept answers <dir>/picked.txt (OpenFile) or <dir>/saved.txt (SaveFile).
 Never run on the owner's desktop session: widgets-checks.sh starts it inside its private bus.
 """
 import json
@@ -88,7 +88,9 @@ class Mock:
             with open(answer) as f:
                 verdict = f.read().strip()
             os.remove(answer)
-            connection, sender, handle, answer_file = self.waiting.pop(0)
+            # The newest request: an older one belongs to a check that already failed.
+            connection, sender, handle, answer_file = self.waiting.pop()
+            self.waiting.clear()
             results = {}
             if verdict == "accept" and answer_file:
                 uri = "file://" + os.path.join(self.folder, answer_file)

@@ -230,6 +230,13 @@ class Atspi:
         for name in ("WAYLAND_DISPLAY", "DISPLAY"):
             if name not in dict(item.split("=", 1) for item in env_list("WIDGETS_APP_ENV")):
                 env.pop(name, None)
+        # A fresh app, fresh portal requests: an `os` step sees only this row's.
+        if os.environ.get("PORTAL_MOCK_DIR"):
+            for name in ("requests.jsonl", "answer"):
+                try:
+                    os.remove(os.path.join(os.environ["PORTAL_MOCK_DIR"], name))
+                except FileNotFoundError:
+                    pass
         log = open(os.path.join(OUT, "app.log"), "a")
         self.app = subprocess.Popen([os.environ["WIDGETS_BIN"]], env=env, stderr=log, stdout=log)
 
@@ -763,8 +770,9 @@ class Run:
         first = tab or self.table["nodes"][0]["id"]
         if self.settle([{"id": first}], seconds=30):
             raise RuntimeError(f"no {first} after launch")
-        if tab:
-            self.perform([self.backend.open_verb, tab])
+        # Open the tab, or press a table's first node when it has no tabs (a status line): Xwayland spends the first
+        # pointer press on raising the window.
+        self.perform([self.backend.open_verb, first])
         time.sleep(1)
 
     def report(self, name, problems):
