@@ -3,8 +3,9 @@ A screen reader's Click on a node scrolled out of view reveals it first, then pr
 What: when no listener takes `Click`, `handle_a11y_action` now calls `Window::reveal_a11y_click_target`
 (window/a11y/scroll.rs, patch 0075's file) before its press at the node's centre: it scrolls the node into view
 through every scroll container around it (0075's `scroll_node_into_view`, Flutter's `showInViewport`, innermost
-first, no move when already shown) and, when that moved anything, draws on the spot so node bounds and hitboxes are
-where the press lands. `scroll_node_into_view` now says whether a container really moved (was: whether one
+first, no move when already shown) and, when that moved anything, refreshes and draws on the spot so node bounds
+and hitboxes are where the press lands (the refresh makes cached views repaint and schedules the frame that shows the
+move on platforms that draw on demand). `scroll_node_into_view` now says whether a container really moved (was: whether one
 existed), so a shown node costs no extra frame and a `ScrollIntoView` on it no refresh. Hooks into upstream files:
 two lines in `handle_a11y_action` (window.rs).
 
@@ -20,13 +21,72 @@ containers only on the next frame, too late for a press in this one. Drawing ins
 arrive in a task on the window's thread (`action_receiver`), never inside a frame or an adapter's borrow.
 
 Tests: `window::a11y::scroll::tests::a_click_reveals_a_button_below_the_fold` (one and two nested scroll views:
-the handler runs, the button ends at the view's bottom edge); fails without this patch.
+the handler runs, the button ends at the view's bottom edge; and inside a cached view, which fails without the
+refresh); fails without this patch.
 
 Upstream PR: not filed (filing paused, patch rule 14).
-
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 1b08cd3..9516ee6 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -8579,6 +8579,8 @@ impl Window {
+         // Fall back to built-in action handling.
+         match request.action {
+             accesskit::Action::Click => {
++                // A node scrolled out of view has no hitbox under its centre (window/a11y/scroll.rs).
++                self.reveal_a11y_click_target(request.target_node, cx);
+                 if let Some(bounds) = self.a11y.node_bounds.get(&request.target_node).copied() {
+                     let center = bounds.center();
+                     let mouse_down = PlatformInput::MouseDown(crate::MouseDownEvent {
+diff --git a/gpui-pre/src/window/a11y/scroll.rs b/gpui-pre/src/window/a11y/scroll.rs
+index 50c79a6..f04eb35 100644
+--- a/gpui-pre/src/window/a11y/scroll.rs
++++ b/gpui-pre/src/window/a11y/scroll.rs
+@@ -270,7 +270,22 @@ impl Window {
+         moved
+     }
+ 
+-    /// Scrolls every scroll container around `node` (innermost first) so that it shows.
++    /// `Click`'s first step when no listener takes it: the press GPUI sends lands at the node's centre, which in a
++    /// node scrolled out of its containers' views hits nothing (or whatever covers that point). So it first shows
++    /// the node, as Flutter's engines ask the framework to (`SemanticsAction.showOnScreen`) when a screen reader
++    /// reaches a node off screen, and, when that moved anything, draws now so its bounds and hitbox are where the
++    /// press lands. The draw follows a refresh, as `handle_a11y_scroll`'s does: a cached view would otherwise reuse
++    /// its hitboxes at the old offset, and the refresh also asks on-demand platforms for the frame that shows the
++    /// move. Drawing here is safe: actions arrive in a task on the window's thread, never inside a frame or an
++    /// adapter's borrow (window.rs, `action_receiver`).
++    pub(crate) fn reveal_a11y_click_target(&mut self, node: NodeId, cx: &mut crate::App) {
++        if self.scroll_node_into_view(node, None) {
++            self.refresh();
++            self.draw(cx).clear(cx);
++        }
++    }
++
++    /// Scrolls every scroll container around `node` (innermost first) so that it shows; returns whether one moved.
+     fn scroll_node_into_view(&mut self, node: NodeId, hint: Option<ScrollHint>) -> bool {
+         let Some(mut target) = self.a11y.node_bounds.get(&node).copied() else {
+             return false;
+@@ -304,7 +319,7 @@ impl Window {
+                 container.scroller.set_position(to);
+                 // The node moves with its container's content.
+                 target.origin -= to - current;
+-                moved = true;
++                moved |= to != current;
+             }
+             ancestor = self.a11y.nodes.parents.get(&id).copied();
+         }
+diff --git a/gpui-pre/src/window/a11y/scroll/tests.rs b/gpui-pre/src/window/a11y/scroll/tests.rs
+index 6592d7e..044ee77 100644
 --- a/gpui-pre/src/window/a11y/scroll/tests.rs
 +++ b/gpui-pre/src/window/a11y/scroll/tests.rs
-@@ -402,3 +402,70 @@
+@@ -1,5 +1,5 @@
+ use crate::{
+-    Context, Div, InteractiveElement as _, IntoElement, ListAlignment, ListState,
++    AppContext as _, Context, Div, Entity, StyleRefinement, InteractiveElement as _, IntoElement, ListAlignment, ListState,
+     ParentElement as _, Render, Stateful, StatefulInteractiveElement as _, Styled as _,
+     TestAppContext, VisualTestContext, Window, div, list, px, uniform_list,
+ };
+@@ -402,3 +402,90 @@ fn a_container_that_fits_offers_no_scroll_action(cx: &mut TestAppContext) {
          (Some(0.), (false, false), false, false)
      );
  }
@@ -65,17 +125,37 @@ Upstream PR: not filed (filing paused, patch rule 14).
 +    }
 +}
 +
++/// [`BelowTheFold`] drawn through a cached view, which reuses its last prepaint (hitboxes, node bounds) unless the
++/// window refreshes or the view notifies.
++struct CachedFold {
++    inner: Entity<BelowTheFold>,
++}
++
++impl Render for CachedFold {
++    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++        div()
++            .size_full()
++            .child(self.inner.clone().cached(StyleRefinement::default().size_full()))
++    }
++}
++
 +/// A screen reader's Click on a node scrolled out of view: GPUI first scrolls it into view through every scroll
 +/// container around it, then presses it, so its handler runs. Before, the press landed at the node's old centre,
-+/// outside every container's view, and hit nothing. Rows: (name, nested).
++/// outside every container's view, and hit nothing. Inside a cached view the reveal must refresh the window, or the
++/// draw reuses the hitboxes at the old scroll offset. Rows: (name, nested, cached).
 +#[crate::test]
 +fn a_click_reveals_a_button_below_the_fold(cx: &mut TestAppContext) {
-+    for (name, nested) in [("one scroll view", false), ("nested scroll views", true)] {
++    for (name, nested, cached) in [
++        ("one scroll view", false, false),
++        ("nested scroll views", true, false),
++        ("inside a cached view", false, true),
++    ] {
 +        let clicks = Rc::new(RefCell::new(0));
-+        let (_, cx) = cx.add_window_view({
-+            let clicks = clicks.clone();
-+            move |_, _| BelowTheFold { nested, clicks }
-+        });
++        let fold = BelowTheFold { nested, clicks: clicks.clone() };
++        let cx = match cached {
++            false => cx.add_window_view(move |_, _| fold).1,
++            true => cx.add_window_view(move |_, cx| CachedFold { inner: cx.new(|_| fold) }).1,
++        };
 +        cx.simulate_a11y_activation();
 +        let button = |cx: &mut VisualTestContext| {
 +            let frame = frame(cx);
@@ -97,46 +177,3 @@ Upstream PR: not filed (filing paused, patch rule 14).
 +        );
 +    }
 +}
---- a/gpui-pre/src/window/a11y/scroll.rs
-+++ b/gpui-pre/src/window/a11y/scroll.rs
-@@ -270,7 +270,19 @@
-         moved
-     }
- 
--    /// Scrolls every scroll container around `node` (innermost first) so that it shows.
-+    /// `Click`'s first step when no listener takes it: the press GPUI sends lands at the node's centre, which in a
-+    /// node scrolled out of its containers' views hits nothing (or whatever covers that point). So it first shows
-+    /// the node, as Flutter's engines ask the framework to (`SemanticsAction.showOnScreen`) when a screen reader
-+    /// reaches a node off screen, and, when that moved anything, draws now so its bounds and hitbox are where the
-+    /// press lands. Drawing here is safe: actions arrive in a task on the window's thread, never inside a frame or an
-+    /// adapter's borrow (window.rs, `action_receiver`).
-+    pub(crate) fn reveal_a11y_click_target(&mut self, node: NodeId, cx: &mut crate::App) {
-+        if self.scroll_node_into_view(node, None) {
-+            self.draw(cx).clear(cx);
-+        }
-+    }
-+
-+    /// Scrolls every scroll container around `node` (innermost first) so that it shows; returns whether one moved.
-     fn scroll_node_into_view(&mut self, node: NodeId, hint: Option<ScrollHint>) -> bool {
-         let Some(mut target) = self.a11y.node_bounds.get(&node).copied() else {
-             return false;
-@@ -304,7 +316,7 @@
-                 container.scroller.set_position(to);
-                 // The node moves with its container's content.
-                 target.origin -= to - current;
--                moved = true;
-+                moved |= to != current;
-             }
-             ancestor = self.a11y.nodes.parents.get(&id).copied();
-         }
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
-@@ -8268,6 +8268,8 @@
-         // Fall back to built-in action handling.
-         match request.action {
-             accesskit::Action::Click => {
-+                // A node scrolled out of view has no hitbox under its centre (window/a11y/scroll.rs).
-+                self.reveal_a11y_click_target(request.target_node, cx);
-                 if let Some(bounds) = self.a11y.node_bounds.get(&request.target_node).copied() {
-                     let center = bounds.center();
-                     let mouse_down = PlatformInput::MouseDown(crate::MouseDownEvent {

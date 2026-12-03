@@ -570,3 +570,56 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
     }
     assert_eq!(moving, [false, true], "enter override");
 }
+
+/// App content that counts the presses it gets, over the whole window.
+struct Underneath {
+    presses: Rc<RefCell<usize>>,
+}
+
+impl Render for Underneath {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let presses = self.presses.clone();
+        div()
+            .id("underneath")
+            .size_full()
+            .on_mouse_down(MouseButton::Left, move |_, _, _| *presses.borrow_mut() += 1)
+    }
+}
+
+/// A toast's hitbox blocks the mouse from what it is drawn over, as the other widget overlays' do: since upstream
+/// 48293a7 only such a hitbox keeps a click from a native view under it (a web view, an iframe), and GPUI content
+/// under it took the press too. A press beside the toast still reaches the app. (name, where, presses the app gets)
+#[gpui::test]
+fn a_press_on_a_toast_stays_on_the_toast(cx: &mut TestAppContext) {
+    type At = fn(&mut VisualTestContext) -> Point<Pixels>;
+    let rows: [(&str, At, usize); 3] = [
+        ("its body", |cx| bounds(cx, "a").center(), 0),
+        ("its close button", close_centre, 0),
+        (
+            "beside it",
+            |cx| bounds(cx, "a").origin - point(px(8.), px(8.)),
+            1,
+        ),
+    ];
+    cx.update(init_with_theme);
+    for (name, at, want) in rows {
+        let presses = Rc::new(RefCell::new(0));
+        let (_, cx) = cx.add_window_view({
+            let presses = presses.clone();
+            move |window, cx| {
+                let content = cx.new(|_| Underneath { presses });
+                Root::new(content, window, cx)
+            }
+        });
+        cx.simulate_resize(size(px(800.), px(600.)));
+        cx.update(|window, cx| {
+            window.activate_window();
+            window.draw(cx).clear(cx);
+        });
+        show(cx, Toast::new("Saved").id("a"));
+        let at = at(cx);
+        cx.simulate_click(at, Modifiers::default());
+        frames(cx, 32);
+        assert_eq!(*presses.borrow(), want, "{name}");
+    }
+}

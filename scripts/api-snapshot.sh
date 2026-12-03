@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The public-API snapshots api/<crate>.txt (docs/api-checks.md): cargo-public-api's listing of each API_CRATES row
-# (api/tools.env) on the host, blanket and auto-trait impls left out (-ss; cargo-semver-checks covers Send/Sync).
+# (api/tools.env) on the host, or for the row's `@target`, blanket and auto-trait impls left out (-ss; cargo-semver-checks covers Send/Sync).
 # Every change that moves a Tier A API rewrites its snapshot in the same commit, so the diff shows the API change.
 #
 # Usage: scripts/api-snapshot.sh           rewrite the snapshots
@@ -23,9 +23,12 @@ check=false
 mkdir -p target/api/snapshots
 changed=()
 IFS=, read -ra crates <<< "$API_CRATES"
-for crate in "${crates[@]}"; do
+for row in "${crates[@]}"; do
+  crate=${row%@*} target=${row#*@}
+  [[ $target != "$row" ]] || target=
   fresh=target/api/snapshots/$crate.txt
-  CARGO_TARGET_DIR=target/api cargo +"$API_NIGHTLY" public-api --color never -ss -p "$crate" > "$fresh" \
+  CARGO_TARGET_DIR=target/api cargo +"$API_NIGHTLY" public-api --color never -ss -p "$crate" ${target:+--target "$target"} \
+    > "$fresh" \
     || die "cargo public-api failed for $crate"
   if $check; then
     diff -u "api/$crate.txt" "$fresh" || changed+=("$crate")

@@ -15,9 +15,9 @@ script, [run-check.sh](../scripts/run-check.sh) `[--log <file>] [--timeout <s>] 
 Windows `taskkill /T`), or with `--detach` leaves a server running. Locally it runs the same. Android polls logcat
 instead ([gate5-android.sh](../scripts/gate5-android.sh)), with the same rule: no line in time, no pass.
 
-They build GPUI from nothing (20 to 40 minutes each), so like the touch jobs they run in the core tier on pull
-requests, `main`, `release/*`, tags and manual runs (`gh workflow run ci.yml --ref <branch>`), never on other branch
-pushes ([ci-tiers.md](ci-tiers.md)). The motion idle check and the widget checks that used to end these jobs run in
+They build GPUI from nothing (20 to 40 minutes each), so like the touch jobs they run with the essentials tier (hello
+and native-view draw the widgets and motion; a core change cascades to it) on pull requests, `main`, `release/*`, tags
+and manual runs (`gh workflow run ci.yml --ref <branch>`), never on other branch pushes ([ci-tiers.md](ci-tiers.md)). The motion idle check and the widget checks that used to end these jobs run in
 the essentials tier's `essentials-*` jobs, against a cached build.
 
 | Job | Runner | Runs | Passes on |

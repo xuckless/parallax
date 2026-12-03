@@ -38,8 +38,8 @@ theme.set(cx);
 ```
 
 `Theme` and every token group are `#[non_exhaustive]` (new tokens are additions, not breaks), so an app starts
-from a preset and assigns fields instead of writing a struct literal; `ControlMetrics::new` builds one control
-size.
+from a preset and assigns fields instead of writing a struct literal: one control size is a copy of
+`theme.size.control(size)` with its fields changed, stored back in `theme.size.controls`.
 
 ## Following the OS light/dark setting
 

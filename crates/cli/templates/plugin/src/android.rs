@@ -1,9 +1,9 @@
 //! Android: `{{java_package}}.{{class}}.greeting(Context)` over JNI, with the Activity showing the window as its
 //! Context.
 
-use parallax::gpui::Window;
 use parallax::android::jni::JNIEnv;
 use parallax::android::jni::objects::{JClass, JObject, JString, JValue};
+use parallax::gpui::Window;
 
 use crate::Error;
 
