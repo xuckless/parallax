@@ -101,7 +101,7 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickFiles, MacOs, Always, Native),
     (SaveFile, MacOs, Always, Native),
     (PickImages, MacOs, Always, Native),
-    (PickColour, MacOs, Always, Unsupported),
+    (PickColour, MacOs, Always, Fallback),
     (FileFilters, MacOs, Always, Native),
     // Windows: TaskDialog and the file dialogs are upstream GPUI's; the menu bar only stores the menus.
     (AppMenus, Windows, Always, Fallback),
@@ -114,7 +114,7 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickFiles, Windows, Always, Native),
     (SaveFile, Windows, Always, Native),
     (PickImages, Windows, Always, Native),
-    (PickColour, Windows, Always, Unsupported),
+    (PickColour, Windows, Always, Fallback),
     (FileFilters, Windows, Always, Native),
     // Linux: the portal's file chooser is the only OS UI (GTK is not linked); everything else is a widget.
     (AppMenus, Linux, Always, Fallback),
@@ -127,7 +127,7 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickFiles, Linux, Always, Native),
     (SaveFile, Linux, Always, Native),
     (PickImages, Linux, Always, Native),
-    (PickColour, Linux, Always, Unsupported),
+    (PickColour, Linux, Always, Fallback),
     (FileFilters, Linux, Always, Native),
     // The web: no native UI yet (file input, showPicker and navigator.share land with their probes).
     (AppMenus, Web, Always, Fallback),
@@ -140,7 +140,7 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickFiles, Web, Always, Unsupported),
     (SaveFile, Web, Always, Unsupported),
     (PickImages, Web, Always, Unsupported),
-    (PickColour, Web, Always, Unsupported),
+    (PickColour, Web, Always, Fallback),
     (FileFilters, Web, Always, Unsupported),
     // iOS: gpui_ios's prompt and pickers are stubs until their fork patches; no widget file browser.
     (AppMenus, Ios, Always, Fallback),
@@ -153,7 +153,7 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickFiles, Ios, Always, Unsupported),
     (SaveFile, Ios, Always, Unsupported),
     (PickImages, Ios, Always, Unsupported),
-    (PickColour, Ios, Always, Unsupported),
+    (PickColour, Ios, Always, Fallback),
     (FileFilters, Ios, Always, Unsupported),
     // Android: no app menu bar on phones; parallax-android's prompt and pickers are stubs until filled.
     (AppMenus, Android, Always, Unsupported),
@@ -166,7 +166,7 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickFiles, Android, Always, Unsupported),
     (SaveFile, Android, Always, Unsupported),
     (PickImages, Android, Always, Unsupported),
-    (PickColour, Android, Always, Unsupported),
+    (PickColour, Android, Always, Fallback),
     (FileFilters, Android, Always, Unsupported),
 ];
 

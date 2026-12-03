@@ -57,6 +57,12 @@ Flutter's pubspec `flutter: plugin: platforms:`
 ([third_party/flutter](../third_party/flutter/PORTED.md)), Tauri's mobile plugin folders
 ([third_party/tauri](../third_party/tauri/PORTED.md)).
 
+## In this repository
+
+[parallax-native-ui](native-ui.md) (`plugins/native-ui`) is the first real plugin: generated with `cargo parallax
+new --plugin native-ui`, renamed (the CLI refuses `parallax*` names; ours is the project's own), a workspace
+member with path dependencies, a `PLUGINS` row in [ci-tiers.py](../scripts/ci-tiers.py) and its own device jobs.
+
 ## Pilot
 
 [examples/plugin-hello](../examples/plugin-hello/) is the template's output moved into the workspace (path deps).

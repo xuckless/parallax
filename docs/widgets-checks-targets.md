@@ -17,7 +17,8 @@ scripts/widgets-checks.sh --port 8800 web        # web on 8800, Chromium's debug
 Flags come before the target, check filters after it. `--browser` is `chromium` (default), `firefox` or
 `firefox-touch`; `--device` defaults to ANDROID_SERIAL or the only device, or the first iPhone simulator; `--port
 <base>` moves the local ports so parallel runs don't collide: the web server on `<base>` and Chromium's debugging port
-on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883).
+on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883). `--app native-ui` runs
+parallax-native-ui's example and table instead of the widgets demo ([native-ui-checks.md](native-ui-checks.md)).
 
 Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s, a pointer step waits for its node to stand still (two equal
 reads, Playwright's "stable" check, [ledger](../third_party/playwright/PORTED.md); `widgets-checks.py --test`), and a tool

@@ -16,7 +16,7 @@
 | `Share` | F → N (F) | F → N (G) | F (Copy, Email portal) | F → N (W, `navigator.share` probe) | F → N (E) | F → N (D) |
 | `PickFiles`, `SaveFile` | N (upstream panels) | N (upstream dialogs) | N (portal) | U → N (W) | U → N (B, 0130) | U → N (C, SAF) |
 | `PickImages` | N (file dialog, image filters) | N | N | U → N (W) | U → N (E, PHPicker) | U → N (D) |
-| `PickColour` | U → N (F, NSColorPanel) | U → N (G, ChooseColorW) | U → F (W's ColorPicker) | U → N (W) | U → N (E) | U → F (W) |
+| `PickColour` | F → N (F, NSColorPanel) | F → N (G, ChooseColorW) | F (widgets `ColorPicker`) | F → N (W) | F → N (E) | F |
 | `FileFilters` | N (0128) | N (0128) | N (0128, portal `filters`) | U → N (W) | U → N (B) | U → N (C) |
 
 ## Changing a row

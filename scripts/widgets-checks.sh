@@ -27,11 +27,11 @@ repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=atspi-session.sh
 source "$repo/scripts/atspi-session.sh"
 # Flags, then the target, then check filters. The flags are kept whole for the Wayland/X11 re-run in a private session.
-args=("$@") session=false port_base='' device='' browser=chromium app=widgets
+args=("$@") session=false port_base='' device='' browser=chromium checks_app=widgets
 while [[ ${1:-} == --* ]]; do
   case $1 in
     --session) session=true; shift ;;
-    --app) app=${2:?--app takes widgets or native-ui}; shift 2 ;;
+    --app) checks_app=${2:?--app takes widgets or native-ui}; shift 2 ;;
     --port) port_base=${2:?--port takes a base port}; shift 2 ;;
     --device) device=${2:?--device takes a serial, simulator name or udid}; shift 2 ;;
     --browser) browser=${2:?--browser takes chromium, firefox or firefox-touch}; shift 2 ;;
@@ -43,8 +43,8 @@ declare -A APPS=(
   [widgets]="widgets|examples/widgets|examples/widgets/a11y/expected.json|io.github.xuckless.parallax.widgets"
   [native-ui]="native-ui-example|plugins/native-ui/example|plugins/native-ui/example/checks/expected.json|io.github.xuckless.parallax.nativeui.example"
 )
-[[ -n ${APPS[$app]:-} ]] || { echo "widgets-checks: no app $app (widgets, native-ui)" >&2; exit 2; }
-IFS='|' read -r app_package app_dir app_table app_id <<< "${APPS[$app]}"
+[[ -n ${APPS[$checks_app]:-} ]] || { echo "widgets-checks: no app $checks_app (widgets, native-ui)" >&2; exit 2; }
+IFS='|' read -r app_package app_dir app_table app_id <<< "${APPS[$checks_app]}"
 target=${1:?usage: scripts/widgets-checks.sh [--app <name>] [--port <base>] [--device <id>] [--browser <name>] <wayland|x11|windows|android|ios|web> [check…]}
 shift
 if [[ $target == wayland || $target == x11 ]] && ! $session; then
@@ -53,7 +53,7 @@ fi
 # One folder per app and target; web's per browser.
 out=$target
 [[ $target != web ]] || out=web-$browser
-[[ $app == widgets ]] || out=$app-$out
+[[ $checks_app == widgets ]] || out=$checks_app-$out
 export WIDGETS_OUT=$repo/target/widgets-checks/$out
 mkdir -p "$WIDGETS_OUT"
 python=${PYTHON:-python3}
@@ -72,7 +72,7 @@ case $target in
     atspi_start_bus "$WIDGETS_OUT"
     trap weston_stop EXIT
     # native-ui's file pickers and Email answer through a stand-in portal on this private bus.
-    if [[ $app == native-ui ]]; then
+    if [[ $checks_app == native-ui ]]; then
       export PORTAL_MOCK_DIR=$WIDGETS_OUT/portal
       rm -rf "$PORTAL_MOCK_DIR" && mkdir -p "$PORTAL_MOCK_DIR"
       "$python" -I "$repo/scripts/portal-mock.py" "$PORTAL_MOCK_DIR" >"$WIDGETS_OUT/portal-mock.log" 2>&1 &

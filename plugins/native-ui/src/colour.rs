@@ -39,8 +39,8 @@ pub fn pick_colour(
     cx: &mut App,
     pick: ColourPick,
 ) -> Task<Result<Option<Hsla>, Error>> {
-    // Every row is `Unsupported` until parallax-widgets has its ColorPicker (Wave 21 lane W), which turns the
-    // Android and Linux rows to `Fallback`; the OS pickers' lanes give `Drawn::Native` its own arm.
+    // Every row is the widgets' ColorPicker in a dialog for now: the OS pickers' lanes (UIColorPickerViewController,
+    // NSColorPanel, ChooseColorW, `<input type=color>`) flip their rows and give `Drawn::Native` its own arm here.
     if let Err(error) = require(Item::PickColour) {
         return Task::ready(Err(error));
     }

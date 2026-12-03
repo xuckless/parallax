@@ -223,6 +223,7 @@ fn every_fallback_item_has_a_row_per_input(cx: &mut TestAppContext) {
         "pick-date",
         "share",
         "app-menus",
+        "pick-colour",
     ] {
         for input in ["keyboard", "mouse", "touch", "screen-reader"] {
             assert!(

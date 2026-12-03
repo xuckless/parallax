@@ -18,10 +18,6 @@ pub(crate) enum Answer {
     Share(ShareOutcome),
     Files(Vec<PickedFile>),
     Saved(SavedFile),
-    #[allow(
-        dead_code,
-        reason = "the ColorPicker fallback (lane W) and the OS pickers answer it"
-    )]
     Colour(Hsla),
 }
 

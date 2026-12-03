@@ -14,8 +14,9 @@ use parallax::gpui::{
 use parallax::gpui::{EventEmitter, FocusHandle, Focusable, OwnedMenu, OwnedMenuItem, Render};
 use parallax::widgets::jiff::civil::Date;
 use parallax::widgets::{
-    Button, ButtonVariant, Calendar, CalendarState, ContextMenu, DateBounds, Dialog, DropdownMenu,
-    MenuBuilder, MenuItem, Modals, Picked, Placement, Root, RootPlugin, TimeField, TimeFieldState,
+    Button, ButtonVariant, Calendar, CalendarState, ColorPicker, ColorPickerState, ContextMenu,
+    DateBounds, Dialog, DropdownMenu, MenuBuilder, MenuItem, Modals, Picked, Placement, Root,
+    RootPlugin, TimeField, TimeFieldState,
 };
 
 use crate::alert::{AlertButton, ButtonRole};
@@ -577,10 +578,42 @@ async fn email(body: String, files: Vec<PathBuf>) -> Result<(), Error> {
         .map_err(unavailable)
 }
 
-/// The colour picker fallback waits for parallax-widgets' `ColorPicker` (Wave 21 lane W); until then every
-/// `PickColour` row is `Unsupported`, so this never runs.
-pub(crate) fn colour(_: &mut Window, _: &mut App, _: Token, _: ColourPick) -> Result<(), Error> {
-    Err(Error::Unavailable {
-        reason: "parallax-widgets has no ColorPicker yet".into(),
+/// The colour picker: parallax-widgets' `ColorPicker` (inline) in a dialog with Cancel and Done. Ids:
+/// `native-ui-colour`, the picker's `native-ui-colour-picker-…` nodes, `native-ui-colour-done`, `-cancel`.
+pub(crate) fn colour(
+    window: &mut Window,
+    cx: &mut App,
+    token: Token,
+    pick: ColourPick,
+) -> Result<(), Error> {
+    let state = cx
+        .new(|cx| ColorPickerState::new("native-ui-colour-picker", cx).default_value(pick.initial));
+    Modals::open(window, cx, move |dialog: Dialog, _, _| {
+        let chosen = state.clone();
+        dialog
+            .accessibility_id("native-ui-colour")
+            .title("Pick a colour")
+            .child(
+                ColorPicker::new(&state)
+                    .alpha(pick.alpha)
+                    .accessibility_label("Colour"),
+            )
+            .on_close(move |_, _, _| pending::finish(token, Outcome::Cancelled))
+            .footer(footer_button(
+                "native-ui-colour-cancel".into(),
+                "Cancel".into(),
+                ButtonVariant::Secondary,
+                move |_, _| pending::finish(token, Outcome::Cancelled),
+            ))
+            .footer(footer_button(
+                "native-ui-colour-done".into(),
+                "Done".into(),
+                ButtonVariant::Primary,
+                move |_, cx| {
+                    let colour = chosen.read(cx).value();
+                    pending::finish(token, Outcome::Done(Answer::Colour(colour)));
+                },
+            ))
     })
+    .map_err(|_| Error::NoWindow)
 }

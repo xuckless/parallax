@@ -39,7 +39,10 @@ Branch protection names these four; adding a job means adding it to its tier's `
 
 ## Plugins
 
-A plugin crate in this repository is one row in `PLUGINS` (`name → directory`, a workspace member). Its matrix row
+A plugin crate in this repository is one row in `PLUGINS` (`name → directory`, a workspace member): today
+`native-ui` ([native-ui.md](native-ui.md)). Its device jobs are `DEVICE_JOBS` rows of tier `plugin:<name>`
+(`native-ui-{linux,windows,macos,ios,android,web}`, in `tier plugins`' needs); they run with the plugin's row, so a
+core or essentials change starts them through the cascade too. Its matrix row
 runs check-facade-deps.sh, clippy and tests on the host, clippy for Android, `cargo check` for wasm, then the
 plugin's own `ci.sh` when it has one (Java or Swift checks, cargo-semver-checks). Plugins outside this repository use
 the CI the plugin template makes (`docs/plugins.md`).
