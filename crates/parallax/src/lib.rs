@@ -37,14 +37,19 @@ pub mod windows {
     };
 }
 
-/// What an app writes daily: GPUI's prelude and core types, the common widgets and theme, motion's extension traits,
-/// and [`run`]. `use parallax::prelude::*;`. To extend: add an item every example or template imports.
+/// What an app writes daily: GPUI's prelude and core types, the common widgets and theme, the extension traits of
+/// widgets, motion and ext, and [`run`]. `use parallax::prelude::*;`. To extend: add an item every example or
+/// template imports, or a trait whose methods apps call daily.
 pub mod prelude {
     pub use crate::run;
-    pub use ::parallax_motion::{AnimateExt, Curve, Curves, ImplicitExt, MotionExt};
+    pub use ::parallax_ext::text_field_a11y::TextFieldA11yExt;
+    pub use ::parallax_motion::{
+        AnimateExt, AnimateListExt, Animatable, Chain, Curve, Curves, ImplicitExt, LayoutExt, Lerp,
+        MotionExt,
+    };
     pub use ::parallax_widgets::{
-        ActiveTheme, Appearance, Button, ButtonVariant, Checkbox, Disableable, Root, Selectable,
-        StyledExt, Switch, Theme,
+        A11yDisabledExt, ActiveTheme, Appearance, Button, ButtonVariant, Checkbox, Disableable,
+        FocusTrapElement, MenuBuilder, Root, Selectable, StyledExt, Switch, Theme,
     };
     pub use gpui::prelude::*;
     pub use gpui::{
@@ -53,6 +58,9 @@ pub mod prelude {
         WindowOptions, actions, div, hsla, px, rems, rgb, size,
     };
 }
+
+/// The error [`run`] and [`set_platform_gesture_tuning`] return: no GPUI platform or behaviour row for this target.
+pub use ::parallax_platform::Error;
 
 /// `android_main!`'s path to parallax-android on every target (it expands to nothing off Android).
 #[doc(hidden)]
