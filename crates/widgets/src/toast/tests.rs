@@ -521,6 +521,43 @@ fn reduced_motion_shows_and_hides_at_once(cx: &mut TestAppContext) {
     assert!(toasts(cx).is_empty(), "gone in a frame");
 }
 
+/// As a platform draws: a frame only while one is asked for (GPUI's next-frame callbacks), 16 ms apart.
+fn asked_frames(cx: &mut VisualTestContext) {
+    for _ in 0..60 {
+        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.run_until_parked();
+        if cx.update(|window, cx| window.simulate_next_frame(cx)) == 0 {
+            return;
+        }
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+}
+
+/// A toast rests where every-frame drawing puts it when the window draws only the frames asked for, with motion
+/// (its own frames) or without (reduced: no motion frames, so its first measure asks for the frame that places it).
+/// Windows CI (animations off on the runner) left a clicked toast at its unmeasured spot until something else drew.
+/// (name, reduce motion)
+#[gpui::test]
+fn a_toast_asks_for_the_frames_that_place_it(cx: &mut TestAppContext) {
+    for (name, reduce) in [("with motion", false), ("reduced motion", true)] {
+        let (cx, _) = harness(cx);
+        cx.update(|_, cx| cx.set_reduce_motion(reduce));
+        asked_frames(cx);
+        cx.update(|window, cx| {
+            Toasts::show(
+                window,
+                cx,
+                Toast::new("Asked").id("a").timeout(ToastTimeout::Never),
+            )
+            .expect("a Root");
+        });
+        asked_frames(cx);
+        let asked = bounds(cx, "a");
+        frames(cx, 480);
+        assert_eq!(asked, bounds(cx, "a"), "{name}");
+    }
+}
+
 /// The styling contract: (a) root style on the toast, (b) a part style, (c) a part × state style only while
 /// hovered, (d) an enter override still sliding when the theme's has ended.
 #[gpui::test]

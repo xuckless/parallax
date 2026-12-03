@@ -1479,7 +1479,9 @@ fn render_toast(
                 None,
             )
         });
-    // Placed in the stack by a box around the surface, which also measures it (border included).
+    // Placed in the stack by a box around the surface, which also measures it (border included). The stack places
+    // a toast by last frame's size, so a new size asks for the frame that places it: without motion (reduced) no
+    // animation frame would come.
     div()
         .absolute()
         .top(layout.y)
@@ -1488,11 +1490,18 @@ fn render_toast(
         .opacity(layout.presence)
         .child(surface)
         .child(
-            canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {})
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
+            canvas(
+                move |b, window, _| {
+                    if bounds.replace(b).size != b.size {
+                        window.request_animation_frame();
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
         )
         .into_any_element()
 }

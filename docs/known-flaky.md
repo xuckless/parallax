@@ -18,4 +18,3 @@ Rows that fail every run because of a product bug found by the check, released o
 
 | Target | Row | Evidence | Failed in | Follow-up |
 |---|---|---|---|---|
-| Windows (`essentials windows`) | `toast/mouse/click shows it, its close button closes it`: `toast-saved present` | after the mouse click on Show, the toast's close button sat at y 1007 (its slide-in start) on two UI Automation reads at least 0.5 s apart, so its enter motion had not started; after the row it rests at y 929. The tap and keyboard rows show the same toast and pass | 47038141723, 47049557022, 47053521004, 47054526547 | Windows frame scheduling after a mouse press (animation start stalls): fix in 0.4.1 |

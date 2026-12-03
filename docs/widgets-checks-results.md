@@ -72,6 +72,8 @@ Automation's screen coordinates were used as client-area coordinates (fixed in f
 Windows CI (`essentials-windows`): `toast/mouse/click shows it, its close button closes it` failed in runs 47038141723
 and 47049557022 (passed in 47029873102, 47034550232): the close button was clicked at y 1007, below the window, while
 the toast still slid in (it rests at 929); a failed row's dump holds where each pointer step landed (`steps`).
+Fixed in 0.4.1: the runner reduces motion (animations off), and a toast, placed by last frame's size, asked for no
+frame after its first; it now asks when its size changes (run 47070877508; `a_toast_asks_for_the_frames_that_place_it`).
 
 ## Why the failures fail
 
