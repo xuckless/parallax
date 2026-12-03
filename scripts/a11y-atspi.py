@@ -61,9 +61,10 @@ def actions(node):
     return [action.getName(i) for i in range(action.nActions)]
 
 
-# The roles whose text a dump shows (Text interface): the editable ones, where a password must read masked. To show
-# another, add a row.
-TEXT_ROLES = ["password text", "entry"]
+# The roles whose text a dump shows (Text interface): the editable ones, where a password must read masked, and an
+# editable combo box (AccessKit gives it the Text interface; a select's combo box has none, so its value comes from
+# "valuetext"). To show another, add a row.
+TEXT_ROLES = ["password text", "entry", "combo box"]
 
 
 def text(node):
@@ -151,6 +152,11 @@ def accessible_id(node):
         return None
 
 
+# Role names older libatspi gives a role that newer ones renamed → the newer name, so nodes() reads the same on
+# every distribution (Ubuntu 24.04's at-spi2-core 2.52 says "push button"; CI's newer one "button"). To extend: a row.
+RENAMED_ROLES = {"push button": "button"}
+
+
 def nodes(pid):
     import json
 
@@ -165,7 +171,7 @@ def nodes(pid):
         val = t if t is not None else attrs(node).get("valuetext")
         out.append({
             "id": accessible_id(node),
-            "role": node.getRoleName(),
+            "role": RENAMED_ROLES.get(node.getRoleName(), node.getRoleName()),
             "name": node.name,
             "value": val,
             "toggled": have.contains(pyatspi.STATE_CHECKED) if have.contains(pyatspi.STATE_CHECKABLE) else None,
