@@ -476,8 +476,7 @@ jobs:
     name: gate5 ios
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: macos-latest
-    # The widget checks relaunch the demo per row through idb: about two hours on their own.
-    timeout-minutes: 240
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/gate5-setup
