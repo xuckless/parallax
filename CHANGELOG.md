@@ -7,6 +7,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Changed
+
+- Check harness (`scripts/widgets-checks.py`, dev-only): `hold` and `right-click` on every backend that can drive
+  them (ported from WebDriverAgent, uiautomator2, appium-mac2-driver and Playwright), context-menu rows for iOS, Windows
+  and macOS, and an idb read that says "retry the read" runs once more.
+
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 
 Additive on the 0.4 line. Fork `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.3.g0ad6d70 (Zed `0ad6d70`, patches
