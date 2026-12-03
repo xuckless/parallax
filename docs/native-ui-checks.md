@@ -25,9 +25,10 @@ The OS verbs are one `STEPS` row each in [widgets-checks.py](../scripts/widgets-
 Their rules are ported, not written ([appium ledger](../third_party/appium/PORTED.md)): Android's from Appium's
 uiautomator2 `AlertHelpers.java` (title `.+:id/(alertTitle|alert_title|custom)$`, buttons `android:id/button<n>`,
 button1 accepts) over `uiautomator dump`; iOS's from WebDriverAgent's `FBAlert.m` (an alert anywhere on screen,
-accept the last button, dismiss the first, reversed for sheets) over idb's `describe-all`. Windows (UIA from the
-desktop root), web (Playwright `filechooser`, spies) and macOS land with lanes G, W and F; until then those
-backends skip `os` rows.
+accept the last button, dismiss the first, reversed for sheets) over idb's `describe-all`. The web's: Playwright's `filechooser` and `download` events and init-script spies
+([native-ui-web.md](native-ui-web.md)); a row's `browsers` limits it to engines, and `routes` may name `web-chromium` or
+`web-firefox` where a probe answers apart. Windows (UIA from the desktop root) and macOS land with lanes G and F; until
+then those backends skip `os` rows.
 
 ## Linux: the portal mock
 
