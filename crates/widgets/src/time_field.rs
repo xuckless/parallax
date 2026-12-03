@@ -921,14 +921,16 @@ impl EntityInputHandler for Segments {
         self.type_text(text, cx);
     }
 
+    /// None: the field holds no text to place a rect around. iOS's text interaction claims every tap inside the
+    /// rects it gets for the document, so the field's bounds here kept a tap on a segment from the field.
     fn bounds_for_range(
         &mut self,
         _: Range<usize>,
-        bounds: Bounds<Pixels>,
+        _: Bounds<Pixels>,
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        Some(bounds)
+        None
     }
 
     fn character_index_for_point(

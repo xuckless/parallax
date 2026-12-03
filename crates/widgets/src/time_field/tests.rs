@@ -727,12 +727,19 @@ fn the_segment_slot_draws_segments(cx: &mut TestAppContext) {
 /// A builder applied to the widget under test.
 type Build = fn(TimeField) -> TimeField;
 
-/// iOS's text input types only inside the document a handler reports (gpui_ios `allowed_range`): the segments report
-/// an empty one, so typed digits reach them (they read none before, and every digit was dropped on iOS).
+/// iOS's text input types only inside the document a handler reports (gpui_ios `allowed_range`), and its text
+/// interaction claims every tap inside the rects it gets for that document: the segments report an empty document
+/// with no rect, so typed digits reach them (with no document every digit was dropped) and taps on a segment stay
+/// the field's (with the field's bounds as the rect, a second tap on AM/PM was the text interaction's).
 #[gpui::test]
-fn segments_report_an_empty_document(cx: &mut TestAppContext) {
+fn segments_report_an_empty_document_without_rects(cx: &mut TestAppContext) {
     let (view, cx) = fields(cx);
     let segments = view.read_with(cx, |v, cx| v.time.read(cx).segments.clone());
-    let length = cx.update(|window, cx| segments.update(cx, |s, cx| s.text_length_utf16(window, cx)));
-    assert_eq!(length, Some(0));
+    let (length, rect) = cx.update(|window, cx| {
+        segments.update(cx, |s, cx| {
+            let bounds = Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(px(100.), px(40.)));
+            (s.text_length_utf16(window, cx), s.bounds_for_range(0..0, bounds, window, cx))
+        })
+    });
+    assert_eq!((length, rect), (Some(0), None));
 }
