@@ -40,6 +40,14 @@ every target, after the per-lane local runs below. Owner checks stay owed, as fo
 | Web Chromium, Firefox (CI) | filechooser and download, `showPicker`/share spies under activation, fallbacks ([native-ui-web.md](native-ui-web.md)) | 2026-12-03 (local, `wave-21-w`) | Chromium 34 pass, 0 fail (native rows by spy; share native); Firefox 29 pass, 6 skip (no touch), share by fallback, save by `<a download>`; Firefox with touch 12 pass, 23 skip (no mouse) |
 | Web Chromium and Firefox (CI `native-ui web`) | every row in both browsers | 2026-12-03 (run 47163413285) | 63 pass, 0 fail, 6 skip (Firefox without touch) |
 
+## Release
+
+0.4.1 on crates.io (2026-12-03): the fork crates at revision 3, the nine Parallax crates and the new plugin
+`parallax-native-ui`; tag `v0.4.1`. Fresh install, headless, outside the repo: `cargo install cargo-parallax --version
+0.4.1`, [new-app.md](new-app.md)'s app with `parallax-native-ui = "0.4.1"` calling `parallax_native_ui::route`, and a
+`cargo parallax new --plugin` crate: each builds for the host and passes `cargo check --target wasm32-unknown-unknown`;
+neither lock file has a path dependency.
+
 ## Owner checks
 
 Owner runs by hand: real shares, real photo and file picks on the iPad, iPad context-menu feel,
