@@ -788,19 +788,29 @@ mod tests {
             ],
         };
         let target = "arm64-apple-ios17.0-simulator";
-        let steps = compile_steps(&sources, "iphonesimulator", target, Path::new("/o"), 0xab);
+        // Objects are joined onto the output directory, so the expected ones are too (`\` on Windows).
+        let out = Path::new("/o");
+        let swift = out.join("hello_plugin.00000000000000ab.swift.o");
+        let objc = out.join("hello_plugin.00000000000000ab.A.m.o");
+        let steps = compile_steps(&sources, "iphonesimulator", target, out, 0xab);
         let lines: Vec<(String, PathBuf)> =
             steps.into_iter().map(|(a, o)| (a.join(" "), o)).collect();
         assert_eq!(
             lines,
             [
                 (
-                    "--sdk iphonesimulator swiftc -parse-as-library -wmo -O -emit-object -module-name hello_plugin -target arm64-apple-ios17.0-simulator -o /o/hello_plugin.00000000000000ab.swift.o /p/ios/B.swift /p/ios/C.swift".to_string(),
-                    PathBuf::from("/o/hello_plugin.00000000000000ab.swift.o"),
+                    format!(
+                        "--sdk iphonesimulator swiftc -parse-as-library -wmo -O -emit-object -module-name hello_plugin -target arm64-apple-ios17.0-simulator -o {} /p/ios/B.swift /p/ios/C.swift",
+                        swift.display()
+                    ),
+                    swift,
                 ),
                 (
-                    "--sdk iphonesimulator clang -c -fobjc-arc -fmodules -O2 -target arm64-apple-ios17.0-simulator -o /o/hello_plugin.00000000000000ab.A.m.o /p/ios/A.m".to_string(),
-                    PathBuf::from("/o/hello_plugin.00000000000000ab.A.m.o"),
+                    format!(
+                        "--sdk iphonesimulator clang -c -fobjc-arc -fmodules -O2 -target arm64-apple-ios17.0-simulator -o {} /p/ios/A.m",
+                        objc.display()
+                    ),
+                    objc,
                 ),
             ],
             "one Swift object per plugin, one object per ObjC file, the stamp in each name"
@@ -813,15 +823,15 @@ mod tests {
                 (Language::Swift, "/p/S.swift".into()),
             ],
         };
-        let objects: Vec<PathBuf> = compile_steps(&clash, "iphoneos", target, Path::new("/o"), 1)
+        let objects: Vec<PathBuf> = compile_steps(&clash, "iphoneos", target, out, 1)
             .into_iter()
             .map(|(_, o)| o)
             .collect();
         assert_eq!(
             objects,
             [
-                PathBuf::from("/o/m.0000000000000001.swift.o"),
-                PathBuf::from("/o/m.0000000000000001.swift.m.o")
+                out.join("m.0000000000000001.swift.o"),
+                out.join("m.0000000000000001.swift.m.o")
             ]
         );
         let info = br#"{"target":{"triple":"arm64-apple-ios17.0-simulator"},"paths":{"runtimeLibraryPaths":["/sdk/usr/lib/swift","/xc/usr/lib/swift/iphonesimulator"],"runtimeResourcePath":"/xc/usr/lib/swift"}}"#;
