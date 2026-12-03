@@ -4,11 +4,26 @@
 # live (SettingChanged, as GNOME's Settings app does) and, after each, waits for the demo's log of the new snapshot and
 # screenshots the window: its "Accent" chip beside the theme switch must be the new accent.
 #
-# Usage: scripts/system-colors-checks.sh
-# Needs: what widgets-checks.sh needs for wayland (Weston's build, dbus-run-session), python3 with gi.
-# Output: target/system-colors-checks/: the app's and the mock's logs, before.png, accent.png, contrast.png, dark.png.
+# With `web`, the demo runs in Playwright's Chromium instead (system-colors-web.mjs): the page's colour scheme and
+# contrast switch live; browsers have no accent event.
+#
+# Usage: scripts/system-colors-checks.sh [web]
+# Needs: wayland: what widgets-checks.sh needs for wayland (Weston's build, dbus-run-session), python3 with gi.
+#        web: cargo-parallax, Node 22 and Playwright in PLAYWRIGHT_DIR (docs/web-text-input.md).
+# Output: target/system-colors-checks/: the app's and the mock's logs, before.png, accent.png, contrast.png, dark.png;
+#         web: web-light.png, web-dark.png, web-dark-contrast.png.
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+if [[ ${1:-} == web ]]; then
+  out=$repo/target/system-colors-checks
+  mkdir -p "$out"
+  "$repo/scripts/run-check.sh" --detach --log "$out/server.log" "$repo/examples/widgets" \
+    "at http://127.0.0.1:8790/ " -- cargo parallax run web --port 8790 | tee "$out/run-check.txt"
+  pids=$(sed -n 's/.*left running (pid \([0-9]*\)).*/\1/p' "$out/run-check.txt")
+  trap 'kill $pids 2>/dev/null || true' EXIT
+  node "$repo/scripts/system-colors-web.mjs" http://127.0.0.1:8790/ "$out"
+  exit
+fi
 # shellcheck source=atspi-session.sh
 source "$repo/scripts/atspi-session.sh"
 if [[ ${1:-} != --session ]]; then

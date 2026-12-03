@@ -53,6 +53,11 @@ constructor and every configuration change; the window's appearance changes only
   Colour screen, and logs each snapshot (`widgets: system colours …`).
 - Linux, live: [system-colors-checks.sh](../scripts/system-colors-checks.sh) runs the demo in headless Weston with
   [portal-mock.py](../scripts/portal-mock.py) serving Settings, changes the accent, contrast and colour scheme, and
-  checks the screenshots and snapshots.
+  checks the screenshots and snapshots. Run it in the headless Weston container (it needs Weston's build).
+- Web, live: `system-colors-checks.sh web` ([system-colors-web.mjs](../scripts/system-colors-web.mjs)) switches
+  Chromium's emulated `prefers-color-scheme` and `prefers-contrast` and waits for a snapshot showing each.
+- macOS: `cargo test -p parallax-platform system_colors` on a Mac resolves names under AppKit's Aqua and DarkAqua
+  appearances (no window server). iOS: run the demo on a simulator and switch `xcrun simctl ui <udid> appearance` and
+  `increase_contrast`.
 
 Ledgers: [third_party/react-native/PORTED.md](../third_party/react-native/PORTED.md).
