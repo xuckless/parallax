@@ -687,6 +687,14 @@ class Idb:
     # instead), first match wins; one with none keeps the tree's type, so its row fails until a row is added here.
     COVERED_TYPES = (("Adjustable", "Slider"),)
 
+    def __init__(self):
+        # The route variant a table's `routes` may name, read where the web reads its engine: `ios-ipad` on an iPad
+        # (native-ui's `MenuBar` probe), from the simulator's device type.
+        devices = json.loads(run(["xcrun", "simctl", "list", "devices", "--json"]))["devices"].values()
+        kind = next((d.get("deviceTypeIdentifier", "") for ds in devices for d in ds
+                     if d["udid"] == os.environ["IOS_UDID"]), "")
+        self.browser = "ipad" if ".iPad" in kind else None
+
     def idb(self, *args):
         return run([*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]])
 
@@ -749,6 +757,15 @@ class Idb:
     def tap(self, x, y):
         self.idb("ui", "tap", str(int(x)), str(int(y)))
 
+    # WebDriverAgent's FBElementCommands.m @ 02cb92f (BSD-3-Clause, third_party/appium): `handleTouchAndHold:` (a
+    # press held for a duration at a point), as idb's `ui tap --duration`: a second, as Android's hold. No `back`:
+    # UIKit's screen-edge recognizer never starts on idb's synthetic touches (Wave 22), so the edge swipe is an owner
+    # check.
+    HOLD_SECONDS = 1.0
+
+    def hold(self, x, y):
+        self.idb("ui", "tap", str(int(x)), str(int(y)), "--duration", str(self.HOLD_SECONDS))
+
     # WebDriverAgent's FBAlert.m @ 02cb92f0e93c8b021443bcbb8eeb80932c113220 (BSD-3-Clause, third_party/appium):
     # an alert or sheet anywhere on screen (the app's, or a system one: idb's describe-all is the whole screen);
     # accept is the last button and dismiss the first for an alert, the other way round for a sheet. iOS 26's
@@ -780,10 +797,22 @@ class Idb:
 
     def os_up(self, locator):
         """`alert:<title>`: an alert or sheet whose label reads <title>; `label:<text>`: anything on screen labelled
-        <text> (a date picker's Done, an edit menu's row)."""
+        <text> (a date picker's Done, a menu's row); `checked:<text>`: that, checked; `menubar:<text>`: an iPad
+        menu bar item."""
         kind, _, wanted = locator.partition(":")
+        if kind == "menubar":
+            # An iPad's menu bar hides until a swipe down from the screen's top edge shows it (iPadOS 26). Parallax's
+            # rule: WebDriverAgent and the XCUITest driver have no menu bar verb.
+            width = json.loads(self.idb("ui", "describe-all"))[0]["frame"]["width"]
+            self.idb("ui", "swipe", str(int(width / 3)), "1", str(int(width / 3)), "120", "--duration", "0.4")
+            kind = "label"
         if kind == "label":
             return any(e.get("AXLabel") == wanted for e in json.loads(self.idb("ui", "describe-all")))
+        if kind == "checked":
+            # WebDriverAgent's `isWDSelected` (XCUIElement+FBWebDriverAttributes.m @ 02cb92f): the Selected trait, which
+            # UIKit gives a menu row in the `on` state (its check mark).
+            return any(e.get("AXLabel") == wanted and "Selected" in (e.get("traits") or [])
+                       for e in json.loads(self.idb("ui", "describe-all")))
         if kind != "alert":
             raise RuntimeError(f"os: no {kind} locator on iOS")
         self.title = wanted
@@ -799,7 +828,9 @@ class Idb:
             if buttons else {}
         node = pick.get(which) or next((b for b in buttons if b.get("AXLabel") == which), None)
         if node is None and which not in ("accept", "dismiss"):
-            node = next((e for e in json.loads(self.idb("ui", "describe-all")) if e.get("AXLabel") == which), None)
+            # Never the app itself, which bears the app's name as an iPad menu bar's app menu does.
+            node = next((e for e in json.loads(self.idb("ui", "describe-all"))
+                         if e.get("AXLabel") == which and e.get("type") != "Application"), None)
         if node is None:
             raise RuntimeError(f"os-button: no {which!r} on screen")
         f = node["frame"]

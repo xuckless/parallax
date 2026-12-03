@@ -16,10 +16,10 @@ screen reader for every fallback item (a test checks it).
 | Verb | Does |
 |---|---|
 | `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
-| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS, Windows), `label:<text>` (iOS: anything so labelled), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS), `window:`, `menu:`, `menubar:`, `share` (Windows); `a \| b` is either (the UI differs per OS version) |
+| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS, Windows), `label:<text>` (iOS: anything so labelled; `checked:<text>` that, with a check mark), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS), `window:`, `menu:`, `menubar:`, `share` (Windows; `menubar:` on an iPad swipes the bar down first); `a \| b` is either (the UI differs per OS version) |
 | `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button; on Android also `id:<resource-id>` and any node reading `<label>` (a list or menu row, a file, a day), `a \| b` tries each |
 | `back` | the system back (Android) |
-| `hold` `<id>` | a long press on our node (Android: a context menu) |
+| `hold` `<id>` | a long press on our node (a context menu: Android, iOS) |
 | `right-click` | a right click on a node (Windows: touch-inject) |
 | `result` `<line>` | the status node reads the line; `result-prefix` `<start>` where the OS names the rest (a photo picker's copy) |
 
