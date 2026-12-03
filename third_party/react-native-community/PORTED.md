@@ -15,3 +15,4 @@ Sync rule: when a library releases, diff each row's source path between its pin 
 
 | Source path | Tag | Parallax path | Kind (port / oracle) | Dropped parts |
 |---|---|---|---|---|
+| `ios/Shared/RCTMenuItem.swift` (`createUIMenuElement`) | `v2.4.0` | `patches/0131-ios-menu-builder.patch` (`gpui-pre-ios/src/ios/app_menu.rs`) | pattern | everything but the element shape (a menu with subactions, `displayInline` groups, `disabled` attribute, `on` state): images and tint, subtitles, `destructive` / `hidden` / `keepsMenuPresented`, mixed state, `preferredElementSize`, `UIAction` handlers (GPUI's items are `UICommand`s sent to the app delegate). Added: separators as inline groups, key commands from GPUI's keymap |

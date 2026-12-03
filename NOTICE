@@ -36,11 +36,20 @@ gesture tracking (NativeViewTouchDispatcher.java), all licensed under the MIT
 License (LICENSE-REACT-NATIVE in parallax-gpui-ios and parallax-android, third_party/react-native/LICENSE).
 Copyright (c) Meta Platforms, Inc. and affiliates.
 
-parallax-gpui-apple includes code ported from Expo (https://github.com/expo/expo):
+parallax-gpui-apple and parallax-gpui-ios include code ported from Expo (https://github.com/expo/expo):
 packages/expo-document-picker/ios/DocumentPickerModule.swift @ 2868d36 (expo-document-picker@58.0.5), its MIME type
-to UTType table (patch 0128, path_filter_types.rs), licensed under the MIT License (LICENSE-EXPO in
-parallax-gpui-apple, third_party/expo/LICENSE, third_party/expo/PORTED.md). Copyright (c) 2015-present 650
-Industries, Inc. (aka Expo).
+to UTType table (patch 0128, path_filter_types.rs), and with DocumentPickingDelegate.swift its document picker
+(patch 0130, document_picker.rs), licensed under the MIT License (LICENSE-EXPO in parallax-gpui-apple and
+parallax-gpui-ios, third_party/expo/LICENSE, third_party/expo/PORTED.md). Copyright (c) 2015-present 650
+Industries, Inc. (aka Expo). parallax-gpui-ios's save picker (patch 0130) ports Tauri's
+(https://github.com/tauri-apps/plugins-workspace @ c45784b, plugins/dialog/ios/Sources/DialogPlugin.swift), licensed
+under the Apache License 2.0 or the MIT License, used under the Apache License 2.0 (third_party/tauri/PORTED.md).
+Copyright the Tauri Programme within The Commons Conservancy.
+
+parallax-gpui-ios's alert (patch 0129, alert.rs) ports React Native's
+packages/react-native/React/CoreModules/RCTAlertManager.mm and RCTAlertController.mm v0.88.1, licensed under the MIT
+License (LICENSE-REACT-NATIVE in parallax-gpui-ios, third_party/react-native/LICENSE). Copyright (c) Meta Platforms,
+Inc. and affiliates.
 
 parallax-android includes code ported from AccessKit (https://github.com/AccessKit/accesskit): its Android adapter,
 accesskit_android 0.7.5 with fixes from AccessKit main @ 0977e030 (src/a11y/), licensed under the MIT License

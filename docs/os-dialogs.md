@@ -31,8 +31,38 @@ extensions, then MIME types, with expo-document-picker's wildcard table ("image/
 To add a platform: override the two `_filtered` methods in its `Platform` and make the unfiltered ones call them
 with no filters, as macOS, Windows and Linux do.
 
+## iOS alert (patch [0129](../patches/0129-ios-alert-prompt.patch))
+
+`window.prompt(level, msg, detail, answers, cx)` presents a `UIAlertController` from its own window above the app's
+(React Native's RCTAlertController):
+`msg` the title, `detail` the message, answers as actions in order; the tapped one's index is the answer. The cancel
+answer gets the cancel style (only the first: UIKit allows one), the first other answer is `preferredAction`, no
+answers is one "OK" (React Native's RCTAlertManager rules). The level isn't shown (iOS 17 has no severity).
+
+## iOS document picker (patch [0130](../patches/0130-ios-document-picker.patch))
+
+| Call | Picker | Answer |
+|---|---|---|
+| `prompt_for_paths(_filtered)`, files | `forOpeningContentTypes:asCopy:YES`, the filters' UTTypes, any item without | the app's own copies (tmp inbox) |
+| same, directories only | `public.folder`, in place | the folder, security-scoped |
+| `prompt_for_new_path(_filtered)` | exports an empty file named after the suggestion (`asCopy:YES`) | where the user put it, security-scoped: write it there |
+
+Cancel or a swipe down answers `Ok(None)`; a call while a picker is up answers an error. iOS exports an existing
+file, so save filters don't apply. Security-scoped access lasts until the app exits.
+
+## iPad menu bar (patch [0131](../patches/0131-ios-menu-builder.patch))
+
+`cx.set_menus(menus)` keeps the menus (`cx.get_menus()` returns them) and rebuilds UIKit's main menu, which the app
+delegate fills in `buildMenuWithBuilder:`. The first menu's items open the application menu; "File", "Edit",
+"View", "Window" and "Help" replace the system menu of that title; others go before Window. Separators make inline
+groups, checked and disabled carry over, an action's first one-keystroke binding is its key command (also shown in
+the hold-⌘ overlay). A chosen item reaches `cx.on_app_menu_action`. `on_validate_app_menu_command` isn't wired.
+
 ## Tests
 
 Table rows in the fork, run by [patch-test.sh](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)):
 `path_filter_builds_and_globs` (the builders, globs), `test_path_prompt_filters_reach_the_platform` (open and save,
-filtered and not, through the test platform), `filters_become_type_queries` (gpui_apple, on the host as `apple-pure`).
+filtered and not, through the test platform), `filters_become_type_queries` (gpui_apple, on the host as `apple-pure`);
+gpui_ios's `answers_become_alert_actions`, `options_become_open_requests`, `suggested_names_become_export_sources`,
+`menus_become_the_menu_bar`, `keys_become_key_inputs` and `menu_indices_find_their_actions` (`ios-pure`). The
+UIKit side is checked on the iOS simulator (alert answer, open and save, the iPad menu bar).
