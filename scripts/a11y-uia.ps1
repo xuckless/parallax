@@ -102,14 +102,21 @@ function Walk($element, $depth, $window) {
     }
 }
 
-# The verbs `do` performs, each through the pattern a screen reader uses for it; `click` is Invoke, or Toggle where
-# AccessKit exposes a toggle instead. `set-value=N` sets RangeValue, `set-text=T` a text field's Value. To add a verb, add a row.
+# The verbs `do` performs, each through the pattern a screen reader uses for it; `click` is Narrator's default action:
+# Invoke, else what AccessKit exposes instead (`is_invocable` leaves out stateful nodes): Toggle, ExpandCollapse (a
+# popup trigger: Expand when collapsed, else Collapse) or SelectionItem's Select (a radio, tab or list row).
+# `set-value=N` sets RangeValue, `set-text=T` a text field's Value. To add a verb, add a row.
 $verbs = @{
     click = {
         param($e)
         if (Has $e $patterns.invoke) { $e.GetCurrentPattern($patterns.invoke).Invoke() }
         elseif (Has $e $patterns.toggle) { $e.GetCurrentPattern($patterns.toggle).Toggle() }
-        else { throw "a11y-uia: `"$($e.Current.Name)`" has no Invoke or Toggle pattern" }
+        elseif (Has $e $patterns['expand-collapse']) {
+            $p = $e.GetCurrentPattern($patterns['expand-collapse'])
+            if ($p.Current.ExpandCollapseState -eq 'Collapsed') { $p.Expand() } else { $p.Collapse() }
+        }
+        elseif (Has $e $patterns['selection-item']) { $e.GetCurrentPattern($patterns['selection-item']).Select() }
+        else { throw "a11y-uia: `"$($e.Current.Name)`" has no Invoke, Toggle, ExpandCollapse or SelectionItem pattern" }
     }
     focus = { param($e) $e.SetFocus() }
     'scroll-into-view' = { param($e) $e.GetCurrentPattern($patterns['scroll-item']).ScrollIntoView() }
@@ -180,7 +187,7 @@ switch ($Command) {
         if ($Verb -like 'set-value=*') {
             $element.GetCurrentPattern($patterns['range-value']).SetValue([double]($Verb -replace '^set-value=', ''))
         } elseif ($Verb -like 'set-text=*') {
-            $element.GetCurrentPattern($patterns.value).SetValue($Verb -replace '^set-text=', '')
+            $element.GetCurrentPattern($patterns.value).SetValue(($Verb -replace '^set-text=', ''))
         } elseif ($verbs.ContainsKey($Verb)) {
             & $verbs[$Verb] $element
         } else {
