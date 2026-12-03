@@ -4,17 +4,20 @@ What: gpui_windows overrides `prompt_for_paths_filtered` / `prompt_for_new_path_
 them with no filters, so their behaviour is unchanged. The dialog's file types are the filters' globs ("*.png;*.jpg"),
 the first preselected and its first extension the default extension. Windows filters by extension only: a filter
 without extensions is left out, and none left (or no filters) is the "All files" type the save dialog always had.
+The file types are a dropdown that applies one at a time, so with more than one filter their union comes first
+(`PathFilter::with_all_supported`) and the dialog opens on every type, as macOS and the web do.
 
 Why: 0128's `Platform` defaults show every file; Windows filters natively.
 
 Source: new.
 
-Test: built on the Windows CI row and checked in the native-ui example (docs/os-dialogs.md).
+Test: `dropdowns_get_all_supported_first` (0128, the union). The dialog is built on the Windows CI row and checked
+in the native-ui example (docs/os-dialogs.md).
 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui-pre-windows/src/platform.rs b/gpui-pre-windows/src/platform.rs
-index 41f4ed0..f88ad25 100644
+index 41f4ed0..90f3688 100644
 --- a/gpui-pre-windows/src/platform.rs
 +++ b/gpui-pre-windows/src/platform.rs
 @@ -805,13 +805,21 @@ impl Platform for WindowsPlatform {
@@ -84,16 +87,21 @@ index 41f4ed0..f88ad25 100644
      unsafe {
          folder_dialog.SetOptions(dialog_options)?;
  
-@@ -1714,9 +1736,37 @@ fn read_accessibility_display_settings() -> AccessibilityDisplaySettings {
+@@ -1714,9 +1736,42 @@ fn read_accessibility_display_settings() -> AccessibilityDisplaySettings {
      accessibility_display::settings(animation, transparency)
  }
  
 +/// The filters as the dialog's file types, the first preselected and its first extension the default (Windows filters
-+/// by extension only: a filter without extensions is left out; none left, or no filters, is "All files").
++/// by extension only: a filter without extensions is left out; none left, or no filters, is "All files"). With more
++/// than one left, their union comes first (`PathFilter::with_all_supported`), so the dialog opens on every type.
 +fn set_file_types(dialog: &IFileDialog, filters: &[PathFilter]) -> Result<()> {
-+    let mut types: Vec<(HSTRING, HSTRING)> = filters
++    let with_extensions: Vec<PathFilter> = filters
 +        .iter()
 +        .filter(|filter| !filter.extensions.is_empty())
++        .cloned()
++        .collect();
++    let mut types: Vec<(HSTRING, HSTRING)> = PathFilter::with_all_supported(&with_extensions)
++        .iter()
 +        .map(|filter| (HSTRING::from(filter.name.as_ref()), HSTRING::from(filter.globs().join(";"))))
 +        .collect();
 +    if types.is_empty() {
@@ -122,7 +130,7 @@ index 41f4ed0..f88ad25 100644
      window: Option<HWND>,
  ) -> Result<Option<PathBuf>> {
      let dialog: IFileSaveDialog = unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL)? };
-@@ -1747,11 +1797,8 @@ fn file_save_dialog(
+@@ -1747,11 +1802,8 @@ fn file_save_dialog(
          };
      }
  

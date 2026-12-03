@@ -37,7 +37,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
   `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
-  (patch 0128; additive, the old methods are unchanged). docs/os-dialogs.md.
+  (patch 0128, the backends in 0140–0142; additive, the old methods are unchanged). Windows and the portal show
+  several filters as a dropdown with "All supported files" (their union) first, and the portal's globs match either
+  case. docs/os-dialogs.md.
 - Android: `Window::prompt` is a native `AlertDialog` (React Native's DialogModule, ported), `open_url` opens links
   (Flutter's UrlLauncher), and the file prompts use the storage access framework with filters (picks copied to the
   cache, saves written back). Plugins get `ParallaxActivity.addActivityResultListener` / `addOnDestroyListener`

@@ -4,7 +4,7 @@ GPUI's own dialog hooks (`App::prompt_for_paths`, `prompt_for_new_path`, `Window
 the fork patches that add file-type filters and fill iOS's stubs. Everything here is additive: the old methods keep
 their signatures and behaviour. Apps reach it as `parallax::gpui`; the native-ui plugin builds on it.
 
-## File-type filters (patch [0128](../patches/0128-path-prompt-filters.patch))
+## File-type filters (patch [0128](../patches/0128-path-prompt-filters.patch), backends 0130, 0140–0142)
 
 ```rust
 let images = PathFilter::new("Images").extensions(["png", "jpg"]).mime(["image/*"]);
@@ -12,21 +12,24 @@ let paths = cx.prompt_for_paths_filtered(options, vec![images.clone()]);
 let path = cx.prompt_for_new_path_filtered(&dir, Some("photo.png"), vec![images]);
 ```
 
-A dialog shows the files any filter matches; no filters is every file. `PathFilter` is `#[non_exhaustive]`: build it
-with `new` and the builders. `PathPromptOptions` stays as upstream has it (a field there would break 0.4's API).
+No filters is every file. `PathFilter` is `#[non_exhaustive]`: build it with `new` and the builders.
+`PathPromptOptions` stays as upstream has it (a field there would break 0.4's API). Several filters:
 
-| Platform | What the filters become |
-|---|---|
-| macOS | NSOpenPanel / NSSavePanel `allowedContentTypes`: each extension and MIME type as a UTType |
-| Windows | IFileDialog `SetFileTypes` (globs per filter, the first extension the default); MIME-only filters are left out, and none left is "All files" |
-| Linux | the FileChooser portal's `filters` (globs and MIME types per filter), open and save |
-| Android | the storage access framework's MIME types: `mime`, then `extensions` through `MimeTypeMap` ([android-dialogs.md](android-dialogs.md)) |
-| Test platform | recorded: `TestAppContext::path_prompt_filters()` |
-| Others | `Platform::prompt_for_paths_filtered`'s default: the unfiltered prompt. Android fills it in `parallax-android` |
+| Platform | What the filters become | Several filters |
+|---|---|---|
+| macOS ([0140](../patches/0140-macos-path-prompt-filters.patch)) | NSOpenPanel / NSSavePanel `allowedContentTypes`: each extension and MIME type as a UTType | one list: any filter matches |
+| iOS ([0130](../patches/0130-ios-document-picker.patch)) | the document picker's content types, the same UTTypes | one list: any filter matches |
+| Windows ([0141](../patches/0141-windows-path-prompt-filters.patch)) | IFileDialog `SetFileTypes` (globs per filter, the first extension the default); MIME-only filters are left out, and none left is "All files" | a dropdown, one filter at a time: "All supported files" (their union) first and preselected, then each filter |
+| Linux ([0142](../patches/0142-linux-path-prompt-filters.patch)) | the FileChooser portal's `filters` (globs, case-insensitive as `*.[pP][nN][gG]`, and MIME types per filter), open and save | the same dropdown: the union first, then each filter |
+| Android | the storage access framework's MIME types: `mime`, then `extensions` through `MimeTypeMap` ([android-dialogs.md](android-dialogs.md)) | one list: any filter matches |
+| Test platform | recorded: `TestAppContext::path_prompt_filters()` | as given |
+| Others | `Platform::prompt_for_paths_filtered`'s default: the unfiltered prompt | every file |
 
-The UTTypes come from gpui_apple's `path_filter_types.rs` (new in 0128, shared with iOS's document picker):
-extensions, then MIME types, with expo-document-picker's wildcard table ("image/*" → `public.image`, "*/*" →
-`public.item`, …). A type UniformTypeIdentifiers doesn't know is dropped, as Expo drops it.
+The union is `PathFilter::with_all_supported`, so `pick_images(Both)` opens on images and videos everywhere. The
+UTTypes come from gpui_apple's `path_filter_types.rs` (in 0128, as 0130 applies before 0140): extensions, then MIME
+types, with expo-document-picker's wildcard table ("image/*" → `public.image`, "*/*" → `public.item`, …). A type
+UniformTypeIdentifiers doesn't know is dropped, as Expo drops it; when none is left the list is `public.item`, since
+an empty one greys out every file in iOS's picker.
 
 To add a platform: override the two `_filtered` methods in its `Platform` and make the unfiltered ones call them
 with no filters, as macOS, Windows and Linux do.
@@ -61,8 +64,8 @@ the hold-⌘ overlay). A chosen item reaches `cx.on_app_menu_action`. `on_valida
 ## Tests
 
 Table rows in the fork, run by [patch-test.sh](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)):
-`path_filter_builds_and_globs` (the builders, globs), `test_path_prompt_filters_reach_the_platform` (open and save,
-filtered and not, through the test platform), `filters_become_type_queries` (gpui_apple, on the host as `apple-pure`);
-gpui_ios's `answers_become_alert_actions`, `options_become_open_requests`, `suggested_names_become_export_sources`,
+`path_filter_builds_and_globs`, `dropdowns_get_all_supported_first`, `test_path_prompt_filters_reach_the_platform`
+(through the test platform), `filters_become_type_queries` (gpui_apple, `apple-pure`), `filters_become_portal_filters`
+(gpui_linux); gpui_ios's `answers_become_alert_actions`, `options_become_open_requests`, `suggested_names_become_export_sources`,
 `menus_become_the_menu_bar`, `keys_become_key_inputs` and `menu_indices_find_their_actions` (`ios-pure`). The
 UIKit side is checked on the iOS simulator (alert answer, open and save, the iPad menu bar).

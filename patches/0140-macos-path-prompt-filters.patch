@@ -2,7 +2,7 @@ Fill macOS's path prompt filters (0128) with NSOpenPanel / NSSavePanel `allowedC
 
 What: gpui_macos overrides `prompt_for_paths_filtered` / `prompt_for_new_path_filtered`; the unfiltered prompts call
 them with no filters, so their behaviour is unchanged. With filters, the panel's `allowedContentTypes` are the UTTypes
-gpui_apple's `path_filter_types::content_types` gives (each extension and MIME type).
+gpui_apple's `path_filter_types::content_types` gives (each extension and MIME type; any item when none resolves).
 An open panel shows the files any filter matches.
 
 Why: 0128's `Platform` defaults show every file; macOS filters natively.

@@ -2,41 +2,104 @@ Fill Linux's path prompt filters (0128) with the XDG FileChooser portal's `filte
 
 What: gpui_linux overrides `prompt_for_paths_filtered` / `prompt_for_new_path_filtered` (Wayland and X11); the
 unfiltered prompts call them with no filters, so their behaviour is unchanged. Each filter becomes a portal filter of
-its globs and MIME types, open and save.
+its globs and MIME types, open and save. The globs are case-insensitive ("*.[pP][nN][gG]", the pattern GTK's
+`gtk_file_filter_add_suffix` makes), since the portal's are not and "photo.PNG" would be hidden. The portal shows
+the filters as a dropdown that applies one at a time, so with more than one their union comes first
+(`PathFilter::with_all_supported`) and the dialog opens on every type, as macOS and the web do.
 
 Why: 0128's `Platform` defaults show every file; the portal filters natively.
 
-Source: new.
+Source: new (GTK's suffix pattern is LGPL and only described here, not copied).
 
-Test: built on the Linux CI row and checked in the native-ui example (docs/os-dialogs.md).
+Test: `filters_become_portal_filters` (four rows: none, case-insensitive globs, digits and dots, the union first),
+run by scripts/patch-test.sh in parallax-gpui-linux's lib tests.
 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui-pre-linux/src/linux/platform.rs b/gpui-pre-linux/src/linux/platform.rs
-index 58d44c3..004847f 100644
+index 58d44c3..481701d 100644
 --- a/gpui-pre-linux/src/linux/platform.rs
 +++ b/gpui-pre-linux/src/linux/platform.rs
-@@ -61,6 +61,19 @@ pub(crate) const KEYRING_LABEL: &str = "zed-github-account";
+@@ -61,6 +61,78 @@ pub(crate) const KEYRING_LABEL: &str = "zed-github-account";
  const FILE_PICKER_PORTAL_MISSING: &str =
      "Couldn't open file picker due to missing xdg-desktop-portal implementation.";
  
-+/// The filters as the FileChooser portal's: each filter's globs and MIME types under its name.
++/// The filters as the FileChooser portal's: each filter's globs and MIME types under its name, their union first when
++/// there are several (`PathFilter::with_all_supported`: the portal shows a dropdown, opening on the first).
 +#[cfg(any(feature = "wayland", feature = "x11"))]
 +fn portal_filters(filters: &[gpui::PathFilter]) -> Vec<ashpd::desktop::file_chooser::FileFilter> {
-+    filters
++    gpui::PathFilter::with_all_supported(filters)
 +        .iter()
 +        .map(|filter| {
 +            let portal = ashpd::desktop::file_chooser::FileFilter::new(&filter.name);
-+            let portal = filter.globs().iter().fold(portal, |portal, glob| portal.glob(glob));
++            let portal = filter.extensions.iter().fold(portal, |portal, extension| {
++                portal.glob(&case_insensitive_glob(extension))
++            });
 +            filter.mime.iter().fold(portal, |portal, mime| portal.mimetype(mime))
 +        })
 +        .collect()
 +}
 +
++/// "png" as "*.[pP][nN][gG]": the portal's globs are case-sensitive, so each letter matches either case (the pattern
++/// GTK's own `gtk_file_filter_add_suffix` makes), and "photo.PNG" is shown too.
++#[cfg(any(feature = "wayland", feature = "x11"))]
++fn case_insensitive_glob(extension: &str) -> String {
++    let letters: String = extension
++        .chars()
++        .map(|c| match (c.to_ascii_lowercase(), c.to_ascii_uppercase()) {
++            (lower, upper) if lower != upper => format!("[{lower}{upper}]"),
++            _ => c.to_string(),
++        })
++        .collect();
++    format!("*.{letters}")
++}
++
++#[cfg(all(test, any(feature = "wayland", feature = "x11")))]
++mod portal_filter_tests {
++    use super::portal_filters;
++    use ashpd::desktop::file_chooser::FileFilter;
++    use gpui::PathFilter;
++
++    #[test]
++    fn filters_become_portal_filters() {
++        let images = PathFilter::new("Images").extensions(["png"]).mime(["image/*"]);
++        let videos = PathFilter::new("Videos").extensions(["mp4"]).mime(["video/*"]);
++        let rows: [(&str, Vec<PathFilter>, Vec<FileFilter>); 4] = [
++            ("no filters", vec![], vec![]),
++            (
++                "one filter: case-insensitive globs, then MIME types",
++                vec![images.clone()],
++                vec![FileFilter::new("Images").glob("*.[pP][nN][gG]").mimetype("image/*")],
++            ),
++            (
++                "digits and dots stay as they are",
++                vec![PathFilter::new("Archives").extensions(["tar.gz", "7z"])],
++                vec![FileFilter::new("Archives").glob("*.[tT][aA][rR].[gG][zZ]").glob("*.7[zZ]")],
++            ),
++            (
++                "two filters: all supported first, so images and videos open together",
++                vec![images, videos],
++                vec![
++                    FileFilter::new("All supported files")
++                        .glob("*.[pP][nN][gG]")
++                        .glob("*.[mM][pP]4")
++                        .mimetype("image/*")
++                        .mimetype("video/*"),
++                    FileFilter::new("Images").glob("*.[pP][nN][gG]").mimetype("image/*"),
++                    FileFilter::new("Videos").glob("*.[mM][pP]4").mimetype("video/*"),
++                ],
++            ),
++        ];
++        for (name, filters, portal) in rows {
++            assert_eq!(portal_filters(&filters), portal, "{name}");
++        }
++    }
++}
++
  #[derive(Default)]
  pub(crate) struct PlatformHandlers {
      pub(crate) open_urls: Option<Box<dyn FnMut(Vec<String>)>>,
-@@ -956,11 +969,19 @@ impl Platform for LinuxPlatform {
+@@ -956,11 +1028,19 @@ impl Platform for LinuxPlatform {
      fn prompt_for_paths(
          &self,
          options: PathPromptOptions,
@@ -57,7 +120,7 @@ index 58d44c3..004847f 100644
  
          #[cfg(any(feature = "wayland", feature = "x11"))]
          let identifier = self.connection.borrow().window_identifier();
-@@ -981,6 +1002,7 @@ impl Platform for LinuxPlatform {
+@@ -981,6 +1061,7 @@ impl Platform for LinuxPlatform {
                      .accept_label(options.prompt.as_ref().map(gpui::SharedString::as_str))
                      .multiple(options.multiple)
                      .directory(options.directories)
@@ -65,7 +128,7 @@ index 58d44c3..004847f 100644
                      .send()
                      .await
                  {
-@@ -1017,11 +1039,20 @@ impl Platform for LinuxPlatform {
+@@ -1017,11 +1098,20 @@ impl Platform for LinuxPlatform {
          &self,
          directory: &Path,
          suggested_name: Option<&str>,
@@ -87,7 +150,7 @@ index 58d44c3..004847f 100644
  
          #[cfg(any(feature = "wayland", feature = "x11"))]
          let identifier = self.connection.borrow().window_identifier();
-@@ -1038,6 +1069,7 @@ impl Platform for LinuxPlatform {
+@@ -1038,6 +1128,7 @@ impl Platform for LinuxPlatform {
                              .identifier(identifier.await)
                              .modal(true)
                              .title("Save File")
