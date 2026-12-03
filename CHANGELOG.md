@@ -14,6 +14,16 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `TextField` does with its outline and error fade, asked for a frame forever: any window with a text field redrew
   at the frame rate while idle (29 frames/s in an unfocused window headless on Wayland and X11, 0 now; idle CPU
   1.6–2.9% to 0.0–0.2%).
+- `parallax-widgets`: with reduced motion (the OS's animations off), a new toast sat one toast-height below its place
+  until something else drew the window: the stack places toasts by last frame's size and no motion asked for the
+  next frame. A toast now asks for a frame when its size changes. Seen on Windows CI, whose runner has animations off.
+- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.2.g0ad6d70`: no code change, patch 0127
+  is rewritten in git format.
+- Tooling (no published crate changes): `scripts/sync-fork.sh` rebuilds our Zed fork's `parallax` branch again:
+  `patch-paths.sh --fork` (was `--drop-manifests`) leaves out gpui-pre-only files, so patch 0123 becomes an empty
+  fork commit, and patch 0127 is in git format. The widget checks give Android and iOS 30 s for a node to stand
+  still (their reads take seconds), name failure dumps without `:`, and skip the iPad's AM/PM double tap again;
+  `android-smoke` reconnects and retries a step once when the emulator goes offline (ported from appium-adb).
 
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 

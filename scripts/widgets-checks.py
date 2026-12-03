@@ -25,11 +25,19 @@ import time
 
 # How long a `settle` step waits for motion to finish (an overlay's close fade), seconds: as checks.rs's SETTLE.
 SETTLE = 1.0
-# How long a step looks for its node and waits for it to stop moving, seconds; how often it reads it meanwhile.
-FIND_SECONDS, FIND_INTERVAL = 10, 0.5
+# How long a step looks for its node and waits for it to stop moving, per backend (`api`), seconds: Playwright's
+# action timeout, which bounds its retry loop whatever one try costs. A uiautomator or idb read takes seconds, so
+# those get room for several reads. To extend: a row per backend.
+FIND_SECONDS = {"atspi": 10, "uia": 10, "web": 10, "android": 30, "idb": 30}
+# How long a step waits between two reads, seconds: at least a frame apart, so a moving node reads as moving (a web
+# read takes milliseconds; Playwright's check compares two animation frames).
+FIND_INTERVAL = 0.5
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks"))
+# A failed row's dump file is named after the row, with every character actions/upload-artifact refuses in a path
+# (and NTFS in a file name) made a `-`. To extend: add the character.
+DUMP_NAME = str.maketrans({c: "-" for c in '/\\:*?"<>|\r\n'})
 
 # AccessKit role (the table's) → the role each API reports for it; "" where the API shows no node for it (its rows
 # are skipped there, its children still checked). "<Role>/toggled" is the role for a node of that role with a toggled
@@ -122,6 +130,17 @@ LEAF_GROUP_AS_TEXT = {"web": None, "idb": "StaticText"}
 # Nodes an API's adapter does not show yet, with why: their node rows and every check that steps on them or expects
 # them present print `skip` there. Each one is a line in docs/known-gaps.md; fix the adapter, then delete both.
 KNOWN_GAPS = {}
+# Checks whose steps a platform answers differently by design, by check name, with why: they print `skip` there.
+PLATFORM_ROWS = {
+    "idb": {
+        # Some runs' iPad simulator shows a software keyboard after the first tap, which takes the second (CI
+        # 47054526547; none in 47048259285; pixl-mac's floats a number pad). WebDriverAgent's dismiss
+        # (`fb_dismissKeyboardWithKeyNames`: on an iPad, tap the keyboard's last key) is not ported: no failing
+        # run shows which keyboard it was, and a floating pad has no hide key to tap.
+        "time-field/touch/tap AM/PM twice": "iPadOS's software keyboard, when the simulator shows one, takes the "
+                                            "next tap outside it, which UIKit keeps from the field",
+    },
+}
 
 
 def api_role(api, role, states=None):
@@ -419,7 +438,9 @@ class Idb:
         elements = json.loads(self.idb("ui", "describe-all"))
         read = {None} | {e.get("AXUniqueId") for e in elements}
         screen = next(e["frame"] for e in elements if e.get("type") == "Application")
-        stack = json.loads(self.idb("ui", "describe-all", "--nested", "--api", "axbridge"))[::-1]
+        # The view tree only when the dump lacks a node asked for: a step's read (one id) then costs one call.
+        stack = [] if ids <= read else \
+            json.loads(self.idb("ui", "describe-all", "--nested", "--api", "axbridge"))[::-1]
         while stack:
             node = stack.pop()
             stack += (node.get("children") or [])[::-1]
@@ -635,8 +656,11 @@ class Run:
         stable: Playwright's actionability check (packages/injected/src/injectedScript.ts `_checkElementIsStable` @
         031ea3ec9c405e52849267055b08b612bc456483, Apache-2.0, see third_party/playwright/PORTED.md), the same
         bounds on two reads in a row, so a toast still sliding in is not clicked where it was. Playwright compares
-        animation frames; here a read is one screen-reader dump, every FIND_INTERVAL."""
-        end = time.time() + FIND_SECONDS
+        animation frames; here a read is one screen-reader dump, every FIND_INTERVAL. The reads repeat until the
+        backend's FIND_SECONDS pass, as `_retryAction`'s loop (packages/playwright-core/src/server/dom.ts @ the same
+        commit) runs until the action's timeout."""
+        seconds = FIND_SECONDS[self.backend.api]
+        end = time.time() + seconds
         last = None
         while True:
             node = self.find(self.backend.nodes({node_id}), {"id": node_id})
@@ -645,7 +669,7 @@ class Run:
             if time.time() > end:
                 if node is None:
                     raise RuntimeError(f"{verb}: no node {node_id}")
-                raise RuntimeError(f"{verb}: {node_id} never stood still in {FIND_SECONDS} s: bounds "
+                raise RuntimeError(f"{verb}: {node_id} never stood still in {seconds} s: bounds "
                                    f"{(last or {}).get('bounds')}, then {node['bounds']}")
             last = node
             time.sleep(FIND_INTERVAL)
@@ -664,7 +688,7 @@ class Run:
         if problems:
             self.failures += 1
             print(f"FAIL [{name}]: " + "; ".join(problems), flush=True)
-            with open(os.path.join(OUT, f"{name.replace('/', '-')}.json"), "w") as dump:
+            with open(os.path.join(OUT, f"{name.translate(DUMP_NAME)}.json"), "w") as dump:
                 json.dump({"steps": self.trail, "nodes": getattr(self, "last", [])}, dump, indent=1)
         else:
             print(f"pass [{name}]", flush=True)
@@ -701,6 +725,7 @@ class Run:
             ids = [step[1] for step in row["steps"] if len(step) > 1] + [
                 e["id"] for e in row.get("expect", []) if e.get("present", True)]
             why = why or next((gaps[i] for i in ids if i in gaps), None)
+            why = why or PLATFORM_ROWS.get(self.backend.api, {}).get(name)
             if why:
                 print(f"skip [{name}]: {why}", flush=True)
                 continue
@@ -718,6 +743,8 @@ class Run:
 class Fake:
     """A backend for `--test`: one node whose bounds are `frames`, one per dump (the last one repeats); records
     where pointer steps land."""
+    api = "fake"
+
     def __init__(self, frames):
         self.frames, self.clicks = list(frames), []
 
@@ -740,8 +767,8 @@ STABLE_ROWS = [
 
 
 def self_test():
-    global FIND_SECONDS, FIND_INTERVAL
-    FIND_SECONDS, FIND_INTERVAL = 0.05, 0.001
+    global FIND_INTERVAL
+    FIND_SECONDS["fake"], FIND_INTERVAL = 0.05, 0.001
     failed = 0
     for name, frames, clicks, error in STABLE_ROWS:
         checks = Run(Fake(frames), {"nodes": [], "checks": []})

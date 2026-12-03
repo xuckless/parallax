@@ -1,7 +1,7 @@
 Zed's manifest change for patches/0028-ios-text-input-flutter-oracle.patch, which patch-paths.sh cannot translate.
 PlatformInputHandler::for_focused_field is test-support only, so gpui_ios's text_input harness needs gpui
 with `test-support`. Zed's gpui_ios already has the other dev-dependencies the gpui-pre package dropped.
-sync-fork.sh translates the patch with --drop-manifests and appends this file's diff
+sync-fork.sh translates the patch with --fork and appends this file's diff
 (docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
 
 diff --git a/crates/gpui_ios/Cargo.toml b/crates/gpui_ios/Cargo.toml

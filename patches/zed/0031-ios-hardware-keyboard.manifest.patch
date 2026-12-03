@@ -1,7 +1,7 @@
 Zed's manifest change for patches/0031-ios-hardware-keyboard.patch, which patch-paths.sh cannot translate.
 In Zed, gpui_ios's objc2-foundation features live in gpui_ios's Cargo.toml and its objc2-ui-kit features in
 the workspace Cargo.toml.
-sync-fork.sh translates the patch with --drop-manifests and appends this file's diff
+sync-fork.sh translates the patch with --fork and appends this file's diff
 (docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
 
 diff --git a/Cargo.toml b/Cargo.toml
