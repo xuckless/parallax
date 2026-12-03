@@ -1,6 +1,6 @@
 # Upstream notes
 
-Facts about upstream GPUI, Flutter and the crates under them that shaped Parallax, in the order they were found. Every sync reads them
+Facts about upstream GPUI, Flutter and the crates under them that shaped Parallax, in the order they were found; later rows are in [upstream-notes-2.md](upstream-notes-2.md). Every sync reads them
 ([upstream.md](upstream.md)): a row may explain a patch, or say why one can now be dropped. Add a row, with the upstream
 commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Workflow).
 
