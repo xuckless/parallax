@@ -1,5 +1,10 @@
 pub mod parallax_android
 pub use parallax_android::jni
+pub mod parallax_android::jni_helpers
+pub fn parallax_android::jni_helpers::framed<'local, T>(&mut jni::wrapper::jnienv::JNIEnv<'local>, impl core::ops::function::FnOnce(&mut jni::wrapper::jnienv::JNIEnv<'_>) -> jni::wrapper::errors::Result<T>) -> jni::wrapper::errors::Result<T>
+pub fn parallax_android::jni_helpers::optional_string<'local>(&mut jni::wrapper::jnienv::JNIEnv<'local>, core::option::Option<&str>) -> jni::wrapper::errors::Result<jni::wrapper::objects::jobject::JObject<'local>>
+pub fn parallax_android::jni_helpers::read_string_array(&mut jni::wrapper::jnienv::JNIEnv<'_>, &jni::wrapper::objects::jobject_array::JObjectArray<'_>) -> jni::wrapper::errors::Result<alloc::vec::Vec<alloc::string::String>>
+pub fn parallax_android::jni_helpers::string_array<'local, 'a>(&mut jni::wrapper::jnienv::JNIEnv<'local>, impl core::iter::traits::exact_size::ExactSizeIterator<Item = &'a str>) -> jni::wrapper::errors::Result<jni::wrapper::objects::jobject_array::JObjectArray<'local>>
 #[non_exhaustive] pub enum parallax_android::Error
 pub parallax_android::Error::Busy(&'static str)
 pub parallax_android::Error::Documents(alloc::string::String)
@@ -49,6 +54,7 @@ impl core::fmt::Debug for parallax_android::TouchForwarding
 pub fn parallax_android::TouchForwarding::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_android::TouchForwarding
 impl core::marker::StructuralPartialEq for parallax_android::TouchForwarding
+pub fn parallax_android::commit_saved_file(&gpui::window::Window, &std::path::Path) -> core::result::Result<(), parallax_android::Error>
 pub fn parallax_android::forward_touches(&gpui::window::Window, &jni::wrapper::objects::jobject::JObject<'_>, parallax_android::TouchForwarding) -> core::result::Result<(), parallax_android::Error>
 pub fn parallax_android::in_surface<'local>(&mut jni::wrapper::jnienv::JNIEnv<'local>, &jni::wrapper::objects::jobject::JObject<'_>) -> core::result::Result<jni::wrapper::objects::jobject::JObject<'local>, parallax_android::Error>
 pub fn parallax_android::share_text(&str) -> core::result::Result<(), parallax_android::Error>

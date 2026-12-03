@@ -105,8 +105,10 @@ rotate() {
   return 1
 }
 
-# The smoke run, in order: one `step` per row, with the step name, the command, the extended regex a new logcat line
-# must match, and the seconds to wait. To add a step, add a row; the command may use on_device (adb shell), tap_colour,
+# The smoke run, in order: one `step` per row, with the step name, whether its command is `idempotent` (a read, a
+# launch, a setting: running it again changes nothing) or runs `once` (a tap, a key, text: never sent twice when the
+# device drops off adb; run_online in adb-helpers.sh), the command, the extended regex a new logcat line must match,
+# and the seconds to wait. To add a step, add a row; the command may use on_device (adb shell), tap_colour,
 # rotate and hello_android_run (hello-android.sh). Rows are trusted code: the command runs through `eval`. Double
 # quotes expand $serial, $typed, ${#typed}, $hello_component and $drawn here, when the row is defined; anything the
 # command should expand when it runs goes in single quotes. The fields are joined with the unit separator \x1f, which no command or regex uses (`|` is regex alternation).
@@ -115,21 +117,21 @@ rotate() {
 # the previous rotation could satisfy the next step.
 sep=$'\x1f'
 steps=()
-step() { steps+=("$1$sep$2$sep$3$sep$4"); }
+step() { steps+=("$1$sep$2$sep$3$sep$4$sep$5"); }
 drawn="parallax: first frame drawn on a [0-9]+x[0-9]+"
-step "launch" "hello_android_run $serial $release" "$drawn portrait surface" 60
-step "tap the box" "tap_colour 3b82f6" "box colour ef4444 \(touch click" 20
-step "focus the field" "tap_colour ffffff" "insets in pixels: .*ime Edges .*bottom: [1-9]" 20
-step "type and submit" "on_device input text $typed && on_device input keyevent KEYCODE_ENTER" "text field submitted: ${#typed} bytes" 20
-step "rotate to landscape" "rotate 1" "$drawn landscape surface" 30
-step "rotate to portrait" "rotate 0" "$drawn portrait surface" 30
-step "background" "on_device input keyevent KEYCODE_HOME" "parallax: lifecycle From\(.*, Stop\)" 20
-step "resume" "on_device am start -n $hello_component" "$drawn portrait surface" 20
-step "tap the box again" "tap_colour ef4444" "box colour 22c55e \(touch click" 20
+step "launch" idempotent "hello_android_run $serial $release" "$drawn portrait surface" 60
+step "tap the box" once "tap_colour 3b82f6" "box colour ef4444 \(touch click" 20
+step "focus the field" once "tap_colour ffffff" "insets in pixels: .*ime Edges .*bottom: [1-9]" 20
+step "type and submit" once "on_device input text $typed && on_device input keyevent KEYCODE_ENTER" "text field submitted: ${#typed} bytes" 20
+step "rotate to landscape" idempotent "rotate 1" "$drawn landscape surface" 30
+step "rotate to portrait" idempotent "rotate 0" "$drawn portrait surface" 30
+step "background" once "on_device input keyevent KEYCODE_HOME" "parallax: lifecycle From\(.*, Stop\)" 20
+step "resume" idempotent "on_device am start -n $hello_component" "$drawn portrait surface" 20
+step "tap the box again" once "tap_colour ef4444" "box colour 22c55e \(touch click" 20
 # The accessibility screen, opened and then read as uiautomator dumps it with no screen reader on (each dump connects,
 # reads and leaves): the tree must match its table (docs/android-a11y-checks.md).
-step "open the accessibility screen" "tap_node Accessibility" "hello: accessibility screen" 20
-step "dump the accessibility screen" \
+step "open the accessibility screen" once "tap_node Accessibility" "hello: accessibility screen" 20
+step "dump the accessibility screen" idempotent \
   "ANDROID_SERIAL=$serial APP=$app $repo/scripts/android-a11y.sh dump $repo/scripts/a11y-expected/android/hello-a11y.tsv" \
   "Accessibility activated" 20
 
@@ -183,25 +185,12 @@ done
 start=$(log_mark)
 
 for row in "${steps[@]}"; do
-  IFS=$sep read -r name command pattern timeout <<<"$row"
+  IFS=$sep read -r name kind command pattern timeout <<<"$row"
   echo "android-smoke: $name"
   dismiss_dialogs
   since=$(log_mark)
-  # A step that fails while the emulator dropped off adb (`adb: device offline`) runs once more after reconnecting.
-  # Ported from appium/appium-adb lib/tools/system-calls.ts @ ba7ad47f5e1187073d520fcec1ace112d5e6f826
-  # (`changeUserPrivileges`'s retryIfOffline, `getDevicesWithRetry`, `reconnect`). Copyright the appium-adb
-  # contributors. Apache-2.0, see third_party/appium/LICENSE. Dropped: its other retried errors and its device list
-  # (one serial here).
-  if ! eval "$command"; then
-    [[ $("$adb" -s "$serial" get-state 2>&1) == *offline* ]] || fail "$name: command failed: $command"
-    echo "android-smoke: $serial went offline; reconnecting, then the step once more"
-    for _ in {1..100}; do # getDevicesWithRetry: 20 s, every 200 ms
-      [[ $("$adb" -s "$serial" get-state 2>/dev/null) == device ]] && break
-      "$adb" reconnect offline >/dev/null 2>&1 || { "$adb" kill-server && "$adb" start-server; } >/dev/null 2>&1
-      sleep 0.2
-    done
-    eval "$command" || fail "$name: command failed after reconnecting: $command"
-  fi
+  # The emulator can drop off adb mid-run (`adb: device offline`): run_online (adb-helpers.sh) waits for it.
+  run_online "$kind" "$command" || fail "$name: command failed: $command"
   deadline=$((SECONDS + timeout))
   until log_since "$since" >"$log" && grep -Eq -- "$pattern" "$log"; do
     if grep -Eq -- "$crashed" "$log"; then fail "$name: the app crashed, stopped responding or lost its surface"; fi

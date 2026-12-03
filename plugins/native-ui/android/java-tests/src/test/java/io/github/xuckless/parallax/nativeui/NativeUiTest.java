@@ -4,6 +4,8 @@ package io.github.xuckless.parallax.nativeui;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -16,17 +18,22 @@ import android.net.Uri;
 import android.provider.MediaStore;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ListView;
 import android.widget.PopupMenu;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import io.github.xuckless.parallax.Activities;
 import io.github.xuckless.parallax.ParallaxActivity;
 import io.github.xuckless.parallax.ShadowSurfaceNatives;
+import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import org.json.JSONArray;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
@@ -120,9 +127,23 @@ public class NativeUiTest {
     assertEquals("Mail", share.getSubMenu().getItem(0).getTitle().toString());
   }
 
+  /** A layout pass over the Activity's views, which Robolectric skips for an Activity not shown. */
+  private void layOut() {
+    View root = activity.getWindow().getDecorView();
+    root.measure(
+        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY));
+    root.layout(0, 0, 1080, 1920);
+  }
+
+  private ViewGroup content() {
+    return activity.findViewById(android.R.id.content);
+  }
+
   @Test
   public void popupMenuChoiceAnswersItsId() throws Exception {
     assertTrue(NativeUi.popupMenu(activity, 5, 10f, 20f, ACTIONS));
+    layOut();
     PopupMenu popup = ShadowPopupMenu.getLatestPopupMenu();
     MenuItem delete = popup.getMenu().getItem(3);
     // A tap on the row: the framework's MenuItemImpl.invoke runs the item's own click listener.
@@ -136,13 +157,76 @@ public class NativeUiTest {
   @Test
   public void popupMenuDismissedIsCancelledAndItsAnchorGoes() throws Exception {
     NativeUi.popupMenu(activity, 6, 0f, 0f, ACTIONS);
-    android.view.ViewGroup content = activity.findViewById(android.R.id.content);
-    int withAnchor = content.getChildCount();
+    layOut();
+    int withAnchor = content().getChildCount();
     ShadowPopupMenu.getLatestPopupMenu().dismiss();
     ShadowLooper.idleMainLooper();
 
     assertEquals(List.of("cancelled 6"), ShadowNativeUi.answers);
-    assertEquals(withAnchor - 1, content.getChildCount());
+    assertEquals(withAnchor - 1, content().getChildCount());
+  }
+
+  // Correctness review nit: the menu showed before its anchor was laid out, so PopupMenu placed it
+  // by a view with no position yet.
+  @Test
+  public void popupMenuShowsAfterItsAnchorIsLaidOut() throws Exception {
+    NativeUi.popupMenu(activity, 7, 10f, 20f, ACTIONS);
+    assertNull("not before layout", ShadowPopupMenu.getLatestPopupMenu());
+
+    layOut();
+
+    assertTrue(ShadowPopupMenu.getLatestPopupMenu() != null);
+  }
+
+  // Correctness review S2: a menu with no row to show (empty, separators or hidden rows only)
+  // showed nothing yet was never answered.
+  @Test
+  public void popupMenuWithNoRowIsCancelled() throws Exception {
+    String[] menus = {
+      "[]", "[{\"separator\":true}]", "[{\"id\":\"a\",\"title\":\"A\",\"attributes\":{\"hidden\":true}}]"
+    };
+    for (int token = 0; token < menus.length; token++) {
+      assertTrue(menus[token], NativeUi.popupMenu(activity, token, 0f, 0f, menus[token]));
+    }
+    ShadowLooper.idleMainLooper();
+
+    assertEquals(List.of("cancelled 0", "cancelled 1", "cancelled 2"), ShadowNativeUi.answers);
+  }
+
+  // Correctness review S13: the other entry points refuse a finishing Activity.
+  @Test
+  public void popupMenuRefusesAFinishingActivity() throws Exception {
+    activity.finish();
+
+    assertFalse(NativeUi.popupMenu(activity, 8, 0f, 0f, ACTIONS));
+  }
+
+  // Correctness review S13: the Activity destroyed with the menu open dismisses it, which removes
+  // the anchor once and answers cancelled (the listener removed the anchor, whose detach dismissed
+  // the menu, whose close removed it again).
+  @Test
+  public void popupMenuOpenWhenTheActivityGoesIsCancelled() throws Exception {
+    int before = content().getChildCount();
+    NativeUi.popupMenu(activity, 9, 0f, 0f, ACTIONS);
+    layOut();
+
+    Activities.destroy(activity);
+    ShadowLooper.idleMainLooper();
+
+    assertEquals(List.of("cancelled 9"), ShadowNativeUi.answers);
+    assertEquals(before, content().getChildCount());
+  }
+
+  // Lead B3: the Activity destroyed before the anchor was laid out still answers.
+  @Test
+  public void popupMenuNeverLaidOutIsCancelledWhenTheActivityGoes() throws Exception {
+    int before = content().getChildCount();
+    NativeUi.popupMenu(activity, 10, 0f, 0f, ACTIONS);
+
+    Activities.destroy(activity);
+
+    assertEquals(List.of("cancelled 10"), ShadowNativeUi.answers);
+    assertEquals(before, content().getChildCount());
   }
 
   // ---- The photo picker: image-picker's launchImageLibrary over androidx's contracts ----
@@ -188,6 +272,29 @@ public class NativeUiTest {
     assertEquals(
         List.of(Uri.parse("content://a/1"), Uri.parse("content://a/2")),
         ImagePickerModule.collectUrisFromData(several));
+  }
+
+  // Correctness review nit: a copy that cannot read its source failed silently, so the pick
+  // answered an empty file as the asset.
+  @Test
+  public void copyUriFailsInsteadOfAShortCopy() {
+    Uri missing = Uri.fromFile(new File(activity.getCacheDir(), "missing.jpg"));
+    Uri copy = Uri.fromFile(new File(activity.getCacheDir(), "copy.jpg"));
+
+    assertThrows(
+        IOException.class,
+        () -> ImagePickerModule.copyUri(missing, copy, activity.getContentResolver()));
+  }
+
+  // Correctness review nit: a null display name failed the whole pick (a NullPointerException in
+  // the extension and type lookups); it falls back to the URI's last segment.
+  @Test
+  public void nullDisplayNameIsTheLastSegment() {
+    Robolectric.setupContentProvider(NamelessProvider.class, NamelessProvider.AUTHORITY);
+    Uri uri = Uri.parse("content://" + NamelessProvider.AUTHORITY + "/media/photo.png");
+
+    assertEquals("photo.png", ImagePickerModule.getFileName(uri, activity));
+    assertEquals("png", ImagePickerModule.getMimeTypeForContent(uri, activity));
   }
 
   @Test

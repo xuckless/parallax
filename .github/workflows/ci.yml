@@ -394,6 +394,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
+      # The reconnect rows (a fake adb, no device): a device dropping off adb mid-step (docs/android-smoke.md).
+      - run: scripts/adb-helpers-test.sh
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:

@@ -167,8 +167,8 @@ crate contains it.
 parallax-android's file prompts (FilePicker.java) port Tauri's dialog plugin
 (https://github.com/tauri-apps/plugins-workspace) @ dialog-v3.0.0-alpha.4: plugins/dialog/android/src/main/java/
 DialogPlugin.kt and FilePickerUtils.kt, licensed under the Apache License 2.0 or the MIT License, used under the
-Apache License 2.0 (third_party/tauri/PORTED.md). Copyright 2019-2023 Tauri Programme within The Commons
-Conservancy. They also port Expo's packages/expo-document-picker/android/.../DocumentPickerModule.kt
+Apache License 2.0 (LICENSE-TAURI in parallax-android, third_party/tauri/PORTED.md). Copyright 2019-2023 Tauri
+Programme within The Commons Conservancy. They also port Expo's packages/expo-document-picker/android/.../DocumentPickerModule.kt
 @ expo-document-picker@58.0.5, licensed under the MIT License (LICENSE-EXPO in parallax-android,
 third_party/expo/LICENSE). Copyright (c) 2015-present 650 Industries, Inc. (aka Expo). parallax-android's alerts
 (DialogModule.java) port React Native's packages/react-native/ReactAndroid/.../modules/dialog/DialogModule.kt and
@@ -257,8 +257,8 @@ Aria's useProgressBar (Apache-2.0, credited above).
 The Windows widget checks' tools (crates/touch-inject's typing, scripts/a11y-uia.ps1's pattern calls; dev-only, not
 published) port Appium's NovaWindows driver (https://github.com/AutomateThePlanet/appium-novawindows-driver @ 9fa30b6),
 licensed under the Apache License 2.0 (third_party/appium/LICENSE, third_party/appium/PORTED.md). The Android smoke
-test's reconnect (scripts/android-smoke.sh, dev-only) ports Appium's adb client (https://github.com/appium/appium-adb
-@ ba7ad47), under the same licence.
+test's reconnect (scripts/adb-helpers.sh, dev-only) ports Appium's adb client (https://github.com/appium/appium-adb
+@ v16.0.9), under the same licence.
 
 The widget checks' stable-element wait (scripts/widgets-checks.py, dev-only) ports Playwright's actionability check
 (https://github.com/microsoft/playwright @ 031ea3e), licensed under the Apache License 2.0
@@ -274,7 +274,7 @@ backend ports flutter/packages file_selector_web (BSD 3-Clause), fluttercommunit
 3-Clause, third_party/plus-plugins) and rfd's web download (MIT, third_party/rfd); its iOS side ports React Native's
 RCTActionSheetManager.mm (MIT, third_party/react-native) and react-native-menu, react-native-datetimepicker and
 react-native-image-picker iOS files (MIT, third_party/react-native-community); its Android Java ports React Native's
-ShareModule with Expo's file share (MIT), react-native-menu, react-native-datetimepicker and react-native-image-picker
+ShareModule with Expo's file share (MIT) and share_plus's share cache rules (BSD 3-Clause), react-native-menu, react-native-datetimepicker and react-native-image-picker
 (MIT, third_party/react-native-community) and AndroidX's FileProvider and photo picker contracts (Apache License 2.0,
 third_party/androidx); its credits are in plugins/native-ui/NOTICE.
 

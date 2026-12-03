@@ -71,6 +71,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax::gpui`: `Window::paint_animation(paint, cx)` (fork patch 0132): a paint closure the window calls again
   before each present that has nothing else to draw, in its place in the scene, so an endless animation renders,
   lays out and paints no view. `Window::simulate_present` (test-support) does what such a present does.
+- `parallax::android::jni_helpers` (`framed`, `optional_string`, `string_array`, `read_string_array`): the JNI
+  helpers parallax-android's services use, for plugins (docs/plugins.md). Additive.
+- `parallax::android::commit_saved_file(window, path)`: copies a saved file to the document the user chose now and
+  returns the copy's error (docs/android-dialogs.md). Additive.
 
 ### Changed
 
@@ -108,6 +112,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Web: replacing a field's selection with text that starts or ends like it dropped the shared characters (select all
   of `#3B82F6`, type `#ff0000`: the field read `ff0000`): the IME mirror's edit now lands relative to the selection
   at both ends (fork patch 0134).
+- Android save prompts: the write-back watcher follows the file's directory, so an atomic write (a temp file renamed
+  over the path) reaches the document; it was never copied.
+- Android file prompts: a device without a document picker (TV, Wear, kiosk builds) answers the prompt with an error
+  and leaves no prompt open; every later prompt answered `Busy` before.
+- `parallax-native-ui` on Android: a file share works on API 28 (it used the API 29 `FileUtils.copy`); each share
+  deletes the last share's copies and revokes their grants; a popup menu with no row to show answers a dismissal
+  (it never answered), shows once its anchor is laid out, and an Activity destroyed under it no longer removes the
+  anchor twice; date pickers offer the `min`/`max` days in the device's zone and clamp every answer to them; the
+  date-then-time chain, a failed photo copy and a document with no display name answer instead of hanging or
+  crashing.
+- `scripts/android-smoke.sh`: a device that drops off adb is reconnected by serial and never by restarting the
+  shared adb server (that dropped the other emulators); a tap, key or text step is never sent twice.
 - `parallax-motion`: `Motion::to` with the target the motion rests at or already heads to is a no-op (Flutter's
   `animateTo` and implicit-animation rule). It restarted the motion, so a view that retargets on every render, as
   `TextField` does with its outline and error fade, asked for a frame forever: any window with a text field redrew

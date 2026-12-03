@@ -7,6 +7,7 @@ package io.github.xuckless.parallax.nativeui;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.os.Bundle;
 import android.os.Handler;
@@ -18,6 +19,7 @@ import io.github.xuckless.parallax.ParallaxActivity;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 public final class NativeUi {
   private NativeUi() {}
@@ -89,48 +91,141 @@ public final class NativeUi {
 
   /**
    * A popup menu of {@code actions} (MenuView's JSON) on a 1x1 anchor at ({@code x}, {@code y}),
-   * device pixels in the Activity's content view.
+   * device pixels in the Activity's content view. A menu with no row to show answers cancelled.
    */
   public static boolean popupMenu(Activity activity, long token, float x, float y, String actions)
       throws JSONException {
-    ViewGroup content = activity.findViewById(android.R.id.content);
-    final MenuView[] anchor = new MenuView[1];
-    final boolean[] answered = {false};
-    ParallaxActivity.OnDestroyListener destroyed = () -> content.removeView(anchor[0]);
-    anchor[0] =
-        new MenuView(
-            activity,
-            new JSONArray(actions),
-            new MenuView.Listener() {
-              @Override
-              public void onPressAction(String id) {
-                answered[0] = true;
-                nativeMenuItem(token, id);
-              }
-
-              @Override
-              public void onClose() {
-                ((ParallaxActivity) activity).removeOnDestroyListener(destroyed);
-                content.removeView(anchor[0]);
-                if (!answered[0]) {
-                  answered[0] = true;
-                  nativeCancelled(token);
-                }
-              }
-            });
-    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1);
-    params.leftMargin = Math.round(x);
-    params.topMargin = Math.round(y);
-    content.addView(anchor[0], params);
-    ((ParallaxActivity) activity).addOnDestroyListener(destroyed);
-    anchor[0].show();
+    if (activity.isFinishing() || activity.isDestroyed()) {
+      return false;
+    }
+    JSONArray rows = new JSONArray(actions);
+    // MenuView shows only actions that are not separators or hidden; with none, PopupMenu shows
+    // nothing and never closes, so nothing would ever answer.
+    boolean shows = false;
+    for (int i = 0; i < rows.length(); i++) {
+      JSONObject row = rows.optJSONObject(i);
+      JSONObject attributes = row == null ? null : row.optJSONObject("attributes");
+      shows |=
+          row != null
+              && !row.optBoolean("separator", false)
+              && (attributes == null || !attributes.optBoolean("hidden", false));
+    }
+    if (!shows) {
+      later(() -> nativeCancelled(token));
+      return true;
+    }
+    new Popup((ParallaxActivity) activity, token, rows, x, y);
     return true;
   }
 
   /**
+   * One popup menu's life: the anchor waits for its layout (PopupMenu places itself by the
+   * anchor's position), the menu shows, then it closes once, answering once.
+   */
+  private static final class Popup
+      implements MenuView.Listener,
+          ParallaxActivity.OnDestroyListener,
+          android.view.View.OnLayoutChangeListener {
+    private enum Phase {
+      LAYING_OUT,
+      SHOWN,
+      CLOSED
+    }
+
+    private final ParallaxActivity host;
+    private final long token;
+    private final ViewGroup content;
+    private final MenuView anchor;
+    private Phase phase = Phase.LAYING_OUT;
+    private boolean chosen;
+
+    Popup(ParallaxActivity host, long token, JSONArray rows, float x, float y) {
+      this.host = host;
+      this.token = token;
+      content = host.findViewById(android.R.id.content);
+      anchor = new MenuView(host, rows, this);
+      FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1);
+      params.leftMargin = Math.round(x);
+      params.topMargin = Math.round(y);
+      anchor.addOnLayoutChangeListener(this);
+      content.addView(anchor, params);
+      host.addOnDestroyListener(this);
+    }
+
+    @Override
+    public void onLayoutChange(
+        android.view.View view,
+        int left,
+        int top,
+        int right,
+        int bottom,
+        int oldLeft,
+        int oldTop,
+        int oldRight,
+        int oldBottom) {
+      anchor.removeOnLayoutChangeListener(this);
+      if (phase != Phase.LAYING_OUT) {
+        return;
+      }
+      phase = Phase.SHOWN;
+      // On a layout pass, not inside Rust's call: a throw here would reach the looper unanswered.
+      try {
+        anchor.show();
+      } catch (RuntimeException e) {
+        if (close()) {
+          nativeFailed(token, String.valueOf(e.getMessage()));
+        }
+      }
+    }
+
+    @Override
+    public void onPressAction(String id) {
+      chosen = true;
+      nativeMenuItem(token, id);
+    }
+
+    // PopupMenu's dismissal, after a press or not.
+    @Override
+    public void onClose() {
+      if (close() && !chosen) {
+        nativeCancelled(token);
+      }
+    }
+
+    // The Activity goes: a shown menu is dismissed, which closes it (onClose); removing the anchor
+    // here instead would dismiss it from inside removeView and remove it again (correctness S13).
+    @Override
+    public void onDestroy() {
+      switch (phase) {
+        case LAYING_OUT:
+          onClose();
+          break;
+        case SHOWN:
+          anchor.mPopupMenu.dismiss();
+          break;
+        case CLOSED:
+          break;
+      }
+    }
+
+    /** Ends the popup: {@code false} if it had ended already. */
+    private boolean close() {
+      if (phase == Phase.CLOSED) {
+        return false;
+      }
+      phase = Phase.CLOSED;
+      host.removeOnDestroyListener(this);
+      anchor.removeOnLayoutChangeListener(this);
+      content.removeView(anchor);
+      return true;
+    }
+  }
+
+  /**
    * A date (MODE_DATE), time (MODE_TIME) or date then time (MODE_DATE_TIME) picker. Times are
-   * milliseconds of the civil time read in GMT; {@code min} and {@code max} bound the day when
-   * {@code hasMin} / {@code hasMax}.
+   * milliseconds of the civil time read in GMT; {@code min} and {@code max} (when {@code hasMin} /
+   * {@code hasMax}) bound the days the date dialog offers, and the answer is clamped to them in
+   * every mode (Android's time dialog has no bounds).
    */
   public static boolean pickDate(
       Activity activity,
@@ -156,48 +251,72 @@ public final class NativeUi {
     }
     args.putInt(RNConstants.ARG_INTERVAL, minuteInterval);
     ParallaxActivity host = (ParallaxActivity) activity;
+    long low = hasMin ? min : Long.MIN_VALUE;
+    long high = hasMax ? max : Long.MAX_VALUE;
+    DatePickerModule.Promise time =
+        result -> {
+          if (RNConstants.ACTION_TIME_SET.equals(result.getString("action"))) {
+            nativeDate(token, within(result.getLong("timestamp"), low, high));
+          } else {
+            nativeCancelled(token);
+          }
+        };
     if (mode == MODE_TIME) {
-      showTime(host, token, args);
-    } else {
-      final Dialog[] shown = new Dialog[1];
-      ParallaxActivity.OnDestroyListener destroyed = () -> shown[0].dismiss();
-      host.addOnDestroyListener(destroyed);
-      shown[0] =
-          DatePickerModule.open(
-              host,
-              args,
-              result -> {
-                host.removeOnDestroyListener(destroyed);
-                if (!RNConstants.ACTION_DATE_SET.equals(result.getString("action"))) {
-                  nativeCancelled(token);
-                } else if (mode == MODE_DATE_TIME) {
-                  // Android's DateTime: the day, then the time of that day.
-                  args.putLong(RNConstants.ARG_VALUE, result.getLong("timestamp"));
-                  showTime(host, token, args);
-                } else {
-                  nativeDate(token, result.getLong("timestamp"));
-                }
-              });
+      showPicker(host, TimePickerModule::open, args, time);
+      return true;
     }
+    showPicker(
+        host,
+        DatePickerModule::open,
+        args,
+        result -> {
+          if (!RNConstants.ACTION_DATE_SET.equals(result.getString("action"))) {
+            nativeCancelled(token);
+          } else if (mode != MODE_DATE_TIME) {
+            nativeDate(token, within(result.getLong("timestamp"), low, high));
+          } else if (host.isFinishing() || host.isDestroyed()) {
+            nativeCancelled(token);
+          } else {
+            // Android's DateTime: the day, then the time of that day. On a dialog's turn, not
+            // inside Rust's call: a throw here would reach the looper unanswered.
+            args.putLong(RNConstants.ARG_VALUE, result.getLong("timestamp"));
+            try {
+              showPicker(host, TimePickerModule::open, args, time);
+            } catch (RuntimeException e) {
+              nativeFailed(token, String.valueOf(e.getMessage()));
+            }
+          }
+        });
     return true;
   }
 
-  private static void showTime(ParallaxActivity host, long token, Bundle args) {
-    final Dialog[] shown = new Dialog[1];
-    ParallaxActivity.OnDestroyListener destroyed = () -> shown[0].dismiss();
-    host.addOnDestroyListener(destroyed);
-    shown[0] =
-        TimePickerModule.open(
+  /** {@code at} moved into [{@code low}, {@code high}] (Math.clamp is Java 21, not Android 28). */
+  private static long within(long at, long low, long high) {
+    return Math.min(Math.max(at, low), high);
+  }
+
+  /** DatePickerModule.open or TimePickerModule.open. */
+  private interface Picker {
+    Dialog open(Context context, Bundle args, DatePickerModule.Promise promise);
+  }
+
+  /**
+   * Shows {@code picker}'s dialog until it answers {@code answer}; the Activity's destruction
+   * dismisses it, which answers a dismissal. The listener is added once the dialog exists.
+   */
+  private static void showPicker(
+      ParallaxActivity host, Picker picker, Bundle args, DatePickerModule.Promise answer) {
+    ParallaxActivity.OnDestroyListener[] destroyed = new ParallaxActivity.OnDestroyListener[1];
+    Dialog dialog =
+        picker.open(
             host,
             args,
             result -> {
-              host.removeOnDestroyListener(destroyed);
-              if (RNConstants.ACTION_TIME_SET.equals(result.getString("action"))) {
-                nativeDate(token, result.getLong("timestamp"));
-              } else {
-                nativeCancelled(token);
-              }
+              host.removeOnDestroyListener(destroyed[0]);
+              answer.resolve(result);
             });
+    destroyed[0] = dialog::dismiss;
+    host.addOnDestroyListener(destroyed[0]);
   }
 
   /** The share chooser for {@code message} (text and link, or null) and {@code files} (paths). */

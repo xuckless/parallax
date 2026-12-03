@@ -2,7 +2,7 @@
 //! `ParallaxSurfaceView` surface, Java glue in `java/`. How it fits together: `docs/android.md`.
 //!
 //! Apps reach it through the facade (`parallax::android_main!`, `parallax::platform`); its public items are the
-//! native-view helpers, [`share_text`] and [`touch_slop`]. Off Android it holds only the hidden `android_main!`, which
+//! native-view helpers, the plugins' [`jni_helpers`], [`share_text`], [`commit_saved_file`] and [`touch_slop`]. Off Android it holds only the hidden `android_main!`, which
 //! expands to nothing there.
 
 #![warn(missing_docs)]
@@ -37,6 +37,8 @@ mod gpui_window;
 mod haptics;
 #[cfg(target_os = "android")]
 mod host;
+#[cfg(target_os = "android")]
+pub mod jni_helpers;
 #[cfg(any(target_os = "android", test))]
 mod keys;
 #[cfg(any(target_os = "android", test))]
@@ -272,6 +274,21 @@ pub fn share_text(text: &str) -> Result<(), Error> {
         env.exception_clear()?;
     }
     Ok(shared?)
+}
+
+/// Copies the file at `path`, which `prompt_for_new_path` answered, to the document the user chose, now, and returns
+/// the copy's error. On Android a save prompt answers a cache file (the storage access framework gives a document,
+/// not a path); a watcher copies it to the document whenever the app closes it after writing or renames a file onto
+/// it, but can only log a failure. An app that writes the file itself calls this right after, on the main thread,
+/// with the window whose Activity showed the prompt (the newest one when it was asked), to learn whether the save
+/// reached the document (docs/android-dialogs.md).
+///
+/// # Errors
+/// [`Error::Documents`] when the copy fails or no save prompt of that Activity answered `path`;
+/// [`Error::NoActivityForWindow`] or [`Error::Jni`] when the Activity cannot be reached.
+#[cfg(target_os = "android")]
+pub fn commit_saved_file(window: &gpui::Window, path: &std::path::Path) -> Result<(), Error> {
+    services::commit_saved_file(&*native_view::activity_window(window)?, path)
 }
 
 /// The Android platform for GPUI, bound to the Activity that loaded the app. Call it on the main thread, once,

@@ -18,7 +18,7 @@ them. The rest is the plugin's Java in
 
 Ledgers: [react-native-community](../third_party/react-native-community/PORTED.md),
 [androidx](../third_party/androidx/PORTED.md), [react-native](../third_party/react-native/PORTED.md),
-[expo](../third_party/expo/PORTED.md).
+[expo](../third_party/expo/PORTED.md), [plus-plugins](../third_party/plus-plugins/PORTED.md).
 
 ## How a call runs
 
@@ -33,22 +33,26 @@ every call, so no `#[no_mangle]` symbol has to survive the app's link; each ends
 13003 (image-picker's).
 
 - **Dates** cross as milliseconds of the civil time read in GMT, so the dialogs show exactly the `DateTime` given;
-  `min`/`max` bound the day (Android's time dialog has no bounds). Minute intervals that do not divide 60 are 1.
+  `min`/`max` bound the days the date dialog offers (passed in the device's zone, which `DatePicker` reads), and
+  every mode clamps its answer to them (Android's time dialog has no bounds). Minute intervals that do not divide 60
+  are 1.
 - **Share** answers `Shared { target: None }` when the chooser closes: Android does not say whether a target was
   chosen (React Native resolves `sharedAction` the same way). Files are copied into `cache/parallax-share/<uuid>/`,
-  the provider's one root, on the main thread; Android may clear the cache.
+  the provider's one root, on the main thread; each share first deletes the last share's copies and revokes their
+  read grants (share_plus's rule), and refuses a file inside that root.
 - **Photos** are copied into the cache by image-picker's single-thread executor; `PickedFile.name` is the name the
   picker gives (the photo picker names its own), `mime` its type.
 - **Menus**: Android nests one level of submenus, so a submenu's separators and submenus are left out; a separator
-  is a group divider. The anchor view is removed when the menu closes or the Activity goes.
+  is a group divider. The menu shows once its anchor is laid out; a menu with no row to show (empty, separators or
+  hidden rows only) answers a dismissal. The anchor view is removed once, when the menu closes or the Activity goes.
 - An Activity destroyed while a dialog or menu is up dismisses it (the call answers a dismissal).
 
 ## Checks
 
 Robolectric ([android-tests.md](android-tests.md)): `plugins/native-ui/ci.sh` (CI's plugin job) runs
 [android/java-tests](../plugins/native-ui/android/java-tests/build.gradle), which compiles the plugin's Java beside
-parallax-android's: `ShareModuleTest` (React Native's two cases + 3 rows), `FileProviderTest` (21 of AndroidX's 25),
-`DateTimePickerTest` (9 of datetimepicker's Android end-to-end cases + 1 row), `NativeUiTest` (the glue, MenuView and
+parallax-android's: `ShareModuleTest` (React Native's two cases + 6 rows), `FileProviderTest` (21 of AndroidX's 25),
+`DateTimePickerTest` (9 of datetimepicker's Android end-to-end cases + 4 rows), `NativeUiTest` (the glue, MenuView and
 image-picker, which ship no Android tests). Host: `cargo test -p parallax-native-ui` (`sheet_layout_rows`,
 `menu_json_rows`, `date_rows`, `table_rows`).
 

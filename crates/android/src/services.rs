@@ -6,7 +6,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use futures::channel::oneshot;
@@ -22,6 +22,7 @@ use crate::{
     activity_window::ActivityWindow,
     dialog::{Alert, Layout, Outcome, Slot},
     host::Shell,
+    jni_helpers::{framed, optional_string, read_string_array, string_array},
 };
 
 type PathsSender = oneshot::Sender<anyhow::Result<Option<Vec<PathBuf>>>>;
@@ -67,44 +68,12 @@ fn call_module<T>(
     f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
 ) -> Result<T, Error> {
     crate::native_view::with_activity_of(window, |env, activity| {
-        let result = env.with_local_frame(16, |env| {
+        framed(env, |env| {
             let module = env.get_field(activity, field, class)?.l()?;
             f(env, &module)
-        });
-        if result.is_err() && env.exception_check()? {
-            env.exception_describe()?;
-            env.exception_clear()?;
-        }
-        result
+        })
     })?
     .map_err(Error::Jni)
-}
-
-/// A Java string, or null for `None`.
-fn optional_string<'local>(
-    env: &mut JNIEnv<'local>,
-    text: Option<&str>,
-) -> jni::errors::Result<JObject<'local>> {
-    match text {
-        Some(text) => env.new_string(text).map(JObject::from),
-        None => Ok(JObject::null()),
-    }
-}
-
-/// A Java `String[]` of `items`.
-fn string_array<'local, 'a>(
-    env: &mut JNIEnv<'local>,
-    items: impl ExactSizeIterator<Item = &'a str>,
-) -> jni::errors::Result<JObjectArray<'local>> {
-    // An alert's answers or a prompt's filters: far fewer than i32::MAX.
-    let length = jint::try_from(items.len()).unwrap_or(jint::MAX);
-    let array = env.new_object_array(length, "java/lang/String", JObject::null())?;
-    for (index, item) in (0..).zip(items) {
-        let item = env.new_string(item)?;
-        env.set_object_array_element(&array, index, &item)?;
-        env.delete_local_ref(item)?;
-    }
-    Ok(array)
 }
 
 /// `PlatformWindow::prompt`: an alert on `window`'s Activity. `None` (GPUI draws its own) for no answers or when Java
@@ -217,15 +186,21 @@ pub(crate) enum FilePrompt<'a> {
     },
 }
 
+/// What Java's `FilePicker` is asked to show: a [`FilePrompt`] without its sender, which waits in [`Request`].
+enum Ask<'a> {
+    Open { multiple: bool },
+    Save { suggested_name: Option<&'a str> },
+}
+
 /// `Platform::prompt_for_paths` / `prompt_for_new_path` on the newest Activity: the storage access framework, through
 /// `FilePicker`. `filters` are extensions or MIME types (Tauri's rule). Errors go to the prompt's own sender.
 pub(crate) fn prompt_for_file(shell: &Shell, prompt: FilePrompt, filters: &[String]) {
     let (request, ask) = match prompt {
-        FilePrompt::Open { multiple, answer } => (Request::Paths(answer), Err(multiple)),
+        FilePrompt::Open { multiple, answer } => (Request::Paths(answer), Ask::Open { multiple }),
         FilePrompt::Save {
             suggested_name,
             answer,
-        } => (Request::NewPath(answer), Ok(suggested_name)),
+        } => (Request::NewPath(answer), Ask::Save { suggested_name }),
     };
     let token = shell.requests.open(request);
     let shown = shell
@@ -239,7 +214,7 @@ pub(crate) fn prompt_for_file(shell: &Shell, prompt: FilePrompt, filters: &[Stri
                 |env, picker| {
                     let filters = string_array(env, filters.iter().map(String::as_str))?;
                     match ask {
-                        Err(multiple) => env.call_method(
+                        Ask::Open { multiple } => env.call_method(
                             picker,
                             "showFilePicker",
                             "(IZ[Ljava/lang/String;)Z",
@@ -249,7 +224,7 @@ pub(crate) fn prompt_for_file(shell: &Shell, prompt: FilePrompt, filters: &[Stri
                                 JValue::Object(&filters),
                             ],
                         ),
-                        Ok(suggested_name) => {
+                        Ask::Save { suggested_name } => {
                             let name = optional_string(env, suggested_name)?;
                             env.call_method(
                                 picker,
@@ -271,6 +246,35 @@ pub(crate) fn prompt_for_file(shell: &Shell, prompt: FilePrompt, filters: &[Stri
         Ok(true) => {}
         Ok(false) => send_paths(shell, token, Err(Error::Busy("a file prompt").into())),
         Err(error) => send_paths(shell, token, Err(error.into())),
+    }
+}
+
+/// [`crate::commit_saved_file`]: `FilePicker.commitSavedFile` on `window`'s Activity, which answers null once the copy
+/// is written or why it is not.
+pub(crate) fn commit_saved_file(window: &ActivityWindow, path: &Path) -> Result<(), Error> {
+    let failure = call_module(
+        window,
+        "filePicker",
+        "Lio/github/xuckless/parallax/FilePicker;",
+        |env, picker| {
+            let path = env.new_string(path.to_string_lossy())?;
+            let failure = env
+                .call_method(
+                    picker,
+                    "commitSavedFile",
+                    "(Ljava/lang/String;)Ljava/lang/String;",
+                    &[JValue::Object(&path)],
+                )?
+                .l()?;
+            if failure.is_null() {
+                return Ok(None);
+            }
+            Ok(Some(String::from(env.get_string(&JString::from(failure))?)))
+        },
+    )?;
+    match failure {
+        None => Ok(()),
+        Some(message) => Err(Error::Documents(message)),
     }
 }
 
@@ -335,12 +339,6 @@ pub(crate) fn paths_from_java(
     if paths.is_null() {
         return Ok(Ok(None));
     }
-    let count = env.get_array_length(paths)?;
-    let mut read = Vec::new();
-    for index in 0..count {
-        let path = JString::from(env.get_object_array_element(paths, index)?);
-        read.push(PathBuf::from(String::from(env.get_string(&path)?)));
-        env.delete_local_ref(path)?;
-    }
-    Ok(Ok(Some(read)))
+    let paths = read_string_array(env, paths)?;
+    Ok(Ok(Some(paths.into_iter().map(PathBuf::from).collect())))
 }
