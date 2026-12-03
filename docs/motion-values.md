@@ -5,7 +5,11 @@
 ## `Motion<T>`: a value that retargets and keeps its velocity
 
 [value.rs](../crates/motion/src/motion/value.rs). A start always begins at the current value and velocity
-(Reanimated's shared value), so a new target mid-flight carries on smoothly.
+(Reanimated's shared value), so a new target mid-flight carries on smoothly. `to` with the target the value
+rests at or already heads to does nothing (Flutter: `animateTo` with no distance left completes at once, and an
+implicit animation restarts only on a new target), so a view may call `to` on every render and a settled motion asks
+for no frames; `every_screen_rests_once_settled` ([checks.rs](../examples/widgets/src/checks.rs)) holds every widget
+to it.
 
 | Call | Driver | Source |
 |---|---|---|

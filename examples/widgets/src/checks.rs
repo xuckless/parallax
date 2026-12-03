@@ -155,6 +155,44 @@ fn every_screen_matches_its_node_rows(cx: &mut TestAppContext) {
     }
 }
 
+/// Screens that animate for as long as they show (spinners, an indeterminate progress bar, skeleton shimmer); every
+/// other screen must ask for no frames once its motion settles. Add a tab here only for a widget that never rests.
+const ALWAYS_ANIMATING: [&str; 1] = ["tab-feedback"];
+
+/// How long a screen is watched for frame requests after it settled.
+const IDLE_WATCH: Duration = Duration::from_millis(2000);
+
+/// No idle frames: once a screen's motion settled, nothing on it asks for another frame (a motion retargeted to the
+/// target it already rests at, on every render, asked for frames forever). A blinking caret redraws on its timer,
+/// which asks for no frame.
+#[parallax::gpui::test]
+fn every_screen_rests_once_settled(cx: &mut TestAppContext) {
+    for shown in &SCREENS {
+        let cx = open(cx, shown.tab);
+        // Frames 16 ms apart, each delivering the frame requests of the one before, as a display would: `SETTLE` of
+        // them for the screen's motion to finish, then `IDLE_WATCH` counted.
+        let frames = |cx: &mut VisualTestContext, length: Duration| {
+            (0..length.as_millis() / 16)
+                .map(|_| {
+                    cx.executor().advance_clock(Duration::from_millis(16));
+                    cx.run_until_parked();
+                    cx.update(|window, cx| window.draw(cx).clear(cx));
+                    cx.update(|window, cx| window.simulate_next_frame(cx))
+                })
+                .sum::<usize>()
+        };
+        frames(cx, SETTLE);
+        let asked = frames(cx, IDLE_WATCH);
+        let animates = ALWAYS_ANIMATING.contains(&shown.tab);
+        assert_eq!(
+            asked > 0,
+            animates,
+            "{}: {asked} frame requests over {IDLE_WATCH:?} after settling",
+            shown.tab
+        );
+    }
+}
+
 #[parallax::gpui::test]
 fn every_check_row_passes(cx: &mut TestAppContext) {
     let table = table();

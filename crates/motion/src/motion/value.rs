@@ -21,10 +21,12 @@ enum State<T> {
     /// A gesture moves the value: one velocity tracker per pair of components (GPUI's port of Flutter's
     /// `VelocityTracker`, public since patch 0099) estimates the release velocity. No frames wanted.
     Tracking { trackers: Vec<VelocityTracker> },
-    /// A driver moves the value from its first frame on.
+    /// A driver moves the value from its first frame on; `target` is where [`Motion::to`] sent it (`None` for a
+    /// decay or the app's own driver).
     Running {
         driver: Box<dyn Driver<T>>,
         ticker: Ticker,
+        target: Option<T>,
     },
 }
 
@@ -83,23 +85,35 @@ impl<T: MotionValue> Motion<T> {
         matches!(self.state, State::Running { .. })
     }
 
-    /// Animates to `target` by a timed or spring transition, from the current value and velocity.
+    /// Animates to `target` by a timed or spring transition, from the current value and velocity. The target it
+    /// already rests at or heads to is a no-op, so a view may call this on every render: re-entering the current
+    /// state starts nothing and asks for no frames (Flutter's `AnimationController.animateTo` with no distance left
+    /// completes at once; `ImplicitlyAnimatedWidget` restarts only on a new target).
     pub fn to(&mut self, target: T, transition: impl Into<Transition>) {
+        // state → whether `target` is already where the motion is or goes. A gesture's release always starts.
+        let current = match &self.state {
+            State::Rest => self.value == target,
+            State::Running { target: going, .. } => going.as_ref() == Some(&target),
+            State::Tracking { .. } => false,
+        };
+        if current {
+            return;
+        }
         let driver = transition
             .into()
-            .driver(self.value(), self.velocity(), target);
-        self.start(driver);
+            .driver(self.value(), self.velocity(), target.clone());
+        self.start(driver, Some(target));
     }
 
     /// Coasts from the current velocity to a stop.
     pub fn decay(&mut self, decay: Decay<T>) {
         let driver = Box::new(decay.driver(self.value(), self.velocity()));
-        self.start(driver);
+        self.start(driver, None);
     }
 
     /// Runs the app's own driver.
     pub fn drive(&mut self, driver: impl Driver<T> + 'static) {
-        self.start(Box::new(driver));
+        self.start(Box::new(driver), None);
     }
 
     /// Sets the value and stops (Flutter's `value` setter).
@@ -151,17 +165,18 @@ impl<T: MotionValue> Motion<T> {
         self.state = State::Rest;
     }
 
-    fn start(&mut self, driver: Box<dyn Driver<T>>) {
+    fn start(&mut self, driver: Box<dyn Driver<T>>, target: Option<T>) {
         self.state = State::Running {
             driver,
             ticker: Ticker::Started,
+            target,
         };
     }
 
     /// Advances to the frame at `now`; `os_reduce_motion` is `App::reduce_motion`. Returns whether the value still
     /// moves (and so wants another frame).
     pub fn tick(&mut self, now: Instant, os_reduce_motion: bool) -> bool {
-        let State::Running { driver, ticker } = &mut self.state else {
+        let State::Running { driver, ticker, .. } = &mut self.state else {
             // At rest or tracking a gesture: nothing moves on its own.
             return false;
         };
@@ -382,5 +397,58 @@ mod tests {
             "{} vs {final_x}",
             motion.value()
         );
+    }
+
+    /// `to` with the target the motion rests at or heads to starts nothing (a view calls it on every render). Rows:
+    /// (name, the first target, when the second `to` comes, the second target, still moving 150 ms in, value then).
+    #[test]
+    fn retargeting_to_the_current_target_is_a_no_op() {
+        let rows = [
+            (
+                "at rest, its own value: no motion",
+                None,
+                0,
+                0.0,
+                false,
+                0.0,
+            ),
+            (
+                "on its way, the same target: carries on",
+                Some(100.0),
+                50,
+                100.0,
+                false,
+                100.0,
+            ),
+            (
+                "on its way, a new target: starts over",
+                Some(100.0),
+                50,
+                0.0,
+                true,
+                50.0,
+            ),
+        ];
+        let timing = || Timing::new(ms(100), |t: f32| t);
+        for (name, first, at, second, moving, value) in rows {
+            let start = Instant::now();
+            let mut motion = Motion::new(0.0_f32);
+            if let Some(first) = first {
+                motion.to(first, timing());
+            }
+            motion.tick(start, false);
+            motion.tick(start + ms(at), false);
+            motion.to(second, timing());
+            assert_eq!(
+                motion.tick(start + ms(150), false),
+                moving,
+                "{name}: moving"
+            );
+            assert!(
+                (motion.value() - value).abs() < 1e-3,
+                "{name}: {}",
+                motion.value()
+            );
+        }
     }
 }
