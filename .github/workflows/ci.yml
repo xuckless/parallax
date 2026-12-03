@@ -537,8 +537,8 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-ios')
     runs-on: macos-latest
-    # About 17 minutes (run 47031827939), plus 30%.
-    timeout-minutes: 25
+    # About 14 minutes (run 47048259285), plus 30%.
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/gate5-setup
@@ -859,7 +859,8 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-ios')
     runs-on: macos-latest
-    timeout-minutes: 75
+    # About 40 minutes (run 47048259285: the widget checks 26), plus 30%.
+    timeout-minutes: 52
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/gate5-setup
@@ -884,24 +885,6 @@ jobs:
           brew install facebook/fb/idb-companion
           python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
           IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --device "$SIMULATOR" ios
-      # Diagnostic (temporary): does the runner's iPad show a software keyboard after one tap on AM/PM?
-      - if: ${{ !cancelled() }}
-        run: |
-          idb_companion --udid "$SIMULATOR" --grpc-port 10890 > /dev/null 2>&1 &
-          companion=$!
-          sleep 5
-          idb="$RUNNER_TEMP/idb/bin/idb"
-          "$idb" connect localhost 10890
-          xcrun simctl terminate "$SIMULATOR" io.github.xuckless.parallax.widgets || true
-          xcrun simctl launch "$SIMULATOR" io.github.xuckless.parallax.widgets
-          sleep 5
-          "$idb" ui tap --udid "$SIMULATOR" 389 66
-          sleep 2
-          "$idb" ui tap --udid "$SIMULATOR" 87 596
-          sleep 2
-          mkdir -p target/widgets-checks/ios
-          xcrun simctl io "$SIMULATOR" screenshot target/widgets-checks/ios/ampm-after-one-tap.png
-          kill "$companion"
       - if: always()
         run: xcrun simctl shutdown all
       - if: always()
