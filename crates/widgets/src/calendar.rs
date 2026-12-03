@@ -1532,7 +1532,9 @@ impl RenderOnce for Calendar {
                                     .when(item.today, |this| {
                                         this.aria_description(label(CalendarItemKind::Today, 0))
                                     })
-                                    .when(is_cursor && focused, |this| this.aria_active_descendant())
+                                    .when(is_cursor && focused, |this| {
+                                        this.aria_active_descendant()
+                                    })
                                     .flex()
                                     .items_center()
                                     .justify_center()
@@ -1604,7 +1606,9 @@ impl RenderOnce for Calendar {
                             .when(value == cursor, |this| {
                                 this.when(focused, |this| {
                                     this.aria_active_descendant()
-                                        .part(ButtonPart::Root, move |s| s.border_color(colors.ring))
+                                        .part(ButtonPart::Root, move |s| {
+                                            s.border_color(colors.ring)
+                                        })
                                 })
                             })
                             .selected(current)

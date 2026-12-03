@@ -413,8 +413,16 @@ mod tests {
             ("cargo parallax --help", &["parallax", "--help"], true),
             ("binary -h", &["-h"], true),
             ("help as a command", &["parallax", "help"], true),
-            ("a command is no help", &["parallax", "run", "android"], false),
-            ("--help after a command goes to the handler", &["run", "--help"], false),
+            (
+                "a command is no help",
+                &["parallax", "run", "android"],
+                false,
+            ),
+            (
+                "--help after a command goes to the handler",
+                &["run", "--help"],
+                false,
+            ),
             ("nothing", &[], false),
         ];
         for (name, args, want) in cases {
