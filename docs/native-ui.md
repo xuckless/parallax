@@ -35,7 +35,8 @@ cx.spawn(async move |_| if let Ok(Some(1)) = answer.await { /* delete */ }).deta
 
 Each call returns a GPUI `Task<Result<_, Error>>` and answers once. `Error` ([error.rs](../plugins/native-ui/src/error.rs)):
 `Busy` (one presentation at a time), `Unavailable { reason }` (an `Unsupported` route, no portal), `NeedsUserActivation`
-(web), `NoWindow` (a fallback in a window whose root is not a widgets `Root`), `Os(text)`. Options structs and enums
+(web), `NoWindow` (a fallback in a window whose root is not a widgets `Root`), `Invalid { reason }` (a date pick's
+`min` after its `max`, datetimepicker's rule), `Os(text)`. Options structs and enums
 are `#[non_exhaustive]`: build them with `new` and the builders. File filters are GPUI's `PathFilter` (patch 0128,
 [os-dialogs.md](os-dialogs.md)). Snapshot: [api/parallax-native-ui.txt](../api/parallax-native-ui.txt).
 
@@ -51,8 +52,8 @@ are `#[non_exhaustive]`: build them with `new` and the builders. File filters ar
 The date picker shows one widget per dialog (DateTime is the day, then the time, as Android chains its dialogs): GPUI's
 accessibility tree takes one active descendant per frame, and a calendar and a time field each claim one.
 
-Native code for Android and iOS goes in `android/java/io/github/xuckless/parallax/nativeui/` and `ios/` (Swift
-module `parallax_native_ui`), declared in `[package.metadata.parallax]` when the first lands.
+Native code for Android goes in `android/java/io/github/xuckless/parallax/nativeui/`; iOS's is in `ios/` (Swift
+module `parallax_native_ui`), declared in `[package.metadata.parallax.ios]`: [native-ui-ios.md](native-ui-ios.md).
 
 ## Checks
 

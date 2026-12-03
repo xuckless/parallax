@@ -24,6 +24,8 @@ mod date;
 mod error;
 mod fallback;
 mod files;
+#[cfg(target_os = "ios")]
+mod ios;
 mod menu;
 mod pending;
 mod route;

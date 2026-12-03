@@ -3,8 +3,9 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, App, Global, IntoElement, Menu, MenuItem, MouseButton, OwnedMenu, OwnedMenuItem,
-    ParentElement, Pixels, Point, RenderOnce, SharedString, Task, Window, div, prelude::*,
+    AnyElement, App, Global, HitboxBehavior, IntoElement, LongPressEvent, Menu, MenuItem,
+    MouseButton, OwnedMenu, OwnedMenuItem, ParentElement, Pixels, Point, RenderOnce, SharedString,
+    Task, TouchPhase, Window, canvas, div, prelude::*,
 };
 
 use crate::fallback;
@@ -112,22 +113,77 @@ pub fn popup_menu(
     position: Point<Pixels>,
     items: Vec<NativeMenuItem>,
 ) -> Task<Result<Option<MenuItemId>, Error>> {
-    // No target routes it natively yet: the lanes that land NSMenu, TrackPopupMenuEx, PopupMenu and
-    // UIEditMenuInteraction give `Drawn::Native` its own arm here.
-    if let Err(error) = require(Item::PopupMenu) {
-        return Task::ready(Err(error));
-    }
+    // Native on iOS (UIEditMenuInteraction); the lanes that land NSMenu, TrackPopupMenuEx and PopupMenu add
+    // their target to the native arm.
+    let drawn = match require(Item::PopupMenu) {
+        Ok(drawn) => drawn,
+        Err(error) => return Task::ready(Err(error)),
+    };
     pending::present(
         window,
         cx,
         Item::PopupMenu,
-        move |token, window, cx| fallback::open_menu(window, cx, token, position, items),
+        move |token, window, cx| match drawn {
+            #[cfg(target_os = "ios")]
+            Drawn::Native => crate::ios::popup_menu(token, window, position, &items),
+            #[cfg(not(target_os = "ios"))]
+            Drawn::Native => Err(Error::Unavailable {
+                reason: "no native popup menu on this target yet".into(),
+            }),
+            Drawn::Fallback => fallback::open_menu(window, cx, token, position, items),
+        },
         |answer| match answer {
             Answer::MenuItem(id) => Some(Some(id)),
             _ => None,
         },
         None,
     )
+}
+
+/// Rows as react-native-menu's action dictionaries (its JavaScript `MenuAction`: `id`, `title`, `attributes`,
+/// `state`, `subactions`, `displayInline`), which its iOS `RCTMenuAction` turns into UIKit menu elements. A level
+/// with separators becomes inline groups (react-native-menu's `displayInline`), as UIKit draws a line between them.
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+pub(crate) fn rn_menu_actions(items: &[NativeMenuItem]) -> serde_json::Value {
+    use serde_json::json;
+    let action = |item: &NativeMenuItem| match &item.kind {
+        RowKind::Choice {
+            id,
+            enabled,
+            checked,
+            destructive,
+        } => {
+            let mut action = json!({
+                "id": id.as_str(),
+                "title": item.label.as_ref(),
+                "attributes": { "disabled": !enabled, "destructive": destructive },
+            });
+            if let Some(on) = checked {
+                action["state"] = json!(if *on { "on" } else { "off" });
+            }
+            action
+        }
+        RowKind::Submenu(children) => {
+            json!({ "title": item.label.as_ref(), "subactions": rn_menu_actions(children) })
+        }
+        RowKind::Separator => json!(null),
+    };
+    let separated = items.iter().any(|item| item.kind == RowKind::Separator);
+    let groups = items
+        .split(|item| item.kind == RowKind::Separator)
+        .filter(|group| !group.is_empty());
+    match separated {
+        false => items.iter().map(action).collect(),
+        true => groups
+            .map(|group| {
+                json!({
+                    "title": "",
+                    "displayInline": true,
+                    "subactions": group.iter().map(action).collect::<Vec<_>>(),
+                })
+            })
+            .collect(),
+    }
 }
 
 pub(crate) type Rows = Rc<dyn Fn(&mut Window, &mut App) -> Vec<NativeMenuItem>>;
@@ -167,15 +223,14 @@ impl RenderOnce for NativeContextMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         match route(Item::ContextMenu) {
             Route::Native => {
-                // The OS menu at the pointer through `popup_menu`; touch targets' lanes add their own trigger
-                // (Android's long press, iOS's UIContextMenuInteraction).
-                let (items, on_select) = (self.items, self.on_select);
-                div()
-                    .id(self.id)
-                    .child(self.child)
-                    .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                // The OS menu through `popup_menu` at the press: a right click, or GPUI's long press claimed as
+                // parallax-widgets' ContextMenu claims it (its hitbox's listener goes in before the children's,
+                // so an inner context menu or text field claims first). iOS shows UIEditMenuInteraction there.
+                let open = {
+                    let (items, on_select) = (self.items, self.on_select);
+                    Rc::new(move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
                         let rows = items(window, cx);
-                        let chosen = popup_menu(window, cx, event.position, rows);
+                        let chosen = popup_menu(window, cx, at, rows);
                         let on_select = on_select.clone();
                         let handle = window.window_handle();
                         cx.spawn(async move |cx| {
@@ -185,6 +240,41 @@ impl RenderOnce for NativeContextMenu {
                             }
                         })
                         .detach();
+                    })
+                };
+                let touch = open.clone();
+                div()
+                    .id(self.id)
+                    .relative()
+                    .child(
+                        canvas(
+                            |bounds, window, _| {
+                                window.insert_hitbox(bounds, HitboxBehavior::Normal)
+                            },
+                            move |_, hitbox, window, _| {
+                                window.on_mouse_event(
+                                    move |event: &LongPressEvent, phase, window, cx| {
+                                        // Hovered, not just inside: a dialog covering the element has the press.
+                                        if phase.bubble()
+                                            && event.phase == TouchPhase::Started
+                                            && hitbox.is_hovered(window)
+                                            && !window.default_prevented()
+                                        {
+                                            window.prevent_default();
+                                            touch(event.position, window, cx);
+                                        }
+                                    },
+                                );
+                            },
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                    )
+                    .child(self.child)
+                    .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                        open(event.position, window, cx)
                     })
                     .into_any_element()
             }
@@ -255,6 +345,68 @@ impl RenderOnce for AppMenuBar {
                 None => div().into_any_element(),
             },
             Ok(Drawn::Native) | Err(_) => div().into_any_element(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Rows as react-native-menu's `MenuAction`s (its src/types.ts), what RCTMenuItem.swift reads.
+    #[test]
+    fn rn_menu_action_rows() {
+        // (name, rows, actions)
+        let rows = [
+            (
+                "a plain row",
+                vec![NativeMenuItem::new("copy", "Copy")],
+                json!([{"id": "copy", "title": "Copy", "attributes": {"disabled": false, "destructive": false}}]),
+            ),
+            (
+                "checked, disabled and destructive",
+                vec![
+                    NativeMenuItem::new("wrap", "Wrap").checked(true),
+                    NativeMenuItem::new("ruler", "Ruler")
+                        .checked(false)
+                        .disabled(true),
+                    NativeMenuItem::new("delete", "Delete").destructive(),
+                ],
+                json!([
+                    {"id": "wrap", "title": "Wrap", "attributes": {"disabled": false, "destructive": false}, "state": "on"},
+                    {"id": "ruler", "title": "Ruler", "attributes": {"disabled": true, "destructive": false}, "state": "off"},
+                    {"id": "delete", "title": "Delete", "attributes": {"disabled": false, "destructive": true}},
+                ]),
+            ),
+            (
+                "a submenu has subactions",
+                vec![NativeMenuItem::submenu(
+                    "Share",
+                    vec![NativeMenuItem::new("mail", "Mail")],
+                )],
+                json!([{"title": "Share", "subactions": [
+                    {"id": "mail", "title": "Mail", "attributes": {"disabled": false, "destructive": false}}]}]),
+            ),
+            (
+                "separators make inline groups, empty ones dropped",
+                vec![
+                    NativeMenuItem::separator(),
+                    NativeMenuItem::new("a", "A"),
+                    NativeMenuItem::separator(),
+                    NativeMenuItem::separator(),
+                    NativeMenuItem::new("b", "B"),
+                ],
+                json!([
+                    {"title": "", "displayInline": true, "subactions": [
+                        {"id": "a", "title": "A", "attributes": {"disabled": false, "destructive": false}}]},
+                    {"title": "", "displayInline": true, "subactions": [
+                        {"id": "b", "title": "B", "attributes": {"disabled": false, "destructive": false}}]},
+                ]),
+            ),
+        ];
+        for (name, items, want) in rows {
+            assert_eq!(rn_menu_actions(&items), want, "{name}");
         }
     }
 }

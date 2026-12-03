@@ -16,7 +16,7 @@ screen reader for every fallback item (a test checks it).
 | Verb | Does |
 |---|---|
 | `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
-| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS), `package:<name>` (Android), `portal:<Method>[:<filter>]` (Linux) |
+| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS), `label:<text>` (iOS: anything so labelled), `package:<name>` (Android), `portal:<Method>[:<filter>]` (Linux) |
 | `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button |
 | `back` | the system back (Android) |
 | `result` `<line>` | the status node reads the line |
@@ -25,7 +25,8 @@ The OS verbs are one `STEPS` row each in [widgets-checks.py](../scripts/widgets-
 Their rules are ported, not written ([appium ledger](../third_party/appium/PORTED.md)): Android's from Appium's
 uiautomator2 `AlertHelpers.java` (title `.+:id/(alertTitle|alert_title|custom)$`, buttons `android:id/button<n>`,
 button1 accepts) over `uiautomator dump`; iOS's from WebDriverAgent's `FBAlert.m` (an alert anywhere on screen,
-accept the last button, dismiss the first, reversed for sheets) over idb's `describe-all`. The web's: Playwright's `filechooser` and `download` events and init-script spies
+accept the last button, dismiss the first, reversed for sheets; iOS 26's dump has no alert element, so its title
+text and the buttons under it stand for one; a label is pressed anywhere on screen) over idb's `describe-all`. The web's: Playwright's `filechooser` and `download` events and init-script spies
 ([native-ui-web.md](native-ui-web.md)); a row's `browsers` limits it to engines, and `routes` may name `web-chromium` or
 `web-firefox` where a probe answers apart. Windows (UIA from the desktop root) and macOS land with lanes G and F; until
 then those backends skip `os` rows.
@@ -44,7 +45,7 @@ cargo test -p native-ui-example                     # the table on GPUI's test p
 scripts/widgets-checks.sh --app native-ui wayland   # or x11, windows, android, ios, web (widgets-checks-targets.md)
 ```
 
-`--app native-ui` swaps the demo for the example (an `APPS` row in [widgets-checks.sh](../scripts/widgets-checks.sh));
+`--app native-ui` swaps the demo for the example (an app row in [widgets-checks.sh](../scripts/widgets-checks.sh));
 output goes to `target/widgets-checks/native-ui-<target>/`. Locally on a desktop, Weston runs in a container:
 `WESTON_RUN="env XDG_RUNTIME_DIR=/run/user/$UID podman exec <container>"` (the container shares the checkout and
 `/tmp`, `--security-opt label=disable` on SELinux hosts), as [traces-desktop.md](traces-desktop.md) describes; stopping

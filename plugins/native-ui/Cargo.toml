@@ -24,10 +24,16 @@ thiserror.workspace = true
 # The answer of a presentation that ends in a callback (a fallback dialog, later JNI and Objective-C).
 futures-channel = "0.3"
 log = "0.4"
+# iOS menus take react-native-menu's action dictionaries as JSON (src/menu.rs `rn_menu_actions`, tested on the host).
+serde_json = "1"
 
 # The share fallback's Email row: the desktop portal's Email request, at gpui_linux's ashpd (one ashpd in the build).
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "email"] }
+
+# iOS: GPUI's UIView, which every presentation hangs off (ios.rs).
+[target.'cfg(target_os = "ios")'.dependencies]
+raw-window-handle = "0.6"
 
 # The web's picked files (`FileSource::Web`) and their bytes.
 [target.'cfg(target_family = "wasm")'.dependencies]
@@ -42,5 +48,9 @@ web-sys = { version = "0.3", features = [
 [dev-dependencies]
 # GPUI's test platform (`#[parallax::gpui::test]`): every fallback driven by keyboard, mouse, touch and screen reader.
 parallax = { path = "../../crates/parallax", features = ["test-support"] }
-# route.rs checks the example's check table names the same routes.
-serde_json = "1"
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.ios]
+# Swift, Objective-C and Objective-C++ (React Native's .mm modules, ported as they are).
+sources = "ios"
+frameworks = ["UIKit", "PhotosUI", "UniformTypeIdentifiers"]

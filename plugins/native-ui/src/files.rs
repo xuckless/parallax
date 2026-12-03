@@ -174,7 +174,8 @@ impl ImagePick {
 }
 
 /// The desktop filters for each kind (Flutter's image_picker_{macos,windows,linux} hand the file picker the same
-/// rule). To widen a kind: add extensions to its row.
+/// rule). To widen a kind: add extensions to its row. iOS picks from the photo library instead (ios.rs).
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 const MEDIA: [(&str, &[&str], &str); 2] = [
     (
         "Images",
@@ -188,6 +189,7 @@ const MEDIA: [(&str, &[&str], &str); 2] = [
     ),
 ];
 
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 fn media_filters(kinds: ImageKinds) -> Vec<PathFilter> {
     let wanted: &[&str] = match kinds {
         ImageKinds::Images => &["Images"],
@@ -288,8 +290,19 @@ pub fn pick_images(
             window,
             cx,
             Item::PickImages,
-            move |token, _, cx| {
-                open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds))
+            move |token, window, cx| {
+                // iOS: the photo library's PHPicker; elsewhere the file picker with media filters.
+                #[cfg(target_os = "ios")]
+                let opened = {
+                    let _ = cx;
+                    crate::ios::pick_images(token, window, pick)
+                };
+                #[cfg(not(target_os = "ios"))]
+                let opened = {
+                    let _ = window;
+                    open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds))
+                };
+                opened
             },
             files,
             Vec::new(),

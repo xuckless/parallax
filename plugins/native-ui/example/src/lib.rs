@@ -9,8 +9,8 @@ mod checks;
 use std::fmt::Display;
 
 use parallax::gpui::{
-    App, AppContext as _, Bounds, Context, Entity, KeyBinding, Menu, MenuItem, Role, SharedString,
-    Task, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
+    App, AppContext as _, Bounds, Context, Entity, KeyBinding, Menu, MenuItem, Pixels, Role,
+    SharedString, Task, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
 use parallax::platform::behaviour::current_behaviour;
 use parallax::widgets::jiff::civil::{DateTime, date};
@@ -59,6 +59,11 @@ fn report<T: 'static>(
     .detach();
 }
 
+/// Where a popover points (iPad, macOS): the press that opened it.
+fn pressed(window: &Window) -> Bounds<Pixels> {
+    Bounds::new(window.mouse_position(), size(px(1.), px(1.)))
+}
+
 fn choice<T: Display>(value: Option<T>) -> String {
     value.map_or("dismissed".into(), |value| value.to_string())
 }
@@ -91,7 +96,7 @@ const BUTTONS: &[(&str, &str, Open)] = &[
         report(cx, demo, "prompt", task, |index| index.to_string());
     }),
     ("open-sheet", "Action sheet", |demo, window, cx| {
-        let sheet = ActionSheet::new(Bounds::default())
+        let sheet = ActionSheet::new(pressed(window))
             .title("Photo")
             .action(AlertButton::new("Save"))
             .action(AlertButton::destructive("Delete"))
@@ -113,24 +118,32 @@ const BUTTONS: &[(&str, &str, Open)] = &[
         });
     }),
     ("open-date", "Date", |demo, window, cx| {
-        let task =
-            parallax_native_ui::pick_date(window, cx, DatePick::new(DateMode::Date, INITIAL));
+        let task = parallax_native_ui::pick_date(
+            window,
+            cx,
+            DatePick::new(DateMode::Date, INITIAL).anchor(pressed(window)),
+        );
         report(cx, demo, Item::PickDate.name(), task, choice);
     }),
     ("open-time", "Time", |demo, window, cx| {
-        let pick = DatePick::new(DateMode::Time, INITIAL).minute_interval(5);
+        let pick = DatePick::new(DateMode::Time, INITIAL)
+            .minute_interval(5)
+            .anchor(pressed(window));
         let task = parallax_native_ui::pick_date(window, cx, pick);
         report(cx, demo, Item::PickDate.name(), task, choice);
     }),
     ("open-datetime", "Date and time", |demo, window, cx| {
-        let pick = DatePick::new(DateMode::DateTime, INITIAL).min(date(2026, 1, 1).at(0, 0, 0, 0));
+        let pick = DatePick::new(DateMode::DateTime, INITIAL)
+            .min(date(2026, 1, 1).at(0, 0, 0, 0))
+            .anchor(pressed(window));
         let task = parallax_native_ui::pick_date(window, cx, pick);
         report(cx, demo, Item::PickDate.name(), task, choice);
     }),
     ("open-share", "Share", |demo, window, cx| {
         let share = Share::new()
             .text("Parallax")
-            .url("https://github.com/xuckless/parallax");
+            .url("https://github.com/xuckless/parallax")
+            .anchor(pressed(window));
         let task = parallax_native_ui::share(window, cx, share);
         report(
             cx,

@@ -38,6 +38,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `on_app_menu_action` (patch 0131). They answered `None`, an error or nothing before.
 - `cargo-parallax`: a plugin's `ios.sources` also compiles `.mm` (Objective-C++) files, by `clang++`, and links
   libc++ when it has one, so React Native's `.mm` modules port as they are. docs/plugins.md.
+- `parallax-native-ui` on iOS (docs/native-ui-ios.md): the alert, action sheet (iPad popover at its anchor),
+  popup and context menus (`UIEditMenuInteraction`; the context menu on GPUI's long press), `pick_date`
+  (`UIDatePicker` in a sheet or iPad popover), `share` (`UIActivityViewController`, text, link and files),
+  `pick_images` (`PHPickerViewController`, picks copied to tmp), `pick_colour` (`UIColorPickerViewController`) and
+  the file pickers and iPad menu bar of patches 0129–0131 are the OS's now. Ported from React Native's
+  `RCTActionSheetManager.mm`, react-native-menu, react-native-datetimepicker and react-native-image-picker. New
+  `Error::Invalid` (additive: `#[non_exhaustive]`): `pick_date` with `min` after `max` (datetimepicker's rule).
+- `scripts/widgets-checks.sh` runs on macOS's bash 3.2 again (its app table is a `case`).
 
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
