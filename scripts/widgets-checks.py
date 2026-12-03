@@ -27,8 +27,6 @@ SETTLE = 1.0
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks"))
-# Temporary: WIDGETS_DIAG=1 logs where each pointer step lands (Windows only).
-DIAG = os.environ.get("WIDGETS_DIAG") == "1"
 
 # AccessKit role (the table's) → the role each API reports for it; "" where the API shows no node for it (its rows
 # are skipped there, its children still checked). "<Role>/toggled" is the role for a node of that role with a toggled
@@ -289,10 +287,6 @@ class Uia:
         self.inject(self.pid, "raise")
         self.scale = float(self.inject(self.pid, "scale"))
         self.origin = [float(v) for v in self.inject(self.pid, "client-origin").split()]
-        if DIAG:
-            print(f"diag launch: scale={self.scale} client-origin={self.origin} "
-                  f"window-rect={self.inject(self.pid, 'window-rect').strip()} "
-                  f"{self.uia('frame', self.pid).strip()}", flush=True)
 
     def stop(self):
         if self.pid:
@@ -308,24 +302,9 @@ class Uia:
         (ox, oy) = self.origin
         for node in found:
             if node.get("bounds"):
-                x, y, w, h = node["raw"] = node["bounds"]
+                x, y, w, h = node["bounds"]
                 node["bounds"] = [(x - ox) / self.scale, (y - oy) / self.scale, w / self.scale, h / self.scale]
         return found
-
-    def diag(self, verb, node, nodes, shot):
-        """Temporary diagnostics (WIDGETS_DIAG): where a step lands and what the app shows after it."""
-        if verb == "after":
-            tabs = [(n["id"], n.get("focused"), n.get("toggled"), n.get("name")) for n in nodes
-                    if (n.get("id") or "").startswith("tab-")]
-            screens = [n["id"] for n in nodes if (n.get("id") or "").startswith("screen-")]
-            focused = [n.get("id") for n in nodes if n.get("focused")]
-            print(f"diag after {node}: screens={screens} focused={focused} tabs={tabs}", flush=True)
-            if shot:
-                self.inject(self.pid, "screenshot", os.path.join(OUT, f"diag-{node}.raw"))
-            return
-        x, y, w, h = node["bounds"]
-        print(f"diag {verb} {node['id']}: uia-raw={node.get('raw')} client-logical={node['bounds']} "
-              f"{self.inject(self.pid, 'probe', str(x + w / 2), str(y + h / 2)).strip()}", flush=True)
 
     def click(self, x, y):
         self.inject(self.pid, "click", str(x), str(y))
@@ -619,8 +598,6 @@ class Run:
             raise RuntimeError(f"{verb}: no node {args[0]}")
         if verb == "a11y":
             return self.backend.a11y(node, args[1], args[2] if len(args) > 2 else None)
-        if DIAG:
-            self.backend.diag(verb, node, None, False)
         x, y, w, h = node["bounds"]
         getattr(self.backend, verb)(x + w / 2, y + h / 2)
 
@@ -632,9 +609,6 @@ class Run:
             raise RuntimeError(f"no tab {tab} after launch")
         self.perform([self.backend.open_verb, tab])
         time.sleep(1)
-        if DIAG:
-            self.backend.diag("after", tab, self.backend.nodes(), not getattr(self, "shot", False))
-            self.shot = True
 
     def report(self, name, problems):
         if problems:
