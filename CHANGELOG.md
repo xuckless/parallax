@@ -7,6 +7,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Fixed
+
+- Tooling (no published crate changes): `scripts/sync-fork.sh` rebuilds our Zed fork's `parallax` branch again:
+  `patch-paths.sh --fork` (was `--drop-manifests`) leaves out gpui-pre-only files, so patch 0123 becomes an empty
+  fork commit, and patch 0127 is in git format. The widget checks give Android and iOS 30 s for a node to stand
+  still (their reads take seconds), name failure dumps without `:`, and skip the iPad's AM/PM double tap again;
+  `android-smoke` reconnects and retries a step once when the emulator goes offline (ported from appium-adb).
+
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
 The first line under the API rule (docs/api-stability.md): apps and plugins depend on `parallax` alone, its own API
