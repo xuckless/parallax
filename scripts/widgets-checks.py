@@ -554,6 +554,7 @@ class Run:
     def __init__(self, backend, table):
         self.backend = backend
         self.table = table
+        self.trail = []
         # The table's names and roles by id, from every row (a `nodes` row wins): an `expect` row without them is
         # read with them.
         rows = table["nodes"] + [row for check in table["checks"] for row in check.get("expect", [])]
@@ -631,10 +632,14 @@ class Run:
         if verb == "a11y":
             return self.backend.a11y(node, args[1], args[2] if len(args) > 2 else None)
         x, y, w, h = node["bounds"]
+        # Where each pointer step landed, in the failed row's dump: a node still moving (a toast sliding in) shows
+        # up as bounds that differ from the dump's.
+        self.trail.append({"step": step, "bounds": node["bounds"], "time": time.time()})
         getattr(self.backend, verb)(x + w / 2, y + h / 2)
 
     def fresh(self, tab):
         """A fresh app on screen `tab`: launched, the tab found (the first tree can take a while), opened."""
+        self.trail = []
         self.backend.stop()
         self.backend.launch()
         if self.settle([{"id": tab}], seconds=30):
@@ -647,7 +652,7 @@ class Run:
             self.failures += 1
             print(f"FAIL [{name}]: " + "; ".join(problems), flush=True)
             with open(os.path.join(OUT, f"{name.replace('/', '-')}.json"), "w") as dump:
-                json.dump(getattr(self, "last", []), dump, indent=1)
+                json.dump({"steps": self.trail, "nodes": getattr(self, "last", [])}, dump, indent=1)
         else:
             print(f"pass [{name}]", flush=True)
 
