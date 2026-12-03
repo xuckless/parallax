@@ -392,52 +392,65 @@ class Uia:
         return {"os": getattr(self, "os_seen", None), "app_log": app_log}
 
     def os_button(self, which):
-        """`dismiss` is Escape (every Win32 dialog, menu and the share window close on it); `accept` fills a file
-        dialog's name box with a file in WIDGETS_OUT, then presses OK (IDOK), else the last button (WebDriverAgent's
-        FBAlert rule, as on iOS); `#rrggbb` types ChooseColor's red, green and blue, then OK; a label presses that
-        element (a menu row, a menu bar item, a button)."""
+        """`dismiss` is Escape (every Win32 dialog, menu and the share window close on it). `accept`: a file dialog
+        gets a path typed into its name box (focused when it opens: Open's a file it writes, Save As's one it removes
+        first) and Enter; a TaskDialog its last button (WebDriverAgent's FBAlert rule, as on iOS); any other dialog
+        OK. `#rrggbb` puts ChooseColor's red, green and blue, then OK. A label clicks that menu row (its rectangle
+        from Win32) or presses that TaskDialog button or element."""
         target = self.os_target
         if target is None:
             raise RuntimeError("os-button: no OS window found by an `os` step first")
         if which == "dismiss":
             return self.key("escape")
-        ids = {item.get("id") for item in target["items"]}
+        items = target["items"]
+        ids = {item.get("id") for item in items}
+        hwnd = str(target["hwnd"])
+        tasks = [i for i in items if (i.get("id") or "").startswith(UIA_TASK_BUTTON)]
 
-        def press(name, verb="click"):
-            self.uia("os-do", self.pid, name, verb, str(target["hwnd"]))
+        def win(control, verb):
+            self.uia("win", self.pid, control, verb, hwnd)
+
+        def task_button(item):
+            win(item["id"][len(UIA_TASK_BUTTON):], "task-button")
 
         if which == "accept":
-            box = next((box for box, _ in UIA_FILE_NAME_BOXES if box in ids), None)
+            box = next((name for box, name in UIA_FILE_NAME_BOXES if box in ids), None)
             if box is not None:
-                path = os.path.join(OUT, dict(UIA_FILE_NAME_BOXES)[box])
-                if box == UIA_FILE_NAME_BOXES[0][0]:
+                path = os.path.join(OUT, box)
+                if box == UIA_FILE_NAME_BOXES[0][1]:
                     with open(path, "w") as picked:
                         picked.write("picked by widgets-checks.py\n")
                 elif os.path.exists(path):
                     os.remove(path)
-                press(box, f"set-text={path}")
-            if UIA_OK in ids:
-                return press(UIA_OK)
-            buttons = [i for i in target["items"] if i["role"] == "Button" and i.get("name") not in UIA_TITLE_BAR]
-            if not buttons:
-                raise RuntimeError(f"os-button: no button in {target['name']!r}")
-            return press(buttons[-1]["name"])
+                self.type(path.replace("/", "\\"))
+                return self.key("enter")
+            if tasks:
+                return task_button(tasks[-1])
+            return win(UIA_OK, "command")
         if len(which) == 7 and which.startswith("#"):
             for box, hex_pair in zip(UIA_RGB_BOXES, (which[1:3], which[3:5], which[5:7])):
-                press(box, f"set-text={int(hex_pair, 16)}")
-            return press(UIA_OK)
-        press(which)
+                win(box, f"set-int={int(hex_pair, 16)}")
+            return win(UIA_OK, "command")
+        row = next((i for i in items if i["role"] == "MenuItem" and i.get("name") == which and i.get("bounds")), None)
+        if row is not None:
+            x, y, w, h = row["bounds"]
+            (ox, oy) = self.origin
+            return self.click((x + w / 2 - ox) / self.scale, (y + h / 2 - oy) / self.scale)
+        task = next((i for i in tasks if i.get("name") == which), None)
+        if task is not None:
+            return task_button(task)
+        self.uia("os-do", self.pid, which, "click", hwnd)
 
 
 # Win32 dialog control ids the Windows OS rows use (winuser.h, colordlg.h, the common file dialogs' name boxes). To
 # extend: a constant.
 UIA_OK = "1"  # IDOK
-# The file dialogs' name box → the file `accept` gives it: Open's (cmb13 = 1148) a file it writes, Save As's (edt1 =
-# 1001) one it removes first.
+# A file dialog by its name box's id → the file `accept` types: Open's (cmb13 = 1148) first, it also has a 1001 (the
+# address bar); Save As's (edt1 = 1001).
 UIA_FILE_NAME_BOXES = [("1148", "picked.txt"), ("1001", "saved.txt")]
+# A TaskDialog's buttons are DirectUI elements with this AutomationId prefix and their button id after it.
+UIA_TASK_BUTTON = "CommandButton_"
 UIA_RGB_BOXES = ("706", "707", "708")  # COLOR_RED, COLOR_GREEN, COLOR_BLUE
-# A top-level window's own caption buttons, never a dialog's answer.
-UIA_TITLE_BAR = {"Close", "Minimize", "Maximize", "Restore"}
 
 
 def uia_os_window(windows, locator):

@@ -32,7 +32,7 @@ Rules worth knowing:
 
 `scripts/widgets-checks.sh --app native-ui windows` (the `native-ui-windows` CI job) runs the `uia` rows of
 [checks/expected.json](../plugins/native-ui/example/checks/expected.json). The OS UI is found from the UI Automation
-desktop root, not the app's window ([a11y-uia.ps1](../scripts/a11y-uia.ps1) `os`, `os-do`; Appium NovaWindows' rule):
+desktop root, not the app's window ([a11y-uia.ps1](../scripts/a11y-uia.ps1) `os`, `os-do`, `win`; Appium NovaWindows' rule):
 
 | Locator | Finds |
 |---|---|
@@ -42,9 +42,13 @@ desktop root, not the app's window ([a11y-uia.ps1](../scripts/a11y-uia.ps1) `os`
 | `menubar:<label>` | the app window's menu bar item |
 | `share` | another process's window named Share |
 
-`os-button dismiss` is Escape; `accept` types a file into a file dialog's name box (Open: a file it writes, Save As:
-`saved.txt`) and presses OK (`IDOK`), else the last button (WebDriverAgent's `FBAlert` rule); `#rrggbb` types
-ChooseColor's red, green and blue boxes and presses OK; a label presses that row or button. `right-click` is
-touch-inject's right button. A locator that never comes up fails with the top-level windows it saw.
+What UI Automation does not show is read with Win32's own messages (CI run 47088041132 showed popup menus without
+rows and modal dialogs as bare panes under their owner): menu rows and their rectangles (`MN_GETHMENU`, `GetMenu`),
+OK (`WM_COMMAND IDOK`), a TaskDialog button (`TDM_CLICK_BUTTON`), ChooseColor's boxes (`SetDlgItemInt`); a modal
+dialog is found as a `Window` element under its owner. `os-button dismiss` is Escape; `accept` types a path into a
+file dialog's focused name box and Enter (Open: a file it writes, Save As: `saved.txt`), presses a TaskDialog's last
+button (WebDriverAgent's `FBAlert` rule) or OK; `#rrggbb` sets ChooseColor's red, green and blue and presses OK; a
+label clicks that menu row or presses that button. `right-click` is touch-inject's right button. A locator that never comes up fails with the windows it saw; the row's dump has them with their
+elements and the app's log.
 
 Owner checks (by hand): the share window by eye with a real target, menus with Narrator, the menu bar's Alt key.

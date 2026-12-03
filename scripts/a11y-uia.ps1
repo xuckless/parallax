@@ -14,8 +14,10 @@
 #                                        per window its handle, process, class and name; the app's own windows (its
 #                                        dialogs, popup menus `#32768`, the main window with its menu bar) also list
 #                                        their elements (id, role, name, value)
-#   a11y-uia.ps1 os-do <pid> <name> <verb> <hwnd>  `do` inside the top-level window <hwnd> (a dialog, a menu),
-#                                        found from the desktop root as Appium's NovaWindows driver does
+#   a11y-uia.ps1 os-do <pid> <name> <verb> <hwnd>  `do` inside the window <hwnd> (a dialog), found from the
+#                                        desktop root as Appium's NovaWindows driver does
+#   a11y-uia.ps1 win <pid> <id> <verb> <hwnd>  a Win32 message to dialog <hwnd>: `command` (WM_COMMAND <id>),
+#                                        `task-button` (a TaskDialog's button <id>), `set-int=N` (box <id>)
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
 # with only the parts an element has. Bounds come last, after ` @ `, relative to the window: a11y-checks.sh compares
@@ -25,7 +27,7 @@
 # Event line: `announcement <politeness> "text"`: UIA's LiveRegionChanged, which Narrator speaks, raised by
 # accesskit_windows for a live region whose name changed and for `Window::announce` (patch 0074).
 param(
-    [Parameter(Mandatory)] [ValidateSet('dump', 'do', 'listen', 'nodes', 'os', 'os-do')] [string] $Command,
+    [Parameter(Mandatory)] [ValidateSet('dump', 'do', 'listen', 'nodes', 'os', 'os-do', 'win')] [string] $Command,
     [Parameter(Mandatory)] [int] $ProcessId,
     [string] $Name,
     [string] $Verb,
@@ -197,30 +199,96 @@ function Perform($root) {
 # The OS UI outside the app's tree is searched from the desktop root, not the app's window: Appium's NovaWindows
 # driver's window rule (lib/commands/app.ts `getWindowHandles`, `setWindow`, `waitForNewWindow` @ 9fa30b6: the root's
 # children, matched by process, handle or name; third_party/appium/PORTED.md).
-if ($Command -eq 'os') {
-    $all = $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
-    $out = foreach ($top in $all) {
-        $c = $top.Current
-        $mine = $c.ProcessId -eq $ProcessId
-        [ordered]@{
-            hwnd = $c.NativeWindowHandle
-            pid = $c.ProcessId
-            class = $c.ClassName
-            name = $c.Name
-            mine = $mine
-            items = if ($mine) {
-                @($top.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Item $_ })
-            } else { @() }
+# What UI Automation does not show of Win32's own UI, read and pressed with its messages (CI run 47088041132: popup
+# menus list no items, a modal dialog's controls come as bare panes under its owner): a menu's rows and their screen
+# rectangles (MN_GETHMENU for a popup menu window `#32768`, GetMenu for a menu bar), a dialog's OK (WM_COMMAND), a
+# TaskDialog's button (TDM_CLICK_BUTTON), a number into a dialog's box (SetDlgItemInt). Written for Parallax.
+$win32 = @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Win32Ui {
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr m);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuStringW(IntPtr m, uint i, StringBuilder s, int max, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr h, IntPtr m, uint i, out RECT r);
+    [DllImport("user32.dll")] static extern bool SetDlgItemInt(IntPtr d, int id, uint v, bool signed);
+    const uint MN_GETHMENU = 0x01E1, MF_BYPOSITION = 0x400, WM_COMMAND = 0x0111, TDM_CLICK_BUTTON = 0x0400 + 102;
+    // Rows as [label without its shortcut or mnemonic, x, y, width, height] (screen px).
+    public static List<object[]> Rows(IntPtr window, bool popup) {
+        var rows = new List<object[]>();
+        IntPtr menu = popup ? SendMessageW(window, MN_GETHMENU, IntPtr.Zero, IntPtr.Zero) : GetMenu(window);
+        if (menu == IntPtr.Zero) return rows;
+        int count = GetMenuItemCount(menu);
+        for (uint i = 0; i < count; i++) {
+            var text = new StringBuilder(256);
+            GetMenuStringW(menu, i, text, 256, MF_BYPOSITION);
+            RECT r;
+            GetMenuItemRect(popup ? IntPtr.Zero : window, menu, i, out r);
+            rows.Add(new object[] { text.ToString().Split('\t')[0].Replace("&", ""), r.L, r.T, r.R - r.L, r.B - r.T });
+        }
+        return rows;
+    }
+    public static void Command(IntPtr dialog, int id) { SendMessageW(dialog, WM_COMMAND, (IntPtr)id, IntPtr.Zero); }
+    public static void TaskButton(IntPtr dialog, int id) { SendMessageW(dialog, TDM_CLICK_BUTTON, (IntPtr)id, IntPtr.Zero); }
+    public static void SetInt(IntPtr dialog, int id, uint value) { SetDlgItemInt(dialog, id, value, false); }
+}
+'@
+
+# One `os` row: a window, the app's with its elements and its Win32 menu rows.
+function OsWindow($element, $mine, $class) {
+    $c = $element.Current
+    $items = @()
+    if ($mine) {
+        $items = @($element.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Item $_ })
+        foreach ($row in [Win32Ui]::Rows([IntPtr]$c.NativeWindowHandle, $class -eq '#32768')) {
+            $items += ,([ordered]@{ id = $null; role = 'MenuItem'; name = $row[0]; value = $null; bounds = @($row[1], $row[2], $row[3], $row[4]) })
         }
     }
-    ConvertTo-Json -InputObject @($out) -Depth 4 -Compress
+    [ordered]@{ hwnd = $c.NativeWindowHandle; pid = $c.ProcessId; class = $class; name = $c.Name; mine = $mine; items = $items }
+}
+
+# The OS UI outside the app's tree is searched from the desktop root, not the app's window: Appium's NovaWindows
+# driver's window rule (lib/commands/app.ts `getWindowHandles`, `setWindow`, `waitForNewWindow` @ 9fa30b6: the root's
+# children, matched by process, handle or name; third_party/appium/PORTED.md). A modal dialog shows under its owner,
+# so the app's windows' own `Window` elements are rows too.
+if ($Command -in 'os', 'win') {
+    Add-Type -TypeDefinition $win32
+}
+if ($Command -eq 'os') {
+    $all = $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    $windowType = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)
+    $out = foreach ($top in $all) {
+        $mine = $top.Current.ProcessId -eq $ProcessId
+        OsWindow $top $mine $top.Current.ClassName
+        if ($mine) {
+            foreach ($dialog in $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, $windowType)) {
+                OsWindow $dialog $true $dialog.Current.ClassName
+            }
+        }
+    }
+    ConvertTo-Json -InputObject @($out) -Depth 5 -Compress
     exit 0
 }
 if ($Command -eq 'os-do') {
     $condition = New-Object System.Windows.Automation.PropertyCondition($A::NativeWindowHandleProperty, [int]$Hwnd)
-    $top = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $condition)
-    if (-not $top) { throw "a11y-uia: no top-level window $Hwnd" }
+    $top = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    if (-not $top) { throw "a11y-uia: no window $Hwnd" }
     Perform $top
+    exit 0
+}
+# `win <pid> <control id> <verb> <hwnd>`: command (WM_COMMAND id), task-button (TDM_CLICK_BUTTON id), set-int=N.
+if ($Command -eq 'win') {
+    $dialog = [IntPtr][int]$Hwnd
+    switch -Wildcard ($Verb) {
+        'command' { [Win32Ui]::Command($dialog, [int]$Name) }
+        'task-button' { [Win32Ui]::TaskButton($dialog, [int]$Name) }
+        'set-int=*' { [Win32Ui]::SetInt($dialog, [int]$Name, [uint32]($Verb -replace '^set-int=', '')) }
+        default { throw "a11y-uia: unknown win verb $Verb" }
+    }
     exit 0
 }
 
