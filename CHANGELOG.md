@@ -17,6 +17,12 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   from one table, `tier(gpu, reduce_transparency, cap)` → `MaterialTier { Solid, Blur, Full }`. Its inputs are
   `Window::material_tier()`, `App::set_material_tier_cap` and `PlatformWindow::gpu_tier()`. The Solid tier draws
   the material's fallback colour. Renderers draw Solid only until their backend patches land.
+- wgpu draws backdrop materials (fork patch 0151, docs/material-wgpu.md) on Linux, Android and the web: the full
+  glass (refraction, dispersion, rim light, frost, tint, saturation, luminosity, grain) on Vulkan and WebGPU, frost
+  and tint on GL and WebGL2. Each batch captures only its backdrops' reach, blurs through a shared pyramid, and
+  reuses last frame's pyramid while nothing under it changed. `WgpuRenderer::gpu_tier()`.
+- Test support: `gpui::material_goldens`, the golden scenes and ΔE check every renderer's backdrop rows share
+  (docs/material-goldens.md).
 - `CornerShape` (`Circular`) on `Style` (`Styled::corner_shape`), `PaintQuad`, `Quad` and `Shadow`, so continuous
   corners can arrive as a new variant.
 - Test support: `TestWindow::backdrops()` (the last presented frame's) and `TestWindow::set_gpu_tier`.

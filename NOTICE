@@ -73,6 +73,10 @@ parallax-gpui (patch 0150, material.rs) includes the parameter rows of the owner
 @ 8bba8d9, the Parallax owner's own code, contributed under the Apache License 2.0
 (third_party/owner-glass/PORTED.md).
 
+parallax-gpui-wgpu (patch 0151, shaders_material.wgsl and wgpu_renderer/backdrop.rs) includes the glass shader and
+blur pyramid of the owner's glass shader (private) @ 8bba8d9, the Parallax owner's own code, contributed under the
+Apache License 2.0 (third_party/owner-glass/PORTED.md).
+
 parallax-gpui-windows includes code ported from winit (https://github.com/rust-windowing/winit)
 v0.30.13, its Windows touch and pen (WM_POINTER) handling (patch 0021), licensed under the Apache
 License 2.0. Copyright the winit contributors.
