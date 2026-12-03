@@ -11,7 +11,8 @@
 // correction, and the dialog dismissed when its owner goes (the Activity's destruction, through
 // NativeUi). Dropped: the IANA and offset time zone cases (Parallax passes GMT), the neutral
 // button (not ported), the spinner swipe (no spinner), firstDayOfWeek (not exposed), the iOS
-// cases. Parallax's own row, marked: DateTime is the day, then the time.
+// cases. Parallax's own rows, marked: DateTime is the day, then the time; min and max in the
+// device's zone; answers clamped to them; DateTime on a finishing Activity.
 // Ledger: third_party/react-native-community/PORTED.md.
 package io.github.xuckless.parallax.nativeui;
 
@@ -26,6 +27,7 @@ import android.app.Dialog;
 import android.app.TimePickerDialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
+import android.widget.DatePicker;
 import android.widget.TimePicker;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import io.github.xuckless.parallax.Activities;
@@ -33,7 +35,9 @@ import io.github.xuckless.parallax.ParallaxActivity;
 import io.github.xuckless.parallax.ShadowSurfaceNatives;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
 import org.junit.Before;
 import org.junit.Test;
@@ -197,6 +201,61 @@ public class DateTimePickerTest {
     tap(time, DialogInterface.BUTTON_POSITIVE);
 
     assertEquals(List.of("date 8 " + utc("2021-12-24T18:05:00Z")), ShadowNativeUi.answers);
+  }
+
+  // Correctness review nit: DatePicker reads min and max in the device's zone, so GMT bounds offered
+  // the wrong days west of GMT (then snapped back by the date-changed clamp).
+  @Test
+  public void minAndMaxAreTheBoundsDaysInTheDeviceZone() {
+    TimeZone device = TimeZone.getDefault();
+    TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+    try {
+      Bundle args = args();
+      args.putLong(RNConstants.ARG_MINDATE, VALUE);
+      args.putLong(RNConstants.ARG_MAXDATE, utc("2021-11-14T01:00:00Z"));
+      DatePicker picker = DatePickerModule.open(activity, args, results::add).getDatePicker();
+
+      Calendar local = Calendar.getInstance();
+      local.setTimeInMillis(picker.getMinDate());
+      assertEquals("min day", 13, local.get(Calendar.DAY_OF_MONTH));
+      local.setTimeInMillis(picker.getMaxDate());
+      assertEquals("max day", 14, local.get(Calendar.DAY_OF_MONTH));
+    } finally {
+      TimeZone.setDefault(device);
+    }
+  }
+
+  // Correctness review nit: min and max bounded only the date dialog's days, so a date keeping the
+  // initial time of day, or any time, could answer outside them; every mode clamps its answer.
+  @Test
+  public void answersAreClampedToMinAndMax() {
+    long min = utc("2021-11-13T05:00:00Z");
+    long max = utc("2021-11-13T20:00:00Z");
+    ParallaxActivity host = Activities.parallaxActivity();
+
+    NativeUi.pickDate(host, 11, NativeUi.MODE_DATE, VALUE, true, min, true, max, 1);
+    tap(ShadowDialog.getLatestDialog(), DialogInterface.BUTTON_POSITIVE);
+    NativeUi.pickDate(host, 12, NativeUi.MODE_TIME, VALUE, true, min, true, max, 1);
+    TimePickerDialog time = (TimePickerDialog) ShadowDialog.getLatestDialog();
+    time.updateTime(23, 0);
+    tap(time, DialogInterface.BUTTON_POSITIVE);
+
+    assertEquals(List.of("date 11 " + min, "date 12 " + max), ShadowNativeUi.answers);
+  }
+
+  // Lead B3: the Activity finishing between the day and the time answers a dismissal instead of
+  // opening the time dialog on it.
+  @Test
+  public void dateTimeOnAFinishingActivityIsCancelled() {
+    ParallaxActivity host = Activities.parallaxActivity();
+    NativeUi.pickDate(host, 13, NativeUi.MODE_DATE_TIME, VALUE, false, 0, false, 0, 1);
+    Dialog date = ShadowDialog.getLatestDialog();
+    host.finish();
+
+    tap(date, DialogInterface.BUTTON_POSITIVE);
+
+    assertEquals(List.of("cancelled 13"), ShadowNativeUi.answers);
+    assertTrue("no time dialog", ShadowDialog.getLatestDialog() == date);
   }
 
   private static TimePicker timePicker(Dialog dialog) {

@@ -7,6 +7,7 @@ package io.github.xuckless.parallax.nativeui;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.os.Bundle;
 import android.os.Handler;
@@ -222,8 +223,9 @@ public final class NativeUi {
 
   /**
    * A date (MODE_DATE), time (MODE_TIME) or date then time (MODE_DATE_TIME) picker. Times are
-   * milliseconds of the civil time read in GMT; {@code min} and {@code max} bound the day when
-   * {@code hasMin} / {@code hasMax}.
+   * milliseconds of the civil time read in GMT; {@code min} and {@code max} (when {@code hasMin} /
+   * {@code hasMax}) bound the days the date dialog offers, and the answer is clamped to them in
+   * every mode (Android's time dialog has no bounds).
    */
   public static boolean pickDate(
       Activity activity,
@@ -249,48 +251,72 @@ public final class NativeUi {
     }
     args.putInt(RNConstants.ARG_INTERVAL, minuteInterval);
     ParallaxActivity host = (ParallaxActivity) activity;
+    long low = hasMin ? min : Long.MIN_VALUE;
+    long high = hasMax ? max : Long.MAX_VALUE;
+    DatePickerModule.Promise time =
+        result -> {
+          if (RNConstants.ACTION_TIME_SET.equals(result.getString("action"))) {
+            nativeDate(token, within(result.getLong("timestamp"), low, high));
+          } else {
+            nativeCancelled(token);
+          }
+        };
     if (mode == MODE_TIME) {
-      showTime(host, token, args);
-    } else {
-      final Dialog[] shown = new Dialog[1];
-      ParallaxActivity.OnDestroyListener destroyed = () -> shown[0].dismiss();
-      host.addOnDestroyListener(destroyed);
-      shown[0] =
-          DatePickerModule.open(
-              host,
-              args,
-              result -> {
-                host.removeOnDestroyListener(destroyed);
-                if (!RNConstants.ACTION_DATE_SET.equals(result.getString("action"))) {
-                  nativeCancelled(token);
-                } else if (mode == MODE_DATE_TIME) {
-                  // Android's DateTime: the day, then the time of that day.
-                  args.putLong(RNConstants.ARG_VALUE, result.getLong("timestamp"));
-                  showTime(host, token, args);
-                } else {
-                  nativeDate(token, result.getLong("timestamp"));
-                }
-              });
+      showPicker(host, TimePickerModule::open, args, time);
+      return true;
     }
+    showPicker(
+        host,
+        DatePickerModule::open,
+        args,
+        result -> {
+          if (!RNConstants.ACTION_DATE_SET.equals(result.getString("action"))) {
+            nativeCancelled(token);
+          } else if (mode != MODE_DATE_TIME) {
+            nativeDate(token, within(result.getLong("timestamp"), low, high));
+          } else if (host.isFinishing() || host.isDestroyed()) {
+            nativeCancelled(token);
+          } else {
+            // Android's DateTime: the day, then the time of that day. On a dialog's turn, not
+            // inside Rust's call: a throw here would reach the looper unanswered.
+            args.putLong(RNConstants.ARG_VALUE, result.getLong("timestamp"));
+            try {
+              showPicker(host, TimePickerModule::open, args, time);
+            } catch (RuntimeException e) {
+              nativeFailed(token, String.valueOf(e.getMessage()));
+            }
+          }
+        });
     return true;
   }
 
-  private static void showTime(ParallaxActivity host, long token, Bundle args) {
-    final Dialog[] shown = new Dialog[1];
-    ParallaxActivity.OnDestroyListener destroyed = () -> shown[0].dismiss();
-    host.addOnDestroyListener(destroyed);
-    shown[0] =
-        TimePickerModule.open(
+  /** {@code at} moved into [{@code low}, {@code high}] (Math.clamp is Java 21, not Android 28). */
+  private static long within(long at, long low, long high) {
+    return Math.min(Math.max(at, low), high);
+  }
+
+  /** DatePickerModule.open or TimePickerModule.open. */
+  private interface Picker {
+    Dialog open(Context context, Bundle args, DatePickerModule.Promise promise);
+  }
+
+  /**
+   * Shows {@code picker}'s dialog until it answers {@code answer}; the Activity's destruction
+   * dismisses it, which answers a dismissal. The listener is added once the dialog exists.
+   */
+  private static void showPicker(
+      ParallaxActivity host, Picker picker, Bundle args, DatePickerModule.Promise answer) {
+    ParallaxActivity.OnDestroyListener[] destroyed = new ParallaxActivity.OnDestroyListener[1];
+    Dialog dialog =
+        picker.open(
             host,
             args,
             result -> {
-              host.removeOnDestroyListener(destroyed);
-              if (RNConstants.ACTION_TIME_SET.equals(result.getString("action"))) {
-                nativeDate(token, result.getLong("timestamp"));
-              } else {
-                nativeCancelled(token);
-              }
+              host.removeOnDestroyListener(destroyed[0]);
+              answer.resolve(result);
             });
+    destroyed[0] = dialog::dismiss;
+    host.addOnDestroyListener(destroyed[0]);
   }
 
   /** The share chooser for {@code message} (text and link, or null) and {@code files} (paths). */

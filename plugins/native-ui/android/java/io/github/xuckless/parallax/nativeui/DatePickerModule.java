@@ -7,8 +7,8 @@
 // Parallax changes: package; no androidx: the fragment's getDialog and createDialog build a
 // platform DatePickerDialog shown directly (as parallax-android's DialogModule does for
 // AlertFragment), so open returns the dialog instead of adding a fragment; the Promise is this
-// file's interface, resolved with a Bundle (action, timestamp) instead of a WritableMap.
-// Dropped: the spinner display (it needs the library's R.style theme; Parallax opens the
+// file's interface, resolved with a Bundle (action, timestamp) instead of a WritableMap; the
+// picker's min and max are the bounds' days in the device's zone (inDeviceZone). Dropped: the spinner display (it needs the library's R.style theme; Parallax opens the
 // calendar), RNDismissableDatePickerDialog (fixes for KitKat and Nougat spinners, below API 28),
 // the neutral button and the dialog button labels and colours, startOnYearSelection, update of
 // an open dialog, dismiss, the fragment manager and the React module plumbing (getName,
@@ -108,7 +108,7 @@ public class DatePickerModule {
     final long maxDate = Common.maxDateWithTimeZone(args);
 
     if (args.containsKey(RNConstants.ARG_MINDATE)) {
-      datePicker.setMinDate(minDate);
+      datePicker.setMinDate(inDeviceZone(minDate, args));
     } else {
       // This is to work around a bug in DatePickerDialog where it doesn't display a title showing
       // the date under certain conditions.
@@ -116,7 +116,7 @@ public class DatePickerModule {
     }
 
     if (args.containsKey(RNConstants.ARG_MAXDATE)) {
-      datePicker.setMaxDate(maxDate);
+      datePicker.setMaxDate(inDeviceZone(maxDate, args));
     }
 
     if (args.containsKey(RNConstants.FIRST_DAY_OF_WEEK)) {
@@ -141,5 +141,25 @@ public class DatePickerModule {
     }
 
     return dialog;
+  }
+
+  // Parallax: DatePicker reads setMinDate / setMaxDate in the device's zone, while the bounds are
+  // days of the args' zone (GMT from NativeUi): the same civil time, in the device's zone, so the
+  // calendar offers exactly those days (it was off by the zone offset, then snapped back by the
+  // date-changed clamp below).
+  private static long inDeviceZone(long millis, Bundle args) {
+    Calendar civil = Calendar.getInstance(Common.getTimeZone(args));
+    civil.setTimeInMillis(millis);
+    Calendar device = Calendar.getInstance();
+    device.clear();
+    device.set(
+        civil.get(Calendar.YEAR),
+        civil.get(Calendar.MONTH),
+        civil.get(Calendar.DAY_OF_MONTH),
+        civil.get(Calendar.HOUR_OF_DAY),
+        civil.get(Calendar.MINUTE),
+        civil.get(Calendar.SECOND));
+    device.set(Calendar.MILLISECOND, civil.get(Calendar.MILLISECOND));
+    return device.getTimeInMillis();
   }
 }

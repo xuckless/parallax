@@ -33,7 +33,9 @@ every call, so no `#[no_mangle]` symbol has to survive the app's link; each ends
 13003 (image-picker's).
 
 - **Dates** cross as milliseconds of the civil time read in GMT, so the dialogs show exactly the `DateTime` given;
-  `min`/`max` bound the day (Android's time dialog has no bounds). Minute intervals that do not divide 60 are 1.
+  `min`/`max` bound the days the date dialog offers (passed in the device's zone, which `DatePicker` reads), and
+  every mode clamps its answer to them (Android's time dialog has no bounds). Minute intervals that do not divide 60
+  are 1.
 - **Share** answers `Shared { target: None }` when the chooser closes: Android does not say whether a target was
   chosen (React Native resolves `sharedAction` the same way). Files are copied into `cache/parallax-share/<uuid>/`,
   the provider's one root, on the main thread; Android may clear the cache.
