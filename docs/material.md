@@ -1,0 +1,70 @@
+# Backdrop materials (core)
+
+Glass and frost that an element draws from what is behind it (CSS `backdrop-filter`). The core types, the tier table
+and how the scene orders backdrops are in fork patch [0150](../patches/0150-backdrop-material-core.patch). The
+renderers that draw them are separate patches, one per backend. Parameter rows are ported from the owner's glass
+shader (private) @ 8bba8d9 ([ledger](../third_party/owner-glass/PORTED.md)).
+
+## Using one
+
+```rust
+div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
+```
+
+- `Styled::backdrop(impl Into<Backdrop>)` sets `Style.backdrop`. `Style::paint` paints it after the drop shadows and
+  before the background, which is CSS's order. It takes the element's corner radii and `corner_shape`. Part × state
+  styling carries it as it carries any style.
+- `BackdropMaterial` is `#[non_exhaustive]`. Build one with a `const fn` constructor: `glass()` (the house finish),
+  `clear()` (glass without frost or milk) or `frosted(radius)` (blur only). Change fields with the `const fn` setter of
+  the same name. Lengths (`bezel`, `depth`, `gap`, `frost`) are logical pixels. `fallback` is what the Solid tier
+  draws.
+- `Window::paint_backdrop(bounds, radii, corner_shape, backdrop)` paints one directly. The element's opacity
+  multiplies `opacity` and the fallback colour.
+
+## Tiers: one table
+
+`tier(gpu, reduce_transparency, cap)` (`material.rs`) returns the lowest ceiling of these inputs.
+`Window::material_tier()` holds it, set at the start of every draw.
+
+| Input | Ceiling |
+|---|---|
+| `PlatformWindow::gpu_tier()`: `High` (Vulkan, Metal, D3D12, WebGPU, D3D11 FL 11_0+) | Full |
+| `GpuTier::Low` (GL, WebGL2, software, D3D11 below FL 11_0) | Blur |
+| `GpuTier::None` (the default: a renderer that draws no backdrops yet; the test platform) | Solid |
+| `App::reduce_transparency()` on | Solid |
+| `App::set_material_tier_cap(cap)` (default Full) | `cap` |
+| scene: the backdrop's reach overlaps a native view painted before it | Solid |
+
+Add a row for each new input, such as the frame-time governor (patch 0147's wave). The table's tests are in
+`material.rs` (`the_tier_is_the_lowest_ceiling`, `the_window_draws_backdrops_at_its_tier`).
+
+## In the scene
+
+- A Solid backdrop enters the scene as its fallback `Quad`, with the same bounds, radii and shape. Renderers only
+  ever see Blur and Full backdrops, in `Scene::backdrops` and `PrimitiveBatch::Backdrops`.
+- A backdrop keeps paint order, like a native view. `insert_layer_in_paint_order` splits a layer around every kind
+  in `PrimitiveKind::keeps_paint_order` (one table). The parts are what was painted before it, the backdrop, and
+  what was painted after it.
+- It is ordered by `reach_bounds()`: its bounds grown by `frost + depth + gap`. So what it reads is drawn first, and
+  what is painted after it over that area covers it. `PrimitiveKind::Backdrop` is the last kind, so in a shared
+  draw order it is drawn after everything else there.
+- Rows: `scene::tests::backdrops_are_drawn_where_they_were_painted` (one row per ordering rule).
+
+## For renderer patches
+
+- `PaintBackdrop` is `repr(C)`, 152 bytes. It holds `order` (u32), then `tier` and `corner_shape` (u16 each), then
+  `bounds`, `content_mask` and `corner_radii` (4 × f32 each), then `material`. The material is six vec4 rows:
+  `[bezel curve depth soft] [ior dispersion gap frost] [milk stain saturation luminosity]
+  [grain edge shine opacity] tint fallback`. Lengths are device pixels. `material::tests` fixes these offsets.
+- Capture `reach_bounds()`. Report `GpuTier::Low` or `High` from your windows' `gpu_tier()` only once
+  `PrimitiveBatch::Backdrops` draws; until then the scene keeps the batch empty.
+- `CornerShape` (`Circular` only until patch 0155) shares `Quad`'s second word with `BorderStyle`, both `repr(u16)`;
+  shaders read the border style from the low half. In `Shadow` it takes half the padding word. Instance layouts are
+  unchanged (`the_new_corner_shape_leaves_instance_layouts_unchanged`).
+- The test platform records each presented frame's backdrops (`TestWindow::backdrops`) and takes a GPU tier
+  (`TestWindow::set_gpu_tier`).
+
+## API rule
+
+`Primitive` and `PrimitiveBatch` are now `#[non_exhaustive]`. New `Style` and `Quad` fields make this a Tier B break
+in 0.5.0 ([api-stability.md](api-stability.md)). After it, new materials, kinds and tiers are additions.

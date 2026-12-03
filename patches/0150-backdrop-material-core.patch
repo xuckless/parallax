@@ -200,10 +200,10 @@ index a896095..83ed84d 100644
  pub use platform::*;
 diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
 new file mode 100644
-index 0000000..b73622c
+index 0000000..ecb222f
 --- /dev/null
 +++ b/gpui-pre/src/material.rs
-@@ -0,0 +1,433 @@
+@@ -0,0 +1,542 @@
 +//! Backdrop materials: glass and frost drawn from what is behind an element.
 +//!
 +//! The parameter rows are ported from the owner's glass shader (private) @ 8bba8d9 (`engine.ts`'s `Pane` and
@@ -636,6 +636,115 @@ index 0000000..b73622c
 +        assert_eq!(std::mem::offset_of!(PaintBackdrop, material), 56);
 +        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 152);
 +    }
++
++    /// A 20 px element with the house glass behind it, at an opacity.
++    struct Glass(f32);
++
++    impl crate::Render for Glass {
++        fn render(
++            &mut self,
++            _: &mut crate::Window,
++            _: &mut crate::Context<Self>,
++        ) -> impl crate::IntoElement {
++            use crate::{ParentElement as _, Styled as _};
++            crate::div().child(
++                crate::div()
++                    .size(crate::px(20.))
++                    .opacity(self.0)
++                    .backdrop(BackdropMaterial::glass()),
++            )
++        }
++    }
++
++    /// Draws and presents a frame, as the platform's frame source does.
++    fn draw(cx: &mut crate::TestAppContext, window: crate::WindowHandle<Glass>) {
++        cx.test_window(window.into())
++            .simulate_frame_request(crate::RequestFrameOptions {
++                force_render: true,
++                ..Default::default()
++            });
++    }
++
++    #[crate::test]
++    fn the_window_draws_backdrops_at_its_tier(cx: &mut crate::TestAppContext) {
++        use GpuTier as Gpu;
++        use MaterialTier::*;
++        // (name, renderer's GPU tier, reduce transparency, app cap) → the tiers the frame's backdrops draw at; none
++        // when they draw solid, as quads.
++        let rows: &[(&str, GpuTier, bool, MaterialTier, &[MaterialTier])] = &[
++            ("a high GPU draws glass", Gpu::High, false, Full, &[Full]),
++            ("a low GPU draws blur", Gpu::Low, false, Full, &[Blur]),
++            (
++                "a renderer without backdrops draws quads",
++                Gpu::None,
++                false,
++                Full,
++                &[],
++            ),
++            (
++                "reduce transparency draws quads",
++                Gpu::High,
++                true,
++                Full,
++                &[],
++            ),
++            (
++                "the app's cap lowers the tier",
++                Gpu::High,
++                false,
++                Blur,
++                &[Blur],
++            ),
++            (
++                "the app's cap to solid draws quads",
++                Gpu::High,
++                false,
++                Solid,
++                &[],
++            ),
++        ];
++        for (name, gpu, reduce_transparency, cap, expected) in rows {
++            let window = cx.add_window(|_, _| Glass(1.));
++            cx.test_window(window.into()).set_gpu_tier(*gpu);
++            cx.update(|cx| {
++                cx.set_reduce_transparency(*reduce_transparency);
++                cx.set_material_tier_cap(*cap);
++            });
++            draw(cx, window);
++            let tiers: Vec<_> = cx
++                .test_window(window.into())
++                .backdrops()
++                .iter()
++                .map(|backdrop| backdrop.tier)
++                .collect();
++            assert_eq!(tiers, *expected, "{name}");
++            let tier = window
++                .update(cx, |_, window, _| window.material_tier())
++                .unwrap();
++            assert_eq!(tier, expected.first().copied().unwrap_or(Solid), "{name}");
++        }
++    }
++
++    #[crate::test]
++    fn a_painted_backdrop_is_in_device_pixels_at_the_element_opacity(
++        cx: &mut crate::TestAppContext,
++    ) {
++        let window = cx.add_window(|_, _| Glass(0.5));
++        cx.test_window(window.into()).set_gpu_tier(GpuTier::High);
++        draw(cx, window);
++        let scale = window
++            .update(cx, |_, window, _| window.scale_factor())
++            .unwrap();
++        let backdrops = cx.test_window(window.into()).backdrops();
++        let [backdrop] = backdrops.as_slice() else {
++            panic!("one backdrop, got {backdrops:?}");
++        };
++        assert_eq!(backdrop.bounds.size.width, ScaledPixels(20. * scale));
++        assert_eq!(
++            backdrop.material,
++            BackdropMaterial::glass().opacity(0.5).scale(scale)
++        );
++    }
 +}
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
 index 2af8459..3fe6ce6 100644
@@ -729,7 +838,7 @@ index 87ba418..3b20d4f 100644
          self.0.lock().decorations
      }
 diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
-index 7a191de..47a1599 100644
+index 7a191de..9683785 100644
 --- a/gpui-pre/src/scene.rs
 +++ b/gpui-pre/src/scene.rs
 @@ -9,6 +9,7 @@ use crate::{
@@ -1086,6 +1195,225 @@ index 7a191de..47a1599 100644
  pub enum BorderStyle {
      /// A solid border.
      #[default]
+@@ -1498,4 +1590,218 @@ mod tests {
+         scene.pop_layer();
+         assert_eq!(batch_labels(&mut scene), ["underlines (1)", "quads (1)"]);
+     }
++
++    /// One paint call in a scene row: what is painted, at which x (10 px squares).
++    #[derive(Clone, Copy)]
++    enum Paint {
++        Quad(f32),
++        Underline(f32),
++        NativeView(f32),
++        /// A backdrop at the Full tier with this frost radius (its reach).
++        Backdrop(f32, f32),
++        /// A backdrop the window draws at the Solid tier.
++        SolidBackdrop(f32),
++        PushLayer,
++        PopLayer,
++    }
++
++    fn backdrop(x: f32, frost: f32, tier: MaterialTier) -> PaintBackdrop {
++        PaintBackdrop {
++            order: 0,
++            tier,
++            corner_shape: CornerShape::Circular,
++            bounds: square(x),
++            content_mask: ContentMask { bounds: square(x) },
++            corner_radii: Corners::default(),
++            material: crate::BackdropMaterial::frosted(frost),
++        }
++    }
++
++    fn paint(scene: &mut Scene, paint: Paint) {
++        match paint {
++            Paint::Quad(x) => scene.insert_primitive(quad(x)),
++            Paint::Underline(x) => scene.insert_primitive(underline(x)),
++            Paint::NativeView(x) => scene.insert_primitive(PaintNativeView {
++                order: 0,
++                id: NativeViewId::for_test(1),
++                hitbox_id: HitboxId::placeholder(),
++                bounds: square(x),
++                content_mask: ContentMask { bounds: square(x) },
++                background: Hsla::default(),
++            }),
++            Paint::Backdrop(x, frost) => {
++                scene.insert_primitive(backdrop(x, frost, MaterialTier::Full))
++            }
++            Paint::SolidBackdrop(x) => scene.insert_primitive(backdrop(x, 0., MaterialTier::Solid)),
++            Paint::PushLayer => scene.push_layer(),
++            Paint::PopLayer => scene.pop_layer(),
++        }
++    }
++
++    #[test]
++    fn backdrops_are_drawn_where_they_were_painted() {
++        use Paint::*;
++        // (name, paint calls, batches drawn). A backdrop reads what is drawn before it, so everything painted
++        // before it within its reach comes first and everything painted after it there covers it.
++        let rows: &[(&str, &[Paint], &[&str])] = &[
++            (
++                "a backdrop is drawn over what was painted before it, of any kind",
++                &[Underline(0.), Quad(0.), Backdrop(0., 2.)],
++                &["underlines (1)", "quads (1)", "backdrops (1)"],
++            ),
++            (
++                "what is painted after a backdrop covers it, of any kind",
++                &[Backdrop(0., 2.), Underline(0.), Quad(0.)],
++                &["backdrops (1)", "underlines (1)", "quads (1)"],
++            ),
++            (
++                "a backdrop reads what was painted beside it within its reach",
++                &[Quad(15.), Backdrop(0., 8.)],
++                &["quads (1)", "backdrops (1)"],
++            ),
++            (
++                "what is painted after a backdrop within its reach covers it",
++                &[Backdrop(0., 8.), Quad(15.)],
++                &["backdrops (1)", "quads (1)"],
++            ),
++            (
++                "what is painted after a backdrop beyond its reach is drawn with the rest",
++                &[Quad(30.), Backdrop(0., 2.), Quad(15.)],
++                &["quads (2)", "backdrops (1)"],
++            ),
++            (
++                "a backdrop splits the layer it is painted in",
++                &[
++                    PushLayer,
++                    Quad(0.),
++                    Backdrop(0., 2.),
++                    Quad(0.),
++                    Quad(20.),
++                    PopLayer,
++                ],
++                &["quads (1)", "backdrops (1)", "quads (2)"],
++            ),
++            (
++                "a layer with a backdrop and a native view splits around both",
++                &[
++                    PushLayer,
++                    Quad(0.),
++                    Backdrop(0., 2.),
++                    Quad(0.),
++                    NativeView(0.),
++                    Quad(0.),
++                    PopLayer,
++                ],
++                &[
++                    "quads (1)",
++                    "backdrops (1)",
++                    "quads (1)",
++                    "native views (1)",
++                    "quads (1)",
++                ],
++            ),
++            (
++                "backdrops side by side are drawn in one batch",
++                &[Backdrop(0., 2.), Backdrop(40., 2.)],
++                &["backdrops (2)"],
++            ),
++            (
++                "a backdrop under a native view painted after it stays a backdrop",
++                &[Backdrop(0., 2.), NativeView(0.)],
++                &["backdrops (1)", "native views (1)"],
++            ),
++            (
++                "a backdrop over a native view painted before it draws its fallback quad",
++                &[NativeView(0.), Backdrop(0., 2.)],
++                &["native views (1)", "quads (1)"],
++            ),
++            (
++                "a native view within a backdrop's reach makes it a quad, drawn beside the view",
++                &[NativeView(15.), Backdrop(0., 8.)],
++                &["quads (1)", "native views (1)"],
++            ),
++            (
++                "a solid backdrop is its fallback quad, ordered as a quad",
++                &[Underline(0.), SolidBackdrop(0.), Underline(0.)],
++                &["underlines (1)", "quads (1)", "underlines (1)"],
++            ),
++        ];
++        for (name, paints, expected) in rows {
++            let mut scene = Scene::default();
++            for paint_call in *paints {
++                paint(&mut scene, *paint_call);
++            }
++            assert_eq!(batch_labels(&mut scene), *expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn a_solid_backdrop_draws_its_fallback_colour_in_its_shape() {
++        let mut solid = backdrop(0., 0., MaterialTier::Solid);
++        solid.corner_radii = Corners::all(ScaledPixels(3.));
++        solid.material = solid
++            .material
++            .fallback(crate::hsla(0.5, 0.5, 0.5, 0.8))
++            .opacity(0.5);
++        let mut scene = Scene::default();
++        scene.insert_primitive(solid);
++        scene.finish();
++        assert!(scene.backdrops.is_empty());
++        let quad = scene.quads[0];
++        assert_eq!(quad.bounds, solid.bounds);
++        assert_eq!(quad.corner_radii, solid.corner_radii);
++        assert_eq!(
++            quad.background,
++            crate::hsla(0.5, 0.5, 0.5, 0.4).into(),
++            "the fallback at the material's opacity"
++        );
++    }
++
++    #[test]
++    fn primitive_kinds_keep_paint_order() {
++        use PrimitiveKind::*;
++        // Kinds that split a layer: what one erases or reads must be drawn exactly before it.
++        let rows = [
++            (Shadow, false),
++            (Quad, false),
++            (Path, false),
++            (Underline, false),
++            (MonochromeSprite, false),
++            (SubpixelSprite, false),
++            (PolychromeSprite, false),
++            (Surface, false),
++            (NativeView, true),
++            (Backdrop, true),
++        ];
++        for (kind, keeps) in rows {
++            assert_eq!(kind.keeps_paint_order(), keeps, "{kind:?}");
++        }
++        assert_eq!(
++            [
++                Shadow,
++                Quad,
++                Path,
++                Underline,
++                MonochromeSprite,
++                SubpixelSprite
++            ]
++            .into_iter()
++            .chain([PolychromeSprite, Surface, NativeView])
++            .max(),
++            Some(NativeView)
++        );
++        assert!(
++            Backdrop > NativeView,
++            "a backdrop is drawn last in its draw order"
++        );
++    }
++
++    #[test]
++    fn the_new_corner_shape_leaves_instance_layouts_unchanged() {
++        // Shaders read a quad's second word as its border style and a shadow's last as padding.
++        assert_eq!(std::mem::size_of::<Quad>(), 40 * 4);
++        assert_eq!(std::mem::offset_of!(Quad, corner_shape), 6);
++        assert_eq!(std::mem::offset_of!(Quad, bounds), 8);
++        assert_eq!(std::mem::size_of::<Shadow>(), 28 * 4);
++    }
+ }
 diff --git a/gpui-pre/src/style.rs b/gpui-pre/src/style.rs
 index 7ec12d3..85bed0c 100644
 --- a/gpui-pre/src/style.rs
