@@ -406,8 +406,8 @@ class Uia:
         """`dismiss` is Escape (every Win32 dialog, menu and the share window close on it). `accept`: a file dialog
         gets a path typed into its name box (focused when it opens: Open's a file it writes, Save As's one it removes
         first) and Enter; a TaskDialog its last button (WebDriverAgent's FBAlert rule, as on iOS); any other dialog
-        OK. `#rrggbb` puts ChooseColor's red, green and blue, then OK. A label clicks that menu row (its rectangle
-        from Win32) or presses that TaskDialog button or element."""
+        OK. `#rrggbb` types ChooseColor's red, green and blue, then OK. A label clicks that menu row (its rectangle
+        from Win32), opens that menu bar item from the keyboard, or presses that TaskDialog button or element."""
         target = self.os_target
         if target is None:
             raise RuntimeError("os-button: no OS window found by an `os` step first")
@@ -450,7 +450,16 @@ class Uia:
                     self.key("backspace")
                 self.type(str(int(hex_pair, 16)))
             return win(f"command={UIA_OK}")
-        row = next((i for i in items if i["role"] == "MenuItem" and i.get("name") == which and i.get("bounds")), None)
+        rows = [i for i in items if i["role"] == "MenuItem" and i.get("bounds")]
+        row = next((i for i in rows if i.get("name") == which), None)
+        if row is not None and target["class"] != "#32768":
+            # A menu bar item opens from the keyboard, as Alt or F10 and the arrows do: a click on the bar never
+            # opened it on the runner (CI runs 47092473862, 47095003093).
+            win("key-menu=0")
+            time.sleep(0.3)
+            for _ in range(rows.index(row)):
+                self.key("right")
+            return self.key("down")
         if row is not None:
             return self.click_screen(row["bounds"])
         task = next((i for i in tasks if i.get("name") == which), None)

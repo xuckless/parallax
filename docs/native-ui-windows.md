@@ -51,7 +51,8 @@ under its owner.
 `os-button dismiss` is Escape. `accept` types a path into a file dialog's focused name box and Enter (Open: a file
 it writes, Save As: `saved.txt`), presses a TaskDialog's last button (WebDriverAgent's `FBAlert` rule) or OK.
 `#rrggbb` types ChooseColor's red, green and blue and presses OK. A label clicks that menu row (after moving onto it:
-a menu ignores a click on the row it opened under) or presses that button. `right-click` is touch-inject's right
+a menu ignores a click on the row it opened under), opens that menu bar item from the keyboard (`SC_KEYMENU`, as Alt,
+then the arrows: a click on the bar never opened it on the runner) or presses that button. `right-click` is touch-inject's right
 button. A locator that never comes up fails with the windows it saw; the row's dump has them with their elements and
 the app's log.
 

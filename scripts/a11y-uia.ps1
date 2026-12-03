@@ -17,7 +17,7 @@
 #   a11y-uia.ps1 os-do <pid> <name> <verb> <hwnd>  `do` inside the window <hwnd> (a dialog), found from the
 #                                        desktop root as Appium's NovaWindows driver does
 #   a11y-uia.ps1 win <pid> dialog <verb> <hwnd>  a Win32 message to dialog <hwnd>: `command=ID` (WM_COMMAND ID),
-#                                        `task-button=ID` (a TaskDialog's button)
+#                                        `task-button=ID` (a TaskDialog's button), `key-menu=0` (SC_KEYMENU)
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
 # with only the parts an element has. Bounds come last, after ` @ `, relative to the window: a11y-checks.sh compares
@@ -236,6 +236,9 @@ public static class Win32Ui {
     }
     public static void Command(IntPtr dialog, int id) { SendMessageW(dialog, WM_COMMAND, (IntPtr)id, IntPtr.Zero); }
     public static void TaskButton(IntPtr dialog, int id) { SendMessageW(dialog, TDM_CLICK_BUTTON, (IntPtr)id, IntPtr.Zero); }
+    // What Alt or F10 does: the menu bar takes the keyboard (posted: the menu loop it starts would block a send).
+    [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    public static void KeyMenu(IntPtr window) { PostMessageW(window, 0x0112, (IntPtr)0xF100, IntPtr.Zero); }
 }
 '@
 
@@ -289,6 +292,7 @@ if ($Command -eq 'win') {
     switch -Wildcard ($Verb) {
         'command=*' { [Win32Ui]::Command($dialog, $id) }
         'task-button=*' { [Win32Ui]::TaskButton($dialog, $id) }
+        'key-menu=*' { [Win32Ui]::KeyMenu($dialog) }
         default { throw "a11y-uia: unknown win verb $Verb" }
     }
     exit 0
