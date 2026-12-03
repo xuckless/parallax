@@ -3835,6 +3835,7 @@ dependencies = [
  "libc",
  "log",
  "lyon_path",
+ "naga",
  "num_cpus",
  "objc2-core-foundation",
  "objc2-core-video",
@@ -6801,6 +6802,7 @@ dependencies = [
  "parallax",
  "serde_json",
  "wasm-bindgen",
+ "web-time",
 ]
 
 [[package]]

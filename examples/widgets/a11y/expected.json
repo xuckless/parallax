@@ -82,6 +82,7 @@
     {"screen": "tab-controls", "id": "slider-volume", "role": "Slider", "name": "Volume", "value": "2 of 10", "states": {"numeric_value": 2, "min_numeric_value": 0, "max_numeric_value": 10, "numeric_value_step": 1}, "actions": ["Decrement", "Focus", "Increment", "SetValue"], "parent": "screen-controls"},
     {"id": "tab-lists", "role": "Tab", "name": "Lists", "value": null, "states": {}, "actions": ["Click", "Focus"], "parent": "tabs"},
     {"id": "tab-color", "role": "Tab", "name": "Colour", "value": null, "states": {}, "actions": ["Click", "Focus"], "parent": "tabs"},
+    {"id": "tab-materials", "role": "Tab", "name": "Materials", "value": null, "states": {}, "actions": ["Click", "Focus"], "parent": "tabs"},
     {"screen": "tab-lists", "id": "tab-lists", "states": {"selected": true}},
     {"screen": "tab-lists", "id": "screen-lists", "role": "Group", "name": "Lists, Card and Avatar", "value": null, "states": {}, "actions": [], "parent": "window"},
     {"screen": "tab-lists", "id": "lists-scroll", "role": "ScrollView", "name": "Settings", "parent": "screen-lists"},
@@ -144,7 +145,11 @@
     {"screen": "tab-color", "id": "color-swatch-1", "role": "ListBoxOption", "name": "Green", "value": null, "states": {"selected": false}, "actions": ["Click", "Focus"], "parent": "color-swatches"},
     {"screen": "tab-color", "id": "color-swatch-2", "role": "ListBoxOption", "name": "Blue", "value": null, "states": {"selected": true}, "actions": ["Click", "Focus"], "parent": "color-swatches"},
     {"screen": "tab-color", "id": "color-swatch-3", "role": "ListBoxOption", "name": "Yellow", "value": null, "states": {"selected": false}, "actions": ["Click", "Focus"], "parent": "color-swatches"},
-    {"screen": "tab-color", "id": "color-status", "role": "Status", "name": "Colour: #3366CC", "value": null, "states": {"live": "Polite"}, "actions": [], "parent": "screen-color"}
+    {"screen": "tab-color", "id": "color-status", "role": "Status", "name": "Colour: #3366CC", "value": null, "states": {"live": "Polite"}, "actions": [], "parent": "screen-color"},
+    {"screen": "tab-materials", "id": "tab-materials", "states": {"selected": true}},
+    {"screen": "tab-materials", "id": "screen-materials", "role": "Group", "name": "Materials", "value": null, "states": {}, "actions": [], "parent": "window"},
+    {"screen": "tab-materials", "id": "material-ripple", "role": "Button", "name": "Ripple", "value": null, "states": {}, "actions": ["Click", "Focus"], "parent": "screen-materials"},
+    {"screen": "tab-materials", "id": "material-level", "role": "Slider", "name": "Level", "value": "6 of 10", "states": {"numeric_value": 6, "min_numeric_value": 0, "max_numeric_value": 10, "numeric_value_step": 1}, "actions": ["Decrement", "Focus", "Increment", "SetValue"], "parent": "screen-materials"}
   ],
   "checks": [
     {"widget": "button", "input": "mouse", "name": "click", "screen": "tab-buttons", "steps": [["click", "button-save"]], "expect": [{"id": "button-status", "name": "Saved 1 time"}], "focus": "button-save"},

@@ -34,6 +34,17 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   each batch's reach rect, blurs it through a mip pyramid, draws the glass shader in one instanced draw per batch,
   and skips the copy and blur when nothing behind changed. Windows report `GpuTier::High` on hardware adapters at
   feature level 11_0 and up, `Low` (Blur) on WARP and feature level 10_1.
+- Material shaders (fork patch 0154, docs/material-shaders.md): an app's own WGSL as an element's backdrop.
+  `App::register_material_shader(wgsl) -> Result<ShaderId, ShaderError>` checks it once against the versioned
+  prelude (`// material prelude 1`: `MaterialInput`, `backdrop(pos, blur)`, `sd_rounded_rect`) with naga and
+  translates it to MSL (Apple) or HLSL (Windows); `ShaderError` names a prelude version mismatch, a parse error with
+  its line, a missing `fn material`, an invalid module or a failed translation. `CustomMaterial::new(shader,
+  fallback)` with `param`, `reach` and `opacity` goes in a style as `Backdrop::Custom`, so `.part(.., |s|
+  s.backdrop(material))` works on any widget part. Each renderer compiles a shader once; one that can't draw draws
+  its fallback colour. A shader that reads the backdrop shares the built-in material's capture and pyramid (wgpu,
+  Direct3D 11; on Metal such a shader draws its fallback for now).
+- examples/widgets: a Materials screen with a ripple on a button's surface and a gradient over the backdrop on a
+  slider's track.
 
 ### Migration
 
@@ -45,6 +56,9 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   literals add `corner_shape: CornerShape::Circular` (and `backdrop: None` for `Style`), or use
   `..Default::default()` / the `quad()`, `fill()` and `outline()` helpers. `Shadow.pad` is a `u16` now.
 - `BorderStyle` is `repr(u16)` (it was `repr(C)`). Only code that reads its bytes notices.
+- `Primitive` gains `CustomMaterial`, `PrimitiveBatch` gains `CustomMaterials { shader, range }`, `Scene` gains
+  `custom_materials` and `material_shaders`, and `Backdrop` gains `Custom` (all `#[non_exhaustive]` or covered by the
+  `_` arm above; fork patch 0154).
 
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 

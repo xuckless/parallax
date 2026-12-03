@@ -7,6 +7,7 @@
 mod color;
 mod feedback;
 mod lists;
+mod materials;
 mod screens;
 
 #[cfg(test)]

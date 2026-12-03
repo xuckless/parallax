@@ -39,7 +39,7 @@ pub struct Screen {
 }
 
 /// The tabs, in order. Add a screen: a row, its function, its state in `Screens`, and its rows in a11y/expected.json.
-pub const SCREENS: [Screen; 10] = [
+pub const SCREENS: [Screen; 11] = [
     Screen {
         tab: "tab-buttons",
         label: "Buttons",
@@ -95,6 +95,12 @@ pub const SCREENS: [Screen; 10] = [
         first: |screens, _| Some(screens.color.first.clone()),
     },
     Screen {
+        tab: "tab-materials",
+        label: "Materials",
+        draw: crate::materials::materials,
+        first: |screens, _| Some(screens.materials.first.clone()),
+    },
+    Screen {
         tab: "tab-navigation",
         label: "Navigation",
         draw: navigation,
@@ -147,6 +153,8 @@ pub struct Screens {
     pub(crate) feedback: crate::feedback::Feedback,
     /// Colour: the colour picker (color.rs).
     pub(crate) color: crate::color::Color,
+    /// Materials: two material shaders of the app's own on widget parts (materials.rs).
+    pub(crate) materials: crate::materials::Materials,
 }
 
 impl Screens {
@@ -260,6 +268,7 @@ impl Screens {
             },
             feedback: crate::feedback::Feedback::new(cx),
             color: crate::color::Color::new(cx),
+            materials: crate::materials::Materials::new(cx),
         }
     }
 }
