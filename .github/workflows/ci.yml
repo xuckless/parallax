@@ -81,7 +81,7 @@ jobs:
             BASE=$(git merge-base origin/main HEAD 2>/dev/null || true)
           fi
           if [[ -n $BASE ]]; then
-            git diff --name-only "$BASE...HEAD" | scripts/ci-tiers.py --event "$EVENT" --ref "$REF" | tee -a "$GITHUB_OUTPUT"
+            git diff --name-only --no-renames "$BASE...HEAD" | scripts/ci-tiers.py --event "$EVENT" --ref "$REF" | tee -a "$GITHUB_OUTPUT"
           else
             scripts/ci-tiers.py --all --event "$EVENT" --ref "$REF" | tee -a "$GITHUB_OUTPUT"
           fi
@@ -267,7 +267,7 @@ jobs:
     name: linux-touch
     # Builds and drives a compositor, so like android-smoke it skips plain branch pushes (docs/ci-tiers.md).
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'linux-touch')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -325,7 +325,7 @@ jobs:
     name: windows-touch
     # Drives a desktop session, so like android-smoke it skips plain branch pushes (docs/ci-tiers.md).
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'windows-touch')
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -389,7 +389,7 @@ jobs:
   android-smoke:
     name: android-smoke
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'android-smoke')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -457,7 +457,7 @@ jobs:
   gate5-linux:
     name: gate5 linux
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-linux')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -477,7 +477,7 @@ jobs:
   gate5-windows:
     name: gate5 windows
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-windows')
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -498,7 +498,7 @@ jobs:
   gate5-macos:
     name: gate5 macos
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-macos')
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -535,7 +535,7 @@ jobs:
   gate5-ios:
     name: gate5 ios
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-ios')
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -568,7 +568,7 @@ jobs:
   gate5-web:
     name: gate5 web
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-web')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -657,7 +657,7 @@ jobs:
   gate5-android:
     name: gate5 android
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-android')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -717,7 +717,7 @@ jobs:
   gate5-release-signing:
     name: gate5 release-signing
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-release-signing')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -758,7 +758,7 @@ jobs:
   essentials-linux:
     name: essentials linux
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-linux')
     runs-on: ubuntu-latest
     # The widget checks take about 15 minutes per display server (a fresh app per row).
     timeout-minutes: 90
@@ -796,7 +796,7 @@ jobs:
   essentials-windows:
     name: essentials windows
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-windows')
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -820,7 +820,7 @@ jobs:
   essentials-macos:
     name: essentials macos
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-macos')
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -845,7 +845,7 @@ jobs:
   essentials-ios:
     name: essentials ios
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-ios')
     runs-on: macos-latest
     timeout-minutes: 75
     steps:
@@ -885,7 +885,7 @@ jobs:
   essentials-web:
     name: essentials web
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-web')
     runs-on: ubuntu-latest
     # The widget checks take about 30 minutes per browser (Chromium, Firefox, Firefox with touch).
     timeout-minutes: 130
@@ -942,7 +942,7 @@ jobs:
   essentials-android:
     name: essentials android
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-android')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
