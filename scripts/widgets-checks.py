@@ -672,7 +672,9 @@ class Idb:
     accessibility element, where VoiceOver walks in); its view tree (`--api axbridge`) walks into groups but names
     types its own way. So every node the dump leaves out is found in the tree and read with `describe-point` at its
     centre or, when a child covers that, just inside a corner. A node on screen that none of those reach is a
-    container (a group of avatars, a sheet: iOS hit-tests elements only), read from the tree as a group. Each
+    container (a group of avatars, a sheet: iOS hit-tests elements only), read from the tree as a group, or, with no
+    children, a leaf a sibling with its frame covers (a colour area's two sliders: the hit test answers the last),
+    typed from its traits (`COVERED_TYPES`). Each
     `describe-point` costs up to a second on CI, so only the nodes the caller asks for (`ids`) are read that way; the
     other backends dump every node at once and ignore `ids`."""
     api, open_verb = "idb", "tap"
@@ -681,6 +683,9 @@ class Idb:
     # Where a node is read, as fractions of its frame: its centre, then just inside its corners (a dialog's padding
     # around its children). Add a point when a container's children cover all of these.
     POINTS = ((0.5, 0.5), (0.02, 0.02), (0.98, 0.02), (0.02, 0.98), (0.98, 0.98))
+    # A covered leaf's trait → the type describe-all gives an element with it (the tree names the adapter's class
+    # instead), first match wins; one with none keeps the tree's type, so its row fails until a row is added here.
+    COVERED_TYPES = (("Adjustable", "Slider"),)
 
     def idb(self, *args):
         return run([*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]])
@@ -718,7 +723,8 @@ class Idb:
                     break
             x, y = frame["x"] + frame["width"] / 2, frame["y"] + frame["height"] / 2
             if hit.get("AXUniqueId") != node["AXUniqueId"] and 0 <= x < screen["width"] and 0 <= y < screen["height"]:
-                hit = {**node, "type": "Group"}
+                hit = {**node, "type": "Group" if node.get("children") else next(
+                    (kind for trait, kind in self.COVERED_TYPES if trait in (node.get("traits") or [])), node.get("type"))}
             if hit.get("AXUniqueId") == node["AXUniqueId"]:
                 elements.append(hit)
                 read.add(node["AXUniqueId"])
