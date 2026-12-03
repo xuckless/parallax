@@ -6,6 +6,7 @@
 //! `motion: idle frames N over M ms`. N must be 0: nothing moves, so nothing may be drawn. The line before it,
 //! `motion: idle window starts, F frames so far`, shows the animation itself was drawn (F well above 1).
 
+mod glass;
 mod screens;
 
 use std::{cell::Cell, rc::Rc, time::Duration};

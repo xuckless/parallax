@@ -335,6 +335,13 @@ impl PlatformWindow for AndroidWindow {
             .flatten()
     }
 
+    /// The renderer's tier, so backdrop materials draw (GL: blur only; Vulkan: everything).
+    fn gpu_tier(&self) -> gpui::GpuTier {
+        self.window
+            .with_renderer(|renderer| renderer.gpu_tier())
+            .unwrap_or(gpui::GpuTier::None)
+    }
+
     fn update_ime_position(&self, _bounds: Bounds<Pixels>) {
         // Android pulls the caret instead: CursorAnchorInfo asks `bounds_for_range` (docs/android-text-input.md).
     }

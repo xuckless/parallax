@@ -18,6 +18,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 log = "0.4"
 parallax = { path = "../../crates/parallax" }
+web-time = "1.1"
 
 # The #[wasm_bindgen(start)] attribute that starts the app in the browser.
 [target.'cfg(target_family = "wasm")'.dependencies]

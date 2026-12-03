@@ -36,6 +36,9 @@ done
 # gpui_wgpu's cosmic_text_system.rs tests include "../../gpui/test_fonts/GpuiTestColor.ttf"; in the fork workspace
 # the crate directory is parallax-gpui/.
 ln -s parallax-gpui "$out/crates/gpui"
+# The renderers' backdrop golden rows read goldens/ from "../../goldens/" of their crate (patch 0151); a link, so a
+# new row's golden is written into the repository for review.
+ln -s ../../goldens "$out/goldens"
 
 # Tests skipped by full name, one row each with the reason. Add a row only for a test this setup can't run, never
 # for a test a patch broke.

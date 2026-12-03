@@ -20,6 +20,8 @@ from the demo's state, on parallax-motion ([motion.md](motion.md)) and GPUI's an
 | Hero | its own `Navigator`: tap a tile and a detail page is pushed while the tile flies there (a `Hero`, Material's arc path); tap it, Escape (the demo binds it) or the mouse back button, and it flies back; it too reaches the window's sides, so the platform's back reaches it ([motion-hero.md](motion-hero.md)) |
 | Pages | the `Navigator`, out to the window's sides, with the platform's page transition or one picked from `TRANSITIONS` (any target): "Push" pushes a page, "Back" / Escape (bound by the demo) / the mouse back button / the platform's back gesture (Android's back and predictive back, iOS's swipe) / the browser's back button / a start-edge touch swipe (Cupertino) pops it; navigator events go to the log (`motion: navigator …`) ([motion-page-transitions.md](motion-page-transitions.md), [android-predictive-back.md](android-predictive-back.md), [web-history.md](web-history.md)) |
 
+| Glass | backdrop materials over stripes: glass, clear, frost and a lens ([glass.rs](../examples/motion/src/glass.rs)'s `PANES`), and a glass pill that slides while "Move" is on, so every frame captures again; meanwhile it logs `motion: glass N panes moving, X ms per frame` every 240 frames ([material-wgpu.md](material-wgpu.md)) |
+
 To add a screen: a row in `SCREENS`, its function, and its state in `Screens`.
 
 ## The idle meter
