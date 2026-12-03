@@ -110,6 +110,23 @@ case $target in
     # parallax run android` does.
     "$adb" -s "$serial" install -r "$apk" >/dev/null 2>&1 ||
       { "$adb" -s "$serial" uninstall "$app_id" >/dev/null; "$adb" -s "$serial" install "$apk" >/dev/null; }
+    # The native-ui example's real picks (docs/native-ui-android.md): a text file in Download for DocumentsUI and a
+    # photo in Pictures, scanned into MediaStore for the photo picker.
+    if [[ $checks_app == native-ui ]]; then
+      printf 'Picked by the native-ui checks\n' > "$WIDGETS_OUT/picked.txt"
+      "$python" -I -c '
+import struct, sys, zlib
+w = h = 64
+raw = b"".join(b"\x00" + bytes([200, 60, 40]) * w for _ in range(h))
+def chunk(kind, data): return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                              + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))' "$WIDGETS_OUT/picked.png"
+      "$adb" -s "$serial" push "$WIDGETS_OUT/picked.txt" /sdcard/Download/picked.txt >/dev/null
+      "$adb" -s "$serial" push "$WIDGETS_OUT/picked.png" /sdcard/Pictures/picked.png >/dev/null
+      for file in Download/picked.txt Pictures/picked.png; do
+        "$adb" -s "$serial" shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/$file" >/dev/null
+      done
+    fi
     # uiautomator dumps only what is on screen and the harness does not scroll: a display as tall as the longest
     # screen (the Dates screen ends near 2200 px) shows every row. The device's own size comes back on exit.
     "$adb" -s "$serial" shell wm size 1080x4200

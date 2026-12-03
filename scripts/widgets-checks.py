@@ -424,31 +424,49 @@ class Android:
             attrs = {key: html.unescape(value) for key, value in re.findall(r'([a-z-]+)="([^"]*)"', match.group(0))}
             left, top, right, bottom = map(int, re.findall(r"-?\d+", attrs["bounds"]))
             found.append({"id": attrs.get("resource-id", ""), "text": attrs.get("text", ""),
-                          "bounds": [left, top, right - left, bottom - top]})
+                          "package": attrs.get("package", ""), "bounds": [left, top, right - left, bottom - top]})
         return found
 
     def os_up(self, locator):
         """`alert:<title>`: an alert whose title node (AlertHelpers' rule) reads <title>; `package:<name>`: a window
-        of another app (DocumentsUI, the chooser)."""
+        of another app (DocumentsUI, the chooser); `id:<resource-id>`: a node with that id (the date picker's
+        `android:id/datePicker`); `text:<text>`: a node reading <text> (a popup menu's row)."""
         import re
         kind, _, wanted = locator.partition(":")
         nodes = self.os_nodes()
         if kind == "alert":
             return any(re.match(self.ALERT_TITLE, n["id"]) and n["text"] == wanted for n in nodes)
         if kind == "package":
-            return wanted in self.adb("exec-out", "uiautomator", "dump", "/dev/tty")
+            return any(n["package"] == wanted for n in nodes)
+        if kind == "id":
+            return any(n["id"] == wanted for n in nodes)
+        if kind == "text":
+            return any(n["text"] == wanted for n in nodes)
         raise RuntimeError(f"os: no {kind} locator on Android")
 
     def os_button(self, which):
+        """`accept` / `dismiss`: AlertHelpers' button1 / button2; `id:<resource-id>`: the first node with that id (a
+        photo picker's thumbnail); else a button labelled `which`, then any node reading it (a list or menu row, a
+        file in DocumentsUI, a day). `a | b` tries each in turn (pickers differ per API level)."""
         import re
-        buttons = {n["id"]: n for n in self.os_nodes() if re.match(self.ALERT_BUTTON, n["id"])}
+        nodes = self.os_nodes()
+        buttons = {n["id"]: n for n in nodes if re.match(self.ALERT_BUTTON, n["id"])}
         by_label = {n["text"]: n for n in buttons.values()}
-        node = {"accept": buttons.get("android:id/button1"),
-                "dismiss": buttons.get("android:id/button2")}.get(which) or by_label.get(which)
-        if node is None:
-            raise RuntimeError(f"os-button: no {which!r} button (found {sorted(by_label)})")
-        x, y, w, h = node["bounds"]
-        self.tap(x + w / 2, y + h / 2)
+        for option in which.split(" | "):
+            kind, _, wanted = option.partition(":")
+            node = ({"accept": buttons.get("android:id/button1"),
+                     "dismiss": buttons.get("android:id/button2")}.get(option)
+                    or by_label.get(option)
+                    or (next((n for n in nodes if n["id"] == wanted), None) if kind == "id" else None)
+                    or next((n for n in nodes if n["text"] == option), None))
+            if node is not None:
+                x, y, w, h = node["bounds"]
+                return self.tap(x + w / 2, y + h / 2)
+        raise RuntimeError(f"os-button: no {which!r} (buttons {sorted(by_label)})")
+
+    def hold(self, x, y):
+        """A long press (a second, past Android's and GPUI's long-press timeouts): `input swipe` that stays put."""
+        self.adb("shell", "input", "touchscreen", "swipe", *(str(int(v)) for v in (x, y, x, y)), "1000")
 
     def back(self):
         self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -656,7 +674,7 @@ def unsupported(backend, step):
         return None
     if verb in STEPS:
         method = STEPS[verb][0]
-        return None if getattr(backend, method, None) else f"no {verb} on {backend.api}"
+        return None if method is None or getattr(backend, method, None) else f"no {verb} on {backend.api}"
     if getattr(backend, verb, None) is None:
         return f"no {verb} on {backend.api}"
     if verb == "key" and backend.keys not in KEYS[args[0]]:
@@ -854,7 +872,8 @@ class Run:
 def os_wait(checks, locator):
     """Waits until the OS UI `locator` names is up (the backend's `os_up`, read every FIND_INTERVAL)."""
     end = time.time() + OS_SECONDS
-    while not checks.backend.os_up(locator):
+    # `a | b`: either is up (an OS's UI differs per version: the chooser's package, the photo picker's).
+    while not any(checks.backend.os_up(one) for one in locator.split(" | ")):
         if time.time() > end:
             raise RuntimeError(f"os: {locator} not up in {OS_SECONDS} s")
         time.sleep(FIND_INTERVAL)
@@ -867,6 +886,19 @@ def result(checks, line):
         raise RuntimeError("result: " + "; ".join(problems))
 
 
+def result_prefix(checks, prefix):
+    """The status node's line starts with `prefix`: the rest is the OS's (a photo picker names its own copies)."""
+    end = time.time() + OS_SECONDS
+    while True:
+        node = checks.find(checks.backend.nodes({"native-ui-status"}), {"id": "native-ui-status"})
+        name = (node or {}).get("name") or ""
+        if name.startswith(prefix):
+            return
+        if time.time() > end:
+            raise RuntimeError(f"result-prefix: {name!r} does not start with {prefix!r}")
+        time.sleep(FIND_INTERVAL)
+
+
 # Verbs for UI outside the app's tree (docs/native-ui-checks.md): verb → (the backend method it needs, how it runs).
 # examples' checks.rs files have the same verbs where the test platform can play them. To add one: a row here, and
 # the method on each backend that can drive it (a backend without it skips the row).
@@ -875,6 +907,7 @@ STEPS = {
     "os-button": ("os_button", lambda checks, which: checks.backend.os_button(which)),
     "back": ("back", lambda checks: checks.backend.back()),
     "result": (None, result),
+    "result-prefix": (None, result_prefix),
 }
 
 
