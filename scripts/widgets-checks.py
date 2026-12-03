@@ -18,7 +18,6 @@ Per check: a fresh app, its screen opened, its steps performed at the nodes' cen
 `focus`, where the API reports focus) compared until they match or 10 s pass. Compared: presence, role (through
 ROLES), name, a text field's value and a toggle's state; the host test checks everything else.
 """
-import base64
 import json
 import os
 import shlex
@@ -228,8 +227,6 @@ EVDEV_SHIFTED = {"@": 3}
 # How long one tool call may take, seconds: a hung tool (a UI Automation call into a busy app) fails its row instead
 # of the run.
 TOOL_TIMEOUT = 120
-# The first command of every UI Automation call (Uia.uia): UTF-8 out, as Appium's NovaWindows driver starts its session.
-UIA_UTF8 = "$OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8"
 
 
 def run(command, **kwargs):
@@ -375,30 +372,11 @@ class Uia:
             subprocess.run(["taskkill", "/F", "/PID", self.pid], capture_output=True)
 
     def uia(self, *args):
-        # Ported from appium-novawindows-driver lib/commands/powershell.ts (`SET_UTF8_ENCODING` sent first to
-        # `powershell.exe -Command -`) and lib/powershell/core.ts (`pwsh`: the command as UTF-8 base64 through
-        # Invoke-Expression) @ 9fa30b6164abf54f0314eb519c4bc6224c8ee279, Apache-2.0, see third_party/appium/PORTED.md.
-        # Windows PowerShell 5.1 fixes the encoding of redirected stdout on its first write, before a `-File`
-        # script's own `[Console]::OutputEncoding` line runs, so a degree sign came out as ANSI 0xB0.
-        command = "& " + " ".join("'" + arg.replace("'", "''") + "'"
-                                  for arg in [os.path.join(REPO, "scripts", "a11y-uia.ps1"), *args])
-        encoded = base64.b64encode(command.encode("utf-8")).decode("ascii")
-        script = (UIA_UTF8 + "\n"
-                  + "try { Invoke-Expression -Command ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"
-                  + encoded + "'))) } catch { [Console]::Error.WriteLine($_); exit 1 }\n")
-        return run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "-"], input=script)
+        return run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    os.path.join(REPO, "scripts", "a11y-uia.ps1"), *args])
 
     def nodes(self, _ids):
         found = json.loads(self.uia("nodes", self.pid) or "[]")
-        if True:  # TEMPORARY diagnostic
-            old = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                  os.path.join(REPO, "scripts", "a11y-uia.ps1"), "nodes", self.pid],
-                                 capture_output=True).stdout
-            at = old.find(b"Hue: 220")
-            if at >= 0:
-                print(f"UIA_DIAG -File bytes: {old[at:at + 12].hex(' ')}", file=sys.stderr)
-            new = json.dumps([n for n in found if n.get("id") == "color-hue"], ensure_ascii=True)
-            print(f"UIA_DIAG -Command - decoded: {new}", file=sys.stderr)
         # UI Automation's bounds are on screen; the clicks and taps are in the client area's logical px.
         (ox, oy) = self.origin
         for node in found:
