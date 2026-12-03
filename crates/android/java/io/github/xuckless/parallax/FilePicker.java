@@ -117,9 +117,12 @@ final class FilePicker
     return start(token, intent, CREATE_DOCUMENT_CODE);
   }
 
+  // The prompt is pending only once the picker started: a device without one (no DocumentsUI: TV,
+  // Wear, kiosk builds) throws ActivityNotFoundException, which reaches Rust as the call's error
+  // and answers the prompt there, and must not leave every later prompt busy.
   private boolean start(int token, Intent intent, int requestCode) {
-    pending = new Pending(token, requestCode);
     activity.startActivityForResult(intent, requestCode);
+    pending = new Pending(token, requestCode);
     return true;
   }
 

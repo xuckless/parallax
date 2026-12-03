@@ -6,6 +6,7 @@ package io.github.xuckless.parallax;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -15,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -26,6 +28,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.robolectric.Robolectric;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowMimeTypeMap;
@@ -97,6 +100,19 @@ public class FilePickerTest {
     picker.onDestroy();
     verify(ShadowParallaxSurfaceView.services).pathsResult(1, null, null);
     assertTrue("free again", picker.showFilePicker(4, false, new String[] {}));
+  }
+
+  // Correctness review S6: no picker on the device (TV, Wear, kiosk builds) throws to Rust, which
+  // answers the prompt with that error; the next prompt must not be busy.
+  @Test
+  public void noPickerLeavesNoPromptOpen() {
+    shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true);
+    assertThrows(
+        ActivityNotFoundException.class, () -> picker.showFilePicker(8, false, new String[] {}));
+    assertThrows(
+        ActivityNotFoundException.class, () -> picker.showSaveDialog(9, "a.txt", new String[] {}));
+    shadowOf(RuntimeEnvironment.getApplication()).checkActivities(false);
+    assertTrue("not busy", picker.showFilePicker(10, false, new String[] {}));
   }
 
   @Test
