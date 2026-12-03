@@ -1,6 +1,6 @@
 # Motion: implicit animations
 
-`parallax_motion::implicit` ([implicit.rs](../crates/motion/src/implicit.rs)); overview in [motion.md](motion.md),
+`parallax::motion::implicit` ([implicit.rs](../crates/motion/src/implicit.rs)); overview in [motion.md](motion.md),
 layout transitions and `animate_size` in [motion-layout-transitions.md](motion-layout-transitions.md).
 
 Flutter's implicit widgets (`ImplicitlyAnimatedWidget`, `implicit_animations.dart`) share one rule: when the target
@@ -14,7 +14,7 @@ In render, with the window keeping the value (GPUI's `use_keyed_state`, so it li
 
 ```rust
 let width = window.animated("width", px(if wide { 300. } else { 80. }), Spring::GENTLE, cx);
-let colour = window.animated("colour", Hsla::from(rgb(c)), Timing::new(ms(400), Curves::EASE_IN_OUT), cx);
+let colour = window.animated("colour", Hsla::from(rgb(c)), Timing::new(Duration::from_millis(400), Curves::EASE_IN_OUT), cx);
 div().w(width).bg(colour)
 ```
 

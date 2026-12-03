@@ -14,7 +14,13 @@ cargo package -p cargo-parallax
 scripts/publish-fork.sh --dry-run
 scripts/publish-fork.sh --published && cargo package -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-platform -p parallax-ext -p parallax-widgets -p parallax
 cargo check --workspace --target wasm32-unknown-unknown
+scripts/check-facade-deps.sh        # examples and plugins depend on `parallax` only (facade.md)
+scripts/api-snapshot.sh --check     # Tier A API snapshots; tools and nightly first: api-checks.md
+scripts/semver-check.sh             # no break within the line (api-checks.md)
+scripts/ci-docs-check.py            # links, the docs index, lean docs
 ```
+
+Which of these a change needs is CI's tier table ([ci-tiers.md](ci-tiers.md)).
 
 Android needs the NDK's clang as C compiler and linker (CI reads `$ANDROID_NDK_LATEST_HOME`; locally use your
 `~/Android/Sdk/ndk/<version>`):

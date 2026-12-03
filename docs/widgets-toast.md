@@ -10,11 +10,11 @@ short messages above the app that go by themselves. Ported from gpui-kit's toast
 Toasts::show(window, cx, Toast::new("Saved").id("saved").description("On this device.").status(Status::Success))?;
 Toasts::show(window, cx, Toast::new("Deleted").action("Undo", |window, cx| undo(window, cx)))?;
 Toasts::promise(window, cx, Toast::new("Uploading"), upload, |n| Toast::new(format!("{n} files")), |_| failed())?;
-Toasts::configure(window, cx, |c| c.placement(Anchor::TopRight).mode(ToastMode::Queue).swipe(ToastSwipe::End))?;
+Toasts::configure(window, cx, |c| c.placement(parallax::gpui::Anchor::TopRight).mode(ToastMode::Queue).swipe(ToastSwipe::End))?;
 Toasts::dismiss(window, cx, &"saved".into())?;
 ```
 
-`Toasts` is a [`Root`](widgets-overlays.md) plugin registered by `parallax_widgets::init`, painted above dialogs and
+`Toasts` is a [`Root`](widgets-overlays.md) plugin registered by `parallax::widgets::init`, painted above dialogs and
 popups (`TOAST_PRIORITY` 150), below tooltips. The stack occludes what it covers, as every overlay does, so a press on
 a toast never reaches a native view or app content under it. Showing an id that shows updates that toast in place (dedupe, Sonner);
 `promise` shows a spinner until the work ends, then updates the same toast.

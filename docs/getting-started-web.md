@@ -13,8 +13,9 @@ WebGL2 (gpui_web tries WebGPU, then falls back: [web-webgpu.md](web-webgpu.md)).
 | Optional, for `--release`: binaryen's `wasm-opt` | your package manager (`binaryen`); without it the build says so and stays unoptimised |
 
 The app crate needs `wasm-bindgen` under `[target.'cfg(target_family = "wasm")'.dependencies]` and a
-`#[wasm_bindgen(start)]` function that calls `parallax::run` (hello's `start` in [lib.rs](../examples/hello/src/lib.rs)).
-A browser gives GPUI no system fonts: embed the ones you draw with (hello's `WEB_FONTS`).
+`#[wasm_bindgen(start)]` function that calls `parallax::platform::web_init()` and then `parallax::run`. A browser
+gives GPUI no system fonts: embed the ones you draw with, or the first text draw panics. Both:
+[new-app-code.md](new-app-code.md) (hello's `start` and `WEB_FONTS` in [lib.rs](../examples/hello/src/lib.rs)).
 
 ## Run hello
 

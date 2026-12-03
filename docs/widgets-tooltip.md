@@ -12,7 +12,7 @@ Tooltip::new("save-tip", "Save the file")
     .trigger(Button::new("save").child("Save"))    // any stateful element
 ```
 
-`TooltipLayer` is a [`Root`](widgets-overlays.md) plugin registered by `parallax_widgets::init`: one tooltip per
+`TooltipLayer` is a [`Root`](widgets-overlays.md) plugin registered by `parallax::widgets::init`: one tooltip per
 window, drawn above popups and dialogs (`TOOLTIP_PRIORITY`). Without a `Root` only the description is set.
 
 ## Input

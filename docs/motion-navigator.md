@@ -1,6 +1,6 @@
 # Navigator: the page stack
 
-`parallax_motion::navigator` is a small page stack ported from Flutter 3.50.1's `Navigator` core: the imperative API
+`parallax::motion::navigator` is a small page stack ported from Flutter 3.50.1's `Navigator` core: the imperative API
 and the route lifecycle, not the Router layer. Code: [navigator.rs](../crates/motion/src/navigator.rs) and
 [navigator/](../crates/motion/src/navigator/). Ledger rows: [PORTED.md](../third_party/flutter/PORTED.md).
 

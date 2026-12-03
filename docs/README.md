@@ -7,6 +7,8 @@ For app developers, start here:
 | Doc | Covers |
 |---|---|
 | [getting-started.md](getting-started.md) | Rust toolchain, installing cargo-parallax, the app crate's entry points, parallax.toml, running hello; links to each target |
+| [new-app.md](new-app.md) | Your own app from nothing on crates.io's `parallax`: toolchain, Cargo.toml, parallax.toml, build; there is no app generator |
+| [new-app-code.md](new-app-code.md) | The first app's `main.rs` and `lib.rs`: `launch`, `open_window`, a button, the theme, Android's and the web's entry points, web fonts |
 | [getting-started-android.md](getting-started-android.md) | Android: SDK, NDK, Java, an emulator, `run android`, release signing in short, common errors |
 | [getting-started-ios.md](getting-started-ios.md) | iOS: Xcode, the simulator, running on your own device with only the team id, common errors |
 | [getting-started-web.md](getting-started-web.md) | The web: wasm-bindgen-cli at the lock file's version, `run web`, deploying the built site, common errors |
@@ -16,6 +18,8 @@ For app developers, start here:
 | [touch-and-mouse.md](touch-and-mouse.md) | The touch → mouse rule for app code: what a tap, pan, long press and pinch become, `pointer_source`, opting out with `.on_touch` (deepest wins) |
 | [platform-feel.md](platform-feel.md) | The behaviour table in short (slop, scrolling, overscroll, haptics, touch targets per target) and overriding it with `parallax::set_gesture_tuning` |
 | [facade.md](facade.md) | The one crate apps and plugins depend on: `parallax::gpui`, the short module names, the prelude, `test-support`, GPUI's macros through the facade (patch 0123), the dependency check |
+| [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
+| [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
 | [native-ui.md](native-ui.md) | `parallax-native-ui`, the native OS UI plugin: one call per item (alert, sheets, menus, menu bar, date, share, files, photos, colour), its errors, routes, the one-presentation slot and the widget fallbacks |
 | [native-ui-routes.md](native-ui-routes.md) | The native UI route table per item and target (native, fallback, unsupported), which Wave 21 lane flips each row, how to change one |
@@ -114,6 +118,7 @@ How the code works:
 | [widgets-checks-results.md](widgets-checks-results.md) | Gate 8 evidence: the per-target results of `scripts/widgets-checks.sh` (pass, fail, skip per widget and target) and why each failure fails |
 | [widgets-checks.md](widgets-checks.md) | Gate 8's per-widget checks: the check table in examples/widgets/a11y/expected.json (steps per input kind, expected nodes), its host run and `scripts/widgets-checks.sh` per target, CI rows, owner checks |
 | [widgets-checks-targets.md](widgets-checks-targets.md) | `scripts/widgets-checks.sh` per target: commands, `--browser`/`--device`/`--port` flags, what each target compares and skips, logs, CI rows |
+| [releasing.md](releasing.md) | Cutting a release: patch or line, version bump, CHANGELOG and migration guide, fork crates first, crate publish order, tag and branch, the fresh-install check |
 | [ci-local.md](ci-local.md) | Running CI's checks locally: the commands, the Android NDK setup, desktop touch runs |
 | [audits/android-fonts.md](audits/android-fonts.md) | Android font audit: cosmic-text/fontdb gaps, fonts.xml parsing, CJK and emoji fallback (COLRv1 vs CBDT), sizing and proposed Phase 1 tasks |
 | [audits/oracle-inventory.md](audits/oracle-inventory.md) | Flutter 3.50.1 test files per area (gestures, text input, accessibility), the upstream GPUI code each checks, portability verdicts, Android/iOS test-infra risks, Phase 2/4 order |
@@ -190,10 +195,8 @@ How the code works:
 | [widgets-text-field-scrolling.md](widgets-text-field-scrolling.md) | how a text field keeps its caret in view: its own scroll view, touch drags, scrolling into view above the on-screen keyboard (patch 0111) |
 | [widgets-text-keys.md](widgets-text-keys.md) | The text field's per-OS key table (Flutter's shortcuts by host family, the Cocoa keys), what the browser keeps, the undo history |
 | [widgets-text-parity.md](widgets-text-parity.md) | The text field against Flutter, iOS, Android, React Native, gpui-kit and React Aria: present or deferred, and why |
-| [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [motion-implicit.md](motion-implicit.md) | parallax-motion's implicit values (Flutter's implicit animations): `window.animated(key, target, transition, cx)` and `Implicit<T>`, each Flutter widget as a field, `Phase::Ended` as `onEnd`, the ported tests |
 | [motion-layout-transitions.md](motion-layout-transitions.md) | `.layout(id, transition)` (Reanimated's layout transition presets on patch 0096's bounds, offset in prepaint, why size is not interpolated) and `.animate_size(id, transition)` (Flutter's `AnimatedSize`) |
-| [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
 | [widgets-button.md](widgets-button.md) | `Button`: variants, sizes, touch target, toggled and loading, hover that ignores taps, parts, states, motion, parity |
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, sizes and the touch target, radius, shadow, motion, material), the neutral preset, reduce motion, adding a token |
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`PartStyles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
@@ -213,7 +216,6 @@ How the code works:
 | [widgets-menu.md](widgets-menu.md) | `DropdownMenu` and `ContextMenu`: items as data (check, radio, separator, label, submenu, shortcut hint), WAI-ARIA menu keys, type-ahead, RTL, screen-reader roles |
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, platform back, the scrolling body, sizes, safe area and keyboard, parts and motion |
 | [widgets-dialog-parity.md](widgets-dialog-parity.md) | How `Dialog` compares with gpui-kit, Flutter, Radix / React Aria and React Native's sheets; what is deferred |
-
 | [widgets-sheet.md](widgets-sheet.md) | Bottom sheets: detents (fraction, height, fit content), Flutter's drag, snap and scroll hand-off, undimmed detents, keyboard modes, the adjustable grabber, parity with UIKit and gorhom |
 | [widgets-lists.md](widgets-lists.md) | `List`, `ListSection`, `ListRow` (plain, grouped, inset-grouped; slots, accessories, separators), swipe actions (touch arena, full swipe, context menu), `VirtualList` (sections, sticky headers, selection, listbox keys) |
 | [widgets-lists-parity.md](widgets-lists-parity.md) | Lists, rows and swipe actions against gpui-kit, Flutter, React Aria and React Native: each feature present or deferred, with why |

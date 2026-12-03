@@ -1,6 +1,6 @@
 # Motion values and the animation controller
 
-`parallax_motion::motion` ([motion.rs](../crates/motion/src/motion.rs)); overview in [motion.md](motion.md).
+`parallax::motion::motion` ([motion.rs](../crates/motion/src/motion.rs)); overview in [motion.md](motion.md).
 
 ## `Motion<T>`: a value that retargets and keeps its velocity
 

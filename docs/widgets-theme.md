@@ -1,6 +1,6 @@
 # Widget theme
 
-`parallax_widgets::Theme` ([theme.rs](../crates/widgets/src/theme.rs), tokens in
+`parallax::widgets::Theme` ([theme.rs](../crates/widgets/src/theme.rs), tokens in
 [theme_tokens.rs](../crates/widgets/src/theme_tokens.rs)) is one plain value: the app builds it, sets it as a GPUI
 global with `theme.set(cx)` (which redraws every window), and every widget reads it with `cx.theme()`. Reading it before
 `set` panics like any GPUI global; `Theme::try_global(cx)` returns `Error::NoTheme` instead. Overview:
@@ -13,7 +13,7 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 | `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, font size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, `toggles` (one row per control size, read with `toggle(size)`: check box and radio box, mark, switch track, slider track and thumb), a list's max height, a tooltip's max width, `nav` (`NavMetrics`: app bar, large title, tab bar and rail, tab and indicator, segmented control sizes; `center_title`) |
 | `radius` | `RadiusTokens` | `sm`, `md`, `lg`, `full` |
 | `shadow` | `ShadowTokens` | `sm`, `md`, `lg` elevations |
-| `motion` | `MotionTokens` | `open`, `close`, `hover`, `toggle` (a switch's or slider's thumb), `indicator` (a tab's underline, a segmented thumb, a tab bar pill), `bar` (an app bar's tint and title fade) as `parallax_motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`); `swipe` (a swiped row settling), `refresh_snap`, `refresh_dismiss` (the refresh indicator) |
+| `motion` | `MotionTokens` | `open`, `close`, `hover`, `toggle` (a switch's or slider's thumb), `indicator` (a tab's underline, a segmented thumb, a tab bar pill), `bar` (an app bar's tint and title fade) as `parallax::motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`); `swipe` (a swiped row settling), `refresh_snap`, `refresh_dismiss` (the refresh indicator) |
 | `feedback` | `FeedbackTokens` | Status colours (neutral, info, success, warning, danger: fill and text), toast (width, stack gap and peek, max visible, duration), progress (height, endless period), spinner (look, size, stroke, periods), skeleton (effect, period, colours, line size), badge sizes and cap, their default transitions ([widgets-feedback.md](widgets-feedback.md)) |
 | `material` | `MaterialTokens` | `surface` and `scrim` as `Material::Solid(tint)`; Phase 10 adds OS materials as new variants |
 | `lists` | `ListTokens` ([theme_lists.rs](../crates/widgets/src/theme_lists.rs)) | row height, padding and gap, leading size, separators, section spacing, swipe action width and full-swipe rule, the pull-to-refresh style (`RefreshStyle::of(target)`: Material or Cupertino, [widgets-scroll-view.md](widgets-scroll-view.md)), spinner, avatar and card sizes |
@@ -25,15 +25,15 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 (`ColorTokens::NEUTRAL_LIGHT` / `NEUTRAL_DARK`), its radii and elevations, short timed fades. Nothing picks it for
 the app: no `Default`, no platform guess. Its `min_touch_target` is the platform behaviour row's
 ([behaviour.md](behaviour.md)): Material's 48 on Android, Linux and Windows, Cupertino's 44 on iOS, 36 on macOS; the
-web takes its host OS's row. Pass `parallax_platform::behaviour::current_behaviour()?` for this target, or any row to
+web takes its host OS's row. Pass `parallax::platform::behaviour::current_behaviour()?` for this target, or any row to
 preview another.
 
 Change anything by editing the value:
 
 ```rust
 let mut theme = Theme::neutral(Appearance::Dark, &row);
-theme.colors.primary = gpui::rgb(0x2563eb).into();
-theme.size.min_touch_target = gpui::px(40.);           // a dense desktop app
+theme.colors.primary = parallax::gpui::rgb(0x2563eb).into();
+theme.size.min_touch_target = parallax::gpui::px(40.);           // a dense desktop app
 theme.motion.open = Spring::SNAPPY.into();
 theme.set(cx);
 ```
@@ -47,7 +47,7 @@ from a preset and assigns fields instead of writing a struct literal: one contro
 A theme set with `theme.set(cx)` stays as it is. To follow the OS, the app opts in once per window:
 
 ```rust
-let row = *parallax_platform::behaviour::current_behaviour()?;
+let row = parallax::platform::behaviour::current_behaviour()?;
 self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row)));
 ```
 
@@ -58,7 +58,7 @@ lives. A "Light / Dark / System" setting keeps the subscription for System and d
 
 ## Reduce motion
 
-Widgets animate with `parallax_motion::Motion` values made with `theme.motion.reduce_motion` (default `System`:
+Widgets animate with `parallax::motion::Motion` values made with `theme.motion.reduce_motion` (default `System`:
 follow the OS through `App::reduce_motion`). Their kind is `MotionKind::Motion`, whose row in parallax-motion's
 reduce-motion table is `Reduced::Jump` ([motion-values.md](motion-values.md#reduce-motion)): a popover opens and
 closes, and a button's hover colour changes, in one frame. `Always` and `Never` override the OS for every widget.

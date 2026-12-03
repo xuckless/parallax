@@ -224,7 +224,7 @@ Hard rules:
 - **Waves.** Work runs in waves of parallel agents, each in its own git worktree (and its own emulator port): one wave
   per phase, up to 8 agents (owner decision, 2026-11-26), split into two batches where running all at once looks unsafe or overloading. Every wave gets two independent
   reviews before merge: a Caveman Code review and a correctness review; their fixes land before the merge.
-- **Releases.** Every wave that changes what an app can see ships a release (dry-run, CI green, changelog, publish,
+- **Releases** ([releasing.md](docs/releasing.md) has the steps). Every wave that changes what an app can see ships a release (dry-run, CI green, changelog, publish,
   tag): a patch on the current line if it only adds or fixes, the next 0.N line if it breaks anything
   ([api-stability.md](docs/api-stability.md) says what breaks). Internal-only waves (audits, CI, docs) don't. A change
   that breaks Tier A API deprecates first where it can, and writes its CHANGELOG "Migration" lines in the same

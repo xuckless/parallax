@@ -15,7 +15,7 @@ shares; each target's page adds its own SDK and the one command that runs [hello
 ## 1. Rust
 
 Use the toolchain in [rust-toolchain.toml](../rust-toolchain.toml) (upstream GPUI's; `rustup` picks it up inside
-this repo, and lists the Android, iOS and wasm targets). For your own app, copy that file next to its `Cargo.toml`.
+this repo, and lists the Android, iOS and wasm targets). Your own app gets the same file ([new-app.md](new-app.md)).
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # once; then rustup reads rust-toolchain.toml
@@ -24,8 +24,8 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # once; then ru
 ## 2. cargo-parallax
 
 ```sh
-cargo install cargo-parallax          # the published CLI
-cargo install --path crates/cli       # or this checkout's, from the repo root
+cargo install cargo-parallax --version "^0.4"   # the published CLI: the same line as your `parallax`
+cargo install --path crates/cli                 # or this checkout's, from the repo root
 ```
 
 Inside this repo, build the patched GPUI fork once first (the workspace builds on it): `scripts/apply-patches.sh`
@@ -33,8 +33,8 @@ Inside this repo, build the patched GPUI fork once first (the workspace builds o
 
 ## 3. The app crate
 
-Every target runs the same `launch` and `open_window`; only the entry point differs
-([examples.md](examples.md#hello), [lib.rs](../examples/hello/src/lib.rs), [main.rs](../examples/hello/src/main.rs)):
+There is no app generator (`cargo parallax new` makes plugins): write the crate as [new-app.md](new-app.md) shows,
+five files. Every target runs the same `launch` and `open_window`; only the entry point differs:
 
 | Piece | What it is for |
 |---|---|
@@ -42,7 +42,7 @@ Every target runs the same `launch` and `open_window`; only the entry point diff
 | `[lib] crate-type = ["cdylib", "rlib"]` | Android loads the `cdylib` `.so`, the web the `.wasm`; `rlib` for the bin |
 | `src/main.rs`: `parallax::run(\|cx\| { launch(cx); open_window(cx) })` | desktop and iOS |
 | `parallax::android_main!(launch, open_window);` in lib.rs | Android: `open_window` once per Activity |
-| `#[wasm_bindgen(start)] fn start()` calling `parallax::run` | the web; needs `wasm-bindgen` for `cfg(target_family = "wasm")` |
+| `#[wasm_bindgen(start)] fn start()`: `web_init`, embedded fonts, `parallax::run` | the web; needs `wasm-bindgen` for `cfg(target_family = "wasm")` |
 
 Every entry point applies the platform's feel first ([platform-feel.md](platform-feel.md)).
 
@@ -64,7 +64,7 @@ Per-target tables (`[android]`, `[ios]`, `[web]`, `[macos]`) are optional; each 
 ## 5. Run it
 
 ```sh
-cd examples/hello
+cd examples/hello               # in a clone of this repo; or your own app's directory
 cargo parallax run              # this machine's desktop
 cargo parallax run android      # or ios, web, macos, linux, windows
 ```

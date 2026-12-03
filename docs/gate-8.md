@@ -55,4 +55,9 @@ Developer ID, the Windows toast after a mouse click once 0.4.1 fixes it.
 
 ## Release
 
-0.4.0 on crates.io and tag `v0.4.0`, 2026-12-03, from `main` after this RC; fresh install recorded after publishing.
+0.4.0 published 2026-12-03 from `main` (tag `v0.4.0`, branch `release/0.4`): the 26 fork crates (`parallax-gpui*`
+0.3.16-parallax.0.zed.20261203.1.g0ad6d70, `parallax-accesskit-*`), then `parallax-web`, `-ios`, `-android`,
+`-motion`, `-platform`, `-ext`, `-widgets`, `parallax` and `cargo-parallax` 0.4.0. Fresh install, headless:
+`cargo install cargo-parallax --version 0.4.0`, `cargo parallax new --plugin` (its lock: `parallax` 0.4.0 and the
+fork from crates.io, no path dependency), `cargo build` and `cargo test` of the plugin and its example app on Linux,
+`cargo check --target wasm32-unknown-unknown`: all pass.

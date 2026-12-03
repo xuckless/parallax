@@ -20,7 +20,7 @@ and `tween_sequence.dart`, ported near-verbatim (ledger: [PORTED.md](../third_pa
 - **`CatmullRomSpline` / `CatmullRomCurve`** (`Curve2D`) compute in `f64` like Flutter. Flutter's sampler draws
   subdivision points from Dart's seeded `Random`; that generator is ported too ([third_party/dart](../third_party/dart/PORTED.md)),
   so the samples, and the curve's values, are Flutter's own. Both are always precomputed, so bad control points are a
-  `parallax_motion::Error` from `new`, where Flutter asserts (lazily, unless built with `.precompute`).
+  `parallax::motion::Error` from `new`, where Flutter asserts (lazily, unless built with `.precompute`).
 
 Parametric values are `f32`, as GPUI's easing takes. Flutter's `Cubic` throws on NaN; here NaN comes back (library
 code never panics).

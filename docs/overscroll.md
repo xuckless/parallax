@@ -7,7 +7,7 @@ indicators of [0015](scale-and-overscroll.md) into `div`'s scroll offset; the gl
 
 ## Choosing it
 
-`gpui::overscroll::Overscroll` is one value, read from one place: the window's `GestureTuning::overscroll`, which
+`parallax::gpui::overscroll::Overscroll` is one value, read from one place: the window's `GestureTuning::overscroll`, which
 the [behaviour table](behaviour.md) fills per target (`Behaviour::gesture_tuning`). A container may set its own.
 
 | Target row | `overscroll` | Physics (`scroll_physics`) | Past an edge |

@@ -31,7 +31,7 @@ Upstream facts they found: [upstream-notes.md](docs/upstream-notes.md).
 
 Releases go out on crates.io whenever `main` is green and holds something new; every gate that passes ships one. Every
 release: CI green on all six targets, `NOTICE` and `third_party/flutter/PORTED.md` current, crate licence fields
-right, no GPL editor code, a `CHANGELOG.md` entry.
+right, no GPL editor code, a `CHANGELOG.md` entry. The steps: [releasing.md](docs/releasing.md).
 
 From 0.4.0 the **API rule** applies (owner decision, 2026-12-02):
 

@@ -31,7 +31,7 @@ parallax::run(|cx| { /* open windows */ })?; // the platform plus its behaviour 
 `parallax::run` is `current_platform(false)` and `gpui::Application::with_platform(platform).run(..)`, with the
 [behaviour table](behaviour.md)'s row applied before the closure.
 
-On the web, call `parallax_platform::web_init()` first (upstream's panic hook and console logger, re-exported on
+On the web, call `parallax::platform::web_init()` first (upstream's panic hook and console logger, re-exported on
 wasm only), as upstream's web examples do; [hello](../examples/hello/src/lib.rs) shows it. The web row's platform is
 built here rather than by `gpui_platform` (`web_platform`, hidden: the facade's): the same `WebPlatform`, with parallax-web's semantics
 tree as its accessibility host; `parallax::run` makes it with the app's switch ([web-a11y.md](web-a11y.md)). The

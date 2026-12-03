@@ -5,7 +5,7 @@ Part of [motion chains](motion-chains.md): how a child removed from the tree kee
 ```rust
 Presence::new("toasts", div().flex().flex_col())
     .entering(FadeInRight.springify())
-    .exiting(ZoomOut.duration(ms(250)))
+    .exiting(ZoomOut.duration(Duration::from_millis(250)))   // use parallax::motion::Preset::*
     .children(toasts.iter().map(|t| (ElementId::from(("toast", t.id)), builder(t))))
 ```
 

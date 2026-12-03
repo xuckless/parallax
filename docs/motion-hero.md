@@ -1,6 +1,6 @@
 # Hero: shared-element transitions
 
-`parallax_motion::hero` ports Flutter 3.50.1's `Hero` and `HeroController` (heroes.dart) and Material's arc paths
+`parallax::motion::hero` ports Flutter 3.50.1's `Hero` and `HeroController` (heroes.dart) and Material's arc paths
 (arc.dart): when a [navigator](motion-navigator.md) pushes or pops and both routes have a hero with the same tag, the
 hero's child flies from one place to the other above every page. Code: [hero.rs](../crates/motion/src/hero.rs) and
 [hero/](../crates/motion/src/hero/). Ledger rows: [PORTED.md](../third_party/flutter/PORTED.md).

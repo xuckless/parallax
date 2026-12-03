@@ -6,7 +6,8 @@ switch, checkbox and radio, toasts, progress bar, spinner, skeleton and badge. E
 material value comes from a theme you supply as data. Each widget works by keyboard (WAI-ARIA Authoring Practices),
 touch, mouse and screen reader, and opens and closes with `parallax-motion`.
 
-Start with `parallax_widgets::init(cx)` and a theme (`Theme::neutral` plus your changes, set with `Theme::set`);
+Apps depend on the `parallax` facade, which re-exports this crate as `parallax::widgets`. Start with
+`parallax::widgets::init(cx)` and a theme (`Theme::neutral` plus your changes, set with `Theme::set`);
 see [docs/widgets.md](https://github.com/xuckless/parallax/blob/main/docs/widgets.md).
 
 Ports code from GPUI Kit's `gpui-base` (Apache-2.0), Flutter (BSD-3-Clause), flutter_animate (BSD-3-Clause), React Aria

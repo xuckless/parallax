@@ -8,7 +8,7 @@ segment engine, with React Aria's date field rules and spin button semantics
 ```rust
 let start = cx.new(|cx| TimeFieldState::new(window, cx)
     .precision(TimePrecision::Second, cx).hour_cycle(HourCycle::H12, cx));   // the locale's clock
-cx.subscribe(&start, |_, _, TimeFieldEvent::Change(time), _| …);
+cx.subscribe(&start, |_, _, event: &TimeFieldEvent, _| if let TimeFieldEvent::Change(time) = event { … });
 TimeField::new("start", &start).label("Start time").segment_label(|label| …)
 let due = cx.new(|cx| DateFieldState::new(window, cx).order(DateOrder::Dmy, cx));   // DateFieldEvent::Change(Option<date>)
 DateField::new("due", &due).label("Due date")

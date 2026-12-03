@@ -10,7 +10,7 @@ let picker = cx.new(|cx| DatePickerState::new(window, cx)       // ::range for a
     .granularity(Granularity::Minute, cx).hour_cycle(HourCycle::H12, cx)   // React Aria's granularity
     .bounds(DateBounds::new(Some(min), Some(max)), cx)           // paging and typing stop there
     .date_order(DateOrder::Dmy, cx));                            // typed segments' order
-cx.subscribe(&picker, |_, _, DatePickerEvent::Change(value), _| …);   // value: DateTime
+cx.subscribe(&picker, |_, _, event: &DatePickerEvent, _| if let DatePickerEvent::Change(value) = event { … });   // DateTime
 DatePicker::new("due", &picker).label("Due date").cleanable(true).entry(DateEntry::Field)
     .presets([DateRangePreset::single("Christmas", christmas)]).presentation(PickerPresentation::Auto)
 ```

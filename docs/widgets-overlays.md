@@ -28,7 +28,7 @@ Popover's does. A list moving its active row calls `follow_active_item`.
 Popover::new("filters")
     .accessibility_label("Filters")                     // the dialog's accessible name
     .accessibility_id("filters")                        // its stable id for platform dumps and UI tests
-    .anchor(Anchor::TopLeft)                            // which corner hangs from the trigger
+    .anchor(Anchor::TopLeft)                            // parallax::gpui::Anchor; which corner hangs from the trigger
     .trigger(Button::new("open").child("Filters"))     // any `Selectable` element
     .content(|state, window, cx| div().child("…"))
 ```
