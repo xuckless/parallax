@@ -536,7 +536,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
     runs-on: macos-latest
-    timeout-minutes: 60
+    # About 17 minutes (run 47031827939), plus 30%.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/gate5-setup
