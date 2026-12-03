@@ -29,6 +29,15 @@ log = "0.4"
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "email"] }
 
+# Windows' own menus, colour dialog and share window (win32.rs), at the fork's windows (one windows in the build).
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = [
+  "ApplicationModel_DataTransfer", "Foundation", "Foundation_Collections", "Storage", "Storage_Streams", "Win32_Graphics_Gdi",
+  "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+windows-collections = "0.3"
+
 # The web's picked files (`FileSource::Web`) and their bytes.
 [target.'cfg(target_family = "wasm")'.dependencies]
 js-sys = "0.3"

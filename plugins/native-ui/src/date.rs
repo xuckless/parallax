@@ -85,7 +85,7 @@ pub fn pick_date(
 ) -> Task<Result<Option<DateTime>, Error>> {
     // Native on the web (`showPicker()`); the lanes that land UIDatePicker, Date/TimePickerDialog and NSDatePicker
     // add their target to the native arm.
-    let drawn = match require(Item::PickDate) {
+    let drawn = match require(Item::PickDate, window) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
     };

@@ -259,7 +259,7 @@ pub fn pick_files(
     cx: &mut App,
     pick: FilePick,
 ) -> Task<Result<Vec<PickedFile>, Error>> {
-    match require(Item::PickFiles) {
+    match require(Item::PickFiles, window) {
         Ok(Drawn::Native) => pending::present(
             window,
             cx,
@@ -283,7 +283,7 @@ pub fn pick_images(
     cx: &mut App,
     pick: ImagePick,
 ) -> Task<Result<Vec<PickedFile>, Error>> {
-    match require(Item::PickImages) {
+    match require(Item::PickImages, window) {
         Ok(Drawn::Native) => pending::present(
             window,
             cx,
@@ -308,7 +308,7 @@ pub fn save_file(
     cx: &mut App,
     save: SaveFile,
 ) -> Task<Result<Option<SavedFile>, Error>> {
-    match require(Item::SaveFile) {
+    match require(Item::SaveFile, window) {
         Ok(Drawn::Native) => pending::present(
             window,
             cx,

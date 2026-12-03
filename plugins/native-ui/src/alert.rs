@@ -3,8 +3,10 @@
 use parallax::gpui::{App, Bounds, Pixels, PromptButton, PromptLevel, SharedString, Task, Window};
 
 use crate::fallback::{self, Look};
+use crate::menu::{MenuItemId, NativeMenuItem};
 use crate::pending::{self, Answer, Outcome};
 use crate::route::{Drawn, require};
+use crate::win32;
 use crate::{Error, Item};
 
 /// What a button does to the person's data: the OS styles it (iOS's cancel and destructive styles, macOS's
@@ -150,7 +152,7 @@ pub fn alert(
     cx: &mut App,
     alert: Alert,
 ) -> Task<Result<Option<usize>, Error>> {
-    let drawn = match require(Item::Alert) {
+    let drawn = match require(Item::Alert, window) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
     };
@@ -213,17 +215,24 @@ pub fn action_sheet(
     cx: &mut App,
     sheet: ActionSheet,
 ) -> Task<Result<Option<usize>, Error>> {
-    // No target routes it natively yet: the lane that lands one (Android's list dialog, UIAlertController, a
-    // desktop popup menu at the anchor) gives `Drawn::Native` its own arm here.
-    if let Err(error) = require(Item::ActionSheet) {
-        return Task::ready(Err(error));
-    }
+    // Native on Windows (a popup menu at the anchor); the lanes that land Android's list dialog, UIAlertController
+    // and NSMenu add their target to the native arm.
+    let drawn = match require(Item::ActionSheet, window) {
+        Ok(drawn) => drawn,
+        Err(error) => return Task::ready(Err(error)),
+    };
     pending::present(
         window,
         cx,
         Item::ActionSheet,
-        move |token, window, cx| {
-            fallback::choice(
+        move |token, window, cx| match drawn {
+            Drawn::Native => {
+                let (at, rows) = (sheet.anchor.bottom_left(), sheet_menu(&sheet));
+                win32::popup_menu(token, window, cx, at, rows, move |id| {
+                    chosen(sheet_choice(&sheet, id))
+                })
+            }
+            Drawn::Fallback => fallback::choice(
                 window,
                 cx,
                 Look::Sheet,
@@ -231,11 +240,38 @@ pub fn action_sheet(
                 sheet.message,
                 sheet.actions,
                 move |choice, _, _| pending::finish(token, chosen(choice)),
-            )
+            ),
         },
         index,
         None,
     )
+}
+
+/// React Native macOS's rule (`RCTActionSheetManager.mm`): on a desktop an action sheet is a popup menu under its
+/// anchor, one row per action, the `Cancel` action left out (pressing outside the menu is the cancel); the title
+/// and message are the menu's unshown title. A row's id is its action's index.
+fn sheet_menu(sheet: &ActionSheet) -> Vec<NativeMenuItem> {
+    let rows = sheet.actions.iter().enumerate();
+    rows.filter(|(_, action)| action.role != ButtonRole::Cancel)
+        .map(|(index, action)| {
+            let row = NativeMenuItem::new(index.to_string(), action.label.clone());
+            match action.role {
+                ButtonRole::Destructive => row.destructive(),
+                ButtonRole::Default | ButtonRole::Cancel => row,
+            }
+        })
+        .collect()
+}
+
+/// The chosen row's action index; a dismissed menu chooses the `Cancel` action, or nothing without one.
+fn sheet_choice(sheet: &ActionSheet, chosen: Option<MenuItemId>) -> Option<usize> {
+    match chosen {
+        Some(id) => id.as_str().parse().ok(),
+        None => sheet
+            .actions
+            .iter()
+            .position(|a| a.role == ButtonRole::Cancel),
+    }
 }
 
 /// A fallback's choice as an outcome: an index, or dismissed with no cancel button.
@@ -243,5 +279,48 @@ fn chosen(choice: Option<usize>) -> Outcome {
     match choice {
         Some(index) => Outcome::Done(Answer::Index(index)),
         None => Outcome::Cancelled,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use parallax::gpui::Bounds;
+
+    use super::*;
+
+    fn photo() -> ActionSheet {
+        ActionSheet::new(Bounds::default())
+            .title("Photo")
+            .action(AlertButton::new("Save"))
+            .action(AlertButton::destructive("Delete"))
+            .action(AlertButton::cancel("Cancel"))
+    }
+
+    #[test]
+    fn sheet_menu_leaves_out_cancel() {
+        let rows = sheet_menu(&photo());
+        let want = vec![
+            NativeMenuItem::new("0", "Save"),
+            NativeMenuItem::new("1", "Delete").destructive(),
+        ];
+        assert_eq!(rows, want);
+    }
+
+    #[test]
+    fn sheet_choice_rows() {
+        let no_cancel = ActionSheet::new(Bounds::default()).action(AlertButton::new("Save"));
+        // (name, sheet, chosen row, answer)
+        let rows = [
+            ("a row answers its action", photo(), Some("1"), Some(1)),
+            ("dismissed chooses Cancel", photo(), None, Some(2)),
+            ("dismissed without Cancel", no_cancel, None, None),
+        ];
+        for (name, sheet, row, want) in rows {
+            assert_eq!(
+                sheet_choice(&sheet, row.map(MenuItemId::from)),
+                want,
+                "{name}"
+            );
+        }
     }
 }

@@ -5,8 +5,8 @@ use parallax::gpui::{App, Hsla, Task, Window};
 use crate::fallback;
 use crate::pending::{self, Answer};
 use crate::route::{Drawn, require};
-use crate::web;
 use crate::{Error, Item};
+use crate::{web, win32};
 
 /// A colour to pick ([`pick_colour`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,9 +40,10 @@ pub fn pick_colour(
     cx: &mut App,
     pick: ColourPick,
 ) -> Task<Result<Option<Hsla>, Error>> {
-    // Native on the web (`<input type=color>` and `showPicker()`: opaque, `alpha` is not offered); the lanes that
-    // land UIColorPickerViewController, NSColorPanel and ChooseColorW add their target to the native arm.
-    let drawn = match require(Item::PickColour) {
+    // Native on the web (`<input type=color>` and `showPicker()`) and on Windows (`ChooseColorW`), both opaque:
+    // `alpha` is not offered, the initial opacity is kept on Windows; the lanes that land
+    // UIColorPickerViewController and NSColorPanel add their target to the native arm.
+    let drawn = match require(Item::PickColour, window) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
     };
@@ -51,6 +52,7 @@ pub fn pick_colour(
         cx,
         Item::PickColour,
         move |token, window, cx| match drawn {
+            Drawn::Native if cfg!(windows) => win32::pick_colour(token, window, cx, pick),
             Drawn::Native => web::pick_colour(token, pick.initial),
             Drawn::Fallback => fallback::colour(window, cx, token, pick),
         },

@@ -8,8 +8,9 @@ use parallax::gpui::{
 };
 
 use crate::fallback;
-use crate::pending::{self, Answer};
+use crate::pending::{self, Answer, Outcome};
 use crate::route::{Drawn, require};
+use crate::win32;
 use crate::{Error, Item, Route, route};
 
 /// Names a menu row: what [`popup_menu`] answers and a context menu's `on_select` gets.
@@ -112,16 +113,22 @@ pub fn popup_menu(
     position: Point<Pixels>,
     items: Vec<NativeMenuItem>,
 ) -> Task<Result<Option<MenuItemId>, Error>> {
-    // No target routes it natively yet: the lanes that land NSMenu, TrackPopupMenuEx, PopupMenu and
-    // UIEditMenuInteraction give `Drawn::Native` its own arm here.
-    if let Err(error) = require(Item::PopupMenu) {
-        return Task::ready(Err(error));
-    }
+    // Native on Windows (TrackPopupMenuEx); the lanes that land NSMenu, PopupMenu and UIEditMenuInteraction add
+    // their target to the native arm.
+    let drawn = match require(Item::PopupMenu, window) {
+        Ok(drawn) => drawn,
+        Err(error) => return Task::ready(Err(error)),
+    };
     pending::present(
         window,
         cx,
         Item::PopupMenu,
-        move |token, window, cx| fallback::open_menu(window, cx, token, position, items),
+        move |token, window, cx| match drawn {
+            Drawn::Native => win32::popup_menu(token, window, cx, position, items, |chosen| {
+                chosen.map_or(Outcome::Cancelled, |id| Outcome::Done(Answer::MenuItem(id)))
+            }),
+            Drawn::Fallback => fallback::open_menu(window, cx, token, position, items),
+        },
         |answer| match answer {
             Answer::MenuItem(id) => Some(Some(id)),
             _ => None,
@@ -196,17 +203,28 @@ impl RenderOnce for NativeContextMenu {
     }
 }
 
-/// The app's menus as last set, for the in-window menu bar.
-pub(crate) struct AppMenus(pub(crate) Vec<OwnedMenu>);
+/// The app's menus as last set, for the menu bar; `generation` counts the sets, so a window's OS menu bar is
+/// rebuilt only when they change.
+pub(crate) struct AppMenus {
+    pub(crate) menus: Vec<OwnedMenu>,
+    pub(crate) generation: u64,
+}
 
 impl Global for AppMenus {}
 
-/// Sets the app's menu bar: the OS's on macOS (upstream GPUI), and [`AppMenuBar`]'s rows where the route is
-/// `Fallback`. Call it again to change the menus.
+/// Sets the app's menu bar: the OS's on macOS (upstream GPUI) and, through [`AppMenuBar`], on Windows (an `HMENU` on
+/// each window that places it), and [`AppMenuBar`]'s rows where the route is `Fallback`. Call it again to change
+/// the menus.
 pub fn set_app_menus(cx: &mut App, menus: Vec<Menu>) {
     let owned: Vec<OwnedMenu> = menus.into_iter().map(Menu::owned).collect();
     cx.set_menus(owned.iter().map(to_menu));
-    cx.set_global(AppMenus(owned));
+    let generation = cx
+        .try_global::<AppMenus>()
+        .map_or(0, |menus| menus.generation + 1);
+    cx.set_global(AppMenus {
+        menus: owned,
+        generation,
+    });
     cx.refresh_windows();
 }
 
@@ -235,7 +253,8 @@ fn to_menu(menu: &OwnedMenu) -> Menu {
 }
 
 /// The app's menu bar inside the window, where the OS has none for it (the `AppMenus` route is `Fallback`): a row
-/// of menu buttons from [`set_app_menus`] (Radix's Menubar). Elsewhere it draws nothing, so an app can place it
+/// of menu buttons from [`set_app_menus`] (Radix's Menubar). On Windows it puts the OS menu bar on its window
+/// instead (a window with its own title bar gets the row); elsewhere it draws nothing, so an app can place it
 /// unconditionally above its content.
 #[derive(IntoElement, Default)]
 pub struct AppMenuBar;
@@ -248,13 +267,19 @@ impl AppMenuBar {
 }
 
 impl RenderOnce for AppMenuBar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        match require(Item::AppMenus) {
-            Ok(Drawn::Fallback) => match cx.try_global::<AppMenus>() {
-                Some(AppMenus(menus)) => fallback::menu_bar(menus),
-                None => div().into_any_element(),
-            },
-            Ok(Drawn::Native) | Err(_) => div().into_any_element(),
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        match (require(Item::AppMenus, window), cx.try_global::<AppMenus>()) {
+            (Ok(Drawn::Fallback), Some(menus)) => fallback::menu_bar(&menus.menus),
+            // macOS's bar is upstream GPUI's; Windows' goes on this window.
+            (Ok(Drawn::Native), Some(_)) if cfg!(windows) => {
+                if let Err(error) = win32::menu_bar(window, cx) {
+                    log::error!("native-ui: the Windows menu bar: {error}");
+                }
+                div().into_any_element()
+            }
+            (Ok(Drawn::Native), _) | (Ok(Drawn::Fallback), None) | (Err(_), _) => {
+                div().into_any_element()
+            }
         }
     }
 }

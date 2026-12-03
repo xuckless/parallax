@@ -4243,11 +4243,14 @@ dependencies = [
  "js-sys",
  "log",
  "parallax",
+ "raw-window-handle",
  "serde_json",
  "thiserror 2.0.21",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "windows 0.62.2",
+ "windows-collections 0.3.2",
 ]
 
 [[package]]
