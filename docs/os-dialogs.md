@@ -32,7 +32,8 @@ with no filters, as macOS, Windows and Linux do.
 
 ## iOS alert (patch [0129](../patches/0129-ios-alert-prompt.patch))
 
-`window.prompt(level, msg, detail, answers, cx)` presents a `UIAlertController` over whatever the window presents:
+`window.prompt(level, msg, detail, answers, cx)` presents a `UIAlertController` from its own window above the app's
+(React Native's RCTAlertController):
 `msg` the title, `detail` the message, answers as actions in order; the tapped one's index is the answer. The cancel
 answer gets the cancel style (only the first: UIKit allows one), the first other answer is `preferredAction`, no
 answers is one "OK" (React Native's RCTAlertManager rules). The level isn't shown (iOS 17 has no severity).

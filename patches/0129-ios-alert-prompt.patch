@@ -1,8 +1,9 @@
 Fill gpui_ios's `PlatformWindow::prompt` with a UIAlertController.
 
-What: `prompt` (which returned `None`, so GPUI drew no alert at all on iOS) presents a `UIAlertController` (`.alert`)
-over whatever the window's view controller already presents: the message is the title, the detail the message, each
-answer an action in order; the tapped action's index is the answer. New `ios/alert.rs`: `alert_actions` decides on
+What: `prompt` (which returned `None`, so GPUI drew its own in-window prompt on iOS) presents a `UIAlertController`
+(`.alert`) as RCTAlertController does: from the root of its own window, one level above alerts in the GPUI window's
+scene, in that window's interface style, the window hidden and released after a tap. The message is the title, the
+detail the message, each answer an action in order; the tapped action's index is the answer. New `ios/alert.rs`: `alert_actions` decides on
 plain values (tested on the host as `ios-pure`), `present` shows it. The prompt level is not shown (UIKit's
 `severity` is iOS 26 only, and the minimum is 17).
 
@@ -16,8 +17,9 @@ works": the window class is gpui_ios's).
 
 Source: ports facebook/react-native packages/react-native/React/CoreModules/RCTAlertManager.mm
 (`alertWithArgs:callback:`) and RCTAlertController.mm @ v0.88.1 (c30b7f86850d47422637a64c70508e7411dbd8ea), MIT
-(LICENSE-REACT-NATIVE; ledger third_party/react-native/PORTED.md). Dropped: RCTAlertController's own alert window
-(GPUI presents from its window's controller), text-field alerts, interface style override, the bridge.
+(LICENSE-REACT-NATIVE; ledger third_party/react-native/PORTED.md). Dropped: text-field alerts (plain, secure,
+login), the destructive and preferred keys (GPUI has neither), the bridge and TurboModule. React Native has no tests
+for these two files at the tag, so the rows are this patch's own.
 
 Test: `answers_become_alert_actions` (six rows). Simulator: `window.prompt` shows the alert and returns the tapped
 button's index (docs/os-dialogs.md).
@@ -50,16 +52,16 @@ index 41761aa..a4d6bb5 100644
  mod events;
 diff --git a/gpui-pre-ios/src/ios/alert.rs b/gpui-pre-ios/src/ios/alert.rs
 new file mode 100644
-index 0000000..91a7fe6
+index 0000000..0e85495
 --- /dev/null
 +++ b/gpui-pre-ios/src/ios/alert.rs
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,197 @@
 +// Ported from facebook/react-native packages/react-native/React/CoreModules/RCTAlertManager.mm
 +// (`alertWithArgs:callback:`) and RCTAlertController.mm @ v0.88.1 (c30b7f86850d47422637a64c70508e7411dbd8ea).
 +// Copyright (c) Meta Platforms, Inc. and affiliates. MIT, see LICENSE-REACT-NATIVE.
 +//! `PlatformWindow::prompt` as a `UIAlertController`: GPUI's answers become alert actions, the tapped one's index is
 +//! the answer. `alert_actions` decides on plain values (no UIKit), so the host tests it (`ios-pure`); `present`
-+//! shows the alert.
++//! shows it as RCTAlertController does, from its own window above the app's.
 +//!
 +//! React Native's rules: a button whose key is the cancel key gets the cancel style, buttons keep their order, no
 +//! buttons is one "OK" (cancel) button, the preferred button is set as `preferredAction`. GPUI has no destructive
@@ -110,36 +112,55 @@ index 0000000..91a7fe6
 +        .collect()
 +}
 +
-+/// Presents the alert over whatever `controller` (the window's) already presents, as RCTAlertController presents
-+/// from its own window's root; GPUI knows its window, so no alert window is made. The receiver gets the tapped
-+/// action's index.
++/// RCTAlertController's `show:` and `hide`: the alert is presented from the root of its own window, one level above
++/// alerts in the GPUI window's scene, in that window's interface style; a tap answers, then hides that window.
 +#[cfg(target_os = "ios")]
 +pub(crate) fn present(
-+    controller: &objc2_ui_kit::UIViewController,
++    key_window: &objc2_ui_kit::UIWindow,
 +    msg: &str,
 +    detail: Option<&str>,
 +    answers: &[PromptButton],
 +) -> futures::channel::oneshot::Receiver<usize> {
 +    use block2::RcBlock;
-+    use objc2::{MainThreadOnly as _, Message as _, rc::Retained};
++    use objc2::{MainThreadOnly as _, rc::Retained};
 +    use objc2_foundation::NSString;
-+    use objc2_ui_kit::{UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle};
++    use objc2_ui_kit::{
++        UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle,
++        UIUserInterfaceStyle, UIViewController, UIWindow, UIWindowLevelAlert,
++    };
 +    use std::{cell::Cell, rc::Rc};
 +
-+    let mtm = controller.mtm();
++    let mtm = key_window.mtm();
 +    let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
 +        Some(&NSString::from_str(msg)),
 +        detail.map(NSString::from_str).as_deref(),
 +        UIAlertControllerStyle::Alert,
 +        mtm,
 +    );
++
++    // RCTAlertController's `alertWindow`.
++    let alert_window = match key_window.windowScene() {
++        Some(scene) => UIWindow::initWithWindowScene(UIWindow::alloc(mtm), &scene),
++        None => UIWindow::new(mtm),
++    };
++    alert_window.setRootViewController(Some(&UIViewController::new(mtm)));
++    // SAFETY: UIKit's constant window level, set before any app code runs.
++    alert_window.setWindowLevel(unsafe { UIWindowLevelAlert } + 1.);
++    let alert_window: Rc<Cell<Option<Retained<UIWindow>>>> = Rc::new(Cell::new(Some(alert_window)));
++
 +    let (done_tx, done_rx) = futures::channel::oneshot::channel();
 +    let done_tx = Rc::new(Cell::new(Some(done_tx)));
 +    for (index, action) in alert_actions(answers).into_iter().enumerate() {
 +        let done_tx = done_tx.clone();
++        let alert_window = alert_window.clone();
 +        let handler = RcBlock::new(move |_action| {
 +            if let Some(done_tx) = done_tx.take() {
 +                done_tx.send(index).ok();
++            }
++            // `hide`.
++            if let Some(window) = alert_window.take() {
++                window.setHidden(true);
++                window.setWindowScene(None);
 +            }
 +        });
 +        let style = match action.style {
@@ -157,11 +178,21 @@ index 0000000..91a7fe6
 +            alert.setPreferredAction(Some(&alert_action));
 +        }
 +    }
-+    let mut presenter: Retained<objc2_ui_kit::UIViewController> = controller.retain();
-+    while let Some(presented) = presenter.presentedViewController() {
-+        presenter = presented;
++
++    // `show:completion:`.
++    let mut style = alert.overrideUserInterfaceStyle();
++    if style == UIUserInterfaceStyle::Unspecified {
++        style = key_window.overrideUserInterfaceStyle();
 +    }
-+    presenter.presentViewController_animated_completion(&alert, true, None);
++    alert.setOverrideUserInterfaceStyle(style);
++    let shown = alert_window.take();
++    if let Some(window) = &shown {
++        window.makeKeyAndVisible();
++        if let Some(root) = window.rootViewController() {
++            root.presentViewController_animated_completion(&alert, true, None);
++        }
++    }
++    alert_window.set(shown);
 +    done_rx
 +}
 +
@@ -223,7 +254,7 @@ index 0000000..91a7fe6
 +    }
 +}
 diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
-index 0e70e2e..37217df 100644
+index 0e70e2e..4dacb32 100644
 --- a/gpui-pre-ios/src/ios/window.rs
 +++ b/gpui-pre-ios/src/ios/window.rs
 @@ -1301,11 +1301,11 @@ impl PlatformWindow for IosWindow {
@@ -238,7 +269,7 @@ index 0e70e2e..37217df 100644
 +        answers: &[PromptButton],
      ) -> Option<futures::channel::oneshot::Receiver<usize>> {
 -        None
-+        Some(super::alert::present(&self.view_controller, msg, detail, answers))
++        Some(super::alert::present(&self.window, msg, detail, answers))
      }
  
      fn activate(&self) {

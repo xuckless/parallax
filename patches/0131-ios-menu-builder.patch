@@ -23,7 +23,8 @@ copied (ledger third_party/react-native-community/PORTED.md). Placement and key 
 `UIMenuBuilder` documentation.
 
 Test: `menus_become_the_menu_bar` (placement, groups, state), `keys_become_key_inputs`,
-`menu_indices_find_their_actions`. Simulator (iPad): the menu bar shows `set_menus`' items (docs/os-dialogs.md).
+`menu_indices_find_their_actions` (react-native-menu has no tests for RCTMenuItem.swift at the tag, so the rows are
+this patch's own). Simulator (iPad): the menu bar shows `set_menus`' items (docs/os-dialogs.md).
 
 Upstream: not filed (patch rule 14).
 

@@ -20,7 +20,8 @@ Source: ports expo/expo packages/expo-document-picker/ios/DocumentPickerModule.s
 plugins/dialog/ios/Sources/DialogPlugin.swift (`saveFileDialog`, the `UTType.item` catch-all) @
 c45784b2b197e82afa8928a3e35c18a4ce4386ad (v2), Apache-2.0. Ledgers third_party/expo and third_party/tauri PORTED.md.
 
-Test: `options_become_open_requests` (five rows), `suggested_names_become_export_sources` (four). Simulator: open
+Test: `options_become_open_requests` (five rows), `suggested_names_become_export_sources` (four). Neither
+expo-document-picker nor Tauri's dialog plugin has tests for these files at the pins, so the rows are this patch's own. Simulator: open
 and save through the pickers (docs/os-dialogs.md).
 
 Upstream: not filed (patch rule 14).
