@@ -236,7 +236,7 @@ class Atspi:
             self.app.kill()
             self.app.wait()
 
-    def nodes(self):
+    def nodes(self, _ids):
         return json.loads(run([sys.executable, "-I", os.path.join(REPO, "scripts", "a11y-atspi.py"), "nodes",
                                str(self.app.pid)]))
 
@@ -309,7 +309,7 @@ class Uia:
         return run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                     os.path.join(REPO, "scripts", "a11y-uia.ps1"), *args])
 
-    def nodes(self):
+    def nodes(self, _ids):
         found = json.loads(self.uia("nodes", self.pid) or "[]")
         # UI Automation's bounds are on screen; the clicks and taps are in the client area's logical px.
         (ox, oy) = self.origin
@@ -356,7 +356,7 @@ class Android:
     def stop(self):
         self.adb("shell", "am", "force-stop", os.environ["WIDGETS_COMPONENT"].split("/")[0])
 
-    def nodes(self):
+    def nodes(self, _ids):
         import html
         import re
         package = os.environ["WIDGETS_COMPONENT"].split("/")[0]
@@ -396,7 +396,9 @@ class Idb:
     accessibility element, where VoiceOver walks in); its view tree (`--api axbridge`) walks into groups but names
     types its own way. So every node the dump leaves out is found in the tree and read with `describe-point` at its
     centre or, when a child covers that, just inside a corner. A node on screen that none of those reach is a
-    container (a group of avatars, a sheet: iOS hit-tests elements only), read from the tree as a group."""
+    container (a group of avatars, a sheet: iOS hit-tests elements only), read from the tree as a group. Each
+    `describe-point` costs up to a second on CI, so only the nodes the caller asks for (`ids`) are read that way; the
+    other backends dump every node at once and ignore `ids`."""
     api, open_verb = "idb", "tap"
     keys = "hid"
     a11y_verbs = {}
@@ -415,7 +417,7 @@ class Idb:
     def stop(self):
         pass
 
-    def nodes(self):
+    def nodes(self, ids):
         elements = json.loads(self.idb("ui", "describe-all"))
         read = {None} | {e.get("AXUniqueId") for e in elements}
         screen = next(e["frame"] for e in elements if e.get("type") == "Application")
@@ -424,7 +426,8 @@ class Idb:
             node = stack.pop()
             stack += (node.get("children") or [])[::-1]
             frame = node.get("frame") or {}
-            if node.get("AXUniqueId") in read or not frame.get("width") or not frame.get("height"):
+            if node.get("AXUniqueId") in read or node.get("AXUniqueId") not in ids or not frame.get("width") \
+                    or not frame.get("height"):
                 continue
             hit = {}
             for fx, fy in self.POINTS:
@@ -503,7 +506,7 @@ class Web:
     def stop(self):
         pass
 
-    def nodes(self):
+    def nodes(self, _ids):
         found = self.call("dump")
         for node in found:
             node["toggled"] = {"true": True, "false": False}.get(node.pop("toggled"))
@@ -598,7 +601,7 @@ class Run:
         end = time.time() + seconds
         while True:
             try:
-                nodes = self.backend.nodes()
+                nodes = self.backend.nodes({row["id"] for row in rows} | {focus})
             except RuntimeError as error:
                 nodes, found = [], [str(error)]
             else:
@@ -621,7 +624,7 @@ class Run:
             return getattr(self.backend, verb)(args[0])
         # The node may still be appearing (a popover fades in): looked for up to 10 s.
         end = time.time() + 10
-        while (node := self.find(self.backend.nodes(), {"id": args[0]})) is None and time.time() < end:
+        while (node := self.find(self.backend.nodes({args[0]}), {"id": args[0]})) is None and time.time() < end:
             time.sleep(0.5)
         if node is None:
             raise RuntimeError(f"{verb}: no node {args[0]}")
