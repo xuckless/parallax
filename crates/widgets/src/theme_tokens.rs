@@ -148,7 +148,8 @@ pub enum ControlSize {
     Large,
 }
 
-/// A control size's metrics: its visible height, inner padding, gap between children and font size.
+/// A control size's metrics: its visible height, inner padding, gap between children and font size. An app changes a
+/// copy of a preset's (`theme.size.control(size)`), so a new field is not a break.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct ControlMetrics {
@@ -160,18 +161,6 @@ pub struct ControlMetrics {
     pub gap: Pixels,
     /// The label's font size.
     pub font_size: Pixels,
-}
-
-impl ControlMetrics {
-    /// One control size's metrics; the theme's presets build theirs with it.
-    pub const fn new(height: Pixels, padding_x: Pixels, gap: Pixels, font_size: Pixels) -> Self {
-        ControlMetrics {
-            height,
-            padding_x,
-            gap,
-            font_size,
-        }
-    }
 }
 
 /// Sizes: control metrics per [`ControlSize`], the touch-target minimum, lines and overlay spacing.
@@ -325,9 +314,24 @@ impl SizeTokens {
     pub const fn neutral(min_touch_target: Pixels) -> Self {
         SizeTokens {
             controls: [
-                ControlMetrics::new(px(28.), px(10.), px(6.), px(13.)),
-                ControlMetrics::new(px(36.), px(16.), px(8.), px(14.)),
-                ControlMetrics::new(px(44.), px(20.), px(8.), px(16.)),
+                ControlMetrics {
+                    height: px(28.),
+                    padding_x: px(10.),
+                    gap: px(6.),
+                    font_size: px(13.),
+                },
+                ControlMetrics {
+                    height: px(36.),
+                    padding_x: px(16.),
+                    gap: px(8.),
+                    font_size: px(14.),
+                },
+                ControlMetrics {
+                    height: px(44.),
+                    padding_x: px(20.),
+                    gap: px(8.),
+                    font_size: px(16.),
+                },
             ],
             min_touch_target,
             border_width: px(1.),

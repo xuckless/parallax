@@ -1231,6 +1231,10 @@ impl Render for Toasts {
                     toasts.pause(PauseReason::Hover, *hovered, window, cx);
                 }
             }))
+            // The stack's hitbox blocks the mouse from what it covers, as every overlay's does: a native view under it
+            // (a web view, an iframe) would otherwise take the clicks (upstream 48293a7). On the region, not each
+            // toast, so the region's own hover (which pauses the countdown) still sees the pointer.
+            .occlude()
             .refine_style(&self.config.style)
             .refine_style(&self.config.parts.resolve(ToastPart::Region, &[]))
             .children(items)

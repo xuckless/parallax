@@ -15,7 +15,8 @@ Toasts::dismiss(window, cx, &"saved".into())?;
 ```
 
 `Toasts` is a [`Root`](widgets-overlays.md) plugin registered by `parallax_widgets::init`, painted above dialogs and
-popups (`TOAST_PRIORITY` 150), below tooltips. Showing an id that shows updates that toast in place (dedupe, Sonner);
+popups (`TOAST_PRIORITY` 150), below tooltips. The stack occludes what it covers, as every overlay does, so a press on
+a toast never reaches a native view or app content under it. Showing an id that shows updates that toast in place (dedupe, Sonner);
 `promise` shows a spinner until the work ends, then updates the same toast.
 
 ## Behaviour
