@@ -14,8 +14,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Pristine copies of other projects: their links point into their own repositories. Add a prefix for a new copy.
-FOREIGN = ("upstream/", "third_party/accesskit/upstream/")
+# Pristine copies of other projects, and templates written into other repositories (`cargo parallax new`): their
+# links point into those repositories. Add a prefix for a new copy or template.
+FOREIGN = ("upstream/", "third_party/accesskit/upstream/", "crates/cli/templates/")
 # docs/*.md longer than this fails (AGENTS.md: aim under 80, split before it grows past). The index is exempt.
 LEAN_LINES = 80
 LEAN_EXEMPT = {"docs/README.md"}

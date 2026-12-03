@@ -43,7 +43,8 @@ the CI the plugin template makes (`docs/plugins.md`).
 ## Docs
 
 [ci-docs-check.py](../scripts/ci-docs-check.py): every relative link and `#anchor` in the repository's own Markdown
-resolves (pristine copies under `upstream/` and `third_party/accesskit/upstream/` excepted), every `docs/*.md` is
+resolves (pristine copies under `upstream/` and `third_party/accesskit/upstream/`, and the templates under
+`crates/cli/templates/`, which link inside the repository they are written to, excepted), every `docs/*.md` is
 listed in [README.md](README.md), and none is over 80 lines (the index excepted). `--test` runs its slug rows. The
 publish hook: on `main`, `scripts/ci-docs-publish.sh` runs once it exists (a site or wiki build).
 
