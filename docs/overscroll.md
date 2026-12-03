@@ -26,7 +26,9 @@ GPUI without Parallax is unchanged.
 // Per container: opt out, or pick another indicator.
 div().id("list").overflow_y_scroll().overscroll(Overscroll::None)
 // Per app: override the row, after the entry point applied it (docs/behaviour.md, "Override").
-parallax::set_gesture_tuning(cx, GestureTuning { overscroll: Overscroll::Glow, ..cx.gesture_tuning() });
+let mut tuning = cx.gesture_tuning();
+tuning.overscroll = Overscroll::Glow;
+parallax::set_gesture_tuning(cx, tuning);
 ```
 
 ## How it works
