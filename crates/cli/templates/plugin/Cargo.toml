@@ -1,0 +1,37 @@
+[package]
+name = "{{name}}"
+description = "A Parallax plugin: a greeting from native code on Android and iOS, from Rust elsewhere."
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["parallax", "gpui"]
+
+[dependencies]
+# The facade only: one version pins a tested set of GPUI and the Parallax crates (Parallax's docs/plugins.md).
+# Never depend on parallax-gpui*, gpui* or parallax-* directly; CI checks it.
+parallax = "{{line}}"
+
+# Native code cargo-parallax compiles into every app that depends on this crate. Paths are relative to this file.
+[package.metadata.parallax.android]
+# Java sources, compiled with the app's.
+java = "android/java"
+# XML placed inside the app's <application>: providers, services, receivers, <meta-data>.
+application = "android/application.xml"
+# R8 keep rules for the Java that Rust calls over JNI; release builds shrink everything else away.
+proguard = "android/proguard-rules.pro"
+# <uses-permission> names.
+# permissions = ["android.permission.VIBRATE"]
+
+[package.metadata.parallax.ios]
+# .swift and .m files, compiled and linked into the app's binary.
+sources = "ios"
+# System frameworks the sources need.
+frameworks = ["Foundation"]
+
+# Keys added to the app's Info.plist (usage descriptions, URL schemes).
+[package.metadata.parallax.ios.info_plist]
+{{class}}Greeting = "from Info.plist"
+
+[workspace]
+members = ["example"]

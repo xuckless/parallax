@@ -10,6 +10,7 @@ mod icon;
 mod ios;
 mod macos;
 mod macos_sign;
+mod new;
 mod plugin;
 mod template;
 mod version;
@@ -127,9 +128,10 @@ const COMMANDS: [Command; 6] = [
 ];
 
 /// Usage lines that are no single command.
-const USAGE_NOTES: [&str; 2] = [
+const USAGE_NOTES: [&str; 3] = [
     "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
     "  cargo parallax run <target> … -- <app args>   (the app's own arguments)",
+    "  cargo parallax new --plugin <name>   (a plugin crate in ./<name>, docs/plugins.md)",
 ];
 
 /// Every command and its flags, one line each, from `COMMANDS`, then `USAGE_NOTES`.
@@ -148,6 +150,11 @@ pub fn usage() -> String {
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // `new` makes a crate, so it runs before there is a parallax.toml to read.
+    if let Some(name) = new::parse(&args) {
+        new::plugin(&std::env::current_dir()?, name?)?;
+        return Ok(());
+    }
     let (command, verb, flags, app_args) = parse(&args, std::env::consts::OS)?;
     let app_dir = std::env::current_dir()?;
     let path = app_dir.join("parallax.toml");
