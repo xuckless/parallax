@@ -7,7 +7,8 @@
 #                                        AutomationId is <name>)
 #   a11y-uia.ps1 nodes <pid>             print the window's elements as one JSON list, for widgets-checks.py: per
 #                                        element its AutomationId, control type, name, value, toggle state, focus and
-#                                        bounds (physical px, relative to the window)
+#                                        bounds (physical px on screen: the caller moves them to the client area, which
+#                                        the window's frame does not start at)
 #   a11y-uia.ps1 listen <pid> <seconds>  print the app's live-region changes for <seconds>, one a line
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
@@ -143,7 +144,6 @@ $window = Window
 switch ($Command) {
     'dump' { Walk $window 0 $window }
     'nodes' {
-        $frame = $window.Current.BoundingRectangle
         $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
         $out = foreach ($element in $all) {
             $c = $element.Current
@@ -155,7 +155,7 @@ switch ($Command) {
                 value = if (Has $element $patterns.value) { $element.GetCurrentPattern($patterns.value).Current.Value } else { $null }
                 toggled = if (Has $element $patterns.toggle) { $element.GetCurrentPattern($patterns.toggle).Current.ToggleState.ToString() -eq 'On' } else { $null }
                 focused = $c.HasKeyboardFocus
-                bounds = if ($box.IsEmpty) { $null } else { @([int]($box.X - $frame.X), [int]($box.Y - $frame.Y), [int]$box.Width, [int]$box.Height) }
+                bounds = if ($box.IsEmpty) { $null } else { @([int]$box.X, [int]$box.Y, [int]$box.Width, [int]$box.Height) }
             }
         }
         ConvertTo-Json -InputObject @($out) -Depth 3 -Compress
