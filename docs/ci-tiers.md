@@ -36,9 +36,9 @@ Branch protection names these four; adding a job means adding it to its tier's `
 ## Plugins
 
 A plugin crate in this repository is one row in `PLUGINS` (`name → directory`, a workspace member). Its matrix row
-runs clippy and tests on the host, clippy for Android, `cargo check` for wasm, then the plugin's own `ci.sh` when it
-has one (Java or Swift checks, cargo-semver-checks). Plugins outside this repository use the CI the plugin template
-makes (`docs/plugins.md`).
+runs check-facade-deps.sh, clippy and tests on the host, clippy for Android, `cargo check` for wasm, then the
+plugin's own `ci.sh` when it has one (Java or Swift checks, cargo-semver-checks). Plugins outside this repository use
+the CI the plugin template makes (`docs/plugins.md`).
 
 ## Docs
 

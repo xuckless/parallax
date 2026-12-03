@@ -33,7 +33,7 @@ older one.
 | api | essentials | ubuntu-latest | the public-API snapshots and cargo-semver-checks on the pinned nightly, the facade-only dependency check ([api-checks.md](api-checks.md)) |
 | gate5-* | core, devices | per target | every example through `cargo parallax` from a clean checkout ([ci-gate5.md](ci-gate5.md)) |
 | essentials-* | essentials, devices | per target | [motion-idle-check.sh](motion-idle-check.md) and [widgets-checks.sh](widgets-checks.md) on linux (`wayland`, `x11`), windows, macos (the demo opens), ios (iPad simulator), web (and [web-back-check.mjs](../scripts/web-back-check.mjs)), android (cached emulator), against a cached build |
-| plugin | plugins | ubuntu-latest | one row per plugin: clippy, tests, Android clippy, wasm check, its `ci.sh` ([ci-tiers.md](ci-tiers.md#plugins)) |
+| plugin | plugins | ubuntu-latest | one row per plugin: the facade-only check, clippy, tests, Android clippy, wasm check, its `ci.sh` ([ci-tiers.md](ci-tiers.md#plugins)) |
 | docs | docs | ubuntu-latest | [ci-docs-check.py](../scripts/ci-docs-check.py): links, index, lean limit ([ci-tiers.md](ci-tiers.md#docs)) |
 | tier core, tier essentials, tier plugins, tier docs | — | ubuntu-latest | the required checks: pass when their tier's jobs passed or were skipped ([ci-tiers.md](ci-tiers.md#required-checks)) |
 

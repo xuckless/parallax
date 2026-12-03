@@ -213,15 +213,9 @@ jobs:
       - run: scripts/api-snapshot.sh --check
       - if: ${{ !cancelled() }}
         run: scripts/semver-check.sh
-      # Apps and plugins depend on the facade only (docs/api-checks.md). The check comes with the facade's work; until
-      # it is in the tree this step says so.
+      # Apps and plugins depend on the facade only, never parallax-gpui* or an inner crate (docs/api-checks.md).
       - if: ${{ !cancelled() }}
-        run: |
-          if [[ -x scripts/check-facade-deps.sh ]]; then
-            scripts/check-facade-deps.sh
-          else
-            echo "::notice::scripts/check-facade-deps.sh is not in this tree yet: the facade dependency check did not run"
-          fi
+        run: scripts/check-facade-deps.sh
 
   # JVM tests of the ported Android Java (docs/android-tests.md). No Rust or build/, so a job of its own.
   java-tests:
@@ -1026,6 +1020,8 @@ jobs:
           echo "AR_aarch64_linux_android=$ndk_bin/llvm-ar" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ndk_bin/aarch64-linux-android28-clang" >> "$GITHUB_ENV"
       - run: scripts/apply-patches.sh
+      # The plugin depends on the facade only (docs/api-checks.md).
+      - run: scripts/check-facade-deps.sh
       - run: |
           cargo clippy --manifest-path "$MANIFEST" --all-targets -- -D warnings
           cargo test --manifest-path "$MANIFEST"
