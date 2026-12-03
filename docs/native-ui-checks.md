@@ -16,7 +16,7 @@ screen reader for every fallback item (a test checks it).
 | Verb | Does |
 |---|---|
 | `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
-| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS), `package:<name>` (Android), `portal:<Method>[:<filter>]` (Linux) |
+| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS), `package:<name>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS) |
 | `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button |
 | `back` | the system back (Android) |
 | `result` `<line>` | the status node reads the line |
@@ -27,8 +27,12 @@ uiautomator2 `AlertHelpers.java` (title `.+:id/(alertTitle|alert_title|custom)$`
 button1 accepts) over `uiautomator dump`; iOS's from WebDriverAgent's `FBAlert.m` (an alert anywhere on screen,
 accept the last button, dismiss the first, reversed for sheets) over idb's `describe-all`. The web's: Playwright's `filechooser` and `download` events and init-script spies
 ([native-ui-web.md](native-ui-web.md)); a row's `browsers` limits it to engines, and `routes` may name `web-chromium` or
-`web-firefox` where a probe answers apart. Windows (UIA from the desktop root) and macOS land with lanes G and F; until
-then those backends skip `os` rows.
+`web-firefox` where a probe answers apart. macOS (`ax`, owner-run: it needs a GUI session) ports appium-mac2-driver's
+element types (`Sheet`, `Dialog`, `Popover`, `Menu`, `Window`, matched by AX role and subrole) and finds them in the
+whole app, menus included; a locator is `<Type>[:<text>]` (`alert:` is a sheet or dialog), dismiss is Escape (mac2's
+`macos: keys`), accept the last button (FBAlert's rule), a label presses that button or menu item
+([native-ui-macos.md](native-ui-macos.md)). Windows (UIA from the desktop root) lands with lane G; until then it skips
+`os` rows.
 
 ## Linux: the portal mock
 
@@ -41,7 +45,7 @@ xdg-desktop-portal's test backend is LGPL, reference only. Never run on a deskto
 
 ```sh
 cargo test -p native-ui-example                     # the table on GPUI's test platform (fallback rows)
-scripts/widgets-checks.sh --app native-ui wayland   # or x11, windows, android, ios, web (widgets-checks-targets.md)
+scripts/widgets-checks.sh --app native-ui wayland   # or x11, windows, android, ios, macos, web (widgets-checks-targets.md)
 ```
 
 `--app native-ui` swaps the demo for the example (an `APPS` row in [widgets-checks.sh](../scripts/widgets-checks.sh));
