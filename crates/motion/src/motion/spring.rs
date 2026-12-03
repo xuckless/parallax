@@ -13,7 +13,8 @@
 // once). Dropped: `clamp` and `scaleZetaToMatchClamps` (per-scalar bounds), the "triggered twice" continuation, the
 // config `velocity` (a motion carries its own; hand one over with `Motion::release`), `checkIfConfigIsValid`'s
 // warnings (its rule is kept: an invalid config skips the animation, landing on the target at once; a NaN is invalid
-// too, where JavaScript's `NaN <= 0` lets it through), `reduceMotion` (per motion, see reduce.rs).
+// too, where JavaScript's `NaN <= 0` lets it through, and so is an infinity), `reduceMotion` (per motion, see
+// reduce.rs).
 
 use std::time::Duration;
 
@@ -123,10 +124,26 @@ impl Spring {
         }
     }
 
+    /// A spring of `damping_ratio` (1 critically damped, below bounces) and `stiffness`, mass 1: Compose's
+    /// `spring(dampingRatio, stiffness)`, Android's `SpringForce`, Flutter's `SpringDescription.withDampingRatio`. It is
+    /// GPUI's `SpringConfig::with_damping_ratio(1., stiffness, damping_ratio)`.
+    pub fn from_ratio_stiffness(damping_ratio: f32, stiffness: f32) -> Spring {
+        SpringConfig::with_damping_ratio(1.0, stiffness, damping_ratio).into()
+    }
+
+    /// A spring whose undamped period is `response` with `damping_fraction` as its damping ratio, mass 1: SwiftUI's
+    /// `spring(response:dampingFraction:)`. Stiffness is (2π / response)², so `response` is the time of one
+    /// oscillation; damping follows from the ratio as in [`Spring::from_ratio_stiffness`].
+    pub fn from_response(response: Duration, damping_fraction: f32) -> Spring {
+        let angular = std::f32::consts::TAU / response.as_secs_f32();
+        Spring::from_ratio_stiffness(damping_fraction, angular * angular)
+    }
+
     /// `checkIfConfigIsValid`: every field the form uses, the mass and the energy threshold must be above zero (a
     /// negative duration can't be written).
     fn check_if_config_is_valid(&self) -> bool {
-        let positive = |value: f32| value > 0.0;
+        // Finite too: a zero `from_response` period gives an infinite stiffness, which would step to NaN.
+        let positive = |value: f32| value > 0.0 && value.is_finite();
         let form = match self.form {
             SpringForm::Physical { stiffness, damping } => positive(stiffness) && positive(damping),
             SpringForm::Duration { damping_ratio, .. } => positive(damping_ratio),
@@ -392,6 +409,42 @@ fn calculate_new_stiffness_to_match_duration(
 mod tests {
     use super::*;
 
+    /// The constructors as GPUI's `SpringConfig` (G12): (name, spring, the config it must equal, its (ω₀, ζ)).
+    #[test]
+    fn constructors_equal_gpuis_spring_config() {
+        let tau = std::f32::consts::TAU;
+        #[rustfmt::skip]
+        let rows: [(&str, Spring, SpringConfig, (f32, f32)); 4] = [
+            // Compose's `Spring.DampingRatioMediumBouncy` at `Spring.StiffnessMedium`.
+            ("ratio and stiffness", Spring::from_ratio_stiffness(0.5, 1500.),
+                SpringConfig::with_damping_ratio(1., 1500., 0.5), (1500f32.sqrt(), 0.5)),
+            ("critically damped", Spring::from_ratio_stiffness(1., 400.),
+                SpringConfig::new(400., 40., 1.), (20., 1.)),
+            // SwiftUI's default `spring()`: response 0.55 s, damping fraction 0.825.
+            ("response and fraction", Spring::from_response(Duration::from_millis(550), 0.825),
+                SpringConfig::with_damping_ratio(1., (tau / 0.55).powi(2), 0.825), (tau / 0.55, 0.825)),
+            ("a one-second period", Spring::from_response(Duration::from_secs(1), 1.),
+                SpringConfig::new(tau * tau, 2. * tau, 1.), (tau, 1.)),
+        ];
+        for (name, spring, config, (omega, zeta)) in rows {
+            let close = |a: f32, b: f32| (a - b).abs() <= 1e-3 * b.abs().max(1.);
+            // A duration form fails every comparison below.
+            let (stiffness, damping) = match spring.form {
+                SpringForm::Physical { stiffness, damping } => (stiffness, damping),
+                SpringForm::Duration { .. } => (f32::NAN, f32::NAN),
+            };
+            let got = SpringConfig::new(stiffness, damping, spring.mass);
+            assert!(
+                close(got.stiffness, config.stiffness)
+                    && close(got.damping, config.damping)
+                    && close(got.mass, config.mass),
+                "{name}: {got:?} vs {config:?}"
+            );
+            let (w, z) = got.canonical();
+            assert!(close(w, omega) && close(z, zeta), "{name}: ({w}, {z})");
+        }
+    }
+
     /// Runs a spring on one value at 60 Hz until it settles; returns the frames.
     fn run(spring: Spring, from: f32, velocity: f32, to: f32) -> Vec<Frame<f32>> {
         let mut driver = spring.driver(from, velocity, to);
@@ -457,7 +510,7 @@ mod tests {
 
     #[test]
     fn an_invalid_config_skips_to_the_target() {
-        // (field made invalid, the spring): `checkIfConfigIsValid` rows, plus NaN.
+        // (field made invalid, the spring): `checkIfConfigIsValid` rows, plus NaN and infinity.
         let physical = |stiffness, damping, mass, energy_threshold| Spring {
             form: SpringForm::Physical { stiffness, damping },
             mass,
@@ -486,6 +539,10 @@ mod tests {
             ("dampingRatio 0", duration(0.0)),
             ("dampingRatio negative", duration(-0.5)),
             ("duration 0", Spring::with_duration(Duration::ZERO, 1.0)),
+            (
+                "response 0: infinite stiffness",
+                Spring::from_response(Duration::ZERO, 1.0),
+            ),
         ];
         for (name, spring) in rows {
             let frames = run(spring, 0.0, 0.0, 100.0);

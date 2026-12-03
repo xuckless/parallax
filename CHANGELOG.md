@@ -7,6 +7,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- parallax-motion: `Spring::from_ratio_stiffness(damping_ratio, stiffness)` (Compose, Android `SpringForce`) and
+  `Spring::from_response(response, damping_fraction)` (SwiftUI), mass 1, equal to GPUI's
+  `SpringConfig::with_damping_ratio` (docs/motion-values.md).
+
+### Changed
+
+- parallax-motion: a spring with an infinite field (a zero `from_response` period) is invalid and lands on its target
+  at once, like one with a NaN field.
+
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 
 Additive on the 0.4 line. Fork `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.3.g0ad6d70 (Zed `0ad6d70`, patches
