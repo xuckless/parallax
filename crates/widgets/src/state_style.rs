@@ -344,6 +344,36 @@ mod tests {
         );
     }
 
+    /// G14: a part's material per state, already expressible: a slider thumb that turns to glass while pressed
+    /// (dragged) and back. (name, active states, the thumb's backdrop)
+    #[test]
+    fn a_part_turns_to_glass_in_a_state() {
+        use crate::SliderPart;
+        use gpui::{Backdrop, BackdropMaterial};
+        let lens = BackdropMaterial::clear();
+        let styles = StyleSheet::default()
+            .part(SliderPart::Thumb, |s| s.opacity(1.))
+            .part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(lens));
+        let rows: [(&str, &[State], Option<Backdrop>); 3] = [
+            ("at rest: solid", &[], None),
+            (
+                "pressed: glass",
+                &[State::Pressed],
+                Some(Backdrop::Material(lens)),
+            ),
+            (
+                "pressed while focused: still glass",
+                &[State::FocusVisible, State::Pressed],
+                Some(Backdrop::Material(lens)),
+            ),
+        ];
+        for (name, active, backdrop) in rows {
+            let style = styles.resolve(SliderPart::Thumb, active);
+            assert_eq!(style.backdrop, backdrop, "{name}");
+            assert_eq!(style.opacity, Some(1.), "{name}: the base row stays");
+        }
+    }
+
     /// gpui-base's four `resolve_style` tests as rows: (name, instance, active states, expected opacity).
     #[test]
     fn resolve_style_layers_states_over_the_instance() {

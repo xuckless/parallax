@@ -33,6 +33,11 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   beside `surface` and `scrim`; every surface widget paints its role.
 - parallax-widgets: `ButtonPart::Label` and `ButtonPart::Icon` with `Button::label` and `Button::icon`;
   `SegmentedPart::Label` and `SegmentedPart::Icon` with `SegmentItem::icon`; `ControlMetrics::icon_size`.
+- parallax-widgets: `Material::Backdrop(BackdropMaterial)` paints a surface as glass or frost (GPUI's
+  `Style.backdrop`), falling back to its `fallback` colour by the window's material tier; `Material::frosted(colour)`
+  (the house finish over a colour), `Material::background()`, `MaterialTokens::frosted`.
+- parallax-motion: `Lerp for BackdropMaterial` (every field), so `Tween<BackdropMaterial>` is an
+  `Animatable<BackdropMaterial>`: glass arrives or changes under any `Motion<f32>` progress.
 - parallax-motion: `Spring::from_ratio_stiffness(damping_ratio, stiffness)` (Compose, Android `SpringForce`) and
   `Spring::from_response(response, damping_fraction)` (SwiftUI), mass 1, equal to GPUI's
   `SpringConfig::with_damping_ratio` (docs/motion-values.md).
@@ -42,6 +47,10 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - parallax-widgets: every widget's text follows the OS text scale (tooltips, menus, dialogs, calendars, select
   lists, time and date fields and toggle labels did not). A dialog's title is the `title` role (17 px semibold, was
   16 px), a tab bar badge the `caption_small` role (11 px, was 10.2).
+- parallax-widgets: the neutral theme's raised surfaces and bars (`surface`, `bar`, `sheet`, `menu`, `popover`,
+  `tooltip`, `toast`, `sidebar`) are the house frosted finish (`MaterialTokens::frosted`, owner decision), falling
+  back by GPU tier to the colours they had; they look solid until a renderer draws backdrops. The scrim and control
+  thumbs stay solid.
 - parallax-motion: a spring with an infinite field (a zero `from_response` period) is invalid and lands on its target
   at once, like one with a NaN field.
 

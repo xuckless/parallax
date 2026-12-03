@@ -28,11 +28,22 @@ value, the widgets that read it in this table.
 ## Material roles
 
 `MaterialTokens` holds one `Material` per surface role; widgets paint their role with the crate's `material(m)`.
+`Material::Solid(colour)` paints a background. `Material::Backdrop(BackdropMaterial)` paints GPUI's `Style.backdrop`
+([material.md](material.md)): glass or frost from what is behind it, as much as the window's material tier draws.
+The Solid tier (a renderer without backdrops, reduced transparency, the app's cap) draws its `fallback` colour.
+`fill()` is the colour at the plainest (a solid's, a backdrop's fallback); `background()` is what the widget paints
+under its own tints (none for a backdrop: an app bar's scrolled-under tint fades in over the glass).
 
-| Role | Painted by | Neutral (`MaterialTokens::solid`) |
+The neutral preset (`MaterialTokens::frosted`, owner decision) gives each raised surface and bar the house finish,
+`Material::frosted(colour)`: `BackdropMaterial::glass()` with its milk tinted toward the role's colour and that colour
+as the fallback, so it looks exactly like `MaterialTokens::solid` until the renderers draw backdrops. The scrim and
+control thumbs stay solid. A part's material can change per state like any style (a thumb turning to glass while
+pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(BackdropMaterial::clear()))`).
+
+| Role | Painted by | Neutral (`frosted`: glass over, falling back to) |
 |---|---|---|
 | `surface` | centred dialog | `colors.surface` |
-| `scrim` | the dimmed layer behind a modal | `colors.overlay` |
+| `scrim` | the dimmed layer behind a modal | `colors.overlay` (solid) |
 | `bar` | app bar at rest (it tints over it while content scrolls under), tab bar | `colors.background` |
 | `sheet` | a dialog presented from an edge | `colors.surface` |
 | `menu` | menus, select and combobox lists | `colors.surface` |
@@ -40,7 +51,6 @@ value, the widgets that read it in this table.
 | `tooltip` | tooltips | `colors.surface` |
 | `toast` | a neutral toast (a status toast paints its status colour) | `colors.foreground` |
 | `sidebar` | apps and looks (no widget draws a sidebar yet) | `colors.background` |
-| `control` | slider thumb, segmented control thumb | `colors.background` |
+| `control` | slider thumb, segmented control thumb | `colors.background` (solid) |
 
-`Material::Solid(colour)` is one colour; `fill()` returns the colour a surface falls back to. To add a role: a field,
-its neutral row, the widgets that paint it here.
+To add a role: a field, its rows in `solid` and `frosted`, the widgets that paint it here.

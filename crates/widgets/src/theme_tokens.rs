@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-use gpui::{BoxShadow, Hsla, Pixels, Styled, hsla, point, px};
+use gpui::{BackdropMaterial, BoxShadow, Hsla, Pixels, Styled, hsla, point, px, transparent_black};
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
 use crate::text_field::CursorBlink;
@@ -510,23 +510,44 @@ impl MotionTokens {
 pub enum Material {
     /// One opaque or translucent colour.
     Solid(Hsla),
+    /// Glass or frost drawn from what is behind the surface (fork patch 0150, docs/material.md). How much of it
+    /// draws is the window's material tier; the Solid tier, a GPU that draws no backdrops and reduced transparency
+    /// draw its `fallback` colour.
+    Backdrop(BackdropMaterial),
 }
 
 impl Material {
-    /// The colour a widget fills the surface with.
+    /// The colour the surface shows at its plainest: a solid's colour, a backdrop's fallback.
     pub fn fill(self) -> Hsla {
         match self {
             Material::Solid(tint) => tint,
+            Material::Backdrop(material) => material.fallback,
         }
+    }
+
+    /// The colour painted as the surface's background: a solid's colour, none for a backdrop, which paints itself
+    /// (an app bar's scrolled-under tint fades in over it from here).
+    pub fn background(self) -> Hsla {
+        match self {
+            Material::Solid(tint) => tint,
+            Material::Backdrop(_) => transparent_black(),
+        }
+    }
+
+    /// The house finish over `colour`: the owner's glass shader's `GLASS` row, its milk tinted toward `colour`,
+    /// which is also what the Solid tier draws.
+    pub const fn frosted(colour: Hsla) -> Self {
+        Material::Backdrop(BackdropMaterial::glass().tint(colour).fallback(colour))
     }
 }
 
 /// Paints a surface with its theme material.
 pub(crate) trait MaterialExt: Styled + Sized {
-    /// `material` as this element's surface.
+    /// `material` as this element's surface: a solid as its background, a backdrop as GPUI's `Style.backdrop`.
     fn material(self, material: Material) -> Self {
         match material {
             Material::Solid(tint) => self.bg(tint),
+            Material::Backdrop(material) => self.backdrop(material),
         }
     }
 }
@@ -561,6 +582,23 @@ pub struct MaterialTokens {
 }
 
 impl MaterialTokens {
+    /// The neutral preset's materials: the house frosted finish over each raised surface and bar (each `solid`
+    /// role's colour, so the Solid tier looks as `solid` does), the scrim and control thumbs solid.
+    pub const fn frosted(colors: &ColorTokens) -> Self {
+        let solid = Self::solid(colors);
+        MaterialTokens {
+            surface: Material::frosted(colors.surface),
+            bar: Material::frosted(colors.background),
+            sheet: Material::frosted(colors.surface),
+            menu: Material::frosted(colors.surface),
+            popover: Material::frosted(colors.surface),
+            tooltip: Material::frosted(colors.surface),
+            toast: Material::frosted(colors.foreground),
+            sidebar: Material::frosted(colors.background),
+            ..solid
+        }
+    }
+
     /// Solid tints of the palette: `surface` for raised surfaces, `overlay` for the scrim, `background` for bars,
     /// the sidebar and control thumbs, `foreground` for a neutral toast (Material's inverse snack bar).
     pub const fn solid(colors: &ColorTokens) -> Self {
@@ -609,5 +647,69 @@ mod tests {
         let heights = [ControlSize::Small, ControlSize::Medium, ControlSize::Large]
             .map(|size| sizes.control(size).height);
         assert_eq!(heights, [px(28.), px(36.), px(44.)]);
+    }
+
+    /// The neutral preset's materials (owner: the house frosted finish by default): (role, frosted or solid). Every
+    /// role falls back to its `solid` colour, so a GPU that draws no backdrops shows the solid preset.
+    #[test]
+    fn neutral_materials_frost_raised_surfaces_and_fall_back_to_solid() {
+        let colors = ColorTokens::NEUTRAL_DARK;
+        let (frosted, solid) = (
+            MaterialTokens::frosted(&colors),
+            MaterialTokens::solid(&colors),
+        );
+        let rows = [
+            ("surface", frosted.surface, solid.surface, true),
+            ("scrim", frosted.scrim, solid.scrim, false),
+            ("bar", frosted.bar, solid.bar, true),
+            ("sheet", frosted.sheet, solid.sheet, true),
+            ("menu", frosted.menu, solid.menu, true),
+            ("popover", frosted.popover, solid.popover, true),
+            ("tooltip", frosted.tooltip, solid.tooltip, true),
+            ("toast", frosted.toast, solid.toast, true),
+            ("sidebar", frosted.sidebar, solid.sidebar, true),
+            ("control", frosted.control, solid.control, false),
+        ];
+        for (role, material, solid, glass) in rows {
+            assert_eq!(matches!(material, Material::Backdrop(_)), glass, "{role}");
+            assert_eq!(
+                material.fill(),
+                solid.fill(),
+                "{role}: the Solid tier's colour"
+            );
+            let expected = match glass {
+                true => transparent_black(),
+                false => solid.fill(),
+            };
+            assert_eq!(
+                material.background(),
+                expected,
+                "{role}: the background it paints"
+            );
+        }
+    }
+
+    /// A material on an element (G30, G14's paint half): a solid is its background, a backdrop is GPUI's
+    /// `Style.backdrop` with no background of its own. (name, material, background, backdrop)
+    #[test]
+    fn a_material_paints_as_a_background_or_a_backdrop() {
+        let colour = hsla(0.5, 0.5, 0.5, 1.);
+        let glass = BackdropMaterial::glass();
+        let rows = [
+            ("solid", Material::Solid(colour), Some(colour), None),
+            (
+                "backdrop",
+                Material::Backdrop(glass),
+                None,
+                Some(gpui::Backdrop::Material(glass)),
+            ),
+        ];
+        for (name, material, background, backdrop) in rows {
+            let style = crate::StateStyle::default()
+                .material(material)
+                .into_refinement();
+            assert_eq!(style.background, background.map(Into::into), "{name}");
+            assert_eq!(style.backdrop, backdrop, "{name}");
+        }
     }
 }

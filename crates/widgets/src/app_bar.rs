@@ -17,6 +17,7 @@ use crate::{
     StyleSheet, StyledExt as _,
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
 };
 
 /// An app bar's pieces, for [`AppBar::part`] and [`AppBar::part_state`].
@@ -318,7 +319,7 @@ impl RenderOnce for AppBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, nav) = (theme.colors, theme.size, theme.size.nav);
-        let (title_role, large_role, bar) =
+        let (title_role, large_role, bar_material) =
             (theme.text.title, theme.text.display, theme.material.bar);
         let parts = theme.styles.app_bar.then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
@@ -345,7 +346,7 @@ impl RenderOnce for AppBar {
         let looks = |layout: Layout| {
             let tint = match layout.scrolled_under {
                 true => colors.secondary,
-                false => bar.fill(),
+                false => bar_material.background(),
             };
             (tint, if layout.toolbar_title { 1. } else { 0. })
         };
@@ -521,6 +522,7 @@ impl RenderOnce for AppBar {
             .pl(safe.left)
             .pr(safe.right)
             .h(safe.top + layout.bar + layout.large)
+            .material(bar_material)
             .bg(tint)
             .text_color(colors.foreground)
             // A bar `EnterAlways` has hidden keeps no line behind.

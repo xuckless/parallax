@@ -95,7 +95,7 @@ impl Theme {
             radius: RadiusTokens::NEUTRAL,
             shadow: ShadowTokens::elevations(colors.shadow),
             motion: MotionTokens::neutral(),
-            material: MaterialTokens::solid(&colors),
+            material: MaterialTokens::frosted(&colors),
             lists: ListTokens::neutral(behaviour.target),
             feedback: FeedbackTokens::neutral(appearance, &colors),
             color_picker: ColorPickerTokens::NEUTRAL,
