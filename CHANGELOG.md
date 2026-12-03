@@ -73,7 +73,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Linux X11: a visible window's refresh timer ticked at the display's rate while idle (fork patch 0133, gpui_apple's
   frame demand ported): it parks after a tick with nothing to draw and GPUI wakes it. An idle window: 68 → 8
   wakeups/s, 0.3 → 0.0 % CPU, as on Wayland.
-- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.3.g0ad6d70` (patches 0132, 0133).
+- Web: replacing a field's selection with text that starts or ends like it dropped the shared characters (select all
+  of `#3B82F6`, type `#ff0000`: the field read `ff0000`): the IME mirror's edit now lands relative to the selection
+  at both ends (fork patch 0134).
+- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.3.g0ad6d70` (patches 0132–0134).
 
 - `parallax-motion`: `Motion::to` with the target the motion rests at or already heads to is a no-op (Flutter's
   `animateTo` and implicit-animation rule). It restarted the motion, so a view that retargets on every render, as
