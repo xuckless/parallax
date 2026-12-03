@@ -20,7 +20,7 @@ doesn't know, one that failed (logged once) or one reading a backdrop that wasn'
 fallback material: the fallback colour in the element's shape. A shader that calls `backdrop` shares the built-in
 material's capture and pyramid: its batch is a capture step like a backdrop batch (`backdrop::reads` in patch 0151's
 wgpu code, `backdrop_plan::reads` in patch 0153's Direct3D 11 code: one rule each for planning, the reuse hash, the
-opaque-pass cut and drawing). On Metal it draws its fallback until patch 0152 lands. Shaders read the pyramid with
+opaque-pass cut and drawing). Patch 0152's Metal renderer doesn't share its capture yet: there such a shader draws its fallback. Shaders read the pyramid with
 `textureLoad` (no sampler: naga's HLSL samplers need a sampler heap D3D11 lacks). Custom materials drawn under a
 later capture feed its reuse hash with their uniforms and shader.
 
@@ -28,10 +28,10 @@ Why a patch: the scene, `Style`'s backdrop and the renderers' batch loops are GP
 be ordered by the scene among the other primitives. New code is in new files (`material_shader.rs`, the two WGSL
 files, `custom_material.rs` per renderer); upstream files get small hooks.
 
-Needs patches 0150, 0151 and 0153. Upstream: not filed (patch rule 14). Docs: docs/material-shaders.md.
+Needs patches 0150 to 0153. Upstream: not filed (patch rule 14). Docs: docs/material-shaders.md.
 
 diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
-index b4ff3af..72acdeb 100644
+index 02e6a69..684d345 100644
 --- a/gpui-pre-apple/src/metal_renderer.rs
 +++ b/gpui-pre-apple/src/metal_renderer.rs
 @@ -34,6 +34,8 @@ use parking_lot::Mutex;
@@ -43,7 +43,7 @@ index b4ff3af..72acdeb 100644
  #[cfg(not(feature = "runtime_shaders"))]
  const SHADERS_METALLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shaders.metallib"));
  #[cfg(feature = "runtime_shaders")]
-@@ -146,6 +148,8 @@ pub struct MetalRenderer {
+@@ -150,6 +152,8 @@ pub struct MetalRenderer {
      /// rendering headlessly without reading pixels back.
      #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
      headless_render_target: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
@@ -52,7 +52,7 @@ index b4ff3af..72acdeb 100644
  }
  
  impl MetalRenderer {
-@@ -412,6 +416,7 @@ impl MetalRenderer {
+@@ -418,6 +422,7 @@ impl MetalRenderer {
              core_video_texture_cache,
              #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
              headless_render_target: None,
@@ -60,19 +60,21 @@ index b4ff3af..72acdeb 100644
          })
      }
  
-@@ -743,6 +748,8 @@ impl MetalRenderer {
+@@ -754,6 +759,8 @@ impl MetalRenderer {
              .context("creating command buffer")?;
          let alpha = if self.opaque { 1. } else { 0. };
          let depth_texture = self.depth_texture_matching(texture)?;
 +        self.custom_materials
 +            .prepare(&self.device, scene, MTLPixelFormat::BGRA8Unorm);
  
-         let command_encoder = new_command_encoder_for_texture(
+         let mut command_encoder = new_command_encoder_for_texture(
              &command_buffer,
-@@ -851,6 +858,18 @@ impl MetalRenderer {
-                 // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
-                 // holds none for this renderer.
-                 PrimitiveBatch::Backdrops(_) => {}
+@@ -865,6 +872,20 @@ impl MetalRenderer {
+                         znear,
+                     )?;
+                 }
++                // A shader that reads the backdrop draws its fallback here until this renderer shares its
++                // capture with custom materials.
 +                PrimitiveBatch::CustomMaterials { shader, range } => self.custom_materials.draw(
 +                    &command_encoder,
 +                    scene,
