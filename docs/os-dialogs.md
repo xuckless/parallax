@@ -51,8 +51,9 @@ window is freed after a tap, or when its scene disconnects with the alert still 
 | same, directories only | `public.folder`, in place | the folder, security-scoped |
 | `prompt_for_new_path(_filtered)` | exports an empty file named after the suggestion (`asCopy:YES`) | where the user put it, security-scoped: write it there |
 
-Cancel or a swipe down answers `Ok(None)`; a call while a picker is up answers an error. iOS exports an existing
-file, so save filters don't apply. Security-scoped access lasts until the app exits.
+Cancel or a swipe down answers `Ok(None)`; a call while a picker is up answers an error. The picker goes over the
+topmost presented controller that is not being dismissed. iOS exports an existing file, so save filters don't
+apply. Security-scoped access lasts until the app exits (GPUI's answer is a path, with no later point to stop it).
 
 ## iPad menu bar (patch [0131](../patches/0131-ios-menu-builder.patch))
 
