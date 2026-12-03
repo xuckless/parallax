@@ -228,10 +228,23 @@ weston_setup() {
   on_weston meson devenv -C "$weston_build" weston --backend=headless --renderer=pixman --shell=kiosk \
     --width=400 --height=700 --scale="$weston_scale" \
     --socket=parallax-weston --debug --modules="$weston_build/tests/test-plugin.so" "$@" >"$work/weston.log" 2>&1 &
-  trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$weston_runtime"' EXIT
+  trap weston_stop EXIT
   for _ in {1..30}; do [[ -S $weston_runtime/parallax-weston ]] && return 0; sleep 1; done
   echo "record-traces: Weston never started, see $work/weston.log" >&2
   return 1
+}
+# Stops this shell's jobs with every process under them: a job runs `env`, then `meson devenv`, which runs Weston as
+# its child and does not pass a signal on, so killing the job alone left Weston running. Then removes Weston's
+# runtime directory.
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" || true); do kill_tree "$child"; done
+  kill "$1" 2>/dev/null || true
+}
+weston_stop() {
+  local job
+  for job in $(jobs -p); do kill_tree "$job"; done
+  rm -rf "$weston_runtime"
 }
 # Relaunches hello with `env` arguments that pick the display server.
 weston_launch() {

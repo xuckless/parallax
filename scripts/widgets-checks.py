@@ -275,14 +275,14 @@ class Atspi:
 
 class Uia:
     """Windows (Git Bash): WIDGETS_BIN the demo's .exe and TOUCH_INJECT the tool's (Windows paths). touch-inject
-    launches, raises and drives the window in its logical px; UI Automation reports physical px, divided here by
-    the window's scale."""
+    launches, raises and drives the window in its client area's logical px; UI Automation reports physical px on
+    screen, moved here to the client area (touch-inject's `client-origin`) and divided by the window's scale."""
     api, open_verb = "uia", "click"
     keys = "vk"
     a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}"}
 
     def __init__(self):
-        self.pid, self.scale = None, 1.0
+        self.pid, self.scale, self.origin = None, 1.0, [0.0, 0.0]
 
     def inject(self, *args):
         return run([os.environ["TOUCH_INJECT"], *args])
@@ -300,6 +300,7 @@ class Uia:
         time.sleep(2)
         self.inject(self.pid, "raise")
         self.scale = float(self.inject(self.pid, "scale"))
+        self.origin = [float(v) for v in self.inject(self.pid, "client-origin").split()]
 
     def stop(self):
         if self.pid:
@@ -311,9 +312,12 @@ class Uia:
 
     def nodes(self):
         found = json.loads(self.uia("nodes", self.pid) or "[]")
+        # UI Automation's bounds are on screen; the clicks and taps are in the client area's logical px.
+        (ox, oy) = self.origin
         for node in found:
             if node.get("bounds"):
-                node["bounds"] = [v / self.scale for v in node["bounds"]]
+                x, y, w, h = node["bounds"]
+                node["bounds"] = [(x - ox) / self.scale, (y - oy) / self.scale, w / self.scale, h / self.scale]
         return found
 
     def click(self, x, y):
