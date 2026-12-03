@@ -57,6 +57,7 @@ release binary and builds cargo-public-api (cached).
 ## Facade-only dependencies
 
 Apps and plugins depend on `parallax` only. [check-facade-deps.sh](../scripts/check-facade-deps.sh) reads `cargo
-metadata` and fails when a member under `examples/` or `plugins/`, or one with `[package.metadata.parallax]`, depends on
-`parallax-gpui*` or a crate behind the facade (`--manifest-path` for a plugin outside the workspace). CI runs it in the
-`api` job (essentials) and in each `plugin` row.
+metadata` and fails when a workspace member (outside this repository's `crates/`) depends on `parallax-gpui*` or a
+crate behind the facade (`--manifest-path` for a plugin outside the workspace: every member, its example app too;
+[facade.md](facade.md#the-check)). CI runs it, after its `--test` rows, in the `api` job (essentials) and in each
+`plugin` row.
