@@ -7,6 +7,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- Tooling: Gate 10's screenshot harness (docs/presets-checks.md). `crates/shot-diff` (dev-only) ports pixelmatch,
+  scikit-image's CIEDE2000 and SSIM, and Playwright's stable-screenshot rule and comparator; examples/widgets gains a
+  Gallery screen (every widget in its static states) and `--look` / `--appearance` launch options (the web reads
+  them from the page's query); the check tables gain a `shot` step; `scripts/presets-checks.sh host` compares the
+  Gallery rendered headless with committed goldens, and `scripts/presets-checks.sh <target>` crops each widget by its
+  accessibility bounds and measures it against itself (the noise floor) and against a reference app (refapps/, a
+  Jetpack Compose Material 3 pilot). CI: the goldens in `essentials-linux`, a `presets` job on nightly, main and
+  tags (docs/ci-tiers.md).
+
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 
 Additive on the 0.4 line. Fork `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.3.g0ad6d70 (Zed `0ad6d70`, patches
