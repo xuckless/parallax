@@ -9,6 +9,55 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-native-ui` on macOS (docs/native-ui-macos.md): `popup_menu`, `.native_context_menu` and
+  `action_sheet` as NSMenus, `pick_date` as an NSDatePicker popover, `share` through NSSharingServicePicker and
+  `pick_colour` through NSColorPanel. Ported from GPUI Kit, react-native-macos and Chromium.
+- New plugin `parallax-native-ui` (docs/native-ui.md): `alert`, `action_sheet`, `popup_menu`,
+  `.native_context_menu`, `set_app_menus` with an in-window `AppMenuBar`, `pick_date`, `share`, `pick_files`,
+  `pick_images`, `save_file` (with `PathFilter`s), `pick_colour`, `route(Item)`; one presentation at a time
+  (`Error::Busy`). The OS's UI where Parallax drives it today (macOS and Windows alerts and file dialogs, the Linux
+  portal, the macOS menu bar), parallax-widgets fallbacks elsewhere; Wave 21's lanes add the rest. Apps add
+  `parallax-native-ui = "0.4"` beside `parallax`.
+- `parallax-native-ui` on the web (docs/native-ui-web.md): `pick_files` and `pick_images` through a file input
+  (`accept` from the filters), `save_file` through `showSaveFilePicker` or an `<a download>`, `pick_date` and
+  `pick_colour` through `showPicker()` (opaque colours) and `share` through `navigator.share` where the browser has
+  them (route probes; the widgets fallbacks otherwise); a call outside user activation answers
+  `Error::NeedsUserActivation`. Ported from file_selector_web, share_plus_web and rfd.
+- `parallax-native-ui` on Android (docs/native-ui-android.md): `action_sheet` as the list dialog, `popup_menu` and
+  `.native_context_menu` as `PopupMenu` (the context menu after a long press), `pick_date` as the date and time
+  dialogs (DateTime: the day, then the time), `share` through the chooser with files as content URIs (a ported
+  `FileProvider`; the plugin adds its `<provider>`), `pick_images` through the photo picker; `alert`, `pick_files`
+  and `save_file` now use parallax-android's dialogs. Ported from React Native, Expo, react-native-menu,
+  datetimepicker, image-picker and AndroidX. `ParallaxActivity.dialogModule()` (Java) lets plugins show their
+  dialogs through the Activity's one `DialogModule`.
+
+- Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
+  `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
+  (patch 0128; additive, the old methods are unchanged). docs/os-dialogs.md.
+- Android: `Window::prompt` is a native `AlertDialog` (React Native's DialogModule, ported), `open_url` opens links
+  (Flutter's UrlLauncher), and the file prompts use the storage access framework with filters (picks copied to the
+  cache, saves written back). Plugins get `ParallaxActivity.addActivityResultListener` / `addOnDestroyListener`
+  (Java, Flutter's ActivityPluginBinding shape). New `parallax_android::Error::Busy` / `Documents` variants
+  (additive: `Error` is `#[non_exhaustive]`). docs/android-dialogs.md, docs/plugins.md.
+
+- `parallax::widgets::ColorPicker` and `ColorPickerState` (docs/widgets-color-picker.md): a saturation × brightness
+  area, hue and optional alpha sliders, a hex field and named swatches, by keyboard (React Aria's area keys), pointer,
+  touch and screen reader (a slider per area channel with React Aria's value text, a list box of swatches);
+  `ColorPickerEvent::{Change, Release}`, `ColorPickerPart` × `State` styles, `ColorPickerMotion`, and the theme's
+  `theme.color_picker` (`ColorPickerTokens`). Ported from GPUI Kit's `color_picker.rs`. Additive.
+- Fork, iOS: `window.prompt` shows a `UIAlertController` (patch 0129), file open and save go through
+  `UIDocumentPickerViewController` (patch 0130), and `set_menus` fills the iPad menu bar, with `get_menus` and
+  `on_app_menu_action` (patch 0131). They answered `None`, an error or nothing before.
+- `cargo-parallax`: a plugin's `ios.sources` also compiles `.mm` (Objective-C++) files, by `clang++`, and links
+  libc++ when it has one, so React Native's `.mm` modules port as they are. docs/plugins.md.
+- `parallax-native-ui` on iOS (docs/native-ui-ios.md): the alert, action sheet (iPad popover at its anchor),
+  popup and context menus (`UIEditMenuInteraction`; the context menu on GPUI's long press), `pick_date`
+  (`UIDatePicker` in a sheet or iPad popover), `share` (`UIActivityViewController`, text, link and files),
+  `pick_images` (`PHPickerViewController`, picks copied to tmp), `pick_colour` (`UIColorPickerViewController`) and
+  the file pickers and iPad menu bar of patches 0129–0131 are the OS's now. Ported from React Native's
+  `RCTActionSheetManager.mm`, react-native-menu, react-native-datetimepicker and react-native-image-picker. New
+  `Error::Invalid` (additive: `#[non_exhaustive]`): `pick_date` with `min` after `max` (datetimepicker's rule).
+- `scripts/widgets-checks.sh` runs on macOS's bash 3.2 again (its app table is a `case`).
 - `parallax::gpui`: `Window::paint_animation(paint, cx)` (fork patch 0132): a paint closure the window calls again
   before each present that has nothing else to draw, in its place in the scene, so an endless animation renders,
   lays out and paints no view. `Window::simulate_present` (test-support) does what such a present does.

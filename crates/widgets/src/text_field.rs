@@ -444,6 +444,11 @@ impl TextField {
         }
     }
 
+    /// Whether the field is editable, read-only or disabled (a widget holding the field follows its own state).
+    pub(crate) fn editing_mode(&self) -> Editing {
+        self.editing
+    }
+
     /// Makes the field editable, read-only or disabled; a field disabled while focused gives up focus.
     pub fn set_editing(&mut self, editing: Editing, window: &mut Window, cx: &mut Context<Self>) {
         self.editing = editing;

@@ -154,14 +154,15 @@ impl PlatformWindow for AndroidWindow {
             .set_framework_handles_back(&self.window, framework_handles_back);
     }
 
+    // An AlertDialog (docs/android-dialogs.md). Android has no alert levels, so `level` is not shown.
     fn prompt(
         &self,
         _level: PromptLevel,
-        _msg: &str,
-        _detail: Option<&str>,
-        _answers: &[PromptButton],
+        msg: &str,
+        detail: Option<&str>,
+        answers: &[PromptButton],
     ) -> Option<oneshot::Receiver<usize>> {
-        None // Not yet on Android: native dialogs. `None` makes GPUI draw its own prompt.
+        crate::services::prompt(&self.shell, &self.window, msg, detail, answers)
     }
 
     fn activate(&self) {

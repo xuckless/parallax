@@ -787,7 +787,7 @@ jobs:
       - run: scripts/motion-idle-check.sh wayland
       - if: ${{ !cancelled() }}
         run: scripts/motion-idle-check.sh x11
-      # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS).
+      # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS) and the macOS OS-UI rules (AX_OS_ROWS).
       - run: python3 -I scripts/widgets-checks.py --test
       # Every widget of examples/widgets by keyboard, mouse, touch and screen reader in Weston, read through AT-SPI.
       # Both run even when the first fails.
@@ -1015,6 +1015,185 @@ jobs:
             target/motion-idle-check/
             target/widgets-checks/
 
+  # parallax-native-ui's checks per target (docs/native-ui-checks.md): plugins/native-ui/example/checks/expected.json
+  # through widgets-checks.sh --app native-ui, each row on the targets whose route it names (the OS UI found by the
+  # ported Appium/Playwright rules, a fallback through the screen-reader API). Tier plugin:native-ui; a core or
+  # essentials change reaches them through the cascade.
+  native-ui-linux:
+    name: native-ui linux
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'native-ui-linux')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y $LINUX_PACKAGES $WESTON_PACKAGES fonts-dejavu-core dbus-user-session fuse3
+          sudo apt-get install -y --no-install-recommends at-spi2-core python3-pyatspi python3-gi dbus-daemon
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: native-ui-linux
+      # Every fallback by AT-SPI in Weston; the file pickers and the share sheet's Email against the portal mock.
+      - run: |
+          status=0
+          scripts/widgets-checks.sh --app native-ui wayland || status=1
+          scripts/widgets-checks.sh --app native-ui x11 || status=1
+          exit $status
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: native-ui-linux
+          path: target/widgets-checks/
+
+  native-ui-windows:
+    name: native-ui windows
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'native-ui-windows')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: native-ui-windows
+      - run: scripts/widgets-checks.sh --app native-ui windows
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: native-ui-windows
+          path: target/widgets-checks/
+
+  native-ui-macos:
+    name: native-ui macos
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'native-ui-macos')
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: native-ui-macos
+      # The AX checks (widgets-checks.sh macos) need Accessibility access, so they are owner runs (as Gate 8's): the
+      # example opens here and the AX tool they drive compiles.
+      - run: |
+          scripts/run-check.sh --log native-ui-macos.log plugins/native-ui/example "native-ui: window open" -- \
+            cargo parallax run macos
+      - run: swiftc -typecheck scripts/a11y-ax.swift
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: native-ui-macos
+          path: native-ui-macos.log
+
+  native-ui-ios:
+    name: native-ui ios
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'native-ui-ios')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: native-ui-ios
+      # As essentials-ios: one simulator, booted and launching apps before anything builds.
+      - run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"].startswith("iPad")]; print(next((d["udid"] for d in ds if "13-inch" in d["name"] or "12.9-inch" in d["name"]), ds[0]["udid"]))')
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          for _ in $(seq 1 60); do xcrun simctl launch "$udid" com.apple.Preferences && break; sleep 5; done
+          xcrun simctl terminate "$udid" com.apple.Preferences
+      - run: |
+          brew install facebook/fb/idb-companion
+          python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
+          IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --app native-ui --device "$SIMULATOR" ios
+      - if: always()
+        run: xcrun simctl shutdown all
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: native-ui-ios
+          path: target/widgets-checks/
+
+  native-ui-web:
+    name: native-ui web
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'native-ui-web')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PLAYWRIGHT_DIR: ${{ github.workspace }}/target/playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/target/playwright/browsers
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dri libegl1 xvfb
+      - run: |
+          mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
+          npm install playwright@1.56.1
+          npx playwright install --with-deps firefox || npx playwright install firefox
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: native-ui-web
+      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
+      - run: |
+          failed=0
+          CHROMIUM=google-chrome scripts/widgets-checks.sh --app native-ui --browser chromium web || failed=1
+          xvfb-run -a scripts/widgets-checks.sh --app native-ui --browser firefox web || failed=1
+          exit $failed
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: native-ui-web
+          path: target/widgets-checks/
+
+  native-ui-android:
+    name: native-ui android
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'native-ui-android')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21.0.13+9
+          cache: gradle
+      - run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: native-ui-android
+      - uses: actions/cache@v6.1.0
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ env.AVD_API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_PROFILE }}-runner-${{ env.AVD_RUNNER }}-${{ env.AVD_CACHE_BUMP }}
+      - uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ env.AVD_API_LEVEL }}
+          target: ${{ env.AVD_TARGET }}
+          arch: ${{ env.AVD_ARCH }}
+          profile: ${{ env.AVD_PROFILE }}
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
+          disable-animations: true
+          script: scripts/widgets-checks.sh --app native-ui android
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: native-ui-android
+          path: target/widgets-checks/
+
   # Each plugin crate's own checks (docs/ci-tiers.md#plugins), one matrix row per plugin the change reaches: clippy and
   # tests on the host, clippy for Android, a wasm check, then the plugin's own `ci.sh` (native checks, semver) when it
   # has one. A plugin builds against the facade in this workspace.
@@ -1049,6 +1228,18 @@ jobs:
           cargo test --manifest-path "$MANIFEST"
           cargo clippy --manifest-path "$MANIFEST" --all-targets --target aarch64-linux-android -- -D warnings
           cargo check --manifest-path "$MANIFEST" --target wasm32-unknown-unknown
+      # A plugin's ci.sh may run Robolectric (native-ui's Android Java): JDK 21 and the android-all jars, as java-tests.
+      - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21.0.13+9
+          cache: gradle
+      - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ matrix.plugin.name }}-${{ hashFiles(format('{0}/**/build.gradle', matrix.plugin.path)) }}
       - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
         run: ${{ matrix.plugin.path }}/ci.sh
 
@@ -1091,7 +1282,7 @@ jobs:
   tier-plugins:
     name: tier plugins
     if: always()
-    needs: [changes, plugin]
+    needs: [changes, plugin, native-ui-linux, native-ui-windows, native-ui-macos, native-ui-ios, native-ui-web, native-ui-android]
     runs-on: ubuntu-latest
     steps:
       - *verdict

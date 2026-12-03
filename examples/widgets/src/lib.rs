@@ -4,6 +4,7 @@
 //! reader) drives it, and Gate 8's checks replay it here (checks.rs) and on every target
 //! (scripts/widgets-checks.sh, docs/widgets-checks.md).
 
+mod color;
 mod feedback;
 mod lists;
 mod screens;

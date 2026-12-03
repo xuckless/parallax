@@ -1,0 +1,39 @@
+# Gate 9 check
+
+Gate 9 ([ROADMAP.md](../ROADMAP.md), Phase 9): every item of the frozen parity table
+(`drafts/plans/w21-phase9-parity.md`) shows the OS's own UI where the OS has one, or the Phase 8 widget where it
+has none, and both answer by every input on every target. One row per parity row and target: the check that proves
+it, the date, the result. Checks: [native-ui-checks.md](native-ui-checks.md); routes:
+[native-ui-routes.md](native-ui-routes.md). Released in 0.4.x (additive).
+
+**Status: open (Wave 21 batch 1).**
+
+## Host (GPUI test platform, CI `plugin native-ui`)
+
+| Parity row | Check | Date | Result |
+|---|---|---|---|
+| route and pending tables | `cargo test -p parallax-native-ui` (`route_rows`, `every_item_has_one_always_row_per_target`, `the_check_table_has_these_routes`, `slot_rows`, `outcome_rows`) | 2026-12-03 | pass |
+| Android mapping tables; Android Java (Robolectric) | `sheet_layout_rows`, `menu_json_rows`, `date_rows`, `table_rows`; `plugins/native-ui/ci.sh`: 48 rows (React Native `ShareModuleTest` 2 + 3, AndroidX `FileProviderTest` 21, datetimepicker e2e cases 9 + 1, `NativeUiTest` 12) | 2026-12-03 | pass |
+| 1.3 alert, `window.prompt`, 1.4 action sheet, 1.2 popup menu, 1.5 date, 1.6 share, 1.1 menu bar: fallbacks by 4 inputs | `cargo test -p native-ui-example` (`every_check_row_passes`: 30 rows) | 2026-12-03 | pass |
+| 1.7 save with filters (patch 0128) | `save_file_writes_where_the_dialog_says` (the test platform records the filter) | 2026-12-03 | pass |
+
+## Per target
+
+| Target | Evidence owed | Date | Result |
+|---|---|---|---|
+| Linux Wayland (Weston, AT-SPI; local, `wave-21-a`) | every fallback row by 4 inputs; the portal mock saw `OpenFile` with the `Text` and `Images` filters and `SaveFile` with `Text` (patch 0128), returned the file; `ComposeEmail` from the share sheet | 2026-12-03 | 38/38 pass |
+| Linux X11 (Xwayland in Weston) | the same rows | 2026-12-03 | local container run: screen-reader rows pass, pointer and key rows reach nothing (the widgets demo's X11 row failed in the same container too); owed: the `native-ui linux` CI job |
+| Android API 35 (emulator, local, `wave-21-d`) | 19 native rows ([native-ui-android.md](native-ui-android.md)): AlertDialog and `window.prompt` by AlertHelpers' title and buttons, the action sheet's list rows, Cancel and back, PopupMenu rows and back, a long press opening the context menu and its submenu, the date dialog (the 24th), time, DateTime chained, the chooser (`com.android.intentresolver`) then back, the photo picker's pick of the pushed photo (a cache copy), DocumentsUI's pick of `picked.txt` and its save; plus the colour fallback by touch | 2026-12-03 | 20 pass, 0 fail, 4 skip (rows needing a mouse or screen reader) |
+| Android API 28 (emulator, local, `wave-21-d`) | the same rows; the photo pick through DocumentsUI (`ACTION_OPEN_DOCUMENT`, no photo picker below API 30) | 2026-12-03 | 20 pass, 0 fail, 4 skip |
+| iOS simulator, iPhone 17 Pro and iPad Pro 11 (iOS 26.5, pixl-mac, `wave-21-e`) | `widgets-checks.sh --app native-ui ios`: alert, action sheet, popup menu, date pick and cancel by the ported FBAlert rules ([native-ui-ios.md](native-ui-ios.md)) | 2026-12-03 | iPhone 5/5 pass, iPad 5/5 pass |
+| iOS, by hand (idb taps, log lines; remote views idb cannot read) | both: action sheet outside tap → `action-sheet 2` (iPad: popover at the press); context menu by long press → `rename`, submenu → `mail`; date 24th → `2026-12-24T09:30:00`, Time wheels in 5-minute steps → `09:35`, Cancel and swipe-down → `dismissed` (iPad: popover); share Copy → `shared com.apple.UIKit.activity.CopyToPasteboard`, closed → `dismissed` (iPad: popover at the press); colour red swatch → `#ff3a30ff`, iPad tap outside → the initial colour; PHPicker real pick after `simctl addmedia` → `pick-images 1 w21e-pick.png` (copy in `tmp/parallax-picked/`), closed → `dismissed`; document picker opens, closed → `pick-files dismissed` | 2026-12-03 | pass |
+| iOS menu bar on iPad (patch 0131) | owed: lane B's `describe-all` run; the example's `File` menu | | lane B |
+| macOS 27 (pixl-mac, CI) | menu bar, alert, panels with filters, popover, sharing picker, colour panel | 2026-12-03 (`wave-21-f`) | pixl-mac (macOS 27.3): plugin and example clippy-clean, 14 plugin + 4 example tests pass, the example builds; the `ax` rows and the by-hand pass are an owner run (no GUI session over ssh) |
+| Windows 11 (CI) | menu bar, popups, TaskDialog, file dialogs with filters, share window, ChooseColor | | lane G |
+| Web Chromium, Firefox (CI) | filechooser and download, `showPicker`/share spies under activation, fallbacks ([native-ui-web.md](native-ui-web.md)) | 2026-12-03 (local, `wave-21-w`) | Chromium 34 pass, 0 fail (native rows by spy; share native); Firefox 29 pass, 6 skip (no touch), share by fallback, save by `<a download>`; Firefox with touch 12 pass, 23 skip (no mouse) |
+
+## Owner checks
+
+Listed in `drafts/owner-checks.md`: real shares, real photo and file picks on the iPad, iPad context-menu feel,
+Sidecar on macOS menus, Windows' share window by eye, Safari's user activation, a real GNOME/KDE portal, TalkBack and
+VoiceOver reading the OS dialogs.

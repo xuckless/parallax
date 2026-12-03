@@ -43,7 +43,7 @@ crate's `Cargo.toml` and must exist.
 | `android.permissions` | `<uses-permission>` lines, merged and sorted, each once |
 | `android.application` | A file of XML placed inside `<application>` as written (providers, services, receivers, `<meta-data>`) |
 | `android.proguard` | Keep rules added to release builds' R8 files: keep every class Rust calls over JNI |
-| `ios.sources` | Its `.swift` files compiled as one module (`swiftc -wmo -emit-object`, module = crate name) and each `.m` by `clang -fobjc-arc`, for the build's target and `ios.min_ios`; the objects, the Swift runtime's paths (`swiftc -print-target-info`) and the frameworks go to the app's link through `cargo rustc`. Object names carry a hash of the sources, so an edited file relinks the app |
+| `ios.sources` | Its `.swift` files compiled as one module (`swiftc -wmo -emit-object`, module = crate name) each `.m` by `clang -fobjc-arc` and each `.mm` (Objective-C++, as React Native's modules) by `clang++ -fobjc-arc -fcxx-modules -std=c++20`, with `-lc++` on the link once there is one, for the build's target and `ios.min_ios`; the objects, the Swift runtime's paths (`swiftc -print-target-info`) and the frameworks go to the app's link through `cargo rustc`. Object names carry a hash of the sources, so an edited file relinks the app |
 | `ios.frameworks` | `-framework <name>` for the link, merged |
 | `ios.info_plist` | Keys added to the app's Info.plist (TOML strings, booleans, numbers, arrays, tables). Keys cargo parallax sets are refused; two plugins setting one key must agree |
 
@@ -56,6 +56,15 @@ Patterns ported (ledgers): Expo's module config and autolinking ([third_party/ex
 Flutter's pubspec `flutter: plugin: platforms:`
 ([third_party/flutter](../third_party/flutter/PORTED.md)), Tauri's mobile plugin folders
 ([third_party/tauri](../third_party/tauri/PORTED.md)).
+
+## In this repository
+
+[parallax-native-ui](native-ui.md) (`plugins/native-ui`) is the first real plugin: generated with `cargo parallax
+new --plugin native-ui`, renamed (the CLI refuses `parallax*` names; ours is the project's own), a workspace
+member with path dependencies, a `PLUGINS` row in [ci-tiers.py](../scripts/ci-tiers.py) and its own device jobs.
+## Activity results
+
+Android plugin Java that needs an Activity result or the Activity's end: [plugins-android.md](plugins-android.md).
 
 ## Pilot
 

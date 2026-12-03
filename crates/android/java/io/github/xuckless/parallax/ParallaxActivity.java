@@ -16,9 +16,22 @@
 // savedInstanceState (a recreated Activity opens a new window), stillAttachedForEvent, androidx
 // annotations, io.flutter.Build.API_LEVELS (-> Build.VERSION_CODES). Ledger:
 // third_party/flutter/PORTED.md. How it fits together: docs/android-predictive-back.md.
+//
+// The plugin listener section (marked below) is ported from flutter/flutter
+// engine/src/flutter/shell/platform/android/io/flutter/plugin/common/PluginRegistry.java
+// (ActivityResultListener) and
+// engine/src/flutter/shell/platform/android/io/flutter/embedding/engine/FlutterEngineConnectionRegistry.java
+// (FlutterEngineActivityPluginBinding: addActivityResultListener, removeActivityResultListener,
+// onActivityResult) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The
+// Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE. Parallax changes: the binding's
+// methods live on the Activity itself (one Activity per window, no engine to attach to);
+// OnDestroyListener stands in for ActivityAware.onDetachedFromActivity. Dropped: the other
+// listener kinds (permissions, new intent, user leave hint, focus, save state), the binding's
+// lifecycle reference, TraceSection. How plugins use it: docs/plugins.md.
 package io.github.xuckless.parallax;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -34,6 +47,8 @@ import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Hosts a Parallax app: loads the app's native library, then shows one {@link ParallaxSurfaceView}
@@ -63,6 +78,20 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
   private ParallaxSurfaceView view;
   private AccessibilityInfoModule accessibilityInfo;
 
+  // GPUI's prompts, links and file prompts on Android; Rust reads these fields over JNI
+  // (crates/android/src/services.rs). Made in onCreate, after the listener sets they join.
+  DialogModule dialogModule;
+  UrlLauncher urlLauncher;
+  FilePicker filePicker;
+
+  /**
+   * This Activity's alert dialogs (React Native's DialogModule): plugins show theirs here too
+   * (parallax-native-ui's action sheet), so one dialog is up at a time. Made in onCreate.
+   */
+  public DialogModule dialogModule() {
+    return dialogModule;
+  }
+
   /** This instance's id from nativeActivityCreated: Rust ignores events from a replaced Activity. */
   private int activity;
 
@@ -77,6 +106,9 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
     accessibilityInfo.initialize();
     requestWindowFeature(Window.FEATURE_NO_TITLE);
     drawEdgeToEdge(getWindow());
+    dialogModule = new DialogModule(this);
+    urlLauncher = new UrlLauncher(this);
+    filePicker = new FilePicker(this);
     view = new ParallaxSurfaceView(this, activity, platformPlugin);
     ParallaxSurfaceView.nativeViewCreated(activity, view.nativeViews);
     // The app's native views sit under GPUI's view, which takes every touch (docs/native-view-android.md).
@@ -120,9 +152,84 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
   protected void onDestroy() {
     // Flutter's release(): a callback left registered would outlive the Activity.
     unregisterOnBackInvokedCallback();
+    // Plugins let go first, while this Activity's window still exists (Flutter detaches its
+    // plugins before the Activity goes).
+    for (OnDestroyListener listener : new HashSet<>(onDestroyListeners)) {
+      listener.onDestroy();
+    }
     ParallaxSurfaceView.nativeActivityEvent(activity, EVENT_DESTROY, 0);
     super.onDestroy();
   }
+
+  // ---- Plugin listeners: ported from Flutter's ActivityPluginBinding (see the header). ----
+
+  /**
+   * Delegate interface for handling activity results on behalf of the main {@link
+   * android.app.Activity}.
+   */
+  public interface ActivityResultListener {
+    /**
+     * @param requestCode The integer request code originally supplied to {@code
+     *     startActivityForResult()}, allowing you to identify who this result came from.
+     * @param resultCode The integer result code returned by the child activity through its {@code
+     *     setResult()}.
+     * @param data An Intent, which can return result data to the caller (various data can be
+     *     attached to Intent "extras").
+     * @return true if the result has been handled.
+     */
+    boolean onActivityResult(int requestCode, int resultCode, Intent data);
+  }
+
+  /**
+   * Called when this Activity is destroyed, before its GPUI window closes: dismiss what you
+   * showed, answer what is pending, remove your listeners.
+   */
+  public interface OnDestroyListener {
+    void onDestroy();
+  }
+
+  private final Set<ActivityResultListener> onActivityResultListeners = new HashSet<>();
+  private final Set<OnDestroyListener> onDestroyListeners = new HashSet<>();
+
+  /**
+   * Adds a listener that is invoked whenever this Activity's {@code onActivityResult(...)} method
+   * is invoked. Pick request codes your plugin alone uses.
+   */
+  public void addActivityResultListener(ActivityResultListener listener) {
+    onActivityResultListeners.add(listener);
+  }
+
+  /** Removes a listener that was added in {@link #addActivityResultListener}. */
+  public void removeActivityResultListener(ActivityResultListener listener) {
+    onActivityResultListeners.remove(listener);
+  }
+
+  /** Adds a listener that is invoked when this Activity is destroyed. */
+  public void addOnDestroyListener(OnDestroyListener listener) {
+    onDestroyListeners.add(listener);
+  }
+
+  /** Removes a listener that was added in {@link #addOnDestroyListener}. */
+  public void removeOnDestroyListener(OnDestroyListener listener) {
+    onDestroyListeners.remove(listener);
+  }
+
+  /**
+   * Invoked by the activity's {@code onActivityResult(...)}: every listener has its {@code
+   * onActivityResult(...)} method invoked. A copy is walked, so a listener may remove itself.
+   */
+  @Override
+  protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    boolean didConsumeResult = false;
+    for (ActivityResultListener listener : new HashSet<>(onActivityResultListeners)) {
+      didConsumeResult = listener.onActivityResult(requestCode, resultCode, data) || didConsumeResult;
+    }
+    if (!didConsumeResult) {
+      super.onActivityResult(requestCode, resultCode, data);
+    }
+  }
+
+  // ---- End of the ported plugin listener section. ----
 
   // ---- Back: ported from FlutterActivity (see the header). ----
 

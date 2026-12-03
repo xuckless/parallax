@@ -21,6 +21,14 @@ For app developers, start here:
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
+| [native-ui.md](native-ui.md) | `parallax-native-ui`, the native OS UI plugin: one call per item (alert, sheets, menus, menu bar, date, share, files, photos, colour), its errors, routes, the one-presentation slot and the widget fallbacks |
+| [native-ui-routes.md](native-ui-routes.md) | The native UI route table per item and target (native, fallback, unsupported), which Wave 21 lane flips each row, how to change one |
+| [native-ui-checks.md](native-ui-checks.md) | The native UI checks: the example's table, its OS step verbs (ported from Appium), the Linux portal mock, `widgets-checks.sh --app native-ui` |
+| [native-ui-ios.md](native-ui-ios.md) | The native UI on iOS: which UIKit controller each item shows and the React Native libraries ported for it, presenting and iPad popovers, what differs by UIKit's design, the idb check rows |
+| [native-ui-macos.md](native-ui-macos.md) | The native UI on macOS: NSMenu popups, context menus and action sheets, the NSDatePicker popover, NSSharingServicePicker, NSColorPanel; deferred tracking loops, answers, the `ax` checks |
+| [native-ui-android.md](native-ui-android.md) | The native UI on Android: the list dialog action sheet, PopupMenu at a point, the date and time dialogs, the share chooser with a FileProvider, the photo picker; the JNI seam, the ports and their Robolectric tests |
+| [native-ui-web.md](native-ui-web.md) | The native UI on the web: file input, `showSaveFilePicker` or `<a download>`, `showPicker()` on date, time and colour inputs, `navigator.share`; the user-activation rule, probes, and the Playwright checks (filechooser, download, init-script spies) |
+| [plugins-android.md](plugins-android.md) | Android plugin Java: `ParallaxActivity` result and destroy listeners (Flutter's `ActivityPluginBinding` shape), request codes |
 | [plugins.md](plugins.md) | Writing a plugin: depend on `parallax` only, `cargo parallax new --plugin`, `[package.metadata.parallax]` native code (Java, Swift, manifest and Info.plist), the sample plugin's results |
 | [api-stability.md](api-stability.md) | From 0.4.0: Tier A (Parallax's API) and Tier B (GPUI), semver per line, what counts as breaking, deprecation over two lines, `release/0.N` branches |
 | [compatibility.md](compatibility.md) | Each line's fork version, Zed commit, Rust toolchain and minimum iOS and Android |
@@ -47,6 +55,7 @@ How the code works:
 | [patch-list-native-a11y.md](patch-list-native-a11y.md) | The patch table, 0047–0095: native views and accessibility |
 | [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks, the widgets' accessibility setters |
 | [motion-layout-hooks.md](motion-layout-hooks.md) | Patches 0096–0098: bounds history (`record_bounds`, `previous_bounds`), the hero flight layer from upstream `deferred`, public subtree opacity, paint transforms (uniform scale and translation, no renderer change); how motion uses them, limits |
+| [os-dialogs.md](os-dialogs.md) | Patches 0128–0131: file-type filters on path prompts, the iOS alert, document picker and iPad menu bar; what each platform does with them |
 | [core-patches.md](core-patches.md) | Core patches 0003–0005, 0008, 0010 and 0014: pointer source, on_touch opt-out, TextInputConfiguration keyboard fields, composition ended on focus loss, the app's gesture tuning |
 | [pointer-source.md](pointer-source.md) | Patch 0003: `Window::pointer_source()`, how core and each backend set the device and synthesized flag, the web pen limit |
 | [gesture-tuning.md](gesture-tuning.md) | Patches 0014 and 0019: `App::set_gesture_tuning` for new windows, `Window::set_gesture_tuning` retunes an open one (Android's device touch slop), their tests |
@@ -163,6 +172,7 @@ How the code works:
 | [ios-a11y-oracle.md](ios-a11y-oracle.md) | Flutter's `SemanticsObjectTest` and `accessibility_bridge_test` as 35 rows on the simulator, the four decided differences, what is not ported |
 | [ios-a11y-checks.md](ios-a11y-checks.md) | hello's VoiceOver elements through idb against expected.json (ios-a11y-checks.sh, CI), Dynamic Type (patch 0083), the owner's VoiceOver check |
 | [android-text-input.md](android-text-input.md) | Android text input: ported TextInputPlugin/InputConnectionAdaptor, the Java↔GPUI sync protocol, configuration tables, limits |
+| [android-dialogs.md](android-dialogs.md) | Android `prompt`, `open_url` and file prompts: the ported DialogModule, UrlLauncher and FilePicker, the alert button table, cache copies and save write-back, emulator results |
 | [android-clipboard.md](android-clipboard.md) | Android clipboard: GPUI's clipboard calls → the ported PlatformPlugin clipboard methods over JNI, plain text only |
 | [android-autofill.md](android-autofill.md) | Android autofill: GPUI's hint → Flutter's `Configuration.Autofill`, the field id, AutofillManager calls, filled values through the merge path, the hint table |
 | [android-emoji.md](android-emoji.md) | Android colour emoji: fonts.xml emoji faces drawn by Android over JNI, one glyph per cluster, metrics, emoji-picker cost |
@@ -176,6 +186,7 @@ How the code works:
 | [gate-5.md](gate-5.md) | Gate 5 (0.1.11, tooling): per target the gate5-* CI job, the log line it asserts, the passing runs and the getting-started page; the known emulator flake; the owner checks still owed |
 | [gate-6.md](gate-6.md) | Gate 6 (0.2.0, accessibility): each Phase 6 criterion with its evidence (dump tables, test rows, CI run) and verdict; the iOS check flake; the owner's screen-reader runs owed |
 | [gate-7.md](gate-7.md) | Gate 7 (0.3.0, motion): each Phase 7 criterion with its evidence (oracle tables, idle check per target, back on each target, reduce motion, CI run) and verdict; the API 33 native-view limit; the owner's runs owed |
+| [gate-9.md](gate-9.md) | Gate 9 (0.4.x, native OS UI): each parity row per target with its check, date and result; host rows today, the per-target rows owed by Wave 21's lanes |
 | [gate-8.md](gate-8.md) | Gate 8 (0.4.0, widgets) and the API gate: widget checks per target with CI runs, the Windows and iOS fixes, the known Windows issue, the owner's runs owed |
 | [known-flaky.md](known-flaky.md) | CI jobs that failed on runner, emulator or timing trouble, with runs and follow-ups; known product issues a check row found |
 | [traces-desktop.md](traces-desktop.md) | Gate 3's desktop trace fixtures: the folders the replay reads, what a Windows, Wayland, X11 or macOS harness must write, the device column, the Weston headless harness for Wayland and X11, checking a harness |
@@ -198,6 +209,7 @@ How the code works:
 | [widgets-overlays.md](widgets-overlays.md) | The widget overlay layer: `Root` and its plugins, `Popup`, `Positioner` placement, focus traps, the open-popup registry, `Popover` (keyboard, touch, screen reader, motion) |
 | [widgets-toggles.md](widgets-toggles.md) | `Switch` (thumb drag), `Checkbox` (mixed), `Radio` and `RadioGroup` (group value): WAI-ARIA keys, pointer and touch, screen reader nodes, sizes, label side and RTL, parts, states, motion, parity |
 | [widgets-slider.md](widgets-slider.md) | `Slider` (single and range, horizontal and vertical, steps, value mappings): keys, pointer and touch, coincident thumbs, events, screen reader values and names, parts, states, motion, parity |
+| [widgets-color-picker.md](widgets-color-picker.md) | `ColorPicker`: saturation × brightness area, hue and alpha sliders, hex field, swatches; React Aria's area keys and value text, pointer and touch, screen-reader nodes, parts, states, motion, theme tokens, parity |
 | [widgets-navigation.md](widgets-navigation.md) | `AppBar` (large title collapsing on scroll, back button on a navigator, scroll behaviours), `TabBar` and rail, `TabStacks` (a navigator per tab, re-select pops to root), safe areas, parity |
 | [widgets-tabs.md](widgets-tabs.md) | `Tabs` (tab list and panels, APG keys, automatic or manual activation, sliding indicator, scrolling row) and `SegmentedControl` (radio group, sliding and dragged thumb), parity |
 | [widgets-a11y-props.md](widgets-a11y-props.md) | Which accessibility property each widget sets (popup, autocomplete, invalid, required, busy, modal, hidden, controls, active descendant), the roles the widgets use |

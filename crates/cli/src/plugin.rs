@@ -51,7 +51,7 @@ pub struct AndroidDeclared {
 #[derive(Debug, Default, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct IosDeclared {
-    /// Directory of `.swift` and `.m` files, compiled and linked into the app's binary.
+    /// Directory of `.swift`, `.m` and `.mm` files, compiled and linked into the app's binary.
     sources: Option<PathBuf>,
     /// System frameworks the sources need.
     #[serde(default)]
@@ -206,13 +206,45 @@ fn xml_comment(text: &str) -> String {
 enum Language {
     /// All of a plugin's Swift files are one module, one object (`-wmo`).
     Swift,
-    /// One object per file.
-    ObjC,
+    /// A clang language: one object per file.
+    Clang(&'static ClangLanguage),
 }
 
-/// File extension → language. To add a language: a row, and its arm in `compile_steps` (its `match` has no
-/// wildcard, so a new variant does not build without one).
-const LANGUAGES: [(&str, Language); 2] = [("swift", Language::Swift), ("m", Language::ObjC)];
+/// How clang compiles one C-family language, and what the app's link then needs.
+#[derive(Debug, PartialEq)]
+struct ClangLanguage {
+    /// `clang` or `clang++`.
+    driver: &'static str,
+    /// Flags after the shared ones (`-c -fobjc-arc -fmodules -O2`).
+    flags: &'static [&'static str],
+    /// The object's suffix before `.o`, so a `.m` and a `.mm` of one name get two objects.
+    suffix: &'static str,
+    /// Libraries the app's link needs once a file of this language is in it.
+    libraries: &'static [&'static str],
+}
+
+const OBJC: ClangLanguage = ClangLanguage {
+    driver: "clang",
+    flags: &[],
+    suffix: "m",
+    libraries: &[],
+};
+
+/// Objective-C++ (React Native's `.mm` modules): C++ modules on, C++20 as React Native builds, libc++ linked.
+const OBJCXX: ClangLanguage = ClangLanguage {
+    driver: "clang++",
+    flags: &["-fcxx-modules", "-std=c++20"],
+    suffix: "mm",
+    libraries: &["-lc++"],
+};
+
+/// File extension → language. To add a language: a row (a clang one is a `ClangLanguage` const; another compiler
+/// needs a `Language` variant and its arm in `compile_steps`, whose `match` has no wildcard).
+const LANGUAGES: [(&str, Language); 3] = [
+    ("swift", Language::Swift),
+    ("m", Language::Clang(&OBJC)),
+    ("mm", Language::Clang(&OBJCXX)),
+];
 
 /// One plugin's iOS sources.
 #[derive(Debug, PartialEq)]
@@ -379,23 +411,15 @@ fn compile_steps(
                 args.extend(files.iter().map(|f| path(f)));
                 steps.push((args, object));
             }
-            Language::ObjC => {
+            Language::Clang(clang) => {
                 for file in files {
                     let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-                    let object = out.join(format!("{module}.{stamp:016x}.{stem}.m.o"));
-                    let mut args = xcrun("clang");
-                    args.extend(
-                        [
-                            "-c",
-                            "-fobjc-arc",
-                            "-fmodules",
-                            "-O2",
-                            "-target",
-                            target,
-                            "-o",
-                        ]
-                        .map(String::from),
-                    );
+                    let suffix = clang.suffix;
+                    let object = out.join(format!("{module}.{stamp:016x}.{stem}.{suffix}.o"));
+                    let mut args = xcrun(clang.driver);
+                    args.extend(["-c", "-fobjc-arc", "-fmodules", "-O2"].map(String::from));
+                    args.extend(clang.flags.iter().map(|flag| flag.to_string()));
+                    args.extend(["-target", target, "-o"].map(String::from));
                     args.extend([path(&object), path(file)]);
                     steps.push((args, object));
                 }
@@ -441,18 +465,30 @@ fn swift_library_paths(target_info: &[u8]) -> Result<Vec<String>, CliError> {
     Ok(info.paths.runtime_library_paths)
 }
 
-/// The linker arguments that put the objects, the Swift runtime's search paths and the frameworks into the app.
-fn link_args(
-    objects: &[PathBuf],
-    swift_paths: &[String],
-    frameworks: &BTreeSet<String>,
-) -> Vec<String> {
+/// The linker arguments that put the objects, the Swift runtime's search paths, the clang languages' libraries
+/// (each once) and the frameworks into the app.
+fn link_args(ios: &Ios, objects: &[PathBuf], swift_paths: &[String]) -> Vec<String> {
     let objects = objects.iter().map(|o| o.to_string_lossy().into_owned());
     let search = swift_paths.iter().map(|p| format!("-L{p}"));
-    let frameworks = frameworks
+    let libraries: BTreeSet<String> = ios
+        .sources
+        .iter()
+        .flat_map(|s| &s.files)
+        .flat_map(|(language, _)| match language {
+            Language::Swift => &[][..],
+            Language::Clang(clang) => clang.libraries,
+        })
+        .map(|library| library.to_string())
+        .collect();
+    let frameworks = ios
+        .frameworks
         .iter()
         .flat_map(|f| ["-framework".to_string(), f.clone()]);
-    objects.chain(search).chain(frameworks).collect()
+    objects
+        .chain(search)
+        .chain(libraries)
+        .chain(frameworks)
+        .collect()
 }
 
 /// Compiles every plugin's iOS sources for the clang `target` (`arm64-apple-ios17.0-simulator`, ios.rs) into `out`,
@@ -502,7 +538,7 @@ pub fn link_ios(ios: &Ios, sdk: &str, target: &str, out: &Path) -> Result<Vec<St
         )?)?,
         false => Vec::new(),
     };
-    Ok(link_args(&objects, &swift_paths, &ios.frameworks))
+    Ok(link_args(ios, &objects, &swift_paths))
 }
 
 #[cfg(test)]
@@ -782,7 +818,8 @@ mod tests {
         let sources = Sources {
             module: "hello_plugin".into(),
             files: vec![
-                (Language::ObjC, "/p/ios/A.m".into()),
+                (Language::Clang(&OBJC), "/p/ios/A.m".into()),
+                (Language::Clang(&OBJCXX), "/p/ios/A.mm".into()),
                 (Language::Swift, "/p/ios/B.swift".into()),
                 (Language::Swift, "/p/ios/C.swift".into()),
             ],
@@ -792,6 +829,7 @@ mod tests {
         let out = Path::new("/o");
         let swift = out.join("hello_plugin.00000000000000ab.swift.o");
         let objc = out.join("hello_plugin.00000000000000ab.A.m.o");
+        let objcxx = out.join("hello_plugin.00000000000000ab.A.mm.o");
         let steps = compile_steps(&sources, "iphonesimulator", target, out, 0xab);
         let lines: Vec<(String, PathBuf)> =
             steps.into_iter().map(|(a, o)| (a.join(" "), o)).collect();
@@ -812,14 +850,21 @@ mod tests {
                     ),
                     objc,
                 ),
+                (
+                    format!(
+                        "--sdk iphonesimulator clang++ -c -fobjc-arc -fmodules -O2 -fcxx-modules -std=c++20 -target arm64-apple-ios17.0-simulator -o {} /p/ios/A.mm",
+                        objcxx.display()
+                    ),
+                    objcxx,
+                ),
             ],
-            "one Swift object per plugin, one object per ObjC file, the stamp in each name"
+            "one Swift object per plugin, one object per ObjC and ObjC++ file (A.m and A.mm apart), the stamp in each name"
         );
         // An Objective-C file named swift.m gets its own object beside the Swift one.
         let clash = Sources {
             module: "m".into(),
             files: vec![
-                (Language::ObjC, "/p/swift.m".into()),
+                (Language::Clang(&OBJC), "/p/swift.m".into()),
                 (Language::Swift, "/p/S.swift".into()),
             ],
         };
@@ -836,19 +881,48 @@ mod tests {
         );
         let info = br#"{"target":{"triple":"arm64-apple-ios17.0-simulator"},"paths":{"runtimeLibraryPaths":["/sdk/usr/lib/swift","/xc/usr/lib/swift/iphonesimulator"],"runtimeResourcePath":"/xc/usr/lib/swift"}}"#;
         let paths = swift_library_paths(info).expect("swiftc's JSON");
-        let frameworks = BTreeSet::from(["UIKit".to_string(), "Foundation".to_string()]);
-        assert_eq!(
-            link_args(&["/o/a.o".into()], &paths, &frameworks),
-            [
+        let linked = |files: Vec<(Language, PathBuf)>| Ios {
+            sources: vec![Sources {
+                module: "m".into(),
+                files,
+            }],
+            frameworks: BTreeSet::from(["UIKit".to_string(), "Foundation".to_string()]),
+            info_plist: BTreeMap::new(),
+        };
+        // (name, sources' languages, link arguments after the object and the Swift paths)
+        let objcxx_file = |name: &str| (Language::Clang(&OBJCXX), PathBuf::from(name));
+        type Files = Vec<(Language, PathBuf)>;
+        let rows: [(&str, Files, &[&str]); 3] = [
+            (
+                "no C++: no libc++",
+                vec![(Language::Clang(&OBJC), "/p/a.m".into())],
+                &[],
+            ),
+            (
+                "an .mm file links libc++",
+                vec![objcxx_file("/p/a.mm")],
+                &["-lc++"],
+            ),
+            (
+                "two .mm files link it once",
+                vec![objcxx_file("/p/a.mm"), objcxx_file("/p/b.mm")],
+                &["-lc++"],
+            ),
+        ];
+        for (name, files, libraries) in rows {
+            let mut want = vec![
                 "/o/a.o",
                 "-L/sdk/usr/lib/swift",
                 "-L/xc/usr/lib/swift/iphonesimulator",
-                "-framework",
-                "Foundation",
-                "-framework",
-                "UIKit"
-            ]
-        );
+            ];
+            want.extend_from_slice(libraries);
+            want.extend(["-framework", "Foundation", "-framework", "UIKit"]);
+            assert_eq!(
+                link_args(&linked(files), &["/o/a.o".into()], &paths),
+                want,
+                "{name}"
+            );
+        }
         assert_eq!(
             swift_library_paths(b"{}").map_err(|e| e.variant()),
             Err("ToolOutput".to_string())

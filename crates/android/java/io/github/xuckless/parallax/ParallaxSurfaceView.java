@@ -192,6 +192,13 @@ final class ParallaxSurfaceView extends SurfaceView
   // Android's accessibility went off: Rust drops its copy of the tree and GPUI stops building it.
   static native void nativeA11yDisabled(int activity);
 
+  // GPUI's prompt answered (DialogModule): React Native's callback arguments, (action, which).
+  // `token` is the one Rust gave showAlertForNative.
+  static native void nativeDialogResult(int token, String action, int which);
+
+  // A file prompt answered (FilePicker): its paths, or both null for a cancel, or an error message.
+  static native void nativePathsResult(int token, String[] paths, String error);
+
   // Both tag what they send with `activity`, so they are built once it is set.
   private final AndroidTouchProcessor touchProcessor;
 
