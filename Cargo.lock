@@ -4260,6 +4260,14 @@ dependencies = [
 name = "parallax-platform"
 version = "0.4.1"
 dependencies = [
+ "ashpd",
+ "block2 0.6.2",
+ "futures",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-ui-kit",
  "parallax-android",
  "parallax-gpui",
  "parallax-gpui-ios",
@@ -4268,8 +4276,11 @@ dependencies = [
  "parallax-ios",
  "parallax-motion",
  "parallax-web",
+ "raw-window-handle",
  "thiserror 2.0.21",
+ "wasm-bindgen",
  "web-sys",
+ "windows 0.62.2",
 ]
 
 [[package]]

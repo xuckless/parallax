@@ -7,6 +7,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- `parallax::platform` live system colours (docs/system-colors.md): `observe_system_colors` (a `SystemColors`
+  snapshot — accent, accent text, label, secondary label, background, secondary background, separator, selection,
+  link and `Contrast` — now and after each OS change, shaped like `Theme::sync_system_appearance`), `system_color`
+  (one colour by its OS name, React Native's `PlatformColor`) and `DynamicColor` (React Native's `DynamicColorIOS`).
+  Read from NSColor (macOS), UIColor (iOS), Android's colour resources, `UISettings` (Windows), the desktop portal
+  (Linux) and CSS system colours (web). Ported from React Native, react-native-macos and react-native-windows.
+- Android follows the system dark mode: each Activity's window reports `Configuration.uiMode` as its appearance and
+  GPUI's appearance observers run when it changes (before, Android was always light).
+- examples/widgets shows the system accent and label beside the theme switch and every role on the Colour screen.
+
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 
 Additive on the 0.4 line. Fork `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.3.g0ad6d70 (Zed `0ad6d70`, patches

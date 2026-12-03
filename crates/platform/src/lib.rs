@@ -4,6 +4,11 @@
 #![warn(missing_docs)]
 
 pub mod behaviour;
+mod system_colors;
+
+pub use system_colors::{
+    Contrast, DynamicColor, SystemColors, observe_system_colors, system_color,
+};
 
 use std::rc::Rc;
 
