@@ -71,8 +71,7 @@ flaky. CI `linux-touch` passed on e3b65c4 (run 47006500686). Windows failed dete
 Automation's screen coordinates were used as client-area coordinates (fixed in ff422aa).
 
 Windows CI: `toast/mouse/click shows it, its close button closes it` clicked the close button at y 1007 (rest: 929).
-Fixed in 0.4.1: the runner reduces motion (animations off), and a toast, placed by last frame's size, asked for no
-frame after its first; it now asks when its size changes (run 47070877508; `a_toast_asks_for_the_frames_that_place_it`).
+Fixed in 0.4.1: the runner reduces motion (animations off), and a toast, placed by last frame's size, asked for no frame after its first; it now asks when its size changes (run 47070877508; `a_toast_asks_for_the_frames_that_place_it`).
 
 ## Why the failures fail
 
