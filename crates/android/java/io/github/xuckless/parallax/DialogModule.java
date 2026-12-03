@@ -33,15 +33,15 @@ public class DialogModule implements ParallaxActivity.OnDestroyListener {
     void invoke(Object... args);
   }
 
-  static final String ACTION_BUTTON_CLICKED = "buttonClicked";
-  static final String ACTION_DISMISSED = "dismissed";
-  static final String KEY_TITLE = "title";
-  static final String KEY_MESSAGE = "message";
-  static final String KEY_BUTTON_POSITIVE = "buttonPositive";
-  static final String KEY_BUTTON_NEGATIVE = "buttonNegative";
-  static final String KEY_BUTTON_NEUTRAL = "buttonNeutral";
-  static final String KEY_ITEMS = "items";
-  static final String KEY_CANCELABLE = "cancelable";
+  public static final String ACTION_BUTTON_CLICKED = "buttonClicked";
+  public static final String ACTION_DISMISSED = "dismissed";
+  public static final String KEY_TITLE = "title";
+  public static final String KEY_MESSAGE = "message";
+  public static final String KEY_BUTTON_POSITIVE = "buttonPositive";
+  public static final String KEY_BUTTON_NEGATIVE = "buttonNegative";
+  public static final String KEY_BUTTON_NEUTRAL = "buttonNeutral";
+  public static final String KEY_ITEMS = "items";
+  public static final String KEY_CANCELABLE = "cancelable";
 
   private final Activity activity;
 

@@ -10,3 +10,7 @@ data)`, return `true` when it was yours; every listener sees every result) and `
 `parallax::android::with_activity` and cast it; pick request codes of your own (parallax-android uses 4137 and 4138).
 Main thread only. Example: [FilePicker.java](../crates/android/java/io/github/xuckless/parallax/FilePicker.java).
 
+A plugin's dialog shows through `ParallaxActivity.dialogModule()` (React Native's `DialogModule`, its `KEY_` and
+`ACTION_` constants public), so the Activity has one dialog up at a time: parallax-native-ui's action sheet does
+([native-ui-android.md](native-ui-android.md)).
+
