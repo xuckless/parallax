@@ -405,11 +405,11 @@ mod tests {
             if DIFFERENT.iter().any(|(p, _)| *p == path) {
                 continue;
             }
-            let copy = std::fs::read_to_string(pilot.join(&path))
-                .unwrap_or_else(|e| panic!("examples/plugin-hello/{path}: {e}"));
+            // A missing file reads as empty, so it fails below with its path.
+            let copy = std::fs::read_to_string(pilot.join(&path)).unwrap_or_default();
             assert_eq!(
                 copy, text,
-                "examples/plugin-hello/{path} differs from the template"
+                "examples/plugin-hello/{path} differs from the template (or is missing)"
             );
         }
     }
