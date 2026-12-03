@@ -17,6 +17,7 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 | `feedback` | `FeedbackTokens` | Status colours (neutral, info, success, warning, danger: fill and text), toast (width, stack gap and peek, max visible, duration), progress (height, endless period), spinner (look, size, stroke, periods), skeleton (effect, period, colours, line size), badge sizes and cap, their default transitions ([widgets-feedback.md](widgets-feedback.md)) |
 | `material` | `MaterialTokens` | `surface` and `scrim` as `Material::Solid(tint)`; Phase 10 adds OS materials as new variants |
 | `lists` | `ListTokens` ([theme_lists.rs](../crates/widgets/src/theme_lists.rs)) | row height, padding and gap, leading size, separators, section spacing, swipe action width and full-swipe rule, the pull-to-refresh style (`RefreshStyle::of(target)`: Material or Cupertino, [widgets-scroll-view.md](widgets-scroll-view.md)), spinner, avatar and card sizes |
+| `color_picker` | `ColorPickerTokens` | the colour picker's area height, area thumb and swatch sizes ([widgets-color-picker.md](widgets-color-picker.md)) |
 
 ## The neutral preset
 

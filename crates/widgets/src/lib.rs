@@ -35,6 +35,9 @@ pub mod switch;
 mod toggle_control;
 pub mod value_mapping;
 
+// Colour picker (docs/widgets-color-picker.md).
+pub mod color_picker;
+
 // Calendar, date picker, time and date fields (docs/widgets-calendar.md, widgets-date-picker.md, widgets-time-field.md).
 pub mod calendar;
 pub mod date_field;
@@ -92,6 +95,10 @@ pub use calendar::{
 };
 pub use card::{Card, CardMotion, CardPart};
 pub use checkbox::{Checkbox, CheckboxState};
+pub use color_picker::{
+    ColorPicker, ColorPickerEvent, ColorPickerMotion, ColorPickerPart, ColorPickerState,
+    ColorPickerTokens,
+};
 pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
 pub(crate) use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
