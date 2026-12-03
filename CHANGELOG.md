@@ -5,6 +5,44 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
+## [Unreleased] (0.4.0)
+
+Upstream sync: GPUI from Zed main `0ad6d70` (2026-12-03) through the gpui-pre fallback (docs/vendor-zed.md), fork
+`parallax-gpui*` 0.3.16-parallax.0.zed.20261203.1.g0ad6d70. All patches carried, none dropped (upstream fixed
+nothing we patch); Rust stays 1.100.0.
+
+### Migration
+
+- The fork crates are `0.3.16-parallax.0.zed.20261203.1.g0ad6d70`. Apps that name `parallax-gpui*` directly move
+  their `=` pins to it.
+- `LineWrapper::should_truncate_line` (returned the cut index) is now `truncation_range`, returning the byte range
+  the truncation affix replaces (grapheme boundaries, so emoji and combining marks are never split). Migration:
+  call `truncation_range` and replace that range.
+- `PlatformAtlas` gains two required methods, `remove_where` and `texture_bytes` (upstream's sprite-atlas leak
+  fix). Migration: only for code implementing its own GPUI platform atlas; implement both.
+- GPUI no longer depends on Zed's `collections` crate: its maps are `gpui_util::collections::{FxHashMap,
+  FxHashSet}` (the same types as before; `collections::HashMap` was an alias of `FxHashMap`). Migration: code that
+  imported `parallax-gpui-collections` for GPUI's map types imports them from `parallax-gpui-util` instead.
+- Native views: a GPUI element painted over a native view keeps the mouse from it only if it blocks the mouse
+  (`occlude`, `block_mouse_except_scroll`), on every target (upstream `48293a7`); before, any hitbox did, so a
+  scrollbar's hover area kept clicks from a web view under it. Elements over a view that don't block hear no
+  mouse moves or scrolling there. Migration: add `.occlude()` to an overlay that must take presses over a view.
+
+### Changed
+
+- From upstream: text truncation keeps grapheme clusters whole; each glyph is placed from an anchor when a line is
+  painted; color glyphs are detected from font tables; the sprite atlas frees image and animation textures
+  (`Window::has_image_frame_atlas_entry` new); `BoundsTree` (hit testing) is self-balancing; a tooltip no longer
+  shows over the wrong element after scrolling.
+- From upstream, web: transparent window backgrounds are honoured on WebGPU (`set_background_appearance`).
+- From upstream, Windows: tab stops every four spaces (as on Apple); pop-up windows draw no system border.
+- From upstream, wgpu: running out of memory while configuring the surface no longer panics.
+
+### Added
+
+- From upstream: `App::set_restart_arguments`; `Window::can_preview_files` / `preview_file` (macOS Quick Look);
+  `VisualTestContext::simulate_accessibility_activation` (same as `simulate_a11y_activation`, patch 0073).
+
 ## [Unreleased] (0.3.1)
 
 ### Added
