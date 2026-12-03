@@ -5,6 +5,31 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
+## [Unreleased] (0.4.0)
+
+### Added
+
+- `parallax` is the one crate apps and plugins depend on (docs/facade.md): short module names `parallax::widgets`,
+  `::motion`, `::platform`, `::ext`, and `::android` (Android) and `::web` (web); `parallax::prelude` (GPUI's
+  prelude and core types, common widgets and theme, motion's extension traits, `run`); a `test-support` feature
+  (GPUI's test platform); backend items for native views, `parallax::linux::{NativeViewBuffers, Committed}` and
+  `parallax::windows::{composition_device, on_composition_device_changed, set_native_view_automation_provider}`.
+- `parallax-gpui` (fork patch 0123): GPUI's macros (`actions!`, `#[derive(IntoElement)]`, `#[gpui::test]`, ...)
+  resolve through `parallax::gpui`, so an app needs no `use parallax::gpui;`.
+- `scripts/check-facade-deps.sh`: fails when an example or plugin depends on `parallax-gpui*` or an inner
+  `parallax-*` crate.
+
+### Migration
+
+- `parallax::parallax_widgets`, `parallax_motion`, `parallax_platform`, `parallax_ext`, `parallax_android` and
+  `parallax_web` are deprecated: use `parallax::widgets`, `motion`, `platform`, `ext`, `android`, `web`. They still
+  compile; rustc warns only on `use parallax::parallax_widgets;`-style imports, so search for `parallax::parallax_`.
+- Drop `use parallax::gpui;` added only for `actions!` and derives; write `parallax::gpui::actions!` or use the
+  prelude.
+- Replace direct dependencies: `gpui = { .., features = ["test-support"] }` in `[dev-dependencies]` becomes
+  `parallax = { .., features = ["test-support"] }` (tests: `#[parallax::gpui::test]`); `gpui_linux` /
+  `gpui_windows` become `parallax::linux` / `parallax::windows`.
+
 ## [Unreleased] (0.3.1)
 
 ### Added

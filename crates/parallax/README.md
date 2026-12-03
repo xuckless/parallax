@@ -1,16 +1,18 @@
 # parallax
 
-One GPUI app on desktop, web, iOS and Android. This facade re-exports `gpui` (`parallax-gpui`: upstream `gpui-pre` plus Parallax patches),
-[parallax-platform](https://crates.io/crates/parallax-platform),
-[parallax-android](https://crates.io/crates/parallax-android) and
-[parallax-ext](https://crates.io/crates/parallax-ext) (Flutter's text selection behaviour). Built on GPUI; not affiliated with Zed Industries.
+One GPUI app on desktop, web, iOS and Android, and the only crate an app or plugin depends on. It re-exports
+`parallax::gpui` (`parallax-gpui`: upstream `gpui-pre` plus Parallax patches; its macros work through the facade),
+`parallax::widgets`, `parallax::motion`, `parallax::platform`, `parallax::ext`, the target modules
+`parallax::{android, web, linux, windows}` and `parallax::prelude`; the `test-support` feature turns on GPUI's test
+platform ([docs/facade.md](https://github.com/xuckless/parallax/blob/main/docs/facade.md)). Built on GPUI; not
+affiliated with Zed Industries.
 
 Entry points apply each platform's feel (Flutter's gesture and scroll tuning) before your code runs:
 
 ```rust
 fn launch(cx: &mut parallax::gpui::App) { /* bind keys, set globals: once per process */ }
 fn open_window(cx: &mut parallax::gpui::App) { /* cx.open_window(...) */ }
-fn main() -> Result<(), parallax::parallax_platform::Error> { // desktop, iOS, web
+fn main() -> Result<(), parallax::platform::Error> { // desktop, iOS, web
     parallax::run(|cx| { launch(cx); open_window(cx) })
 }
 parallax::android_main!(launch, open_window); // Android: open_window runs once per Activity
