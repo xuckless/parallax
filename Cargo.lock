@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "a11y-table"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "parallax-gpui",
  "serde_json",
@@ -773,7 +773,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-parallax"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "icns",
@@ -2196,7 +2196,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hello"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "a11y-table",
  "env_logger",
@@ -2983,7 +2983,7 @@ dependencies = [
 
 [[package]]
 name = "motion"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "env_logger",
  "log",
@@ -3069,7 +3069,7 @@ dependencies = [
 
 [[package]]
 name = "native-view"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "env_logger",
@@ -3695,7 +3695,7 @@ dependencies = [
 
 [[package]]
 name = "parallax"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "log",
  "parallax-android",
@@ -3763,7 +3763,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-android"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3788,7 +3788,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-ext"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "parallax-gpui",
  "parallax-platform",
@@ -4193,7 +4193,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-ios"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -4210,7 +4210,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-motion"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "futures-channel",
  "parallax-gpui",
@@ -4220,7 +4220,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-platform"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "parallax-android",
  "parallax-gpui",
@@ -4236,7 +4236,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-web"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "accesskit_consumer",
  "js-sys",
@@ -4251,7 +4251,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-widgets"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "a11y-table",
  "jiff",
@@ -4498,14 +4498,14 @@ dependencies = [
 
 [[package]]
 name = "plugin-hello"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "parallax",
 ]
 
 [[package]]
 name = "plugin-hello-example"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "env_logger",
  "log",
@@ -6018,7 +6018,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "touch-inject"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "windows 0.62.2",
 ]
@@ -6754,7 +6754,7 @@ dependencies = [
 
 [[package]]
 name = "widgets"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "a11y-table",
  "env_logger",
