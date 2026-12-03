@@ -451,4 +451,27 @@ mod tests {
             );
         }
     }
+
+    /// A timed colour ends on its target exactly (Flutter's `Tween.transform` returns the end at t = 1; lerping there
+    /// landed a rounding off, in HSL), so the target it rests at starts nothing.
+    #[test]
+    fn a_timed_colour_rests_exactly_at_its_target() {
+        // (from, to): theme colours (a ring and a danger red, an input border).
+        let rows = [
+            (0x2563eb, 0xef4444),
+            (0xe4e4e7, 0x2563eb),
+            (0xef4444, 0xe4e4e7),
+        ];
+        for (from, to) in rows {
+            let start = Instant::now();
+            let target: gpui::Hsla = gpui::rgb(to).into();
+            let mut motion = Motion::new(gpui::Hsla::from(gpui::rgb(from)));
+            motion.to(target, Timing::new(ms(100), |t: f32| t));
+            motion.tick(start, false);
+            assert!(!motion.tick(start + ms(101), false));
+            assert_eq!(motion.value(), target, "{from:06x} to {to:06x}");
+            motion.to(target, Timing::new(ms(100), |t: f32| t));
+            assert!(!motion.tick(start + ms(116), false), "{to:06x}: at rest");
+        }
+    }
 }
