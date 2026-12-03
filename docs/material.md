@@ -18,6 +18,7 @@ div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
   `clear()` (glass without frost or milk) or `frosted(radius)` (blur only). Change fields with the `const fn` setter of
   the same name. Lengths (`bezel`, `depth`, `gap`, `frost`) are logical pixels. `fallback` is what the Solid tier
   draws.
+- `Backdrop::Custom(CustomMaterial)` draws the app's own shader instead ([material-shaders.md](material-shaders.md)).
 - `Window::paint_backdrop(bounds, radii, corner_shape, backdrop)` paints one directly. The element's opacity
   multiplies `opacity` and the fallback colour.
 
