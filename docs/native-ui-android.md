@@ -12,7 +12,7 @@ them. The rest is the plugin's Java in
 | `action_sheet` | the Activity's list dialog (parallax-android's `DialogModule`, `ParallaxActivity.dialogModule()`): one row per action, the `Cancel` action the negative button | React Native `DialogModule` (core) |
 | `popup_menu`, `native_context_menu` | `PopupMenu` on a 1×1 anchor at the point ([MenuView](../plugins/native-ui/android/java/io/github/xuckless/parallax/nativeui/MenuView.java)); the context menu opens on a right click or GPUI's long press | react-native-menu `MenuView.kt` |
 | `pick_date` | `DatePickerDialog`, `TimePickerDialog` with minute snapping; DateTime is the day, then the time | datetimepicker's Android modules |
-| `share` | the chooser (`ACTION_SEND` / `SEND_MULTIPLE`), files as content URIs of the plugin's `FileProvider` | React Native `ShareModule`, Expo sharing, AndroidX `FileProvider` |
+| `share` | the chooser (`ACTION_SEND` / `SEND_MULTIPLE`), files as content URIs of the plugin's `FileProvider`; the chosen target through the chooser's `IntentSender` | React Native `ShareModule`, Expo sharing, share_plus `shareWithResult`, AndroidX `FileProvider` |
 | `pick_images` | the photo picker (`ACTION_PICK_IMAGES`, API 33+ or SDK extension 2), else an OEM's, else `ACTION_OPEN_DOCUMENT` | image-picker `launchImageLibrary`, AndroidX `PickVisualMedia` |
 | `pick_colour` | none: the widgets `ColorPicker` (route `Fallback`) | — |
 
@@ -36,8 +36,9 @@ every call, so no `#[no_mangle]` symbol has to survive the app's link; each ends
   `min`/`max` bound the days the date dialog offers (passed in the device's zone, which `DatePicker` reads), and
   every mode clamps its answer to them (Android's time dialog has no bounds). Minute intervals that do not divide 60
   are 1.
-- **Share** answers `Shared { target: None }` when the chooser closes: Android does not say whether a target was
-  chosen (React Native resolves `sharedAction` the same way). Files are copied into `cache/parallax-share/<uuid>/`,
+- **Share** answers when the chooser closes: `Shared { target }` with the chosen app's component
+  (`com.example/.Send` form, share_plus's `SharePlusPendingIntent`, a receiver the plugin's manifest declares), or
+  `Dismissed` when none was chosen (a chooser action such as Copy, too). Files are copied into `cache/parallax-share/<uuid>/`,
   the provider's one root, on the main thread; each share first deletes the last share's copies and revokes their
   read grants (share_plus's rule), and refuses a file inside that root.
 - **Photos** are copied into the cache by image-picker's single-thread executor; `PickedFile.name` is the name the
@@ -51,7 +52,7 @@ every call, so no `#[no_mangle]` symbol has to survive the app's link; each ends
 
 Robolectric ([android-tests.md](android-tests.md)): `plugins/native-ui/ci.sh` (CI's plugin job) runs
 [android/java-tests](../plugins/native-ui/android/java-tests/build.gradle), which compiles the plugin's Java beside
-parallax-android's: `ShareModuleTest` (React Native's two cases + 6 rows), `FileProviderTest` (21 of AndroidX's 25),
+parallax-android's: `ShareModuleTest` (React Native's two cases + 8 rows), `FileProviderTest` (21 of AndroidX's 25),
 `DateTimePickerTest` (9 of datetimepicker's Android end-to-end cases + 4 rows), `NativeUiTest` (the glue, MenuView and
 image-picker, which ship no Android tests). Host: `cargo test -p parallax-native-ui` (`sheet_layout_rows`,
 `menu_json_rows`, `date_rows`, `table_rows`).

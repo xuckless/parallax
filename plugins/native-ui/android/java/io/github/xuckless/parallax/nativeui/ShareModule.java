@@ -15,11 +15,15 @@
 // image-picker's copyUri: FileUtils.copy(InputStream, OutputStream) is API 29) and
 // sent as a content URI (several: ACTION_SEND_MULTIPLE), read permission granted to every app
 // the chooser lists. The chooser starts for a result, as Expo's does, through ParallaxActivity's
-// ActivityResultListener, and the promise resolves React Native's sharedAction when it closes
-// (Android does not say whether a target was chosen); the Activity's destruction resolves it too.
+// ActivityResultListener, and the promise resolves when it closes (the Activity's destruction
+// resolves it too): share_plus's shareWithResult tells the chosen target through
+// SharePlusPendingIntent, the chooser's IntentSender (React Native's sharedAction with the target's
+// component, dismissedAction without one).
 // And from fluttercommunity/plus_plugins
 // packages/share_plus/share_plus/android/src/main/kotlin/dev/fluttercommunity/plus/share/Share.kt
-// (clearShareCacheFolder, fileIsInShareCache) @ share_plus-v13.3.1
+// (clearShareCacheFolder, fileIsInShareCache; the chooser's PendingIntent in share's withResult
+// branch) and ShareSuccessManager.kt (onActivityResult returning SharePlusPendingIntent.result, reset
+// before each share) @ share_plus-v13.3.1
 // (53e5ecf38c8775af21c62c2932d07f88bad1a3b2). Copyright 2017, the Flutter project authors.
 // BSD-3-Clause, see LICENSE-PLUS-PLUGINS. Each share first deletes the last
 // share's copies (a directory each here, so two levels) and revokes their read grants; a file
@@ -31,6 +35,7 @@
 // Ledgers: third_party/react-native/PORTED.md, third_party/expo/PORTED.md.
 package io.github.xuckless.parallax.nativeui;
 
+import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -48,14 +53,15 @@ import java.util.UUID;
 public class ShareModule
     implements ParallaxActivity.ActivityResultListener, ParallaxActivity.OnDestroyListener {
 
-  /** React Native's Promise: the share's end, once. */
+  /** React Native's Promise: the share's end, once; {@code activityType} is the chosen target. */
   public interface Promise {
-    void resolve(String action);
+    void resolve(String action, String activityType);
 
     void reject(String code, String message);
   }
 
   static final String ACTION_SHARED = "sharedAction";
+  static final String ACTION_DISMISSED = "dismissedAction";
   static final String ERROR_INVALID_CONTENT = "E_INVALID_CONTENT";
   static final String ERROR_UNABLE_TO_OPEN_DIALOG = "E_UNABLE_TO_OPEN_DIALOG";
   // Expo's request code.
@@ -94,7 +100,18 @@ public class ShareModule
       if (!uris.isEmpty()) {
         addFiles(intent, uris);
       }
-      Intent chooser = Intent.createChooser(intent, dialogTitle);
+      // share_plus's withResult chooser: the chosen target reaches SharePlusPendingIntent.
+      SharePlusPendingIntent.result = "";
+      Intent chooser =
+          Intent.createChooser(
+              intent,
+              dialogTitle,
+              PendingIntent.getBroadcast(
+                      activity,
+                      0,
+                      new Intent(activity, SharePlusPendingIntent.class),
+                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE)
+                  .getIntentSender());
       chooser.addCategory(Intent.CATEGORY_DEFAULT);
       // Expo's createChooserIntent: every app the chooser lists may read the files.
       for (ResolveInfo it :
@@ -205,10 +222,16 @@ public class ShareModule
     }
   }
 
+  /** ShareSuccessManager's result: the chosen target's component, or none when dismissed. */
   private void resolveShared() {
     Promise done = promise;
+    String chosen = SharePlusPendingIntent.result;
     finish();
-    done.resolve(ACTION_SHARED);
+    if (chosen.isEmpty()) {
+      done.resolve(ACTION_DISMISSED, null);
+    } else {
+      done.resolve(ACTION_SHARED, chosen);
+    }
   }
 
   private void finish() {

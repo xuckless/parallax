@@ -5,9 +5,10 @@
 //
 // Parallax changes: Kotlin -> Java, package; a ParallaxActivity instead of a FragmentActivity and
 // React context; the chooser is started for a result (Expo's rule), so it is read with
-// getNextStartedActivityForResult and the promise resolves when the result arrives; SimplePromise
-// keeps the counts and the error code only. Both cases kept: testShareDialog, testInvalidContent.
-// Parallax's own rows, marked: one file, two files, the Activity's destruction.
+// getNextStartedActivityForResult and the promise resolves when the result arrives, with the target
+// SharePlusPendingIntent saw (share_plus's shareWithResult); SimplePromise keeps the counts, the
+// action, the target and the error code only. Both cases kept: testShareDialog, testInvalidContent.
+// Parallax's own rows, marked: one file, two files, the Activity's destruction, no choice.
 // Ledger: third_party/react-native/PORTED.md.
 package io.github.xuckless.parallax.nativeui;
 
@@ -17,6 +18,7 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -79,11 +81,52 @@ public class ShareModuleTest {
     assertEquals(title, contentIntent.getExtras().getString(Intent.EXTRA_SUBJECT));
     assertEquals(message, contentIntent.getExtras().getString(Intent.EXTRA_TEXT));
 
-    // Parallax: resolved when the chooser closes (Expo's rule), not when it opens.
+    // Parallax: resolved when the chooser closes (Expo's rule), not when it opens, with the target the
+    // chooser's IntentSender reported (share_plus's rule; Robolectric's PendingIntent gives the chooser
+    // no IntentSender, so the system's send is played by `choose`).
     assertEquals(0, promise.resolved);
-    shadowOf(activity).receiveResult(chooserIntent, Activity.RESULT_CANCELED, null);
+    choose(new ComponentName("com.example.mail", "com.example.mail.Compose"));
+    shadowOf(activity).receiveResult(chooserIntent, Activity.RESULT_OK, null);
     assertEquals(1, promise.resolved);
     assertEquals(ShareModule.ACTION_SHARED, promise.value);
+    assertEquals("com.example.mail/com.example.mail.Compose", promise.activityType);
+  }
+
+  // Parallax's own (share_plus's ShareSuccessManager): a chooser closed with no target chosen.
+  @Test
+  public void noChoiceIsDismissed() {
+    Bundle content = new Bundle();
+    content.putString("message", "Message");
+    SimplePromise promise = new SimplePromise();
+
+    shareModule.share(content, null, promise);
+    Intent chooserIntent = shadowOf(activity).getNextStartedActivityForResult().intent;
+    shadowOf(activity).receiveResult(chooserIntent, Activity.RESULT_CANCELED, null);
+
+    assertEquals(1, promise.resolved);
+    assertEquals(ShareModule.ACTION_DISMISSED, promise.value);
+    assertEquals(null, promise.activityType);
+  }
+
+  // Parallax's own: a target chosen for an earlier share is not this one's.
+  @Test
+  public void eachShareStartsWithNoChoice() {
+    choose(new ComponentName("com.example.mail", "com.example.mail.Compose"));
+    Bundle content = new Bundle();
+    content.putString("message", "Message");
+    SimplePromise promise = new SimplePromise();
+
+    shareModule.share(content, null, promise);
+    Intent chooserIntent = shadowOf(activity).getNextStartedActivityForResult().intent;
+    shadowOf(activity).receiveResult(chooserIntent, Activity.RESULT_CANCELED, null);
+
+    assertEquals(ShareModule.ACTION_DISMISSED, promise.value);
+  }
+
+  /** What the system does when the person picks `target`: it sends the chooser's IntentSender. */
+  private void choose(ComponentName target) {
+    new SharePlusPendingIntent()
+        .onReceive(activity, new Intent().putExtra(Intent.EXTRA_CHOSEN_COMPONENT, target));
   }
 
   @Test
@@ -230,12 +273,14 @@ public class ShareModuleTest {
     int resolved = 0;
     int rejected = 0;
     String value;
+    String activityType;
     String errorCode;
 
     @Override
-    public void resolve(String value) {
+    public void resolve(String value, String activityType) {
       resolved++;
       this.value = value;
+      this.activityType = activityType;
     }
 
     @Override

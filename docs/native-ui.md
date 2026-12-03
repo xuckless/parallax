@@ -27,7 +27,7 @@ cx.spawn(async move |_| if let Ok(Some(1)) = answer.await { /* delete */ }).deta
 | `el.native_context_menu(id, items, on_select)` | `on_select(&MenuItemId)` | nothing |
 | `set_app_menus(cx, Vec<Menu>)` + `AppMenuBar::new()` | menu actions dispatch as GPUI's | — |
 | `pick_date(window, cx, DatePick)` (Date, Time, DateTime; min, max, minute interval) | `Option<jiff DateTime>` | `None` |
-| `share(window, cx, Share)` (text, link, files) | `ShareOutcome` (`Shared`, `Copied`, `Dismissed`) | `Dismissed` |
+| `share(window, cx, Share)` (text, link, files) | `ShareOutcome` (`Shared { target }`: iOS's activity type, Android's component, Windows' app name; `Copied`, `Dismissed`) | `Dismissed` |
 | `pick_files(window, cx, FilePick)` / `pick_images(.., ImagePick)` | `Vec<PickedFile>` (`read(cx)` for bytes) | empty |
 | `save_file(window, cx, SaveFile)` (bytes, `PathFilter`s) | `Option<SavedFile>` | `None` |
 | `pick_colour(window, cx, ColourPick)` | `Option<Hsla>` | `None` |

@@ -66,7 +66,8 @@ impl Share {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ShareOutcome {
-    /// Handed to a target; its name where the OS tells (an iOS activity type, the fallback's "email").
+    /// Handed to a target; its name where the OS tells: an iOS activity type, an Android component
+    /// (`package/class`), a Windows app name, the fallback's "email".
     Shared {
         /// The target, when known.
         target: Option<SharedString>,

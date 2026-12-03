@@ -35,7 +35,7 @@ public final class NativeUi {
 
   static native void nativeDate(long token, long millis);
 
-  static native void nativeShared(long token);
+  static native void nativeShared(long token, String target);
 
   static native void nativeFiles(long token, String[] paths, String[] names, String[] types);
 
@@ -332,8 +332,8 @@ public final class NativeUi {
             null,
             new ShareModule.Promise() {
               @Override
-              public void resolve(String action) {
-                nativeShared(token);
+              public void resolve(String action, String activityType) {
+                nativeShared(token, activityType);
               }
 
               @Override
