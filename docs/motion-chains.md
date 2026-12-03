@@ -1,6 +1,6 @@
 # Motion chains, entering and exiting
 
-`parallax_motion::chain` ([chain.rs](../crates/motion/src/chain.rs)); overview in [motion.md](motion.md). Ports
+`parallax::motion::chain` ([chain.rs](../crates/motion/src/chain.rs)); overview in [motion.md](motion.md). Ports
 flutter_animate v4.5.2 ([ledger](../third_party/flutter_animate/PORTED.md)) and Reanimated 4.8.0's layout presets
 ([ledger](../third_party/reanimated/PORTED.md)).
 
@@ -36,7 +36,7 @@ div().animate(("card", played))          // AnimateExt; a new id replays the cha
 
 ## Entering and exiting presets
 
-`use parallax_motion::chain::Preset::*;` then `FadeIn.duration(ms(300)).delay(ms(100)).springify()`. A `Preset` is one row of
+`use parallax::motion::chain::Preset::*;` then `FadeIn.duration(ms(300)).delay(ms(100)).springify()`. A `Preset` is one row of
 data: its tracks (opacity, x, y, scale), where each starts, the keyframes it passes; `Effects::from(preset)` turns it
 into chain rows (`Chain::add_effects` and `Presence` take it directly). Modifiers: `duration` and `delay`
 (`BaseAnimationBuilder`, `Duration`s, default `TIMING_DURATION` 300 ms; the layout transitions share it, see

@@ -1,6 +1,6 @@
 # Motion: layout transitions and animated size
 
-Part of `parallax_motion::implicit` ([motion-implicit.md](motion-implicit.md)). Two elements, both from
+Part of `parallax::motion::implicit` ([motion-implicit.md](motion-implicit.md)). Two elements, both from
 [`LayoutExt`](../crates/motion/src/implicit/layout.rs), implemented on every `IntoElement`:
 
 ## `.layout(id, transition)`: Reanimated's layout transitions

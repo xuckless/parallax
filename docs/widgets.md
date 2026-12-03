@@ -36,8 +36,8 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 ## Start-up
 
 ```rust
-parallax_widgets::init(cx);                                    // key bindings, popup registry, focus traps
-let row = parallax_platform::behaviour::current_behaviour()?;  // this target's behaviour row
+parallax::widgets::init(cx);                                    // key bindings, popup registry, focus traps
+let row = parallax::platform::behaviour::current_behaviour()?;  // this target's behaviour row
 Theme::neutral(Appearance::Light, &row).set(cx);               // no silent default: the app picks
 // windows that use focus traps or overlay plugins: cx.new(|cx| Root::new(view, window, cx))
 ```

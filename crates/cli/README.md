@@ -6,7 +6,7 @@ Play), a generated Xcode project on iOS (simulator or device), a wasm-bindgen si
 `.app` on macOS, and `cargo run` on Linux and Windows.
 
 ```sh
-cargo install cargo-parallax
+cargo install cargo-parallax --version "^0.4"   # the same line as the app's `parallax`
 cargo parallax run android [--release] [--device <serial>]
 cargo parallax build android [--release] [--apk|--aab]
 cargo parallax run ios [--release] [--simulator <name|udid> | --device [<name|udid>]]
@@ -15,6 +15,7 @@ cargo parallax run web [--release] [--port <n>] [--host <address>] [--open]
 cargo parallax build web [--release]
 cargo parallax run|build macos|linux|windows [--release]
 cargo parallax run [--release]   # this machine's desktop
+cargo parallax new --plugin <name>   # a plugin crate; apps have no generator (docs/new-app.md)
 ```
 
 Commands, keys, requirements and each step: [docs/cli.md](https://github.com/xuckless/parallax/blob/main/docs/cli.md)

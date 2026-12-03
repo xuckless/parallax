@@ -10,15 +10,15 @@ hosted, and what each costs: [native-view-android-hosting.md](native-view-androi
 
 ## Using it
 
-1. Build the view with the Activity: `parallax_android::with_activity(window, |env, activity| …)`.
+1. Build the view with the Activity: `parallax::android::with_activity(window, |env, activity| …)`.
 2. `NativeView::new(ptr, window, cx)`, `ptr` a JNI reference to one of
    - a **`SurfaceControl`** with a buffer (API 29+), rendered through `new Surface(control)`: video, a browser
      engine's frames, camera. Its buffer size follows the element (in pixels);
    - any parentless **`View`**: a `WebView`, a `MapView`, an ordinary `SurfaceView` (API 28's surface);
-   - a `View` wrapped by **`parallax_android::in_surface(env, &view)`** (API 34+; an ordinary `View` below): drawn in
+   - a `View` wrapped by **`parallax::android::in_surface(env, &view)`** (API 34+; an ordinary `View` below): drawn in
      a surface of its own that moves in step with GPUI's frame. For views without text input (video, a map).
 3. Touches: GPUI takes them all (`NativeViewInput::Window`): the view's element hears them, positions relative to
-   `view.bounds(window)`. `parallax_android::forward_touches(window, &view, mode)` sends each gesture (and mouse wheel
+   `view.bounds(window)`. `parallax::android::forward_touches(window, &view, mode)` sends each gesture (and mouse wheel
    turn) that *starts* on the view, no GPUI element over it there, to the `View` too, offset into its coordinates, so
    a WebView scrolls and takes taps. `TouchForwarding::On` gives it to both, so a WebView inside a GPUI scroll
    container scrolls both; `TouchForwarding::Exclusive` gives it to the `View` alone.

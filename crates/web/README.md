@@ -7,7 +7,7 @@ browser. Ported from Flutter's web engine (`lib/web_ui/lib/src/engine/semantics/
 patches).
 
 `parallax::run` installs it on the web. It turns on when a screen reader activates its "Enable accessibility"
-placeholder, as Flutter web does; `parallax_web::set_semantics_mode(cx, SemanticsMode::On)` forces it on (or `Off`).
+placeholder, as Flutter web does; `parallax::web::set_semantics_mode(cx, SemanticsMode::On)` forces it on (or `Off`).
 
 How it works: [docs/web-a11y.md](https://github.com/xuckless/parallax/blob/main/docs/web-a11y.md).
 Copyright 2026 Syed Ali (xuckless). Licensed Apache-2.0 AND BSD-3-Clause: the semantics tree ports code from Flutter

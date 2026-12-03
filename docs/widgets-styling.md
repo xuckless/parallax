@@ -18,7 +18,7 @@ layer wins only for the fields it sets.
 | Root box | GPUI `Styled` on the widget: padding, margin, flex and alignment, gap, size and min/max, borders, radius, background, shadow, opacity, text style | `Button::new("go").w(px(160.)).mt(px(8.))` |
 | A part | `.part(<Widget>Part::X, \|s\| …)`: every visible piece is a variant of the widget's `pub enum <Widget>Part` | `.part(ButtonPart::Surface, \|s\| s.rounded_full().px(px(24.)))` |
 | A part in a state | `.part_state(part, State::X, \|s\| …)` | `.part_state(ButtonPart::Surface, State::Hovered, \|s\| s.bg(gold))` |
-| Motion | `.motion(\|m\| …)` on `pub struct <Widget>Motion`: one named `parallax_motion::Transition` (tween + curve, spring) per transition, defaulting to `theme.motion` | `.motion(\|m\| m.hover(Spring::SNAPPY))` |
+| Motion | `.motion(\|m\| …)` on `pub struct <Widget>Motion`: one named `parallax::motion::Transition` (tween + curve, spring) per transition, defaulting to `theme.motion` | `.motion(\|m\| m.hover(Spring::SNAPPY))` |
 | Content | slots: the app passes its own element wherever a widget shows content (trigger, item row, indicator, icon); custom painting is GPUI's `canvas` inside a slot | `Popover::trigger(my_button)` |
 | Everything at once | the theme's tokens ([widgets-theme.md](widgets-theme.md)), including `theme.motion` for every widget's default transitions | `theme.motion.open = Spring::SNAPPY.into()` |
 

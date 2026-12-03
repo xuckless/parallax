@@ -1,6 +1,6 @@
 # Motion: implicit animations
 
-`parallax_motion::implicit` ([implicit.rs](../crates/motion/src/implicit.rs)); overview in [motion.md](motion.md),
+`parallax::motion::implicit` ([implicit.rs](../crates/motion/src/implicit.rs)); overview in [motion.md](motion.md),
 layout transitions and `animate_size` in [motion-layout-transitions.md](motion-layout-transitions.md).
 
 Flutter's implicit widgets (`ImplicitlyAnimatedWidget`, `implicit_animations.dart`) share one rule: when the target

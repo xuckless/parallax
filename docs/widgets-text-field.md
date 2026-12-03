@@ -1,6 +1,6 @@
 # Text field and text area
 
-[`parallax_widgets::text_field::TextField`](../crates/widgets/src/text_field.rs) is a single-line field, or a
+[`parallax::widgets::text_field::TextField`](../crates/widgets/src/text_field.rs) is a single-line field, or a
 multi-line text area with `multi_line(min_rows, max_rows, submit)`. It runs GPUI's `EntityInputHandler` (IME
 composition, UTF-16 ranges), Flutter's per-platform keys ([widgets-text-keys.md](widgets-text-keys.md)), undo
 history and selection gestures and overlay ([text-selection.md](text-selection.md); iOS keeps UIKit's,

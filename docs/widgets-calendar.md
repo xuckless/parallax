@@ -2,7 +2,7 @@
 
 [`Calendar`](../crates/widgets/src/calendar.rs), ported from gpui-base's `calendar.rs`
 ([ledger](../third_party/gpui-kit/PORTED.md)); the picker around it is [widgets-date-picker.md](widgets-date-picker.md).
-Dates are [jiff](https://docs.rs/jiff) `civil::Date`s, re-exported as `parallax_widgets::jiff`. Today comes from the
+Dates are [jiff](https://docs.rs/jiff) `civil::Date`s, re-exported as `parallax::widgets::jiff`. Today comes from the
 system time zone; on the web from the browser (jiff's `js` feature).
 
 ```rust

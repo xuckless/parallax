@@ -1,6 +1,6 @@
 # Page transitions
 
-`parallax_motion::transitions` ports Flutter 3.50.1's route transitions; a [navigator](motion-navigator.md) route
+`parallax::motion::transitions` ports Flutter 3.50.1's route transitions; a [navigator](motion-navigator.md) route
 draws one from its `RouteContext`. Code: [transitions.rs](../crates/motion/src/transitions.rs) and
 [transitions/](../crates/motion/src/transitions/). Ledger rows: [PORTED.md](../third_party/flutter/PORTED.md).
 

@@ -25,4 +25,4 @@ Rules every module keeps:
 - **Ported, credited.** Sources: Flutter 3.50.1, React Native Reanimated 4.8.0, flutter_animate 4.5.2. Ledgers:
   [Flutter](../third_party/flutter/PORTED.md), [Reanimated](../third_party/reanimated/PORTED.md),
   [flutter_animate](../third_party/flutter_animate/PORTED.md).
-- **One error enum**, `parallax_motion::Error`.
+- **One error enum**, `parallax::motion::Error`.
