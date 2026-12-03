@@ -83,8 +83,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: with reduced motion (the OS's animations off), a new toast sat one toast-height below its place
   until something else drew the window: the stack places toasts by last frame's size and no motion asked for the
   next frame. A toast now asks for a frame when its size changes. Seen on Windows CI, whose runner has animations off.
-- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.2.g0ad6d70`: no code change, patch 0127
-  is rewritten in git format.
+- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.2.g0ad6d70`: new patches 0128 (path
+  prompt filters, the core) with 0140–0142 (filled on macOS, Windows and Linux), 0129 (the iOS alert prompt), 0130
+  (the iOS document picker) and 0131 (the iPad menu builder), all listed above; patch 0127 is rewritten in git format.
 - Tooling (no published crate changes): `scripts/sync-fork.sh` rebuilds our Zed fork's `parallax` branch again:
   `patch-paths.sh --fork` (was `--drop-manifests`) leaves out gpui-pre-only files, so patch 0123 becomes an empty
   fork commit, and patch 0127 is in git format. The widget checks give Android and iOS 30 s for a node to stand
