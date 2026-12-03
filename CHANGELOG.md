@@ -1,15 +1,18 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
-## [Unreleased] (0.4.0)
+## [Unreleased]
+
+## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
 The first line under the API rule (docs/api-stability.md): apps and plugins depend on `parallax` alone, its own API
 (Tier A) is semver-checked, GPUI is re-exported as `parallax::gpui` (Tier B). It also closes Gate 8: the widgets and
-fixes written for a 0.3.1 that was never published are folded in below, each under its own bold line.
+fixes written for a 0.3.1 that was never published are folded in below, each under its own bold line. Migration
+guide: docs/migrations/0.4.md.
 
 Upstream sync: GPUI from Zed main `0ad6d70` (2026-12-03) through the gpui-pre fallback (docs/vendor-zed.md), fork
 `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.1.g0ad6d70. All patches carried, none dropped (upstream fixed
