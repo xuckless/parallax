@@ -153,7 +153,18 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
         .iter()
         .filter(|row| runs_here(&table, row))
         .collect();
-    assert!(!rows.is_empty(), "no check row runs on this host");
+    // A host whose every item is native (macOS) has no fallback to play here; its rows run on the OS.
+    let target = target_name(CURRENT_TARGET.expect("the host is a Parallax target"));
+    let any_fallback = table["routes"]
+        .as_object()
+        .expect("routes is a map")
+        .values()
+        .any(|targets| targets[target] == "fallback");
+    assert_eq!(
+        !rows.is_empty(),
+        any_fallback,
+        "check rows on this host vs its fallback routes"
+    );
     for row in rows {
         let case = format!("{} by {}: {}", row["widget"], row["input"], row["name"]);
         eprintln!("row: {case}");

@@ -787,7 +787,7 @@ jobs:
       - run: scripts/motion-idle-check.sh wayland
       - if: ${{ !cancelled() }}
         run: scripts/motion-idle-check.sh x11
-      # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS).
+      # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS) and the macOS OS-UI rules (AX_OS_ROWS).
       - run: python3 -I scripts/widgets-checks.py --test
       # Every widget of examples/widgets by keyboard, mouse, touch and screen reader in Weston, read through AT-SPI.
       # Both run even when the first fails.
@@ -1075,10 +1075,12 @@ jobs:
       - uses: ./.github/actions/gate5-setup
         with:
           cache-key: native-ui-macos
-      # The AX checks are owner checks on macOS (as Gate 8's): the example opens here.
+      # The AX checks (widgets-checks.sh macos) need Accessibility access, so they are owner runs (as Gate 8's): the
+      # example opens here and the AX tool they drive compiles.
       - run: |
           scripts/run-check.sh --log native-ui-macos.log plugins/native-ui/example "native-ui: window open" -- \
             cargo parallax run macos
+      - run: swiftc -typecheck scripts/a11y-ax.swift
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:

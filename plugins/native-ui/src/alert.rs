@@ -213,8 +213,9 @@ pub fn action_sheet(
     cx: &mut App,
     sheet: ActionSheet,
 ) -> Task<Result<Option<usize>, Error>> {
-    // Native on iOS (UIAlertController's action sheet, React Native's RCTActionSheetManager); the lanes that land
-    // Android's list dialog and the desktop popup menus at the anchor add their target to the native arm.
+    // Native on iOS (UIAlertController's action sheet, React Native's RCTActionSheetManager) and macOS (an NSMenu
+    // at the anchor, RN-macos's rule); the lanes that land Android's list dialog and the Windows popup menu add
+    // their target to the native arm.
     let drawn = match require(Item::ActionSheet) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
@@ -226,22 +227,31 @@ pub fn action_sheet(
         move |token, window, cx| match drawn {
             #[cfg(target_os = "ios")]
             Drawn::Native => crate::ios::action_sheet(token, window, &sheet),
-            #[cfg(not(target_os = "ios"))]
-            Drawn::Native => Err(Error::Unavailable {
-                reason: "no native action sheet on this target yet".into(),
-            }),
-            Drawn::Fallback => fallback::choice(
-                window,
-                cx,
-                Look::Sheet,
-                sheet.title,
-                sheet.message,
-                sheet.actions,
-                move |choice, _, _| pending::finish(token, chosen(choice)),
-            ),
+            #[cfg(target_os = "macos")]
+            Drawn::Native => crate::macos::action_sheet(token, window, cx, sheet),
+            #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+            Drawn::Native => sheet_fallback(token, window, cx, sheet),
+            Drawn::Fallback => sheet_fallback(token, window, cx, sheet),
         },
         index,
         None,
+    )
+}
+
+fn sheet_fallback(
+    token: pending::Token,
+    window: &mut Window,
+    cx: &mut App,
+    sheet: ActionSheet,
+) -> Result<(), Error> {
+    fallback::choice(
+        window,
+        cx,
+        Look::Sheet,
+        sheet.title,
+        sheet.message,
+        sheet.actions,
+        move |choice, _, _| pending::finish(token, chosen(choice)),
     )
 }
 

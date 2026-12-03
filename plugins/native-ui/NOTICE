@@ -22,3 +22,7 @@ Copyright (c) Meta Platforms, Inc. and affiliates), react-native-menu's RCTMenuI
 Copyright (c) 2020 Jesse Katsumata), react-native-datetimepicker's RNDateTimePicker.m (MIT, LICENSE-DATETIMEPICKER;
 Copyright (c) 2019 React Native Community) and react-native-image-picker's ImagePickerManager.mm and
 ImagePickerUtils.mm (MIT, LICENSE-IMAGE-PICKER; Copyright (c) 2015-present, Facebook, Inc.).
+The macOS backend (src/macos.rs) ports GPUI Kit's native_menu/macos.rs (Apache License 2.0, LICENSE-GPUI-KIT;
+Copyright 2024 Longbridge), microsoft/react-native-macos RCTActionSheetManager.mm (MIT, LICENSE-REACT-NATIVE;
+Copyright (c) Meta Platforms, Inc. and affiliates) and Chromium's sharing_service_picker.mm and color_panel_bridge.mm
+(BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2019, 2021 The Chromium Authors).

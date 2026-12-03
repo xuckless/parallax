@@ -12,6 +12,7 @@
 #           windows            Git Bash on a desktop session (as windows-touch-checks.sh)
 #           android            a running emulator: --device <serial>, else ANDROID_SERIAL or the only device
 #           ios                macOS: an iOS simulator: --device <name or udid>, else the first iPhone
+#           macos              the app on this Mac, read through the AX API (scripts/a11y-ax.swift), CGEvent input
 #           web                the demo served by `cargo parallax run web` in --browser chromium (default), firefox or
 #                              firefox-touch
 #   check: run only rows whose "widget/input/name" contains one ("popover", "touch").
@@ -19,8 +20,8 @@
 #   port is <base>+1 (default 8790 and 9240); ios's idb companion listens on <base> (default 10883).
 # Needs: cargo-parallax on PATH for android, ios and web; wayland, x11: what a11y-checks.sh needs; android:
 #        ANDROID_HOME; ios: idb and idb_companion (IDB, IDB_COMPANION_BIN as ios-a11y-checks.sh); web: Node 22,
-#        Playwright in PLAYWRIGHT_DIR (docs/web-text-input.md), Chromium (CHROMIUM names it). macOS has no automated
-#        run: the AX API needs Accessibility access, so it is an owner check (docs/widgets-checks.md#owner-checks).
+#        Playwright in PLAYWRIGHT_DIR (docs/web-text-input.md), Chromium (CHROMIUM names it); macos: a GUI session
+#        whose terminal has Accessibility access (the AX API), so an owner check (docs/widgets-checks.md#owner-checks).
 # Output: target/widgets-checks/<target>/, web-<browser>/ for web (the app's log, each failed check's dump).
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -46,7 +47,7 @@ case $checks_app in
   *) echo "widgets-checks: no app $checks_app (widgets, native-ui)" >&2; exit 2 ;;
 esac
 IFS='|' read -r app_package app_dir app_table app_id <<< "$app_row"
-target=${1:?usage: scripts/widgets-checks.sh [--app <name>] [--port <base>] [--device <id>] [--browser <name>] <wayland|x11|windows|android|ios|web> [check…]}
+target=${1:?usage: scripts/widgets-checks.sh [--app <name>] [--port <base>] [--device <id>] [--browser <name>] <wayland|x11|windows|android|ios|macos|web> [check…]}
 shift
 if [[ $target == wayland || $target == x11 ]] && ! $session; then
   atspi_private_session "$0" "${args[@]}"
@@ -158,8 +159,11 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
     WIDGETS_URL=http://127.0.0.1:$http/ WIDGETS_BROWSER=$WIDGETS_BROWSER checks web "$@"
     ;;
   macos)
-    echo "widgets-checks: macOS is an owner check: the AX API needs Accessibility access (docs/widgets-checks.md#owner-checks)" >&2
-    exit 2
+    # A logged-in GUI session whose terminal has Accessibility access (System Settings → Privacy & Security →
+    # Accessibility): the AX API reads and CGEvents drive. Over ssh there is none, so it is an owner check.
+    cargo build --quiet -p "$app_package"
+    swiftc -O -o "$WIDGETS_OUT/a11y-ax" "$repo/scripts/a11y-ax.swift"
+    WIDGETS_BIN=$repo/target/debug/$app_package AX_TOOL=$WIDGETS_OUT/a11y-ax checks ax "$@"
     ;;
   *) echo "widgets-checks: no target $target" >&2; exit 2 ;;
 esac

@@ -26,6 +26,7 @@ mod fallback;
 mod files;
 #[cfg(target_os = "ios")]
 mod ios;
+mod macos;
 mod menu;
 mod pending;
 mod route;

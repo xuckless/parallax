@@ -80,9 +80,9 @@ pub enum ShareOutcome {
 
 /// Shows the share sheet.
 pub fn share(window: &mut Window, cx: &mut App, share: Share) -> Task<Result<ShareOutcome, Error>> {
-    // Native on the web (`navigator.share`; share_plus's rule: what `canShare` refuses gets the fallback sheet)
-    // and iOS (UIActivityViewController); the lanes that land ACTION_SEND, NSSharingServicePicker and the Windows
-    // share window add their target to the native arm.
+    // Native on the web (`navigator.share`; share_plus's rule: what `canShare` refuses gets the fallback sheet),
+    // iOS (UIActivityViewController) and macOS (NSSharingServicePicker); the lanes that land ACTION_SEND and the
+    // Windows share window add their target to the native arm.
     let drawn = match require(Item::Share) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
@@ -94,7 +94,9 @@ pub fn share(window: &mut Window, cx: &mut App, share: Share) -> Task<Result<Sha
         move |token, window, cx| match drawn {
             #[cfg(target_os = "ios")]
             Drawn::Native => crate::ios::share(token, window, &share),
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(target_os = "macos")]
+            Drawn::Native => crate::macos::share(token, window, cx, share),
+            #[cfg(not(any(target_os = "ios", target_os = "macos")))]
             Drawn::Native => match crate::web::share(token, &share) {
                 Ok(true) => Ok(()),
                 Ok(false) => fallback::share(window, cx, token, share),

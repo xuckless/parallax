@@ -6,6 +6,11 @@
 //   swift a11y-ax.swift dump <pid>              print the app's windows, one element a line
 //   swift a11y-ax.swift do <pid> <name> <verb>  perform <verb> (a `verbs` row) on the first element named <name>
 //   swift a11y-ax.swift listen <pid> <seconds>  print the app's announcements for <seconds>, one a line
+//   swift a11y-ax.swift nodes <pid>             the app's windows as JSON nodes (widgets-checks.py's `Ax`)
+//   swift a11y-ax.swift os <pid>                the app's sheets, popovers, menus and windows as JSON (its OS UI)
+//   swift a11y-ax.swift press <pid> <title>     AXPress the first element titled <title>, menus included
+//   swift a11y-ax.swift click <pid> <x> <y>     a left click at window point x,y (CGEvent)
+//   swift a11y-ax.swift key <pid> <code>…       press virtual key codes together, modifiers first (CGEvent)
 //
 // Dump line: two spaces of indent per depth, then `role "name" [states] {actions} value=… @ x,y wxh`, with only the
 // parts an element has; the name is AXTitle, else AXDescription (where AccessKit puts a label). Bounds come last,
@@ -13,6 +18,7 @@
 // whose bounds are empty or leave the window with `BAD-BOUNDS` before the ` @ `. Same format as a11y-atspi.py's.
 // Event line: `announcement <priority> "text"`: AXAnnouncementRequested, which VoiceOver speaks, raised by
 // accesskit_macos for a live region whose text changed and for `Window::announce` (patch 0074).
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -101,6 +107,85 @@ func find(_ element: AXUIElement, _ name: String) -> AXUIElement? {
     return nil
 }
 
+// Everything the app shows: its windows and, while open, its menus (AXMenu children of the application, as
+// appium-mac2-driver searches the whole XCUIApplication); the menu bar's own items are left out.
+func appElements(_ pid: pid_t) -> [AXUIElement] {
+    children(AXUIElementCreateApplication(pid)).filter { string($0, kAXRoleAttribute) != kAXMenuBarRole }
+}
+
+func titled(_ element: AXUIElement, _ title: String) -> AXUIElement? {
+    if string(element, kAXTitleAttribute) == title { return element }
+    for child in children(element) { if let hit = titled(child, title) { return hit } }
+    return nil
+}
+
+func json(_ value: Any) {
+    let data = (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data("[]".utf8)
+    print(String(decoding: data, as: UTF8.self))
+}
+
+// One node of `nodes`: widgets-checks.py's node shape (id, role, name, value, toggled, focused, bounds).
+func node(_ element: AXUIElement, _ window: CGRect) -> [String: Any] {
+    let role = string(element, kAXRoleAttribute) ?? "?"
+    let value = attribute(element, kAXValueAttribute)
+    var out: [String: Any] = ["role": role, "focused": flag(element, kAXFocusedAttribute) ?? false]
+    out["id"] = string(element, kAXIdentifierAttribute)
+    out["name"] = string(element, kAXTitleAttribute) ?? string(element, kAXDescriptionAttribute)
+    if let text = value as? String { out["value"] = text }
+    if role == kAXCheckBoxRole, let number = value as? NSNumber { out["toggled"] = number.intValue == 1 }
+    if let box = frame(element) {
+        out["bounds"] = [box.minX - window.minX, box.minY - window.minY, box.width, box.height]
+    }
+    return out
+}
+
+func collect(_ element: AXUIElement, _ window: CGRect, _ into: inout [[String: Any]]) {
+    into.append(node(element, window))
+    for child in children(element) { collect(child, window, &into) }
+}
+
+// The OS UI's containers (appium-mac2-driver's element types, as XCTest maps them from AX roles), each with the text
+// and buttons inside it in tree order: widgets-checks.py's `Ax.os_up` and `os_button` choose among them.
+let osRoles: Set<String> = [kAXSheetRole, "AXPopover", kAXMenuRole, kAXWindowRole]
+
+func osElements(_ element: AXUIElement, _ into: inout [[String: Any]]) {
+    let role = string(element, kAXRoleAttribute) ?? ""
+    if osRoles.contains(role) {
+        var texts: [String] = [], buttons: [[String: Any]] = []
+        func gather(_ e: AXUIElement) {
+            let r = string(e, kAXRoleAttribute) ?? ""
+            for text in [string(e, kAXTitleAttribute), attribute(e, kAXValueAttribute) as? String] {
+                if let text, !text.isEmpty { texts.append(text) }
+            }
+            if r == kAXButtonRole || r == kAXMenuItemRole, let title = string(e, kAXTitleAttribute) {
+                buttons.append(["title": title, "role": r])
+            }
+            for child in children(e) { gather(child) }
+        }
+        gather(element)
+        var out: [String: Any] = ["role": role, "texts": texts, "buttons": buttons]
+        out["subrole"] = string(element, kAXSubroleAttribute)
+        out["title"] = string(element, kAXTitleAttribute)
+        into.append(out)
+    }
+    for child in children(element) { osElements(child, &into) }
+}
+
+// Modifier key codes → the flag their key-down sets. To add one: a row.
+let modifiers: [CGKeyCode: CGEventFlags] = [56: .maskShift, 58: .maskAlternate, 59: .maskControl, 55: .maskCommand]
+
+func post(_ events: [CGEvent?]) {
+    for event in events {
+        event?.post(tap: .cghidEventTap)
+        usleep(20_000)
+    }
+}
+
+func activate(_ pid: pid_t) {
+    NSRunningApplication(processIdentifier: pid)?.activate()
+    usleep(100_000)
+}
+
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(("a11y-ax: " + message + "\n").data(using: .utf8)!)
     exit(1)
@@ -159,6 +244,43 @@ case ("do", 5):
         fail("unknown verb \(verb); one of \(verbs.keys.sorted().joined(separator: ", ")) or set-value=N")
     }
     if result != .success { fail("\"\(args[3])\" refused \(verb): AXError \(result.rawValue)") }
+case ("nodes", 3):
+    var found: [[String: Any]] = []
+    for window in windows(pid) { collect(window, frame(window) ?? .zero, &found) }
+    json(found)
+case ("os", 3):
+    var found: [[String: Any]] = []
+    for element in appElements(pid) { osElements(element, &found) }
+    json(found)
+case ("press", 4):
+    guard let element = appElements(pid).lazy.compactMap({ titled($0, args[3]) }).first else {
+        fail("no element titled \"\(args[3])\"")
+    }
+    let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+    if result != .success { fail("\"\(args[3])\" refused AXPress: AXError \(result.rawValue)") }
+case ("click", 5):
+    guard let window = windows(pid).first.flatMap(frame), let x = Double(args[3]), let y = Double(args[4]) else {
+        fail("click: no window, or x and y are not numbers")
+    }
+    activate(pid)
+    let at = CGPoint(x: window.minX + x, y: window.minY + y)
+    post([CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: at, mouseButton: .left),
+          CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left)])
+case ("key", 4...):
+    let codes = args[3...].compactMap { CGKeyCode($0) }
+    let flags = codes.compactMap { modifiers[$0] }.reduce(CGEventFlags()) { $0.union($1) }
+    activate(pid)
+    let downs = codes.map { code -> CGEvent? in
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)
+        event?.flags = flags
+        return event
+    }
+    let ups = codes.reversed().map { code -> CGEvent? in
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
+        event?.flags = flags
+        return event
+    }
+    post(downs + ups)
 default:
-    fail("usage: a11y-ax.swift dump <pid> | do <pid> <name> <verb> | listen <pid> <seconds>")
+    fail("usage: a11y-ax.swift dump|nodes|os <pid> | do <pid> <name> <verb> | press <pid> <title> | click <pid> <x> <y> | key <pid> <code>… | listen <pid> <seconds>")
 }

@@ -102,18 +102,18 @@ use Target::{Android, Ios, Linux, MacOs, Web, Windows};
 /// row per target. A Phase 9 lane that lands an OS's native UI flips its rows from `Fallback` or `Unsupported` to
 /// `Native` (docs/native-ui-routes.md says which lane owns which row).
 const ROUTES: &[(Item, Target, Probe, Route)] = &[
-    // macOS: menu bar, NSAlert and the panels are upstream GPUI's.
+    // macOS: menu bar, NSAlert and the panels are upstream GPUI's; menus, date, share and colour are macos.rs.
     (AppMenus, MacOs, Always, Native),
-    (PopupMenu, MacOs, Always, Fallback),
-    (ContextMenu, MacOs, Always, Fallback),
+    (PopupMenu, MacOs, Always, Native),
+    (ContextMenu, MacOs, Always, Native),
     (Alert, MacOs, Always, Native),
-    (ActionSheet, MacOs, Always, Fallback),
-    (PickDate, MacOs, Always, Fallback),
-    (Share, MacOs, Always, Fallback),
+    (ActionSheet, MacOs, Always, Native),
+    (PickDate, MacOs, Always, Native),
+    (Share, MacOs, Always, Native),
     (PickFiles, MacOs, Always, Native),
     (SaveFile, MacOs, Always, Native),
     (PickImages, MacOs, Always, Native),
-    (PickColour, MacOs, Always, Fallback),
+    (PickColour, MacOs, Always, Native),
     (FileFilters, MacOs, Always, Native),
     // Windows: TaskDialog and the file dialogs are upstream GPUI's; the menu bar only stores the menus.
     (AppMenus, Windows, Always, Fallback),

@@ -101,9 +101,9 @@ pub(crate) fn picked(mode: DateMode, initial: DateTime, value: &str) -> Option<D
 pub(crate) use dom::*;
 
 /// Off the web no route reaches these: each answers `Unavailable`, so the items' calls read the same everywhere.
-/// iOS's native arms call ios.rs instead, so some go unused there.
+/// A target with its own native arm for an item (iOS's and macOS's date, colour and share) leaves that stub unused.
 #[cfg(not(target_family = "wasm"))]
-#[cfg_attr(target_os = "ios", allow(dead_code))]
+#[cfg_attr(any(target_os = "ios", target_os = "macos"), allow(dead_code))]
 mod off_web {
     use parallax::gpui::{Hsla, PathFilter};
 

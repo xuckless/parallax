@@ -35,6 +35,20 @@ ashpd = { version = "0.13", default-features = false, features = ["async-io", "e
 [target.'cfg(target_os = "ios")'.dependencies]
 raw-window-handle = "0.6"
 
+# macOS's menus, date popover, share picker and colour panel (macos.rs), at gpui_macos's objc2 versions (one objc2
+# in the build); raw-window-handle for the window's NSView (GPUI's `Window` implements its trait).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std", "FoundationErrors", "NSArray", "NSDate", "NSError", "NSGeometry", "NSNotification", "NSObject", "NSString",
+  "NSTimeZone", "NSURL",
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "std", "NSColor", "NSColorPanel", "NSColorSpace", "NSControl", "NSDatePicker", "NSDatePickerCell", "NSMenu",
+  "NSMenuItem", "NSPanel", "NSPopover", "NSResponder", "NSSharingService", "NSView", "NSViewController", "NSWindow",
+] }
+raw-window-handle = "0.6"
+
 # The web's picked files (`FileSource::Web`) and their bytes.
 [target.'cfg(target_family = "wasm")'.dependencies]
 js-sys = "0.3"

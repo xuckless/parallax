@@ -5,7 +5,7 @@ screen-reader API. widgets-checks.sh sets the target up (builds, starts the comp
 browser) and runs this; the same table runs on GPUI's test platform in `cargo test -p widgets`
 (examples/widgets/src/checks.rs).
 
-Usage: widgets-checks.py [--table <json>] <backend> [check…]   backend: atspi, uia, android, idb, web (a BACKENDS row)
+Usage: widgets-checks.py [--table <json>] <backend> [check…]   backend: atspi, uia, android, idb, web, ax (a BACKENDS row)
        --table: another app's table, e.g. plugins/native-ui/example/checks/expected.json (docs/native-ui-checks.md):
        its rows name an `item` and a `route`, and run only where `routes[item][target]` is that route
        widgets-checks.py --test                 run the engine's own rows (STABLE_ROWS) on a fake backend
@@ -32,7 +32,7 @@ FIND_SECONDS, FIND_INTERVAL = 10, 0.5
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 # Backend → the target name a table's `routes` use (plugins/native-ui/example/checks/expected.json).
-TARGETS = {"atspi": "linux", "uia": "windows", "android": "android", "idb": "ios", "web": "web"}
+TARGETS = {"atspi": "linux", "uia": "windows", "android": "android", "idb": "ios", "web": "web", "ax": "macos"}
 # How long an `os` step waits for the OS UI to come up, seconds.
 OS_SECONDS = 15
 OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks"))
@@ -96,6 +96,19 @@ ROLES = {
         "Status": "GenericElement", "Switch": "CheckBox", "Tab": "Button", "TabList": "", "TabPanel": "",
         "TextInput": "TextField", "Tooltip": "",
     },
+    # accesskit_macos `ns_role` (node.rs): AX roles as the AX API reports them.
+    "ax": {
+        "AlertDialog": "AXWindow", "Button": "AXButton", "Button/toggled": "AXCheckBox", "CheckBox": "AXCheckBox",
+        "ComboBox": "AXPopUpButton", "Dialog": "AXWindow", "EditableComboBox": "AXComboBox", "Grid": "AXTable",
+        "GridCell": "AXCell", "Group": "AXGroup", "Heading": "Heading", "Image": "AXImage", "List": "AXList",
+        "ListBox": "AXList", "ListBoxOption": "AXStaticText", "ListItem": "AXGroup", "Menu": "AXMenu",
+        "MenuBar": "AXMenuBar", "MenuItem": "AXMenuItem", "MenuItemCheckBox": "AXMenuItem",
+        "MenuItemRadio": "AXMenuItem", "MultilineTextInput": "AXTextArea", "PasswordInput": "AXTextField",
+        "ProgressIndicator": "AXProgressIndicator", "RadioButton": "AXRadioButton", "RadioGroup": "AXRadioGroup",
+        "ScrollView": "AXUnknown", "Slider": "AXSlider", "SpinButton": "AXIncrementor", "Status": "AXGroup",
+        "Switch": "AXCheckBox", "Tab": "AXRadioButton", "TabList": "AXTabGroup", "TabPanel": "AXGroup",
+        "TextInput": "AXTextField", "Tooltip": "AXGroup",
+    },
     "web": {
         "AlertDialog": "alertdialog", "Button": "button", "CheckBox": "checkbox", "ComboBox": "combobox",
         "Dialog": "dialog", "EditableComboBox": "combobox", "Grid": "grid", "GridCell": "gridcell", "Group": "group", "Heading": "heading",
@@ -110,7 +123,7 @@ ROLES = {
 # Unverified (from the adapter's mapping, no run has shown them yet): every API's EditableComboBox and MenuBar; atspi
 # AlertDialog, Menu, MenuItem, MenuItemCheckBox, MenuItemRadio, Tooltip; uia all; android all; idb AlertDialog, Grid,
 # List, ListBox, ListBoxOption, ListItem, Menu, MenuItem, MenuItemCheckBox, MenuItemRadio, MultilineTextInput,
-# PasswordInput, ProgressIndicator, RadioGroup, ScrollView, TabPanel, Tooltip; web none.
+# PasswordInput, ProgressIndicator, RadioGroup, ScrollView, TabPanel, Tooltip; ax all; web none.
 
 # APIs whose name for a node with a value ARIA gives no place (a progress bar without a number, a switch row) is its
 # label then its value: Flutter's web `computeDomSemanticsLabel` joins them ("Upload 0", "Bluetooth On"); a screen
@@ -160,30 +173,30 @@ def value_in_name(api, node, name, value):
 
 # Key (GPUI's keystroke syntax, as the table writes it) → each tool's name or codes for it: Playwright's key name,
 # Linux evdev codes (Weston's test plugin), Android key codes (`input keyevent` / `keycombination`), USB HID usages
-# (idb) and Windows virtual keys (touch-inject); a chord lists modifiers first. A tool without the key skips the row.
+# (idb), Windows virtual keys (touch-inject) and macOS virtual key codes (kVK_*, a11y-ax.swift `key`); a chord lists modifiers first. A tool without the key skips the row.
 # To add a key, add a row.
 KEYS = {
-    "enter": {"web": "Enter", "evdev": [28], "android": ["KEYCODE_ENTER"], "hid": [40], "vk": [13]},
-    "down": {"web": "ArrowDown", "evdev": [108], "android": ["KEYCODE_DPAD_DOWN"], "hid": [81], "vk": [40]},
-    "up": {"web": "ArrowUp", "evdev": [103], "android": ["KEYCODE_DPAD_UP"], "hid": [82], "vk": [38]},
-    "right": {"web": "ArrowRight", "evdev": [106], "android": ["KEYCODE_DPAD_RIGHT"], "hid": [79], "vk": [39]},
-    "left": {"web": "ArrowLeft", "evdev": [105], "android": ["KEYCODE_DPAD_LEFT"], "hid": [80], "vk": [37]},
-    "home": {"web": "Home", "evdev": [102], "android": ["KEYCODE_MOVE_HOME"], "hid": [74], "vk": [36]},
-    "end": {"web": "End", "evdev": [107], "android": ["KEYCODE_MOVE_END"], "hid": [77], "vk": [35]},
-    "pagedown": {"web": "PageDown", "evdev": [109], "android": ["KEYCODE_PAGE_DOWN"], "hid": [78], "vk": [34]},
-    "pageup": {"web": "PageUp", "evdev": [104], "android": ["KEYCODE_PAGE_UP"], "hid": [75], "vk": [33]},
-    "space": {"web": " ", "evdev": [57], "android": ["KEYCODE_SPACE"], "hid": [44], "vk": [32]},
-    "tab": {"web": "Tab", "evdev": [15], "android": ["KEYCODE_TAB"], "hid": [43], "vk": [9]},
+    "enter": {"web": "Enter", "evdev": [28], "android": ["KEYCODE_ENTER"], "hid": [40], "vk": [13], "mac": [36]},
+    "down": {"web": "ArrowDown", "evdev": [108], "android": ["KEYCODE_DPAD_DOWN"], "hid": [81], "vk": [40], "mac": [125]},
+    "up": {"web": "ArrowUp", "evdev": [103], "android": ["KEYCODE_DPAD_UP"], "hid": [82], "vk": [38], "mac": [126]},
+    "right": {"web": "ArrowRight", "evdev": [106], "android": ["KEYCODE_DPAD_RIGHT"], "hid": [79], "vk": [39], "mac": [124]},
+    "left": {"web": "ArrowLeft", "evdev": [105], "android": ["KEYCODE_DPAD_LEFT"], "hid": [80], "vk": [37], "mac": [123]},
+    "home": {"web": "Home", "evdev": [102], "android": ["KEYCODE_MOVE_HOME"], "hid": [74], "vk": [36], "mac": [115]},
+    "end": {"web": "End", "evdev": [107], "android": ["KEYCODE_MOVE_END"], "hid": [77], "vk": [35], "mac": [119]},
+    "pagedown": {"web": "PageDown", "evdev": [109], "android": ["KEYCODE_PAGE_DOWN"], "hid": [78], "vk": [34], "mac": [121]},
+    "pageup": {"web": "PageUp", "evdev": [104], "android": ["KEYCODE_PAGE_UP"], "hid": [75], "vk": [33], "mac": [116]},
+    "space": {"web": " ", "evdev": [57], "android": ["KEYCODE_SPACE"], "hid": [44], "vk": [32], "mac": [49]},
+    "tab": {"web": "Tab", "evdev": [15], "android": ["KEYCODE_TAB"], "hid": [43], "vk": [9], "mac": [48]},
     "shift-tab": {"web": "Shift+Tab", "evdev": [42, 15], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_TAB"],
-                  "vk": [16, 9]},
-    "escape": {"web": "Escape", "evdev": [1], "android": ["KEYCODE_ESCAPE"], "hid": [41], "vk": [27]},
-    "backspace": {"web": "Backspace", "evdev": [14], "android": ["KEYCODE_DEL"], "hid": [42], "vk": [8]},
+                  "vk": [16, 9], "mac": [56, 48]},
+    "escape": {"web": "Escape", "evdev": [1], "android": ["KEYCODE_ESCAPE"], "hid": [41], "vk": [27], "mac": [53]},
+    "backspace": {"web": "Backspace", "evdev": [14], "android": ["KEYCODE_DEL"], "hid": [42], "vk": [8], "mac": [51]},
     "alt-down": {"web": "Alt+ArrowDown", "evdev": [56, 108], "android": ["KEYCODE_ALT_LEFT", "KEYCODE_DPAD_DOWN"],
-                 "vk": [18, 40]},
-    "f5": {"web": "F5", "evdev": [63], "android": ["KEYCODE_F5"], "hid": [62], "vk": [116]},
+                 "vk": [18, 40], "mac": [58, 125]},
+    "f5": {"web": "F5", "evdev": [63], "android": ["KEYCODE_F5"], "hid": [62], "vk": [116], "mac": [96]},
     "shift-f10": {"web": "Shift+F10", "evdev": [42, 68], "android": ["KEYCODE_SHIFT_LEFT", "KEYCODE_F10"],
-                  "vk": [16, 121]},
-    "f6": {"web": "F6", "evdev": [64], "android": ["KEYCODE_F6"], "hid": [63], "vk": [117]},
+                  "vk": [16, 121], "mac": [56, 109]},
+    "f6": {"web": "F6", "evdev": [64], "android": ["KEYCODE_F6"], "hid": [63], "vk": [117], "mac": [97]},
 }
 # Lower-case letters' and digits' evdev codes (QWERTY rows), for typing through Weston: the table types lower-case
 # text and numbers. A character without a code fails its row.
@@ -667,9 +680,105 @@ class Web:
         self.call("os-button", which)
 
 
+# appium-mac2-driver @ cd3b05be232bb16e8dc121133c66248e6e9f9c3c (Apache-2.0, third_party/appium): the OS UI's element
+# types (WebDriverAgentMac FBElementTypeTransformer.m: Sheet, Dialog, Popover, Menu, Window) as the AX roles and
+# subroles XCTest reads them from. A locator `<Type>[:<text>]` names one; `alert:<text>` (the shared table's) is a
+# sheet or dialog. To add a type: a row.
+AX_TYPES = {
+    "Sheet": [("AXSheet", None)],
+    "Dialog": [("AXWindow", "AXDialog"), ("AXWindow", "AXSystemDialog")],
+    "alert": [("AXSheet", None), ("AXWindow", "AXDialog"), ("AXWindow", "AXSystemDialog")],
+    "Popover": [("AXPopover", None)],
+    "Menu": [("AXMenu", None)],
+    "Window": [("AXWindow", None)],
+}
+
+
+def ax_os_find(elements, locator):
+    """The OS element `locator` names among a11y-ax.swift `os`'s elements, or None: the type's roles, then the text
+    (mac2's `title == '…'` predicate, over the element's title and the texts inside it)."""
+    kind, _, text = locator.partition(":")
+    if kind not in AX_TYPES:
+        raise RuntimeError(f"os: no {kind} locator on macOS ({', '.join(AX_TYPES)})")
+    for element in elements:
+        typed = any(element["role"] == role and (sub is None or element.get("subrole") == sub)
+                    for role, sub in AX_TYPES[kind])
+        if typed and (not text or text == element.get("title") or text in element.get("texts", [])):
+            return element
+    return None
+
+
+def ax_os_press(element, which):
+    """What `os-button <which>` does to an OS element: ("key", "escape") or ("press", title). Dismiss is Escape (mac2's
+    `macos: keys` XCUIKeyboardKeyEscape, which closes menus, popovers, sheets and panels); accept is the alert's last
+    button (WebDriverAgent's FBAlert rule, ported for iOS, applied to NSAlert's buttons); a label presses that
+    button or menu item."""
+    titles = [b["title"] for b in element.get("buttons", [])]
+    if which == "dismiss":
+        return ("key", "escape")
+    if which == "accept":
+        if not titles:
+            raise RuntimeError("os-button: no buttons to accept with")
+        return ("press", titles[-1])
+    if which not in titles:
+        raise RuntimeError(f"os-button: no {which!r} in {titles}")
+    return ("press", which)
+
+
+class Ax:
+    """macOS through the AX API (a11y-ax.swift, compiled to AX_TOOL): WIDGETS_BIN the app's binary. Needs a logged-in
+    GUI session and Accessibility access for the terminal that runs it, so over ssh it is an owner check. Bounds are
+    points from the window's top-left; input is CGEvents. The OS UI (NSAlert sheets, NSMenus, popovers, panels) is
+    found in the whole app, menus included, as appium-mac2-driver searches the XCUIApplication."""
+    api, open_verb = "ax", "click"
+    keys = "mac"
+    a11y_verbs = {"Click": lambda data: "click"}
+
+    def __init__(self):
+        self.app = None
+        self.last_os = None
+
+    def tool(self, *args):
+        return run([os.environ["AX_TOOL"], args[0], str(self.app.pid), *map(str, args[1:])])
+
+    def launch(self):
+        log = open(os.path.join(OUT, "app.log"), "a")
+        self.app = subprocess.Popen([os.environ["WIDGETS_BIN"]], stderr=log, stdout=log)
+
+    def stop(self):
+        if self.app:
+            self.app.kill()
+            self.app.wait()
+
+    def nodes(self, _ids):
+        return json.loads(self.tool("nodes"))
+
+    def click(self, x, y):
+        self.tool("click", x, y)
+
+    def key(self, name):
+        self.tool("key", *KEYS[name][self.keys])
+
+    def a11y(self, node, action, data):
+        self.tool("do", node["name"], self.a11y_verbs[action](data))
+
+    def os_up(self, locator):
+        self.last_os = ax_os_find(json.loads(self.tool("os")), locator)
+        return self.last_os is not None
+
+    def os_button(self, which):
+        if self.last_os is None:
+            raise RuntimeError("os-button: no OS UI found by an `os` step")
+        how, what = ax_os_press(self.last_os, which)
+        if how == "key":
+            self.key(what)
+        else:
+            self.tool("press", what)
+
+
 # Backend name → its class. To add a target with a new API: a class with the same methods, a ROLES column, a KEYS
 # column, and a row here.
-BACKENDS = {"atspi": Atspi, "uia": Uia, "android": Android, "idb": Idb, "web": Web}
+BACKENDS = {"atspi": Atspi, "uia": Uia, "android": Android, "idb": Idb, "web": Web, "ax": Ax}
 
 
 def unsupported(backend, step):
@@ -924,6 +1033,33 @@ STABLE_ROWS = [
      [[0, y, 10, 10] for y in range(1000)], [], "click: button never stood still"),
 ]
 
+# The macOS OS-UI rules' rows: (name, a11y-ax.swift `os` elements, locator, which, the element's role found and the
+# press, or the error). To extend: a row.
+AX_OS_ROWS = [
+    ("an NSAlert sheet: accept is its last button",
+     [{"role": "AXWindow", "title": "native-ui"},
+      {"role": "AXSheet", "texts": ["Delete the file?", "Cancel", "Delete"],
+       "buttons": [{"title": "Cancel"}, {"title": "Delete"}]}],
+     "alert:Delete the file?", "accept", ("AXSheet", ("press", "Delete")), None),
+    ("a popup menu by an item's title: press that item",
+     [{"role": "AXMenu", "texts": ["Copy", "Word wrap"], "buttons": [{"title": "Copy"}, {"title": "Word wrap"}]}],
+     "Menu:Copy", "Word wrap", ("AXMenu", ("press", "Word wrap")), None),
+    ("dismiss is Escape",
+     [{"role": "AXPopover", "texts": [], "buttons": []}], "Popover", "dismiss", ("AXPopover", ("key", "escape")),
+     None),
+    ("the colour panel by its window title",
+     [{"role": "AXWindow", "title": "native-ui"}, {"role": "AXWindow", "subrole": "AXFloatingWindow",
+                                                   "title": "Colors", "texts": [], "buttons": []}],
+     "Window:Colors", "dismiss", ("AXWindow", ("key", "escape")), None),
+    ("an open panel is a dialog window",
+     [{"role": "AXWindow", "subrole": "AXDialog", "title": "Open", "texts": [], "buttons": [{"title": "Cancel"}]}],
+     "Dialog", "dismiss", ("AXWindow", ("key", "escape")), None),
+    ("nothing up yet", [{"role": "AXWindow", "title": "native-ui"}], "Menu:Copy", "dismiss", None, None),
+    ("a label the menu does not have",
+     [{"role": "AXMenu", "texts": ["Copy"], "buttons": [{"title": "Copy"}]}], "Menu:Copy", "Paste", None,
+     "os-button: no 'Paste'"),
+]
+
 
 def self_test():
     global FIND_SECONDS, FIND_INTERVAL
@@ -939,7 +1075,18 @@ def self_test():
         ok = checks.backend.clicks == clicks and (got or "").startswith(error or "")
         failed += not ok
         print(f"{'pass' if ok else 'FAIL'} [{name}]: clicks {checks.backend.clicks}, error {got!r}")
-    print(f"{len(STABLE_ROWS) - failed}/{len(STABLE_ROWS)} rows pass")
+    for name, elements, locator, which, want, error in AX_OS_ROWS:
+        try:
+            found = ax_os_find(elements, locator)
+            got = found and (found["role"], ax_os_press(found, which))
+            got_error = None
+        except RuntimeError as e:
+            got, got_error = None, str(e)
+        ok = (got or None) == want and (got_error or "").startswith(error or "")
+        failed += not ok
+        print(f"{'pass' if ok else 'FAIL'} [{name}]: {got!r}, error {got_error!r}")
+    total = len(STABLE_ROWS) + len(AX_OS_ROWS)
+    print(f"{total - failed}/{total} rows pass")
     sys.exit(1 if failed else 0)
 
 
