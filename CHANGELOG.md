@@ -5,6 +5,58 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
+## [Unreleased] (0.4.0)
+
+### Changed
+
+- `parallax-widgets`, `parallax-motion`, `parallax-ext`: a deliberate public surface for the first line under the API
+  rule. Every public item is documented (`#![warn(missing_docs)]`); internals apps never needed are crate-private;
+  types that will grow are `#[non_exhaustive]`; every widget names its screen-reader label `accessibility_label`.
+- `parallax-widgets` `ControlMetrics::new(height, padding_x, gap, font_size)` builds one control size.
+
+### Migration
+
+- **`#[non_exhaustive]`** (new variants and fields become additions, not breaks). A `match` on one of these enums
+  outside the crate needs a `_ =>` arm; a struct is built from its preset or constructor, then its fields assigned
+  (no struct literal, no `..preset` update syntax).
+  - `parallax-widgets` enums: every `<Widget>Part` (`ButtonPart` … `TextFieldPart`, `TogglePart`, `FieldPart`,
+    `SelectPart`), `State`, every `<Widget>Event` (`TextFieldEvent`, `SliderEvent`, `CalendarEvent`,
+    `DateFieldEvent`, `DatePickerEvent`, `TimeFieldEvent`, `ComboboxEvent`, `SelectEvent`, `VirtualListEvent`),
+    `Error`, `CloseReason`, `ToastCloseReason`, `Accessory`, `ButtonVariant`, `CalendarItemKind`, `Status`,
+    `ToastIcon`, `Material`, `SpinnerLook`, `SkeletonEffect`, `RefreshStyle`, `RefreshState`, `Life`.
+  - `parallax-widgets` structs: `Theme` and every token group (`ColorTokens`, `SizeTokens`, `ControlMetrics`,
+    `DialogMetrics`, `NavMetrics`, `ToggleMetrics`, `RadiusTokens`, `ShadowTokens`, `MotionTokens`, `MaterialTokens`,
+    `StatusColors`, `FeedbackTokens`, `FeedbackMotionTokens`, `ToastTokens`, `ProgressTokens`, `SpinnerTokens`,
+    `SkeletonTokens`, `BadgeTokens`, `ListTokens`, `RefreshRule`, `Dismiss`); every `<Widget>Motion` (built by
+    `from_theme`); `SelectItem` (`SelectItem::new` and its builders); the values widgets hand out (`ButtonColors`,
+    `ResolvedPosition`, `DayCell`, `SegmentCell`).
+  - `parallax-motion`: `Error`, `NavigatorEvent`, `ControllerEvent`, `MotionKind`.
+  - Before: `theme.size.controls[i] = ControlMetrics { height, padding_x, gap, font_size };` After:
+    `ControlMetrics::new(height, padding_x, gap, font_size)`. Before: `match reason { CloseReason::Confirm => a,
+    CloseReason::Cancel | … => b }` After: `match reason { CloseReason::Confirm => a, _ => b }`.
+- **Renamed** (the old name stays one line as a `#[deprecated]` shim): `.label(…)` → `.accessibility_label(…)` on
+  `Popover`, `Card`, `List`, `ScrollView`, `VirtualList`, `AvatarGroup`, `ToastConfig` and menus (`MenuBuilder`:
+  `DropdownMenu`, `ContextMenu`), as on every other widget. Field labels shown on screen (`TextField`, `Select`,
+  `Combobox`, `DatePicker`, `TimeField`, `DateField`) keep `.label`.
+- **Moved:** `parallax_widgets::text_field::keys::Chord` → `parallax_widgets::text_field::Chord`.
+- **No longer public** (crate-internal; use the replacement):
+  - `SelectRoot`, `ComboboxRoot`, `Semantics` (modules `select_root`, `combobox_root`): use `Select` and `Combobox`.
+  - `GlobalState`, `DeferredPopover`: popups register themselves (`Popover`, `Popup`, menus, selects).
+  - `PartStyles`, `Customize`: use each widget's `.part`, `.part_state` and `.motion`.
+  - Module `type_ahead` (`TypeAhead`, `type_ahead`, `MENU_TIMEOUT`, `LISTBOX_TIMEOUT`, `GRID_LIST_TIMEOUT`, also
+    re-exported from `select_list`): menus, selects and virtual lists run it.
+  - Module `reorder` (`Reorder`, `Shift`, `landing`, `edge_scroll`, `filled`, `Slots`, `OnReorder`, `ReorderState`,
+    `MoveRowUp`, `MoveRowDown`): use `ListSection::on_reorder` and `VirtualList::on_reorder`.
+  - The select list's state machine: `select_list::{PAGE_SIZE, matches, Target, ListPopup, ListInput, transition,
+    resolve, Line, lines}` (and the root's `ListInput`, `ListPopup`, `Target`): use `Select`, `Combobox` and
+    `SelectItem`; filters stay public (`Filter`, `contains`, `starts_with`).
+  - The toast queue: `toast::{ToastManager, PauseReason, Pushed, stack_geometry}`: use `Toasts`.
+  - Swipe and scrollbar geometry: `Swipe` (also at the root), `swipe::{SwipeGeometry, Settle, physical_right,
+    side_on}`, `scrollbar::{wants_visible, ThumbGeometry, page_toward}`: use `SwipeAction` and `Scrollbar`.
+  - Pull to refresh's inputs: `RefreshInput`, `RefreshEffect`, `RefreshState::next`; `RefreshState` stays public
+    (an indicator slot reads it).
+  - `avatar::{initials, group_split}`, `virtual_list::Move`, `text_field::keys` (`Family`, `Unit`, `Command`).
+
 ## [Unreleased] (0.3.1)
 
 ### Added
