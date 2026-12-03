@@ -36,8 +36,18 @@ GL, WebGL2 and software adapters; Blur skips refraction, dispersion and the rims
 
 ## Numbers
 
-GPU time per frame and per pane, measured with [`backdrop-bench`](#measure): see the table in the patch's lane report
-until it moves here with the CI row.
+GPU time per 1080p frame (`backdrop_frame_times`, ignored by default: `scripts/patch-test.sh backdrop_frame_times
+--ignored --nocapture`; submission to completion, mean of 120 frames, house glass, 96 stripes behind). Capturing:
+something under every pane changes each frame; reusing: nothing does.
+
+| Adapter | No glass | 1 pane capturing / reusing | 10 panes capturing / reusing | Per pane, capturing |
+|---|---|---|---|---|
+| NVIDIA RTX 5060, Vulkan | 0.081 ms | 0.137 / 0.092 ms | 0.200 / 0.159 ms | ≈ 0.012–0.056 ms |
+| lavapipe (CPU), Vulkan | 1.82 ms | 10.3 / 3.6 ms | 15.9 / 11.6 ms | ≈ 1.4–8.5 ms |
+
+In an app, the motion demo's Glass screen logs `ms per frame` while a pane slides (every frame captures): Chromium
+WebGPU and WebGL2 hold 16.6 ms (60 Hz, vsync-bound); the headless Android emulator, which renders GL in software
+(SwiftShader), draws about 61 ms per frame, about what it takes without glass there.
 
 ## Tests
 

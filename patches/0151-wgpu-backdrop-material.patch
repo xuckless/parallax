@@ -125,10 +125,10 @@ index 8dd2d02..2863436 100644
      }
 diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
 new file mode 100644
-index 0000000..88d1f12
+index 0000000..a8c7372
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/shaders_material.wgsl
-@@ -0,0 +1,297 @@
+@@ -0,0 +1,329 @@
 +// --- backdrop materials --- //
 +
 +// Ported from the owner's glass shader (private) @ 8bba8d9 (`shader.ts`: the build and glass modes, `sdgBox`,
@@ -209,6 +209,38 @@ index 0000000..88d1f12
 +
 +fn row(r: MaterialRow) -> vec4<f32> {
 +    return vec4<f32>(r.x, r.y, r.z, r.w);
++}
++
++// Both transports hand over the records as 16-byte texels (`backdrop_texel`); a record is 38 words from word
++// `instance_id * 38`, so it starts on a texel or half way into one.
++fn load_backdrop(instance_id: u32) -> Backdrop {
++    let first = instance_id * 38u;
++    var texels: array<vec4<u32>, 11>;
++    for (var i = 0u; i < 11u; i++) {
++        texels[i] = backdrop_texel(first / 4u + i);
++    }
++    var w: array<u32, 38>;
++    for (var n = 0u; n < 38u; n++) {
++        let word = first % 4u + n;
++        w[n] = texels[word / 4u][word % 4u];
++    }
++    var f: array<f32, 38>;
++    for (var n = 0u; n < 38u; n++) {
++        f[n] = bitcast<f32>(w[n]);
++    }
++    return Backdrop(
++        w[0],
++        w[1],
++        Bounds(vec2<f32>(f[2], f[3]), vec2<f32>(f[4], f[5])),
++        Bounds(vec2<f32>(f[6], f[7]), vec2<f32>(f[8], f[9])),
++        Corners(f[10], f[11], f[12], f[13]),
++        MaterialRow(f[14], f[15], f[16], f[17]),
++        MaterialRow(f[18], f[19], f[20], f[21]),
++        MaterialRow(f[22], f[23], f[24], f[25]),
++        MaterialRow(f[26], f[27], f[28], f[29]),
++        Hsla(f[30], f[31], f[32], f[33]),
++        Hsla(f[34], f[35], f[36], f[37]),
++    );
 +}
 +
 +@vertex
@@ -428,45 +460,28 @@ index 0000000..88d1f12
 +}
 diff --git a/gpui-pre-wgpu/src/shaders_material_storage.wgsl b/gpui-pre-wgpu/src/shaders_material_storage.wgsl
 new file mode 100644
-index 0000000..151bbd2
+index 0000000..bbd2fce
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/shaders_material_storage.wgsl
-@@ -0,0 +1,7 @@
-+// Backdrop materials over the storage-buffer transport (see `shaders_storage.wgsl`).
+@@ -0,0 +1,8 @@
++// Backdrop materials over the storage-buffer transport (see `shaders_storage.wgsl`). The records are read as 16-byte
++// texels: a 152-byte struct would break GLES devices without `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED`.
 +
-+@group(1) @binding(0) var<storage, read> b_backdrops: array<Backdrop>;
++@group(1) @binding(0) var<storage, read> b_backdrop_texels: array<vec4<u32>>;
 +
-+fn load_backdrop(instance_id: u32) -> Backdrop {
-+    return b_backdrops[instance_id];
++fn backdrop_texel(index: u32) -> vec4<u32> {
++    return b_backdrop_texels[index];
 +}
 diff --git a/gpui-pre-wgpu/src/shaders_material_webgl.wgsl b/gpui-pre-wgpu/src/shaders_material_webgl.wgsl
 new file mode 100644
-index 0000000..6404abb
+index 0000000..97d75b0
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/shaders_material_webgl.wgsl
-@@ -0,0 +1,23 @@
-+// Backdrop materials over the texture transport (see `shaders_webgl.wgsl`): 38 words per backdrop, read in
-+// declaration order.
+@@ -0,0 +1,5 @@
++// Backdrop materials over the texture transport (see `shaders_webgl.wgsl`).
 +
-+fn read_material_row(cursor: ptr<function, InstanceCursor>) -> MaterialRow {
-+    return MaterialRow(read_f32(cursor), read_f32(cursor), read_f32(cursor), read_f32(cursor));
-+}
-+
-+fn load_backdrop(instance_id: u32) -> Backdrop {
-+    var cursor = instance_cursor(instance_id * 38u);
-+    return Backdrop(
-+        read_word(&cursor),
-+        read_word(&cursor),
-+        read_bounds(&cursor),
-+        read_bounds(&cursor),
-+        read_corners(&cursor),
-+        read_material_row(&cursor),
-+        read_material_row(&cursor),
-+        read_material_row(&cursor),
-+        read_material_row(&cursor),
-+        read_hsla(&cursor),
-+        read_hsla(&cursor),
-+    );
++fn backdrop_texel(index: u32) -> vec4<u32> {
++    return fetch_instance_texel(index, textureDimensions(t_instances).x);
 +}
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
 index fbfcbee..62c572b 100644
@@ -840,10 +855,10 @@ index fbfcbee..62c572b 100644
          BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
 new file mode 100644
-index 0000000..551d0a3
+index 0000000..ae86bf4
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
-@@ -0,0 +1,1143 @@
+@@ -0,0 +1,1199 @@
 +//! Backdrop materials on wgpu: the capture, the blur pyramid and the material pass.
 +//!
 +//! Ported from the owner's glass shader (private) @ 8bba8d9 (`engine.ts`: `pyramid` and `pass`; the shader is
@@ -1154,7 +1169,10 @@ index 0000000..551d0a3
 +        let mut slots = 0u32;
 +        let mut opaque_cut = quad_count;
 +        for (index, step) in self.steps.iter_mut().enumerate() {
-+            let held = resources.pyramids.get(index).and_then(|pyramid| pyramid.held);
++            let held = resources
++                .pyramids
++                .get(index)
++                .and_then(|pyramid| pyramid.held);
 +            let rect = (step.action != Action::Skip).then_some(step.rect);
 +            step.action = action(held, rect, step.levels, step.hash);
 +            step.slot = slots;
@@ -1209,7 +1227,8 @@ index 0000000..551d0a3
 +            ];
 +            let mut slot = |params: CaptureParams| {
 +                let start = self.uniform_bytes.len();
-+                self.uniform_bytes.extend_from_slice(bytemuck::bytes_of(&params));
++                self.uniform_bytes
++                    .extend_from_slice(bytemuck::bytes_of(&params));
 +                self.uniform_bytes.resize(start + stride, 0);
 +            };
 +            slot(CaptureParams {
@@ -1415,7 +1434,10 @@ index 0000000..551d0a3
 +        .iter()
 +        .map(|step| {
 +            Bounds::new(
-+                gpui::point(ScaledPixels(step.rect.x as f32), ScaledPixels(step.rect.y as f32)),
++                gpui::point(
++                    ScaledPixels(step.rect.x as f32),
++                    ScaledPixels(step.rect.y as f32),
++                ),
 +                gpui::size(
 +                    ScaledPixels(step.rect.width as f32),
 +                    ScaledPixels(step.rect.height as f32),
@@ -1456,34 +1478,35 @@ index 0000000..551d0a3
 +                instances(hashers, rects, &scene.quads[range], |quad| quad.bounds)
 +            }
 +            PrimitiveBatch::Shadows(range) => {
-+                instances(hashers, rects, &scene.shadows[range], |shadow| shadow.bounds)
++                instances(hashers, rects, &scene.shadows[range], |shadow| {
++                    shadow.bounds
++                })
 +            }
 +            PrimitiveBatch::Underlines(range) => {
 +                instances(hashers, rects, &scene.underlines[range], |line| line.bounds)
 +            }
-+            PrimitiveBatch::MonochromeSprites { range, .. } => instances(
-+                hashers,
-+                rects,
-+                &scene.monochrome_sprites[range],
-+                |sprite| sprite.bounds,
-+            ),
-+            PrimitiveBatch::SubpixelSprites { range, .. } => instances(
-+                hashers,
-+                rects,
-+                &scene.subpixel_sprites[range],
-+                |sprite| sprite.bounds,
-+            ),
-+            PrimitiveBatch::PolychromeSprites { range, .. } => instances(
-+                hashers,
-+                rects,
-+                &scene.polychrome_sprites[range],
-+                |sprite| sprite.bounds,
-+            ),
++            PrimitiveBatch::MonochromeSprites { range, .. } => {
++                instances(hashers, rects, &scene.monochrome_sprites[range], |sprite| {
++                    sprite.bounds
++                })
++            }
++            PrimitiveBatch::SubpixelSprites { range, .. } => {
++                instances(hashers, rects, &scene.subpixel_sprites[range], |sprite| {
++                    sprite.bounds
++                })
++            }
++            PrimitiveBatch::PolychromeSprites { range, .. } => {
++                instances(hashers, rects, &scene.polychrome_sprites[range], |sprite| {
++                    sprite.bounds
++                })
++            }
 +            PrimitiveBatch::NativeViews(range) => {
 +                for view in &scene.native_views[range] {
 +                    let hole = [view.bounds, view.content_mask.bounds];
 +                    // SAFETY: bounds are plain `repr(C)` floats.
-+                    feed(hashers, rects, view.bounds, unsafe { bytes_of_slice(&hole) });
++                    feed(hashers, rects, view.bounds, unsafe {
++                        bytes_of_slice(&hole)
++                    });
 +                }
 +            }
 +            PrimitiveBatch::Paths(range) => {
@@ -1696,7 +1719,8 @@ index 0000000..551d0a3
 +            false,
 +        );
 +        let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment);
-+        let uniform_stride = (std::mem::size_of::<CaptureParams>() as u64).next_multiple_of(alignment);
++        let uniform_stride =
++            (std::mem::size_of::<CaptureParams>() as u64).next_multiple_of(alignment);
 +        let uniform_slots = 16;
 +        let uniforms = Self::uniform_buffer(device, uniform_stride, uniform_slots);
 +        Self {
@@ -1784,7 +1808,12 @@ index 0000000..551d0a3
 +        }
 +    }
 +
-+    fn pyramid(&self, device: &wgpu::Device, texture: wgpu::Texture, held: Option<Held>) -> Pyramid {
++    fn pyramid(
++        &self,
++        device: &wgpu::Device,
++        texture: wgpu::Texture,
++        held: Option<Held>,
++    ) -> Pyramid {
 +        let view = |base_mip_level: u32, mip_level_count: Option<u32>| {
 +            texture.create_view(&wgpu::TextureViewDescriptor {
 +                label: Some("backdrop_pyramid_level"),
@@ -1835,11 +1864,9 @@ index 0000000..551d0a3
 +    /// Keeps an off-screen frame the size of the surface.
 +    fn ensure_indirect(&mut self, device: &wgpu::Device, frame: Size<DevicePixels>) {
 +        let (width, height) = (frame.width.0 as u32, frame.height.0 as u32);
-+        if self
-+            .indirect
-+            .as_ref()
-+            .is_some_and(|indirect| indirect.texture.width() == width && indirect.texture.height() == height)
-+        {
++        if self.indirect.as_ref().is_some_and(|indirect| {
++            indirect.texture.width() == width && indirect.texture.height() == height
++        }) {
 +            return;
 +        }
 +        let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -1932,7 +1959,12 @@ index 0000000..551d0a3
 +                2,
 +                Some(rect(0, 248, 80, 52)),
 +            ),
-+            ("off screen captures nothing", reach(500.0, 10.0, 50.0, 50.0), 2, None),
++            (
++                "off screen captures nothing",
++                reach(500.0, 10.0, 50.0, 50.0),
++                2,
++                None,
++            ),
 +        ];
 +        for (name, reach, levels, expected) in rows {
 +            assert_eq!(capture_rect(reach, frame, levels), expected, "{name}");
@@ -1949,11 +1981,46 @@ index 0000000..551d0a3
 +        // (name, held, capture rect, levels, hash, action). One row per rule of `action`.
 +        let rows = [
 +            ("off screen skips", Some(held), None, 4, 7, Action::Skip),
-+            ("a first frame captures", None, Some(held.rect), 4, 7, Action::Capture),
-+            ("the same content reuses", Some(held), Some(held.rect), 4, 7, Action::Reuse),
-+            ("fewer levels reuse", Some(held), Some(held.rect), 2, 7, Action::Reuse),
-+            ("more levels capture", Some(held), Some(held.rect), 5, 7, Action::Capture),
-+            ("changed content captures", Some(held), Some(held.rect), 4, 8, Action::Capture),
++            (
++                "a first frame captures",
++                None,
++                Some(held.rect),
++                4,
++                7,
++                Action::Capture,
++            ),
++            (
++                "the same content reuses",
++                Some(held),
++                Some(held.rect),
++                4,
++                7,
++                Action::Reuse,
++            ),
++            (
++                "fewer levels reuse",
++                Some(held),
++                Some(held.rect),
++                2,
++                7,
++                Action::Reuse,
++            ),
++            (
++                "more levels capture",
++                Some(held),
++                Some(held.rect),
++                5,
++                7,
++                Action::Capture,
++            ),
++            (
++                "changed content captures",
++                Some(held),
++                Some(held.rect),
++                4,
++                8,
++                Action::Capture,
++            ),
 +            (
 +                "a moved rect captures",
 +                Some(held),
@@ -1972,7 +2039,11 @@ index 0000000..551d0a3
 +    fn pyramids_halve_exactly() {
 +        // (name, capture, texture size). Every level of a granule-sized texture is half the one above.
 +        let rows = [
-+            ("a small pane takes one granule", rect(5, 5, 40, 30), (128, 128)),
++            (
++                "a small pane takes one granule",
++                rect(5, 5, 40, 30),
++                (128, 128),
++            ),
 +            ("a 1080p frame", rect(0, 0, 1920, 1080), (1920, 1152)),
 +        ];
 +        for (name, capture, expected) in rows {
@@ -1989,17 +2060,17 @@ index 0000000..551d0a3
 +}
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
 new file mode 100644
-index 0000000..a3ae5c9
+index 0000000..c34d559
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,341 @@
 +use super::*;
 +use crate::wgpu_renderer::backdrop::{self, Action};
 +use gpui::material_goldens::{
 +    GOLDEN_SIZE, check_golden, golden_backdrop, golden_diff, golden_quad_above, golden_rows,
 +    golden_scene,
 +};
-+use gpui::{BackdropMaterial, GpuTier, MaterialTier, PlatformHeadlessRenderer};
++use gpui::{BackdropMaterial, GpuTier, MaterialTier, PlatformHeadlessRenderer, Scene};
 +
 +/// The shared golden set: `goldens/material/` in the Parallax repository, which `scripts/patch-test.sh` links
 +/// beside the scratch crates.
@@ -2059,16 +2130,25 @@ index 0000000..a3ae5c9
 +    let mut renderer = WgpuHeadlessRenderer::new()?;
 +    let backdrop = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
 +    let above = golden_quad_above();
-+    let with = renderer.render_scene_to_image(&golden_scene(&[], backdrop, &[above]), GOLDEN_SIZE)?;
++    let with =
++        renderer.render_scene_to_image(&golden_scene(&[], backdrop, &[above]), GOLDEN_SIZE)?;
 +    let without = renderer.render_scene_to_image(&golden_scene(&[], backdrop, &[]), GOLDEN_SIZE)?;
-+    let covered = |x: u32, y: u32| above.bounds.contains(&gpui::point((x as f32).into(), (y as f32).into()));
++    let covered = |x: u32, y: u32| {
++        above
++            .bounds
++            .contains(&gpui::point((x as f32).into(), (y as f32).into()))
++    };
 +    for (x, y, pixel) in with.enumerate_pixels() {
 +        if covered(x, y) {
 +            continue;
 +        }
 +        let expected = without.get_pixel(x, y).0;
 +        assert!(
-+            pixel.0.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1),
++            pixel
++                .0
++                .iter()
++                .zip(expected)
++                .all(|(a, b)| a.abs_diff(b) <= 1),
 +            "pixel ({x}, {y}) was {:?} beside the quad, {expected:?} without it",
 +            pixel.0
 +        );
@@ -2091,11 +2171,20 @@ index 0000000..a3ae5c9
 +    let rows: [(&str, &[Quad], Action); 5] = [
 +        ("the first frame captures", &[], Action::Capture),
 +        ("an unchanged frame reuses", &[], Action::Reuse),
-+        ("a change under the pane captures", &[under], Action::Capture),
++        (
++            "a change under the pane captures",
++            &[under],
++            Action::Capture,
++        ),
 +        ("the changed frame again reuses", &[under], Action::Reuse),
-+        ("a change past its capture reuses", &[under, beside], Action::Reuse),
++        (
++            "a change past its capture reuses",
++            &[under, beside],
++            Action::Reuse,
++        ),
 +    ];
-+    let pane = |image: &image::RgbaImage| image::imageops::crop_imm(image, 30, 25, 100, 70).to_image();
++    let pane =
++        |image: &image::RgbaImage| image::imageops::crop_imm(image, 30, 25, 100, 70).to_image();
 +    let mut renderer = WgpuHeadlessRenderer::new()?;
 +    let mut previous: Option<image::RgbaImage> = None;
 +    for (name, quads_under, expected) in rows {
@@ -2108,6 +2197,40 @@ index 0000000..a3ae5c9
 +        }
 +        previous = Some(image);
 +    }
++    Ok(())
++}
++
++/// Records after the first start half way into a 16-byte texel; the second pane of a batch draws as it does alone.
++#[cfg(target_os = "linux")]
++#[test]
++fn every_record_of_a_batch_decodes() -> anyhow::Result<()> {
++    let mut renderer = WgpuHeadlessRenderer::new()?;
++    let pane = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
++    let mut small = pane;
++    small.bounds = Bounds::new(
++        gpui::point(4.0.into(), 100.0.into()),
++        gpui::size(12.0.into(), 12.0.into()),
++    );
++    let mut scene = Scene::default();
++    for quad in &golden_scene(&[], pane, &[]).quads {
++        scene.insert_primitive(*quad);
++    }
++    scene.insert_primitive(small);
++    scene.insert_primitive(pane);
++    scene.finish();
++    assert_eq!(
++        scene
++            .batches()
++            .filter(|batch| matches!(batch, PrimitiveBatch::Backdrops(range) if range.len() == 2))
++            .count(),
++        1
++    );
++    let both = renderer.render_scene_to_image(&scene, GOLDEN_SIZE)?;
++    let alone = renderer.render_scene_to_image(&golden_scene(&[], pane, &[]), GOLDEN_SIZE)?;
++    let crop =
++        |image: &image::RgbaImage| image::imageops::crop_imm(image, 30, 25, 100, 70).to_image();
++    let diff = golden_diff(&crop(&both), &crop(&alone));
++    assert!(diff.mean_delta_e < 0.5, "{diff:?}");
 +    Ok(())
 +}
 +
@@ -2135,17 +2258,152 @@ index 0000000..a3ae5c9
 +    use wgpu::{Backend, DeviceType};
 +    // (name, device type, backend, tier). One row per rule of `gpu_tier`.
 +    let rows = [
-+        ("a discrete Vulkan GPU", DeviceType::DiscreteGpu, Backend::Vulkan, GpuTier::High),
-+        ("an integrated Metal GPU", DeviceType::IntegratedGpu, Backend::Metal, GpuTier::High),
-+        ("WebGPU", DeviceType::Other, Backend::BrowserWebGpu, GpuTier::High),
-+        ("Direct3D 12", DeviceType::DiscreteGpu, Backend::Dx12, GpuTier::High),
-+        ("GL and WebGL2", DeviceType::IntegratedGpu, Backend::Gl, GpuTier::Low),
-+        ("a software Vulkan adapter", DeviceType::Cpu, Backend::Vulkan, GpuTier::Low),
-+        ("the no-op backend", DeviceType::Other, Backend::Noop, GpuTier::None),
++        (
++            "a discrete Vulkan GPU",
++            DeviceType::DiscreteGpu,
++            Backend::Vulkan,
++            GpuTier::High,
++        ),
++        (
++            "an integrated Metal GPU",
++            DeviceType::IntegratedGpu,
++            Backend::Metal,
++            GpuTier::High,
++        ),
++        (
++            "WebGPU",
++            DeviceType::Other,
++            Backend::BrowserWebGpu,
++            GpuTier::High,
++        ),
++        (
++            "Direct3D 12",
++            DeviceType::DiscreteGpu,
++            Backend::Dx12,
++            GpuTier::High,
++        ),
++        (
++            "GL and WebGL2",
++            DeviceType::IntegratedGpu,
++            Backend::Gl,
++            GpuTier::Low,
++        ),
++        (
++            "a software Vulkan adapter",
++            DeviceType::Cpu,
++            Backend::Vulkan,
++            GpuTier::Low,
++        ),
++        (
++            "the no-op backend",
++            DeviceType::Other,
++            Backend::Noop,
++            GpuTier::None,
++        ),
 +    ];
 +    for (name, device_type, backend, expected) in rows {
 +        assert_eq!(gpu_tier(device_type, backend), expected, "{name}");
 +    }
++}
++
++/// Measures GPU time per 1080p frame with 0, 1 and 10 glass panes, capturing every frame and reusing (docs/material-wgpu.md,
++/// "Numbers"). GPU time is the wait from submission to completion, averaged over 120 frames after 20 warm-up frames.
++/// Run with `scripts/patch-test.sh backdrop_frame_times --ignored --nocapture`.
++#[cfg(target_os = "linux")]
++#[test]
++#[ignore = "a measurement, not a check"]
++fn backdrop_frame_times() -> anyhow::Result<()> {
++    use std::time::Instant;
++    let frame = Size {
++        width: DevicePixels(1920),
++        height: DevicePixels(1080),
++    };
++    let panes = |count: usize| -> Vec<gpui::PaintBackdrop> {
++        let mut pane = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
++        pane.content_mask.bounds = Bounds::new(
++            gpui::point(0.0.into(), 0.0.into()),
++            gpui::size(1920.0.into(), 1080.0.into()),
++        );
++        match count {
++            0 => Vec::new(),
++            1 => vec![gpui::PaintBackdrop {
++                bounds: Bounds::new(
++                    gpui::point(660.0.into(), 340.0.into()),
++                    gpui::size(600.0.into(), 400.0.into()),
++                ),
++                ..pane
++            }],
++            _ => (0..count)
++                .map(|index| gpui::PaintBackdrop {
++                    bounds: Bounds::new(
++                        gpui::point(
++                            (60.0 + (index % 5) as f32 * 370.0).into(),
++                            (140.0 + (index / 5) as f32 * 440.0).into(),
++                        ),
++                        gpui::size(320.0.into(), 360.0.into()),
++                    ),
++                    ..pane
++                })
++                .collect(),
++        }
++    };
++    // A busy picture: 96 stripes and a moving marker under every pane when the frame must capture.
++    let scene = |panes: &[gpui::PaintBackdrop], tick: usize| {
++        let mut scene = Scene::default();
++        for stripe in 0..96 {
++            let mut color = gpui::red();
++            color.h = stripe as f32 / 96.0;
++            scene.insert_primitive(solid_quad(stripe as f32 * 20.0, 0.0, 20.0, 1080.0, color));
++        }
++        let mut marker = gpui::white();
++        marker.l = (tick % 2) as f32;
++        for pane in panes {
++            scene.insert_primitive(solid_quad(
++                pane.bounds.origin.x.0 + 8.0,
++                pane.bounds.origin.y.0 + 8.0,
++                4.0,
++                4.0,
++                marker,
++            ));
++        }
++        for pane in panes {
++            scene.insert_primitive(*pane);
++        }
++        scene.finish();
++        scene
++    };
++    let mut renderer = WgpuHeadlessRenderer::new()?;
++    eprintln!(
++        "adapter: {} ({:?})",
++        renderer.core.adapter_info.name, renderer.core.adapter_info.backend
++    );
++    // (row name, panes, the marker changes every frame so every batch captures)
++    for (name, count, capture) in [
++        ("no glass", 0, true),
++        ("1 pane, capturing", 1, true),
++        ("1 pane, reusing", 1, false),
++        ("10 panes, capturing", 10, true),
++        ("10 panes, reusing", 10, false),
++    ] {
++        let panes = panes(count);
++        let scenes = [scene(&panes, 0), scene(&panes, 1)];
++        let mut gpu = 0.0;
++        for frame_index in 0..140 {
++            let scene = &scenes[if capture { frame_index % 2 } else { 0 }];
++            renderer.render_scene(scene, frame)?;
++            let submitted = Instant::now();
++            renderer
++                .core
++                .resources
++                .device
++                .poll(wgpu::PollType::wait_indefinitely())?;
++            if frame_index >= 20 {
++                gpu += submitted.elapsed().as_secs_f64();
++            }
++        }
++        eprintln!("{name}: {:.3} ms per frame", gpu / 120.0 * 1000.0);
++    }
++    Ok(())
 +}
 diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
 index 83ed84d..c3ede24 100644
@@ -2163,10 +2421,10 @@ index 83ed84d..c3ede24 100644
  mod platform;
 diff --git a/gpui-pre/src/material_goldens.rs b/gpui-pre/src/material_goldens.rs
 new file mode 100644
-index 0000000..1135c6d
+index 0000000..bc5d2e5
 --- /dev/null
 +++ b/gpui-pre/src/material_goldens.rs
-@@ -0,0 +1,286 @@
+@@ -0,0 +1,310 @@
 +//! The scenes every renderer's backdrop golden rows draw, and how a render is compared with its golden, so the
 +//! wgpu, Metal and Direct3D 11 renderers are held to one golden set (patch 0151; Parallax keeps the images in
 +//! `goldens/material/<row>.png`, see docs/material-goldens.md).
@@ -2210,7 +2468,11 @@ index 0000000..1135c6d
 +/// The picture behind every pane: a pale ground, a band of coloured stripes (shows blur and bend), a black bar
 +/// (shows refraction at an edge) and two discs.
 +fn paint_backdrop(scene: &mut Scene) {
-+    scene.insert_primitive(quad(bounds(0., 0., 160., 120.), hsla(0.6, 0.2, 0.92, 1.), 0.));
++    scene.insert_primitive(quad(
++        bounds(0., 0., 160., 120.),
++        hsla(0.6, 0.2, 0.92, 1.),
++        0.,
++    ));
 +    for stripe in 0..16 {
 +        let hue = stripe as f32 / 16.;
 +        scene.insert_primitive(quad(
@@ -2220,8 +2482,16 @@ index 0000000..1135c6d
 +        ));
 +    }
 +    scene.insert_primitive(quad(bounds(0., 62., 160., 8.), hsla(0., 0., 0.05, 1.), 0.));
-+    scene.insert_primitive(quad(bounds(20., 76., 36., 36.), hsla(0.0, 0.9, 0.5, 1.), 18.));
-+    scene.insert_primitive(quad(bounds(100., 76., 36., 36.), hsla(0.62, 0.9, 0.5, 1.), 18.));
++    scene.insert_primitive(quad(
++        bounds(20., 76., 36., 36.),
++        hsla(0.0, 0.9, 0.5, 1.),
++        18.,
++    ));
++    scene.insert_primitive(quad(
++        bounds(100., 76., 36., 36.),
++        hsla(0.62, 0.9, 0.5, 1.),
++        18.,
++    ));
 +}
 +
 +/// The pane every row draws, with `material` (lengths in device pixels).
@@ -2405,7 +2675,9 @@ index 0000000..1135c6d
 +            actual
 +                .save(&path)
 +                .map_err(|error| format!("{name}: could not write {path:?}: {error}"))?;
-+            return Err(format!("{name}: wrote a new golden {path:?}; review and commit it"));
++            return Err(format!(
++                "{name}: wrote a new golden {path:?}; review and commit it"
++            ));
 +        }
 +    };
 +    if golden.dimensions() != actual.dimensions() {
@@ -2432,8 +2704,18 @@ index 0000000..1135c6d
 +        // (name, pixel a, pixel b, ΔE76 within 0.1)
 +        let rows = [
 +            ("equal pixels", [10, 200, 30, 255], [10, 200, 30, 255], 0.),
-+            ("black and white", [0, 0, 0, 255], [255, 255, 255, 255], 100.),
-+            ("one step of grey", [128, 128, 128, 255], [129, 129, 129, 255], 0.4),
++            (
++                "black and white",
++                [0, 0, 0, 255],
++                [255, 255, 255, 255],
++                100.,
++            ),
++            (
++                "one step of grey",
++                [128, 128, 128, 255],
++                [129, 129, 129, 255],
++                0.4,
++            ),
 +        ];
 +        for (name, a, b, expected) in rows {
 +            let a = RgbaImage::from_pixel(1, 1, image::Rgba(a));
