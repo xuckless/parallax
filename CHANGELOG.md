@@ -37,7 +37,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
   `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
-  (patch 0128; additive, the old methods are unchanged). docs/os-dialogs.md.
+  (patch 0128, the backends in 0140–0142; additive, the old methods are unchanged). Windows and the portal show
+  several filters as a dropdown with "All supported files" (their union) first, and the portal's globs match either
+  case. docs/os-dialogs.md.
 - Android: `Window::prompt` is a native `AlertDialog` (React Native's DialogModule, ported), `open_url` opens links
   (Flutter's UrlLauncher), and the file prompts use the storage access framework with filters (picks copied to the
   cache, saves written back). Plugins get `ParallaxActivity.addActivityResultListener` / `addOnDestroyListener`
@@ -51,7 +53,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `theme.color_picker` (`ColorPickerTokens`). Ported from GPUI Kit's `color_picker.rs`. Additive.
 - Fork, iOS: `window.prompt` shows a `UIAlertController` (patch 0129), file open and save go through
   `UIDocumentPickerViewController` (patch 0130), and `set_menus` fills the iPad menu bar, with `get_menus` and
-  `on_app_menu_action` (patch 0131). They answered `None`, an error or nothing before.
+  `on_app_menu_action` (patch 0131: an "Edit" menu joins UIKit's, so its cut, copy, paste and select all keep
+  working; only ⌘ or ⌃ chords become key commands). They answered `None`, an error or nothing before.
 - `cargo-parallax`: a plugin's `ios.sources` also compiles `.mm` (Objective-C++) files, by `clang++`, and links
   libc++ when it has one, so React Native's `.mm` modules port as they are. docs/plugins.md.
 - `parallax-native-ui` on iOS (docs/native-ui-ios.md): the alert, action sheet (iPad popover at its anchor),
@@ -105,8 +108,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: with reduced motion (the OS's animations off), a new toast sat one toast-height below its place
   until something else drew the window: the stack places toasts by last frame's size and no motion asked for the
   next frame. A toast now asks for a frame when its size changes. Seen on Windows CI, whose runner has animations off.
-- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.2.g0ad6d70`: no code change, patch 0127
-  is rewritten in git format.
+- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.2.g0ad6d70`: new patches 0128 (path
+  prompt filters, the core) with 0140–0142 (filled on macOS, Windows and Linux), 0129 (the iOS alert prompt), 0130
+  (the iOS document picker) and 0131 (the iPad menu builder), all listed above; patch 0127 is rewritten in git format.
 - Tooling (no published crate changes): `scripts/sync-fork.sh` rebuilds our Zed fork's `parallax` branch again:
   `patch-paths.sh --fork` (was `--drop-manifests`) leaves out gpui-pre-only files, so patch 0123 becomes an empty
   fork commit, and patch 0127 is in git format. The widget checks give Android and iOS 30 s for a node to stand

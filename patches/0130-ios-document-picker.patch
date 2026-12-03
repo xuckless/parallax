@@ -2,14 +2,17 @@ Fill gpui_ios's `prompt_for_paths` / `prompt_for_new_path` with UIDocumentPicker
 
 What: both answered `Err("not yet implemented")`. Now (new `ios/document_picker.rs`):
 - Open (and 0128's `prompt_for_paths_filtered`): `initForOpeningContentTypes:asCopy:YES`, so the app gets its own
-  copies (tmp inbox); the filters' UTTypes from gpui_apple's `path_filter_types`, any item with none;
-  `allowsMultipleSelection` from the options. Directories only: `public.folder`, opened in place, security-scoped.
+  copies (tmp inbox); the filters' UTTypes from gpui_apple's `path_filter_types` (any item when none resolves, which
+  would otherwise grey out every file), any item with none; `allowsMultipleSelection` from the options. Directories
+  only: `public.folder`, opened in place, security-scoped.
 - Save: iOS only exports an existing file, so an empty file named after the suggestion is made under tmp, exported as
   a copy (`initForExportingURLs:asCopy:YES`, starting in `directory`), and the destination the user chose is the
   answer, security-scoped so the app can write it; the tmp file is removed. Filters don't apply to an export.
 - Cancel or a swipe down answers `Ok(None)`. One picker at a time: a second call while one is up answers an error.
-The delegate (Expo's `DocumentPickingDelegate`) is kept in the platform state, as UIKit holds it weakly.
-`open_request` and `export_source` decide on plain values (tested on the host as `ios-pure`).
+The delegate (Expo's `DocumentPickingDelegate`) is kept in the platform state, as UIKit holds it weakly. The
+presenter is the topmost presented controller that is not being dismissed (upstream's `presented_view_controller`
+walked onto one: UIKit refused to present over it, the picker never answered, and every later prompt was "already
+open"). `open_request` and `export_source` decide on plain values (tested on the host as `ios-pure`).
 
 Why: file open and save are GPUI's portable file API, and on iOS they failed; apps and the native-ui plugin's
 `pick_files` / `save_file` get the OS picker this way (upstream stub filled; the platform is gpui_ios's).
@@ -83,10 +86,10 @@ index a4d6bb5..33beaf8 100644
  mod keyboard_inset;
 diff --git a/gpui-pre-ios/src/ios/document_picker.rs b/gpui-pre-ios/src/ios/document_picker.rs
 new file mode 100644
-index 0000000..3a0e518
+index 0000000..04fa487
 --- /dev/null
 +++ b/gpui-pre-ios/src/ios/document_picker.rs
-@@ -0,0 +1,295 @@
+@@ -0,0 +1,298 @@
 +// Ported from expo/expo packages/expo-document-picker/ios/DocumentPickerModule.swift and DocumentPickingDelegate.swift
 +// @ 2868d361d10c (expo-document-picker@58.0.5), Copyright (c) 2015-present 650 Industries, Inc. (aka Expo), MIT, see
 +// LICENSE-EXPO; and tauri-apps/plugins-workspace plugins/dialog/ios/Sources/DialogPlugin.swift (`saveFileDialog`)
@@ -176,8 +179,10 @@ index 0000000..3a0e518
 +        #[ivars = RefCell<Option<Completion>>]
 +        pub(crate) struct DocumentPickerDelegate;
 +
++        // SAFETY: the class implements the protocol's methods with the signatures objc2 checks.
 +        unsafe impl NSObjectProtocol for DocumentPickerDelegate {}
 +
++        // SAFETY: the class implements the protocol's methods with the signatures objc2 checks.
 +        unsafe impl UIDocumentPickerDelegate for DocumentPickerDelegate {
 +            #[unsafe(method(documentPicker:didPickDocumentsAtURLs:))]
 +            fn did_pick(&self, _controller: &UIDocumentPickerViewController, urls: &NSArray<NSURL>) {
@@ -190,6 +195,7 @@ index 0000000..3a0e518
 +            }
 +        }
 +
++        // SAFETY: the class implements the protocol's methods with the signatures objc2 checks.
 +        unsafe impl UIAdaptivePresentationControllerDelegate for DocumentPickerDelegate {
 +            #[unsafe(method(presentationControllerDidDismiss:))]
 +            fn did_dismiss(&self, _controller: &UIPresentationController) {
@@ -383,7 +389,7 @@ index 0000000..3a0e518
 +    }
 +}
 diff --git a/gpui-pre-ios/src/ios/platform.rs b/gpui-pre-ios/src/ios/platform.rs
-index 0e6f8f6..c2a206b 100644
+index 0e6f8f6..9544f7a 100644
 --- a/gpui-pre-ios/src/ios/platform.rs
 +++ b/gpui-pre-ios/src/ios/platform.rs
 @@ -19,7 +19,7 @@ use futures::{
@@ -412,7 +418,7 @@ index 0e6f8f6..c2a206b 100644
          });
          let (sender, mut receiver) = mpsc::unbounded();
          let block = RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
-@@ -154,6 +157,22 @@ impl IosPlatform {
+@@ -154,9 +157,30 @@ impl IosPlatform {
          window.rootViewController()
      }
  
@@ -435,7 +441,15 @@ index 0e6f8f6..c2a206b 100644
      fn presented_view_controller(&self) -> Option<Retained<UIViewController>> {
          let mut view_controller = self.root_view_controller()?;
          while let Some(presented) = view_controller.presentedViewController() {
-@@ -331,31 +350,48 @@ impl Platform for IosPlatform {
++            // One being dismissed is going away: UIKit refuses to present over it, and the new controller would
++            // never show (nor answer).
++            if presented.isBeingDismissed() {
++                break;
++            }
+             view_controller = presented;
+         }
+         Some(view_controller)
+@@ -331,31 +355,48 @@ impl Platform for IosPlatform {
  
      fn prompt_for_paths(
          &self,
