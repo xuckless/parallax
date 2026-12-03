@@ -543,7 +543,7 @@ index 62c572b..a1885a3 100644
      use gpui::{
          BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
-index 551d0a3..acf55dd 100644
+index ae86bf4..356e718 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
 @@ -14,8 +14,8 @@
@@ -661,7 +661,7 @@ index 551d0a3..acf55dd 100644
              }
          }
  
-@@ -481,6 +523,24 @@ impl BackdropRenderer {
+@@ -485,6 +527,24 @@ impl BackdropRenderer {
          }
      }
  
@@ -686,7 +686,7 @@ index 551d0a3..acf55dd 100644
      /// Draws batch `step`'s materials into the pass.
      pub fn draw(
          &self,
-@@ -604,6 +664,7 @@ fn hash_steps(
+@@ -611,6 +671,7 @@ fn hash_steps(
  
      let mut next = 0;
      for batch in scene.batches() {
@@ -694,7 +694,7 @@ index 551d0a3..acf55dd 100644
          let (hashers, rects) = (&mut hashers[next..], &rects[next..]);
          match batch {
              PrimitiveBatch::Quads(range) => {
-@@ -658,6 +719,29 @@ fn hash_steps(
+@@ -666,6 +727,29 @@ fn hash_steps(
                  }
                  next += 1;
              }
@@ -1825,10 +1825,10 @@ index 0000000..6f733d4
 +    }
 +}
 diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-index 4865f39..ab2bb03 100644
+index a77b8ab..08d6455 100644
 --- a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-@@ -210,7 +210,7 @@ enum Rows {
+@@ -212,7 +212,7 @@ enum Rows {
  
  impl Behind {
      pub(super) fn new(scene: &Scene, target: [u32; 2], opaque: bool) -> Self {
@@ -1837,7 +1837,7 @@ index 4865f39..ab2bb03 100644
              true => Rows::Unused,
              false => {
                  let mut hasher = DefaultHasher::new();
-@@ -240,13 +240,23 @@ impl Behind {
+@@ -246,14 +246,26 @@ impl Behind {
                  Some(row_bytes(&scene.polychrome_sprites[range.clone()]))
              }
              PrimitiveBatch::Backdrops(range) => Some(row_bytes(&scene.backdrops[range.clone()])),
@@ -1857,12 +1857,16 @@ index 4865f39..ab2bb03 100644
              // Kinds newer than this renderer.
              _ => None,
          };
--        if let PrimitiveBatch::Backdrops(_) = batch {
-+        if backdrop_plan::reads(scene, batch).is_some() {
+-        if let PrimitiveBatch::Backdrops(range) = batch
+-            && backdrop_plan::capture(&scene.backdrops[range.clone()], self.target).is_some()
++        // A batch that reads the backdrop takes a pyramid slot only when its capture lies on screen (patch 0153).
++        if backdrop_plan::reads(scene, batch)
++            .and_then(|(reach, blur)| backdrop_plan::capture_reach(reach, blur, self.target))
++            .is_some()
+         {
              self.batch += 1;
          }
-         match (&mut self.rows, rows) {
-@@ -303,14 +313,79 @@ impl DirectXRenderer {
+@@ -311,14 +323,79 @@ impl DirectXRenderer {
          depth: f32,
          behind: &Behind,
      ) -> Result<()> {
@@ -1945,7 +1949,7 @@ index 4865f39..ab2bb03 100644
          let pipelines = &mut self.pipelines.backdrops;
          let extent = backdrop_plan::pyramid_extent(capture.size);
          let pyramid = Pyramid::for_batch(
-@@ -419,19 +494,9 @@ impl DirectXRenderer {
+@@ -427,19 +504,9 @@ impl DirectXRenderer {
              );
              context.RSSetViewports(Some(slice::from_ref(&viewport)));
          }
@@ -1968,7 +1972,7 @@ index 4865f39..ab2bb03 100644
 -mod tests;
 +pub(super) mod tests;
 diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-index 580f3c1..ea6e5b3 100644
+index c4ad6e5..1c7a79b 100644
 --- a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
 @@ -18,7 +18,7 @@ const YELLOW: Hsla = hsla(1. / 6., 1., 0.5, 1.);
