@@ -120,12 +120,10 @@ LEAF_GROUP_AS_TEXT = {"web": None, "idb": "StaticText"}
 # them present print `skip` there. Each one is a line in docs/known-gaps.md; fix the adapter, then delete both.
 KNOWN_GAPS = {
     "idb": {
-        # parallax-ios filters.rs (from AccessKit): a node with a value or actions is a leaf, so VoiceOver never
-        # reaches a child button; a node with an actionable child is a container, whose own label VoiceOver does not
-        # read. Flutter makes such a node a container holding itself and its children.
-        "select-city-clear": "parallax-ios keeps a combo box's Clear button from VoiceOver (docs/known-gaps.md)",
-        "toast-saved": "parallax-ios makes a toast with a close button a container VoiceOver cannot land on "
-                       "(docs/known-gaps.md)",
+        # Not the adapter (VoiceOver lands on the toast and reads it, flutter_oracle.rs and describe-point show it):
+        # idb reads a screen in 1.5-3.5 s, so it sees the 4 s toast once or twice, the first time often still sliding
+        # in, where describe-point misses it.
+        "toast-saved": "idb reads the screen too slowly to catch a 4 s toast settled (docs/known-gaps.md)",
     },
 }
 # Checks whose steps a platform answers differently by design, by check name, with why: they print `skip` there.

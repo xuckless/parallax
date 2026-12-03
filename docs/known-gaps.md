@@ -43,12 +43,10 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 
 ## iOS
 
-- VoiceOver cannot reach a button inside a node with a value or actions (the combo box's Clear), nor land on a node
-  whose child is actionable (a toast with a close button: its message is only announced). parallax-ios
-  [filters.rs](../crates/ios/src/filters.rs), ported from AccessKit, makes the first a leaf and the second a container,
-  whose own label VoiceOver does not read. Flutter makes both a container holding the node itself and its children.
-  Until the adapter does the same, `KNOWN_GAPS` in [widgets-checks.py](../scripts/widgets-checks.py) skips the rows
-  that need `select-city-clear` or `toast-saved` on iOS.
+- The widget checks skip rows that expect the demo's toast (`toast-saved`) on iOS: VoiceOver reads it, but idb's
+  read of a screen (1.5-3.5 s) sees the 4 s toast once or twice, often mid-entrance, where `describe-point` misses
+  it (`KNOWN_GAPS` in [widgets-checks.py](../scripts/widgets-checks.py)). A check that keeps the toast up (a longer
+  timeout in the demo, or a faster reader) closes it.
 
 ## Hardware
 
