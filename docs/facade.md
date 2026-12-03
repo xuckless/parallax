@@ -44,7 +44,8 @@ only in `[dev-dependencies]` must not use GPUI's macros in its library code.
 ## The check
 
 [check-facade-deps.sh](../scripts/check-facade-deps.sh) reads `cargo metadata` and fails when a workspace member
-under `examples/` or `plugins/`, or one with `[package.metadata.parallax]` (a plugin), depends on `parallax-gpui*` or
+under `examples/` or `plugins/`, or one with `[package.metadata.parallax]` outside `crates/` (a plugin;
+`parallax-android` declares its Java that way), depends on `parallax-gpui*` or
 on any `parallax-*` crate the facade itself depends on (every dependency kind and target). A crate added to the
 facade is covered with no edit to the script. An out-of-workspace plugin: `--manifest-path its/Cargo.toml`.
 
