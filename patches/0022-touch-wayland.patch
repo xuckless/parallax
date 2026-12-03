@@ -392,8 +392,8 @@ index 0000000..5fe613b
 +
 +use std::time::Instant;
 +
-+use collections::HashMap;
 +use gpui::{Pixels, Point, PointerDevice, TouchEvent, TouchId, TouchPhase};
++use gpui_util::collections::FxHashMap;
 +
 +/// One `wl_touch` event that moves a touch point. `frame` groups events but winit (and GTK, under Flutter) delivers
 +/// each one as it comes, so it, `shape` and `orientation` (both blank in winit) never become a `WlTouchEvent`.
@@ -431,14 +431,14 @@ index 0000000..5fe613b
 +#[derive(Debug)]
 +pub(crate) struct Touches<S> {
 +    /// The mapping from touched points to the surfaces they're present.
-+    touch_map: HashMap<i32, TouchPoint<S>>,
++    touch_map: FxHashMap<i32, TouchPoint<S>>,
 +    next_touch_id: u64,
 +}
 +
 +impl<S> Default for Touches<S> {
 +    fn default() -> Self {
 +        Self {
-+            touch_map: HashMap::default(),
++            touch_map: FxHashMap::default(),
 +            next_touch_id: 0,
 +        }
 +    }

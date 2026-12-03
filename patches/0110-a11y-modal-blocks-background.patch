@@ -70,7 +70,7 @@ index 0000000..26ef23b
 +
 +use super::{ROOT_NODE_ID, announce::topmost_modal};
 +use accesskit::{NodeId, TreeUpdate};
-+use collections::FxHashMap;
++use gpui_util::collections::FxHashMap;
 +
 +/// Hides every node painted before the topmost modal node of `update`, except that node's ancestors.
 +pub(super) fn block_background(update: &mut TreeUpdate) {
