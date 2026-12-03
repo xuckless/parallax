@@ -27,7 +27,8 @@ reaches it through `onApplyWindowInsets`), then `gesture tuning's touch slop now
 Android scales it with the density, so most changes keep it (`wm density 450` makes it 23 px / 2.8125 = 8.18).
 
 **Override:** call `parallax::set_gesture_tuning(cx, tuning)` in `launch` with a changed copy, e.g.
-`GestureTuning { touch_slop: px(12.), ..cx.gesture_tuning() }`. Windows opened later use it, and the app owns the
+`let mut tuning = cx.gesture_tuning(); tuning.touch_slop = px(12.);` (`GestureTuning` is `#[non_exhaustive]`,
+patch 0125). Windows opened later use it, and the app owns the
 tuning from then on: density changes never touch it, even when it equals the platform's.
 
 **Read by GPUI:** `overscroll` is `GestureTuning::overscroll`, the default every scroll container follows (a

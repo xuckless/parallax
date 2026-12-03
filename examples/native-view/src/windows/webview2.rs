@@ -1,6 +1,6 @@
 //! `--view webview2` (docs/native-view-webview2.md): a WebView2 page as the native view. WebView2's visual hosting
 //! (`CreateCoreWebView2CompositionController`) renders it into a visual the app makes on GPUI's own DirectComposition
-//! device (`gpui_windows::composition_device`). The view's element sends the mouse and wheel on to the page
+//! device (`parallax::windows::composition_device`). The view's element sends the mouse and wheel on to the page
 //! (`SendMouseInput`); a press on the page gives it the keyboard (`MoveFocus`), a press elsewhere takes it back. The
 //! page posts its input events back (logged as `page: …`) and its frame count (the view frames of the log line).
 
@@ -79,7 +79,7 @@ pub fn make_view(_: &Options, window: &mut Window, cx: &mut Context<Demo>) -> Re
         Window::window_handle(window),
     );
     let reattached = frames.clone();
-    let watched = gpui_windows::on_composition_device_changed(window, move || {
+    let watched = parallax::windows::on_composition_device_changed(window, move || {
         let (this, frames) = (this.clone(), reattached.clone());
         async_cx
             .spawn(async move |cx| {
@@ -116,8 +116,8 @@ fn attach(
     cx: &mut App,
 ) -> Result<Shown, String> {
     // The page's visual must be on GPUI's own device, the one its window's visual tree is on.
-    let device =
-        gpui_windows::composition_device(window).ok_or("GPUI shows no DirectComposition tree")?;
+    let device = parallax::windows::composition_device(window)
+        .ok_or("GPUI shows no DirectComposition tree")?;
     // SAFETY: plain creation on a live device.
     let visual = unsafe { device.CreateVisual() }.map_err(|error| error.to_string())?;
     let raw = NonNull::new(visual.as_raw()).ok_or("null visual")?;

@@ -16,7 +16,7 @@ checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 
 [[package]]
 name = "gpui-pre-collections"
-version = "0.3.15-zed.20261128.gec7624f"
+version = "0.3.16-zed.20261203.g0ad6d70"
 dependencies = [
  "gpui-pre-util",
  "indexmap",
@@ -25,12 +25,13 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-util"
-version = "0.3.15-zed.20261128.gec7624f"
+version = "0.3.16-zed.20261203.g0ad6d70"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7aa91100461681fd2e95871942193c7c768bab9ca58b6171d284a126cdf4d015"
+checksum = "449cc5f9a8684278b8a1a75e281133994b368cd5a570860a471392473d586c9f"
 dependencies = [
  "anyhow",
  "log",
+ "rustc-hash",
  "which",
 ]
 

@@ -4,8 +4,8 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
-    Context, Keystroke, Modifiers, MouseButton, PointerDevice, Render, TestAppContext, TouchEvent,
-    TouchId, TouchPhase, VisualTestContext,
+    Context, Keystroke, Modifiers, MouseButton, Render, TestAppContext, TouchEvent, TouchId,
+    TouchPhase, VisualTestContext,
     accesskit::{Action, ActionData},
     point, px,
 };
@@ -288,15 +288,8 @@ impl Fixture<'_> {
     }
 
     fn touch(&mut self, phase: TouchPhase, x: f32, y: f32) {
-        self.cx.simulate_event(TouchEvent {
-            id: TouchId(1),
-            phase,
-            position: point(px(x), px(y)),
-            predicted_position: None,
-            force: None,
-            device: PointerDevice::Touch,
-            time_stamp: None,
-        });
+        self.cx
+            .simulate_event(TouchEvent::new(TouchId(1), phase, point(px(x), px(y))));
         self.cx.executor().advance_clock(Duration::from_millis(16));
         self.cx.run_until_parked();
         self.draw();

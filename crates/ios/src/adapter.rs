@@ -2,7 +2,8 @@
 // Fixes from AccessKit main @ 0977e030: #862.
 // Parallax additions: `Embedded` carried through every state, `set_text_input_view`, `set_native_views`, and
 // native views stitched into `accessibility_elements` and `hit_test` (Flutter's platform view semantics container),
-// and a root-only answer while the activation handler is busy drawing (`get_or_init_context`).
+// and a root-only answer while the activation handler is busy drawing (`get_or_init_context`); a node shown
+// beside its children stands as its container in `accessibility_elements` (container.rs).
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
 // Copyright 2026 The AccessKit Authors. All rights reserved.
@@ -520,12 +521,12 @@ impl Adapter {
 
         let platform_nodes = if context.filter(&node) == FilterResult::Include {
             context
-                .element(&node)
+                .listed(&node)
                 .into_iter()
                 .collect::<Vec<Retained<NSObject>>>()
         } else {
             node.filtered_children(|node| context.filter(node))
-                .filter_map(|node| context.element(&node))
+                .filter_map(|node| context.listed(&node))
                 .collect::<Vec<Retained<NSObject>>>()
         };
 

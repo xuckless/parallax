@@ -15,6 +15,7 @@ For app developers, start here:
 | [getting-started-linux.md](getting-started-linux.md) | Linux: system packages per distro, Wayland and X11, `run linux`, touch, common errors |
 | [touch-and-mouse.md](touch-and-mouse.md) | The touch → mouse rule for app code: what a tap, pan, long press and pinch become, `pointer_source`, opting out with `.on_touch` (deepest wins) |
 | [platform-feel.md](platform-feel.md) | The behaviour table in short (slop, scrolling, overscroll, haptics, touch targets per target) and overriding it with `parallax::set_gesture_tuning` |
+| [facade.md](facade.md) | The one crate apps and plugins depend on: `parallax::gpui`, the short module names, the prelude, `test-support`, GPUI's macros through the facade (patch 0123), the dependency check |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
 | [credits.md](credits.md) | What Parallax ports from Flutter, Flutter's website, Chromium, React Native, winit, page-lifecycle and GPUI Kit, what it reads as references, bundled files, the ledgers and NOTICE |
 
@@ -70,6 +71,7 @@ How the code works:
 | [touch-drag.md](touch-drag.md) | Patches 0044–0045: claiming a touch drag at touch down or competing for it past the slop (Flutter's tap-and-drag recognizers), the slop per `TouchDragKind`, who uses it, the tests |
 | [patch-translation.md](patch-translation.md) | patch-paths.sh: vendored ↔ Zed layout, refused files, the crate table |
 | [platform.md](platform.md) | Target → platform table, how an app gets its GPUI platform, adding a target, errors on unsupported targets |
+| [api-surface-core.md](api-surface-core.md) | What the core crates (platform, android, ios, web) expose, what is hidden, `#[non_exhaustive]` rules, GPUI types our patches grow |
 | [web-a11y.md](web-a11y.md) | Patches 0077–0078 and parallax-web: the web semantics tree (Flutter's web engine semantics over GPUI's AccessKit tree), the enabler and `set_semantics_mode`, the text scale, the tests |
 | [web-a11y-roles.md](web-a11y-roles.md) | Patches 0085–0086 and parallax-web's roles: AccessKit role → DOM, text fields sharing focus with the IME mirror, native views through `aria-owns`, input back to GPUI |
 | [web-text-input.md](web-text-input.md) | Patch 0034: the web IME mirror, Flutter's per-field attribute rules, the password element, keyboard layout and IME placement on the caret, the ported test rows, checking in Chromium and Firefox |

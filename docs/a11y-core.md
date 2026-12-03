@@ -31,7 +31,10 @@ handles, unless the app's own `on_a11y_action` takes them:
 | `SetScrollOffset` | to the point given (physical pixels), clamped |
 | `ScrollIntoView` (on any node) | every container around it, innermost first: no move if shown, else the nearer edge (Flutter's `showInViewport`); a `ScrollHint` aligns that edge |
 
-Node bounds, and the `Click` fallback that clicks a node's centre, already follow scrolling; tests pin both. Virtual
+Node bounds, and the `Click` fallback that clicks a node's centre, already follow scrolling; tests pin both. A
+`Click` no listener takes first scrolls its node into view as `ScrollIntoView` does and, if anything moved, draws on
+the spot, so a button below the fold gets the press ([patch 0124](../patches/0124-a11y-click-reveals-node.patch):
+why a press and not a direct call to its click handler). Virtual
 lists put only the rows they show in the tree, and AccessKit 0.24 has no child count, so rows carry
 `aria_position_in_set` / `aria_size_of_set`; `ScrollIntoView` reaches only rows in the tree.
 

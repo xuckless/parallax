@@ -658,12 +658,12 @@ fn hero_create_rect_tween(cx: &mut TestAppContext) {
 fn back(cx: &mut VisualTestContext, phase: BackGesturePhase, progress: f32) {
     cx.update(|window, cx| {
         window.dispatch_event(
-            gpui::InputEvent::to_platform_input(BackGestureEvent {
+            gpui::InputEvent::to_platform_input(BackGestureEvent::new(
                 phase,
-                start_position: point(px(0.), px(200.)),
+                point(px(0.), px(200.)),
                 progress,
-                source: BackGestureSource::EdgeSwipe,
-            }),
+                BackGestureSource::EdgeSwipe,
+            )),
             cx,
         );
     });

@@ -10,7 +10,7 @@ use parallax::gpui::{
     MouseDownEvent, MouseMoveEvent, Pixels, Role, SharedString, Stateful, Window, div, prelude::*,
     px, rgb,
 };
-use parallax::parallax_motion::{
+use parallax::motion::{
     AnimateExt, AnimateListExt, Chain, Curve, CurvedTransition, Curves, Decay, EntryExitTransition,
     FadingTransition, Hero, HeroController, ImplicitExt, JumpingTransition, LayoutExt,
     LayoutTransition, LinearTransition, MaterialRectArcTween, Motion, MotionExt, PageTransition,

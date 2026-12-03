@@ -1,7 +1,11 @@
 //! GPUI `Platform` and `PlatformWindow` for Android: GPUI on the main Looper, `gpui_wgpu` on the
 //! `ParallaxSurfaceView` surface, Java glue in `java/`. How it fits together: `docs/android.md`.
 //!
-//! Off Android this crate holds only [`android_main!`], which expands to nothing there.
+//! Apps reach it through the facade (`parallax::android_main!`, `parallax::platform`); its public items are the
+//! native-view helpers, [`share_text`] and [`touch_slop`]. Off Android it holds only the hidden `android_main!`, which
+//! expands to nothing there.
+
+#![warn(missing_docs)]
 
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(
@@ -68,6 +72,8 @@ mod text_system;
 #[cfg(target_os = "android")]
 mod window;
 
+// Hidden: what the macro below expands to; apps call the facade's `parallax::android_main!`.
+#[doc(hidden)]
 #[cfg(target_os = "android")]
 pub use host::{TouchSlopChanged, on_load};
 #[doc(hidden)]
@@ -98,6 +104,9 @@ pub use native_view::{TouchForwarding, forward_touches, in_surface, with_activit
 /// The optional third argument is a `TouchSlopChanged` hook, run on its own looper turn when an Activity's view
 /// reports a new device touch slop while the app runs (a density change), with that Activity's window. The facade
 /// passes one that re-applies the table's row.
+///
+/// Hidden: apps write the facade's `parallax::android_main!`, which calls this one.
+#[doc(hidden)]
 #[macro_export]
 macro_rules! android_main {
     ($launch:expr, $open_window:expr) => {
@@ -124,73 +133,86 @@ macro_rules! android_main {
     not(target_os = "android"),
     allow(dead_code, reason = "host tests build only the pure modules")
 )]
+/// What can go wrong in parallax-android. More variants may come in any release.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
+    /// No `android_main!` host on this thread.
     #[error(
         "parallax-android is not loaded on this thread: start the app through ParallaxActivity and android_main!"
     )]
     NotLoaded,
+    /// The calling thread has no Looper.
     #[error("the calling thread has no Android Looper (GPUI must run on the main thread)")]
     NoLooper,
+    /// An OS call (named) failed.
     #[error("{0} failed: {1}")]
     Os(&'static str, #[source] std::io::Error),
+    /// A JNI call failed.
     #[cfg(any(target_os = "android", test))]
     #[error("JNI: {0}")]
     Jni(#[from] jni::errors::Error),
+    /// GPUI asked for a window before the surface exists.
     #[error("no surface yet: GPUI opens its window once ParallaxSurfaceView has one")]
     NoSurface,
-    /// Kept so 0.1.x stays semver-compatible; removed when the enum turns `#[non_exhaustive]` on the next breaking line.
-    #[deprecated(
-        since = "0.1.9",
-        note = "never constructed: each Activity has its own window (see `NoActivityForWindow`)"
-    )]
-    #[error("Android has one window per app; it is already open")]
-    OneWindow,
+    /// No renderer backend works on this surface.
     #[error("no GPU backend in the renderer table can drive this surface")]
     NoBackend,
+    /// The renderer failed.
     #[error("renderer: {0}")]
     Renderer(String),
+    /// The Java object is not one of this window's native views.
     #[error("the object is not one of this window's native views")]
     NotANativeView,
+    /// A feature Android does not have yet.
     #[error("{0} is not yet on Android")]
     NotYet(&'static str),
+    /// Java sent a pointer packet of a broken length.
     #[error("pointer data packet of {0} bytes is not whole records (36 fields of 8 bytes each)")]
     PacketLength(usize),
+    /// Java sent an unknown pointer change.
     #[error("pointer data packet has an unknown PointerChange {0}")]
     PointerChange(i64),
+    /// Java sent an unknown pointer device kind.
     #[error("pointer data packet has an unknown PointerDeviceKind {0}")]
     PointerKind(i64),
+    /// Java sent an unknown pointer signal kind.
     #[error("pointer data packet has an unknown PointerSignalKind {0}")]
     PointerSignal(i64),
+    /// The system font list is not XML.
     #[error("fonts.xml: {0}")]
     FontsXml(#[source] roxmltree::Error),
+    /// The system font list has the wrong root element.
     #[error("fonts.xml: root element is <{0}>, not <familyset>")]
     FontsXmlRoot(String),
+    /// The system font list has a missing or invalid attribute.
     #[error("fonts.xml: <{element} {attribute}> is missing or invalid: {value:?}")]
     FontsXmlAttribute {
+        /// The element's name.
         element: String,
+        /// The attribute's name.
         attribute: &'static str,
+        /// Its value, if any.
         value: Option<String>,
     },
+    /// No font file the list names is on disk.
     #[error("no system font: the font list names no font file that is on disk")]
     NoSystemFont,
-    /// Kept so 0.1.x stays semver-compatible; removed when the enum turns `#[non_exhaustive]` on the next breaking line.
-    #[deprecated(
-        since = "0.1.3",
-        note = "never constructed: fonts no longer go through add_fonts (patch 0002)"
-    )]
-    #[error("cannot add the system fonts: {0}")]
-    AddFonts(String),
+    /// No font list could be read.
     #[error("no readable font list (tried {0:?})")]
     NoFontList(&'static [&'static str]),
+    /// Java sent a key packet of a broken length.
     #[error(
         "key data packet of {0} bytes does not match its header (7 fields of 8 bytes, then the character)"
     )]
     KeyPacketLength(usize),
+    /// Java sent an unknown key event type.
     #[error("key data packet has an unknown KeyEventType {0}")]
     KeyEventType(i64),
+    /// Java sent a key character that is not UTF-8.
     #[error("key data packet's character is not UTF-8")]
     KeyCharacter,
+    /// GPUI opened a window with no Activity waiting for one.
     #[error(
         "no Activity waits for a window: each ParallaxActivity has one, opened by the open_window that runs for it"
     )]
@@ -241,7 +263,8 @@ pub fn share_text(text: &str) -> Result<(), Error> {
 /// after `JNI_OnLoad`. Apps pick platforms through `parallax_platform::current_platform`, which routes Android here.
 /// parallax-android starts its own platform on the first surface, with the app's locales from the view; this entry
 /// has no view to ask, so its CJK fonts keep fonts.xml order and do not follow locale changes
-/// (docs/android-fonts.md).
+/// (docs/android-fonts.md). Hidden: `parallax_platform::current_platform` calls it.
+#[doc(hidden)]
 #[cfg(target_os = "android")]
 pub fn current_platform() -> Result<std::rc::Rc<dyn gpui::Platform>, Error> {
     let shell = host::shell()?;

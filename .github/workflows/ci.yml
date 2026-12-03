@@ -541,10 +541,17 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/gate5-setup
       # The first available iPhone simulator; `run ios` boots it and streams the app's log, which run-check.sh stops.
+      # The tallest iPad simulator runs the widget checks (booted below).
       - run: |
           udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          ipad=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"].startswith("iPad")]; print(next((d["udid"] for d in ds if "13-inch" in d["name"] or "12.9-inch" in d["name"]), ds[0]["udid"]))')
+          echo "IPAD=$ipad" >> "$GITHUB_ENV"
       - run: scripts/run-check.sh --log hello-ios.log examples/hello "window open" -- cargo parallax run ios --simulator "$SIMULATOR"
+      # A simulator's first boot migrates data for minutes and, right after `bootstatus` returns, install fails or the
+      # launched app never draws (run 47006500686): the iPad boots now, while the lighter steps below run. Not
+      # earlier: beside hello's first build and the iPhone's first boot it pushes hello past run-check's 900 s.
+      - run: xcrun simctl boot "$IPAD"
       - run: |
           scripts/run-check.sh --log native-view-ios.log examples/native-view "native-view: window open" \
             "no native view: no-view" -- cargo parallax run ios --simulator "$SIMULATOR" -- --no-view

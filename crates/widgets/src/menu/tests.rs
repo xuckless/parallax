@@ -10,8 +10,8 @@ use std::{
 };
 
 use gpui::{
-    AppContext as _, Context, FocusHandle, Modifiers, MouseButton, PointerDevice, Render,
-    TestAppContext, TouchEvent, TouchId, VisualTestContext, accesskit::Role as A11yRole, point, px,
+    AppContext as _, Context, FocusHandle, Modifiers, MouseButton, Render, TestAppContext,
+    TouchEvent, TouchId, VisualTestContext, accesskit::Role as A11yRole, point, px,
 };
 
 use super::*;
@@ -489,15 +489,7 @@ fn the_context_menu_opens_by_right_click_long_press_and_shift_f10(cx: &mut TestA
     assert!(!path(cx, "menu-level-0"));
 
     let touch = |cx: &mut VisualTestContext, phase| {
-        cx.simulate_event(TouchEvent {
-            id: TouchId(7),
-            phase,
-            position: region,
-            predicted_position: None,
-            force: None,
-            device: PointerDevice::Touch,
-            time_stamp: None,
-        });
+        cx.simulate_event(TouchEvent::new(TouchId(7), phase, region));
     };
     touch(cx, TouchPhase::Started);
     cx.executor().advance_clock(Duration::from_millis(600));
@@ -988,15 +980,7 @@ fn right_click(cx: &mut VisualTestContext, at: Point<Pixels>) {
 
 fn long_press(cx: &mut VisualTestContext, at: Point<Pixels>) {
     let touch = |cx: &mut VisualTestContext, phase| {
-        cx.simulate_event(TouchEvent {
-            id: TouchId(9),
-            phase,
-            position: at,
-            predicted_position: None,
-            force: None,
-            device: PointerDevice::Touch,
-            time_stamp: None,
-        });
+        cx.simulate_event(TouchEvent::new(TouchId(9), phase, at));
     };
     touch(cx, TouchPhase::Started);
     cx.executor().advance_clock(Duration::from_millis(600));

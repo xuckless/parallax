@@ -99,7 +99,7 @@ index 0000000..51bd1c5
 +/// reaches the adapter at once.
 +#[derive(Default)]
 +pub(crate) struct NativeViewProviders {
-+    providers: collections::HashMap<gpui::NativeViewId, IUnknown>,
++    providers: gpui_util::collections::FxHashMap<gpui::NativeViewId, IUnknown>,
 +    nodes: Vec<NativeViewA11yNode>,
 +}
 +

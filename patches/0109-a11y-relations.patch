@@ -168,7 +168,7 @@ index 0000000..402e417
 +use super::A11yNodeBuilder;
 +use crate::SharedString;
 +use accesskit::{NodeId, TreeUpdate};
-+use collections::FxHashMap;
++use gpui_util::collections::FxHashMap;
 +use smallvec::SmallVec;
 +
 +/// This frame's relation claims and the author ids they can name. Cleared with the frame.

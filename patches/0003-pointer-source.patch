@@ -85,10 +85,10 @@ index 09b7e4e..88e6df6 100644
          self.handle_keyboard_dismiss_touch(&event);
          self.input_callback
 diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
-index 55ba155..ab56b28 100644
+index bec38cc..ce3f8b5 100644
 --- a/gpui-pre-web/src/events.rs
 +++ b/gpui-pre-web/src/events.rs
-@@ -4,8 +4,8 @@ use gpui::{
+@@ -5,8 +5,8 @@ use gpui::{
      Capslock, ClipboardEntry, ClipboardItem, ClipboardString, DispatchEventResult, GestureTuning,
      Image, ImageFormat, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, ModifiersChangedEvent,
      MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
@@ -99,7 +99,7 @@ index 55ba155..ab56b28 100644
  };
  use wasm_bindgen::prelude::*;
  
-@@ -274,6 +274,7 @@ impl WebWindowInner {
+@@ -275,6 +275,7 @@ impl WebWindowInner {
                      position,
                      predicted_position: None,
                      force: None,
@@ -107,7 +107,7 @@ index 55ba155..ab56b28 100644
                  }));
                  // Keyboard and IME focus intentionally do not change here:
                  // whether this touch is a tap or a pan is only known at
-@@ -347,6 +348,7 @@ impl WebWindowInner {
+@@ -348,6 +349,7 @@ impl WebWindowInner {
                      position,
                      predicted_position: None,
                      force: None,
@@ -115,7 +115,7 @@ index 55ba155..ab56b28 100644
                  }));
  
                  // A keyboard opening or closing mid-gesture reflows the
-@@ -463,6 +465,7 @@ impl WebWindowInner {
+@@ -464,6 +466,7 @@ impl WebWindowInner {
                      position: pointer_position_in_element(&event),
                      predicted_position: None,
                      force: None,
@@ -123,7 +123,7 @@ index 55ba155..ab56b28 100644
                  }));
              } else {
                  this.pressed_button.set(None);
-@@ -597,6 +600,7 @@ impl WebWindowInner {
+@@ -598,6 +601,7 @@ impl WebWindowInner {
                      position,
                      predicted_position: predicted_pointer_position(&event, position),
                      force: None,
@@ -132,19 +132,21 @@ index 55ba155..ab56b28 100644
                  return;
              }
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index 754a975..f0790e6 100644
+index 217e337..d19603a 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
-@@ -4541,7 +4541,7 @@ mod tests {
+@@ -4571,8 +4571,8 @@ mod tests {
      use super::*;
      use crate::{
          AnyWindowHandle, AppContext as _, Context, GestureTuning, InputEvent, IntoElement,
--        Keystroke, MouseMoveEvent, TestAppContext, TouchEvent, TouchId, canvas,
-+        Keystroke, MouseMoveEvent, PointerDevice, TestAppContext, TouchEvent, TouchId, canvas,
-         util::FluentBuilder as _,
+-        Keystroke, MouseMoveEvent, ScrollDelta, TestAppContext, TouchEvent, TouchId, canvas,
+-        util::FluentBuilder as _,
++        Keystroke, MouseMoveEvent, PointerDevice, ScrollDelta, TestAppContext, TouchEvent, TouchId,
++        canvas, util::FluentBuilder as _,
      };
      use std::{cell::Cell, rc::Weak};
-@@ -5030,6 +5030,7 @@ mod tests {
+ 
+@@ -5076,6 +5076,7 @@ mod tests {
                          position: touch_position,
                          predicted_position: None,
                          force: None,
@@ -152,7 +154,7 @@ index 754a975..f0790e6 100644
                      }
                      .to_platform_input(),
                      cx,
-@@ -5056,6 +5057,7 @@ mod tests {
+@@ -5102,6 +5103,7 @@ mod tests {
                          position: moved_position,
                          predicted_position: None,
                          force: None,
@@ -160,7 +162,7 @@ index 754a975..f0790e6 100644
                      }
                      .to_platform_input(),
                      cx,
-@@ -5077,6 +5079,7 @@ mod tests {
+@@ -5123,6 +5125,7 @@ mod tests {
                          position: moved_position,
                          predicted_position: None,
                          force: None,
@@ -168,7 +170,7 @@ index 754a975..f0790e6 100644
                      }
                      .to_platform_input(),
                      cx,
-@@ -5361,6 +5364,7 @@ mod tests {
+@@ -5515,6 +5518,7 @@ mod tests {
                      phase: TouchPhase::Started,
                      position: point(px(75.), px(75.)),
                      force: None,
@@ -176,7 +178,7 @@ index 754a975..f0790e6 100644
                      predicted_position: None,
                  };
                  window.dispatch_event(started.clone().to_platform_input(), cx);
-@@ -5420,6 +5424,7 @@ mod tests {
+@@ -5574,6 +5578,7 @@ mod tests {
                              position: point(px(75.), px(vertical_position)),
                              predicted_position: None,
                              force: None,
@@ -360,7 +362,7 @@ index cfb1410..7863032 100644
  
  impl Sealed for TouchEvent {}
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 0ff98bb..4671743 100644
+index 5cb13a5..683a0d5 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -29,7 +29,7 @@ use crate::{
@@ -370,9 +372,9 @@ index 0ff98bb..4671743 100644
 -use crate::interactive::TouchEvent;
 +use crate::interactive::{PointerDevice, PointerSource, TouchEvent};
  use anyhow::{Context as _, Result, anyhow};
- use collections::{FxHashMap, FxHashSet};
  use derive_more::{Deref, DerefMut};
-@@ -1301,6 +1301,8 @@ pub struct Window {
+ use futures::channel::oneshot;
+@@ -1521,6 +1521,8 @@ pub struct Window {
      last_input_modality: InputModality,
      touch_gestures: TouchGestureRecognizer,
      touch_prediction_enabled: bool,
@@ -381,7 +383,7 @@ index 0ff98bb..4671743 100644
      long_press_timer: Option<Task<()>>,
      long_press_capture: Option<EntityId>,
      pub(crate) refreshing: bool,
-@@ -1639,6 +1641,37 @@ fn default_bounds(
+@@ -1859,6 +1861,37 @@ fn default_bounds(
      window_bounds_ctor(Bounds::new(final_origin, base_size))
  }
  
@@ -419,7 +421,7 @@ index 0ff98bb..4671743 100644
  impl Window {
      pub(crate) fn new(
          handle: AnyWindowHandle,
-@@ -2499,6 +2532,7 @@ impl Window {
+@@ -2724,6 +2757,7 @@ impl Window {
                      .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
              ),
              touch_prediction_enabled: true,
@@ -427,7 +429,7 @@ index 0ff98bb..4671743 100644
              long_press_timer: None,
              long_press_capture: None,
              refreshing: false,
-@@ -3843,6 +3877,15 @@ impl Window {
+@@ -4094,6 +4128,15 @@ impl Window {
          self.last_input_modality == InputModality::Touch
      }
  
@@ -443,7 +445,7 @@ index 0ff98bb..4671743 100644
      /// The current state of the keyboard's capslock
      pub fn capslock(&self) -> Capslock {
          self.capslock
-@@ -6240,6 +6283,9 @@ impl Window {
+@@ -6551,6 +6594,9 @@ impl Window {
          // Handlers may set this to true by calling `prevent_default`.
          self.default_prevented = false;
  
@@ -453,7 +455,7 @@ index 0ff98bb..4671743 100644
          let event = match event {
              // Track the mouse position with our own state, since accessing the platform
              // API for the mouse position can only occur on the main thread.
-@@ -6377,6 +6423,7 @@ impl Window {
+@@ -6688,6 +6734,7 @@ impl Window {
          // Must run after the move is dispatched: the platform owns the gesture afterwards, so this
          // is the last chance for drag listeners to see the pointer leave and reset their state.
          self.promote_external_drag_to_platform(&event, cx);
@@ -461,7 +463,7 @@ index 0ff98bb..4671743 100644
  
          let caused_invalidation = self.invalidator.update_count() > update_count_before;
          if caused_invalidation {
-@@ -6447,7 +6494,7 @@ impl Window {
+@@ -6758,7 +6805,7 @@ impl Window {
          if event.phase == crate::TouchPhase::Started
              && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)
          {
@@ -470,7 +472,7 @@ index 0ff98bb..4671743 100644
          }
          if event.phase == crate::TouchPhase::Started
              && self.touch_gestures.pending_long_press().is_some()
-@@ -6455,9 +6502,9 @@ impl Window {
+@@ -6766,9 +6813,9 @@ impl Window {
              self.long_press_capture = None;
          }
          let mut tapped = false;
@@ -482,7 +484,7 @@ index 0ff98bb..4671743 100644
          }
          if event.phase == crate::TouchPhase::Started {
              self.schedule_long_press_timer(cx);
-@@ -6470,14 +6517,29 @@ impl Window {
+@@ -6781,14 +6828,29 @@ impl Window {
          // are registered during draw, so draw now to make them reflect any
          // focus change the tap just caused.
          if tapped && self.invalidator.is_dirty() {
@@ -513,7 +515,7 @@ index 0ff98bb..4671743 100644
          match gesture {
              RecognizedTouchGesture::Scroll(scroll_wheel) => {
                  self.mouse_position = scroll_wheel.position;
-@@ -6528,11 +6590,12 @@ impl Window {
+@@ -6839,11 +6901,12 @@ impl Window {
                  }
              }
          }
@@ -527,7 +529,7 @@ index 0ff98bb..4671743 100644
              return;
          };
          self.long_press_timer = Some(self.spawn(cx, async move |cx| {
-@@ -6540,7 +6603,7 @@ impl Window {
+@@ -6851,7 +6914,7 @@ impl Window {
              cx.update(move |window, cx| {
                  window.long_press_timer.take();
                  if let Some(gesture) = window.touch_gestures.offer_long_press(touch_id) {
@@ -536,7 +538,7 @@ index 0ff98bb..4671743 100644
                  }
              })
              .with_context(|| {
-@@ -6555,8 +6618,8 @@ impl Window {
+@@ -6866,8 +6929,8 @@ impl Window {
  
      fn schedule_touch_momentum_tick(&mut self) {
          self.on_next_frame(|window, cx| {
@@ -547,22 +549,26 @@ index 0ff98bb..4671743 100644
              }
              if window.touch_gestures.has_momentum() {
                  window.schedule_touch_momentum_tick();
-@@ -8534,10 +8597,10 @@ mod tests {
-         ExternalPaths, FileDragPaths, FileDropEvent, FocusHandle, InputEvent as _,
-         InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, LongPressEvent, MouseButton,
-         MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, PlatformInput, Point,
--        Render, RequestFrameOptions, ScaledPixels, StatefulInteractiveElement as _, Styled,
--        TestAppContext, ThermalState, TouchDragEvent, TouchEvent, TouchId, TouchPhase, Underline,
--        UnderlineStyle, Window, WindowAppearance, WindowOptions, canvas, div, hsla, point, px,
+@@ -8849,12 +8912,12 @@ mod tests {
+         Empty, Entity, ExternalDragPayload, ExternalPaths, FileDragPaths, FileDropEvent,
+         FocusHandle, FontId, GlyphId, InputEvent as _, InteractiveElement as _, IntoElement,
+         KeyDownEvent, Keystroke, LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+-        MouseUpEvent, ParentElement, Pixels, PlatformAtlas as _, PlatformInput, Point, Render,
+-        RenderGlyphParams, RenderImage, RenderSvgParams, RequestFrameOptions, ScaledPixels,
+-        SharedString, StatefulInteractiveElement as _, Styled, TestAppContext, ThermalState,
+-        TouchDragEvent, TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle, Window,
+-        WindowAppearance, WindowOptions, canvas, div, hsla, point, prelude::FluentBuilder as _, px,
 -        size,
-+        PointerDevice, PointerSource, Render, RequestFrameOptions, ScaledPixels, ScrollEvent,
++        MouseUpEvent, ParentElement, Pixels, PlatformAtlas as _, PlatformInput, Point,
++        PointerDevice, PointerSource, Render, RenderGlyphParams, RenderImage, RenderSvgParams,
++        RequestFrameOptions, ScaledPixels, ScrollEvent, SharedString,
 +        StatefulInteractiveElement as _, Styled, TestAppContext, ThermalState, TouchDragEvent,
 +        TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle, Window, WindowAppearance,
-+        WindowOptions, canvas, div, hsla, point, px, size,
++        WindowOptions, canvas, div, hsla, point, prelude::FluentBuilder as _, px, size,
      };
  
      #[gpui::test]
-@@ -10273,6 +10336,206 @@ mod tests {
+@@ -10590,6 +10653,206 @@ mod tests {
          }
      }
  
@@ -769,7 +775,7 @@ index 0ff98bb..4671743 100644
      #[gpui::test]
      fn long_press_is_claimed_only_when_started_prevents_default(cx: &mut TestAppContext) {
          for response in [
-@@ -10999,6 +11262,7 @@ mod tests {
+@@ -11316,6 +11579,7 @@ mod tests {
                          position: point(px(x), px(0.)),
                          predicted_position: None,
                          force: None,

@@ -726,3 +726,14 @@ fn the_segment_slot_draws_segments(cx: &mut TestAppContext) {
 
 /// A builder applied to the widget under test.
 type Build = fn(TimeField) -> TimeField;
+
+/// iOS's text input types only inside the document a handler reports (gpui_ios `allowed_range`): the segments report
+/// an empty one, so typed digits reach them (they read none before, and every digit was dropped on iOS).
+#[gpui::test]
+fn segments_report_an_empty_document(cx: &mut TestAppContext) {
+    let (view, cx) = fields(cx);
+    let segments = view.read_with(cx, |v, cx| v.time.read(cx).segments.clone());
+    let length =
+        cx.update(|window, cx| segments.update(cx, |s, cx| s.text_length_utf16(window, cx)));
+    assert_eq!(length, Some(0));
+}

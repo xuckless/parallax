@@ -43,7 +43,7 @@ new file mode 100644
 index 0000000..bc672ae
 --- /dev/null
 +++ b/gpui-pre/src/gestures/scale.rs
-@@ -0,0 +1,661 @@
+@@ -0,0 +1,667 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/scale.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `ScaleGestureRecognizer`, with the parts of
 +// `OneSequenceGestureRecognizer` (recognizer.dart) it uses. Copyright 2014 The Flutter Authors. BSD-3-Clause, see
@@ -63,7 +63,7 @@ index 0000000..bc672ae
 +
 +use std::mem;
 +
-+use collections::{HashMap, HashSet, IndexMap};
++use gpui_util::collections::{FxHashMap, FxHashSet};
 +use scheduler::Instant;
 +
 +use super::constants::{kMaxFlingVelocity, kMinFlingVelocity};
@@ -214,17 +214,17 @@ index 0000000..bc672ae
 +    current_vertical_span: f32,
 +    initial_line: Option<LineBetweenPointers>,
 +    current_line: Option<LineBetweenPointers>,
-+    pointer_locations: IndexMap<TouchId, Point<f32>>,
++    pointer_locations: FxHashMap<TouchId, Point<f32>>,
 +    // A queue to sort pointers in order of entrance
 +    pointer_queue: Vec<TouchId>,
-+    velocity_trackers: HashMap<TouchId, VelocityTracker>,
++    velocity_trackers: FxHashMap<TouchId, VelocityTracker>,
 +    scale_velocity_tracker: Option<VelocityTracker>,
 +    delta: Point<f32>,
 +    initial_event_timestamp: Option<Instant>,
 +    // GestureRecognizer's `_pointerToKind`.
-+    pointer_to_kind: HashMap<TouchId, PointerDevice>,
++    pointer_to_kind: FxHashMap<TouchId, PointerDevice>,
 +    // OneSequenceGestureRecognizer's `_trackedPointers` and `_entries` (the pointers whose arena is unresolved).
-+    tracked_pointers: HashSet<TouchId>,
++    tracked_pointers: FxHashSet<TouchId>,
 +    entries: Vec<TouchId>,
 +}
 +
@@ -245,14 +245,14 @@ index 0000000..bc672ae
 +            current_vertical_span: 0.0,
 +            initial_line: None,
 +            current_line: None,
-+            pointer_locations: IndexMap::default(),
++            pointer_locations: FxHashMap::default(),
 +            pointer_queue: Vec::new(),
-+            velocity_trackers: HashMap::default(),
++            velocity_trackers: FxHashMap::default(),
 +            scale_velocity_tracker: None,
 +            delta: Point::default(),
 +            initial_event_timestamp: None,
-+            pointer_to_kind: HashMap::default(),
-+            tracked_pointers: HashSet::default(),
++            pointer_to_kind: FxHashMap::default(),
++            tracked_pointers: FxHashSet::default(),
 +            entries: Vec::new(),
 +        }
 +    }
@@ -369,7 +369,7 @@ index 0000000..bc672ae
 +                should_start_if_accepted = true;
 +            }
 +            TouchPhase::Ended | TouchPhase::Cancelled => {
-+                self.pointer_locations.shift_remove(&event.id);
++                self.pointer_locations.remove(&event.id);
 +                self.pointer_queue.retain(|pointer| *pointer != event.id);
 +                did_change_configuration = true;
 +            }
@@ -393,14 +393,20 @@ index 0000000..bc672ae
 +        out
 +    }
 +
++    /// The located pointers in the order Flutter's map keeps them, insertion order, which is the queue's.
++    fn locations(&self) -> impl Iterator<Item = &Point<f32>> {
++        self.pointer_queue
++            .iter()
++            .filter_map(|pointer| self.pointer_locations.get(pointer))
++    }
++
 +    fn update(&mut self) {
 +        let previous_focal_point = self.current_focal_point;
 +
 +        // Compute the focal point
 +        let count = self.pointer_locations.len();
 +        let focal_point = self
-+            .pointer_locations
-+            .values()
++            .locations()
 +            .fold(Point::default(), |sum, location| sum + *location)
 +            / count.max(1) as f32;
 +        self.current_focal_point = Some(focal_point);
@@ -416,7 +422,7 @@ index 0000000..bc672ae
 +        let mut total_deviation = 0.0;
 +        let mut total_horizontal_deviation = 0.0;
 +        let mut total_vertical_deviation = 0.0;
-+        for location in self.pointer_locations.values() {
++        for location in self.locations() {
 +            let deviation = focal_point - *location;
 +            total_deviation += (deviation.x * deviation.x + deviation.y * deviation.y).sqrt();
 +            total_horizontal_deviation += deviation.x.abs();
@@ -677,7 +683,7 @@ index 0000000..bc672ae
 +    }
 +
 +    fn reject(&mut self, pointer: TouchId, out: &mut Vec<ScaleOutput>) {
-+        self.pointer_locations.shift_remove(&pointer);
++        self.pointer_locations.remove(&pointer);
 +        self.pointer_queue.retain(|queued| *queued != pointer);
 +        self.stop_tracking_pointer(pointer, out);
 +    }
@@ -843,7 +849,7 @@ index 0000000..65429ca
 +    let at = |ms: u64| origin + Duration::from_millis(ms);
 +    let mut scale = ScaleGestureRecognizer::default();
 +    configure(&mut scale);
-+    let mut devices = HashMap::default();
++    let mut devices = FxHashMap::default();
 +    for (index, (event, wants)) in rows.iter().enumerate() {
 +        let touch = |id: u64, phase, x: f32, y: f32, device| TouchEvent {
 +            id: TouchId(id),
