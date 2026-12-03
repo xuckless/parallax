@@ -191,7 +191,7 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
         .collect::<Result<Vec<_>, CliError>>()?;
     let files = site_files(&config.web, &lib, index, icon, assets)?;
 
-    app.build(&["--lib"], profile, &[WASM_TARGET], &[])?;
+    app.build(&["--lib"], profile, &[WASM_TARGET], &[], &[])?;
 
     let dist = app.generated("web");
     template::clear(&dist)?;

@@ -18,7 +18,7 @@ use crate::cargo::{App, Profile, capture, step};
 use crate::config::Config;
 use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
-use crate::{Verb, icon, version};
+use crate::{Verb, icon, plugin, version};
 
 /// Where the app runs, and how each step treats it (Flutter's `XcodeSdk`). To add one: add a row and put it in
 /// `DESTINATIONS`.
@@ -99,10 +99,7 @@ const PROJECT_FILES: [(&str, &str); 8] = [
         "Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
         include_str!("../templates/ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme"),
     ),
-    (
-        "Runner/Info.plist",
-        include_str!("../templates/ios/Runner/Info.plist"),
-    ),
+    ("Runner/Info.plist", INFO_PLIST),
     (
         "Runner/Base.lproj/LaunchScreen.storyboard",
         include_str!("../templates/ios/Runner/Base.lproj/LaunchScreen.storyboard"),
@@ -117,6 +114,9 @@ const PROJECT_FILES: [(&str, &str); 8] = [
         include_str!("../templates/ios/Parallax/Release.xcconfig"),
     ),
 ];
+
+/// Flutter's Runner Info.plist; plugins add keys it does not set (plugin.rs).
+const INFO_PLIST: &str = include_str!("../templates/ios/Runner/Info.plist");
 
 const APP_ICON_CONTENTS: &str = "Runner/Assets.xcassets/AppIcon.appiconset/Contents.json";
 /// Flutter's AppIcon set; its `images` are the table of icon files `app.icon` is rendered to.
@@ -236,6 +236,16 @@ pub fn command(
 
     let arch = std::env::consts::ARCH;
     let triple = rust_target(row, arch).ok_or(CliError::UnsupportedIosHost(arch))?;
+    // Plugins' Swift and Objective-C, compiled and linked into the app's binary, which is what Xcode bundles.
+    let plugins = plugin::plugins(&cargo_app.metadata, &cargo_app.package)?;
+    let native = plugin::ios(&plugins, &plugin::plist_keys(INFO_PLIST))?;
+    let link_args = plugin::link_ios(
+        &native,
+        row.sdk,
+        triple,
+        &config.ios.min_ios,
+        &cargo_app.artifact(triple, args.profile, "parallax-plugins"),
+    )?;
     cargo_app.build(
         &["--bin", &bin],
         args.profile,
@@ -244,11 +254,12 @@ pub fn command(
             "IPHONEOS_DEPLOYMENT_TARGET",
             OsStr::new(&config.ios.min_ios),
         )],
+        &link_args,
     )?;
 
     let runner = project.join("Runner");
     template::clear(&runner)?;
-    let vars = project_vars(config);
+    let vars = project_vars(config, plugin::plist_entries(&native));
     for (path, text) in &PROJECT_FILES {
         write(&project.join(path), render(text, &vars).as_bytes())?;
     }
@@ -501,8 +512,10 @@ fn is_bundle_id(id: &str) -> bool {
 }
 
 /// `{{key}}` values for the templates, escaped for the files they land in.
-fn project_vars(config: &Config) -> Vec<(&'static str, String)> {
+/// `plugin_plist`: the plugins' Info.plist entries, already escaped.
+fn project_vars(config: &Config, plugin_plist: String) -> Vec<(&'static str, String)> {
     vec![
+        ("plugin_plist", plugin_plist),
         ("name", xml_escape(&config.name)),
         // A bundle id (checked by is_bundle_id) needs no quoting in project.pbxproj.
         ("id", config.id.clone()),
@@ -1310,7 +1323,7 @@ mod tests {
     fn templates_have_no_unfilled_placeholders() {
         let config = Config::parse("[app]\nname = \"Tom & Jerry\"\nid = \"a.b\"\n")
             .expect("test parallax.toml");
-        let vars = project_vars(&config);
+        let vars = project_vars(&config, String::new());
         let texts = PROJECT_FILES
             .iter()
             .map(|(path, text)| (*path, render(text, &vars)));

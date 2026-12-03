@@ -14,7 +14,7 @@ use crate::cargo::{App, Profile, capture, spawn_error, step};
 use crate::config::Config;
 use crate::error::CliError;
 use crate::template::{self, render, write, xml_escape};
-use crate::{Verb, icon, version};
+use crate::{Verb, icon, plugin, version};
 
 /// One Android ABI. `clang_target` is the NDK's clang prefix (it differs from the Rust target only for armv7).
 #[derive(Debug, PartialEq)]
@@ -86,7 +86,8 @@ pub const HOSTS: [Host; 3] = [
 /// The launcher Activity, shipped as Java by the parallax-android crate.
 const ACTIVITY: &str = "io.github.xuckless.parallax.ParallaxActivity";
 
-/// The crate whose `java/` directory holds the Activity and the ported Flutter embedding.
+/// The crate whose Java (declared in its `[package.metadata.parallax.android]`, like any plugin's) holds the Activity
+/// and the ported Flutter embedding.
 const ANDROID_CRATE: &str = "parallax-android";
 
 enum Content {
@@ -333,8 +334,8 @@ struct AppCrate {
     /// `android.version_code`, else the version's build number (version.rs).
     version_code: u32,
     lib: String,
-    /// The parallax-android crate: its `java/` and `proguard-rules.pro`.
-    android_dir: PathBuf,
+    /// Every plugin's Android part, parallax-android's Java and keep rules among them (plugin.rs).
+    native: plugin::Android,
 }
 
 /// The Android SDK, NDK and host layout every Android command needs.
@@ -483,7 +484,7 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_os_str()))
         .collect();
-    cargo_app.build(&["--lib"], args.profile, &triples, &env)?;
+    cargo_app.build(&["--lib"], args.profile, &triples, &env, &[])?;
 
     let project = cargo_app.generated("android");
     let src = project.join("src");
@@ -685,18 +686,24 @@ fn app_crate(config: &Config, cargo_app: &App) -> Result<AppCrate, CliError> {
         .iter()
         .find(|p| p.name == ANDROID_CRATE)
         .ok_or_else(|| CliError::NoParallaxAndroid(package.name.clone()))?;
-    let android_dir = android
-        .manifest_path
-        .parent()
-        .unwrap_or(Path::new(""))
-        .to_path_buf();
+    let plugins = plugin::plugins(&cargo_app.metadata, package)?;
+    let declares_java = plugins.iter().any(|p| {
+        p.name == ANDROID_CRATE
+            && p.declared
+                .android
+                .as_ref()
+                .is_some_and(|a| a.java.is_some())
+    });
+    if !declares_java {
+        return Err(CliError::AndroidJavaMissing(android.version.clone()));
+    }
     let version = config.version(&package.version).to_string();
     Ok(AppCrate {
         package: package.name.clone(),
         version_code: version::version_code(config.android.version_code, &version)?,
         version,
         lib: package.cdylib()?,
-        android_dir,
+        native: plugin::android(&plugins)?,
     })
 }
 
@@ -740,11 +747,38 @@ fn project_vars(
                 format!("file('{}')", groovy_path(&app_dir.join(&r.keystore)))
             }),
         ),
-        ("java_dir", groovy_path(&app.android_dir.join("java"))),
         (
-            "android_rules",
-            groovy_path(&app.android_dir.join("proguard-rules.pro")),
+            "java_dirs",
+            app.native
+                .java
+                .iter()
+                .map(|p| format!("'{}'", groovy_path(p)))
+                .collect::<Vec<_>>()
+                .join(", "),
         ),
+        (
+            "plugin_rules",
+            app.native
+                .proguard
+                .iter()
+                .map(|p| format!(", '{}'", groovy_path(p)))
+                .collect(),
+        ),
+        (
+            "permissions",
+            app.native
+                .permissions
+                .iter()
+                .map(|name| {
+                    format!(
+                        "    <uses-permission android:name=\"{}\" />\n",
+                        xml_escape(name)
+                    )
+                })
+                .collect(),
+        ),
+        // Plugins' own XML, as written: they may declare anything an <application> holds.
+        ("application", app.native.application.clone()),
         ("ndk_dir", groovy_path(ndk)),
         ("ndk_version", groovy_escape(ndk_version)),
     ]
@@ -916,7 +950,12 @@ mod tests {
             version: "1.2.3+4".into(),
             version_code: 4,
             lib: "hello".into(),
-            android_dir: "/android".into(),
+            native: plugin::Android {
+                java: vec!["/android/java".into(), "/it's/java".into()],
+                permissions: ["android.permission.VIBRATE".to_string()].into(),
+                application: "        <provider />\n".into(),
+                proguard: vec!["/android/proguard-rules.pro".into()],
+            },
         }
     }
 

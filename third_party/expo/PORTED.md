@@ -1,0 +1,14 @@
+# Patterns taken from Expo
+
+Expo ([expo/expo](https://github.com/expo/expo)) is MIT (see `LICENSE` here). Parallax takes the shape of its module
+autolinking, not its code: no Expo file is copied or translated, so no crate's licence expression changes. Rows
+follow AGENTS.md porting rules 4 and 10 so later Expo changes can be compared. Pinned commit:
+`d2df2f3537e8a45192fae2bf7a807238e4c3a02c` (`main`, 2026-12-02).
+
+Sync rule: when an Expo SDK release changes a source path below, read its diff for new config keys or linking rules
+worth adopting.
+
+| Expo path | Commit | Parallax path | Kind (port / oracle / pattern) | Dropped parts |
+|---|---|---|---|---|
+| `packages/expo-modules-autolinking/src/ExpoModuleConfig.ts` | `d2df2f3` | `crates/cli/src/plugin.rs` (`Declared`, `AndroidDeclared`, `IosDeclared`) | pattern | a separate `expo-module.config.json` (→ the crate's own `[package.metadata.parallax]`); the `platforms` list (→ one table per platform, present or not); module class names and app delegate subscribers (Parallax plugins expose Rust functions, no registry); podspec paths, Gradle plugins and AAR projects (no Gradle or CocoaPods dependencies yet: sources are compiled straight into the app); `debugOnly`; core features. Added: permissions, `<application>` fragments, keep rules, frameworks and Info.plist keys, which Expo puts in config plugins |
+| `packages/expo-modules-autolinking/src/dependencies/resolution.ts` | `d2df2f3` | `crates/cli/src/plugin.rs` (`plugins`) | pattern | node_modules scanning (→ `cargo metadata`'s resolve graph from the app package, normal dependencies only); duplicate-version handling (cargo resolves one package per version itself); the search-path and exclude options |

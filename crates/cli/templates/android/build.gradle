@@ -46,15 +46,17 @@ android {
             // As Flutter's Gradle plugin sets up every release build: R8 shrinks the code and the resources.
             minifyEnabled = true
             shrinkResources = true
-            // proguard-rules.pro: Flutter's rules; the last file keeps the Java that Rust calls over JNI.
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', '{{android_rules}}'
+            // proguard-rules.pro: Flutter's rules; the plugins' files (parallax-android's first) keep the Java that
+            // Rust calls over JNI.
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'{{plugin_rules}}
         }
     }
 
     sourceSets {
         main {
-            // The Activity and the ported Flutter embedding, from the parallax-android crate.
-            java.srcDirs = ['{{java_dir}}']
+            // Every plugin's Java ([package.metadata.parallax.android] java, docs/plugins.md): the Activity and the
+            // ported Flutter embedding from parallax-android, then the app's plugins.
+            java.srcDirs = [{{java_dirs}}]
         }
     }
 }

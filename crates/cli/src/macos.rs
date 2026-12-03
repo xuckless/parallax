@@ -127,7 +127,7 @@ fn bundle(
 
     let archs = &config.macos.archs;
     let triples: Vec<&str> = archs.iter().map(|a| a.rust_target).collect();
-    cargo_app.build(&["--bin", bin], profile, &triples, &[])?;
+    cargo_app.build(&["--bin", bin], profile, &triples, &[], &[])?;
 
     let app = cargo_app
         .generated("macos")

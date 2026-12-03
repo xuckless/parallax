@@ -71,14 +71,46 @@ impl Profile {
 pub struct Metadata {
     pub packages: Vec<MetaPackage>,
     pub target_directory: PathBuf,
+    /// The dependency graph; `None` only under `--no-deps`, which `App::find` never passes.
+    pub resolve: Option<Resolve>,
 }
 
 #[derive(Clone, Deserialize)]
 pub struct MetaPackage {
     pub name: String,
     pub version: String,
+    /// Cargo's package id, what `resolve` names packages by.
+    #[serde(default)]
+    pub id: String,
     pub manifest_path: PathBuf,
     pub targets: Vec<MetaTarget>,
+    /// `[package.metadata]` as JSON (`null` when absent); plugin.rs reads its `parallax` table.
+    #[serde(default)]
+    pub metadata: serde_json::Value,
+}
+
+/// `resolve` of `cargo metadata`: each package's dependencies, by id.
+#[derive(Deserialize)]
+pub struct Resolve {
+    pub nodes: Vec<ResolveNode>,
+}
+
+#[derive(Deserialize)]
+pub struct ResolveNode {
+    pub id: String,
+    pub deps: Vec<NodeDep>,
+}
+
+#[derive(Deserialize)]
+pub struct NodeDep {
+    pub pkg: String,
+    pub dep_kinds: Vec<DepKind>,
+}
+
+/// One way a package depends on another: `kind` is `None` for a normal dependency, `"dev"` or `"build"` otherwise.
+#[derive(Deserialize)]
+pub struct DepKind {
+    pub kind: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -131,23 +163,34 @@ impl App {
     }
 
     /// `cargo build` of the app crate: `kind` picks its target (`--lib`, or `--bin <name>`), one `--target` per
-    /// triple, `envs` set for cargo and the build scripts.
+    /// triple, `envs` set for cargo and the build scripts. With `link_args` (plugins' native objects on iOS,
+    /// plugin.rs) it is `cargo rustc`, which hands them to the app crate's own link only, so no dependency rebuilds.
     pub fn build(
         &self,
         kind: &[&str],
         profile: Profile,
         triples: &[&str],
         envs: &[(&str, &OsStr)],
+        link_args: &[String],
     ) -> Result<(), CliError> {
         let mut cmd = Command::new(cargo());
-        cmd.arg("build")
-            .args(kind)
-            .arg("--manifest-path")
-            .arg(&self.manifest)
-            .args(profile.row().cargo_args)
-            .envs(envs.iter().copied());
+        cmd.arg(match link_args {
+            [] => "build",
+            _ => "rustc",
+        })
+        .args(kind)
+        .arg("--manifest-path")
+        .arg(&self.manifest)
+        .args(profile.row().cargo_args)
+        .envs(envs.iter().copied());
         for triple in triples {
             cmd.args(["--target", triple]);
+        }
+        if !link_args.is_empty() {
+            cmd.arg("--");
+            for arg in link_args {
+                cmd.arg(format!("-Clink-arg={arg}"));
+            }
         }
         step(
             &mut cmd,
@@ -308,8 +351,10 @@ mod tests {
             let package = MetaPackage {
                 name: "hello".into(),
                 version: "0.1.0".into(),
+                id: String::new(),
                 manifest_path: "/app/Cargo.toml".into(),
                 targets,
+                metadata: serde_json::Value::Null,
             };
             let got = package.bin().map_err(|e| e.variant());
             assert_eq!(got, want.map(String::from).map_err(String::from), "{name}");
