@@ -5,12 +5,14 @@ has none, and both answer by every input on every target. One row per parity row
 it, the date, the result. Checks: [native-ui-checks.md](native-ui-checks.md); routes:
 [native-ui-routes.md](native-ui-routes.md). Released in 0.4.x (additive).
 
-**Status: open.**
+**Status: passed** (2026-12-03), on the 0.4.1 release commit: CI run 47163413285 (manual, every tier) green on
+every target, after the per-lane local runs below. Owner checks stay owed, as for Gates 4–8.
 
 ## Host (GPUI test platform, CI `plugin native-ui`)
 
 | Parity row | Check | Date | Result |
 |---|---|---|---|
+| host tables and checks on the release commit | CI `plugin native-ui` | 2026-12-03 (run 47163413285) | pass |
 | route and pending tables | `cargo test -p parallax-native-ui` (`route_rows`, `every_item_has_one_always_row_per_target`, `the_check_table_has_these_routes`, `slot_rows`, `guard_rows`, `outcome_rows`, `sheet_rows_rows`, `desktop_sheet_rows`, `plan_rows`, `rn_menu_action_rows`, `merge_rows`) | 2026-12-03 | pass |
 | Android mapping tables; Android Java (Robolectric) | `utc_millis_rows`, `table_rows`; `plugins/native-ui/ci.sh`: 48 rows (React Native `ShareModuleTest` 2 + 3, AndroidX `FileProviderTest` 21, datetimepicker e2e cases 9 + 1, `NativeUiTest` 12) | 2026-12-03 | pass |
 | 1.3 alert, `window.prompt`, 1.4 action sheet, 1.2 popup menu, 1.5 date, 1.6 share, 1.1 menu bar: fallbacks by 4 inputs | `cargo test -p native-ui-example` (`every_check_row_passes`: 30 rows) | 2026-12-03 | pass |
@@ -22,15 +24,21 @@ it, the date, the result. Checks: [native-ui-checks.md](native-ui-checks.md); ro
 | Target | Evidence owed | Date | Result |
 |---|---|---|---|
 | Linux Wayland (Weston, AT-SPI; local, `wave-21-a`) | every fallback row by 4 inputs; the portal mock saw `OpenFile` with the `Text` and `Images` filters and `SaveFile` with `Text` (patch 0128), returned the file; `ComposeEmail` from the share sheet | 2026-12-03 | 38/38 pass |
-| Linux X11 (Xwayland in Weston) | the same rows | 2026-12-03 | local container run: screen-reader rows pass, pointer and key rows reach nothing (the widgets demo's X11 row failed in the same container too); owed: the `native-ui linux` CI job |
+| Linux X11 (Xwayland in Weston) | the same rows | 2026-12-03 | local container run: screen-reader rows pass, pointer and key rows reach nothing (the widgets demo's X11 row failed in the same container too) |
+| Linux Wayland and X11 (CI `native-ui linux`) | both backends, every row | 2026-12-03 (run 47163413285) | 76 pass, 0 fail |
 | Android API 35 (emulator, local, `wave-21-d`) | 19 native rows ([native-ui-android.md](native-ui-android.md)): AlertDialog and `window.prompt` by AlertHelpers' title and buttons, the action sheet's list rows, Cancel and back, PopupMenu rows and back, a long press opening the context menu and its submenu, the date dialog (the 24th), time, DateTime chained, the chooser (`com.android.intentresolver`) then back, the photo picker's pick of the pushed photo (a cache copy), DocumentsUI's pick of `picked.txt` and its save; plus the colour fallback by touch | 2026-12-03 | 20 pass, 0 fail, 4 skip (rows needing a mouse or screen reader) |
 | Android API 28 (emulator, local, `wave-21-d`) | the same rows; the photo pick through DocumentsUI (`ACTION_OPEN_DOCUMENT`, no photo picker below API 30) | 2026-12-03 | 20 pass, 0 fail, 4 skip |
+| Android API 35 (CI `native-ui android`) | the native rows above | 2026-12-03 (run 47163413285) | 20 pass, 0 fail, 4 skip (rows needing a mouse or screen reader) |
 | iOS simulator, iPhone 17 Pro and iPad Pro 11 (iOS 26.5, pixl-mac, `wave-21-e`) | `widgets-checks.sh --app native-ui ios`: alert, action sheet, popup menu, date pick and cancel by the ported FBAlert rules ([native-ui-ios.md](native-ui-ios.md)) | 2026-12-03 | iPhone 5/5 pass, iPad 5/5 pass |
 | iOS, by hand (idb taps, log lines; remote views idb cannot read) | both: action sheet outside tap → `action-sheet 2` (iPad: popover at the press); context menu by long press → `rename`, submenu → `mail`; date 24th → `2026-12-24T09:30:00`, Time wheels in 5-minute steps → `09:35`, Cancel and swipe-down → `dismissed` (iPad: popover); share Copy → `shared com.apple.UIKit.activity.CopyToPasteboard`, closed → `dismissed` (iPad: popover at the press); colour red swatch → `#ff3a30ff`, iPad tap outside → the initial colour; PHPicker real pick after `simctl addmedia` → `pick-images 1 w21e-pick.png` (copy in `tmp/parallax-picked/`), closed → `dismissed`; document picker opens, closed → `pick-files dismissed` | 2026-12-03 | pass |
-| iOS menu bar on iPad (patch 0131) | owed: an iPad `describe-all` run; the example's `File` menu | | owed |
+| iOS simulator, iPad Pro 13-inch (CI `native-ui ios`) | the OS rows: UIAlertController alert and action sheet, UIEditMenuInteraction, UIDatePicker pick and cancel | 2026-12-03 (run 47163413285) | 5 pass, 0 fail, 1 skip (no click on idb); the alert row's idb read timed out in 47124571529 ([known-flaky.md](known-flaky.md)) |
+| iOS menu bar on iPad (patch 0131) | an iPad `describe-all` run; the example's `File` menu | | owed (owner check) |
 | macOS 27 (pixl-mac, CI) | menu bar, alert, panels with filters, popover, sharing picker, colour panel | 2026-12-03 (`wave-21-f`) | pixl-mac (macOS 27.3): plugin and example clippy-clean, 14 plugin + 4 example tests pass, the example builds; the `ax` rows and the by-hand pass are an owner run (no GUI session over ssh) |
+| macOS (CI `native-ui macos`) | the example opens its window; the `ax` reader type-checks | 2026-12-03 (run 47163413285) | pass; the `ax` rows by hand stay an owner run |
 | Windows (CI runner, `native-ui windows`) | menu bar, popups, TaskDialog, file dialogs with filters, share window, ChooseColor ([native-ui-windows.md](native-ui-windows.md)) | 2026-12-03 (run 47103549077, `wave-21-g`) | 20/20 pass: TaskDialog accept and Escape, `window.prompt`, File > New from the HMENU bar, popup Copy and Escape, context menu Rename by right click, action sheet Delete and Escape, ChooseColor typed `#ff0000` and Escape, the share window got the data, Open with the `Text` and `Images` filters and Escape, Save As; owed by hand: the share window with a real target |
+| Windows (CI `native-ui windows`, release commit) | the same rows | 2026-12-03 (run 47163413285) | 20/20 pass |
 | Web Chromium, Firefox (CI) | filechooser and download, `showPicker`/share spies under activation, fallbacks ([native-ui-web.md](native-ui-web.md)) | 2026-12-03 (local, `wave-21-w`) | Chromium 34 pass, 0 fail (native rows by spy; share native); Firefox 29 pass, 6 skip (no touch), share by fallback, save by `<a download>`; Firefox with touch 12 pass, 23 skip (no mouse) |
+| Web Chromium and Firefox (CI `native-ui web`) | every row in both browsers | 2026-12-03 (run 47163413285) | 63 pass, 0 fail, 6 skip (Firefox without touch) |
 
 ## Owner checks
 
