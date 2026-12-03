@@ -3,7 +3,7 @@
 [widgets-checks.sh](../scripts/widgets-checks.sh) per target ([widgets-checks.md](widgets-checks.md)), branch
 `wave-19-fix2-targets`, 2026-12-02. The chromium column is the merged `wave-19` (review-fix round, all six fix2 lanes) run of 2026-12-02: 191
 rows, 182 pass, 9 skip, 0 fail; the android column is `wave-19-g8-android`'s run of 2026-12-02 (API 35 emulator): 191 rows,
-106 pass, 85 skip (mouse: `input mouse` sends no button; screen reader: TalkBack by ear), 0 fail; the x11 and wayland columns are `wave-19-g8-linux`'s local runs of 2026-12-03 (headless Weston in a container, five runs each, all alike: 179 pass, 12 skip, 0 fail); the firefox columns are still `wave-19-fix2-targets`'s. A cell sums the widget's rows on that target: `pass` (skips: steps the target
+106 pass, 85 skip (mouse: `input mouse` sends no button; screen reader: TalkBack by ear), 0 fail; the x11 and wayland columns are `wave-19-g8-linux`'s local runs of 2026-12-03 (headless Weston in a container, five runs each, all alike: 179 pass, 12 skip, 0 fail); the chromium, firefox and firefox-touch columns are CI `gate5-web` on `wave-19-g8-linux` e3b65c4 (run 47006500686): chromium 182 pass, 9 skip; firefox 145 pass, 46 skip (no touch); firefox-touch 138 pass, 53 skip (no mouse); 0 fail. A cell sums the widget's rows on that target: `pass` (skips: steps the target
 cannot drive), `FAIL failed/total`. Local runs: web in headless Chromium and Playwright Firefox, x11 in headless
 Weston (in a container) with Xwayland, Android on an API 35 emulator.
 Windows and iOS come from CI (open items below). The merged Firefox run did not start without an X display (headless Firefox's WebGL
@@ -18,9 +18,9 @@ needs GLX: `FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS`); CI's `gate5-web` runs it.
 | nodes/tab-lists | pass | pass | pass | pass | pass | pass |
 | nodes/tab-navigation | pass | pass | pass | pass | pass | pass |
 | nodes/tab-overlays | pass | pass | pass | pass | pass | pass |
-| nodes/tab-select | pass | FAIL 1/1 | FAIL 1/1 | pass | pass | pass |
+| nodes/tab-select | pass | pass | pass | pass | pass | pass |
 | nodes/tab-text-field | pass | pass | pass | pass | pass | pass |
-| app bar | pass | FAIL 1/5 | FAIL 1/5 | pass | pass (3 skip) | pass |
+| app bar | pass | pass (1 skip) | pass (2 skip) | pass | pass (3 skip) | pass |
 | badge | pass | pass (1 skip) | pass (1 skip) | pass | pass (2 skip) | pass |
 | button | pass | pass (1 skip) | pass (1 skip) | pass | pass (2 skip) | pass |
 | calendar | pass | pass (1 skip) | pass (2 skip) | pass | pass (3 skip) | pass |
