@@ -16,8 +16,8 @@
 #                                        their elements (id, role, name, value)
 #   a11y-uia.ps1 os-do <pid> <name> <verb> <hwnd>  `do` inside the window <hwnd> (a dialog), found from the
 #                                        desktop root as Appium's NovaWindows driver does
-#   a11y-uia.ps1 win <pid> <id> <verb> <hwnd>  a Win32 message to dialog <hwnd>: `command` (WM_COMMAND <id>),
-#                                        `task-button` (a TaskDialog's button <id>), `set-int=N` (box <id>)
+#   a11y-uia.ps1 win <pid> - <verb> <hwnd>  a Win32 message to dialog <hwnd>: `command=ID` (WM_COMMAND ID),
+#                                        `task-button=ID` (a TaskDialog's button)
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
 # with only the parts an element has. Bounds come last, after ` @ `, relative to the window: a11y-checks.sh compares
@@ -164,14 +164,17 @@ public static class LiveRegions {
 }
 '@
 
-# What a `nodes` row says about an element: its AutomationId, control type, name and value.
+# What an `os` row says about an element: its AutomationId, control type, name, value and bounds (physical px on
+# screen).
 function Item($element) {
     $c = $element.Current
+    $box = $c.BoundingRectangle
     [ordered]@{
         id = if ($c.AutomationId) { $c.AutomationId } else { $null }
         role = $c.ControlType.ProgrammaticName -replace '^ControlType\.', ''
         name = $c.Name
         value = if (Has $element $patterns.value) { $element.GetCurrentPattern($patterns.value).Current.Value } else { $null }
+        bounds = if ($box.IsEmpty) { $null } else { @([int]$box.X, [int]$box.Y, [int]$box.Width, [int]$box.Height) }
     }
 }
 
@@ -201,8 +204,8 @@ function Perform($root) {
 # children, matched by process, handle or name; third_party/appium/PORTED.md).
 # What UI Automation does not show of Win32's own UI, read and pressed with its messages (CI run 47088041132: popup
 # menus list no items, a modal dialog's controls come as bare panes under its owner): a menu's rows and their screen
-# rectangles (MN_GETHMENU for a popup menu window `#32768`, GetMenu for a menu bar), a dialog's OK (WM_COMMAND), a
-# TaskDialog's button (TDM_CLICK_BUTTON), a number into a dialog's box (SetDlgItemInt). Written for Parallax.
+# rectangles (MN_GETHMENU for a popup menu window `#32768`, GetMenu for a menu bar), a dialog's OK (WM_COMMAND) and a
+# TaskDialog's button (TDM_CLICK_BUTTON). Written for Parallax.
 $win32 = @'
 using System;
 using System.Collections.Generic;
@@ -215,7 +218,6 @@ public static class Win32Ui {
     [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr m);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuStringW(IntPtr m, uint i, StringBuilder s, int max, uint flags);
     [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr h, IntPtr m, uint i, out RECT r);
-    [DllImport("user32.dll")] static extern bool SetDlgItemInt(IntPtr d, int id, uint v, bool signed);
     const uint MN_GETHMENU = 0x01E1, MF_BYPOSITION = 0x400, WM_COMMAND = 0x0111, TDM_CLICK_BUTTON = 0x0400 + 102;
     // Rows as [label without its shortcut or mnemonic, x, y, width, height] (screen px).
     public static List<object[]> Rows(IntPtr window, bool popup) {
@@ -234,7 +236,6 @@ public static class Win32Ui {
     }
     public static void Command(IntPtr dialog, int id) { SendMessageW(dialog, WM_COMMAND, (IntPtr)id, IntPtr.Zero); }
     public static void TaskButton(IntPtr dialog, int id) { SendMessageW(dialog, TDM_CLICK_BUTTON, (IntPtr)id, IntPtr.Zero); }
-    public static void SetInt(IntPtr dialog, int id, uint value) { SetDlgItemInt(dialog, id, value, false); }
 }
 '@
 
@@ -280,13 +281,14 @@ if ($Command -eq 'os-do') {
     Perform $top
     exit 0
 }
-# `win <pid> <control id> <verb> <hwnd>`: command (WM_COMMAND id), task-button (TDM_CLICK_BUTTON id), set-int=N.
+# `win <pid> - <verb> <hwnd>`: command=ID (WM_COMMAND), task-button=ID (TDM_CLICK_BUTTON). The id rides in the verb:
+# PowerShell takes a bare `-2` for a parameter name.
 if ($Command -eq 'win') {
     $dialog = [IntPtr][int]$Hwnd
+    $id = [int]($Verb -replace '^[a-z-]+=', '')
     switch -Wildcard ($Verb) {
-        'command' { [Win32Ui]::Command($dialog, [int]$Name) }
-        'task-button' { [Win32Ui]::TaskButton($dialog, [int]$Name) }
-        'set-int=*' { [Win32Ui]::SetInt($dialog, [int]$Name, [uint32]($Verb -replace '^set-int=', '')) }
+        'command=*' { [Win32Ui]::Command($dialog, $id) }
+        'task-button=*' { [Win32Ui]::TaskButton($dialog, $id) }
         default { throw "a11y-uia: unknown win verb $Verb" }
     }
     exit 0

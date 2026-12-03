@@ -44,10 +44,10 @@ desktop root, not the app's window ([a11y-uia.ps1](../scripts/a11y-uia.ps1) `os`
 
 What UI Automation does not show is read with Win32's own messages (CI run 47088041132 showed popup menus without
 rows and modal dialogs as bare panes under their owner): menu rows and their rectangles (`MN_GETHMENU`, `GetMenu`),
-OK (`WM_COMMAND IDOK`), a TaskDialog button (`TDM_CLICK_BUTTON`), ChooseColor's boxes (`SetDlgItemInt`); a modal
+OK (`WM_COMMAND IDOK`), a TaskDialog button (`TDM_CLICK_BUTTON`); a modal
 dialog is found as a `Window` element under its owner. `os-button dismiss` is Escape; `accept` types a path into a
 file dialog's focused name box and Enter (Open: a file it writes, Save As: `saved.txt`), presses a TaskDialog's last
-button (WebDriverAgent's `FBAlert` rule) or OK; `#rrggbb` sets ChooseColor's red, green and blue and presses OK; a
+button (WebDriverAgent's `FBAlert` rule) or OK; `#rrggbb` types ChooseColor's red, green and blue and presses OK; a
 label clicks that menu row or presses that button. `right-click` is touch-inject's right button. A locator that never comes up fails with the windows it saw; the row's dump has them with their
 elements and the app's log.
 

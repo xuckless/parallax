@@ -378,6 +378,17 @@ class Uia:
         self.os_target = uia_os_window(self.os_seen, locator)
         return self.os_target is not None
 
+    def click_screen(self, bounds):
+        """A click at the centre of `bounds` (physical px on screen) after a move there: a menu ignores a click on the
+        row it opened under until the pointer has moved onto it (CI run 47090508185). The client area's origin is read
+        again: a menu bar put on after launch moves it."""
+        x, y, w, h = bounds
+        ox, oy = (float(v) for v in self.inject(self.pid, "client-origin").split())
+        at = (str((x + w / 2 - ox) / self.scale), str((y + h / 2 - oy) / self.scale))
+        self.inject(self.pid, "move", *at)
+        time.sleep(0.3)
+        self.inject(self.pid, "click", *at)
+
     def os_describe(self):
         """The top-level windows the last `os` step saw, for its failure."""
         return f"top-level windows (class, name): {[(w['class'], w['name']) for w in getattr(self, 'os_seen', [])]}"
@@ -407,11 +418,11 @@ class Uia:
         hwnd = str(target["hwnd"])
         tasks = [i for i in items if (i.get("id") or "").startswith(UIA_TASK_BUTTON)]
 
-        def win(control, verb):
-            self.uia("win", self.pid, control, verb, hwnd)
+        def win(verb):
+            self.uia("win", self.pid, "-", verb, hwnd)
 
         def task_button(item):
-            win(item["id"][len(UIA_TASK_BUTTON):], "task-button")
+            win(f"task-button={item['id'][len(UIA_TASK_BUTTON):]}")
 
         if which == "accept":
             box = next((name for box, name in UIA_FILE_NAME_BOXES if box in ids), None)
@@ -426,16 +437,22 @@ class Uia:
                 return self.key("enter")
             if tasks:
                 return task_button(tasks[-1])
-            return win(UIA_OK, "command")
+            return win(f"command={UIA_OK}")
         if len(which) == 7 and which.startswith("#"):
+            # Typed as a person does: ChooseColor reads its boxes as they are typed into.
             for box, hex_pair in zip(UIA_RGB_BOXES, (which[1:3], which[3:5], which[5:7])):
-                win(box, f"set-int={int(hex_pair, 16)}")
-            return win(UIA_OK, "command")
+                field = next((i for i in items if i.get("id") == box and i.get("bounds")), None)
+                if field is None:
+                    raise RuntimeError(f"os-button: no colour box {box} in {target['name']!r}")
+                self.click_screen(field["bounds"])
+                self.key("end")
+                for _ in range(3):
+                    self.key("backspace")
+                self.type(str(int(hex_pair, 16)))
+            return win(f"command={UIA_OK}")
         row = next((i for i in items if i["role"] == "MenuItem" and i.get("name") == which and i.get("bounds")), None)
         if row is not None:
-            x, y, w, h = row["bounds"]
-            (ox, oy) = self.origin
-            return self.click((x + w / 2 - ox) / self.scale, (y + h / 2 - oy) / self.scale)
+            return self.click_screen(row["bounds"])
         task = next((i for i in tasks if i.get("name") == which), None)
         if task is not None:
             return task_button(task)
