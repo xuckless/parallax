@@ -10,6 +10,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
   `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
   (patch 0128; additive, the old methods are unchanged). docs/os-dialogs.md.
+- Fork, iOS: `window.prompt` shows a `UIAlertController` (patch 0129), file open and save go through
+  `UIDocumentPickerViewController` (patch 0130), and `set_menus` fills the iPad menu bar, with `get_menus` and
+  `on_app_menu_action` (patch 0131). They answered `None`, an error or nothing before.
 
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
