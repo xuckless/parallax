@@ -31,8 +31,8 @@ Change anything by editing the value:
 
 ```rust
 let mut theme = Theme::neutral(Appearance::Dark, &row);
-theme.colors.primary = gpui::rgb(0x2563eb).into();
-theme.size.min_touch_target = gpui::px(40.);           // a dense desktop app
+theme.colors.primary = parallax::gpui::rgb(0x2563eb).into();
+theme.size.min_touch_target = parallax::gpui::px(40.);           // a dense desktop app
 theme.motion.open = Spring::SNAPPY.into();
 theme.set(cx);
 ```
@@ -46,7 +46,7 @@ from a preset and assigns fields instead of writing a struct literal: one contro
 A theme set with `theme.set(cx)` stays as it is. To follow the OS, the app opts in once per window:
 
 ```rust
-let row = *parallax::platform::behaviour::current_behaviour()?;
+let row = parallax::platform::behaviour::current_behaviour()?;
 self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row)));
 ```
 

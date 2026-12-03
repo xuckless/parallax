@@ -46,7 +46,7 @@ one competing with a tap waits for the slop (a pan, `Scroll`). `Compete(kind)` a
 
 A trace is a slice of `TraceEvent`, one per platform touch event, in order:
 
-```rust
+```text
 touch(at_ms, id, phase, x, y) // ms since the trace started, touch id, Started/Moved/Ended/Cancelled, logical px
 ```
 

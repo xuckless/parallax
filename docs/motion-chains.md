@@ -8,7 +8,7 @@ flutter_animate v4.5.2 ([ledger](../third_party/flutter_animate/PORTED.md)) and 
 
 ```rust
 div().animate(("card", played))          // AnimateExt; a new id replays the chain
-    .fade_in().duration(ms(300))         // one row; `.delay/.early/.duration/.curve` edit the last row
+    .fade_in().duration(Duration::from_millis(300))   // one row; `.delay/.early/.duration/.curve` edit the last row
     .then().move_x(px(0.), px(160.)).curve(Curves::EASE_IN_OUT)
     .then().scale(1., 1.6)
     .on_complete(|controller, _, _| { controller.reverse(None).ok(); })
@@ -36,7 +36,7 @@ div().animate(("card", played))          // AnimateExt; a new id replays the cha
 
 ## Entering and exiting presets
 
-`use parallax::motion::chain::Preset::*;` then `FadeIn.duration(ms(300)).delay(ms(100)).springify()`. A `Preset` is one row of
+`use parallax::motion::Preset::*;` then `FadeIn.duration(d).delay(d2).springify()` (`std::time::Duration`s). A `Preset` is one row of
 data: its tracks (opacity, x, y, scale), where each starts, the keyframes it passes; `Effects::from(preset)` turns it
 into chain rows (`Chain::add_effects` and `Presence` take it directly). Modifiers: `duration` and `delay`
 (`BaseAnimationBuilder`, `Duration`s, default `TIMING_DURATION` 300 ms; the layout transitions share it, see
