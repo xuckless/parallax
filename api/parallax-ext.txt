@@ -1,0 +1,339 @@
+pub mod parallax_ext
+pub mod parallax_ext::text_field_a11y
+pub enum parallax_ext::text_field_a11y::Editing
+pub parallax_ext::text_field_a11y::Editing::Disabled
+pub parallax_ext::text_field_a11y::Editing::Editable
+pub parallax_ext::text_field_a11y::Editing::ReadOnly
+impl parallax_ext::text_field_a11y::Editing
+pub fn parallax_ext::text_field_a11y::Editing::edits(self) -> bool
+pub fn parallax_ext::text_field_a11y::Editing::selects(self) -> bool
+impl core::clone::Clone for parallax_ext::text_field_a11y::Editing
+pub fn parallax_ext::text_field_a11y::Editing::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_field_a11y::Editing
+impl core::cmp::PartialEq for parallax_ext::text_field_a11y::Editing
+pub fn parallax_ext::text_field_a11y::Editing::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_field_a11y::Editing
+pub fn parallax_ext::text_field_a11y::Editing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_field_a11y::Editing
+impl core::marker::StructuralPartialEq for parallax_ext::text_field_a11y::Editing
+pub struct parallax_ext::text_field_a11y::FieldText
+pub parallax_ext::text_field_a11y::FieldText::lines: parallax_ext::text_selection::Lines
+pub parallax_ext::text_field_a11y::FieldText::password: bool
+pub parallax_ext::text_field_a11y::FieldText::selection: core::option::Option<(core::ops::range::Range<usize>, bool)>
+pub parallax_ext::text_field_a11y::FieldText::text: alloc::string::String
+impl parallax_ext::text_field_a11y::FieldText
+pub fn parallax_ext::text_field_a11y::FieldText::offset(&self, usize, usize) -> usize
+pub fn parallax_ext::text_field_a11y::FieldText::position(&self, usize) -> (usize, usize)
+pub fn parallax_ext::text_field_a11y::FieldText::read<V: gpui::input::EntityInputHandler>(&mut V, parallax_ext::text_selection::Lines, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> Self
+pub fn parallax_ext::text_field_a11y::FieldText::role(&self) -> accesskit::Role
+pub fn parallax_ext::text_field_a11y::FieldText::runs(&self) -> alloc::vec::Vec<&str>
+impl core::clone::Clone for parallax_ext::text_field_a11y::FieldText
+pub fn parallax_ext::text_field_a11y::FieldText::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_field_a11y::FieldText
+pub fn parallax_ext::text_field_a11y::FieldText::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_field_a11y::FieldText
+pub fn parallax_ext::text_field_a11y::FieldText::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_ext::text_field_a11y::FieldText
+pub trait parallax_ext::text_field_a11y::TextFieldA11yExt: gpui::elements::div::StatefulInteractiveElement + core::marker::Sized
+pub fn parallax_ext::text_field_a11y::TextFieldA11yExt::text_field_a11y<V: gpui::input::EntityInputHandler>(self, &mut V, parallax_ext::text_selection::Lines, parallax_ext::text_field_a11y::Editing, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> Self
+impl<E: gpui::elements::div::StatefulInteractiveElement> parallax_ext::text_field_a11y::TextFieldA11yExt for E
+pub fn E::text_field_a11y<V: gpui::input::EntityInputHandler>(self, &mut V, parallax_ext::text_selection::Lines, parallax_ext::text_field_a11y::Editing, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> Self
+pub mod parallax_ext::text_formatter
+pub struct parallax_ext::text_formatter::TextEditingValue
+pub parallax_ext::text_formatter::TextEditingValue::composing: core::option::Option<core::ops::range::Range<usize>>
+pub parallax_ext::text_formatter::TextEditingValue::selection: parallax_ext::text_selection::Selection
+pub parallax_ext::text_formatter::TextEditingValue::text: alloc::string::String
+impl core::clone::Clone for parallax_ext::text_formatter::TextEditingValue
+pub fn parallax_ext::text_formatter::TextEditingValue::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_formatter::TextEditingValue
+impl core::cmp::PartialEq for parallax_ext::text_formatter::TextEditingValue
+pub fn parallax_ext::text_formatter::TextEditingValue::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_ext::text_formatter::TextEditingValue
+pub fn parallax_ext::text_formatter::TextEditingValue::default() -> Self
+impl core::fmt::Debug for parallax_ext::text_formatter::TextEditingValue
+pub fn parallax_ext::text_formatter::TextEditingValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_ext::text_formatter::TextEditingValue
+pub fn parallax_ext::text_formatter::limit_length(parallax_ext::text_formatter::TextEditingValue, parallax_ext::text_formatter::TextEditingValue, usize, parallax_platform::behaviour::MaxLengthEnforcement) -> parallax_ext::text_formatter::TextEditingValue
+pub fn parallax_ext::text_formatter::truncate(parallax_ext::text_formatter::TextEditingValue, usize) -> parallax_ext::text_formatter::TextEditingValue
+pub mod parallax_ext::text_selection
+pub enum parallax_ext::text_selection::Affinity
+pub parallax_ext::text_selection::Affinity::Downstream
+pub parallax_ext::text_selection::Affinity::Upstream
+impl core::clone::Clone for parallax_ext::text_selection::Affinity
+pub fn parallax_ext::text_selection::Affinity::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_selection::Affinity
+impl core::cmp::PartialEq for parallax_ext::text_selection::Affinity
+pub fn parallax_ext::text_selection::Affinity::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::Affinity
+pub fn parallax_ext::text_selection::Affinity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::Affinity
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Affinity
+pub enum parallax_ext::text_selection::Clipboard
+pub parallax_ext::text_selection::Clipboard::NotPasteable
+pub parallax_ext::text_selection::Clipboard::Pasteable
+impl core::clone::Clone for parallax_ext::text_selection::Clipboard
+pub fn parallax_ext::text_selection::Clipboard::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_selection::Clipboard
+impl core::cmp::PartialEq for parallax_ext::text_selection::Clipboard
+pub fn parallax_ext::text_selection::Clipboard::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::Clipboard
+pub fn parallax_ext::text_selection::Clipboard::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::Clipboard
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Clipboard
+pub enum parallax_ext::text_selection::Handle
+pub parallax_ext::text_selection::Handle::End
+pub parallax_ext::text_selection::Handle::Start
+impl core::clone::Clone for parallax_ext::text_selection::Handle
+pub fn parallax_ext::text_selection::Handle::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_selection::Handle
+impl core::cmp::PartialEq for parallax_ext::text_selection::Handle
+pub fn parallax_ext::text_selection::Handle::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::Handle
+pub fn parallax_ext::text_selection::Handle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::Handle
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Handle
+pub enum parallax_ext::text_selection::HandleType
+pub parallax_ext::text_selection::HandleType::Collapsed
+pub parallax_ext::text_selection::HandleType::Left
+pub parallax_ext::text_selection::HandleType::Right
+impl core::clone::Clone for parallax_ext::text_selection::HandleType
+pub fn parallax_ext::text_selection::HandleType::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_selection::HandleType
+impl core::cmp::PartialEq for parallax_ext::text_selection::HandleType
+pub fn parallax_ext::text_selection::HandleType::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::HandleType
+pub fn parallax_ext::text_selection::HandleType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::HandleType
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::HandleType
+pub enum parallax_ext::text_selection::Input
+pub parallax_ext::text_selection::Input::Blurred
+pub parallax_ext::text_selection::Input::Cancel
+pub parallax_ext::text_selection::Input::Down
+pub parallax_ext::text_selection::Input::Down::device: gpui::interactive::PointerDevice
+pub parallax_ext::text_selection::Input::Down::position: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Input::Down::shift: bool
+pub parallax_ext::text_selection::Input::Down::tap_count: usize
+pub parallax_ext::text_selection::Input::Down::touch_slop: gpui::geometry::Pixels
+pub parallax_ext::text_selection::Input::DragWon
+pub parallax_ext::text_selection::Input::DragWon::device: gpui::interactive::PointerDevice
+pub parallax_ext::text_selection::Input::DragWon::origin: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Input::DragWon::position: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Input::HandleDown
+pub parallax_ext::text_selection::Input::HandleDown::handle: parallax_ext::text_selection::Handle
+pub parallax_ext::text_selection::Input::HandleDown::position: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Input::HandleDown::touch_slop: gpui::geometry::Pixels
+pub parallax_ext::text_selection::Input::HandleMove
+pub parallax_ext::text_selection::Input::HandleMove::position: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Input::HandleUp
+pub parallax_ext::text_selection::Input::LongPressEnd
+pub parallax_ext::text_selection::Input::LongPressMove
+pub parallax_ext::text_selection::Input::LongPressMove::position: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Input::LongPressStart
+pub parallax_ext::text_selection::Input::LongPressStart::position: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Input::Move
+pub parallax_ext::text_selection::Input::Move::position: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Input::SecondaryTap
+pub parallax_ext::text_selection::Input::SecondaryTap::device: gpui::interactive::PointerDevice
+pub parallax_ext::text_selection::Input::SecondaryTap::position: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Input::Typed
+pub parallax_ext::text_selection::Input::Up
+impl core::clone::Clone for parallax_ext::text_selection::Input
+pub fn parallax_ext::text_selection::Input::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_selection::Input
+pub fn parallax_ext::text_selection::Input::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::Input
+pub fn parallax_ext::text_selection::Input::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::Input
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Input
+pub enum parallax_ext::text_selection::Lines
+pub parallax_ext::text_selection::Lines::Multi
+pub parallax_ext::text_selection::Lines::Single
+impl core::clone::Clone for parallax_ext::text_selection::Lines
+pub fn parallax_ext::text_selection::Lines::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_selection::Lines
+impl core::cmp::PartialEq for parallax_ext::text_selection::Lines
+pub fn parallax_ext::text_selection::Lines::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::Lines
+pub fn parallax_ext::text_selection::Lines::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::Lines
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Lines
+pub enum parallax_ext::text_selection::Share
+pub parallax_ext::text_selection::Share::Available
+pub parallax_ext::text_selection::Share::Unavailable
+impl core::clone::Clone for parallax_ext::text_selection::Share
+pub fn parallax_ext::text_selection::Share::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_selection::Share
+impl core::cmp::PartialEq for parallax_ext::text_selection::Share
+pub fn parallax_ext::text_selection::Share::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::Share
+pub fn parallax_ext::text_selection::Share::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::Share
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Share
+pub enum parallax_ext::text_selection::TextVisibility
+pub parallax_ext::text_selection::TextVisibility::Obscured
+pub parallax_ext::text_selection::TextVisibility::Plain
+impl core::clone::Clone for parallax_ext::text_selection::TextVisibility
+pub fn parallax_ext::text_selection::TextVisibility::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_selection::TextVisibility
+impl core::cmp::PartialEq for parallax_ext::text_selection::TextVisibility
+pub fn parallax_ext::text_selection::TextVisibility::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::TextVisibility
+pub fn parallax_ext::text_selection::TextVisibility::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::TextVisibility
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::TextVisibility
+pub enum parallax_ext::text_selection::ToolbarButton
+pub parallax_ext::text_selection::ToolbarButton::Copy
+pub parallax_ext::text_selection::ToolbarButton::Cut
+pub parallax_ext::text_selection::ToolbarButton::Paste
+pub parallax_ext::text_selection::ToolbarButton::SelectAll
+pub parallax_ext::text_selection::ToolbarButton::Share
+impl core::clone::Clone for parallax_ext::text_selection::ToolbarButton
+pub fn parallax_ext::text_selection::ToolbarButton::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_selection::ToolbarButton
+impl core::cmp::PartialEq for parallax_ext::text_selection::ToolbarButton
+pub fn parallax_ext::text_selection::ToolbarButton::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::ToolbarButton
+pub fn parallax_ext::text_selection::ToolbarButton::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::ToolbarButton
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::ToolbarButton
+pub struct parallax_ext::text_selection::Effects
+pub parallax_ext::text_selection::Effects::haptic: core::option::Option<gpui::gestures::Haptic>
+pub parallax_ext::text_selection::Effects::request_keyboard: bool
+pub parallax_ext::text_selection::Effects::selection: core::option::Option<parallax_ext::text_selection::Selection>
+impl core::clone::Clone for parallax_ext::text_selection::Effects
+pub fn parallax_ext::text_selection::Effects::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_selection::Effects
+pub fn parallax_ext::text_selection::Effects::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_ext::text_selection::Effects
+pub fn parallax_ext::text_selection::Effects::default() -> Self
+impl core::fmt::Debug for parallax_ext::text_selection::Effects
+pub fn parallax_ext::text_selection::Effects::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::Effects
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Effects
+pub struct parallax_ext::text_selection::Field
+pub parallax_ext::text_selection::Field::focused: bool
+pub parallax_ext::text_selection::Field::lines: parallax_ext::text_selection::Lines
+pub parallax_ext::text_selection::Field::screen: gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::Field::selection: parallax_ext::text_selection::Selection
+pub parallax_ext::text_selection::Field::text: parallax_ext::text_selection::TextVisibility
+impl core::clone::Clone for parallax_ext::text_selection::Field
+pub fn parallax_ext::text_selection::Field::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_selection::Field
+pub fn parallax_ext::text_selection::Field::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::Field
+pub fn parallax_ext::text_selection::Field::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::Field
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Field
+pub struct parallax_ext::text_selection::HandleGeometry
+pub parallax_ext::text_selection::HandleGeometry::handle: parallax_ext::text_selection::Handle
+pub parallax_ext::text_selection::HandleGeometry::hit: gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::HandleGeometry::kind: parallax_ext::text_selection::HandleType
+pub parallax_ext::text_selection::HandleGeometry::rect: gpui::geometry::Bounds<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_ext::text_selection::HandleGeometry
+pub fn parallax_ext::text_selection::HandleGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_selection::HandleGeometry
+pub fn parallax_ext::text_selection::HandleGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::HandleGeometry
+pub fn parallax_ext::text_selection::HandleGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::HandleGeometry
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::HandleGeometry
+pub struct parallax_ext::text_selection::MagnifierGeometry
+pub parallax_ext::text_selection::MagnifierGeometry::focal_point_offset: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::MagnifierGeometry::jumped_line: bool
+pub parallax_ext::text_selection::MagnifierGeometry::rect: gpui::geometry::Bounds<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_ext::text_selection::MagnifierGeometry
+pub fn parallax_ext::text_selection::MagnifierGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_selection::MagnifierGeometry
+pub fn parallax_ext::text_selection::MagnifierGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::MagnifierGeometry
+pub fn parallax_ext::text_selection::MagnifierGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::MagnifierGeometry
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::MagnifierGeometry
+pub struct parallax_ext::text_selection::MagnifierInfo
+pub parallax_ext::text_selection::MagnifierInfo::caret_rect: gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::MagnifierInfo::current_line_boundaries: gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::MagnifierInfo::field_bounds: gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::MagnifierInfo::gesture_position: gpui::geometry::Point<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_ext::text_selection::MagnifierInfo
+pub fn parallax_ext::text_selection::MagnifierInfo::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_selection::MagnifierInfo
+pub fn parallax_ext::text_selection::MagnifierInfo::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::MagnifierInfo
+pub fn parallax_ext::text_selection::MagnifierInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::MagnifierInfo
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::MagnifierInfo
+pub struct parallax_ext::text_selection::Overlay
+pub parallax_ext::text_selection::Overlay::handles: alloc::vec::Vec<parallax_ext::text_selection::HandleGeometry>
+pub parallax_ext::text_selection::Overlay::magnifier: core::option::Option<parallax_ext::text_selection::MagnifierGeometry>
+pub parallax_ext::text_selection::Overlay::toolbar: core::option::Option<parallax_ext::text_selection::ToolbarAnchors>
+impl core::clone::Clone for parallax_ext::text_selection::Overlay
+pub fn parallax_ext::text_selection::Overlay::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_selection::Overlay
+pub fn parallax_ext::text_selection::Overlay::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::Overlay
+pub fn parallax_ext::text_selection::Overlay::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Overlay
+pub struct parallax_ext::text_selection::Selection
+pub parallax_ext::text_selection::Selection::base: usize
+pub parallax_ext::text_selection::Selection::extent: usize
+impl parallax_ext::text_selection::Selection
+pub fn parallax_ext::text_selection::Selection::collapsed(usize) -> Self
+pub fn parallax_ext::text_selection::Selection::end(&self) -> usize
+pub fn parallax_ext::text_selection::Selection::is_collapsed(&self) -> bool
+pub fn parallax_ext::text_selection::Selection::start(&self) -> usize
+impl core::clone::Clone for parallax_ext::text_selection::Selection
+pub fn parallax_ext::text_selection::Selection::clone(&self) -> Self
+impl core::cmp::Eq for parallax_ext::text_selection::Selection
+impl core::cmp::PartialEq for parallax_ext::text_selection::Selection
+pub fn parallax_ext::text_selection::Selection::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_ext::text_selection::Selection
+pub fn parallax_ext::text_selection::Selection::default() -> Self
+impl core::fmt::Debug for parallax_ext::text_selection::Selection
+pub fn parallax_ext::text_selection::Selection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::Selection
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::Selection
+pub struct parallax_ext::text_selection::TextSelection
+impl parallax_ext::text_selection::TextSelection
+pub fn parallax_ext::text_selection::TextSelection::for_behaviour(&parallax_platform::behaviour::Behaviour) -> core::option::Option<Self>
+pub fn parallax_ext::text_selection::TextSelection::handle(&mut self, parallax_ext::text_selection::Input, &parallax_ext::text_selection::Field, &impl parallax_ext::text_selection::TextLayout) -> parallax_ext::text_selection::Effects
+pub fn parallax_ext::text_selection::TextSelection::overlay(&self, &parallax_ext::text_selection::Field, &impl parallax_ext::text_selection::TextLayout) -> parallax_ext::text_selection::Overlay
+pub fn parallax_ext::text_selection::TextSelection::toolbar_buttons(&self, &parallax_ext::text_selection::Field, &impl parallax_ext::text_selection::TextLayout, parallax_ext::text_selection::Clipboard, parallax_ext::text_selection::Share) -> alloc::vec::Vec<parallax_ext::text_selection::ToolbarButton>
+pub fn parallax_ext::text_selection::TextSelection::touch_drag_kind(&self) -> gpui::gestures::TouchDragKind
+impl core::clone::Clone for parallax_ext::text_selection::TextSelection
+pub fn parallax_ext::text_selection::TextSelection::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_selection::TextSelection
+pub fn parallax_ext::text_selection::TextSelection::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::TextSelection
+pub fn parallax_ext::text_selection::TextSelection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::TextSelection
+pub struct parallax_ext::text_selection::ToolbarAnchors
+pub parallax_ext::text_selection::ToolbarAnchors::primary: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_ext::text_selection::ToolbarAnchors::secondary: gpui::geometry::Point<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_ext::text_selection::ToolbarAnchors
+pub fn parallax_ext::text_selection::ToolbarAnchors::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_ext::text_selection::ToolbarAnchors
+pub fn parallax_ext::text_selection::ToolbarAnchors::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_ext::text_selection::ToolbarAnchors
+pub fn parallax_ext::text_selection::ToolbarAnchors::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_ext::text_selection::ToolbarAnchors
+impl core::marker::StructuralPartialEq for parallax_ext::text_selection::ToolbarAnchors
+pub const parallax_ext::text_selection::jumpBetweenLinesAnimationDuration: core::time::Duration
+pub const parallax_ext::text_selection::kDefaultMagnifierSize: gpui::geometry::Size<gpui::geometry::Pixels>
+pub const parallax_ext::text_selection::kStandardVerticalFocalPointShift: gpui::geometry::Pixels
+pub trait parallax_ext::text_selection::TextLayout
+pub fn parallax_ext::text_selection::TextLayout::bounds(&self) -> gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub fn parallax_ext::text_selection::TextLayout::caret_rect(&self, usize, parallax_ext::text_selection::Affinity) -> gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub fn parallax_ext::text_selection::TextLayout::is_empty(&self) -> bool
+pub fn parallax_ext::text_selection::TextLayout::len(&self) -> usize
+pub fn parallax_ext::text_selection::TextLayout::line_at(&self, usize) -> core::ops::range::Range<usize>
+pub fn parallax_ext::text_selection::TextLayout::paragraph_at(&self, usize) -> core::ops::range::Range<usize>
+pub fn parallax_ext::text_selection::TextLayout::position_for_point(&self, gpui::geometry::Point<gpui::geometry::Pixels>) -> usize
+pub fn parallax_ext::text_selection::TextLayout::preferred_line_height(&self) -> gpui::geometry::Pixels
+pub fn parallax_ext::text_selection::TextLayout::word_boundary(&self, usize) -> core::ops::range::Range<usize>
+pub fn parallax_ext::text_selection::handle_dy(gpui::geometry::Pixels, gpui::geometry::Pixels, gpui::geometry::Pixels) -> core::option::Option<gpui::geometry::Pixels>
+pub fn parallax_ext::text_selection::magnifier_info(&impl parallax_ext::text_selection::TextLayout, gpui::geometry::Point<gpui::geometry::Pixels>, usize) -> parallax_ext::text_selection::MagnifierInfo
+pub fn parallax_ext::text_selection::selection_endpoints(&impl parallax_ext::text_selection::TextLayout, parallax_ext::text_selection::Selection) -> [gpui::geometry::Point<gpui::geometry::Pixels>; 2]
+pub fn parallax_ext::text_selection::shift_within_bounds(gpui::geometry::Bounds<gpui::geometry::Pixels>, gpui::geometry::Bounds<gpui::geometry::Pixels>) -> gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub fn parallax_ext::text_selection::text_magnifier(parallax_ext::text_selection::MagnifierInfo, gpui::geometry::Bounds<gpui::geometry::Pixels>, core::option::Option<parallax_ext::text_selection::MagnifierGeometry>) -> parallax_ext::text_selection::MagnifierGeometry
+pub fn parallax_ext::text_selection::toolbar_anchors(&impl parallax_ext::text_selection::TextLayout, parallax_ext::text_selection::Selection) -> parallax_ext::text_selection::ToolbarAnchors
+pub fn parallax_ext::text_selection::toolbar_origin(parallax_ext::text_selection::ToolbarAnchors, gpui::geometry::Size<gpui::geometry::Pixels>, gpui::geometry::Bounds<gpui::geometry::Pixels>, gpui::geometry::Pixels) -> gpui::geometry::Point<gpui::geometry::Pixels>

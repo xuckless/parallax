@@ -12,7 +12,8 @@ the contract every plugin keeps, ours (`parallax-native-ui`) and third parties' 
 2. **Use Tier A extension points** (`RootPlugin`, theme presets, behaviour rows) where they exist; code against
    `parallax::gpui` (Tier B) is the plugin's own risk in each new line.
 3. **Name it neutrally**: no `parallax-` prefix (that is the project's own namespace, AGENTS.md naming), no Apple,
-   Google or Microsoft marks. `cargo parallax new --plugin` refuses `parallax*` names.
+   Google or Microsoft marks. `cargo parallax new --plugin` refuses `parallax*` names, and Java or Swift keywords
+   (the name becomes the Java package segment and the Swift module).
 4. **Declare native code** in `[package.metadata.parallax]` (below), nowhere else: no build script copying files.
 5. **Keep a compatibility table** in the README: one row per plugin release with its `parallax` line and Rust.
 6. **CI on every target** against the facade, plus `cargo-semver-checks` once published (the template's workflow).
@@ -25,13 +26,16 @@ lib whose `greeting(window)` calls Java on Android (`parallax::android::jni` ins
 (an app: `cd example && cargo parallax run android`); README with the compatibility row; `LICENSE-MIT` and
 `LICENSE-APACHE` (`MIT OR Apache-2.0`); `rust-toolchain.toml` at the line's toolchain; `.github/workflows/ci.yml`
 (facade-only check, fmt/clippy/test on three desktops, clippy plus `cargo parallax build` for Android, iOS and the
-web, semver checks on pull requests).
+web, semver checks on pull requests). The template's manifests are stored as `Cargo.toml.tmpl` (`cargo package` drops
+a directory holding a `Cargo.toml`; a test refuses one under `templates/`) and written as `Cargo.toml`.
 
 ## `[package.metadata.parallax]`
 
 Read by [plugin.rs](../crates/cli/src/plugin.rs) from every package the app reaches through normal dependencies
-(dev and build dependencies are skipped; the app itself counts), in `cargo metadata` order. Unknown keys are errors.
-Paths are relative to the crate's `Cargo.toml` and must exist.
+(dev and build dependencies are skipped; the app itself counts), in `cargo metadata` order. A table with an
+`android` or `ios` key is a plugin's, and then unknown keys are errors; one with neither belongs to another tool
+(the name is generic) and is ignored, so a misspelt platform alone declares nothing. Paths are relative to the
+crate's `Cargo.toml` and must exist.
 
 | Key | What cargo parallax does with it |
 |---|---|
@@ -39,7 +43,7 @@ Paths are relative to the crate's `Cargo.toml` and must exist.
 | `android.permissions` | `<uses-permission>` lines, merged and sorted, each once |
 | `android.application` | A file of XML placed inside `<application>` as written (providers, services, receivers, `<meta-data>`) |
 | `android.proguard` | Keep rules added to release builds' R8 files: keep every class Rust calls over JNI |
-| `ios.sources` | Its `.swift` files compiled as one module (`swiftc -wmo -emit-object`, module = crate name) and each `.m` by `clang -fobjc-arc`, for the build's target and `ios.min_ios`; the objects, the Swift runtime's paths (`swiftc -print-target-info`) and the frameworks go to the app's link through `cargo rustc` |
+| `ios.sources` | Its `.swift` files compiled as one module (`swiftc -wmo -emit-object`, module = crate name) and each `.m` by `clang -fobjc-arc`, for the build's target and `ios.min_ios`; the objects, the Swift runtime's paths (`swiftc -print-target-info`) and the frameworks go to the app's link through `cargo rustc`. Object names carry a hash of the sources, so an edited file relinks the app |
 | `ios.frameworks` | `-framework <name>` for the link, merged |
 | `ios.info_plist` | Keys added to the app's Info.plist (TOML strings, booleans, numbers, arrays, tables). Keys cargo parallax sets are refused; two plugins setting one key must agree |
 

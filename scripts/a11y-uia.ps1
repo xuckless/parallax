@@ -7,7 +7,8 @@
 #                                        AutomationId is <name>)
 #   a11y-uia.ps1 nodes <pid>             print the window's elements as one JSON list, for widgets-checks.py: per
 #                                        element its AutomationId, control type, name, value, toggle state, focus and
-#                                        bounds (physical px, relative to the window)
+#                                        bounds (physical px on screen: the caller moves them to the client area, which
+#                                        the window's frame does not start at)
 #   a11y-uia.ps1 listen <pid> <seconds>  print the app's live-region changes for <seconds>, one a line
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
@@ -101,14 +102,23 @@ function Walk($element, $depth, $window) {
     }
 }
 
-# The verbs `do` performs, each through the pattern a screen reader uses for it; `click` is Invoke, or Toggle where
-# AccessKit exposes a toggle instead. `set-value=N` sets RangeValue, `set-text=T` a text field's Value. To add a verb, add a row.
+# The pattern calls are Appium's NovaWindows driver's (lib/powershell/elements.ts @ 9fa30b6, Apache-2.0, see
+# third_party/appium/PORTED.md).
+# The verbs `do` performs, each through the pattern a screen reader uses for it; `click` is Narrator's default action:
+# Invoke, else what AccessKit exposes instead (`is_invocable` leaves out stateful nodes): Toggle, ExpandCollapse (a
+# popup trigger: Expand when collapsed, else Collapse) or SelectionItem's Select (a radio, tab or list row).
+# `set-value=N` sets RangeValue, `set-text=T` a text field's Value. To add a verb, add a row.
 $verbs = @{
     click = {
         param($e)
         if (Has $e $patterns.invoke) { $e.GetCurrentPattern($patterns.invoke).Invoke() }
         elseif (Has $e $patterns.toggle) { $e.GetCurrentPattern($patterns.toggle).Toggle() }
-        else { throw "a11y-uia: `"$($e.Current.Name)`" has no Invoke or Toggle pattern" }
+        elseif (Has $e $patterns['expand-collapse']) {
+            $p = $e.GetCurrentPattern($patterns['expand-collapse'])
+            if ($p.Current.ExpandCollapseState -eq 'Collapsed') { $p.Expand() } else { $p.Collapse() }
+        }
+        elseif (Has $e $patterns['selection-item']) { $e.GetCurrentPattern($patterns['selection-item']).Select() }
+        else { throw "a11y-uia: `"$($e.Current.Name)`" has no Invoke, Toggle, ExpandCollapse or SelectionItem pattern" }
     }
     focus = { param($e) $e.SetFocus() }
     'scroll-into-view' = { param($e) $e.GetCurrentPattern($patterns['scroll-item']).ScrollIntoView() }
@@ -143,7 +153,6 @@ $window = Window
 switch ($Command) {
     'dump' { Walk $window 0 $window }
     'nodes' {
-        $frame = $window.Current.BoundingRectangle
         $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
         $out = foreach ($element in $all) {
             $c = $element.Current
@@ -155,7 +164,7 @@ switch ($Command) {
                 value = if (Has $element $patterns.value) { $element.GetCurrentPattern($patterns.value).Current.Value } else { $null }
                 toggled = if (Has $element $patterns.toggle) { $element.GetCurrentPattern($patterns.toggle).Current.ToggleState.ToString() -eq 'On' } else { $null }
                 focused = $c.HasKeyboardFocus
-                bounds = if ($box.IsEmpty) { $null } else { @([int]($box.X - $frame.X), [int]($box.Y - $frame.Y), [int]$box.Width, [int]$box.Height) }
+                bounds = if ($box.IsEmpty) { $null } else { @([int]$box.X, [int]$box.Y, [int]$box.Width, [int]$box.Height) }
             }
         }
         ConvertTo-Json -InputObject @($out) -Depth 3 -Compress
@@ -180,7 +189,7 @@ switch ($Command) {
         if ($Verb -like 'set-value=*') {
             $element.GetCurrentPattern($patterns['range-value']).SetValue([double]($Verb -replace '^set-value=', ''))
         } elseif ($Verb -like 'set-text=*') {
-            $element.GetCurrentPattern($patterns.value).SetValue($Verb -replace '^set-text=', '')
+            $element.GetCurrentPattern($patterns.value).SetValue(($Verb -replace '^set-text=', ''))
         } elseif ($verbs.ContainsKey($Verb)) {
             & $verbs[$Verb] $element
         } else {

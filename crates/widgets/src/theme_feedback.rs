@@ -176,11 +176,11 @@ pub struct SkeletonTokens {
     pub effect: SkeletonEffect,
     /// One pulse or sweep (gpui-kit pulses over 2 s, flutter_animate sweeps over 1 s).
     pub period: Duration,
-    /// The placeholder's fill and the shimmer's band.
+    /// The placeholder's fill.
     pub fill: Hsla,
     /// The shimmer's band.
     pub highlight: Hsla,
-    /// A text line's height and the gap between lines.
+    /// A text line's height.
     pub line_height: Pixels,
     /// The gap between text lines.
     pub line_gap: Pixels,

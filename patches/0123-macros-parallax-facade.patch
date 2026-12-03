@@ -5,20 +5,25 @@ What: gpui-pre's `gpui_pre_facade_paths.rs` rewrites the `gpui::` / `gpui_platfo
 a facade. It knew one facade, `gpui-kit`, whose root is GPUI. Now the facades are one table, first found wins:
 gpui-kit (GPUI at its root, gpui_platform at `platform`) and parallax (GPUI at `parallax::gpui`, no gpui_platform:
 those paths, only `#[gpui::bench]`'s, stay as written). gpui-kit's rewrite is unchanged.
+Only a path's head is rewritten: `gpui` after `a::`, `Self::` or `<T>::` (`parallax::gpui::X`, `crate::gpui::X`) is
+left alone, in tokens and in string literals, so paths already written through the facade survive attribute macros
+and derives, which echo their input.
 
 Why: Parallax apps and plugins depend on `parallax` only (docs/facade.md). Without this, `actions!` and the derives
 emit `gpui::...` and fail to resolve unless the app also writes `use parallax::gpui;`.
 
 Test: crates/parallax/tests/macros.rs declares actions, an `IntoElement` component and a `#[parallax::gpui::test]`
-with no `gpui` in scope; the examples dropped their `use parallax::gpui;`. A proc macro's token API can't run outside
+with no `gpui` in scope, plus a `#[parallax::gpui::test]` fn and a derive's generics written with full
+`parallax::gpui::` paths (failed with `cannot find 'parallax' in 'parallax'` before); the examples dropped their
+`use parallax::gpui;`. A proc macro's token API can't run outside
 a macro expansion, so there is no in-crate test.
 
 Caveat (proc-macro-crate's lookup): a crate that names `parallax` only in [dev-dependencies] but uses GPUI's macros
 in its library code gets `parallax::gpui` paths it can't resolve there; depend on `parallax` in [dependencies].
 
 Upstream: not filed (patch rule 14); the file is gpui-pre's (gpui-kit's script/bump-gpui.ts), not Zed's.
-
 diff --git a/gpui-pre-macros/src/gpui_pre_facade_paths.rs b/gpui-pre-macros/src/gpui_pre_facade_paths.rs
+index ebbaae6..f240605 100644
 --- a/gpui-pre-macros/src/gpui_pre_facade_paths.rs
 +++ b/gpui-pre-macros/src/gpui_pre_facade_paths.rs
 @@ -3,18 +3,50 @@
@@ -81,7 +86,7 @@ diff --git a/gpui-pre-macros/src/gpui_pre_facade_paths.rs b/gpui-pre-macros/src/
  }
  
  fn rewrite_stream(stream: TokenStream, facade: Option<&FacadePath>) -> TokenStream {
-@@ -27,11 +59,11 @@
+@@ -27,11 +59,11 @@ fn rewrite_stream(stream: TokenStream, facade: Option<&FacadePath>) -> TokenStre
                  rewritten.set_span(group.span());
                  output.extend([TokenTree::Group(rewritten)]);
              }
@@ -90,7 +95,7 @@ diff --git a/gpui-pre-macros/src/gpui_pre_facade_paths.rs b/gpui-pre-macros/src/
 -                    && (ident.to_string() == "gpui" || ident.to_string() == "gpui_platform") =>
 -            {
 -                append_path_head(&mut output, ident, facade);
-+            TokenTree::Ident(ident) if is_path_head(&tokens, index) => {
++            TokenTree::Ident(ident) if is_path_head(&tokens, index) && !continues_path(&tokens, index) => {
 +                match facade.and_then(|facade| facade.replacing(&ident.to_string())) {
 +                    Some(path) => append_path(&mut output, path, ident),
 +                    None => output.extend([TokenTree::Ident(ident.clone())]),
@@ -98,7 +103,7 @@ diff --git a/gpui-pre-macros/src/gpui_pre_facade_paths.rs b/gpui-pre-macros/src/
              }
              TokenTree::Literal(literal) => {
                  output.extend([TokenTree::Literal(rewrite_literal(literal, facade))]);
-@@ -47,36 +79,30 @@
+@@ -47,36 +79,60 @@ fn is_path_head(tokens: &[TokenTree], index: usize) -> bool {
          && matches!(tokens.get(index + 2), Some(TokenTree::Punct(second)) if second.as_char() == ':')
  }
  
@@ -109,6 +114,19 @@ diff --git a/gpui-pre-macros/src/gpui_pre_facade_paths.rs b/gpui-pre-macros/src/
 -        None => {
 -            output.extend([TokenTree::Ident(original.clone())]);
 -            return;
++/// Whether the ident at `index` comes after `a::`, `Self::` or `<T>::`: a later segment of a path
++/// (`parallax::gpui::px`, `crate::gpui::X`), never GPUI itself. A leading `::gpui::` is still a head.
++fn continues_path(tokens: &[TokenTree], index: usize) -> bool {
++    let Some(before) = index.checked_sub(3) else { return false };
++    let colons = matches!(&tokens[before + 1..index], [TokenTree::Punct(a), TokenTree::Punct(b)]
++        if a.as_char() == ':' && b.as_char() == ':');
++    colons && match &tokens[before] {
++        TokenTree::Ident(_) => true,
++        TokenTree::Punct(punct) => punct.as_char() == '>',
++        _ => false,
++    }
++}
++
 +/// Appends `path` (`a::b`) with the span of the head it replaces.
 +fn append_path(output: &mut TokenStream, path: &str, original: &Ident) {
 +    for (index, segment) in path.split("::").enumerate() {
@@ -117,6 +135,22 @@ diff --git a/gpui-pre-macros/src/gpui_pre_facade_paths.rs b/gpui-pre-macros/src/
 +                TokenTree::Punct(Punct::new(':', Spacing::Joint)),
 +                TokenTree::Punct(Punct::new(':', Spacing::Alone)),
 +            ]);
++        }
++        output.extend([TokenTree::Ident(Ident::new(segment, original.span()))]);
++    }
++}
++
++/// `text` with every `needle` (`::gpui::`) that starts a path replaced by `path`; one that continues a path
++/// (`::parallax::gpui::`, `crate::gpui::`) stays, as in `continues_path`.
++fn replace_path_heads(text: &str, needle: &str, path: &str) -> String {
++    let mut output = String::new();
++    let mut copied = 0;
++    for (at, _) in text.match_indices(needle) {
++        let continues = text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '>');
++        if !continues {
++            output.push_str(&text[copied..at]);
++            output.push_str(path);
++            copied = at + needle.len();
          }
 -    };
 -    output.extend([TokenTree::Ident(Ident::new(name, original.span()))]);
@@ -126,8 +160,9 @@ diff --git a/gpui-pre-macros/src/gpui_pre_facade_paths.rs b/gpui-pre-macros/src/
 -            TokenTree::Punct(Punct::new(':', Spacing::Alone)),
 -            TokenTree::Ident(Ident::new("platform", original.span())),
 -        ]);
-+        output.extend([TokenTree::Ident(Ident::new(segment, original.span()))]);
      }
++    output.push_str(&text[copied..]);
++    output
  }
  
  fn rewrite_literal(literal: &Literal, facade: Option<&FacadePath>) -> Literal {
@@ -147,7 +182,7 @@ diff --git a/gpui-pre-macros/src/gpui_pre_facade_paths.rs b/gpui-pre-macros/src/
 +    for head in ["gpui_platform", "gpui"] {
 +        if let Some(path) = facade.replacing(head) {
 +            let absolute = if path.split("::").next() == Some("crate") { format!("{path}::") } else { format!("::{path}::") };
-+            rewritten = rewritten.replace(&format!("::{head}::"), &absolute);
++            rewritten = replace_path_heads(&rewritten, &format!("::{head}::"), &absolute);
 +        }
 +    }
      if rewritten == text { return literal.clone() }

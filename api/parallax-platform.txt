@@ -1,0 +1,287 @@
+pub mod parallax_platform
+pub mod parallax_platform::behaviour
+pub use parallax_platform::behaviour::Haptic
+pub use parallax_platform::behaviour::Overscroll
+pub enum parallax_platform::behaviour::ComposingUndo
+pub parallax_platform::behaviour::ComposingUndo::Kept
+pub parallax_platform::behaviour::ComposingUndo::Skipped
+impl core::clone::Clone for parallax_platform::behaviour::ComposingUndo
+pub fn parallax_platform::behaviour::ComposingUndo::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::ComposingUndo
+impl core::cmp::PartialEq for parallax_platform::behaviour::ComposingUndo
+pub fn parallax_platform::behaviour::ComposingUndo::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::ComposingUndo
+pub fn parallax_platform::behaviour::ComposingUndo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::ComposingUndo
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::ComposingUndo
+pub enum parallax_platform::behaviour::DragToolbar
+pub parallax_platform::behaviour::DragToolbar::Hides
+pub parallax_platform::behaviour::DragToolbar::Keeps
+impl core::clone::Clone for parallax_platform::behaviour::DragToolbar
+pub fn parallax_platform::behaviour::DragToolbar::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::DragToolbar
+impl core::cmp::PartialEq for parallax_platform::behaviour::DragToolbar
+pub fn parallax_platform::behaviour::DragToolbar::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::DragToolbar
+pub fn parallax_platform::behaviour::DragToolbar::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::DragToolbar
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::DragToolbar
+pub enum parallax_platform::behaviour::HandleDrag
+pub parallax_platform::behaviour::HandleDrag::AppleExtent
+pub parallax_platform::behaviour::HandleDrag::Ordered
+impl core::clone::Clone for parallax_platform::behaviour::HandleDrag
+pub fn parallax_platform::behaviour::HandleDrag::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::HandleDrag
+impl core::cmp::PartialEq for parallax_platform::behaviour::HandleDrag
+pub fn parallax_platform::behaviour::HandleDrag::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::HandleDrag
+pub fn parallax_platform::behaviour::HandleDrag::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::HandleDrag
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::HandleDrag
+pub enum parallax_platform::behaviour::LongPressSelects
+pub parallax_platform::behaviour::LongPressSelects::AppleCaretWhenFocused
+pub parallax_platform::behaviour::LongPressSelects::Word
+impl core::clone::Clone for parallax_platform::behaviour::LongPressSelects
+pub fn parallax_platform::behaviour::LongPressSelects::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::LongPressSelects
+impl core::cmp::PartialEq for parallax_platform::behaviour::LongPressSelects
+pub fn parallax_platform::behaviour::LongPressSelects::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::LongPressSelects
+pub fn parallax_platform::behaviour::LongPressSelects::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::LongPressSelects
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::LongPressSelects
+pub enum parallax_platform::behaviour::MagnifierKind
+pub parallax_platform::behaviour::MagnifierKind::Material
+pub parallax_platform::behaviour::MagnifierKind::None
+impl core::clone::Clone for parallax_platform::behaviour::MagnifierKind
+pub fn parallax_platform::behaviour::MagnifierKind::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::MagnifierKind
+impl core::cmp::PartialEq for parallax_platform::behaviour::MagnifierKind
+pub fn parallax_platform::behaviour::MagnifierKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::MagnifierKind
+pub fn parallax_platform::behaviour::MagnifierKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::MagnifierKind
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::MagnifierKind
+pub enum parallax_platform::behaviour::MaxLengthEnforcement
+pub parallax_platform::behaviour::MaxLengthEnforcement::Enforced
+pub parallax_platform::behaviour::MaxLengthEnforcement::TruncateAfterCompositionEnds
+impl core::clone::Clone for parallax_platform::behaviour::MaxLengthEnforcement
+pub fn parallax_platform::behaviour::MaxLengthEnforcement::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::MaxLengthEnforcement
+impl core::cmp::PartialEq for parallax_platform::behaviour::MaxLengthEnforcement
+pub fn parallax_platform::behaviour::MaxLengthEnforcement::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::MaxLengthEnforcement
+pub fn parallax_platform::behaviour::MaxLengthEnforcement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::MaxLengthEnforcement
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::MaxLengthEnforcement
+pub enum parallax_platform::behaviour::SecondaryTap
+pub parallax_platform::behaviour::SecondaryTap::AppleSelectWord
+pub parallax_platform::behaviour::SecondaryTap::CaretWhenUnfocused
+impl core::clone::Clone for parallax_platform::behaviour::SecondaryTap
+pub fn parallax_platform::behaviour::SecondaryTap::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::SecondaryTap
+impl core::cmp::PartialEq for parallax_platform::behaviour::SecondaryTap
+pub fn parallax_platform::behaviour::SecondaryTap::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::SecondaryTap
+pub fn parallax_platform::behaviour::SecondaryTap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::SecondaryTap
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::SecondaryTap
+pub enum parallax_platform::behaviour::SelectAllButton
+pub parallax_platform::behaviour::SelectAllButton::Never
+pub parallax_platform::behaviour::SelectAllButton::UnlessAllSelected
+impl core::clone::Clone for parallax_platform::behaviour::SelectAllButton
+pub fn parallax_platform::behaviour::SelectAllButton::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::SelectAllButton
+impl core::cmp::PartialEq for parallax_platform::behaviour::SelectAllButton
+pub fn parallax_platform::behaviour::SelectAllButton::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::SelectAllButton
+pub fn parallax_platform::behaviour::SelectAllButton::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::SelectAllButton
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::SelectAllButton
+pub enum parallax_platform::behaviour::ShiftSelect
+pub parallax_platform::behaviour::ShiftSelect::AppleExpand
+pub parallax_platform::behaviour::ShiftSelect::Extend
+impl core::clone::Clone for parallax_platform::behaviour::ShiftSelect
+pub fn parallax_platform::behaviour::ShiftSelect::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::ShiftSelect
+impl core::cmp::PartialEq for parallax_platform::behaviour::ShiftSelect
+pub fn parallax_platform::behaviour::ShiftSelect::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::ShiftSelect
+pub fn parallax_platform::behaviour::ShiftSelect::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::ShiftSelect
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::ShiftSelect
+pub enum parallax_platform::behaviour::TapCount
+pub parallax_platform::behaviour::TapCount::Alternate
+pub parallax_platform::behaviour::TapCount::Cycle
+pub parallax_platform::behaviour::TapCount::Hold
+impl core::clone::Clone for parallax_platform::behaviour::TapCount
+pub fn parallax_platform::behaviour::TapCount::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::TapCount
+impl core::cmp::PartialEq for parallax_platform::behaviour::TapCount
+pub fn parallax_platform::behaviour::TapCount::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::TapCount
+pub fn parallax_platform::behaviour::TapCount::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::TapCount
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::TapCount
+pub enum parallax_platform::behaviour::TapEdge
+pub parallax_platform::behaviour::TapEdge::Down
+pub parallax_platform::behaviour::TapEdge::Up
+impl core::clone::Clone for parallax_platform::behaviour::TapEdge
+pub fn parallax_platform::behaviour::TapEdge::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::TapEdge
+impl core::cmp::PartialEq for parallax_platform::behaviour::TapEdge
+pub fn parallax_platform::behaviour::TapEdge::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::TapEdge
+pub fn parallax_platform::behaviour::TapEdge::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::TapEdge
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::TapEdge
+pub enum parallax_platform::behaviour::TextBoundaryKind
+pub parallax_platform::behaviour::TextBoundaryKind::Line
+pub parallax_platform::behaviour::TextBoundaryKind::Paragraph
+impl core::clone::Clone for parallax_platform::behaviour::TextBoundaryKind
+pub fn parallax_platform::behaviour::TextBoundaryKind::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::TextBoundaryKind
+impl core::cmp::PartialEq for parallax_platform::behaviour::TextBoundaryKind
+pub fn parallax_platform::behaviour::TextBoundaryKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::TextBoundaryKind
+pub fn parallax_platform::behaviour::TextBoundaryKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::TextBoundaryKind
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::TextBoundaryKind
+pub enum parallax_platform::behaviour::TextSelectionControls
+pub parallax_platform::behaviour::TextSelectionControls::Flutter(parallax_platform::behaviour::SelectionRules)
+pub parallax_platform::behaviour::TextSelectionControls::Native
+impl core::clone::Clone for parallax_platform::behaviour::TextSelectionControls
+pub fn parallax_platform::behaviour::TextSelectionControls::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_platform::behaviour::TextSelectionControls
+pub fn parallax_platform::behaviour::TextSelectionControls::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::TextSelectionControls
+pub fn parallax_platform::behaviour::TextSelectionControls::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::TextSelectionControls
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::TextSelectionControls
+pub enum parallax_platform::behaviour::TouchDragSelects
+pub parallax_platform::behaviour::TouchDragSelects::CaretWhenFocused
+pub parallax_platform::behaviour::TouchDragSelects::Range
+impl core::clone::Clone for parallax_platform::behaviour::TouchDragSelects
+pub fn parallax_platform::behaviour::TouchDragSelects::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::TouchDragSelects
+impl core::cmp::PartialEq for parallax_platform::behaviour::TouchDragSelects
+pub fn parallax_platform::behaviour::TouchDragSelects::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::TouchDragSelects
+pub fn parallax_platform::behaviour::TouchDragSelects::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::TouchDragSelects
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::TouchDragSelects
+pub enum parallax_platform::behaviour::TouchSlop
+pub parallax_platform::behaviour::TouchSlop::Device
+pub parallax_platform::behaviour::TouchSlop::Device::fallback: gpui::geometry::Pixels
+pub parallax_platform::behaviour::TouchSlop::Unset
+impl parallax_platform::behaviour::TouchSlop
+pub fn parallax_platform::behaviour::TouchSlop::resolve(self, core::option::Option<gpui::geometry::Pixels>) -> core::option::Option<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_platform::behaviour::TouchSlop
+pub fn parallax_platform::behaviour::TouchSlop::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_platform::behaviour::TouchSlop
+pub fn parallax_platform::behaviour::TouchSlop::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::TouchSlop
+pub fn parallax_platform::behaviour::TouchSlop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::TouchSlop
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::TouchSlop
+#[non_exhaustive] pub struct parallax_platform::behaviour::Behaviour
+pub parallax_platform::behaviour::Behaviour::composing_undo: parallax_platform::behaviour::ComposingUndo
+pub parallax_platform::behaviour::Behaviour::haptics: parallax_platform::behaviour::Haptics
+pub parallax_platform::behaviour::Behaviour::max_length: parallax_platform::behaviour::MaxLengthEnforcement
+pub parallax_platform::behaviour::Behaviour::min_touch_target: gpui::geometry::Pixels
+pub parallax_platform::behaviour::Behaviour::overscroll: gpui::overscroll::scroll_position::Overscroll
+pub parallax_platform::behaviour::Behaviour::page_transitions: parallax_motion::transitions::PageTransitions
+pub parallax_platform::behaviour::Behaviour::scroll_physics: gpui::gestures::scroll_physics::ScrollPhysics
+pub parallax_platform::behaviour::Behaviour::target: parallax_platform::Target
+pub parallax_platform::behaviour::Behaviour::text_selection: parallax_platform::behaviour::TextSelectionControls
+pub parallax_platform::behaviour::Behaviour::touch_slop: parallax_platform::behaviour::TouchSlop
+pub parallax_platform::behaviour::Behaviour::velocity_tracker: gpui::gestures::velocity_tracker::VelocityTrackerKind
+impl parallax_platform::behaviour::Behaviour
+pub fn parallax_platform::behaviour::Behaviour::gesture_tuning(&self, core::option::Option<gpui::geometry::Pixels>) -> gpui::gestures::GestureTuning
+impl core::clone::Clone for parallax_platform::behaviour::Behaviour
+pub fn parallax_platform::behaviour::Behaviour::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_platform::behaviour::Behaviour
+pub fn parallax_platform::behaviour::Behaviour::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::Behaviour
+pub fn parallax_platform::behaviour::Behaviour::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::Behaviour
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::Behaviour
+#[non_exhaustive] pub struct parallax_platform::behaviour::Haptics
+pub parallax_platform::behaviour::Haptics::long_press: core::option::Option<gpui::gestures::Haptic>
+pub parallax_platform::behaviour::Haptics::picker_item: core::option::Option<gpui::gestures::Haptic>
+pub parallax_platform::behaviour::Haptics::selection_handle_drag: core::option::Option<gpui::gestures::Haptic>
+pub parallax_platform::behaviour::Haptics::tap: core::option::Option<gpui::gestures::Haptic>
+impl core::clone::Clone for parallax_platform::behaviour::Haptics
+pub fn parallax_platform::behaviour::Haptics::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::behaviour::Haptics
+impl core::cmp::PartialEq for parallax_platform::behaviour::Haptics
+pub fn parallax_platform::behaviour::Haptics::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::Haptics
+pub fn parallax_platform::behaviour::Haptics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::Haptics
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::Haptics
+#[non_exhaustive] pub struct parallax_platform::behaviour::SelectionRules
+pub parallax_platform::behaviour::SelectionRules::drag_recognizer: gpui::gestures::TouchDragKind
+pub parallax_platform::behaviour::SelectionRules::drag_toolbar: parallax_platform::behaviour::DragToolbar
+pub parallax_platform::behaviour::SelectionRules::handle_drag: parallax_platform::behaviour::HandleDrag
+pub parallax_platform::behaviour::SelectionRules::handle_size: gpui::geometry::Pixels
+pub parallax_platform::behaviour::SelectionRules::long_press: parallax_platform::behaviour::LongPressSelects
+pub parallax_platform::behaviour::SelectionRules::magnifier: parallax_platform::behaviour::MagnifierKind
+pub parallax_platform::behaviour::SelectionRules::secondary_tap: parallax_platform::behaviour::SecondaryTap
+pub parallax_platform::behaviour::SelectionRules::select_all: parallax_platform::behaviour::SelectAllButton
+pub parallax_platform::behaviour::SelectionRules::shift_select: parallax_platform::behaviour::ShiftSelect
+pub parallax_platform::behaviour::SelectionRules::tap_count: parallax_platform::behaviour::TapCount
+pub parallax_platform::behaviour::SelectionRules::tap_selects_on: parallax_platform::behaviour::TapEdge
+pub parallax_platform::behaviour::SelectionRules::touch_drag: parallax_platform::behaviour::TouchDragSelects
+pub parallax_platform::behaviour::SelectionRules::triple_tap: parallax_platform::behaviour::TextBoundaryKind
+impl core::clone::Clone for parallax_platform::behaviour::SelectionRules
+pub fn parallax_platform::behaviour::SelectionRules::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_platform::behaviour::SelectionRules
+pub fn parallax_platform::behaviour::SelectionRules::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::behaviour::SelectionRules
+pub fn parallax_platform::behaviour::SelectionRules::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::behaviour::SelectionRules
+impl core::marker::StructuralPartialEq for parallax_platform::behaviour::SelectionRules
+pub const parallax_platform::behaviour::APPLE_MACOS_MIN_TOUCH_TARGET: gpui::geometry::Pixels
+pub const parallax_platform::behaviour::TABLE: [parallax_platform::behaviour::Behaviour; 5]
+pub const parallax_platform::behaviour::kHandleSize: gpui::geometry::Pixels
+pub const parallax_platform::behaviour::kMinInteractiveDimension: gpui::geometry::Pixels
+pub const parallax_platform::behaviour::kMinInteractiveDimensionCupertino: gpui::geometry::Pixels
+pub fn parallax_platform::behaviour::behaviour(core::option::Option<parallax_platform::Target>) -> core::result::Result<&'static parallax_platform::behaviour::Behaviour, parallax_platform::Error>
+pub fn parallax_platform::behaviour::current_behaviour() -> core::result::Result<parallax_platform::behaviour::Behaviour, parallax_platform::Error>
+pub fn parallax_platform::behaviour::web_behaviour(parallax_platform::Target) -> core::result::Result<parallax_platform::behaviour::Behaviour, parallax_platform::Error>
+#[non_exhaustive] pub enum parallax_platform::Error
+pub parallax_platform::Error::NotYet
+pub parallax_platform::Error::NotYet::backend: &'static str
+pub parallax_platform::Error::NotYet::target: parallax_platform::Target
+pub parallax_platform::Error::UnsupportedTarget
+impl core::clone::Clone for parallax_platform::Error
+pub fn parallax_platform::Error::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::Error
+impl core::cmp::PartialEq for parallax_platform::Error
+pub fn parallax_platform::Error::eq(&self, &Self) -> bool
+impl core::error::Error for parallax_platform::Error
+impl core::fmt::Debug for parallax_platform::Error
+pub fn parallax_platform::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for parallax_platform::Error
+pub fn parallax_platform::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::Error
+impl core::marker::StructuralPartialEq for parallax_platform::Error
+pub enum parallax_platform::Target
+pub parallax_platform::Target::Android
+pub parallax_platform::Target::Ios
+pub parallax_platform::Target::Linux
+pub parallax_platform::Target::MacOs
+pub parallax_platform::Target::Web
+pub parallax_platform::Target::Windows
+impl core::clone::Clone for parallax_platform::Target
+pub fn parallax_platform::Target::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::Target
+impl core::cmp::PartialEq for parallax_platform::Target
+pub fn parallax_platform::Target::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::Target
+pub fn parallax_platform::Target::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::Target
+impl core::marker::StructuralPartialEq for parallax_platform::Target
+pub const parallax_platform::CURRENT_TARGET: core::option::Option<parallax_platform::Target>
+pub fn parallax_platform::current_platform(bool) -> core::result::Result<alloc::rcs::rc::Rc<dyn gpui::platform::Platform>, parallax_platform::Error>

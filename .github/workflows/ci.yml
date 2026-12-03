@@ -81,7 +81,7 @@ jobs:
             BASE=$(git merge-base origin/main HEAD 2>/dev/null || true)
           fi
           if [[ -n $BASE ]]; then
-            git diff --name-only "$BASE...HEAD" | scripts/ci-tiers.py --event "$EVENT" --ref "$REF" | tee -a "$GITHUB_OUTPUT"
+            git diff --name-only --no-renames "$BASE...HEAD" | scripts/ci-tiers.py --event "$EVENT" --ref "$REF" | tee -a "$GITHUB_OUTPUT"
           else
             scripts/ci-tiers.py --all --event "$EVENT" --ref "$REF" | tee -a "$GITHUB_OUTPUT"
           fi
@@ -189,7 +189,8 @@ jobs:
 
   # The API checks (docs/api-checks.md), on the pinned nightly of api/tools.env: the public-API snapshots in api/ must
   # match the code, cargo-semver-checks against the last published versions, and apps and plugins naming the facade
-  # only. Essentials tier: the snapshots cover the facade, widgets and motion.
+  # only. Essentials tier (a core change cascades to it): the snapshots cover every Tier A crate (API_CRATES), Android's
+  # documented for aarch64-linux-android.
   api:
     name: api
     needs: changes
@@ -198,7 +199,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: grep '^[A-Z]' api/tools.env >> "$GITHUB_ENV"
-      - run: rustup toolchain install && rustup toolchain install "$API_NIGHTLY" --profile minimal
+      - run: rustup toolchain install && rustup toolchain install "$API_NIGHTLY" --profile minimal --target aarch64-linux-android
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: api
@@ -215,7 +216,7 @@ jobs:
         run: scripts/semver-check.sh
       # Apps and plugins depend on the facade only, never parallax-gpui* or an inner crate (docs/api-checks.md).
       - if: ${{ !cancelled() }}
-        run: scripts/check-facade-deps.sh
+        run: scripts/check-facade-deps.sh --test && scripts/check-facade-deps.sh
 
   # JVM tests of the ported Android Java (docs/android-tests.md). No Rust or build/, so a job of its own.
   java-tests:
@@ -266,7 +267,7 @@ jobs:
     name: linux-touch
     # Builds and drives a compositor, so like android-smoke it skips plain branch pushes (docs/ci-tiers.md).
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'linux-touch')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -324,7 +325,7 @@ jobs:
     name: windows-touch
     # Drives a desktop session, so like android-smoke it skips plain branch pushes (docs/ci-tiers.md).
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'windows-touch')
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -388,7 +389,7 @@ jobs:
   android-smoke:
     name: android-smoke
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'android-smoke')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -456,7 +457,7 @@ jobs:
   gate5-linux:
     name: gate5 linux
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-linux')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -476,7 +477,7 @@ jobs:
   gate5-windows:
     name: gate5 windows
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-windows')
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -497,7 +498,7 @@ jobs:
   gate5-macos:
     name: gate5 macos
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-macos')
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -534,7 +535,7 @@ jobs:
   gate5-ios:
     name: gate5 ios
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-ios')
     runs-on: macos-latest
     # About 17 minutes (run 47031827939), plus 30%.
     timeout-minutes: 25
@@ -577,7 +578,7 @@ jobs:
   gate5-web:
     name: gate5 web
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-web')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -666,7 +667,7 @@ jobs:
   gate5-android:
     name: gate5 android
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-android')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -726,7 +727,7 @@ jobs:
   gate5-release-signing:
     name: gate5 release-signing
     needs: changes
-    if: needs.changes.outputs.core == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-release-signing')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -767,7 +768,7 @@ jobs:
   essentials-linux:
     name: essentials linux
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-linux')
     runs-on: ubuntu-latest
     # The widget checks take about 15 minutes per display server (a fresh app per row).
     timeout-minutes: 90
@@ -785,6 +786,8 @@ jobs:
       - run: scripts/motion-idle-check.sh wayland
       - if: ${{ !cancelled() }}
         run: scripts/motion-idle-check.sh x11
+      # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS).
+      - run: python3 -I scripts/widgets-checks.py --test
       # Every widget of examples/widgets by keyboard, mouse, touch and screen reader in Weston, read through AT-SPI.
       # Both run even when the first fails.
       - if: ${{ !cancelled() }}
@@ -805,7 +808,7 @@ jobs:
   essentials-windows:
     name: essentials windows
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-windows')
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -829,7 +832,7 @@ jobs:
   essentials-macos:
     name: essentials macos
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-macos')
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -854,7 +857,7 @@ jobs:
   essentials-ios:
     name: essentials ios
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-ios')
     runs-on: macos-latest
     timeout-minutes: 75
     steps:
@@ -912,7 +915,7 @@ jobs:
   essentials-web:
     name: essentials web
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-web')
     runs-on: ubuntu-latest
     # The widget checks take about 30 minutes per browser (Chromium, Firefox, Firefox with touch).
     timeout-minutes: 130
@@ -969,7 +972,7 @@ jobs:
   essentials-android:
     name: essentials android
     needs: changes
-    if: needs.changes.outputs.essentials == 'true' && needs.changes.outputs.devices == 'true'
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-android')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

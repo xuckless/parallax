@@ -6,6 +6,7 @@ browser) and runs this; the same table runs on GPUI's test platform in `cargo te
 (examples/widgets/src/checks.rs).
 
 Usage: widgets-checks.py <backend> [check…]   backend: atspi, uia, android, idb, web (a BACKENDS row)
+       widgets-checks.py --test                 run the engine's own rows (STABLE_ROWS) on a fake backend
   check: run only rows whose "widget/input/name" contains it. Each backend reads its setup from the environment
   (the class says which variables). Output: one line per screen and check, `pass`, `FAIL …` or `skip …` (a step the
   target cannot drive); failed dumps land in $WIDGETS_OUT. Exits 1 on any failure.
@@ -24,6 +25,8 @@ import time
 
 # How long a `settle` step waits for motion to finish (an overlay's close fade), seconds: as checks.rs's SETTLE.
 SETTLE = 1.0
+# How long a step looks for its node and waits for it to stop moving, seconds; how often it reads it meanwhile.
+FIND_SECONDS, FIND_INTERVAL = 10, 0.5
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 OUT = os.environ.get("WIDGETS_OUT", os.path.join(REPO, "target", "widgets-checks"))
@@ -279,6 +282,9 @@ class Uia:
     api, open_verb = "uia", "click"
     keys = "vk"
     a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}"}
+    # The checks never scroll: a client area as tall as the longest screen (the Lists screen ends near 950 px), on
+    # the 1920 × 1080 display widgets-checks.sh sets, shows every row (as Weston's 1200 px output).
+    size = ("420", "1000")
 
     def __init__(self):
         self.pid, self.scale, self.origin = None, 1.0, [0.0, 0.0]
@@ -298,6 +304,7 @@ class Uia:
             self.pid = out.read().strip()
         time.sleep(2)
         self.inject(self.pid, "raise")
+        self.inject(self.pid, "place", *self.size)
         self.scale = float(self.inject(self.pid, "scale"))
         self.origin = [float(v) for v in self.inject(self.pid, "client-origin").split()]
 
@@ -329,8 +336,7 @@ class Uia:
         self.inject(self.pid, "key", *map(str, KEYS[name][self.keys]))
 
     def type(self, text):
-        for c in text:
-            self.inject(self.pid, "key", str(ord(c.upper())))
+        self.inject(self.pid, "type", text)
 
     def a11y(self, node, action, data):
         self.uia("do", self.pid, node["id"], self.a11y_verbs[action](data))
@@ -554,6 +560,7 @@ class Run:
     def __init__(self, backend, table):
         self.backend = backend
         self.table = table
+        self.trail = []
         # The table's names and roles by id, from every row (a `nodes` row wins): an `expect` row without them is
         # read with them.
         rows = table["nodes"] + [row for check in table["checks"] for row in check.get("expect", [])]
@@ -622,19 +629,38 @@ class Run:
             return time.sleep(SETTLE)
         if verb in ("key", "type"):
             return getattr(self.backend, verb)(args[0])
-        # The node may still be appearing (a popover fades in): looked for up to 10 s.
-        end = time.time() + 10
-        while (node := self.find(self.backend.nodes({args[0]}), {"id": args[0]})) is None and time.time() < end:
-            time.sleep(0.5)
-        if node is None:
-            raise RuntimeError(f"{verb}: no node {args[0]}")
+        node = self.actionable(verb, args[0])
         if verb == "a11y":
             return self.backend.a11y(node, args[1], args[2] if len(args) > 2 else None)
         x, y, w, h = node["bounds"]
+        # Where each pointer step landed, in the failed row's dump: a node still moving (a toast sliding in) shows
+        # up as bounds that differ from the dump's.
+        self.trail.append({"step": step, "bounds": node["bounds"], "time": time.time()})
         getattr(self.backend, verb)(x + w / 2, y + h / 2)
+
+    def actionable(self, verb, node_id):
+        """The node a step acts on, read until it is there (a popover fading in) and, for a pointer step, until it is
+        stable: Playwright's actionability check (packages/injected/src/injectedScript.ts `_checkElementIsStable` @
+        031ea3ec9c405e52849267055b08b612bc456483, Apache-2.0, see third_party/playwright/PORTED.md), the same
+        bounds on two reads in a row, so a toast still sliding in is not clicked where it was. Playwright compares
+        animation frames; here a read is one screen-reader dump, every FIND_INTERVAL."""
+        end = time.time() + FIND_SECONDS
+        last = None
+        while True:
+            node = self.find(self.backend.nodes({node_id}), {"id": node_id})
+            if node is not None and (verb == "a11y" or (last is not None and node["bounds"] == last["bounds"])):
+                return node
+            if time.time() > end:
+                if node is None:
+                    raise RuntimeError(f"{verb}: no node {node_id}")
+                raise RuntimeError(f"{verb}: {node_id} never stood still in {FIND_SECONDS} s: bounds "
+                                   f"{(last or {}).get('bounds')}, then {node['bounds']}")
+            last = node
+            time.sleep(FIND_INTERVAL)
 
     def fresh(self, tab):
         """A fresh app on screen `tab`: launched, the tab found (the first tree can take a while), opened."""
+        self.trail = []
         self.backend.stop()
         self.backend.launch()
         if self.settle([{"id": tab}], seconds=30):
@@ -647,7 +673,7 @@ class Run:
             self.failures += 1
             print(f"FAIL [{name}]: " + "; ".join(problems), flush=True)
             with open(os.path.join(OUT, f"{name.replace('/', '-')}.json"), "w") as dump:
-                json.dump(getattr(self, "last", []), dump, indent=1)
+                json.dump({"steps": self.trail, "nodes": getattr(self, "last", [])}, dump, indent=1)
         else:
             print(f"pass [{name}]", flush=True)
 
@@ -698,7 +724,51 @@ class Run:
                 self.report(name, [str(error)])
 
 
+class Fake:
+    """A backend for `--test`: one node whose bounds are `frames`, one per dump (the last one repeats); records
+    where pointer steps land."""
+    def __init__(self, frames):
+        self.frames, self.clicks = list(frames), []
+
+    def nodes(self, _ids):
+        bounds = self.frames.pop(0) if len(self.frames) > 1 else self.frames[0]
+        return [{"id": "button", "role": "Button", "bounds": bounds}]
+
+    def click(self, x, y):
+        self.clicks.append((x, y))
+
+
+# The engine's rows: (name, the node's bounds per read, where the click lands, or the error). To extend: a row.
+STABLE_ROWS = [
+    ("a still node is clicked at once", [[0, 0, 10, 10]], [(5, 5)], None),
+    ("a moving node is clicked where it settles",
+     [[0, 100, 10, 10], [0, 60, 10, 10], [0, 20, 10, 10]], [(5, 25)], None),
+    ("a node that never stands still fails at the cap",
+     [[0, y, 10, 10] for y in range(1000)], [], "click: button never stood still"),
+]
+
+
+def self_test():
+    global FIND_SECONDS, FIND_INTERVAL
+    FIND_SECONDS, FIND_INTERVAL = 0.05, 0.001
+    failed = 0
+    for name, frames, clicks, error in STABLE_ROWS:
+        checks = Run(Fake(frames), {"nodes": [], "checks": []})
+        try:
+            checks.perform(["click", "button"])
+            got = None
+        except RuntimeError as e:
+            got = str(e)
+        ok = checks.backend.clicks == clicks and (got or "").startswith(error or "")
+        failed += not ok
+        print(f"{'pass' if ok else 'FAIL'} [{name}]: clicks {checks.backend.clicks}, error {got!r}")
+    print(f"{len(STABLE_ROWS) - failed}/{len(STABLE_ROWS)} rows pass")
+    sys.exit(1 if failed else 0)
+
+
 def main(argv):
+    if argv[1:] == ["--test"]:
+        self_test()
     if len(argv) < 2 or argv[1] not in BACKENDS:
         sys.exit(__doc__)
     os.makedirs(OUT, exist_ok=True)

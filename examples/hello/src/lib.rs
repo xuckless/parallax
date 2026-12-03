@@ -20,7 +20,7 @@ use parallax::gpui::{
     WindowOptions, div, prelude::*, px, rgb, size,
 };
 use parallax::widgets::text_field::{CursorBlink, TextField, TextFieldEvent};
-use parallax::widgets::{Appearance, ControlMetrics, ControlSize, Theme};
+use parallax::widgets::{Appearance, ControlSize, Theme};
 use web_time::{Duration, Instant};
 
 use a11y::{A11yDemo, Back};
@@ -74,12 +74,11 @@ fn hello_theme(behaviour: &parallax::platform::behaviour::Behaviour) -> Theme {
     for (token, colour) in colours {
         *token = rgb(colour).into();
     }
-    theme.size.controls[ControlSize::Medium as usize] = ControlMetrics::new(
-        px(48.),
-        px(6.),
-        theme.size.control(ControlSize::Medium).gap,
-        px(22.),
-    );
+    let mut medium = theme.size.control(ControlSize::Medium);
+    medium.height = px(48.);
+    medium.padding_x = px(6.);
+    medium.font_size = px(22.);
+    theme.size.controls[ControlSize::Medium as usize] = medium;
     // A steady caret: the pixel checks look for it at any moment, never between blinks.
     theme.motion.caret_blink = CursorBlink::Steady;
     theme
