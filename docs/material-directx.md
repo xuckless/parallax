@@ -46,7 +46,8 @@ in device pixels, grain from the pcg2d integer hash, `luminosity` moving the col
 
 `DirectXRenderer::gpu_tier`, read by the window's `PlatformWindow::gpu_tier` every frame: `High` on a hardware
 adapter at feature level 11_0 and up, `Low` on WARP and at feature level 10_1 (`backdrop_plan::gpu_tier`, one row
-per input pair). CI's runners have only WARP, so a window there draws the Blur tier.
+per input pair). CI's runners render with "Microsoft Basic Render Driver", which DXGI enumerates without the
+software flag, so a window there reports `High` and draws the Full tier.
 
 ## Acrylic as a parameter row
 
