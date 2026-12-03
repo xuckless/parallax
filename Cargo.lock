@@ -7,6 +7,8 @@ name = "a11y-table"
 version = "0.4.1"
 dependencies = [
  "parallax-gpui",
+ "parallax-gpui-platform",
+ "parallax-gpui-wgpu",
  "serde_json",
 ]
 
@@ -4075,6 +4077,7 @@ dependencies = [
  "parallax-gpui-linux",
  "parallax-gpui-macos",
  "parallax-gpui-web",
+ "parallax-gpui-wgpu",
  "parallax-gpui-windows",
 ]
 
@@ -4162,6 +4165,7 @@ dependencies = [
  "bytemuck",
  "cosmic-text",
  "etagere",
+ "image",
  "itertools 0.14.0",
  "js-sys",
  "log",
@@ -5445,6 +5449,14 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "shot-diff"
+version = "0.4.1"
+dependencies = [
+ "png 0.18.1",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "signal-hook-registry"
@@ -6799,7 +6811,9 @@ dependencies = [
  "log",
  "parallax",
  "serde_json",
+ "shot-diff",
  "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
