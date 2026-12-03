@@ -150,7 +150,7 @@
     {"screen": "tab-materials", "id": "tab-materials", "states": {"selected": true}},
     {"screen": "tab-materials", "id": "screen-materials", "role": "Group", "name": "Materials", "value": null, "states": {}, "actions": [], "parent": "window"},
     {"screen": "tab-materials", "id": "material-ripple", "role": "Button", "name": "Ripple", "value": null, "states": {}, "actions": ["Click", "Focus"], "parent": "screen-materials"},
-    {"screen": "tab-materials", "id": "material-level", "role": "Slider", "name": "Level", "value": "6 of 10", "states": {"numeric_value": 6, "min_numeric_value": 0, "max_numeric_value": 10, "numeric_value_step": 1}, "actions": ["Decrement", "Focus", "Increment", "SetValue"], "parent": "screen-materials"}
+    {"screen": "tab-materials", "id": "material-level", "role": "Slider", "name": "Level", "value": "6 of 10", "states": {"numeric_value": 6, "min_numeric_value": 0, "max_numeric_value": 10, "numeric_value_step": 1}, "actions": ["Decrement", "Focus", "Increment", "SetValue"], "parent": "screen-materials"},
     {"screen": "tab-gallery", "id": "tab-gallery", "states": {"selected": true}},
     {"screen": "tab-gallery", "id": "screen-gallery", "role": "Group", "name": "Gallery", "value": null, "states": {}, "actions": [], "parent": "window"},
     {"screen": "tab-gallery", "id": "gallery-button-primary", "role": "Button", "name": "Primary", "value": null, "states": {}},
