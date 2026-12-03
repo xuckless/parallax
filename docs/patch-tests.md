@@ -28,7 +28,7 @@ plus the test-only changes the crates need because they can't run their own test
 |---|---|
 | `assets/fonts/…` that `svg_renderer.rs` and gpui_wgpu's `cosmic_text_system.rs` tests `include_bytes!` from Zed's repo | the first three `.ttf` files under `/usr/share/fonts`, as stand-ins (Ubuntu: `fonts-dejavu-core`) |
 | gpui_wgpu's `naga` dev-dependency (its shader tests) | `naga` 30 with `wgsl-in`; the script fails once the crate ships dev-dependencies of its own |
-| `util_macros` (Zed's `#[perf]` test attribute in `style.rs`) | `#[test]` in place of `#[perf]`, its `use` dropped; the script fails if neither is there any more |
+| `gpui/test_fonts/` at the path gpui_wgpu's `cosmic_text_system.rs` tests include it from (`../../gpui/`) | a `crates/gpui` link to `parallax-gpui` |
 
 ## Skipped tests
 
