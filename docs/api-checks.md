@@ -7,6 +7,8 @@ JSON from one pinned nightly, and CI's `api` job runs them in the essentials tie
 The pins and the crate list live in [api/tools.env](../api/tools.env): `API_CRATES` (the facade, widgets and motion),
 `API_NIGHTLY`, `CARGO_PUBLIC_API`, `CARGO_SEMVER_CHECKS`. Add a crate there to check it; bump the nightly together
 with the tools (cargo-public-api's README lists which nightlies each version reads) and rewrite the snapshots.
+Why a nightly: cargo-public-api asks for one, and a pin keeps the JSON format fixed (stable with `RUSTC_BOOTSTRAP=1`
+also writes rustdoc JSON, but its format moves with every toolchain bump).
 
 ## Snapshots: api/\<crate\>.txt
 
