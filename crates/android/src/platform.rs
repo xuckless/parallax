@@ -213,7 +213,10 @@ impl Platform for AndroidPlatform {
     }
 
     fn window_appearance(&self) -> WindowAppearance {
-        WindowAppearance::Light // Not yet on Android: dark mode (Configuration.uiMode).
+        // The newest Activity's: Android has one light/dark setting, which each Activity reports.
+        self.shell
+            .newest_window()
+            .map_or(WindowAppearance::Light, |window| window.appearance.get())
     }
 
     // An ACTION_VIEW intent (docs/android-dialogs.md).

@@ -13,7 +13,8 @@ use std::{
 
 use gpui::{
     AccessibilityDisplaySettings, AnyWindowHandle, App, AppLifecyclePhase, Application,
-    ApplicationHandle, AsyncApp, DevicePixels, Edges, Pixels, PlatformAtlas, point, px, size,
+    ApplicationHandle, AsyncApp, DevicePixels, Edges, Pixels, PlatformAtlas, WindowAppearance,
+    point, px, size,
 };
 use gpui_wgpu::GpuContext;
 use jni::{
@@ -44,7 +45,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 27] {
+fn natives() -> [NativeMethod; 28] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -67,6 +68,7 @@ fn natives() -> [NativeMethod; 27] {
             surface_destroyed as *mut c_void,
         ),
         row("nativeFrame", "(I)V", frame as *mut c_void),
+        row("nativeColorScheme", "(IZ)V", color_scheme as *mut c_void),
         row(
             "nativeLocalesChanged",
             "(ILjava/lang/String;)V",
@@ -551,6 +553,16 @@ extern "system" fn back_gesture(
             host.shell.finish_activity(window);
         }
     });
+}
+
+/// The view's light/dark setting (`SystemColors.isDarkMode`), from its constructor and `onConfigurationChanged`
+/// (the manifest handles `uiMode`, so the Activity lives on): that Activity's window's appearance.
+extern "system" fn color_scheme(_env: JNIEnv, _class: JClass, activity: jint, dark: jboolean) {
+    let appearance = match dark {
+        JNI_FALSE => WindowAppearance::Light,
+        _ => WindowAppearance::Dark,
+    };
+    with_window(activity, |_, window| window.follow_appearance(appearance));
 }
 
 /// The view's `onConfigurationChanged` (the manifest handles `locale|layoutDirection` itself, as Flutter's does):

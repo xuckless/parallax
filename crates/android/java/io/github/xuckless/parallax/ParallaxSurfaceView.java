@@ -79,6 +79,9 @@ final class ParallaxSurfaceView extends SurfaceView
   // text scale factor. As FlutterView.sendUserSettingsToFlutter's setTextScaleFactor.
   static native void nativeTextScaleFactor(float fontScale);
 
+  // Light or dark, from the constructor and each configuration change (SystemColors.isDarkMode).
+  private static native void nativeColorScheme(int activity, boolean dark);
+
   private static native void nativeSurfaceChanged(
       int activity, int width, int height, float density, int touchSlop);
 
@@ -269,6 +272,7 @@ final class ParallaxSurfaceView extends SurfaceView
     textInputPlugin = new TextInputPlugin(this, textInputChannel);
     accessibilityManager = context.getSystemService(AccessibilityManager.class);
     nativeTextScaleFactor(getResources().getConfiguration().fontScale);
+    nativeColorScheme(activity, SystemColors.isDarkMode(context));
     getHolder().addCallback(this);
     nativeViews = new NativeViews(context, this);
     nativeViewTouches =
@@ -330,6 +334,7 @@ final class ParallaxSurfaceView extends SurfaceView
     super.onConfigurationChanged(newConfig);
     nativeLocalesChanged(activity, newConfig.getLocales().toLanguageTags());
     nativeTextScaleFactor(newConfig.fontScale);
+    nativeColorScheme(activity, SystemColors.isDarkMode(getContext()));
   }
 
   @Override

@@ -81,7 +81,7 @@ impl PlatformWindow for AndroidWindow {
     }
 
     fn appearance(&self) -> WindowAppearance {
-        WindowAppearance::Light // Not yet on Android: dark mode (Configuration.uiMode).
+        self.window.appearance.get()
     }
 
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>> {
@@ -261,8 +261,9 @@ impl PlatformWindow for AndroidWindow {
         *self.window.callbacks.close.borrow_mut() = Some(callback);
     }
 
-    fn on_appearance_changed(&self, _callback: Box<dyn FnMut()>) {
-        // Not yet on Android: dark mode changes (onConfigurationChanged uiMode).
+    // Called when the Activity's light/dark setting changes (`ActivityWindow::follow_appearance`).
+    fn on_appearance_changed(&self, callback: Box<dyn FnMut()>) {
+        self.window.callbacks.appearance_changed.set(callback);
     }
 
     // SAFETY (for callers): `view` is a live JNI reference to an `android.view.View` without a parent, an
