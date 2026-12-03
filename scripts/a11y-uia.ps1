@@ -102,6 +102,8 @@ function Walk($element, $depth, $window) {
     }
 }
 
+# The pattern calls are Appium's NovaWindows driver's (lib/powershell/elements.ts @ 9fa30b6, Apache-2.0, see
+# third_party/appium/PORTED.md).
 # The verbs `do` performs, each through the pattern a screen reader uses for it; `click` is Narrator's default action:
 # Invoke, else what AccessKit exposes instead (`is_invocable` leaves out stateful nodes): Toggle, ExpandCollapse (a
 # popup trigger: Expand when collapsed, else Collapse) or SelectionItem's Select (a radio, tab or list row).

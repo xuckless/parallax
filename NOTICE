@@ -227,6 +227,10 @@ promise), under the MIT License (LICENSE-SONNER in parallax-widgets, third_party
 third_party/sonner/PORTED.md). Copyright (c) 2023 Emil Kowalski. The progress bar's range and value text follow React
 Aria's useProgressBar (Apache-2.0, credited above).
 
+The Windows widget checks' tools (crates/touch-inject's typing, scripts/a11y-uia.ps1's pattern calls; dev-only, not
+published) port Appium's NovaWindows driver (https://github.com/AutomateThePlanet/appium-novawindows-driver @ 9fa30b6),
+licensed under the Apache License 2.0 (third_party/appium/LICENSE, third_party/appium/PORTED.md).
+
 examples/hello/fonts/ holds Noto Sans and Noto Sans Arabic (copied from the cosmic-text crate),
 licensed under the SIL Open Font License 1.1 (examples/hello/fonts/OFL.txt).
 Copyright 2015-2021 Google LLC. The hello example is not published.

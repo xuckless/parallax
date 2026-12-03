@@ -190,8 +190,6 @@ EVDEV_CHARS = {char: row + i for keys, row in [("1234567890", 2), ("qwertyuiop",
                for i, char in enumerate(keys)}
 # Characters typed with Shift held (US layout), their key's evdev code. Add a character as a row.
 EVDEV_SHIFTED = {"@": 3}
-# The same for Windows: each character's virtual key, typed with Shift (16) held. Add a character as a row.
-VK_SHIFTED = {"@": ord("2")}
 # How long one tool call may take, seconds: a hung tool (a UI Automation call into a busy app) fails its row instead
 # of the run.
 TOOL_TIMEOUT = 120
@@ -335,9 +333,7 @@ class Uia:
         self.inject(self.pid, "key", *map(str, KEYS[name][self.keys]))
 
     def type(self, text):
-        for c in text:
-            codes = [16, VK_SHIFTED[c]] if c in VK_SHIFTED else [ord(c.upper())]
-            self.inject(self.pid, "key", *map(str, codes))
+        self.inject(self.pid, "type", text)
 
     def a11y(self, node, action, data):
         self.uia("do", self.pid, node["id"], self.a11y_verbs[action](data))

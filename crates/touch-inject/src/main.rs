@@ -23,6 +23,7 @@
 //!   scroll <x> <y> <notches>  the mouse wheel turned there, positive away from the user
 //!   key <code>…            press and release virtual-key codes (decimal) as one chord (modifiers first), into the
 //!                          focused window
+//!   type <text>            type text into the focused window as Appium's Windows driver does (typing.rs)
 
 #[cfg_attr(
     not(target_os = "windows"),
@@ -40,6 +41,14 @@ mod frames;
     )
 )]
 mod scale;
+#[cfg_attr(
+    not(target_os = "windows"),
+    allow(
+        dead_code,
+        reason = "only the Windows tool and the host tests use the strokes"
+    )
+)]
+mod typing;
 
 #[cfg(target_os = "windows")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -79,8 +88,8 @@ mod windows_tool {
             Input::{
                 KeyboardAndMouse::{
                     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-                    KEYEVENTF_KEYUP, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_WHEEL,
-                    MOUSEINPUT, SendInput, VIRTUAL_KEY,
+                    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MOUSEEVENTF_LEFTDOWN,
+                    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VIRTUAL_KEY,
                 },
                 Pointer::{
                     InjectSyntheticPointerInput, POINTER_FLAG_DOWN, POINTER_FLAG_INCONTACT,
@@ -115,6 +124,7 @@ mod windows_tool {
 
     use crate::frames::{self, Contact, Point, Pointers, parse_frame, to_screen};
     use crate::scale;
+    use crate::typing::{self, Stroke};
 
     // frames.rs writes WinUser.h's values out so its tests build on any host; they must be the windows crate's.
     const _: () = {
@@ -230,6 +240,7 @@ mod windows_tool {
                 .iter()
                 .map(|code| code.parse())
                 .collect::<Result<Vec<u16>, _>>()?)?,
+            ("type", [text]) => type_text(text)?,
             ("window-rect", []) => {
                 let mut rect = RECT::default();
                 // SAFETY: `window` is live and `rect` outlives the call.
@@ -647,6 +658,36 @@ mod windows_tool {
         let presses = codes.iter().map(|code| key(*code, KEYBD_EVENT_FLAGS(0)));
         let releases = codes.iter().rev().map(|code| key(*code, KEYEVENTF_KEYUP));
         send(&presses.chain(releases).collect::<Vec<_>>())
+    }
+
+    /// Each of `text`'s keystrokes (typing.rs) pressed and released, to whatever window has the keyboard focus.
+    fn type_text(text: &str) -> Result<(), Box<dyn Error>> {
+        let input = |stroke: Stroke, up: KEYBD_EVENT_FLAGS| {
+            let (code, kind) = match stroke {
+                Stroke::Scan(code) => (code, KEYEVENTF_SCANCODE),
+                Stroke::Unicode(unit) => (unit, KEYEVENTF_UNICODE),
+            };
+            INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wScan: code,
+                        dwFlags: kind | up,
+                        ..Default::default()
+                    },
+                },
+            }
+        };
+        let inputs: Vec<INPUT> = typing::strokes(text)
+            .into_iter()
+            .flat_map(|stroke| {
+                [
+                    input(stroke, KEYBD_EVENT_FLAGS(0)),
+                    input(stroke, KEYEVENTF_KEYUP),
+                ]
+            })
+            .collect();
+        send(&inputs)
     }
 
     fn send(inputs: &[INPUT]) -> Result<(), Box<dyn Error>> {
