@@ -112,9 +112,10 @@ VALUES_OF_FIELDS_ONLY = {"android"}
 # APIs whose checked state has no "mixed" (uiautomator's `checked` is a bool; UIKit's toggle value is 0 or 1, and
 # parallax-ios gives a mixed one 1, node.rs `value_toggled_mixed`): a mixed check box reads as checked.
 MIXED_AS_CHECKED = {"android", "idb"}
-# APIs that write a labelled group with no children it shows (a skeleton's busy group) as text with no role:
-# Flutter's web `GenericRole` is a "group" only when it has children.
-LEAF_GROUP_AS_TEXT = {"web"}
+# APIs that write a labelled group with no children it shows (a skeleton's busy group) as text, and the role they
+# give it: Flutter's web `GenericRole` is a "group" only when it has children (no role), and parallax-ios makes a
+# labelled leaf with no other trait static text (Flutter's rule, node.rs).
+LEAF_GROUP_AS_TEXT = {"web": None, "idb": "StaticText"}
 
 
 def api_role(api, role, states=None):
@@ -560,7 +561,8 @@ class Run:
             want = api_role(api, row["role"], row.get("states"))
             if want is None:
                 out.append(f"{row['id']}: no {api} role for {row['role']}: add a ROLES row")
-            elif node.get("role") != want and not (api in LEAF_GROUP_AS_TEXT and want == "group" and node.get("role") is None):
+            elif node.get("role") != want and not (api in LEAF_GROUP_AS_TEXT and row["role"] == "Group"
+                                                    and node.get("role") == LEAF_GROUP_AS_TEXT[api]):
                 out.append(f"{row['id']}: role {node.get('role')!r}, expected {want!r} ({row['role']})")
         if "name" in row and node.get("name") is not None and not same_name(api, node["name"], row["name"]):
             out.append(f"{row['id']}: name {node.get('name')!r}, expected {row['name']!r}")
