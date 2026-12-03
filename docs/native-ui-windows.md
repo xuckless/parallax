@@ -27,7 +27,8 @@ Rules worth knowing:
 - **Colour is opaque.** The dialog has no alpha: the initial colour's opacity is kept. Custom colours last one
   dialog (Chromium keeps them for the process).
 - **Share answers when the window closes.** `Shared { target }` with the app's name from
-  `TargetApplicationChosen`, `Dismissed` on the data package's `ShareCanceled` (Windows 10 2004); without that event,
+  `TargetApplicationChosen`, `Dismissed` on the data package's `ShareCanceled` (Windows 10 2004) or when the app's window is active again
+  after the share window took the focus (the CI runner sends no `ShareCanceled`); without that event,
   `Shared { target: None }` once `DataRequested` is filled (Chromium's rule). It fails if `DataRequested` never comes
   in 30 s. The title is blank (required by the share contract).
 - No destructive style: Windows menus have none (parity §1.2). Not native here: `pick_date` (Win32 has no date
