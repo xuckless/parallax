@@ -419,7 +419,7 @@ class Uia:
         tasks = [i for i in items if (i.get("id") or "").startswith(UIA_TASK_BUTTON)]
 
         def win(verb):
-            self.uia("win", self.pid, "-", verb, hwnd)
+            self.uia("win", self.pid, "dialog", verb, hwnd)
 
         def task_button(item):
             win(f"task-button={item['id'][len(UIA_TASK_BUTTON):]}")

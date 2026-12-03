@@ -16,7 +16,7 @@
 #                                        their elements (id, role, name, value)
 #   a11y-uia.ps1 os-do <pid> <name> <verb> <hwnd>  `do` inside the window <hwnd> (a dialog), found from the
 #                                        desktop root as Appium's NovaWindows driver does
-#   a11y-uia.ps1 win <pid> - <verb> <hwnd>  a Win32 message to dialog <hwnd>: `command=ID` (WM_COMMAND ID),
+#   a11y-uia.ps1 win <pid> dialog <verb> <hwnd>  a Win32 message to dialog <hwnd>: `command=ID` (WM_COMMAND ID),
 #                                        `task-button=ID` (a TaskDialog's button)
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
@@ -281,7 +281,7 @@ if ($Command -eq 'os-do') {
     Perform $top
     exit 0
 }
-# `win <pid> - <verb> <hwnd>`: command=ID (WM_COMMAND), task-button=ID (TDM_CLICK_BUTTON). The id rides in the verb:
+# `win <pid> dialog <verb> <hwnd>`: command=ID (WM_COMMAND), task-button=ID (TDM_CLICK_BUTTON). The id rides in the verb:
 # PowerShell takes a bare `-2` for a parameter name.
 if ($Command -eq 'win') {
     $dialog = [IntPtr][int]$Hwnd
