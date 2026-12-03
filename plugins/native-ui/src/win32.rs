@@ -388,6 +388,15 @@ mod shell {
 
     type Ended = Arc<Mutex<Option<oneshot::Sender<End>>>>;
 
+    /// Where the keyboard focus is while the share window is up: ShareCanceled does not come on every Windows (the CI
+    /// runner's Escape: none, run 47207810747), so the app's window becoming active again after the share window
+    /// took the focus ends the share too, as a dismissal unless a target was chosen first.
+    #[derive(Clone, Copy)]
+    enum ShareFocus {
+        Ours,
+        Away,
+    }
+
     fn end(ended: &Ended, how: End) {
         if let Some(ended) = ended.lock().ok().and_then(|mut ended| ended.take()) {
             let _ = ended.send(how);
@@ -473,8 +482,9 @@ mod shell {
     /// Chromium's `ShowShareUIForWindowOperation::Run`: the data transfer manager for the window (its interop
     /// interface is cloaked: fetched as `IUnknown`, then cast), a `DataRequested` handler, the share window; no request
     /// in 30 s fails, as Chromium's `kMaxExecutionTime`. Once the window has the data, the share answers `Shared` with
-    /// the app chosen (`TargetApplicationChosen`) or `Dismissed` when the window closes without one
-    /// (`ShareCanceled`); without that event (before Windows 10 2004), `Shared` at once, as Chromium answers. The window opens from a foreground task: it activates and messages the app's window,
+    /// the app chosen (`TargetApplicationChosen`) or `Dismissed` when the window closes without one (`ShareCanceled`,
+    /// or the app's window active again: `ShareFocus`); without `ShareCanceled` (before Windows 10 2004), `Shared` at
+    /// once, as Chromium answers. The window opens from a foreground task: it activates and messages the app's window,
     /// which must not happen inside GPUI's update.
     pub(crate) fn share(
         token: Token,
@@ -490,12 +500,26 @@ mod shell {
             files: share.files,
         };
         let timer = cx.background_executor().timer(MAX_EXECUTION_TIME);
+        let (sender, chosen) = oneshot::channel();
+        let ended: Ended = Arc::new(Mutex::new(Some(sender)));
+        let focus_ended = ended.clone();
+        let focus = cx.new(|_| ShareFocus::Ours);
+        let watch = focus.update(cx, |_, cx| {
+            cx.observe_window_activation(window, move |focus, window, _| {
+                *focus = match (*focus, window.is_window_active()) {
+                    (ShareFocus::Ours, false) => ShareFocus::Away,
+                    (ShareFocus::Away, true) => {
+                        end(&focus_ended, End::Canceled);
+                        ShareFocus::Ours
+                    }
+                    (unchanged, _) => unchanged,
+                };
+            })
+        });
         cx.spawn(async move |cx| {
             let (sender, shared) = oneshot::channel();
             let reply: Reply = Arc::new(Mutex::new(Some(sender)));
             let handler_reply = reply.clone();
-            let (sender, chosen) = oneshot::channel();
-            let ended: Ended = Arc::new(Mutex::new(Some(sender)));
             let (handler_ended, chosen_ended) = (ended.clone(), ended);
             let handler = TypedEventHandler::new(
                 move |_, args: windows::core::Ref<DataRequestedEventArgs>| {
@@ -558,6 +582,7 @@ mod shell {
             };
             let _ = manager.RemoveDataRequested(registration);
             let _ = manager.RemoveTargetApplicationChosen(chosen_registration);
+            drop((watch, focus));
             pending::finish(token, outcome);
         })
         .detach();
