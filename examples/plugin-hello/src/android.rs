@@ -1,9 +1,9 @@
 //! Android: `com.example.plugin_hello.PluginHello.greeting(Context)` over JNI, with the Activity showing the window as its
 //! Context.
 
-use parallax::gpui::Window;
 use parallax::android::jni::JNIEnv;
 use parallax::android::jni::objects::{JClass, JObject, JString, JValue};
+use parallax::gpui::Window;
 
 use crate::Error;
 
@@ -24,10 +24,7 @@ pub fn greeting(window: &Window) -> Result<String, Error> {
     .map_err(|e| Error::Native(e.to_string()))
 }
 
-fn call(
-    env: &mut JNIEnv,
-    context: &JObject,
-) -> parallax::android::jni::errors::Result<String> {
+fn call(env: &mut JNIEnv, context: &JObject) -> parallax::android::jni::errors::Result<String> {
     // The app's class loader: JNI's FindClass on a thread without a Java frame sees only the system classes.
     let loader = env
         .call_method(context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
