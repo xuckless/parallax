@@ -52,4 +52,5 @@ desktop's, so the demo can never open on a display of the desktop session. The c
 
 CI ([ci-tiers.md](ci-tiers.md), essentials tier): `essentials-linux` runs `wayland` and `x11`, `essentials-windows` runs
 `windows`, `essentials-web` runs `web` with `--browser chromium`, `firefox` and `firefox-touch`, `essentials-ios` runs
-`ios`, `essentials-android` runs `android`.
+`ios` (the motion demo too) on the tallest iPad simulator, booted first and used once it launches an app,
+`essentials-android` runs `android`.
