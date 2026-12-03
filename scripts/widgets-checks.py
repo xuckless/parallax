@@ -607,6 +607,14 @@ class Android:
                           "package": attrs.get("package", ""), "bounds": [left, top, right - left, bottom - top]})
         return found
 
+    def show_menu_bar(self):
+        """Shows an iPad's menu bar, which hides until a swipe down from the screen's top edge (iPadOS 26); answers
+        the screen's elements. Parallax's rule: WebDriverAgent and the XCUITest driver have no menu bar verb."""
+        width = json.loads(self.idb("ui", "describe-all"))[0]["frame"]["width"]
+        self.idb("ui", "swipe", str(int(width / 3)), "1", str(int(width / 3)), "120", "--duration", "0.4")
+        time.sleep(1)
+        return json.loads(self.idb("ui", "describe-all"))
+
     def os_up(self, locator):
         """`alert:<title>`: an alert whose title node (AlertHelpers' rule) reads <title>; `package:<name>`: a window
         of another app (DocumentsUI, the chooser); `id:<resource-id>`: a node with that id (the date picker's
@@ -795,16 +803,21 @@ class Idb:
         return {"type": "Alert", "AXLabel": title,
                 "frame": {"x": left, "y": text["frame"]["y"], "width": 10_000, "height": cls.TITLED_REACH}}
 
+    def show_menu_bar(self):
+        """Shows an iPad's menu bar, which hides until a swipe down from the screen's top edge (iPadOS 26); answers
+        the screen's elements. Parallax's rule: WebDriverAgent and the XCUITest driver have no menu bar verb."""
+        width = json.loads(self.idb("ui", "describe-all"))[0]["frame"]["width"]
+        self.idb("ui", "swipe", str(int(width / 3)), "1", str(int(width / 3)), "120", "--duration", "0.4")
+        time.sleep(1)
+        return json.loads(self.idb("ui", "describe-all"))
+
     def os_up(self, locator):
         """`alert:<title>`: an alert or sheet whose label reads <title>; `label:<text>`: anything on screen labelled
         <text> (a date picker's Done, a menu's row); `checked:<text>`: that, checked; `menubar:<text>`: an iPad
         menu bar item."""
         kind, _, wanted = locator.partition(":")
         if kind == "menubar":
-            # An iPad's menu bar hides until a swipe down from the screen's top edge shows it (iPadOS 26). Parallax's
-            # rule: WebDriverAgent and the XCUITest driver have no menu bar verb.
-            width = json.loads(self.idb("ui", "describe-all"))[0]["frame"]["width"]
-            self.idb("ui", "swipe", str(int(width / 3)), "1", str(int(width / 3)), "120", "--duration", "0.4")
+            self.show_menu_bar()
             kind = "label"
         if kind == "label":
             return any(e.get("AXLabel") == wanted for e in json.loads(self.idb("ui", "describe-all")))
@@ -821,7 +834,16 @@ class Idb:
 
     def os_button(self, which):
         """accept / dismiss (FBAlert's rule) or a label: the alert's button so labelled, else anything on screen
-        so labelled (a menu row, a day in a calendar)."""
+        so labelled (a menu row, a day in a calendar); `menubar:<label>` an iPad menu bar item."""
+        if which.startswith("menubar:"):
+            # The bar hides again within seconds: shown and pressed in one step.
+            which = which.removeprefix("menubar:")
+            elements = self.show_menu_bar()
+            node = next((e for e in elements if e.get("AXLabel") == which and e.get("type") == "Button"), None)
+            if node is None:
+                raise RuntimeError(f"os-button: no menu bar item {which!r}")
+            f = node["frame"]
+            return self.tap(f["x"] + f["width"] / 2, f["y"] + f["height"] / 2)
         alert, buttons = self.os_alert(getattr(self, "title", None))
         sheet = (alert or {}).get("type") == "Sheet"
         pick = {"accept": buttons[0] if sheet else buttons[-1], "dismiss": buttons[-1] if sheet else buttons[0]} \
