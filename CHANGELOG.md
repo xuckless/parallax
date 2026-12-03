@@ -5,6 +5,101 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
+## [Unreleased] (0.4.0)
+
+Upstream sync: GPUI from Zed main `0ad6d70` (2026-12-03) through the gpui-pre fallback (docs/vendor-zed.md), fork
+`parallax-gpui*` 0.3.16-parallax.0.zed.20261203.1.g0ad6d70. All patches carried, none dropped (upstream fixed
+nothing we patch); Rust stays 1.100.0.
+
+### Added
+
+- From upstream: `App::set_restart_arguments`; `Window::can_preview_files` / `preview_file` (macOS Quick Look);
+  `VisualTestContext::simulate_accessibility_activation` (same as `simulate_a11y_activation`, patch 0073).
+- `parallax` is the one crate apps and plugins depend on (docs/facade.md): short module names `parallax::widgets`,
+  `::motion`, `::platform`, `::ext`, and `::android` (Android) and `::web` (web); `parallax::prelude` (GPUI's
+  prelude and core types, common widgets and theme, motion's extension traits, `run`); a `test-support` feature
+  (GPUI's test platform); backend items for native views, `parallax::linux::{NativeViewBuffers, Committed}` and
+  `parallax::windows::{composition_device, on_composition_device_changed, set_native_view_automation_provider}`.
+- `parallax-gpui` (fork patch 0123): GPUI's macros (`actions!`, `#[derive(IntoElement)]`, `#[gpui::test]`, ...)
+  resolve through `parallax::gpui`, so an app needs no `use parallax::gpui;`.
+- `scripts/check-facade-deps.sh`: fails when an example or plugin depends on `parallax-gpui*` or an inner
+  `parallax-*` crate.
+
+### Migration
+
+- The fork crates are `0.3.16-parallax.0.zed.20261203.1.g0ad6d70`. Apps that name `parallax-gpui*` directly move
+  their `=` pins to it.
+- `LineWrapper::should_truncate_line` (returned the cut index) is now `truncation_range`, returning the byte range
+  the truncation affix replaces (grapheme boundaries, so emoji and combining marks are never split). Migration:
+  call `truncation_range` and replace that range.
+- `PlatformAtlas` gains two required methods, `remove_where` and `texture_bytes` (upstream's sprite-atlas leak
+  fix). Migration: only for code implementing its own GPUI platform atlas; implement both.
+- GPUI no longer depends on Zed's `collections` crate: its maps are `gpui_util::collections::{FxHashMap,
+  FxHashSet}` (the same types as before; `collections::HashMap` was an alias of `FxHashMap`). Migration: code that
+  imported `parallax-gpui-collections` for GPUI's map types imports them from `parallax-gpui-util` instead.
+- Native views: a GPUI element painted over a native view keeps the mouse from it only if it blocks the mouse
+  (`occlude`, `block_mouse_except_scroll`), on every target (upstream `48293a7`); before, any hitbox did, so a
+  scrollbar's hover area kept clicks from a web view under it. Elements over a view that don't block hear no
+  mouse moves or scrolling there. Migration: add `.occlude()` to an overlay that must take presses over a view.
+- `parallax::gpui::TouchEvent` and `BackGestureEvent` are `#[non_exhaustive]` (fork patch 0126), so later fields
+  are not breaking. Migration: `TouchEvent { id, phase, position, ..Default::default() }` becomes
+  `TouchEvent::new(id, phase, position)` plus `with_device`, `with_force`, `with_predicted_position`,
+  `with_time_stamp` for the rest; `BackGestureEvent { phase, start_position, progress, source }` becomes
+  `BackGestureEvent::new(phase, start_position, progress, source)`. Patterns need a trailing `..`.
+- `parallax::parallax_widgets`, `parallax_motion`, `parallax_platform`, `parallax_ext`, `parallax_android` and
+  `parallax_web` are deprecated: use `parallax::widgets`, `motion`, `platform`, `ext`, `android`, `web`. They still
+  compile; rustc warns only on `use parallax::parallax_widgets;`-style imports, so search for `parallax::parallax_`.
+- Drop `use parallax::gpui;` added only for `actions!` and derives; write `parallax::gpui::actions!` or use the
+  prelude.
+- Replace direct dependencies: `gpui = { .., features = ["test-support"] }` in `[dev-dependencies]` becomes
+  `parallax = { .., features = ["test-support"] }` (tests: `#[parallax::gpui::test]`); `gpui_linux` /
+  `gpui_windows` become `parallax::linux` / `parallax::windows`.
+
+### Changed
+
+- From upstream: text truncation keeps grapheme clusters whole; each glyph is placed from an anchor when a line is
+  painted; color glyphs are detected from font tables; the sprite atlas frees image and animation textures
+  (`Window::has_image_frame_atlas_entry` new); `BoundsTree` (hit testing) is self-balancing; a tooltip no longer
+  shows over the wrong element after scrolling.
+- From upstream, web: transparent window backgrounds are honoured on WebGPU (`set_background_appearance`).
+- From upstream, Windows: tab stops every four spaces (as on Apple); pop-up windows draw no system border.
+- From upstream, wgpu: running out of memory while configuring the surface no longer panics.
+
+### Changed (core crates' public surface)
+
+- `parallax-platform`, `parallax-android`, `parallax-ios` and `parallax-web` expose only what apps and plugins use;
+  every public item is documented (`#![warn(missing_docs)]`). The list, and what is hidden: docs/api-surface-core.md.
+
+### Migration (core crates)
+
+- **`GestureTuning` is `#[non_exhaustive]`** (patch 0125), so new tuning fields stop being breaking changes. Struct
+  literals no longer compile outside GPUI. Before: `GestureTuning { touch_slop: px(12.), ..cx.gesture_tuning() }`.
+  After: `let mut tuning = cx.gesture_tuning(); tuning.touch_slop = px(12.);`, then
+  `parallax::set_gesture_tuning(cx, tuning)`.
+- **`Behaviour`, `SelectionRules` and `Haptics` are `#[non_exhaustive]`.** Read a row, or change a copy:
+  `let mut row = parallax_platform::behaviour::current_behaviour()?; row.min_touch_target = px(44.);`. Struct
+  literals and `..row` updates no longer compile outside `parallax-platform`.
+- **`parallax_platform::Error`, `parallax_android::Error` and `parallax_ios::Error` are `#[non_exhaustive]`.** A
+  `match` on them needs a final `_` arm. `parallax_android::Error::OneWindow` and `AddFonts` (deprecated, never
+  constructed since 0.1.9 and 0.1.3) are removed.
+- **The platform table is private:** `parallax_platform::{TABLE, Row, Status, lookup}` leave the API, and
+  `Status::NotYet` (no row used it) is removed. Use `CURRENT_TARGET` and `current_platform`.
+- **`parallax_platform::behaviour::detect_operating_system` is private** (the web's host detection;
+  `current_behaviour` runs it).
+- **Hidden (`#[doc(hidden)]`, outside semver):** `parallax_platform::web_platform`, `Behaviour::retune` and
+  `TuningSource` (the facade's); `parallax_android::{android_main!, on_load, TouchSlopChanged, current_platform}`
+  (apps write `parallax::android_main!` and call `parallax_platform::current_platform`); `parallax_web::semantics`
+  and `parallax_web::Semantics` (use `set_semantics_mode` and `SemanticsMode`; `parallax::run` installs the tree);
+  `parallax_ios::{Adapter, SubclassingAdapter, QueuedEvents}` and its objc2 re-exports (`host_factory` stays).
+
+### Fixed
+
+- A screen reader's Click on a control scrolled out of view now runs it: GPUI first scrolls it into view through
+  every scroll view around it, then presses it (patch 0124, `parallax-gpui*`).
+- VoiceOver reaches a button inside a control with a value or actions (a select's Clear) and lands on a labelled
+  node with a button in it (a toast and its close button): `parallax-ios` shows such a node beside its children, as
+  Flutter's `SemanticsObjectContainer` does.
+
 ## [Unreleased] (0.3.1)
 
 ### Added
@@ -216,6 +311,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- `parallax-widgets` time and date fields on iOS: a tap opens the on-screen number pad and typing reaches the
+  segments (they reported no document to UIKit's text input, which showed no keyboard and dropped every digit).
 - `parallax-widgets` context menu: a long press on a nested context menu or on a text field inside one no longer
   opens the outer menu; a long press on an element covered by another (a dialog) no longer opens its menu;
   Shift+F10 in RTL opens at the element's right edge; a second right click or Shift+F10 on an open menu gives focus

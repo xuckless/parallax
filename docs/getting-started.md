@@ -38,7 +38,7 @@ Every target runs the same `launch` and `open_window`; only the entry point diff
 
 | Piece | What it is for |
 |---|---|
-| `parallax = "0.1"` in `[dependencies]` | GPUI (`parallax::gpui`) plus the Parallax crates and entry points |
+| `parallax = "0.4"` in `[dependencies]` | the only Parallax dependency: GPUI (`parallax::gpui`), widgets, motion, entry points, `parallax::prelude` ([facade.md](facade.md)) |
 | `[lib] crate-type = ["cdylib", "rlib"]` | Android loads the `cdylib` `.so`, the web the `.wasm`; `rlib` for the bin |
 | `src/main.rs`: `parallax::run(\|cx\| { launch(cx); open_window(cx) })` | desktop and iOS |
 | `parallax::android_main!(launch, open_window);` in lib.rs | Android: `open_window` once per Activity |

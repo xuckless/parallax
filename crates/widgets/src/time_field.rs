@@ -892,6 +892,12 @@ impl EntityInputHandler for Segments {
         None
     }
 
+    /// An empty document, not none: iOS's text input edits only inside the document it is given, so without one
+    /// every typed digit was dropped.
+    fn text_length_utf16(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        Some(0)
+    }
+
     fn unmark_text(&mut self, _: &mut Window, _: &mut Context<Self>) {}
 
     fn replace_text_in_range(

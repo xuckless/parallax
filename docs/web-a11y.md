@@ -36,7 +36,7 @@ going back to GPUI: [web-a11y-roles.md](web-a11y-roles.md).
 
 `SemanticsMode::Auto` (default, Flutter's): the enabler ([helper.rs](../crates/web/src/semantics/helper.rs)) shows an
 "Enable accessibility" placeholder: desktop, a 1×1 button at (-1, -1); mobile, a button over the canvas taking no pointer events (a finger reaches GPUI), activated by
-a tap exactly at its centre. Once on, it stays on. Force it: `parallax::parallax_web::set_semantics_mode(cx,
+a tap exactly at its centre. Once on, it stays on. Force it: `parallax::web::set_semantics_mode(cx,
 SemanticsMode::On)` (or `Off`, which tears the tree down and stops GPUI building it).
 
 Text scale ([patch 0078](../patches/0078-web-text-scale.patch)): `App::text_scale_factor` is the root font size over

@@ -177,6 +177,12 @@ pub const TESTS: &[Test] = &[
         name: "testAccessibilityObjectDidBecomeFocused",
         run: focus_moves_no_keyboard_focus,
     },
+    // SemanticsObjectContainer for a node with a value and a child to act on (no Flutter test: Flutter shows every
+    // node with children this way).
+    Test {
+        name: "parallax: a select is an element beside its Clear button",
+        run: select_beside_its_clear_button,
+    },
     // accessibility_bridge.mm's custom actions and `onCustomAccessibilityAction:` (Flutter has no test for them).
     Test {
         name: "parallax: custom actions are UIAccessibilityCustomActions",
@@ -722,6 +728,66 @@ fn child_container_is_parent() {
         let child = fixture.element("2");
         let container = container(&child).expect("a child's container is its parent");
         assert!(same(&container, &parent));
+    });
+}
+
+/// A select (a combo box with a value) whose Clear button is its child, as parallax-widgets draws it.
+fn select_with_clear() -> Fixture {
+    let mut select = at(
+        with_children(labelled(Role::ComboBox, "select", "City"), &[2]),
+        0.,
+        0.,
+        200.,
+        50.,
+    );
+    select.set_value("Nairobi");
+    select.add_action(Action::Click);
+    select.add_action(Action::Focus);
+    let mut clear = at(labelled(Role::Button, "clear", "Clear"), 150., 0., 50., 50.);
+    clear.add_action(Action::Click);
+    fixture(vec![
+        (ROOT, window_root(&[1])),
+        (NodeId(1), select),
+        (NodeId(2), clear),
+    ])
+}
+
+fn is_element(element: &AnyObject) -> bool {
+    let is: Bool = unsafe { msg_send![element, isAccessibilityElement] };
+    is.as_bool()
+}
+
+fn select_beside_its_clear_button() {
+    autoreleasepool(|_| {
+        let fixture = select_with_clear();
+        let select = fixture.element("select");
+        let clear = fixture.element("clear");
+        assert!(is_element(&select) && is_element(&clear));
+        assert_eq!(
+            (label(&select).as_deref(), value(&select).as_deref()),
+            (Some("City"), Some("Nairobi"))
+        );
+        // One container holds the select's element first, then the button.
+        let holder = container(&select).expect("the select's container");
+        let clears = container(&clear).expect("the button's container");
+        assert!(same(&clears, &holder));
+        assert!(!is_element(&holder));
+        // The container sits where the select would, in the root's element.
+        let root = fixture.elements().into_iter().next().expect("the root");
+        assert!(same(&container(&holder).expect("its container"), &root));
+        let elements: Retained<NSArray<NSObject>> =
+            unsafe { msg_send![&*holder, accessibilityElements] };
+        let ids: Vec<_> = array_items(&elements)
+            .iter()
+            .map(|e| identifier(e))
+            .collect();
+        assert_eq!(ids, vec![Some("select".into()), Some("clear".into())]);
+        // VoiceOver's touch and double tap reach each one.
+        let hit = |x, y| fixture.hit_test(x, y).and_then(|hit| identifier(&hit));
+        assert_eq!(hit(50., 25.).as_deref(), Some("select"));
+        assert_eq!(hit(175., 25.).as_deref(), Some("clear"));
+        assert!(activate(&clear));
+        assert_eq!(fixture.actions(), vec![(Action::Click, NodeId(2))]);
     });
 }
 

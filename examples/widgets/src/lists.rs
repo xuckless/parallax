@@ -9,7 +9,7 @@ use parallax::gpui::{
     AnyElement, AppContext as _, Context, Entity, FocusHandle, IntoElement, ParentElement as _,
     Role, SharedString, Styled as _, Window, accesskit::Live, div, prelude::*, px,
 };
-use parallax::parallax_widgets::{
+use parallax::widgets::{
     Accessory, ActiveTheme as _, Avatar, AvatarGroup, AvatarSize, AvatarStatus, Card, List,
     ListRow, ListSection, ListStyle, RowIndex, ScrollView, SelectionMode, SwipeAction, Switch,
     VirtualList, VirtualListEvent, VirtualListState,

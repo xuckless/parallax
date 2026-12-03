@@ -11,8 +11,8 @@ mod java;
 use std::{ptr::NonNull, sync::Arc, sync::atomic::Ordering};
 
 use parallax::{
+    android::{self, TouchForwarding, jni::objects::GlobalRef},
     gpui::{App, Context, NativeView, Window},
-    parallax_android::{self as android, TouchForwarding, jni::objects::GlobalRef},
 };
 
 use crate::demo::{
@@ -118,10 +118,7 @@ fn make_view(
 ) -> Result<Made, String> {
     let made = android::with_activity(window, |env, activity| {
         let views = java::views(env, activity, kind, options.stack)?;
-        Ok::<_, parallax::parallax_android::jni::errors::Error>((
-            views,
-            Arc::new(env.get_java_vm()?),
-        ))
+        Ok::<_, parallax::android::jni::errors::Error>((views, Arc::new(env.get_java_vm()?)))
     });
     let (views, vm) = made
         .map_err(|error| error.to_string())?

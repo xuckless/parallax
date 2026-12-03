@@ -313,12 +313,12 @@ fn back(cx: &mut VisualTestContext, phase: BackGesturePhase) -> bool {
     cx.update(|window, cx| {
         window
             .dispatch_event(
-                gpui::InputEvent::to_platform_input(BackGestureEvent {
+                gpui::InputEvent::to_platform_input(BackGestureEvent::new(
                     phase,
-                    start_position: BackGestureEvent::key_press_position(window.viewport_size()),
-                    progress: 0.,
-                    source: BackGestureSource::Key,
-                }),
+                    BackGestureEvent::key_press_position(window.viewport_size()),
+                    0.,
+                    BackGestureSource::Key,
+                )),
                 cx,
             )
             .default_prevented

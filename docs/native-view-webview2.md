@@ -8,7 +8,7 @@ hole, with no child window over GPUI's ([native-view-windows.md](native-view-win
 
 ## How an app uses it
 
-1. `gpui_windows::composition_device(window)` gives the window's DirectComposition device (`None` with
+1. `parallax::windows::composition_device(window)` gives the window's DirectComposition device (`None` with
    `GPUI_DISABLE_DIRECT_COMPOSITION` or while the window draws). WebView2's `RootVisualTarget` must be on the device
    of the tree it joins, so make a visual on it (`CreateVisual`).
 2. `NativeView::new(visual.as_raw(), window, cx)`: GPUI adds the visual under the view's clip, offset to the element.
@@ -40,7 +40,7 @@ WebView2 takes the window's keyboard focus and reads keys itself; a click anywhe
 `SetFocus` on GPUI's `HWND` to take them back (the page's listener stops propagation so that one doesn't run).
 
 **Lost device.** GPUI rebuilds its tree on a new device; a visual of the old one cannot join it (GPUI logs and skips
-it). `gpui_windows::on_composition_device_changed(window, callback)` says so once the new tree is in place; the
+it). `parallax::windows::on_composition_device_changed(window, callback)` says so once the new tree is in place; the
 callback runs inside GPUI's recovery, so the example schedules (an `AsyncApp` spawn) making a new visual, controller
 and `NativeView` on the new device.
 
@@ -48,7 +48,7 @@ and `NativeView` on the new device.
 
 The view's placeholder is labelled "WebView2 page". The page's own UI Automation provider does not stitch in yet:
 WebView2's provider navigates as the HWND's child ([desktop-a11y-native-views.md](desktop-a11y-native-views.md)),
-so the example does not hand it to `gpui_windows::set_native_view_automation_provider`.
+so the example does not hand it to `parallax::windows::set_native_view_automation_provider`.
 
 ## Checks
 

@@ -30,5 +30,5 @@ env_logger = "0.11"
 # The check table's host run (src/checks.rs) drives GPUI's test platform; the table is JSON (a11y/expected.json).
 [dev-dependencies]
 a11y-table = { path = "../../crates/a11y-table" }
-gpui = { workspace = true, features = ["test-support"] }
+parallax = { path = "../../crates/parallax", features = ["test-support"] }
 serde_json = "1"

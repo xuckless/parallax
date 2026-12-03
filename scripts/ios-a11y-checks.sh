@@ -41,21 +41,25 @@ for _ in $(seq 1 30); do nc -z localhost "$port" 2>/dev/null && break; sleep 1; 
 "$idb" connect localhost "$port" > /dev/null
 
 # Right after launch the simulator's accessibility service can miss idb's frontmost request ("retry the read") or
-# answer with the bare application: retry until a node has an id, for up to 20 s.
+# answer with the bare application, and on a slow runner a tap can take a minute to reach the app (CI run
+# 47006500686: the dump after tapping Accessibility still showed the first screen): retry until the node <id> shows,
+# for up to 90 s.
 dump() {
-  for _ in $(seq 1 10); do
-    "$idb" ui describe-all --udid "$udid" > "$out/$1.json" 2> "$out/$1.err" && grep -q '"AXUniqueId":"' "$out/$1.json" && return 0
+  for _ in $(seq 1 45); do
+    "$idb" ui describe-all --udid "$udid" > "$out/$1.json" 2> "$out/$1.err" &&
+      grep -q "\"AXUniqueId\":\"$2\"" "$out/$1.json" && return 0
     sleep 2
   done
+  echo "FAIL $1: no $2 within 90 s" >&2
   cat "$out/$1.err" >&2
   return 1
 }
 tap() { read -r x y < <("${compare[@]}" center "$out/$1.json" "$2"); "$idb" ui tap --udid "$udid" "$x" "$y"; sleep 1; }
 
 failed=0
-dump main
+dump main a11y-open
 tap main a11y-open
-dump screen
+dump screen a11y-back
 echo "== nodes"
 "${compare[@]}" check "$expected" "$out/screen.json" || failed=1
 # idb lists the list as one group, not its rows (it does not walk semantic containers): probe down its frame.
@@ -70,7 +74,12 @@ done < <("${compare[@]}" points "$out/screen.json" a11y-list)
 for id in a11y-increment a11y-checkbox a11y-switch; do
   echo "== after tapping $id"
   tap screen "$id"
-  dump "after-$id"
+  # The tap may reach the app late (see dump): read again until the expected values show, for up to 90 s.
+  for _ in $(seq 1 45); do
+    dump "after-$id" "$id"
+    "${compare[@]}" check "$expected" "$out/after-$id.json" "$id" > /dev/null && break
+    sleep 2
+  done
   "${compare[@]}" check "$expected" "$out/after-$id.json" "$id" || failed=1
 done
 exit $failed

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use parallax::gpui::{AnyElement, Context, FocusHandle, Window, div, prelude::*};
-use parallax::parallax_widgets::{
+use parallax::widgets::{
     ActiveTheme, Badge, BadgeContent, Button, ButtonVariant, ProgressBar, Skeleton, SkeletonGroup,
     SkeletonShape, Spinner, SpinnerLook, Status, Toast, Toasts,
 };
@@ -37,7 +37,7 @@ fn button(id: &'static str, label: &'static str) -> Button {
 }
 
 /// Logs a toast call that found no `Root` (it cannot happen in the demo: its window's root is one).
-fn shown<T>(result: Result<T, parallax::parallax_widgets::Error>) {
+fn shown<T>(result: Result<T, parallax::widgets::Error>) {
     if let Err(error) = result {
         log::error!("widgets: cannot show a toast: {error}");
     }

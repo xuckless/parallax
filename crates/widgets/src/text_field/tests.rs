@@ -7,9 +7,9 @@ use std::time::Duration;
 use gpui::accesskit::{Node, Role};
 use gpui::{
     Context, Entity, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, PASSWORD_MASKING_CHARACTER, Pixels, Point, PointerDevice, Render, Subscription,
-    TestAppContext, TextInputConfiguration, TouchEvent, TouchId, TouchPhase, VisualTestContext,
-    Window, div, point, prelude::*, px,
+    MouseUpEvent, PASSWORD_MASKING_CHARACTER, Pixels, Point, Render, Subscription, TestAppContext,
+    TextInputConfiguration, TouchEvent, TouchId, TouchPhase, VisualTestContext, Window, div, point,
+    prelude::*, px,
 };
 use parallax_ext::text_selection::{Selection, TextLayout as _, TextSelection};
 use parallax_platform::behaviour::MaxLengthEnforcement::{
@@ -857,15 +857,7 @@ fn touch_selects_by_the_android_row(cx: &mut TestAppContext) {
         for (id, touch) in touches.into_iter().enumerate() {
             // A frame apart, and each touch later than a double tap's interval after the last.
             let send = |cx: &mut VisualTestContext, phase, position| {
-                cx.simulate_event(TouchEvent {
-                    id: TouchId(id as u64),
-                    phase,
-                    position,
-                    predicted_position: None,
-                    force: None,
-                    device: PointerDevice::Touch,
-                    time_stamp: None,
-                });
+                cx.simulate_event(TouchEvent::new(TouchId(id as u64), phase, position));
                 cx.executor().advance_clock(Duration::from_millis(16));
                 cx.run_until_parked();
             };

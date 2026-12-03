@@ -103,7 +103,7 @@ new file mode 100644
 +
 +use std::{cell::OnceCell, ops::Range};
 +
-+use collections::FxHashMap;
++use gpui_util::collections::FxHashMap;
 +
 +use crate::{Bounds, ElementId, Pixels, Window};
 +

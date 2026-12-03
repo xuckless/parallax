@@ -1,6 +1,8 @@
 //! Picks the GPUI platform for the current target (desktop, web, iOS, Android) from one table.
 //! How it works and how to extend it: `docs/platform.md`. The target → behaviour table: [`behaviour`].
 
+#![warn(missing_docs)]
+
 pub mod behaviour;
 
 use std::rc::Rc;
@@ -15,17 +17,23 @@ pub use gpui_platform::web_init;
 /// A target Parallax builds for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
+    /// macOS.
     MacOs,
+    /// Windows.
     Windows,
+    /// Linux (Wayland or X11).
     Linux,
+    /// A browser (wasm32).
     Web,
+    /// iOS.
     Ios,
+    /// Android.
     Android,
 }
 
 /// Who provides a target's backend today.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Status {
+pub(crate) enum Status {
     /// Upstream `gpui_platform::current_platform` builds it.
     Upstream,
     /// Upstream's backend, built with the arguments `gpui_platform::current_platform` gives it, with a Parallax crate
@@ -33,20 +41,18 @@ pub enum Status {
     UpstreamWithHost { host: &'static str },
     /// A Parallax crate builds it (`parallax_android::current_platform`).
     Parallax,
-    /// Planned, not built yet: [`current_platform`] returns [`Error::NotYet`].
-    NotYet,
 }
 
 /// One row of [`TABLE`]: a target, the crate that provides its backend, and that backend's status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Row {
-    pub target: Target,
-    pub backend: &'static str,
-    pub status: Status,
+pub(crate) struct Row {
+    pub(crate) target: Target,
+    pub(crate) backend: &'static str,
+    pub(crate) status: Status,
 }
 
 /// Target → backend. To add a target: add a `Target` variant, a row here, and its arm in [`CURRENT_TARGET`].
-pub const TABLE: [Row; 6] = [
+pub(crate) const TABLE: [Row; 6] = [
     Row {
         target: Target::MacOs,
         backend: "gpui_macos",
@@ -83,7 +89,7 @@ pub const TABLE: [Row; 6] = [
     },
 ];
 
-/// The target this build is for, `None` when [`TABLE`] has no row for it. The only place that picks a target by `cfg`.
+/// The target this build is for, `None` when Parallax has no platform for it. The only place that picks a target by `cfg`.
 pub const CURRENT_TARGET: Option<Target> = cfg_select! {
     target_os = "macos" => Some(Target::MacOs),
     target_os = "windows" => Some(Target::Windows),
@@ -94,35 +100,36 @@ pub const CURRENT_TARGET: Option<Target> = cfg_select! {
     _ => None,
 };
 
+/// Why Parallax has no platform, or no behaviour row, here. More variants may come in any release.
 // Not comparable on Android: `parallax_android::Error` carries OS errors.
 #[derive(Debug, thiserror::Error)]
 #[cfg_attr(not(target_os = "android"), derive(Clone, Copy, PartialEq, Eq))]
+#[non_exhaustive]
 pub enum Error {
-    #[error("Parallax has no platform for this target (no row in parallax_platform::TABLE)")]
+    /// The target has no row in Parallax's platform table (or no behaviour row, as the web's own).
+    #[error("Parallax has no platform for this target (no row in parallax_platform's table)")]
     UnsupportedTarget,
+    /// The target's backend is not built for this build target (an `Upstream` row on Android or iOS, which build
+    /// their own).
     #[error("the {target:?} backend ({backend}) is not built yet")]
     NotYet {
+        /// The target asked for.
         target: Target,
+        /// The crate that will provide its backend.
         backend: &'static str,
     },
+    /// parallax-android could not start (called before `JNI_OnLoad`, or off the main thread).
     #[cfg(target_os = "android")]
     #[error(transparent)]
     Android(#[from] parallax_android::Error),
 }
 
-/// Returns `target`'s row when its backend is available, or the reason it is not.
-pub fn lookup(target: Option<Target>) -> Result<&'static Row, Error> {
-    let row = TABLE
+/// Returns `target`'s row, or [`Error::UnsupportedTarget`] when it has none.
+pub(crate) fn lookup(target: Option<Target>) -> Result<&'static Row, Error> {
+    TABLE
         .iter()
         .find(|row| Some(row.target) == target)
-        .ok_or(Error::UnsupportedTarget)?;
-    match row.status {
-        Status::Upstream | Status::UpstreamWithHost { .. } | Status::Parallax => Ok(row),
-        Status::NotYet => Err(Error::NotYet {
-            target: row.target,
-            backend: row.backend,
-        }),
-    }
+        .ok_or(Error::UnsupportedTarget)
 }
 
 /// Returns the GPUI platform for the current target. Pass it to `gpui::Application::with_platform`.
@@ -162,12 +169,13 @@ pub fn current_platform(headless: bool) -> Result<Rc<dyn Platform>, Error> {
             target_os = "android" => Ok(parallax_android::current_platform()?),
             _ => Err(not_built_here),
         },
-        Status::NotYet => Err(not_built_here),
     }
 }
 
 /// The web platform as `gpui_platform::current_platform` makes it, with `semantics` as its accessibility adapter
-/// (gpui_web's host, patch 0077): the hidden ARIA tree screen readers read (docs/web-a11y.md).
+/// (gpui_web's host, patch 0077): the hidden ARIA tree screen readers read (docs/web-a11y.md). Hidden: the facade's
+/// `parallax::run` makes it with the app's semantics switch; apps call that.
+#[doc(hidden)]
 #[cfg(target_family = "wasm")]
 pub fn web_platform(semantics: &parallax_web::Semantics) -> Rc<dyn Platform> {
     let platform =
