@@ -506,6 +506,7 @@ mod off_android {
 }
 
 #[cfg(not(target_os = "android"))]
+#[cfg_attr(target_os = "ios", allow(unused_imports))]
 pub(crate) use off_android::*;
 
 #[cfg(test)]
