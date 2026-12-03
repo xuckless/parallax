@@ -40,7 +40,8 @@ every call, so no `#[no_mangle]` symbol has to survive the app's link; each ends
 - **Photos** are copied into the cache by image-picker's single-thread executor; `PickedFile.name` is the name the
   picker gives (the photo picker names its own), `mime` its type.
 - **Menus**: Android nests one level of submenus, so a submenu's separators and submenus are left out; a separator
-  is a group divider. The anchor view is removed when the menu closes or the Activity goes.
+  is a group divider. The menu shows once its anchor is laid out; a menu with no row to show (empty, separators or
+  hidden rows only) answers a dismissal. The anchor view is removed once, when the menu closes or the Activity goes.
 - An Activity destroyed while a dialog or menu is up dismisses it (the call answers a dismissal).
 
 ## Checks

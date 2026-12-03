@@ -18,6 +18,7 @@ import io.github.xuckless.parallax.ParallaxActivity;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 public final class NativeUi {
   private NativeUi() {}
@@ -89,42 +90,134 @@ public final class NativeUi {
 
   /**
    * A popup menu of {@code actions} (MenuView's JSON) on a 1x1 anchor at ({@code x}, {@code y}),
-   * device pixels in the Activity's content view.
+   * device pixels in the Activity's content view. A menu with no row to show answers cancelled.
    */
   public static boolean popupMenu(Activity activity, long token, float x, float y, String actions)
       throws JSONException {
-    ViewGroup content = activity.findViewById(android.R.id.content);
-    final MenuView[] anchor = new MenuView[1];
-    final boolean[] answered = {false};
-    ParallaxActivity.OnDestroyListener destroyed = () -> content.removeView(anchor[0]);
-    anchor[0] =
-        new MenuView(
-            activity,
-            new JSONArray(actions),
-            new MenuView.Listener() {
-              @Override
-              public void onPressAction(String id) {
-                answered[0] = true;
-                nativeMenuItem(token, id);
-              }
-
-              @Override
-              public void onClose() {
-                ((ParallaxActivity) activity).removeOnDestroyListener(destroyed);
-                content.removeView(anchor[0]);
-                if (!answered[0]) {
-                  answered[0] = true;
-                  nativeCancelled(token);
-                }
-              }
-            });
-    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1);
-    params.leftMargin = Math.round(x);
-    params.topMargin = Math.round(y);
-    content.addView(anchor[0], params);
-    ((ParallaxActivity) activity).addOnDestroyListener(destroyed);
-    anchor[0].show();
+    if (activity.isFinishing() || activity.isDestroyed()) {
+      return false;
+    }
+    JSONArray rows = new JSONArray(actions);
+    // MenuView shows only actions that are not separators or hidden; with none, PopupMenu shows
+    // nothing and never closes, so nothing would ever answer.
+    boolean shows = false;
+    for (int i = 0; i < rows.length(); i++) {
+      JSONObject row = rows.optJSONObject(i);
+      JSONObject attributes = row == null ? null : row.optJSONObject("attributes");
+      shows |=
+          row != null
+              && !row.optBoolean("separator", false)
+              && (attributes == null || !attributes.optBoolean("hidden", false));
+    }
+    if (!shows) {
+      later(() -> nativeCancelled(token));
+      return true;
+    }
+    new Popup((ParallaxActivity) activity, token, rows, x, y);
     return true;
+  }
+
+  /**
+   * One popup menu's life: the anchor waits for its layout (PopupMenu places itself by the
+   * anchor's position), the menu shows, then it closes once, answering once.
+   */
+  private static final class Popup
+      implements MenuView.Listener,
+          ParallaxActivity.OnDestroyListener,
+          android.view.View.OnLayoutChangeListener {
+    private enum Phase {
+      LAYING_OUT,
+      SHOWN,
+      CLOSED
+    }
+
+    private final ParallaxActivity host;
+    private final long token;
+    private final ViewGroup content;
+    private final MenuView anchor;
+    private Phase phase = Phase.LAYING_OUT;
+    private boolean chosen;
+
+    Popup(ParallaxActivity host, long token, JSONArray rows, float x, float y) {
+      this.host = host;
+      this.token = token;
+      content = host.findViewById(android.R.id.content);
+      anchor = new MenuView(host, rows, this);
+      FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1);
+      params.leftMargin = Math.round(x);
+      params.topMargin = Math.round(y);
+      anchor.addOnLayoutChangeListener(this);
+      content.addView(anchor, params);
+      host.addOnDestroyListener(this);
+    }
+
+    @Override
+    public void onLayoutChange(
+        android.view.View view,
+        int left,
+        int top,
+        int right,
+        int bottom,
+        int oldLeft,
+        int oldTop,
+        int oldRight,
+        int oldBottom) {
+      anchor.removeOnLayoutChangeListener(this);
+      if (phase != Phase.LAYING_OUT) {
+        return;
+      }
+      phase = Phase.SHOWN;
+      // On a layout pass, not inside Rust's call: a throw here would reach the looper unanswered.
+      try {
+        anchor.show();
+      } catch (RuntimeException e) {
+        if (close()) {
+          nativeFailed(token, String.valueOf(e.getMessage()));
+        }
+      }
+    }
+
+    @Override
+    public void onPressAction(String id) {
+      chosen = true;
+      nativeMenuItem(token, id);
+    }
+
+    // PopupMenu's dismissal, after a press or not.
+    @Override
+    public void onClose() {
+      if (close() && !chosen) {
+        nativeCancelled(token);
+      }
+    }
+
+    // The Activity goes: a shown menu is dismissed, which closes it (onClose); removing the anchor
+    // here instead would dismiss it from inside removeView and remove it again (correctness S13).
+    @Override
+    public void onDestroy() {
+      switch (phase) {
+        case LAYING_OUT:
+          onClose();
+          break;
+        case SHOWN:
+          anchor.mPopupMenu.dismiss();
+          break;
+        case CLOSED:
+          break;
+      }
+    }
+
+    /** Ends the popup: {@code false} if it had ended already. */
+    private boolean close() {
+      if (phase == Phase.CLOSED) {
+        return false;
+      }
+      phase = Phase.CLOSED;
+      host.removeOnDestroyListener(this);
+      anchor.removeOnLayoutChangeListener(this);
+      content.removeView(anchor);
+      return true;
+    }
   }
 
   /**
