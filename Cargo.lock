@@ -2989,6 +2989,7 @@ dependencies = [
  "log",
  "parallax",
  "wasm-bindgen",
+ "web-time",
 ]
 
 [[package]]

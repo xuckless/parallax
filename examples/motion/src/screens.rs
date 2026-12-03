@@ -25,13 +25,14 @@ use crate::Demo;
 type Draw = fn(&Demo, &mut Window, &mut Context<Demo>) -> AnyElement;
 
 /// The tabs, in order.
-pub const SCREENS: [(&str, Draw); 6] = [
+pub const SCREENS: [(&str, Draw); 7] = [
     ("Curves", curves),
     ("Springs", springs),
     ("Chains", chains),
     ("Implicit", implicit),
     ("Hero", hero),
     ("Pages", pages),
+    ("Glass", crate::glass::glass),
 ];
 
 /// Each screen's state. Counters are bumped to replay an animation: they are part of its element id, and a new id
@@ -58,6 +59,7 @@ pub struct Screens {
     navigator: Entity<Navigator>,
     /// The Pages screen's pick: a row of `TRANSITIONS`.
     transition: usize,
+    pub glass: crate::glass::Glass,
 }
 
 impl Screens {
@@ -91,6 +93,7 @@ impl Screens {
             }),
             navigator,
             transition: 0,
+            glass: Default::default(),
         }
     }
 }
