@@ -689,17 +689,6 @@ mod shell {
         subclass: usize,
         data: usize,
     ) -> LRESULT {
-        // DIAGNOSTIC (temporary): the menu bar's messages on the runner.
-        if matches!(
-            message,
-            0x0116 | 0x0117 | 0x0211 | 0x0212 | 0x001F | 0x0215 | 0x0112 | 0x00A1 | 0x011F
-        ) {
-            log::warn!(
-                "native-ui: menu bar message {message:#x} wparam {:#x} lparam {:#x}",
-                wparam.0,
-                lparam.0
-            );
-        }
         match message {
             WM_COMMAND if (wparam.0 >> 16) & 0xffff == 0 && lparam.0 == 0 => {
                 // SAFETY: `data` is this subclass's live `MenuBar` (see `menu_bar`); messages arrive on its thread.
