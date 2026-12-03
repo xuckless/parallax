@@ -274,6 +274,8 @@ pub parallax_platform::Target::Linux
 pub parallax_platform::Target::MacOs
 pub parallax_platform::Target::Web
 pub parallax_platform::Target::Windows
+impl parallax_platform::Target
+pub fn parallax_platform::Target::name(self) -> &'static str
 impl core::clone::Clone for parallax_platform::Target
 pub fn parallax_platform::Target::clone(&self) -> Self
 impl core::cmp::Eq for parallax_platform::Target

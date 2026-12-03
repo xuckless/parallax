@@ -893,6 +893,11 @@ impl gpui::styled::Styled for parallax_widgets::checkbox::Checkbox
 pub fn parallax_widgets::checkbox::Checkbox::style(&mut self) -> &mut gpui::style::StyleRefinement
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::checkbox::Checkbox
 pub fn parallax_widgets::checkbox::Checkbox::disabled(self, bool) -> Self
+pub mod parallax_widgets::color8
+pub fn parallax_widgets::color8::from_hex(&str) -> core::option::Option<gpui::color::Hsla>
+pub fn parallax_widgets::color8::from_rgba8([u8; 4]) -> gpui::color::Hsla
+pub fn parallax_widgets::color8::to_hex(gpui::color::Hsla) -> alloc::string::String
+pub fn parallax_widgets::color8::to_rgba8(gpui::color::Hsla) -> [u8; 4]
 pub mod parallax_widgets::color_picker
 #[non_exhaustive] pub enum parallax_widgets::color_picker::ColorPickerEvent
 pub parallax_widgets::color_picker::ColorPickerEvent::Change(gpui::color::Hsla)
@@ -978,6 +983,10 @@ impl core::fmt::Debug for parallax_widgets::color_picker::ColorPickerTokens
 pub fn parallax_widgets::color_picker::ColorPickerTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::color_picker::ColorPickerTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::color_picker::ColorPickerTokens
+pub fn parallax_widgets::color_picker::from_hex(&str) -> core::option::Option<gpui::color::Hsla>
+pub fn parallax_widgets::color_picker::from_rgba8([u8; 4]) -> gpui::color::Hsla
+pub fn parallax_widgets::color_picker::to_hex(gpui::color::Hsla) -> alloc::string::String
+pub fn parallax_widgets::color_picker::to_rgba8(gpui::color::Hsla) -> [u8; 4]
 pub mod parallax_widgets::combobox
 #[non_exhaustive] pub enum parallax_widgets::combobox::ComboboxEvent
 pub parallax_widgets::combobox::ComboboxEvent::Change(core::option::Option<usize>)
