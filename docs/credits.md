@@ -47,6 +47,6 @@ GPL) is never copied.
 ## Licence files
 
 Crates with ported code are `Apache-2.0 AND BSD-3-Clause` (or name the MIT term) and ship the source's licence
-beside their own: `LICENSE-FLUTTER`, `LICENSE-CHROMIUM`, `LICENSE-REACT-NATIVE`, `LICENSE-FLUTTER-WEBSITE`. Which crate
+beside their own: `LICENSE-FLUTTER`, `LICENSE-CHROMIUM`, `LICENSE-REACT-NATIVE`, `LICENSE-EXPO`, `LICENSE-FLUTTER-WEBSITE`. Which crate
 carries which is in [NOTICE](../NOTICE). "Flutter" and Google marks never appear in a crate or product name; Parallax
 is not affiliated with or endorsed by Google or the Flutter project.

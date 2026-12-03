@@ -21,6 +21,7 @@ For app developers, start here:
 | [native-ui-routes.md](native-ui-routes.md) | The native UI route table per item and target (native, fallback, unsupported), which Wave 21 lane flips each row, how to change one |
 | [native-ui-checks.md](native-ui-checks.md) | The native UI checks: the example's table, its OS step verbs (ported from Appium), the Linux portal mock, `widgets-checks.sh --app native-ui` |
 | [native-ui-web.md](native-ui-web.md) | The native UI on the web: file input, `showSaveFilePicker` or `<a download>`, `showPicker()` on date, time and colour inputs, `navigator.share`; the user-activation rule, probes, and the Playwright checks (filechooser, download, init-script spies) |
+| [plugins-android.md](plugins-android.md) | Android plugin Java: `ParallaxActivity` result and destroy listeners (Flutter's `ActivityPluginBinding` shape), request codes |
 | [plugins.md](plugins.md) | Writing a plugin: depend on `parallax` only, `cargo parallax new --plugin`, `[package.metadata.parallax]` native code (Java, Swift, manifest and Info.plist), the sample plugin's results |
 | [api-stability.md](api-stability.md) | From 0.4.0: Tier A (Parallax's API) and Tier B (GPUI), semver per line, what counts as breaking, deprecation over two lines, `release/0.N` branches |
 | [compatibility.md](compatibility.md) | Each line's fork version, Zed commit, Rust toolchain and minimum iOS and Android |
@@ -163,6 +164,7 @@ How the code works:
 | [ios-a11y-oracle.md](ios-a11y-oracle.md) | Flutter's `SemanticsObjectTest` and `accessibility_bridge_test` as 35 rows on the simulator, the four decided differences, what is not ported |
 | [ios-a11y-checks.md](ios-a11y-checks.md) | hello's VoiceOver elements through idb against expected.json (ios-a11y-checks.sh, CI), Dynamic Type (patch 0083), the owner's VoiceOver check |
 | [android-text-input.md](android-text-input.md) | Android text input: ported TextInputPlugin/InputConnectionAdaptor, the Java↔GPUI sync protocol, configuration tables, limits |
+| [android-dialogs.md](android-dialogs.md) | Android `prompt`, `open_url` and file prompts: the ported DialogModule, UrlLauncher and FilePicker, the alert button table, cache copies and save write-back, emulator results |
 | [android-clipboard.md](android-clipboard.md) | Android clipboard: GPUI's clipboard calls → the ported PlatformPlugin clipboard methods over JNI, plain text only |
 | [android-autofill.md](android-autofill.md) | Android autofill: GPUI's hint → Flutter's `Configuration.Autofill`, the field id, AutofillManager calls, filled values through the merge path, the hint table |
 | [android-emoji.md](android-emoji.md) | Android colour emoji: fonts.xml emoji faces drawn by Android over JNI, one glyph per cluster, metrics, emoji-picker cost |

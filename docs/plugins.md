@@ -62,6 +62,9 @@ Flutter's pubspec `flutter: plugin: platforms:`
 [parallax-native-ui](native-ui.md) (`plugins/native-ui`) is the first real plugin: generated with `cargo parallax
 new --plugin native-ui`, renamed (the CLI refuses `parallax*` names; ours is the project's own), a workspace
 member with path dependencies, a `PLUGINS` row in [ci-tiers.py](../scripts/ci-tiers.py) and its own device jobs.
+## Activity results
+
+Android plugin Java that needs an Activity result or the Activity's end: [plugins-android.md](plugins-android.md).
 
 ## Pilot
 

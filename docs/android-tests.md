@@ -46,6 +46,7 @@ are). The shadow extends `ShadowSurfaceView`, so a test can also build a `Parall
 | `nativeInsets` | `renderer` (`Renderer.setViewportMetrics`, safe area → padding, IME → inset, density → `devicePixelRatio`, touch slop → `physicalTouchSlop`) | `FlutterRenderer.ViewportMetrics` |
 | `nativeDispatchKeyData` | `keyData` (`KeyDataSink`, returns the reply) | the `flutter/keydata` `BinaryMessenger` |
 | `nativeUpdateEditingState`, `nativePerformAction`, `nativeBoundsForRange` | `textInput` (`TextInput`) | `DartExecutor.send` on `flutter/textinput` |
+| `nativeDialogResult`, `nativePathsResult` | `services` (`Services`) | React Native's alert `Callback`; the file prompt answer ([android-dialogs.md](android-dialogs.md)) |
 
 Parallax's own: `HapticArgumentsTest` reads the argument match in [haptics.rs](../crates/android/src/haptics.rs) (the
 one list; build.gradle passes its path as `parallax.hapticsRs`) and checks every argument resolves through
