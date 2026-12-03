@@ -7,6 +7,23 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Changed
+
+- GPUI fork patch 0138: `TouchDragKind::Vertical` (Flutter's vertical drag recognizer), and outside a one-axis
+  scroll container GPUI's touch pan waits for the pan slop (36 px) while an element competes for the drag, as
+  Flutter's arena does; alone it still starts at the touch slop. A `TouchDragKind::Pan` drag (a text field on a touch
+  desktop) now wins a slow drag outside a list. Migration: a `match` on `TouchDragKind` needs a `Vertical` arm.
+
+### Fixed
+
+- parallax-widgets: a vertical `Slider` follows a touch drag (it competed as a pan, which GPUI's pan always beat),
+  in a vertical list too.
+- parallax-widgets: a `Calendar` and a `TimeField` under one focused ancestor no longer panic in debug builds with a
+  screen reader on; each claims the active descendant only while it has focus itself.
+- cargo-parallax: `cargo parallax --help` (`-h`, `help`) prints the usage and exits 0; `new` without `--plugin`
+  points at docs/new-app.md.
+- parallax-motion: `Preset`'s doc example compiles (`Duration`, the facade path).
+
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 
 Additive on the 0.4 line. Fork `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.3.g0ad6d70 (Zed `0ad6d70`, patches
