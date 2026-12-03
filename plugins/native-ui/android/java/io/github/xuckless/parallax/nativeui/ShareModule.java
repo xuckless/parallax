@@ -11,7 +11,8 @@
 // Parallax changes: Kotlin -> Java, package; one module per share, given its ParallaxActivity;
 // the content is a Bundle (RN's ReadableMap keys "title" and "message", plus "files": paths)
 // and the Promise this file's interface. React Native's text share keeps its intent; Expo's file
-// share joins it: each file is copied into FileProvider's root (cache/parallax-share/<uuid>/) and
+// share joins it: each file is copied into FileProvider's root (cache/parallax-share/<uuid>/, by
+// image-picker's copyUri: FileUtils.copy(InputStream, OutputStream) is API 29) and
 // sent as a content URI (several: ACTION_SEND_MULTIPLE), read permission granted to every app
 // the chooser lists. The chooser starts for a result, as Expo's does, through ParallaxActivity's
 // ActivityResultListener, and the promise resolves React Native's sharedAction when it closes
@@ -28,14 +29,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.FileUtils;
 import io.github.xuckless.parallax.ParallaxActivity;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -142,10 +138,9 @@ public class ShareModule
         throw new IOException("cannot create " + dir);
       }
       File copy = new File(dir, source.getName());
-      try (InputStream in = new FileInputStream(source);
-          OutputStream out = new FileOutputStream(copy)) {
-        FileUtils.copy(in, out);
-      }
+      // image-picker's copy loop: FileUtils.copy(InputStream, OutputStream) is API 29.
+      ImagePickerModule.copyUri(
+          Uri.fromFile(source), Uri.fromFile(copy), activity.getContentResolver());
       uris.add(FileProvider.getUriForFile(activity, FileProvider.authority(activity), copy));
     }
     return uris;

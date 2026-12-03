@@ -26,7 +26,12 @@ import io.github.xuckless.parallax.ParallaxActivity;
 import io.github.xuckless.parallax.ShadowSurfaceNatives;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -112,6 +117,37 @@ public class ShareModuleTest {
     assertTrue(uri.getPath().endsWith("/photo.png"));
     assertTrue((contentIntent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
     assertEquals(1, contentIntent.getClipData().getItemCount());
+  }
+
+  // Correctness review S12: on API 28, the minimum, a file share threw NoSuchMethodError
+  // (FileUtils.copy(InputStream, OutputStream) is API 29).
+  @Test
+  @Config(sdk = 28)
+  public void fileShareCopiesOnApi28() throws Exception {
+    Bundle content = new Bundle();
+    content.putStringArray("files", new String[] {stage("photo.png")});
+    SimplePromise promise = new SimplePromise();
+
+    shareModule.share(content, null, promise);
+
+    assertEquals(0, promise.rejected);
+    assertNotNull(shadowOf(activity).getNextStartedActivityForResult());
+    assertEquals(List.of("photo.png"), copies());
+  }
+
+  /** The names of the copies under FileProvider's root, in path order. */
+  private List<String> copies() throws Exception {
+    File root = FileProvider.shareRoot(activity);
+    if (!root.exists()) {
+      return List.of();
+    }
+    try (Stream<Path> paths = Files.walk(root.toPath())) {
+      return paths
+          .filter(Files::isRegularFile)
+          .map(path -> path.getFileName().toString())
+          .sorted()
+          .collect(Collectors.toList());
+    }
   }
 
   // Parallax's own: several files are one ACTION_SEND_MULTIPLE.
