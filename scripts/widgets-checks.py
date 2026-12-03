@@ -888,7 +888,9 @@ class Run:
         if problems:
             self.failures += 1
             print(f"FAIL [{name}]: " + "; ".join(problems), flush=True)
-            with open(os.path.join(OUT, f"{name.replace('/', '-')}.json"), "w") as dump:
+            # A row name as a file name every OS takes (Windows refuses `<>:"/\|?*`).
+            file = "".join("-" if c in '<>:"/\\|?*' else c for c in name)
+            with open(os.path.join(OUT, f"{file}.json"), "w") as dump:
                 json.dump({"steps": self.trail, "nodes": getattr(self, "last", [])}, dump, indent=1)
         else:
             print(f"pass [{name}]", flush=True)
