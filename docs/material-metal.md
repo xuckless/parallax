@@ -32,6 +32,9 @@ rect, chained after the earlier batches' keys (glass over glass). A video surfac
   0.15–0.23 per row, worst pixel 1.6.
 - **Units:** the shader works in device pixels (`uDpr` is 1); the rim's fixed widths (hairline, dark edge) are
   device pixels, so they stay hairlines at any scale.
+- **Any reading batch:** `backdrop::reads` names what splits the pass: backdrops, and custom materials whose shader
+  calls `backdrop` (patch 0154, [material-shaders.md](material-shaders.md)). Both take the same capture rect,
+  pyramid slot, reuse key and opaque-prepass cut; a custom material is given the pyramid and its `PreludeCapture`.
 - **Tiers:** `MetalRenderer::gpu_tier()`: Apple7 / Mac2 GPU families → High (Full), older → Low (Blur: frost and
   colour, no bend or rim).
 

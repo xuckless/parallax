@@ -8,13 +8,13 @@ How the backends draw the app's material shaders ([material-shaders.md](material
 | Backend | Source | Compiled once per | Reads the backdrop from | Rows |
 |---|---|---|---|---|
 | wgpu (Vulkan, GL, WebGPU, WebGL2) | the joined WGSL | (shader, format, alpha mode), validation error caught | patch 0151's capture step and pyramid | `custom_materials_draw_their_shader_or_their_fallback`, `custom_materials_read_the_backdrop` (lavapipe) |
-| Metal | naga `msl-out` (MSL 2.0) | (shader, pixel format), `newLibraryWithSource` | not yet: patch 0152's capture isn't shared, so such a shader draws its fallback | the same draw rows, on pixl-mac |
+| Metal | naga `msl-out` (MSL 2.0) | (shader, pixel format), `newLibraryWithSource` | patch 0152's capture and pyramid | `custom_materials_draw_their_shader_or_their_fallback`, `custom_materials_read_the_backdrop` (pixl-mac) |
 | Direct3D 11 | naga `hlsl-out` (SM 5.0) | (shader, format), `D3DCompile` `vs_5_0`/`ps_5_0` | patch 0153's capture and pyramid | `custom_materials_draw_on_direct3d` (WARP, CI) |
 
 `MATERIAL_BINDINGS` is the one table of where the module's three resources (uniforms, pyramid, capture rect) sit on
 each backend; HLSL's (b4, b5, t8) sit above the registers GPUI's own shaders use. Shaders read the pyramid with
 `textureLoad` and filter by hand: naga's HLSL samplers need a sampler heap D3D11 lacks. A batch that reads is a
-capture step like a backdrop batch (`backdrop::reads` on wgpu, `backdrop_plan::reads` on D3D11): it captures only
+capture step like a backdrop batch (`backdrop::reads` on wgpu and Metal, `backdrop_plan::reads` on D3D11): it captures only
 its reach, builds only the levels its reach needs, stops the opaque prepass, and reuses its pyramid while nothing
 behind changed. Custom materials drawn under a later capture feed its reuse hash with their uniforms and shader.
 

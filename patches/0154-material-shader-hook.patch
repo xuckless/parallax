@@ -19,8 +19,9 @@ per material with its uniforms (`MaterialUniforms`) at the slots `MATERIAL_BINDI
 doesn't know, one that failed (logged once) or one reading a backdrop that wasn't captured draws the registry's
 fallback material: the fallback colour in the element's shape. A shader that calls `backdrop` shares the built-in
 material's capture and pyramid: its batch is a capture step like a backdrop batch (`backdrop::reads` in patch 0151's
-wgpu code, `backdrop_plan::reads` in patch 0153's Direct3D 11 code: one rule each for planning, the reuse hash, the
-opaque-pass cut and drawing). Patch 0152's Metal renderer doesn't share its capture yet: there such a shader draws its fallback. Shaders read the pyramid with
+wgpu code, `backdrop::reads` in patch 0152's Metal code (`metal_backdrop.rs`: its pass split, capture rect and
+reuse key now take any reading batch), `backdrop_plan::reads` in patch 0153's Direct3D 11 code: one rule each for
+planning, the reuse hash, the opaque-pass cut and drawing). Shaders read the pyramid with
 `textureLoad` (no sampler: naga's HLSL samplers need a sampler heap D3D11 lacks). Custom materials drawn under a
 later capture feed its reuse hash with their uniforms and shader.
 
@@ -30,8 +31,359 @@ files, `custom_material.rs` per renderer); upstream files get small hooks.
 
 Needs patches 0150 to 0153. Upstream: not filed (patch rule 14). Docs: docs/material-shaders.md.
 
+diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
+index ea9209a..b69415e 100644
+--- a/gpui-pre-apple/src/metal_backdrop.rs
++++ b/gpui-pre-apple/src/metal_backdrop.rs
+@@ -11,12 +11,15 @@
+ //! everything drawn after a backdrop lies above everything drawn before it, so each pass segment clears depth and
+ //! runs the opaque-quad prepass for its own quads only ([`quads_below`]). That also keeps opaque quads painted over
+ //! a backdrop out of the colour it captures.
++//!
++//! A custom material whose shader reads the backdrop (patch 0154) is a reading batch too ([`reads`]): it splits the
++//! pass, captures and reuses its pyramid by the same rules, and draws its shader from it.
+ 
+ use super::{InstanceBinding, InstanceBindings, MetalRenderer, new_command_encoder_for_texture};
+ use anyhow::{Context as _, Result};
+ use gpui::{
+-    Bounds, DevicePixels, DrawOrder, GpuTier, PaintBackdrop, Quad, ScaledPixels, Scene, Size,
+-    TransformationMatrix, point, size,
++    Bounds, DevicePixels, DrawOrder, GpuTier, MaterialUniforms, PaintBackdrop, PaintCustomMaterial,
++    PrimitiveBatch, Quad, ScaledPixels, Scene, Size, TransformationMatrix, point, size,
+ };
+ use objc2::{rc::Retained, runtime::ProtocolObject};
+ use objc2_foundation::{NSRange, NSString};
+@@ -103,6 +106,104 @@ struct Frame {
+     chain: Option<u64>,
+ }
+ 
++/// What a reading batch reads of the frame drawn before it ([`reads`]).
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(super) struct Read {
++    /// Each element's drawn area (bounds clipped by its mask) grown by its reach, joined; device pixels.
++    area: Bounds<ScaledPixels>,
++    /// The widest blur an element reads, device pixels: it sets the pyramid's depth.
++    blur: f32,
++    /// The batch's first and last element.
++    first: DrawOrder,
++    pub(super) last: DrawOrder,
++}
++
++/// What `batch` reads of the frame drawn before it, or None for a batch that reads nothing. Backdrops read, blurring
++/// by their frost; custom materials read when their shader calls `backdrop`, blurring by up to their reach (patch
++/// 0154). One arm per kind that reads, as wgpu's and Direct3D 11's `reads`.
++pub(super) fn reads(scene: &Scene, batch: &PrimitiveBatch) -> Option<Read> {
++    match batch {
++        PrimitiveBatch::Backdrops(range) => read(&scene.backdrops[range.clone()], backdrop_read),
++        PrimitiveBatch::CustomMaterials { shader, range }
++            if scene
++                .material_shaders
++                .get(*shader)
++                .is_some_and(|shader| shader.reads_backdrop) =>
++        {
++            read(&scene.custom_materials[range.clone()], custom_read)
++        }
++        _ => None,
++    }
++}
++
++/// A reading element as (order, bounds, mask, reach, blur).
++type Reading = (
++    DrawOrder,
++    Bounds<ScaledPixels>,
++    Bounds<ScaledPixels>,
++    f32,
++    f32,
++);
++
++fn backdrop_read(backdrop: &PaintBackdrop) -> Reading {
++    (
++        backdrop.order,
++        backdrop.bounds,
++        backdrop.content_mask.bounds,
++        backdrop.material.reach(),
++        backdrop.material.frost,
++    )
++}
++
++fn custom_read(material: &PaintCustomMaterial) -> Reading {
++    (
++        material.order,
++        material.bounds,
++        material.content_mask.bounds,
++        material.material.reach,
++        material.material.reach,
++    )
++}
++
++/// The [`Read`] of a batch's elements; None for an empty batch.
++fn read<T>(items: &[T], reading: fn(&T) -> Reading) -> Option<Read> {
++    let first = reading(items.first()?).0;
++    let last = reading(items.last()?).0;
++    let area = items
++        .iter()
++        .map(|item| {
++            let (_, bounds, mask, reach, _) = reading(item);
++            bounds.intersect(&mask).dilate(ScaledPixels(reach))
++        })
++        .reduce(|a, b| a.union(&b))?;
++    let blur = items.iter().map(|item| reading(item).4).fold(0., f32::max);
++    Some(Read {
++        area,
++        blur,
++        first,
++        last,
++    })
++}
++
++/// The order of the first element that reads the frame after `after` (from the frame's start for None): where the
++/// pass segment drawing now ends.
++pub(super) fn next_read(scene: &Scene, after: Option<DrawOrder>) -> Option<DrawOrder> {
++    let later = |order: &DrawOrder| after.is_none_or(|after| *order > after);
++    let backdrop = scene.backdrops.iter().map(|b| b.order).find(later);
++    let custom = scene
++        .custom_materials
++        .iter()
++        .filter(|material| {
++            scene
++                .material_shaders
++                .get(material.material.shader)
++                .is_some_and(|shader| shader.reads_backdrop)
++        })
++        .map(|material| material.order)
++        .find(later);
++    backdrop.into_iter().chain(custom).min()
++}
++
+ /// The backdrop pipelines and the pyramids a renderer reuses.
+ pub(super) struct Backdrops {
+     downsample: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+@@ -139,8 +240,8 @@ fn plan(
+     }
+ }
+ 
+-/// A key for everything drawn under a batch whose first backdrop is ordered `order` and that reads `rect` into a
+-/// pyramid `levels` deep: the bytes of each primitive drawn before it (order at most `order`) that overlaps
++/// A key for everything drawn under a reading batch whose first element is ordered `order` and that reads `rect`
++/// into a pyramid `levels` deep: the bytes of each primitive drawn before it (order at most `order`) that overlaps
+ /// `rect`, chained after the earlier batches' keys. None when what is under it can change without the scene changing: a video surface under it, or
+ /// any path (paths keep their bounds and order private).
+ fn under_key(
+@@ -201,6 +302,15 @@ fn under_key(
+     hash_under(&mut hasher, &scene.backdrops, |b| {
+         b.order < order && under(b.order, &b.reach_bounds())
+     });
++    // A custom material draws from its uniforms and shader only (patch 0154).
++    for material in scene
++        .custom_materials
++        .iter()
++        .filter(|m| m.order < order && under(m.order, &m.reach_bounds()))
++    {
++        hasher.write(MaterialUniforms::new(material, [0., 0.], false).as_bytes());
++        hasher.write_u64(material.material.shader.0);
++    }
+     Some(hasher.finish())
+ }
+ 
+@@ -217,6 +327,14 @@ fn hash_under<T: Copy>(hasher: &mut DefaultHasher, items: &[T], under: impl Fn(&
+ }
+ 
+ impl Backdrops {
++    /// A new frame: its first reading batch takes the first pyramid; a transparent window's capture differs.
++    pub(super) fn start_frame(&mut self, opaque: bool) {
++        self.frame = Frame {
++            next: 0,
++            chain: Some(opaque as u64),
++        };
++    }
++
+     pub(super) fn new(
+         device: &ProtocolObject<dyn MTLDevice>,
+         library: &ProtocolObject<dyn MTLLibrary>,
+@@ -248,32 +366,23 @@ pub(super) fn gpu_tier(device: &ProtocolObject<dyn MTLDevice>) -> GpuTier {
+     if full { GpuTier::High } else { GpuTier::Low }
+ }
+ 
+-/// How many quads the opaque prepass of the pass segment that ends at `backdrop` draws: the quads ordered before it
+-/// (a quad sharing its order is drawn before it, as `Scene::batches` does). No backdrop: all of them.
+-pub(super) fn quads_below(quads: &[Quad], backdrop: Option<&PaintBackdrop>) -> usize {
+-    match backdrop {
+-        Some(backdrop) => quads.partition_point(|quad| quad.order <= backdrop.order),
++/// How many quads the opaque prepass of the pass segment that ends at the reading element ordered `read` draws:
++/// the quads ordered before it (a quad sharing its order is drawn before it, as `Scene::batches` does). No reading
++/// element: all of them.
++pub(super) fn quads_below(quads: &[Quad], read: Option<DrawOrder>) -> usize {
++    match read {
++        Some(read) => quads.partition_point(|quad| quad.order <= read),
+         None => quads.len(),
+     }
+ }
+ 
+-/// The device-pixel rectangle a batch's materials read: each one's drawn area (bounds clipped by its mask) grown by
+-/// its reach, joined, rounded out and clipped to the target. None when nothing
+-/// of it is on screen.
++/// The device-pixel rectangle a batch reads: its [`Read::area`], rounded out and clipped to the target. None when
++/// nothing of it is on screen.
+ fn capture_rect(
+-    backdrops: &[PaintBackdrop],
++    read: Bounds<ScaledPixels>,
+     target: Size<DevicePixels>,
+     levels: u32,
+ ) -> Option<Bounds<DevicePixels>> {
+-    let read = backdrops
+-        .iter()
+-        .map(|backdrop| {
+-            backdrop
+-                .bounds
+-                .intersect(&backdrop.content_mask.bounds)
+-                .dilate(ScaledPixels(backdrop.material.reach()))
+-        })
+-        .reduce(|a, b| a.union(&b))?;
+     // The origin on the grid of the deepest level, so a pane moving over a still backdrop builds the same pyramid
+     // (and every backend the same one: wgpu's capture_rect does this too).
+     let grid = 1 << levels;
+@@ -310,13 +419,15 @@ impl MetalRenderer {
+         gpu_tier(&self.device)
+     }
+ 
+-    /// Draws a batch of backdrops at `depth` and returns the encoder the frame goes on with. Unless nothing under
+-    /// the batch changed since the last frame, that ends `encoder`'s pass, captures and blurs what it drew under the
+-    /// batch, and resumes in a new pass. Either way the opaque prepass of the next segment (`quads`) runs first.
++    /// Draws a reading batch (backdrops, or custom materials that read the backdrop) at `depth` and returns the
++    /// encoder the frame goes on with. Unless nothing under the batch changed since the last frame, that ends
++    /// `encoder`'s pass, captures and blurs what it drew under the batch, and resumes in a new pass. Either way the
++    /// opaque prepass of the next segment (`quads`) runs first.
+     #[allow(clippy::too_many_arguments)]
+     pub(super) fn draw_backdrops(
+         &mut self,
+-        backdrops: Range<usize>,
++        batch: PrimitiveBatch,
++        read: Read,
+         scene: &Scene,
+         instance_bindings: &InstanceBindings,
+         encoder: Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>,
+@@ -327,24 +438,12 @@ impl MetalRenderer {
+         quads: Range<usize>,
+         depth: f64,
+     ) -> Result<Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>> {
+-        let batch = &scene.backdrops[backdrops.clone()];
+-        // The first batch of a frame starts at the first backdrop; a transparent window's capture differs.
+-        if backdrops.start == 0 {
+-            self.backdrops.frame = Frame {
+-                next: 0,
+-                chain: Some(self.opaque as u64),
+-            };
+-        }
+         let index = self.backdrops.frame.next;
+         self.backdrops.frame.next += 1;
+-        let frost = batch
+-            .iter()
+-            .map(|backdrop| backdrop.material.frost)
+-            .fold(0., f32::max);
+-        let levels = levels_for(frost);
+-        let rect = capture_rect(batch, viewport_size, levels);
++        let levels = levels_for(read.blur);
++        let rect = capture_rect(read.area, viewport_size, levels);
+         let key = match (rect, self.backdrops.frame.chain) {
+-            (Some(rect), Some(chain)) => under_key(scene, batch[0].order, rect, levels, chain),
++            (Some(rect), Some(chain)) => under_key(scene, read.first, rect, levels, chain),
+             _ => None,
+         };
+         // An off-screen batch draws nothing a later one reads; one that can't be keyed ends keying for the frame.
+@@ -386,12 +485,35 @@ impl MetalRenderer {
+         encoder.setViewport(viewport(viewport_size, 0., 1.));
+         self.draw_opaque_quads(quads, instance_bindings, &encoder);
+         encoder.setDepthStencilState(Some(&self.depth_test_state));
+-        if let (Plan::Reuse | Plan::Capture(_), Some(Some(kept))) =
+-            (plan, self.backdrops.batches.get(index))
+-        {
+-            encoder.setViewport(viewport(viewport_size, depth, depth));
+-            encoder.setRenderPipelineState(&self.backdrops.material);
+-            draw_materials(&encoder, &instance_bindings.backdrops, kept, backdrops);
++        encoder.setViewport(viewport(viewport_size, depth, depth));
++        let kept = match plan {
++            Plan::Reuse | Plan::Capture(_) => {
++                self.backdrops.batches.get(index).and_then(Option::as_ref)
++            }
++            Plan::Skip => None,
++        };
++        // One arm per kind `reads` names; a custom material without a pyramid draws its fallback.
++        match (batch, kept) {
++            (PrimitiveBatch::Backdrops(range), Some(kept)) => {
++                encoder.setRenderPipelineState(&self.backdrops.material);
++                draw_materials(&encoder, &instance_bindings.backdrops, kept, range);
++            }
++            (PrimitiveBatch::CustomMaterials { shader, range }, kept) => {
++                let capture =
++                    kept.map(|kept| (&*kept.pyramid.texture, prelude_capture(&kept.uniforms)));
++                self.custom_materials.draw(
++                    &encoder,
++                    scene,
++                    shader,
++                    range,
++                    MTLPixelFormat::BGRA8Unorm,
++                    [viewport_size.width.0 as f32, viewport_size.height.0 as f32],
++                    capture
++                        .as_ref()
++                        .map(|(texture, capture)| (*texture, capture)),
++                );
++            }
++            (_, _) => {}
+         }
+         Ok(encoder)
+     }
+@@ -496,6 +618,21 @@ impl MetalRenderer {
+     }
+ }
+ 
++/// The prelude's `PreludeCapture` (origin, size, captured texels, levels, pad) of a pyramid: what a custom material
++/// that reads the backdrop is given (patch 0154).
++fn prelude_capture(uniforms: &BackdropUniforms) -> [f32; 8] {
++    let BackdropUniforms {
++        origin,
++        size,
++        content,
++        max_lod,
++        ..
++    } = *uniforms;
++    [
++        origin[0], origin[1], size[0], size[1], content[0], content[1], max_lod, 0.,
++    ]
++}
++
+ /// Batch `index`'s pyramid, made or regrown when `content` doesn't fit; what it held is then stale.
+ fn pyramid_holding<'a>(
+     batches: &'a mut Vec<Option<BatchPyramid>>,
+diff --git a/gpui-pre-apple/src/metal_backdrop_tests.rs b/gpui-pre-apple/src/metal_backdrop_tests.rs
+index b9af2c4..8add41e 100644
+--- a/gpui-pre-apple/src/metal_backdrop_tests.rs
++++ b/gpui-pre-apple/src/metal_backdrop_tests.rs
+@@ -65,7 +65,11 @@ fn opaque_prepass_segments_end_at_each_backdrop() {
+         ("a backdrop above every quad", Some(at(9)), 5),
+     ];
+     for (name, backdrop, expected) in rows {
+-        assert_eq!(quads_below(&quads, backdrop.as_ref()), expected, "{name}");
++        assert_eq!(
++            quads_below(&quads, backdrop.as_ref().map(|b| b.order)),
++            expected,
++            "{name}"
++        );
+     }
+ }
+ 
+@@ -136,7 +140,9 @@ fn a_batch_captures_only_what_it_reads() {
+         ("an empty batch reads nothing", vec![], 0, None),
+     ];
+     for (name, batch, levels, expected) in rows {
+-        assert_eq!(capture_rect(&batch, target, levels), expected, "{name}");
++        let rect =
++            read(&batch, backdrop_read).and_then(|read| capture_rect(read.area, target, levels));
++        assert_eq!(rect, expected, "{name}");
+     }
+ }
+ 
 diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
-index 02e6a69..684d345 100644
+index 02e6a69..514b858 100644
 --- a/gpui-pre-apple/src/metal_renderer.rs
 +++ b/gpui-pre-apple/src/metal_renderer.rs
 @@ -34,6 +34,8 @@ use parking_lot::Mutex;
@@ -60,6 +412,15 @@ index 02e6a69..684d345 100644
          })
      }
  
+@@ -508,7 +513,7 @@ impl MetalRenderer {
+         }
+         // A backdrop copies what the frame drew under it out of the drawable, so a window that shows one keeps its
+         // drawables readable from then on.
+-        if !scene.backdrops.is_empty() && layer.framebufferOnly() {
++        if backdrop::next_read(scene, None).is_some() && layer.framebufferOnly() {
+             layer.setFramebufferOnly(false);
+         }
+         let with_transaction = self.presents_with_transaction || places_native_views;
 @@ -754,6 +759,8 @@ impl MetalRenderer {
              .context("creating command buffer")?;
          let alpha = if self.opaque { 1. } else { 0. };
@@ -69,12 +430,70 @@ index 02e6a69..684d345 100644
  
          let mut command_encoder = new_command_encoder_for_texture(
              &command_buffer,
-@@ -865,6 +872,20 @@ impl MetalRenderer {
-                         znear,
-                     )?;
+@@ -771,8 +778,9 @@ impl MetalRenderer {
+         let depth_scale = quad_depth_scale(scene.quads.len());
+         bind_globals(&command_encoder, &viewport_size, &depth_scale);
+ 
+-        // Each pass segment a backdrop batch ends draws its own opaque quads (metal_backdrop.rs).
+-        let quads_below = backdrop::quads_below(&scene.quads, scene.backdrops.first());
++        // Each pass segment a reading batch ends draws its own opaque quads (metal_backdrop.rs).
++        self.backdrops.start_frame(self.opaque);
++        let quads_below = backdrop::quads_below(&scene.quads, backdrop::next_read(scene, None));
+         self.draw_opaque_quads(0..quads_below, instance_bindings, &command_encoder);
+         command_encoder.setDepthStencilState(Some(&self.depth_test_state));
+ 
+@@ -796,6 +804,28 @@ impl MetalRenderer {
+                 zfar,
+             });
+ 
++            // A batch that reads the frame drawn before it (backdrops, custom materials reading the backdrop).
++            if let Some(read) = backdrop::reads(scene, &batch) {
++                let next_quads = quad_cursor as usize
++                    ..backdrop::quads_below(
++                        &scene.quads,
++                        backdrop::next_read(scene, Some(read.last)),
++                    );
++                command_encoder = self.draw_backdrops(
++                    batch,
++                    read,
++                    scene,
++                    instance_bindings,
++                    command_encoder,
++                    &command_buffer,
++                    texture,
++                    viewport_size,
++                    depth_scale,
++                    next_quads,
++                    znear,
++                )?;
++                continue;
++            }
+             match batch {
+                 PrimitiveBatch::Shadows(range) => {
+                     self.draw_shadows(range, instance_bindings, &command_encoder)
+@@ -849,22 +879,21 @@ impl MetalRenderer {
+                     self.draw_native_views(range, instance_bindings, &command_encoder)
                  }
-+                // A shader that reads the backdrop draws its fallback here until this renderer shares its
-+                // capture with custom materials.
+                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
+-                PrimitiveBatch::Backdrops(range) => {
+-                    let next_quads = quad_cursor as usize
+-                        ..backdrop::quads_below(&scene.quads, scene.backdrops.get(range.end));
+-                    command_encoder = self.draw_backdrops(
+-                        range,
+-                        scene,
+-                        instance_bindings,
+-                        command_encoder,
+-                        &command_buffer,
+-                        texture,
+-                        viewport_size,
+-                        depth_scale,
+-                        next_quads,
+-                        znear,
+-                    )?;
+-                }
++                // A backdrop batch reads (above); only an empty one gets here, and draws nothing.
++                PrimitiveBatch::Backdrops(_) => {}
++                // Custom materials that don't read the backdrop.
 +                PrimitiveBatch::CustomMaterials { shader, range } => self.custom_materials.draw(
 +                    &command_encoder,
 +                    scene,
@@ -92,17 +511,18 @@ index 02e6a69..684d345 100644
              }
 diff --git a/gpui-pre-apple/src/metal_renderer/custom_material.rs b/gpui-pre-apple/src/metal_renderer/custom_material.rs
 new file mode 100644
-index 0000000..27715da
+index 0000000..78de5fb
 --- /dev/null
 +++ b/gpui-pre-apple/src/metal_renderer/custom_material.rs
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,361 @@
 +//! Custom materials on Metal: the app's material shaders, translated to MSL by naga at registration
 +//! (`MaterialShader::msl`), compiled here with `newLibraryWithSource` once per (shader, pixel format) and kept.
 +//!
 +//! One draw per material, its uniforms passed with `setVertexBytes`/`setFragmentBytes` at the slots
 +//! `gpui::MATERIAL_BINDINGS` names. A shader that fails to compile, or that the scene's registry doesn't know,
 +//! draws the registry's fallback material (its fallback colour in its shape), and is logged once. A shader that
-+//! reads the backdrop binds the built-in material's pyramid; without one it draws the fallback.
++//! reads the backdrop is a reading batch of metal_backdrop.rs: it binds the pyramid captured for it; without one (off
++//! screen, an unreadable drawable) it draws the fallback.
 +//! See docs/material-shaders.md.
 +
 +use super::build_pipeline_state;
@@ -166,7 +586,8 @@ index 0000000..27715da
 +    }
 +
 +    /// Draws custom materials `range` of the scene, all of shader `shader`. `pyramid` is the built-in material's
-+    /// pyramid texture and capture parameters for this batch, when the frame captured one for it.
++    /// pyramid texture and the prelude's `PreludeCapture` for this batch, when the frame captured one for it
++    /// (metal_backdrop.rs).
 +    pub fn draw(
 +        &self,
 +        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
@@ -175,7 +596,7 @@ index 0000000..27715da
 +        range: Range<usize>,
 +        format: MTLPixelFormat,
 +        viewport: [f32; 2],
-+        pyramid: Option<(&ProtocolObject<dyn objc2_metal::MTLTexture>, &[u8])>,
++        pyramid: Option<(&ProtocolObject<dyn objc2_metal::MTLTexture>, &[f32; 8])>,
 +    ) {
 +        let wanted = scene.material_shaders.get(shader);
 +        let reads_backdrop = wanted.is_some_and(|shader| shader.reads_backdrop);
@@ -195,13 +616,13 @@ index 0000000..27715da
 +        };
 +        encoder.setRenderPipelineState(pipeline);
 +        if let Some((texture, capture)) = pyramid {
-+            // SAFETY: Metal copies the bytes; `capture` is the prelude's `PreludeCapture`, which the pyramid's
-+            // owner fills.
++            // SAFETY: Metal copies the bytes; `capture` is the prelude's `PreludeCapture` (eight f32s), which the
++            // pyramid's owner fills, and the texture lives in the renderer past the frame.
 +            unsafe {
 +                encoder.setFragmentTexture_atIndex(Some(texture), slot(MaterialResource::Pyramid));
 +                encoder.setFragmentBytes_length_atIndex(
 +                    ptr::NonNull::from(capture).cast(),
-+                    capture.len(),
++                    mem::size_of_val(capture),
 +                    slot(MaterialResource::Capture),
 +                );
 +            }
@@ -314,6 +735,65 @@ index 0000000..27715da
 +            background: color.into(),
 +            ..Default::default()
 +        }
++    }
++
++    /// What is behind the element, `params[0].xy` logical pixels away, as it is.
++    const BEHIND: &str = "// material prelude 1
++fn material(i: MaterialInput) -> vec4<f32> {
++    return vec4<f32>(backdrop(i.local + i.params[0].xy, 0.0), 1.0);
++}
++";
++
++    /// The wgpu rows of `custom_materials_read_the_backdrop`, on Metal: a custom material that reads the backdrop
++    /// shares the built-in material's capture, sees what was drawn before it out to its reach, and leaves the frame
++    /// around it untouched.
++    #[test]
++    fn custom_materials_read_the_backdrop() -> anyhow::Result<()> {
++        const RED: [u8; 4] = [255, 0, 0, 255];
++        const BLUE: [u8; 4] = [0, 0, 255, 255];
++        let mut shaders = MaterialShaders::default();
++        let behind = shaders.register(BEHIND)?;
++        // (row name, offset read, reach, pixel, expected colour). The window is red on the left half, blue on the
++        // right; the material covers x 8..24.
++        let rows: [(&str, f32, f32, (u32, u32), [u8; 4]); 3] = [
++            ("it shows what is behind it", 0., 0., (16, 16), RED),
++            ("it reads out to its reach", 24., 24., (16, 16), BLUE),
++            ("the frame beside it is untouched", 24., 24., (40, 16), BLUE),
++        ];
++        let mut renderer =
++            MetalRenderer::new_headless(Arc::new(Mutex::new(InstanceBufferPool::default())))?;
++        for (name, offset, reach, (x, y), expected) in rows {
++            let mut scene = Scene::default();
++            scene.material_shaders = shaders.clone();
++            scene.insert_primitive(quad(0., 32., gpui::red()));
++            scene.insert_primitive(quad(32., 32., gpui::blue()));
++            let bounds = Bounds::new(
++                point(8.0.into(), 0.0.into()),
++                size(16.0.into(), 32.0.into()),
++            );
++            scene.insert_primitive(PaintCustomMaterial {
++                order: 0,
++                tier: MaterialTier::Full,
++                corner_shape: Default::default(),
++                bounds,
++                content_mask: ContentMask { bounds },
++                corner_radii: Corners::all(8.0.into()),
++                material: CustomMaterial::new(behind, gpui::green())
++                    .param(0, [offset, 0., 0., 0.])
++                    .reach(reach),
++                time: 0.,
++                scale: 1.,
++            });
++            scene.finish();
++            let image =
++                renderer.render_scene_to_image(&scene, size(DevicePixels(64), DevicePixels(32)))?;
++            let actual = image.get_pixel(x, y).0;
++            assert!(
++                actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
++                "{name}: pixel ({x}, {y}) was {actual:?}, expected {expected:?}"
++            );
++        }
++        Ok(())
 +    }
 +
 +    /// The wgpu rows of `custom_materials_draw_their_shader_or_their_fallback`, on Metal: the MSL naga wrote at

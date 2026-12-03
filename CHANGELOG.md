@@ -43,7 +43,7 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   fallback)` with `param`, `reach` and `opacity` goes in a style as `Backdrop::Custom`, so `.part(.., |s|
   s.backdrop(material))` works on any widget part. Each renderer compiles a shader once; one that can't draw draws
   its fallback colour. A shader that reads the backdrop shares the built-in material's capture and pyramid (wgpu,
-  Direct3D 11; on Metal such a shader draws its fallback for now).
+  Metal, Direct3D 11).
 - examples/widgets: a Materials screen with a ripple on a button's surface and a gradient over the backdrop on a
   slider's track.
 - parallax-widgets: the theme sheet (docs/widgets-styling.md#the-theme-sheet). `StyleSheet<P>` (the part × state
