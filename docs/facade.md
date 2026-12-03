@@ -22,12 +22,12 @@ parallax = { version = "0.4", features = ["test-support"] } # GPUI's test platfo
 | `parallax::motion` | curves, springs, transitions, navigator, heroes ([motion.md](motion.md)) | all |
 | `parallax::platform` | target and behaviour tables ([behaviour.md](behaviour.md)) | all |
 | `parallax::ext` | extension traits on GPUI elements ([text-selection.md](text-selection.md)) | all |
-| `parallax::android` | JNI, surfaces, sharing ([android.md](android.md)) | Android |
+| `parallax::android` | `jni` (Tier A, for plugins), surfaces, sharing ([android.md](android.md)) | Android |
 | `parallax::web` | the semantics tree switch ([web-a11y.md](web-a11y.md)) | web |
 | `parallax::linux` | `NativeViewBuffers`, `Committed` ([native-view-wayland.md](native-view-wayland.md)) | Linux |
 | `parallax::windows` | `composition_device`, `on_composition_device_changed`, `set_native_view_automation_provider` ([native-view-webview2.md](native-view-webview2.md)) | Windows |
-| `parallax::prelude` | GPUI's prelude and core types, common widgets and theme, motion's extension traits, `run` | all |
-| `parallax::run`, `android_main!`, `set_gesture_tuning` | entry points ([platform-feel.md](platform-feel.md)) | all |
+| `parallax::prelude` | GPUI's prelude and core types, common widgets and theme, the extension traits apps call daily (widgets, motion, ext), `run` | all |
+| `parallax::run`, `android_main!`, `set_gesture_tuning`, `Error` | entry points and their error ([platform-feel.md](platform-feel.md)) | all |
 
 iOS has no module: `parallax-ios` is wired by `parallax::platform`, and apps call nothing in it. A backend item an
 example or plugin needs is added to its target module by name, not as the whole backend crate.
