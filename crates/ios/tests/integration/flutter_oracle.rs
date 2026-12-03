@@ -777,7 +777,10 @@ fn select_beside_its_clear_button() {
         assert!(same(&container(&holder).expect("its container"), &root));
         let elements: Retained<NSArray<NSObject>> =
             unsafe { msg_send![&*holder, accessibilityElements] };
-        let ids: Vec<_> = array_items(&elements).iter().map(|e| identifier(e)).collect();
+        let ids: Vec<_> = array_items(&elements)
+            .iter()
+            .map(|e| identifier(e))
+            .collect();
         assert_eq!(ids, vec![Some("select".into()), Some("clear".into())]);
         // VoiceOver's touch and double tap reach each one.
         let hit = |x, y| fixture.hit_test(x, y).and_then(|hit| identifier(&hit));
@@ -940,18 +943,14 @@ fn native_view_stands_at_its_placeholder() {
         let mtm = MainThreadMarker::new().expect("main thread");
         let view = native_view(mtm);
         let fixture = fixture_with(native_view_tree(), ROOT, vec![(NodeId(2), view.clone())]);
-        // The labelled parent, with a child to act on, stands beside its children in its container (Flutter's
-        // `SemanticsObjectContainer`).
         let parent = fixture.element("1");
-        let holder = container(&parent).expect("the parent's container");
         let children: Retained<NSArray<NSObject>> =
-            unsafe { msg_send![&*holder, accessibilityElements] };
+            unsafe { msg_send![&*parent, accessibilityElements] };
         let children = array_items(&children);
-        assert_eq!(children.len(), 3);
-        assert!(same(&children[0], &parent));
-        assert_eq!(identifier(&children[1]).as_deref(), Some("3"));
+        assert_eq!(children.len(), 2);
+        assert_eq!(identifier(&children[0]).as_deref(), Some("3"));
         assert!(
-            same(&children[2], &view),
+            same(&children[1], &view),
             "the view stands where its placeholder is, in order"
         );
         Weak::from_retained(&view)

@@ -14,6 +14,8 @@ use std::iter::successors;
 
 pub(crate) use accesskit_consumer::common_filter as filter;
 
+use objc2_ui_kit::UIAccessibilityContainerType;
+
 use crate::node::NodeWrapper;
 
 /// How VoiceOver reaches a node (AccessKit's `filter_for_is_accessibility_element`).
@@ -68,19 +70,24 @@ pub(crate) fn exposure(node: &Node) -> Exposure {
         };
     }
 
+    // Parallax, from Flutter (`isFocusable`: a label is enough): a labelled
+    // node VoiceOver must see past (a toast with a close button) is read too.
+    // Not one iOS shows as a container (a list, a group, a landmark): VoiceOver
+    // reads its label as it enters it. Not the window: its title is not content.
+    if !node.is_root()
+        && node.has_label()
+        && wrapper.container_type() == UIAccessibilityContainerType::None
+        && has_actionable_or_container_child(node)
+    {
+        return Exposure::ElementAndChildren;
+    }
+
     if node.supports_action(Action::Focus, &filter) {
         return if has_actionable_or_container_child(node) {
             Exposure::Container
         } else {
             Exposure::Leaf
         };
-    }
-
-    // Parallax, from Flutter (`isFocusable`: a label is enough): a labelled
-    // node VoiceOver must see past (a toast with a close button) is read too.
-    // Not the window: its title is not content.
-    if !node.is_root() && node.has_label() && has_actionable_or_container_child(node) {
-        return Exposure::ElementAndChildren;
     }
 
     if has_focusable_child_or_any_grandchild(node) {
@@ -380,25 +387,56 @@ mod tests {
         ]
     }
 
-    /// (row, label, child's action, exposure): a labelled status (a toast) is
-    /// read beside its close button (AccessKit made it a container nobody
-    /// read); with only text under it, it stays a container, as before.
+    /// (row, role, focusable, child's action, exposure): a labelled status
+    /// (a toast, which takes focus) is read beside its close button
+    /// (AccessKit made it a container nobody read). Unchanged: with only
+    /// text under it, a focusable toast is a leaf; a role iOS shows as a
+    /// container stays one (VoiceOver reads a group's label as it enters it).
     #[test]
     fn labelled_node_with_actionable_child_shows_both() {
         let rows = [
-            ("a toast with a close button", Some(Action::Click), Exposure::ElementAndChildren),
-            ("a toast with only text", None, Exposure::Container),
+            (
+                "a toast with a close button",
+                Role::Status,
+                false,
+                true,
+                Exposure::ElementAndChildren,
+            ),
+            (
+                "a focusable toast with a close button",
+                Role::Status,
+                true,
+                true,
+                Exposure::ElementAndChildren,
+            ),
+            (
+                "a focusable toast with only text",
+                Role::Status,
+                true,
+                false,
+                Exposure::Leaf,
+            ),
+            (
+                "a labelled group with a button",
+                Role::Group,
+                false,
+                true,
+                Exposure::Container,
+            ),
         ];
-        for (name, action, expected) in rows {
+        for (name, role, focusable, clickable, expected) in rows {
             let mut root = NodeBuilder::new(Role::Window);
             root.set_children(vec![SELECT_ID]);
-            let mut toast = NodeBuilder::new(Role::Status);
+            let mut toast = NodeBuilder::new(role);
             toast.set_label("Saved");
             toast.set_children(vec![CLEAR_ID]);
+            if focusable {
+                toast.add_action(Action::Focus);
+            }
             let mut child = NodeBuilder::new(Role::Button);
             child.set_label("Close");
-            if let Some(action) = action {
-                child.add_action(action);
+            if clickable {
+                child.add_action(Action::Click);
             }
             let nodes = vec![(ROOT_ID, root), (SELECT_ID, toast), (CLEAR_ID, child)];
             assert_eq!(filter_node(nodes, SELECT_ID), expected, "{name}");
@@ -427,7 +465,11 @@ mod tests {
         let rows = [
             ("the select's text", Point::new(50.0, 25.0), Some(SELECT_ID)),
             ("the Clear button", Point::new(155.0, 25.0), Some(CLEAR_ID)),
-            ("the button's label", Point::new(175.0, 25.0), Some(CLEAR_ID)),
+            (
+                "the button's label",
+                Point::new(175.0, 25.0),
+                Some(CLEAR_ID),
+            ),
             ("below the select", Point::new(50.0, 100.0), None),
         ];
         let tree = build_tree(select_with_clear());

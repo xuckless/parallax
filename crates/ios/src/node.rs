@@ -250,7 +250,7 @@ impl NodeWrapper<'_> {
         traits
     }
 
-    fn container_type(&self) -> UIAccessibilityContainerType {
+    pub(crate) fn container_type(&self) -> UIAccessibilityContainerType {
         match self.0.role() {
             Role::Table | Role::Grid | Role::TreeGrid | Role::ListGrid => {
                 UIAccessibilityContainerType::DataTable

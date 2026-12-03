@@ -46,6 +46,11 @@ features, as `gpui_ios` does.
   (`host_factory`), giving it the text input view and native views (`set_text_input_view`, `set_native_views`).
 - **`SubclassingAdapter`**: the same without touching the view's class code: it subclasses the view at run time.
   It must exist before anything key-value observes the view (`Error::ObservedView` otherwise).
+- Which nodes VoiceOver reaches ([filters.rs](../crates/ios/src/filters.rs), `Exposure`): AccessKit's rule (a node
+  with a value or actions is a leaf, its children only label it; one with focusable children is a container), except
+  that a node with a child to act on (a select's Clear, a toast's close) stands beside its children, as Flutter's
+  `SemanticsObjectContainer` ([container.rs](../crates/ios/src/container.rs)) — the window and roles iOS shows as
+  containers (lists, groups, landmarks) keep AccessKit's rule.
 - Activation: the app's tree is first requested when UIKit asks the view for its elements, or when the view
   appears while VoiceOver, Switch Control or Speak Screen runs; when all of them stop (UIKit's status
   notifications), the adapter deactivates. Until the app gives a tree, a placeholder window node answers.
@@ -54,7 +59,7 @@ Off iOS the crate is empty (`#![cfg(target_os = "ios")]`), so the workspace buil
 
 ## Tests
 
-AccessKit's ported tests are the spec: 65 unit tests (`node.rs`, `filters.rs`: labels, values, traits, containers,
+AccessKit's ported tests are the spec: 70 unit tests (`node.rs`, `filters.rs`: labels, values, traits, containers,
 frames, focusability, hit testing) and its 9 `SubclassingAdapter` integration tests (`tests/integration`, a
 `harness = false` binary so UIKit runs on the main thread), with Flutter's 35 oracle rows beside them
 ([ios-a11y-oracle.md](ios-a11y-oracle.md)). They need UIKit, so they run on the iOS simulator, not
