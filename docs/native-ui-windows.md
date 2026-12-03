@@ -18,7 +18,8 @@ Rules worth knowing:
   (GPUI Kit's rule); GPUI keeps running its tasks inside the loop (its `WM_ENTERMENULOOP` timer).
 - **The menu bar needs `AppMenuBar` in the window.** On Windows it draws nothing and puts the OS bar on its window
   (once per `set_app_menus`); a window with its own title bar (`appears_transparent`) has no room for one, so the
-  `CustomTitleBar` route probe gives it the in-window row instead. GPUI's keymap runs the shortcuts; the bar only
+  `CustomTitleBar` route probe gives it the in-window row instead. Presses on the bar go straight to Windows (GPUI
+  would take them as its own mouse events; [upstream-notes.md](upstream-notes.md)). GPUI's keymap runs the shortcuts; the bar only
   shows them (no accelerator table). Disabled rows are the menus' own `disabled` (no per-frame validation).
 - **Colour is opaque.** The dialog has no alpha: the initial colour's opacity is kept. Custom colours last one
   dialog (Chromium keeps them for the process).
@@ -40,15 +41,18 @@ desktop root, not the app's window ([a11y-uia.ps1](../scripts/a11y-uia.ps1) `os`
 | `window:<name>[:<text>]` | a top-level window by title, showing `<text>` (a file dialog's type filter) |
 | `menu:<label>` | a popup menu (`#32768`) of the app with that row |
 | `menubar:<label>` | the app window's menu bar item |
-| `share` | another process's window named Share |
+| `share` | another process's share window (a nameless `ApplicationFrameWindow` on Windows 11) |
 
 What UI Automation does not show is read with Win32's own messages (CI run 47088041132 showed popup menus without
 rows and modal dialogs as bare panes under their owner): menu rows and their rectangles (`MN_GETHMENU`, `GetMenu`),
-OK (`WM_COMMAND IDOK`), a TaskDialog button (`TDM_CLICK_BUTTON`); a modal
-dialog is found as a `Window` element under its owner. `os-button dismiss` is Escape; `accept` types a path into a
-file dialog's focused name box and Enter (Open: a file it writes, Save As: `saved.txt`), presses a TaskDialog's last
-button (WebDriverAgent's `FBAlert` rule) or OK; `#rrggbb` types ChooseColor's red, green and blue and presses OK; a
-label clicks that menu row or presses that button. `right-click` is touch-inject's right button. A locator that never comes up fails with the windows it saw; the row's dump has them with their
-elements and the app's log.
+OK (`WM_COMMAND IDOK`), a TaskDialog button (`TDM_CLICK_BUTTON`); a modal dialog is found as a `Window` element
+under its owner.
+
+`os-button dismiss` is Escape. `accept` types a path into a file dialog's focused name box and Enter (Open: a file
+it writes, Save As: `saved.txt`), presses a TaskDialog's last button (WebDriverAgent's `FBAlert` rule) or OK.
+`#rrggbb` types ChooseColor's red, green and blue and presses OK. A label clicks that menu row (after moving onto it:
+a menu ignores a click on the row it opened under) or presses that button. `right-click` is touch-inject's right
+button. A locator that never comes up fails with the windows it saw; the row's dump has them with their elements and
+the app's log.
 
 Owner checks (by hand): the share window by eye with a real target, menus with Narrator, the menu bar's Alt key.
