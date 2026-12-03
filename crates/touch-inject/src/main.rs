@@ -18,7 +18,7 @@
 //!   shots <count> <prefix> that many screenshots as fast as they come, to <prefix>1.raw, <prefix>2.raw, …
 //!   window-rect            the window's frame on screen, physical px: left top right bottom
 //!   touch <frame>…         inject touch frames (frames.rs has the syntax); pen <frame>… a pen's
-//!   click <x> <y>          a left mouse click there
+//!   click <x> <y>          a left mouse click there; right-click <x> <y> a right one
 //!   move <x> <y>           the mouse cursor moved there
 //!   scroll <x> <y> <notches>  the mouse wheel turned there, positive away from the user
 //!   key <code>…            press and release virtual-key codes (decimal) as one chord (modifiers first), into the
@@ -88,8 +88,9 @@ mod windows_tool {
             Input::{
                 KeyboardAndMouse::{
                     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-                    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MOUSEEVENTF_LEFTDOWN,
-                    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VIRTUAL_KEY,
+                    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MOUSE_EVENT_FLAGS,
+                    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_RIGHTDOWN,
+                    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VIRTUAL_KEY,
                 },
                 Pointer::{
                     InjectSyntheticPointerInput, POINTER_FLAG_DOWN, POINTER_FLAG_INCONTACT,
@@ -249,12 +250,17 @@ mod windows_tool {
             }
             ("touch", frames) => inject(PT_TOUCH, frames, origin, scale)?,
             ("pen", frames) => inject(PT_PEN, frames, origin, scale)?,
-            ("click", [x, y]) => {
+            (button @ ("click" | "right-click"), [x, y]) => {
                 let at = Point {
                     x: x.parse()?,
                     y: y.parse()?,
                 };
-                click(to_screen(at, origin, scale))?;
+                // Which button: down and up flags. To add a button: an arm.
+                let flags = match button {
+                    "right-click" => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+                    _ => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+                };
+                click(to_screen(at, origin, scale), flags)?;
             }
             ("move", [x, y]) => {
                 let (x, y) = to_screen(
@@ -627,7 +633,11 @@ mod windows_tool {
         send(&wheel)
     }
 
-    fn click((x, y): (i32, i32)) -> Result<(), Box<dyn Error>> {
+    /// A click of the button whose `(down, up)` flags these are, at a screen point.
+    fn click(
+        (x, y): (i32, i32),
+        (down, up): (MOUSE_EVENT_FLAGS, MOUSE_EVENT_FLAGS),
+    ) -> Result<(), Box<dyn Error>> {
         // SAFETY: plain call, no pointers.
         unsafe { SetCursorPos(x, y) }?;
         let button = |flags| INPUT {
@@ -639,7 +649,7 @@ mod windows_tool {
                 },
             },
         };
-        send(&[button(MOUSEEVENTF_LEFTDOWN), button(MOUSEEVENTF_LEFTUP)])
+        send(&[button(down), button(up)])
     }
 
     /// A chord of virtual keys `codes` (one key, or modifiers then a key): each pressed in order, then released in

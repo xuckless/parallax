@@ -94,7 +94,10 @@ pub fn pick_date(
 ) -> Task<Result<Option<DateTime>, Error>> {
     // Native on the web (`showPicker()`), iOS (UIDatePicker), macOS (NSDatePicker) and Android
     // (Date/TimePickerDialog, chained for DateTime).
-    let drawn = match pick.validate().and_then(|()| require(Item::PickDate)) {
+    let drawn = match pick
+        .validate()
+        .and_then(|()| require(Item::PickDate, window))
+    {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
     };

@@ -1,6 +1,7 @@
 //! Item × target × probe → who draws it: the OS (`Native`), a parallax-widgets stand-in (`Fallback`), or nobody
 //! yet (`Unsupported`). One table, `ROUTES`; docs/native-ui-routes.md shows it per target.
 
+use parallax::gpui::Window;
 use parallax::platform::{CURRENT_TARGET, Target};
 
 use crate::Error;
@@ -78,11 +79,20 @@ enum Probe {
     /// The browser has `navigator.share` (Chromium on Windows, macOS, ChromeOS and Android; Safari; not Firefox
     /// on desktops).
     WebShare,
+    /// The window draws its own title bar (GPUI's `appears_transparent` on Windows): no room for the OS menu bar.
+    /// Holds only for a call that names its window.
+    CustomTitleBar,
 }
 
-fn holds(probe: Probe) -> bool {
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn holds(probe: Probe, window: Option<&Window>) -> bool {
     match probe {
         Probe::Always => true,
+        #[cfg(windows)]
+        Probe::CustomTitleBar => window.is_some_and(crate::win32::custom_title_bar),
+        // Only Windows' rows name this probe.
+        #[cfg(not(windows))]
+        Probe::CustomTitleBar => false,
         #[cfg(target_family = "wasm")]
         Probe::ShowPicker => crate::web::has_show_picker(),
         #[cfg(target_family = "wasm")]
@@ -94,7 +104,7 @@ fn holds(probe: Probe) -> bool {
 }
 
 use Item::*;
-use Probe::{Always, ShowPicker, WebShare};
+use Probe::{Always, CustomTitleBar, ShowPicker, WebShare};
 use Route::{Fallback, Native, Unsupported};
 use Target::{Android, Ios, Linux, MacOs, Web, Windows};
 
@@ -115,18 +125,20 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (PickImages, MacOs, Always, Native),
     (PickColour, MacOs, Always, Native),
     (FileFilters, MacOs, Always, Native),
-    // Windows: TaskDialog and the file dialogs are upstream GPUI's; the menu bar only stores the menus.
-    (AppMenus, Windows, Always, Fallback),
-    (PopupMenu, Windows, Always, Fallback),
-    (ContextMenu, Windows, Always, Fallback),
+    // Windows: TaskDialog and the file dialogs are upstream GPUI's; menus, the menu bar, the colour dialog and the
+    // share window are win32.rs's. A window with its own title bar has no room for the menu bar.
+    (AppMenus, Windows, CustomTitleBar, Fallback),
+    (AppMenus, Windows, Always, Native),
+    (PopupMenu, Windows, Always, Native),
+    (ContextMenu, Windows, Always, Native),
     (Alert, Windows, Always, Native),
-    (ActionSheet, Windows, Always, Fallback),
+    (ActionSheet, Windows, Always, Native),
     (PickDate, Windows, Always, Fallback),
-    (Share, Windows, Always, Fallback),
+    (Share, Windows, Always, Native),
     (PickFiles, Windows, Always, Native),
     (SaveFile, Windows, Always, Native),
     (PickImages, Windows, Always, Native),
-    (PickColour, Windows, Always, Fallback),
+    (PickColour, Windows, Always, Native),
     (FileFilters, Windows, Always, Native),
     // Linux: the portal's file chooser is the only OS UI (GTK is not linked); everything else is a widget.
     (AppMenus, Linux, Always, Fallback),
@@ -188,16 +200,18 @@ const ROUTES: &[(Item, Target, Probe, Route)] = &[
     (FileFilters, Android, Always, Native),
 ];
 
-/// Who draws `item` on this target, now (a probe may read the browser).
+/// Who draws `item` on this target, now (a probe may read the browser). Probes about a window (its title bar) do
+/// not hold here: an item shown in a window is decided per window when it is shown.
 pub fn route(item: Item) -> Route {
-    route_on(item, CURRENT_TARGET)
+    route_on(item, CURRENT_TARGET, None)
 }
 
-/// `item`'s route on `target`; `None` (a target Parallax has no backend for) has none.
-pub(crate) fn route_on(item: Item, target: Option<Target>) -> Route {
+/// `item`'s route on `target`, in `window` when one is named; `None` (a target Parallax has no backend for) has
+/// none.
+pub(crate) fn route_on(item: Item, target: Option<Target>, window: Option<&Window>) -> Route {
     ROUTES
         .iter()
-        .find(|(i, t, probe, _)| *i == item && Some(*t) == target && holds(*probe))
+        .find(|(i, t, probe, _)| *i == item && Some(*t) == target && holds(*probe, window))
         .map_or(Unsupported, |(.., route)| *route)
 }
 
@@ -208,9 +222,9 @@ pub(crate) enum Drawn {
     Fallback,
 }
 
-/// Who shows `item` here, or the error its call answers when nobody can.
-pub(crate) fn require(item: Item) -> Result<Drawn, Error> {
-    match route(item) {
+/// Who shows `item` in `window`, or the error its call answers when nobody can.
+pub(crate) fn require(item: Item, window: &Window) -> Result<Drawn, Error> {
+    match route_on(item, CURRENT_TARGET, Some(window)) {
         Native => Ok(Drawn::Native),
         Fallback => Ok(Drawn::Fallback),
         Unsupported => Err(Error::Unavailable {
@@ -272,7 +286,7 @@ mod tests {
         ];
         for item in ITEMS {
             for (target, name) in names {
-                let want = match route_on(item, Some(target)) {
+                let want = match route_on(item, Some(target), None) {
                     Native => "native",
                     Fallback => "fallback",
                     Unsupported => "unsupported",
@@ -298,10 +312,12 @@ mod tests {
             // A probe that fails (always on the host): the item's `Always` row.
             (Share, Some(Web), Fallback),
             (AppMenus, Some(Android), Unsupported),
+            // A window probe without a window: the `Always` row (Windows' menu bar in a system title bar).
+            (AppMenus, Some(Windows), Native),
             (Alert, None, Unsupported),
         ];
         for (item, target, want) in cases {
-            assert_eq!(route_on(item, target), want, "{item:?} on {target:?}");
+            assert_eq!(route_on(item, target, None), want, "{item:?} on {target:?}");
         }
     }
 }

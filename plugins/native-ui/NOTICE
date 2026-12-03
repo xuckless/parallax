@@ -33,3 +33,8 @@ Jesse Katsumata); react-native-datetimepicker's Android dialogs (MIT, LICENSE-DA
 Native Community); react-native-image-picker's library picker (MIT, LICENSE-IMAGE-PICKER; Copyright (c)
 2015-present, Facebook, Inc.); AndroidX's FileProvider and photo picker contracts (Apache License 2.0,
 LICENSE-ANDROIDX; Copyright (C) 2013 The Android Open Source Project).
+The Windows UI (src/win32.rs) ports GPUI Kit's native_menu/windows.rs (Apache License 2.0, LICENSE-GPUI-KIT;
+Copyright 2024 Longbridge), tauri-apps/muda's Windows menu bar and accelerator text (Apache License 2.0 OR MIT, taken
+under Apache-2.0; Copyright 2022-2022 Tauri Programme within The Commons Conservancy), Chromium's webshare/win and
+color_chooser_dialog.cc (BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2020 The Chromium Authors) and React Native
+macOS's desktop action-sheet rule (MIT, LICENSE-REACT-NATIVE; Copyright (c) Microsoft Corporation).

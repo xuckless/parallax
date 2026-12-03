@@ -40,9 +40,9 @@ pub fn pick_colour(
     pick: ColourPick,
 ) -> Task<Result<Option<Hsla>, Error>> {
     // Native on the web (`<input type=color>` and `showPicker()`: opaque, `alpha` is not offered), iOS
-    // (UIColorPickerViewController) and macOS (NSColorPanel); the lane that lands ChooseColorW adds its target to the
-    // native arm.
-    let drawn = match require(Item::PickColour) {
+    // (UIColorPickerViewController), macOS (NSColorPanel) and Windows (`ChooseColorW`: opaque, the initial opacity
+    // is kept).
+    let drawn = match require(Item::PickColour, window) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
     };
@@ -55,7 +55,9 @@ pub fn pick_colour(
             Drawn::Native => crate::ios::pick_colour(token, window, pick),
             #[cfg(target_os = "macos")]
             Drawn::Native => crate::macos::pick_colour(token, pick),
-            #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+            #[cfg(windows)]
+            Drawn::Native => crate::win32::pick_colour(token, window, cx, pick),
+            #[cfg(not(any(target_os = "ios", target_os = "macos", windows)))]
             Drawn::Native => crate::web::pick_colour(token, pick.initial),
             Drawn::Fallback => fallback::colour(window, cx, token, pick),
         },

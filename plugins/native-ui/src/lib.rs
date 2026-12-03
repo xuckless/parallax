@@ -33,6 +33,7 @@ mod pending;
 mod route;
 mod share;
 mod web;
+mod win32;
 
 pub use alert::{ActionSheet, Alert, AlertButton, ButtonRole, action_sheet, alert};
 pub use colour::{ColourPick, pick_colour};

@@ -16,10 +16,11 @@ screen reader for every fallback item (a test checks it).
 | Verb | Does |
 |---|---|
 | `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
-| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS), `label:<text>` (iOS: anything so labelled), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS); `a \| b` is either (the UI differs per OS version) |
+| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS, Windows), `label:<text>` (iOS: anything so labelled), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS), `window:`, `menu:`, `menubar:`, `share` (Windows); `a \| b` is either (the UI differs per OS version) |
 | `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button; on Android also `id:<resource-id>` and any node reading `<label>` (a list or menu row, a file, a day), `a \| b` tries each |
 | `back` | the system back (Android) |
 | `hold` `<id>` | a long press on our node (Android: a context menu) |
+| `right-click` | a right click on a node (Windows: touch-inject) |
 | `result` `<line>` | the status node reads the line; `result-prefix` `<start>` where the OS names the rest (a photo picker's copy) |
 
 The OS verbs are one `STEPS` row each in [widgets-checks.py](../scripts/widgets-checks.py), a method per backend.
@@ -33,8 +34,8 @@ text and the buttons under it stand for one; a label is pressed anywhere on scre
 element types (`Sheet`, `Dialog`, `Popover`, `Menu`, `Window`, matched by AX role and subrole) and finds them in the
 whole app, menus included; a locator is `<Type>[:<text>]` (`alert:` is a sheet or dialog), dismiss is Escape (mac2's
 `macos: keys`), accept the last button (FBAlert's rule), a label presses that button or menu item
-([native-ui-macos.md](native-ui-macos.md)). Windows (UIA from the desktop root) lands with lane G; until then it skips
-`os` rows.
+([native-ui-macos.md](native-ui-macos.md)). Windows: UI Automation from the desktop root, after Appium's NovaWindows
+driver ([native-ui-windows.md](native-ui-windows.md#checks)).
 
 ## Linux: the portal mock
 

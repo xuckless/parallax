@@ -466,7 +466,7 @@ mod jni_shell {
 
 /// Off Android no route reaches these: each answers `Unavailable`, so the items' calls read the same everywhere.
 #[cfg(not(target_os = "android"))]
-#[cfg_attr(any(target_os = "ios", target_os = "macos"), allow(dead_code))]
+#[cfg_attr(any(target_os = "ios", target_os = "macos", windows), allow(dead_code))]
 mod off_android {
     use parallax::gpui::{Pixels, Point, Window};
 
