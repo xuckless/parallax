@@ -26,7 +26,8 @@ on Android the run taps the theme switch. Numbers land in `target/widgets-checks
 | Chromium headless (web), light and dark | ours | 0 | 0 | 0 | 1 | 0 |
 | Weston headless (pixman), light and dark | ours | 0 | 0 | 0 | 1 | 0 |
 
-Every capture settles in two tries. Cost: Android about 11.5 s per shot of ours, 6.7 s of Compose (1080 × 4200
+Every capture stood still within three tries (two on the web and for Compose). Cost:
+Android about 11.5 s per shot of ours, 6.7 s of Compose (1080 × 4200
 display), web 4 s; 17 crops compare in well under a second each.
 
 ## Pilot: neutral Button against Compose's Button (Android, run 1)
