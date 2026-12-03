@@ -3,12 +3,15 @@
 [macos.rs](../plugins/native-ui/src/macos.rs) is `parallax-native-ui`'s macOS backend ([native-ui.md](native-ui.md)):
 AppKit's own UI for the items upstream GPUI has none for, behind the routes of [native-ui-routes.md](native-ui-routes.md).
 The menu bar (`set_menus`), the alert (`window.prompt` → NSAlert sheet) and the file panels (NSOpenPanel /
-NSSavePanel, filters from patch 0128) are upstream GPUI's; they are verified on macOS 27.
+NSSavePanel, filters from patch 0128) are upstream GPUI's; they are verified on macOS 27. Patch
+[0136](../patches/0136-macos-alert-default-button.patch) orders the alert's buttons: the first non-cancel answer is
+the default (rightmost, Return), the first cancel next (Escape), as gpui_ios's alert prefers it, so `alert`'s iOS
+order ("Cancel", "Delete") gives Delete the default.
 
 | Item | AppKit UI | Port source |
 |---|---|---|
 | `popup_menu`, `native_context_menu` (right click) | NSMenu `popUpMenuPositioningItem:atLocation:inView:` at the point; rows tagged by index, a disabled row has no tag | GPUI Kit `native_menu/macos.rs` ([ledger](../third_party/gpui-kit/PORTED.md)) |
-| `action_sheet` | the same NSMenu under the anchor's leading edge, or at the pointer without an anchor; the `Cancel` action is left out and dismissing answers its index | RN-macos `RCTActionSheetManager.mm` `presentMenu` ([ledger](../third_party/react-native/PORTED.md)) |
+| `action_sheet` | the same NSMenu under the anchor's leading edge, or at the pointer without an anchor, headed by the title (a section header from macOS 14, else a disabled row; the message without a title); the `Cancel` action is left out and dismissing answers its index | RN-macos `RCTActionSheetManager.mm` `presentMenu` ([ledger](../third_party/react-native/PORTED.md)) |
 | `pick_date` | NSDatePicker (clock-and-calendar) in a transient NSPopover at the anchor or the pointer; GMT, so the civil value never shifts | glue (RN-macos has no date picker) |
 | `share` | NSSharingServicePicker with the text, the link (NSURL) and file URLs, at the anchor or a 1×1 rect at the pointer | Chromium `sharing_service_picker.mm`; RN-macos's activity type rule ([ledger](../third_party/chromium/PORTED.md)) |
 | `pick_colour` | the shared NSColorPanel, `showsAlpha` from `ColourPick::alpha` | Chromium `color_panel_bridge.mm` |

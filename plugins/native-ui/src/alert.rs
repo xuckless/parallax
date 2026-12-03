@@ -268,8 +268,8 @@ pub(crate) fn sheet_rows(actions: &[AlertButton]) -> (Vec<(usize, &AlertButton)>
 
 /// RN-macos's desktop action sheet, for macOS and Windows: a menu under the anchor (its leading edge), or at the
 /// `pointer` when the anchor is empty, one row per `sheet_rows` row whose command is its action's index; the title
-/// and message are the menu's unshown title. Answers where it opens, its rows and the cancel index (what a press
-/// outside the menu chooses).
+/// (or else the message) heads the menu on macOS (macos.rs), as RN-macos names its menu with it. Answers where it
+/// opens, its rows and the cancel index (what a press outside the menu chooses).
 #[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
 pub(crate) fn desktop_sheet(
     sheet: &ActionSheet,
