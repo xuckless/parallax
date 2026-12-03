@@ -12,7 +12,7 @@ use std::{
 use gpui::{
     AnyWindowHandle, BackGestureEvent, DevicePixels, DispatchEventResult, Edges, Haptic,
     NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
-    RequestFrameOptions, Size, WindowInsets, WindowVisibility, point, px,
+    RequestFrameOptions, Size, WindowAppearance, WindowInsets, WindowVisibility, point, px,
 };
 use gpui_wgpu::{GpuContext, WgpuRenderer};
 use jni::objects::GlobalRef;
@@ -99,6 +99,8 @@ pub(crate) struct Callbacks {
     pub(crate) visibility: Slot<dyn FnMut(WindowVisibility)>,
     /// GPUI's hit test for a native view at a point: which view a touch down there forwards to.
     pub(crate) hit_test_native_view: Slot<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
+    /// The Activity's light/dark setting changed ([`ActivityWindow::follow_appearance`]).
+    pub(crate) appearance_changed: Slot<dyn FnMut()>,
     /// Run once, when the Activity is destroyed: GPUI removes the window.
     pub(crate) close: RefCell<Option<Box<dyn FnOnce()>>>,
 }
@@ -132,6 +134,8 @@ pub(crate) struct ActivityWindow {
     pub(crate) activity: ActivityId,
     surface: RefCell<Surface<NativeWindow>>,
     pub(crate) metrics: Cell<Metrics>,
+    /// Light or dark, from the Activity's `Configuration.uiMode` ([`ActivityWindow::follow_appearance`]).
+    pub(crate) appearance: Cell<WindowAppearance>,
     /// The app's shared GPU context: every window's renderer draws with it.
     gpu: GpuContext,
     /// Picks the renderer's backend order ([`crate::backend`]); `ro.hardware` never changes, so it is read once.
@@ -173,6 +177,8 @@ impl ActivityWindow {
             activity,
             surface: RefCell::new(Surface::None),
             metrics: Cell::new(Metrics::BEFORE_FIRST_SURFACE),
+            // Java reports the real one from the view's constructor, before GPUI opens the window.
+            appearance: Cell::new(WindowAppearance::Light),
             gpu,
             device,
             gpui: RefCell::new(Gpui::Waiting),
@@ -187,6 +193,21 @@ impl ActivityWindow {
             native_views: NativeViews::default(),
             views_backend: Cell::new(ViewsBackend::Unchecked),
             a11y: RefCell::new(a11y::A11y::Unbound),
+        }
+    }
+
+    /// The Activity's light/dark setting, from the view's constructor and each configuration change (Java's
+    /// `SystemColors.isDarkMode`). React Native's `AppearanceModule.onConfigurationChanged` rule: GPUI hears only a
+    /// change (third_party/react-native/PORTED.md).
+    pub(crate) fn follow_appearance(&self, appearance: WindowAppearance) {
+        if self.appearance.replace(appearance) != appearance {
+            log::info!(
+                "parallax: Activity {:?} appearance {appearance:?}",
+                self.activity
+            );
+            self.callbacks
+                .appearance_changed
+                .with(|callback| callback());
         }
     }
 
@@ -293,6 +314,7 @@ impl ActivityWindow {
             active_status,
             visibility,
             hit_test_native_view,
+            appearance_changed,
             close,
         } = &self.callbacks;
         request_frame.clear();
@@ -302,6 +324,7 @@ impl ActivityWindow {
         active_status.clear();
         visibility.clear();
         hit_test_native_view.clear();
+        appearance_changed.clear();
         close.borrow_mut().take();
         effect
     }

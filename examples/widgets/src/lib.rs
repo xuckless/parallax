@@ -35,6 +35,8 @@ pub struct Demo {
     /// This target's behaviour row: the theme's touch-target minimum comes from it.
     behaviour: Behaviour,
     screens: Screens,
+    /// The OS's live system colours (docs/system-colors.md).
+    system: color::System,
 }
 
 impl Demo {
@@ -43,6 +45,7 @@ impl Demo {
             shown: 0,
             behaviour,
             screens: Screens::new(window, cx),
+            system: color::System::new(window, cx),
         }
     }
 
@@ -135,7 +138,14 @@ impl Render for Demo {
                             .gap(cx.theme().size.overlay_offset)
                             .children(tabs),
                     )
-                    .child(theme)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(theme)
+                            .child(color::system_strip(&self.system, cx)),
+                    )
                     .child(screen),
             )
     }

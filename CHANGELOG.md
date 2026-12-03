@@ -66,6 +66,15 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - parallax-motion: `Spring::from_ratio_stiffness(damping_ratio, stiffness)` (Compose, Android `SpringForce`) and
   `Spring::from_response(response, damping_fraction)` (SwiftUI), mass 1, equal to GPUI's
   `SpringConfig::with_damping_ratio` (docs/motion-values.md).
+- `parallax::platform` live system colours (docs/system-colors.md): `observe_system_colors` (a `SystemColors`
+  snapshot — accent, accent text, label, secondary label, background, secondary background, separator, selection,
+  link and `Contrast` — now and after each OS change, shaped like `Theme::sync_system_appearance`), `system_color`
+  (one colour by its OS name, React Native's `PlatformColor`) and `DynamicColor` (React Native's `DynamicColorIOS`).
+  Read from NSColor (macOS), UIColor (iOS), Android's colour resources, `UISettings` (Windows), the desktop portal
+  (Linux) and CSS system colours (web). Ported from React Native, react-native-macos and react-native-windows.
+- Android follows the system dark mode: each Activity's window reports `Configuration.uiMode` as its appearance and
+  GPUI's appearance observers run when it changes (before, Android was always light).
+- examples/widgets shows the system accent and label beside the theme switch and every role on the Colour screen.
 
 ### Changed
 

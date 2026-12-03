@@ -51,6 +51,16 @@ packages/react-native/React/CoreModules/RCTAlertManager.mm and RCTAlertControlle
 License (LICENSE-REACT-NATIVE in parallax-gpui-ios, third_party/react-native/LICENSE). Copyright (c) Meta Platforms,
 Inc. and affiliates.
 
+parallax-platform's system colours port React Native's semantic colour names and dynamic colour rule
+(packages/react-native/React/Base/RCTConvert.mm v0.88.1) and react-native-macos's NSColor names (RCTConvert.mm,
+react-native-macos@0.83.0), licensed under the MIT License (LICENSE-REACT-NATIVE in parallax-platform,
+third_party/react-native/LICENSE), Copyright (c) Meta Platforms, Inc. and affiliates; and react-native-windows's
+PlatformColor resolver (vnext/Microsoft.ReactNative/Fabric/Composition/Theme.cpp, react-native-windows_v0.85.0),
+licensed under the MIT License (LICENSE-REACT-NATIVE-WINDOWS in parallax-platform,
+third_party/react-native/LICENSE-WINDOWS), Copyright (c) Microsoft Corporation and contributors. parallax-android's
+ColorPropConverter.java and SystemColors.java port React Native's ColorPropConverter.kt and UiModeUtils.kt v0.88.1
+(LICENSE-REACT-NATIVE). See third_party/react-native/PORTED.md.
+
 parallax-android includes code ported from AccessKit (https://github.com/AccessKit/accesskit): its Android adapter,
 accesskit_android 0.7.5 with fixes from AccessKit main @ 0977e030 (src/a11y/), licensed under the MIT License
 (LICENSE-ACCESSKIT in parallax-android, third_party/accesskit/LICENSE-MIT; AccessKit is MIT OR Apache-2.0). Copyright
