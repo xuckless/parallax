@@ -12,6 +12,10 @@ keywords = ["parallax", "gpui"]
 # Never depend on parallax-gpui*, gpui* or parallax-* directly; CI checks it.
 parallax = "{{line}}"
 
+[dev-dependencies]
+# GPUI's test platform (`#[parallax::gpui::test]`, `TestAppContext`), through the facade too.
+parallax = { version = "{{line}}", features = ["test-support"] }
+
 # Native code cargo-parallax compiles into every app that depends on this crate. Paths are relative to this file.
 [package.metadata.parallax.android]
 # Java sources, compiled with the app's.

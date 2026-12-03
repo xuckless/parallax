@@ -2,8 +2,8 @@
 //! Context.
 
 use parallax::gpui::Window;
-use parallax::parallax_android::jni::JNIEnv;
-use parallax::parallax_android::jni::objects::{JClass, JObject, JString, JValue};
+use parallax::android::jni::JNIEnv;
+use parallax::android::jni::objects::{JClass, JObject, JString, JValue};
 
 use crate::Error;
 
@@ -11,7 +11,7 @@ use crate::Error;
 const CLASS: &str = "{{java_package}}.{{class}}";
 
 pub fn greeting(window: &Window) -> Result<String, Error> {
-    parallax::parallax_android::with_activity(window, |env, context| {
+    parallax::android::with_activity(window, |env, context| {
         let called = call(env, context);
         // A Java exception stays pending until cleared; clear it so the next JNI call works.
         if called.is_err() && env.exception_check().unwrap_or(false) {
@@ -24,7 +24,7 @@ pub fn greeting(window: &Window) -> Result<String, Error> {
     .map_err(|e| Error::Native(e.to_string()))
 }
 
-fn call(env: &mut JNIEnv, context: &JObject) -> parallax::parallax_android::jni::errors::Result<String> {
+fn call(env: &mut JNIEnv, context: &JObject) -> parallax::android::jni::errors::Result<String> {
     // The app's class loader: JNI's FindClass on a thread without a Java frame sees only the system classes.
     let loader = env
         .call_method(context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?

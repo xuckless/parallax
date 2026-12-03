@@ -16,11 +16,14 @@ impl Render for Example {
             log::info!("{{name}}: {greeting}");
             greeting
         });
+        // A column, not a centred row: the text gets the window's width and wraps.
         div()
             .size_full()
             .flex()
-            .items_center()
+            .flex_col()
             .justify_center()
+            .p(px(24.))
+            .text_center()
             .bg(rgb(0xffffff))
             .text_color(rgb(0x1e1e2e))
             .text_size(px(20.))
@@ -50,7 +53,7 @@ parallax::android_main!(launch, open_window);
 #[cfg(target_family = "wasm")]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
-    parallax::parallax_platform::web_init();
+    parallax::platform::web_init();
     if let Err(error) = parallax::run(|cx| {
         launch(cx);
         open_window(cx);

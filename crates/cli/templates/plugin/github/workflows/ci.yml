@@ -24,13 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: rustup toolchain install
+      # Parallax's own check, from the line's release tag.
       - run: |
-          direct=$(cargo metadata --format-version 1 --no-deps \
-            | jq -r '.packages[] | select(.name == "{{name}}") | .dependencies[].name')
-          if grep -E '^(parallax-|gpui)' <<<"$direct"; then
-            echo "{{name}} depends on the crates above directly; depend on parallax only" >&2
-            exit 1
-          fi
+          curl -fsSL -o check-facade-deps.sh \
+            https://raw.githubusercontent.com/xuckless/parallax/v{{line}}.0/scripts/check-facade-deps.sh
+          bash check-facade-deps.sh --manifest-path Cargo.toml
 
   test:
     name: test (${{ matrix.os }})
