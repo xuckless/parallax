@@ -252,6 +252,8 @@ class Atspi:
     weston-touch.py. Bounds are window px = Weston's logical px (kiosk shell, scale 1)."""
     api, open_verb = "atspi", "click"
     keys = "evdev"
+    # The demo's command-line arguments (presets-checks.py: `--look`, `--appearance`).
+    args = []
     # No SetValue: AccessKit's AT-SPI adapter has no EditableText interface (Orca edits by typing).
     a11y_verbs = {"Click": lambda data: "click", "CustomAction": lambda data: f"action={data['label']}"}
 
@@ -272,12 +274,20 @@ class Atspi:
                 except FileNotFoundError:
                     pass
         log = open(os.path.join(OUT, "app.log"), "a")
-        self.app = subprocess.Popen([os.environ["WIDGETS_BIN"]], env=env, stderr=log, stdout=log)
+        self.app = subprocess.Popen([os.environ["WIDGETS_BIN"], *self.args], env=env, stderr=log, stdout=log)
 
     def stop(self):
         if self.app:
             self.app.kill()
             self.app.wait()
+
+    def capture_command(self):
+        """Weston's screenshooter (WESTON_SCREENSHOOTER, set by widgets-checks.sh) writes the output to
+        XDG_PICTURES_DIR, a new file per shot; the shot is the newest one on stdout."""
+        script = 'd=$1 s=$2; shift 2; mkdir -p "$d" && env "$@" XDG_PICTURES_DIR="$d" "$s" >/dev/null && ' \
+                 'cat "$(ls -t "$d"/*.png | head -n 1)"'
+        return ["sh", "-c", script, "sh", os.path.join(OUT, "shooter"), os.environ["WESTON_SCREENSHOOTER"],
+                *env_list("WESTON_ENV")]
 
     def nodes(self, _ids):
         return json.loads(run([sys.executable, "-I", os.path.join(REPO, "scripts", "a11y-atspi.py"), "nodes",
@@ -555,12 +565,17 @@ class Android:
     api, open_verb = "android", "tap"
     keys = "android"
     a11y_verbs = {}
+    # `am start` arguments after the component (a reference app's `--es appearance dark`); the demo takes none.
+    args = []
 
     def adb(self, *args):
         return run([os.environ.get("ADB", "adb"), "-s", os.environ["ANDROID_SERIAL"], *args])
 
     def launch(self):
-        self.adb("shell", "am", "start", "-S", "-W", "-n", os.environ["WIDGETS_COMPONENT"])
+        self.adb("shell", "am", "start", "-S", "-W", "-n", os.environ["WIDGETS_COMPONENT"], *self.args)
+
+    def capture_command(self):
+        return [os.environ.get("ADB", "adb"), "-s", os.environ["ANDROID_SERIAL"], "exec-out", "screencap", "-p"]
 
     def stop(self):
         self.adb("shell", "am", "force-stop", os.environ["WIDGETS_COMPONENT"].split("/")[0])
@@ -680,6 +695,8 @@ class Idb:
     api, open_verb = "idb", "tap"
     keys = "hid"
     a11y_verbs = {}
+    # The demo's launch arguments (`simctl launch` passes them on as its command line).
+    args = []
     # Where a node is read, as fractions of its frame: its centre, then just inside its corners (a dialog's padding
     # around its children). Add a point when a container's children cover all of these.
     POINTS = ((0.5, 0.5), (0.02, 0.02), (0.98, 0.02), (0.02, 0.98), (0.98, 0.98))
@@ -693,7 +710,11 @@ class Idb:
     def launch(self):
         udid, bundle = os.environ["IOS_UDID"], os.environ["WIDGETS_BUNDLE"]
         subprocess.run(["xcrun", "simctl", "terminate", udid, bundle], capture_output=True)
-        run(["xcrun", "simctl", "launch", udid, bundle])
+        run(["xcrun", "simctl", "launch", udid, bundle, *self.args])
+
+    def capture_command(self):
+        script = 'xcrun simctl io "$1" screenshot "$2" >/dev/null 2>&1 && cat "$2"'
+        return ["sh", "-c", script, "sh", os.environ["IOS_UDID"], os.path.join(OUT, "simulator.png")]
 
     def stop(self):
         pass
@@ -821,6 +842,8 @@ class Web:
     api, open_verb = "web", "click"
     keys = "web"
     a11y_verbs = {"Click": None, "SetValue": None, "CustomAction": None}
+    # The demo's launch arguments, given to the page as its query (`--look x` → `?look=x`).
+    args = []
 
     def __init__(self):
         browser = os.environ["WIDGETS_BROWSER"]
@@ -831,6 +854,11 @@ class Web:
         # The engine: a table's `routes` may name `web-<browser>` where a probe answers apart (navigator.share), and
         # a row's `browsers` limits it to engines.
         self.browser = browser.split(":")[0].removesuffix("-touch")
+        # A screenshot through a second CDP client (cdp-touch.mjs): Chromium only.
+        if self.browser == "chromium":
+            port = browser.split(":")[1]
+            self.capture_command = lambda: ["node", os.path.join(REPO, "scripts", "cdp-touch.mjs"), port,
+                                            "screenshot", "/dev/stdout"]
         self.helper = subprocess.Popen(
             ["node", os.path.join(REPO, "scripts", "widgets-web.mjs"), os.environ["WIDGETS_URL"],
              os.environ["WIDGETS_BROWSER"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -844,7 +872,8 @@ class Web:
         return reply["result"]
 
     def launch(self):
-        self.call("launch")
+        pairs = zip(self.args[::2], self.args[1::2])
+        self.call("launch", "?" + "&".join(f"{flag.removeprefix('--')}={value}" for flag, value in pairs))
 
     def stop(self):
         pass
@@ -930,6 +959,8 @@ class Ax:
     points from the window's top-left; input is CGEvents. The OS UI (NSAlert sheets, NSMenus, popovers, panels) is
     found in the whole app, menus included, as appium-mac2-driver searches the XCUIApplication."""
     api, open_verb = "ax", "click"
+    # The demo's command-line arguments.
+    args = []
     keys = "mac"
     a11y_verbs = {"Click": lambda data: "click"}
 
@@ -942,7 +973,7 @@ class Ax:
 
     def launch(self):
         log = open(os.path.join(OUT, "app.log"), "a")
-        self.app = subprocess.Popen([os.environ["WIDGETS_BIN"]], stderr=log, stdout=log)
+        self.app = subprocess.Popen([os.environ["WIDGETS_BIN"], *self.args], stderr=log, stdout=log)
 
     def stop(self):
         if self.app:
@@ -1011,6 +1042,8 @@ class Run:
         self.names = {row["id"]: row["name"] for row in reversed(rows) if "name" in row}
         self.roles = {row["id"]: row["role"] for row in reversed(rows) if "role" in row}
         self.failures = 0
+        # `shot` steps' screenshots by name: {path, nodes}.
+        self.shots = {}
 
     def find(self, nodes, row):
         return next((n for n in nodes if n.get("id") == row["id"]), None)
@@ -1199,6 +1232,20 @@ def os_wait(checks, locator):
         time.sleep(FIND_INTERVAL)
 
 
+def shot(checks, name):
+    """A screenshot of the screen as it rests, to $WIDGETS_OUT/<name>.png: shot-diff's stable capture (Playwright's
+    rule: two consecutive equal screenshots, crates/shot-diff) over the backend's capture command, then the nodes'
+    bounds read once more for the crops (`Run.shots`, scripts/presets-checks.py)."""
+    path = os.path.join(OUT, f"{name}.png")
+    done = subprocess.run([os.environ.get("SHOT_DIFF", os.path.join(REPO, "target", "debug", "shot-diff")), "stable",
+                           "--out", path, "--", *checks.backend.capture_command()], capture_output=True, text=True,
+                          timeout=TOOL_TIMEOUT)
+    if done.returncode != 0:
+        raise RuntimeError(f"shot {name}: {done.stderr.strip() or done.stdout.strip()}")
+    tries = int(done.stdout.split()[2]) if done.stdout.startswith("stable after") else None
+    checks.shots[name] = {"path": path, "nodes": checks.backend.nodes(set()), "tries": tries}
+
+
 def result(checks, line):
     """The app's status node shows `line` (plugins/native-ui/example: `native-ui: <item> <result>`)."""
     problems = checks.settle([{"id": "native-ui-status", "name": line}])
@@ -1227,6 +1274,7 @@ STEPS = {
     "os-button": ("os_button", lambda checks, which: checks.backend.os_button(which)),
     "back": ("back", lambda checks: checks.backend.back()),
     "result": (None, result),
+    "shot": ("capture_command", shot),
     "result-prefix": (None, result_prefix),
 }
 

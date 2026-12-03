@@ -7,8 +7,8 @@
 //   build, launched here. Playwright comes from
 //   PLAYWRIGHT_DIR (a folder whose node_modules holds it), its browsers from PLAYWRIGHT_BROWSERS_PATH.
 // Commands (coordinates in CSS px):
-//   ["launch"]                 load the page afresh, wait for "window open", turn semantics on (the placeholder a
-//                              screen reader activates, web-a11y.md)
+//   ["launch", query]          load the page afresh (with the query, if given: the demo's launch options), wait for
+//                              "window open", turn semantics on (the placeholder a screen reader activates, web-a11y.md)
 //   ["dump"]                   every semantics element with an id: [{id, role, name, value, toggled, focused: null, bounds}]
 //   ["click", x, y]            a left mouse click    ["tap", x, y]   a touch tap
 //   ["key", "Enter"]           a key press (Playwright's key names)    ["type", "Ada"]   text typed
@@ -136,11 +136,12 @@ const commands = {
     const value = which === "dismiss" ? null : which;
     await page.evaluate((value) => window.__nativeUi.settle(value), value);
   },
-  launch: async () => {
+  launch: async (query = "") => {
     logs.length = 0;
     chooser = null;
     downloads.length = 0;
-    await page.goto(url);
+    // The demo's launch options as the page's query ("?look=neutral&appearance=dark", examples/widgets options.rs).
+    await page.goto(url + query);
     for (let i = 0; i < 150 && !logs.some((line) => line.includes("window open")); i++) await sleep(200);
     if (!logs.some((line) => line.includes("window open"))) throw new Error(`no "window open": ${logs.slice(-10).join(" | ")}`);
     await page.waitForSelector("px-semantics-placeholder", { state: "attached", timeout: 20000 });

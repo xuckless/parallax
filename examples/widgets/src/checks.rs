@@ -22,6 +22,9 @@ use parallax::platform::{Target, behaviour::behaviour};
 use parallax::widgets::{Appearance, Root, Theme};
 
 const EXPECTED: &str = include_str!("../a11y/expected.json");
+/// Gate 10's screenshot rows (docs/presets-checks.md): which screens are shot after which steps, and which widget
+/// crops are compared.
+const GALLERY: &str = include_str!("../a11y/gallery.json");
 
 /// The input kinds every widget must have a row for (Gate 8: keyboard, touch, mouse and screen reader).
 const INPUTS: [&str; 4] = ["keyboard", "mouse", "touch", "screen-reader"];
@@ -34,7 +37,7 @@ type Step = fn(&mut VisualTestContext, &[Value]);
 
 /// Step verb → how the test platform performs it. Each target's driver has the same verbs
 /// (scripts/widgets-checks.py, `STEPS`). To add a verb, add a row here and there.
-const STEPS: [(&str, Step); 6] = [
+const STEPS: [(&str, Step); 7] = [
     // Let every running motion finish (an overlay's close fade): `SETTLE` of frames, 16 ms apart. The test platform
     // has no frame loop, so each frame is drawn here, as a display would.
     ("settle", |cx, _| {
@@ -43,6 +46,22 @@ const STEPS: [(&str, Step); 6] = [
             cx.run_until_parked();
             cx.update(|window, cx| window.draw(cx).clear(cx));
         }
+    }),
+    // A screenshot named by its argument (scripts/presets-checks.py takes it on a target, the goldens test renders
+    // it, docs/presets-checks.md). The test platform has no pixels: it checks what a still screenshot needs, a
+    // window that stops asking for frames within `SETTLE` (Playwright's stable rule, by frame requests).
+    ("shot", |cx, args| {
+        let still = (0..SETTLE.as_millis() / 16).any(|_| {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.simulate_next_frame(cx)) == 0
+        });
+        assert!(
+            still,
+            "shot {}: the window never stopped asking for frames",
+            text(args)
+        );
     }),
     // A left mouse click at the node's centre.
     ("click", |cx, args| {
@@ -115,7 +134,8 @@ fn open<'a>(cx: &'a mut TestAppContext, tab: &str) -> &'a mut VisualTestContext 
         Theme::neutral(Appearance::Light, &row).set(cx);
     });
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let demo = cx.new(|cx| Demo::new(row, window, cx));
+        let options = crate::options::parse::<&str>(&[]).expect("no arguments are the defaults");
+        let demo = cx.new(|cx| Demo::new(row, options, window, cx));
         Root::new(demo, window, cx)
     });
     // A focused app's window is active; GPUI sends focus events (a tooltip on keyboard focus) to active ones only.
@@ -257,5 +277,24 @@ fn every_screen_has_node_rows() {
             "{} has no node rows",
             shown.tab
         );
+    }
+}
+
+/// Every shot row of gallery.json plays here (its `shot` steps need a still window) and every crop names a node of
+/// its screen, so a target's run finds them.
+#[parallax::gpui::test]
+fn every_gallery_shot_row_rests(cx: &mut TestAppContext) {
+    let gallery: Value = serde_json::from_str(GALLERY).expect("a11y/gallery.json is JSON");
+    for row in rows(&gallery, "shots") {
+        let tab = screen(row).expect("a shot row names its screen's tab");
+        let cx = open(cx, tab);
+        for step in row["steps"].as_array().expect("a shot row has steps") {
+            run(cx, step);
+        }
+        let tree = Tree::last(cx);
+        for crop in rows(&gallery, "crops") {
+            let id = crop["id"].as_str().expect("a crop names its node");
+            assert!(tree.has(id), "{}: no node {id} to crop", row["name"]);
+        }
     }
 }

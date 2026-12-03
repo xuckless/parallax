@@ -22,13 +22,18 @@ parallax = { path = "../../crates/parallax" }
 # The #[wasm_bindgen(start)] attribute that starts the app in the browser.
 [target.'cfg(target_family = "wasm")'.dependencies]
 wasm-bindgen = "0.2.120"
+# The page's query: the launch options (`?look=neutral&appearance=dark`, src/options.rs).
+web-sys = { version = "0.3.107", features = ["Location", "Window"] }
 
 # Desktop and iOS log to stderr (main.rs); Android logs to logcat and the web to the console.
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 env_logger = "0.11"
 
 # The check table's host run (src/checks.rs) drives GPUI's test platform; the table is JSON (a11y/expected.json).
+# a11y-table also renders the goldens headless on Linux.
 [dev-dependencies]
 a11y-table = { path = "../../crates/a11y-table" }
 parallax = { path = "../../crates/parallax", features = ["test-support"] }
 serde_json = "1"
+# Gate 10's goldens (src/goldens.rs): Playwright's comparator rule over pixelmatch.
+shot-diff = { path = "../../crates/shot-diff" }

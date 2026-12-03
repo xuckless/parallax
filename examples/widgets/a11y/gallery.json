@@ -1,0 +1,24 @@
+{
+  "shots": [
+    {"name": "rest", "screen": "tab-gallery", "steps": [["shot", "rest"]]}
+  ],
+  "crops": [
+    {"id": "gallery-button-primary", "widget": "button", "variant": "primary", "state": "rest"},
+    {"id": "gallery-button-secondary", "widget": "button", "variant": "secondary", "state": "rest"},
+    {"id": "gallery-button-outline", "widget": "button", "variant": "outline", "state": "rest"},
+    {"id": "gallery-button-ghost", "widget": "button", "variant": "ghost", "state": "rest"},
+    {"id": "gallery-button-danger", "widget": "button", "variant": "danger", "state": "rest"},
+    {"id": "gallery-button-disabled", "widget": "button", "variant": "primary", "state": "disabled"},
+    {"id": "gallery-switch-off", "widget": "switch", "state": "rest"},
+    {"id": "gallery-switch-on", "widget": "switch", "state": "checked"},
+    {"id": "gallery-switch-disabled", "widget": "switch", "state": "disabled"},
+    {"id": "gallery-checkbox-unchecked", "widget": "checkbox", "state": "rest"},
+    {"id": "gallery-checkbox-checked", "widget": "checkbox", "state": "checked"},
+    {"id": "gallery-checkbox-mixed", "widget": "checkbox", "state": "mixed"},
+    {"id": "gallery-checkbox-disabled", "widget": "checkbox", "state": "disabled"},
+    {"id": "gallery-radio-a", "widget": "radio", "state": "checked"},
+    {"id": "gallery-radio-b", "widget": "radio", "state": "rest"},
+    {"id": "gallery-slider", "widget": "slider", "state": "rest"},
+    {"id": "gallery-progress", "widget": "progress", "state": "rest"}
+  ]
+}
