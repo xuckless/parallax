@@ -26,11 +26,17 @@ use crate::{
 /// How big an avatar is: a row of the theme's `lists.avatar_sizes`, or any size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AvatarSize {
+    /// The theme's smallest size.
     XSmall,
+    /// The theme's small size.
     Small,
+    /// The theme's medium size (the default).
     Medium,
+    /// The theme's large size.
     Large,
+    /// The theme's largest size.
     XLarge,
+    /// Any diameter.
     Custom(Pixels),
 }
 
@@ -51,9 +57,13 @@ impl AvatarSize {
 /// A presence shown as a dot at the avatar's bottom trailing corner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AvatarStatus {
+    /// Online and available.
     Online,
+    /// Away from the device.
     Away,
+    /// Busy: do not disturb.
     Busy,
+    /// Not online.
     Offline,
 }
 
@@ -133,6 +143,7 @@ impl Default for Avatar {
 }
 
 impl Avatar {
+    /// An empty medium avatar: set a picture, a name or an icon.
     pub fn new() -> Self {
         Self {
             id: None,
@@ -173,6 +184,7 @@ impl Avatar {
         self
     }
 
+    /// How big the avatar is (default: medium).
     pub fn size(mut self, size: AvatarSize) -> Self {
         self.size = size;
         self
@@ -322,6 +334,7 @@ pub struct AvatarGroup {
 }
 
 impl AvatarGroup {
+    /// An empty group of medium avatars showing up to 3; `id` keys its element.
     pub fn new(id: impl Into<gpui::ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -334,11 +347,13 @@ impl AvatarGroup {
         }
     }
 
+    /// Adds `avatar` to the end of the row.
     pub fn child(mut self, avatar: Avatar) -> Self {
         self.avatars.push(avatar);
         self
     }
 
+    /// Adds `avatars` to the end of the row.
     pub fn children(mut self, avatars: impl IntoIterator<Item = Avatar>) -> Self {
         self.avatars.extend(avatars);
         self

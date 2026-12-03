@@ -57,6 +57,7 @@ pub struct ProgressMotion {
 }
 
 impl ProgressMotion {
+    /// The theme's value transition, with `period` for the endless animation.
     pub fn from_theme(motion: &FeedbackMotionTokens, period: Duration) -> Self {
         Self {
             value: motion.progress.clone(),
@@ -64,11 +65,13 @@ impl ProgressMotion {
         }
     }
 
+    /// Sets how the value moves to a new one.
     pub fn value(mut self, transition: impl Into<Transition>) -> Self {
         self.value = transition.into();
         self
     }
 
+    /// Sets how long one run of the endless animation takes.
     pub fn period(mut self, period: Duration) -> Self {
         self.period = period;
         self
@@ -165,6 +168,7 @@ impl ProgressBar {
         self
     }
 
+    /// What screen readers call it.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self

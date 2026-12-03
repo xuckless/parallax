@@ -25,7 +25,9 @@ use crate::{
 /// Light or dark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Appearance {
+    /// Dark text on light surfaces.
     Light,
+    /// Light text on dark surfaces.
     Dark,
 }
 
@@ -44,12 +46,19 @@ impl Appearance {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct Theme {
+    /// Light or dark: which palette the colours came from.
     pub appearance: Appearance,
+    /// Colour roles every widget paints with.
     pub colors: ColorTokens,
+    /// Control metrics, the touch-target minimum, toggle and navigation sizes.
     pub size: SizeTokens,
+    /// Corner radii.
     pub radius: RadiusTokens,
+    /// Drop shadows by elevation.
     pub shadow: ShadowTokens,
+    /// Default transitions, reduced motion and tooltip timing.
     pub motion: MotionTokens,
+    /// What surfaces and the scrim are made of.
     pub material: MaterialTokens,
     /// Lists, scroll views, cards and avatars (docs/widgets-lists.md).
     pub lists: ListTokens,

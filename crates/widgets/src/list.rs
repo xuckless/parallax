@@ -69,6 +69,7 @@ pub enum ListStyle {
 /// The lines between rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Separators {
+    /// No lines.
     None,
     /// Edge to edge.
     Full,
@@ -103,6 +104,7 @@ pub struct SwipeAction {
 }
 
 impl SwipeAction {
+    /// An action named `label` that runs `handler` when chosen.
     pub fn new(
         label: impl Into<SharedString>,
         handler: impl Fn(&mut Window, &mut App) + 'static,
@@ -249,6 +251,7 @@ pub struct List {
 }
 
 impl List {
+    /// An empty plain list with inset separators; `id` keys its state.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -296,11 +299,13 @@ impl List {
         self
     }
 
+    /// Adds `section` after the others.
     pub fn section(mut self, section: ListSection) -> Self {
         self.sections.push(section);
         self
     }
 
+    /// Adds `sections` after the others.
     pub fn sections(mut self, sections: impl IntoIterator<Item = ListSection>) -> Self {
         self.sections.extend(sections);
         self
@@ -371,6 +376,7 @@ pub struct ListSection {
 }
 
 impl ListSection {
+    /// An empty section with no header or footer; `id` keys its state.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -397,11 +403,13 @@ impl ListSection {
         self
     }
 
+    /// Adds `row` after the others.
     pub fn row(mut self, row: ListRow) -> Self {
         self.rows.push(row);
         self
     }
 
+    /// Adds `rows` after the others.
     pub fn rows(mut self, rows: impl IntoIterator<Item = ListRow>) -> Self {
         self.rows.extend(rows);
         self
@@ -623,6 +631,7 @@ pub struct ListRow {
 }
 
 impl ListRow {
+    /// An empty, static row; `id` keys its state.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -703,6 +712,7 @@ impl ListRow {
         self
     }
 
+    /// Mutes the row and skips it: no presses, swipes or keyboard focus.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

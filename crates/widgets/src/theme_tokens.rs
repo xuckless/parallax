@@ -28,24 +28,35 @@ pub struct ColorTokens {
     pub surface_foreground: Hsla,
     /// The main action.
     pub primary: Hsla,
+    /// Text and icons on `primary`.
     pub primary_foreground: Hsla,
+    /// `primary` under a hovering pointer.
     pub primary_hover: Hsla,
+    /// `primary` while pressed.
     pub primary_active: Hsla,
     /// A quieter action.
     pub secondary: Hsla,
+    /// Text and icons on `secondary`.
     pub secondary_foreground: Hsla,
+    /// `secondary` under a hovering pointer.
     pub secondary_hover: Hsla,
+    /// `secondary` while pressed.
     pub secondary_active: Hsla,
     /// Quiet backgrounds (disabled controls, tracks) and their text.
     pub muted: Hsla,
+    /// Text on `muted`.
     pub muted_foreground: Hsla,
     /// What a pointer or focus lights up (a ghost button's hover, a menu row).
     pub accent: Hsla,
+    /// Text and icons on `accent`.
     pub accent_foreground: Hsla,
     /// Destructive actions and errors.
     pub danger: Hsla,
+    /// Text and icons on `danger`.
     pub danger_foreground: Hsla,
+    /// `danger` under a hovering pointer.
     pub danger_hover: Hsla,
+    /// `danger` while pressed.
     pub danger_active: Hsla,
     /// Lines around controls and surfaces.
     pub border: Hsla,
@@ -128,9 +139,12 @@ impl ColorTokens {
 /// How big a control is: one row of [`SizeTokens::controls`] each, in this order.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ControlSize {
+    /// The compact row.
     Small,
+    /// The default row.
     #[default]
     Medium,
+    /// The roomy row.
     Large,
 }
 
@@ -220,26 +234,32 @@ pub struct NavMetrics {
     pub large_title_height: Pixels,
     /// The toolbar title's font size, and the large title's (iOS's 17 and 34 pt).
     pub title_font_size: Pixels,
+    /// The large title's font size.
     pub large_title_font_size: Pixels,
     /// Whether the toolbar title is centred (iOS) or sits at the start after the leading item (Material).
     pub center_title: bool,
     /// A bottom tab bar's height (Material's 80 px navigation bar; iOS's is 49) and a navigation rail's width
     /// (Material's 80).
     pub tab_bar_height: Pixels,
+    /// A navigation rail's width.
     pub rail_width: Pixels,
     /// A tab bar item's icon box and label font size (Material's 24 px icons, 12 px labels).
     pub icon_size: Pixels,
+    /// A tab bar item's label font size.
     pub item_label_font_size: Pixels,
     /// The pill behind a selected tab bar item's icon (Material 3's 64 × 32 active indicator).
     pub item_indicator_width: Pixels,
+    /// The selected item's pill height.
     pub item_indicator_height: Pixels,
     /// A tab bar item's badge: its height and least width (Material 3's 16 px large badge).
     pub badge_size: Pixels,
     /// A tab's height in a tab row (Material's 48) and the selected tab's underline thickness (Material 3's 3).
     pub tab_height: Pixels,
+    /// The selected tab's underline thickness.
     pub tab_indicator_thickness: Pixels,
     /// A segmented control's height (iOS's 32) and the gap between its track and the sliding thumb (iOS's 2).
     pub segmented_height: Pixels,
+    /// The gap between a segmented control's track and its thumb.
     pub segmented_inset: Pixels,
 }
 
@@ -278,6 +298,7 @@ pub struct ToggleMetrics {
     pub mark_stroke: Pixels,
     /// A switch's track.
     pub switch_width: Pixels,
+    /// A switch's track height.
     pub switch_height: Pixels,
     /// Gap between a switch's track and its thumb.
     pub switch_inset: Pixels,
@@ -362,9 +383,13 @@ const fn toggle(
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct RadiusTokens {
+    /// Small parts: check boxes, menu and option rows, tabs.
     pub sm: Pixels,
+    /// Controls: buttons, text fields, tooltips, segmented controls.
     pub md: Pixels,
+    /// Surfaces: cards, dialogs, menus, popovers, lists, toasts.
     pub lg: Pixels,
+    /// Pills and circles: switches, slider thumbs, badges, avatars, progress bars.
     pub full: Pixels,
 }
 
@@ -382,8 +407,11 @@ impl RadiusTokens {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct ShadowTokens {
+    /// Slightly raised: cards, tooltips, a segmented thumb.
     pub sm: Vec<BoxShadow>,
+    /// Floating: menus, popovers, select lists.
     pub md: Vec<BoxShadow>,
+    /// Above everything: dialogs, toasts.
     pub lg: Vec<BoxShadow>,
 }
 

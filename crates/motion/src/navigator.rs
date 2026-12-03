@@ -76,7 +76,9 @@ pub struct RouteId(pub(crate) u64);
 /// A route as observers and predicates see it: its id and name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteRef {
+    /// The route's id in its navigator.
     pub id: RouteId,
+    /// The route's name (Flutter's `RouteSettings.name`), if it has one.
     pub name: Option<SharedString>,
 }
 
@@ -84,30 +86,49 @@ pub struct RouteRef {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NavigatorEvent {
+    /// `didPush`: `route` was pushed.
     DidPush {
+        /// The pushed route.
         route: RouteRef,
+        /// The route below it (`previousRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didPop`: `route` was popped.
     DidPop {
+        /// The popped route.
         route: RouteRef,
+        /// The route below it, now uncovered (`previousRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didRemove`: `route` was removed without a pop.
     DidRemove {
+        /// The removed route.
         route: RouteRef,
+        /// The route below it (`previousRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didReplace`: `old` was replaced by `new`.
     DidReplace {
+        /// The route that took its place (`newRoute`).
         new: RouteRef,
+        /// The replaced route (`oldRoute`).
         old: Option<RouteRef>,
     },
+    /// `didChangeTop`: a different route is now on top.
     DidChangeTop {
+        /// The new top route (`topRoute`).
         top: RouteRef,
+        /// The route that was on top before (`previousTopRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didStartUserGesture`: a back gesture started moving `route`.
     DidStartUserGesture {
+        /// The route the gesture moves.
         route: RouteRef,
+        /// The route below it (`previousRoute`).
         previous: Option<RouteRef>,
     },
+    /// `didStopUserGesture`: the last running back gesture ended.
     DidStopUserGesture,
 }
 
@@ -164,6 +185,7 @@ fn payload<R: 'static>(result: R) -> Option<Payload> {
 /// gesture and needs none; which targets turn it on is a row of the behaviour table (`PageTransitions::edge_swipe`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeSwipe {
+    /// No in-navigator edge swipe.
     Off,
     /// A touch drag from the start edge strip ([`BACK_GESTURE_WIDTH`]): the left one, the right one right to left.
     Cupertino,

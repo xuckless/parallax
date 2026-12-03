@@ -51,12 +51,14 @@ pub struct CardMotion {
 }
 
 impl CardMotion {
+    /// The theme's transitions for a card.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
             highlight: motion.hover.clone(),
         }
     }
 
+    /// Moves a pressable card's fill with `transition`.
     pub fn highlight(mut self, transition: impl Into<Transition>) -> Self {
         self.highlight = transition.into();
         self
@@ -103,6 +105,7 @@ pub struct Card {
 }
 
 impl Card {
+    /// An empty, static card; `id` keys its state.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -120,6 +123,7 @@ impl Card {
         }
     }
 
+    /// The header slot at the top (a title).
     pub fn header(mut self, header: impl IntoElement) -> Self {
         self.header = Some(header.into_any_element());
         self
@@ -131,6 +135,7 @@ impl Card {
         self
     }
 
+    /// The footer slot at the bottom (actions).
     pub fn footer(mut self, footer: impl IntoElement) -> Self {
         self.footer = Some(footer.into_any_element());
         self
@@ -145,6 +150,7 @@ impl Card {
         self
     }
 
+    /// Greys a pressable card out and ignores presses on it.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

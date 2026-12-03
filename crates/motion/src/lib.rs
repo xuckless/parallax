@@ -4,7 +4,8 @@
 
 #![warn(missing_docs)]
 
-pub mod curves; // curves.dart + tween.dart: Curve, every Flutter curve, Lerp for GPUI types, Tween
+/// curves.dart + tween.dart: Curve, every Flutter curve, Lerp for GPUI types, Tween.
+pub mod curves;
 pub use curves::{Animatable, Curve, Curves, Lerp, Tween};
 pub mod chain; // flutter_animate chains as data + Reanimated entering/exiting presets, Presence
 pub use chain::{

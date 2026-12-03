@@ -83,11 +83,15 @@ pub enum TextFieldEvent {
 /// `maxLines`), where Enter inserts a line break and `submit` (if any) submits.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LineMode {
+    /// One line; Enter submits.
     Single,
+    /// Wrapped lines; Enter inserts a line break.
     Multi {
+        /// The fewest rows the field shows, even when empty.
         min_rows: usize,
         /// `None` grows without bound (in a scroll view).
         max_rows: Option<usize>,
+        /// The chord that submits; `None` never submits.
         submit: Option<Chord>,
     },
 }
@@ -118,6 +122,8 @@ struct MaxLength {
     enforcement: MaxLengthEnforcement,
 }
 
+/// A text field's state (text, selection, IME composition, configuration), held in an `Entity` and rendered as the
+/// field.
 pub struct TextField {
     /// Element and accessibility id.
     id: SharedString,
@@ -387,12 +393,12 @@ impl TextField {
         self
     }
 
-    /// The text as shown (a masked field's masked text: [`MaskPattern::unmask`] gives what was typed).
     /// Sets the semantics a widget built around the field adds to its node (see `a11y_override`).
     pub(crate) fn set_a11y_override(&mut self, a11y_override: Option<A11yOverride>) {
         self.a11y_override = a11y_override;
     }
 
+    /// The text as shown (a masked field's masked text: [`MaskPattern::unmask`] gives what was typed).
     pub fn text(&self) -> &str {
         &self.content
     }
@@ -465,6 +471,7 @@ impl TextField {
         self.configuration.secure
     }
 
+    /// Switches masked drawing on or off at runtime (a show-password toggle).
     pub fn set_secure(&mut self, secure: bool, window: &mut Window, cx: &mut Context<Self>) {
         let configuration = TextInputConfiguration {
             secure,

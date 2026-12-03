@@ -37,9 +37,13 @@ pub(crate) type ActivateHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TogglePart {
+    /// The box, circle or track.
     Indicator,
+    /// The tick, dash or dot.
     Mark,
+    /// A switch's thumb.
     Thumb,
+    /// The label beside it.
     Label,
 }
 

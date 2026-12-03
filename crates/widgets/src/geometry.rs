@@ -9,9 +9,13 @@
 /// A side of a trigger: where [`crate::Positioner::side`] places a popup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Placement {
+    /// Above the trigger.
     Top,
+    /// Below the trigger.
     Bottom,
+    /// Left of the trigger.
     Left,
+    /// Right of the trigger.
     Right,
 }
 

@@ -25,8 +25,10 @@ pub struct A11yDisabled<E> {
 /// Marks a control's accessibility node disabled while `disabled` is true. Call it at the end of the control's
 /// builder chain.
 pub trait A11yDisabledExt: Sized {
+    /// The control wrapped so its node carries the disabled flag.
     type Output: IntoElement;
 
+    /// Marks the node disabled while `disabled` is true.
     fn a11y_disabled(self, disabled: bool) -> Self::Output;
 }
 

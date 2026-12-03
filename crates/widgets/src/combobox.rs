@@ -154,6 +154,7 @@ impl ComboboxState {
         self
     }
 
+    /// The options, in order.
     pub fn items(&self) -> &[SelectItem] {
         &self.items
     }
@@ -173,6 +174,7 @@ impl ComboboxState {
         self.refresh(window, cx);
     }
 
+    /// The chosen option's index in [`Self::items`].
     pub fn selected_index(&self) -> Option<usize> {
         self.selected
     }
@@ -215,6 +217,7 @@ impl ComboboxState {
         self.refresh(window, cx);
     }
 
+    /// Whether more options are on their way (see `set_loading`).
     pub fn is_loading(&self) -> bool {
         self.surface.loading
     }
@@ -229,6 +232,7 @@ impl ComboboxState {
         self.field.read(cx).text()
     }
 
+    /// Whether the list is open.
     pub fn is_open(&self) -> bool {
         self.surface.popup().is_open()
     }
@@ -440,6 +444,7 @@ pub struct Combobox {
 }
 
 impl Combobox {
+    /// A combobox drawing `state`, which holds its options, field and choice.
     pub fn new(id: impl Into<ElementId>, state: &Entity<ComboboxState>) -> Self {
         Self {
             id: id.into(),
@@ -473,6 +478,7 @@ impl Combobox {
         self
     }
 
+    /// Sets the control size: which row of the theme's `size.controls` it reads. The default is medium.
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = size;
         self

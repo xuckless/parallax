@@ -98,10 +98,12 @@ pub struct SelectItem {
     /// The title of the group the option is in (gpui-kit's `SelectGroup`). Options with the same group sit
     /// together; a new group starts with a divider and, unless its title is empty, a header row.
     pub group: Option<SharedString>,
+    /// Drawn muted; the keyboard skips it and it cannot be chosen.
     pub disabled: bool,
 }
 
 impl SelectItem {
+    /// An option with this label, which is also its value.
     pub fn new(label: impl Into<SharedString>) -> Self {
         let label = label.into();
         Self {
@@ -114,16 +116,19 @@ impl SelectItem {
         }
     }
 
+    /// Sets the value it stands for, when it differs from the label.
     pub fn value(mut self, value: impl Into<SharedString>) -> Self {
         self.value = value.into();
         self
     }
 
+    /// Adds a muted second line under the label.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
     }
 
+    /// Adds a leading glyph or emoji.
     pub fn icon(mut self, icon: impl Into<SharedString>) -> Self {
         self.icon = Some(icon.into());
         self
@@ -203,16 +208,19 @@ impl SelectMotion {
         }
     }
 
+    /// Sets how the list appears.
     pub fn open(mut self, transition: impl Into<Transition>) -> Self {
         self.open = transition.into();
         self
     }
 
+    /// Sets how the list goes away.
     pub fn close(mut self, transition: impl Into<Transition>) -> Self {
         self.close = transition.into();
         self
     }
 
+    /// Sets how the highlight fades in on a newly active option.
     pub fn highlight(mut self, transition: impl Into<Transition>) -> Self {
         self.highlight = transition.into();
         self

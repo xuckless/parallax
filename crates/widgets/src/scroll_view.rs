@@ -485,6 +485,7 @@ struct ScrollViewState {
 }
 
 impl ScrollView {
+    /// An empty vertical scroll view.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

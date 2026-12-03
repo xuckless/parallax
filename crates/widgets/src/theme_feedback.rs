@@ -21,16 +21,22 @@ use crate::{Appearance, ColorTokens, swipe::Dismiss};
 pub enum Status {
     /// No particular status: the surface's colours.
     Neutral,
+    /// Something worth knowing.
     Info,
+    /// Something went well.
     Success,
+    /// Something needs attention.
     Warning,
+    /// Something failed or is destructive.
     Danger,
 }
 
 /// A status's fill and the text on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StatusColor {
+    /// The background.
     pub fill: Hsla,
+    /// Text and icons on `fill`.
     pub foreground: Hsla,
 }
 
@@ -38,10 +44,15 @@ pub struct StatusColor {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct StatusColors {
+    /// [`Status::Neutral`].
     pub neutral: StatusColor,
+    /// [`Status::Info`].
     pub info: StatusColor,
+    /// [`Status::Success`].
     pub success: StatusColor,
+    /// [`Status::Warning`].
     pub warning: StatusColor,
+    /// [`Status::Danger`].
     pub danger: StatusColor,
 }
 
@@ -135,6 +146,7 @@ pub enum SpinnerLook {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SpinnerTokens {
+    /// The look a spinner takes unless it picks one.
     pub look: SpinnerLook,
     /// Diameter (Cupertino's radius 10 → 20).
     pub size: Pixels,
@@ -160,14 +172,17 @@ pub enum SkeletonEffect {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SkeletonTokens {
+    /// How a skeleton shows it is loading.
     pub effect: SkeletonEffect,
     /// One pulse or sweep (gpui-kit pulses over 2 s, flutter_animate sweeps over 1 s).
     pub period: Duration,
     /// The placeholder's fill and the shimmer's band.
     pub fill: Hsla,
+    /// The shimmer's band.
     pub highlight: Hsla,
     /// A text line's height and the gap between lines.
     pub line_height: Pixels,
+    /// The gap between text lines.
     pub line_gap: Pixels,
 }
 
@@ -181,6 +196,7 @@ pub struct BadgeTokens {
     pub height: Pixels,
     /// Padding beside a count's text (Material 3's 4).
     pub padding_x: Pixels,
+    /// A count's or text's font size.
     pub font_size: Pixels,
     /// The largest count shown; above it, `{max}+` (gpui-kit's 99).
     pub max: usize,
@@ -209,12 +225,19 @@ pub struct FeedbackMotionTokens {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct FeedbackTokens {
+    /// Fill and text per status, for toasts and badges.
     pub status: StatusColors,
+    /// Toast size, stacking and duration.
     pub toast: ToastTokens,
+    /// A progress bar's height and endless period.
     pub progress: ProgressTokens,
+    /// The spinner's look, size and timing.
     pub spinner: SpinnerTokens,
+    /// Skeleton effect, colours and line size.
     pub skeleton: SkeletonTokens,
+    /// Badge sizes, cap and colour.
     pub badge: BadgeTokens,
+    /// The feedback widgets' default transitions.
     pub motion: FeedbackMotionTokens,
 }
 

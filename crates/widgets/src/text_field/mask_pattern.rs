@@ -8,6 +8,7 @@ use std::borrow::Cow;
 
 use gpui::SharedString;
 
+/// One position of a shape pattern: the characters it accepts.
 #[derive(Clone, PartialEq, Debug)]
 pub enum MaskToken {
     /// 0 Digit, equivalent to `[0]`
@@ -53,6 +54,7 @@ impl MaskToken {
         matches!(self, MaskToken::Digit)
     }
 
+    /// The character shown for this position before it is typed: the separator itself, else `_`.
     pub fn placeholder(&self) -> char {
         match self {
             MaskToken::Sep(c) => *c,
@@ -79,14 +81,20 @@ impl MaskToken {
     }
 }
 
+/// How a masked field formats what is typed.
 #[derive(Clone, Default)]
 pub enum MaskPattern {
+    /// No mask: text is kept as typed.
     #[default]
     None,
+    /// A fixed shape such as `(999)999-9999`.
     Pattern {
+        /// The pattern as written.
         pattern: SharedString,
+        /// The pattern parsed, one token per position.
         tokens: Vec<MaskToken>,
     },
+    /// A number with grouped digits, such as `1,234.56`.
     Number {
         /// Group separator, e.g. "," or " "
         separator: Option<char>,
@@ -152,6 +160,7 @@ impl MaskPattern {
         }
     }
 
+    /// The pattern with each open position shown as `_` (a shape pattern only).
     pub fn placeholder(&self) -> Option<String> {
         match self {
             Self::Pattern { tokens, .. } => {

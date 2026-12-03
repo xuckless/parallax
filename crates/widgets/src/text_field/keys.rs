@@ -70,7 +70,9 @@ pub enum Unit {
 /// given and inserts a line break on the others.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Chord {
+    /// Enter alone.
     Plain,
+    /// Shift-Enter.
     Shift,
     /// Cmd on Apple hosts, Ctrl elsewhere.
     Secondary,

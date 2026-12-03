@@ -57,7 +57,9 @@ impl Dismiss {
 /// The side of a row a swipe reveals actions on, in logical terms: `Leading` is the left in left-to-right layouts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwipeSide {
+    /// The start edge: left in left-to-right layouts.
     Leading,
+    /// The end edge: right in left-to-right layouts.
     Trailing,
 }
 

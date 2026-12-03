@@ -21,6 +21,7 @@ pub struct PageTransitionElement {
 }
 
 impl PageTransitionElement {
+    /// `page`, painted through `transition` as `route`'s animations stand.
     pub fn new(transition: PageTransition, route: RouteContext, page: AnyElement) -> Self {
         Self {
             transition,

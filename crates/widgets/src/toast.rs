@@ -71,7 +71,9 @@ pub enum ToastPart {
     Surface,
     /// The status glyph, spinner or the app's icon.
     Icon,
+    /// The title text.
     Title,
+    /// The description text under the title.
     Description,
     /// The action button.
     Action,
@@ -105,21 +107,25 @@ impl ToastMotion {
         }
     }
 
+    /// Brings a toast in with `transition`.
     pub fn enter(mut self, transition: impl Into<Transition>) -> Self {
         self.enter = transition.into();
         self
     }
 
+    /// Takes a toast out with `transition`.
     pub fn exit(mut self, transition: impl Into<Transition>) -> Self {
         self.exit = transition.into();
         self
     }
 
+    /// Moves a toast to its new place in the stack with `transition`.
     pub fn reflow(mut self, transition: impl Into<Transition>) -> Self {
         self.reflow = transition.into();
         self
     }
 
+    /// Brings a toast back after a swipe that did not dismiss it with `transition`.
     pub fn settle(mut self, transition: impl Into<Transition>) -> Self {
         self.settle = transition.into();
         self
@@ -145,6 +151,7 @@ pub enum ToastIcon {
 pub enum ToastTimeout {
     /// The theme's `feedback.toast.duration`; with an action, until closed while a screen reader runs (Flutter).
     Theme,
+    /// Goes after this long.
     After(Duration),
     /// Until closed.
     Never,
@@ -153,10 +160,13 @@ pub enum ToastTimeout {
 /// Which way a toast is swiped away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToastSwipe {
+    /// Toward the top edge.
     Up,
+    /// Toward the bottom edge.
     Down,
     /// Toward the start edge: left, or right in right to left.
     Start,
+    /// Toward the end edge: right, or left in right to left.
     End,
     /// Not swipeable.
     Off,
@@ -225,6 +235,7 @@ impl Toast {
         self
     }
 
+    /// A second, longer line of text under the title.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
@@ -236,6 +247,7 @@ impl Toast {
         self
     }
 
+    /// What shows before its text (default: the status's glyph).
     pub fn icon(mut self, icon: ToastIcon) -> Self {
         self.icon = icon;
         self
@@ -257,6 +269,7 @@ impl Toast {
         self
     }
 
+    /// How long it stays (default: the theme's duration).
     pub fn timeout(mut self, timeout: ToastTimeout) -> Self {
         self.timeout = timeout;
         self

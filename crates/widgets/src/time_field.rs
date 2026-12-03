@@ -160,11 +160,17 @@ impl DateOrder {
 /// One editable component of a segmented field (React Aria's segment types).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Segment {
+    /// The year.
     Year,
+    /// The month, 1 to 12.
     Month,
+    /// The day of the month.
     Day,
+    /// The hour, 0 to 23 or 1 to 12.
     Hour,
+    /// The minute.
     Minute,
+    /// The second.
     Second,
     /// AM or PM, present with [`HourCycle::H12`].
     Period,
@@ -202,8 +208,9 @@ pub enum SegmentLabel {
     Name(Segment),
     /// What an empty segment shows: "yyyy", "mm", "dd".
     Placeholder(Segment),
-    /// The period segment's text.
+    /// The period segment's text before noon: "AM".
     Am,
+    /// The period segment's text from noon: "PM".
     Pm,
     /// How screen readers read an empty segment's value (React Aria's "Empty").
     Empty,
@@ -972,6 +979,7 @@ pub struct TimeFieldState {
 }
 
 impl TimeFieldState {
+    /// A field at midnight, to the minute, on a 24-hour clock.
     pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         let segments = cx.new(|cx| Segments::new(SegmentEditor::new(), cx));
         let subscription = cx.subscribe(&segments, |_, segments, _: &SegmentsEdited, cx| {
@@ -991,6 +999,7 @@ impl TimeFieldState {
         self
     }
 
+    /// Changes the precision without emitting an event.
     pub fn set_precision(&mut self, precision: TimePrecision, _: &mut Window, cx: &mut App) {
         self.segments.update(cx, |s, cx| {
             if let Fields::Time { precision: p, .. } = s.editor.fields
@@ -1009,6 +1018,7 @@ impl TimeFieldState {
         self
     }
 
+    /// Changes the hour cycle without emitting an event.
     pub fn set_hour_cycle(&mut self, hour_cycle: HourCycle, _: &mut Window, cx: &mut App) {
         self.segments.update(cx, |s, cx| {
             if s.editor.hour_cycle() != hour_cycle {
@@ -1018,6 +1028,7 @@ impl TimeFieldState {
         });
     }
 
+    /// The time the field shows.
     pub fn time(&self, cx: &App) -> Time {
         self.segments.read(cx).editor.time()
     }
@@ -1065,6 +1076,7 @@ impl TimeFieldState {
         self.segments.read(cx).editor.segment
     }
 
+    /// Moves keyboard focus into the field.
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         let focus = self.segments.read(cx).focus_handle.clone();
         focus.focus(window, cx);
@@ -1132,6 +1144,7 @@ pub enum FieldPart {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SegmentCell {
+    /// Which segment it is.
     pub segment: Segment,
     /// The displayed value (the hour on the field's clock; 0 AM, 1 PM), `None` while empty.
     pub value: Option<u32>,
@@ -1139,6 +1152,7 @@ pub struct SegmentCell {
     pub text: SharedString,
     /// Typing goes to it (it is selected and the field focused).
     pub selected: bool,
+    /// The field is disabled.
     pub disabled: bool,
 }
 
@@ -1375,6 +1389,7 @@ pub struct TimeField {
 }
 
 impl TimeField {
+    /// A field showing `state`; `id` keys its element.
     pub fn new(id: impl Into<ElementId>, state: &Entity<TimeFieldState>) -> Self {
         Self {
             id: id.into(),
@@ -1403,6 +1418,7 @@ impl TimeField {
         self
     }
 
+    /// Greys the field out, skips it on Tab and ignores input.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.look.disabled = disabled;
         self

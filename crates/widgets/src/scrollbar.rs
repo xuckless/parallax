@@ -261,6 +261,7 @@ pub struct ScrollbarMotion {
 }
 
 impl ScrollbarMotion {
+    /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
             show: motion.open.clone(),
@@ -269,16 +270,19 @@ impl ScrollbarMotion {
         }
     }
 
+    /// Sets how the bar fades in.
     pub fn show(mut self, transition: impl Into<Transition>) -> Self {
         self.show = transition.into();
         self
     }
 
+    /// Sets how the bar fades out after the idle time.
     pub fn hide(mut self, transition: impl Into<Transition>) -> Self {
         self.hide = transition.into();
         self
     }
 
+    /// Sets how the thumb widens under the pointer.
     pub fn expand(mut self, transition: impl Into<Transition>) -> Self {
         self.expand = transition.into();
         self
@@ -288,8 +292,11 @@ impl ScrollbarMotion {
 /// Which bars a scrollbar draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScrollbarAxis {
+    /// A vertical bar only.
     Vertical,
+    /// A horizontal bar only.
     Horizontal,
+    /// Both bars.
     Both,
 }
 
@@ -364,6 +371,7 @@ impl Scrollbar {
         }
     }
 
+    /// Sets which bars it draws. The default is vertical.
     pub fn axis(mut self, axis: ScrollbarAxis) -> Self {
         self.axis = axis;
         self

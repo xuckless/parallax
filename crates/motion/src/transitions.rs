@@ -140,7 +140,9 @@ const SPECS: [Spec; 5] = [
 /// put; the navigator blocks input to moving routes instead.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageFrame {
+    /// The page's paint transform, origin at its centre.
     pub transform: PaintTransform,
+    /// The page's opacity, 0 to 1.
     pub opacity: f32,
     /// Painted over the page's bounds behind it, unmoved: Zoom's scrim, fade forwards' background.
     pub backdrop: Option<Hsla>,
@@ -149,6 +151,7 @@ pub struct PageFrame {
 }
 
 impl PageFrame {
+    /// The page painted where it lays out: unmoved, opaque, no backdrop or shadow.
     pub const IDENTITY: Self = Self {
         transform: PaintTransform::IDENTITY,
         opacity: 1.,
@@ -210,8 +213,10 @@ fn translated(translation: Point<Pixels>, opacity: f32) -> PageFrame {
 /// (`Navigator::set_text_direction`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TextDirection {
+    /// Left to right.
     #[default]
     Ltr,
+    /// Right to left: transitions mirror horizontally.
     Rtl,
 }
 
@@ -231,8 +236,11 @@ impl TextDirection {
 /// `Navigator::set_page_transitions` and the `Route` setters override it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageTransitions {
+    /// The page transition routes use.
     pub transition: PageTransition,
+    /// How a back gesture moves the top route.
     pub back_gesture: BackGestureStyle,
+    /// Whether Cupertino's edge drag is on.
     pub edge_swipe: EdgeSwipe,
 }
 

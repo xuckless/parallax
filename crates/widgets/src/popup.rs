@@ -55,6 +55,7 @@ pub struct Popup {
 }
 
 impl Popup {
+    /// The trigger alone, with no popup until [`Self::content`] gives one.
     pub fn new(id: impl Into<ElementId>, trigger: impl IntoElement) -> Self {
         let id = id.into();
         Self {
@@ -107,6 +108,7 @@ impl Popup {
         self
     }
 
+    /// The point on the trigger that `anchor` places the popup at (gpui-kit's corner maths).
     pub fn resolved_corner(anchor: Anchor, trigger_bounds: Bounds<Pixels>) -> Point<Pixels> {
         match anchor {
             Anchor::TopLeft => trigger_bounds.origin,

@@ -55,10 +55,15 @@ pub enum ButtonVariant {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ButtonColors {
+    /// The fill at rest.
     pub rest: Hsla,
+    /// The fill under a hovering pointer.
     pub hover: Hsla,
+    /// The fill while pressed.
     pub active: Hsla,
+    /// Text and icons.
     pub foreground: Hsla,
+    /// The outline.
     pub border: Hsla,
 }
 

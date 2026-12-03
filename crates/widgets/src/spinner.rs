@@ -59,6 +59,7 @@ pub struct SpinnerMotion {
 }
 
 impl SpinnerMotion {
+    /// The theme's transitions and periods.
     pub fn from_theme(motion: &FeedbackMotionTokens, spinner: &SpinnerTokens) -> Self {
         Self {
             value: motion.progress.clone(),
@@ -67,16 +68,19 @@ impl SpinnerMotion {
         }
     }
 
+    /// Sets how a shown value moves to a new one.
     pub fn value(mut self, transition: impl Into<Transition>) -> Self {
         self.value = transition.into();
         self
     }
 
+    /// Sets how long one turn of the spokes takes.
     pub fn spokes_period(mut self, period: Duration) -> Self {
         self.spokes_period = period;
         self
     }
 
+    /// Sets how long the circular look's whole cycle takes.
     pub fn circular_period(mut self, period: Duration) -> Self {
         self.circular_period = period;
         self
@@ -99,6 +103,7 @@ pub struct Spinner {
 }
 
 impl Spinner {
+    /// An endless spinner in the theme's look.
     pub fn new(id: impl Into<ElementId>) -> Self {
         let id = id.into();
         Self {

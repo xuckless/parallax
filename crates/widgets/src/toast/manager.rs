@@ -69,7 +69,9 @@ pub enum Life {
     Queued,
     /// On screen. `remaining` counts down from `since` while nothing pauses it; `None` stays until closed.
     Shown {
+        /// Time left before it goes; `None` stays until closed.
         remaining: Option<Duration>,
+        /// When `remaining` last started counting down.
         since: Instant,
     },
     /// Going: shown until its exit motion ends, then removed by the host.

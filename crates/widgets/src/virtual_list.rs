@@ -115,11 +115,14 @@ pub(crate) fn init(cx: &mut App) {
 /// A row by its section and its place in the section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RowIndex {
+    /// The section, from 0.
     pub section: usize,
+    /// The row's place in its section, from 0.
     pub row: usize,
 }
 
 impl RowIndex {
+    /// Row `row` of section `section`.
     pub fn new(section: usize, row: usize) -> Self {
         Self { section, row }
     }
@@ -389,6 +392,7 @@ impl VirtualListState {
         self
     }
 
+    /// How rows are chosen: not at all, one at a time or many.
     pub fn selection_mode(mut self, mode: SelectionMode) -> Self {
         self.mode = mode;
         self
@@ -415,6 +419,7 @@ impl VirtualListState {
         self.selected.iter().copied()
     }
 
+    /// Whether `row` is chosen.
     pub fn is_selected(&self, row: RowIndex) -> bool {
         self.selected.contains(&row)
     }
@@ -602,6 +607,7 @@ pub struct VirtualList {
 }
 
 impl VirtualList {
+    /// A list showing `state`'s rows; `id` keys its element.
     pub fn new(id: impl Into<ElementId>, state: &Entity<VirtualListState>) -> Self {
         Self {
             id: id.into(),
@@ -684,11 +690,13 @@ impl VirtualList {
         self
     }
 
+    /// Plain, grouped or inset grouped (default plain).
     pub fn list_style(mut self, style: ListStyle) -> Self {
         self.list_style = style;
         self
     }
 
+    /// The lines between rows (default inset).
     pub fn separators(mut self, separators: Separators) -> Self {
         self.separators = separators;
         self

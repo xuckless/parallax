@@ -488,6 +488,7 @@ pub struct Tooltip {
 }
 
 impl Tooltip {
+    /// A tooltip showing `text`, above its trigger by default.
     pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),

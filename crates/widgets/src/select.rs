@@ -66,6 +66,7 @@ impl SelectState {
         }
     }
 
+    /// The options, in order.
     pub fn items(&self) -> &[SelectItem] {
         &self.items
     }
@@ -85,6 +86,7 @@ impl SelectState {
         self.refresh(window, cx);
     }
 
+    /// The chosen option's index in [`Self::items`].
     pub fn selected_index(&self) -> Option<usize> {
         self.selected
     }
@@ -114,10 +116,12 @@ impl SelectState {
         self.refresh(window, cx);
     }
 
+    /// Whether more options are on their way (see `set_loading`).
     pub fn is_loading(&self) -> bool {
         self.surface.loading
     }
 
+    /// Whether the list is open.
     pub fn is_open(&self) -> bool {
         self.surface.popup().is_open()
     }
@@ -282,6 +286,7 @@ pub struct Select {
 pub type RenderValue = Rc<dyn Fn(Option<&SelectItem>, &mut Window, &mut App) -> AnyElement>;
 
 impl Select {
+    /// A select drawing `state`, which holds its options and choice.
     pub fn new(id: impl Into<ElementId>, state: &Entity<SelectState>) -> Self {
         Self {
             id: id.into(),
@@ -326,6 +331,7 @@ impl Select {
         self
     }
 
+    /// Sets the control size: which row of the theme's `size.controls` it reads. The default is medium.
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = size;
         self

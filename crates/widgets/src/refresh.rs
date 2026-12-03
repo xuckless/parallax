@@ -26,10 +26,16 @@ pub enum RefreshState {
     /// No pull: the indicator is hidden.
     Idle,
     /// A drag pulls past the top by `pull`, not yet far enough to refresh.
-    Dragging { pull: Pixels },
+    Dragging {
+        /// How far past the top.
+        pull: Pixels,
+    },
     /// A Material pull went far enough for the indicator to show fully; it refreshes if the finger lifts at or past
     /// the trigger distance (Flutter's `armed`).
-    Armed { pull: Pixels },
+    Armed {
+        /// How far past the top.
+        pull: Pixels,
+    },
     /// The app's refresh runs; the indicator spins.
     Refreshing,
     /// The refresh finished; the indicator goes away, then the state is `Idle`.
