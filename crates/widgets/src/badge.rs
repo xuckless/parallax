@@ -16,13 +16,13 @@
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
     RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, relative,
+    prelude::FluentBuilder as _,
 };
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, Customize, LayoutDirection, PartStyles, State, StateStyle, Status,
-    StyledExt as _, animate::Tracked,
+    ActiveTheme as _, Customize, LayoutDirection, State, StateStyle, Status, StyleSheet,
+    StyledExt as _, animate::Tracked, theme_text::Typeset as _,
 };
 
 /// What a badge shows.
@@ -101,7 +101,7 @@ pub struct Badge<E: StatefulInteractiveElement + IntoElement + 'static> {
     id: ElementId,
     child: E,
     style: StyleRefinement,
-    parts: PartStyles<BadgePart>,
+    parts: StyleSheet<BadgePart>,
     content: BadgeContent,
     corner: BadgeCorner,
     max: Option<usize>,
@@ -117,7 +117,7 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> Badge<E> {
             id: id.into(),
             child,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             content,
             corner: BadgeCorner::TopEnd,
             max: None,
@@ -191,6 +191,7 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> RenderOnce for Badge
             .status
             .of(self.status.unwrap_or(tokens.status));
         let reduce = theme.motion.reduce_motion;
+        let parts = theme.styles.badge.then(&self.parts);
         let motion = BadgeMotion::from_theme(&theme.motion);
         let motion = match self.motion {
             Some(build) => build(motion),
@@ -254,17 +255,16 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> RenderOnce for Badge
                 .rounded(theme.radius.full)
                 .bg(color.fill)
                 .text_color(color.foreground)
-                .text_size(tokens.font_size * cx.text_scale_factor())
-                .line_height(relative(1.))
+                .typeset(theme.text.caption_small, cx.text_scale_factor())
                 .opacity(opacity)
                 .when_some(text, |this, text| {
                     this.child(
                         div()
                             .child(text)
-                            .refine_style(&self.parts.resolve(BadgePart::Label, &[])),
+                            .refine_style(&parts.resolve(BadgePart::Label, &[])),
                     )
                 })
-                .refine_style(&self.parts.resolve(BadgePart::Badge, &[]))
+                .refine_style(&parts.resolve(BadgePart::Badge, &[]))
                 .into_any_element()
         });
         // The badge hangs from a zero-width box beside the child, on the corner's side, so it follows the child's

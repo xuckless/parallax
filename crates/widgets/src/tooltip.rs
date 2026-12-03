@@ -31,10 +31,12 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, PartStyles, Placement, Positioner, Root, RootPlugin,
+    ActiveTheme as _, Customize, MotionTokens, Placement, Positioner, Root, RootPlugin, StyleSheet,
     StyledExt as _,
     measure::measure,
     pointer::{hover_by_touch, press_by_touch},
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
 };
 
 /// Deferred paint priority of the tooltip: above popups and dialogs.
@@ -324,7 +326,9 @@ impl Render for TooltipLayer {
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let metrics = size.control(crate::ControlSize::Small);
-        let (surface, shadow) = (theme.material.surface.fill(), theme.shadow.sm.clone());
+        let (text, scale) = (theme.text.label_small, cx.text_scale_factor());
+        let (surface, shadow) = (theme.material.tooltip, theme.shadow.sm.clone());
+        let parts = theme.styles.tooltip.then(&info.parts);
         let layer = cx.weak_entity();
         deferred(
             div().child(
@@ -345,9 +349,9 @@ impl Render for TooltipLayer {
                             })
                             .aria_label(info.text.clone())
                             .opacity(reveal)
-                            .bg(surface)
+                            .material(surface)
                             .text_color(colors.surface_foreground)
-                            .text_size(metrics.font_size)
+                            .typeset(text, scale)
                             .border(size.border_width)
                             .border_color(colors.border)
                             .rounded(radius.md)
@@ -357,9 +361,7 @@ impl Render for TooltipLayer {
                             // Long text wraps instead of running off the window.
                             .max_w(size.tooltip_max_width)
                             .refine_style(
-                                &info
-                                    .parts
-                                    .resolve(TooltipPart::Surface, &[crate::State::Open]),
+                                &parts.resolve(TooltipPart::Surface, &[crate::State::Open]),
                             )
                             .on_hover(move |hovered, window, cx| {
                                 if hover_by_touch(window) {
@@ -387,7 +389,7 @@ struct TriggerInfo {
     pressed: bool,
     /// This trigger's show delay, if not the theme's.
     show_delay: Option<Duration>,
-    parts: PartStyles<TooltipPart>,
+    parts: StyleSheet<TooltipPart>,
     motion: TooltipMotion,
 }
 
@@ -415,7 +417,7 @@ impl TriggerState {
             bounds: Rc::default(),
             pressed: false,
             show_delay: None,
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: TooltipMotion::from_theme(&cx.theme().motion),
         }));
         let (weak, trigger) = (cx.weak_entity(), cx.entity_id());
@@ -483,7 +485,7 @@ pub struct Tooltip {
     placement: Placement,
     show_delay: Option<Duration>,
     style: StyleRefinement,
-    parts: PartStyles<TooltipPart>,
+    parts: StyleSheet<TooltipPart>,
     motion: Option<Customize<TooltipMotion>>,
     trigger: Option<AnyElement>,
 }
@@ -498,7 +500,7 @@ impl Tooltip {
             placement: Placement::Top,
             show_delay: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             trigger: None,
         }

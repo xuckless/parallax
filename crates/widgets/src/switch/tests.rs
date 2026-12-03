@@ -13,7 +13,7 @@ use super::*;
 use crate::{
     LabelSide, LayoutDirection, Theme,
     button::tests::{press, tap, touch},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
     toggle_control::tests::{act, node},
 };
 
@@ -463,3 +463,27 @@ type Configure = fn(Switch) -> Switch;
 
 /// What a drag row expects the switch to report.
 type Reported = &'static [(bool, bool)];
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.switch` takes effect, and the app's own row
+/// beats it. (row, configure, expected track height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    use crate::{ThemeStyles, TogglePart};
+    let rows: [(&str, Configure, f32); 2] = [
+        ("the sheet's row", |s| s, 30.),
+        (
+            "the app's row beats it",
+            |s| s.part(TogglePart::Indicator, |s| s.h(px(40.))),
+            40.,
+        ),
+    ];
+    for (row, configure, height) in rows {
+        let (cx, _) = restyled(cx, false, configure);
+        redraw_with_sheet(cx, |s| ThemeStyles {
+            switch: s.switch.part(TogglePart::Indicator, |s| s.h(px(30.))),
+            ..s
+        });
+        let bounds = cx.debug_bounds("switch-track").expect("track");
+        assert_eq!(bounds.size.height, px(height), "{row}");
+    }
+}

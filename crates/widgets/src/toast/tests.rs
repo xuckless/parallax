@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use super::*;
-use crate::test_support::init_with_theme;
+use crate::test_support::{init_with_theme, redraw_with_sheet};
 
 /// App content: one focusable button, where focus starts.
 struct Content {
@@ -658,5 +658,40 @@ fn a_press_on_a_toast_stays_on_the_toast(cx: &mut TestAppContext) {
         cx.simulate_click(at, Modifiers::default());
         frames(cx, 32);
         assert_eq!(*presses.borrow(), want, "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.toast` takes effect, and the app's own row (for
+/// every toast, then the toast's own) beats it. (name, the app's rows, the toast's (width, height))
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows = [
+        ("the sheet's rows", false, (px(280.), px(110.))),
+        ("the app's rows beat them", true, (px(320.), px(130.))),
+    ];
+    for (name, own, (width, height)) in rows {
+        let (cx, _) = harness(cx);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            toast: s
+                .toast
+                .part(ToastPart::Region, |s| s.w(px(280.)))
+                .part(ToastPart::Surface, |s| s.min_h(px(110.))),
+            ..s
+        });
+        if own {
+            cx.update(|window, cx| {
+                Toasts::configure(window, cx, |c| c.part(ToastPart::Region, |s| s.w(px(320.))))
+                    .expect("a Root")
+            });
+        }
+        let toast = Toast::new("Sheeted").id("a").timeout(ToastTimeout::Never);
+        show(
+            cx,
+            match own {
+                true => toast.part(ToastPart::Surface, |s| s.min_h(px(130.))),
+                false => toast,
+            },
+        );
+        assert_eq!(bounds(cx, "a").size, gpui::size(width, height), "{name}");
     }
 }

@@ -120,7 +120,7 @@ impl RenderOnce for Checkbox {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = self.state;
         let toggled = state.toggled();
-        let look = self.core.look(toggled, window, cx);
+        let look = self.core.look(toggled, |s| &s.checkbox, window, cx);
         let filled = state != CheckboxState::Unchecked;
         // The mark that fades out after an uncheck is the one last shown.
         let last = window.use_keyed_state((self.core.id.clone(), "mark"), cx, |_, _| state);

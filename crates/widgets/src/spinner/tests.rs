@@ -10,7 +10,7 @@ use gpui::{
 
 use super::*;
 use crate::{
-    test_support::{endless_frame, init_with_theme},
+    test_support::{endless_frame, init_with_theme, redraw_with_sheet},
     theme_feedback::SpinnerLook,
 };
 
@@ -217,5 +217,30 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         cx.executor().advance_clock(Duration::from_millis(300));
         frames_asked(cx);
         assert_eq!(frames_asked(cx) > 0, moving, "long value transition {long}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.spinner` takes effect, and the app's own row
+/// beats it. (name, the app's row, indicator width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows = [
+        ("the sheet's row", false, px(20.)),
+        ("the app's row beats it", true, px(30.)),
+    ];
+    for (name, own, indicator) in rows {
+        let cx = harness(cx, move || {
+            Spinner::new("styled")
+                .size(px(48.))
+                .value(Some(0.5))
+                .when(own, |s| s.part(SpinnerPart::Indicator, |s| s.size(px(30.))))
+                .into_any_element()
+        });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            spinner: s.spinner.part(SpinnerPart::Indicator, |s| s.size(px(20.))),
+            ..s
+        });
+        let part = cx.debug_bounds("spinner-indicator").expect("its indicator");
+        assert_eq!(part.size.width, indicator, "{name}");
     }
 }

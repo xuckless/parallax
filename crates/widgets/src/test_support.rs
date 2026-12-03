@@ -6,13 +6,24 @@ use std::time::Duration;
 use gpui::{App, VisualTestContext};
 use parallax_platform::{Target, behaviour::behaviour};
 
-use crate::{Appearance, Theme};
+use crate::{ActiveTheme as _, Appearance, Theme, ThemeStyles};
 
 /// `crate::init` plus the neutral light theme with Linux's behaviour row (48 px touch targets).
 pub(crate) fn init_with_theme(cx: &mut App) {
     crate::init(cx);
     let row = behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
     Theme::neutral(Appearance::Light, row).set(cx);
+}
+
+/// Fills the theme's sheet with `sheet` and redraws the window: the theme-sheet contract rows
+/// (docs/widgets-styling.md), after a widget harness drew with the neutral theme.
+pub(crate) fn redraw_with_sheet(cx: &mut VisualTestContext, sheet: fn(ThemeStyles) -> ThemeStyles) {
+    cx.update(|window, cx| {
+        let mut theme = cx.theme().clone();
+        theme.styles = sheet(theme.styles);
+        theme.set(cx);
+        window.draw(cx).clear(cx);
+    });
 }
 
 /// One display frame 16 ms on, as a display would deliver it: (frames the window asked for after a draw, paint

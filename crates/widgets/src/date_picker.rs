@@ -32,7 +32,7 @@ use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, Calendar, CalendarEvent, CalendarItemKind,
     CalendarState, ControlSize, Customize, Date, DateBounds, DateField, DateFieldEvent,
     DateFieldState, DateOrder, DateTime, Detent, HourCycle, Matcher, Modals, MotionTokens,
-    PartStyles, Placement, Popover, PopoverPart, SegmentLabel, State, StateStyle, StyledExt as _,
+    Placement, Popover, PopoverPart, SegmentLabel, State, StateStyle, StyleSheet, StyledExt as _,
     TimeField, TimeFieldEvent, TimeFieldState, TimePrecision,
 };
 
@@ -686,7 +686,7 @@ struct PanelContent {
     day_name: Option<DayNamer>,
     calendar_customizer: Option<CalendarCustomizer>,
     presets: Vec<(DateRangePreset, Option<SharedString>)>,
-    parts: PartStyles<DatePickerPart>,
+    parts: StyleSheet<DatePickerPart>,
     /// The time field, its row label and id, when the popup edits a time.
     time: Option<(Entity<TimeFieldState>, SharedString, Option<SharedString>)>,
     time_customizer: Option<TimeCustomizer>,
@@ -797,7 +797,7 @@ pub struct DatePicker {
     accessibility_id: Option<SharedString>,
     focus_handle: Option<FocusHandle>,
     style: StyleRefinement,
-    parts: PartStyles<DatePickerPart>,
+    parts: StyleSheet<DatePickerPart>,
     motion: Option<Customize<DatePickerMotion>>,
     value: Option<ValueSlot>,
     calendar: Option<CalendarCustomizer>,
@@ -828,7 +828,7 @@ impl DatePicker {
             accessibility_id: None,
             focus_handle: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             value: None,
             calendar: None,
@@ -1006,7 +1006,9 @@ impl Styled for DatePicker {
 }
 
 impl RenderOnce for DatePicker {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.date_picker.then(&self.parts);
         let gap = cx.theme().size.control(ControlSize::Medium).gap;
         let motion = DatePickerMotion::from_theme(&cx.theme().motion);
         let motion = match self.motion {

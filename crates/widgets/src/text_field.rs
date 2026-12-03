@@ -44,7 +44,7 @@ use parallax_motion::Motion;
 use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_behaviour};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::state_style::{PartStyles, State};
+use crate::state_style::{State, StyleSheet};
 use crate::{ActiveTheme as _, StyledExt as _};
 use blink_cursor::BlinkCursor;
 use element::{Shaped, ShapedField, TextElement};
@@ -151,7 +151,7 @@ pub struct TextField {
     trailing: Option<Slot>,
     /// The app's styles: the root box's, and per part and state.
     style: StyleRefinement,
-    parts: PartStyles<TextFieldPart>,
+    parts: StyleSheet<TextFieldPart>,
     motion: Option<Box<dyn Fn(TextFieldMotion) -> TextFieldMotion>>,
     /// A widget built around the field adds its semantics to the field's node (an editable combobox's role and
     /// states belong on the focused input, APG): run last on the node's element.
@@ -237,7 +237,7 @@ impl TextField {
             leading: None,
             trailing: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             a11y_override: None,
             selection: Selection::default(),
@@ -566,8 +566,9 @@ impl TextField {
     /// The painted parts' values: the theme's, then the app's part styles.
     fn part_looks(&self, window: &Window, cx: &App) -> PartLooks {
         let look = look::tokens(cx, self.editing);
+        let parts = cx.theme().styles.text_field.then(&self.parts);
         let states = self.states(window);
-        let caret = self.parts.resolve(TextFieldPart::Caret, &states);
+        let caret = parts.resolve(TextFieldPart::Caret, &states);
         let caret_width = caret
             .size
             .width
@@ -587,7 +588,7 @@ impl TextField {
                 .unwrap_or(look.placeholder),
             caret: parts::background(&caret).unwrap_or(look.accent),
             caret_width,
-            selection: parts::background(&self.parts.resolve(TextFieldPart::Selection, &states))
+            selection: parts::background(&parts.resolve(TextFieldPart::Selection, &states))
                 .unwrap_or(look.selection),
         }
     }
@@ -1401,6 +1402,7 @@ impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.listen_for_focus(window, cx);
         let look = look::tokens(cx, self.editing);
+        let parts = cx.theme().styles.text_field.then(&self.parts);
         let motion = self.resolved_motion(cx);
         if self.blink.read(cx).policy() != motion.caret_blink {
             self.blink
@@ -1483,7 +1485,7 @@ impl Render for TextField {
                 div()
                     .flex_none()
                     .child(slot(window, cx))
-                    .refine_style(&self.parts.resolve(part, &states))
+                    .refine_style(&parts.resolve(part, &states))
             })
         };
         let leading = slot(&self.leading, TextFieldPart::Leading, window, cx);
@@ -1530,7 +1532,7 @@ impl Render for TextField {
                         .flex_1()
                         .min_w_0()
                         .child(TextElement { field: cx.entity() })
-                        .refine_style(&self.parts.resolve(TextFieldPart::Input, &states)),
+                        .refine_style(&parts.resolve(TextFieldPart::Input, &states)),
                     )
                     .children(match self.line_mode() {
                         LineMode::Single => None,
@@ -1542,7 +1544,7 @@ impl Render for TextField {
                     }),
             )
             .children(trailing)
-            .refine_style(&self.parts.resolve(TextFieldPart::Field, &states));
+            .refine_style(&parts.resolve(TextFieldPart::Field, &states));
         // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error.
         let helper = match (&self.error, &self.description) {
             (Some(error), _) => Some(
@@ -1550,13 +1552,13 @@ impl Render for TextField {
                     .text_color(look.danger)
                     .opacity(error_opacity)
                     .child(error.clone())
-                    .refine_style(&self.parts.resolve(TextFieldPart::ErrorText, &states)),
+                    .refine_style(&parts.resolve(TextFieldPart::ErrorText, &states)),
             ),
             (None, Some(description)) => Some(
                 div()
                     .text_color(look.helper)
                     .child(description.clone())
-                    .refine_style(&self.parts.resolve(TextFieldPart::HelperText, &states)),
+                    .refine_style(&parts.resolve(TextFieldPart::HelperText, &states)),
             ),
             (None, None) => None,
         }

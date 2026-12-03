@@ -55,10 +55,12 @@ use parallax_motion::{
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, FocusTrapElement as _,
-    LayoutDirection, MotionTokens, PartStyles, Placement, Root, RootPlugin, State, StyledExt as _,
+    LayoutDirection, MotionTokens, Placement, Root, RootPlugin, State, StyleSheet, StyledExt as _,
     actions::{Cancel, Confirm},
     measure::measure,
     pointer::press_by_touch,
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
 };
 
 const CONTEXT: &str = "Dialog";
@@ -286,7 +288,7 @@ pub struct Dialog {
     header: Option<AnyElement>,
     close_icon: Option<AnyElement>,
     style: StyleRefinement,
-    parts: PartStyles<DialogPart>,
+    parts: StyleSheet<DialogPart>,
     motion: Option<Customize<DialogMotion>>,
     on_ok: Decision,
     on_cancel: Decision,
@@ -319,7 +321,7 @@ impl Dialog {
             header: None,
             close_icon: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             on_ok: Rc::new(|_, _| true),
             on_cancel: Rc::new(|_, _| true),
@@ -1607,7 +1609,12 @@ impl LayerView {
         } = self;
         let (mouse_dragging, dragging) =
             (matches!(drag, SheetDrag::Mouse(_)), drag.moving().is_some());
-        let parts = dialog.parts;
+        let parts = cx
+            .theme()
+            .styles
+            .dialog
+            .of(dialog.presentation)
+            .then(&dialog.parts);
         // The states the parts key on, one list for the whole dialog.
         let states: Vec<State> = [(!closing, State::Open), (dragging, State::Pressed)]
             .into_iter()
@@ -1616,13 +1623,15 @@ impl LayerView {
         let style = |part| parts.resolve(part, &states);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-        let (surface_fill, scrim, shadow) = (
-            theme.material.surface.fill(),
-            theme.material.scrim.fill(),
-            theme.shadow.lg.clone(),
-        );
-        let title_metrics = size.control(ControlSize::Large);
+        // Presentation → surface role: a centred dialog is `surface`, a sheet `sheet`.
+        let surface = match dialog.presentation {
+            Presentation::Center => theme.material.surface,
+            Presentation::Sheet(_) => theme.material.sheet,
+        };
+        let (scrim, shadow) = (theme.material.scrim, theme.shadow.lg.clone());
         let body_metrics = size.control(ControlSize::Medium);
+        let (title_role, body_role, scale) =
+            (theme.text.title, theme.text.body, cx.text_scale_factor());
         let row = dialog.kind.row();
         let weak = modals.downgrade();
         let Geometry {
@@ -1721,7 +1730,7 @@ impl LayerView {
             .debug_selector(move || format!("scrim-{id}"))
             .absolute()
             .inset_0()
-            .bg(scrim)
+            .material(scrim)
             .opacity(reveal.min(1.) * dimmed)
             .refine_style(&style(DialogPart::Scrim))
             .when(modal, |this| {
@@ -1781,8 +1790,7 @@ impl LayerView {
         let title = dialog.header.or_else(|| {
             dialog.title.clone().map(|title| {
                 div()
-                    .text_size(title_metrics.font_size)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .typeset(title_role, scale)
                     .refine_style(&style(DialogPart::Title))
                     .child(title)
                     .into_any_element()
@@ -1946,9 +1954,9 @@ impl LayerView {
                     .w(dialog.size.unwrap_or(metrics.sheet_size.into()))
                     .max_w(host_size.width),
             })
-            .bg(surface_fill)
+            .material(surface)
             .text_color(colors.surface_foreground)
-            .text_size(body_metrics.font_size)
+            .typeset(body_role, scale)
             .border_color(colors.border)
             .map(|this| match (&sheet, detached) {
                 (Some(row), false) => (row.inner)(this, size.border_width, radius.lg),

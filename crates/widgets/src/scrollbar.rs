@@ -26,7 +26,7 @@ use parallax_motion::{Motion, Transition};
 use web_time::Instant;
 
 use crate::{
-    ActiveTheme as _, Customize, LayoutDirection, MotionTokens, PartStyles, State, StyledExt as _,
+    ActiveTheme as _, Customize, LayoutDirection, MotionTokens, State, StyleSheet, StyledExt as _,
 };
 
 /// A scroll position a scrollbar reads and sets (gpui-kit's `ScrollbarHandle`).
@@ -353,7 +353,7 @@ pub struct Scrollbar {
     axis: ScrollbarAxis,
     mode: Option<ScrollbarMode>,
     style: StyleRefinement,
-    parts: PartStyles<ScrollbarPart>,
+    parts: StyleSheet<ScrollbarPart>,
     motion: Option<Customize<ScrollbarMotion>>,
 }
 
@@ -366,7 +366,7 @@ impl Scrollbar {
             axis: ScrollbarAxis::Vertical,
             mode: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
         }
     }
@@ -431,7 +431,9 @@ fn bar_geometry(
 }
 
 impl RenderOnce for Scrollbar {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.scrollbar.then(&self.parts);
         let theme = cx.theme();
         let (colors, lists) = (theme.colors, theme.lists);
         let reduce_motion = theme.motion.reduce_motion;
@@ -588,7 +590,7 @@ fn bar(
     mode: ScrollbarMode,
     thumb_color: Hsla,
     track_color: Hsla,
-    parts: &PartStyles<ScrollbarPart>,
+    parts: &StyleSheet<ScrollbarPart>,
     states: &[State],
     state: Entity<ScrollbarState>,
     handle: Rc<dyn ScrollbarHandle>,
@@ -596,6 +598,7 @@ fn bar(
 ) -> gpui::Stateful<gpui::Div> {
     let thumb_length = geometry.length;
     let thumb = div()
+        .debug_selector(|| "scrollbar-thumb".into())
         .absolute()
         .rounded(width / 2.)
         .bg(thumb_color)

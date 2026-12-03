@@ -8,7 +8,10 @@ use gpui::{
 };
 
 use super::*;
-use crate::{button::tests::touch, test_support::init_with_theme};
+use crate::{
+    button::tests::touch,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 /// gpui-kit's `full_track_thumb_does_not_reset_the_scroll_offset` and
 /// `thumb_geometry_maps_content_viewport_to_padded_track`.
@@ -331,5 +334,53 @@ impl Render for SlowHide {
                     .mode(ScrollbarMode::Scrolling)
                     .motion(move |motion| motion.hide(slow.clone())),
             )
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.scrollbar` takes effect, and the app's own row
+/// beats it. (name, the app's row, the thumb's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    struct Sheeted {
+        handle: ScrollHandle,
+        own: bool,
+    }
+    impl Render for Sheeted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .relative()
+                .size(px(100.))
+                .child(
+                    div()
+                        .id("scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.handle)
+                        .child(div().w_full().h(px(500.))),
+                )
+                .child(
+                    Scrollbar::new("bar", &self.handle)
+                        .mode(ScrollbarMode::Always)
+                        .when(self.own, |bar| {
+                            bar.part(ScrollbarPart::Thumb, |s| s.w(px(12.)))
+                        }),
+                )
+        }
+    }
+    let rows = [
+        ("the sheet's row", false, px(8.)),
+        ("the app's row beats it", true, px(12.)),
+    ];
+    for (name, own, width) in rows {
+        cx.update(init_with_theme);
+        let handle = ScrollHandle::new();
+        let (_, cx) = cx.add_window_view(move |_, _| Sheeted { handle, own });
+        draw(cx);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            scrollbar: s.scrollbar.part(ScrollbarPart::Thumb, |s| s.w(px(8.))),
+            ..s
+        });
+        let thumb = cx.debug_bounds("scrollbar-thumb").expect("the thumb");
+        assert_eq!(thumb.size.width, width, "{name}");
     }
 }

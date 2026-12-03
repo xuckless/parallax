@@ -6,7 +6,10 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use gpui::{AnyElement, Context, Render, TestAppContext, VisualTestContext, px, size};
 
 use super::*;
-use crate::{Button, test_support::init_with_theme};
+use crate::{
+    Button,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 type Build = Rc<dyn Fn() -> AnyElement>;
 
@@ -230,5 +233,33 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
         assert_eq!(frames > 0, moving, "long fade {long}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.badge` takes effect, and the app's own row beats
+/// it. (name, the app's row, badge width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, bool, f32); 2] = [
+        ("the sheet's row", false, 30.),
+        ("the app's row beats it", true, 40.),
+    ];
+    for (name, own, width) in rows {
+        let cx = harness(cx, move || {
+            inbox(BadgeContent::Count(7))
+                .when(own, |badge| {
+                    badge.part(BadgePart::Badge, |s| s.min_w(px(40.)))
+                })
+                .into_any_element()
+        });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            badge: s.badge.part(BadgePart::Badge, |s| s.min_w(px(30.))),
+            ..s
+        });
+        assert_eq!(
+            cx.debug_bounds("badge").expect("badge").size.width,
+            px(width),
+            "{name}"
+        );
     }
 }

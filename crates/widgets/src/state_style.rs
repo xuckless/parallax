@@ -1,7 +1,7 @@
 // Ported from longbridge/gpui-kit crates/base/src/state_style.rs @ 57db94a. Copyright 2024 - 2026 Longbridge.
 // Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
-// Added: the part × state table (`State`, `PartStyles`) and the motion override (`Customize`) every widget shares,
+// Added: the part × state table (`State`, `StyleSheet`) and the motion override (`Customize`) every widget shares,
 // generalising gpui-base's per-widget semantic style structs. See docs/widgets-styling.md.
 
 //! App overrides for a widget's look: a style per part and per (part, state), layered in one fixed order, and the
@@ -15,7 +15,7 @@ pub(crate) type Customize<T> = std::rc::Rc<dyn Fn(T) -> T>;
 
 /// The styling contract's builders on a widget, one signature everywhere (docs/widgets-styling.md): `part`,
 /// `part_state` and, when the widget animates, `motion`. Arguments: the widget type, its part enum, the path of its
-/// `PartStyles` field, the `part_state` doc (which states the widget sets), then optionally its motion type, the path
+/// `StyleSheet` field, the `part_state` doc (which states the widget sets), then optionally its motion type, the path
 /// of its `Option<Customize<…>>` field and the `motion` doc.
 macro_rules! stylable {
     ($ty:ty, $part:ty, $($parts:ident).+, $states:literal $(,)?) => {
@@ -94,20 +94,25 @@ pub enum State {
     Disabled,
 }
 
-/// An app's styles for a widget's parts: one per part, and one per (part, state). `P` is the widget's
-/// `<Widget>Part` enum. Built with `.part(…)` and `.part_state(…)` on the widget, read when it renders.
-pub(crate) struct PartStyles<P> {
+/// Styles for a widget's parts: one per part, and one per (part, state). `P` is the widget's `<Widget>Part` enum.
+///
+/// One type holds an app's styles for one widget (built with `.part(…)` and `.part_state(…)` on the widget) and the
+/// theme's sheet for every widget of a kind (`theme.styles`, [`ThemeStyles`](crate::ThemeStyles)), like Flutter's
+/// component themes and MUI's `styleOverrides`. A widget layers its theme look, then the theme's sheet, then the
+/// app's instance styles (docs/widgets-styling.md).
+#[derive(Clone, Debug)]
+pub struct StyleSheet<P> {
     // (part, state or none for the part's base style, style); a few rows, so a list beats a map.
     rows: Vec<(P, Option<State>, StyleRefinement)>,
 }
 
-impl<P> Default for PartStyles<P> {
+impl<P> Default for StyleSheet<P> {
     fn default() -> Self {
         Self { rows: Vec::new() }
     }
 }
 
-impl<P: Copy + Eq> PartStyles<P> {
+impl<P: Copy + Eq> StyleSheet<P> {
     /// Refines `part` in every state.
     pub fn part(self, part: P, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
         self.push(part, None, build)
@@ -148,6 +153,14 @@ impl<P: Copy + Eq> PartStyles<P> {
         resolve_style(keyed(None).chain(active.into_iter().flat_map(|state| keyed(Some(state)))))
     }
 
+    /// `style` as `part`'s base row: a widget's GPUI `Styled` instance style, layered after the theme's sheet and
+    /// before the app's part rows when it styles the element `part` is drawn on.
+    pub(crate) fn instance(part: P, style: &StyleRefinement) -> Self {
+        Self {
+            rows: vec![(part, None, style.clone())],
+        }
+    }
+
     /// These rows, then `over`'s: where both style a key, `over` wins (an app's per-instance styles over a shared set).
     pub fn then(&self, over: &Self) -> Self {
         Self {
@@ -157,8 +170,8 @@ impl<P: Copy + Eq> PartStyles<P> {
 
     /// `part`'s rows, in every state, as `to` of another widget: an app's style for this widget's part carried onto
     /// the widget that draws it (a calendar day drawn by a `Button` takes the day's styles as `ButtonPart::Surface`).
-    pub fn forward<Q: Copy>(&self, part: P, to: Q) -> PartStyles<Q> {
-        PartStyles {
+    pub(crate) fn forward<Q: Copy>(&self, part: P, to: Q) -> StyleSheet<Q> {
+        StyleSheet {
             rows: self
                 .rows
                 .iter()
@@ -238,7 +251,7 @@ mod tests {
     /// whatever order the widget lists them in; another part's rows never apply.
     #[test]
     fn part_styles_layer_base_then_states_in_order() {
-        let styles = PartStyles::default()
+        let styles = StyleSheet::default()
             .part_state(Part::Surface, State::Disabled, |s| s.opacity(0.5))
             .part(Part::Surface, |s| s.opacity(0.9).border_1())
             .part_state(Part::Surface, State::Hovered, |s| s.opacity(0.8))
@@ -285,11 +298,11 @@ mod tests {
         enum Other {
             Surface,
         }
-        let shared = PartStyles::default()
+        let shared = StyleSheet::default()
             .part(Part::Surface, |s| s.opacity(0.9).border_1())
             .part_state(Part::Surface, State::Pressed, |s| s.opacity(0.7))
             .part(Part::Label, |s| s.opacity(0.1));
-        let own = PartStyles::default().part(Part::Surface, |s| s.opacity(0.8));
+        let own = StyleSheet::default().part(Part::Surface, |s| s.opacity(0.8));
         let layered = shared.then(&own);
         let forwarded = shared.forward(Part::Surface, Other::Surface);
         let rows: [(&str, StyleRefinement, Option<f32>); 6] = [
@@ -337,6 +350,36 @@ mod tests {
                 .is_some(),
             "then: the shared base's other fields stay"
         );
+    }
+
+    /// G14: a part's material per state, already expressible: a slider thumb that turns to glass while pressed
+    /// (dragged) and back. (name, active states, the thumb's backdrop)
+    #[test]
+    fn a_part_turns_to_glass_in_a_state() {
+        use crate::SliderPart;
+        use gpui::{Backdrop, BackdropMaterial};
+        let lens = BackdropMaterial::clear();
+        let styles = StyleSheet::default()
+            .part(SliderPart::Thumb, |s| s.opacity(1.))
+            .part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(lens));
+        let rows: [(&str, &[State], Option<Backdrop>); 3] = [
+            ("at rest: solid", &[], None),
+            (
+                "pressed: glass",
+                &[State::Pressed],
+                Some(Backdrop::Material(lens)),
+            ),
+            (
+                "pressed while focused: still glass",
+                &[State::FocusVisible, State::Pressed],
+                Some(Backdrop::Material(lens)),
+            ),
+        ];
+        for (name, active, backdrop) in rows {
+            let style = styles.resolve(SliderPart::Thumb, active);
+            assert_eq!(style.backdrop, backdrop, "{name}");
+            assert_eq!(style.opacity, Some(1.), "{name}: the base row stays");
+        }
     }
 
     /// gpui-base's four `resolve_style` tests as rows: (name, instance, active states, expected opacity).

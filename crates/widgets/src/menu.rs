@@ -62,8 +62,10 @@ use crate::{
     root::advance_focus,
     root::{Tab, TabPrev},
     roving,
-    state_style::{Customize, PartStyles, State, StateStyle},
+    state_style::{Customize, State, StateStyle, StyleSheet},
     styled::StyledExt as _,
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
     theme_tokens::{ColorTokens, MotionTokens},
     tooltip::TooltipLayer,
     type_ahead::{MENU_TIMEOUT, TypeAhead, type_ahead},
@@ -808,7 +810,7 @@ pub struct MenuOptions {
     action_context: Option<FocusHandle>,
     /// The `Styled` calls on the menu: every level's surface.
     style: StyleRefinement,
-    parts: PartStyles<MenuPart>,
+    parts: StyleSheet<MenuPart>,
     motion: Option<Customize<MenuMotion>>,
 }
 
@@ -909,7 +911,7 @@ pub struct MenuState {
     /// This render's transitions: the theme's, changed by the app's `motion`.
     motion: MenuMotion,
     /// This render's part styles, shared with the rows (which build app elements while the state is read).
-    parts: Rc<PartStyles<MenuPart>>,
+    parts: Rc<StyleSheet<MenuPart>>,
 }
 
 impl MenuState {
@@ -1501,12 +1503,20 @@ fn render_level(
         .chain(level.as_ref().map(|(focus, ..)| focus))
         .cloned()
         .collect();
-    let (instance, parts) = (menu.options.style.clone(), menu.parts.clone());
     let os = cx.platform_info().os;
     let theme = cx.theme();
+    let parts = theme
+        .styles
+        .menu
+        .then(&StyleSheet::instance(
+            MenuPart::Surface,
+            &menu.options.style,
+        ))
+        .then(&menu.parts);
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let (surface, shadow) = (theme.material.surface.fill(), theme.shadow.md.clone());
+    let (surface, shadow) = (theme.material.menu, theme.shadow.md.clone());
     let metrics = size.control(ControlSize::Medium);
+    let (body, scale) = (theme.text.body, cx.text_scale_factor());
     let rtl = LayoutDirection::global(cx).is_rtl();
     let viewport = window.viewport_size();
     let max_width = size
@@ -1632,7 +1642,7 @@ fn render_level(
             .when(choosable_kind, |this| {
                 this.child(
                     div()
-                        .w(metrics.font_size)
+                        .w(body.size)
                         .refine_style(&style(MenuPart::Check))
                         .child(indicator),
                 )
@@ -1766,16 +1776,15 @@ fn render_level(
         // Shrinks to the room the popup leaves (Popup caps a dropdown, `room_cap` the others); the rows scroll.
         .min_h_0()
         .p(metrics.gap / 2.)
-        .bg(surface)
+        .material(surface)
         .text_color(colors.surface_foreground)
-        .text_size(metrics.font_size)
+        .typeset(body, scale)
         .border(size.border_width)
         .border_color(colors.border)
         .rounded(radius.lg)
         .shadow(shadow)
         .occlude()
-        // The theme's look, then the menu's own `Styled` calls, then the Surface part's style.
-        .refine_style(&instance)
+        // The theme's look, then the theme sheet, the menu's own `Styled` calls and the Surface part's style.
         .refine_style(&parts.resolve(MenuPart::Surface, &[]))
         .child(
             div()

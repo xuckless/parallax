@@ -33,8 +33,8 @@ use gpui::{
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, Customize, LayoutDirection, MotionTokens, PartStyles, Slider, SliderEvent,
-    SliderPart, SliderState, State,
+    ActiveTheme as _, Customize, LayoutDirection, MotionTokens, Slider, SliderEvent, SliderPart,
+    SliderState, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
     part_style::{Pointer, PointerStyle, apply_part, bare, ring_and_press},
     roving::{self, Arrows, Slot},
@@ -786,7 +786,7 @@ pub struct ColorPicker {
     disabled: bool,
     accessibility_label: Option<SharedString>,
     focus_handle: Option<FocusHandle>,
-    parts: PartStyles<ColorPickerPart>,
+    parts: StyleSheet<ColorPickerPart>,
     motion: Option<Customize<ColorPickerMotion>>,
     base: Stateful<Div>,
 }
@@ -802,7 +802,7 @@ impl ColorPicker {
             disabled: false,
             accessibility_label: None,
             focus_handle: None,
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
         }
     }
@@ -943,6 +943,8 @@ impl ChannelNode<'_> {
 
 impl RenderOnce for ColorPicker {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.color_picker.then(&self.parts);
         let disabled = self.disabled;
         let editing = if disabled {
             Editing::Disabled

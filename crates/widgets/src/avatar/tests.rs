@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use super::*;
-use crate::test_support::init_with_theme;
+use crate::test_support::{init_with_theme, redraw_with_sheet};
 
 /// gpui-kit's `test_avatar_text_initials`, plus the edge cases: (name, initials).
 #[test]
@@ -136,6 +136,34 @@ fn root_and_part_styles_take_effect(cx: &mut TestAppContext) {
     ];
     for (name, build, diameter) in rows {
         let cx = open(cx, build);
+        let scale = cx.update(|window, _| window.scale_factor()) as f64;
+        let width = live(cx)
+            .into_iter()
+            .find(|node| node.label() == Some("Jason Lee, online"))
+            .and_then(|node| node.bounds())
+            .map(|bounds| ((bounds.x1 - bounds.x0) / scale) as f32);
+        assert_eq!(width, Some(diameter), "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.avatar` takes effect, and the app's own row
+/// beats it. (name, build, diameter)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, f32); 2] = [
+        ("the sheet's row", |avatar| avatar, 40.),
+        (
+            "the app's row beats it",
+            |avatar| avatar.part(AvatarPart::Root, |s| s.size(px(44.))),
+            44.,
+        ),
+    ];
+    for (name, build, diameter) in rows {
+        let cx = open(cx, build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            avatar: s.avatar.part(AvatarPart::Root, |s| s.size(px(40.))),
+            ..s
+        });
         let scale = cx.update(|window, _| window.scale_factor()) as f64;
         let width = live(cx)
             .into_iter()

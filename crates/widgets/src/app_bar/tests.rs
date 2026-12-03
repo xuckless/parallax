@@ -14,7 +14,10 @@ use super::*;
 
 /// How a test row builds the widget.
 type Build = fn(AppBar) -> AppBar;
-use crate::{tabs::tests::settle, test_support::init_with_theme};
+use crate::{
+    tabs::tests::settle,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 struct Harness {
     offset: Pixels,
@@ -325,5 +328,27 @@ fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
         assert_eq!(frames > 0, fading, "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.app_bar` takes effect, and the app's own row
+/// beats it. (name, build, bar height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, f32); 2] = [
+        ("the sheet's row", |b| b, 80.),
+        (
+            "the app's row beats it",
+            |b| b.part(AppBarPart::Root, |s| s.h(px(90.))),
+            90.,
+        ),
+    ];
+    for (name, build, expected) in rows {
+        let (cx, _) = open(cx, 1, build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            app_bar: s.app_bar.part(AppBarPart::Root, |s| s.h(px(80.))),
+            ..s
+        });
+        assert_eq!(height(cx), expected, "{name}");
     }
 }

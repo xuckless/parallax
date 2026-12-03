@@ -29,7 +29,7 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, Customize, LayoutDirection, PartStyles, State, StyledExt as _,
+    ActiveTheme as _, Customize, LayoutDirection, State, StyleSheet, StyledExt as _,
     animate::{Tracked, cycle, layout_only, looping, paint_style},
     theme_feedback::FeedbackMotionTokens,
 };
@@ -120,7 +120,7 @@ pub struct ProgressBar {
     id: ElementId,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<ProgressPart>,
+    parts: StyleSheet<ProgressPart>,
     value: Option<f32>,
     min: f32,
     max: f32,
@@ -138,7 +138,7 @@ impl ProgressBar {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             value: None,
             min: 0.,
             max: 100.,
@@ -236,7 +236,9 @@ fn segment(from: f32, to: f32, rtl: bool) -> Div {
 }
 
 impl RenderOnce for ProgressBar {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.progress.then(&self.parts);
         let theme = cx.theme();
         let tokens = theme.feedback.progress;
         let (colors, radius) = (theme.colors, theme.radius);

@@ -24,6 +24,8 @@ pub mod state_style;
 pub mod styled;
 pub mod text_field;
 pub mod theme;
+mod theme_styles;
+mod theme_text;
 pub mod theme_tokens;
 mod type_ahead;
 
@@ -152,8 +154,8 @@ pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
-pub(crate) use state_style::{Customize, PartStyles};
-pub use state_style::{State, StateStyle};
+pub(crate) use state_style::Customize;
+pub use state_style::{State, StateStyle, StyleSheet};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::SwipeSide;
 pub use switch::Switch;
@@ -165,6 +167,8 @@ pub use theme_feedback::{
     SkeletonTokens, SpinnerLook, SpinnerTokens, Status, StatusColor, StatusColors, ToastTokens,
 };
 pub use theme_lists::{ListTokens, RefreshRule, RefreshStyle, Trigger};
+pub use theme_styles::{ThemeStyles, VariantSheet};
+pub use theme_text::{TextTokens, TypeStyle};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
     MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,

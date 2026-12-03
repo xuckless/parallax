@@ -13,7 +13,10 @@ use gpui::{
 use jiff::civil::{self, Weekday, date};
 
 use super::*;
-use crate::{button::tests::tap, test_support::init_with_theme};
+use crate::{
+    button::tests::tap,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 struct EventHarness {
     calendar: Entity<CalendarState>,
@@ -1474,4 +1477,31 @@ fn the_toggle_hands_the_keyboard_to_the_picker(cx: &mut TestAppContext) {
         calendar.read_with(cx, |s, _| (s.view(), s.current_month())),
         (CalendarView::Day, 5)
     );
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.calendar` takes effect, and the app's own row
+/// beats it. (name, build, a day box's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, f32); 2] = [
+        ("the sheet's row", |c| c, 30.),
+        (
+            "the app's row beats it",
+            |c| c.part(CalendarPart::Day, |s| s.size(gpui::px(40.))),
+            40.,
+        ),
+    ];
+    for (name, build, width) in rows {
+        let (_, cx) = styled(cx, build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            calendar: s
+                .calendar
+                .part(CalendarPart::Day, |s| s.size(gpui::px(30.))),
+            ..s
+        });
+        let bounds = cx
+            .debug_bounds("calendar-day-box-2026-09-15")
+            .expect("a day");
+        assert_eq!(bounds.size.width, gpui::px(width), "{name}");
+    }
 }

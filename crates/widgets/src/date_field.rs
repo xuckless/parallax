@@ -14,7 +14,7 @@ use crate::time_field::{
     DateOrder, FieldLook, FieldPart, SegmentCell, SegmentLabel, Segments, SegmentsEdited,
     render_segments,
 };
-use crate::{State, StateStyle};
+use crate::{ActiveTheme as _, State, StateStyle};
 
 /// A semantic notification from a [`DateFieldState`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,6 +200,8 @@ impl Styled for DateField {
 impl RenderOnce for DateField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let segments = self.state.read(cx).segments.clone();
-        render_segments(self.id, &segments, self.look, window, cx)
+        let mut look = self.look;
+        look.parts = cx.theme().styles.date_field.then(&look.parts);
+        render_segments(self.id, &segments, look, window, cx)
     }
 }

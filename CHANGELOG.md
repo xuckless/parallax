@@ -45,6 +45,39 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   Direct3D 11; on Metal such a shader draws its fallback for now).
 - examples/widgets: a Materials screen with a ripple on a button's surface and a gradient over the backdrop on a
   slider's track.
+- parallax-widgets: the theme sheet (docs/widgets-styling.md#the-theme-sheet). `StyleSheet<P>` (the part × state
+  table, `part`, `part_state`, `then`, `resolve`) is public, and `Theme.styles: ThemeStyles` holds one per widget,
+  by variant where a widget has variants (`VariantSheet`: `button` by `ButtonVariant`, `dialog` by `Presentation`,
+  `list` by `ListStyle`). Every widget layers its theme look, then the sheet, then the app's own styles: Flutter's
+  component themes, MUI's `styleOverrides`.
+- parallax-widgets: the type ramp `Theme.text: TextTokens` (`display`, `title`, `body`, `body_small`,
+  `label_large`/`label`/`label_small` with `control(size)`, `caption`, `caption_small`; a font family and
+  fallbacks set on `Root`), each a `TypeStyle` of size, weight and line height. Every widget reads it; no widget has
+  a font size of its own (docs/widgets-type-and-material.md).
+- parallax-widgets: material roles `bar`, `sheet`, `menu`, `popover`, `tooltip`, `toast`, `sidebar` and `control`
+  beside `surface` and `scrim`; every surface widget paints its role.
+- parallax-widgets: `ButtonPart::Label` and `ButtonPart::Icon` with `Button::label` and `Button::icon`;
+  `SegmentedPart::Label` and `SegmentedPart::Icon` with `SegmentItem::icon`; `ControlMetrics::icon_size`.
+- parallax-widgets: `Material::Backdrop(BackdropMaterial)` paints a surface as glass or frost (GPUI's
+  `Style.backdrop`), falling back to its `fallback` colour by the window's material tier; `Material::frosted(colour)`
+  (the house finish over a colour), `Material::background()`, `MaterialTokens::frosted`.
+- parallax-motion: `Lerp for BackdropMaterial` (every field), so `Tween<BackdropMaterial>` is an
+  `Animatable<BackdropMaterial>`: glass arrives or changes under any `Motion<f32>` progress.
+- parallax-motion: `Spring::from_ratio_stiffness(damping_ratio, stiffness)` (Compose, Android `SpringForce`) and
+  `Spring::from_response(response, damping_fraction)` (SwiftUI), mass 1, equal to GPUI's
+  `SpringConfig::with_damping_ratio` (docs/motion-values.md).
+
+### Changed
+
+- parallax-widgets: every widget's text follows the OS text scale (tooltips, menus, dialogs, calendars, select
+  lists, time and date fields and toggle labels did not). A dialog's title is the `title` role (17 px semibold, was
+  16 px), a tab bar badge the `caption_small` role (11 px, was 10.2).
+- parallax-widgets: the neutral theme's raised surfaces and bars (`surface`, `bar`, `sheet`, `menu`, `popover`,
+  `tooltip`, `toast`, `sidebar`) are the house frosted finish (`MaterialTokens::frosted`, owner decision), falling
+  back by GPU tier to the colours they had; they look solid until a renderer draws backdrops. The scrim and control
+  thumbs stay solid.
+- parallax-motion: a spring with an infinite field (a zero `from_response` period) is invalid and lands on its target
+  at once, like one with a NaN field.
 
 ### Migration
 
@@ -59,6 +92,15 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - `Primitive` gains `CustomMaterial`, `PrimitiveBatch` gains `CustomMaterials { shader, range }`, `Scene` gains
   `custom_materials` and `material_shaders`, and `Backdrop` gains `Custom` (all `#[non_exhaustive]` or covered by the
   `_` arm above; fork patch 0154).
+
+**Parallax API (Tier A)**
+
+- `ControlMetrics::font_size` is gone: a control's label size is `theme.text.control(size)`. Before:
+  `medium.font_size = px(22.)`. After: `theme.text.label.size = px(22.)` (`label_small` for `Small`, `label_large`
+  for `Large`).
+- `NavMetrics::{title_font_size, large_title_font_size, item_label_font_size}` are gone: set `theme.text.title`,
+  `theme.text.display` and `theme.text.caption`.
+- `BadgeTokens::font_size` is gone: set `theme.text.caption_small`.
 
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 

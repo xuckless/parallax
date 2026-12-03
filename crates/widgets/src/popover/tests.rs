@@ -10,7 +10,11 @@ use gpui::{
 };
 
 use super::*;
-use crate::{Button, button::tests::tap, test_support::init_with_theme};
+use crate::{
+    Button,
+    button::tests::tap,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 /// Long enough for the theme's open or close motion to finish.
 const SETTLE: Duration = Duration::from_millis(400);
@@ -586,5 +590,36 @@ fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
         cx.simulate_click(point(px(600.), px(600.)), Default::default());
         settle(cx);
         assert_eq!(cx.debug_bounds("panel").is_some(), lingers);
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.popover` takes effect, and the app's own row
+/// beats it. (name, build, panel top past the theme's offset and border)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let size = cx.update(|cx| cx.theme().size);
+    type Build = fn(Popover) -> Popover;
+    let rows: [(&str, Build, gpui::Pixels); 2] = [
+        ("the sheet's row", |p| p, px(70.)),
+        (
+            "the app's row beats it",
+            |p| p.part(PopoverPart::Surface, |s| s.pt(px(5.))),
+            px(45.),
+        ),
+    ];
+    for (name, build, top) in rows {
+        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            popover: s.popover.part(PopoverPart::Surface, |s| s.pt(px(30.))),
+            ..s
+        });
+        settle(cx);
+        let panel = cx.debug_bounds("panel").expect("the popover opens");
+        assert_eq!(
+            panel.top(),
+            top + size.overlay_offset + size.border_width,
+            "{name}"
+        );
     }
 }

@@ -31,7 +31,9 @@ code never panics).
   stay, `t = 1` lands exactly on `b`), `i32` (rounds, `IntTween`), `Pixels`, `Rems`, `Point`, `Size`, `Bounds`
   (`Rect.lerp`), `Edges`, `Corners`, `AbsoluteLength` / `DefiniteLength` (different units jump at `t = 0.5`), `Rgba`
   and `Hsla` (`Color.lerp`: per RGB channel, clamped). GPUI's own `Interpolate` (springs) turns `Hsla` around the hue
-  circle and does not land exactly on `b`; `Lerp` keeps Flutter's results. Implement `Lerp` to tween your own type.
+  circle and does not land exactly on `b`; `Lerp` keeps Flutter's results. `BackdropMaterial` lerps every field
+  (one row per field in `MATERIAL_FIELDS`), so `Tween<BackdropMaterial>` driven by a `Motion<f32>` progress makes
+  glass arrive or change. Implement `Lerp` to tween your own type.
 - **`Animatable<T>`**: `evaluate(t)` is Flutter's `transform` / `evaluate`. Named so it never clashes with
   `Curve::transform`: every curve is an `Animatable<f32>` with Flutter's `CurveTween` rule, so there is no
   `CurveTween` type, and `Tween::new(0.0, 100.0).chain(Curves::EASE)` reads as Flutter's

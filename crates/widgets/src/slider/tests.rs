@@ -13,7 +13,7 @@ use gpui::{
 use super::*;
 use crate::{
     button::tests::{press, tap},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
     toggle_control::tests::{act, node, nodes},
 };
 
@@ -1164,3 +1164,31 @@ fn the_focus_ring_is_for_keyboard_focus(cx: &mut TestAppContext) {
 
 /// A test row's builder settings.
 type Configure = fn(Slider) -> Slider;
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.slider` takes effect, and the app's own row beats
+/// it. (row, configure, the track's height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Configure, f32); 2] = [
+        ("the sheet's row", |slider| slider, 10.),
+        (
+            "the app's row beats it",
+            |slider| slider.part(SliderPart::Track, |s| s.h(px(12.))),
+            12.,
+        ),
+    ];
+    for (row, configure, height) in rows {
+        let f = configured(
+            cx,
+            SliderState::new().default_value(50.),
+            Axis::Horizontal,
+            configure,
+        );
+        redraw_with_sheet(f.cx, |s| crate::ThemeStyles {
+            slider: s.slider.part(SliderPart::Track, |s| s.h(px(10.))),
+            ..s
+        });
+        let bounds = f.cx.debug_bounds("slider-track").expect("the track");
+        assert_eq!(bounds.size.height, px(height), "{row}");
+    }
+}

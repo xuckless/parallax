@@ -11,17 +11,19 @@ use gpui::{
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
     RenderOnce, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
     StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
-    Window, accesskit, canvas, div, prelude::FluentBuilder as _, relative,
+    Window, accesskit, canvas, div, prelude::FluentBuilder as _,
 };
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, MotionTokens, PartStyles, State, StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
     part_style::{apply_part, ring_and_press},
     pointer::press_by_touch,
     roving::{self, Arrows, Slot},
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
 };
 
 type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -36,6 +38,10 @@ pub enum SegmentedPart {
     Segment,
     /// The thumb under the selected segment.
     Thumb,
+    /// A segment's label text.
+    Label,
+    /// A segment's icon box (given with [`SegmentItem::icon`]), `theme.size.control(Medium).icon_size` square.
+    Icon,
 }
 
 /// The transitions a segmented control runs; defaults from `theme.motion`. Change them with
@@ -65,6 +71,7 @@ impl SegmentedMotion {
 /// One segment: its label (the accessible name, and its text unless [`SegmentItem::content`] replaces it).
 pub struct SegmentItem {
     label: SharedString,
+    icon: Option<AnyElement>,
     content: Option<AnyElement>,
     disabled: bool,
 }
@@ -74,9 +81,16 @@ impl SegmentItem {
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
+            icon: None,
             content: None,
             disabled: false,
         }
+    }
+
+    /// Shows `icon` before the label, in the [`SegmentedPart::Icon`] box.
+    pub fn icon(mut self, icon: impl IntoElement) -> Self {
+        self.icon = Some(icon.into_any_element());
+        self
     }
 
     /// The segment's own content (an icon) in place of its label text: the label stays its name.
@@ -196,7 +210,7 @@ pub struct SegmentedControl {
     id: SharedString,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<SegmentedPart>,
+    parts: StyleSheet<SegmentedPart>,
     motion: Option<Customize<SegmentedMotion>>,
     segments: Vec<SegmentItem>,
     selected: Option<usize>,
@@ -213,7 +227,7 @@ impl SegmentedControl {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             segments: Vec::new(),
             selected: None,
@@ -289,13 +303,18 @@ impl RenderOnce for SegmentedControl {
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
         let metrics = size.control(ControlSize::Medium);
+        let (label_role, thumb_material) = (
+            theme.text.control(ControlSize::Medium),
+            theme.material.control,
+        );
+        let parts = &theme.styles.segmented.then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = SegmentedMotion::from_theme(&theme.motion);
         let motion = match self.motion {
             Some(build) => build(motion),
             None => motion,
         };
-        let font_size = metrics.font_size * cx.text_scale_factor();
+        let scale = cx.text_scale_factor();
         let rtl = crate::LayoutDirection::global(cx).is_rtl();
 
         let count = self.segments.len();
@@ -351,7 +370,6 @@ impl RenderOnce for SegmentedControl {
         };
 
         let on_change = self.on_change;
-        let parts = &self.parts;
         let segments: Vec<AnyElement> = self
             .segments
             .into_iter()
@@ -397,8 +415,8 @@ impl RenderOnce for SegmentedControl {
                     .rounded(radius.md)
                     .border(size.focus_ring_width)
                     .border_color(gpui::transparent_black())
-                    .text_size(font_size)
-                    .line_height(relative(1.))
+                    .gap(metrics.gap)
+                    .typeset(label_role, scale)
                     .text_color(text)
                     .when(tracked, |this| {
                         this.track_focus(&handle.tab_index(0).tab_stop(stop == Some(ix)))
@@ -409,9 +427,23 @@ impl RenderOnce for SegmentedControl {
                             this.on_click(move |_, window, cx| on_change(ix, window, cx))
                         })
                     })
+                    .children(segment.icon.map(|icon| {
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(metrics.icon_size)
+                            .child(icon)
+                            .refine_style(&parts.resolve(SegmentedPart::Icon, &states))
+                    }))
                     .map(|this| match segment.content {
                         Some(content) => this.child(content),
-                        None => this.child(segment.label),
+                        None => this.child(
+                            div()
+                                .child(segment.label)
+                                .refine_style(&parts.resolve(SegmentedPart::Label, &states)),
+                        ),
                     })
                     .map(|this| {
                         apply_part(parts, SegmentedPart::Segment, this, &states, &pointer, None)
@@ -430,7 +462,7 @@ impl RenderOnce for SegmentedControl {
                 .w(bounds.size.width)
                 .h(bounds.size.height)
                 .rounded(radius.md)
-                .bg(colors.background)
+                .material(thumb_material)
                 .shadow(cx.theme().shadow.sm.clone())
                 .refine_style(&parts.resolve(SegmentedPart::Thumb, &[]))
         });

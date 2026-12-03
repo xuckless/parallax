@@ -1,0 +1,124 @@
+// Shape after Flutter's `TextTheme` (material/text_theme.dart: display, title, body and label roles, each a size,
+// weight and line height). No code is ported; the neutral sizes are the ones widgets used before the ramp.
+
+//! The type ramp: one [`TypeStyle`] per text role, read by every widget (docs/widgets-theme.md#typography).
+
+use gpui::{FontFallbacks, FontWeight, Pixels, SharedString, Styled, px, relative};
+
+use crate::ControlSize;
+
+/// One text role: size, weight and line height (a multiple of the size).
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct TypeStyle {
+    /// The font size before the OS text scale.
+    pub size: Pixels,
+    /// The font weight.
+    pub weight: FontWeight,
+    /// The line height as a multiple of the font size.
+    pub line_height: f32,
+}
+
+impl TypeStyle {
+    /// A role of `size` px at `weight`, lines `line_height` × the size apart.
+    pub const fn new(size: f32, weight: FontWeight, line_height: f32) -> Self {
+        Self {
+            size: px(size),
+            weight,
+            line_height,
+        }
+    }
+}
+
+/// GPUI's default line height (`gpui::phi()`), kept by the roles for running text so text that inherited it before the
+/// ramp keeps its lines.
+const PHI: f32 = std::f32::consts::GOLDEN_RATIO;
+
+/// The type ramp: a family and one [`TypeStyle`] per role. Widgets name a role, never a size; a preset fills every
+/// role. Every role follows the OS text scale (`App::text_scale_factor`).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct TextTokens {
+    /// The font family every widget's text uses, set on the window's [`Root`](crate::Root); `None` keeps GPUI's.
+    pub font_family: Option<SharedString>,
+    /// Families tried, in order, for glyphs the family lacks; `None` keeps GPUI's.
+    pub font_fallbacks: Option<FontFallbacks>,
+    /// The largest text: an app bar's large title.
+    pub display: TypeStyle,
+    /// Titles: an app bar's toolbar title, a dialog's title.
+    pub title: TypeStyle,
+    /// Running text: a dialog's body, a list row's title.
+    pub body: TypeStyle,
+    /// Secondary running text: a list row's subtitle, a field's helper text, a section header.
+    pub body_small: TypeStyle,
+    /// A large control's label.
+    pub label_large: TypeStyle,
+    /// A medium control's label: buttons, fields, menus, tabs.
+    pub label: TypeStyle,
+    /// A small control's label.
+    pub label_small: TypeStyle,
+    /// Short captions: a tab bar item's label.
+    pub caption: TypeStyle,
+    /// The smallest text: a badge's count.
+    pub caption_small: TypeStyle,
+}
+
+impl TextTokens {
+    /// The neutral ramp: the sizes widgets used before the ramp (13, 14 and 16 px control labels, iOS's 17 and 34 pt
+    /// bar titles, 12 px tab bar labels, Material's 11 px badge), the window's family.
+    pub const NEUTRAL: TextTokens = TextTokens {
+        font_family: None,
+        font_fallbacks: None,
+        display: TypeStyle::new(34., FontWeight::BOLD, 1.2),
+        title: TypeStyle::new(17., FontWeight::SEMIBOLD, 1.2),
+        body: TypeStyle::new(14., FontWeight::NORMAL, PHI),
+        body_small: TypeStyle::new(13., FontWeight::NORMAL, PHI),
+        // Control labels: a line exactly the font size, so the control's height sets where the label sits.
+        label_large: TypeStyle::new(16., FontWeight::NORMAL, 1.),
+        label: TypeStyle::new(14., FontWeight::NORMAL, 1.),
+        label_small: TypeStyle::new(13., FontWeight::NORMAL, 1.),
+        caption: TypeStyle::new(12., FontWeight::NORMAL, 1.2),
+        caption_small: TypeStyle::new(11., FontWeight::NORMAL, 1.),
+    };
+
+    /// The label role of a control of `size`.
+    pub fn control(&self, size: ControlSize) -> TypeStyle {
+        // Control size → label role.
+        match size {
+            ControlSize::Small => self.label_small,
+            ControlSize::Medium => self.label,
+            ControlSize::Large => self.label_large,
+        }
+    }
+}
+
+/// Sets an element's text to a ramp role.
+pub(crate) trait Typeset: Styled + Sized {
+    /// The text size (times the OS text `scale`), weight and line height of `role`.
+    fn typeset(self, role: TypeStyle, scale: f32) -> Self {
+        self.text_size(role.size * scale)
+            .font_weight(role.weight)
+            .line_height(relative(role.line_height))
+    }
+}
+
+impl<E: Styled> Typeset for E {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Control size → label role, in `ControlSize` order.
+    #[test]
+    fn control_sizes_read_their_label_role() {
+        let text = TextTokens::NEUTRAL;
+        let rows = [
+            (ControlSize::Small, text.label_small),
+            (ControlSize::Medium, text.label),
+            (ControlSize::Large, text.label_large),
+        ];
+        for (size, role) in rows {
+            assert_eq!(text.control(size), role, "{size:?}");
+        }
+    }
+}

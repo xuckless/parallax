@@ -26,10 +26,12 @@ use parallax_motion::{Motion, Transition};
 
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
-    LayoutDirection, MotionTokens, PartStyles, Popup, State, StyledExt as _,
+    LayoutDirection, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
     part_style::{Pointer, PointerStyle, apply_part, bare},
     roving::{self, Ends, Rule, Step},
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
 };
 
 /// The key context a select's or combobox's outer element takes while its list is open: Tab and Alt+Up commit then.
@@ -561,7 +563,7 @@ pub(crate) struct ListLook {
     /// What the loading row says.
     pub loading_label: SharedString,
     /// The app's part styles.
-    pub styles: Rc<PartStyles<SelectPart>>,
+    pub styles: Rc<StyleSheet<SelectPart>>,
     /// The transitions: the theme's with the widget's override.
     pub motion: SelectMotion,
 }
@@ -582,6 +584,7 @@ pub(crate) fn trigger_box(
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
     let metrics = size.control(look.size);
+    let text_style = theme.text.control(look.size);
     let rtl = LayoutDirection::global(cx).is_rtl();
     let (background, foreground) = match look.disabled {
         true => (colors.muted, colors.muted_foreground),
@@ -601,8 +604,7 @@ pub(crate) fn trigger_box(
         .border_color(outline.color(cx))
         .bg(background)
         .text_color(foreground)
-        .text_size(metrics.font_size)
-        .line_height(relative(1.))
+        .typeset(text_style, cx.text_scale_factor())
         .child(
             div()
                 .flex_1()
@@ -722,8 +724,13 @@ pub(crate) fn anchored_list<S: ListOwner>(
     });
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let (surface_fill, shadow) = (theme.material.surface.fill(), theme.shadow.md.clone());
+    let (menu_material, shadow) = (theme.material.menu, theme.shadow.md.clone());
     let metrics = size.control(look.size);
+    let (label, small, scale) = (
+        theme.text.control(look.size),
+        theme.text.body_small,
+        cx.text_scale_factor(),
+    );
     let rtl = LayoutDirection::global(cx).is_rtl();
     let read = state.read(cx);
     let open = read.surface().popup().is_open();
@@ -785,7 +792,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
     }
     // One row height for every line (a uniform list): two text lines when any option has a description.
     let described = rows.iter().any(|(_, item)| item.description.is_some());
-    let small_font = size.control(ControlSize::Small).font_size;
+    let small_font = small.size * scale;
     let row_height = size.min_touch_target.max(metrics.height)
         + if described { small_font } else { Pixels::ZERO };
     let width = look.width.unwrap_or(trigger_width.get());
@@ -832,8 +839,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
                     .gap(metrics.gap)
                     .h(row_height)
                     .px(metrics.padding_x)
-                    .text_size(metrics.font_size)
-                    .line_height(relative(1.))
+                    .typeset(label, scale)
                     .when(divider, |this| {
                         this.border_t(size.border_width).border_color(colors.border)
                     })
@@ -894,7 +900,9 @@ pub(crate) fn anchored_list<S: ListOwner>(
                                     .when_some(item.description.clone(), |this, description| {
                                         this.child(
                                             text()
-                                                .text_size(small_font)
+                                                .typeset(small, scale)
+                                                // Rows are one height: a description is one line of its size.
+                                                .line_height(relative(1.))
                                                 .text_color(colors.muted_foreground)
                                                 .child(description)
                                                 .refine_style(&styles.resolve(
@@ -996,7 +1004,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
         .min_h_0()
         .max_h(max_height)
         .overflow_hidden()
-        .bg(surface_fill)
+        .material(menu_material)
         .text_color(colors.surface_foreground)
         .border(size.border_width)
         .border_color(colors.border)

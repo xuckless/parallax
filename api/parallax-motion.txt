@@ -1329,6 +1329,8 @@ impl parallax_motion::Lerp for gpui::geometry::Pixels
 pub fn gpui::geometry::Pixels::lerp(gpui::geometry::Pixels, gpui::geometry::Pixels, f32) -> gpui::geometry::Pixels
 impl parallax_motion::Lerp for gpui::geometry::Rems
 pub fn gpui::geometry::Rems::lerp(gpui::geometry::Rems, gpui::geometry::Rems, f32) -> gpui::geometry::Rems
+impl parallax_motion::Lerp for gpui::material::BackdropMaterial
+pub fn gpui::material::BackdropMaterial::lerp(gpui::material::BackdropMaterial, gpui::material::BackdropMaterial, f32) -> gpui::material::BackdropMaterial
 impl parallax_motion::Lerp for i32
 pub fn i32::lerp(i32, i32, f32) -> i32
 impl<T: parallax_motion::Lerp + core::clone::Clone + core::fmt::Debug + core::default::Default + core::cmp::PartialEq> parallax_motion::Lerp for gpui::geometry::Bounds<T>
@@ -1907,6 +1909,8 @@ pub const parallax_motion::Spring::SNAPPY: parallax_motion::Spring
 pub const parallax_motion::Spring::SNAPPY_WITH_DURATION: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY_WITH_DURATION: parallax_motion::Spring
+pub fn parallax_motion::Spring::from_ratio_stiffness(f32, f32) -> parallax_motion::Spring
+pub fn parallax_motion::Spring::from_response(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_duration(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_stiffness(f32, f32) -> parallax_motion::Spring
 impl core::clone::Clone for parallax_motion::Spring
@@ -3002,6 +3006,8 @@ pub const parallax_motion::Spring::SNAPPY: parallax_motion::Spring
 pub const parallax_motion::Spring::SNAPPY_WITH_DURATION: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY_WITH_DURATION: parallax_motion::Spring
+pub fn parallax_motion::Spring::from_ratio_stiffness(f32, f32) -> parallax_motion::Spring
+pub fn parallax_motion::Spring::from_response(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_duration(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_stiffness(f32, f32) -> parallax_motion::Spring
 impl core::clone::Clone for parallax_motion::Spring
@@ -3426,6 +3432,8 @@ impl parallax_motion::Lerp for gpui::geometry::Pixels
 pub fn gpui::geometry::Pixels::lerp(gpui::geometry::Pixels, gpui::geometry::Pixels, f32) -> gpui::geometry::Pixels
 impl parallax_motion::Lerp for gpui::geometry::Rems
 pub fn gpui::geometry::Rems::lerp(gpui::geometry::Rems, gpui::geometry::Rems, f32) -> gpui::geometry::Rems
+impl parallax_motion::Lerp for gpui::material::BackdropMaterial
+pub fn gpui::material::BackdropMaterial::lerp(gpui::material::BackdropMaterial, gpui::material::BackdropMaterial, f32) -> gpui::material::BackdropMaterial
 impl parallax_motion::Lerp for i32
 pub fn i32::lerp(i32, i32, f32) -> i32
 impl<T: parallax_motion::Lerp + core::clone::Clone + core::fmt::Debug + core::default::Default + core::cmp::PartialEq> parallax_motion::Lerp for gpui::geometry::Bounds<T>

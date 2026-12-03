@@ -11,7 +11,7 @@ use gpui::{
 use super::*;
 use crate::{
     button::tests::{press, tap},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
     toggle_control::tests::{act, node, nodes},
 };
 
@@ -529,3 +529,38 @@ fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
 
 /// A test row's builder settings.
 type Configure = fn(Radio) -> Radio;
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.radio` takes effect, and the app's own row beats
+/// it. (row, configure, expected indicator height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    use crate::{ThemeStyles, TogglePart};
+    struct Sheeted {
+        configure: Configure,
+    }
+    impl Render for Sheeted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            RadioGroup::new("sheeted-group")
+                .accessibility_label("Plan")
+                .radio((self.configure)(Radio::new("sheeted").child("Pro")))
+        }
+    }
+    let rows: [(&str, Configure, f32); 2] = [
+        ("the sheet's row", |r| r, 30.),
+        (
+            "the app's row beats it",
+            |r| r.part(TogglePart::Indicator, |s| s.size(px(40.))),
+            40.,
+        ),
+    ];
+    for (row, configure, height) in rows {
+        cx.update(init_with_theme);
+        let (_, cx) = cx.add_window_view(move |_, _| Sheeted { configure });
+        redraw_with_sheet(cx, |s| ThemeStyles {
+            radio: s.radio.part(TogglePart::Indicator, |s| s.size(px(30.))),
+            ..s
+        });
+        let bounds = cx.debug_bounds("radio-indicator").expect("indicator");
+        assert_eq!(bounds.size.height, px(height), "{row}");
+    }
+}

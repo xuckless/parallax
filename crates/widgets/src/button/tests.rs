@@ -11,7 +11,10 @@ use gpui::{
 };
 
 use super::*;
-use crate::{Root, test_support::init_with_theme};
+use crate::{
+    Root, ThemeStyles,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 struct ButtonHarness {
     disabled: bool,
@@ -295,9 +298,18 @@ impl Render for StyledButton {
 }
 
 fn styled_width(cx: &mut TestAppContext, build: fn(Button) -> Button) -> gpui::Pixels {
+    sheet_width(cx, |s| s, build)
+}
+
+/// `styled_width` with `sheet` in the theme's sheet.
+fn sheet_width(
+    cx: &mut TestAppContext,
+    sheet: fn(ThemeStyles) -> ThemeStyles,
+    build: fn(Button) -> Button,
+) -> gpui::Pixels {
     cx.update(init_with_theme);
     let (_, cx) = cx.add_window_view(move |_, _| StyledButton { build });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    redraw_with_sheet(cx, sheet);
     cx.debug_bounds("styled").expect("button drawn").size.width
 }
 
@@ -356,6 +368,99 @@ fn root_part_and_state_styles_take_effect_in_the_shared_order(cx: &mut TestAppCo
     ];
     for (name, build, width) in rows {
         assert_eq!(styled_width(cx, build), px(width), "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row for every variant and a row for the button's variant take effect,
+/// another variant's row does not, and the app's own row beats the sheet. (name, sheet, build, width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    type Sheet = fn(ThemeStyles) -> ThemeStyles;
+    type Build = fn(Button) -> Button;
+    fn every(s: ThemeStyles) -> ThemeStyles {
+        ThemeStyles {
+            button: s
+                .button
+                .all(|s| s.part(ButtonPart::Surface, |s| s.min_w(px(200.)))),
+            ..s
+        }
+    }
+    let rows: [(&str, Sheet, Build, f32); 5] = [
+        ("a row for every variant", every, |b| b, 204.),
+        (
+            "the app's GPUI style on the button beats the sheet's root row",
+            |s| ThemeStyles {
+                button: s
+                    .button
+                    .all(|s| s.part(ButtonPart::Root, |s| s.w(px(200.)))),
+                ..s
+            },
+            |b| b.w(px(150.)),
+            150.,
+        ),
+        (
+            "a row for the button's variant (secondary by default)",
+            |s| ThemeStyles {
+                button: s.button.variant(ButtonVariant::Secondary, |s| {
+                    s.part(ButtonPart::Surface, |s| s.min_w(px(210.)))
+                }),
+                ..s
+            },
+            |b| b,
+            214.,
+        ),
+        (
+            "another variant's row does nothing",
+            |s| ThemeStyles {
+                button: s.button.variant(ButtonVariant::Primary, |s| {
+                    s.part(ButtonPart::Surface, |s| s.min_w(px(210.)))
+                }),
+                ..s
+            },
+            |b| b,
+            55.,
+        ),
+        (
+            "the app's row beats the sheet",
+            every,
+            |b| b.part(ButtonPart::Surface, |s| s.min_w(px(230.))),
+            234.,
+        ),
+    ];
+    for (name, sheet, build, width) in rows {
+        assert_eq!(sheet_width(cx, sheet, build), px(width), "{name}");
+    }
+}
+
+/// The label and icon parts (G3): each box takes its part style, before the harness's "Go" child, 8 px apart; the
+/// medium icon box is 16 px. (name, build, width over the plain button)
+#[gpui::test]
+fn label_and_icon_parts_take_their_styles(cx: &mut TestAppContext) {
+    type Build = fn(Button) -> Button;
+    let rows: [(&str, Build, f32); 3] = [
+        (
+            "label part",
+            |b| b.label("Go").part(ButtonPart::Label, |s| s.w(px(80.))),
+            88.,
+        ),
+        (
+            "icon before the label, icon_size square",
+            |b| {
+                b.icon(div())
+                    .label("Go")
+                    .part(ButtonPart::Label, |s| s.w(px(80.)))
+            },
+            112.,
+        ),
+        (
+            "icon part",
+            |b| b.icon(div()).part(ButtonPart::Icon, |s| s.w(px(40.))),
+            48.,
+        ),
+    ];
+    let plain = styled_width(cx, |b| b);
+    for (name, build, width) in rows {
+        assert_eq!(styled_width(cx, build), plain + px(width), "{name}");
     }
 }
 

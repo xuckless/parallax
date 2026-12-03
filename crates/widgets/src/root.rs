@@ -10,7 +10,7 @@
 //! [`crate::Popup`]. Root also runs Tab and Shift-Tab, keeping focus inside an active [`crate::FocusTrapElement`].
 //! See docs/widgets-overlays.md.
 
-use crate::{Error, StyledExt};
+use crate::{Error, StyledExt, Theme};
 use gpui::{
     Action, AnyElement, AnyView, App, AppContext, Context, Div, Entity, Global, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Render, Stateful, StyleRefinement, Styled,
@@ -298,9 +298,23 @@ impl Render for Root {
             (plugin.prepare)(window, cx);
         }
         let picking = window.is_inspector_picking(cx);
+        // The theme's font family and fallbacks, inherited by every widget and the app's text (none: GPUI's).
+        let (family, fallbacks) = Theme::try_global(cx)
+            .map(|theme| {
+                (
+                    theme.text.font_family.clone(),
+                    theme.text.font_fallbacks.clone(),
+                )
+            })
+            .unwrap_or_default();
         let mut content = div()
             .id("root")
             .key_context(CONTEXT)
+            .when_some(family, |this, family| this.font_family(family))
+            .when_some(fallbacks, |mut this, fallbacks| {
+                this.text_style().font_fallbacks = Some(fallbacks);
+                this
+            })
             .on_action(cx.listener(Self::on_action_tab))
             .on_action(cx.listener(Self::on_action_tab_prev))
             .relative()

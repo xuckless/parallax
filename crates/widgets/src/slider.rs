@@ -34,10 +34,11 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, PartStyles, State,
+    ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, State, StyleSheet,
     ValueMapping,
     a11y_disabled::A11yDisabledExt as _,
     part_style::{Pointer, PointerStyle, apply_part, bare},
+    theme_tokens::MaterialExt as _,
     toggle_control::{Hold, ThumbMotion, TouchStep, ink, touch_drag_layer},
 };
 
@@ -766,7 +767,7 @@ pub struct Slider {
     tab_index: isize,
     tab_stop: bool,
     focus_handle: Option<FocusHandle>,
-    parts: PartStyles<SliderPart>,
+    parts: StyleSheet<SliderPart>,
     motion: Option<Customize<SliderMotion>>,
     thumb_slot: Option<ThumbSlot>,
     base: Stateful<Div>,
@@ -788,7 +789,7 @@ impl Slider {
             tab_index: 0,
             tab_stop: true,
             focus_handle: None,
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             thumb_slot: None,
         }
@@ -871,7 +872,7 @@ impl Slider {
     }
 
     /// Layers `parts` over the slider's own part styles (a widget forwarding its part onto the slider it draws).
-    pub(crate) fn parts(mut self, parts: PartStyles<SliderPart>) -> Self {
+    pub(crate) fn parts(mut self, parts: StyleSheet<SliderPart>) -> Self {
         self.parts = self.parts.then(&parts);
         self
     }
@@ -1023,8 +1024,11 @@ impl ThumbNode<'_> {
 
 impl RenderOnce for Slider {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.slider.then(&self.parts);
         let theme = cx.theme();
         let (colors, size, t) = (theme.colors, theme.size, theme.size.toggle(self.size));
+        let thumb_material = theme.material.control;
         let radius = theme.radius.full;
         let motion = SliderMotion::from_theme(&theme.motion);
         let transition = match self.motion.take() {
@@ -1157,7 +1161,7 @@ impl RenderOnce for Slider {
                 .rounded(radius)
                 .border(size.border_width * 2.)
                 .border_color(ink)
-                .bg(colors.background)
+                .material(thumb_material)
                 .flex()
                 .items_center()
                 .justify_center()

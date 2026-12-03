@@ -18,6 +18,8 @@ use crate::{
     color_picker::ColorPickerTokens,
     theme_feedback::FeedbackTokens,
     theme_lists::ListTokens,
+    theme_styles::ThemeStyles,
+    theme_text::TextTokens,
     theme_tokens::{
         ColorTokens, MaterialTokens, MotionTokens, RadiusTokens, ShadowTokens, SizeTokens,
     },
@@ -51,6 +53,8 @@ pub struct Theme {
     pub appearance: Appearance,
     /// Colour roles every widget paints with.
     pub colors: ColorTokens,
+    /// The type ramp: the font family and one size, weight and line height per text role.
+    pub text: TextTokens,
     /// Control metrics, the touch-target minimum, toggle and navigation sizes.
     pub size: SizeTokens,
     /// Corner radii.
@@ -67,6 +71,9 @@ pub struct Theme {
     pub feedback: FeedbackTokens,
     /// The colour picker's sizes (docs/widgets-color-picker.md).
     pub color_picker: ColorPickerTokens,
+    /// The theme sheet: part × state styles per widget, over each widget's look and under the app's own
+    /// (docs/widgets-styling.md).
+    pub styles: ThemeStyles,
 }
 
 impl Global for Theme {}
@@ -83,14 +90,16 @@ impl Theme {
         Theme {
             appearance,
             colors,
+            text: TextTokens::NEUTRAL,
             size: SizeTokens::neutral(behaviour.min_touch_target),
             radius: RadiusTokens::NEUTRAL,
             shadow: ShadowTokens::elevations(colors.shadow),
             motion: MotionTokens::neutral(),
-            material: MaterialTokens::solid(&colors),
+            material: MaterialTokens::frosted(&colors),
             lists: ListTokens::neutral(behaviour.target),
             feedback: FeedbackTokens::neutral(appearance, &colors),
             color_picker: ColorPickerTokens::NEUTRAL,
+            styles: ThemeStyles::default(),
         }
     }
 

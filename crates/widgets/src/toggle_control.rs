@@ -15,17 +15,18 @@ use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, HitboxBehavior, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, SharedString,
     Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, TouchDragEvent,
-    TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _, relative,
+    TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _,
     transparent_black,
 };
 
 use parallax_motion::{Motion, ReduceMotion, Transition};
 
 use crate::{
-    ActiveTheme as _, ColorTokens, ControlSize, Customize, LayoutDirection, MotionTokens,
-    PartStyles, State, StyledExt as _,
+    ActiveTheme as _, ColorTokens, ControlSize, Customize, LayoutDirection, MotionTokens, State,
+    StyleSheet, StyledExt as _, ThemeStyles,
     a11y_disabled::A11yDisabledExt as _,
     part_style::{Pointer, PointerStyle, apply_part, bare},
+    theme_text::Typeset as _,
 };
 
 /// Runs when a toggle is activated (click, tap, Enter, Space).
@@ -84,7 +85,7 @@ impl ToggleMotion {
 
 /// One render's look of a toggle: its part styles, the states active now and its transitions.
 pub(crate) struct Look {
-    parts: PartStyles<TogglePart>,
+    parts: StyleSheet<TogglePart>,
     active: Vec<State>,
     interactive: bool,
     pub(crate) motion: ToggleMotion,
@@ -304,7 +305,7 @@ pub(crate) struct ToggleCore {
     pub(crate) id: ElementId,
     pub(crate) base: Stateful<Div>,
     pub(crate) style: StyleRefinement,
-    pub(crate) parts: PartStyles<TogglePart>,
+    pub(crate) parts: StyleSheet<TogglePart>,
     pub(crate) disabled: bool,
     pub(crate) children: Vec<AnyElement>,
     pub(crate) accessibility_label: Option<SharedString>,
@@ -326,7 +327,7 @@ impl ToggleCore {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             disabled: false,
             children: Vec::new(),
             accessibility_label: None,
@@ -342,12 +343,19 @@ impl ToggleCore {
         }
     }
 
-    /// This render's look for `toggled`: takes the part styles and motion out of the builder.
-    pub(crate) fn look(&mut self, toggled: Toggled, window: &mut Window, cx: &mut App) -> Look {
+    /// This render's look for `toggled`: the theme's sheet for the widget (`sheet` picks it from `theme.styles`) under
+    /// the part styles taken out of the builder, and the motion.
+    pub(crate) fn look(
+        &mut self,
+        toggled: Toggled,
+        sheet: fn(&ThemeStyles) -> &StyleSheet<TogglePart>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Look {
         let focus_visible =
             self.focus_handle(window, cx).is_focused(window) && window.last_input_was_keyboard();
         Look {
-            parts: std::mem::take(&mut self.parts),
+            parts: sheet(&cx.theme().styles).then(&self.parts),
             active: active_states(toggled, focus_visible, self.invalid, self.disabled),
             interactive: !self.disabled,
             motion: {
@@ -389,6 +397,7 @@ impl ToggleCore {
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
         let metrics = size.control(self.size);
+        let label_role = theme.text.control(self.size);
         let reversed = row_reversed(self.label_side, LayoutDirection::global(cx).is_rtl());
         let disabled = self.disabled;
         let label = (!self.children.is_empty()).then(|| {
@@ -420,8 +429,7 @@ impl ToggleCore {
             } else {
                 colors.foreground
             })
-            .text_size(metrics.font_size)
-            .line_height(relative(1.))
+            .typeset(label_role, cx.text_scale_factor())
             .aria_toggled(toggled)
             .aria_invalid(self.invalid)
             .aria_required(self.required)
