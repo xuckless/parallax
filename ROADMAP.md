@@ -20,25 +20,12 @@ phase ends with a gate; the next starts only after it passes. Tick a box only wh
 | Upstream sync to Zed `ec7624f` (Rust 1.100) | [upstream.md](docs/upstream.md) | 0.1.12 |
 | 6. Accessibility: AccessKit adapters on every target, web semantics DOM, native views in the tree, text scale | [gate-6.md](docs/gate-6.md) | 0.2.0 = Gate 6 |
 | 7. Motion library `parallax-motion`: curves, retargetable values, drivers, chains, navigator, page transitions | [gate-7.md](docs/gate-7.md) | 0.3.0 = Gate 7 |
+| 8. Stylable widgets `parallax-widgets` (from GPUI Kit, WAI-ARIA, Flutter, React Aria), checked by keyboard, touch, mouse and screen reader on every target | [gate-8.md](docs/gate-8.md) | 0.4.0 = Gate 8 |
+| API stability: one facade crate `parallax`, Tier A semver checks and API snapshots, policy docs, plugin template, tiered CI; GPUI synced to Zed `0ad6d70` | [api-stability.md](docs/api-stability.md), [gate-8.md](docs/gate-8.md#api-gate) | 0.4.0 (API gate) |
 
 Gates were checked on emulators, simulators, headless browsers and CI; the owner's device and screen-reader runs are
 recorded as owed in each gate doc. What these phases left open on purpose: [known-gaps.md](docs/known-gaps.md).
 Upstream facts they found: [upstream-notes.md](docs/upstream-notes.md).
-
-## Finishing now: Phase 8, stylable widgets (0.3.1 = Gate 8)
-
-`parallax-widgets`: everyday widgets with no fixed look, ported from GPUI Kit's `gpui-base` (Apache-2.0), keyboard
-behaviour from the WAI-ARIA Authoring Practices, built on Phases 4, 6 and 7 ([widgets.md](docs/widgets.md)). Every
-batch and the completeness round (122 gaps against GPUI Kit, WAI-ARIA, Flutter, React Aria, Radix and React Native
-libraries) are merged on `wave-19`, with each widget's parity table in its doc. macOS notarization
-(`cargo parallax build macos --notarize`) landed with it.
-
-- [ ] Close the per-target leftovers in [widgets-checks-results.md](docs/widgets-checks-results.md): X11 rows
-      (AccessKit's AT-SPI adapter exposes no value for non-text nodes, active-descendant focus, date rows), Android rows
-      (labels in hints, unnamed calendar days and presets, date rows), Firefox locally, Wayland, Windows and iOS from CI.
-
-**Gate 8** (0.3.1): every widget works by keyboard, touch, mouse and screen reader on every target
-([widgets-checks.md](docs/widgets-checks.md)). Owner checks: screen readers by ear, real devices, notarization.
 
 ## Releases and the API rule
 
@@ -62,30 +49,6 @@ From 0.4.0 the **API rule** applies (owner decision, 2026-12-02):
 ## Next
 
 Each wave starts with its parity audit and freezes its scope (wave rules: [AGENTS.md](AGENTS.md), Workflow).
-
-### Wave 20: API stability and the plugin template (0.4.0)
-
-One facade crate, honest semver underneath, and the plugin template Wave 21 builds on. Plan:
-`drafts/plans/w20-api-stability.md`.
-
-- [ ] Gate 8's leftovers above, so 0.4.0 also closes Gate 8.
-- [ ] Facade: `parallax::gpui` and short module names (`widgets`, `motion`, `platform`, `ext`), a prelude,
-      `test-support` pass-through and target-gated backend re-exports; examples depend on `parallax` only; a CI check
-      that no app or plugin depends on `parallax-gpui*` directly.
-- [ ] A fork patch so GPUI's macros (`actions!`, `#[derive(IntoElement)]`) also accept `parallax` as their facade path.
-- [ ] `cargo-semver-checks` in CI on the facade, widgets, motion, platform and ext (backends on their targets);
-      `sync-upstream.sh` prints whether a GPUI sync is a patch release or the next line.
-- [ ] Public-API snapshots (`api/*.txt`) reviewed with every change.
-- [ ] Surface audit: `#[non_exhaustive]` plus constructors where variants or fields will grow, internals hidden.
-- [ ] Policy docs: API stability (tiers, versioning, deprecation), a compatibility table (line → fork version, Zed
-      commit, toolchain, minimum OS), a migration-guide template.
-- [ ] Plugin template: `cargo parallax new --plugin` (lib, example app, CI on every target with semver checks), plugin
-      native code (Java, Swift, manifest and plist fragments) declared in `[package.metadata.parallax]`,
-      `docs/plugins.md`.
-- [ ] Optional: `cargo parallax migrate` with a rename table per line.
-
-**API gate** (0.4.0): semver checks run in CI, every example and the plugin template build against `parallax` alone,
-and a breaking change fails CI unless it opens the next line.
 
 ### Wave 21: Phase 9, real OS UI as the plugin crate `parallax-native-ui` (0.4.x)
 
@@ -170,6 +133,7 @@ direction, 2026-12-02). New features ship as plugin crates on the facade.
 - [ ] When `zed-industries/gpui` holds code, move `upstream/` to it. Same code as `gpui-pre`, so only the source changes.
 - [ ] `gpui-pre` is published by one person. If its snapshots stop, fall back to vendoring Zed `crates/gpui*` with a
       generated manifest ([vendor-zed.md](docs/vendor-zed.md)).
+- [ ] `cargo parallax migrate` with a rename table per line (optional in Wave 20, not built): worth it before 0.5?
 - [ ] Will Zed accept patches whose code is BSD-3 (Flutter-derived) into an Apache-2.0 crate? Paused with
       upstreaming; notes in `drafts/upstream/` (git-ignored).
 
