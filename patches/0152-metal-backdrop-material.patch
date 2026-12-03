@@ -1945,10 +1945,10 @@ index b4ff3af..02e6a69 100644
  }
  
 diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
-index 4dacb32..a21d804 100644
+index c416416..4e19e61 100644
 --- a/gpui-pre-ios/src/ios/window.rs
 +++ b/gpui-pre-ios/src/ios/window.rs
-@@ -1432,6 +1432,10 @@ impl PlatformWindow for IosWindow {
+@@ -1445,6 +1445,10 @@ impl PlatformWindow for IosWindow {
          None
      }
  
@@ -1960,10 +1960,10 @@ index 4dacb32..a21d804 100644
          // iOS handles IME positioning automatically
      }
 diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
-index d256d86..7b1fbf5 100644
+index ac7a1ca..7efed21 100644
 --- a/gpui-pre-macos/src/window.rs
 +++ b/gpui-pre-macos/src/window.rs
-@@ -2352,6 +2352,10 @@ impl PlatformWindow for MacWindow {
+@@ -2351,6 +2351,10 @@ impl PlatformWindow for MacWindow {
          None
      }
  

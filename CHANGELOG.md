@@ -110,6 +110,8 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
 - iOS: a presentation of a remote controller (the colour picker, the photo picker) no longer answers `Error::Os`
   while it appears on an iPad.
+- wgpu on GL devices whose buffer bindings must be 16-byte multiples (the Android emulator's GLES): paths draw again;
+  such a device carries instance data in a texture, as WebGL2 does (fork patch 0151).
 
 ### Migration
 

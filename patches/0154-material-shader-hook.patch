@@ -29,6 +29,7 @@ be ordered by the scene among the other primitives. New code is in new files (`m
 files, `custom_material.rs` per renderer); upstream files get small hooks.
 
 Needs patches 0150 to 0153. Upstream: not filed (patch rule 14). Docs: docs/material-shaders.md.
+
 diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
 index 02e6a69..684d345 100644
 --- a/gpui-pre-apple/src/metal_renderer.rs

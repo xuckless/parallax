@@ -36,6 +36,7 @@ Why a patch: the renderer's batch loop, its opaque pass and its shaders are GPUI
 (`material.hlsl`, `directx_backdrop.rs`, `backdrop_plan.rs`); the upstream files get small hooks.
 
 Upstream: not filed (patch rule 14). Docs: docs/material-directx.md.
+
 diff --git a/gpui-pre-windows/build.rs b/gpui-pre-windows/build.rs
 index ab50859..275a890 100644
 --- a/gpui-pre-windows/build.rs

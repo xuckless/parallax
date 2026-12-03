@@ -26,11 +26,16 @@ nothing drawn after a capture can be hidden by a prepass quad: the resumed pass 
 `WgpuRenderer::gpu_tier` reports the adapter's tier (one table: Vulkan, Metal, Direct3D 12 and WebGPU draw Full;
 GL, WebGL2 and software adapters draw Blur); the Linux, web and Android windows report it, so their backdrops draw.
 
+Also fixes upstream's transport choice on GL: a device without `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED` (the Android
+emulator's GLES 3.1) can't bind `array<PathTile>` (56 bytes), so `path_tiles` failed validation and paths didn't
+draw; such a device now carries instance data in a texture, as WebGL2 does (`texture_instance_data` in
+`wgpu_context.rs`).
+
 Tests: `gpui::material_goldens` (test-support) holds the golden scenes and the ΔE comparison every renderer's
 golden rows share (Metal and Direct3D 11 too); the images are in Parallax's `goldens/material/`. gpui_wgpu's rows:
 golden rows, indirect frame equals copied frame, an opaque quad above glass does not bleed, a pyramid is reused only
-while nothing under it changes, both transports' shaders validate, record size, GPU tier table, and backdrop.rs's
-pure tables (levels, capture rect, reuse, pyramid size).
+while nothing under it changes, both transports' shaders validate, record size, GPU tier table, the transport table, and
+backdrop.rs's pure tables (levels, capture rect, reuse, pyramid size).
 
 Why a patch: the renderer's pass loop, its surface configuration and its quad prepass are gpui_wgpu's own; no
 crate can end its render pass. New code is in new files; upstream files get small hooks.
@@ -483,6 +488,82 @@ index 0000000..97d75b0
 +fn backdrop_texel(index: u32) -> vec4<u32> {
 +    return fetch_instance_texel(index, textureDimensions(t_instances).x);
 +}
+diff --git a/gpui-pre-wgpu/src/wgpu_context.rs b/gpui-pre-wgpu/src/wgpu_context.rs
+index 92e1140..c2aed03 100644
+--- a/gpui-pre-wgpu/src/wgpu_context.rs
++++ b/gpui-pre-wgpu/src/wgpu_context.rs
+@@ -739,13 +739,10 @@ impl WgpuContext {
+     }
+ 
+     fn requires_texture_instance_data(adapter: &wgpu::Adapter) -> bool {
+-        if adapter.get_info().backend != wgpu::Backend::Gl {
+-            return false;
+-        }
+-        !adapter
+-            .get_downlevel_capabilities()
+-            .flags
+-            .contains(wgpu::DownlevelFlags::VERTEX_STORAGE | wgpu::DownlevelFlags::FRAGMENT_STORAGE)
++        texture_instance_data(
++            adapter.get_info().backend,
++            adapter.get_downlevel_capabilities().flags,
++        )
+     }
+ 
+     pub fn supports_dual_source_blending(&self) -> bool {
+@@ -785,9 +782,52 @@ fn parse_pci_id(id: &str) -> anyhow::Result<u32> {
+     u32::from_str_radix(id, 16).context("parsing PCI ID as hex")
+ }
+ 
++/// Whether instance data travels in a texture instead of storage buffers. GL needs storage in both stages, and
++/// binding sizes that aren't a multiple of 16 bytes: `PathTile` is 56 bytes, so without
++/// `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED` (ANGLE on SwiftShader, the Android emulator's GLES) the `path_tiles`
++/// pipeline fails validation and paths don't draw. Every other backend has both.
++fn texture_instance_data(backend: wgpu::Backend, flags: wgpu::DownlevelFlags) -> bool {
++    let storage = wgpu::DownlevelFlags::VERTEX_STORAGE
++        | wgpu::DownlevelFlags::FRAGMENT_STORAGE
++        | wgpu::DownlevelFlags::BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED;
++    backend == wgpu::Backend::Gl && !flags.contains(storage)
++}
++
+ #[cfg(test)]
+ mod tests {
+-    use super::{DeviceErrorState, parse_pci_id};
++    use super::{DeviceErrorState, parse_pci_id, texture_instance_data};
++    use wgpu::{Backend, DownlevelFlags};
++
++    #[test]
++    fn instance_data_transport() {
++        let storage = DownlevelFlags::VERTEX_STORAGE | DownlevelFlags::FRAGMENT_STORAGE;
++        let unaligned = DownlevelFlags::BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED;
++        // (name, backend, downlevel flags, texture transport). One row per flag GL needs, plus another backend.
++        let rows = [
++            (
++                "GL with storage and unaligned bindings",
++                Backend::Gl,
++                storage | unaligned,
++                false,
++            ),
++            ("GL without storage (WebGL2)", Backend::Gl, unaligned, true),
++            (
++                "GL without unaligned bindings (the emulator's GLES 3.1)",
++                Backend::Gl,
++                storage,
++                true,
++            ),
++            (
++                "Vulkan, whatever its flags",
++                Backend::Vulkan,
++                DownlevelFlags::empty(),
++                false,
++            ),
++        ];
++        for (name, backend, flags, expected) in rows {
++            assert_eq!(texture_instance_data(backend, flags), expected, "{name}");
++        }
++    }
+ 
+     #[test]
+     fn device_errors_are_observed_independently() {
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
 index fbfcbee..62c572b 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer.rs
