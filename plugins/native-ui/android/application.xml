@@ -1,0 +1,2 @@
+        <!-- Placed inside the app's <application> by cargo-parallax; NativeUi.greeting reads it. -->
+        <meta-data android:name="com.example.native_ui.greeting" android:value="from the manifest" />

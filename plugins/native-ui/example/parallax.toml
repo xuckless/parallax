@@ -1,0 +1,4 @@
+# cargo parallax reads this on every target (keys: Parallax's docs/cli.md).
+[app]
+name = "NativeUi example"
+id = "com.example.nativeui.example"
