@@ -23,7 +23,7 @@ use parallax_motion::{Motion, Transition};
 
 use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, RoleOverride,
-    Selectable, State, StyleSheet, StyledExt as _,
+    Selectable, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
     part_style::{Pointer, apply_part, bare},
     pointer::hover_by_touch,
