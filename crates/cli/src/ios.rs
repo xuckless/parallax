@@ -27,8 +27,11 @@ struct Destination {
     sdk: &'static str,
     /// `xcodebuild -destination` when no device is picked (`build ios`).
     generic: &'static str,
-    /// Host CPU (`std::env::consts::ARCH`) → Rust target. To add a host: add a pair (and `rustup target add` it).
-    rust_targets: &'static [(&'static str, &'static str)],
+    /// Host CPU (`std::env::consts::ARCH`) → (Rust target, its clang and swiftc arch for plugins' code). To add a
+    /// host: add a row (and `rustup target add` it).
+    rust_targets: &'static [(&'static str, &'static str, &'static str)],
+    /// The clang and swiftc `-target` suffix after the iOS version (`arm64-apple-ios17.0-simulator`).
+    clang_suffix: &'static str,
     /// Whether its builds are signed for `ios.team`; simulators run ad hoc.
     signs: bool,
     /// What errors call one.
@@ -50,9 +53,10 @@ const SIMULATOR: Destination = Destination {
     generic: "generic/platform=iOS Simulator",
     // An Intel Mac's simulator runs x86_64.
     rust_targets: &[
-        ("aarch64", "aarch64-apple-ios-sim"),
-        ("x86_64", "x86_64-apple-ios"),
+        ("aarch64", "aarch64-apple-ios-sim", "arm64"),
+        ("x86_64", "x86_64-apple-ios", "x86_64"),
     ],
+    clang_suffix: "-simulator",
     signs: false,
     what: "iOS simulator",
     ready_what: "booted iOS simulator",
@@ -67,9 +71,10 @@ const DEVICE: Destination = Destination {
     generic: "generic/platform=iOS",
     // Devices are arm64 whatever the host.
     rust_targets: &[
-        ("aarch64", "aarch64-apple-ios"),
-        ("x86_64", "aarch64-apple-ios"),
+        ("aarch64", "aarch64-apple-ios", "arm64"),
+        ("x86_64", "aarch64-apple-ios", "arm64"),
     ],
+    clang_suffix: "",
     signs: true,
     what: "iOS device",
     ready_what: "connected, paired iOS device",
@@ -235,15 +240,17 @@ pub fn command(
     };
 
     let arch = std::env::consts::ARCH;
-    let triple = rust_target(row, arch).ok_or(CliError::UnsupportedIosHost(arch))?;
+    let (triple, clang_arch) = rust_target(row, arch).ok_or(CliError::UnsupportedIosHost(arch))?;
     // Plugins' Swift and Objective-C, compiled and linked into the app's binary, which is what Xcode bundles.
     let plugins = plugin::plugins(&cargo_app.metadata, &cargo_app.package)?;
     let native = plugin::ios(&plugins, &plugin::plist_keys(INFO_PLIST))?;
     let link_args = plugin::link_ios(
         &native,
         row.sdk,
-        triple,
-        &config.ios.min_ios,
+        &format!(
+            "{clang_arch}-apple-ios{}{}",
+            config.ios.min_ios, row.clang_suffix
+        ),
         &cargo_app.artifact(triple, args.profile, "parallax-plugins"),
     )?;
     cargo_app.build(
@@ -272,7 +279,7 @@ pub fn command(
     let binaries: Vec<(&str, PathBuf)> = DESTINATIONS
         .iter()
         .filter_map(|d| {
-            let target = rust_target(d, arch)?;
+            let (target, _) = rust_target(d, arch)?;
             Some((d.sdk, cargo_app.artifact(target, args.profile, &bin)))
         })
         .collect();
@@ -428,12 +435,13 @@ fn list_devices(project: &Path) -> Result<Vec<Candidate>, CliError> {
     devices(&template::read(&json)?)
 }
 
-fn rust_target(destination: &Destination, arch: &str) -> Option<&'static str> {
+/// (Rust target, clang arch) of `destination` on host CPU `arch`.
+fn rust_target(destination: &Destination, arch: &str) -> Option<(&'static str, &'static str)> {
     destination
         .rust_targets
         .iter()
-        .find(|(a, _)| *a == arch)
-        .map(|(_, target)| *target)
+        .find(|(a, _, _)| *a == arch)
+        .map(|&(_, target, clang)| (target, clang))
 }
 
 /// Simulators sign ad hoc; a device needs the team, except for `build ios`, which then builds unsigned.
@@ -821,23 +829,25 @@ mod tests {
 
     #[test]
     fn destination_table() {
-        // (destination, sdk, generic destination, signs, rust target on arm64, on x86_64)
+        // (destination, sdk, generic destination, signs, clang suffix, (rust target, clang arch) on arm64, on x86_64)
         let cases = [
             (
                 &SIMULATOR,
                 "iphonesimulator",
                 "generic/platform=iOS Simulator",
                 false,
-                "aarch64-apple-ios-sim",
-                "x86_64-apple-ios",
+                "-simulator",
+                ("aarch64-apple-ios-sim", "arm64"),
+                ("x86_64-apple-ios", "x86_64"),
             ),
             (
                 &DEVICE,
                 "iphoneos",
                 "generic/platform=iOS",
                 true,
-                "aarch64-apple-ios",
-                "aarch64-apple-ios",
+                "",
+                ("aarch64-apple-ios", "arm64"),
+                ("aarch64-apple-ios", "arm64"),
             ),
         ];
         assert_eq!(
@@ -845,16 +855,17 @@ mod tests {
             cases.len(),
             "every destination has a case"
         );
-        for (row, sdk, generic, signs, arm, intel) in cases {
+        for (row, sdk, generic, signs, suffix, arm, intel) in cases {
             assert_eq!(
                 (
                     row.sdk,
                     row.generic,
                     row.signs,
+                    row.clang_suffix,
                     rust_target(row, "aarch64"),
                     rust_target(row, "x86_64")
                 ),
-                (sdk, generic, signs, Some(arm), Some(intel)),
+                (sdk, generic, signs, suffix, Some(arm), Some(intel)),
                 "{}",
                 row.flag
             );

@@ -680,22 +680,29 @@ fn pick_device(online: &[String], requested: Option<&str>) -> Result<String, Cli
 
 fn app_crate(config: &Config, cargo_app: &App) -> Result<AppCrate, CliError> {
     let package = &cargo_app.package;
-    let android = cargo_app
-        .metadata
-        .packages
-        .iter()
-        .find(|p| p.name == ANDROID_CRATE)
-        .ok_or_else(|| CliError::NoParallaxAndroid(package.name.clone()))?;
     let plugins = plugin::plugins(&cargo_app.metadata, package)?;
-    let declares_java = plugins.iter().any(|p| {
-        p.name == ANDROID_CRATE
-            && p.declared
+    // parallax-android declares its Java as a plugin; one that does not (before 0.4) is named by its version.
+    match plugins.iter().find(|p| p.name == ANDROID_CRATE) {
+        Some(android)
+            if android
+                .declared
                 .android
                 .as_ref()
-                .is_some_and(|a| a.java.is_some())
-    });
-    if !declares_java {
-        return Err(CliError::AndroidJavaMissing(android.version.clone()));
+                .is_some_and(|a| a.java.is_some()) => {}
+        Some(android) => return Err(CliError::AndroidJavaMissing(android.version.clone())),
+        None => {
+            return Err(
+                match cargo_app
+                    .metadata
+                    .packages
+                    .iter()
+                    .find(|p| p.name == ANDROID_CRATE)
+                {
+                    Some(android) => CliError::AndroidJavaMissing(android.version.clone()),
+                    None => CliError::NoParallaxAndroid(package.name.clone()),
+                },
+            );
+        }
     }
     let version = config.version(&package.version).to_string();
     Ok(AppCrate {

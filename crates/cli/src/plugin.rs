@@ -18,8 +18,13 @@ use crate::template::xml_escape;
 
 const XCODE_FIX: &str = "Install Xcode from the App Store, open it once, then: sudo xcode-select -s /Applications/Xcode.app";
 
-/// `[package.metadata.parallax]`. Unknown keys are errors, as in parallax.toml; paths are relative to the crate's
-/// Cargo.toml.
+/// The keys that make a `[package.metadata.parallax]` table a plugin's: the name is generic, so a table with none of
+/// them belongs to another tool and declares nothing. To add a platform: a row, and its field in `Declared`.
+const PLATFORMS: [&str; 2] = ["android", "ios"];
+
+/// `[package.metadata.parallax]` with a `PLATFORMS` key. Unknown keys are then errors, as in parallax.toml (a
+/// misspelt platform beside a real one fails; alone, it reads as another tool's table); paths are relative to the
+/// crate's Cargo.toml.
 #[derive(Debug, Default, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Declared {
@@ -107,7 +112,11 @@ pub fn plugins(metadata: &Metadata, app: &MetaPackage) -> Result<Vec<Plugin>, Cl
 }
 
 fn plugin(package: &MetaPackage) -> Result<Option<Plugin>, CliError> {
-    let Some(table) = package.metadata.get("parallax") else {
+    let Some(table) = package
+        .metadata
+        .get("parallax")
+        .filter(|table| PLATFORMS.iter().any(|key| table.get(key).is_some()))
+    else {
         return Ok(None);
     };
     let declared = Declared::deserialize(table).map_err(|e| CliError::PluginMetadata {
@@ -166,9 +175,8 @@ pub fn android(plugins: &[Plugin]) -> Result<Android, CliError> {
             let path = plugin.path("android.application", file)?;
             let text = String::from_utf8_lossy(&crate::template::read(&path)?).into_owned();
             merged.application += &format!(
-                "        <!-- {}: {} -->\n{}\n",
-                xml_escape(&plugin.name),
-                xml_escape(&file.to_string_lossy()),
+                "        <!-- {} -->\n{}\n",
+                xml_comment(&format!("{}: {}", plugin.name, file.to_string_lossy())),
                 text.trim_end()
             );
         }
@@ -181,6 +189,18 @@ pub fn android(plugins: &[Plugin]) -> Result<Android, CliError> {
     Ok(merged)
 }
 
+/// `text` made safe inside an XML comment, which may not hold `--`: a space goes between two hyphens.
+fn xml_comment(text: &str) -> String {
+    let mut safe = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c == '-' && safe.ends_with('-') {
+            safe.push(' ');
+        }
+        safe.push(c);
+    }
+    safe
+}
+
 /// A source language of iOS plugin code: what compiles it into one object file.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Language {
@@ -190,7 +210,8 @@ enum Language {
     ObjC,
 }
 
-/// File extension → language. To add a language: a row, and its arm in `compile_steps`.
+/// File extension → language. To add a language: a row, and its arm in `compile_steps` (its `match` has no
+/// wildcard, so a new variant does not build without one).
 const LANGUAGES: [(&str, Language); 2] = [("swift", Language::Swift), ("m", Language::ObjC)];
 
 /// One plugin's iOS sources.
@@ -312,81 +333,89 @@ fn plist_value(value: &PlistValue) -> String {
     }
 }
 
-/// Rust target → the clang and swiftc `-target` around the minimum iOS version: (arch, suffix). To add a Rust
-/// target: a row (ios.rs's `Destination` rows name the Rust targets).
-const APPLE_TARGETS: [(&str, &str, &str); 3] = [
-    ("aarch64-apple-ios", "arm64", ""),
-    ("aarch64-apple-ios-sim", "arm64", "-simulator"),
-    ("x86_64-apple-ios", "x86_64", "-simulator"),
-];
-
-/// `arm64-apple-ios17.0-simulator` for `aarch64-apple-ios-sim` and iOS 17.0.
-fn apple_target(rust_target: &str, min_ios: &str) -> Option<String> {
-    APPLE_TARGETS
-        .iter()
-        .find(|(rust, _, _)| *rust == rust_target)
-        .map(|(_, arch, suffix)| format!("{arch}-apple-ios{min_ios}{suffix}"))
-}
-
-/// `xcrun` arguments compiling one plugin's sources into objects under `out`, and each object.
+/// `xcrun` arguments compiling one plugin's sources into objects under `out`, and each object. `stamp` (a hash of
+/// the sources' contents, `link_ios`) is in every object's name: cargo relinks the app only when its link arguments
+/// change, so new sources must mean new names. Each language has its own suffix, so no two objects share a name.
 fn compile_steps(
     sources: &Sources,
     sdk: &str,
     target: &str,
     out: &Path,
+    stamp: u64,
 ) -> Vec<(Vec<String>, PathBuf)> {
     let xcrun = |tool: &str| -> Vec<String> { vec!["--sdk".into(), sdk.into(), tool.into()] };
     let path = |p: &Path| p.to_string_lossy().into_owned();
-    let of = |language| {
-        sources
+    let module = &sources.module;
+    let mut steps = Vec::new();
+    for (_, language) in LANGUAGES {
+        let files: Vec<&PathBuf> = sources
             .files
             .iter()
-            .filter(move |(l, _)| *l == language)
+            .filter(|(l, _)| *l == language)
             .map(|(_, file)| file)
-    };
-    let mut steps = Vec::new();
-    let swift: Vec<String> = of(Language::Swift).map(|f| path(f)).collect();
-    if !swift.is_empty() {
-        let object = out.join(format!("{}.swift.o", sources.module));
-        let mut args = xcrun("swiftc");
-        args.extend(
-            [
-                "-parse-as-library",
-                "-wmo",
-                "-O",
-                "-emit-object",
-                "-module-name",
-                &sources.module,
-                "-target",
-                target,
-                "-o",
-            ]
-            .map(String::from),
-        );
-        args.push(path(&object));
-        args.extend(swift);
-        steps.push((args, object));
-    }
-    for file in of(Language::ObjC) {
-        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-        let object = out.join(format!("{}.{stem}.o", sources.module));
-        let mut args = xcrun("clang");
-        args.extend(
-            [
-                "-c",
-                "-fobjc-arc",
-                "-fmodules",
-                "-O2",
-                "-target",
-                target,
-                "-o",
-            ]
-            .map(String::from),
-        );
-        args.extend([path(&object), path(file)]);
-        steps.push((args, object));
+            .collect();
+        if files.is_empty() {
+            continue;
+        }
+        match language {
+            Language::Swift => {
+                let object = out.join(format!("{module}.{stamp:016x}.swift.o"));
+                let mut args = xcrun("swiftc");
+                args.extend(
+                    [
+                        "-parse-as-library",
+                        "-wmo",
+                        "-O",
+                        "-emit-object",
+                        "-module-name",
+                        module,
+                        "-target",
+                        target,
+                        "-o",
+                    ]
+                    .map(String::from),
+                );
+                args.push(path(&object));
+                args.extend(files.iter().map(|f| path(f)));
+                steps.push((args, object));
+            }
+            Language::ObjC => {
+                for file in files {
+                    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+                    let object = out.join(format!("{module}.{stamp:016x}.{stem}.m.o"));
+                    let mut args = xcrun("clang");
+                    args.extend(
+                        [
+                            "-c",
+                            "-fobjc-arc",
+                            "-fmodules",
+                            "-O2",
+                            "-target",
+                            target,
+                            "-o",
+                        ]
+                        .map(String::from),
+                    );
+                    args.extend([path(&object), path(file)]);
+                    steps.push((args, object));
+                }
+            }
+        }
     }
     steps
+}
+
+/// A hash of every plugin source's path and contents and of the clang target: what the objects are built from.
+/// std's SipHash with its fixed keys, so the same inputs give the same stamp on every run of one cargo-parallax.
+fn stamp(ios: &Ios, target: &str) -> Result<u64, CliError> {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    target.hash(&mut hasher);
+    for (_, file) in ios.sources.iter().flat_map(|s| &s.files) {
+        file.hash(&mut hasher);
+        crate::template::read(file)?.hash(&mut hasher);
+    }
+    Ok(hasher.finish())
 }
 
 #[derive(Deserialize)]
@@ -426,28 +455,22 @@ fn link_args(
     objects.chain(search).chain(frameworks).collect()
 }
 
-/// Compiles every plugin's iOS sources for `rust_target` into `out` and returns the linker arguments for the app's
-/// binary (none without plugins, so the build stays a plain `cargo build`).
-pub fn link_ios(
-    ios: &Ios,
-    sdk: &str,
-    rust_target: &str,
-    min_ios: &str,
-    out: &Path,
-) -> Result<Vec<String>, CliError> {
-    let Some(target) = apple_target(rust_target, min_ios) else {
-        return Err(CliError::ToolOutput {
-            tool: "cargo parallax",
-            reason: format!("no clang target for {rust_target} (plugin.rs APPLE_TARGETS)"),
-        });
-    };
+/// Compiles every plugin's iOS sources for the clang `target` (`arm64-apple-ios17.0-simulator`, ios.rs) into `out`,
+/// emptied first, and returns the linker arguments for the app's binary (none without plugin iOS code, so the build
+/// stays a plain `cargo build`).
+pub fn link_ios(ios: &Ios, sdk: &str, target: &str, out: &Path) -> Result<Vec<String>, CliError> {
+    if ios.sources.is_empty() && ios.frameworks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let stamp = stamp(ios, target)?;
+    crate::template::clear(out)?;
     std::fs::create_dir_all(out).map_err(|source| CliError::Io {
         path: out.to_path_buf(),
         source,
     })?;
     let mut objects = Vec::new();
     for sources in &ios.sources {
-        for (args, object) in compile_steps(sources, sdk, &target, out) {
+        for (args, object) in compile_steps(sources, sdk, target, out, stamp) {
             step(
                 Command::new("xcrun").args(&args),
                 "plugin compile",
@@ -471,7 +494,7 @@ pub fn link_ios(
                 sdk,
                 "swiftc",
                 "-target",
-                &target,
+                target,
                 "-print-target-info",
             ]),
             "swiftc -print-target-info",
@@ -576,7 +599,7 @@ mod tests {
             serde_json::Value,
             Result<Option<(bool, bool)>, &'a str>,
         );
-        let cases: [Case; 6] = [
+        let cases: [Case; 8] = [
             ("no metadata", serde_json::Value::Null, Ok(None)),
             (
                 "other tools only",
@@ -592,9 +615,19 @@ mod tests {
                 Ok(Some((true, true))),
             ),
             (
-                "empty table",
+                "one platform, empty",
+                serde_json::json!({ "parallax": { "ios": {} } }),
+                Ok(Some((false, true))),
+            ),
+            (
+                "empty table is no plugin",
                 serde_json::json!({ "parallax": {} }),
-                Ok(Some((false, false))),
+                Ok(None),
+            ),
+            (
+                "another tool's parallax table is no plugin",
+                serde_json::json!({ "parallax": { "speed": 0.5, "layers": ["sky"] } }),
+                Ok(None),
             ),
             (
                 "unknown key",
@@ -602,8 +635,8 @@ mod tests {
                 Err("PluginMetadata"),
             ),
             (
-                "unknown platform",
-                serde_json::json!({ "parallax": { "symbian": {} } }),
+                "unknown platform beside ours",
+                serde_json::json!({ "parallax": { "android": {}, "symbian": {} } }),
                 Err("PluginMetadata"),
             ),
         ];
@@ -657,6 +690,16 @@ mod tests {
             "fragment after its plugin's comment: {}",
             merged.application
         );
+        // (row name, text, the comment's safe form: no `--`)
+        let comments = [
+            ("plain", "p: android/a.xml", "p: android/a.xml"),
+            ("double hyphen", "p--x: a--b.xml", "p- -x: a- -b.xml"),
+            ("triple hyphen", "a---b", "a- - -b"),
+            ("markup stays (a comment holds it)", "<&>", "<&>"),
+        ];
+        for (name, text, want) in comments {
+            assert_eq!(xml_comment(text), want, "{name}");
+        }
         // (row name, declared android table, expected error variant)
         let errors = [
             ("missing java dir", serde_json::json!({ "java": "nope" })),
@@ -744,29 +787,42 @@ mod tests {
                 (Language::Swift, "/p/ios/C.swift".into()),
             ],
         };
-        let target = apple_target("aarch64-apple-ios-sim", "17.0").expect("a row");
-        assert_eq!(target, "arm64-apple-ios17.0-simulator");
-        assert_eq!(
-            apple_target("aarch64-apple-ios", "17.0").as_deref(),
-            Some("arm64-apple-ios17.0")
-        );
-        assert_eq!(apple_target("aarch64-linux-android", "17.0"), None);
-        let steps = compile_steps(&sources, "iphonesimulator", &target, Path::new("/o"));
+        let target = "arm64-apple-ios17.0-simulator";
+        let steps = compile_steps(&sources, "iphonesimulator", target, Path::new("/o"), 0xab);
         let lines: Vec<(String, PathBuf)> =
             steps.into_iter().map(|(a, o)| (a.join(" "), o)).collect();
         assert_eq!(
             lines,
             [
                 (
-                    "--sdk iphonesimulator swiftc -parse-as-library -wmo -O -emit-object -module-name hello_plugin -target arm64-apple-ios17.0-simulator -o /o/hello_plugin.swift.o /p/ios/B.swift /p/ios/C.swift".to_string(),
-                    PathBuf::from("/o/hello_plugin.swift.o"),
+                    "--sdk iphonesimulator swiftc -parse-as-library -wmo -O -emit-object -module-name hello_plugin -target arm64-apple-ios17.0-simulator -o /o/hello_plugin.00000000000000ab.swift.o /p/ios/B.swift /p/ios/C.swift".to_string(),
+                    PathBuf::from("/o/hello_plugin.00000000000000ab.swift.o"),
                 ),
                 (
-                    "--sdk iphonesimulator clang -c -fobjc-arc -fmodules -O2 -target arm64-apple-ios17.0-simulator -o /o/hello_plugin.A.o /p/ios/A.m".to_string(),
-                    PathBuf::from("/o/hello_plugin.A.o"),
+                    "--sdk iphonesimulator clang -c -fobjc-arc -fmodules -O2 -target arm64-apple-ios17.0-simulator -o /o/hello_plugin.00000000000000ab.A.m.o /p/ios/A.m".to_string(),
+                    PathBuf::from("/o/hello_plugin.00000000000000ab.A.m.o"),
                 ),
             ],
-            "one Swift object per plugin, one object per ObjC file"
+            "one Swift object per plugin, one object per ObjC file, the stamp in each name"
+        );
+        // An Objective-C file named swift.m gets its own object beside the Swift one.
+        let clash = Sources {
+            module: "m".into(),
+            files: vec![
+                (Language::ObjC, "/p/swift.m".into()),
+                (Language::Swift, "/p/S.swift".into()),
+            ],
+        };
+        let objects: Vec<PathBuf> = compile_steps(&clash, "iphoneos", target, Path::new("/o"), 1)
+            .into_iter()
+            .map(|(_, o)| o)
+            .collect();
+        assert_eq!(
+            objects,
+            [
+                PathBuf::from("/o/m.0000000000000001.swift.o"),
+                PathBuf::from("/o/m.0000000000000001.swift.m.o")
+            ]
         );
         let info = br#"{"target":{"triple":"arm64-apple-ios17.0-simulator"},"paths":{"runtimeLibraryPaths":["/sdk/usr/lib/swift","/xc/usr/lib/swift/iphonesimulator"],"runtimeResourcePath":"/xc/usr/lib/swift"}}"#;
         let paths = swift_library_paths(info).expect("swiftc's JSON");
@@ -786,6 +842,75 @@ mod tests {
         assert_eq!(
             swift_library_paths(b"{}").map_err(|e| e.variant()),
             Err("ToolOutput".to_string())
+        );
+    }
+
+    /// The stamp in the objects' names follows the sources' contents, so an edited Swift or Objective-C file changes
+    /// the link arguments and cargo relinks the app; nothing changed, the same names, so cargo keeps it fresh.
+    #[test]
+    fn stamp_follows_the_sources() {
+        let dir = std::env::temp_dir().join(format!("parallax-stamp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("Greeting.swift");
+        let ios_of = |file: &Path| Ios {
+            sources: vec![Sources {
+                module: "p".into(),
+                files: vec![(Language::Swift, file.to_path_buf())],
+            }],
+            ..Ios::default()
+        };
+        let ios = ios_of(&file);
+        let target = "arm64-apple-ios17.0-simulator";
+        std::fs::write(&file, "let a = 1").expect("write");
+        let first = stamp(&ios, target).expect("reads");
+        // (row name, change before stamping, stamp changes)
+        let rows: [(&str, &dyn Fn() -> Ios, &str, bool); 4] = [
+            ("nothing changed", &|| ios_of(&file), target, false),
+            (
+                "another target",
+                &|| ios_of(&file),
+                "arm64-apple-ios17.0",
+                true,
+            ),
+            (
+                "a source edited",
+                &|| {
+                    std::fs::write(&file, "let a = 2").expect("write");
+                    ios_of(&file)
+                },
+                target,
+                true,
+            ),
+            (
+                "edited back",
+                &|| {
+                    std::fs::write(&file, "let a = 1").expect("write");
+                    ios_of(&file)
+                },
+                target,
+                false,
+            ),
+        ];
+        for (name, change, target, changes) in rows {
+            let ios = change();
+            assert_eq!(
+                stamp(&ios, target).expect("reads") != first,
+                changes,
+                "{name}"
+            );
+        }
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        let no_code = Ios::default();
+        assert_eq!(
+            link_ios(
+                &no_code,
+                "iphonesimulator",
+                target,
+                Path::new("/nonexistent/out")
+            )
+            .map_err(|e| e.variant()),
+            Ok(Vec::new()),
+            "no plugin iOS code: no compiler, no directory, a plain cargo build"
         );
     }
 }
