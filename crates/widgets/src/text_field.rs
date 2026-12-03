@@ -40,10 +40,10 @@ use parallax_ext::text_formatter::{TextEditingValue, limit_length};
 use parallax_ext::text_selection::{
     Field, Input, Lines, Selection, TextLayout, TextSelection, TextVisibility,
 };
-use parallax_motion::Motion;
 use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_behaviour};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::animate::Tracked;
 use crate::state_style::{PartStyles, State};
 use crate::{ActiveTheme as _, StyledExt as _};
 use blink_cursor::BlinkCursor;
@@ -165,8 +165,8 @@ pub struct TextField {
     undo: UndoHistory,
     blink: Entity<BlinkCursor>,
     /// The outline's colour (to and from the focus ring and the error colour) and the error message's opacity.
-    outline: Motion<Hsla>,
-    error_opacity: Motion<f32>,
+    outline: Tracked<Hsla>,
+    error_opacity: Tracked<f32>,
     /// Flutter's selection gestures and overlay; `None` where the platform selects natively (iOS).
     selection_ui: Option<TextSelection>,
     /// The text last drawn (the shown text: masked when secure), `None` while the placeholder shows.
@@ -246,8 +246,8 @@ impl TextField {
             undo: UndoHistory::new(TextEditingValue::default(), composing),
             _blink: cx.observe(&blink, |_, _, cx| cx.notify()),
             blink,
-            outline: Motion::new(outline).with_reduce_motion(reduce_motion),
-            error_opacity: Motion::new(0.).with_reduce_motion(reduce_motion),
+            outline: Tracked::at(outline, reduce_motion),
+            error_opacity: Tracked::at(0., reduce_motion),
             selection_ui: behaviour.and_then(|behaviour| TextSelection::for_behaviour(&behaviour)),
             last_layout: None,
             last_bounds: None,
@@ -1423,13 +1423,14 @@ impl Render for TextField {
             true => motion.error.clone(),
             false => motion.focus_ring.clone(),
         };
-        self.outline.to(outline, transition);
-        let outline = self.outline.sample(window, cx);
-        self.error_opacity.to(
+        self.outline.aim(outline, &transition, true);
+        let outline = self.outline.motion.sample(window, cx);
+        self.error_opacity.aim(
             if self.error.is_some() { 1. } else { 0. },
-            motion.error.clone(),
+            &motion.error,
+            true,
         );
-        let error_opacity = self.error_opacity.sample(window, cx);
+        let error_opacity = self.error_opacity.motion.sample(window, cx);
 
         let mut field = div()
             .id(ElementId::Name(self.id.clone()))

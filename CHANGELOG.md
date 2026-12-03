@@ -7,6 +7,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Fixed
+
+- `TextField` retargeted its outline and error motions on every render, so they never came to rest and a window
+  showing a field drew frames forever while idle. It now retargets them only when the target changes.
+
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
 The first line under the API rule (docs/api-stability.md): apps and plugins depend on `parallax` alone, its own API

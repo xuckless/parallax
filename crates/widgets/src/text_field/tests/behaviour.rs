@@ -417,3 +417,30 @@ fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
     assert_eq!(looks.selection, red, "selection part while focused");
     assert_eq!(policy, CursorBlink::Steady, "motion override");
 }
+
+/// A field's motions come to rest: rendering it again does not restart them, so an idle window asks for no frames.
+#[gpui::test]
+fn motions_rest_when_nothing_changes(cx: &mut TestAppContext) {
+    type Build = fn(TextField) -> TextField;
+    let rows: [(&str, Build); 2] = [
+        ("plain", |field| field),
+        ("invalid", |field| field.invalid("Required")),
+    ];
+    for (row, build) in rows {
+        let (form, cx) = open(cx, build);
+        let field = field(&form, cx);
+        // Every turn longer than the longest of the field's motions, with the field rendered again in each.
+        for _ in 0..4 {
+            cx.executor().advance_clock(Duration::from_secs(1));
+            field.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+        }
+        let moving = field.read_with(cx, |field, _| {
+            (
+                field.outline.motion.is_animating(),
+                field.error_opacity.motion.is_animating(),
+            )
+        });
+        assert_eq!(moving, (false, false), "{row}");
+    }
+}
