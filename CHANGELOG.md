@@ -13,6 +13,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   scroll container GPUI's touch pan waits for the pan slop (36 px) while an element competes for the drag, as
   Flutter's arena does; alone it still starts at the touch slop. A `TouchDragKind::Pan` drag (a text field on a touch
   desktop) now wins a slow drag outside a list. Migration: a `match` on `TouchDragKind` needs a `Vertical` arm.
+- Check harness (`scripts/widgets-checks.py`, dev-only): `hold` and `right-click` on every backend that can drive
+  them (ported from WebDriverAgent, uiautomator2, appium-mac2-driver and Playwright), context-menu rows for iOS, Windows
+  and macOS, and an idb read that says "retry the read" runs once more.
 
 ### Fixed
 

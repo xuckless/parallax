@@ -9,7 +9,7 @@
 //   swift a11y-ax.swift nodes <pid>             the app's windows as JSON nodes (widgets-checks.py's `Ax`)
 //   swift a11y-ax.swift os <pid>                the app's sheets, popovers, menus and windows as JSON (its OS UI)
 //   swift a11y-ax.swift press <pid> <title>     AXPress the first element titled <title>, menus included
-//   swift a11y-ax.swift click <pid> <x> <y>     a left click at window point x,y (CGEvent)
+//   swift a11y-ax.swift click <pid> <x> <y>     a left click at window point x,y (CGEvent); right-click: a right one
 //   swift a11y-ax.swift key <pid> <code>…       press virtual key codes together, modifiers first (CGEvent)
 //
 // Dump line: two spaces of indent per depth, then `role "name" [states] {actions} value=… @ x,y wxh`, with only the
@@ -191,6 +191,15 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
+// The clicks at a window point: verb → the button's down and up events. `right-click` is appium-mac2-driver's
+// rightClick at a coordinate (WebDriverAgentMac FBElementCommands.m `handleRightClickCoordinate` @
+// cd3b05be232bb16e8dc121133c66248e6e9f9c3c, Apache-2.0, third_party/appium/PORTED.md) as the CGEvents XCTest posts
+// for it. To add a button: a row.
+let clicks: [String: (CGEventType, CGEventType, CGMouseButton)] = [
+    "click": (.leftMouseDown, .leftMouseUp, .left),
+    "right-click": (.rightMouseDown, .rightMouseUp, .right),
+]
+
 // The verbs `do` performs, each through the AX call VoiceOver makes for it. `set-value=N` sets AXValue. To add a
 // verb, add a row.
 let verbs: [String: (AXUIElement) -> AXError] = [
@@ -258,14 +267,15 @@ case ("press", 4):
     }
     let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
     if result != .success { fail("\"\(args[3])\" refused AXPress: AXError \(result.rawValue)") }
-case ("click", 5):
-    guard let window = windows(pid).first.flatMap(frame), let x = Double(args[3]), let y = Double(args[4]) else {
-        fail("click: no window, or x and y are not numbers")
+case (let verb, 5) where clicks[verb] != nil:
+    guard let window = windows(pid).first.flatMap(frame), let x = Double(args[3]), let y = Double(args[4]),
+          let click = clicks[verb] else {
+        fail("\(verb): no window, or x and y are not numbers")
     }
     activate(pid)
     let at = CGPoint(x: window.minX + x, y: window.minY + y)
-    post([CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: at, mouseButton: .left),
-          CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left)])
+    post([CGEvent(mouseEventSource: nil, mouseType: click.0, mouseCursorPosition: at, mouseButton: click.2),
+          CGEvent(mouseEventSource: nil, mouseType: click.1, mouseCursorPosition: at, mouseButton: click.2)])
 case ("key", 4...):
     let codes = args[3...].compactMap { CGKeyCode($0) }
     let flags = codes.compactMap { modifiers[$0] }.reduce(CGEventFlags()) { $0.union($1) }
@@ -282,5 +292,5 @@ case ("key", 4...):
     }
     post(downs + ups)
 default:
-    fail("usage: a11y-ax.swift dump|nodes|os <pid> | do <pid> <name> <verb> | press <pid> <title> | click <pid> <x> <y> | key <pid> <code>… | listen <pid> <seconds>")
+    fail("usage: a11y-ax.swift dump|nodes|os <pid> | do <pid> <name> <verb> | press <pid> <title> | click|right-click <pid> <x> <y> | key <pid> <code>… | listen <pid> <seconds>")
 }

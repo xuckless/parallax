@@ -6,7 +6,7 @@ moves, clicks and types with `move_pointer`, `send_button` and `send_key` for we
 Usage: weston-touch.py FRAME...   with WAYLAND_DISPLAY (and XDG_RUNTIME_DIR) naming a Weston that loaded test-plugin.so
 A frame is "ms input..." as record-traces.sh's touch_frames takes it, then a wait of `ms`. An input is a finger
 "slot:x:y" (compositor logical px; down when new, else a move) or "slot:up", or the seat's mouse and keyboard:
-"pointer:x:y" (move), "button:down" / "button:up" (the left button), "key:CODE:down" / "key:CODE:up" (a Linux evdev
+"pointer:x:y" (move), "button:down" / "button:up" (the left button; "button:down:right" the right one),"key:CODE:down" / "key:CODE:up" (a Linux evdev
 key code, e.g. 42 left shift, 30 a). Every request carries the CLOCK_MONOTONIC time it is sent at, as libinput stamps
 real input. Speaks the Wayland wire protocol itself: python3 only, no libraries.
 """
@@ -23,13 +23,14 @@ SEND_BUTTON = 2
 SEND_KEY = 5
 SEND_TOUCH = 8
 TOUCH_TYPE = {"down": 0, "up": 1, "motion": 2}
-# wl_pointer.button_state and wl_keyboard.key_state; BTN_LEFT from linux/input-event-codes.h.
+# wl_pointer.button_state and wl_keyboard.key_state; the buttons' codes from linux/input-event-codes.h (BTN_LEFT,
+# BTN_RIGHT). To add a button: a row.
 PRESS_STATE = {"up": 0, "down": 1}
-BTN_LEFT = 0x110
+BUTTONS = {"left": 0x110, "right": 0x111}
 # The mouse and keyboard inputs: an input's first word → its request and how its arguments pack. To add one, add a row.
 SEAT_INPUTS = {
     "pointer": (MOVE_POINTER, lambda x, y: struct.pack("<ii", round(float(x)), round(float(y)))),
-    "button": (SEND_BUTTON, lambda state: struct.pack("<iI", BTN_LEFT, PRESS_STATE[state])),
+    "button": (SEND_BUTTON, lambda state, button="left": struct.pack("<iI", BUTTONS[button], PRESS_STATE[state])),
     "key": (SEND_KEY, lambda code, state: struct.pack("<II", int(code), PRESS_STATE[state])),
 }
 
