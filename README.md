@@ -26,7 +26,9 @@ scripts/apply-patches.sh             # builds the patched GPUI fork this checkou
 cd examples/hello && cargo parallax run  # this machine's desktop; add android, ios or web
 ```
 
-Per-target setup, from SDKs to common errors: [docs/getting-started.md](docs/getting-started.md). The example app:
+Per-target setup, from SDKs to common errors: [docs/getting-started.md](docs/getting-started.md). Your own app,
+with `parallax = "0.4"` from crates.io and no clone: [docs/new-app.md](docs/new-app.md). A plugin:
+`cargo parallax new --plugin <name>` ([docs/plugins.md](docs/plugins.md)). The example app:
 [examples/hello](examples/hello/) ([what it shows](docs/examples.md)).
 
 ## Learn more

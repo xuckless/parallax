@@ -7,6 +7,8 @@ For app developers, start here:
 | Doc | Covers |
 |---|---|
 | [getting-started.md](getting-started.md) | Rust toolchain, installing cargo-parallax, the app crate's entry points, parallax.toml, running hello; links to each target |
+| [new-app.md](new-app.md) | Your own app from nothing on crates.io's `parallax`: toolchain, Cargo.toml, parallax.toml, build; there is no app generator |
+| [new-app-code.md](new-app-code.md) | The first app's `main.rs` and `lib.rs`: `launch`, `open_window`, a button, the theme, Android's and the web's entry points, web fonts |
 | [getting-started-android.md](getting-started-android.md) | Android: SDK, NDK, Java, an emulator, `run android`, release signing in short, common errors |
 | [getting-started-ios.md](getting-started-ios.md) | iOS: Xcode, the simulator, running on your own device with only the team id, common errors |
 | [getting-started-web.md](getting-started-web.md) | The web: wasm-bindgen-cli at the lock file's version, `run web`, deploying the built site, common errors |
