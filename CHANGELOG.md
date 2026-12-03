@@ -71,6 +71,16 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - Android save prompts: the write-back watcher follows the file's directory, so an atomic write (a temp file renamed
   over the path) reaches the document; it was never copied.
+- Android file prompts: a device without a document picker (TV, Wear, kiosk builds) answers the prompt with an error
+  and leaves no prompt open; every later prompt answered `Busy` before.
+- `parallax-native-ui` on Android: a file share works on API 28 (it used the API 29 `FileUtils.copy`); each share
+  deletes the last share's copies and revokes their grants; a popup menu with no row to show answers a dismissal
+  (it never answered), shows once its anchor is laid out, and an Activity destroyed under it no longer removes the
+  anchor twice; date pickers offer the `min`/`max` days in the device's zone and clamp every answer to them; the
+  date-then-time chain, a failed photo copy and a document with no display name answer instead of hanging or
+  crashing.
+- `scripts/android-smoke.sh`: a device that drops off adb is reconnected by serial and never by restarting the
+  shared adb server (that dropped the other emulators); a tap, key or text step is never sent twice.
 
 - `parallax-motion`: `Motion::to` with the target the motion rests at or already heads to is a no-op (Flutter's
   `animateTo` and implicit-animation rule). It restarted the motion, so a view that retargets on every render, as
