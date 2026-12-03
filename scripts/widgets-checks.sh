@@ -16,6 +16,8 @@
 #           web                the demo served by `cargo parallax run web` in --browser chromium (default), firefox or
 #                              firefox-touch
 #   check: run only rows whose "widget/input/name" contains one ("popover", "touch").
+#   --driver presets: runs scripts/presets-checks.py (Gate 10's screenshots, docs/presets-checks.md) on the target
+#   set up here instead of widgets-checks.py, the check arguments being its options; presets-checks.sh passes it.
 #   --port <base> moves the local ports so parallel runs don't collide: web serves on <base> and Chromium's debugging
 #   port is <base>+1 (default 8790 and 9240); ios's idb companion listens on <base> (default 10883).
 # Needs: cargo-parallax on PATH for android, ios and web; wayland, x11: what a11y-checks.sh needs; android:
@@ -28,7 +30,7 @@ repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=atspi-session.sh
 source "$repo/scripts/atspi-session.sh"
 # Flags, then the target, then check filters. The flags are kept whole for the Wayland/X11 re-run in a private session.
-args=("$@") session=false port_base='' device='' browser=chromium checks_app=widgets
+args=("$@") session=false port_base='' device='' browser=chromium checks_app=widgets driver=widgets
 while [[ ${1:-} == --* ]]; do
   case $1 in
     --session) session=true; shift ;;
@@ -36,6 +38,7 @@ while [[ ${1:-} == --* ]]; do
     --port) port_base=${2:?--port takes a base port}; shift 2 ;;
     --device) device=${2:?--device takes a serial, simulator name or udid}; shift 2 ;;
     --browser) browser=${2:?--browser takes chromium, firefox or firefox-touch}; shift 2 ;;
+    --driver) driver=${2:?--driver takes widgets or presets}; shift 2 ;;
     *) echo "widgets-checks: unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -59,7 +62,14 @@ out=$target
 export WIDGETS_OUT=$repo/target/widgets-checks/$out
 mkdir -p "$WIDGETS_OUT"
 python=${PYTHON:-python3}
-checks() { "$python" -I "$repo/scripts/widgets-checks.py" --table "$repo/$app_table" "$@"; }
+# The drivers' `shot` step takes stable screenshots through shot-diff (crates/shot-diff).
+export SHOT_DIFF=${SHOT_DIFF:-$repo/target/debug/shot-diff}
+# Driver → how it runs: the backend, then the check filters or options. To add a driver: a row.
+case $driver in
+  widgets) checks() { "$python" -I "$repo/scripts/widgets-checks.py" --table "$repo/$app_table" "$@"; } ;;
+  presets) checks() { "$python" -I "$repo/scripts/presets-checks.py" "${@:2}" "$1"; } ;;
+  *) echo "widgets-checks: no driver $driver (widgets, presets)" >&2; exit 2 ;;
+esac
 
 case $target in
   wayland | x11)
@@ -83,6 +93,7 @@ case $target in
       for _ in $(seq 50); do grep -q ready "$WIDGETS_OUT/portal-mock.log" && break; sleep 0.1; done
     fi
     export WESTON_ENV="${weston_env[*]}" WIDGETS_BIN=$repo/target/debug/$app_package
+    export WESTON_SCREENSHOOTER=$weston_build/clients/weston-screenshooter
     if [[ $target == wayland ]]; then
       export WIDGETS_APP_ENV="${weston_env[*]}"
     else
