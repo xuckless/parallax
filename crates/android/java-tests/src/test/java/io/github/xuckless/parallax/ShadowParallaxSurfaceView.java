@@ -134,6 +134,29 @@ public class ShadowParallaxSurfaceView extends ShadowSurfaceView {
     return textInput.boundsForRange(start, end, ltrb);
   }
 
+  /**
+   * Stands in for React Native's alert Callback (DialogModuleTest) and the file prompt answers
+   * (FilePickerTest): what Rust would get.
+   */
+  public interface Services {
+    void dialogResult(int token, String action, int which);
+
+    void pathsResult(int token, String[] paths, String error);
+  }
+
+  // Static for the same reason as `renderer`; DialogModuleTest and FilePickerTest set it.
+  static Services services;
+
+  @Implementation
+  protected static void nativeDialogResult(int token, String action, int which) {
+    services.dialogResult(token, action, which);
+  }
+
+  @Implementation
+  protected static void nativePathsResult(int token, String[] paths, String error) {
+    services.pathsResult(token, paths, error);
+  }
+
   // The view sends its font scale when it is made; no test reads it.
   @Implementation
   protected static void nativeTextScaleFactor(float fontScale) {}

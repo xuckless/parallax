@@ -1,6 +1,8 @@
 pub mod parallax_android
 pub use parallax_android::jni
 #[non_exhaustive] pub enum parallax_android::Error
+pub parallax_android::Error::Busy(&'static str)
+pub parallax_android::Error::Documents(alloc::string::String)
 pub parallax_android::Error::FontsXml(roxmltree::parse::Error)
 pub parallax_android::Error::FontsXmlAttribute
 pub parallax_android::Error::FontsXmlAttribute::attribute: &'static str

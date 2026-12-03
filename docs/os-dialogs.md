@@ -20,6 +20,7 @@ with `new` and the builders. `PathPromptOptions` stays as upstream has it (a fie
 | macOS | NSOpenPanel / NSSavePanel `allowedContentTypes`: each extension and MIME type as a UTType |
 | Windows | IFileDialog `SetFileTypes` (globs per filter, the first extension the default); MIME-only filters are left out, and none left is "All files" |
 | Linux | the FileChooser portal's `filters` (globs and MIME types per filter), open and save |
+| Android | the storage access framework's MIME types: `mime`, then `extensions` through `MimeTypeMap` ([android-dialogs.md](android-dialogs.md)) |
 | Test platform | recorded: `TestAppContext::path_prompt_filters()` |
 | Others | `Platform::prompt_for_paths_filtered`'s default: the unfiltered prompt. Android fills it in `parallax-android` |
 

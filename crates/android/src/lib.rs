@@ -19,6 +19,12 @@ mod accessibility;
 mod activity_window;
 #[cfg(any(target_os = "android", test))]
 mod backend;
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(
+    not(target_os = "android"),
+    allow(dead_code, reason = "the services that show it are Android only")
+)]
+mod dialog;
 #[cfg(target_os = "android")]
 mod dispatcher;
 #[cfg(any(target_os = "android", test))]
@@ -63,6 +69,8 @@ mod pointer;
 mod predictive_back;
 #[cfg(target_os = "android")]
 mod renderer;
+#[cfg(target_os = "android")]
+mod services;
 #[cfg(any(target_os = "android", test))]
 mod surface;
 #[cfg(any(target_os = "android", test))]
@@ -213,6 +221,12 @@ pub enum Error {
     /// Java sent a key character that is not UTF-8.
     #[error("key data packet's character is not UTF-8")]
     KeyCharacter,
+    /// Only one of these (named) is open at a time.
+    #[error("{0} is already open")]
+    Busy(&'static str),
+    /// The document provider failed: its message.
+    #[error("the document provider failed: {0}")]
+    Documents(String),
     /// GPUI opened a window with no Activity waiting for one.
     #[error(
         "no Activity waits for a window: each ParallaxActivity has one, opened by the open_window that runs for it"

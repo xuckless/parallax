@@ -1,0 +1,284 @@
+// Ported from tauri-apps/plugins-workspace
+// plugins/dialog/android/src/main/java/DialogPlugin.kt (showFilePicker, createPickFilesResult,
+// parseFiltersOption, saveFileDialog and their result callbacks) and FilePickerUtils.kt
+// (getNameFromUri) @ dialog-v3.0.0-alpha.4. Copyright 2019-2023 Tauri Programme within The Commons
+// Conservancy. Apache-2.0 OR MIT, used under Apache-2.0, see third_party/tauri/LICENSE-APACHE.
+// And from expo/expo
+// packages/expo-document-picker/android/src/main/java/expo/modules/documentpicker/DocumentPickerModule.kt
+// (OPEN_DOCUMENT_CODE, the ACTION_OPEN_DOCUMENT intent, copyDocumentToCacheDirectory, the
+// one-pick-at-a-time rule) @ expo-document-picker@58.0.5. Copyright (c) 2015-present 650 Industries,
+// Inc. (aka Expo). MIT, see third_party/expo/LICENSE.
+//
+// Parallax changes: Kotlin -> Java, package; results go to Rust (ParallaxSurfaceView.nativePathsResult:
+// paths, or null for a cancel, or an error message) through ParallaxActivity's
+// ActivityResultListener instead of Tauri's @ActivityCallback / Expo's OnActivityResult; picks are
+// always copied to the cache (GPUI wants paths), each into a directory of its own keeping the
+// document's display name (Expo names the copy by a UUID); a save returns a cache file that is
+// copied to the chosen document each time the app closes it after writing (a FileObserver), since
+// GPUI writes to the path after the prompt returns. Dropped: Tauri's picker modes (image, video,
+// media), its message dialog (DialogModule serves prompts), getPathFromUri and the file details
+// (size, dates, dimensions, duration, base64 data); Expo's DocumentDetailsReader and result types.
+// Ledgers: third_party/tauri/PORTED.md, third_party/expo/PORTED.md. How it fits together:
+// docs/android-dialogs.md.
+package io.github.xuckless.parallax;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.FileObserver;
+import android.os.FileUtils;
+import android.provider.OpenableColumns;
+import android.util.Log;
+import android.webkit.MimeTypeMap;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/** GPUI's file prompts through the storage access framework, for one {@link ParallaxActivity}. */
+final class FilePicker
+    implements ParallaxActivity.ActivityResultListener, ParallaxActivity.OnDestroyListener {
+  private static final String TAG = "parallax";
+
+  // Expo's request code, and the next one for saving. Plugins pick their own.
+  static final int OPEN_DOCUMENT_CODE = 4137;
+  static final int CREATE_DOCUMENT_CODE = 4138;
+
+  /** The one prompt open: its Rust token and request code. */
+  private static final class Pending {
+    final int token;
+    final int requestCode;
+
+    Pending(int token, int requestCode) {
+      this.token = token;
+      this.requestCode = requestCode;
+    }
+  }
+
+  private final Activity activity;
+  private Pending pending;
+
+  /** Saved files being written back to their documents; stopped when the Activity goes. */
+  private final List<FileObserver> saves = new ArrayList<>();
+
+  FilePicker(ParallaxActivity activity) {
+    this.activity = activity;
+    activity.addActivityResultListener(this);
+    activity.addOnDestroyListener(this);
+  }
+
+  /** ACTION_OPEN_DOCUMENT; {@code false} while another prompt is open. */
+  boolean showFilePicker(int token, boolean multiple, String[] filters) {
+    if (pending != null) {
+      return false;
+    }
+    String[] parsedTypes = parseFiltersOption(filters);
+    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    intent.addCategory(Intent.CATEGORY_OPENABLE);
+    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+    if (parsedTypes.length == 1) {
+      intent.setType(parsedTypes[0]);
+    } else {
+      intent.setType("*/*");
+      if (parsedTypes.length > 1) {
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, parsedTypes);
+      }
+    }
+    return start(token, intent, OPEN_DOCUMENT_CODE);
+  }
+
+  /** ACTION_CREATE_DOCUMENT; {@code false} while another prompt is open. */
+  boolean showSaveDialog(int token, String fileName, String[] filters) {
+    if (pending != null) {
+      return false;
+    }
+    String[] parsedTypes = parseFiltersOption(filters);
+    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+    intent.addCategory(Intent.CATEGORY_OPENABLE);
+    intent.putExtra(Intent.EXTRA_TITLE, fileName == null ? "" : fileName);
+    if (parsedTypes.length == 1) {
+      intent.setType(parsedTypes[0]);
+    } else {
+      intent.setType("*/*");
+      if (parsedTypes.length > 1) {
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, parsedTypes);
+      }
+    }
+    return start(token, intent, CREATE_DOCUMENT_CODE);
+  }
+
+  private boolean start(int token, Intent intent, int requestCode) {
+    pending = new Pending(token, requestCode);
+    activity.startActivityForResult(intent, requestCode);
+    return true;
+  }
+
+  @Override
+  public boolean onActivityResult(int requestCode, int resultCode, Intent data) {
+    if (pending == null || requestCode != pending.requestCode) {
+      return false;
+    }
+    int token = pending.token;
+    pending = null;
+    if (resultCode != Activity.RESULT_OK || data == null) {
+      ParallaxSurfaceView.nativePathsResult(token, null, null);
+      return true;
+    }
+    try {
+      String[] paths =
+          requestCode == OPEN_DOCUMENT_CODE
+              ? createPickFilesResult(data)
+              : new String[] {saveTarget(data.getData())};
+      ParallaxSurfaceView.nativePathsResult(token, paths, null);
+    } catch (IOException | RuntimeException e) {
+      Log.e(TAG, "file prompt failed", e);
+      ParallaxSurfaceView.nativePathsResult(token, null, String.valueOf(e.getMessage()));
+    }
+    return true;
+  }
+
+  // A prompt still open when the Activity goes is a cancel; saved files stop being written back.
+  @Override
+  public void onDestroy() {
+    if (pending != null) {
+      ParallaxSurfaceView.nativePathsResult(pending.token, null, null);
+      pending = null;
+    }
+    for (FileObserver save : saves) {
+      save.stopWatching();
+    }
+    saves.clear();
+  }
+
+  private String[] createPickFilesResult(Intent data) throws IOException {
+    List<String> paths = new ArrayList<>();
+    if (data.getClipData() == null) {
+      paths.add(copyDocumentToCacheDirectory(data.getData()));
+    } else {
+      for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+        paths.add(copyDocumentToCacheDirectory(data.getClipData().getItemAt(i).getUri()));
+      }
+    }
+    return paths.toArray(new String[0]);
+  }
+
+  // Expo's copy, into cache/DocumentPicker/<uuid>/<display name>.
+  private String copyDocumentToCacheDirectory(Uri documentUri) throws IOException {
+    File outputFile = cacheFile("DocumentPicker", getNameFromUri(documentUri));
+    try (InputStream inputStream = activity.getContentResolver().openInputStream(documentUri)) {
+      if (inputStream == null) {
+        throw new FileNotFoundException("InputStream for " + documentUri + " was null.");
+      }
+      try (OutputStream outputStream = new FileOutputStream(outputFile)) {
+        copy(inputStream, outputStream);
+      }
+    }
+    return outputFile.getAbsolutePath();
+  }
+
+  // An empty cache file; each time the app closes it after writing, it is copied to `document`.
+  private String saveTarget(Uri document) throws IOException {
+    if (document == null) {
+      throw new FileNotFoundException("the save prompt returned no document");
+    }
+    File file = cacheFile("parallax-save", getNameFromUri(document));
+    if (!file.createNewFile()) {
+      throw new IOException("cannot create " + file);
+    }
+    FileObserver save = new WriteBack(file, document);
+    save.startWatching();
+    saves.add(save);
+    return file.getAbsolutePath();
+  }
+
+  // FileObserver(File, int) is API 29; API 28 has only the path form.
+  @SuppressWarnings("deprecation")
+  private final class WriteBack extends FileObserver {
+    private final File file;
+    private final Uri document;
+
+    WriteBack(File file, Uri document) {
+      super(file.getAbsolutePath(), FileObserver.CLOSE_WRITE);
+      this.file = file;
+      this.document = document;
+    }
+
+    // On FileObserver's own thread.
+    @Override
+    public void onEvent(int event, String path) {
+      try (InputStream in = new FileInputStream(file);
+          OutputStream out = activity.getContentResolver().openOutputStream(document, "wt")) {
+        if (out == null) {
+          throw new FileNotFoundException("OutputStream for " + document + " was null.");
+        }
+        copy(in, out);
+      } catch (IOException | RuntimeException e) {
+        Log.e(TAG, "cannot write " + file + " back to " + document, e);
+      }
+    }
+  }
+
+  // Expo's: FileUtils.copy from API 29, a plain loop (Kotlin's copyTo) before.
+  private static void copy(InputStream in, OutputStream out) throws IOException {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      FileUtils.copy(in, out);
+    } else {
+      byte[] buffer = new byte[8192];
+      for (int read = in.read(buffer); read >= 0; read = in.read(buffer)) {
+        out.write(buffer, 0, read);
+      }
+    }
+  }
+
+  private File cacheFile(String directory, String name) throws IOException {
+    File dir = new File(new File(activity.getCacheDir(), directory), UUID.randomUUID().toString());
+    if (!dir.mkdirs()) {
+      throw new IOException("cannot create " + dir);
+    }
+    // A display name is a name, but a provider could put a separator in it.
+    return new File(dir, name.replace('/', '_'));
+  }
+
+  // FilePickerUtils.getNameFromUri.
+  private String getNameFromUri(Uri uri) {
+    String displayName = "";
+    String[] projection = {OpenableColumns.DISPLAY_NAME};
+    try (Cursor cursor = activity.getContentResolver().query(uri, projection, null, null, null)) {
+      if (cursor != null && cursor.moveToFirst()) {
+        int columnIdx = cursor.getColumnIndex(projection[0]);
+        displayName = columnIdx < 0 ? null : cursor.getString(columnIdx);
+      }
+    }
+    if (displayName == null || displayName.isEmpty()) {
+      displayName = uri.getLastPathSegment();
+    }
+    return displayName == null || displayName.isEmpty() ? "document" : displayName;
+  }
+
+  // Tauri's parseFiltersOption: a filter with '/' is a MIME type, anything else an extension.
+  // Parallax change: repeats are dropped (an extension and its MIME type often come together).
+  static String[] parseFiltersOption(String[] filters) {
+    Set<String> mimeTypes = new LinkedHashSet<>();
+    for (String ext : filters) {
+      if (ext.contains("/")) {
+        mimeTypes.add(ext.equals("text/csv") ? "text/comma-separated-values" : ext);
+      } else {
+        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        if (type != null) {
+          mimeTypes.add(type);
+        }
+      }
+    }
+    return mimeTypes.toArray(new String[0]);
+  }
+}

@@ -10,6 +10,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
   `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
   (patch 0128; additive, the old methods are unchanged). docs/os-dialogs.md.
+- Android: `Window::prompt` is a native `AlertDialog` (React Native's DialogModule, ported), `open_url` opens links
+  (Flutter's UrlLauncher), and the file prompts use the storage access framework with filters (picks copied to the
+  cache, saves written back). Plugins get `ParallaxActivity.addActivityResultListener` / `addOnDestroyListener`
+  (Java, Flutter's ActivityPluginBinding shape). New `parallax_android::Error::Busy` / `Documents` variants
+  (additive: `Error` is `#[non_exhaustive]`). docs/android-dialogs.md, docs/plugins.md.
 
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
