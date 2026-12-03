@@ -12,6 +12,7 @@
 //!        touch-inject <pid> <command>, every point in the process's window's logical px:
 //!   raise                  keep the window above all others (the CI runner's own console can cover it)
 //!   scale                  the window's scale factor (its DPI / 96)
+//!   client-origin          the client area's top-left corner on screen, physical px: x y
 //!   screenshot <file>      the client area as a raw RGBA image (scripts/locate-colour.py reads it)
 //!   shots <count> <prefix> that many screenshots as fast as they come, to <prefix>1.raw, <prefix>2.raw, …
 //!   window-rect            the window's frame on screen, physical px: left top right bottom
@@ -189,6 +190,7 @@ mod windows_tool {
                 }?;
             }
             ("scale", []) => println!("{scale}"),
+            ("client-origin", []) => println!("{} {}", origin.0, origin.1),
             ("screenshot", [file]) => std::fs::write(file, screenshot(origin, width, height)?)?,
             ("shots", [count, prefix]) => {
                 // Taken first, written after, so they sample the screen as often as BitBlt allows.

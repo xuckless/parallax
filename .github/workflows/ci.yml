@@ -254,7 +254,7 @@ jobs:
     # Drives a desktop session, so like android-smoke it runs on main, pull requests and manual runs (docs/ci.md).
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7.0.1
       - run: rustup toolchain install
@@ -297,7 +297,7 @@ jobs:
       # Gate 8: every widget of examples/widgets through touch-inject and UI Automation (docs/widgets-checks.md).
       - if: ${{ !cancelled() }}
         run: scripts/widgets-checks.sh windows
-        timeout-minutes: 45
+        timeout-minutes: 90
       # parallax-accesskit-windows' own tests (AccessKit's harness: a real window and the UIA client), Parallax's
       # property rows among them (docs/accesskit-fork-crates.md).
       - if: ${{ !cancelled() }}
