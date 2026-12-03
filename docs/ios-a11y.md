@@ -50,7 +50,7 @@ features, as `gpui_ios` does.
   with a value or actions is a leaf, its children only label it; one with focusable children is a container), except
   that a node with a child to act on (a select's Clear, a toast's close) stands beside its children, as Flutter's
   `SemanticsObjectContainer` ([container.rs](../crates/ios/src/container.rs)) — the window and roles iOS shows as
-  containers (lists, groups, landmarks) keep AccessKit's rule.
+  containers (lists, groups, landmarks, dialogs: a semantic group) keep AccessKit's rule.
 - Activation: the app's tree is first requested when UIKit asks the view for its elements, or when the view
   appears while VoiceOver, Switch Control or Speak Screen runs; when all of them stop (UIKit's status
   notifications), the adapter deactivates. Until the app gives a tree, a placeholder window node answers.
