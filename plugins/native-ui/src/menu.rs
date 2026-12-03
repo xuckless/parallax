@@ -201,9 +201,11 @@ pub(crate) fn plan(items: &[NativeMenuItem], ids: &mut Vec<MenuItemId>) -> Vec<R
 pub(crate) enum Grouping {
     /// iOS (RCTMenuItem.swift): separators split a level into inline groups (`displayInline`), as UIKit draws a
     /// line between them; submenus nest without limit.
+    #[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
     InlineGroups,
     /// Android (MenuView.java): a separator is a `{"separator": true}` row, and one level of submenus nests (a
     /// submenu's own separators and submenus are left out).
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
     SeparatorRows,
 }
 

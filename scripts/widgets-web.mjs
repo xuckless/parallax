@@ -68,6 +68,8 @@ const SPIES = (shareToo) => `(() => {
       input.value = value;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
+      // The press outside that closes the picker: a time ends there (Chromium sends \`change\` per column).
+      window.dispatchEvent(new PointerEvent("pointerdown"));
     };
   };
   if (!${shareToo}) {

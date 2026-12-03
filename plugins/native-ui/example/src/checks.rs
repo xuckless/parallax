@@ -262,8 +262,8 @@ fn every_presentation_ends(cx: &mut TestAppContext) {
     use parallax::widgets::Modals;
     use parallax::widgets::jiff::civil::date;
     use parallax_native_ui::{
-        ActionSheet, Alert, AlertButton, ColourPick, DateMode, DatePick, Error, NativeMenuItem,
-        Share,
+        ActionSheet, Alert, AlertButton, ColourPick, DateMode, DatePick, Error, Item,
+        NativeMenuItem, Route, Share,
     };
 
     /// A row's call; its answer lands in the cell as text.
@@ -339,69 +339,84 @@ fn every_presentation_ends(cx: &mut TestAppContext) {
         )
     };
     // (name, call, how it ends, its answer)
-    let rows: [(&str, Present, End, &str); 10] = [
+    let rows: [(&str, Item, Present, End, &str); 10] = [
         (
             "an alert the app closes",
+            Item::Alert,
             alert,
             End::AppClosesDialogs,
             "Ok(None)",
         ),
         (
             "an alert whose window closes",
+            Item::Alert,
             alert,
             End::WindowCloses,
             "Ok(None)",
         ),
         (
             "an action sheet the app closes",
+            Item::ActionSheet,
             sheet,
             End::AppClosesDialogs,
             "Ok(None)",
         ),
         (
             "a date picker the app closes",
+            Item::PickDate,
             pick_date,
             End::AppClosesDialogs,
             "Ok(None)",
         ),
         (
             "a share sheet the app closes",
+            Item::Share,
             share,
             End::AppClosesDialogs,
             "Ok(Dismissed)",
         ),
         (
             "a colour picker the app closes",
+            Item::PickColour,
             colour,
             End::AppClosesDialogs,
             "Ok(None)",
         ),
         (
             "a popup menu whose window closes",
+            Item::PopupMenu,
             menu,
             End::WindowCloses,
             "Ok(None)",
         ),
         (
             "a menu of separators answers at once",
+            Item::PopupMenu,
             empty_menu,
             End::Nothing,
             "Ok(None)",
         ),
         (
             "an action sheet without actions is invalid",
+            Item::ActionSheet,
             empty_sheet,
             End::Nothing,
             "Err(Invalid { reason: \"action_sheet: no actions\" })",
         ),
         (
             "a date picker the app closes, again",
+            Item::PickDate,
             pick_date,
             End::AppClosesDialogs,
             "Ok(None)",
         ),
     ];
-    for (name, present, end, want) in rows {
+    for (name, item, present, end, want) in rows {
+        // A row whose item the OS shows here (macOS: every one) is the per-target drivers'; calls that answer
+        // without showing hold everywhere.
+        if parallax_native_ui::route(item) != Route::Fallback && !matches!(end, End::Nothing) {
+            continue;
+        }
         let cx = open(cx);
         let answered = Answered::default();
         let cell = answered.clone();

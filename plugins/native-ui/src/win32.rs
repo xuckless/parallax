@@ -448,14 +448,14 @@ mod shell {
         token: Token,
         window: &mut Window,
         cx: &mut App,
-        share: &Share,
+        share: Share,
     ) -> Result<(), Error> {
         const MAX_EXECUTION_TIME: Duration = Duration::from_secs(30);
         let hwnd = hwnd(window)?;
         let content = Content {
             text: share.text.as_ref().map(|text| text.to_string()),
             url: share.url.as_ref().map(|url| url.to_string()),
-            files: share.files.clone(),
+            files: share.files,
         };
         let timer = cx.background_executor().timer(MAX_EXECUTION_TIME);
         cx.spawn(async move |cx| {
@@ -562,7 +562,7 @@ mod shell {
                     Some(Row::Choice {
                         title: match shortcut {
                             Some(shortcut) => format!("{name}\t{shortcut}").into(),
-                            None => name.clone(),
+                            None => name.clone().into(),
                         },
                         enabled,
                         checked: *checked,
