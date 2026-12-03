@@ -1,11 +1,16 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, and from 0.4.1 the plugin `parallax-native-ui`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
 ## [Unreleased]
+
+## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
+
+Additive on the 0.4 line. Fork `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.3.g0ad6d70 (Zed `0ad6d70`, patches
+through 0134 and 0140–0142); AccessKit forks unchanged. Gate check: docs/gate-9.md.
 
 ### Added
 
