@@ -162,34 +162,38 @@ const ALWAYS_ANIMATING: [&str; 1] = ["tab-feedback"];
 /// How long a screen is watched for frame requests after it settled.
 const IDLE_WATCH: Duration = Duration::from_millis(2000);
 
-/// No idle frames: once a screen's motion settled, nothing on it asks for another frame (a motion retargeted to the
-/// target it already rests at, on every render, asked for frames forever). A blinking caret redraws on its timer,
-/// which asks for no frame.
+/// Frames 16 ms apart for `length`, each delivering the frame requests of the one before, as a display would;
+/// returns how many requests came.
+fn frames(cx: &mut VisualTestContext, length: Duration) -> usize {
+    (0..length.as_millis() / 16)
+        .map(|_| {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.simulate_next_frame(cx))
+        })
+        .sum()
+}
+
+/// No idle frames: once the screen `tab` settled (`SETTLE` of frames), nothing on it asks for another frame over
+/// `IDLE_WATCH`, unless it is in `ALWAYS_ANIMATING`. A motion retargeted on every render, or bounds measured for the
+/// next frame that ask for it while unchanged, would ask forever. A blinking caret redraws on its timer, which asks
+/// for no frame.
+fn assert_rests(cx: &mut VisualTestContext, tab: &str, case: &str) {
+    frames(cx, SETTLE);
+    let asked = frames(cx, IDLE_WATCH);
+    assert_eq!(
+        asked > 0,
+        ALWAYS_ANIMATING.contains(&tab),
+        "{case}: {asked} frame requests over {IDLE_WATCH:?} after settling"
+    );
+}
+
 #[parallax::gpui::test]
 fn every_screen_rests_once_settled(cx: &mut TestAppContext) {
     for shown in &SCREENS {
         let cx = open(cx, shown.tab);
-        // Frames 16 ms apart, each delivering the frame requests of the one before, as a display would: `SETTLE` of
-        // them for the screen's motion to finish, then `IDLE_WATCH` counted.
-        let frames = |cx: &mut VisualTestContext, length: Duration| {
-            (0..length.as_millis() / 16)
-                .map(|_| {
-                    cx.executor().advance_clock(Duration::from_millis(16));
-                    cx.run_until_parked();
-                    cx.update(|window, cx| window.draw(cx).clear(cx));
-                    cx.update(|window, cx| window.simulate_next_frame(cx))
-                })
-                .sum::<usize>()
-        };
-        frames(cx, SETTLE);
-        let asked = frames(cx, IDLE_WATCH);
-        let animates = ALWAYS_ANIMATING.contains(&shown.tab);
-        assert_eq!(
-            asked > 0,
-            animates,
-            "{}: {asked} frame requests over {IDLE_WATCH:?} after settling",
-            shown.tab
-        );
+        assert_rests(cx, shown.tab, shown.tab);
     }
 }
 
@@ -210,6 +214,8 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
         if let Some(focus) = row.get("focus").and_then(Value::as_str) {
             assert_eq!(tree.focused(), Some(focus), "{case}: focus");
         }
+        // Whatever the row left open (a menu, a sheet, a toast) rests too.
+        assert_rests(cx, tab, &case);
     }
 }
 

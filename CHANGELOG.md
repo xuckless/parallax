@@ -14,6 +14,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `TextField` does with its outline and error fade, asked for a frame forever: any window with a text field redrew
   at the frame rate while idle (29 frames/s in an unfocused window headless on Wayland and X11, 0 now; idle CPU
   1.6–2.9% to 0.0–0.2%).
+- `parallax-motion`: a timed transition ends exactly on its target (Flutter's `Tween.transform`), not on a lerp to it:
+  a colour (lerped in RGB, held in HSL) landed a rounding off, so an invalid `TextField`'s outline, retargeted to the
+  same red each render, restarted forever (120 frame requests a second on the host).
+- `parallax-widgets`: a focused `TextField` asked for a frame on every caret blink (it told the IME the caret moved
+  when the blink only hid it); popups, sheets and tooltips now record the bounds they lay out with in the next frame
+  through one helper that asks for that frame when they change and never otherwise (the toast fix below, made
+  general): an open popup whose trigger moved kept last frame's size cap until something else drew.
 - `parallax-widgets`: with reduced motion (the OS's animations off), a new toast sat one toast-height below its place
   until something else drew the window: the stack places toasts by last frame's size and no motion asked for the
   next frame. A toast now asks for a frame when its size changes. Seen on Windows CI, whose runner has animations off.

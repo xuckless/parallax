@@ -15,12 +15,13 @@ use std::{cell::Cell, rc::Rc};
 use gpui::{
     Anchor, AnyElement, App, Bounds, Div, ElementId, InteractiveElement, Interactivity,
     IntoElement, ParentElement, Pixels, Point, RenderOnce, ScrollHandle,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, deferred, div, px,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, deferred, div, px,
 };
 
 use crate::{
     ActiveTheme as _, Align, LayoutDirection, Placement, Positioner, ResolvedPosition,
     StyledExt as _,
+    measure::measure,
     positioner::{max_size, window_margin},
 };
 
@@ -206,36 +207,26 @@ impl RenderOnce for Popup {
         let offset = self.offset;
 
         // A closed popup places nothing: it notes its trigger's bounds, for when
-        // it opens, without asking for another frame.
+        // it opens, without asking for another frame. An open one is capped by
+        // them, so new bounds (the first, or the trigger moved) ask for one.
         let has_content = self.content.is_some();
         let root = self
             .base
             .child(self.trigger)
-            .child(
-                canvas(
-                    {
-                        let state = state.clone();
-                        let trigger_bounds = trigger_bounds.clone();
-                        move |bounds, window, cx| {
-                            trigger_bounds.set(bounds);
-                            let first = state.update(cx, |state, _| {
-                                let first = !state.captured;
-                                state.bounds = bounds;
-                                state.captured = true;
-                                first
-                            });
-                            if first && has_content {
-                                window.request_animation_frame();
-                            }
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full()
-                .top_0()
-                .left_0(),
-            )
+            .child(measure({
+                let state = state.clone();
+                let trigger_bounds = trigger_bounds.clone();
+                move |bounds, _, cx| {
+                    trigger_bounds.set(bounds);
+                    let changed = state.update(cx, |state, _| {
+                        let changed = !state.captured || state.bounds != bounds;
+                        state.bounds = bounds;
+                        state.captured = true;
+                        changed
+                    });
+                    changed && has_content
+                }
+            }))
             .refine_style(&self.style);
 
         let Some(content) = self.content else {
