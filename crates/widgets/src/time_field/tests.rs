@@ -733,6 +733,7 @@ type Build = fn(TimeField) -> TimeField;
 fn segments_report_an_empty_document(cx: &mut TestAppContext) {
     let (view, cx) = fields(cx);
     let segments = view.read_with(cx, |v, cx| v.time.read(cx).segments.clone());
-    let length = cx.update(|window, cx| segments.update(cx, |s, cx| s.text_length_utf16(window, cx)));
+    let length =
+        cx.update(|window, cx| segments.update(cx, |s, cx| s.text_length_utf16(window, cx)));
     assert_eq!(length, Some(0));
 }
