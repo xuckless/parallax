@@ -12,3 +12,4 @@ Sync rule: when Playwright moves, diff each row's source between the pinned comm
 | Playwright path | Commit | Parallax path | Kind (port / oracle) | Dropped parts |
 |---|---|---|---|---|
 | `packages/injected/src/injectedScript.ts` (`_checkElementIsStable`) | `031ea3e` | `scripts/widgets-checks.py` (`Run.actionable`) | port (TypeScript → Python) | animation frames (a read is one screen-reader dump, every 0.5 s), `stableRafCount` (always one equal read), WebKit's short-frame skip, the other actionability checks (visible, enabled, receives events) |
+| `packages/playwright-core/src/server/dom.ts` (`_retryAction`: retry until the action's timeout) | `031ea3e` | `scripts/widgets-checks.py` (`Run.actionable`, `FIND_SECONDS` per backend) | port (TypeScript → Python) | `waitTime`'s growing waits (reads stay 0.5 s apart, at least a frame), the scroll-alignment cycling, the other retried errors |

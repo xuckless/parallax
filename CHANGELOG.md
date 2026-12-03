@@ -57,6 +57,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `Error::Invalid` (additive: `#[non_exhaustive]`): `pick_date` with `min` after `max` (datetimepicker's rule).
 - `scripts/widgets-checks.sh` runs on macOS's bash 3.2 again (its app table is a `case`).
 
+### Fixed
+
+- `parallax-widgets`: with reduced motion (the OS's animations off), a new toast sat one toast-height below its place
+  until something else drew the window: the stack places toasts by last frame's size and no motion asked for the
+  next frame. A toast now asks for a frame when its size changes. Seen on Windows CI, whose runner has animations off.
+- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.2.g0ad6d70`: no code change, patch 0127
+  is rewritten in git format.
+- Tooling (no published crate changes): `scripts/sync-fork.sh` rebuilds our Zed fork's `parallax` branch again:
+  `patch-paths.sh --fork` (was `--drop-manifests`) leaves out gpui-pre-only files, so patch 0123 becomes an empty
+  fork commit, and patch 0127 is in git format. The widget checks give Android and iOS 30 s for a node to stand
+  still (their reads take seconds), name failure dumps without `:`, and skip the iPad's AM/PM double tap again;
+  `android-smoke` reconnects and retries a step once when the emulator goes offline (ported from appium-adb).
+
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
 The first line under the API rule (docs/api-stability.md): apps and plugins depend on `parallax` alone, its own API

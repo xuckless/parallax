@@ -20,7 +20,7 @@ listed=()
 for patch in patches/*.patch; do
     hits=""
     # Zed-layout paths; manifests are left out (hand-written, patches/zed/).
-    for file in $(scripts/patch-paths.sh to-zed --drop-manifests "$patch" 2> /dev/null | sed -n 's|^+++ b/||p'); do
+    for file in $(scripts/patch-paths.sh to-zed --fork "$patch" 2> /dev/null | sed -n 's|^+++ b/||p'); do
         grep -qxF "$file" <<< "$changed" || continue
         hits+=" ${file#crates/} ($(git -C "$zed" diff --numstat "$old" "$new" -- "$file" | awk '{ print "+" $1 " -" $2 }'))"
         listed+=("$file")
