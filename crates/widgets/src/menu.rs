@@ -1503,10 +1503,16 @@ fn render_level(
         .chain(level.as_ref().map(|(focus, ..)| focus))
         .cloned()
         .collect();
-    let instance = menu.options.style.clone();
     let os = cx.platform_info().os;
     let theme = cx.theme();
-    let parts = theme.styles.menu.then(&menu.parts);
+    let parts = theme
+        .styles
+        .menu
+        .then(&StyleSheet::instance(
+            MenuPart::Surface,
+            &menu.options.style,
+        ))
+        .then(&menu.parts);
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
     let (surface, shadow) = (theme.material.menu, theme.shadow.md.clone());
     let metrics = size.control(ControlSize::Medium);
@@ -1778,8 +1784,7 @@ fn render_level(
         .rounded(radius.lg)
         .shadow(shadow)
         .occlude()
-        // The theme's look, then the menu's own `Styled` calls, then the Surface part's style.
-        .refine_style(&instance)
+        // The theme's look, then the theme sheet, the menu's own `Styled` calls and the Surface part's style.
         .refine_style(&parts.resolve(MenuPart::Surface, &[]))
         .child(
             div()

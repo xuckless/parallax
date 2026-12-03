@@ -51,8 +51,9 @@ transition never bypasses it. Surfaces paint their `theme.material` role
    `motion: Option<Customize<<Widget>Motion>>`; one `state_style::stylable!` call gives the widget `.part`,
    `.part_state` (its doc lists the states the widget sets) and `.motion`, the same signatures on every widget
    (`Customize` is `Fn`: a list or toast host applies one override to every row or toast).
-2. While rendering, layer `theme.styles.<widget>.then(&self.parts)` first, collect the active `State`s and finish
-   each part with
+2. While rendering, layer `theme.styles.<widget>.then(&self.parts)` first (with
+   `StyleSheet::instance(root_part, &self.style)` between them when GPUI `Styled` lands on that part's element, so
+   the sheet stays under it), collect the active `State`s and finish each part with
    [`part_style::apply_part`](../crates/widgets/src/part_style.rs) after the theme look and the instance style: it
    refines `parts.resolve(part, &states)` and adds the states GPUI applies while painting (hover, press, keyboard
    focus: `Pointer::{Hover, Press, FocusVisible}`), each row the theme's look with the app's style over it

@@ -153,6 +153,14 @@ impl<P: Copy + Eq> StyleSheet<P> {
         resolve_style(keyed(None).chain(active.into_iter().flat_map(|state| keyed(Some(state)))))
     }
 
+    /// `style` as `part`'s base row: a widget's GPUI `Styled` instance style, layered after the theme's sheet and
+    /// before the app's part rows when it styles the element `part` is drawn on.
+    pub(crate) fn instance(part: P, style: &StyleRefinement) -> Self {
+        Self {
+            rows: vec![(part, None, style.clone())],
+        }
+    }
+
     /// These rows, then `over`'s: where both style a key, `over` wins (an app's per-instance styles over a shared set).
     pub fn then(&self, over: &Self) -> Self {
         Self {

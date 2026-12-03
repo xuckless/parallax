@@ -385,8 +385,19 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
             ..s
         }
     }
-    let rows: [(&str, Sheet, Build, f32); 4] = [
+    let rows: [(&str, Sheet, Build, f32); 5] = [
         ("a row for every variant", every, |b| b, 204.),
+        (
+            "the app's GPUI style on the button beats the sheet's root row",
+            |s| ThemeStyles {
+                button: s
+                    .button
+                    .all(|s| s.part(ButtonPart::Root, |s| s.w(px(200.)))),
+                ..s
+            },
+            |b| b.w(px(150.)),
+            150.,
+        ),
         (
             "a row for the button's variant (secondary by default)",
             |s| ThemeStyles {

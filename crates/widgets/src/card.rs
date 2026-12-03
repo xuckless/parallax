@@ -203,7 +203,12 @@ impl ParentElement for Card {
 impl RenderOnce for Card {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // The theme's sheet under the app's styles (docs/widgets-styling.md).
-        self.parts = cx.theme().styles.card.then(&self.parts);
+        self.parts = cx
+            .theme()
+            .styles
+            .card
+            .then(&StyleSheet::instance(CardPart::Root, &self.style))
+            .then(&self.parts);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let padding = theme.lists.card_padding;
@@ -312,7 +317,6 @@ impl RenderOnce for Card {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
                 (Activity::Static | Activity::Pressable, _) => this,
             })
-            .refine_style(&self.style)
             .map(|this| {
                 apply_part(
                     &self.parts,

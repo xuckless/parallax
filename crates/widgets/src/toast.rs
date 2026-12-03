@@ -1238,11 +1238,11 @@ impl Render for Toasts {
             // (a web view, an iframe) would otherwise take the clicks (upstream 48293a7). On the region, not each
             // toast, so the region's own hover (which pauses the countdown) still sees the pointer.
             .occlude()
-            .refine_style(&self.config.style)
             .refine_style(
                 &cx.theme()
                     .styles
                     .toast
+                    .then(&StyleSheet::instance(ToastPart::Region, &self.config.style))
                     .then(&self.config.parts)
                     .resolve(ToastPart::Region, &[]),
             )

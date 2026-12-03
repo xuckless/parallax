@@ -471,7 +471,12 @@ impl RenderOnce for Button {
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let text = theme.text.control(self.size);
-        let parts = theme.styles.button.of(self.variant).then(&self.parts);
+        let parts = theme
+            .styles
+            .button
+            .of(self.variant)
+            .then(&StyleSheet::instance(ButtonPart::Root, &self.style))
+            .then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = ButtonMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -652,7 +657,6 @@ impl RenderOnce for Button {
                 }
             })
             .child(visual)
-            .refine_style(&self.style)
             .map(|this| apply_part(&parts, ButtonPart::Root, this, &states, &focus_ring, None))
             .a11y_disabled(activity == Activity::Disabled)
     }

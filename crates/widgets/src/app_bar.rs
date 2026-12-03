@@ -321,7 +321,11 @@ impl RenderOnce for AppBar {
         let (colors, size, nav) = (theme.colors, theme.size, theme.size.nav);
         let (title_role, large_role, bar_material) =
             (theme.text.title, theme.text.display, theme.material.bar);
-        let parts = theme.styles.app_bar.then(&self.parts);
+        let parts = theme
+            .styles
+            .app_bar
+            .then(&StyleSheet::instance(AppBarPart::Root, &self.style))
+            .then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = AppBarMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -533,7 +537,6 @@ impl RenderOnce for AppBar {
             })
             .child(bar)
             .children(large)
-            .refine_style(&self.style)
             .refine_style(&parts.resolve(AppBarPart::Root, &states))
     }
 }

@@ -627,7 +627,12 @@ pub(crate) enum KeyScroll {
 impl RenderOnce for ScrollView {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // The theme's sheet under the app's styles (docs/widgets-styling.md).
-        self.parts = cx.theme().styles.scroll_view.then(&self.parts);
+        self.parts = cx
+            .theme()
+            .styles
+            .scroll_view
+            .then(&StyleSheet::instance(ScrollViewPart::Root, &self.style))
+            .then(&self.parts);
         let theme = cx.theme();
         let rule = theme.lists.refresh.rule();
         let (colors, size) = (theme.colors, theme.size);
@@ -777,7 +782,6 @@ impl RenderOnce for ScrollView {
                 ScrollbarAxis::Vertical,
             ))
             .children(indicator)
-            .refine_style(&self.style)
             .refine_style(&self.parts.resolve(ScrollViewPart::Root, &states))
     }
 }

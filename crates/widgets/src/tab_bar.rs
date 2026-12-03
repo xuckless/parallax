@@ -263,7 +263,11 @@ impl RenderOnce for TabBar {
             theme.text.caption_small,
             theme.material.bar,
         );
-        let parts = &theme.styles.tab_bar.then(&self.parts);
+        let parts = &theme
+            .styles
+            .tab_bar
+            .then(&StyleSheet::instance(TabBarPart::Root, &self.style))
+            .then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = TabBarMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -527,7 +531,6 @@ impl RenderOnce for TabBar {
                 false => this.w_full().h(extent - hidden),
             })
             .child(inner)
-            .refine_style(&self.style)
             .refine_style(&parts.resolve(TabBarPart::Root, &[]))
     }
 }
