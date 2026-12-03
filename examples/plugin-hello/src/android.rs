@@ -24,7 +24,10 @@ pub fn greeting(window: &Window) -> Result<String, Error> {
     .map_err(|e| Error::Native(e.to_string()))
 }
 
-fn call(env: &mut JNIEnv, context: &JObject) -> parallax::parallax_android::jni::errors::Result<String> {
+fn call(
+    env: &mut JNIEnv,
+    context: &JObject,
+) -> parallax::parallax_android::jni::errors::Result<String> {
     // The app's class loader: JNI's FindClass on a thread without a Java frame sees only the system classes.
     let loader = env
         .call_method(context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?

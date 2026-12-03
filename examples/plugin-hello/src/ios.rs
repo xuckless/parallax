@@ -19,7 +19,9 @@ pub fn greeting() -> Result<String, Error> {
         return Err(Error::Native("the Swift greeting returned null".into()));
     }
     // SAFETY: non-null, and strdup's result is NUL-terminated and lives until freed below.
-    let greeting = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+    let greeting = unsafe { CStr::from_ptr(ptr) }
+        .to_string_lossy()
+        .into_owned();
     // SAFETY: allocated by strdup (malloc), freed once, not used after.
     unsafe { free(ptr.cast()) };
     Ok(greeting)
