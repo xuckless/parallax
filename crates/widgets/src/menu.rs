@@ -772,21 +772,25 @@ impl MenuMotion {
         }
     }
 
+    /// Sets how the menu fades in.
     pub fn open(mut self, transition: impl Into<Transition>) -> Self {
         self.open = transition.into();
         self
     }
 
+    /// Sets how the menu fades out.
     pub fn close(mut self, transition: impl Into<Transition>) -> Self {
         self.close = transition.into();
         self
     }
 
+    /// Sets how a submenu fades in beside its row.
     pub fn submenu(mut self, transition: impl Into<Transition>) -> Self {
         self.submenu = transition.into();
         self
     }
 
+    /// Sets how the highlight lights a new row.
     pub fn highlight(mut self, transition: impl Into<Transition>) -> Self {
         self.highlight = transition.into();
         self
@@ -814,9 +818,18 @@ pub trait MenuBuilder: Sized {
     fn options(&mut self) -> &mut MenuOptions;
 
     /// The menu's accessible name.
-    fn label(mut self, label: impl Into<SharedString>) -> Self {
+    fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.options().label = Some(label.into());
         self
+    }
+
+    #[deprecated(
+        since = "0.4.0",
+        note = "renamed to `accessibility_label`, as on every widget"
+    )]
+    /// Renamed to `accessibility_label`.
+    fn label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
     }
 
     /// The identifier accessibility clients and UI tests see for the menu's node.
@@ -825,6 +838,7 @@ pub trait MenuBuilder: Sized {
         self
     }
 
+    /// Adds rows to the menu, after any already added.
     fn items(mut self, items: impl IntoIterator<Item = MenuItem>) -> Self {
         self.options().items.extend(items);
         self
@@ -914,6 +928,7 @@ impl MenuState {
         }
     }
 
+    /// Whether the menu is open.
     pub fn is_open(&self) -> bool {
         matches!(self.stage, Stage::Open { .. })
     }
@@ -1872,6 +1887,7 @@ pub struct DropdownMenu {
 }
 
 impl DropdownMenu {
+    /// A menu with no trigger or rows yet.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -1974,6 +1990,7 @@ pub struct ContextMenu {
 }
 
 impl ContextMenu {
+    /// A context menu with no children or rows yet.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

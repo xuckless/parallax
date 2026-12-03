@@ -585,7 +585,7 @@ fn overlays(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 }),
         );
     let menu = DropdownMenu::new("menu-edit")
-        .label("Edit")
+        .accessibility_label("Edit")
         .accessibility_id("menu-edit")
         .trigger(
             Button::new("menu-edit-button")
