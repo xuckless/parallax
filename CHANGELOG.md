@@ -5,6 +5,16 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
+## [Unreleased] (0.4.0)
+
+### Tooling
+
+- Tiered CI: a change runs only the tiers it can break (core, essentials, plugins, docs), with one required
+  `tier <name>` check per tier; main, `release/*`, tags and manual runs run everything. docs/ci-tiers.md.
+- API checks: public-API snapshots in `api/` (cargo-public-api) and cargo-semver-checks against the last published
+  versions of `parallax`, `parallax-widgets` and `parallax-motion`; `scripts/sync-upstream.sh` prints whether a sync
+  is a patch or the next line. docs/api-checks.md.
+
 ## [Unreleased] (0.3.1)
 
 ### Added

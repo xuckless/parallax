@@ -1,36 +1,41 @@
 # CI
 
-[ci.yml](../.github/workflows/ci.yml) builds Parallax for the six targets:
-one job per target, no feature variants, plus one job each for the Java tests, the patch tests, Linux touch, Windows
-touch and the Android smoke test, and the seven Gate 5 jobs that run every example through `cargo parallax` from a clean
-checkout ([ci-gate5.md](ci-gate5.md)). Runs: [GitHub Actions](https://github.com/xuckless/parallax/actions).
+[ci.yml](../.github/workflows/ci.yml) runs in tiers ([ci-tiers.md](ci-tiers.md)): its `changes` job reads the changed
+paths and turns on core (the GPUI fork, platform, backends, accessibility), essentials (motion and widgets), each
+plugin, or docs; a core change also runs essentials and plugins. `main`, `release/*`, tags and manual runs run
+everything. Runs: [GitHub Actions](https://github.com/xuckless/parallax/actions).
 
-Every job checks out, installs the toolchain from [rust-toolchain.toml](../rust-toolchain.toml), runs
+Every build job checks out, installs the toolchain from [rust-toolchain.toml](../rust-toolchain.toml), runs
 [apply-patches.sh](../scripts/apply-patches.sh) to generate `build/` (patched GPUI and the
-[fork crates](gpui-fork-crates.md), never committed), then runs its checks. Cargo output is cached per target.
+[fork crates](gpui-fork-crates.md), never committed), then runs its checks. Cargo output is cached per job, except in
+the Gate 5 jobs, which build from nothing.
 
 ## Jobs
 
-Eight jobs run on every push, pull request and manual `workflow_dispatch`. Three more drive a device or a desktop (and
-the seven Gate 5 jobs build from nothing):
-`android-smoke` boots an emulator and builds a two-ABI APK (about 5 minutes warm, 7 cold), `linux-touch` builds
-Weston, `windows-touch` injects into a desktop session. They run only where a merge is decided: pull requests, pushes
-to `main` and manual runs; start them on a branch with `gh workflow run ci.yml --ref <branch>` (emulator setup:
-[android-smoke-ci.md](android-smoke-ci.md#in-ci)). A newer run for the same ref and event cancels the older one.
+The six builds are one matrix, a row per target; a row's core rows (commands) run only with the core tier.
+"devices": the job drives an emulator, simulator, compositor or browser, or builds from nothing, so it skips plain
+branch pushes (`gh workflow run ci.yml --ref <branch>` starts it). A newer run for the same ref and event cancels the
+older one.
 
-| Target | Runner | Runs |
-|---|---|---|
-| linux | ubuntu-latest | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `parallax-accesskit-atspi-common`'s tests ([accesskit-fork-crates.md](accesskit-fork-crates.md)), `cargo package -p cargo-parallax`, `scripts/publish-fork.sh --dry-run`, package of the published libraries |
-| windows | windows-latest | clippy (`-D warnings`), `cargo test --workspace` |
-| macos | macos-latest | clippy (`-D warnings`), `cargo test --workspace` |
-| ios | macos-latest | `cargo check --workspace` for `aarch64-apple-ios` and `aarch64-apple-ios-sim`; parallax-ios's clippy, and its tests in a booted simulator ([ios-a11y.md](ios-a11y.md#tests)) |
-| android | ubuntu-latest | `cargo clippy --workspace --all-targets --target aarch64-linux-android -- -D warnings`, package of the published libraries |
-| wasm | ubuntu-latest | `cargo check --workspace --target wasm32-unknown-unknown`, package of the published libraries |
-| java-tests | ubuntu-latest | [`scripts/java-test.sh`](android-tests.md) on JDK 21 and the runner's Android SDK; Gradle and Robolectric jars cached. Its own job (`java-tests`, not a matrix row): no Rust, no `build/` |
-| patch-tests | ubuntu-latest | [`scripts/patch-test.sh`](../scripts/patch-test.sh): GPUI's own lib tests on the patched fork crate, every patch's tests among them, then gpui_windows's and gpui_web's pure modules as the host crates `windows-pure` and `web-pure`, and the Linux backend's ([patch-tests.md](patch-tests.md)); then [`fork-version-order.py`](../scripts/fork-version-order.py) on the computed fork version ([gpui-fork-versions.md](gpui-fork-versions.md)). Its own job, not a matrix row |
-| linux-touch | ubuntu-latest | Weston built from source, then [`record-traces.sh`](traces-desktop.md#linux-weston-headless) `wayland` at scale 2, `trace_replay`, `wayland` and `x11` at scale 1, `trace_replay`, then [`weston-selection-checks.sh`](text-selection-tests.md#live-checks), then [`wayland-native-view-checks.sh`](native-view-wayland-checks.md) in a headless GNOME Shell, then [`a11y-checks.sh`](desktop-a11y.md) `wayland` and `x11` (AT-SPI), then [`widgets-checks.sh`](widgets-checks.md) `wayland` and `x11`; the recordings, logs, NativeView screenshots and accessibility dumps are uploaded. Its own job |
-| windows-touch | windows-latest | `scripts/record-traces.sh windows`, `scripts/windows-touch-checks.sh`, then `trace_replay` on the fresh traces, then installs the WebView2 runtime if the image lacks it and runs `scripts/windows-native-view-checks.sh` ([native-view-windows.md](native-view-windows.md), [native-view-webview2.md](native-view-webview2.md)), then [`a11y-checks.sh windows`](desktop-a11y.md) (UI Automation), [`widgets-checks.sh windows`](widgets-checks.md) and `parallax-accesskit-windows`' tests ([accesskit-fork-crates.md](accesskit-fork-crates.md)); the traces, logs, NativeView screenshots and accessibility dumps are the `windows-touch` artifact ([windows-touch-harness.md](windows-touch-harness.md)). Its own job |
-| android-smoke | ubuntu-latest + KVM | [`scripts/android-smoke.sh`](android-smoke.md) on an API 35 `google_apis` x86_64 emulator (Pixel 7 profile). Its own job, not a matrix row |
+| Job | Tier | Runner | Runs |
+|---|---|---|---|
+| linux | essentials | ubuntu-latest | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; core rows: `parallax-accesskit-atspi-common`'s tests ([accesskit-fork-crates.md](accesskit-fork-crates.md)), `cargo package -p cargo-parallax`, `scripts/publish-fork.sh --dry-run`, package of the published libraries |
+| windows | essentials | windows-latest | clippy (`-D warnings`), `cargo test --workspace` |
+| macos | essentials | macos-latest | clippy (`-D warnings`), `cargo test --workspace` |
+| ios | essentials | macos-latest | `cargo check --workspace` for `aarch64-apple-ios` and `aarch64-apple-ios-sim`; core rows: parallax-ios's clippy, and its tests in a booted simulator ([ios-a11y.md](ios-a11y.md#tests)) |
+| android | essentials | ubuntu-latest | `cargo clippy --workspace --all-targets --target aarch64-linux-android -- -D warnings`, package of the published libraries |
+| wasm | essentials | ubuntu-latest | `cargo check --workspace --target wasm32-unknown-unknown`, package of the published libraries |
+| java-tests | core | ubuntu-latest | [`scripts/java-test.sh`](android-tests.md) on JDK 21 and the runner's Android SDK; Gradle and Robolectric jars cached. Its own job (`java-tests`, not a matrix row): no Rust, no `build/` |
+| patch-tests | core | ubuntu-latest | [`scripts/patch-test.sh`](../scripts/patch-test.sh): GPUI's own lib tests on the patched fork crate, every patch's tests among them, then gpui_windows's and gpui_web's pure modules as the host crates `windows-pure` and `web-pure`, and the Linux backend's ([patch-tests.md](patch-tests.md)); then [`fork-version-order.py`](../scripts/fork-version-order.py) on the computed fork version ([gpui-fork-versions.md](gpui-fork-versions.md)). Its own job, not a matrix row |
+| linux-touch | core, devices | ubuntu-latest | Weston built from source, then [`record-traces.sh`](traces-desktop.md#linux-weston-headless) `wayland` at scale 2, `trace_replay`, `wayland` and `x11` at scale 1, `trace_replay`, then [`weston-selection-checks.sh`](text-selection-tests.md#live-checks), then [`wayland-native-view-checks.sh`](native-view-wayland-checks.md) in a headless GNOME Shell, then [`a11y-checks.sh`](desktop-a11y.md) `wayland` and `x11` (AT-SPI); the recordings, logs, NativeView screenshots and accessibility dumps are uploaded. Its own job |
+| windows-touch | core, devices | windows-latest | `scripts/record-traces.sh windows`, `scripts/windows-touch-checks.sh`, then `trace_replay` on the fresh traces, then installs the WebView2 runtime if the image lacks it and runs `scripts/windows-native-view-checks.sh` ([native-view-windows.md](native-view-windows.md), [native-view-webview2.md](native-view-webview2.md)), then [`a11y-checks.sh windows`](desktop-a11y.md) (UI Automation) and `parallax-accesskit-windows`' tests ([accesskit-fork-crates.md](accesskit-fork-crates.md)); the traces, logs, NativeView screenshots and accessibility dumps are the `windows-touch` artifact ([windows-touch-harness.md](windows-touch-harness.md)). Its own job |
+| android-smoke | core, devices | ubuntu-latest + KVM | [`scripts/android-smoke.sh`](android-smoke.md) on an API 35 `google_apis` x86_64 emulator (Pixel 7 profile). Its own job, not a matrix row |
+| api | essentials | ubuntu-latest | the public-API snapshots and cargo-semver-checks on the pinned nightly, the facade-only dependency check ([api-checks.md](api-checks.md)) |
+| gate5-* | core, devices | per target | every example through `cargo parallax` from a clean checkout ([ci-gate5.md](ci-gate5.md)) |
+| essentials-* | essentials, devices | per target | [motion-idle-check.sh](motion-idle-check.md) and [widgets-checks.sh](widgets-checks.md) on linux (`wayland`, `x11`), windows, macos (the demo opens), ios (iPad simulator), web (and [web-back-check.mjs](../scripts/web-back-check.mjs)), android (cached emulator), against a cached build |
+| plugin | plugins | ubuntu-latest | one row per plugin: clippy, tests, Android clippy, wasm check, its `ci.sh` ([ci-tiers.md](ci-tiers.md#plugins)) |
+| docs | docs | ubuntu-latest | [ci-docs-check.py](../scripts/ci-docs-check.py): links, index, lean limit ([ci-tiers.md](ci-tiers.md#docs)) |
+| tier core, tier essentials, tier plugins, tier docs | — | ubuntu-latest | the required checks: pass when their tier's jobs passed or were skipped ([ci-tiers.md](ci-tiers.md#required-checks)) |
 
 The Linux system libraries gpui_linux links are listed once, in `LINUX_PACKAGES` at the top of `ci.yml` (a subset of Zed's `script/linux`).
 
@@ -59,6 +64,7 @@ The commands, the Android NDK setup and the desktop touch runs: [ci-local.md](ci
 ## Add a target
 
 1. Add its rustup target to [rust-toolchain.toml](../rust-toolchain.toml).
-2. Add one row to the `matrix.include` table in [ci.yml](../.github/workflows/ci.yml): `target`, `os`, `checks`. Anything
-   a target cannot build yet is an explicit `--exclude` with a comment saying why, never `continue-on-error`.
+2. Add one row to the `matrix.include` table in [ci.yml](../.github/workflows/ci.yml): `target`, `os`, `checks`, and
+   `core` for commands only the core tier needs. Anything a target cannot build yet is an explicit `--exclude` with a
+   comment saying why, never `continue-on-error`.
 3. Add a row to the table above in the same change.

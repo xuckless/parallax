@@ -21,16 +21,16 @@ misses ([examples-motion.md](examples-motion.md#the-idle-meter)).
 
 ## CI
 
-Gate 5's jobs, which already build and launch every example ([ci-gate5.md](ci-gate5.md)), run it after their
-examples: `gate5-linux` (`wayland`, then `x11`, with apt's `xwayland`), `gate5-macos`, `gate5-windows`,
-`gate5-ios` (the job's simulator), `gate5-android` (last step of [gate5-android.sh](../scripts/gate5-android.sh)) and
-`gate5-web` (the demo served on port 8772 beside the others, then `web http://127.0.0.1:8772/ google-chrome`).
+The essentials tier's jobs ([ci-tiers.md](ci-tiers.md)) run it first, against a cached fork build:
+`essentials-linux` (`wayland`, then `x11`, in a private headless GNOME Shell), `essentials-macos`, `essentials-windows`,
+`essentials-ios` (the job's simulator), `essentials-android` (on android-smoke's cached emulator) and `essentials-web`
+(the demo served on port 8772, then `web http://127.0.0.1:8772/ google-chrome`).
 Logs: `target/motion-idle-check/` (Linux: `target/linux-run-check/motion*/`), in each job's artifact.
 
 ## Locally
 
 Linux: `scripts/motion-idle-check.sh wayland` (or `x11`), with cargo-parallax on PATH. Web: serve it first, as
-gate5-web does: `scripts/run-check.sh --detach examples/motion "at http://127.0.0.1:8772/ " -- cargo parallax run web
+essentials-web does: `scripts/run-check.sh --detach examples/motion "at http://127.0.0.1:8772/ " -- cargo parallax run web
 --port 8772`, then `scripts/motion-idle-check.sh web http://127.0.0.1:8772/ chromium-browser`, then stop the server.
 Android: one emulator or device, `scripts/motion-idle-check.sh android [<serial>]`.
 
