@@ -111,9 +111,13 @@ const KEYWORDS: &[&str] = &[
 const TOOLCHAIN: &str = "1.100.0";
 
 /// Output path (`{{key}}` filled like the text) → template text. To add a file: put it under templates/plugin/ and
-/// add a row.
+/// add a row. Manifests are stored as `Cargo.toml.tmpl`: `cargo package` leaves out any directory holding a
+/// `Cargo.toml` (a nested package), and the template must ship inside cargo-parallax.
 const FILES: [(&str, &str); 18] = [
-    ("Cargo.toml", include_str!("../templates/plugin/Cargo.toml")),
+    (
+        "Cargo.toml",
+        include_str!("../templates/plugin/Cargo.toml.tmpl"),
+    ),
     ("README.md", include_str!("../templates/plugin/README.md")),
     (
         "LICENSE-MIT",
@@ -154,7 +158,7 @@ const FILES: [(&str, &str); 18] = [
     ),
     (
         "example/Cargo.toml",
-        include_str!("../templates/plugin/example/Cargo.toml"),
+        include_str!("../templates/plugin/example/Cargo.toml.tmpl"),
     ),
     (
         "example/parallax.toml",
@@ -411,6 +415,27 @@ mod tests {
                 copy, text,
                 "examples/plugin-hello/{path} differs from the template (or is missing)"
             );
+        }
+    }
+
+    /// `cargo package` drops every directory under templates/ that holds a `Cargo.toml` (a nested package), so the
+    /// published crate would not build: manifests there are `Cargo.toml.tmpl`.
+    #[test]
+    fn templates_hold_no_cargo_toml() {
+        let mut dirs = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("templates")];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).expect("templates/ is readable") {
+                let path = entry.expect("a directory entry").path();
+                assert_ne!(
+                    path.file_name(),
+                    Some("Cargo.toml".as_ref()),
+                    "{}",
+                    path.display()
+                );
+                if path.is_dir() {
+                    dirs.push(path);
+                }
+            }
         }
     }
 }

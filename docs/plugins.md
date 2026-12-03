@@ -26,7 +26,8 @@ lib whose `greeting(window)` calls Java on Android (`parallax::android::jni` ins
 (an app: `cd example && cargo parallax run android`); README with the compatibility row; `LICENSE-MIT` and
 `LICENSE-APACHE` (`MIT OR Apache-2.0`); `rust-toolchain.toml` at the line's toolchain; `.github/workflows/ci.yml`
 (facade-only check, fmt/clippy/test on three desktops, clippy plus `cargo parallax build` for Android, iOS and the
-web, semver checks on pull requests).
+web, semver checks on pull requests). The template's manifests are stored as `Cargo.toml.tmpl` (`cargo package` drops
+a directory holding a `Cargo.toml`; a test refuses one under `templates/`) and written as `Cargo.toml`.
 
 ## `[package.metadata.parallax]`
 
