@@ -27,7 +27,9 @@ crates ([gpui-fork-crates.md](gpui-fork-crates.md)). Not affiliated with or endo
 
 ## Read as references
 
-Read, not copied: [gpui-component](https://github.com/longbridge/gpui-component) (Apache-2.0) for touch selection
+Read, not copied: Expo's module autolinking, Flutter's plugin pubspec and Tauri's mobile plugin folders shaped
+`[package.metadata.parallax]` ([plugins.md](plugins.md); rows in [third_party/expo](../third_party/expo/PORTED.md),
+flutter and tauri PORTED.md). [gpui-component](https://github.com/longbridge/gpui-component) (Apache-2.0) for touch selection
 ([text-selection-tests.md](text-selection-tests.md)) and its `gpui-webview` crate for native views
 ([native-view.md](native-view.md)); its widgets, now GPUI Kit's `gpui-base`, are ported into [parallax-widgets](widgets.md). Flutter's `AccessibilityBridge.java`
 and `SemanticsObject.mm` are the oracle for accessibility. Copyleft code (Zed's editor and text crates,
