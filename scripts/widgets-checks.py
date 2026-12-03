@@ -453,8 +453,8 @@ class Uia:
         rows = [i for i in items if i["role"] == "MenuItem" and i.get("bounds")]
         row = next((i for i in rows if i.get("name") == which), None)
         if row is not None and target["class"] != "#32768":
-            # A menu bar item opens from the keyboard, as Alt or F10 and the arrows do: a click on the bar never
-            # opened it on the runner (CI runs 47092473862, 47095003093).
+            # A menu bar item opens from the keyboard, as Alt or F10 and the arrows do (a person's way to it that
+            # needs no rectangle).
             win("key-menu=0")
             time.sleep(0.3)
             for _ in range(rows.index(row)):
