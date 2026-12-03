@@ -1636,7 +1636,7 @@ impl core::fmt::Debug for parallax_motion::AnimationStatus
 pub fn parallax_motion::AnimationStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_motion::AnimationStatus
 impl core::marker::StructuralPartialEq for parallax_motion::AnimationStatus
-pub enum parallax_motion::motion::ControllerEvent
+#[non_exhaustive] pub enum parallax_motion::motion::ControllerEvent
 pub parallax_motion::motion::ControllerEvent::Status(parallax_motion::AnimationStatus)
 pub parallax_motion::motion::ControllerEvent::Value(f64)
 impl core::clone::Clone for parallax_motion::ControllerEvent
@@ -1664,7 +1664,7 @@ pub fn parallax_motion::motion::DecayBounds<T>::eq(&self, &Self) -> bool
 impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for parallax_motion::motion::DecayBounds<T>
 impl<T: core::fmt::Debug> core::fmt::Debug for parallax_motion::motion::DecayBounds<T>
 pub fn parallax_motion::motion::DecayBounds<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum parallax_motion::motion::MotionKind
+#[non_exhaustive] pub enum parallax_motion::motion::MotionKind
 pub parallax_motion::motion::MotionKind::AnimatedSize
 pub parallax_motion::motion::MotionKind::Chain
 pub parallax_motion::motion::MotionKind::Controller
@@ -2012,7 +2012,7 @@ impl core::fmt::Debug for parallax_motion::navigator::EdgeSwipe
 pub fn parallax_motion::navigator::EdgeSwipe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_motion::navigator::EdgeSwipe
 impl core::marker::StructuralPartialEq for parallax_motion::navigator::EdgeSwipe
-pub enum parallax_motion::navigator::NavigatorEvent
+#[non_exhaustive] pub enum parallax_motion::navigator::NavigatorEvent
 pub parallax_motion::navigator::NavigatorEvent::DidChangeTop
 pub parallax_motion::navigator::NavigatorEvent::DidChangeTop::previous: core::option::Option<parallax_motion::navigator::RouteRef>
 pub parallax_motion::navigator::NavigatorEvent::DidChangeTop::top: parallax_motion::navigator::RouteRef
@@ -2331,7 +2331,7 @@ impl core::fmt::Debug for parallax_motion::AnimationStatus
 pub fn parallax_motion::AnimationStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_motion::AnimationStatus
 impl core::marker::StructuralPartialEq for parallax_motion::AnimationStatus
-pub enum parallax_motion::ControllerEvent
+#[non_exhaustive] pub enum parallax_motion::ControllerEvent
 pub parallax_motion::ControllerEvent::Status(parallax_motion::AnimationStatus)
 pub parallax_motion::ControllerEvent::Value(f64)
 impl core::clone::Clone for parallax_motion::ControllerEvent
@@ -2343,7 +2343,7 @@ pub fn parallax_motion::ControllerEvent::fmt(&self, &mut core::fmt::Formatter<'_
 impl core::marker::Copy for parallax_motion::ControllerEvent
 impl core::marker::StructuralPartialEq for parallax_motion::ControllerEvent
 impl gpui::EventEmitter<parallax_motion::ControllerEvent> for parallax_motion::AnimationController
-pub enum parallax_motion::Error
+#[non_exhaustive] pub enum parallax_motion::Error
 pub parallax_motion::Error::DuplicateHeroTag
 pub parallax_motion::Error::DuplicateHeroTag::route: parallax_motion::navigator::RouteId
 pub parallax_motion::Error::DuplicateHeroTag::tag: gpui::window::ElementId
@@ -2412,7 +2412,7 @@ impl core::convert::From<parallax_motion::SequencedTransition> for parallax_moti
 pub fn parallax_motion::LayoutTransition::from(parallax_motion::SequencedTransition) -> Self
 impl core::default::Default for parallax_motion::LayoutTransition
 pub fn parallax_motion::LayoutTransition::default() -> Self
-pub enum parallax_motion::MotionKind
+#[non_exhaustive] pub enum parallax_motion::MotionKind
 pub parallax_motion::MotionKind::AnimatedSize
 pub parallax_motion::MotionKind::Chain
 pub parallax_motion::MotionKind::Controller
