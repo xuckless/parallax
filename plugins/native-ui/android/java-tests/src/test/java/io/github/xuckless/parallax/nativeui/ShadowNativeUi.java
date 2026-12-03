@@ -39,8 +39,8 @@ public class ShadowNativeUi {
   }
 
   @Implementation
-  protected static void nativeShared(long token) {
-    answers.add("shared " + token);
+  protected static void nativeShared(long token, String target) {
+    answers.add("shared " + token + " " + target);
   }
 
   @Implementation

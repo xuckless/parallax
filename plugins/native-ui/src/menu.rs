@@ -302,80 +302,81 @@ impl<E: IntoElement> NativeContextMenuExt for E {}
 /// An element with a context menu ([`NativeContextMenuExt::native_context_menu`]).
 #[derive(IntoElement)]
 pub struct NativeContextMenu {
-    id: SharedString,
-    child: AnyElement,
-    items: Rows,
-    on_select: OnSelect,
+    pub(crate) id: SharedString,
+    pub(crate) child: AnyElement,
+    pub(crate) items: Rows,
+    pub(crate) on_select: OnSelect,
 }
 
 impl RenderOnce for NativeContextMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         match route(Item::ContextMenu) {
-            Route::Native => {
-                // The OS menu through `popup_menu` at the press: a right click, or GPUI's long press claimed as
-                // parallax-widgets' ContextMenu claims it (its hitbox's listener goes in before the children's,
-                // so an inner context menu or text field claims first). iOS shows UIEditMenuInteraction there, Android its
-                // PopupMenu (react-native-menu opens on a long press).
-                let open = {
-                    let (items, on_select) = (self.items, self.on_select);
-                    Rc::new(
-                        move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
-                            let rows = items(window, cx);
-                            let chosen = popup_menu(window, cx, at, rows);
-                            let on_select = on_select.clone();
-                            let handle = window.window_handle();
-                            cx.spawn(async move |cx| {
-                                if let Ok(Some(id)) = chosen.await {
-                                    let _ = handle
-                                        .update(cx, |_, window, cx| on_select(&id, window, cx));
-                                }
-                            })
-                            .detach();
-                        },
-                    )
-                };
-                let touch = open.clone();
-                div()
-                    .id(self.id)
-                    .relative()
-                    .child(
-                        canvas(
-                            |bounds, window, _| {
-                                window.insert_hitbox(bounds, HitboxBehavior::Normal)
-                            },
-                            move |_, hitbox, window, _| {
-                                window.on_mouse_event(
-                                    move |event: &LongPressEvent, phase, window, cx| {
-                                        // Hovered, not just inside: a dialog covering the element has the press.
-                                        if phase.bubble()
-                                            && event.phase == TouchPhase::Started
-                                            && hitbox.is_hovered(window)
-                                            && !window.default_prevented()
-                                        {
-                                            window.prevent_default();
-                                            touch(event.position, window, cx);
-                                        }
-                                    },
-                                );
-                            },
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    )
-                    .child(self.child)
-                    .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                        open(event.position, window, cx)
-                    })
-                    .into_any_element()
-            }
+            Route::Native => native::context_menu(self),
             Route::Fallback => {
                 fallback::context_menu(self.id, self.child, self.items, self.on_select, window, cx)
             }
             Route::Unsupported => self.child,
         }
     }
+}
+
+/// The native context menu where the OS has a menu at a point but no context-menu gesture of its own (macOS,
+/// Windows, Android): `popup_menu` at the press, a right click, or GPUI's long press claimed as parallax-widgets'
+/// ContextMenu claims it (its hitbox's listener goes in before the children's, so an inner context menu or text
+/// field claims first). Android shows its PopupMenu there (react-native-menu opens on a long press).
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "android")),
+    allow(dead_code)
+)]
+pub(crate) fn at_press(menu: NativeContextMenu) -> AnyElement {
+    let open = {
+        let (items, on_select) = (menu.items, menu.on_select);
+        Rc::new(
+            move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                let rows = items(window, cx);
+                let chosen = popup_menu(window, cx, at, rows);
+                let on_select = on_select.clone();
+                let handle = window.window_handle();
+                cx.spawn(async move |cx| {
+                    if let Ok(Some(id)) = chosen.await {
+                        let _ = handle.update(cx, |_, window, cx| on_select(&id, window, cx));
+                    }
+                })
+                .detach();
+            },
+        )
+    };
+    let touch = open.clone();
+    div()
+        .id(menu.id)
+        .relative()
+        .child(
+            canvas(
+                |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+                move |_, hitbox, window, _| {
+                    window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+                        // Hovered, not just inside: a dialog covering the element has the press.
+                        if phase.bubble()
+                            && event.phase == TouchPhase::Started
+                            && hitbox.is_hovered(window)
+                            && !window.default_prevented()
+                        {
+                            window.prevent_default();
+                            touch(event.position, window, cx);
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
+        )
+        .child(menu.child)
+        .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+            open(event.position, window, cx)
+        })
+        .into_any_element()
 }
 
 /// The app's menus as last set, for the menu bar; `generation` counts the sets, so a window's OS menu bar is

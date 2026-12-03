@@ -41,6 +41,9 @@ real `wl_touch` events stamped with `CLOCK_MONOTONIC`; it plays the same frames 
 - **Elsewhere:** needs Weston's build dependencies (CI's `linux-touch` job lists them). On a host without them,
   build and run Weston in a container that shares the checkout's path and `/tmp`, e.g.
   `WESTON_RUN="podman exec <container>" scripts/record-traces.sh wayland`.
+  For x11 the container shares the host's pid and network namespaces (`--pid=host --network=host`), or Xwayland
+  takes a display the desktop holds (its lock looks stale, its abstract socket free) and the app opens on the
+  desktop; `x11_setup` refuses to start otherwise.
 
 ## Touch identity
 

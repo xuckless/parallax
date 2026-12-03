@@ -80,7 +80,11 @@ mod jni_shell {
                 menu_item as *mut c_void,
             ),
             row("nativeDate", "(JJ)V", date as *mut c_void),
-            row("nativeShared", "(J)V", shared as *mut c_void),
+            row(
+                "nativeShared",
+                "(JLjava/lang/String;)V",
+                shared as *mut c_void,
+            ),
             row(
                 "nativeFiles",
                 "(J[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V",
@@ -321,12 +325,19 @@ mod jni_shell {
         finish(token, outcome);
     }
 
-    extern "system" fn shared(_env: JNIEnv, _class: JClass, token: jlong) {
-        // Android does not say whether a target was chosen (docs/native-ui-android.md).
-        finish(
-            token,
-            Outcome::Done(Answer::Share(ShareOutcome::Shared { target: None })),
-        );
+    /// The chooser closed: the chosen target's component (share_plus's `EXTRA_CHOSEN_COMPONENT`), or null when the
+    /// person chose none.
+    extern "system" fn shared(mut env: JNIEnv, _class: JClass, token: jlong, target: JString) {
+        let outcome = match target.is_null() {
+            true => Outcome::Done(Answer::Share(ShareOutcome::Dismissed)),
+            false => match env.get_string(&target) {
+                Ok(target) => Outcome::Done(Answer::Share(ShareOutcome::Shared {
+                    target: Some(String::from(target).into()),
+                })),
+                Err(error) => Outcome::Failed(Error::Os(error.to_string())),
+            },
+        };
+        finish(token, outcome);
     }
 
     extern "system" fn files(

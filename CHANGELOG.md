@@ -95,6 +95,20 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   thumbs stay solid.
 - parallax-motion: a spring with an infinite field (a zero `from_response` period) is invalid and lands on its target
   at once, like one with a NaN field.
+- `parallax-native-ui` on iOS: `.native_context_menu` opens UIKit's own context menu (`UIContextMenuInteraction`,
+  its long press or a secondary click, the element lifted as the preview) and `popup_menu` is UIKit's context menu at
+  the point from iOS 17.4, so checked rows show check marks (react-native-menu's `MenuViewImplementation`). Fork patch
+  0135 lets recognizers GPUI does not own begin on its view (also the trackpad scroll and an app's own).
+- `parallax-native-ui`: `pick_colour` on iOS answers `None` when the picker closes without a choice.
+- `parallax-native-ui`: `share` reports the chosen target on Android (`Shared { target }` with the app's component,
+  share_plus's rule) and Windows (the app's name), and `Dismissed` when the chooser or window closes without one.
+- macOS alerts (fork patch 0136): the first non-cancel answer is NSAlert's default button (Return), the cancel
+  keeps Escape, whatever their order; the action sheet's menu is headed by its title.
+
+### Fixed
+
+- iOS: a presentation of a remote controller (the colour picker, the photo picker) no longer answers `Error::Os`
+  while it appears on an iPad.
 
 ### Migration
 
@@ -794,7 +808,6 @@ nothing we patch); Rust stays 1.100.0.
   `menu_max_height`; code building it by hand sets them.
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
-
 
 Motion (ROADMAP.md, Phase 7), opening the v0.3.x line: the new `parallax-motion` crate, re-exported by `parallax`, with
 Flutter's curves, tweens, `AnimationController` and page stack, flutter_animate's chains, React Native Reanimated's

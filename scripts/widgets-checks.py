@@ -493,6 +493,13 @@ class Uia:
                 self.type(str(int(hex_pair, 16)))
             return win(f"command={UIA_OK}")
         rows = [i for i in items if i["role"] == "MenuItem" and i.get("bounds")]
+        if which.startswith("click:"):
+            # NovaWindows' `click`: the pointer onto the element's rectangle centre, then a left press and release
+            # (SendInput), so the window gets the press a person's mouse makes (a menu bar's: WM_NCLBUTTONDOWN).
+            row = next((i for i in rows if i.get("name") == which[len("click:"):]), None)
+            if row is None:
+                raise RuntimeError(f"os-button: no {which[len('click:'):]!r} with a rectangle in {target['name']!r}")
+            return self.click_screen(row["bounds"])
         row = next((i for i in rows if i.get("name") == which), None)
         if row is not None and target["class"] != "#32768":
             # A menu bar item opens from the keyboard, as Alt or F10 and the arrows do (a person's way to it that
@@ -622,6 +629,16 @@ class Android:
                           "package": attrs.get("package", ""), "bounds": [left, top, right - left, bottom - top]})
         return found
 
+    # Where an iPad's menu bar has its first (app) menu, points: right after the window controls (iPadOS 26).
+    APP_MENU = (240, 16)
+
+    def show_menu_bar(self):
+        """Shows an iPad's menu bar, which hides until a swipe down from the screen's top edge (iPadOS 26). Parallax's
+        rule: WebDriverAgent and the XCUITest driver have no menu bar verb."""
+        width = json.loads(self.idb("ui", "describe-all"))[0]["frame"]["width"]
+        self.idb("ui", "swipe", str(int(width / 3)), "1", str(int(width / 3)), "120", "--duration", "0.4")
+        time.sleep(1)
+
     def os_up(self, locator):
         """`alert:<title>`: an alert whose title node (AlertHelpers' rule) reads <title>; `package:<name>`: a window
         of another app (DocumentsUI, the chooser); `id:<resource-id>`: a node with that id (the date picker's
@@ -704,6 +721,14 @@ class Idb:
     # instead), first match wins; one with none keeps the tree's type, so its row fails until a row is added here.
     COVERED_TYPES = (("Adjustable", "Slider"),)
 
+    def __init__(self):
+        # The route variant a table's `routes` may name, read where the web reads its engine: `ios-ipad` on an iPad
+        # (native-ui's `MenuBar` probe), from the simulator's device type.
+        devices = json.loads(run(["xcrun", "simctl", "list", "devices", "--json"]))["devices"].values()
+        kind = next((d.get("deviceTypeIdentifier", "") for ds in devices for d in ds
+                     if d["udid"] == os.environ["IOS_UDID"]), "")
+        self.browser = "ipad" if ".iPad" in kind else None
+
     def idb(self, *args):
         return run([*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]])
 
@@ -770,6 +795,15 @@ class Idb:
     def tap(self, x, y):
         self.idb("ui", "tap", str(int(x)), str(int(y)))
 
+    # WebDriverAgent's FBElementCommands.m @ 02cb92f (BSD-3-Clause, third_party/appium): `handleTouchAndHold:` (a
+    # press held for a duration at a point), as idb's `ui tap --duration`: a second, as Android's hold. No `back`:
+    # UIKit's screen-edge recognizer never starts on idb's synthetic touches (Wave 22), so the edge swipe is an owner
+    # check.
+    HOLD_SECONDS = 1.0
+
+    def hold(self, x, y):
+        self.idb("ui", "tap", str(int(x)), str(int(y)), "--duration", str(self.HOLD_SECONDS))
+
     # WebDriverAgent's FBAlert.m @ 02cb92f0e93c8b021443bcbb8eeb80932c113220 (BSD-3-Clause, third_party/appium):
     # an alert or sheet anywhere on screen (the app's, or a system one: idb's describe-all is the whole screen);
     # accept is the last button and dismiss the first for an alert, the other way round for a sheet. iOS 26's
@@ -799,12 +833,27 @@ class Idb:
         return {"type": "Alert", "AXLabel": title,
                 "frame": {"x": left, "y": text["frame"]["y"], "width": 10_000, "height": cls.TITLED_REACH}}
 
+    # Where an iPad's menu bar has its first (app) menu, points: right after the window controls (iPadOS 26).
+    APP_MENU = (240, 16)
+
+    def show_menu_bar(self):
+        """Shows an iPad's menu bar, which hides until a swipe down from the screen's top edge (iPadOS 26). Parallax's
+        rule: WebDriverAgent and the XCUITest driver have no menu bar verb."""
+        width = json.loads(self.idb("ui", "describe-all"))[0]["frame"]["width"]
+        self.idb("ui", "swipe", str(int(width / 3)), "1", str(int(width / 3)), "120", "--duration", "0.4")
+        time.sleep(1)
+
     def os_up(self, locator):
         """`alert:<title>`: an alert or sheet whose label reads <title>; `label:<text>`: anything on screen labelled
-        <text> (a date picker's Done, an edit menu's row)."""
+        <text> (a date picker's Done, a menu's row); `checked:<text>`: that, checked."""
         kind, _, wanted = locator.partition(":")
         if kind == "label":
             return any(e.get("AXLabel") == wanted for e in json.loads(self.idb("ui", "describe-all")))
+        if kind == "checked":
+            # WebDriverAgent's `isWDSelected` (XCUIElement+FBWebDriverAttributes.m @ 02cb92f): the Selected trait, which
+            # UIKit gives a menu row in the `on` state (its check mark).
+            return any(e.get("AXLabel") == wanted and "Selected" in (e.get("traits") or [])
+                       for e in json.loads(self.idb("ui", "describe-all")))
         if kind != "alert":
             raise RuntimeError(f"os: no {kind} locator on iOS")
         self.title = wanted
@@ -813,14 +862,32 @@ class Idb:
 
     def os_button(self, which):
         """accept / dismiss (FBAlert's rule) or a label: the alert's button so labelled, else anything on screen
-        so labelled (a menu row, a day in a calendar)."""
+        so labelled (a menu row, a day in a calendar); `menubar:<label>` an iPad menu bar item."""
+        if which.startswith("menubar:"):
+            # The bar's items reach the accessibility dump only while one of its menus is open, and the bar hides
+            # again within seconds: shown, its first menu opened where iPadOS 26 puts it (after the window
+            # controls), then the item pressed unless it is that one.
+            which = which.removeprefix("menubar:")
+            self.show_menu_bar()
+            self.tap(*self.APP_MENU)
+            time.sleep(1)
+            node = next((e for e in json.loads(self.idb("ui", "describe-all"))
+                         if e.get("AXLabel") == which and e.get("type") == "Button"), None)
+            if node is None:
+                raise RuntimeError(f"os-button: no menu bar item {which!r}")
+            f = node["frame"]
+            if not f["x"] <= self.APP_MENU[0] < f["x"] + f["width"]:
+                self.tap(f["x"] + f["width"] / 2, f["y"] + f["height"] / 2)
+            return None
         alert, buttons = self.os_alert(getattr(self, "title", None))
         sheet = (alert or {}).get("type") == "Sheet"
         pick = {"accept": buttons[0] if sheet else buttons[-1], "dismiss": buttons[-1] if sheet else buttons[0]} \
             if buttons else {}
         node = pick.get(which) or next((b for b in buttons if b.get("AXLabel") == which), None)
         if node is None and which not in ("accept", "dismiss"):
-            node = next((e for e in json.loads(self.idb("ui", "describe-all")) if e.get("AXLabel") == which), None)
+            # Never the app itself, which bears the app's name as an iPad menu bar's app menu does.
+            node = next((e for e in json.loads(self.idb("ui", "describe-all"))
+                         if e.get("AXLabel") == which and e.get("type") != "Application"), None)
         if node is None:
             raise RuntimeError(f"os-button: no {which!r} on screen")
         f = node["frame"]

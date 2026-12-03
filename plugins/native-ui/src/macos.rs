@@ -58,8 +58,8 @@ mod shell {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
     use objc2::{
-        AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
-        sel,
+        AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message,
+        define_class, msg_send, sel,
     };
     use objc2_app_kit::{
         NSColor, NSColorPanel, NSColorSpace, NSColorType, NSDatePicker, NSDatePickerElementFlags,
@@ -235,11 +235,33 @@ mod shell {
         menu
     }
 
+    /// An action sheet's title above its rows. RN-macos's `presentMenu` names the NSMenu with it, which AppKit never
+    /// draws on a pop-up menu; here it is a section header (macOS 14), else a disabled row.
+    fn header(title: &str, mtm: MainThreadMarker) -> Retained<NSMenuItem> {
+        let title = NSString::from_str(title);
+        if NSMenuItem::class().responds_to(sel!(sectionHeaderWithTitle:)) {
+            // SAFETY: AppKit's class method (macOS 14) taking a string and returning a new item.
+            return unsafe { msg_send![NSMenuItem::class(), sectionHeaderWithTitle: &*title] };
+        }
+        let item = NSMenuItem::new(mtm);
+        item.setTitle(&title);
+        item.setEnabled(false);
+        item
+    }
+
     /// Shows the menu at `at` and blocks until it closes: the chosen row's command, or `None`.
-    fn run_menu(view: &NSView, rows: &[Row], at: Point<Pixels>) -> Option<usize> {
+    fn run_menu(
+        view: &NSView,
+        title: Option<&str>,
+        rows: &[Row],
+        at: Point<Pixels>,
+    ) -> Option<usize> {
         let mtm = MainThreadMarker::new()?;
         let target = MenuTarget::new(mtm);
         let menu = build_menu(rows, &target, mtm);
+        if let Some(title) = title {
+            menu.insertItem_atIndex(&header(title, mtm), 0);
+        }
         menu.popUpMenuPositioningItem_atLocation_inView(None, ns_point(view, at), Some(view));
         usize::try_from(target.ivars().selected.get()).ok()
     }
@@ -254,7 +276,8 @@ mod shell {
         let mut ids: Vec<MenuItemId> = Vec::new();
         let rows = plan(&items, &mut ids);
         deferred(window, cx, move || {
-            let chosen = run_menu(&view, &rows, at).and_then(|command| ids.get(command).cloned());
+            let chosen =
+                run_menu(&view, None, &rows, at).and_then(|command| ids.get(command).cloned());
             pending::finish(token, Outcome::chosen(chosen.map(Answer::MenuItem)));
         });
         Ok(())
@@ -268,8 +291,9 @@ mod shell {
     ) -> Result<(), Error> {
         let view = ns_view(window)?;
         let (at, rows, cancel) = desktop_sheet(&sheet, window.mouse_position());
+        let title = sheet.title.or(sheet.message);
         deferred(window, cx, move || {
-            let chosen = run_menu(&view, &rows, at).or(cancel);
+            let chosen = run_menu(&view, title.as_deref(), &rows, at).or(cancel);
             pending::finish(token, Outcome::chosen(chosen.map(Answer::Index)));
         });
         Ok(())

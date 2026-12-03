@@ -19,15 +19,18 @@ Rules worth knowing:
 - **The menu bar needs `AppMenuBar` in the window.** On Windows it draws nothing and puts the OS bar on its window
   (once per `set_app_menus`); a window with its own title bar (`appears_transparent`) has no room for one, so the
   `CustomTitleBar` route probe gives it the in-window row instead. Presses on the bar go straight to Windows (GPUI
-  would take them as its own mouse events; [upstream-notes.md](upstream-notes.md)). A row's action goes to the
+  would take them as its own mouse events; [upstream-notes.md](upstream-notes.md)), so no fork patch is needed: a mouse
+  click on `File` opens it (CI run 47200650842). A row's action goes to the
   focused element, else only to app-wide listeners (`cx.on_action`), as on macOS. GPUI's keymap runs the shortcuts;
   the bar only shows them (no accelerator table). Disabled rows are the menus' own `disabled` (no per-frame
   validation).
 - **Colour is opaque.** The dialog has no alpha: the initial colour's opacity is kept. Custom colours last one
   dialog (Chromium keeps them for the process).
-- **Share answers when the window has the data.** Windows reports neither the chosen target nor a cancel to the
-  sharing app, so `share` answers `Shared { target: None }` once `DataRequested` is filled (Chromium's rule) and
-  fails if it never comes in 30 s. The title is blank (required by the share contract).
+- **Share answers when the window closes.** `Shared { target }` with the app's name from
+  `TargetApplicationChosen`, `Dismissed` on the data package's `ShareCanceled` (Windows 10 2004) or when the app's window is active again
+  after the share window took the focus (the CI runner sends no `ShareCanceled`); without that event,
+  `Shared { target: None }` once `DataRequested` is filled (Chromium's rule). It fails if `DataRequested` never comes
+  in 30 s. The title is blank (required by the share contract).
 - No destructive style: Windows menus have none (parity §1.2). Not native here: `pick_date` (Win32 has no date
   dialog; the widgets `DatePicker`).
 
@@ -54,7 +57,8 @@ under its owner, a menu bar's dropdown (which UI Automation lists nowhere) by `E
 it writes, Save As: `saved.txt`), presses a TaskDialog's last button (WebDriverAgent's `FBAlert` rule) or OK.
 `#rrggbb` types ChooseColor's red, green and blue and presses OK. A label clicks that menu row (after moving onto it:
 a menu ignores a click on the row it opened under), opens that menu bar item from the keyboard (`SC_KEYMENU`, as Alt,
-then the arrows) or presses that button. `right-click` is touch-inject's right button. A locator that never comes up
+then the arrows) or presses that button; `click:<label>` clicks that menu bar item by mouse at its rectangle's
+centre (NovaWindows' element `click`), so the bar's own non-client press is checked too. `right-click` is touch-inject's right button. A locator that never comes up
 fails with the windows it saw; the row's dump has them with their elements and the app's log.
 
 Owner checks (by hand): the share window by eye with a real target, menus with Narrator, the menu bar's Alt key.

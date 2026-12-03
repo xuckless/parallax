@@ -71,10 +71,15 @@ BOOL ParallaxPresent(UIViewController *controller, UIView *view, CGRect anchor, 
     objc_setAssociatedObject(controller, &ParallaxDismissalKey, dismissal, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     controller.presentationController.delegate = dismissal;
   }
-  [parentViewController presentViewController:controller animated:YES completion:nil];
   // Parallax: UIKit refuses a presentation while another is still presenting or dismissing ("presentation in
-  // progress"), saying so only in the log: no presenting controller after the call. The caller answers then.
-  return controller.presentingViewController != nil;
+  // progress"), saying so only in the log; the caller answers then. Asked before presenting: a remote controller
+  // (the colour picker, PHPicker) is presented only once its service answers, so right after the call it has no
+  // presenting controller yet, refused or not (Wave 22, iPad simulator).
+  if (parentViewController.isBeingPresented || parentViewController.transitionCoordinator != nil) {
+    return NO;
+  }
+  [parentViewController presentViewController:controller animated:YES completion:nil];
+  return YES;
 }
 
 void ParallaxAfterDismissal(UIViewController *controller, void (^then)(void))
