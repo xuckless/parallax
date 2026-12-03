@@ -15,7 +15,7 @@ Sync rule: when a library releases, diff each row's source path between its pin 
 
 | Source path | Tag | Parallax path | Kind (port / oracle) | Dropped parts |
 |---|---|---|---|---|
-# Code and patterns from React Native community libraries
+## Patterns and ports by library
 
 Libraries under the [react-native-community](https://github.com/react-native-community) umbrella and close to it,
 each MIT with its own licence file here (`LICENSE-<library>`). A port ships that file in the crate carrying it and
