@@ -148,6 +148,13 @@ nothing we patch); Rust stays 1.100.0.
   - Pull to refresh's inputs: `RefreshInput`, `RefreshEffect`, `RefreshState::next`; `RefreshState` stays public
     (an indicator slot reads it).
   - `avatar::{initials, group_split}`, `virtual_list::Move`, `text_field::keys` (`Family`, `Unit`, `Command`).
+### Tooling
+
+- Tiered CI: a change runs only the tiers it can break (core, essentials, plugins, docs), with one required
+  `tier <name>` check per tier; main, `release/*`, tags and manual runs run everything. docs/ci-tiers.md.
+- API checks: public-API snapshots in `api/` (cargo-public-api) and cargo-semver-checks against the last published
+  versions of `parallax`, `parallax-widgets` and `parallax-motion`; `scripts/sync-upstream.sh` prints whether a sync
+  is a patch or the next line. docs/api-checks.md.
 
 ## [Unreleased] (0.3.1)
 ### Added (plugins and the API rule)

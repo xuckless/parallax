@@ -50,5 +50,6 @@ desktop's, so the demo can never open on a display of the desktop session. The c
 **macOS** is not automated: the AX API needs Accessibility access, which ssh and CI lack (as
 [a11y-checks.md](a11y-checks.md)). Owner checks below.
 
-CI ([ci.md](ci.md)): `linux-touch` runs `wayland` and `x11`, `windows-touch` runs `windows`, `gate5-web` runs
-`web` with `--browser chromium`, `firefox` and `firefox-touch`, `gate5-ios` runs `ios`, `gate5-android` runs `android`.
+CI ([ci-tiers.md](ci-tiers.md), essentials tier): `essentials-linux` runs `wayland` and `x11`, `essentials-windows` runs
+`windows`, `essentials-web` runs `web` with `--browser chromium`, `firefox` and `firefox-touch`, `essentials-ios` runs
+`ios`, `essentials-android` runs `android`.

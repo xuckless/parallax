@@ -3,7 +3,7 @@
 [`list.rs`](../crates/widgets/src/list.rs) draws short lists (settings screens), [`virtual_list.rs`](../crates/widgets/src/virtual_list.rs)
 long ones; both build their rows from [`ListRow`](../crates/widgets/src/list.rs). Scrolling and pull to refresh:
 [widgets-scroll-view.md](widgets-scroll-view.md). Cards and avatars: [widgets-card-avatar.md](widgets-card-avatar.md).
-Styling contract: [widgets-styling.md](widgets-styling.md).
+Styling contract: [widgets-styling.md](widgets-styling.md). Feature parity: [widgets-lists-parity.md](widgets-lists-parity.md).
 
 ```rust
 List::new("settings").list_style(ListStyle::InsetGrouped).section(
@@ -45,7 +45,6 @@ List::new("settings").list_style(ListStyle::InsetGrouped).section(
   replaced by the list's. **Type to find** (`text_value`): letters typed within 1 s join a search that moves the
   highlight to the next row starting with it (React Aria's `useTypeSelect`; a repeated letter cycles, as in menus and
   selects: [type_ahead.rs](../crates/widgets/src/type_ahead.rs)). **Range selection** (multiple): Shift+click
-
   and Shift+arrows/Home/End/Page keys extend from the anchor, replacing the last range (React Stately's selection
   manager). A scrollbar: `.scrollbar(Scrollbars::…)` ([widgets-scrollbar.md](widgets-scrollbar.md)).
 
@@ -57,20 +56,6 @@ List::new("settings").list_style(ListStyle::InsetGrouped).section(
 
 A `List`'s `.part`/`.part_state`/`.motion` reach every section and row in it; a row's own come after. Sizes:
 `theme.lists` ([theme_lists.rs](../crates/widgets/src/theme_lists.rs)).
-
-## Parity
-
-| Feature | gpui-kit | Flutter | React Aria / RN | Parallax |
-|---|---|---|---|---|
-| Row slots, selected, disabled | `ListItem` | `ListTile`, `CupertinoListTile` | `GridListItem` | present |
-| Grouped and inset-grouped sections, footers | — | `CupertinoListSection` | RN `SectionList` | present |
-| Virtualization | `VirtualList` | `ListView.builder` | `FlatList` | present (GPUI `list`) |
-| Sticky section headers | — | `SliverPersistentHeader` | `stickySectionHeadersEnabled` | present (virtual list); headers swap, no push-up |
-| Single / multiple selection, listbox keys | `List` delegate | — | `useGridList`, selection | present, with type to find and Shift range selection (`useTypeSelect`, selection manager) |
-| Swipe actions, full swipe, destructive | — | `Dismissible` | RNGH `Swipeable` | present |
-| Swipe actions by keyboard / screen reader | — | `CustomSemanticsAction` | `accessibilityActions` | present: context menu and custom actions (patch 0120) |
-| Reorder by drag | — | `ReorderableListView` | `react-native-draggable-flatlist` | present: grip (mouse, finger), edge auto-scroll, Alt+arrows, Move up/down actions; no long-press-anywhere drag (it would fight the context menu) |
-| Swipe by trackpad / mouse drag | — | (desktop) | — | deferred: a mouse drag would fight text selection; the context menu covers it |
 
 ## Tests
 

@@ -53,8 +53,8 @@ scripts/sync-upstream.sh --zed ec7624f   # fallback if gpui-pre stops: vendor Ze
    ([gpui-fork-crates.md](gpui-fork-versions.md): `=<version>-parallax.<revision>`, or a Zed snapshot's form).
 3. Warns if Zed's toolchain differs from [`rust-toolchain.toml`](../rust-toolchain.toml). Bumping it is a manual step.
 4. Checks every patch in order and lists **all** that no longer apply, then exits non-zero.
-5. Otherwise runs `apply-patches.sh` (fork crates included), regenerates the `[patch.crates-io]` rows from
-   `build/parallax-gpui/`, and runs `cargo check --workspace`.
+5. Otherwise runs `apply-patches.sh`, regenerates the `[patch.crates-io]` rows from `build/parallax-gpui/`, runs
+   `cargo check --workspace`, and prints the sync's verdict, `patch` or `line` ([api-checks.md](api-checks.md)).
 
 Review the result with `git diff`, then commit the sync as one concern (`upstream/`, `UPSTREAM`, `FORK_REVISION`,
 `Cargo.toml`, `Cargo.lock`). To add a platform crate, add a vendor root in the script. Publish the new fork crates

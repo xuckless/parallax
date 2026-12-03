@@ -1,0 +1,11 @@
+pub mod parallax
+pub use parallax::gpui
+pub use parallax::parallax_android
+pub use parallax::parallax_ext
+pub use parallax::parallax_motion
+pub use parallax::parallax_platform
+pub use parallax::parallax_widgets
+pub macro parallax::android_main!
+pub fn parallax::run(impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static) -> core::result::Result<(), parallax_platform::Error>
+pub fn parallax::set_gesture_tuning(&mut gpui::app::App, gpui::gestures::GestureTuning)
+pub fn parallax::set_platform_gesture_tuning(&mut gpui::app::App) -> core::result::Result<(), parallax_platform::Error>

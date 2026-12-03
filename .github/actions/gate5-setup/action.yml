@@ -2,18 +2,26 @@
 # fresh from upstream/ + patches/, cargo-parallax installed from crates/cli. No Cargo cache, so the jobs build what a
 # new user builds. `upload-key: true` also makes a throwaway Android upload key (scripts/throwaway-upload-key.sh) at
 # $RUNNER_TEMP/upload.jks, names it in examples/hello/parallax.toml and puts its masked password in
-# PARALLAX_KEYSTORE_PASSWORD for later steps.
+# PARALLAX_KEYSTORE_PASSWORD for later steps. `cache-key` turns the Cargo cache on under that key: the essentials
+# jobs (docs/ci-tiers.md) build against a cached fork build and cargo-parallax, as they check widgets, not the setup.
 name: gate5-setup
-description: Gate 5's clean-checkout setup, optionally with a throwaway Android upload key.
+description: Gate 5's clean-checkout setup, optionally with a throwaway Android upload key or a Cargo cache.
 inputs:
   upload-key:
     description: Make a throwaway upload key for examples/hello's release builds.
     default: "false"
+  cache-key:
+    description: A Swatinem/rust-cache key; empty (Gate 5) builds without a cache.
+    default: ""
 runs:
   using: composite
   steps:
     - run: rustup toolchain install
       shell: bash
+    - if: inputs.cache-key != ''
+      uses: Swatinem/rust-cache@v2.9.3
+      with:
+        key: ${{ inputs.cache-key }}
     - run: scripts/apply-patches.sh
       shell: bash
     - run: cargo install --locked --path crates/cli
