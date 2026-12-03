@@ -31,6 +31,21 @@ pub enum Target {
     Android,
 }
 
+impl Target {
+    /// The target's name as `cargo parallax run <target>`, the check tables and the docs write it: `macos`,
+    /// `windows`, `linux`, `web`, `ios`, `android`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Target::MacOs => "macos",
+            Target::Windows => "windows",
+            Target::Linux => "linux",
+            Target::Web => "web",
+            Target::Ios => "ios",
+            Target::Android => "android",
+        }
+    }
+}
+
 /// Who provides a target's backend today.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Status {

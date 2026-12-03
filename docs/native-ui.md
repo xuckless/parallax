@@ -45,9 +45,10 @@ are `#[non_exhaustive]`: build them with `new` and the builders. File filters ar
 | Piece | What it does |
 |---|---|
 | [route.rs](../plugins/native-ui/src/route.rs) | `ROUTES`: item × target × probe → route, one const table; per target in [native-ui-routes.md](native-ui-routes.md) |
-| [pending.rs](../plugins/native-ui/src/pending.rs) | the presentation slot: `Idle → Presenting(token) → Done / Cancelled / Failed`; a second call is `Busy`; a presentation whose window closed is cancelled by the next. A thread-local, because Android's and iOS's answers arrive through JNI and Objective-C callbacks |
+| [pending.rs](../plugins/native-ui/src/pending.rs) | the presentation slot: `Idle → Presenting(token) → Done / Cancelled / Failed`; a second call is `Busy`. A presentation always ends: its window closing cancels it, and whatever shows it owns a `Guard` whose drop cancels it (a fallback dialog the app closes); macOS's delegates live in the slot until it ends A thread-local, because Android's and iOS's answers arrive through JNI and Objective-C callbacks |
+| [native.rs](../plugins/native-ui/src/native.rs) | per target, the module that shows each item natively, every one with the same signature; [unsupported.rs](../plugins/native-ui/src/unsupported.rs) for an item a target has none for |
 | [fallback.rs](../plugins/native-ui/src/fallback.rs) | the widgets stand-ins: `Dialog` alert and sheet, `ContextMenu` at a point (a `RootPlugin` overlay, GPUI Kit's native_menu fallback), a `MenuBar` row of `DropdownMenu`s, `Calendar` then `TimeField`, a share sheet with Copy (and Email through the portal on Linux) |
-| `init` | where the alert route is `Fallback`, `cx.set_prompt_builder` so GPUI's own `window.prompt` shows the widgets' alert too (Linux, the web; iOS and Android until their native alerts) |
+| `init` | where the alert route is `Fallback`, `cx.set_prompt_builder` so GPUI's own `window.prompt` shows the widgets' alert too (Linux, the web) |
 
 The date picker shows one widget per dialog (DateTime is the day, then the time, as Android chains its dialogs): GPUI's
 accessibility tree takes one active descendant per frame, and a calendar and a time field each claim one.

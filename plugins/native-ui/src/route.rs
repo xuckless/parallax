@@ -284,16 +284,9 @@ mod tests {
         let table: serde_json::Value =
             serde_json::from_str(include_str!("../example/checks/expected.json"))
                 .expect("the check table is JSON");
-        let names = [
-            (MacOs, "macos"),
-            (Windows, "windows"),
-            (Linux, "linux"),
-            (Web, "web"),
-            (Ios, "ios"),
-            (Android, "android"),
-        ];
         for item in ITEMS {
-            for (target, name) in names {
+            for target in TARGETS {
+                let name = target.name();
                 let want = match route_on(item, Some(target), None) {
                     Native => "native",
                     Fallback => "fallback",

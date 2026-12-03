@@ -48,6 +48,11 @@ The hex field takes the theme's text field look (no part of its own yet).
 | Colour names in value text | `getColorName` (OkLCH tables) | no | deferred: locale tables, Phase 11 |
 | Wheel, eyedropper, other spaces, popover trigger | `ColorWheel`, `parseColor` | trigger + palette popover | deferred: Phase 11's full picker |
 
+## 8-bit channels
+
+`parallax::widgets::color8` (`to_rgba8`, `from_rgba8`, `to_hex`, `from_hex`) is the picker's one rule from 0–1 to 8
+bits (clamped, the nearest step) and its hex text; parallax-native-ui's OS pickers answer through it too.
+
 ## Tests
 
 `cargo test -p parallax-widgets color_picker`: gpui-base's hex rows, React Aria's HSB conversions, area keys and value

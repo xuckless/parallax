@@ -83,17 +83,6 @@ fn text(args: &[Value]) -> &str {
 }
 
 /// The routes table's name for a target.
-fn target_name(target: Target) -> &'static str {
-    match target {
-        Target::MacOs => "macos",
-        Target::Windows => "windows",
-        Target::Linux => "linux",
-        Target::Web => "web",
-        Target::Ios => "ios",
-        Target::Android => "android",
-    }
-}
-
 fn open(cx: &mut TestAppContext) -> &mut VisualTestContext {
     let row = *behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
     cx.update(|cx| {
@@ -121,7 +110,9 @@ fn table() -> Value {
 
 /// Whether the test platform plays this row: its route here, every step a STEPS verb, no backend list.
 fn runs_here(table: &Value, row: &Value) -> bool {
-    let target = target_name(CURRENT_TARGET.expect("the host is a Parallax target"));
+    let target = CURRENT_TARGET
+        .expect("the host is a Parallax target")
+        .name();
     let item = row["item"].as_str().expect("a check names its item");
     table["routes"][item][target] == row["route"]
         && row.get("backends").is_none()
@@ -152,7 +143,9 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
         .filter(|row| runs_here(&table, row))
         .collect();
     // A host whose every item is native (macOS) has no fallback to play here; its rows run on the OS.
-    let target = target_name(CURRENT_TARGET.expect("the host is a Parallax target"));
+    let target = CURRENT_TARGET
+        .expect("the host is a Parallax target")
+        .name();
     let any_fallback = table["routes"]
         .as_object()
         .expect("routes is a map")
@@ -224,16 +217,20 @@ fn every_fallback_item_has_a_row_per_input(cx: &mut TestAppContext) {
     let _ = cx;
     let table = table();
     let checks = table["checks"].as_array().expect("checks is a list");
-    for widget in [
-        "alert",
-        "prompt",
-        "action-sheet",
-        "popup-menu",
-        "pick-date",
-        "share",
-        "app-menus",
-        "pick-colour",
-    ] {
+    // Every item some target draws with a widget (the routes table, which route.rs ties to ROUTES), and GPUI's
+    // `window.prompt`, which the alert fallback also shows. The context menu's fallback is the widgets' own
+    // `ContextMenu` on the element, which examples/widgets' checks play (their `menu` rows).
+    let routes = table["routes"].as_object().expect("routes is a map");
+    let fallbacks = routes
+        .iter()
+        .filter(|(_, targets)| {
+            targets
+                .as_object()
+                .is_some_and(|targets| targets.values().any(|route| route == "fallback"))
+        })
+        .map(|(item, _)| item.as_str())
+        .filter(|item| *item != "context-menu");
+    for widget in fallbacks.chain(["prompt"]) {
         for input in ["keyboard", "mouse", "touch", "screen-reader"] {
             assert!(
                 checks

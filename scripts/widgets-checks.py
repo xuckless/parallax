@@ -30,7 +30,7 @@ SETTLE = 1.0
 # How long a step looks for its node and waits for it to stop moving, per backend (`api`), seconds: Playwright's
 # action timeout, which bounds its retry loop whatever one try costs. A uiautomator or idb read takes seconds, so
 # those get room for several reads. To extend: a row per backend.
-FIND_SECONDS = {"atspi": 10, "uia": 10, "web": 10, "android": 30, "idb": 30}
+FIND_SECONDS = {"atspi": 10, "uia": 10, "web": 10, "android": 30, "idb": 30, "ax": 10}
 # How long a step waits between two reads, seconds: at least a frame apart, so a moving node reads as moving (a web
 # read takes milliseconds; Playwright's check compares two animation frames).
 FIND_INTERVAL = 0.5
@@ -1331,7 +1331,12 @@ def self_test():
         ok = (found or {}).get("hwnd") == want
         failed += not ok
         print(f"{'pass' if ok else 'FAIL'} [{name}]: {locator} found window {(found or {}).get("hwnd")}")
-    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS)
+    # Every backend has its per-backend rows (a backend added without one fails its first step with a KeyError).
+    for table_name, table in [("FIND_SECONDS", FIND_SECONDS), ("TARGETS", TARGETS)]:
+        missing = sorted(set(BACKENDS) - set(table))
+        failed += bool(missing)
+        print(f"{'FAIL' if missing else 'pass'} [every backend has a {table_name} row]: missing {missing}")
+    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS) + 2
     print(f"{total - failed}/{total} rows pass")
     sys.exit(1 if failed else 0)
 

@@ -20,8 +20,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `.native_context_menu`, `set_app_menus` with an in-window `AppMenuBar`, `pick_date`, `share`, `pick_files`,
   `pick_images`, `save_file` (with `PathFilter`s), `pick_colour`, `route(Item)`; one presentation at a time
   (`Error::Busy`). The OS's UI where Parallax drives it today (macOS and Windows alerts and file dialogs, the Linux
-  portal, the macOS menu bar), parallax-widgets fallbacks elsewhere; Wave 21's lanes add the rest. Apps add
-  `parallax-native-ui = "0.4"` beside `parallax`.
+  portal, the macOS menu bar), parallax-widgets fallbacks elsewhere; each target's own UI is below. Apps add
+  `parallax-native-ui = "0.4.1"` beside `parallax`. It needs `parallax` 0.4.1 (the `PathFilter`s, `ColorPicker`).
 - `parallax-native-ui` on the web (docs/native-ui-web.md): `pick_files` and `pick_images` through a file input
   (`accept` from the filters), `save_file` through `showSaveFilePicker` or an `<a download>`, `pick_date` and
   `pick_colour` through `showPicker()` (opaque colours) and `share` through `navigator.share` where the browser has
@@ -61,10 +61,35 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   the file pickers and iPad menu bar of patches 0129–0131 are the OS's now. Ported from React Native's
   `RCTActionSheetManager.mm`, react-native-menu, react-native-datetimepicker and react-native-image-picker. New
   `Error::Invalid` (additive: `#[non_exhaustive]`): `pick_date` with `min` after `max` (datetimepicker's rule).
+- `parallax::widgets::color8` (`to_rgba8`, `from_rgba8`, `to_hex`, `from_hex`): the colour picker's one 0–1 → 8-bit
+  rule, which parallax-native-ui's OS pickers share. `parallax::platform::Target::name()` (`macos`, `ios`, …).
+  Additive.
 - `scripts/widgets-checks.sh` runs on macOS's bash 3.2 again (its app table is a `case`).
+
+### Changed
+
+- Android and iOS: `window.prompt` shows the OS's alert (`AlertDialog`, `UIAlertController`) where it showed GPUI's
+  in-window fallback, so an app that styled the fallback sees the OS's look there now.
+- `parallax-native-ui`: every OS colour picker answers 8-bit channels (iOS answered its components unrounded); the
+  iOS menu bar route is `Native` only on an iPad (an iPhone has no menu bar: `Unsupported`); `action_sheet` with no
+  actions answers `Error::Invalid`, and `popup_menu` with no rows answers `None` without showing.
 
 ### Fixed
 
+- `parallax-native-ui`: a presentation always ends, so a lost answer no longer leaves every later call `Busy`
+  until relaunch: its window closing cancels it (the caller's task resolves at once), a fallback the app closes
+  (`Modals::close_all`, a replaced `Root`) cancels it, and the paths that never answered now do: an empty popup menu
+  (fallback, Android, iOS), an Android Activity without a document picker, an iOS presentation made while the last
+  one was still dismissing (answers now wait for the dismissal), a share UIKit closed silently, a second iOS menu
+  opened from the first's choice, a macOS colour panel or date popover outlived by its window. Also: iOS dates are
+  Gregorian whatever the person's calendar (Buddhist, Japanese, Hebrew calendars answered wrong years), several
+  iOS photo picks no longer race on one array, the Windows desktop action sheet opens at the pointer without an
+  anchor (as on macOS), `&` in Windows menu labels shows, a Windows share whose file fails shares nothing, a web
+  colour or time pick that the next press beat is kept (a time ends when its picker closes), a browser without the
+  input `cancel` event ends a file pick at the next press, a web download's object URL is revoked, and a browser's
+  permissions-policy refusal is `Os`, not `NeedsUserActivation`.
+- `parallax-motion`: `Motion::to(target, transition)` toward the target a running motion already heads to keeps that
+  motion's transition (it switched to the new one before): retarget to a different value to change the transition.
 - `parallax-motion`: `Motion::to` with the target the motion rests at or already heads to is a no-op (Flutter's
   `animateTo` and implicit-animation rule). It restarted the motion, so a view that retargets on every render, as
   `TextField` does with its outline and error fade, asked for a frame forever: any window with a text field redrew

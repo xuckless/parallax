@@ -3,7 +3,7 @@
 [macos.rs](../plugins/native-ui/src/macos.rs) is `parallax-native-ui`'s macOS backend ([native-ui.md](native-ui.md)):
 AppKit's own UI for the items upstream GPUI has none for, behind the routes of [native-ui-routes.md](native-ui-routes.md).
 The menu bar (`set_menus`), the alert (`window.prompt` → NSAlert sheet) and the file panels (NSOpenPanel /
-NSSavePanel, filters from patch 0128) are upstream GPUI's; this lane verifies them on macOS 27.
+NSSavePanel, filters from patch 0128) are upstream GPUI's; they are verified on macOS 27.
 
 | Item | AppKit UI | Port source |
 |---|---|---|
@@ -40,4 +40,4 @@ Pure rules (menu tags, the sheet's rows, date flags and GMT round trips, colour 
 table tests run on every host. The example's `"backends": ["ax"]` rows run through
 [widgets-checks.py](../scripts/widgets-checks.py)'s `Ax` backend ([native-ui-checks.md](native-ui-checks.md)). It
 needs a logged-in GUI session with Accessibility access for the terminal, so on pixl-mac over ssh they are owner
-checks (`drafts/owner-checks.md`).
+checks.

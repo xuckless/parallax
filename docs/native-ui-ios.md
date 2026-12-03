@@ -22,7 +22,10 @@ and the presentation's token ([pending.rs](../plugins/native-ui/src/pending.rs))
 `RCTPresentedViewController`): from the GPUI window's root controller, then whatever it presents. On an iPad every
 controller is a popover pointing at the call's `anchor` (centred with no arrow without one: colour and photos take
 none); on a phone each keeps its own style. A dismissal the controller does not report itself (a swipe down, a tap
-outside a popover) answers as a cancel, so the one-presentation slot always frees.
+outside a popover) answers as a cancel. Every answer waits for its dismissal to end (`ParallaxAfterDismissal`), so the
+app may present the next item at once; a presentation UIKit refuses (one is still on screen) answers `Os`. A share
+that UIKit closes after a backed-out activity, with no later call, answers `Dismissed`. Dates are Gregorian in the
+local time zone whatever the person's calendar. The menu bar route is `Native` only on an iPad (`MenuBar` probe).
 
 **Differences from the other targets**, by UIKit's design:
 
