@@ -7,6 +7,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+- `parallax::widgets::ColorPicker` and `ColorPickerState` (docs/widgets-color-picker.md): a saturation × brightness
+  area, hue and optional alpha sliders, a hex field and named swatches, by keyboard (React Aria's area keys), pointer,
+  touch and screen reader (a slider per area channel with React Aria's value text, a list box of swatches);
+  `ColorPickerEvent::{Change, Release}`, `ColorPickerPart` × `State` styles, `ColorPickerMotion`, and the theme's
+  `theme.color_picker` (`ColorPickerTokens`). Ported from GPUI Kit's `color_picker.rs`. Additive.
+
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
 The first line under the API rule (docs/api-stability.md): apps and plugins depend on `parallax` alone, its own API

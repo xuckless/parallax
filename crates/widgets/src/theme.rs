@@ -15,6 +15,7 @@ use parallax_platform::behaviour::Behaviour;
 
 use crate::{
     Error,
+    color_picker::ColorPickerTokens,
     theme_feedback::FeedbackTokens,
     theme_lists::ListTokens,
     theme_tokens::{
@@ -64,6 +65,8 @@ pub struct Theme {
     pub lists: ListTokens,
     /// Toasts, progress, spinner, skeleton and badge (docs/widgets-feedback.md).
     pub feedback: FeedbackTokens,
+    /// The colour picker's sizes (docs/widgets-color-picker.md).
+    pub color_picker: ColorPickerTokens,
 }
 
 impl Global for Theme {}
@@ -87,6 +90,7 @@ impl Theme {
             material: MaterialTokens::solid(&colors),
             lists: ListTokens::neutral(behaviour.target),
             feedback: FeedbackTokens::neutral(appearance, &colors),
+            color_picker: ColorPickerTokens::NEUTRAL,
         }
     }
 

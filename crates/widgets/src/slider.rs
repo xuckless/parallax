@@ -632,7 +632,7 @@ fn round_to_step_precision(value: f64, step: f32) -> f64 {
 
 /// `value` on the nearest step counted from `min`, kept inside the range and rounded to the step's precision. A step
 /// that is not a positive finite number leaves the value continuous.
-fn snap_to_step(value: f32, min: f32, max: f32, step: f32) -> f32 {
+pub(crate) fn snap_to_step(value: f32, min: f32, max: f32, step: f32) -> f32 {
     if !is_step(step) {
         return value;
     }
@@ -867,6 +867,12 @@ impl Slider {
     /// Uses a caller-owned focus handle for the end thumb (a single value's only one), so the app can focus it.
     pub fn track_focus(mut self, focus_handle: &FocusHandle) -> Self {
         self.focus_handle = Some(focus_handle.clone());
+        self
+    }
+
+    /// Layers `parts` over the slider's own part styles (a widget forwarding its part onto the slider it draws).
+    pub(crate) fn parts(mut self, parts: PartStyles<SliderPart>) -> Self {
+        self.parts = self.parts.then(&parts);
         self
     }
 
