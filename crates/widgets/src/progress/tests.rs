@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use super::*;
-use crate::test_support::init_with_theme;
+use crate::test_support::{endless_frame, init_with_theme};
 
 type Build = Rc<dyn Fn() -> AnyElement>;
 
@@ -204,8 +204,8 @@ fn the_indicator_fills_from_the_start_edge(cx: &mut TestAppContext) {
 
     let cx = harness(cx, || ProgressBar::new("bar").into_any_element());
     cx.update(|_, cx| cx.set_reduce_motion(true));
-    frames_asked(cx);
-    assert_eq!(frames_asked(cx), 0, "reduced: no frames");
+    endless_frame(cx);
+    assert_eq!(endless_frame(cx), (0, 0), "reduced: no frames");
     let still = bounds(cx, "progress-indicator");
     assert_eq!(
         (still.left(), still.right()),
@@ -213,8 +213,13 @@ fn the_indicator_fills_from_the_start_edge(cx: &mut TestAppContext) {
         "reduced: a still line"
     );
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    frames_asked(cx);
-    assert!(frames_asked(cx) > 0, "endless: it runs");
+    endless_frame(cx);
+    let (asked, painted) = endless_frame(cx);
+    assert_eq!(
+        (asked, painted > 0),
+        (0, true),
+        "endless: it paints at each present and renders no view"
+    );
 }
 
 /// The styling contract: (a) root style, (b) part style, (c) a busy part style only while endless, (d) a value

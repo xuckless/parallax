@@ -71,7 +71,7 @@ done
 # and `std`.
 pure_crates=(
     "windows-pure:parallax-gpui-windows:pointer accessibility_display native_views"
-    "web-pure:parallax-gpui-web:text_editing page_lifecycle keyboard_inset native_view_layout browser_history key_char"
+    "web-pure:parallax-gpui-web:text_editing ime_edit_range page_lifecycle keyboard_inset native_view_layout browser_history key_char"
     "ios-pure:parallax-gpui-ios:ios/keyboard ios/keyboard_inset ios/spring_animation ios/native_view_state ios/alert ios/document_picker ios/app_menu"
     "apple-pure:parallax-gpui-apple:native_view_placement path_filter_types"
 )

@@ -1,0 +1,157 @@
+Web: an IME edit narrower than the selection it replaced lands where it was made.
+
+What: new module `ime_edit_range.rs`, `edit_range(replaced, element_selection, app_selection)`: each end of the
+range the browser's edit replaced in the IME mirror keeps its signed distance from the matching end of the mirror
+element's pre-edit selection, applied to the app's selection. The `input` listener (events.rs) uses it instead of
+moving each end only outward. Hooks into upstream files: the range computation in `register_input` (events.rs), one
+`mod` line (gpui_web.rs).
+
+Why: the edit comes from a prefix/suffix diff of the mirror's value, so replacing a selection with text that shares
+its first or last characters comes back narrower than the selection (select all of "#3B82F6", insert "#ff0000": the
+diff replaces "3B82F6" with "ff0000", keeping the "#"). The old rule only widened the range for text removed before
+or after the selection, so the app replaced its whole selection with the narrower text and the shared "#" was lost:
+the widgets demo's hex field read "ff0000" (`color picker/screen-reader/SetValue on the hex field`, Chromium, every
+run). It showed once text fields stopped redrawing while idle: the mirror element then had the select-all synced
+into it before the insert, where before it often still held a caret and the insert diffed as a plain insertion.
+
+Tests: `ime_edit_range::tests::edits_land_relative_to_the_selection` (one row per edit shape; the two "sharing"
+rows fail with the old rule), run by `scripts/patch-test.sh` (web-pure).
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui-pre-web/src/gpui_web.rs
++++ b/gpui-pre-web/src/gpui_web.rs
+@@ -25,6 +25,8 @@
+ mod http_client;
+ #[cfg(target_family = "wasm")]
+ mod ime_mirror;
++#[cfg(any(target_family = "wasm", test))]
++mod ime_edit_range;
+ #[cfg(target_family = "wasm")]
+ mod keyboard;
+ #[cfg(target_family = "wasm")]
+diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+--- a/gpui-pre-web/src/events.rs
++++ b/gpui-pre-web/src/events.rs
+@@ -908,24 +908,17 @@
+             // The edit's shape relative to the element's pre-edit selection.
+             // The element is private to the IME and these syncs, so the
+             // stored selection is exact.
+-            let (element_selection_start, element_selection_end) =
+-                this.ime_mirror.stored_selection();
+-            let removed_before_selection =
+-                (element_selection_start as usize).saturating_sub(edit.replaced.start);
+-            let removed_after_selection = edit
+-                .replaced
+-                .end
+-                .saturating_sub(element_selection_end as usize);
++            let element_selection = this.ime_mirror.stored_selection();
+ 
+             let applied = this.with_input_handler(|handler| {
+                 let Some(selection) = handler.selected_text_range(false) else {
+                     return false;
+                 };
+-                let range = selection
+-                    .range
+-                    .start
+-                    .saturating_sub(removed_before_selection)
+-                    ..selection.range.end + removed_after_selection;
++                let range = crate::ime_edit_range::edit_range(
++                    edit.replaced.clone(),
++                    element_selection,
++                    selection.range,
++                );
+                 handler.replace_text_in_range(Some(range), &edit.inserted);
+                 true
+             });
+diff --git a/gpui-pre-web/src/ime_edit_range.rs b/gpui-pre-web/src/ime_edit_range.rs
+new file mode 100644
+--- /dev/null
++++ b/gpui-pre-web/src/ime_edit_range.rs
+@@ -0,0 +1,85 @@
++//! Where an edit the browser applied to the IME mirror lands in the document.
++//!
++//! `infer_edit` diffs the mirror's value before and after the edit, so an edit that replaces a
++//! selection with text sharing its first or last characters (selecting "#3B82F6" and typing
++//! "#ff0000") comes back narrower than the selection: the shared "#" is not part of it. The edit
++//! still lands relative to the element's pre-edit selection, never at mirror offsets (they go stale
++//! in a collaborative document): each end of the replaced range keeps its signed distance from
++//! the matching end of the element's selection, applied to the app's selection queried in the
++//! same callback. The upstream rule only moved the ends outward (text removed before or after the
++//! selection), so a narrower edit still replaced the whole selection and dropped the shared text.
++//!
++//! Parallax patch 0134. Upstream could take it as is.
++
++use std::ops::Range;
++
++/// The document range `replaced` (UTF-16 units in the mirror) stands for, given the element's
++/// selection before the edit and the app's selection now (UTF-16 units in the document).
++pub(crate) fn edit_range(
++    replaced: Range<usize>,
++    element_selection: (u32, u32),
++    app_selection: Range<usize>,
++) -> Range<usize> {
++    let (selection_start, selection_end) = element_selection;
++    let shift = |app: usize, element: u32, mirror: usize| {
++        (app as i64 + mirror as i64 - i64::from(element)).max(0) as usize
++    };
++    let start = shift(app_selection.start, selection_start, replaced.start);
++    let end = shift(app_selection.end, selection_end, replaced.end).max(start);
++    start..end
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn edits_land_relative_to_the_selection() {
++        // (name, replaced in the mirror, element selection, app selection, document range)
++        let rows = [
++            ("typing at a caret", 3..3, (3, 3), 10..10, 10..10),
++            ("backspace before a caret", 2..3, (3, 3), 10..10, 9..10),
++            ("forward delete after a caret", 3..4, (3, 3), 10..10, 10..11),
++            (
++                "replacing the whole selection",
++                0..7,
++                (0, 7),
++                20..27,
++                20..27,
++            ),
++            (
++                "a word deleted across the caret",
++                1..5,
++                (3, 3),
++                10..10,
++                8..12,
++            ),
++            // Select all of "#3B82F6", insert "#ff0000": the diff keeps the shared "#".
++            (
++                "a replacement sharing its first character",
++                1..7,
++                (0, 7),
++                0..7,
++                1..7,
++            ),
++            (
++                "a replacement sharing its last character",
++                0..3,
++                (0, 4),
++                5..9,
++                5..8,
++            ),
++            (
++                "a mirror window offset into the document",
++                4..6,
++                (4, 6),
++                104..106,
++                104..106,
++            ),
++            ("never before the document start", 0..2, (3, 3), 2..2, 0..1),
++        ];
++        for (name, replaced, element, app, expected) in rows {
++            assert_eq!(edit_range(replaced, element, app), expected, "{name}");
++        }
++    }
++}
