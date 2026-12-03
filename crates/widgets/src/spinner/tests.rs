@@ -9,7 +9,10 @@ use gpui::{
 };
 
 use super::*;
-use crate::{test_support::init_with_theme, theme_feedback::SpinnerLook};
+use crate::{
+    test_support::{endless_frame, init_with_theme},
+    theme_feedback::SpinnerLook,
+};
 
 type Build = Rc<dyn Fn() -> AnyElement>;
 
@@ -138,18 +141,23 @@ fn a_spinner_is_a_progress_indicator(cx: &mut TestAppContext) {
     }
 }
 
-/// gpui-kit `reduced_motion_spinner_is_static_and_requests_no_frame`, for both looks; and an endless spinner asks
-/// for frames only while it is drawn (no idle frames once it is gone).
+/// gpui-kit `reduced_motion_spinner_is_static_and_requests_no_frame`, for both looks; and an endless spinner paints
+/// at each present without asking for a frame, so its view is not rendered again (patch 0132).
 #[gpui::test]
 fn reduced_motion_spinner_is_static_and_requests_no_frame(cx: &mut TestAppContext) {
     for look in [SpinnerLook::Circular, SpinnerLook::Spokes] {
-        for (reduce, asks) in [(false, true), (true, false)] {
+        for (reduce, paints) in [(false, true), (true, false)] {
             let cx = harness(cx, move || {
                 Spinner::new("spin").look(look).into_any_element()
             });
             cx.update(|_, cx| cx.set_reduce_motion(reduce));
-            frames_asked(cx);
-            assert_eq!(frames_asked(cx) > 0, asks, "{look:?}, reduced {reduce}");
+            endless_frame(cx);
+            let (asked, painted) = endless_frame(cx);
+            assert_eq!(
+                (asked, painted > 0),
+                (0, paints),
+                "{look:?}, reduced {reduce}"
+            );
         }
     }
 }

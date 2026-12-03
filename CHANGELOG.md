@@ -7,7 +7,24 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- `parallax::gpui`: `Window::paint_animation(paint, cx)` (fork patch 0132): a paint closure the window calls again
+  before each present that has nothing else to draw, in its place in the scene, so an endless animation renders,
+  lays out and paints no view. `Window::simulate_present` (test-support) does what such a present does.
+
 ### Fixed
+
+- `parallax-widgets`: endless animations (an indeterminate `ProgressBar`, a `Spinner` without a value, `Skeleton`'s
+  pulse and shimmer) re-rendered their whole window every frame: they asked for frames, which notify the enclosing
+  view. They are paint animations now, so each frame replays the scene and paints only them. The widgets demo's
+  feedback screen, headless at 29 frames/s: 0.94 → 0.45 ms CPU per frame on Wayland, 1.17 → 0.47 ms on X11, no view
+  rendered after the first frame. A skeleton's pulse now dims its bones' paint (part styles included), not a
+  background set on the skeleton itself.
+- Linux X11: a visible window's refresh timer ticked at the display's rate while idle (fork patch 0133, gpui_apple's
+  frame demand ported): it parks after a tick with nothing to draw and GPUI wakes it. An idle window: 68 → 8
+  wakeups/s, 0.3 → 0.0 % CPU, as on Wayland.
+- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.3.g0ad6d70` (patches 0132, 0133).
 
 - `parallax-motion`: `Motion::to` with the target the motion rests at or already heads to is a no-op (Flutter's
   `animateTo` and implicit-animation rule). It restarted the motion, so a view that retargets on every render, as
