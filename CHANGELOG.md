@@ -13,6 +13,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Fork, iOS: `window.prompt` shows a `UIAlertController` (patch 0129), file open and save go through
   `UIDocumentPickerViewController` (patch 0130), and `set_menus` fills the iPad menu bar, with `get_menus` and
   `on_app_menu_action` (patch 0131). They answered `None`, an error or nothing before.
+- `cargo-parallax`: a plugin's `ios.sources` also compiles `.mm` (Objective-C++) files, by `clang++`, and links
+  libc++ when it has one, so React Native's `.mm` modules port as they are. docs/plugins.md.
 
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
