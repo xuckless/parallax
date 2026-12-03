@@ -167,8 +167,8 @@ crate contains it.
 parallax-android's file prompts (FilePicker.java) port Tauri's dialog plugin
 (https://github.com/tauri-apps/plugins-workspace) @ dialog-v3.0.0-alpha.4: plugins/dialog/android/src/main/java/
 DialogPlugin.kt and FilePickerUtils.kt, licensed under the Apache License 2.0 or the MIT License, used under the
-Apache License 2.0 (third_party/tauri/PORTED.md). Copyright 2019-2023 Tauri Programme within The Commons
-Conservancy. They also port Expo's packages/expo-document-picker/android/.../DocumentPickerModule.kt
+Apache License 2.0 (LICENSE-TAURI in parallax-android, third_party/tauri/PORTED.md). Copyright 2019-2023 Tauri
+Programme within The Commons Conservancy. They also port Expo's packages/expo-document-picker/android/.../DocumentPickerModule.kt
 @ expo-document-picker@58.0.5, licensed under the MIT License (LICENSE-EXPO in parallax-android,
 third_party/expo/LICENSE). Copyright (c) 2015-present 650 Industries, Inc. (aka Expo). parallax-android's alerts
 (DialogModule.java) port React Native's packages/react-native/ReactAndroid/.../modules/dialog/DialogModule.kt and

@@ -2,7 +2,7 @@
 // plugins/dialog/android/src/main/java/DialogPlugin.kt (showFilePicker, createPickFilesResult,
 // parseFiltersOption, saveFileDialog and their result callbacks) and FilePickerUtils.kt
 // (getNameFromUri) @ dialog-v3.0.0-alpha.4. Copyright 2019-2023 Tauri Programme within The Commons
-// Conservancy. Apache-2.0 OR MIT, used under Apache-2.0, see third_party/tauri/LICENSE-APACHE.
+// Conservancy. Apache-2.0 OR MIT, used under Apache-2.0, see LICENSE-TAURI.
 // And from expo/expo
 // packages/expo-document-picker/android/src/main/java/expo/modules/documentpicker/DocumentPickerModule.kt
 // (OPEN_DOCUMENT_CODE, the ACTION_OPEN_DOCUMENT intent, copyDocumentToCacheDirectory, the
