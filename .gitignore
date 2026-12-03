@@ -3,3 +3,4 @@
 /build
 /.claude/worktrees
 /drafts
+__pycache__/
