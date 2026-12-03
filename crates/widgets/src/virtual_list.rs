@@ -24,8 +24,8 @@ use gpui::{
 use web_time::Instant;
 
 use crate::{
-    ActiveTheme as _, ListRow, ListStyle, PartStyles, ScrollViewPart, ScrollbarAxis, Scrollbars,
-    Separators, StyledExt as _,
+    ActiveTheme as _, ListRow, ListStyle, ScrollViewPart, ScrollbarAxis, Scrollbars, Separators,
+    StyleSheet, StyledExt as _,
     actions::{
         Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
     },
@@ -588,7 +588,7 @@ pub struct VirtualList {
     id: ElementId,
     state: Entity<VirtualListState>,
     style: StyleRefinement,
-    parts: PartStyles<ScrollViewPart>,
+    parts: StyleSheet<ScrollViewPart>,
     motion: Option<crate::Customize<ScrollViewMotion>>,
     row: Option<RowBuilder>,
     header: Option<HeaderBuilder>,
@@ -613,7 +613,7 @@ impl VirtualList {
             id: id.into(),
             state: state.clone(),
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             row: None,
             header: None,
@@ -765,7 +765,9 @@ impl Styled for VirtualList {
 }
 
 impl RenderOnce for VirtualList {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.virtual_list.then(&self.parts);
         let theme = cx.theme();
         let rule = theme.lists.refresh.rule();
         let spinner_size = theme.lists.spinner_size;
@@ -1298,7 +1300,7 @@ mod tests {
     use crate::{
         ListRow, SwipeAction,
         button::tests::{press, tap},
-        test_support::init_with_theme,
+        test_support::{init_with_theme, redraw_with_sheet},
     };
 
     type Build = fn(VirtualList) -> VirtualList;
@@ -1589,6 +1591,34 @@ mod tests {
             .and_then(|(_, node)| node.bounds())
             .map(|bounds| (bounds.x1 - bounds.x0) / scale);
         assert_eq!(width, Some(200.));
+    }
+
+    /// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.virtual_list` takes effect, and the app's own
+    /// row beats it. (name, build, the list's width)
+    #[gpui::test]
+    fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+        let rows: [(&str, Build, f64); 2] = [
+            ("the sheet's row", |list| list, 220.),
+            (
+                "the app's row beats it",
+                |list| list.part(ScrollViewPart::Root, |s| s.w(px(240.))),
+                240.,
+            ),
+        ];
+        for (name, build, expected) in rows {
+            let Opened { cx, .. } = open(cx, build);
+            redraw_with_sheet(cx, |s| crate::ThemeStyles {
+                virtual_list: s.virtual_list.part(ScrollViewPart::Root, |s| s.w(px(220.))),
+                ..s
+            });
+            let scale = cx.update(|window, _| window.scale_factor()) as f64;
+            let width = live(cx)
+                .iter()
+                .find(|(_, node)| node.role() == A11yRole::ListBox)
+                .and_then(|(_, node)| node.bounds())
+                .map(|bounds| (bounds.x1 - bounds.x0) / scale);
+            assert_eq!(width, Some(expected), "{name}");
+        }
     }
 
     /// React Aria's `getKeyForSearch` from the focused key, then from the start; any case.

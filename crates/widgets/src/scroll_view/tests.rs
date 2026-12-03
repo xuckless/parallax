@@ -14,7 +14,7 @@ use parallax_motion::{Curves, ReduceMotion, Timing};
 use super::*;
 use crate::{
     button::tests::press,
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
     theme_lists::RefreshStyle,
     toggle_control::tests::{act, nodes},
 };
@@ -361,5 +361,30 @@ fn key_scroll_moves_and_clamps() {
             after,
             "{key:?}"
         );
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.scroll_view` takes effect, and the app's own row
+/// beats it. (name, build, the first row's left edge)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, f32); 2] = [
+        ("the sheet's row", |view| view, 22.),
+        (
+            "the app's row beats it",
+            |view| view.part(ScrollViewPart::Content, |s| s.pl(px(30.))),
+            32.,
+        ),
+    ];
+    for (name, build, left) in rows {
+        let (cx, _) = open(cx, RefreshStyle::Material, build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            scroll_view: s
+                .scroll_view
+                .part(ScrollViewPart::Content, |s| s.pl(px(20.))),
+            ..s
+        });
+        let row = cx.debug_bounds("row-0").expect("row 0 drawn");
+        assert_eq!(row.left(), px(left), "{name}");
     }
 }

@@ -10,7 +10,11 @@ use gpui::{
 };
 
 use super::*;
-use crate::{button::tests::tap, test_support::init_with_theme, text_field::TextField};
+use crate::{
+    button::tests::tap,
+    test_support::{init_with_theme, redraw_with_sheet},
+    text_field::TextField,
+};
 use gpui::SharedString;
 
 /// Six languages; "Perl" (3) is disabled.
@@ -594,5 +598,36 @@ fn settle_rows() {
     ];
     for (name, text, chosen, custom, expected) in rows {
         assert_eq!(settle(text, chosen, custom), expected, "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.combobox` takes effect, and the app's own row
+/// beats it. Typing opens the list. (name, configure, the listbox's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Configure, f64); 2] = [
+        ("the sheet's row", |combobox| combobox, 260.),
+        (
+            "the app's row beats it",
+            |combobox| combobox.part(SelectPart::Surface, |s| s.w(px(280.))),
+            280.,
+        ),
+    ];
+    for (name, configure, width) in rows {
+        let (cx, _) = harness_with(cx, languages(), None, false, configure);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            combobox: s.combobox.part(SelectPart::Surface, |s| s.w(px(260.))),
+            ..s
+        });
+        cx.simulate_a11y_activation();
+        press(cx, "p");
+        let bounds = tree(cx)
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == A11yRole::ListBox)
+            .and_then(|(_, node)| node.bounds())
+            .expect("a listbox");
+        // Device pixels; the test window's scale factor is 2.
+        assert_eq!((bounds.x1 - bounds.x0) / 2., width, "{name}");
     }
 }

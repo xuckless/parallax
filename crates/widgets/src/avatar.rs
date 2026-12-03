@@ -20,7 +20,7 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, LayoutDirection, PartStyles, StyledExt as _, theme_tokens::ColorTokens,
+    ActiveTheme as _, LayoutDirection, StyleSheet, StyledExt as _, theme_tokens::ColorTokens,
 };
 
 /// How big an avatar is: a row of the theme's `lists.avatar_sizes`, or any size.
@@ -125,7 +125,7 @@ pub(crate) fn initials(name: &str) -> String {
 pub struct Avatar {
     id: Option<gpui::ElementId>,
     style: StyleRefinement,
-    parts: PartStyles<AvatarPart>,
+    parts: StyleSheet<AvatarPart>,
     src: Option<ImageSource>,
     name: Option<SharedString>,
     icon: Option<AnyElement>,
@@ -148,7 +148,7 @@ impl Avatar {
         Self {
             id: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             src: None,
             name: None,
             icon: None,
@@ -229,7 +229,9 @@ impl Styled for Avatar {
 }
 
 impl RenderOnce for Avatar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.avatar.then(&self.parts);
         let theme = cx.theme();
         let (colors, radius) = (theme.colors, theme.radius);
         let diameter = self.size.diameter(&theme.lists.avatar_sizes);

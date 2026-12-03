@@ -10,7 +10,7 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement,
     Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, RenderOnce, Role,
     ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
-    Window, accesskit, div, prelude::FluentBuilder as _, px, relative,
+    Window, accesskit, div, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
     Motion, Transition,
@@ -18,12 +18,14 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StyledExt as _,
+    ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     part_style::{apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     tabs::Activation,
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
 };
 
 type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -139,7 +141,7 @@ pub struct TabBar {
     id: SharedString,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<TabBarPart>,
+    parts: StyleSheet<TabBarPart>,
     motion: Option<Customize<TabBarMotion>>,
     items: Vec<TabBarItem>,
     selected: Option<usize>,
@@ -159,7 +161,7 @@ impl TabBar {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             items: Vec::new(),
             selected: None,
@@ -256,6 +258,12 @@ impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
+        let (caption, badge_role, bar) = (
+            theme.text.caption,
+            theme.text.caption_small,
+            theme.material.bar,
+        );
+        let parts = &theme.styles.tab_bar.then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = TabBarMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -323,8 +331,7 @@ impl RenderOnce for TabBar {
         });
 
         let on_select = self.on_select;
-        let parts = &self.parts;
-        let label_size = nav.item_label_font_size * scale;
+
         let items: Vec<AnyElement> = self
             .items
             .into_iter()
@@ -380,8 +387,7 @@ impl RenderOnce for TabBar {
                         .rounded(radius.full)
                         .bg(colors.danger)
                         .text_color(colors.danger_foreground)
-                        .text_size(label_size * 0.85)
-                        .line_height(relative(1.))
+                        .typeset(badge_role, scale)
                         .child(badge)
                         .refine_style(&parts.resolve(TabBarPart::Badge, &states))
                 });
@@ -406,8 +412,7 @@ impl RenderOnce for TabBar {
                     .children(badge)
                     .refine_style(&parts.resolve(TabBarPart::Icon, &states));
                 let label = div()
-                    .text_size(label_size)
-                    .line_height(relative(1.2))
+                    .typeset(caption, scale)
                     .when(selected, |this| this.font_weight(FontWeight::SEMIBOLD))
                     .child(item.label.clone())
                     .refine_style(&parts.resolve(TabBarPart::Label, &states));
@@ -515,7 +520,7 @@ impl RenderOnce for TabBar {
             .flex()
             .flex_none()
             .overflow_hidden()
-            .bg(colors.background)
+            .material(bar)
             .on_key_down(key_handler)
             .map(|this| match rail {
                 true => this.w(extent).h_full(),
@@ -523,7 +528,7 @@ impl RenderOnce for TabBar {
             })
             .child(inner)
             .refine_style(&self.style)
-            .refine_style(&self.parts.resolve(TabBarPart::Root, &[]))
+            .refine_style(&parts.resolve(TabBarPart::Root, &[]))
     }
 }
 

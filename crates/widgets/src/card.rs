@@ -16,7 +16,7 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StyledExt as _,
+    ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     part_style::{apply_part, ring_and_press},
     pointer::hover_by_touch,
@@ -92,7 +92,7 @@ struct CardState {
 pub struct Card {
     id: ElementId,
     style: StyleRefinement,
-    parts: PartStyles<CardPart>,
+    parts: StyleSheet<CardPart>,
     motion: Option<Customize<CardMotion>>,
     header: Option<AnyElement>,
     media: Option<AnyElement>,
@@ -110,7 +110,7 @@ impl Card {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             header: None,
             media: None,
@@ -201,7 +201,9 @@ impl ParentElement for Card {
 }
 
 impl RenderOnce for Card {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.card.then(&self.parts);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let padding = theme.lists.card_padding;

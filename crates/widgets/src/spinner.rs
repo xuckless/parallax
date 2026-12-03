@@ -31,7 +31,7 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, Customize, PartStyles, StyledExt as _,
+    ActiveTheme as _, Customize, StyleSheet, StyledExt as _,
     animate::{Tracked, cycle, looping},
     theme_feedback::{FeedbackMotionTokens, SpinnerLook, SpinnerTokens},
 };
@@ -95,7 +95,7 @@ pub struct Spinner {
     id: ElementId,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<SpinnerPart>,
+    parts: StyleSheet<SpinnerPart>,
     look: Option<SpinnerLook>,
     value: Option<f32>,
     label: Option<SharedString>,
@@ -110,7 +110,7 @@ impl Spinner {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             look: None,
             value: None,
             label: None,
@@ -259,7 +259,9 @@ enum Frame {
 }
 
 impl RenderOnce for Spinner {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.spinner.then(&self.parts);
         let theme = cx.theme();
         let tokens = theme.feedback.spinner;
         let look = self.look.unwrap_or(tokens.look);

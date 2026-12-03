@@ -20,7 +20,7 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, PartStyles, SelectRoot, State, StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, SelectRoot, State, StyleSheet, StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     root::advance_focus,
     select_list::{
@@ -29,6 +29,7 @@ use crate::{
         TypeAhead, TypeSpace, anchored_list, resolve, trailing, transition, trigger_box,
         trigger_states, type_ahead, typed_text,
     },
+    theme_text::Typeset as _,
     type_ahead::LISTBOX_TIMEOUT,
 };
 
@@ -276,7 +277,7 @@ pub struct Select {
     error: Option<SharedString>,
     invalid: bool,
     required: bool,
-    styles: PartStyles<SelectPart>,
+    styles: StyleSheet<SelectPart>,
     motion: Option<Customize<SelectMotion>>,
     render_value: Option<RenderValue>,
     style: StyleRefinement,
@@ -306,7 +307,7 @@ impl Select {
             error: None,
             invalid: false,
             required: false,
-            styles: PartStyles::default(),
+            styles: StyleSheet::default(),
             motion: None,
             render_value: None,
             style: StyleRefinement::default(),
@@ -467,7 +468,7 @@ impl RenderOnce for Select {
             max_height: self.menu_max_height,
             render_item: self.render_item,
             loading_label: self.loading_label,
-            styles: Rc::new(self.styles),
+            styles: Rc::new(cx.theme().styles.select.then(&self.styles)),
             motion: {
                 let theme = SelectMotion::from_theme(&cx.theme().motion);
                 match self.motion {
@@ -582,7 +583,7 @@ impl RenderOnce for Select {
             }
         };
         let (tab_next, tab_prev) = (tab(true), tab(false));
-        let size = cx.theme().size.control(self.size);
+        let (help_text, scale) = (cx.theme().text.body, cx.text_scale_factor());
         div()
             .id(self.id)
             .flex()
@@ -634,7 +635,7 @@ impl RenderOnce for Select {
             .when_some(help, |this, (text, color)| {
                 this.child(
                     div()
-                        .text_size(size.font_size)
+                        .typeset(help_text, scale)
                         .text_color(color)
                         .child(text)
                         .refine_style(&help_style),

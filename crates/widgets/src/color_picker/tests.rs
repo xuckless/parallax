@@ -13,7 +13,7 @@ use gpui::{
 use super::*;
 use crate::{
     button::tests::{press, tap, touch},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
     toggle_control::tests::{act, node},
 };
 use gpui::Focusable as _;
@@ -690,4 +690,26 @@ fn styles_and_motion_refine_the_picker(cx: &mut TestAppContext) {
         now > before && now < area.right() - px(10.),
         "part of the way: {before:?} → {now:?}"
     );
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.color_picker` takes effect, and the app's own
+/// row beats it. (row, configure, the area's height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Configure, f32); 2] = [
+        ("the sheet's row", |picker| picker, 90.),
+        (
+            "the app's row beats it",
+            |picker| picker.part(ColorPickerPart::Area, |s| s.h(px(120.))),
+            120.,
+        ),
+    ];
+    for (row, configure, height) in rows {
+        let mut f = fixture(cx, configure);
+        redraw_with_sheet(f.cx, |s| crate::ThemeStyles {
+            color_picker: s.color_picker.part(ColorPickerPart::Area, |s| s.h(px(90.))),
+            ..s
+        });
+        assert_eq!(f.bounds("color-area").size.height, px(height), "{row}");
+    }
 }

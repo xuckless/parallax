@@ -21,10 +21,11 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, PartStyles, Popup,
-    ResolvedPosition, Selectable, State, StyledExt as _,
+    ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, Popup,
+    ResolvedPosition, Selectable, State, StyleSheet, StyledExt as _,
     actions::{Cancel, Confirm},
     popup::OnPosition,
+    theme_tokens::MaterialExt as _,
 };
 
 const CONTEXT: &str = "Popover";
@@ -331,7 +332,7 @@ pub struct Popover {
     mouse_button: MouseButton,
     overlay_closable: bool,
     appearance: bool,
-    parts: PartStyles<PopoverPart>,
+    parts: StyleSheet<PopoverPart>,
     motion: Option<Customize<PopoverMotion>>,
     on_open_change: Option<OpenChangeHandler>,
 }
@@ -356,7 +357,7 @@ impl Popover {
             mouse_button: MouseButton::Left,
             overlay_closable: true,
             appearance: true,
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             on_open_change: None,
         }
@@ -513,7 +514,9 @@ impl Styled for Popover {
 }
 
 impl RenderOnce for Popover {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.popover.then(&self.parts);
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
             PopoverState::new(self.default_open, cx)
         });
@@ -537,7 +540,7 @@ impl RenderOnce for Popover {
         let focus_handle = state.read(cx).focus_handle(cx);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-        let (surface, shadow) = (theme.material.surface.fill(), theme.shadow.md.clone());
+        let (surface, shadow) = (theme.material.popover, theme.shadow.md.clone());
         let Some(trigger) = self.trigger else {
             return div().id("empty").into_any_element();
         };
@@ -584,7 +587,7 @@ impl RenderOnce for Popover {
             .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .opacity(reveal)
             .when(self.appearance, |this| {
-                this.bg(surface)
+                this.material(surface)
                     .text_color(colors.surface_foreground)
                     .border(size.border_width)
                     .border_color(colors.border)

@@ -17,7 +17,7 @@ use gpui::{
 use super::*;
 use crate::{
     button::tests::{press, tap},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
 };
 
 fn items(labels: &[(&str, bool)]) -> Vec<MenuItem> {
@@ -1857,5 +1857,34 @@ fn a_motion_override_takes_effect(_: &mut TestAppContext) {
         cx.simulate_keystrokes("escape");
         settle(cx);
         assert_eq!(path(cx, "menu-level-0"), drawn, "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.menu` takes effect, and the app's own row beats
+/// it. (name, style, a row's least height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(_: &mut TestAppContext) {
+    type Style = fn(DropdownMenu) -> DropdownMenu;
+    let rows: [(&str, Style, f32); 2] = [
+        ("the sheet's row", |menu| menu, 70.),
+        (
+            "the app's row beats it",
+            |menu| menu.part(MenuPart::Item, |style| style.min_h(px(90.))),
+            90.,
+        ),
+    ];
+    for (name, style, height) in rows {
+        let mut cx = TestAppContext::single();
+        let cx = scene(&mut cx, styled_menu(style));
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            menu: s.menu.part(MenuPart::Item, |style| style.min_h(px(70.))),
+            ..s
+        });
+        click(cx, "styled-button");
+        assert_eq!(
+            bounds_of(cx, "menu-item:Plain").size.height,
+            px(height),
+            "{name}"
+        );
     }
 }

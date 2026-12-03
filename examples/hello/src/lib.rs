@@ -77,7 +77,7 @@ fn hello_theme(behaviour: &parallax::platform::behaviour::Behaviour) -> Theme {
     let mut medium = theme.size.control(ControlSize::Medium);
     medium.height = px(48.);
     medium.padding_x = px(6.);
-    medium.font_size = px(22.);
+    theme.text.label.size = px(22.);
     theme.size.controls[ControlSize::Medium as usize] = medium;
     // A steady caret: the pixel checks look for it at any moment, never between blinks.
     theme.motion.caret_blink = CursorBlink::Steady;

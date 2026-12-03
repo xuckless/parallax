@@ -24,7 +24,7 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, PartStyles, Semantics,
+    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, Semantics, StyleSheet,
     StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     pointer::press_by_touch,
@@ -438,7 +438,7 @@ pub struct Combobox {
     render_item: Option<RenderItem>,
     loading_label: SharedString,
     clear_label: SharedString,
-    styles: PartStyles<SelectPart>,
+    styles: StyleSheet<SelectPart>,
     motion: Option<Customize<SelectMotion>>,
     style: StyleRefinement,
 }
@@ -459,7 +459,7 @@ impl Combobox {
             render_item: None,
             loading_label: "Loading…".into(),
             clear_label: "Clear".into(),
-            styles: PartStyles::default(),
+            styles: StyleSheet::default(),
             motion: None,
             style: StyleRefinement::default(),
         }
@@ -573,7 +573,7 @@ impl RenderOnce for Combobox {
             max_height: self.menu_max_height,
             render_item: self.render_item,
             loading_label: self.loading_label,
-            styles: Rc::new(self.styles),
+            styles: Rc::new(cx.theme().styles.combobox.then(&self.styles)),
             motion: {
                 let theme = SelectMotion::from_theme(&cx.theme().motion);
                 match self.motion {

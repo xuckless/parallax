@@ -16,16 +16,17 @@ use gpui::{
     AnyElement, App, Axis, Div, InteractiveElement, Interactivity, IntoElement, KeyDownEvent,
     ParentElement, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, StyleRefinement, Styled, Window, accesskit, div,
-    prelude::FluentBuilder as _, relative,
+    prelude::FluentBuilder as _,
 };
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, MotionTokens, PartStyles, State, StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
     part_style::{apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
+    theme_text::Typeset as _,
 };
 
 type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -139,7 +140,7 @@ pub struct Tabs {
     id: SharedString,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<TabsPart>,
+    parts: StyleSheet<TabsPart>,
     motion: Option<Customize<TabsMotion>>,
     items: Vec<TabItem>,
     selected: Option<usize>,
@@ -157,7 +158,7 @@ impl Tabs {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             items: Vec::new(),
             selected: None,
@@ -249,13 +250,15 @@ impl RenderOnce for Tabs {
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
         let metrics = size.control(ControlSize::Medium);
+        let label_role = theme.text.control(ControlSize::Medium);
+        let parts = &theme.styles.tabs.then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = TabsMotion::from_theme(&theme.motion);
         let motion = match self.motion {
             Some(build) => build(motion),
             None => motion,
         };
-        let font_size = metrics.font_size * cx.text_scale_factor();
+        let scale = cx.text_scale_factor();
         let rtl = crate::LayoutDirection::global(cx).is_rtl();
 
         let count = self.items.len();
@@ -304,7 +307,7 @@ impl RenderOnce for Tabs {
 
         let horizontal = self.axis == Axis::Horizontal;
         let on_change = self.on_change;
-        let parts = &self.parts;
+
         let mut panel = None;
         let tabs: Vec<AnyElement> = self
             .items
@@ -352,8 +355,7 @@ impl RenderOnce for Tabs {
                     .min_h(nav.tab_height.max(size.min_touch_target))
                     .min_w(size.min_touch_target)
                     .px(metrics.padding_x)
-                    .text_size(font_size)
-                    .line_height(relative(1.))
+                    .typeset(label_role, scale)
                     .text_color(text)
                     .border(size.focus_ring_width)
                     .border_color(gpui::transparent_black())

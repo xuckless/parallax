@@ -13,7 +13,7 @@ use parallax_motion::{Curves, Timing};
 use super::*;
 use crate::{
     button::tests::{press, tap},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
     toggle_control::tests::act,
 };
 
@@ -180,5 +180,27 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
         assert_eq!(frames > 0, moving, "slow highlight {slow}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.card` takes effect, and the app's own row beats
+/// it. (name, build, the card's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, f32); 2] = [
+        ("the sheet's row", |card| card, 200.),
+        (
+            "the app's row beats it",
+            |card| card.part(CardPart::Root, |s| s.w(px(250.))),
+            250.,
+        ),
+    ];
+    for (name, build, width) in rows {
+        let (cx, _) = open(cx, build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            card: s.card.part(CardPart::Root, |s| s.w(px(200.))),
+            ..s
+        });
+        assert_eq!(size(cx, "Lisbon trip").0, width, "{name}");
     }
 }

@@ -140,7 +140,7 @@ impl RenderOnce for Switch {
         } else {
             Toggled::False
         };
-        let look = self.core.look(toggled, window, cx);
+        let look = self.core.look(toggled, |s| &s.switch, window, cx);
         let transition = look.motion.thumb.clone();
         let theme = cx.theme();
         let t = theme.size.toggle(self.core.size);

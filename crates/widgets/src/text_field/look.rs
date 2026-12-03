@@ -64,7 +64,6 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
     let size = &theme.size;
     let medium = size.control(ControlSize::Medium);
     let large = size.control(ControlSize::Large);
-    let small = size.control(ControlSize::Small);
     // Editing → (fill, text). To restyle a state: its row.
     let (surface, on_surface) = match editing {
         Editing::Editable | Editing::ReadOnly => (colors.background, colors.foreground),
@@ -82,11 +81,11 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
         on_toolbar: colors.primary_foreground,
         magnifier: colors.selection,
         magnifier_outline: colors.border,
-        text_size: medium.font_size,
+        text_size: theme.text.control(ControlSize::Medium).size,
         height: medium.height.max(size.min_touch_target),
         danger: colors.danger,
         helper: colors.muted_foreground,
-        helper_text_size: small.font_size,
+        helper_text_size: theme.text.body_small.size,
         helper_gap: medium.gap,
         padding: medium.padding_x,
         radius: theme.radius.md,
@@ -94,7 +93,7 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
         caret_width: size.focus_ring_width,
         toolbar_height: large.height,
         toolbar_padding: large.padding_x,
-        toolbar_text_size: medium.font_size,
+        toolbar_text_size: theme.text.label.size,
         toolbar_radius: theme.radius.md,
         magnifier_outline_width: size.border_width,
     }

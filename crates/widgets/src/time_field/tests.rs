@@ -12,7 +12,10 @@ use gpui::{
 use jiff::civil::date;
 
 use super::*;
-use crate::{DateField, DateFieldEvent, DateFieldState, test_support::init_with_theme};
+use crate::{
+    DateField, DateFieldEvent, DateFieldState,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 fn hms(h: i8, m: i8, s: i8) -> Time {
     Time::new(h, m, s, 0).expect("a valid time")
@@ -736,4 +739,51 @@ fn segments_report_an_empty_document(cx: &mut TestAppContext) {
     let length =
         cx.update(|window, cx| segments.update(cx, |s, cx| s.text_length_utf16(window, cx)));
     assert_eq!(length, Some(0));
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.time_field` (and `date_field` for a date field)
+/// takes effect, and the app's own row beats it. (name, date field, the app's row, the visible box's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    struct Sheeted {
+        time: Entity<TimeFieldState>,
+        date: Entity<DateFieldState>,
+        date_field: bool,
+        own: bool,
+    }
+    impl Render for Sheeted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let own = |s: StateStyle| s.w(px(240.));
+            div().size_full().child(match self.date_field {
+                true => DateField::new("due", &self.date)
+                    .when(self.own, |f| f.part(FieldPart::Field, own))
+                    .into_any_element(),
+                false => TimeField::new("start", &self.time)
+                    .when(self.own, |f| f.part(FieldPart::Field, own))
+                    .into_any_element(),
+            })
+        }
+    }
+    let rows = [
+        ("time field: the sheet's row", false, false, 200.),
+        ("time field: the app's row beats it", false, true, 240.),
+        ("date field: the sheet's row", true, false, 210.),
+        ("date field: the app's row beats it", true, true, 240.),
+    ];
+    for (name, date_field, own, width) in rows {
+        cx.update(init_with_theme);
+        let (_, cx) = cx.add_window_view(move |window, cx| Sheeted {
+            time: cx.new(|cx| TimeFieldState::new(window, cx)),
+            date: cx.new(|cx| DateFieldState::new(window, cx)),
+            date_field,
+            own,
+        });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            time_field: s.time_field.part(FieldPart::Field, |s| s.w(px(200.))),
+            date_field: s.date_field.part(FieldPart::Field, |s| s.w(px(210.))),
+            ..s
+        });
+        let bounds = cx.debug_bounds("field-box").expect("the field's box");
+        assert_eq!(bounds.size.width, px(width), "{name}");
+    }
 }

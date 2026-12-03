@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _, Render, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, relative, transparent_black,
+    prelude::FluentBuilder as _, transparent_black,
 };
 use jiff::{
     civil::{self, Weekday},
@@ -26,8 +26,8 @@ use parallax_motion::{Motion, Transition};
 
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ColorTokens, ControlSize, Customize,
-    LayoutDirection, MotionTokens, PartStyles, State, StateStyle, StyledExt as _,
-    a11y_disabled::A11yDisabledExt as _,
+    LayoutDirection, MotionTokens, State, StateStyle, StyleSheet, StyledExt as _,
+    a11y_disabled::A11yDisabledExt as _, theme_text::Typeset as _,
 };
 
 /// A picked value: one, or a range's two ends, each unset until picked. A calendar picks [`Date`]s, a date picker
@@ -1152,7 +1152,7 @@ pub struct Calendar {
     label: Labeler,
     day_name: DayNamer,
     accessibility_id: Option<SharedString>,
-    parts: PartStyles<CalendarPart>,
+    parts: StyleSheet<CalendarPart>,
     motion: Option<Customize<CalendarMotion>>,
     day: Option<DaySlot>,
 }
@@ -1169,7 +1169,7 @@ impl Calendar {
             label: Rc::new(english_label),
             day_name: Rc::new(english_day_name),
             accessibility_id: None,
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             day: None,
         }
@@ -1264,6 +1264,7 @@ impl RenderOnce for Calendar {
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let metrics = size.control(ControlSize::Medium);
+        let (body, label_text, scale) = (theme.text.body, theme.text.label, cx.text_scale_factor());
         let label = self.label.clone();
         let motion = CalendarMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -1271,7 +1272,7 @@ impl RenderOnce for Calendar {
             None => motion,
         };
         let reduce_motion = theme.motion.reduce_motion;
-        let parts = &self.parts;
+        let parts = &theme.styles.calendar.then(&self.parts);
         let a11y_id = self.accessibility_id.clone();
         let sub_id = |suffix: &dyn std::fmt::Display| -> Option<SharedString> {
             a11y_id.as_ref().map(|id| format!("{id}-{suffix}").into())
@@ -1371,7 +1372,7 @@ impl RenderOnce for Calendar {
         } else {
             for offset in 0..count {
                 let (y, m) = state.offset_year_month(offset);
-                header = header.child(div().text_size(metrics.font_size).child(format!(
+                header = header.child(div().typeset(body, scale).child(format!(
                     "{} {y}",
                     label(CalendarItemKind::MonthToggle, m as i32)
                 )));
@@ -1411,7 +1412,7 @@ impl RenderOnce for Calendar {
                                 .items_center()
                                 .justify_center()
                                 .min_w(size.min_touch_target)
-                                .text_size(metrics.font_size)
+                                .typeset(body, scale)
                                 .text_color(colors.muted_foreground)
                                 .child(label(CalendarItemKind::Weekday, weekday))
                                 .refine_style(&parts.resolve(CalendarPart::Weekday, &[])),
@@ -1494,8 +1495,7 @@ impl RenderOnce for Calendar {
                                 })
                                 .bg(bg)
                                 .text_color(fg)
-                                .text_size(metrics.font_size)
-                                .line_height(relative(1.))
+                                .typeset(label_text, scale)
                                 .when(!disabled, |this| {
                                     let plain = item.tone() == DayTone::Plain;
                                     this.group_hover(DAY_GROUP, move |style| {

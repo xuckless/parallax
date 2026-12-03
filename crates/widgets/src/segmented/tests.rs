@@ -17,7 +17,7 @@ type Build = fn(SegmentedControl) -> SegmentedControl;
 use crate::{
     button::tests::{press, tap, touch},
     tabs::tests::settle,
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
 };
 
 /// Four segments, the third disabled; the app keeps the selection.
@@ -428,5 +428,70 @@ fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
         let landed =
             (thumb.center().x - Tree::last(cx).bounds("s-segment-3").center().x).abs() < px(1.);
         assert_eq!(!landed, moving, "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.segmented` takes effect, and the app's own row
+/// beats it. (name, build, the first segment's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, f32); 2] = [
+        ("the sheet's row", |s| s, 70.),
+        (
+            "the app's row beats it",
+            |s| s.part(SegmentedPart::Segment, |s| s.w(px(80.))),
+            80.,
+        ),
+    ];
+    for (name, build, width) in rows {
+        let (cx, _) = open(cx, Some(0), build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            segmented: s
+                .segmented
+                .part(SegmentedPart::Segment, |s| s.flex_none().w(px(70.))),
+            ..s
+        });
+        assert_eq!(
+            Tree::last(cx).bounds("s-segment-0").size.width,
+            px(width),
+            "{name}"
+        );
+    }
+}
+
+/// The label and icon parts (G3): a segment's icon box and label take their part styles, 8 px apart, inside the
+/// segment's 8 px padding and 2 px focus ring a side. (name, icon, segment width)
+#[gpui::test]
+fn label_and_icon_parts_take_their_styles(cx: &mut TestAppContext) {
+    struct Icons {
+        icon: bool,
+    }
+    impl Render for Icons {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let item = match self.icon {
+                true => SegmentItem::new("A").icon(div()),
+                false => SegmentItem::new("A"),
+            };
+            div().w(px(400.)).child(
+                SegmentedControl::new("icons")
+                    .accessibility_id("icons")
+                    .segments([item])
+                    .part(SegmentedPart::Segment, |s| s.flex_none())
+                    .part(SegmentedPart::Label, |s| s.w(px(20.)))
+                    .part(SegmentedPart::Icon, |s| s.w(px(30.))),
+            )
+        }
+    }
+    let rows = [("label alone", false, 40.), ("icon and label", true, 78.)];
+    for (name, icon, width) in rows {
+        cx.update(init_with_theme);
+        let (_, cx) = cx.add_window_view(move |_, _| Icons { icon });
+        cx.simulate_a11y_activation();
+        settle(cx);
+        assert_eq!(
+            Tree::last(cx).bounds("icons-segment-0").size.width,
+            px(width),
+            "{name}"
+        );
     }
 }

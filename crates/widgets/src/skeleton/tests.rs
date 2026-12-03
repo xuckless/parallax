@@ -12,7 +12,7 @@ use parallax_motion::curves::Linear;
 use super::*;
 use crate::{
     animate::Cycle,
-    test_support::{endless_frame, init_with_theme},
+    test_support::{endless_frame, init_with_theme, redraw_with_sheet},
 };
 
 type Build = Rc<dyn Fn() -> AnyElement>;
@@ -185,4 +185,27 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         lefts.len() == 2 && lefts[1] < lefts[0],
         "a slower sweep is further back: {lefts:?}"
     );
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.skeleton` takes effect, and the app's own row
+/// beats it. (name, the app's row, the bone's height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows = [
+        ("the sheet's row", false, px(20.)),
+        ("the app's row beats it", true, px(30.)),
+    ];
+    for (name, own, height) in rows {
+        let cx = harness(cx, move || {
+            Skeleton::new("styled")
+                .w(px(100.))
+                .when(own, |s| s.part(SkeletonPart::Bone, |s| s.h(px(30.))))
+                .into_any_element()
+        });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            skeleton: s.skeleton.part(SkeletonPart::Bone, |s| s.h(px(20.))),
+            ..s
+        });
+        assert_eq!(bounds(cx, "skeleton-bone-0").size.height, height, "{name}");
+    }
 }

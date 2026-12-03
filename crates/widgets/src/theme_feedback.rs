@@ -186,7 +186,7 @@ pub struct SkeletonTokens {
     pub line_gap: Pixels,
 }
 
-/// Badges (Flutter's Material 3 `Badge`).
+/// Badges (Flutter's Material 3 `Badge`); a count's text is `theme.text.caption_small`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct BadgeTokens {
@@ -196,8 +196,6 @@ pub struct BadgeTokens {
     pub height: Pixels,
     /// Padding beside a count's text (Material 3's 4).
     pub padding_x: Pixels,
-    /// A count's or text's font size.
-    pub font_size: Pixels,
     /// The largest count shown; above it, `{max}+` (gpui-kit's 99).
     pub max: usize,
     /// The badge's status colour.
@@ -282,7 +280,6 @@ impl FeedbackTokens {
                 dot: px(6.),
                 height: px(16.),
                 padding_x: px(4.),
-                font_size: px(11.),
                 max: 99,
                 status: Status::Danger,
             },

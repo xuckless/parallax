@@ -24,7 +24,7 @@ use gpui::{
 use parallax_motion::{Curves, Timing};
 
 use crate::{
-    ActiveTheme as _, Customize, PartStyles, State, StyledExt as _,
+    ActiveTheme as _, Customize, State, StyleSheet, StyledExt as _,
     animate::{cycle, layout_only, looping, paint_style},
     theme_feedback::{SkeletonEffect, SkeletonTokens},
 };
@@ -83,7 +83,7 @@ impl SkeletonMotion {
 pub struct Skeleton {
     id: ElementId,
     style: StyleRefinement,
-    parts: PartStyles<SkeletonPart>,
+    parts: StyleSheet<SkeletonPart>,
     shape: SkeletonShape,
     effect: Option<SkeletonEffect>,
     motion: Option<Customize<SkeletonMotion>>,
@@ -95,7 +95,7 @@ impl Skeleton {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             shape: SkeletonShape::Rect,
             effect: None,
             motion: None,
@@ -176,7 +176,9 @@ pub(crate) fn look(
 }
 
 impl RenderOnce for Skeleton {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.skeleton.then(&self.parts);
         let theme = cx.theme();
         let tokens = theme.feedback.skeleton;
         let radius = theme.radius;

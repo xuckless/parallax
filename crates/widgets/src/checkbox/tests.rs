@@ -11,7 +11,7 @@ use gpui::{
 use super::*;
 use crate::{
     button::tests::{press, tap},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
     toggle_control::tests::{act, node},
 };
 
@@ -352,3 +352,27 @@ fn invalid_required_and_the_mark_slot(cx: &mut TestAppContext) {
 
 /// A test row's builder settings.
 type Configure = fn(Checkbox) -> Checkbox;
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.checkbox` takes effect, and the app's own row
+/// beats it. (row, configure, expected indicator height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    use crate::{ThemeStyles, TogglePart};
+    let rows: [(&str, Configure, f32); 2] = [
+        ("the sheet's row", |c| c, 30.),
+        (
+            "the app's row beats it",
+            |c| c.part(TogglePart::Indicator, |s| s.size(px(40.))),
+            40.,
+        ),
+    ];
+    for (row, configure, height) in rows {
+        let (cx, _) = styled(cx, CheckboxState::Unchecked, configure);
+        redraw_with_sheet(cx, |s| ThemeStyles {
+            checkbox: s.checkbox.part(TogglePart::Indicator, |s| s.size(px(30.))),
+            ..s
+        });
+        let bounds = cx.debug_bounds("checkbox-indicator").expect("indicator");
+        assert_eq!(bounds.size.height, px(height), "{row}");
+    }
+}

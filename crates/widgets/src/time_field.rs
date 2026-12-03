@@ -29,8 +29,8 @@ use gpui::{
 use jiff::civil::{self, Time};
 
 use crate::{
-    ActiveTheme as _, ControlSize, PartStyles, State, StateStyle, StyledExt as _,
-    a11y_disabled::A11yDisabledExt as _,
+    ActiveTheme as _, ControlSize, State, StateStyle, StyleSheet, StyledExt as _,
+    a11y_disabled::A11yDisabledExt as _, theme_text::Typeset as _,
 };
 
 const CONTEXT: &str = "SegmentedField";
@@ -1110,7 +1110,7 @@ pub(crate) struct FieldLook {
     pub(crate) invalid: bool,
     pub(crate) accessibility_id: Option<SharedString>,
     pub(crate) style: StyleRefinement,
-    pub(crate) parts: PartStyles<FieldPart>,
+    pub(crate) parts: StyleSheet<FieldPart>,
     pub(crate) segment: Option<SegmentSlot>,
 }
 
@@ -1124,7 +1124,7 @@ impl FieldLook {
             invalid: false,
             accessibility_id: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             segment: None,
         }
     }
@@ -1176,6 +1176,10 @@ pub(crate) fn render_segments(
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
     let metrics = size.control(ControlSize::Medium);
+    let (label_role, scale) = (
+        theme.text.control(ControlSize::Medium),
+        cx.text_scale_factor(),
+    );
     let state = segments.read(cx);
     let focus_handle = state.focus_handle.clone();
     let focused = focus_handle.is_focused(window);
@@ -1227,7 +1231,7 @@ pub(crate) fn render_segments(
         } else {
             colors.foreground
         })
-        .text_size(metrics.font_size)
+        .typeset(label_role, scale)
         .refine_style(&look.parts.resolve(FieldPart::Field, &field_states));
     let separator_style = look.parts.resolve(FieldPart::Separator, &[]);
 
@@ -1474,7 +1478,9 @@ impl Styled for TimeField {
 impl RenderOnce for TimeField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let segments = self.state.read(cx).segments.clone();
-        render_segments(self.id, &segments, self.look, window, cx)
+        let mut look = self.look;
+        look.parts = cx.theme().styles.time_field.then(&look.parts);
+        render_segments(self.id, &segments, look, window, cx)
     }
 }
 

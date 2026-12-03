@@ -1,15 +1,16 @@
 // Ported from longbridge/gpui-kit crates/base/src/theme_tokens.rs @ 57db94a. Copyright 2024 - 2026 Longbridge.
 // Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
-// Dropped: serde/JsonSchema, spacing and typography scales (widgets read sizes per control instead), the font
-// families (`.SystemUIFont`, a per-OS mono font: a platform default picked silently). Added: hover and active roles,
-// danger, overlay scrim, control metrics, the touch-target minimum, motion and material rows.
+// Dropped: serde/JsonSchema, the spacing scale (widgets read sizes per control instead; the type ramp is
+// theme_text.rs), the font families (`.SystemUIFont`, a per-OS mono font: a platform default picked silently).
+// Added: hover and active roles, danger, overlay scrim, control metrics, the touch-target minimum, motion and
+// material rows.
 
 //! The theme's token groups: plain data, read by every widget. How to add a token: docs/widgets-theme.md.
 
 use std::time::Duration;
 
-use gpui::{BoxShadow, Hsla, Pixels, hsla, point, px};
+use gpui::{BoxShadow, Hsla, Pixels, Styled, hsla, point, px};
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
 use crate::text_field::CursorBlink;
@@ -148,8 +149,9 @@ pub enum ControlSize {
     Large,
 }
 
-/// A control size's metrics: its visible height, inner padding, gap between children and font size. An app changes a
-/// copy of a preset's (`theme.size.control(size)`), so a new field is not a break.
+/// A control size's metrics: its visible height, inner padding, gap between children and icon size (its label's text
+/// is `theme.text.control(size)`). An app changes a copy of a preset's (`theme.size.control(size)`), so a new field is
+/// not a break.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct ControlMetrics {
@@ -159,8 +161,8 @@ pub struct ControlMetrics {
     pub padding_x: Pixels,
     /// Space between the control's children (an icon and its label).
     pub gap: Pixels,
-    /// The label's font size.
-    pub font_size: Pixels,
+    /// The box of an icon beside the label (a button's `Icon` part, a select's caret).
+    pub icon_size: Pixels,
 }
 
 /// Sizes: control metrics per [`ControlSize`], the touch-target minimum, lines and overlay spacing.
@@ -221,10 +223,6 @@ pub struct NavMetrics {
     pub app_bar_height: Pixels,
     /// The large title's row under it while expanded (iOS's 52 px `prefersLargeTitles` row).
     pub large_title_height: Pixels,
-    /// The toolbar title's font size, and the large title's (iOS's 17 and 34 pt).
-    pub title_font_size: Pixels,
-    /// The large title's font size.
-    pub large_title_font_size: Pixels,
     /// Whether the toolbar title is centred (iOS) or sits at the start after the leading item (Material).
     pub center_title: bool,
     /// A bottom tab bar's height (Material's 80 px navigation bar; iOS's is 49) and a navigation rail's width
@@ -232,10 +230,8 @@ pub struct NavMetrics {
     pub tab_bar_height: Pixels,
     /// A navigation rail's width.
     pub rail_width: Pixels,
-    /// A tab bar item's icon box and label font size (Material's 24 px icons, 12 px labels).
+    /// A tab bar item's icon box (Material's 24 px icons; its label is `theme.text.caption`).
     pub icon_size: Pixels,
-    /// A tab bar item's label font size.
-    pub item_label_font_size: Pixels,
     /// The pill behind a selected tab bar item's icon (Material 3's 64 × 32 active indicator).
     pub item_indicator_width: Pixels,
     /// The selected item's pill height.
@@ -257,13 +253,10 @@ impl NavMetrics {
     pub const NEUTRAL: NavMetrics = NavMetrics {
         app_bar_height: px(56.),
         large_title_height: px(52.),
-        title_font_size: px(17.),
-        large_title_font_size: px(34.),
         center_title: false,
         tab_bar_height: px(80.),
         rail_width: px(80.),
         icon_size: px(24.),
-        item_label_font_size: px(12.),
         item_indicator_width: px(64.),
         item_indicator_height: px(32.),
         badge_size: px(16.),
@@ -318,19 +311,19 @@ impl SizeTokens {
                     height: px(28.),
                     padding_x: px(10.),
                     gap: px(6.),
-                    font_size: px(13.),
+                    icon_size: px(14.),
                 },
                 ControlMetrics {
                     height: px(36.),
                     padding_x: px(16.),
                     gap: px(8.),
-                    font_size: px(14.),
+                    icon_size: px(16.),
                 },
                 ControlMetrics {
                     height: px(44.),
                     padding_x: px(20.),
                     gap: px(8.),
-                    font_size: px(16.),
+                    icon_size: px(18.),
                 },
             ],
             min_touch_target,
@@ -511,8 +504,7 @@ impl MotionTokens {
     }
 }
 
-/// What a surface is made of. Phase 10 adds the OS materials (blur, vibrancy) as new variants; today every
-/// surface is a solid tint.
+/// What a surface is made of.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum Material {
@@ -529,22 +521,62 @@ impl Material {
     }
 }
 
-/// Materials by surface role.
+/// Paints a surface with its theme material.
+pub(crate) trait MaterialExt: Styled + Sized {
+    /// `material` as this element's surface.
+    fn material(self, material: Material) -> Self {
+        match material {
+            Material::Solid(tint) => self.bg(tint),
+        }
+    }
+}
+
+impl<E: Styled> MaterialExt for E {}
+
+/// Materials by surface role: every surface widget paints its role, so a look changes a role once for every widget
+/// that shows it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct MaterialTokens {
-    /// Popovers, menus, dialogs and sheets.
+    /// A centred dialog and the default for raised surfaces a role below does not name.
     pub surface: Material,
     /// The scrim behind a modal overlay.
     pub scrim: Material,
+    /// App bars and tab bars at rest (an app bar tints over it while content scrolls under it).
+    pub bar: Material,
+    /// Sheets: a dialog presented from an edge.
+    pub sheet: Material,
+    /// Menus and select lists.
+    pub menu: Material,
+    /// Popovers and date picker popups.
+    pub popover: Material,
+    /// Tooltips.
+    pub tooltip: Material,
+    /// A neutral toast (a toast with a status paints its status colour).
+    pub toast: Material,
+    /// A sidebar or navigation rail beside content (for apps and looks; no widget draws one yet).
+    pub sidebar: Material,
+    /// The lens over a control: a slider's thumb, a segmented control's thumb.
+    pub control: Material,
 }
 
 impl MaterialTokens {
-    /// Solid tints of the palette's `surface` and `overlay` roles.
+    /// Solid tints of the palette: `surface` for raised surfaces, `overlay` for the scrim, `background` for bars,
+    /// the sidebar and control thumbs, `foreground` for a neutral toast (Material's inverse snack bar).
     pub const fn solid(colors: &ColorTokens) -> Self {
+        let raised = Material::Solid(colors.surface);
+        let ground = Material::Solid(colors.background);
         MaterialTokens {
-            surface: Material::Solid(colors.surface),
+            surface: raised,
             scrim: Material::Solid(colors.overlay),
+            bar: ground,
+            sheet: raised,
+            menu: raised,
+            popover: raised,
+            tooltip: raised,
+            toast: Material::Solid(colors.foreground),
+            sidebar: ground,
+            control: ground,
         }
     }
 }

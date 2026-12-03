@@ -17,16 +17,17 @@ use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
     Interactivity, IntoElement, MouseButton, ParentElement, RenderOnce, Role, SharedString,
     Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, Window, div,
-    prelude::FluentBuilder as _, relative, transparent_black,
+    prelude::FluentBuilder as _, transparent_black,
 };
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, PartStyles,
-    RoleOverride, Selectable, State, StyledExt as _,
+    ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, RoleOverride,
+    Selectable, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    part_style::{Pointer, apply_part},
+    part_style::{Pointer, apply_part, bare},
     pointer::hover_by_touch,
+    theme_text::Typeset as _,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -187,6 +188,10 @@ pub enum ButtonPart {
     Root,
     /// The visible button: fill, border, radius, padding, height, label text.
     Surface,
+    /// The box around the text given with [`Button::label`].
+    Label,
+    /// The box around the element given with [`Button::icon`], `theme.size.control(size).icon_size` square.
+    Icon,
 }
 
 /// The transitions a button runs; defaults from `theme.motion`. Change them with [`Button::motion`].
@@ -223,7 +228,7 @@ pub struct Button {
     id: ElementId,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<ButtonPart>,
+    parts: StyleSheet<ButtonPart>,
     motion: Option<Customize<ButtonMotion>>,
     variant: ButtonVariant,
     size: ControlSize,
@@ -232,6 +237,8 @@ pub struct Button {
     expanded: Option<bool>,
     disabled: bool,
     loading: bool,
+    icon: Option<AnyElement>,
+    label: Option<SharedString>,
     children: Vec<AnyElement>,
     on_click: Option<ClickHandler>,
     on_hover: Option<HoverHandler>,
@@ -251,7 +258,7 @@ impl Button {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             variant: ButtonVariant::Secondary,
             size: ControlSize::Medium,
@@ -260,6 +267,8 @@ impl Button {
             expanded: None,
             disabled: false,
             loading: false,
+            icon: None,
+            label: None,
             children: Vec::new(),
             on_click: None,
             on_hover: None,
@@ -325,8 +334,20 @@ impl Button {
         self
     }
 
+    /// Shows `icon` (an `svg()`, an image, any element) before the label, in the [`ButtonPart::Icon`] box.
+    pub fn icon(mut self, icon: impl IntoElement) -> Self {
+        self.icon = Some(icon.into_any_element());
+        self
+    }
+
+    /// Shows `label` as the button's text, in the [`ButtonPart::Label`] box, after the icon and before any children.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
     /// Layers `parts` over the button's own part styles (a widget forwarding its part onto the button it draws).
-    pub(crate) fn parts(mut self, parts: PartStyles<ButtonPart>) -> Self {
+    pub(crate) fn parts(mut self, parts: StyleSheet<ButtonPart>) -> Self {
         self.parts = self.parts.then(&parts);
         self
     }
@@ -393,7 +414,7 @@ crate::state_style::stylable!(
     Button,
     ButtonPart,
     parts,
-    "Refines `part` while the button is in `state`: `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`, `Busy` or `Disabled`.",
+    "Refines `part` while the button is in `state`: `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`, `Busy` or `Disabled`. Over `theme.styles.button` for its variant.",
     ButtonMotion,
     motion,
     "Changes the button's transitions, starting from the theme's.",
@@ -449,6 +470,8 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let text = theme.text.control(self.size);
+        let parts = theme.styles.button.of(self.variant).then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = ButtonMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -488,6 +511,37 @@ impl RenderOnce for Button {
         .flatten()
         .collect();
         let trigger_without_click = enabled && self.expanded.is_some() && self.on_click.is_none();
+        // Label and icon show the press through the group, like the surface.
+        let press = [bare(State::Pressed, Pointer::Press)];
+        let icon = self.icon.map(|icon| {
+            let icon = div()
+                .id("icon")
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(metrics.icon_size)
+                .child(icon);
+            apply_part(
+                &parts,
+                ButtonPart::Icon,
+                icon,
+                &states,
+                &press,
+                Some(GROUP.into()),
+            )
+        });
+        let label = self.label.map(|label| {
+            let label = div().id("label").child(label);
+            apply_part(
+                &parts,
+                ButtonPart::Label,
+                label,
+                &states,
+                &press,
+                Some(GROUP.into()),
+            )
+        });
         let visual = div()
             .id("visual")
             .flex()
@@ -503,10 +557,9 @@ impl RenderOnce for Button {
             .border_color(look.border)
             .bg(background)
             .text_color(look.foreground)
-            .text_size(metrics.font_size * cx.text_scale_factor())
-            // A neutral line height is geometry, not visual policy: `relative(1.)` makes the text box exactly the
-            // font size, so the control's height sets where its label sits.
-            .line_height(relative(1.))
+            .typeset(text, cx.text_scale_factor())
+            .children(icon)
+            .children(label)
             .children(self.children);
         let pressed = match enabled {
             true => vec![(
@@ -517,7 +570,7 @@ impl RenderOnce for Button {
             false => Vec::new(),
         };
         let visual = apply_part(
-            &self.parts,
+            &parts,
             ButtonPart::Surface,
             visual,
             &states,
@@ -600,16 +653,7 @@ impl RenderOnce for Button {
             })
             .child(visual)
             .refine_style(&self.style)
-            .map(|this| {
-                apply_part(
-                    &self.parts,
-                    ButtonPart::Root,
-                    this,
-                    &states,
-                    &focus_ring,
-                    None,
-                )
-            })
+            .map(|this| apply_part(&parts, ButtonPart::Root, this, &states, &focus_ring, None))
             .a11y_disabled(activity == Activity::Disabled)
     }
 }

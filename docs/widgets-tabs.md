@@ -40,7 +40,7 @@ at least the touch target. Reduced motion: the indicator and thumb land at once.
 | Widget | Parts | States | Motion |
 |---|---|---|---|
 | `Tabs` | `List`, `Tab`, `Indicator`, `Panel` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `indicator` (`theme.motion.indicator`) |
-| `SegmentedControl` | `Track`, `Segment`, `Thumb` | `Selected`, `Pressed` (under a drag), `FocusVisible`, `Disabled` | `thumb` (`theme.motion.indicator`) |
+| `SegmentedControl` | `Track`, `Segment`, `Thumb`, `Label`, `Icon` (`SegmentItem::icon`) | `Selected`, `Pressed` (under a drag), `FocusVisible`, `Disabled` | `thumb` (`theme.motion.indicator`) |
 
 ## Parity
 

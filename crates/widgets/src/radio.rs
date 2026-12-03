@@ -96,7 +96,7 @@ impl RenderOnce for Radio {
         } else {
             Toggled::False
         };
-        let look = self.core.look(toggled, window, cx);
+        let look = self.core.look(toggled, |s| &s.radio, window, cx);
         let shown = check_progress(&self.core.id, self.checked, &look, window, cx);
         let theme = cx.theme();
         let (colors, t, border, radius) = (
