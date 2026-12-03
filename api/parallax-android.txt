@@ -1,5 +1,10 @@
 pub mod parallax_android
 pub use parallax_android::jni
+pub mod parallax_android::jni_helpers
+pub fn parallax_android::jni_helpers::framed<'local, T>(&mut jni::wrapper::jnienv::JNIEnv<'local>, impl core::ops::function::FnOnce(&mut jni::wrapper::jnienv::JNIEnv<'_>) -> jni::wrapper::errors::Result<T>) -> jni::wrapper::errors::Result<T>
+pub fn parallax_android::jni_helpers::optional_string<'local>(&mut jni::wrapper::jnienv::JNIEnv<'local>, core::option::Option<&str>) -> jni::wrapper::errors::Result<jni::wrapper::objects::jobject::JObject<'local>>
+pub fn parallax_android::jni_helpers::read_string_array(&mut jni::wrapper::jnienv::JNIEnv<'_>, &jni::wrapper::objects::jobject_array::JObjectArray<'_>) -> jni::wrapper::errors::Result<alloc::vec::Vec<alloc::string::String>>
+pub fn parallax_android::jni_helpers::string_array<'local, 'a>(&mut jni::wrapper::jnienv::JNIEnv<'local>, impl core::iter::traits::exact_size::ExactSizeIterator<Item = &'a str>) -> jni::wrapper::errors::Result<jni::wrapper::objects::jobject_array::JObjectArray<'local>>
 #[non_exhaustive] pub enum parallax_android::Error
 pub parallax_android::Error::Busy(&'static str)
 pub parallax_android::Error::Documents(alloc::string::String)

@@ -22,7 +22,8 @@ the contract every plugin keeps, ours (`parallax-native-ui`) and third parties' 
 
 Writes `./<name>/` from [templates/plugin/](../crates/cli/templates/plugin/) ([new.rs](../crates/cli/src/new.rs)): a
 lib whose `greeting(window)` calls Java on Android (`parallax::android::jni` inside
-`parallax::android::with_activity`, both Tier A) and Swift on iOS (a `@_cdecl` C symbol), Rust elsewhere; `example/`
+`parallax::android::with_activity`, both Tier A; `parallax::android::jni_helpers` has the local frame, string and
+`String[]` helpers parallax-android's own services use) and Swift on iOS (a `@_cdecl` C symbol), Rust elsewhere; `example/`
 (an app: `cd example && cargo parallax run android`); README with the compatibility row; `LICENSE-MIT` and
 `LICENSE-APACHE` (`MIT OR Apache-2.0`); `rust-toolchain.toml` at the line's toolchain; `.github/workflows/ci.yml`
 (facade-only check, fmt/clippy/test on three desktops, clippy plus `cargo parallax build` for Android, iOS and the

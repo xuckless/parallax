@@ -22,6 +22,7 @@ use crate::{
     activity_window::ActivityWindow,
     dialog::{Alert, Layout, Outcome, Slot},
     host::Shell,
+    jni_helpers::{framed, optional_string, read_string_array, string_array},
 };
 
 type PathsSender = oneshot::Sender<anyhow::Result<Option<Vec<PathBuf>>>>;
@@ -67,44 +68,12 @@ fn call_module<T>(
     f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
 ) -> Result<T, Error> {
     crate::native_view::with_activity_of(window, |env, activity| {
-        let result = env.with_local_frame(16, |env| {
+        framed(env, |env| {
             let module = env.get_field(activity, field, class)?.l()?;
             f(env, &module)
-        });
-        if result.is_err() && env.exception_check()? {
-            env.exception_describe()?;
-            env.exception_clear()?;
-        }
-        result
+        })
     })?
     .map_err(Error::Jni)
-}
-
-/// A Java string, or null for `None`.
-fn optional_string<'local>(
-    env: &mut JNIEnv<'local>,
-    text: Option<&str>,
-) -> jni::errors::Result<JObject<'local>> {
-    match text {
-        Some(text) => env.new_string(text).map(JObject::from),
-        None => Ok(JObject::null()),
-    }
-}
-
-/// A Java `String[]` of `items`.
-fn string_array<'local, 'a>(
-    env: &mut JNIEnv<'local>,
-    items: impl ExactSizeIterator<Item = &'a str>,
-) -> jni::errors::Result<JObjectArray<'local>> {
-    // An alert's answers or a prompt's filters: far fewer than i32::MAX.
-    let length = jint::try_from(items.len()).unwrap_or(jint::MAX);
-    let array = env.new_object_array(length, "java/lang/String", JObject::null())?;
-    for (index, item) in (0..).zip(items) {
-        let item = env.new_string(item)?;
-        env.set_object_array_element(&array, index, &item)?;
-        env.delete_local_ref(item)?;
-    }
-    Ok(array)
 }
 
 /// `PlatformWindow::prompt`: an alert on `window`'s Activity. `None` (GPUI draws its own) for no answers or when Java
@@ -335,12 +304,6 @@ pub(crate) fn paths_from_java(
     if paths.is_null() {
         return Ok(Ok(None));
     }
-    let count = env.get_array_length(paths)?;
-    let mut read = Vec::new();
-    for index in 0..count {
-        let path = JString::from(env.get_object_array_element(paths, index)?);
-        read.push(PathBuf::from(String::from(env.get_string(&path)?)));
-        env.delete_local_ref(path)?;
-    }
-    Ok(Ok(Some(read)))
+    let paths = read_string_array(env, paths)?;
+    Ok(Ok(Some(paths.into_iter().map(PathBuf::from).collect())))
 }

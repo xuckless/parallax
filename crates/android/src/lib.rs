@@ -2,7 +2,7 @@
 //! `ParallaxSurfaceView` surface, Java glue in `java/`. How it fits together: `docs/android.md`.
 //!
 //! Apps reach it through the facade (`parallax::android_main!`, `parallax::platform`); its public items are the
-//! native-view helpers, [`share_text`] and [`touch_slop`]. Off Android it holds only the hidden `android_main!`, which
+//! native-view helpers, the plugins' [`jni_helpers`], [`share_text`] and [`touch_slop`]. Off Android it holds only the hidden `android_main!`, which
 //! expands to nothing there.
 
 #![warn(missing_docs)]
@@ -37,6 +37,8 @@ mod gpui_window;
 mod haptics;
 #[cfg(target_os = "android")]
 mod host;
+#[cfg(target_os = "android")]
+pub mod jni_helpers;
 #[cfg(any(target_os = "android", test))]
 mod keys;
 #[cfg(any(target_os = "android", test))]
