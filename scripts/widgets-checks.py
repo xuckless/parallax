@@ -483,6 +483,13 @@ class Uia:
                 self.type(str(int(hex_pair, 16)))
             return win(f"command={UIA_OK}")
         rows = [i for i in items if i["role"] == "MenuItem" and i.get("bounds")]
+        if which.startswith("click:"):
+            # NovaWindows' `click`: the pointer onto the element's rectangle centre, then a left press and release
+            # (SendInput), so the window gets the press a person's mouse makes (a menu bar's: WM_NCLBUTTONDOWN).
+            row = next((i for i in rows if i.get("name") == which[len("click:"):]), None)
+            if row is None:
+                raise RuntimeError(f"os-button: no {which[len('click:'):]!r} with a rectangle in {target['name']!r}")
+            return self.click_screen(row["bounds"])
         row = next((i for i in rows if i.get("name") == which), None)
         if row is not None and target["class"] != "#32768":
             # A menu bar item opens from the keyboard, as Alt or F10 and the arrows do (a person's way to it that

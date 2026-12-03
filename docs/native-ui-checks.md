@@ -16,8 +16,8 @@ screen reader for every fallback item (a test checks it).
 | Verb | Does |
 |---|---|
 | `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
-| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS, Windows), `label:<text>` (iOS: anything so labelled; `checked:<text>` that, with a check mark), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS), `window:`, `menu:`, `menubar:`, `share` (Windows; `menubar:` on an iPad swipes the bar down first); `a \| b` is either (the UI differs per OS version) |
-| `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button; on Android also `id:<resource-id>` and any node reading `<label>` (a list or menu row, a file, a day), `a \| b` tries each |
+| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS, Windows), `label:<text>` (iOS: anything so labelled; `checked:<text>` that, with a check mark), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS), `window:`, `menu:`, `menubar:`, `share` (Windows); `a \| b` is either (the UI differs per OS version) |
+| `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button; on Android also `id:<resource-id>` and any node reading `<label>` (a list or menu row, a file, a day), `a \| b` tries each; on Windows `click:<label>` clicks it by mouse; on an iPad `menubar:<label>` shows the menu bar (a swipe down) and presses that item |
 | `back` | the system back (Android) |
 | `hold` `<id>` | a long press on our node (a context menu: Android, iOS) |
 | `right-click` | a right click on a node (Windows: touch-inject) |
@@ -54,6 +54,7 @@ scripts/widgets-checks.sh --app native-ui wayland   # or x11, windows, android, 
 `--app native-ui` swaps the demo for the example (an app row in [widgets-checks.sh](../scripts/widgets-checks.sh));
 output goes to `target/widgets-checks/native-ui-<target>/`. Locally on a desktop, Weston runs in a container:
 `WESTON_RUN="env XDG_RUNTIME_DIR=/run/user/$UID podman exec <container>"` (the container shares the checkout and
-`/tmp`, `--security-opt label=disable` on SELinux hosts), as [traces-desktop.md](traces-desktop.md) describes; stopping
+`/tmp`, `--security-opt label=disable` on SELinux hosts; for x11 also `--pid=host --network=host`), as
+[traces-desktop.md](traces-desktop.md) describes; stopping
 `podman exec` leaves Weston running in the container, so restart it between runs. CI:
 the `native-ui-*` jobs ([ci-tiers.md](ci-tiers.md#plugins)). Results: [gate-9.md](gate-9.md).
