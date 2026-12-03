@@ -100,6 +100,11 @@ for row in "${kinds[@]}"; do
   read -r kind since gaps <<<"$row"
   ((black || api < since)) && continue
   launch --es view "$kind" --ez animate true || continue
+  # A hosted view drawn as a plain View (NativeViews.attach's fallback when the host token is null) still shows, so
+  # its pixels can't tell: the fallback's warning can.
+  if [[ $kind == hosted ]] && grep -q 'InSurface needs API 34' "$out/app.log"; then
+    fail "hosted fell back to an ordinary View on API $api"
+  fi
   for i in $(seq "$frames"); do shot "$out/$kind-$i.raw"; done
   missing=0 lagging=0
   for i in $(seq "$frames"); do
