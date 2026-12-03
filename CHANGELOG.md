@@ -5,7 +5,32 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
-## [Unreleased] (0.3.1)
+## [Unreleased] (0.4.0)
+
+### Added (plugins and the API rule)
+
+- `cargo parallax new --plugin <name>`: a plugin crate on the `parallax` facade only (`parallax = "0.4"`), with Java
+  and Swift skeletons declared in `[package.metadata.parallax]`, an example app, a README with the plugin ↔ parallax
+  compatibility row, `MIT OR Apache-2.0` licence files, the line's `rust-toolchain.toml` and a CI workflow for the
+  plugin's own repository (facade-only check, tests, `cargo parallax build` on Android, iOS and the web, semver checks)
+  (docs/plugins.md).
+- Plugin native code: `cargo parallax` reads `[package.metadata.parallax]` from every package the app depends on.
+  Android: `java` (a source dir), `permissions`, `application` (XML placed inside `<application>`) and `proguard`
+  (keep rules); iOS: `sources` (`.swift` and `.m`, compiled per target and linked into the app's binary),
+  `frameworks` and `info_plist` keys. Pattern from Expo's module autolinking, Flutter's plugin pubspec and Tauri's
+  mobile plugin folders (ledger rows in third_party/expo, flutter and tauri).
+- `examples/plugin-hello`: the sample plugin, made by the template, whose Java and Swift read back a manifest
+  `<meta-data>` and an Info.plist key (never published).
+- Policy docs: docs/api-stability.md (Tier A and B, semver per line, what counts as breaking, deprecation over two
+  lines, `release/0.N` branches), docs/compatibility.md (line → fork version, Zed commit, Rust, minimum iOS and
+  Android), docs/migration-template.md.
+
+### Changed (cargo-parallax)
+
+- The Gradle project takes its Java from every package's `[package.metadata.parallax.android]`; `parallax-android`
+  declares its own `java/` and keep rules that way, so cargo-parallax 0.4 needs `parallax-android` 0.4 (the crates
+  move in lockstep). Migration: none for apps on matching versions; an older `parallax-android` fails with
+  `AndroidJavaMissing`.
 
 ### Added
 
