@@ -1350,7 +1350,10 @@ def main(argv):
     if len(argv) < 2 or argv[1] not in BACKENDS:
         sys.exit(__doc__)
     os.makedirs(OUT, exist_ok=True)
-    with open(EXPECTED) as table:
+    # The table and the report in UTF-8: Python on Windows defaults to the ANSI code page (cp1252), which read the
+    # table's `°` as `Â°` and printed the app's `°` as a byte the CI log shows as U+FFFD.
+    sys.stdout.reconfigure(encoding="utf-8")
+    with open(EXPECTED, encoding="utf-8") as table:
         checks = Run(BACKENDS[argv[1]](), json.load(table))
     try:
         checks.screens(argv[2:])
