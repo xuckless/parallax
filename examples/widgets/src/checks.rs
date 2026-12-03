@@ -155,6 +155,48 @@ fn every_screen_matches_its_node_rows(cx: &mut TestAppContext) {
     }
 }
 
+/// Screens that animate for as long as they show (spinners, an indeterminate progress bar, skeleton shimmer); every
+/// other screen must ask for no frames once its motion settles. Add a tab here only for a widget that never rests.
+const ALWAYS_ANIMATING: [&str; 1] = ["tab-feedback"];
+
+/// How long a screen is watched for frame requests after it settled.
+const IDLE_WATCH: Duration = Duration::from_millis(2000);
+
+/// Frames 16 ms apart for `length`, each delivering the frame requests of the one before, as a display would;
+/// returns how many requests came.
+fn frames(cx: &mut VisualTestContext, length: Duration) -> usize {
+    (0..length.as_millis() / 16)
+        .map(|_| {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.simulate_next_frame(cx))
+        })
+        .sum()
+}
+
+/// No idle frames: once the screen `tab` settled (`SETTLE` of frames), nothing on it asks for another frame over
+/// `IDLE_WATCH`, unless it is in `ALWAYS_ANIMATING`. A motion retargeted on every render, or bounds measured for the
+/// next frame that ask for it while unchanged, would ask forever. A blinking caret redraws on its timer, which asks
+/// for no frame.
+fn assert_rests(cx: &mut VisualTestContext, tab: &str, case: &str) {
+    frames(cx, SETTLE);
+    let asked = frames(cx, IDLE_WATCH);
+    assert_eq!(
+        asked > 0,
+        ALWAYS_ANIMATING.contains(&tab),
+        "{case}: {asked} frame requests over {IDLE_WATCH:?} after settling"
+    );
+}
+
+#[parallax::gpui::test]
+fn every_screen_rests_once_settled(cx: &mut TestAppContext) {
+    for shown in &SCREENS {
+        let cx = open(cx, shown.tab);
+        assert_rests(cx, shown.tab, shown.tab);
+    }
+}
+
 #[parallax::gpui::test]
 fn every_check_row_passes(cx: &mut TestAppContext) {
     let table = table();
@@ -172,6 +214,8 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
         if let Some(focus) = row.get("focus").and_then(Value::as_str) {
             assert_eq!(tree.focused(), Some(focus), "{case}: focus");
         }
+        // Whatever the row left open (a menu, a sheet, a toast) rests too.
+        assert_rests(cx, tab, &case);
     }
 }
 

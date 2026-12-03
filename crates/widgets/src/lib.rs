@@ -11,6 +11,7 @@ pub mod focus_trap;
 pub mod geometry;
 mod global_state;
 pub mod layout_direction;
+mod measure;
 pub mod popup;
 pub mod positioner;
 pub mod root;

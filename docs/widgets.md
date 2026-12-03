@@ -64,7 +64,11 @@ modes, the touch-target minimum and its parts: [widgets-button.md](widgets-butto
 2. Look: read every value from `cx.theme()`; a new role or size goes into `theme_tokens.rs` with a value in the
    neutral preset ([widgets-theme.md](widgets-theme.md)).
 3. Motion: hold a `parallax_motion::Motion` in the widget's state, created with `theme.motion.reduce_motion`, moved
-   with `theme.motion.open`/`close`/`hover`, sampled while rendering (it asks for frames only while it moves).
+   with `theme.motion.open`/`close`/`hover`, sampled while rendering (it asks for frames only while it moves; `to`
+   its current target on every render is fine). Bounds kept for the next frame's layout (a stack's offsets, a
+   popup's cap) are recorded with [`measure`](../crates/widgets/src/measure.rs), which asks for that frame only
+   when they change; the demo's checks fail a screen or row that asks for frames once settled
+   ([widgets-checks.md](widgets-checks.md)).
 4. Accessibility: a role (`RoleOverride` so the app may change it), a label, state (`aria_expanded`, toggled,
    value), `a11y_disabled(disabled)`; test it through the test platform's tree (`cx.simulate_a11y_activation()`,
    `cx.a11y_tree_updates()`).

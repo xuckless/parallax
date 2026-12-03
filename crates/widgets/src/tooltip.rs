@@ -33,6 +33,7 @@ use parallax_motion::{Motion, Transition};
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, PartStyles, Placement, Positioner, Root, RootPlugin,
     StyledExt as _,
+    measure::measure,
     pointer::{hover_by_touch, press_by_touch},
 };
 
@@ -605,12 +606,14 @@ impl RenderOnce for Tooltip {
             })
             .refine_style(&self.style)
             .children(self.trigger)
+            // The tooltip is placed by the trigger's bounds in a later frame.
+            .child({
+                let info = info.clone();
+                measure(move |bounds, _, _| info.borrow().bounds.replace(bounds) != bounds)
+            })
             .child(
                 canvas(
-                    {
-                        let info = info.clone();
-                        move |bounds, _, _| info.borrow().bounds.set(bounds)
-                    },
+                    |_, _, _| {},
                     move |bounds, _, window, _| {
                         let weak = weak.clone();
                         window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
