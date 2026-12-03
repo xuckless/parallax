@@ -820,12 +820,8 @@ class Idb:
 
     def os_up(self, locator):
         """`alert:<title>`: an alert or sheet whose label reads <title>; `label:<text>`: anything on screen labelled
-        <text> (a date picker's Done, a menu's row); `checked:<text>`: that, checked; `menubar:<text>`: an iPad
-        menu bar item."""
+        <text> (a date picker's Done, a menu's row); `checked:<text>`: that, checked."""
         kind, _, wanted = locator.partition(":")
-        if kind == "menubar":
-            self.show_menu_bar()
-            kind = "label"
         if kind == "label":
             return any(e.get("AXLabel") == wanted for e in json.loads(self.idb("ui", "describe-all")))
         if kind == "checked":

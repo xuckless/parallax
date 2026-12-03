@@ -7,6 +7,23 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Changed
+
+- `parallax-native-ui` on iOS: `.native_context_menu` opens UIKit's own context menu (`UIContextMenuInteraction`,
+  its long press or a secondary click, the element lifted as the preview) and `popup_menu` is UIKit's context menu at
+  the point from iOS 17.4, so checked rows show check marks (react-native-menu's `MenuViewImplementation`). Fork patch
+  0135 lets recognizers GPUI does not own begin on its view (also the trackpad scroll and an app's own).
+- `parallax-native-ui`: `pick_colour` on iOS answers `None` when the picker closes without a choice.
+- `parallax-native-ui`: `share` reports the chosen target on Android (`Shared { target }` with the app's component,
+  share_plus's rule) and Windows (the app's name), and `Dismissed` when the chooser or window closes without one.
+- macOS alerts (fork patch 0136): the first non-cancel answer is NSAlert's default button (Return), the cancel
+  keeps Escape, whatever their order; the action sheet's menu is headed by its title.
+
+### Fixed
+
+- iOS: a presentation of a remote controller (the colour picker, the photo picker) no longer answers `Error::Os`
+  while it appears on an iPad.
+
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 
 Additive on the 0.4 line. Fork `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.3.g0ad6d70 (Zed `0ad6d70`, patches
