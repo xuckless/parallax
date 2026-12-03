@@ -231,6 +231,10 @@ The Windows widget checks' tools (crates/touch-inject's typing, scripts/a11y-uia
 published) port Appium's NovaWindows driver (https://github.com/AutomateThePlanet/appium-novawindows-driver @ 9fa30b6),
 licensed under the Apache License 2.0 (third_party/appium/LICENSE, third_party/appium/PORTED.md).
 
+The widget checks' stable-element wait (scripts/widgets-checks.py, dev-only) ports Playwright's actionability check
+(https://github.com/microsoft/playwright @ 031ea3e), licensed under the Apache License 2.0
+(third_party/playwright/LICENSE, third_party/playwright/PORTED.md). Copyright (c) Microsoft Corporation.
+
 examples/hello/fonts/ holds Noto Sans and Noto Sans Arabic (copied from the cosmic-text crate),
 licensed under the SIL Open Font License 1.1 (examples/hello/fonts/OFL.txt).
 Copyright 2015-2021 Google LLC. The hello example is not published.

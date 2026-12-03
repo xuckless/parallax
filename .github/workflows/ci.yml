@@ -776,6 +776,8 @@ jobs:
       - run: scripts/motion-idle-check.sh wayland
       - if: ${{ !cancelled() }}
         run: scripts/motion-idle-check.sh x11
+      # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS).
+      - run: python3 -I scripts/widgets-checks.py --test
       # Every widget of examples/widgets by keyboard, mouse, touch and screen reader in Weston, read through AT-SPI.
       # Both run even when the first fails.
       - if: ${{ !cancelled() }}
