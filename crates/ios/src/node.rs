@@ -269,6 +269,9 @@ impl NodeWrapper<'_> {
             | Role::Region
             | Role::Search => UIAccessibilityContainerType::Landmark,
             Role::Group => UIAccessibilityContainerType::SemanticGroup,
+            // Parallax: a dialog groups its contents, which VoiceOver names as it enters (filters.rs keeps it a
+            // container, as UIKit's own alerts are).
+            Role::Dialog | Role::AlertDialog => UIAccessibilityContainerType::SemanticGroup,
             _ => UIAccessibilityContainerType::None,
         }
     }
@@ -1125,11 +1128,14 @@ mod tests {
 
     #[test]
     fn container_type_semantic_group_for_group() {
-        let node = NodeBuilder::new(Role::Group);
-        assert_eq!(
-            node_container_type(&node),
-            UIAccessibilityContainerType::SemanticGroup,
-        );
+        for role in [Role::Group, Role::Dialog, Role::AlertDialog] {
+            let node = NodeBuilder::new(role);
+            assert_eq!(
+                node_container_type(&node),
+                UIAccessibilityContainerType::SemanticGroup,
+                "role {role:?}",
+            );
+        }
     }
 
     #[test]

@@ -417,6 +417,13 @@ mod tests {
                 Exposure::Leaf,
             ),
             (
+                "a labelled dialog with a button",
+                Role::Dialog,
+                true,
+                true,
+                Exposure::Container,
+            ),
+            (
                 "a labelled group with a button",
                 Role::Group,
                 false,
