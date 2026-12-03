@@ -2,17 +2,17 @@
   "_doc": "parallax-native-ui's checks (docs/native-ui-checks.md). routes: item x target -> native | fallback | unsupported, the same as plugins/native-ui/src/route.rs ROUTES (checks.rs fails when they differ). nodes: the example's own nodes. checks: like examples/widgets/a11y/expected.json's rows, plus `item` and `route`: a row runs on a target only where routes[item][target] is its route; `backends` limits it to some drivers. Step verbs: settle, click, tap, key, type, a11y (as the widget checks), and os [locator] (wait until the OS UI is up), os-button accept|dismiss|label, back, result <line> (the status node shows `native-ui: <item> <result>`).",
   "routes": {
     "app-menus": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "unsupported"},
-    "popup-menu": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "fallback"},
-    "context-menu": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "fallback"},
-    "alert": {"macos": "native", "windows": "native", "linux": "fallback", "web": "fallback", "ios": "native", "android": "fallback"},
-    "action-sheet": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "fallback"},
-    "pick-date": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "fallback", "web-chromium": "native", "web-firefox": "native"},
-    "share": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "fallback", "web-chromium": "native", "web-firefox": "fallback"},
-    "pick-files": {"macos": "native", "windows": "native", "linux": "native", "web": "native", "ios": "native", "android": "unsupported"},
-    "save-file": {"macos": "native", "windows": "native", "linux": "native", "web": "native", "ios": "native", "android": "unsupported"},
-    "pick-images": {"macos": "native", "windows": "native", "linux": "native", "web": "native", "ios": "native", "android": "unsupported"},
+    "popup-menu": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "native"},
+    "context-menu": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "native"},
+    "alert": {"macos": "native", "windows": "native", "linux": "fallback", "web": "fallback", "ios": "native", "android": "native"},
+    "action-sheet": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "native"},
+    "pick-date": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "native", "web-chromium": "native", "web-firefox": "native"},
+    "share": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "native", "web-chromium": "native", "web-firefox": "fallback"},
+    "pick-files": {"macos": "native", "windows": "native", "linux": "native", "web": "native", "ios": "native", "android": "native"},
+    "save-file": {"macos": "native", "windows": "native", "linux": "native", "web": "native", "ios": "native", "android": "native"},
+    "pick-images": {"macos": "native", "windows": "native", "linux": "native", "web": "native", "ios": "native", "android": "native"},
     "pick-colour": {"macos": "native", "windows": "fallback", "linux": "fallback", "web": "fallback", "ios": "native", "android": "fallback", "web-chromium": "native", "web-firefox": "native"},
-    "file-filters": {"macos": "native", "windows": "native", "linux": "native", "web": "native", "ios": "native", "android": "unsupported"}
+    "file-filters": {"macos": "native", "windows": "native", "linux": "native", "web": "native", "ios": "native", "android": "native"}
   },
   "nodes": [
     {"id": "native-ui-status", "role": "Status", "name": "native-ui: ready"},
@@ -27,7 +27,8 @@
     {"id": "open-files", "role": "Button", "name": "Open files"},
     {"id": "open-images", "role": "Button", "name": "Photos"},
     {"id": "open-save", "role": "Button", "name": "Save file"},
-    {"id": "open-colour", "role": "Button", "name": "Colour"}
+    {"id": "open-colour", "role": "Button", "name": "Colour"},
+    {"id": "context-region", "role": "Group", "name": "Context menu region"}
   ],
   "checks": [
     {"item": "alert", "route": "fallback", "widget": "alert", "input": "mouse", "name": "Delete answers 1",
@@ -175,6 +176,25 @@
     {"item": "share", "route": "native", "widget": "share", "input": "os", "name": "the sharing service picker dismissed", "backends": ["ax"], "steps": [["click", "open-share"], ["os", "Popover"], ["os-button", "dismiss"], ["result", "native-ui: share dismissed"]], "expect": []},
     {"item": "pick-colour", "route": "native", "widget": "pick-colour", "input": "os", "name": "the colour panel closed unchanged", "backends": ["ax"], "steps": [["click", "open-colour"], ["os", "Window:Colors"], ["os-button", "dismiss"], ["result", "native-ui: pick-colour dismissed"]], "expect": []},
     {"item": "pick-files", "route": "native", "widget": "pick-files", "input": "os", "name": "the open panel dismissed", "backends": ["ax"], "steps": [["click", "open-files"], ["os", "Dialog"], ["os-button", "dismiss"], ["result", "native-ui: pick-files dismissed"]], "expect": []},
-    {"item": "save-file", "route": "native", "widget": "save-file", "input": "os", "name": "the save panel dismissed", "backends": ["ax"], "steps": [["click", "open-save"], ["os", "Dialog"], ["os-button", "dismiss"], ["result", "native-ui: save-file dismissed"]], "expect": []}
+    {"item": "save-file", "route": "native", "widget": "save-file", "input": "os", "name": "the save panel dismissed", "backends": ["ax"], "steps": [["click", "open-save"], ["os", "Dialog"], ["os-button", "dismiss"], ["result", "native-ui: save-file dismissed"]], "expect": []},
+    {"item": "alert", "route": "native", "widget": "alert", "input": "os", "name": "the AlertDialog: Delete", "backends": ["android"], "steps": [["tap", "open-alert"], ["os", "alert:Delete the file?"], ["os-button", "Delete"], ["result", "native-ui: alert 1"]], "expect": []},
+    {"item": "alert", "route": "native", "widget": "alert", "input": "os", "name": "the AlertDialog: back chooses Cancel", "backends": ["android"], "steps": [["tap", "open-alert"], ["os", "alert:Delete the file?"], ["back"], ["result", "native-ui: alert 0"]], "expect": []},
+    {"item": "alert", "route": "native", "widget": "prompt", "input": "os", "name": "window.prompt is the AlertDialog", "backends": ["android"], "steps": [["tap", "open-prompt"], ["os", "alert:Keep the draft?"], ["os-button", "Keep"], ["result", "native-ui: prompt 1"]], "expect": []},
+    {"item": "action-sheet", "route": "native", "widget": "action-sheet", "input": "os", "name": "the list dialog: Delete answers 1", "backends": ["android"], "steps": [["tap", "open-sheet"], ["os", "alert:Photo"], ["os-button", "Delete"], ["result", "native-ui: action-sheet 1"]], "expect": []},
+    {"item": "action-sheet", "route": "native", "widget": "action-sheet", "input": "os", "name": "the list dialog: Cancel is the negative button", "backends": ["android"], "steps": [["tap", "open-sheet"], ["os", "alert:Photo"], ["os-button", "dismiss"], ["result", "native-ui: action-sheet 2"]], "expect": []},
+    {"item": "action-sheet", "route": "native", "widget": "action-sheet", "input": "os", "name": "the list dialog: back chooses Cancel", "backends": ["android"], "steps": [["tap", "open-sheet"], ["os", "alert:Photo"], ["back"], ["result", "native-ui: action-sheet 2"]], "expect": []},
+    {"item": "popup-menu", "route": "native", "widget": "popup-menu", "input": "os", "name": "PopupMenu: Delete", "backends": ["android"], "steps": [["tap", "open-popup"], ["os", "text:Word wrap"], ["os-button", "Delete"], ["result", "native-ui: popup-menu delete"]], "expect": []},
+    {"item": "popup-menu", "route": "native", "widget": "popup-menu", "input": "os", "name": "PopupMenu: back dismisses", "backends": ["android"], "steps": [["tap", "open-popup"], ["os", "text:Word wrap"], ["back"], ["result", "native-ui: popup-menu dismissed"]], "expect": []},
+    {"item": "context-menu", "route": "native", "widget": "context-menu", "input": "os", "name": "a long press opens PopupMenu: Share, then Mail", "backends": ["android"], "steps": [["hold", "context-region"], ["os", "text:Rename"], ["os-button", "Share"], ["os", "text:Mail"], ["os-button", "Mail"], ["result", "native-ui: context-menu mail"]], "expect": []},
+    {"item": "pick-date", "route": "native", "widget": "pick-date", "input": "os", "name": "DatePickerDialog: the 24th, OK", "backends": ["android"], "steps": [["tap", "open-date"], ["os", "id:android:id/datePicker"], ["os-button", "24"], ["os-button", "accept"], ["result", "native-ui: pick-date 2026-12-24T09:30:00"]], "expect": []},
+    {"item": "pick-date", "route": "native", "widget": "pick-date", "input": "os", "name": "DatePickerDialog: Cancel", "backends": ["android"], "steps": [["tap", "open-date"], ["os", "id:android:id/datePicker"], ["os-button", "dismiss"], ["result", "native-ui: pick-date dismissed"]], "expect": []},
+    {"item": "pick-date", "route": "native", "widget": "pick-date", "input": "os", "name": "TimePickerDialog: OK keeps 09:30", "backends": ["android"], "steps": [["tap", "open-time"], ["os", "id:android:id/timePicker"], ["os-button", "accept"], ["result", "native-ui: pick-date 2026-12-03T09:30:00"]], "expect": []},
+    {"item": "pick-date", "route": "native", "widget": "pick-date", "input": "os", "name": "the day, then the time", "backends": ["android"], "steps": [["tap", "open-datetime"], ["os", "id:android:id/datePicker"], ["os-button", "24"], ["os-button", "accept"], ["os", "id:android:id/timePicker"], ["os-button", "accept"], ["result", "native-ui: pick-date 2026-12-24T09:30:00"]], "expect": []},
+    {"item": "share", "route": "native", "widget": "share", "input": "os", "name": "the chooser is up; back ends the share", "backends": ["android"], "steps": [["tap", "open-share"], ["os", "package:com.android.intentresolver | package:android"], ["back"], ["result", "native-ui: share shared dismissed"]], "expect": []},
+    {"item": "pick-images", "route": "native", "widget": "pick-images", "input": "os", "name": "the photo picker: the pushed photo", "backends": ["android"], "steps": [["tap", "open-images"], ["os", "package:com.google.android.providers.media.module | package:com.android.providers.media.module | package:com.google.android.documentsui | package:com.android.documentsui"], ["os-button", "id:com.google.android.providers.media.module:id/icon_thumbnail | id:com.android.providers.media.module:id/icon_thumbnail | picked.png"], ["result-prefix", "native-ui: pick-images 1 "]], "expect": []},
+    {"item": "pick-images", "route": "native", "widget": "pick-images", "input": "os", "name": "the photo picker: back", "backends": ["android"], "steps": [["tap", "open-images"], ["os", "package:com.google.android.providers.media.module | package:com.android.providers.media.module | package:com.google.android.documentsui | package:com.android.documentsui"], ["back"], ["result", "native-ui: pick-images dismissed"]], "expect": []},
+    {"item": "pick-files", "route": "native", "widget": "pick-files", "input": "os", "name": "DocumentsUI: the pushed file", "backends": ["android"], "steps": [["tap", "open-files"], ["os", "text:picked.txt"], ["os-button", "picked.txt"], ["result", "native-ui: pick-files 1 picked.txt"]], "expect": []},
+    {"item": "pick-files", "route": "native", "widget": "pick-files", "input": "os", "name": "DocumentsUI: back", "backends": ["android"], "steps": [["tap", "open-files"], ["os", "package:com.google.android.documentsui | package:com.android.documentsui"], ["back"], ["result", "native-ui: pick-files dismissed"]], "expect": []},
+    {"item": "save-file", "route": "native", "widget": "save-file", "input": "os", "name": "DocumentsUI: SAVE", "backends": ["android"], "steps": [["tap", "open-save"], ["os", "package:com.google.android.documentsui | package:com.android.documentsui"], ["os-button", "accept"], ["result", "native-ui: save-file saved notes.txt"]], "expect": []}
   ]
 }

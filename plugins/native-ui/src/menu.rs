@@ -113,8 +113,8 @@ pub fn popup_menu(
     position: Point<Pixels>,
     items: Vec<NativeMenuItem>,
 ) -> Task<Result<Option<MenuItemId>, Error>> {
-    // Native on iOS (UIEditMenuInteraction) and macOS (NSMenu); the lanes that land TrackPopupMenuEx and PopupMenu add
-    // their target to the native arm.
+    // Native on iOS (UIEditMenuInteraction), macOS (NSMenu) and Android (PopupMenu on a 1×1 anchor); the lane that
+    // lands TrackPopupMenuEx adds its target to the native arm.
     let drawn = match require(Item::PopupMenu) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
@@ -129,7 +129,7 @@ pub fn popup_menu(
             #[cfg(target_os = "macos")]
             Drawn::Native => crate::macos::popup_menu(token, window, cx, position, items),
             #[cfg(not(any(target_os = "ios", target_os = "macos")))]
-            Drawn::Native => fallback::open_menu(window, cx, token, position, items),
+            Drawn::Native => crate::android::popup_menu(window, token, position, &items),
             Drawn::Fallback => fallback::open_menu(window, cx, token, position, items),
         },
         |answer| match answer {
@@ -225,22 +225,25 @@ impl RenderOnce for NativeContextMenu {
             Route::Native => {
                 // The OS menu through `popup_menu` at the press: a right click, or GPUI's long press claimed as
                 // parallax-widgets' ContextMenu claims it (its hitbox's listener goes in before the children's,
-                // so an inner context menu or text field claims first). iOS shows UIEditMenuInteraction there.
+                // so an inner context menu or text field claims first). iOS shows UIEditMenuInteraction there, Android its
+                // PopupMenu (react-native-menu opens on a long press).
                 let open = {
                     let (items, on_select) = (self.items, self.on_select);
-                    Rc::new(move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
-                        let rows = items(window, cx);
-                        let chosen = popup_menu(window, cx, at, rows);
-                        let on_select = on_select.clone();
-                        let handle = window.window_handle();
-                        cx.spawn(async move |cx| {
-                            if let Ok(Some(id)) = chosen.await {
-                                let _ =
-                                    handle.update(cx, |_, window, cx| on_select(&id, window, cx));
-                            }
-                        })
-                        .detach();
-                    })
+                    Rc::new(
+                        move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                            let rows = items(window, cx);
+                            let chosen = popup_menu(window, cx, at, rows);
+                            let on_select = on_select.clone();
+                            let handle = window.window_handle();
+                            cx.spawn(async move |cx| {
+                                if let Ok(Some(id)) = chosen.await {
+                                    let _ = handle
+                                        .update(cx, |_, window, cx| on_select(&id, window, cx));
+                                }
+                            })
+                            .detach();
+                        },
+                    )
                 };
                 let touch = open.clone();
                 div()

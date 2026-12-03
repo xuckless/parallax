@@ -1228,6 +1228,18 @@ jobs:
           cargo test --manifest-path "$MANIFEST"
           cargo clippy --manifest-path "$MANIFEST" --all-targets --target aarch64-linux-android -- -D warnings
           cargo check --manifest-path "$MANIFEST" --target wasm32-unknown-unknown
+      # A plugin's ci.sh may run Robolectric (native-ui's Android Java): JDK 21 and the android-all jars, as java-tests.
+      - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21.0.13+9
+          cache: gradle
+      - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ matrix.plugin.name }}-${{ hashFiles(format('{0}/**/build.gradle', matrix.plugin.path)) }}
       - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
         run: ${{ matrix.plugin.path }}/ci.sh
 

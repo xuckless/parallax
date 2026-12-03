@@ -92,8 +92,8 @@ pub fn pick_date(
     cx: &mut App,
     pick: DatePick,
 ) -> Task<Result<Option<DateTime>, Error>> {
-    // Native on the web (`showPicker()`), iOS (UIDatePicker) and macOS (NSDatePicker); the lane that lands
-    // Date/TimePickerDialog adds its target to the native arm.
+    // Native on the web (`showPicker()`), iOS (UIDatePicker), macOS (NSDatePicker) and Android
+    // (Date/TimePickerDialog, chained for DateTime).
     let drawn = match pick.validate().and_then(|()| require(Item::PickDate)) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
@@ -107,6 +107,10 @@ pub fn pick_date(
             Drawn::Native => crate::ios::pick_date(token, window, &pick),
             #[cfg(target_os = "macos")]
             Drawn::Native => crate::macos::pick_date(token, window, pick),
+            #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+            Drawn::Native if cfg!(target_os = "android") => {
+                crate::android::pick_date(window, token, pick)
+            }
             #[cfg(not(any(target_os = "ios", target_os = "macos")))]
             Drawn::Native => crate::web::pick_date(token, pick),
             Drawn::Fallback => fallback::date(window, cx, token, pick),

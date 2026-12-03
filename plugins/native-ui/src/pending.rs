@@ -34,14 +34,15 @@ pub(crate) enum Outcome {
 pub(crate) struct Token(u64);
 
 impl Token {
-    /// The token as the number native code carries back (iOS's Objective-C and Swift).
-    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    /// The token as the number native code carries back (iOS's Objective-C and Swift; Android's Java holds it as a
+    /// `long`, android.rs casts).
+    #[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
     pub(crate) fn raw(self) -> u64 {
         self.0
     }
 
     /// A token native code carried back; a stale or made-up one finishes nothing.
-    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
     pub(crate) fn from_raw(raw: u64) -> Self {
         Self(raw)
     }

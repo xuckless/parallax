@@ -26,3 +26,10 @@ The macOS backend (src/macos.rs) ports GPUI Kit's native_menu/macos.rs (Apache L
 Copyright 2024 Longbridge), microsoft/react-native-macos RCTActionSheetManager.mm (MIT, LICENSE-REACT-NATIVE;
 Copyright (c) Meta Platforms, Inc. and affiliates) and Chromium's sharing_service_picker.mm and color_panel_bridge.mm
 (BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2019, 2021 The Chromium Authors).
+Android (android/java, docs/native-ui-android.md) ports: React Native's ShareModule (MIT, LICENSE-REACT-NATIVE;
+Copyright (c) Meta Platforms, Inc. and affiliates) with Expo's file share (MIT, LICENSE-EXPO; Copyright (c)
+2015-present 650 Industries, Inc. (aka Expo)); react-native-menu's MenuView (MIT, LICENSE-MENU; Copyright (c) 2020
+Jesse Katsumata); react-native-datetimepicker's Android dialogs (MIT, LICENSE-DATETIMEPICKER; Copyright (c) 2019 React
+Native Community); react-native-image-picker's library picker (MIT, LICENSE-IMAGE-PICKER; Copyright (c)
+2015-present, Facebook, Inc.); AndroidX's FileProvider and photo picker contracts (Apache License 2.0,
+LICENSE-ANDROIDX; Copyright (C) 2013 The Android Open Source Project).

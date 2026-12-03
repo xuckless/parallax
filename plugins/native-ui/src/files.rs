@@ -291,16 +291,19 @@ pub fn pick_images(
             cx,
             Item::PickImages,
             move |token, window, cx| {
-                // iOS: the photo library's PHPicker; elsewhere the file picker with media filters.
+                // iOS: the photo library's PHPicker; Android: the photo picker (image-picker's launchImageLibrary);
+                // elsewhere the file picker with media filters.
                 #[cfg(target_os = "ios")]
                 let opened = {
                     let _ = cx;
                     crate::ios::pick_images(token, window, pick)
                 };
                 #[cfg(not(target_os = "ios"))]
-                let opened = {
-                    let _ = window;
-                    open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds))
+                let opened = match cfg!(target_os = "android") {
+                    true => crate::android::pick_images(window, token, pick),
+                    false => {
+                        open_paths(cx, token, pick.limit != Some(1), media_filters(pick.kinds))
+                    }
                 };
                 opened
             },

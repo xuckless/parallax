@@ -1,0 +1,7 @@
+        <!-- parallax-native-ui: shared files' content URIs (android/java/.../nativeui/FileProvider.java),
+             placed inside the app's <application> by cargo-parallax; Gradle fills ${applicationId}. -->
+        <provider
+            android:name="io.github.xuckless.parallax.nativeui.FileProvider"
+            android:authorities="${applicationId}.parallax.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />

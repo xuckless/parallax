@@ -84,6 +84,14 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
   UrlLauncher urlLauncher;
   FilePicker filePicker;
 
+  /**
+   * This Activity's alert dialogs (React Native's DialogModule): plugins show theirs here too
+   * (parallax-native-ui's action sheet), so one dialog is up at a time. Made in onCreate.
+   */
+  public DialogModule dialogModule() {
+    return dialogModule;
+  }
+
   /** This instance's id from nativeActivityCreated: Rust ignores events from a replaced Activity. */
   private int activity;
 

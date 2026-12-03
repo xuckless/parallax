@@ -6,7 +6,9 @@ authors.workspace = true
 edition.workspace = true
 # Parallax's own code is Apache-2.0 (LICENSE); its menu fallback follows GPUI Kit's native_menu rule (Apache-2.0,
 # LICENSE-GPUI-KIT). The per-OS ports (Phase 9 lanes) bring React Native code (MIT, LICENSE-REACT-NATIVE)
-# and Chromium's share and colour glue (BSD-3-Clause, LICENSE-CHROMIUM). Credits in NOTICE.
+# and Chromium's share and colour glue (BSD-3-Clause, LICENSE-CHROMIUM); the Android Java ports Expo,
+# react-native-menu, datetimepicker and image-picker (MIT: LICENSE-EXPO, -MENU, -DATETIMEPICKER, -IMAGE-PICKER) and
+# AndroidX (Apache-2.0, LICENSE-ANDROIDX). Credits in NOTICE.
 license = "Apache-2.0 AND MIT AND BSD-3-Clause"
 repository.workspace = true
 readme = "README.md"
@@ -24,7 +26,8 @@ thiserror.workspace = true
 # The answer of a presentation that ends in a callback (a fallback dialog, later JNI and Objective-C).
 futures-channel = "0.3"
 log = "0.4"
-# iOS menus take react-native-menu's action dictionaries as JSON (src/menu.rs `rn_menu_actions`, tested on the host).
+# iOS menus take react-native-menu's action dictionaries as JSON (src/menu.rs `rn_menu_actions`, tested on the host),
+# Android's popup menu rows the JSON MenuView reads, and route.rs checks the example's check table.
 serde_json = "1"
 
 # The share fallback's Email row: the desktop portal's Email request, at gpui_linux's ashpd (one ashpd in the build).
@@ -68,3 +71,9 @@ parallax = { path = "../../crates/parallax", features = ["test-support"] }
 # Swift, Objective-C and Objective-C++ (React Native's .mm modules, ported as they are).
 sources = "ios"
 frameworks = ["UIKit", "PhotosUI", "UniformTypeIdentifiers"]
+
+# The Android side (docs/native-ui-android.md).
+[package.metadata.parallax.android]
+java = "android/java"
+application = "android/application.xml"
+proguard = "android/proguard-rules.pro"

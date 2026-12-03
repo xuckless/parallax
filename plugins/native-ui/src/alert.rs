@@ -213,9 +213,9 @@ pub fn action_sheet(
     cx: &mut App,
     sheet: ActionSheet,
 ) -> Task<Result<Option<usize>, Error>> {
-    // Native on iOS (UIAlertController's action sheet, React Native's RCTActionSheetManager) and macOS (an NSMenu
-    // at the anchor, RN-macos's rule); the lanes that land Android's list dialog and the Windows popup menu add
-    // their target to the native arm.
+    // Native on iOS (UIAlertController's action sheet, React Native's RCTActionSheetManager), macOS (an NSMenu at
+    // the anchor, RN-macos's rule) and Android (the list dialog); the lane that lands the Windows popup menu adds its
+    // target to the native arm.
     let drawn = match require(Item::ActionSheet) {
         Ok(drawn) => drawn,
         Err(error) => return Task::ready(Err(error)),
@@ -230,7 +230,7 @@ pub fn action_sheet(
             #[cfg(target_os = "macos")]
             Drawn::Native => crate::macos::action_sheet(token, window, cx, sheet),
             #[cfg(not(any(target_os = "ios", target_os = "macos")))]
-            Drawn::Native => sheet_fallback(token, window, cx, sheet),
+            Drawn::Native => crate::android::action_sheet(window, token, &sheet),
             Drawn::Fallback => sheet_fallback(token, window, cx, sheet),
         },
         index,

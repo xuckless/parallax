@@ -16,10 +16,11 @@ screen reader for every fallback item (a test checks it).
 | Verb | Does |
 |---|---|
 | `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
-| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS), `label:<text>` (iOS: anything so labelled), `package:<name>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS) |
-| `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button |
+| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS), `label:<text>` (iOS: anything so labelled), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS); `a \| b` is either (the UI differs per OS version) |
+| `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button; on Android also `id:<resource-id>` and any node reading `<label>` (a list or menu row, a file, a day), `a \| b` tries each |
 | `back` | the system back (Android) |
-| `result` `<line>` | the status node reads the line |
+| `hold` `<id>` | a long press on our node (Android: a context menu) |
+| `result` `<line>` | the status node reads the line; `result-prefix` `<start>` where the OS names the rest (a photo picker's copy) |
 
 The OS verbs are one `STEPS` row each in [widgets-checks.py](../scripts/widgets-checks.py), a method per backend.
 Their rules are ported, not written ([appium ledger](../third_party/appium/PORTED.md)): Android's from Appium's
