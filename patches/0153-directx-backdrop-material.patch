@@ -361,10 +361,10 @@ index 0000000..49d0b78
 +}
 diff --git b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
 new file mode 100644
-index 0000000..580f3c1
+index 0000000..c4ad6e5
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,394 @@
 +//! Backdrop rows drawn by the real renderer into an offscreen composition swap chain (never presented, no window) on
 +//! the machine's first Direct3D 11 adapter: WARP ("Microsoft Basic Render Driver") on CI's runners. Run with
 +//! `cargo test -p parallax-gpui-windows --features test-support --lib directx_backdrop`, with the repository's
@@ -570,6 +570,53 @@ index 0000000..580f3c1
 +    Ok(())
 +}
 +
++/// A backdrop batch wholly off the target captures nothing and takes no pyramid slot, so a later batch still finds
++/// its own.
++#[test]
++fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
++    const SIZE: [u32; 2] = [256, 160];
++    let mut renderer = renderer(SIZE)?;
++    let everywhere = ContentMask {
++        bounds: bounds([-400., -400., 1200., 1200.]),
++    };
++    let mut scene = Scene::default();
++    stripes(&mut scene, SIZE);
++    // Off the target, then a quad over it and the target's corner, then glass over that quad: three draw orders,
++    // so two backdrop batches with a quad batch between.
++    scene.insert_primitive(PaintBackdrop {
++        content_mask: everywhere,
++        ..glass([-300., 10., 100., 50.], BackdropMaterial::frosted(8.), SIZE)
++    });
++    scene.insert_primitive(Quad {
++        content_mask: everywhere,
++        ..quad([-320., 0., 360., 80.], BLUE, SIZE)
++    });
++    scene.insert_primitive(glass(
++        [10., 10., 100., 60.],
++        BackdropMaterial::frosted(8.),
++        SIZE,
++    ));
++    scene.finish();
++    // (name, holds).
++    let batches = scene
++        .batches()
++        .filter(|batch| matches!(batch, PrimitiveBatch::Backdrops(_)))
++        .count();
++    let drawn = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque);
++    let rows = [
++        ("the scene has two backdrop batches", batches == 2),
++        ("the frame draws", drawn.is_ok()),
++        (
++            "the on-screen batch has the first pyramid",
++            renderer.pipelines.backdrops.pyramids.len() == 1,
++        ),
++    ];
++    for (name, holds) in rows {
++        anyhow::ensure!(holds, "{name}: {drawn:?}", drawn = drawn.as_ref().err());
++    }
++    Ok(())
++}
++
 +/// GPU time per frame and per glass element through timestamp queries, at 0, 1 and 10 panels of the house glass on a
 +/// 1280 × 800 target, both when every frame changes what is behind the glass (capture and blur every frame) and when
 +/// nothing does (the pyramid is reused). Prints a table; fails only if a frame takes longer than a second.
@@ -714,10 +761,10 @@ index 0000000..580f3c1
 +}
 diff --git b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
 new file mode 100644
-index 0000000..4865f39
+index 0000000..a77b8ab
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-@@ -0,0 +1,437 @@
+@@ -0,0 +1,445 @@
 +//! Backdrop materials on Direct3D 11 (patch 0153): a batch of backdrops copies the part of the back buffer it reads
 +//! into its pyramid texture, builds the copy's blur pyramid by drawing each mip level from the one above, and draws
 +//! its materials from it (`material.hlsl`, ported from the owner's glass shader (private) @ 8bba8d9). The decisions
@@ -914,10 +961,12 @@ index 0000000..4865f39
 +    }
 +}
 +
-+/// What has been drawn before the current batch, for the pyramid's key, and how many backdrop batches came before.
++/// What has been drawn before the current batch, for the pyramid's key, and how many backdrop batches before it
++/// captured (its pyramid slot: a batch wholly off the target captures nothing and takes no slot).
 +pub(super) struct Behind {
 +    rows: Rows,
 +    batch: usize,
++    target: [u32; 2],
 +}
 +
 +/// A running hash of every drawn batch's instance rows, or `Uncacheable` once a batch drew something its rows don't
@@ -940,7 +989,11 @@ index 0000000..4865f39
 +                Rows::Hashed(hasher)
 +            }
 +        };
-+        Behind { rows, batch: 0 }
++        Behind {
++            rows,
++            batch: 0,
++            target,
++        }
 +    }
 +
 +    /// Adds a drawn batch. One arm per batch kind: the rows a kind is drawn from, or `Uncacheable` for a kind whose
@@ -966,7 +1019,9 @@ index 0000000..4865f39
 +            // Kinds newer than this renderer.
 +            _ => None,
 +        };
-+        if let PrimitiveBatch::Backdrops(_) = batch {
++        if let PrimitiveBatch::Backdrops(range) = batch
++            && backdrop_plan::capture(&scene.backdrops[range.clone()], self.target).is_some()
++        {
 +            self.batch += 1;
 +        }
 +        match (&mut self.rows, rows) {

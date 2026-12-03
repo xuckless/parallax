@@ -21,7 +21,8 @@ kept across frames and grown only when a capture doesn't fit: nothing is allocat
 clamp to the captured texels at every level, as the owner's `CLAMP_TO_EDGE` does at its backdrop's edge.
 
 **The key** hashes the instance rows of every batch drawn before (`Behind` in `directx_backdrop.rs`), the captured
-rect and levels, the target size and the clear colour. Only frames with backdrops hash. Paths and native view holes
+rect and levels, the target size and the clear colour. Only frames with backdrops hash. A batch wholly off the target
+captures nothing and takes no pyramid slot. Paths and native view holes
 draw from more than their rows, so a frame with one before the batch has no key and captures again.
 
 **Opaque quads.** The opaque pass draws ahead of every batch, so an opaque quad painted over glass would be in the
@@ -58,7 +59,7 @@ jitters the blur instead. The in-app default (light: #FCFCFC, opacity 0, luminos
 
 - Any host: `backdrop_plan.rs`'s rows through [patch-test.sh](../scripts/patch-test.sh)'s `windows-pure` crate.
 - Windows: `directx_backdrop/tests.rs`, drawn by the real renderer into an offscreen composition swap chain on the
-  first adapter: every golden row, the acrylic row, pyramid reuse, and `gpu_time_per_frame_and_per_element` (GPU
+  first adapter: every golden row, the acrylic row, pyramid reuse, an off-screen batch taking no pyramid slot, and `gpu_time_per_frame_and_per_element` (GPU
   time from timestamp queries at 0, 1 and 10 panels, every frame recaptured or reused). CI's windows row runs them
   ([ci.md](ci.md)) after copying `goldens/` to `build/goldens`, then
   [windows-backdrop-check.sh](../scripts/windows-backdrop-check.sh): glass panels in a window
