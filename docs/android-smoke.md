@@ -57,4 +57,8 @@ broadcasts `CLOSE_SYSTEM_DIALOGS`, up to 5 times. A dialog for hello is left to 
 `mCurrentRotation` N. One CI emulator never changed configuration, so a second try writes the setting again plus
 `wm user-rotation lock N`; after that it fails with `the emulator did not rotate to N`, before the frame wait.
 
+**Offline:** a step whose command fails while `adb get-state` says `offline` (the CI emulator dropped off mid-run)
+reconnects (`adb reconnect offline`, else a server restart, for up to 20 s) and runs once more: appium-adb's
+`retryIfOffline` ([ledger](../third_party/appium/PORTED.md)).
+
 Finding tap targets, the CI job and the limits: [android-smoke-ci.md](android-smoke-ci.md).

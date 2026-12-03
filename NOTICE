@@ -229,7 +229,9 @@ Aria's useProgressBar (Apache-2.0, credited above).
 
 The Windows widget checks' tools (crates/touch-inject's typing, scripts/a11y-uia.ps1's pattern calls; dev-only, not
 published) port Appium's NovaWindows driver (https://github.com/AutomateThePlanet/appium-novawindows-driver @ 9fa30b6),
-licensed under the Apache License 2.0 (third_party/appium/LICENSE, third_party/appium/PORTED.md).
+licensed under the Apache License 2.0 (third_party/appium/LICENSE, third_party/appium/PORTED.md). The Android smoke
+test's reconnect (scripts/android-smoke.sh, dev-only) ports Appium's adb client (https://github.com/appium/appium-adb
+@ ba7ad47), under the same licence.
 
 The widget checks' stable-element wait (scripts/widgets-checks.py, dev-only) ports Playwright's actionability check
 (https://github.com/microsoft/playwright @ 031ea3e), licensed under the Apache License 2.0

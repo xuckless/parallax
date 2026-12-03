@@ -187,7 +187,21 @@ for row in "${steps[@]}"; do
   echo "android-smoke: $name"
   dismiss_dialogs
   since=$(log_mark)
-  eval "$command" || fail "$name: command failed: $command"
+  # A step that fails while the emulator dropped off adb (`adb: device offline`) runs once more after reconnecting.
+  # Ported from appium/appium-adb lib/tools/system-calls.ts @ ba7ad47f5e1187073d520fcec1ace112d5e6f826
+  # (`changeUserPrivileges`'s retryIfOffline, `getDevicesWithRetry`, `reconnect`). Copyright the appium-adb
+  # contributors. Apache-2.0, see third_party/appium/LICENSE. Dropped: its other retried errors and its device list
+  # (one serial here).
+  if ! eval "$command"; then
+    [[ $("$adb" -s "$serial" get-state 2>&1) == *offline* ]] || fail "$name: command failed: $command"
+    echo "android-smoke: $serial went offline; reconnecting, then the step once more"
+    for _ in {1..100}; do # getDevicesWithRetry: 20 s, every 200 ms
+      [[ $("$adb" -s "$serial" get-state 2>/dev/null) == device ]] && break
+      "$adb" reconnect offline >/dev/null 2>&1 || { "$adb" kill-server && "$adb" start-server; } >/dev/null 2>&1
+      sleep 0.2
+    done
+    eval "$command" || fail "$name: command failed after reconnecting: $command"
+  fi
   deadline=$((SECONDS + timeout))
   until log_since "$since" >"$log" && grep -Eq -- "$pattern" "$log"; do
     if grep -Eq -- "$crashed" "$log"; then fail "$name: the app crashed, stopped responding or lost its surface"; fi
