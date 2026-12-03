@@ -11,6 +11,7 @@
 //!                                        set the display's resolution and scale; prints the old "width height percent"
 //!        touch-inject <pid> <command>, every point in the process's window's logical px:
 //!   raise                  keep the window above all others (the CI runner's own console can cover it)
+//!   place <width> <height> move the window to the screen's top-left corner, its client area that size
 //!   scale                  the window's scale factor (its DPI / 96)
 //!   client-origin          the client area's top-left corner on screen, physical px: x y
 //!   screenshot <file>      the client area as a raw RGBA image (scripts/locate-colour.py reads it)
@@ -90,7 +91,7 @@ mod windows_tool {
             WindowsAndMessaging::{
                 EnumWindows, GetClientRect, GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST,
                 IsWindowVisible, PEN_MASK_PRESSURE, POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH,
-                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetCursorPos, SetWindowPos,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursorPos, SetWindowPos,
                 TOUCH_MASK_CONTACTAREA, TOUCH_MASK_PRESSURE,
             },
         },
@@ -186,6 +187,30 @@ mod windows_tool {
                         0,
                         0,
                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                    )
+                }?;
+            }
+            ("place", [w, h]) => {
+                // The frame's border and title bar keep their size; only the client area takes the new one.
+                let mut frame = RECT::default();
+                // SAFETY: `window` is live and `frame` outlives the call.
+                unsafe { GetWindowRect(window, &mut frame) }?;
+                let to_physical =
+                    |logical: &String, now: i32, client: i32| -> Result<i32, Box<dyn Error>> {
+                        Ok((logical.parse::<f64>()? * scale).round() as i32 + now - client)
+                    };
+                let frame_width = to_physical(w, frame.right - frame.left, width)?;
+                let frame_height = to_physical(h, frame.bottom - frame.top, height)?;
+                // SAFETY: `window` is live; no pointers. No z-order change keeps `raise`'s topmost.
+                unsafe {
+                    SetWindowPos(
+                        window,
+                        None,
+                        0,
+                        0,
+                        frame_width,
+                        frame_height,
+                        SWP_NOZORDER | SWP_NOACTIVATE,
                     )
                 }?;
             }

@@ -70,6 +70,11 @@ case $target in
     ;;
   windows)
     cargo build --quiet -p widgets -p touch-inject
+    # A display tall enough for the demo's 1000 px client area (widgets-checks.py's Uia.size); the old one comes
+    # back on exit.
+    inject=$repo/target/debug/touch-inject.exe
+    display_was=$("$inject" display 1920 1080 100)
+    trap '"$inject" display $display_was >/dev/null' EXIT
     WIDGETS_BIN=$(cygpath -w "$repo/target/debug/widgets.exe") TOUCH_INJECT=$(cygpath -w "$repo/target/debug/touch-inject.exe") \
       checks uia "$@"
     ;;

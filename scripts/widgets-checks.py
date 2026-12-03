@@ -266,6 +266,9 @@ class Uia:
     api, open_verb = "uia", "click"
     keys = "vk"
     a11y_verbs = {"Click": lambda data: "click", "SetValue": lambda data: f"set-text={data['value']}"}
+    # The checks never scroll: a client area as tall as the longest screen (the Lists screen ends near 950 px), on
+    # the 1920 × 1080 display widgets-checks.sh sets, shows every row (as Weston's 1200 px output).
+    size = ("420", "1000")
 
     def __init__(self):
         self.pid, self.scale, self.origin = None, 1.0, [0.0, 0.0]
@@ -285,6 +288,7 @@ class Uia:
             self.pid = out.read().strip()
         time.sleep(2)
         self.inject(self.pid, "raise")
+        self.inject(self.pid, "place", *self.size)
         self.scale = float(self.inject(self.pid, "scale"))
         self.origin = [float(v) for v in self.inject(self.pid, "client-origin").split()]
 
