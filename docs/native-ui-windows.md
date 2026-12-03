@@ -25,9 +25,10 @@ Rules worth knowing:
   validation).
 - **Colour is opaque.** The dialog has no alpha: the initial colour's opacity is kept. Custom colours last one
   dialog (Chromium keeps them for the process).
-- **Share answers when the window has the data.** Windows reports neither the chosen target nor a cancel to the
-  sharing app, so `share` answers `Shared { target: None }` once `DataRequested` is filled (Chromium's rule) and
-  fails if it never comes in 30 s. The title is blank (required by the share contract).
+- **Share answers when the window closes.** `Shared { target }` with the app's name from
+  `TargetApplicationChosen`, `Dismissed` on the data package's `ShareCanceled` (Windows 10 2004); without that event,
+  `Shared { target: None }` once `DataRequested` is filled (Chromium's rule). It fails if `DataRequested` never comes
+  in 30 s. The title is blank (required by the share contract).
 - No destructive style: Windows menus have none (parity §1.2). Not native here: `pick_date` (Win32 has no date
   dialog; the widgets `DatePicker`).
 

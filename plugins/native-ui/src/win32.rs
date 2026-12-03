@@ -113,6 +113,7 @@ mod shell {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows::ApplicationModel::DataTransfer::{
         DataPackage, DataRequest, DataRequestDeferral, DataRequestedEventArgs, DataTransferManager,
+        TargetApplicationChosenEventArgs,
     };
     use windows::Foundation::{TypedEventHandler, Uri};
     use windows::Storage::{IStorageItem, StorageFile};
@@ -376,6 +377,23 @@ mod shell {
 
     type Reply = Arc<Mutex<Option<oneshot::Sender<Result<(), String>>>>>;
 
+    /// How a share ends once the window has the data: the app the person chose (`TargetApplicationChosen`), the
+    /// window closed without one (`DataPackage::ShareCanceled`, Windows 10 2004), or nothing more to hear where
+    /// Windows has no cancel event (then the data handed over is the end, as before).
+    enum End {
+        Chosen(String),
+        Canceled,
+        Unknown,
+    }
+
+    type Ended = Arc<Mutex<Option<oneshot::Sender<End>>>>;
+
+    fn end(ended: &Ended, how: End) {
+        if let Some(ended) = ended.lock().ok().and_then(|mut ended| ended.take()) {
+            let _ = ended.send(how);
+        }
+    }
+
     fn answer(reply: &Reply, result: Result<(), String>) {
         if let Some(reply) = reply.lock().ok().and_then(|mut reply| reply.take()) {
             let _ = reply.send(result);
@@ -384,7 +402,12 @@ mod shell {
 
     /// Chromium's `PutShareContentInEventArgs` / `PutShareContentInDataPackage`: the title (required: blank when
     /// none), text and link; files through a deferral, read on a worker thread (Chromium's async handlers).
-    fn on_data_requested(args: Option<&DataRequestedEventArgs>, content: &Content, reply: &Reply) {
+    fn on_data_requested(
+        args: Option<&DataRequestedEventArgs>,
+        content: &Content,
+        reply: &Reply,
+        ended: &Ended,
+    ) {
         let filled = (|| -> windows::core::Result<Option<(DataRequest, DataPackage, DataRequestDeferral)>> {
             let Some(args) = args else {
                 return Err(windows::core::Error::empty());
@@ -397,6 +420,14 @@ mod shell {
             }
             if let Some(url) = &content.url {
                 package.SetWebLink(&Uri::CreateUri(&HSTRING::from(url))?)?;
+            }
+            let canceled = ended.clone();
+            let listened = package.ShareCanceled(&TypedEventHandler::new(move |_, _| {
+                end(&canceled, End::Canceled);
+                Ok(())
+            }));
+            if listened.is_err() {
+                end(ended, End::Unknown);
             }
             match content.files.is_empty() {
                 true => Ok(None),
@@ -440,9 +471,10 @@ mod shell {
     }
 
     /// Chromium's `ShowShareUIForWindowOperation::Run`: the data transfer manager for the window (its interop
-    /// interface is cloaked: fetched as `IUnknown`, then cast), a `DataRequested` handler, the share window. Answers
-    /// `Shared` once the window has the data (Windows says no more); no request in 30 s fails, as Chromium's
-    /// `kMaxExecutionTime`. The window opens from a foreground task: it activates and messages the app's window,
+    /// interface is cloaked: fetched as `IUnknown`, then cast), a `DataRequested` handler, the share window; no request
+    /// in 30 s fails, as Chromium's `kMaxExecutionTime`. Once the window has the data, the share answers `Shared` with
+    /// the app chosen (`TargetApplicationChosen`) or `Dismissed` when the window closes without one
+    /// (`ShareCanceled`); without that event (before Windows 10 2004), `Shared` at once, as Chromium answers. The window opens from a foreground task: it activates and messages the app's window,
     /// which must not happen inside GPUI's update.
     pub(crate) fn share(
         token: Token,
@@ -462,27 +494,40 @@ mod shell {
             let (sender, shared) = oneshot::channel();
             let reply: Reply = Arc::new(Mutex::new(Some(sender)));
             let handler_reply = reply.clone();
+            let (sender, chosen) = oneshot::channel();
+            let ended: Ended = Arc::new(Mutex::new(Some(sender)));
+            let (handler_ended, chosen_ended) = (ended.clone(), ended);
             let handler = TypedEventHandler::new(
                 move |_, args: windows::core::Ref<DataRequestedEventArgs>| {
-                    on_data_requested(args.as_ref(), &content, &handler_reply);
+                    on_data_requested(args.as_ref(), &content, &handler_reply, &handler_ended);
                     // Always S_OK: a failed handler gets the process killed (Chromium); the failure is the answer.
                     Ok(())
                 },
             );
-            let shown = (|| -> windows::core::Result<(DataTransferManager, i64)> {
+            let target_chosen = TypedEventHandler::new(
+                move |_, args: windows::core::Ref<TargetApplicationChosenEventArgs>| {
+                    if let Some(name) = args.as_ref().and_then(|args| args.ApplicationName().ok()) {
+                        end(&chosen_ended, End::Chosen(name.to_string()));
+                    }
+                    Ok(())
+                },
+            );
+            let shown = (|| -> windows::core::Result<(DataTransferManager, i64, i64)> {
                 let interop: IDataTransferManagerInterop =
                     windows::core::factory::<DataTransferManager, IUnknown>()?.cast()?;
                 // SAFETY: a live window of this thread.
                 let manager: DataTransferManager = unsafe { interop.GetForWindow(hwnd) }?;
                 let registration = manager.DataRequested(&handler)?;
+                let chosen_registration = manager.TargetApplicationChosen(&target_chosen)?;
                 // SAFETY: a live window of this thread.
                 if let Err(error) = unsafe { interop.ShowShareUIForWindow(hwnd) } {
                     let _ = manager.RemoveDataRequested(registration);
+                    let _ = manager.RemoveTargetApplicationChosen(chosen_registration);
                     return Err(error);
                 }
-                Ok((manager, registration))
+                Ok((manager, registration, chosen_registration))
             })();
-            let (manager, registration) = match shown {
+            let (manager, registration, chosen_registration) = match shown {
                 Ok(shown) => shown,
                 Err(error) => return pending::finish(token, Outcome::Failed(os(error))),
             };
@@ -498,11 +543,21 @@ mod shell {
             })
             .detach();
             let outcome = match shared.await {
-                Ok(Ok(())) => Outcome::Done(Answer::Share(ShareOutcome::Shared { target: None })),
+                Ok(Ok(())) => match chosen.await {
+                    Ok(how) => Outcome::Done(Answer::Share(match how {
+                        End::Chosen(app) => ShareOutcome::Shared {
+                            target: Some(app.into()),
+                        },
+                        End::Canceled => ShareOutcome::Dismissed,
+                        End::Unknown => ShareOutcome::Shared { target: None },
+                    })),
+                    Err(_) => Outcome::Cancelled,
+                },
                 Ok(Err(error)) => Outcome::Failed(Error::Os(error)),
                 Err(_) => Outcome::Cancelled,
             };
             let _ = manager.RemoveDataRequested(registration);
+            let _ = manager.RemoveTargetApplicationChosen(chosen_registration);
             pending::finish(token, outcome);
         })
         .detach();
