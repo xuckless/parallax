@@ -4,8 +4,8 @@
 //! Usage: backdrop-demo [panels]   (default 1; up to 10, in two rows of five)
 
 use gpui::{
-    App, BackdropMaterial, Bounds, Context, IntoElement, ParentElement, Render, Styled, Window,
-    WindowBounds, WindowOptions, div, hsla, px, size,
+    App, AppContext as _, BackdropMaterial, Bounds, Context, IntoElement, ParentElement, Render,
+    Styled, Window, WindowBounds, WindowOptions, div, hsla, px, size,
 };
 use gpui_platform::application;
 
