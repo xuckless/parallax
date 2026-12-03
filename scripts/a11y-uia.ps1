@@ -32,6 +32,8 @@ param(
     [string] $Hwnd
 )
 $ErrorActionPreference = 'Stop'
+# JSON out in UTF-8 whatever the console's code page (widgets-checks.py reads UTF-8).
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
 

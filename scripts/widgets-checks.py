@@ -200,7 +200,9 @@ TOOL_TIMEOUT = 120
 def run(command, **kwargs):
     """A tool's stdout; a failing or hung tool raises with its stderr."""
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=TOOL_TIMEOUT, **kwargs)
+        # UTF-8 whatever the console's code page (a Windows file dialog's names are not cp1252).
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=TOOL_TIMEOUT, **kwargs)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{shlex.join(command)}: no answer in {TOOL_TIMEOUT} s") from None
     if done.returncode != 0:
@@ -372,15 +374,22 @@ class Uia:
     def os_up(self, locator):
         """The desktop's top-level windows (a11y-uia.ps1 `os`, searched from the root as Appium's NovaWindows driver
         does) hold the one `locator` names (uia_os_window)."""
-        windows = json.loads(self.uia("os", self.pid) or "[]")
-        self.os_target = uia_os_window(windows, locator)
-        if self.os_target is None:
-            self.os_seen = [(w["class"], w["name"]) for w in windows]
+        self.os_seen = json.loads(self.uia("os", self.pid) or "[]")
+        self.os_target = uia_os_window(self.os_seen, locator)
         return self.os_target is not None
 
     def os_describe(self):
         """The top-level windows the last `os` step saw, for its failure."""
-        return f"top-level windows (class, name): {getattr(self, 'os_seen', [])}"
+        return f"top-level windows (class, name): {[(w['class'], w['name']) for w in getattr(self, 'os_seen', [])]}"
+
+    def evidence(self):
+        """A failed row's dump gets the last `os` step's windows with their elements and the app's log."""
+        try:
+            with open(os.path.join(OUT, "app.log"), encoding="utf-8", errors="replace") as log:
+                app_log = log.read()[-4000:]
+        except OSError:
+            app_log = None
+        return {"os": getattr(self, "os_seen", None), "app_log": app_log}
 
     def os_button(self, which):
         """`dismiss` is Escape (every Win32 dialog, menu and the share window close on it); `accept` fills a file
@@ -457,7 +466,9 @@ def uia_os_window(windows, locator):
         found = [w for w in mine if main(w) and any(i["role"] == "MenuItem" and i.get("name") == rest
                                                      for i in w["items"])]
     elif kind == "share":
-        found = [w for w in windows if not w["mine"] and "Share" in (w.get("name") or "")]
+        # Windows 11's share window is a UWP frame of the shell, nameless on the runner (CI run 47085256434).
+        found = [w for w in windows if not w["mine"] and (w["class"] == "ApplicationFrameWindow"
+                                                           or "Share" in (w.get("name") or ""))]
     else:
         raise RuntimeError(f"os: no {kind} locator on Windows")
     return found[0] if found else None
@@ -891,7 +902,9 @@ class Run:
             # A row name as a file name every OS takes (Windows refuses `<>:"/\|?*`).
             file = "".join("-" if c in '<>:"/\\|?*' else c for c in name)
             with open(os.path.join(OUT, f"{file}.json"), "w") as dump:
-                json.dump({"steps": self.trail, "nodes": getattr(self, "last", [])}, dump, indent=1)
+                # What the backend can add: the OS windows its last `os` step saw, the app's log.
+                extra = self.backend.evidence() if hasattr(self.backend, "evidence") else {}
+                json.dump({"steps": self.trail, "nodes": getattr(self, "last", []), **extra}, dump, indent=1)
         else:
             print(f"pass [{name}]", flush=True)
 
@@ -1003,7 +1016,7 @@ STABLE_ROWS = [
 ]
 
 
-# uia_os_window's rows: (name, the `os` dump, locator, the window found by name, or None). To extend: a row.
+# uia_os_window's rows: (name, locator, the handle of the window it finds, or None). To extend: a row.
 UIA_DESKTOP = [
     {"hwnd": 1, "class": "GPUI", "name": "native-ui", "mine": True,
      "items": [{"id": "native-ui-status", "role": "Text", "name": "native-ui: ready"},
@@ -1014,16 +1027,16 @@ UIA_DESKTOP = [
      "items": [{"id": None, "role": "MenuItem", "name": "Copy"}]},
     {"hwnd": 4, "class": "#32770", "name": "Open", "mine": True,
      "items": [{"id": "1148", "role": "Edit", "name": "File name:"}, {"id": None, "role": "ComboBox", "value": "Text"}]},
-    {"hwnd": 5, "class": "Shell_Dialog", "name": "Share", "mine": False, "items": []},
+    {"hwnd": 5, "class": "ApplicationFrameWindow", "name": "", "mine": False, "items": []},
 ]
 UIA_OS_ROWS = [
-    ("an alert by its text", "alert:Delete the file?", "Warning"),
+    ("an alert by its text", "alert:Delete the file?", 2),
     ("the main window is no alert", "alert:native-ui: ready", None),
-    ("a dialog by title and filter", "window:Open:Text", "Open"),
+    ("a dialog by title and filter", "window:Open:Text", 4),
     ("a filter it does not show", "window:Open:Images", None),
-    ("a popup menu by its row", "menu:Copy", "Context"),
-    ("the menu bar item", "menubar:File", "native-ui"),
-    ("the share window, another process's", "share", "Share"),
+    ("a popup menu by its row", "menu:Copy", 3),
+    ("the menu bar item", "menubar:File", 1),
+    ("the share window, another process's", "share", 5),
 ]
 
 
@@ -1043,9 +1056,9 @@ def self_test():
         print(f"{'pass' if ok else 'FAIL'} [{name}]: clicks {checks.backend.clicks}, error {got!r}")
     for name, locator, want in UIA_OS_ROWS:
         found = uia_os_window(UIA_DESKTOP, locator)
-        ok = (found or {}).get("name") == want
+        ok = (found or {}).get("hwnd") == want
         failed += not ok
-        print(f"{'pass' if ok else 'FAIL'} [{name}]: {locator} found {(found or {}).get('name')!r}")
+        print(f"{'pass' if ok else 'FAIL'} [{name}]: {locator} found window {(found or {}).get("hwnd")}")
     rows = len(STABLE_ROWS) + len(UIA_OS_ROWS)
     print(f"{rows - failed}/{rows} rows pass")
     sys.exit(1 if failed else 0)

@@ -209,6 +209,7 @@ impl Render for Demo {
         let context = div()
             .id("context-region")
             .accessibility_id("context-region")
+            .role(Role::Group)
             .aria_label("Context menu region")
             .p(cx.theme().size.overlay_padding)
             .border_1()
