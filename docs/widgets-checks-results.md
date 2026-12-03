@@ -5,13 +5,13 @@
 rows, 182 pass, 9 skip, 0 fail; the android column is `wave-19-g8-android`'s run of 2026-12-02 (API 35 emulator): 191 rows,
 106 pass, 85 skip (mouse: `input mouse` sends no button; screen reader: TalkBack by ear), 0 fail; the x11 and wayland columns are `wave-19-g8-linux`'s local runs of 2026-12-03 (headless Weston in a container, five runs each, all alike: 179 pass, 12 skip, 0 fail); the chromium, firefox and firefox-touch columns are CI `gate5-web` on `wave-19-g8-linux` e3b65c4 (run 47006500686): chromium 182 pass, 9 skip; firefox 145 pass, 46 skip (no touch); firefox-touch 138 pass, 53 skip (no mouse); 0 fail. A cell sums the widget's rows on that target: `pass` (skips: steps the target
 cannot drive), `FAIL failed/total`. Local runs: web in headless Chromium and Playwright Firefox, x11 in headless
-Weston (in a container) with Xwayland, Android on an API 35 emulator.
-Windows and iOS come from CI (open items below). The merged Firefox run did not start without an X display (headless Firefox's WebGL
-needs GLX: `FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS`); CI's `gate5-web` runs it.
+Weston (in a container) with Xwayland, Android on an API 35 emulator. The Colour screen's rows (`nodes/tab-color`, `color picker`) are `wave-21-w`'s local runs of 2026-12-03 (Chromium headless, Playwright Firefox and Firefox with touch, x11 and wayland in headless Weston in a container); Android, iOS and Windows come from CI.
+Windows and iOS come from CI (open items below). The merged Firefox run did not start without an X display (headless Firefox's WebGL needs GLX: `FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS`); CI's `gate5-web` runs it.
 
 | Widget | chromium | firefox | firefox-touch | x11 | android | wayland |
 |---|---|---|---|---|---|---|
 | nodes/tab-buttons | pass | pass | pass | pass | pass | pass |
+| nodes/tab-color | pass | pass | pass | pass | not run | pass |
 | nodes/tab-controls | pass | pass | pass | pass | pass | pass |
 | nodes/tab-dates | pass | pass | pass | pass | pass | pass |
 | nodes/tab-feedback | pass | pass | pass | pass | pass | pass |
@@ -26,6 +26,7 @@ needs GLX: `FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS`); CI's `gate5-web` runs it.
 | calendar | pass | pass (1 skip) | pass (2 skip) | pass | pass (3 skip) | pass |
 | card | pass | pass (1 skip) | pass (1 skip) | pass | pass (2 skip) | pass |
 | checkbox | pass | pass (1 skip) | pass (2 skip) | pass | pass (3 skip) | pass |
+| color picker | pass (3 skip) | pass (5 skip) | pass (5 skip) | pass (4 skip) | not run | pass (4 skip) |
 | combobox | pass | pass (2 skip) | pass (2 skip) | pass (1 skip) | pass (3 skip) | pass (1 skip) |
 | date-picker | pass | pass (1 skip) | pass (2 skip) | pass | pass (3 skip) | pass |
 | date-picker-typed | pass (1 skip) | pass (2 skip) | pass (2 skip) | pass (1 skip) | pass (2 skip) | pass (1 skip) |
@@ -70,8 +71,7 @@ flaky. CI `linux-touch` passed on e3b65c4 (run 47006500686). Windows failed dete
 Automation's screen coordinates were used as client-area coordinates (fixed in ff422aa).
 
 Windows CI (`essentials-windows`): `toast/mouse/click shows it, its close button closes it` failed in runs 47038141723
-and 47049557022 (passed in 47029873102, 47034550232): the close button was clicked at y 1007, below the window, while
-the toast still slid in (it rests at 929); a failed row's dump holds where each pointer step landed (`steps`).
+and 47049557022 (passed in 47029873102, 47034550232): the close button was clicked at y 1007, below the window, while the toast still slid in (it rests at 929); a failed row's dump holds where each pointer step landed (`steps`).
 
 ## Why the failures fail
 

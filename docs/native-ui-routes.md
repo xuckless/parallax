@@ -12,12 +12,12 @@
 | `ContextMenu` | F → N (F) | F → N (G) | F | F | F → N (E, UIContextMenuInteraction) | F → N (D) |
 | `Alert` | N (upstream NSAlert) | N (upstream TaskDialog) | F | F | F → N (B, 0129) | F → N (C, AlertDialog) |
 | `ActionSheet` | F → N (F, menu at the anchor) | F → N (G) | F | F | F → N (E) | F → N (D, list dialog) |
-| `PickDate` | F → N (F, NSDatePicker) | F | F | F → N (W, `showPicker` probe) | F → N (E) | F → N (D) |
-| `Share` | F → N (F) | F → N (G) | F (Copy, Email portal) | F → N (W, `navigator.share` probe) | F → N (E) | F → N (D) |
-| `PickFiles`, `SaveFile` | N (upstream panels) | N (upstream dialogs) | N (portal) | U → N (W) | U → N (B, 0130) | U → N (C, SAF) |
-| `PickImages` | N (file dialog, image filters) | N | N | U → N (W) | U → N (E, PHPicker) | U → N (D) |
-| `PickColour` | F → N (F, NSColorPanel) | F → N (G, ChooseColorW) | F (widgets `ColorPicker`) | F → N (W) | F → N (E) | F |
-| `FileFilters` | N (0128) | N (0128) | N (0128, portal `filters`) | U → N (W) | U → N (B) | U → N (C) |
+| `PickDate` | F → N (F, NSDatePicker) | F | F | N with `showPicker()`, else F (W) | F → N (E) | F → N (D) |
+| `Share` | F → N (F) | F → N (G) | F (Copy, Email portal) | N with `navigator.share`, else F (W) | F → N (E) | F → N (D) |
+| `PickFiles`, `SaveFile` | N (upstream panels) | N (upstream dialogs) | N (portal) | N (W: file input; `showSaveFilePicker` or `<a download>`) | U → N (B, 0130) | U → N (C, SAF) |
+| `PickImages` | N (file dialog, image filters) | N | N | N (W: file input, `accept`) | U → N (E, PHPicker) | U → N (D) |
+| `PickColour` | F → N (F, NSColorPanel) | F → N (G, ChooseColorW) | F (widgets `ColorPicker`) | N with `showPicker()`, opaque, else F (W) | F → N (E) | F |
+| `FileFilters` | N (0128) | N (0128) | N (0128, portal `filters`) | N (W: `accept`) | U → N (B) | U → N (C) |
 
 ## Changing a row
 
@@ -28,4 +28,4 @@
 4. Change `routes` in [checks/expected.json](../plugins/native-ui/example/checks/expected.json) and add the
    target's `native` check rows; update this table.
 
-Probes today: none (`Probe::Always`). `init` reads the alert row once at start-up.
+Probes today: `ShowPicker` and `WebShare` (web.rs reads the browser; off the web they never hold). The check table's `web` column is the route where the probe fails; `web-chromium` and `web-firefox` name what the harness's browsers answer ([native-ui-web.md](native-ui-web.md)). `init` reads the alert row once at start-up.

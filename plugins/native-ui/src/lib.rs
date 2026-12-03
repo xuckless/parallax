@@ -28,6 +28,7 @@ mod menu;
 mod pending;
 mod route;
 mod share;
+mod web;
 
 pub use alert::{ActionSheet, Alert, AlertButton, ButtonRole, action_sheet, alert};
 pub use colour::{ColourPick, pick_colour};

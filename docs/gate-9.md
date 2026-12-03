@@ -26,7 +26,7 @@ it, the date, the result. Checks: [native-ui-checks.md](native-ui-checks.md); ro
 | iOS simulator, iPhone and iPad | each controller via ported FBAlert; PHPicker pick; iPad menu bar and popovers | | lanes B, E |
 | macOS 27 (pixl-mac, CI) | menu bar, alert, panels with filters, popover, sharing picker, colour panel | | lane F |
 | Windows 11 (CI) | menu bar, popups, TaskDialog, file dialogs with filters, share window, ChooseColor | | lane G |
-| Web Chromium, Firefox (CI) | filechooser and download, `showPicker`/share spies under activation, fallbacks | | lane W |
+| Web Chromium, Firefox (CI) | filechooser and download, `showPicker`/share spies under activation, fallbacks ([native-ui-web.md](native-ui-web.md)) | 2026-12-03 (local, `wave-21-w`) | Chromium 34 pass, 0 fail (native rows by spy; share native); Firefox 29 pass, 6 skip (no touch), share by fallback, save by `<a download>`; Firefox with touch 12 pass, 23 skip (no mouse) |
 
 ## Owner checks
 

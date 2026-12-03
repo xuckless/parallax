@@ -593,6 +593,9 @@ class Web:
             self.tap = None
         if browser == "firefox-touch":
             self.click, self.open_verb = None, "tap"
+        # The engine: a table's `routes` may name `web-<browser>` where a probe answers apart (navigator.share), and
+        # a row's `browsers` limits it to engines.
+        self.browser = browser.split(":")[0].removesuffix("-touch")
         self.helper = subprocess.Popen(
             ["node", os.path.join(REPO, "scripts", "widgets-web.mjs"), os.environ["WIDGETS_URL"],
              os.environ["WIDGETS_BROWSER"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -631,6 +634,14 @@ class Web:
 
     def a11y(self, node, action, data):
         self.call("a11y", node["id"], action, data)
+
+    def os_up(self, locator):
+        """The browser's UI outside the page's tree (widgets-web.mjs `os-up`): Playwright's filechooser and download
+        events, and the spies an init script puts in place of showPicker, navigator.share and showSaveFilePicker."""
+        return self.call("os-up", locator)
+
+    def os_button(self, which):
+        self.call("os-button", which)
 
 
 # Backend name → its class. To add a target with a new API: a class with the same methods, a ROLES column, a KEYS
@@ -807,9 +818,14 @@ class Run:
             if wanted and not any(w in name for w in wanted):
                 continue
             target = TARGETS[self.backend.api]
-            if "routes" in self.table and self.table["routes"][row["item"]][target] != row["route"]:
-                continue
+            browser = getattr(self.backend, "browser", None)
+            if "routes" in self.table:
+                routes = self.table["routes"][row["item"]]
+                if routes.get(f"{target}-{browser}", routes[target]) != row["route"]:
+                    continue
             if self.backend.api not in row.get("backends", [self.backend.api]):
+                continue
+            if browser not in row.get("browsers", [browser]):
                 continue
             # A key the table names but KEYS lacks is the table's mistake: a failure, not a skip.
             unknown = [step[1] for step in row["steps"] if step[0] == "key" and step[1] not in KEYS]
