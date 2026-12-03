@@ -447,22 +447,28 @@ class Android:
     def os_button(self, which):
         """`accept` / `dismiss`: AlertHelpers' button1 / button2; `id:<resource-id>`: the first node with that id (a
         photo picker's thumbnail); else a button labelled `which`, then any node reading it (a list or menu row, a
-        file in DocumentsUI, a day). `a | b` tries each in turn (pickers differ per API level)."""
+        file in DocumentsUI, a day). `a | b` tries each in turn (pickers differ per API level). Read again until it
+        shows, for OS_SECONDS: a picker's window is up before its list loads."""
         import re
-        nodes = self.os_nodes()
-        buttons = {n["id"]: n for n in nodes if re.match(self.ALERT_BUTTON, n["id"])}
-        by_label = {n["text"]: n for n in buttons.values()}
-        for option in which.split(" | "):
-            kind, _, wanted = option.partition(":")
-            node = ({"accept": buttons.get("android:id/button1"),
-                     "dismiss": buttons.get("android:id/button2")}.get(option)
-                    or by_label.get(option)
-                    or (next((n for n in nodes if n["id"] == wanted), None) if kind == "id" else None)
-                    or next((n for n in nodes if n["text"] == option), None))
-            if node is not None:
-                x, y, w, h = node["bounds"]
-                return self.tap(x + w / 2, y + h / 2)
-        raise RuntimeError(f"os-button: no {which!r} (buttons {sorted(by_label)})")
+        end = time.time() + OS_SECONDS
+        while True:
+            nodes = self.os_nodes()
+            buttons = {n["id"]: n for n in nodes if re.match(self.ALERT_BUTTON, n["id"])}
+            # Buttons read in any case: Android 9's dialog buttons are all caps (textAllCaps), as uiautomator reports.
+            by_label = {n["text"].casefold(): n for n in buttons.values()}
+            for option in which.split(" | "):
+                kind, _, wanted = option.partition(":")
+                node = ({"accept": buttons.get("android:id/button1"),
+                         "dismiss": buttons.get("android:id/button2")}.get(option)
+                        or by_label.get(option.casefold())
+                        or (next((n for n in nodes if n["id"] == wanted), None) if kind == "id" else None)
+                        or next((n for n in nodes if n["text"] == option), None))
+                if node is not None:
+                    x, y, w, h = node["bounds"]
+                    return self.tap(x + w / 2, y + h / 2)
+            if time.time() > end:
+                raise RuntimeError(f"os-button: no {which!r} (buttons {sorted(by_label)})")
+            time.sleep(FIND_INTERVAL)
 
     def hold(self, x, y):
         """A long press (a second, past Android's and GPUI's long-press timeouts): `input swipe` that stays put."""
