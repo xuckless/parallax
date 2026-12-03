@@ -68,6 +68,50 @@ fn formats_alpha_only_when_translucent() {
     assert_eq!(hex_string([170, 187, 204], 1.), "#AABBCC");
 }
 
+/// The one 0–1 → 8-bit rule (nearest step, clamped) that the picker and parallax-native-ui's OS pickers share:
+/// (name, colour, channels, hex).
+#[test]
+fn rgba8_rows() {
+    let rgba = |r, g, b, a| Hsla::from(Rgba { r, g, b, a });
+    let rows = [
+        (
+            "opaque blue",
+            rgba(0.231, 0.51, 0.965, 1.),
+            [59, 130, 246, 255],
+            "#3B82F6",
+        ),
+        (
+            "half alpha rounds up",
+            rgba(1., 0., 0., 0.5),
+            [255, 0, 0, 128],
+            "#FF000080",
+        ),
+        (
+            "out of range clamps",
+            rgba(1.2, -0.1, 0., 1.),
+            [255, 0, 0, 255],
+            "#FF0000",
+        ),
+        (
+            "just under opaque is opaque",
+            rgba(0., 0., 0., 0.999),
+            [0, 0, 0, 255],
+            "#000000",
+        ),
+    ];
+    for (name, color, channels, hex) in rows {
+        assert_eq!(to_rgba8(color), channels, "{name}: channels");
+        assert_eq!(to_rgba8(from_rgba8(channels)), channels, "{name}: back");
+        assert_eq!(to_hex(color), hex, "{name}: hex");
+        assert_eq!(
+            from_hex(hex).map(to_rgba8),
+            Some(channels),
+            "{name}: from hex"
+        );
+    }
+    assert_eq!(from_hex("#zz0000"), None, "not hex");
+}
+
 /// React Aria Color.test.tsx `hsb to rgb`: (hsb, rgb).
 #[test]
 fn hsb_to_rgb() {

@@ -77,12 +77,40 @@ fn parse_hex(value: &str) -> Option<([u8; 3], f32)> {
 
 /// Formats channels as `#RRGGBB`, or `#RRGGBBAA` when translucent.
 fn hex_string([r, g, b]: [u8; 3], alpha: f32) -> String {
-    if alpha < 1. {
-        let a = (alpha.clamp(0., 1.) * 255.).round() as u8;
-        format!("#{r:02X}{g:02X}{b:02X}{a:02X}")
-    } else {
-        format!("#{r:02X}{g:02X}{b:02X}")
+    match byte(alpha) {
+        255 => format!("#{r:02X}{g:02X}{b:02X}"),
+        a => format!("#{r:02X}{g:02X}{b:02X}{a:02X}"),
     }
+}
+
+/// The one rule from a 0–1 channel to 8 bits: clamped, then the nearest of the 256 steps (Chromium's
+/// `SkScalarRoundToInt(255 * c)`, which the macOS colour panel's own fields show).
+fn byte(value: f32) -> u8 {
+    (value.clamp(0., 1.) * 255.).round() as u8
+}
+
+/// A colour as 8-bit red, green, blue and alpha (`byte`'s rounding): what every OS colour picker takes.
+pub fn to_rgba8(color: Hsla) -> [u8; 4] {
+    let rgba = Rgba::from(color);
+    [rgba.r, rgba.g, rgba.b, rgba.a].map(byte)
+}
+
+/// 8-bit red, green, blue and alpha as a colour.
+pub fn from_rgba8(channels: [u8; 4]) -> Hsla {
+    let [r, g, b, a] = channels.map(|c| f32::from(c) / 255.);
+    Rgba { r, g, b, a }.into()
+}
+
+/// A colour as `#RRGGBB`, or `#RRGGBBAA` when translucent (the picker's hex field).
+pub fn to_hex(color: Hsla) -> String {
+    let [r, g, b, a] = to_rgba8(color);
+    hex_string([r, g, b], f32::from(a) / 255.)
+}
+
+/// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, with or without the `#`, as a colour; `None` for other text.
+pub fn from_hex(text: &str) -> Option<Hsla> {
+    let ([r, g, b], alpha) = parse_hex(text)?;
+    Some(from_rgba8([r, g, b, byte(alpha)]))
 }
 
 /// React Aria's `toFixedNumber(value, 2)`: sheds the noise a conversion picks up (75, not 74.99999).
@@ -106,8 +134,7 @@ impl Hsb {
         let (s, v) = (self.saturation / 100., self.brightness / 100.);
         let channel = |n: f32| {
             let k = (n + self.hue / 60.) % 6.;
-            let value = v - s * v * k.min(4. - k).clamp(0., 1.);
-            (value * 255.).round() as u8
+            byte(v - s * v * k.min(4. - k).clamp(0., 1.))
         };
         [channel(5.), channel(3.), channel(1.)]
     }
@@ -137,13 +164,8 @@ impl Hsb {
     }
 
     fn of_hsla(color: Hsla, keep: Hsb) -> Self {
-        let rgba = Rgba::from(color);
-        let channel = |value: f32| (value.clamp(0., 1.) * 255.).round() as u8;
-        Hsb::from_rgb(
-            [channel(rgba.r), channel(rgba.g), channel(rgba.b)],
-            rgba.a,
-            keep,
-        )
+        let [r, g, b, _] = to_rgba8(color);
+        Hsb::from_rgb([r, g, b], Rgba::from(color).a, keep)
     }
 
     fn hsla(self) -> Hsla {
@@ -231,17 +253,79 @@ impl AreaChannel {
     }
 }
 
-/// React Aria's `useColorArea` keys: (key, channel, direction, a page, mirrored on the x axis in right to left).
-/// Shift makes an arrow a page (React Aria's `useMove`). Add a key with a row.
-const AREA_KEYS: [(&str, AreaChannel, f32, bool, bool); 8] = [
-    ("right", AreaChannel::Saturation, 1., false, true),
-    ("left", AreaChannel::Saturation, -1., false, true),
-    ("up", AreaChannel::Brightness, 1., false, false),
-    ("down", AreaChannel::Brightness, -1., false, false),
-    ("pageup", AreaChannel::Brightness, 1., true, false),
-    ("pagedown", AreaChannel::Brightness, -1., true, false),
-    ("home", AreaChannel::Saturation, -1., true, true),
-    ("end", AreaChannel::Saturation, 1., true, true),
+/// How far an area key moves: an arrow steps (a page with Shift, React Aria's `useMove`), Page Up/Down, Home and End
+/// always page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AreaStep {
+    Arrow,
+    Page,
+}
+
+/// Whether a key's direction flips in right to left: the x axis (saturation) mirrors, the y axis does not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AreaRtl {
+    Mirrored,
+    Fixed,
+}
+
+/// React Aria's `useColorArea` keys: (key, channel, direction, step, right to left). Add a key with a row.
+const AREA_KEYS: [(&str, AreaChannel, f32, AreaStep, AreaRtl); 8] = [
+    (
+        "right",
+        AreaChannel::Saturation,
+        1.,
+        AreaStep::Arrow,
+        AreaRtl::Mirrored,
+    ),
+    (
+        "left",
+        AreaChannel::Saturation,
+        -1.,
+        AreaStep::Arrow,
+        AreaRtl::Mirrored,
+    ),
+    (
+        "up",
+        AreaChannel::Brightness,
+        1.,
+        AreaStep::Arrow,
+        AreaRtl::Fixed,
+    ),
+    (
+        "down",
+        AreaChannel::Brightness,
+        -1.,
+        AreaStep::Arrow,
+        AreaRtl::Fixed,
+    ),
+    (
+        "pageup",
+        AreaChannel::Brightness,
+        1.,
+        AreaStep::Page,
+        AreaRtl::Fixed,
+    ),
+    (
+        "pagedown",
+        AreaChannel::Brightness,
+        -1.,
+        AreaStep::Page,
+        AreaRtl::Fixed,
+    ),
+    (
+        "home",
+        AreaChannel::Saturation,
+        -1.,
+        AreaStep::Page,
+        AreaRtl::Mirrored,
+    ),
+    (
+        "end",
+        AreaChannel::Saturation,
+        1.,
+        AreaStep::Page,
+        AreaRtl::Mirrored,
+    ),
 ];
 
 /// The channel `keystroke` moves on the area and by how much, or `None` for another key or a modifier but Shift.
@@ -250,14 +334,16 @@ fn area_key(keystroke: &Keystroke, rtl: bool) -> Option<(AreaChannel, f32)> {
     if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
         return None;
     }
-    let (_, channel, direction, page, mirrored) = AREA_KEYS
+    let (_, channel, direction, step, mirrored) = AREA_KEYS
         .iter()
         .find(|(key, ..)| *key == keystroke.key.as_str())?;
-    let flip = if *mirrored && rtl { -1. } else { 1. };
-    let amount = if *page || modifiers.shift {
-        AREA_PAGE
-    } else {
-        AREA_STEP
+    let flip = match (mirrored, rtl) {
+        (AreaRtl::Mirrored, true) => -1.,
+        (AreaRtl::Mirrored, false) | (AreaRtl::Fixed, _) => 1.,
+    };
+    let amount = match (step, modifiers.shift) {
+        (AreaStep::Page, _) | (AreaStep::Arrow, true) => AREA_PAGE,
+        (AreaStep::Arrow, false) => AREA_STEP,
     };
     Some((*channel, direction * flip * amount))
 }

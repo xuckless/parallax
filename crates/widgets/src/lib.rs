@@ -7,6 +7,11 @@
 mod a11y_disabled;
 pub mod actions;
 pub mod component_traits;
+/// 8-bit colour channels and `#RRGGBB` text: the one rounding rule the colour picker and plugins (an OS colour
+/// picker's answer) share.
+pub mod color8 {
+    pub use crate::color_picker::{from_hex, from_rgba8, to_hex, to_rgba8};
+}
 pub mod focus_trap;
 pub mod geometry;
 mod global_state;
