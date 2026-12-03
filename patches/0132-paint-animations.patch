@@ -207,7 +207,7 @@ new file mode 100644
 +            animation.paint_transform,
 +        );
 +        let opacity = std::mem::replace(&mut self.element_opacity, animation.opacity);
-+        self.content_mask_stack.push(animation.content_mask.clone());
++        self.content_mask_stack.push(animation.content_mask);
 +        (animation.paint)(now, self, cx);
 +        self.content_mask_stack.pop();
 +        self.element_opacity = opacity;
