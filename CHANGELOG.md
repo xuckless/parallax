@@ -5,6 +5,16 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
+## [Unreleased] (0.4.0)
+
+### Fixed
+
+- A screen reader's Click on a control scrolled out of view now runs it: GPUI first scrolls it into view through
+  every scroll view around it, then presses it (patch 0124, `parallax-gpui*`).
+- VoiceOver reaches a button inside a control with a value or actions (a select's Clear) and lands on a labelled
+  node with a button in it (a toast and its close button): `parallax-ios` shows such a node beside its children, as
+  Flutter's `SemanticsObjectContainer` does.
+
 ## [Unreleased] (0.3.1)
 
 ### Added
