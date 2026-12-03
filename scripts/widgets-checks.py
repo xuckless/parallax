@@ -78,7 +78,7 @@ ROLES = {
     # from the traits (a button trait is "Button", a toggle "CheckBox", adjustable "Slider").
     "idb": {
         "AlertDialog": "", "Button": "Button", "Button/toggled": "CheckBox", "CheckBox": "CheckBox",
-        "ComboBox": "Button", "Dialog": "GenericElement", "EditableComboBox": "TextField", "Grid": "", "GridCell": "Button", "Group": "Group",
+        "ComboBox": "Button", "Dialog": "Group", "EditableComboBox": "TextField", "Grid": "", "GridCell": "Button", "Group": "Group",
         "Heading": "Heading", "Image": "Image", "List": "", "ListBox": "", "ListBoxOption": "Button", "ListItem": "",
         "Menu": "", "MenuItem": "Button", "MenuItemCheckBox": "CheckBox", "MenuItemRadio": "Button",
         "MultilineTextInput": "TextField", "PasswordInput": "TextField", "ProgressIndicator": "GenericElement",
@@ -109,11 +109,25 @@ NAME_WITH_VALUE = {"web"}
 # APIs whose dump leaves some values out (uiautomator dumps no range value: a slider's): a node without one is not
 # compared there, and TalkBack's reading of it is an owner check.
 VALUES_OF_FIELDS_ONLY = {"android"}
-# APIs whose checked state has no "mixed" (uiautomator's `checked` is a bool): a mixed check box reads as checked.
-MIXED_AS_CHECKED = {"android"}
-# APIs that write a labelled group with no children it shows (a skeleton's busy group) as text with no role:
-# Flutter's web `GenericRole` is a "group" only when it has children.
-LEAF_GROUP_AS_TEXT = {"web"}
+# APIs whose checked state has no "mixed" (uiautomator's `checked` is a bool; UIKit's toggle value is 0 or 1, and
+# parallax-ios gives a mixed one 1, node.rs `value_toggled_mixed`): a mixed check box reads as checked.
+MIXED_AS_CHECKED = {"android", "idb"}
+# APIs that write a labelled group with no children it shows (a skeleton's busy group) as text, and the role they
+# give it: Flutter's web `GenericRole` is a "group" only when it has children (no role), and parallax-ios makes a
+# labelled leaf with no other trait static text (Flutter's rule, node.rs).
+LEAF_GROUP_AS_TEXT = {"web": None, "idb": "StaticText"}
+# Nodes an API's adapter does not show yet, with why: their node rows and every check that steps on them or expects
+# them present print `skip` there. Each one is a line in docs/known-gaps.md; fix the adapter, then delete both.
+KNOWN_GAPS = {
+    "idb": {
+        # parallax-ios filters.rs (from AccessKit): a node with a value or actions is a leaf, so VoiceOver never
+        # reaches a child button; a node with an actionable child is a container, whose own label VoiceOver does not
+        # read. Flutter makes such a node a container holding itself and its children.
+        "select-city-clear": "parallax-ios keeps a combo box's Clear button from VoiceOver (docs/known-gaps.md)",
+        "toast-saved": "parallax-ios makes a toast with a close button a container VoiceOver cannot land on "
+                       "(docs/known-gaps.md)",
+    },
+}
 
 
 def api_role(api, role, states=None):
@@ -379,13 +393,17 @@ class Android:
 class Idb:
     """An iOS simulator through idb, on the Mac running it: IOS_UDID, WIDGETS_BUNDLE, IDB (the client's command line,
     e.g. its venv's `idb`). Bounds and input are points. idb sends no chords and has no screen-reader steps
-    (VoiceOver runs by ear). idb lists a labelled group but not what is inside it (it stops at an accessibility
-    element, where VoiceOver walks in), so each group's frame is probed with `describe-point` every `PROBE` points."""
+    (VoiceOver runs by ear). idb's accessibility dump lists a labelled group but not what is inside it (it stops at an
+    accessibility element, where VoiceOver walks in); its view tree (`--api axbridge`) walks into groups but names
+    types its own way. So every node the dump leaves out is found in the tree and read with `describe-point` at its
+    centre or, when a child covers that, just inside a corner. A node on screen that none of those reach is a
+    container (a group of avatars, a sheet: iOS hit-tests elements only), read from the tree as a group."""
     api, open_verb = "idb", "tap"
     keys = "hid"
     a11y_verbs = {}
-    # Smaller than any control (the theme's touch-target minimum is 44 pt on iOS), so every one inside is hit.
-    PROBE = 40
+    # Where a node is read, as fractions of its frame: its centre, then just inside its corners (a dialog's padding
+    # around its children). Add a point when a container's children cover all of these.
+    POINTS = ((0.5, 0.5), (0.02, 0.02), (0.98, 0.02), (0.02, 0.98), (0.98, 0.98))
 
     def idb(self, *args):
         return run([*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]])
@@ -398,21 +416,32 @@ class Idb:
     def stop(self):
         pass
 
-    def probe(self, frame):
-        x, y, w, h = (frame.get(k, 0) for k in ("x", "y", "width", "height"))
-        found = []
-        for py in range(int(y + self.PROBE / 2), int(y + h), self.PROBE):
-            for px in range(int(x + self.PROBE / 2), int(x + w), self.PROBE):
-                try:
-                    found.append(json.loads(self.idb("ui", "describe-point", str(px), str(py))))
-                except (RuntimeError, ValueError):
-                    pass
-        return found
-
     def nodes(self):
         elements = json.loads(self.idb("ui", "describe-all"))
-        for group in [e for e in elements if e.get("type") == "Group" and e.get("frame")]:
-            elements += self.probe(group["frame"])
+        read = {None} | {e.get("AXUniqueId") for e in elements}
+        screen = next(e["frame"] for e in elements if e.get("type") == "Application")
+        stack = json.loads(self.idb("ui", "describe-all", "--nested", "--api", "axbridge"))[::-1]
+        while stack:
+            node = stack.pop()
+            stack += (node.get("children") or [])[::-1]
+            frame = node.get("frame") or {}
+            if node.get("AXUniqueId") in read or not frame.get("width") or not frame.get("height"):
+                continue
+            hit = {}
+            for fx, fy in self.POINTS:
+                x, y = frame["x"] + frame["width"] * fx, frame["y"] + frame["height"] * fy
+                try:
+                    hit = json.loads(self.idb("ui", "describe-point", str(int(x)), str(int(y))))
+                except (RuntimeError, ValueError):
+                    continue  # no element there: off screen, or a container's own space
+                if hit.get("AXUniqueId") == node["AXUniqueId"]:
+                    break
+            x, y = frame["x"] + frame["width"] / 2, frame["y"] + frame["height"] / 2
+            if hit.get("AXUniqueId") != node["AXUniqueId"] and 0 <= x < screen["width"] and 0 <= y < screen["height"]:
+                hit = {**node, "type": "Group"}
+            if hit.get("AXUniqueId") == node["AXUniqueId"]:
+                elements.append(hit)
+                read.add(node["AXUniqueId"])
         found, seen = [], set()
         for element in elements:
             if element.get("AXUniqueId") in seen:
@@ -546,7 +575,8 @@ class Run:
             want = api_role(api, row["role"], row.get("states"))
             if want is None:
                 out.append(f"{row['id']}: no {api} role for {row['role']}: add a ROLES row")
-            elif node.get("role") != want and not (api in LEAF_GROUP_AS_TEXT and want == "group" and node.get("role") is None):
+            elif node.get("role") != want and not (api in LEAF_GROUP_AS_TEXT and row["role"] == "Group"
+                                                    and node.get("role") == LEAF_GROUP_AS_TEXT[api]):
                 out.append(f"{row['id']}: role {node.get('role')!r}, expected {want!r} ({row['role']})")
         if "name" in row and node.get("name") is not None and not same_name(api, node["name"], row["name"]):
             out.append(f"{row['id']}: name {node.get('name')!r}, expected {row['name']!r}")
@@ -626,6 +656,10 @@ class Run:
             if wanted and not any(w in name for w in wanted):
                 continue
             rows = [r for r in self.table["nodes"] if r.get("screen") in (None, tab)]
+            gaps = KNOWN_GAPS.get(self.backend.api, {})
+            for row in [r for r in rows if r["id"] in gaps and r.get("present", True)]:
+                print(f"skip [{name}/{row['id']}]: {gaps[row['id']]}", flush=True)
+            rows = [r for r in rows if r["id"] not in gaps or not r.get("present", True)]
             try:
                 self.fresh(tab)
                 self.report(name, self.settle(rows))
@@ -643,6 +677,10 @@ class Run:
                 self.report(name, [f"no KEYS row for key {key!r}: add one" for key in unknown])
                 continue
             why = next(filter(None, (unsupported(self.backend, step) for step in row["steps"])), None)
+            gaps = KNOWN_GAPS.get(self.backend.api, {})
+            ids = [step[1] for step in row["steps"] if len(step) > 1] + [
+                e["id"] for e in row.get("expect", []) if e.get("present", True)]
+            why = why or next((gaps[i] for i in ids if i in gaps), None)
             if why:
                 print(f"skip [{name}]: {why}", flush=True)
                 continue

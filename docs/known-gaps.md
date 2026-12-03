@@ -41,6 +41,15 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
   canvas fallback.
 - Patch 0010's `discardMarkedText` on macOS is unchecked with a real Japanese IME.
 
+## iOS
+
+- VoiceOver cannot reach a button inside a node with a value or actions (the combo box's Clear), nor land on a node
+  whose child is actionable (a toast with a close button: its message is only announced). parallax-ios
+  [filters.rs](../crates/ios/src/filters.rs), ported from AccessKit, makes the first a leaf and the second a container,
+  whose own label VoiceOver does not read. Flutter makes both a container holding the node itself and its children.
+  Until the adapter does the same, `KNOWN_GAPS` in [widgets-checks.py](../scripts/widgets-checks.py) skips the rows
+  that need `select-city-clear` or `toast-saved` on iOS.
+
 ## Hardware
 
 - No touchscreen laptop: desktop traces are injected ([traces-desktop.md](traces-desktop.md)); pens are recorded on
