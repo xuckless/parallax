@@ -26,6 +26,10 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - `CornerShape` (`Circular`) on `Style` (`Styled::corner_shape`), `PaintQuad`, `Quad` and `Shadow`, so continuous
   corners can arrive as a new variant.
 - Test support: `TestWindow::backdrops()` (the last presented frame's) and `TestWindow::set_gpu_tier`.
+- Windows draws backdrop materials (fork patch 0153, docs/material-directx.md): the Direct3D 11 renderer copies only
+  each batch's reach rect, blurs it through a mip pyramid, draws the glass shader in one instanced draw per batch,
+  and skips the copy and blur when nothing behind changed. Windows report `GpuTier::High` on hardware adapters at
+  feature level 11_0 and up, `Low` (Blur) on WARP and feature level 10_1.
 
 ### Migration
 

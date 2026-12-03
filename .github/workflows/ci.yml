@@ -118,6 +118,10 @@ jobs:
             checks: |
               cargo clippy --workspace --all-targets -- -D warnings
               cargo test --workspace
+            core: |
+              # Patch 0153's backdrop rows and GPU timing table, drawn by the Direct3D 11 renderer offscreen on the
+              # runner's adapter (WARP) (docs/material-directx.md).
+              cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-windows --features test-support --lib directx_backdrop --target-dir target/parallax-gpui -- --nocapture --test-threads=1
           - target: macos
             os: macos-latest
             checks: |

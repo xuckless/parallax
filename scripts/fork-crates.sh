@@ -33,6 +33,7 @@ ported=(
     "gpui-pre gpui-pre-linux|||Some patches port code from [AccessKit](https://github.com/AccessKit/accesskit) (Copyright The AccessKit Authors), under the Apache License 2.0 (AccessKit is MIT OR Apache-2.0); each ported file names its source."
     "gpui-pre-apple gpui-pre-ios|MIT|third_party/expo/LICENSE:LICENSE-EXPO|Some patches port code from [Expo](https://github.com/expo/expo) (Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)), under the MIT License (see LICENSE-EXPO); each ported file names its source."
     "gpui-pre-ios|||Some patches port code from [Tauri](https://github.com/tauri-apps/plugins-workspace) (Copyright the Tauri Programme within The Commons Conservancy), under the Apache License 2.0 (Tauri is Apache-2.0 OR MIT); each ported file names its source."
+    "gpui-pre-windows|MIT|third_party/winui/LICENSE:LICENSE-WINUI|Some patches take values from [microsoft-ui-xaml](https://github.com/microsoft/microsoft-ui-xaml) (Copyright (c) Microsoft Corporation), under the MIT License (see LICENSE-WINUI); each such file names its source."
     "gpui-pre-web|||Some patches port code from [page-lifecycle](https://github.com/GoogleChromeLabs/page-lifecycle) (Copyright 2018 Google Inc.), under the Apache License 2.0; each ported file names its source."
 )
 

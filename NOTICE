@@ -77,6 +77,13 @@ parallax-gpui-wgpu (patch 0151, shaders_material.wgsl and wgpu_renderer/backdrop
 blur pyramid of the owner's glass shader (private) @ 8bba8d9, the Parallax owner's own code, contributed under the
 Apache License 2.0 (third_party/owner-glass/PORTED.md).
 
+parallax-gpui-windows (patch 0153, material.hlsl) includes the material shader of the owner's glass
+shader (private) @ 8bba8d9, the Parallax owner's own code, contributed under the Apache License 2.0
+(third_party/owner-glass/PORTED.md). Its tests include the acrylic recipe's values from
+microsoft/microsoft-ui-xaml (https://github.com/microsoft/microsoft-ui-xaml) @ d953343, licensed under
+the MIT License (LICENSE-WINUI in parallax-gpui-windows, third_party/winui/LICENSE). Copyright (c)
+Microsoft Corporation.
+
 parallax-gpui-windows includes code ported from winit (https://github.com/rust-windowing/winit)
 v0.30.13, its Windows touch and pen (WM_POINTER) handling (patch 0021), licensed under the Apache
 License 2.0. Copyright the winit contributors.
