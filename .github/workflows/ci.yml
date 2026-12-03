@@ -119,9 +119,12 @@ jobs:
               cargo clippy --workspace --all-targets -- -D warnings
               cargo test --workspace
             core: |
-              # Patch 0153's backdrop rows and GPU timing table, drawn by the Direct3D 11 renderer offscreen on the
-              # runner's adapter (WARP) (docs/material-directx.md).
+              # Patch 0153's backdrop rows against the shared goldens (copied beside the fork crates, where the rows
+              # read them) and its GPU timing table, drawn by the Direct3D 11 renderer offscreen on the runner's WARP;
+              # then glass panels in a window, screenshot through touch-inject (docs/material-directx.md).
+              cp -r goldens build/goldens
               cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-windows --features test-support --lib directx_backdrop --target-dir target/parallax-gpui -- --nocapture --test-threads=1
+              scripts/windows-backdrop-check.sh
           - target: macos
             os: macos-latest
             checks: |
@@ -170,6 +173,13 @@ jobs:
       - run: ${{ matrix.checks }}
       - if: needs.changes.outputs.core == 'true' && matrix.core
         run: ${{ matrix.core }}
+      # The Windows row's backdrop screenshots and logs (scripts/windows-backdrop-check.sh).
+      - if: always() && matrix.target == 'windows' && needs.changes.outputs.core == 'true'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: backdrop-windows
+          path: target/backdrop-windows/
+          if-no-files-found: ignore
       # The published libraries resolve parallax-gpui* from crates.io, so they package only once the pinned fork
       # version is published (docs/gpui-fork-crates.md#publishing). Not yet published: a warning on pull requests and
       # other branches, a failure on main and release tags (v*). publish-fork.sh exits 1 for "not published"; any other

@@ -1,16 +1,18 @@
 Backdrop materials on Direct3D 11: glass and frost drawn from what is behind an element.
 
-What: the Direct3D 11 renderer draws `PrimitiveBatch::Backdrops` (patch 0150). A batch copies the union of its
-backdrops' reach rects from the back buffer into a scratch texture (`CopySubresourceRegion`, only that rect), builds
-the copy's blur pyramid by drawing each mip level from the one above (a Dual Kawase step per level, render-target
-switches, no depth), rebinds the back buffer and depth, and draws every backdrop of the batch in one instanced draw at
-the batch's depth. The material shader is `material.hlsl`, ported from the owner's glass shader (private) @ 8bba8d9
-(the Parallax owner's own code, contributed under Apache-2.0): per-corner rounded box with its analytic normal, the
-bezel's height profile (circular arc to squircle), Snell at two faces plus the air gap, dispersion, frost as a tent
-on the two nearest pyramid levels with grain, saturation, luminosity, milk, stain, the dark rim and the rim light. The
-Blur tier draws frost, tint, saturation and luminosity only. It is included at the end of `shaders.hlsl` and compiled
-by build.rs as two more modules (`backdrop_material`, `backdrop_pyramid`), SM 4.1 like the rest of the file, so the
-Blur tier also runs on feature level 10_1.
+What: the Direct3D 11 renderer draws `PrimitiveBatch::Backdrops` (patch 0150) the way patch 0151 draws them on
+wgpu, held to the same golden set (`gpui::material_goldens`, docs/material-goldens.md). A batch copies the union of
+its backdrops' reach rects from the back buffer into its pyramid texture (`CopySubresourceRegion`, only that rect,
+its origin on the grid of the deepest level), builds the levels its frost reads by drawing each mip level from the one
+above (a Dual Kawase step per level, render-target switches, no depth), rebinds the back buffer and depth, and draws
+every backdrop of the batch in one instanced draw at the batch's depth. The material shader is `material.hlsl`,
+ported from the owner's glass shader (private) @ 8bba8d9 (the Parallax owner's own code, contributed under
+Apache-2.0) line for line as 0151's `shaders_material.wgsl`: per-corner rounded box with its analytic normal, the
+bezel's height profile (circular arc to squircle), Snell at two faces plus the air gap, dispersion, frost as a tent on
+the two nearest pyramid levels with pcg2d grain, saturation, luminosity, milk, stain, the dark rim and the rim light.
+The Blur tier draws frost, tint, saturation and luminosity only. It is included at the end of `shaders.hlsl` and
+compiled by build.rs as two more modules (`backdrop_material`, `backdrop_pyramid`), SM 4.1 like the rest of the file,
+so the Blur tier also runs on feature level 10_1.
 
 Depth and the opaque pass: the opaque pass draws ahead of every batch, so an opaque quad painted over a backdrop
 would already be in the back buffer when the backdrop copies it and bleed into its blur. The opaque pass now stops at
@@ -18,15 +20,16 @@ the first backdrop batch (`opaque_quad_limit` in `GlobalParams`, one of its padd
 their own batch. Depth needs nothing else on Direct3D 11: the depth buffer stays bound across the copy and the pyramid
 passes, which bind none.
 
-Cost: the pyramid texture is the target's size with its mip views, made once per target size; nothing is allocated
-per frame. A batch whose content behind is unchanged skips the copy and the blur: the renderer hashes the instance
-rows of every batch drawn before it (only in frames with backdrops) and the pyramid keeps the key it was built from.
-Paths and native view holes make a frame's key unknown, so such frames capture again.
+Cost: one pyramid texture per backdrop batch of a frame, in granules of 128 px with its mip views, kept across
+frames and grown only when a capture doesn't fit; nothing is allocated per frame once they fit. A batch whose content
+behind is unchanged skips the copy and the blur: the renderer hashes the instance rows of every batch drawn before
+it (only in frames with backdrops) and each pyramid keeps the key it was built from. Paths and native view holes make
+a frame's key unknown, so such frames capture again.
 
 `DirectXRenderer::gpu_tier` (and the window's `PlatformWindow::gpu_tier`) reports `High` on a hardware adapter at
 feature level 11_0 and up, `Low` on WARP and feature level 10_1. The decisions are plain values in
-`backdrop_plan.rs`, tested on any host (`scripts/patch-test.sh`'s `windows-pure`); the drawing rows and a GPU timing
-table run on Windows (`directx_backdrop/tests.rs`, CI's windows row).
+`backdrop_plan.rs`, tested on any host (`scripts/patch-test.sh`'s `windows-pure`); the golden rows, an acrylic
+parameter row, pyramid reuse and a GPU timing table run on Windows (`directx_backdrop/tests.rs`, CI's windows row).
 
 Why a patch: the renderer's batch loop, its opaque pass and its shaders are GPUI's own. New code is in new files
 (`material.hlsl`, `directx_backdrop.rs`, `backdrop_plan.rs`); the upstream files get small hooks.
@@ -57,10 +60,10 @@ index ab50859..275a890 100644
          let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
 diff --git b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
 new file mode 100644
-index 0000000..9122dd4
+index 0000000..49d0b78
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,295 @@
 +//! What the Direct3D 11 renderer decides about backdrop materials, as plain values: the GPU tier, where the opaque
 +//! pass stops, the rect a batch captures, how deep its blur pyramid goes, and whether a pyramid can be reused.
 +//! `directx_backdrop.rs` acts on these. Plain `gpui` and `std` only, so its rows run on any host
@@ -71,6 +74,8 @@ index 0000000..9122dd4
 +/// The deepest pyramid level below the captured image, as the owner's glass shader (private) @ 8bba8d9 caps its
 +/// pyramid (`engine.ts`: `Math.min(7, …)`).
 +pub(crate) const MAX_LEVELS: u32 = 7;
++/// Pyramid textures grow in whole granules, so every level is exactly half the one above.
++pub(crate) const PYRAMID_GRANULE: u32 = 1 << MAX_LEVELS;
 +
 +/// What a Direct3D 11 device draws of a backdrop material ([`gpui::tier`]'s GPU input): feature level 11_0 on a
 +/// hardware adapter draws everything; WARP and other software adapters, and feature level 10_1, draw blur only.
@@ -108,47 +113,56 @@ index 0000000..9122dd4
 +    pub(crate) levels: u32,
 +}
 +
-+/// The union of the batch's reach rects (bounds plus blur and bend), rounded out to whole pixels and clipped to the
-+/// target; `None` when it misses the target or the target has no room for a level below. The pyramid goes as deep as
-+/// the owner's does for an image this size, but no deeper than `max_levels`.
-+pub(crate) fn capture(
-+    backdrops: &[PaintBackdrop],
-+    target: [u32; 2],
-+    max_levels: u32,
-+) -> Option<Capture> {
-+    if max_levels == 0 {
-+        return None;
++/// The levels a blur radius (device pixels) reads: the shader mixes levels `floor(lod)` and `floor(lod) + 1`. The
++/// same rule as patch 0151's, so both renderers build the same pyramid.
++pub(crate) fn levels_for(frost: f32) -> u32 {
++    if frost < 0.5 {
++        return 0;
 +    }
++    let lod = (frost.log2() - 0.9).max(0.0);
++    (lod.floor() as u32 + 2).min(MAX_LEVELS)
++}
++
++/// What a batch captures: the union of its reach rects (bounds plus blur and bend) clipped to the target, rounded
++/// out to whole pixels, the origin on the grid of its deepest level so a pane moving over a still backdrop builds
++/// the same pyramid; levels for its deepest frost. `None` when none of it is on the target.
++pub(crate) fn capture(backdrops: &[PaintBackdrop], target: [u32; 2]) -> Option<Capture> {
 +    let reach = backdrops
 +        .iter()
 +        .map(PaintBackdrop::reach_bounds)
 +        .reduce(|a, b| a.union(&b))?;
-+    let lower = |value: f32, limit: u32| (value.floor().max(0.) as u32).min(limit);
-+    let upper = |value: f32, limit: u32| (value.ceil().max(0.) as u32).min(limit);
-+    let left = lower(reach.origin.x.0, target[0]);
-+    let top = lower(reach.origin.y.0, target[1]);
-+    let right = upper(reach.origin.x.0 + reach.size.width.0, target[0]);
-+    let bottom = upper(reach.origin.y.0 + reach.size.height.0, target[1]);
-+    if right <= left || bottom <= top {
-+        return None;
-+    }
-+    let size = [right - left, bottom - top];
-+    let levels = size[0]
-+        .min(size[1])
-+        .ilog2()
-+        .saturating_sub(1)
-+        .clamp(1, max_levels);
-+    Some(Capture {
-+        origin: [left, top],
-+        size,
++    let levels = levels_for(
++        backdrops
++            .iter()
++            .map(|backdrop| backdrop.material.frost)
++            .fold(0., f32::max),
++    );
++    let grid = 1u32 << levels;
++    let [width, height] = target.map(|v| v as f32);
++    let left = reach.origin.x.0.clamp(0., width).floor() as u32;
++    let top = reach.origin.y.0.clamp(0., height).floor() as u32;
++    let right = (reach.origin.x.0 + reach.size.width.0)
++        .clamp(0., width)
++        .ceil() as u32;
++    let bottom = (reach.origin.y.0 + reach.size.height.0)
++        .clamp(0., height)
++        .ceil() as u32;
++    let origin = [left / grid * grid, top / grid * grid];
++    (right > left && bottom > top).then_some(Capture {
++        origin,
++        size: [right - origin[0], bottom - origin[1]],
 +        levels,
 +    })
 +}
 +
-+/// How many mip levels the pyramid texture of a target this size has: level 0 plus up to [`MAX_LEVELS`], as many as
-+/// Direct3D allows for the size.
-+pub(crate) fn pyramid_mips(target: [u32; 2]) -> u32 {
-+    (target[0].max(target[1]).max(1).ilog2() + 1).min(MAX_LEVELS + 1)
++/// Captured texels at a level: each level halves the one above, rounding up.
++pub(crate) fn level_extent(size: u32, level: u32) -> u32 {
++    size.div_ceil(1 << level)
++}
++
++/// A pyramid texture's size for a capture: whole granules.
++pub(crate) fn pyramid_extent(size: [u32; 2]) -> [u32; 2] {
++    size.map(|v| v.next_multiple_of(PYRAMID_GRANULE))
 +}
 +
 +/// Whether a batch has to capture and blur again. The pyramid keeps the key of what it was built from, a hash of
@@ -238,120 +252,95 @@ index 0000000..9122dd4
 +    }
 +
 +    #[test]
++    fn levels_cover_the_frost() {
++        // (name, frost in device pixels, levels built). The shader reads levels floor(lod) and floor(lod) + 1.
++        let rows = [
++            ("no frost: none", 0., 0),
++            ("half a pixel reads levels 0 and 1", 0.5, 2),
++            ("12 px reads levels 2 and 3", 12., 4),
++            ("a huge radius stops at seven", 4000., MAX_LEVELS),
++        ];
++        for (name, frost, expected) in rows {
++            assert_eq!(levels_for(frost), expected, "{name}");
++        }
++    }
++
++    #[test]
 +    fn a_batch_captures_its_reach_inside_the_target() {
-+        // (name, backdrops, target, max levels, capture). Reach is bounds grown by frost (frosted has no depth).
++        // (name, backdrops, target, capture). Reach is bounds grown by frost (frosted has no depth).
 +        let rows = [
 +            (
-+                "one panel: bounds plus frost",
++                "one panel: bounds plus frost, origin on the level grid",
 +                vec![backdrop(100., 100., 200., 100., 10.)],
 +                [800, 600],
-+                MAX_LEVELS,
 +                Some(Capture {
-+                    origin: [90, 90],
-+                    size: [220, 120],
-+                    levels: 5,
++                    origin: [80, 80],
++                    size: [230, 130],
++                    levels: 4,
 +                }),
 +            ),
 +            (
-+                "two panels: their union",
++                "two panels: their union, the deepest frost",
 +                vec![
 +                    backdrop(100., 100., 100., 100., 0.),
-+                    backdrop(300., 250., 50., 50., 0.),
++                    backdrop(300., 250., 50., 50., 1.),
 +                ],
 +                [800, 600],
-+                MAX_LEVELS,
 +                Some(Capture {
 +                    origin: [100, 100],
-+                    size: [250, 200],
-+                    levels: 6,
++                    size: [251, 201],
++                    levels: 2,
 +                }),
 +            ),
 +            (
-+                "fractions round outwards",
++                "no frost: whole pixels only",
 +                vec![backdrop(10.5, 10.25, 20., 20., 0.)],
 +                [800, 600],
-+                MAX_LEVELS,
 +                Some(Capture {
 +                    origin: [10, 10],
 +                    size: [21, 21],
-+                    levels: 3,
++                    levels: 0,
 +                }),
 +            ),
 +            (
 +                "clipped to the target",
 +                vec![backdrop(-50., 550., 200., 100., 0.)],
 +                [800, 600],
-+                MAX_LEVELS,
 +                Some(Capture {
 +                    origin: [0, 550],
 +                    size: [150, 50],
-+                    levels: 4,
++                    levels: 0,
 +                }),
 +            ),
 +            (
 +                "off the target: nothing",
 +                vec![backdrop(900., 0., 50., 50., 0.)],
 +                [800, 600],
-+                MAX_LEVELS,
 +                None,
-+            ),
-+            (
-+                "no room for a level: nothing",
-+                vec![backdrop(0., 0., 1., 1., 0.)],
-+                [1, 1],
-+                0,
-+                None,
-+            ),
-+            (
-+                "a big capture stops at seven levels",
-+                vec![backdrop(0., 0., 4096., 4096., 0.)],
-+                [4096, 4096],
-+                MAX_LEVELS,
-+                Some(Capture {
-+                    origin: [0, 0],
-+                    size: [4096, 4096],
-+                    levels: 7,
-+                }),
-+            ),
-+            (
-+                "a small texture caps the levels",
-+                vec![backdrop(0., 0., 400., 400., 0.)],
-+                [400, 400],
-+                3,
-+                Some(Capture {
-+                    origin: [0, 0],
-+                    size: [400, 400],
-+                    levels: 3,
-+                }),
-+            ),
-+            (
-+                "a sliver still has one level",
-+                vec![backdrop(0., 0., 300., 1., 0.)],
-+                [800, 600],
-+                MAX_LEVELS,
-+                Some(Capture {
-+                    origin: [0, 0],
-+                    size: [300, 1],
-+                    levels: 1,
-+                }),
 +            ),
 +        ];
-+        for (name, backdrops, target, max_levels, expected) in rows {
-+            assert_eq!(capture(&backdrops, target, max_levels), expected, "{name}");
++        for (name, backdrops, target, expected) in rows {
++            assert_eq!(capture(&backdrops, target), expected, "{name}");
 +        }
 +    }
 +
 +    #[test]
-+    fn the_pyramid_texture_has_room_for_every_level() {
-+        // (name, target, mips).
++    fn pyramids_grow_in_granules_and_levels_halve() {
++        // (name, captured size, pyramid size).
 +        let rows = [
-+            ("a window: level 0 and seven below", [1280, 800], 8),
-+            ("a narrow window keeps its long side's mips", [1280, 2], 8),
-+            ("a tiny window: what fits", [8, 8], 4),
-+            ("one pixel: level 0 only", [1, 1], 1),
++            ("a small capture takes one granule", [10, 200], [128, 256]),
++            ("a granule exactly", [128, 128], [128, 128]),
 +        ];
-+        for (name, target, expected) in rows {
-+            assert_eq!(pyramid_mips(target), expected, "{name}");
++        for (name, size, expected) in rows {
++            assert_eq!(pyramid_extent(size), expected, "{name}");
++        }
++        // (name, size, level, texels).
++        let rows = [
++            ("level 0 is the capture", 230, 0, 230),
++            ("odd sizes round up", 230, 3, 29),
++        ];
++        for (name, size, level, expected) in rows {
++            assert_eq!(level_extent(size, level), expected, "{name}");
 +        }
 +    }
 +
@@ -372,30 +361,29 @@ index 0000000..9122dd4
 +}
 diff --git b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
 new file mode 100644
-index 0000000..6010062
+index 0000000..580f3c1
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-@@ -0,0 +1,530 @@
+@@ -0,0 +1,347 @@
 +//! Backdrop rows drawn by the real renderer into an offscreen composition swap chain (never presented, no window) on
 +//! the machine's first Direct3D 11 adapter: WARP ("Microsoft Basic Render Driver") on CI's runners. Run with
-+//! `cargo test -p parallax-gpui-windows --features test-support --lib directx_backdrop` (docs/material-directx.md).
++//! `cargo test -p parallax-gpui-windows --features test-support --lib directx_backdrop`, with the repository's
++//! `goldens/` copied beside the fork crates (docs/material-directx.md).
 +
 +use super::*;
 +// The glob above brings in gpui's own `test` attribute, which expands into this one.
 +use core::prelude::v1::test;
++use gpui::material_goldens::{GOLDEN_SIZE, check_golden, golden_backdrop, golden_scene};
 +use gpui::{
 +    BackdropMaterial, Background, ContentMask, CornerShape, Corners, Edges, MaterialTier, Quad,
 +    point, size,
 +};
 +use windows::Win32::Foundation::S_OK;
 +
-+const SIZE: [u32; 2] = [256, 160];
 +const RED: Hsla = hsla(0., 1., 0.5, 1.);
 +const YELLOW: Hsla = hsla(1. / 6., 1., 0.5, 1.);
 +const GREEN: Hsla = hsla(1. / 3., 1., 0.5, 1.);
 +const BLUE: Hsla = hsla(2. / 3., 1., 0.5, 1.);
-+/// The panel every row puts its glass in: centred, 128 × 80, corner radius 16.
-+const PANEL: [f32; 4] = [64., 40., 128., 80.];
 +
 +fn renderer(target: [u32; 2]) -> Result<DirectXRenderer> {
 +    let directx_devices = DirectXDevices::new()?;
@@ -421,6 +409,15 @@ index 0000000..6010062
 +    })
 +}
 +
++fn golden_renderer() -> Result<DirectXRenderer> {
++    renderer([GOLDEN_SIZE.width.0 as u32, GOLDEN_SIZE.height.0 as u32])
++}
++
++/// The shared golden set, `goldens/material/` in the Parallax repository, copied beside the fork crates.
++fn goldens() -> std::path::PathBuf {
++    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../goldens/material")
++}
++
 +fn bounds(rect: [f32; 4]) -> Bounds<ScaledPixels> {
 +    Bounds::new(
 +        point(ScaledPixels(rect[0]), ScaledPixels(rect[1])),
@@ -444,15 +441,10 @@ index 0000000..6010062
 +    }
 +}
 +
-+fn glass(
-+    rect: [f32; 4],
-+    material: BackdropMaterial,
-+    tier: MaterialTier,
-+    target: [u32; 2],
-+) -> PaintBackdrop {
++fn glass(rect: [f32; 4], material: BackdropMaterial, target: [u32; 2]) -> PaintBackdrop {
 +    PaintBackdrop {
 +        order: 0,
-+        tier,
++        tier: MaterialTier::Full,
 +        corner_shape: CornerShape::Circular,
 +        bounds: bounds(rect),
 +        content_mask: whole_target(target),
@@ -469,261 +461,80 @@ index 0000000..6010062
 +    }
 +}
 +
-+/// The stripes with one backdrop over them, drawn.
-+fn draw(renderer: &mut DirectXRenderer, backdrop: PaintBackdrop) -> Result<image::RgbaImage> {
-+    let mut scene = Scene::default();
-+    stripes(&mut scene, SIZE);
-+    scene.insert_primitive(backdrop);
-+    scene.finish();
-+    renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)
-+}
-+
-+fn pixel(image: &image::RgbaImage, x: u32, y: u32) -> [i32; 3] {
-+    let [r, g, b, _] = image.get_pixel(x, y).0;
-+    [r as i32, g as i32, b as i32]
-+}
-+
-+fn near(actual: [i32; 3], expected: [i32; 3], tolerance: i32) -> bool {
-+    actual
-+        .iter()
-+        .zip(expected)
-+        .all(|(a, e)| (a - e).abs() <= tolerance)
-+}
-+
-+/// Pixels of row `y` inside the panel's bezel band (its first 20 px from the left edge) that differ from the stripes.
-+fn bent_pixels(image: &image::RgbaImage, plain: &image::RgbaImage, y: u32) -> usize {
-+    (PANEL[0] as u32 + 1..PANEL[0] as u32 + 20)
-+        .filter(|&x| !near(pixel(image, x, y), pixel(plain, x, y), 8))
-+        .count()
-+}
-+
-+fn brightness(image: &image::RgbaImage, xs: Range<u32>, y: u32) -> i32 {
-+    xs.map(|x| pixel(image, x, y).iter().sum::<i32>()).sum()
-+}
-+
++/// Every row of the golden set every renderer is held to (patch 0151's `material_goldens`).
 +#[test]
-+fn backdrop_materials_draw_their_rows() -> Result<()> {
-+    use MaterialTier::{Blur, Full};
-+    let mut renderer = renderer(SIZE)?;
-+    let plain = {
-+        let mut scene = Scene::default();
-+        stripes(&mut scene, SIZE);
-+        scene.finish();
-+        renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?
-+    };
-+    let centre = (128, 80);
-+    let stripe = pixel(&plain, centre.0, centre.1);
-+    let image = |renderer: &mut DirectXRenderer, material, tier| {
-+        draw(renderer, glass(PANEL, material, tier, SIZE))
-+    };
-+
-+    // (name, check). One row per thing the material does; each draws the stripes under the panel.
-+    type Row<'a> = (
-+        &'a str,
-+        Box<dyn Fn(&mut DirectXRenderer) -> Result<bool> + 'a>,
-+    );
-+    let rows: Vec<Row> = vec![
-+        (
-+            "frost blurs the stripes to their mean",
-+            Box::new(|r| {
-+                let frosted = image(r, BackdropMaterial::frosted(48.).grain(0.), Full)?;
-+                Ok(near(
-+                    pixel(&frosted, centre.0, centre.1),
-+                    [128, 128, 64],
-+                    24,
-+                ))
-+            }),
-+        ),
-+        (
-+            "clear glass shows the stripes sharp in its middle",
-+            Box::new(|r| {
-+                let clear = image(r, BackdropMaterial::clear(), Full)?;
-+                Ok(near(pixel(&clear, centre.0, centre.1), stripe, 4))
-+            }),
-+        ),
-+        (
-+            "the bezel bends the backdrop",
-+            Box::new(|r| {
-+                let lens = image(
-+                    r,
-+                    BackdropMaterial::clear().bezel(20.).depth(14.).soft(0.),
-+                    Full,
-+                )?;
-+                Ok(bent_pixels(&lens, &plain, centre.1) >= 5)
-+            }),
-+        ),
-+        (
-+            "rim light brightens the edge",
-+            Box::new(|r| {
-+                let lit = image(r, BackdropMaterial::clear(), Full)?;
-+                let unlit = image(r, BackdropMaterial::clear().shine(0.), Full)?;
-+                let top = PANEL[1] as u32 + 1;
-+                Ok(brightness(&lit, 80..176, top) > brightness(&unlit, 80..176, top))
-+            }),
-+        ),
-+        (
-+            "grain jitters frost",
-+            Box::new(|r| {
-+                let smooth = image(r, BackdropMaterial::frosted(48.).grain(0.), Full)?;
-+                let sanded = image(r, BackdropMaterial::frosted(48.).grain(1.), Full)?;
-+                Ok((100..156).any(|x| pixel(&smooth, x, centre.1) != pixel(&sanded, x, centre.1)))
-+            }),
-+        ),
-+        (
-+            "saturation 0 leaves grey",
-+            Box::new(|r| {
-+                let grey = image(r, BackdropMaterial::clear().saturation(0.), Full)?;
-+                let [red, green, blue] = pixel(&grey, centre.0, centre.1);
-+                Ok((red - green).abs() <= 2 && (green - blue).abs() <= 2)
-+            }),
-+        ),
-+        (
-+            "luminosity takes the tint's lightness",
-+            Box::new(|r| {
-+                let material = BackdropMaterial::frosted(0.)
-+                    .luminosity(1.)
-+                    .tint(hsla(0., 0., 0., 1.));
-+                let dark = image(r, material, Full)?;
-+                Ok(pixel(&dark, centre.0, centre.1)
-+                    .iter()
-+                    .all(|&channel| channel <= 8))
-+            }),
-+        ),
-+        (
-+            "milk mixes in the tint",
-+            Box::new(|r| {
-+                let material = BackdropMaterial::clear()
-+                    .saturation(1.)
-+                    .milk(1.)
-+                    .tint(hsla(0., 0., 1., 1.));
-+                let milky = image(r, material, Full)?;
-+                Ok(near(pixel(&milky, centre.0, centre.1), [255, 255, 255], 4))
-+            }),
-+        ),
-+        (
-+            "the Blur tier ignores the bezel and the rim",
-+            Box::new(|r| {
-+                let glass = image(r, BackdropMaterial::glass(), Blur)?;
-+                // Only fields the Blur tier ignores change; depth and frost set the reach, so they stay.
-+                let flat = BackdropMaterial::glass()
-+                    .bezel(0.)
-+                    .soft(0.)
-+                    .ior(1.)
-+                    .edge(0.)
-+                    .shine(0.)
-+                    .dispersion(0.2);
-+                Ok(glass == image(r, flat, Blur)?)
-+            }),
-+        ),
-+        (
-+            "the Blur tier still frosts",
-+            Box::new(|r| {
-+                let frosted = image(r, BackdropMaterial::frosted(48.).grain(0.), Blur)?;
-+                Ok(near(
-+                    pixel(&frosted, centre.0, centre.1),
-+                    [128, 128, 64],
-+                    24,
-+                ))
-+            }),
-+        ),
-+        (
-+            "opacity 0 shows the stripes",
-+            Box::new(|r| {
-+                let hidden = image(r, BackdropMaterial::glass().opacity(0.), Full)?;
-+                Ok(hidden == plain)
-+            }),
-+        ),
-+        (
-+            "outside its rounded corner the glass draws nothing",
-+            Box::new(|r| {
-+                let frosted = image(r, BackdropMaterial::frosted(48.), Full)?;
-+                Ok(pixel(&frosted, PANEL[0] as u32, PANEL[1] as u32)
-+                    == pixel(&plain, PANEL[0] as u32, PANEL[1] as u32))
-+            }),
-+        ),
-+        (
-+            // Values from microsoft-ui-xaml @ d953343 (MIT, third_party/winui): AcrylicInAppFillColorDefaultBrush
-+            // (light): TintColor #FCFCFC, TintOpacity 0, TintLuminosityOpacity 0.85, FallbackColor #F9F9F9, and
-+            // AcrylicBrush.h's blur 30, as a parameter row of the same material.
-+            "an acrylic row lightens the stripes and keeps their hue",
-+            Box::new(|r| {
-+                let acrylic = BackdropMaterial::frosted(30.)
-+                    .grain(0.)
-+                    .milk(0.)
-+                    .luminosity(0.85)
-+                    .tint(hsla(0., 0., 252. / 255., 1.))
-+                    .fallback(hsla(0., 0., 249. / 255., 1.));
-+                let [red, green, blue] = pixel(&image(r, acrylic, Full)?, centre.0, centre.1);
-+                Ok(red.min(green) > 200 && blue < red.min(green))
-+            }),
-+        ),
-+    ];
-+    let failed: Vec<String> = rows
-+        .iter()
-+        .filter_map(|(name, check)| match check(&mut renderer) {
-+            Ok(true) => None,
-+            Ok(false) => Some(name.to_string()),
-+            Err(error) => Some(format!("{name}: {error:#}")),
-+        })
-+        .collect();
-+    anyhow::ensure!(failed.is_empty(), "rows failed: {failed:?}");
++fn backdrop_golden_rows() -> Result<()> {
++    let mut renderer = golden_renderer()?;
++    let mut failures = Vec::new();
++    for (name, scene) in gpui::material_goldens::golden_rows() {
++        let image = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
++        match check_golden(&goldens(), name, &image) {
++            Ok(diff) => println!("golden {name}: {diff:?}"),
++            Err(failure) => failures.push(failure),
++        }
++    }
++    anyhow::ensure!(failures.is_empty(), "{failures:#?}");
 +    Ok(())
 +}
 +
-+/// What the opaque pass drew would already be in the target when the backdrop copies it; quads painted over the glass
-+/// must draw after it instead.
++/// The Windows 11 acrylic recipe as a parameter row of the same material. Values from microsoft-ui-xaml @ d953343
++/// (MIT, third_party/winui): AcrylicInAppFillColorDefaultBrush (light): TintColor #FCFCFC, TintOpacity 0,
++/// TintLuminosityOpacity 0.85, FallbackColor #F9F9F9; AcrylicBrush.h's blur radius 30.
 +#[test]
-+fn an_opaque_quad_painted_over_glass_does_not_bleed_into_it() -> Result<()> {
-+    let mut renderer = renderer(SIZE)?;
-+    let mut scene = Scene::default();
-+    scene.insert_primitive(quad([0., 0., SIZE[0] as f32, SIZE[1] as f32], BLUE, SIZE));
-+    scene.insert_primitive(glass(
-+        PANEL,
-+        BackdropMaterial::frosted(24.),
-+        MaterialTier::Full,
-+        SIZE,
-+    ));
-+    // Left of the panel, inside its reach, painted after it.
-+    scene.insert_primitive(quad([40., 40., 20., 80.], RED, SIZE));
-+    scene.finish();
-+    let image = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
-+    // (name, pixel, expected colour, tolerance).
++fn an_acrylic_row_lightens_the_backdrop_and_keeps_its_hue() -> Result<()> {
++    let acrylic = BackdropMaterial::frosted(30.)
++        .grain(0.)
++        .milk(0.)
++        .luminosity(0.85)
++        .tint(hsla(0., 0., 252. / 255., 1.))
++        .fallback(hsla(0., 0., 249. / 255., 1.));
++    let mut renderer = golden_renderer()?;
++    let plain = renderer.render_to_image(
++        &golden_scene(
++            &[],
++            golden_backdrop(acrylic.opacity(0.), MaterialTier::Full),
++            &[],
++        ),
++        WindowBackgroundAppearance::Opaque,
++    )?;
++    let image = renderer.render_to_image(
++        &golden_scene(&[], golden_backdrop(acrylic, MaterialTier::Full), &[]),
++        WindowBackgroundAppearance::Opaque,
++    )?;
++    let luma = |[r, g, b, _]: [u8; 4]| 0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32;
++    // Over the stripes, inside the pane: (name, holds).
++    let [r, g, b, _] = image.get_pixel(80, 35).0;
 +    let rows = [
 +        (
-+            "the glass's left edge stays blue",
-+            (66, 80),
-+            [0, 0, 255],
-+            12,
++            "lighter than what is behind",
++            luma(image.get_pixel(80, 35).0) > luma(plain.get_pixel(80, 35).0),
 +        ),
-+        ("the glass's middle stays blue", (128, 80), [0, 0, 255], 12),
 +        (
-+            "the quad over the glass's reach is drawn",
-+            (50, 80),
-+            [255, 0, 0],
-+            2,
++            "near the tint's lightness",
++            luma(image.get_pixel(80, 35).0) > 200.,
++        ),
++        (
++            "not grey: some hue stays",
++            r.max(g).max(b) - r.min(g).min(b) > 4,
 +        ),
 +    ];
-+    for (name, (x, y), expected, tolerance) in rows {
-+        let actual = pixel(&image, x, y);
-+        anyhow::ensure!(
-+            near(actual, expected, tolerance),
-+            "{name}: {actual:?}, expected {expected:?}"
-+        );
++    for (name, holds) in rows {
++        anyhow::ensure!(holds, "{name}");
 +    }
 +    Ok(())
 +}
 +
 +#[test]
 +fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
++    const SIZE: [u32; 2] = [256, 160];
 +    let mut renderer = renderer(SIZE)?;
 +    let scene_with = |first_stripe: Hsla| {
 +        let mut scene = Scene::default();
 +        stripes(&mut scene, SIZE);
 +        scene.insert_primitive(quad([64., 40., 8., 80.], first_stripe, SIZE));
 +        scene.insert_primitive(glass(
-+            PANEL,
++            [64., 40., 128., 80.],
 +            BackdropMaterial::glass(),
-+            MaterialTier::Full,
 +            SIZE,
 +        ));
 +        scene.finish();
@@ -733,8 +544,8 @@ index 0000000..6010062
 +        renderer
 +            .pipelines
 +            .backdrops
-+            .pyramid
-+            .as_ref()
++            .pyramids
++            .first()
 +            .and_then(|p| p.built)
 +    };
 +    let first = renderer.render_to_image(&scene_with(RED), WindowBackgroundAppearance::Opaque)?;
@@ -782,12 +593,7 @@ index 0000000..6010062
 +        for panel in 0..panels {
 +            let (column, row) = ((panel % 5) as f32, (panel / 5) as f32);
 +            let rect = [40. + column * 245., 120. + row * 330., 220., 140.];
-+            scene.insert_primitive(glass(
-+                rect,
-+                BackdropMaterial::glass(),
-+                MaterialTier::Full,
-+                TARGET,
-+            ));
++            scene.insert_primitive(glass(rect, BackdropMaterial::glass(), TARGET));
 +        }
 +        scene.finish();
 +        scene
@@ -908,25 +714,26 @@ index 0000000..6010062
 +}
 diff --git b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
 new file mode 100644
-index 0000000..24d6c9f
+index 0000000..4865f39
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,437 @@
 +//! Backdrop materials on Direct3D 11 (patch 0153): a batch of backdrops copies the part of the back buffer it reads
-+//! into a scratch texture, builds that copy's blur pyramid by drawing into each mip level in turn, and draws its
-+//! materials from the pyramid (`material.hlsl`, ported from the owner's glass shader (private) @ 8bba8d9). The
-+//! decisions are plain values in `backdrop_plan.rs`. docs/material-directx.md.
++//! into its pyramid texture, builds the copy's blur pyramid by drawing each mip level from the one above, and draws
++//! its materials from it (`material.hlsl`, ported from the owner's glass shader (private) @ 8bba8d9). The decisions
++//! are plain values in `backdrop_plan.rs`, the same rules as patch 0151's wgpu renderer. docs/material-directx.md.
 +//!
-+//! Cost rules: only the batch's reach rect is copied and blurred; the pyramid halves at every level, so blurring
-+//! happens on the downsampled copies; one pyramid serves the whole batch; a batch whose content behind is unchanged
-+//! since the pyramid was built skips the copy and the blur; textures and views are made once per target size.
++//! Cost rules: only the batch's reach rect is copied and blurred, and only the levels its frost reads are built; the
++//! levels halve, so blurring happens on downsampled copies; one pyramid serves the whole batch; a batch whose
++//! content behind is unchanged since its pyramid was built skips the copy and the blur; pyramids grow in granules
++//! and are kept across frames, so nothing is allocated per frame once they fit.
 +
 +use std::hash::{DefaultHasher, Hasher};
 +
 +use super::backdrop_plan::{self, MAX_LEVELS};
 +use super::*;
 +
-+/// Mip levels the pyramid can have: level 0 plus [`MAX_LEVELS`].
++/// Mip levels a pyramid has: level 0 plus [`MAX_LEVELS`].
 +const MIPS: usize = MAX_LEVELS as usize + 1;
 +
 +pub(super) struct BackdropPipelines {
@@ -935,13 +742,13 @@ index 0000000..24d6c9f
 +    pyramid_fragment: ID3D11PixelShader,
 +    pyramid_blend: ID3D11BlendState,
 +    params: Option<ID3D11Buffer>,
-+    pyramid: Option<Pyramid>,
++    /// One per backdrop batch of a frame, in batch order, kept across frames.
++    pyramids: Vec<Pyramid>,
 +}
 +
-+/// The scratch texture a batch captures into, level 0 the size of the target, and a view per mip level.
++/// A batch's pyramid texture, its level 0 the captured rect at the top-left, and a view per mip level.
 +struct Pyramid {
 +    size: [u32; 2],
-+    mips: u32,
 +    texture: ID3D11Texture2D,
 +    targets: [Option<ID3D11RenderTargetView>; MIPS],
 +    levels: [Option<ID3D11ShaderResourceView>; MIPS],
@@ -950,15 +757,15 @@ index 0000000..24d6c9f
 +    built: Option<u64>,
 +}
 +
-+/// `BackdropParams` in material.hlsl.
++/// `BackdropParams` in material.hlsl (patch 0151's `CaptureParams`).
 +#[derive(Clone, Copy, Debug, Default)]
 +#[repr(C)]
 +struct BackdropParams {
 +    origin: [f32; 2],
-+    extent: [f32; 2],
-+    texture_size: [f32; 2],
-+    levels: f32,
-+    level: f32,
++    size: [f32; 2],
++    valid: [f32; 2],
++    max_lod: f32,
++    pad: f32,
 +}
 +
 +impl BackdropPipelines {
@@ -985,7 +792,7 @@ index 0000000..24d6c9f
 +            pyramid_fragment,
 +            pyramid_blend: create_opaque_blend_state(device)?,
 +            params: create_constant_buffer::<BackdropParams>(device)?,
-+            pyramid: None,
++            pyramids: Vec::new(),
 +        })
 +    }
 +
@@ -1004,24 +811,38 @@ index 0000000..24d6c9f
 +}
 +
 +impl Pyramid {
-+    /// The pyramid for a target this size, made on the first backdrop and again when the target is resized.
-+    fn for_target<'a>(
-+        pyramid: &'a mut Option<Self>,
++    /// Batch `index`'s pyramid, grown when a capture doesn't fit it (never shrunk).
++    fn for_batch<'a>(
++        pyramids: &'a mut Vec<Self>,
++        index: usize,
 +        device: &ID3D11Device,
-+        size: [u32; 2],
++        extent: [u32; 2],
 +    ) -> Result<&'a mut Self> {
-+        if pyramid.as_ref().is_none_or(|pyramid| pyramid.size != size) {
-+            *pyramid = Some(Self::new(device, size)?);
++        let fits = pyramids
++            .get(index)
++            .is_some_and(|pyramid| pyramid.size[0] >= extent[0] && pyramid.size[1] >= extent[1]);
++        if !fits {
++            let size = match pyramids.get(index) {
++                Some(pyramid) => [
++                    extent[0].max(pyramid.size[0]),
++                    extent[1].max(pyramid.size[1]),
++                ],
++                None => extent,
++            };
++            let pyramid = Self::new(device, size)?;
++            match pyramids.get_mut(index) {
++                Some(slot) => *slot = pyramid,
++                None => pyramids.push(pyramid),
++            }
 +        }
-+        pyramid.as_mut().context("pyramid missing")
++        pyramids.get_mut(index).context("pyramid missing")
 +    }
 +
 +    fn new(device: &ID3D11Device, size: [u32; 2]) -> Result<Self> {
-+        let mips = backdrop_plan::pyramid_mips(size);
 +        let desc = D3D11_TEXTURE2D_DESC {
 +            Width: size[0],
 +            Height: size[1],
-+            MipLevels: mips,
++            MipLevels: MIPS as u32,
 +            ArraySize: 1,
 +            Format: RENDER_TARGET_FORMAT,
 +            SampleDesc: DXGI_SAMPLE_DESC {
@@ -1035,43 +856,42 @@ index 0000000..24d6c9f
 +        };
 +        let mut texture = None;
 +        unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture))? };
-+        let texture = texture.context("creating the backdrop pyramid")?;
++        let texture = texture.context("creating a backdrop pyramid")?;
 +        let mut targets: [Option<ID3D11RenderTargetView>; MIPS] = Default::default();
 +        let mut levels: [Option<ID3D11ShaderResourceView>; MIPS] = Default::default();
-+        for mip in 0..mips {
++        for mip in 0..MIPS {
 +            let target_desc = D3D11_RENDER_TARGET_VIEW_DESC {
 +                Format: RENDER_TARGET_FORMAT,
 +                ViewDimension: D3D11_RTV_DIMENSION_TEXTURE2D,
 +                Anonymous: D3D11_RENDER_TARGET_VIEW_DESC_0 {
-+                    Texture2D: D3D11_TEX2D_RTV { MipSlice: mip },
++                    Texture2D: D3D11_TEX2D_RTV {
++                        MipSlice: mip as u32,
++                    },
 +                },
 +            };
 +            unsafe {
 +                device.CreateRenderTargetView(
 +                    &texture,
 +                    Some(&target_desc),
-+                    Some(&mut targets[mip as usize]),
-+                )?
-+            };
-+            unsafe {
++                    Some(&mut targets[mip]),
++                )?;
 +                device.CreateShaderResourceView(
 +                    &texture,
-+                    Some(&level_view_desc(mip, 1)),
-+                    Some(&mut levels[mip as usize]),
-+                )?
-+            };
++                    Some(&level_view_desc(mip as u32, 1)),
++                    Some(&mut levels[mip]),
++                )?;
++            }
 +        }
 +        let mut all_levels = None;
 +        unsafe {
 +            device.CreateShaderResourceView(
 +                &texture,
-+                Some(&level_view_desc(0, mips)),
++                Some(&level_view_desc(0, MIPS as u32)),
 +                Some(&mut all_levels),
 +            )?
 +        };
 +        Ok(Self {
 +            size,
-+            mips,
 +            texture,
 +            targets,
 +            levels,
@@ -1094,10 +914,15 @@ index 0000000..24d6c9f
 +    }
 +}
 +
-+/// What has been drawn before the current batch, for the pyramid's key: a running hash of every batch's instance
-+/// rows, or `Uncacheable` once a batch drew something its rows don't describe. `Unused` when the scene has no backdrop,
-+/// so a frame without glass hashes nothing.
-+pub(super) enum Behind {
++/// What has been drawn before the current batch, for the pyramid's key, and how many backdrop batches came before.
++pub(super) struct Behind {
++    rows: Rows,
++    batch: usize,
++}
++
++/// A running hash of every drawn batch's instance rows, or `Uncacheable` once a batch drew something its rows don't
++/// describe. `Unused` when the scene has no backdrop, so a frame without glass hashes nothing.
++enum Rows {
 +    Unused,
 +    Hashed(DefaultHasher),
 +    Uncacheable,
@@ -1105,14 +930,17 @@ index 0000000..24d6c9f
 +
 +impl Behind {
 +    pub(super) fn new(scene: &Scene, target: [u32; 2], opaque: bool) -> Self {
-+        if scene.backdrops.is_empty() {
-+            return Behind::Unused;
-+        }
-+        let mut hasher = DefaultHasher::new();
-+        hasher.write_u32(target[0]);
-+        hasher.write_u32(target[1]);
-+        hasher.write_u8(opaque as u8);
-+        Behind::Hashed(hasher)
++        let rows = match scene.backdrops.is_empty() {
++            true => Rows::Unused,
++            false => {
++                let mut hasher = DefaultHasher::new();
++                hasher.write_u32(target[0]);
++                hasher.write_u32(target[1]);
++                hasher.write_u8(opaque as u8);
++                Rows::Hashed(hasher)
++            }
++        };
++        Behind { rows, batch: 0 }
 +    }
 +
 +    /// Adds a drawn batch. One arm per batch kind: the rows a kind is drawn from, or `Uncacheable` for a kind whose
@@ -1138,26 +966,30 @@ index 0000000..24d6c9f
 +            // Kinds newer than this renderer.
 +            _ => None,
 +        };
-+        match (self, rows) {
-+            (Behind::Hashed(hasher), Some(rows)) => hasher.write(rows),
-+            (behind @ Behind::Hashed(_), None) => *behind = Behind::Uncacheable,
-+            (Behind::Unused | Behind::Uncacheable, _) => {}
++        if let PrimitiveBatch::Backdrops(_) = batch {
++            self.batch += 1;
++        }
++        match (&mut self.rows, rows) {
++            (Rows::Hashed(hasher), Some(rows)) => hasher.write(rows),
++            (state @ Rows::Hashed(_), None) => *state = Rows::Uncacheable,
++            (Rows::Unused | Rows::Uncacheable, _) => {}
 +        }
 +    }
 +
 +    /// The key of a pyramid captured at `capture` after what has been drawn so far.
 +    fn key(&self, capture: &backdrop_plan::Capture) -> Option<u64> {
-+        match self {
-+            Behind::Hashed(hasher) => {
++        match &self.rows {
++            Rows::Hashed(hasher) => {
 +                let mut hasher = hasher.clone();
 +                capture
 +                    .origin
 +                    .iter()
 +                    .chain(&capture.size)
++                    .chain(std::iter::once(&capture.levels))
 +                    .for_each(|v| hasher.write_u32(*v));
 +                Some(hasher.finish())
 +            }
-+            Behind::Unused | Behind::Uncacheable => None,
++            Rows::Unused | Rows::Uncacheable => None,
 +        }
 +    }
 +}
@@ -1194,27 +1026,25 @@ index 0000000..24d6c9f
 +        let devices = self.devices.as_ref().context("devices missing")?;
 +        let resources = self.resources.as_ref().context("resources missing")?;
 +        let context = &devices.device_context;
-+        let target = [self.width, self.height];
-+        let backdrops = &scene.backdrops[range.clone()];
-+        let pipelines = &mut self.pipelines.backdrops;
-+        let pyramid = Pyramid::for_target(&mut pipelines.pyramid, &devices.device, target)?;
-+        let Some(capture) = backdrop_plan::capture(backdrops, target, pyramid.mips - 1) else {
++        let Some(capture) =
++            backdrop_plan::capture(&scene.backdrops[range.clone()], [self.width, self.height])
++        else {
 +            return Ok(());
 +        };
++        let pipelines = &mut self.pipelines.backdrops;
++        let extent = backdrop_plan::pyramid_extent(capture.size);
++        let pyramid = Pyramid::for_batch(
++            &mut pipelines.pyramids,
++            behind.batch,
++            &devices.device,
++            extent,
++        )?;
 +        let params = pipelines
 +            .params
 +            .as_ref()
 +            .context("backdrop params missing")?;
-+        let base = BackdropParams {
-+            origin: capture.origin.map(|v| v as f32),
-+            extent: capture.size.map(|v| v as f32),
-+            texture_size: target.map(|v| v as f32),
-+            levels: capture.levels as f32,
-+            level: 0.,
-+        };
 +        let key = behind.key(&capture);
 +        unsafe {
-+            context.VSSetConstantBuffers(2, Some(slice::from_ref(&pipelines.params)));
 +            context.PSSetConstantBuffers(2, Some(slice::from_ref(&pipelines.params)));
 +        }
 +        if backdrop_plan::needs_capture(pyramid.built, key) {
@@ -1248,32 +1078,37 @@ index 0000000..24d6c9f
 +                context.OMSetBlendState(&pipelines.pyramid_blend, None, 0xFFFFFFFF);
 +                context.PSSetSamplers(0, Some(slice::from_ref(&self.globals.sampler)));
 +            }
-+            // Level n + 1 from level n: render-target switches, no depth.
-+            for level in 0..capture.levels {
-+                let written = level as usize + 1;
++            // Level k from level k - 1: one render-target switch per level, no depth.
++            for level in 1..=capture.levels {
++                let read = level - 1;
 +                update_buffer(
 +                    context,
 +                    params,
 +                    &[BackdropParams {
-+                        level: level as f32,
-+                        ..base
++                        size: pyramid.size.map(|v| (v >> read) as f32),
++                        valid: capture
++                            .size
++                            .map(|v| backdrop_plan::level_extent(v, read) as f32),
++                        ..BackdropParams::default()
 +                    }],
 +                )?;
 +                let viewport = D3D11_VIEWPORT {
 +                    TopLeftX: 0.,
 +                    TopLeftY: 0.,
-+                    Width: (target[0] >> written).max(1) as f32,
-+                    Height: (target[1] >> written).max(1) as f32,
++                    Width: backdrop_plan::level_extent(capture.size[0], level) as f32,
++                    Height: backdrop_plan::level_extent(capture.size[1], level) as f32,
 +                    MinDepth: 0.,
 +                    MaxDepth: 1.,
 +                };
 +                unsafe {
-+                    context
-+                        .OMSetRenderTargets(Some(slice::from_ref(&pyramid.targets[written])), None);
++                    context.OMSetRenderTargets(
++                        Some(slice::from_ref(&pyramid.targets[level as usize])),
++                        None,
++                    );
 +                    context.RSSetViewports(Some(slice::from_ref(&viewport)));
 +                    context.PSSetShaderResources(
 +                        0,
-+                        Some(slice::from_ref(&pyramid.levels[level as usize])),
++                        Some(slice::from_ref(&pyramid.levels[read as usize])),
 +                    );
 +                    context.Draw(4, 0);
 +                    context.PSSetShaderResources(0, Some(&[None]));
@@ -1281,7 +1116,17 @@ index 0000000..24d6c9f
 +            }
 +            pyramid.built = key;
 +        }
-+        update_buffer(context, params, &[base])?;
++        update_buffer(
++            context,
++            params,
++            &[BackdropParams {
++                origin: capture.origin.map(|v| v as f32),
++                size: pyramid.size.map(|v| v as f32),
++                valid: capture.size.map(|v| v as f32),
++                max_lod: capture.levels as f32,
++                pad: 0.,
++            }],
++        )?;
 +        let viewport = D3D11_VIEWPORT {
 +            MinDepth: depth,
 +            MaxDepth: depth,
@@ -1514,25 +1359,26 @@ index 15d10b3..92d51b8 100644
      }
 diff --git b/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
 new file mode 100644
-index 0000000..70b1a56
+index 0000000..abd57bb
 --- /dev/null
 +++ b/gpui-pre-windows/src/material.hlsl
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,255 @@
 +// Backdrop materials on Direct3D 11: glass and frost drawn from what is behind an element.
 +//
 +// Ported from the owner's glass shader (private) @ 8bba8d9 (`shader.ts`: mode 2 "build" and mode 0 "glass"); the
-+// Parallax owner's own code, contributed under Apache-2.0. Kept: the rounded box with its analytic normal, the height
-+// profile across the bezel (circular arc to squircle by `soft`), Snell at the curved top and the flat back plus the air
-+// gap, per-channel dispersion, frost from the blur pyramid (a 4-tap tent on the two nearest levels, grain jittering
-+// the sample point), saturation, milk, the dark rim, and the rim light (two glints, a hairline, Fresnel). Dropped: the
-+// smooth union of up to 16 panes (one pane per instance here; groups are patch 0146's), the shadow (GPUI's box
-+// shadows draw it), pulses, held touch and lamp light, ink, wet and wear, the drawn shape, and layers 1+ (the scene
-+// orders backdrops). Added: per-corner radii, `luminosity` (an acrylic's luminosity blend, W3C Compositing's SetLum),
-+// `stain` for one pane, and the Blur tier (frost, tint, saturation and luminosity only).
++// Parallax owner's own code, contributed under Apache-2.0. Line for line the same maths as patch 0151's
++// `shaders_material.wgsl`, so all renderers match one golden set (docs/material-goldens.md). Kept from the source: the
++// rounded box with its analytic normal, the height profile across the bezel (circular arc to squircle by `soft`),
++// Snell at the curved top and the flat back plus the air gap, per-channel dispersion, frost from the blur pyramid (a
++// 4-tap tent on the two nearest levels, grain jittering the sample point), saturation, milk, stain, the dark rim, and
++// the rim light (two glints, a hairline, Fresnel). Dropped: the smooth union of up to 16 panes (one pane per instance;
++// groups are patch 0146's), the shadow (GPUI's box shadows draw it), pulses, held touch and lamp light, ink, wet and
++// wear, the drawn shape, and layers 1+ (the scene orders backdrops). Changed as 0151 did: per-corner radii, lengths in
++// device pixels, grain from an integer hash (pcg2d) instead of `fract(sin(..))`, and the new `luminosity`. The Blur
++// tier draws frost, tint, saturation and luminosity only.
 +//
-+// Lengths are device pixels: the scene scales the material, and `uDpr` is 1. Included at the end of shaders.hlsl, so
-+// it shares its structs, helpers and registers: t0/s0 hold the pyramid, t1 the instances, b0/b1 the global and batch
-+// parameters. build.rs compiles `backdrop_material` and `backdrop_pyramid` from there.
++// Included at the end of shaders.hlsl, so it shares its structs, helpers and registers: t0/s0 hold the pyramid, t1
++// the instances, b0/b1 the global and batch parameters. build.rs compiles `backdrop_material` and `backdrop_pyramid`.
 +
 +struct BackdropMaterial {
 +    float4 shape;   // bezel, curve, depth, soft
@@ -1553,19 +1399,20 @@ index 0000000..70b1a56
 +    BackdropMaterial material;
 +};
 +
-+// The capture this batch reads: where it came from in the target and how much of the pyramid holds it.
++// Where the pyramid sits in the frame and how much of it holds the capture (0151's `BackdropCapture`). For the
++// build it describes the level read.
 +cbuffer BackdropParams: register(b2) {
-+    float2 backdrop_origin;       // the captured rect's top-left in the target, px
-+    float2 backdrop_extent;       // the captured rect's size, px
-+    float2 backdrop_texture_size; // the pyramid's level 0, px
-+    float backdrop_levels;        // levels below 0 that hold the capture
-+    float backdrop_level;         // pyramid build: the level read
++    float2 capture_origin; // frame pixel of the pyramid's first texel
++    float2 capture_size;   // texture size of level 0 (the material) or of the level read (build)
++    float2 capture_valid;  // captured texels at that level; nothing past them is read
++    float capture_max_lod; // levels built below level 0
++    float capture_pad;
 +};
 +
 +StructuredBuffer<Backdrop> backdrops: register(t1);
 +
 +static const uint BACKDROP_TIER_FULL = 2u;
-+// The owner's default light direction (`engine.ts`'s `lightDir`).
++// The light every pane shares (the source's default `lightDir`).
 +static const float2 BACKDROP_LIGHT = float2(-0.5, -0.86);
 +
 +/*
@@ -1574,41 +1421,25 @@ index 0000000..70b1a56
 +**
 +*/
 +
-+float2 pyramid_level_size(float level) {
-+    return max(floor(backdrop_texture_size / exp2(level)), 1.0);
-+}
-+
-+// The texels of a level that hold the capture; the build writes exactly these.
-+float2 pyramid_level_valid(float level) {
-+    return min(ceil(backdrop_extent / exp2(level)), pyramid_level_size(level));
-+}
-+
-+// One bilinear fetch from `level`, clamped to the capture's edge as the owner's CLAMP_TO_EDGE backdrop is. `lod` is the
-+// level in the bound view: the build binds one level, the material all of them.
-+float3 pyramid_fetch(float2 uv, float level, float lod) {
-+    float2 size = pyramid_level_size(level);
-+    float2 valid = pyramid_level_valid(level);
-+    uv = clamp(uv, 0.5 / size, (valid - 0.5) / size);
-+    return t_sprite.SampleLevel(s_sprite, uv, lod).rgb;
-+}
-+
-+// Covers the valid texels of the level written, `backdrop_level + 1`.
++// Covers the viewport: the captured texels of the level written.
 +float4 backdrop_pyramid_vertex(uint vertex_id: SV_VertexID): SV_Position {
 +    float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
-+    float level = backdrop_level + 1.0;
-+    float2 corner = unit_vertex * pyramid_level_valid(level) / pyramid_level_size(level);
-+    return float4(corner * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
++    return float4(unit_vertex * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
 +}
 +
-+// Mode 2, build: one Dual Kawase downsample step, 4 × centre + 4 diagonal taps one source texel away, over 8.
++float3 pyramid_build_tap(float2 p) {
++    float2 clamped = clamp(p, 0.5, capture_valid - 0.5);
++    return t_sprite.SampleLevel(s_sprite, clamped / capture_size, 0.0).rgb;
++}
++
++// Mode 2, build: one Dual Kawase downsample of the level above, read at its texel corners.
 +float4 backdrop_pyramid_fragment(float4 position: SV_Position): SV_Target {
-+    float level = backdrop_level;
-+    float2 uv = position.xy / pyramid_level_size(level + 1.0);
-+    float2 texel = 1.0 / pyramid_level_size(level);
-+    float3 c = pyramid_fetch(uv, level, 0.0) * 4.0
-+        + pyramid_fetch(uv + texel, level, 0.0) + pyramid_fetch(uv - texel, level, 0.0)
-+        + pyramid_fetch(uv + float2(texel.x, -texel.y), level, 0.0)
-+        + pyramid_fetch(uv + float2(-texel.x, texel.y), level, 0.0);
++    float2 centre = position.xy * 2.0;
++    float3 c = pyramid_build_tap(centre) * 4.0;
++    c += pyramid_build_tap(centre + float2(1.0, 1.0));
++    c += pyramid_build_tap(centre - float2(1.0, 1.0));
++    c += pyramid_build_tap(centre + float2(1.0, -1.0));
++    c += pyramid_build_tap(centre + float2(-1.0, 1.0));
 +    return float4(c / 8.0, 1.0);
 +}
 +
@@ -1618,20 +1449,31 @@ index 0000000..70b1a56
 +**
 +*/
 +
-+float glass_hash(float2 p) {
-+    return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
++// Integer hash of a pixel (pcg2d, Jarzynski and Olano, "Hash Functions for GPU Rendering", JCGT 2020): the same
++// grain on every backend, where the source's `fract(sin(..))` depends on the GPU's sine.
++float2 glass_grain(float2 p) {
++    uint2 v = uint2(int2(floor(p))) * 1664525u + 1013904223u;
++    v.x += v.y * 1664525u;
++    v.y += v.x * 1664525u;
++    v = v ^ (v >> 16u);
++    v.x += v.y * 1664525u;
++    v.y += v.x * 1664525u;
++    v = v ^ (v >> 16u);
++    return float2(v >> 8u) / 16777216.0;
 +}
 +
 +// Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra.
-+float3 glass_box(float2 p, float2 b, float r) {
-+    r = min(r, min(b.x, b.y));
++float3 glass_box(float2 p, float2 b, float radius) {
++    float r = min(radius, min(b.x, b.y));
 +    float2 w = abs(p) - (b - r);
 +    float2 s = float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
 +    float g = max(w.x, w.y);
 +    float2 q = max(w, 0.0);
 +    float l = length(q);
-+    float2 normal = g > 0.0 ? q / max(l, 1e-4) : (w.x > w.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
-+    return float3(g > 0.0 ? l - r : g - r, s * normal);
++    if (g > 0.0) {
++        return float3(l - r, s * q / l);
++    }
++    return float3(g - r, s * (w.x > w.y ? float2(1.0, 0.0) : float2(0.0, 1.0)));
 +}
 +
 +// Snell at the curved top face, then at the flat back face, then straight through the air gap.
@@ -1646,43 +1488,31 @@ index 0000000..70b1a56
 +    return off + dir * gap;
 +}
 +
++// One level of the pyramid at frame pixel `q`, never past what was captured.
++float3 pyramid_level(float2 q, float level) {
++    float scale = exp2(level);
++    float2 valid = ceil(capture_valid / scale);
++    float2 p = clamp((q - capture_origin) / scale, 0.5, valid - 0.5);
++    return t_sprite.SampleLevel(s_sprite, p * scale / capture_size, level).rgb;
++}
++
 +// Frost reads the pyramid: a 4-tap tent on one level.
-+float3 glass_tent(float2 uv, float l) {
-+    float2 t = exp2(l) * 0.75 / backdrop_texture_size;
-+    return (pyramid_fetch(uv + t, l, l) + pyramid_fetch(uv - t, l, l)
-+        + pyramid_fetch(uv + float2(t.x, -t.y), l, l) + pyramid_fetch(uv + float2(-t.x, t.y), l, l)) * 0.25;
++float3 glass_tent(float2 q, float level) {
++    float t = exp2(level) * 0.75;
++    return (pyramid_level(q + t, level) + pyramid_level(q - t, level)
++        + pyramid_level(q + float2(t, -t), level) + pyramid_level(q + float2(-t, t), level)) * 0.25;
 +}
 +
-+// The backdrop at `q` (target px) through `blur` px of frost, trilinear between the two nearest levels. Grain nudges
-+// each pixel's sample point, which reads as a sanded surface and costs one hash.
++// The backdrop at `q` through `blur` px of frost, trilinear between the two nearest levels. Grain nudges each
++// pixel's sample point, which reads as a sanded surface and costs one hash.
 +float3 glass_back(float2 q, float blur, float grain, float2 px) {
-+    float2 uv = (q - backdrop_origin) / backdrop_texture_size;
 +    if (blur < 0.5) {
-+        return pyramid_fetch(uv, 0.0, 0.0);
++        return pyramid_level(q, 0.0);
 +    }
-+    uv += (float2(glass_hash(px), glass_hash(px + 17.3)) - 0.5) * blur * grain * 0.8 / backdrop_texture_size;
-+    float lod = clamp(log2(blur) - 0.9, 0.0, backdrop_levels - 1.0);
++    float2 jittered = q + (glass_grain(px) - 0.5) * blur * grain * 0.8;
++    float lod = clamp(log2(blur) - 0.9, 0.0, capture_max_lod - 1.0);
 +    float l = floor(lod);
-+    return lerp(glass_tent(uv, l), glass_tent(uv, l + 1.0), lod - l);
-+}
-+
-+// W3C Compositing and Blending's non-separable luminosity: `c` with the lightness of `light`.
-+float glass_lum(float3 c) {
-+    return dot(c, float3(0.3, 0.59, 0.11));
-+}
-+
-+float3 glass_set_lum(float3 c, float l) {
-+    c += l - glass_lum(c);
-+    float lum = glass_lum(c);
-+    float lo = min(c.r, min(c.g, c.b));
-+    float hi = max(c.r, max(c.g, c.b));
-+    if (lo < 0.0) {
-+        c = lum + (c - lum) * lum / max(lum - lo, 1e-4);
-+    }
-+    if (hi > 1.0) {
-+        c = lum + (c - lum) * (1.0 - lum) / max(hi - lum, 1e-4);
-+    }
-+    return c;
++    return lerp(glass_tent(jittered, l), glass_tent(jittered, l + 1.0), lod - l);
 +}
 +
 +struct BackdropFragmentInput {
@@ -1760,10 +1590,12 @@ index 0000000..70b1a56
 +        float sp = pow(max(dot(n, h1), 0.0), gloss) + 0.25 * pow(max(dot(n, h2), 0.0), gloss);
 +        // A soft bezel trades the broad glint for a brighter hairline that is strongest facing the light and facing
 +        // away from it, and nearly gone on the sides between.
-+        float along = pow(abs(dot(g, ld)), 2.0);
-+        float line_light = smoothstep(lerp(1.8, 2.2, soft), 0.0, s)
++        float facing = dot(g, ld);
++        float along = facing * facing;
++        float line_light = (1.0 - smoothstep(0.0, lerp(1.8, 2.2, soft), s))
 +            * lerp(0.25 + 0.75 * along, 0.05 + 1.7 * along * along, soft);
-+        float fres = pow(1.0 - n.z, 3.0) * 0.3;
++        float rim = max(1.0 - n.z, 0.0);
++        float fres = rim * rim * rim * 0.3;
 +        add = m.surface.z * (sp * lerp(0.9, 0.22, soft) + line_light * 0.55 + fres * lerp(1.0, 0.35, soft));
 +    }
 +
@@ -1777,11 +1609,13 @@ index 0000000..70b1a56
 +            glass_back(p + o_b, blur, grain, p).b);
 +    }
 +
++    // Finish: saturation, then the tint's brightness (an acrylic's luminosity), milk, stain and the dark rim.
 +    float3 tint = hsla_to_rgba(m.tint).rgb;
-+    c = lerp(float3(1.0, 1.0, 1.0) * dot(c, GRAYSCALE_FACTORS), c, m.show.z);
-+    c = lerp(c, glass_set_lum(c, glass_lum(tint)), m.show.w);
++    c = lerp(dot(c, GRAYSCALE_FACTORS).xxx, c, m.show.z);
++    c = saturate(c + (dot(tint, GRAYSCALE_FACTORS) - dot(c, GRAYSCALE_FACTORS)) * m.show.w);
 +    c = lerp(c, tint, m.show.x) * (1.0 - dim);
-+    c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y) + add;
++    // Stained glass filters light.
++    c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y * cov) + add;
 +    return float4(c, cov * m.surface.w);
 +}
 diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
