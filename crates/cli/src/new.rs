@@ -7,8 +7,105 @@ use std::path::Path;
 use crate::error::CliError;
 use crate::template::{render, write};
 
-/// The parallax line new plugins depend on: `parallax = "<line>"` (docs/compatibility.md). Move it with each line.
-const LINE: &str = "0.4";
+/// The parallax line new plugins depend on: `parallax = "<line>"` (docs/compatibility.md). cargo-parallax moves in
+/// lockstep with the workspace, so its own version names the line.
+const LINE: &str = concat!(
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR")
+);
+
+/// Lower-case Java and Swift keywords: the crate name is the plugin's Java package segment (`com.example.<crate>`)
+/// and its Swift module name, so a keyword there would not compile. Rust's own are refused by cargo. To cover another
+/// language, add its lower-case keywords.
+const KEYWORDS: &[&str] = &[
+    // Java (JLS §3.9), reserved literals included.
+    "abstract",
+    "assert",
+    "boolean",
+    "break",
+    "byte",
+    "case",
+    "catch",
+    "char",
+    "class",
+    "const",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extends",
+    "false",
+    "final",
+    "finally",
+    "float",
+    "for",
+    "goto",
+    "if",
+    "implements",
+    "import",
+    "instanceof",
+    "int",
+    "interface",
+    "long",
+    "native",
+    "new",
+    "null",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "short",
+    "static",
+    "strictfp",
+    "super",
+    "switch",
+    "synchronized",
+    "this",
+    "throw",
+    "throws",
+    "transient",
+    "true",
+    "try",
+    "void",
+    "volatile",
+    "while",
+    // Swift (The Swift Programming Language, Lexical Structure: keywords used in declarations, statements and
+    // expressions).
+    "associatedtype",
+    "deinit",
+    "extension",
+    "fileprivate",
+    "func",
+    "init",
+    "inout",
+    "internal",
+    "let",
+    "open",
+    "operator",
+    "precedencegroup",
+    "protocol",
+    "rethrows",
+    "struct",
+    "subscript",
+    "typealias",
+    "var",
+    "defer",
+    "fallthrough",
+    "guard",
+    "in",
+    "repeat",
+    "where",
+    "any",
+    "as",
+    "await",
+    "is",
+    "nil",
+    "self",
+];
 
 /// The Rust toolchain of that line: the workspace's rust-toolchain.toml channel (a test keeps them equal).
 const TOOLCHAIN: &str = "1.100.0";
@@ -111,6 +208,11 @@ fn vars(name: &str) -> Result<Vec<(&'static str, String)>, CliError> {
         return refuse("parallax-* names are the project's own crates; pick a neutral name");
     }
     let crate_name = name.replace('-', "_");
+    if KEYWORDS.contains(&crate_name.as_str()) {
+        return refuse(
+            "a Java or Swift keyword can't name the plugin's Java package or Swift module",
+        );
+    }
     let class: String = name
         .split(['-', '_'])
         .filter(|part| !part.is_empty())
@@ -188,7 +290,7 @@ mod tests {
     fn vars_table() {
         // (row name, plugin name, expected (crate, class, java_dir, bundle) or the error variant)
         type Case<'a> = (&'a str, &'a str, Result<[&'a str; 4], &'a str>);
-        let cases: [Case; 6] = [
+        let cases: [Case; 9] = [
             (
                 "one word",
                 "maps",
@@ -208,6 +310,13 @@ mod tests {
             ("upper case", "Maps", Err("PluginName")),
             ("leading digit", "2d", Err("PluginName")),
             ("empty", "", Err("PluginName")),
+            ("a Java keyword", "new", Err("PluginName")),
+            ("a Swift keyword", "func", Err("PluginName")),
+            (
+                "a keyword inside a name is fine",
+                "new-maps",
+                Ok(["new_maps", "NewMaps", "com/example/new_maps", "newmaps"]),
+            ),
         ];
         for (row, name, want) in cases {
             let got = vars(name)
@@ -262,7 +371,46 @@ mod tests {
             toolchain.contains(&format!("channel = \"{TOOLCHAIN}\"")),
             "TOOLCHAIN is the workspace's"
         );
+        assert!(
+            text("Cargo.toml").contains(&format!("parallax = \"{LINE}\"")) && !LINE.contains('{'),
+            "the line is cargo-parallax's own major.minor: {LINE}"
+        );
         let _: toml::Table =
             toml::from_str(text("example/Cargo.toml")).expect("example Cargo.toml is TOML");
+    }
+
+    /// examples/plugin-hello is this template rendered as `plugin-hello`, then moved into the workspace: every file
+    /// the two share is the same, so a template fix that misses the pilot fails here. Rows: the files meant to
+    /// differ, with why.
+    #[test]
+    fn plugin_hello_is_the_template() {
+        const DIFFERENT: [(&str, &str); 8] = [
+            (
+                "Cargo.toml",
+                "path dependency, the workspace's package fields and lints, no [workspace]",
+            ),
+            (
+                "example/Cargo.toml",
+                "path dependency, the workspace's package fields and lints",
+            ),
+            ("README.md", "the pilot's own: what it proves"),
+            ("LICENSE-MIT", "the workspace's licences cover it"),
+            ("LICENSE-APACHE", "the workspace's licences cover it"),
+            ("rust-toolchain.toml", "the workspace's"),
+            (".gitignore", "the workspace's"),
+            (".github/workflows/ci.yml", "the workspace's CI builds it"),
+        ];
+        let pilot = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugin-hello");
+        for (path, text) in files("plugin-hello").expect("a good name") {
+            if DIFFERENT.iter().any(|(p, _)| *p == path) {
+                continue;
+            }
+            let copy = std::fs::read_to_string(pilot.join(&path))
+                .unwrap_or_else(|e| panic!("examples/plugin-hello/{path}: {e}"));
+            assert_eq!(
+                copy, text,
+                "examples/plugin-hello/{path} differs from the template"
+            );
+        }
     }
 }
