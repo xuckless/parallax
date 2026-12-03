@@ -53,7 +53,7 @@ parallax::android_main!(launch, open_window);
 #[cfg(target_family = "wasm")]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
-    parallax::parallax_platform::web_init();
+    parallax::platform::web_init();
     if let Err(error) = parallax::run(|cx| {
         launch(cx);
         open_window(cx);
