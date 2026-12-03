@@ -33,9 +33,10 @@ the touch rows; idb sends no chords (`shift-tab`), iOS has no mouse, and Android
 [android-mouse.md](android-mouse.md)), so Android's mouse is left to parallax-android's host tests. Android finds nodes by resource id, which
 parallax-android sets to the author id (Flutter's `setViewIdResourceName(identifier)`); a node's content description
 is its name and its text its value. A field's or spin button's label is its hint, which uiautomator does not dump:
-its name is not compared there (TalkBack reads it: an owner check); idb stops at a labelled group, so its frame is probed with
-`describe-point` every 40 pt, then every node the grid missed (idb's `--api axbridge` view tree has its frame) at its
-centre; iOS has no mixed toggle value, so a mixed check box reads as checked there, as on Android. Every target's SetValue types text, so a slider's numeric SetValue row is the host's only. Logs and failed dumps:
+its name is not compared there (TalkBack reads it: an owner check); idb stops at a labelled group, so every node its
+dump leaves out is taken from idb's `--api axbridge` view tree and read with `describe-point` at its centre (or just
+inside a corner); one no point reaches is a container, read from the tree as a group (a dialog on iOS). `KNOWN_GAPS`
+skips rows that need a node an adapter does not show yet ([known-gaps.md](known-gaps.md)); iOS has no mixed toggle value, so a mixed check box reads as checked there, as on Android. Every target's SetValue types text, so a slider's numeric SetValue row is the host's only. Logs and failed dumps:
 `target/widgets-checks/<target>/` (`web-<browser>/`). Needs: as [a11y-checks.md](a11y-checks.md) (Linux, Windows),
 [ios-a11y-checks.md](ios-a11y-checks.md) (idb), [web-text-input.md](web-text-input.md) (Playwright), and
 cargo-parallax on PATH.
