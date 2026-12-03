@@ -88,7 +88,12 @@ static NSString *const ParallaxMediaTypes[] = {@"photo", @"video", @"mixed"};
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results
 {
-    [picker dismissViewControllerAnimated:YES completion:nil];
+    // Parallax: the answer also waits for the dismissal, so the app's next presentation never meets it in progress.
+    dispatch_group_t completionGroup = dispatch_group_create();
+    dispatch_group_enter(completionGroup);
+    [picker dismissViewControllerAnimated:YES completion:^{
+        dispatch_group_leave(completionGroup);
+    }];
 
     if (self.photoSelected == YES) {
         return;
@@ -96,13 +101,12 @@ static NSString *const ParallaxMediaTypes[] = {@"photo", @"video", @"mixed"};
     self.photoSelected = YES;
 
     if (results.count == 0) {
-        dispatch_async(dispatch_get_main_queue(), ^{
+        dispatch_group_notify(completionGroup, dispatch_get_main_queue(), ^{
             [self answerCancel];
         });
         return;
     }
 
-    dispatch_group_t completionGroup = dispatch_group_create();
     NSMutableArray<NSDictionary *> *assets = [[NSMutableArray alloc] initWithCapacity:results.count];
     for (int i = 0; i < results.count; i++) {
         [assets addObject:(NSDictionary *)[NSNull null]];
@@ -124,7 +128,10 @@ static NSString *const ParallaxMediaTypes[] = {@"photo", @"video", @"mixed"};
             [provider loadFileRepresentationForTypeIdentifier:identifier completionHandler:^(NSURL * _Nullable url, NSError * _Nullable error) {
                 NSDictionary *mappedAsset = [self mapFileToAsset:url error:nil];
                 if (nil != mappedAsset) {
-                    assets[index] = mappedAsset;
+                    // Parallax: the handlers run on background queues at once; the array is not thread safe.
+                    @synchronized (assets) {
+                        assets[index] = mappedAsset;
+                    }
                 }
                 dispatch_group_leave(completionGroup);
             }];
@@ -132,7 +139,10 @@ static NSString *const ParallaxMediaTypes[] = {@"photo", @"video", @"mixed"};
             [provider loadFileRepresentationForTypeIdentifier:UTTypeMovie.identifier completionHandler:^(NSURL * _Nullable url, NSError * _Nullable error) {
                 NSDictionary *mappedAsset = [self mapFileToAsset:url error:nil];
                 if (nil != mappedAsset) {
-                    assets[index] = mappedAsset;
+                    // Parallax: the handlers run on background queues at once; the array is not thread safe.
+                    @synchronized (assets) {
+                        assets[index] = mappedAsset;
+                    }
                 }
                 dispatch_group_leave(completionGroup);
             }];

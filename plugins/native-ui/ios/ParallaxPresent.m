@@ -72,5 +72,28 @@ BOOL ParallaxPresent(UIViewController *controller, UIView *view, CGRect anchor, 
     controller.presentationController.delegate = dismissal;
   }
   [parentViewController presentViewController:controller animated:YES completion:nil];
-  return YES;
+  // Parallax: UIKit refuses a presentation while another is still presenting or dismissing ("presentation in
+  // progress"), saying so only in the log: no presenting controller after the call. The caller answers then.
+  return controller.presentingViewController != nil;
+}
+
+void ParallaxAfterDismissal(UIViewController *controller, void (^then)(void))
+{
+  id<UIViewControllerTransitionCoordinator> coordinator = controller.transitionCoordinator;
+  if (coordinator != nil) {
+    [coordinator animateAlongsideTransition:nil
+                                 completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
+                                   then();
+                                 }];
+  } else {
+    dispatch_async(dispatch_get_main_queue(), then);
+  }
+}
+
+bool parallax_native_ui_has_menu_bar(void)
+{
+  // Only an iPad (and a Mac running the app) shows UIKit's main menu as a bar; an iPhone only lists its
+  // shortcuts.
+  UIUserInterfaceIdiom idiom = UIDevice.currentDevice.userInterfaceIdiom;
+  return idiom == UIUserInterfaceIdiomPad || idiom == UIUserInterfaceIdiomMac;
 }

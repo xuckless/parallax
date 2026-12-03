@@ -48,6 +48,7 @@ extern "C" bool parallax_native_ui_action_sheet(
                                                                     preferredStyle:UIAlertControllerStyleActionSheet];
 
   NSInteger index = 0;
+  __weak UIAlertController *weakController = alertController;
   // The handler for a button might get called more than once when tapping outside
   // the action sheet on iPad. RCTResponseSenderBlock can only be called once so
   // keep track of callback invocation here.
@@ -66,7 +67,15 @@ extern "C" bool parallax_native_ui_action_sheet(
                                                          handler:^(__unused UIAlertAction *action) {
                                                            if (!callbackInvoked) {
                                                              callbackInvoked = true;
-                                                             parallax_native_ui_answer_index(token, localIndex);
+                                                             // Parallax: answered once the sheet is gone.
+                                                             UIAlertController *controller = weakController;
+                                                             if (controller == nil) {
+                                                               parallax_native_ui_answer_index(token, localIndex);
+                                                               return;
+                                                             }
+                                                             ParallaxAfterDismissal(controller, ^{
+                                                               parallax_native_ui_answer_index(token, localIndex);
+                                                             });
                                                            }
                                                          }];
     [alertController addAction:actionButton];
@@ -127,13 +136,29 @@ extern "C" bool parallax_native_ui_share(
   UIActivityViewController *shareController = [[UIActivityViewController alloc] initWithActivityItems:items
                                                                                 applicationActivities:nil];
 
+  __weak UIActivityViewController *weakShare = shareController;
   shareController.completionWithItemsHandler =
       ^(NSString *activityType, BOOL completed, __unused NSArray *returnedItems, NSError *activityError) {
         if (activityError != nullptr) {
           parallax_native_ui_answer_failed(token, activityError.localizedDescription.UTF8String ?: "share failed");
         } else if (completed || activityType == nil) {
-          // An activity the person backed out of keeps the sheet up (completed NO with its type): no answer yet.
           parallax_native_ui_answer_shared(token, completed, completed ? activityType.UTF8String : nullptr);
+        } else {
+          // An activity the person backed out of usually keeps the sheet up (completed NO with its type): no answer
+          // yet. Parallax: UIKit sometimes closes the sheet then with no later nil-type call, so once the activity's
+          // own transition ends, a sheet no longer shown answers the dismissal (a stale answer is dropped in Rust).
+          UIActivityViewController *controller = weakShare;
+          void (^check)(void) = ^{
+            UIActivityViewController *shown = weakShare;
+            if (shown == nil || shown.presentingViewController == nil || shown.isBeingDismissed) {
+              parallax_native_ui_answer_shared(token, false, nullptr);
+            }
+          };
+          if (controller == nil) {
+            check();
+          } else {
+            ParallaxAfterDismissal(controller, check);
+          }
         }
       };
 

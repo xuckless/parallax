@@ -41,7 +41,10 @@ final class ParallaxPopupMenu: NSObject, UIEditMenuInteractionDelegate {
         animator.addCompletion { [weak self] in
             self?.answer(nil)
             interaction.view?.removeInteraction(interaction)
-            ParallaxPopupMenus.shown = nil
+            // A menu opened from this one's choice may be the one kept now: only this menu lets go of itself.
+            if ParallaxPopupMenus.shown === self {
+                ParallaxPopupMenus.shown = nil
+            }
         }
     }
 
@@ -65,7 +68,13 @@ enum ParallaxPopupMenus {
 @_cdecl("parallax_native_ui_popup_menu")
 public func parallaxPopupMenu(_ token: UInt64, _ viewPointer: UnsafeMutableRawPointer, _ x: Double, _ y: Double, _ json: UnsafePointer<CChar>) {
     let view = Unmanaged<UIView>.fromOpaque(viewPointer).takeUnretainedValue()
-    let delegate = ParallaxPopupMenu(token: token, json: String(cString: json))
+    let json = String(cString: json)
+    // UIKit shows no menu without rows, and then never says it closed: answer the dismissal now.
+    if parallaxMenuElements(json, { _ in }).isEmpty {
+        rustAnswerMenu(token, nil)
+        return
+    }
+    let delegate = ParallaxPopupMenu(token: token, json: json)
     ParallaxPopupMenus.shown = delegate
     let interaction = UIEditMenuInteraction(delegate: delegate)
     view.addInteraction(interaction)

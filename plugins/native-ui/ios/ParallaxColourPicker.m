@@ -30,7 +30,10 @@
 
 - (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)viewController
 {
-  [self answer:viewController.selectedColor];
+  UIColor *colour = viewController.selectedColor;
+  ParallaxAfterDismissal(viewController, ^{
+    [self answer:colour];
+  });
 }
 
 @end

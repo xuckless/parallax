@@ -60,10 +60,19 @@ static const struct {
     {UIDatePickerModeDateAndTime, UIDatePickerStyleInline}, // 2: DateTime, calendar with a time row
 };
 
-/// A civil date-time from Rust, in the person's calendar and time zone.
+/// A civil date-time from Rust: a Gregorian date and time of day in the person's time zone.
 typedef struct {
   int64_t year, month, day, hour, minute, second;
 } ParallaxCivil;
+
+/// Rust's dates are Gregorian (jiff's civil dates), whatever calendar the person uses (Buddhist, Japanese, Hebrew):
+/// both directions go through this one, in the local time zone.
+static NSCalendar *ParallaxCalendar(void)
+{
+  NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+  calendar.timeZone = NSTimeZone.localTimeZone;
+  return calendar;
+}
 
 static NSDate *ParallaxDate(ParallaxCivil civil)
 {
@@ -74,7 +83,7 @@ static NSDate *ParallaxDate(ParallaxCivil civil)
   components.hour = civil.hour;
   components.minute = civil.minute;
   components.second = civil.second;
-  return [NSCalendar.currentCalendar dateFromComponents:components];
+  return [ParallaxCalendar() dateFromComponents:components];
 }
 
 /// The picker with Cancel and Done: Done answers its date, Cancel or a dismissal answers none.
@@ -130,20 +139,25 @@ static NSDate *ParallaxDate(ParallaxCivil civil)
   }
   NSCalendarUnit units = NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay | NSCalendarUnitHour |
       NSCalendarUnitMinute | NSCalendarUnitSecond;
-  NSDateComponents *c = [NSCalendar.currentCalendar components:units fromDate:self.picker.date];
+  NSDateComponents *c = [ParallaxCalendar() components:units fromDate:self.picker.date];
   parallax_native_ui_answer_date(self.token, true, c.year, c.month, c.day, c.hour, c.minute, c.second);
 }
 
+// Answered once the sheet is gone, so the app may present the next thing at once.
 - (void)cancel
 {
-  [self answer:NO];
-  [self dismissViewControllerAnimated:YES completion:nil];
+  [self dismissViewControllerAnimated:YES
+                           completion:^{
+                             [self answer:NO];
+                           }];
 }
 
 - (void)done
 {
-  [self answer:YES];
-  [self dismissViewControllerAnimated:YES completion:nil];
+  [self dismissViewControllerAnimated:YES
+                           completion:^{
+                             [self answer:YES];
+                           }];
 }
 
 @end
