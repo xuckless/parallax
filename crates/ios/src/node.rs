@@ -3,7 +3,8 @@
 // Parallax changes, each marked "Flutter:" and ported from flutter/flutter engine/src/flutter/shell/platform/darwin/
 // ios/framework/Source/SemanticsObject.mm @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7), Copyright 2014 The
 // Flutter Authors, BSD-3-Clause, see third_party/flutter/LICENSE: scroll to visible and show on screen, a radio
-// button as a button without a value, a slider swallowing activation, custom actions (custom_action.rs); plus native views in `accessibilityElements`
+// button as a button without a value, a slider swallowing activation, custom actions (custom_action.rs), a node
+// shown beside its children (`SemanticsObjectContainer`, container.rs); plus native views in `accessibilityElements`
 // and the text field element class (text_input.rs).
 // Copyright 2026 The AccessKit Authors. MIT OR Apache-2.0, see third_party/accesskit/ and third_party/accesskit/PORTED.md.
 
@@ -18,7 +19,7 @@
 // found in the LICENSE.chromium file.
 
 use accesskit::{Action, ActionData, ActionRequest, Live, Rect, Role, Toggled};
-use accesskit_consumer::{FilterResult, Node, NodeId, Tree};
+use accesskit_consumer::{Node, NodeId, Tree};
 use objc2::{
     ClassType, DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -40,7 +41,7 @@ use std::rc::{Rc, Weak};
 use crate::{
     context::Context,
     custom_action::CustomAccessibilityAction,
-    filters::{filter, filter_for_is_accessibility_element},
+    filters::{Exposure, exposure, filter},
     text_input::TextInputNode,
     util::{to_cg_rect, to_screen_rect},
 };
@@ -308,7 +309,7 @@ define_class!(
 
         #[unsafe(method(isAccessibilityElement))]
         fn is_element(&self) -> bool {
-            self.resolve(|node| filter_for_is_accessibility_element(node) == FilterResult::Include)
+            self.resolve(|node| exposure(node).is_element())
                 .unwrap_or(false)
         }
 
@@ -430,13 +431,15 @@ define_class!(
                 // If this node is itself a leaf accessibility element, hide
                 // its descendants — they contribute to the node's label, not
                 // independent focus targets.
-                if filter_for_is_accessibility_element(node) == FilterResult::Include {
+                // Parallax: so is one shown beside its children; they are in its container (container.rs).
+                if exposure(node).is_element() {
                     return NSArray::new();
                 }
-                // Parallax: a native view stands at its placeholder (Flutter's platform view semantics container).
+                // Parallax: a native view stands at its placeholder (Flutter's platform view semantics container),
+                // a node shown beside its children by its container.
                 let children: Vec<Retained<NSObject>> = node
                     .filtered_children(|child| context.filter(child))
-                    .filter_map(|child| context.element(&child))
+                    .filter_map(|child| context.listed(&child))
                     .collect();
                 NSArray::from_retained_slice(&children)
             })
@@ -541,10 +544,6 @@ impl PlatformNode {
         Retained::into_super(responder)
     }
 
-    pub(crate) fn into_any_object(this: Retained<Self>) -> Retained<AnyObject> {
-        Retained::into_super(Self::into_ns_object(this))
-    }
-
     pub(crate) fn new(
         context: &Rc<Context>,
         node_id: NodeId,
@@ -635,22 +634,16 @@ impl PlatformNode {
         Some(f(&node, &tree, &context))
     }
 
+    /// Parallax: Flutter's `accessibilityContainer`: a node shown beside its children is in its own container;
+    /// any other is in what lists it (`Context::container_of_child`).
     fn resolve_container(&self) -> Option<Retained<AnyObject>> {
         let context = self.ivars().context.upgrade()?;
-        let parent_id = {
-            let tree = context.tree.borrow();
-            let node = tree.state().node_by_id(self.ivars().node_id)?;
-            node.parent().map(|p| p.id())
-        };
-        match parent_id {
-            Some(parent_id) => context
-                .get_or_create_platform_node(parent_id)
-                .map(PlatformNode::into_any_object),
-            None => {
-                let view = context.view.load()?;
-                Some(Retained::into_super(Retained::into_super(
-                    Retained::into_super(view),
-                )))
+        let tree = context.tree.borrow();
+        let node = tree.state().node_by_id(self.ivars().node_id)?;
+        match exposure(&node) {
+            Exposure::ElementAndChildren => context.listed(&node).map(Retained::into_super),
+            Exposure::Leaf | Exposure::Container | Exposure::Hidden => {
+                context.container_of_child(node.id())
             }
         }
     }
