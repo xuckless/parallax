@@ -311,6 +311,8 @@ class Uia:
 
     def __init__(self):
         self.pid, self.scale, self.origin = None, 1.0, [0.0, 0.0]
+        # The OS window the last `os` step found (a dialog, a popup menu, the main window for its menu bar).
+        self.os_target = None
 
     def inject(self, *args):
         return run([os.environ["TOUCH_INJECT"], *args])
@@ -352,6 +354,9 @@ class Uia:
     def click(self, x, y):
         self.inject(self.pid, "click", str(x), str(y))
 
+    def right_click(self, x, y):
+        self.inject(self.pid, "right-click", str(x), str(y))
+
     def tap(self, x, y):
         self.inject(self.pid, "touch", f"50 0:{x}:{y}", "0 0:up")
 
@@ -363,6 +368,99 @@ class Uia:
 
     def a11y(self, node, action, data):
         self.uia("do", self.pid, node["id"], self.a11y_verbs[action](data))
+
+    def os_up(self, locator):
+        """The desktop's top-level windows (a11y-uia.ps1 `os`, searched from the root as Appium's NovaWindows driver
+        does) hold the one `locator` names (uia_os_window)."""
+        windows = json.loads(self.uia("os", self.pid) or "[]")
+        self.os_target = uia_os_window(windows, locator)
+        if self.os_target is None:
+            self.os_seen = [(w["class"], w["name"]) for w in windows]
+        return self.os_target is not None
+
+    def os_describe(self):
+        """The top-level windows the last `os` step saw, for its failure."""
+        return f"top-level windows (class, name): {getattr(self, 'os_seen', [])}"
+
+    def os_button(self, which):
+        """`dismiss` is Escape (every Win32 dialog, menu and the share window close on it); `accept` fills a file
+        dialog's name box with a file in WIDGETS_OUT, then presses OK (IDOK), else the last button (WebDriverAgent's
+        FBAlert rule, as on iOS); `#rrggbb` types ChooseColor's red, green and blue, then OK; a label presses that
+        element (a menu row, a menu bar item, a button)."""
+        target = self.os_target
+        if target is None:
+            raise RuntimeError("os-button: no OS window found by an `os` step first")
+        if which == "dismiss":
+            return self.key("escape")
+        ids = {item.get("id") for item in target["items"]}
+
+        def press(name, verb="click"):
+            self.uia("os-do", self.pid, name, verb, str(target["hwnd"]))
+
+        if which == "accept":
+            box = next((box for box, _ in UIA_FILE_NAME_BOXES if box in ids), None)
+            if box is not None:
+                path = os.path.join(OUT, dict(UIA_FILE_NAME_BOXES)[box])
+                if box == UIA_FILE_NAME_BOXES[0][0]:
+                    with open(path, "w") as picked:
+                        picked.write("picked by widgets-checks.py\n")
+                elif os.path.exists(path):
+                    os.remove(path)
+                press(box, f"set-text={path}")
+            if UIA_OK in ids:
+                return press(UIA_OK)
+            buttons = [i for i in target["items"] if i["role"] == "Button" and i.get("name") not in UIA_TITLE_BAR]
+            if not buttons:
+                raise RuntimeError(f"os-button: no button in {target['name']!r}")
+            return press(buttons[-1]["name"])
+        if len(which) == 7 and which.startswith("#"):
+            for box, hex_pair in zip(UIA_RGB_BOXES, (which[1:3], which[3:5], which[5:7])):
+                press(box, f"set-text={int(hex_pair, 16)}")
+            return press(UIA_OK)
+        press(which)
+
+
+# Win32 dialog control ids the Windows OS rows use (winuser.h, colordlg.h, the common file dialogs' name boxes). To
+# extend: a constant.
+UIA_OK = "1"  # IDOK
+# The file dialogs' name box → the file `accept` gives it: Open's (cmb13 = 1148) a file it writes, Save As's (edt1 =
+# 1001) one it removes first.
+UIA_FILE_NAME_BOXES = [("1148", "picked.txt"), ("1001", "saved.txt")]
+UIA_RGB_BOXES = ("706", "707", "708")  # COLOR_RED, COLOR_GREEN, COLOR_BLUE
+# A top-level window's own caption buttons, never a dialog's answer.
+UIA_TITLE_BAR = {"Close", "Minimize", "Maximize", "Restore"}
+
+
+def uia_os_window(windows, locator):
+    """The top-level window (a11y-uia.ps1 `os` rows) that `locator` names, or None:
+    `alert:<text>` a dialog of the app showing <text> (a TaskDialog); `window:<name>[:<text>]` a window of that name,
+    of the app showing <text> when named (a file dialog's type filter); `menu:<label>` a popup menu (`#32768`) of the
+    app with that row; `menubar:<label>` the app's main window with that menu bar item; `share` another process's
+    window named Share (the share window). The main window is the one holding the example's status node."""
+    kind, _, rest = locator.partition(":")
+
+    def shows(window, text):
+        return any(text in (item.get("name"), item.get("value")) for item in window["items"])
+
+    def main(window):
+        return any(item.get("id") == "native-ui-status" for item in window["items"])
+
+    mine = [w for w in windows if w["mine"]]
+    if kind == "alert":
+        found = [w for w in mine if not main(w) and shows(w, rest)]
+    elif kind == "window":
+        name, _, text = rest.partition(":")
+        found = [w for w in windows if w["name"] == name and (not text or shows(w, text))]
+    elif kind == "menu":
+        found = [w for w in mine if w["class"] == "#32768" and shows(w, rest)]
+    elif kind == "menubar":
+        found = [w for w in mine if main(w) and any(i["role"] == "MenuItem" and i.get("name") == rest
+                                                     for i in w["items"])]
+    elif kind == "share":
+        found = [w for w in windows if not w["mine"] and "Share" in (w.get("name") or "")]
+    else:
+        raise RuntimeError(f"os: no {kind} locator on Windows")
+    return found[0] if found else None
 
 
 class Android:
@@ -657,7 +755,7 @@ def unsupported(backend, step):
     if verb in STEPS:
         method = STEPS[verb][0]
         return None if getattr(backend, method, None) else f"no {verb} on {backend.api}"
-    if getattr(backend, verb, None) is None:
+    if getattr(backend, verb.replace("-", "_"), None) is None:
         return f"no {verb} on {backend.api}"
     if verb == "key" and backend.keys not in KEYS[args[0]]:
         return f"no {args[0]} key on {backend.api}"
@@ -751,7 +849,7 @@ class Run:
         # Where each pointer step landed, in the failed row's dump: a node still moving (a toast sliding in) shows
         # up as bounds that differ from the dump's.
         self.trail.append({"step": step, "bounds": node["bounds"], "time": time.time()})
-        getattr(self.backend, verb)(x + w / 2, y + h / 2)
+        getattr(self.backend, verb.replace("-", "_"))(x + w / 2, y + h / 2)
 
     def actionable(self, verb, node_id):
         """The node a step acts on, read until it is there (a popover fading in) and, for a pointer step, until it is
@@ -856,7 +954,8 @@ def os_wait(checks, locator):
     end = time.time() + OS_SECONDS
     while not checks.backend.os_up(locator):
         if time.time() > end:
-            raise RuntimeError(f"os: {locator} not up in {OS_SECONDS} s")
+            seen = checks.backend.os_describe() if hasattr(checks.backend, "os_describe") else ""
+            raise RuntimeError(f"os: {locator} not up in {OS_SECONDS} s" + (f"; {seen}" if seen else ""))
         time.sleep(FIND_INTERVAL)
 
 
@@ -902,6 +1001,30 @@ STABLE_ROWS = [
 ]
 
 
+# uia_os_window's rows: (name, the `os` dump, locator, the window found by name, or None). To extend: a row.
+UIA_DESKTOP = [
+    {"hwnd": 1, "class": "GPUI", "name": "native-ui", "mine": True,
+     "items": [{"id": "native-ui-status", "role": "Text", "name": "native-ui: ready"},
+               {"id": None, "role": "MenuItem", "name": "File"}]},
+    {"hwnd": 2, "class": "#32770", "name": "Warning", "mine": True,
+     "items": [{"id": None, "role": "Text", "name": "Delete the file?"}, {"id": None, "role": "Button", "name": "Delete"}]},
+    {"hwnd": 3, "class": "#32768", "name": "Context", "mine": True,
+     "items": [{"id": None, "role": "MenuItem", "name": "Copy"}]},
+    {"hwnd": 4, "class": "#32770", "name": "Open", "mine": True,
+     "items": [{"id": "1148", "role": "Edit", "name": "File name:"}, {"id": None, "role": "ComboBox", "value": "Text"}]},
+    {"hwnd": 5, "class": "Shell_Dialog", "name": "Share", "mine": False, "items": []},
+]
+UIA_OS_ROWS = [
+    ("an alert by its text", "alert:Delete the file?", "Warning"),
+    ("the main window is no alert", "alert:native-ui: ready", None),
+    ("a dialog by title and filter", "window:Open:Text", "Open"),
+    ("a filter it does not show", "window:Open:Images", None),
+    ("a popup menu by its row", "menu:Copy", "Context"),
+    ("the menu bar item", "menubar:File", "native-ui"),
+    ("the share window, another process's", "share", "Share"),
+]
+
+
 def self_test():
     global FIND_SECONDS, FIND_INTERVAL
     FIND_SECONDS, FIND_INTERVAL = 0.05, 0.001
@@ -916,7 +1039,13 @@ def self_test():
         ok = checks.backend.clicks == clicks and (got or "").startswith(error or "")
         failed += not ok
         print(f"{'pass' if ok else 'FAIL'} [{name}]: clicks {checks.backend.clicks}, error {got!r}")
-    print(f"{len(STABLE_ROWS) - failed}/{len(STABLE_ROWS)} rows pass")
+    for name, locator, want in UIA_OS_ROWS:
+        found = uia_os_window(UIA_DESKTOP, locator)
+        ok = (found or {}).get("name") == want
+        failed += not ok
+        print(f"{'pass' if ok else 'FAIL'} [{name}]: {locator} found {(found or {}).get('name')!r}")
+    rows = len(STABLE_ROWS) + len(UIA_OS_ROWS)
+    print(f"{rows - failed}/{rows} rows pass")
     sys.exit(1 if failed else 0)
 
 

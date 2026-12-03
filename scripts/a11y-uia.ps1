@@ -10,6 +10,12 @@
 #                                        bounds (physical px on screen: the caller moves them to the client area, which
 #                                        the window's frame does not start at)
 #   a11y-uia.ps1 listen <pid> <seconds>  print the app's live-region changes for <seconds>, one a line
+#   a11y-uia.ps1 os <pid>                print the desktop's top-level windows as one JSON list (docs/native-ui-checks.md):
+#                                        per window its handle, process, class and name; the app's own windows (its
+#                                        dialogs, popup menus `#32768`, the main window with its menu bar) also list
+#                                        their elements (id, role, name, value)
+#   a11y-uia.ps1 os-do <pid> <name> <verb> <hwnd>  `do` inside the top-level window <hwnd> (a dialog, a menu),
+#                                        found from the desktop root as Appium's NovaWindows driver does
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
 # with only the parts an element has. Bounds come last, after ` @ `, relative to the window: a11y-checks.sh compares
@@ -19,10 +25,11 @@
 # Event line: `announcement <politeness> "text"`: UIA's LiveRegionChanged, which Narrator speaks, raised by
 # accesskit_windows for a live region whose name changed and for `Window::announce` (patch 0074).
 param(
-    [Parameter(Mandatory)] [ValidateSet('dump', 'do', 'listen', 'nodes')] [string] $Command,
+    [Parameter(Mandatory)] [ValidateSet('dump', 'do', 'listen', 'nodes', 'os', 'os-do')] [string] $Command,
     [Parameter(Mandatory)] [int] $ProcessId,
     [string] $Name,
-    [string] $Verb
+    [string] $Verb,
+    [string] $Hwnd
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -43,9 +50,13 @@ $patterns = [ordered]@{
     scroll = [System.Windows.Automation.ScrollPattern]::Pattern
 }
 
+# The app's main window: while it shows a dialog or a popup menu those are top-level windows of the process too.
 function Window {
     $condition = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $ProcessId)
-    $window = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $condition)
+    $main = [int](Get-Process -Id $ProcessId).MainWindowHandle
+    $windows = @($A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $condition))
+    $window = $windows | Where-Object { $_.Current.NativeWindowHandle -eq $main } | Select-Object -First 1
+    if (-not $window) { $window = $windows | Select-Object -First 1 }
     if (-not $window) { throw "a11y-uia: no window of process $ProcessId" }
     $window
 }
@@ -149,6 +160,68 @@ public static class LiveRegions {
 }
 '@
 
+# What a `nodes` row says about an element: its AutomationId, control type, name and value.
+function Item($element) {
+    $c = $element.Current
+    [ordered]@{
+        id = if ($c.AutomationId) { $c.AutomationId } else { $null }
+        role = $c.ControlType.ProgrammaticName -replace '^ControlType\.', ''
+        name = $c.Name
+        value = if (Has $element $patterns.value) { $element.GetCurrentPattern($patterns.value).Current.Value } else { $null }
+    }
+}
+
+# Performs $Verb on the first element named $Name (or whose AutomationId is $Name) under $root; set-text prefers an
+# Edit (a file dialog's name box is a ComboBox and an Edit with one id).
+function Perform($root) {
+    $named = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $Name)
+    $identified = New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $Name)
+    $condition = New-Object System.Windows.Automation.OrCondition($named, $identified)
+    $found = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition))
+    $element = $found | Where-Object { $Verb -notlike 'set-text=*' -or $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' } | Select-Object -First 1
+    if (-not $element) { $element = $found | Select-Object -First 1 }
+    if (-not $element) { throw "a11y-uia: no element named `"$Name`"" }
+    if ($Verb -like 'set-value=*') {
+        $element.GetCurrentPattern($patterns['range-value']).SetValue([double]($Verb -replace '^set-value=', ''))
+    } elseif ($Verb -like 'set-text=*') {
+        $element.GetCurrentPattern($patterns.value).SetValue(($Verb -replace '^set-text=', ''))
+    } elseif ($verbs.ContainsKey($Verb)) {
+        & $verbs[$Verb] $element
+    } else {
+        throw "a11y-uia: unknown verb $Verb; one of $($verbs.Keys -join ', '), set-value=N or set-text=T"
+    }
+}
+
+# The OS UI outside the app's tree is searched from the desktop root, not the app's window: Appium's NovaWindows
+# driver's window rule (lib/commands/app.ts `getWindowHandles`, `setWindow`, `waitForNewWindow` @ 9fa30b6: the root's
+# children, matched by process, handle or name; third_party/appium/PORTED.md).
+if ($Command -eq 'os') {
+    $all = $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    $out = foreach ($top in $all) {
+        $c = $top.Current
+        $mine = $c.ProcessId -eq $ProcessId
+        [ordered]@{
+            hwnd = $c.NativeWindowHandle
+            pid = $c.ProcessId
+            class = $c.ClassName
+            name = $c.Name
+            mine = $mine
+            items = if ($mine) {
+                @($top.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Item $_ })
+            } else { @() }
+        }
+    }
+    ConvertTo-Json -InputObject @($out) -Depth 4 -Compress
+    exit 0
+}
+if ($Command -eq 'os-do') {
+    $condition = New-Object System.Windows.Automation.PropertyCondition($A::NativeWindowHandleProperty, [int]$Hwnd)
+    $top = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $condition)
+    if (-not $top) { throw "a11y-uia: no top-level window $Hwnd" }
+    Perform $top
+    exit 0
+}
+
 $window = Window
 switch ($Command) {
     'dump' { Walk $window 0 $window }
@@ -180,20 +253,5 @@ switch ($Command) {
             Start-Sleep -Milliseconds 100
         }
     }
-    'do' {
-        $named = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $Name)
-        $identified = New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $Name)
-        $condition = New-Object System.Windows.Automation.OrCondition($named, $identified)
-        $element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
-        if (-not $element) { throw "a11y-uia: no element named `"$Name`"" }
-        if ($Verb -like 'set-value=*') {
-            $element.GetCurrentPattern($patterns['range-value']).SetValue([double]($Verb -replace '^set-value=', ''))
-        } elseif ($Verb -like 'set-text=*') {
-            $element.GetCurrentPattern($patterns.value).SetValue(($Verb -replace '^set-text=', ''))
-        } elseif ($verbs.ContainsKey($Verb)) {
-            & $verbs[$Verb] $element
-        } else {
-            throw "a11y-uia: unknown verb $Verb; one of $($verbs.Keys -join ', '), set-value=N or set-text=T"
-        }
-    }
+    'do' { Perform $window }
 }
