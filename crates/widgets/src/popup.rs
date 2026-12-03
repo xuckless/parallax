@@ -31,10 +31,10 @@ pub const POPUP_PRIORITY: usize = 100;
 /// Observes a popup's resolved position and its trigger's bounds.
 pub type OnPosition = Box<dyn Fn(ResolvedPosition, Bounds<Pixels>)>;
 
+/// The trigger's bounds as last laid out; none before its first frame.
 #[derive(Default)]
 struct PopupAnchorState {
-    bounds: Bounds<Pixels>,
-    captured: bool,
+    bounds: Option<Bounds<Pixels>>,
 }
 
 /// An unstyled trigger and anchored popup host.
@@ -203,7 +203,7 @@ impl RenderOnce for Popup {
             window.use_keyed_state((self.id, "anchor"), cx, |_, _| PopupAnchorState::default());
         let (placement, align) = anchor_side(self.anchor, LayoutDirection::global(cx));
         let overlay_margin = cx.theme().size.overlay_margin;
-        let trigger_bounds = Rc::new(Cell::new(state.read(cx).bounds));
+        let trigger_bounds = Rc::new(Cell::new(state.read(cx).bounds.unwrap_or_default()));
         let offset = self.offset;
 
         // A closed popup places nothing: it notes its trigger's bounds, for when
@@ -218,12 +218,8 @@ impl RenderOnce for Popup {
                 let trigger_bounds = trigger_bounds.clone();
                 move |bounds, _, cx| {
                     trigger_bounds.set(bounds);
-                    let changed = state.update(cx, |state, _| {
-                        let changed = !state.captured || state.bounds != bounds;
-                        state.bounds = bounds;
-                        state.captured = true;
-                        changed
-                    });
+                    let changed =
+                        state.update(cx, |state, _| state.bounds.replace(bounds) != Some(bounds));
                     changed && has_content
                 }
             }))
@@ -232,14 +228,14 @@ impl RenderOnce for Popup {
         let Some(content) = self.content else {
             return root;
         };
-        if !state.read(cx).captured {
+        let Some(anchor) = state.read(cx).bounds else {
             return root;
-        }
+        };
 
         // Capped before it is measured, from the trigger's last bounds, so the content can shrink and scroll in this
         // frame: on the side the positioner then picks, it fits.
         let max = max_size(
-            state.read(cx).bounds,
+            anchor,
             placement,
             offset,
             window.viewport_size(),
