@@ -13,7 +13,7 @@
 //   ["click", x, y]            a left mouse click    ["tap", x, y]   a touch tap
 //   ["key", "Enter"]           a key press (Playwright's key names)    ["type", "Ada"]   text typed
 //   ["a11y", id, "Click"]      a screen reader's activation of the element: a click on it
-//   ["a11y", id, "SetValue", {"value": "Ada"}]   a screen reader user's entry: focus the field's input, type
+//   ["a11y", id, "SetValue", {"value": "Ada"}]   a screen reader user's entry: focus the field's input, select all, type
 //   ["a11y", id, "CustomAction", {"label": "Move down"}]   a screen reader's custom action: its button's click (the
 //                              buttons follow the node's element, web-a11y.md)
 import { createRequire } from "node:module";
@@ -119,6 +119,8 @@ const commands = {
     if (action === "SetValue") {
       await page.evaluate(`${element(id)}.focus()`);
       await sleep(200);
+      // SetValue replaces the value, as AccessKit's and Android's ACTION_SET_TEXT do: select what is there first.
+      await page.keyboard.press("ControlOrMeta+a");
       return page.keyboard.insertText(data.value);
     }
     if (action === "CustomAction") {
