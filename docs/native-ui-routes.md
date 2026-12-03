@@ -7,17 +7,17 @@
 
 | Item | macOS | Windows | Linux | Web | iOS | Android |
 |---|---|---|---|---|---|---|
-| `AppMenus` | N (upstream NSMenu) | F → N (G, muda HMENU; custom title bar stays F) | F | F | F → N (B, 0131) | U (no menu bar) |
-| `PopupMenu` | F → N (F, NSMenu) | F → N (G, TrackPopupMenuEx) | F | F | F → N (E) | F → N (D, PopupMenu) |
-| `ContextMenu` | F → N (F) | F → N (G) | F | F | F → N (E, UIContextMenuInteraction) | F → N (D) |
-| `Alert` | N (upstream NSAlert) | N (upstream TaskDialog) | F | F | F → N (B, 0129) | F → N (C, AlertDialog) |
-| `ActionSheet` | F → N (F, menu at the anchor) | F → N (G) | F | F | F → N (E) | F → N (D, list dialog) |
-| `PickDate` | F → N (F, NSDatePicker) | F | F | N with `showPicker()`, else F (W) | F → N (E) | F → N (D) |
-| `Share` | F → N (F) | F → N (G) | F (Copy, Email portal) | N with `navigator.share`, else F (W) | F → N (E) | F → N (D) |
-| `PickFiles`, `SaveFile` | N (upstream panels) | N (upstream dialogs) | N (portal) | N (W: file input; `showSaveFilePicker` or `<a download>`) | U → N (B, 0130) | U → N (C, SAF) |
-| `PickImages` | N (file dialog, image filters) | N | N | N (W: file input, `accept`) | U → N (E, PHPicker) | U → N (D) |
-| `PickColour` | F → N (F, NSColorPanel) | F → N (G, ChooseColorW) | F (widgets `ColorPicker`) | N with `showPicker()`, opaque, else F (W) | F → N (E) | F |
-| `FileFilters` | N (0128) | N (0128) | N (0128, portal `filters`) | N (W: `accept`) | U → N (B) | U → N (C) |
+| `AppMenus` | N (upstream NSMenu) | F → N (G, muda HMENU; custom title bar stays F) | F | F | N (0131: iPad menu bar) | U (no menu bar) |
+| `PopupMenu` | F → N (F, NSMenu) | F → N (G, TrackPopupMenuEx) | F | F | N (E, UIEditMenuInteraction) | F → N (D, PopupMenu) |
+| `ContextMenu` | F → N (F) | F → N (G) | F | F | N (E, edit menu on GPUI's long press) | F → N (D) |
+| `Alert` | N (upstream NSAlert) | N (upstream TaskDialog) | F | F | N (0129) | F → N (C, AlertDialog) |
+| `ActionSheet` | F → N (F, menu at the anchor) | F → N (G) | F | F | N (E) | F → N (D, list dialog) |
+| `PickDate` | F → N (F, NSDatePicker) | F | F | N with `showPicker()`, else F (W) | N (E, UIDatePicker) | F → N (D) |
+| `Share` | F → N (F) | F → N (G) | F (Copy, Email portal) | N with `navigator.share`, else F (W) | N (E) | F → N (D) |
+| `PickFiles`, `SaveFile` | N (upstream panels) | N (upstream dialogs) | N (portal) | N (W: file input; `showSaveFilePicker` or `<a download>`) | N (0130) | U → N (C, SAF) |
+| `PickImages` | N (file dialog, image filters) | N | N | N (W: file input, `accept`) | N (E, PHPicker) | U → N (D) |
+| `PickColour` | F → N (F, NSColorPanel) | F → N (G, ChooseColorW) | F (widgets `ColorPicker`) | N with `showPicker()`, opaque, else F (W) | N (E) | F |
+| `FileFilters` | N (0128) | N (0128) | N (0128, portal `filters`) | N (W: `accept`) | N (0130) | U → N (C) |
 
 ## Changing a row
 

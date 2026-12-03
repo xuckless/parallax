@@ -27,6 +27,8 @@ impl core::marker::Copy for parallax_native_ui::DateMode
 impl core::marker::StructuralPartialEq for parallax_native_ui::DateMode
 #[non_exhaustive] pub enum parallax_native_ui::Error
 pub parallax_native_ui::Error::Busy
+pub parallax_native_ui::Error::Invalid
+pub parallax_native_ui::Error::Invalid::reason: alloc::string::String
 pub parallax_native_ui::Error::NeedsUserActivation
 pub parallax_native_ui::Error::NoWindow
 pub parallax_native_ui::Error::Os(alloc::string::String)

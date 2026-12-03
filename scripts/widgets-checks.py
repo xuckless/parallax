@@ -539,10 +539,12 @@ class Idb:
 
     # WebDriverAgent's FBAlert.m @ 02cb92f0e93c8b021443bcbb8eeb80932c113220 (BSD-3-Clause, third_party/appium):
     # an alert or sheet anywhere on screen (the app's, or a system one: idb's describe-all is the whole screen);
-    # accept is the last button and dismiss the first for an alert, the other way round for a sheet.
-    def os_alert(self):
+    # accept is the last button and dismiss the first for an alert, the other way round for a sheet. iOS 26's
+    # dump has no Alert or Sheet element: there an alert is its title text and the buttons below it (Parallax's
+    # rule, `titled`), read as an alert.
+    def os_alert(self, title=None):
         elements = json.loads(self.idb("ui", "describe-all"))
-        alert = next((e for e in elements if e.get("type") in ("Alert", "Sheet")), None)
+        alert = next((e for e in elements if e.get("type") in ("Alert", "Sheet")), None) or self.titled(elements, title)
         if alert is None:
             return None, []
         box = alert["frame"]
@@ -550,23 +552,44 @@ class Idb:
                   and box["y"] <= e["frame"]["y"] < box["y"] + box["height"]]
         return alert, inside
 
+    # How far below its title an untyped alert's buttons reach, points: a few rows of buttons.
+    TITLED_REACH = 320
+
+    @classmethod
+    def titled(cls, elements, title):
+        """An untyped alert: the text reading `title`, framed down over the buttons under it."""
+        text = next((e for e in elements if title and e.get("type") == "StaticText" and e.get("AXLabel") == title), None)
+        if text is None:
+            return None
+        below = [e for e in elements if e.get("type") == "Button" and 0 < e["frame"]["y"] - text["frame"]["y"] < cls.TITLED_REACH]
+        left = min([text["frame"]["x"]] + [e["frame"]["x"] for e in below])
+        return {"type": "Alert", "AXLabel": title,
+                "frame": {"x": left, "y": text["frame"]["y"], "width": 10_000, "height": cls.TITLED_REACH}}
+
     def os_up(self, locator):
-        """`alert:<title>`: an alert or sheet whose label reads <title>."""
+        """`alert:<title>`: an alert or sheet whose label reads <title>; `label:<text>`: anything on screen labelled
+        <text> (a date picker's Done, an edit menu's row)."""
         kind, _, wanted = locator.partition(":")
+        if kind == "label":
+            return any(e.get("AXLabel") == wanted for e in json.loads(self.idb("ui", "describe-all")))
         if kind != "alert":
             raise RuntimeError(f"os: no {kind} locator on iOS")
-        alert, _ = self.os_alert()
+        self.title = wanted
+        alert, _ = self.os_alert(wanted)
         return alert is not None and wanted in (alert.get("AXLabel") or "")
 
     def os_button(self, which):
-        alert, buttons = self.os_alert()
-        if alert is None or not buttons:
-            raise RuntimeError("os-button: no alert with buttons on screen")
-        sheet = alert.get("type") == "Sheet"
-        pick = {"accept": buttons[0] if sheet else buttons[-1], "dismiss": buttons[-1] if sheet else buttons[0]}
+        """accept / dismiss (FBAlert's rule) or a label: the alert's button so labelled, else anything on screen
+        so labelled (a menu row, a day in a calendar)."""
+        alert, buttons = self.os_alert(getattr(self, "title", None))
+        sheet = (alert or {}).get("type") == "Sheet"
+        pick = {"accept": buttons[0] if sheet else buttons[-1], "dismiss": buttons[-1] if sheet else buttons[0]} \
+            if buttons else {}
         node = pick.get(which) or next((b for b in buttons if b.get("AXLabel") == which), None)
+        if node is None and which not in ("accept", "dismiss"):
+            node = next((e for e in json.loads(self.idb("ui", "describe-all")) if e.get("AXLabel") == which), None)
         if node is None:
-            raise RuntimeError(f"os-button: no {which!r} button")
+            raise RuntimeError(f"os-button: no {which!r} on screen")
         f = node["frame"]
         self.tap(f["x"] + f["width"] / 2, f["y"] + f["height"] / 2)
 

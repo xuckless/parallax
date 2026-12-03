@@ -5,7 +5,7 @@
 # Automation, uiautomator, idb, parallax-web's semantics DOM).
 #
 # Usage: scripts/widgets-checks.sh [--app <name>] [--port <base>] [--device <id>] [--browser <name>] <target> [check…]
-#   --app: whose table runs (an APPS row): widgets (default, examples/widgets) or native-ui (parallax-native-ui's
+#   --app: whose table runs (an app row): widgets (default, examples/widgets) or native-ui (parallax-native-ui's
 #   example and its plugins/native-ui/example/checks/expected.json, docs/native-ui-checks.md; on Linux with the
 #   desktop portal mock, scripts/portal-mock.py).
 #   target: wayland | x11      Weston headless, AT-SPI (as a11y-checks.sh)
@@ -38,13 +38,14 @@ while [[ ${1:-} == --* ]]; do
     *) echo "widgets-checks: unknown option $1" >&2; exit 2 ;;
   esac
 done
-# App → "cargo package|its directory|its check table|its Android and iOS id". To add an app: a row.
-declare -A APPS=(
-  [widgets]="widgets|examples/widgets|examples/widgets/a11y/expected.json|io.github.xuckless.parallax.widgets"
-  [native-ui]="native-ui-example|plugins/native-ui/example|plugins/native-ui/example/checks/expected.json|io.github.xuckless.parallax.nativeui.example"
-)
-[[ -n ${APPS[$checks_app]:-} ]] || { echo "widgets-checks: no app $checks_app (widgets, native-ui)" >&2; exit 2; }
-IFS='|' read -r app_package app_dir app_table app_id <<< "${APPS[$checks_app]}"
+# App → "cargo package|its directory|its check table|its Android and iOS id". To add an app: a row. A `case`, not
+# an associative array: macOS's bash is 3.2.
+case $checks_app in
+  widgets) app_row="widgets|examples/widgets|examples/widgets/a11y/expected.json|io.github.xuckless.parallax.widgets" ;;
+  native-ui) app_row="native-ui-example|plugins/native-ui/example|plugins/native-ui/example/checks/expected.json|io.github.xuckless.parallax.nativeui.example" ;;
+  *) echo "widgets-checks: no app $checks_app (widgets, native-ui)" >&2; exit 2 ;;
+esac
+IFS='|' read -r app_package app_dir app_table app_id <<< "$app_row"
 target=${1:?usage: scripts/widgets-checks.sh [--app <name>] [--port <base>] [--device <id>] [--browser <name>] <wayland|x11|windows|android|ios|web> [check…]}
 shift
 if [[ $target == wayland || $target == x11 ]] && ! $session; then

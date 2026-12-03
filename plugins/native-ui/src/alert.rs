@@ -213,17 +213,24 @@ pub fn action_sheet(
     cx: &mut App,
     sheet: ActionSheet,
 ) -> Task<Result<Option<usize>, Error>> {
-    // No target routes it natively yet: the lane that lands one (Android's list dialog, UIAlertController, a
-    // desktop popup menu at the anchor) gives `Drawn::Native` its own arm here.
-    if let Err(error) = require(Item::ActionSheet) {
-        return Task::ready(Err(error));
-    }
+    // Native on iOS (UIAlertController's action sheet, React Native's RCTActionSheetManager); the lanes that land
+    // Android's list dialog and the desktop popup menus at the anchor add their target to the native arm.
+    let drawn = match require(Item::ActionSheet) {
+        Ok(drawn) => drawn,
+        Err(error) => return Task::ready(Err(error)),
+    };
     pending::present(
         window,
         cx,
         Item::ActionSheet,
-        move |token, window, cx| {
-            fallback::choice(
+        move |token, window, cx| match drawn {
+            #[cfg(target_os = "ios")]
+            Drawn::Native => crate::ios::action_sheet(token, window, &sheet),
+            #[cfg(not(target_os = "ios"))]
+            Drawn::Native => Err(Error::Unavailable {
+                reason: "no native action sheet on this target yet".into(),
+            }),
+            Drawn::Fallback => fallback::choice(
                 window,
                 cx,
                 Look::Sheet,
@@ -231,7 +238,7 @@ pub fn action_sheet(
                 sheet.message,
                 sheet.actions,
                 move |choice, _, _| pending::finish(token, chosen(choice)),
-            )
+            ),
         },
         index,
         None,

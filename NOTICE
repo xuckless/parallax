@@ -269,7 +269,9 @@ Apache License 2.0, and WebDriverAgent's FBAlert.m (https://github.com/appium/We
 
 parallax-native-ui (plugins/native-ui) follows GPUI Kit's native_menu fallback (third_party/gpui-kit/PORTED.md); its web
 backend ports flutter/packages file_selector_web (BSD 3-Clause), fluttercommunity/plus_plugins share_plus_web (BSD
-3-Clause, third_party/plus-plugins) and rfd's web download (MIT, third_party/rfd); its credits are in
+3-Clause, third_party/plus-plugins) and rfd's web download (MIT, third_party/rfd); its iOS side ports React Native's
+RCTActionSheetManager.mm (MIT, third_party/react-native) and react-native-menu, react-native-datetimepicker and
+react-native-image-picker iOS files (MIT, third_party/react-native-community); its credits are in
 plugins/native-ui/NOTICE.
 
 examples/hello/fonts/ holds Noto Sans and Noto Sans Arabic (copied from the cosmic-text crate),
