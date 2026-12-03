@@ -135,7 +135,7 @@ pub enum CliError {
     )]
     NotCdylib(String),
     #[error(
-        "package {0} does not depend on parallax-android, which holds the Activity's Java sources. Add it to [dependencies]"
+        "package {0} does not depend on parallax-android (through the parallax facade), which holds the Activity's Java sources. Add parallax to [dependencies]"
     )]
     NoParallaxAndroid(String),
     #[error(

@@ -4,9 +4,12 @@
 /// technology activates the enabler's placeholder and stays on; `On` and `Off` force it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SemanticsMode {
+    /// On once assistive technology activates the placeholder, then stays on (Flutter's behaviour).
     #[default]
     Auto,
+    /// Always on.
     On,
+    /// Always off.
     Off,
 }
 
