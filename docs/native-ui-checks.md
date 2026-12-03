@@ -16,9 +16,10 @@ screen reader for every fallback item (a test checks it).
 | Verb | Does |
 |---|---|
 | `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
-| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS), `package:<name>` (Android), `portal:<Method>[:<filter>]` (Linux) |
+| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, Windows), `package:<name>` (Android), `portal:<Method>[:<filter>]` (Linux), `window:`, `menu:`, `menubar:`, `share` (Windows) |
 | `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button |
 | `back` | the system back (Android) |
+| `right-click` | a right click on a node (Windows: touch-inject) |
 | `result` `<line>` | the status node reads the line |
 
 The OS verbs are one `STEPS` row each in [widgets-checks.py](../scripts/widgets-checks.py), a method per backend.
@@ -27,8 +28,9 @@ uiautomator2 `AlertHelpers.java` (title `.+:id/(alertTitle|alert_title|custom)$`
 button1 accepts) over `uiautomator dump`; iOS's from WebDriverAgent's `FBAlert.m` (an alert anywhere on screen,
 accept the last button, dismiss the first, reversed for sheets) over idb's `describe-all`. The web's: Playwright's `filechooser` and `download` events and init-script spies
 ([native-ui-web.md](native-ui-web.md)); a row's `browsers` limits it to engines, and `routes` may name `web-chromium` or
-`web-firefox` where a probe answers apart. Windows (UIA from the desktop root) and macOS land with lanes G and F; until
-then those backends skip `os` rows.
+`web-firefox` where a probe answers apart. Windows': UI Automation from the desktop root, after Appium's NovaWindows
+driver ([native-ui-windows.md](native-ui-windows.md#checks)). macOS lands with lane F; until then its backend skips `os`
+rows.
 
 ## Linux: the portal mock
 

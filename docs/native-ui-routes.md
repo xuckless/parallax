@@ -7,16 +7,16 @@
 
 | Item | macOS | Windows | Linux | Web | iOS | Android |
 |---|---|---|---|---|---|---|
-| `AppMenus` | N (upstream NSMenu) | F → N (G, muda HMENU; custom title bar stays F) | F | F | F → N (B, 0131) | U (no menu bar) |
-| `PopupMenu` | F → N (F, NSMenu) | F → N (G, TrackPopupMenuEx) | F | F | F → N (E) | F → N (D, PopupMenu) |
-| `ContextMenu` | F → N (F) | F → N (G) | F | F | F → N (E, UIContextMenuInteraction) | F → N (D) |
+| `AppMenus` | N (upstream NSMenu) | N (G, muda HMENU; `CustomTitleBar` probe → F) | F | F | F → N (B, 0131) | U (no menu bar) |
+| `PopupMenu` | F → N (F, NSMenu) | N (G, TrackPopupMenuEx) | F | F | F → N (E) | F → N (D, PopupMenu) |
+| `ContextMenu` | F → N (F) | N (G, right click) | F | F | F → N (E, UIContextMenuInteraction) | F → N (D) |
 | `Alert` | N (upstream NSAlert) | N (upstream TaskDialog) | F | F | F → N (B, 0129) | F → N (C, AlertDialog) |
-| `ActionSheet` | F → N (F, menu at the anchor) | F → N (G) | F | F | F → N (E) | F → N (D, list dialog) |
+| `ActionSheet` | F → N (F, menu at the anchor) | N (G, menu at the anchor) | F | F | F → N (E) | F → N (D, list dialog) |
 | `PickDate` | F → N (F, NSDatePicker) | F | F | N with `showPicker()`, else F (W) | F → N (E) | F → N (D) |
-| `Share` | F → N (F) | F → N (G) | F (Copy, Email portal) | N with `navigator.share`, else F (W) | F → N (E) | F → N (D) |
+| `Share` | F → N (F) | N (G, share window) | F (Copy, Email portal) | N with `navigator.share`, else F (W) | F → N (E) | F → N (D) |
 | `PickFiles`, `SaveFile` | N (upstream panels) | N (upstream dialogs) | N (portal) | N (W: file input; `showSaveFilePicker` or `<a download>`) | U → N (B, 0130) | U → N (C, SAF) |
 | `PickImages` | N (file dialog, image filters) | N | N | N (W: file input, `accept`) | U → N (E, PHPicker) | U → N (D) |
-| `PickColour` | F → N (F, NSColorPanel) | F → N (G, ChooseColorW) | F (widgets `ColorPicker`) | N with `showPicker()`, opaque, else F (W) | F → N (E) | F |
+| `PickColour` | F → N (F, NSColorPanel) | N (G, ChooseColorW) | F (widgets `ColorPicker`) | N with `showPicker()`, opaque, else F (W) | F → N (E) | F |
 | `FileFilters` | N (0128) | N (0128) | N (0128, portal `filters`) | N (W: `accept`) | U → N (B) | U → N (C) |
 
 ## Changing a row
@@ -28,4 +28,4 @@
 4. Change `routes` in [checks/expected.json](../plugins/native-ui/example/checks/expected.json) and add the
    target's `native` check rows; update this table.
 
-Probes today: `ShowPicker` and `WebShare` (web.rs reads the browser; off the web they never hold). The check table's `web` column is the route where the probe fails; `web-chromium` and `web-firefox` name what the harness's browsers answer ([native-ui-web.md](native-ui-web.md)). `init` reads the alert row once at start-up.
+Probes today: `ShowPicker` and `WebShare` (web.rs reads the browser; off the web they never hold) and `CustomTitleBar` (a window that draws its own title bar gets the in-window menu bar on Windows; a probe about a window holds only when the call names one, so `route()` answers the system title bar's row). The check table's `web` column is the route where the probe fails; `web-chromium` and `web-firefox` name what the harness's browsers answer ([native-ui-web.md](native-ui-web.md)). `init` reads the alert row once at start-up.

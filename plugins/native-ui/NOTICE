@@ -16,3 +16,9 @@ The web's pickers and share (src/web.rs) port flutter/packages file_selector_web
 Copyright 2013 The Flutter Authors), fluttercommunity/plus_plugins share_plus_web (BSD 3-Clause,
 LICENSE-PLUS-PLUGINS; Copyright 2017, the Flutter project authors) and rfd's web download (MIT, LICENSE-RFD;
 Copyright (c) 2022 Bartłomiej Maryńczak).
+
+The Windows UI (src/win32.rs) ports GPUI Kit's native_menu/windows.rs (Apache License 2.0, LICENSE-GPUI-KIT;
+Copyright 2024 Longbridge), tauri-apps/muda's Windows menu bar and accelerator text (Apache License 2.0 OR MIT, taken
+under Apache-2.0; Copyright 2022-2022 Tauri Programme within The Commons Conservancy), Chromium's webshare/win and
+color_chooser_dialog.cc (BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2020 The Chromium Authors) and React Native
+macOS's desktop action-sheet rule (MIT, LICENSE-REACT-NATIVE; Copyright (c) Microsoft Corporation).
