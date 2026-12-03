@@ -311,8 +311,8 @@ nothing we patch); Rust stays 1.100.0.
 
 ### Fixed
 
-- `parallax-widgets` time and date fields: typing reaches the segments on iOS (the segments reported no document
-  to UIKit's text input, which dropped every digit).
+- `parallax-widgets` time and date fields on iOS: a tap opens the on-screen number pad and typing reaches the
+  segments (they reported no document to UIKit's text input, which showed no keyboard and dropped every digit).
 - `parallax-widgets` context menu: a long press on a nested context menu or on a text field inside one no longer
   opens the outer menu; a long press on an element covered by another (a dialog) no longer opens its menu;
   Shift+F10 in RTL opens at the element's right edge; a second right click or Shift+F10 on an open menu gives focus
