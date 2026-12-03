@@ -806,7 +806,8 @@ jobs:
       - run: scripts/motion-idle-check.sh windows
       # Every widget of examples/widgets through touch-inject and UI Automation.
       - if: ${{ !cancelled() }}
-        run: scripts/widgets-checks.sh windows
+        # Temporary diagnostics run (wave-20-windows): a few rows with WIDGETS_DIAG's logging.
+        run: WIDGETS_DIAG=1 scripts/widgets-checks.sh windows tab-controls tab-dates button/mouse/click button/touch/tap button/keyboard/Enter
         timeout-minutes: 90
       - if: always()
         uses: actions/upload-artifact@v7.0.2

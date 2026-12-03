@@ -8,6 +8,7 @@
 #   a11y-uia.ps1 nodes <pid>             print the window's elements as one JSON list, for widgets-checks.py: per
 #                                        element its AutomationId, control type, name, value, toggle state, focus and
 #                                        bounds (physical px, relative to the window)
+#   a11y-uia.ps1 frame <pid>             diagnostics: the window's UIA bounds on screen and this process's DPI awareness
 #   a11y-uia.ps1 listen <pid> <seconds>  print the app's live-region changes for <seconds>, one a line
 #
 # Dump line: two spaces of indent per depth, then `type "name" [states] {patterns} value=… @ x,y wxh`,
@@ -18,7 +19,7 @@
 # Event line: `announcement <politeness> "text"`: UIA's LiveRegionChanged, which Narrator speaks, raised by
 # accesskit_windows for a live region whose name changed and for `Window::announce` (patch 0074).
 param(
-    [Parameter(Mandatory)] [ValidateSet('dump', 'do', 'listen', 'nodes')] [string] $Command,
+    [Parameter(Mandatory)] [ValidateSet('dump', 'do', 'frame', 'listen', 'nodes')] [string] $Command,
     [Parameter(Mandatory)] [int] $ProcessId,
     [string] $Name,
     [string] $Verb
@@ -142,6 +143,14 @@ public static class LiveRegions {
 $window = Window
 switch ($Command) {
     'dump' { Walk $window 0 $window }
+    'frame' {
+        Add-Type -Namespace Diag -Name Dpi -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr GetThreadDpiAwarenessContext();
+[DllImport("user32.dll")] public static extern int GetAwarenessFromDpiAwarenessContext(System.IntPtr context);
+'@
+        $f = $window.Current.BoundingRectangle
+        "uia-frame=$($f.X),$($f.Y) $($f.Width)x$($f.Height) uia-client-awareness=$([Diag.Dpi]::GetAwarenessFromDpiAwarenessContext([Diag.Dpi]::GetThreadDpiAwarenessContext()))"
+    }
     'nodes' {
         $frame = $window.Current.BoundingRectangle
         $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)

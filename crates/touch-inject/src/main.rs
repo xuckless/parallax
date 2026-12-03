@@ -16,6 +16,8 @@
 //!   screenshot <file>      the client area as a raw RGBA image (scripts/locate-colour.py reads it)
 //!   shots <count> <prefix> that many screenshots as fast as they come, to <prefix>1.raw, <prefix>2.raw, …
 //!   window-rect            the window's frame on screen, physical px: left top right bottom
+//!   probe <x> <y>          diagnostics for a point: the window's DPI, awareness, frame and client area, the screen
+//!                          point it maps to, and which process's window is under it and in the foreground
 //!   touch <frame>…         inject touch frames (frames.rs has the syntax); pen <frame>… a pen's
 //!   click <x> <y>          a left mouse click there
 //!   move <x> <y>           the mouse cursor moved there
@@ -72,8 +74,8 @@ mod windows_tool {
                 POINTER_TYPE_INFO_0,
             },
             HiDpi::{
-                DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
-                SetProcessDpiAwarenessContext,
+                DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetAwarenessFromDpiAwarenessContext,
+                GetDpiForWindow, GetWindowDpiAwarenessContext, SetProcessDpiAwarenessContext,
             },
             Input::{
                 KeyboardAndMouse::{
@@ -88,10 +90,11 @@ mod windows_tool {
                 },
             },
             WindowsAndMessaging::{
-                EnumWindows, GetClientRect, GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST,
-                IsWindowVisible, PEN_MASK_PRESSURE, POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH,
-                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetCursorPos, SetWindowPos,
-                TOUCH_MASK_CONTACTAREA, TOUCH_MASK_PRESSURE,
+                EnumWindows, GA_ROOT, GetAncestor, GetClientRect, GetForegroundWindow,
+                GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST,
+                IsWindowVisible, IsZoomed, PEN_MASK_PRESSURE, POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH,
+                SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetCursorPos,
+                SetWindowPos, TOUCH_MASK_CONTACTAREA, TOUCH_MASK_PRESSURE, WindowFromPoint,
             },
         },
     };
@@ -211,6 +214,17 @@ mod windows_tool {
                 unsafe { GetWindowRect(window, &mut rect) }?;
                 println!("{} {} {} {}", rect.left, rect.top, rect.right, rect.bottom);
             }
+            ("probe", [x, y]) => {
+                let at = to_screen(
+                    Point {
+                        x: x.parse()?,
+                        y: y.parse()?,
+                    },
+                    origin,
+                    scale,
+                );
+                probe(window, at)?;
+            }
             ("touch", frames) => inject(PT_TOUCH, frames, origin, scale)?,
             ("pen", frames) => inject(PT_PEN, frames, origin, scale)?,
             ("click", [x, y]) => {
@@ -241,6 +255,60 @@ mod windows_tool {
             }
             _ => return Err(format!("touch-inject: unknown command {command} {rest:?}").into()),
         }
+        Ok(())
+    }
+
+    /// One line of what decides where a point lands: the window's DPI awareness, frame and client area, the
+    /// screen, the point on screen, the process owning the top-level window under it and the foreground's.
+    fn probe(window: HWND, (x, y): (i32, i32)) -> Result<(), Box<dyn Error>> {
+        let owner = |hwnd: HWND| {
+            let mut pid = 0;
+            // SAFETY: `hwnd` comes from a window query (null gives 0); `pid` outlives the call.
+            unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+            pid
+        };
+        let mut frame = RECT::default();
+        // SAFETY: `window` is live; every out-pointer outlives its call.
+        let (awareness, under, root, foreground, zoomed, screen) = unsafe {
+            GetWindowRect(window, &mut frame)?;
+            let under = WindowFromPoint(POINT { x, y });
+            (
+                GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(window)).0,
+                under,
+                GetAncestor(under, GA_ROOT),
+                GetForegroundWindow(),
+                IsZoomed(window).as_bool(),
+                (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)),
+            )
+        };
+        let Client {
+            origin,
+            width,
+            height,
+        } = client_area(window)?;
+        println!(
+            "dpi={} awareness={awareness} zoomed={zoomed} screen={}x{} frame={},{},{},{} client={},{} {}x{} \
+             point={x},{y} under-pid={} under-is-window={} under-root-is-window={} foreground-pid={} \
+             foreground-is-window={} own-pid={}",
+            // SAFETY: `window` is live.
+            unsafe { GetDpiForWindow(window) },
+            screen.0,
+            screen.1,
+            frame.left,
+            frame.top,
+            frame.right,
+            frame.bottom,
+            origin.0,
+            origin.1,
+            width,
+            height,
+            owner(under),
+            under == window,
+            root == window,
+            owner(foreground),
+            foreground == window,
+            owner(window),
+        );
         Ok(())
     }
 
