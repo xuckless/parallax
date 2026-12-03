@@ -537,8 +537,9 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-ios')
     runs-on: macos-latest
-    # About 14 minutes (run 47048259285), plus 30%.
-    timeout-minutes: 18
+    # GitHub's macOS runner time varies by about 50%: set from the slowest measured run (about 18 minutes, run
+    # 47054526547 cut there with hello's build at 9.6 minutes) plus margin.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/gate5-setup
@@ -859,8 +860,9 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-ios')
     runs-on: macos-latest
-    # About 40 minutes (run 47048259285: the widget checks 26), plus 30%.
-    timeout-minutes: 52
+    # GitHub's macOS runner time varies by about 50%: set from the slowest measured run (about 40 minutes, run
+    # 47048259285: the widget checks 26) plus margin.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/gate5-setup
