@@ -292,7 +292,15 @@ test's reconnect (scripts/adb-helpers.sh, dev-only) ports Appium's adb client (h
 
 The widget checks' stable-element wait (scripts/widgets-checks.py, dev-only) ports Playwright's actionability check
 (https://github.com/microsoft/playwright @ 031ea3e), licensed under the Apache License 2.0
-(third_party/playwright/LICENSE, third_party/playwright/PORTED.md). Copyright (c) Microsoft Corporation.
+(third_party/playwright/LICENSE, third_party/playwright/PORTED.md). Copyright (c) Microsoft Corporation. Gate 10's
+screenshot tool (crates/shot-diff, dev-only) ports Playwright's stable-screenshot rule and image comparator from the
+same commit.
+
+crates/shot-diff (dev-only, not published) ports pixelmatch (https://github.com/mapbox/pixelmatch @ v8.0.0), licensed
+under the ISC License (third_party/pixelmatch/LICENSE, third_party/pixelmatch/PORTED.md), Copyright (c) 2025,
+Mapbox; and scikit-image's `deltaE_ciede2000` and `structural_similarity` (https://github.com/scikit-image/scikit-image
+@ v0.26.0), licensed under the BSD 3-Clause License (third_party/scikit-image/LICENSE,
+third_party/scikit-image/PORTED.md), Copyright 2009-2022 the scikit-image team.
 
 The native UI checks (scripts/widgets-checks.py, dev-only) port the alert rules of Appium's
 appium-uiautomator2-server AlertHelpers.java (https://github.com/appium/appium-uiautomator2-server @ 4a81391),

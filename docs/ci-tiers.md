@@ -7,8 +7,9 @@ runs when its tier is on. Jobs per tier: [ci.md](ci.md).
 | Tier | Paths (first row wins) | Runs |
 |---|---|---|
 | core | `upstream/`, `third_party/accesskit/`, `crates/cli/templates/` (Markdown too: new.rs embeds it), and anything no other row names: `patches/`, the fork and sync scripts, `crates/{parallax, platform, android, ios, web, ext, cli, touch-inject, a11y-table}`, `examples/{hello, native-view}`, `.github/`, `Cargo.*`, the toolchain | the full matrix: builds with their core rows, java-tests, patch tests, release signing |
-| essentials | `crates/{motion, widgets}`, `examples/{motion, widgets}`, `api/`, the widget, motion-idle, back-button, semver and snapshot scripts | the six builds (host tests, clippy per target), `api`, `essentials-*` (motion idle and widget checks per target), and every device job that runs hello or native-view (touch, android-smoke, Gate 5) |
+| essentials | `crates/{motion, widgets, shot-diff}`, `examples/{motion, widgets}`, `api/`, the widget, motion-idle, back-button, semver and snapshot scripts | the six builds (host tests, clippy per target), `api`, `essentials-*` (motion idle and widget checks per target), and every device job that runs hello or native-view (touch, android-smoke, Gate 5) |
 | plugin:`<name>` | the plugin's directory (a `PLUGINS` row) | that plugin's `plugin` row |
+| presets | `refapps/`, `scripts/presets-checks*` | the `presets` device job (Gate 10 parity, [presets-checks.md](presets-checks.md)); every full run adds it, no cascade does |
 | docs | `docs/`, every other `*.md` (ROADMAP, AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py` | only `docs`: links, index, lean limit (which every change runs) |
 
 **Cascade** (`CASCADE`): a core change runs core, essentials and every plugin; an essentials change runs essentials and
@@ -16,7 +17,8 @@ every plugin; a plugin change runs that plugin; a docs-only change runs docs alo
 docs link code by path, so a moved or deleted file breaks them. A change touching two tiers runs both.
 Unknown paths are core, so a new directory runs everything until a row moves it.
 
-**Everything runs** on `main`, `release/*`, tags and `workflow_dispatch`, and when there is no diff to read.
+**Everything runs** on `main`, `release/*`, tags, `workflow_dispatch` and the nightly `schedule` (03:00 UTC), and
+when there is no diff to read.
 
 **Devices.** The jobs that drive emulators, simulators, compositors and browsers, or build from nothing (touch,
 android-smoke, `gate5-*`, `essentials-*`), are rows of `DEVICE_JOBS` (job → tier), listed in the `devices` output

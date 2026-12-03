@@ -75,6 +75,14 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - Android follows the system dark mode: each Activity's window reports `Configuration.uiMode` as its appearance and
   GPUI's appearance observers run when it changes (before, Android was always light).
 - examples/widgets shows the system accent and label beside the theme switch and every role on the Colour screen.
+- Tooling: Gate 10's screenshot harness (docs/presets-checks.md). `crates/shot-diff` (dev-only) ports pixelmatch,
+  scikit-image's CIEDE2000 and SSIM, and Playwright's stable-screenshot rule and comparator; examples/widgets gains a
+  Gallery screen (every widget in its static states) and `--look` / `--appearance` launch options (the web reads
+  them from the page's query); the check tables gain a `shot` step; `scripts/presets-checks.sh host` compares the
+  Gallery rendered headless with committed goldens, and `scripts/presets-checks.sh <target>` crops each widget by its
+  accessibility bounds and measures it against itself (the noise floor) and against a reference app (refapps/, a
+  Jetpack Compose Material 3 pilot). CI: the goldens in `essentials-linux`, a `presets` job on nightly, main and
+  tags (docs/ci-tiers.md).
 
 ### Changed
 

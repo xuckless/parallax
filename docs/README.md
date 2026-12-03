@@ -130,6 +130,9 @@ How the code works:
 | [motion-idle-check.md](motion-idle-check.md) | Gate 7's no-idle-frames check: `scripts/motion-idle-check.sh` per target (Wayland commits and the web's rAF callbacks counted outside the app too), its CI steps in the gate5 jobs, measured results |
 | [widgets-checks-results.md](widgets-checks-results.md) | Gate 8 evidence: the per-target results of `scripts/widgets-checks.sh` (pass, fail, skip per widget and target) and why each failure fails |
 | [widgets-checks.md](widgets-checks.md) | Gate 8's per-widget checks: the check table in examples/widgets/a11y/expected.json (steps per input kind, expected nodes), its host run and `scripts/widgets-checks.sh` per target, CI rows, owner checks |
+| [presets-checks.md](presets-checks.md) | Gate 10's screenshot checks: the Gallery, the `shot` step, goldens on the host (level 2), per-crop parity against reference apps on a target (level 3), the noise floor measured and the proposed thresholds |
+| [shot-diff.md](shot-diff.md) | crates/shot-diff: pixelmatch, CIEDE2000 and SSIM ports, Playwright's stable-capture rule and comparator, its command line |
+| [refapps.md](refapps.md) | The reference apps (refapps/): our own apps on each OS's toolkit showing the Gallery's rows under its ids; rules, the Compose pilot, never committing OS screenshots |
 | [widgets-checks-targets.md](widgets-checks-targets.md) | `scripts/widgets-checks.sh` per target: commands, `--browser`/`--device`/`--port` flags, what each target compares and skips, logs, CI rows |
 | [releasing.md](releasing.md) | Cutting a release: patch or line, version bump, CHANGELOG and migration guide, fork crates first, crate publish order, tag and branch, the fresh-install check |
 | [ci-local.md](ci-local.md) | Running CI's checks locally: the commands, the Android NDK setup, desktop touch runs |

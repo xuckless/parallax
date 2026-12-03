@@ -39,7 +39,7 @@ pub struct Screen {
 }
 
 /// The tabs, in order. Add a screen: a row, its function, its state in `Screens`, and its rows in a11y/expected.json.
-pub const SCREENS: [Screen; 11] = [
+pub const SCREENS: [Screen; 12] = [
     Screen {
         tab: "tab-buttons",
         label: "Buttons",
@@ -93,6 +93,13 @@ pub const SCREENS: [Screen; 11] = [
         label: "Colour",
         draw: crate::color::color,
         first: |screens, _| Some(screens.color.first.clone()),
+    },
+    // Every widget in its static states for Gate 10's screenshots: nothing takes focus, so its captures are still.
+    Screen {
+        tab: "tab-gallery",
+        label: "Gallery",
+        draw: crate::gallery::gallery,
+        first: |_, _| None,
     },
     Screen {
         tab: "tab-materials",
@@ -155,6 +162,8 @@ pub struct Screens {
     pub(crate) color: crate::color::Color,
     /// Materials: two material shaders of the app's own on widget parts (materials.rs).
     pub(crate) materials: crate::materials::Materials,
+    /// Gallery: every widget's static states (gallery.rs).
+    pub(crate) gallery: crate::gallery::Gallery,
 }
 
 impl Screens {
@@ -269,6 +278,7 @@ impl Screens {
             feedback: crate::feedback::Feedback::new(cx),
             color: crate::color::Color::new(cx),
             materials: crate::materials::Materials::new(cx),
+            gallery: crate::gallery::Gallery::new(cx),
         }
     }
 }

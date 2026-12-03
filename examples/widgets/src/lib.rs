@@ -6,19 +6,24 @@
 
 mod color;
 mod feedback;
+mod gallery;
 mod lists;
 mod materials;
+mod options;
 mod screens;
 
 #[cfg(test)]
 mod checks;
+#[cfg(all(test, target_os = "linux"))]
+mod goldens;
 
+use options::Options;
 use parallax::gpui::{
     App, Bounds, Context, Div, KeyBinding, Role, SharedString, Stateful, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, size,
 };
 use parallax::platform::behaviour::{Behaviour, current_behaviour};
-use parallax::widgets::{self, ActiveTheme, Appearance, Root, Switch, Theme};
+use parallax::widgets::{self, ActiveTheme, Appearance, Root, Switch};
 use screens::{SCREENS, Screens};
 
 parallax::gpui::actions!(widgets, [FocusNext, FocusPrevious]);
@@ -34,16 +39,24 @@ pub struct Demo {
     shown: usize,
     /// This target's behaviour row: the theme's touch-target minimum comes from it.
     behaviour: Behaviour,
+    /// The look and appearance it opened in (`--look`, `--appearance`); the theme switch keeps the look.
+    options: Options,
     screens: Screens,
     /// The OS's live system colours (docs/system-colors.md).
     system: color::System,
 }
 
 impl Demo {
-    fn new(behaviour: Behaviour, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        behaviour: Behaviour,
+        options: Options,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             shown: 0,
             behaviour,
+            options,
             screens: Screens::new(window, cx),
             system: color::System::new(window, cx),
         }
@@ -98,14 +111,14 @@ impl Render for Demo {
             .checked(dark)
             .child("Dark theme")
             .on_change({
-                let behaviour = self.behaviour;
+                let (behaviour, options) = (self.behaviour, self.options);
                 move |dark, _, _, cx| {
                     let next = if dark {
                         Appearance::Dark
                     } else {
                         Appearance::Light
                     };
-                    Theme::neutral(next, &behaviour).set(cx);
+                    options.theme(next, &behaviour).set(cx);
                 }
             });
         // Inside the status bar, the home indicator and any cutout: the safe area on every side.
@@ -171,14 +184,21 @@ pub fn open_window(cx: &mut App) {
             return;
         }
     };
-    Theme::neutral(Appearance::Light, &behaviour).set(cx);
+    let options = match options::parse(&launch_args()) {
+        Ok(options) => options,
+        Err(error) => {
+            log::error!("widgets: {error}");
+            return;
+        }
+    };
+    options.theme(options.appearance, &behaviour).set(cx);
     let bounds = Bounds::centered(None, size(px(420.), px(720.)), cx);
-    let options = WindowOptions {
+    let window_options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         ..Default::default()
     };
-    let opened = cx.open_window(options, |window, cx| {
-        let demo = cx.new(|cx| Demo::new(behaviour, window, cx));
+    let opened = cx.open_window(window_options, |window, cx| {
+        let demo = cx.new(|cx| Demo::new(behaviour, options, window, cx));
         cx.new(|cx| Root::new(demo, window, cx))
     });
     match opened {
@@ -186,6 +206,21 @@ pub fn open_window(cx: &mut App) {
         Err(error) => log::error!("widgets: cannot open the window: {error:#}"),
     }
     cx.activate(true);
+}
+
+/// The launch options' arguments (options.rs): the command line on desktop and iOS, the page's query on the web;
+/// Android's Activity passes none.
+fn launch_args() -> Vec<String> {
+    #[cfg(target_family = "wasm")]
+    let args = web_sys::window()
+        .and_then(|window| window.location().search().ok())
+        .map(|query| options::query_args(&query))
+        .unwrap_or_default();
+    #[cfg(target_os = "android")]
+    let args = Vec::new();
+    #[cfg(not(any(target_os = "android", target_family = "wasm")))]
+    let args = std::env::args().skip(1).collect();
+    args
 }
 
 /// Desktop and iOS entry point (main.rs). `parallax::run` applies the platform behaviour table first.
