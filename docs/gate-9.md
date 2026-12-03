@@ -1,0 +1,34 @@
+# Gate 9 check
+
+Gate 9 ([ROADMAP.md](../ROADMAP.md), Phase 9): every item of the frozen parity table
+(`drafts/plans/w21-phase9-parity.md`) shows the OS's own UI where the OS has one, or the Phase 8 widget where it
+has none, and both answer by every input on every target. One row per parity row and target: the check that proves
+it, the date, the result. Checks: [native-ui-checks.md](native-ui-checks.md); routes:
+[native-ui-routes.md](native-ui-routes.md). Released in 0.4.x (additive).
+
+**Status: open (Wave 21 batch 1).**
+
+## Host (GPUI test platform, CI `plugin native-ui`)
+
+| Parity row | Check | Date | Result |
+|---|---|---|---|
+| route and pending tables | `cargo test -p parallax-native-ui` (`route_rows`, `every_item_has_one_always_row_per_target`, `the_check_table_has_these_routes`, `slot_rows`, `outcome_rows`) | 2026-12-03 | pass |
+| 1.3 alert, `window.prompt`, 1.4 action sheet, 1.2 popup menu, 1.5 date, 1.6 share, 1.1 menu bar: fallbacks by 4 inputs | `cargo test -p native-ui-example` (`every_check_row_passes`: 30 rows) | 2026-12-03 | pass |
+| 1.7 save with filters (patch 0128) | `save_file_writes_where_the_dialog_says` (the test platform records the filter) | 2026-12-03 | pass |
+
+## Per target
+
+| Target | Evidence owed | Date | Result |
+|---|---|---|---|
+| Linux Wayland, X11 (Weston, AT-SPI) | every fallback row; portal mock saw `OpenFile`/`SaveFile` with the filters and `ComposeEmail`, returned the file | | |
+| Android API 35 + 28 (emulator) | each item's OS node via ported AlertHelpers; real file and photo pick; chooser | | lanes C, D |
+| iOS simulator, iPhone and iPad | each controller via ported FBAlert; PHPicker pick; iPad menu bar and popovers | | lanes B, E |
+| macOS 27 (pixl-mac, CI) | menu bar, alert, panels with filters, popover, sharing picker, colour panel | | lane F |
+| Windows 11 (CI) | menu bar, popups, TaskDialog, file dialogs with filters, share window, ChooseColor | | lane G |
+| Web Chromium, Firefox (CI) | filechooser and download, `showPicker`/share spies under activation, fallbacks | | lane W |
+
+## Owner checks
+
+Listed in `drafts/owner-checks.md`: real shares, real photo and file picks on the iPad, iPad context-menu feel,
+Sidecar on macOS menus, Windows' share window by eye, Safari's user activation, a real GNOME/KDE portal, TalkBack and
+VoiceOver reading the OS dialogs.

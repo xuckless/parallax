@@ -22,7 +22,7 @@ WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/ci.yml"
 # plugin's when core or essentials change. To add a plugin, add one row; its directory holds a Cargo package
 # (a workspace member) and may hold `ci.sh` for its native checks (docs/ci-tiers.md#plugins).
 PLUGINS = {
-    # "native-ui": "plugins/native-ui",
+    "native-ui": "plugins/native-ui",
 }
 
 # Path → tier, first match wins (fnmatch globs, `*` crosses `/`). Pristine third-party copies come before the docs
@@ -80,6 +80,13 @@ DEVICE_JOBS = {
     "essentials-ios": "essentials",
     "essentials-web": "essentials",
     "essentials-android": "essentials",
+    # parallax-native-ui's checks per target (plugins/native-ui/example/checks/expected.json, docs/native-ui-checks.md).
+    "native-ui-linux": "plugin:native-ui",
+    "native-ui-windows": "plugin:native-ui",
+    "native-ui-macos": "plugin:native-ui",
+    "native-ui-ios": "plugin:native-ui",
+    "native-ui-android": "plugin:native-ui",
+    "native-ui-web": "plugin:native-ui",
 }
 
 # Refs and events that always run every tier: where merges and releases are decided.
@@ -103,6 +110,8 @@ def tiers(paths, event, ref, everything=False, plugins=PLUGINS):
     for tier in hit:
         run |= CASCADE.get(tier, {tier})
     names = sorted(plugins) if "plugins" in run else sorted(t[len("plugin:"):] for t in run if t.startswith("plugin:"))
+    # A plugin's device jobs run with its row: on its own change and through the cascade (`plugins`).
+    run |= {f"plugin:{name}" for name in names}
     # Devices run with their tier only off plain branch pushes.
     devices = full_ref or event in DEVICE_EVENTS
     return {
@@ -131,11 +140,14 @@ def outputs(result):
 
 PR = ("pull_request", "refs/pull/1/merge")
 PUSH = ("push", "refs/heads/wave-20-ci")
-# The rows run with this plugin table, so the plugin paths are exercised before the first real plugin lands.
-DEMO = {"demo": "plugins/demo"}
-# Expected device jobs: every one, the ones an essentials change runs, none.
+# The rows run with the real plugin table plus a plugin without device jobs, so both kinds are exercised.
+DEMO = {"demo": "plugins/demo", **PLUGINS}
+EVERY_PLUGIN = sorted(DEMO)
+# Expected device jobs: every one, the ones an essentials change runs (with every plugin's, by the cascade),
+# native-ui's own, none.
 ALL = sorted(DEVICE_JOBS)
-ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "essentials")
+NATIVE_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:native-ui")
+ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier in ("essentials", "plugin:native-ui"))
 NONE = []
 # (name, paths, (event, ref), expected outputs; `plugins` as names). One row per path class and per full ref.
 TESTS = [
@@ -145,12 +157,12 @@ TESTS = [
     ("accesskit copy is core", ["third_party/accesskit/upstream/accesskit_unix/CHANGELOG.md"], PR, dict(core=True, essentials=True, devices=ALL)),
     ("cli template markdown is core", ["crates/cli/templates/plugin/README.md"], PR, dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("flutter ledger is docs", ["third_party/flutter/PORTED.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE)),
-    ("widgets crate runs the app devices", ["crates/widgets/src/list.rs"], PR, dict(core=False, essentials=True, docs=True, devices=ESSENTIAL, plugins=["demo"])),
+    ("widgets crate runs the app devices", ["crates/widgets/src/list.rs"], PR, dict(core=False, essentials=True, docs=True, devices=ESSENTIAL, plugins=EVERY_PLUGIN)),
     ("motion example", ["examples/motion/src/main.rs"], PR, dict(core=False, essentials=True, docs=True, devices=ESSENTIAL)),
     ("api snapshot", ["api/parallax.txt"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
     ("widget check script", ["scripts/widgets-checks.py"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
     ("essentials push skips devices", ["crates/motion/src/lib.rs"], PUSH, dict(core=False, essentials=True, docs=True, devices=NONE)),
-    ("patch is core", ["patches/0001-x.patch"], PR, dict(core=True, essentials=True, docs=True, devices=ALL, plugins=["demo"])),
+    ("patch is core", ["patches/0001-x.patch"], PR, dict(core=True, essentials=True, docs=True, devices=ALL, plugins=EVERY_PLUGIN)),
     ("facade is core", ["crates/parallax/src/lib.rs"], PR, dict(core=True, essentials=True, devices=ALL)),
     ("hello is core", ["examples/hello/src/main.rs"], PR, dict(core=True, essentials=True, devices=ALL)),
     ("workflow is core", [".github/workflows/ci.yml"], PR, dict(core=True, essentials=True, devices=ALL)),
@@ -159,7 +171,9 @@ TESTS = [
     ("docs and essentials", ["docs/ci.md", "crates/widgets/src/a.rs"], PUSH, dict(core=False, essentials=True, docs=True, devices=NONE)),
     ("a moved file is classed by both paths", ["scripts/foo.sh", "docs/foo.sh"], PR, dict(core=True, docs=True, devices=ALL)),
     ("plugin's own change", ["plugins/demo/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=["demo"])),
-    ("main runs all", ["docs/ci.md"], ("push", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL, plugins=["demo"])),
+    ("native-ui's change runs its devices", ["plugins/native-ui/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NATIVE_UI, plugins=["native-ui"])),
+    ("native-ui's push skips devices", ["plugins/native-ui/example/checks/expected.json"], PUSH, dict(core=False, essentials=False, devices=NONE, plugins=["native-ui"])),
+    ("main runs all", ["docs/ci.md"], ("push", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL, plugins=EVERY_PLUGIN)),
     ("release branch runs all", ["docs/ci.md"], ("push", "refs/heads/release/0.4"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("tag runs all", [], ("push", "refs/tags/v0.4.0"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("manual run runs all", ["docs/ci.md"], ("workflow_dispatch", "refs/heads/x"), dict(core=True, essentials=True, docs=True, devices=ALL)),

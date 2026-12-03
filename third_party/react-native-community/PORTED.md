@@ -1,0 +1,17 @@
+# Code ported from React Native community libraries
+
+Three MIT libraries the Phase 9 native UI plugin (`plugins/native-ui`, ROADMAP Phase 9) ports from, each with its
+own licence file here: `LICENSE-DATETIMEPICKER`, `LICENSE-MENU`, `LICENSE-IMAGE-PICKER`. Every file that ports one
+gets a row with what it left out (AGENTS.md porting rules 3, 4, 10 and 11); its Kotlin becomes Java with structure,
+names and comments kept, and its test cases become named rows. Pins (lane 0, 2026-12-03):
+
+| Library | Repository | Tag | Commit |
+|---|---|---|---|
+| `@react-native-community/datetimepicker` | react-native-datetimepicker/datetimepicker | `v9.3.0` | `1b015af0b88364fdab494060df249659ebfc4e5e` |
+| `@react-native-menu/menu` | react-native-menu/menu | `v2.4.0` | `818dd7bdce68ad1c2c4bb09accd0b190dc26efae` |
+| `react-native-image-picker` | react-native-image-picker/react-native-image-picker | `v8.3.1` | `61c0cd41f6f18e24743fc117b6191f7e455d2e61` |
+
+Sync rule: when a library releases, diff each row's source path between its pin and the release and port the fixes.
+
+| Source path | Tag | Parallax path | Kind (port / oracle) | Dropped parts |
+|---|---|---|---|---|
