@@ -16,6 +16,16 @@ pub(crate) enum Slot {
 /// fit; more become a list (React Native's `items`).
 const FILL_ORDER: [Slot; 3] = [Slot::Positive, Slot::Negative, Slot::Neutral];
 
+/// `slot`'s place in [`FILL_ORDER`]: where [`Layout::Buttons`] keeps its answer. Reorder both together (the
+/// `slot_index_table` test ties them).
+fn slot_index(slot: Slot) -> usize {
+    match slot {
+        Slot::Positive => 0,
+        Slot::Negative => 1,
+        Slot::Neutral => 2,
+    }
+}
+
 /// How the alert shows its answers.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
@@ -68,7 +78,7 @@ impl Alert {
         }
         let mut buttons = [None; 3];
         if let Some(cancel) = cancel {
-            buttons[1] = Some(cancel); // FILL_ORDER[1]: the negative button
+            buttons[slot_index(Slot::Negative)] = Some(cancel);
         }
         for index in (0..answers.len()).filter(|&index| Some(index) != cancel) {
             if let Some(free) = buttons.iter_mut().find(|slot| slot.is_none()) {
@@ -84,10 +94,7 @@ impl Alert {
     /// The answer on `slot`'s button, if it shows one.
     pub(crate) fn button(&self, slot: Slot) -> Option<usize> {
         match &self.layout {
-            Layout::Buttons(buttons) => FILL_ORDER
-                .iter()
-                .position(|&s| s == slot)
-                .and_then(|position| buttons[position]),
+            Layout::Buttons(buttons) => buttons[slot_index(slot)],
             Layout::List(_) => None,
         }
     }
@@ -178,6 +185,16 @@ mod tests {
             );
         }
         assert_eq!(Alert::new(&[]), None, "no answers: GPUI draws its own");
+    }
+
+    #[test]
+    fn slot_index_table() {
+        // (slot, its place in FILL_ORDER)
+        let rows = [(Slot::Positive, 0), (Slot::Negative, 1), (Slot::Neutral, 2)];
+        for (slot, index) in rows {
+            assert_eq!(slot_index(slot), index, "{slot:?}");
+            assert_eq!(FILL_ORDER[index], slot, "FILL_ORDER[{index}] is {slot:?}");
+        }
     }
 
     #[test]
