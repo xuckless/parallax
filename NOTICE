@@ -274,7 +274,7 @@ backend ports flutter/packages file_selector_web (BSD 3-Clause), fluttercommunit
 3-Clause, third_party/plus-plugins) and rfd's web download (MIT, third_party/rfd); its iOS side ports React Native's
 RCTActionSheetManager.mm (MIT, third_party/react-native) and react-native-menu, react-native-datetimepicker and
 react-native-image-picker iOS files (MIT, third_party/react-native-community); its Android Java ports React Native's
-ShareModule with Expo's file share (MIT), react-native-menu, react-native-datetimepicker and react-native-image-picker
+ShareModule with Expo's file share (MIT) and share_plus's share cache rules (BSD 3-Clause), react-native-menu, react-native-datetimepicker and react-native-image-picker
 (MIT, third_party/react-native-community) and AndroidX's FileProvider and photo picker contracts (Apache License 2.0,
 third_party/androidx); its credits are in plugins/native-ui/NOTICE.
 

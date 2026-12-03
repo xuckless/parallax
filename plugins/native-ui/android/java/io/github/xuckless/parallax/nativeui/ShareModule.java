@@ -17,6 +17,14 @@
 // the chooser lists. The chooser starts for a result, as Expo's does, through ParallaxActivity's
 // ActivityResultListener, and the promise resolves React Native's sharedAction when it closes
 // (Android does not say whether a target was chosen); the Activity's destruction resolves it too.
+// And from fluttercommunity/plus_plugins
+// packages/share_plus/share_plus/android/src/main/kotlin/dev/fluttercommunity/plus/share/Share.kt
+// (clearShareCacheFolder, fileIsInShareCache) @ share_plus-v13.3.1
+// (53e5ecf38c8775af21c62c2932d07f88bad1a3b2). Copyright 2017, the Flutter project authors.
+// BSD-3-Clause, see LICENSE-PLUS-PLUGINS. Each share first deletes the last
+// share's copies (a directory each here, so two levels) and revokes their read grants; a file
+// inside the share root is refused before the clearing (share_plus refuses it after), which would
+// delete it.
 // Dropped: Expo's file permission service and file:// URL parsing (paths come from Rust), its
 // coroutine and IO dispatcher, getSharedPayloads and the share-into side (SharingSingleton,
 // ShareIntoFileStore, the payload parsers); React Native's startActivity without an Activity.
@@ -125,13 +133,23 @@ public class ShareModule
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
   }
 
-  /** Parallax: copies each path into FileProvider's root and returns their content URIs. */
+  /**
+   * Parallax: clears the last share's copies, then copies each path into FileProvider's root and
+   * returns their content URIs.
+   */
   private ArrayList<Uri> contentUris(String[] paths) throws IOException {
-    ArrayList<Uri> uris = new ArrayList<>();
-    if (paths == null) {
-      return uris;
+    String[] sources = paths == null ? new String[0] : paths;
+    // Parallax: checked before the clearing (share_plus clears first, deleting the refused file).
+    for (String path : sources) {
+      if (fileIsInShareCache(new File(path))) {
+        // If file is saved in '.../cache/parallax-share' it will be erased by clearShareCacheFolder()
+        throw new IOException(
+            "Shared file can not be located in '" + FileProvider.shareRoot(activity) + "'");
+      }
     }
-    for (String path : paths) {
+    clearShareCacheFolder();
+    ArrayList<Uri> uris = new ArrayList<>();
+    for (String path : sources) {
       File source = new File(path);
       File dir = new File(FileProvider.shareRoot(activity), UUID.randomUUID().toString());
       if (!dir.mkdirs()) {
@@ -144,6 +162,31 @@ public class ShareModule
       uris.add(FileProvider.getUriForFile(activity, FileProvider.authority(activity), copy));
     }
     return uris;
+  }
+
+  private boolean fileIsInShareCache(File file) {
+    try {
+      return file.getCanonicalPath().startsWith(FileProvider.shareRoot(activity).getCanonicalPath());
+    } catch (IOException e) {
+      return false;
+    }
+  }
+
+  private void clearShareCacheFolder() {
+    File[] folders = FileProvider.shareRoot(activity).listFiles();
+    if (folders == null) {
+      return;
+    }
+    for (File folder : folders) {
+      File[] files = folder.listFiles();
+      for (File file : files == null ? new File[0] : files) {
+        activity.revokeUriPermission(
+            FileProvider.getUriForFile(activity, FileProvider.authority(activity), file),
+            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        file.delete();
+      }
+      folder.delete();
+    }
   }
 
   @Override

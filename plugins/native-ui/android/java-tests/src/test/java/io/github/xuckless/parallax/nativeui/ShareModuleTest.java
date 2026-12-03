@@ -135,6 +135,41 @@ public class ShareModuleTest {
     assertEquals(List.of("photo.png"), copies());
   }
 
+  // Correctness review nit (share_plus's clearShareCacheFolder): the copies were never cleaned up;
+  // each share deletes the last share's.
+  @Test
+  public void nextShareDeletesTheLastCopies() throws Exception {
+    Bundle first = new Bundle();
+    first.putStringArray("files", new String[] {stage("a.txt")});
+    shareModule.share(first, null, new SimplePromise());
+    shadowOf(activity).receiveResult(
+        shadowOf(activity).getNextStartedActivityForResult().intent, Activity.RESULT_CANCELED, null);
+    assertEquals(List.of("a.txt"), copies());
+
+    Bundle second = new Bundle();
+    second.putStringArray("files", new String[] {stage("b.txt")});
+    new ShareModule(activity).share(second, null, new SimplePromise());
+
+    assertEquals(List.of("b.txt"), copies());
+  }
+
+  // share_plus's fileIsInShareCache: a file inside the share root would be deleted by that clearing.
+  @Test
+  public void aFileInTheShareRootIsRefused() throws Exception {
+    File dir = new File(FileProvider.shareRoot(activity), "own");
+    assertTrue(dir.mkdirs());
+    File inside = new File(dir, "c.txt");
+    Files.write(inside.toPath(), new byte[] {1});
+    Bundle content = new Bundle();
+    content.putStringArray("files", new String[] {inside.getPath()});
+    SimplePromise promise = new SimplePromise();
+
+    shareModule.share(content, null, promise);
+
+    assertEquals(1, promise.rejected);
+    assertTrue("refused before the clearing", inside.exists());
+  }
+
   /** The names of the copies under FileProvider's root, in path order. */
   private List<String> copies() throws Exception {
     File root = FileProvider.shareRoot(activity);
