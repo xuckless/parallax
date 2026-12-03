@@ -199,12 +199,12 @@ fn swipe(cx: &mut VisualTestContext, phase: BackGesturePhase) -> bool {
     cx.update(|window, cx| {
         window
             .dispatch_event(
-                gpui::InputEvent::to_platform_input(BackGestureEvent {
+                gpui::InputEvent::to_platform_input(BackGestureEvent::new(
                     phase,
-                    start_position: point(px(30.), px(100.)),
-                    progress: 0.3,
-                    source: BackGestureSource::EdgeSwipe,
-                }),
+                    point(px(30.), px(100.)),
+                    0.3,
+                    BackGestureSource::EdgeSwipe,
+                )),
                 cx,
             )
             .default_prevented

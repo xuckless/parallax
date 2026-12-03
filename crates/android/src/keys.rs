@@ -356,18 +356,19 @@ impl Keyboard {
                 self.back = back;
                 // A started press has made no progress; a committed one is complete.
                 let gesture = |phase| {
-                    PlatformInput::BackGesture(BackGestureEvent {
+                    let progress = match phase {
+                        BackGesturePhase::Committed => 1.,
+                        BackGesturePhase::Started
+                        | BackGesturePhase::Progressed
+                        | BackGesturePhase::Cancelled => 0.,
+                    };
+                    // A key, so `Window::pointer_source` is `None` (patch 0008).
+                    PlatformInput::BackGesture(BackGestureEvent::new(
                         phase,
-                        start_position: back_at,
-                        progress: match phase {
-                            BackGesturePhase::Committed => 1.,
-                            BackGesturePhase::Started
-                            | BackGesturePhase::Progressed
-                            | BackGesturePhase::Cancelled => 0.,
-                        },
-                        // A key, so `Window::pointer_source` is `None` (patch 0008).
-                        source: BackGestureSource::Key,
-                    })
+                        back_at,
+                        progress,
+                        BackGestureSource::Key,
+                    ))
                 };
                 match outcome {
                     Outcome::Ask(phase) => Step::Ask(gesture(phase)),

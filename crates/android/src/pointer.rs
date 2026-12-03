@@ -497,16 +497,16 @@ impl Pointers {
             TouchPhase::Ended | TouchPhase::Cancelled => self.touches.remove(&data.device)?,
         };
         let range = data.pressure_max - data.pressure_min;
-        Some(PlatformInput::Touch(TouchEvent {
-            id,
-            phase,
-            position,
-            predicted_position: None,
-            force: (range > 0.0)
-                .then(|| ((data.pressure - data.pressure_min) / range).clamp(0.0, 1.0) as f32),
-            device,
-            time_stamp: clock.at(data.time_stamp),
-        }))
+        Some(PlatformInput::Touch(
+            TouchEvent::new(id, phase, position)
+                .with_force(
+                    (range > 0.0).then(|| {
+                        ((data.pressure - data.pressure_min) / range).clamp(0.0, 1.0) as f32
+                    }),
+                )
+                .with_device(device)
+                .with_time_stamp(clock.at(data.time_stamp)),
+        ))
     }
 
     /// One mouse or trackpad record; `logical` converts the record's physical pixels. Only press, move, release

@@ -4,8 +4,8 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gpui::{
-    AppContext as _, ClickEvent, Context, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers,
-    PointerDevice, Render, TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext,
+    AppContext as _, ClickEvent, Context, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, Render,
+    TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext,
     accesskit::{Action, Role},
     point, px,
 };
@@ -82,15 +82,7 @@ pub(crate) fn touch(
     phase: TouchPhase,
     position: gpui::Point<gpui::Pixels>,
 ) {
-    cx.simulate_event(TouchEvent {
-        id: TouchId(1),
-        phase,
-        position,
-        predicted_position: None,
-        force: None,
-        device: PointerDevice::Touch,
-        time_stamp: None,
-    });
+    cx.simulate_event(TouchEvent::new(TouchId(1), phase, position));
     cx.executor().advance_clock(Duration::from_millis(16));
     cx.run_until_parked();
 }

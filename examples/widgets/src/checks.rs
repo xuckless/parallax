@@ -12,8 +12,8 @@ use std::{collections::BTreeSet, time::Duration};
 
 use a11y_table::{Tree, press};
 use parallax::gpui::{
-    AppContext as _, KeyUpEvent, Keystroke, Modifiers, Pixels, Point, PointerDevice,
-    TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext,
+    AppContext as _, KeyUpEvent, Keystroke, Modifiers, Pixels, Point, TestAppContext, TouchEvent,
+    TouchId, TouchPhase, VisualTestContext,
 };
 use serde_json::Value;
 
@@ -53,15 +53,7 @@ const STEPS: [(&str, Step); 6] = [
     ("tap", |cx, args| {
         let at = centre(cx, id(args));
         for phase in [TouchPhase::Started, TouchPhase::Ended] {
-            cx.simulate_event(TouchEvent {
-                id: TouchId(0),
-                phase,
-                position: at,
-                predicted_position: None,
-                force: None,
-                device: PointerDevice::Touch,
-                time_stamp: None,
-            });
+            cx.simulate_event(TouchEvent::new(TouchId(0), phase, at));
             cx.executor().advance_clock(Duration::from_millis(16));
             cx.run_until_parked();
         }

@@ -45,15 +45,16 @@ Everything else is crate-private (`TABLE`, `Row`, `Status` and `lookup` of the p
 
 ## GPUI types our patches add or grow
 
-They reach apps as `parallax::gpui` (Tier B). Only `GestureTuning` is `#[non_exhaustive]` (apps build it to override
-the behaviour table). The rest stay as upstream writes them: every backend builds or matches them, so the attribute
+They reach apps as `parallax::gpui` (Tier B). `GestureTuning` (apps build it to override the behaviour table, 0125),
+`TouchEvent` and `BackGestureEvent` (backends and tests build them; `new` plus `with_*`, 0126) are
+`#[non_exhaustive]`. The rest stay as upstream writes them: every backend builds or matches them, so the attribute
 would reach into most backend files, against patch rule 4's small-hooks rule. Each new field or variant there is
 a next-line change, noted in that line's migration guide:
 
 | Type | Patches | Apps |
 |---|---|---|
-| `TouchEvent` (grew `device`, `time_stamp`) | 0003, 0020 | read; tests build it (`Default` + fields) |
-| `BackGestureEvent` (grew `source`) | 0008 | read; tests build it |
+| `TouchEvent` (grew `device`, `time_stamp`) | 0003, 0020, 0126 | read; tests build it (`TouchEvent::new` + `with_*`) |
+| `BackGestureEvent` (grew `source`) | 0008, 0126 | read; tests build it (`BackGestureEvent::new`) |
 | `AccessibilityDisplaySettings` | 0039 | read |
 | `PointerDevice`, `PointerSource` | 0003 | read, match |
 | `ScrollPhysics`, `VelocityTrackerKind`, `Overscroll`, `Haptic`, `TouchDragKind` | 0011, 0012, 0017, 0018, 0044 | build (behaviour rows) |

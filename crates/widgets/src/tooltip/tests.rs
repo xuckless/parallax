@@ -5,8 +5,8 @@
 use std::{cell::Cell, time::Duration};
 
 use gpui::{
-    AppContext as _, Context, FocusHandle, Modifiers, Point, PointerDevice, Render, TestAppContext,
-    TouchEvent, TouchId, VisualTestContext, accesskit::Role as A11yRole, point, px, size,
+    AppContext as _, Context, FocusHandle, Modifiers, Point, Render, TestAppContext, TouchEvent,
+    TouchId, VisualTestContext, accesskit::Role as A11yRole, point, px, size,
 };
 
 use super::*;
@@ -186,15 +186,7 @@ fn tooltip_priority_exceeds_popup_layer() {
 }
 
 fn touch(cx: &mut VisualTestContext, phase: TouchPhase, at: Point<Pixels>) {
-    cx.simulate_event(TouchEvent {
-        id: TouchId(5),
-        phase,
-        position: at,
-        predicted_position: None,
-        force: None,
-        device: PointerDevice::Touch,
-        time_stamp: None,
-    });
+    cx.simulate_event(TouchEvent::new(TouchId(5), phase, at));
     draw(cx);
 }
 

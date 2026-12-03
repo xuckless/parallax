@@ -41,6 +41,11 @@ nothing we patch); Rust stays 1.100.0.
   (`occlude`, `block_mouse_except_scroll`), on every target (upstream `48293a7`); before, any hitbox did, so a
   scrollbar's hover area kept clicks from a web view under it. Elements over a view that don't block hear no
   mouse moves or scrolling there. Migration: add `.occlude()` to an overlay that must take presses over a view.
+- `parallax::gpui::TouchEvent` and `BackGestureEvent` are `#[non_exhaustive]` (fork patch 0126), so later fields
+  are not breaking. Migration: `TouchEvent { id, phase, position, ..Default::default() }` becomes
+  `TouchEvent::new(id, phase, position)` plus `with_device`, `with_force`, `with_predicted_position`,
+  `with_time_stamp` for the rest; `BackGestureEvent { phase, start_position, progress, source }` becomes
+  `BackGestureEvent::new(phase, start_position, progress, source)`. Patterns need a trailing `..`.
 - `parallax::parallax_widgets`, `parallax_motion`, `parallax_platform`, `parallax_ext`, `parallax_android` and
   `parallax_web` are deprecated: use `parallax::widgets`, `motion`, `platform`, `ext`, `android`, `web`. They still
   compile; rustc warns only on `use parallax::parallax_widgets;`-style imports, so search for `parallax::parallax_`.
