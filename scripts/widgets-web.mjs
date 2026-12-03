@@ -13,7 +13,9 @@
 //   ["click", x, y]            a left mouse click    ["tap", x, y]   a touch tap
 //   ["key", "Enter"]           a key press (Playwright's key names)    ["type", "Ada"]   text typed
 //   ["a11y", id, "Click"]      a screen reader's activation of the element: a click on it
-//   ["a11y", id, "SetValue", {"value": "Ada"}]   a screen reader user's entry: focus the field's input, type
+//   ["a11y", id, "SetValue", {"value": "Ada"}]   a screen reader user's entry: focus the field's input, select all, type
+//   ["os-up", locator], ["os-button", which]   browser UI outside the page: a file chooser, a download, a spied
+//                              showPicker, share or showSaveFilePicker call (docs/native-ui-web.md)
 //   ["a11y", id, "CustomAction", {"label": "Move down"}]   a screen reader's custom action: its button's click (the
 //                              buttons follow the node's element, web-a11y.md)
 import { createRequire } from "node:module";
@@ -48,6 +50,55 @@ if (browser.startsWith("chromium:")) {
 } else {
   throw new Error(`widgets-web: unknown browser ${browser}`);
 }
+// The browser UI no driver reaches (docs/native-ui-web.md): `showPicker()`, `navigator.share` and
+// `showSaveFilePicker` open nothing Playwright can see, so an init script (Playwright's `addInitScript`) puts spies in
+// their place before the page runs. Each records its call and whether the page had user activation then; `settle`
+// answers it as the person would. Chromium gets all three (headless Chromium on Linux has no share); Firefox only
+// showPicker, so its share takes the fallback and its save the `<a download>`.
+const SPIES = (shareToo) => `(() => {
+  const spy = (window.__nativeUi = { calls: [], settle: null });
+  const record = (kind, detail) => spy.calls.push({ kind, ...detail,
+    active: navigator.userActivation ? navigator.userActivation.isActive : null });
+  const abort = () => new DOMException("The person dismissed it", "AbortError");
+  HTMLInputElement.prototype.showPicker = function () {
+    record("showPicker", { type: this.type, value: this.value, min: this.min, max: this.max, step: this.step });
+    const input = this;
+    spy.settle = (value) => {
+      if (value === null) return window.dispatchEvent(new PointerEvent("pointerdown"));
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      // The press outside that closes the picker: a time ends there (Chromium sends \`change\` per column).
+      window.dispatchEvent(new PointerEvent("pointerdown"));
+    };
+  };
+  if (!${shareToo}) {
+    // Playwright's Firefox intercepts a file chooser by closing it, which fires a \`cancel\` before \`setFiles\` fires
+    // \`change\` (an empty \`change\` for none): keep that \`cancel\` from the page, as no person dismissed anything.
+    window.addEventListener("cancel", (event) => {
+      if (event.target instanceof HTMLInputElement && event.target.type === "file") event.stopImmediatePropagation();
+    }, true);
+    return;
+  }
+  navigator.canShare = () => true;
+  navigator.share = (data) => new Promise((resolve, reject) => {
+    record("share", { text: data.text, url: data.url });
+    spy.settle = (value) => (value === null ? reject(abort()) : resolve());
+  });
+  window.showSaveFilePicker = (options) => new Promise((resolve, reject) => {
+    record("showSaveFilePicker", { name: options.suggestedName });
+    const name = options.suggestedName;
+    const writable = { write: async (data) => record("write", { size: data.byteLength ?? data.size }),
+      close: async () => record("close", {}) };
+    spy.settle = (value) => (value === null ? reject(abort()) : resolve({ name, createWritable: async () => writable }));
+  });
+})()`;
+await page.context().addInitScript(SPIES(browser.startsWith("chromium:")));
+// The file inputs and downloads the page opens: Playwright's own events (its filechooser interception).
+let chooser = null;
+const downloads = [];
+page.on("filechooser", (opened) => (chooser = opened));
+page.on("download", (download) => downloads.push(download.suggestedFilename()));
 page.on("console", (message) => logs.push(message.text()));
 page.on("pageerror", (error) => logs.push(`page error: ${error.message}`));
 
@@ -58,8 +109,37 @@ const element = (id) => `(() => {
 })()`;
 
 const commands = {
+  // Whether the browser UI `locator` names is up: `filechooser:<accept>` (a file input opened with that accept),
+  // `download:<name>`, `spy:<call>[:<input type>]` (a spied call, made with user activation where the browser
+  // reports it).
+  "os-up": async (locator) => {
+    const [kind, ...rest] = locator.split(":");
+    const want = rest.join(":");
+    if (kind === "filechooser") return chooser !== null && (await chooser.element().getAttribute("accept")) === want;
+    if (kind === "download") return downloads.includes(want);
+    if (kind !== "spy") throw new Error(`os: no ${kind} UI on the web`);
+    const [call, type] = rest;
+    const calls = await page.evaluate(() => window.__nativeUi?.calls ?? []);
+    const made = calls.find((c) => c.kind === call && (type === undefined || c.type === type));
+    if (made && made.active === false) throw new Error(`${call} was called without user activation`);
+    return made !== undefined;
+  },
+  // Answers the open browser UI: `accept` (a file chooser gets picked.txt; a share or save goes through) or
+  // `dismiss`; any other text is the value a picker's input takes.
+  "os-button": async (which) => {
+    if (chooser !== null) {
+      const fixture = { name: "picked.txt", mimeType: "text/plain", buffer: Buffer.from("picked\n") };
+      await chooser.setFiles(which === "dismiss" ? [] : [fixture]);
+      chooser = null;
+      return;
+    }
+    const value = which === "dismiss" ? null : which;
+    await page.evaluate((value) => window.__nativeUi.settle(value), value);
+  },
   launch: async () => {
     logs.length = 0;
+    chooser = null;
+    downloads.length = 0;
     await page.goto(url);
     for (let i = 0; i < 150 && !logs.some((line) => line.includes("window open")); i++) await sleep(200);
     if (!logs.some((line) => line.includes("window open"))) throw new Error(`no "window open": ${logs.slice(-10).join(" | ")}`);
@@ -119,6 +199,8 @@ const commands = {
     if (action === "SetValue") {
       await page.evaluate(`${element(id)}.focus()`);
       await sleep(200);
+      // SetValue replaces the value, as AccessKit's and Android's ACTION_SET_TEXT do: select what is there first.
+      await page.keyboard.press("ControlOrMeta+a");
       return page.keyboard.insertText(data.value);
     }
     if (action === "CustomAction") {
@@ -148,3 +230,5 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
   process.stdout.write(`${JSON.stringify(reply)}\n`);
 }
+// The checker closed stdin (it is done or gone): leave, and Playwright closes the browser it launched with us.
+process.exit(0);

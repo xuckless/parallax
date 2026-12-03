@@ -1,0 +1,567 @@
+Add file-type filters to path prompts: `PathFilter` and `App::prompt_for_paths_filtered` /
+`prompt_for_new_path_filtered` (the core; the OS dialogs fill them in 0140 macOS, 0141 Windows, 0142 Linux and 0130
+iOS).
+
+What: a new `PathFilter { name, extensions, mime }` (`#[non_exhaustive]`, built with `PathFilter::new` +
+`extensions` / `mime`; `globs()` gives "*.png"; `with_all_supported` puts the union of several filters first, for
+the dialogs that show filters as a dropdown) and two `App` methods taking `Vec<PathFilter>` beside the existing
+prompts. `Platform` gets `prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, defaulted to the unfiltered
+prompts, so a platform that cannot filter shows every file. The test platform records the latest path prompt's
+filters, read by `TestAppContext::path_prompt_filters`. gpui_apple gets `path_filter_types` (filters → UTTypes, any
+item when none resolves), shared by macOS's panels (0140) and iOS's document picker (0130); it is here, not in 0140,
+because 0130 applies before 0140. Its wildcard MIME table ("image/*" → public.image) is ported from
+expo-document-picker's `toUTType`.
+
+Why: every OS file dialog (NSOpenPanel, IFileDialog, the XDG portal, UIDocumentPicker, Android's SAF, `<input
+accept>`) takes file types and GPUI exposes none. A new field on `PathPromptOptions` would break every struct literal
+(it is not `#[non_exhaustive]`), so the filters come as a separate argument of new methods: additive only.
+
+Source: `path_filter_types.rs`'s `MIME_WILDCARDS` ports expo/expo
+packages/expo-document-picker/ios/DocumentPickerModule.swift (`toUTType`) @ 2868d361d10c188315e2b587ce93d57cf9d1f3c8
+(expo-document-picker@58.0.5), MIT (LICENSE-EXPO; ledger third_party/expo/PORTED.md). The rest is new.
+
+Test: `path_filter_builds_and_globs`, `dropdowns_get_all_supported_first` (core),
+`test_path_prompt_filters_reach_the_platform` (test platform, open and save, filtered and not),
+`filters_become_type_queries` (gpui_apple, run on the host as `apple-pure`).
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-apple/Cargo.toml b/gpui-pre-apple/Cargo.toml
+index 31f9e7b..617ca83 100644
+--- a/gpui-pre-apple/Cargo.toml
++++ b/gpui-pre-apple/Cargo.toml
+@@ -263,6 +263,14 @@ features = [
+ ]
+ default-features = false
+ 
++[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-uniform-type-identifiers]
++version = "0.3"
++features = [
++    "std",
++    "UTType",
++]
++default-features = false
++
+ [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.parking_lot]
+ version = "0.12.1"
+ 
+diff --git a/gpui-pre-apple/src/gpui_apple.rs b/gpui-pre-apple/src/gpui_apple.rs
+index 2191538..55cf6b8 100644
+--- a/gpui-pre-apple/src/gpui_apple.rs
++++ b/gpui-pre-apple/src/gpui_apple.rs
+@@ -11,6 +11,7 @@ pub mod keychain;
+ mod metal_atlas;
+ pub mod metal_renderer;
+ pub mod native_view_placement;
++pub mod path_filter_types;
+ pub mod process_info;
+ 
+ #[cfg(feature = "font-kit")]
+diff --git a/gpui-pre-apple/src/path_filter_types.rs b/gpui-pre-apple/src/path_filter_types.rs
+new file mode 100644
+index 0000000..038fd48
+--- /dev/null
++++ b/gpui-pre-apple/src/path_filter_types.rs
+@@ -0,0 +1,126 @@
++//! Ported from expo/expo packages/expo-document-picker/ios/DocumentPickerModule.swift (`toUTType`) @ 2868d361d10c
++//! (expo-document-picker@58.0.5). Copyright (c) 2015-present 650 Industries, Inc. (aka Expo). MIT, see LICENSE-EXPO.
++//!
++//! `gpui::PathFilter`s as the UTTypes Apple's file dialogs take: NSOpenPanel / NSSavePanel's `allowedContentTypes`
++//! (gpui_macos) and UIDocumentPickerViewController's content types (gpui_ios). `type_queries` is pure, so
++//! scripts/patch-test.sh runs its tests on the host (`apple-pure`); `content_types` asks UniformTypeIdentifiers.
++
++use gpui::{PathFilter, SharedString};
++
++/// How one UTType is looked up.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum TypeQuery {
++    /// `UTType(identifier)`: the wildcard MIME types, which `UTType(mimeType:)` doesn't know.
++    Identifier(&'static str),
++    /// `UTType(filenameExtension:)`.
++    Extension(SharedString),
++    /// `UTType(mimeType:)`.
++    Mime(SharedString),
++}
++
++/// Expo's `toUTType` switch: wildcard MIME type → the UTType it means (`UTType.item`, `.image`, `.movie`, `.audio`,
++/// `.text`). Add a row for another wildcard; any other MIME type goes to `UTType(mimeType:)`.
++const MIME_WILDCARDS: [(&str, &str); 5] = [
++    ("*/*", ANY_ITEM),
++    ("image/*", "public.image"),
++    ("video/*", "public.movie"),
++    ("audio/*", "public.audio"),
++    ("text/*", "public.text"),
++];
++
++/// `UTType.item`: every file and folder.
++const ANY_ITEM: &str = "public.item";
++
++/// Every filter's extensions, then its MIME types, in order. A type UniformTypeIdentifiers doesn't know is dropped by
++/// `content_types`, as Expo's `compactMap` drops it.
++pub fn type_queries(filters: &[PathFilter]) -> Vec<TypeQuery> {
++    filters
++        .iter()
++        .flat_map(|filter| {
++            let extensions = filter.extensions.iter().cloned().map(TypeQuery::Extension);
++            let mime = filter.mime.iter().map(|mime| {
++                match MIME_WILDCARDS.iter().find(|(wildcard, _)| *wildcard == mime.as_ref()) {
++                    Some((_, identifier)) => TypeQuery::Identifier(identifier),
++                    None => TypeQuery::Mime(mime.clone()),
++                }
++            });
++            extensions.chain(mime)
++        })
++        .collect()
++}
++
++/// The UTTypes the filters name, for `allowedContentTypes` / `forOpeningContentTypes:`. When none of them is a type
++/// UniformTypeIdentifiers knows, any item (`public.item`): an empty list greys out every file in iOS's picker.
++#[cfg(any(target_os = "macos", target_os = "ios"))]
++pub fn content_types(
++    filters: &[PathFilter],
++) -> objc2::rc::Retained<objc2_foundation::NSArray<objc2_uniform_type_identifiers::UTType>> {
++    use objc2_foundation::{NSArray, NSString};
++    use objc2_uniform_type_identifiers::UTType;
++    let mut types: Vec<_> = type_queries(filters)
++        .into_iter()
++        .filter_map(|query| match query {
++            TypeQuery::Identifier(identifier) => {
++                UTType::typeWithIdentifier(&NSString::from_str(identifier))
++            }
++            TypeQuery::Extension(extension) => {
++                UTType::typeWithFilenameExtension(&NSString::from_str(&extension))
++            }
++            TypeQuery::Mime(mime) => UTType::typeWithMIMEType(&NSString::from_str(&mime)),
++        })
++        .collect();
++    if types.is_empty() {
++        types.extend(UTType::typeWithIdentifier(&NSString::from_str(ANY_ITEM)));
++    }
++    NSArray::from_retained_slice(&types)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn filters_become_type_queries() {
++        let ext = |e: &'static str| TypeQuery::Extension(e.into());
++        let mime = |m: &'static str| TypeQuery::Mime(m.into());
++        let rows: [(&str, Vec<PathFilter>, Vec<TypeQuery>); 5] = [
++            ("no filters", vec![], vec![]),
++            (
++                "extensions in order",
++                vec![PathFilter::new("Images").extensions(["png", "jpg"])],
++                vec![ext("png"), ext("jpg")],
++            ),
++            (
++                "plain MIME type",
++                vec![PathFilter::new("PDF").mime(["application/pdf"])],
++                vec![mime("application/pdf")],
++            ),
++            (
++                "every wildcard of toUTType",
++                vec![PathFilter::new("All").mime(["*/*", "image/*", "video/*", "audio/*", "text/*"])],
++                vec![
++                    TypeQuery::Identifier("public.item"),
++                    TypeQuery::Identifier("public.image"),
++                    TypeQuery::Identifier("public.movie"),
++                    TypeQuery::Identifier("public.audio"),
++                    TypeQuery::Identifier("public.text"),
++                ],
++            ),
++            (
++                "filters in order, extensions before MIME types",
++                vec![
++                    PathFilter::new("Text").mime(["text/plain"]).extensions(["txt"]),
++                    PathFilter::new("Images").mime(["image/*"]),
++                ],
++                vec![
++                    ext("txt"),
++                    mime("text/plain"),
++                    TypeQuery::Identifier("public.image"),
++                ],
++            ),
++        ];
++        for (name, filters, queries) in rows {
++            assert_eq!(type_queries(&filters), queries, "{name}");
++        }
++    }
++}
+diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
+index 42e15fd..919d5ab 100644
+--- a/gpui-pre/src/app.rs
++++ b/gpui-pre/src/app.rs
+@@ -55,7 +55,7 @@ use crate::{
+     Asset, AssetSource, BackgroundExecutor, Bounds, ClipboardItem, ClipboardReadError, CursorStyle,
+     DispatchPhase, DisplayChanges, DisplayEvent, DisplayId, EventEmitter, ExternalDragPayload,
+     FocusHandle, FocusMap, ForegroundExecutor, GestureTuning, Global, KeyBinding, KeyContext,
+-    Keymap, Keystroke, LayoutId, Menu, MenuItem, MissingGlyph, OwnedMenu, PathPromptOptions,
++    Keymap, Keystroke, LayoutId, Menu, MenuItem, MissingGlyph, OwnedMenu, PathFilter, PathPromptOptions,
+     Pixels, Platform, PlatformDisplay, PlatformKeyboardLayout, PlatformKeyboardMapper, Point,
+     PowerMode, Priority, PromptBuilder, PromptButton, PromptHandle, PromptLevel, Render,
+     RenderImage, RenderablePromptHandle, Reservation, ScreenCaptureSource, SharedString,
+@@ -2416,6 +2416,29 @@ impl App {
+         self.platform.prompt_for_new_path(directory, suggested_name)
+     }
+ 
++    /// [`Self::prompt_for_paths`] showing only the files the filters match (none = every file; how each OS shows
++    /// several: [`PathFilter`]).
++    /// Platforms that cannot filter show every file.
++    pub fn prompt_for_paths_filtered(
++        &self,
++        options: PathPromptOptions,
++        filters: Vec<PathFilter>,
++    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
++        self.platform.prompt_for_paths_filtered(options, filters)
++    }
++
++    /// [`Self::prompt_for_new_path`] offering the filters as the types to save as (the first is preselected).
++    /// Platforms that cannot filter ignore them.
++    pub fn prompt_for_new_path_filtered(
++        &self,
++        directory: &Path,
++        suggested_name: Option<&str>,
++        filters: Vec<PathFilter>,
++    ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
++        self.platform
++            .prompt_for_new_path_filtered(directory, suggested_name, filters)
++    }
++
+     /// Reveals the specified path at the platform level, such as in Finder on macOS.
+     pub fn reveal_path(&self, path: &Path) {
+         self.platform.reveal_path(path)
+diff --git a/gpui-pre/src/app/test_context.rs b/gpui-pre/src/app/test_context.rs
+index 94bb1e0..144a7d8 100644
+--- a/gpui-pre/src/app/test_context.rs
++++ b/gpui-pre/src/app/test_context.rs
+@@ -425,6 +425,11 @@ impl TestAppContext {
+             .simulate_path_prompt_response(select_paths);
+     }
+ 
++    /// The filters the latest `prompt_for_paths*` or `prompt_for_new_path*` call was given (empty when unfiltered).
++    pub fn path_prompt_filters(&self) -> Vec<crate::PathFilter> {
++        self.test_platform.path_prompt_filters()
++    }
++
+     /// Returns true if there's a path selection dialog pending.
+     pub fn did_prompt_for_paths(&self) -> bool {
+         self.test_platform.did_prompt_for_paths()
+@@ -1353,7 +1358,7 @@ mod tests {
+         SystemNotificationResponse, TestAppContext,
+     };
+     use std::cell::RefCell;
+-    use std::path::PathBuf;
++    use std::path::{Path, PathBuf};
+     use std::rc::Rc;
+ 
+     #[gpui::test]
+@@ -1720,4 +1725,34 @@ mod tests {
+         let response = receiver.await.unwrap().unwrap();
+         assert_eq!(response, None);
+     }
++
++    #[gpui::test]
++    fn test_path_prompt_filters_reach_the_platform(cx: &mut TestAppContext) {
++        let images = vec![crate::PathFilter::new("Images").extensions(["png"]).mime(["image/png"])];
++        // (name, save dialog?, filters given (None = the unfiltered method), filters the platform saw)
++        let rows: [(&str, bool, Option<Vec<crate::PathFilter>>, Vec<crate::PathFilter>); 5] = [
++            ("open filtered", false, Some(images.clone()), images.clone()),
++            ("open unfiltered after a filtered one", false, None, Vec::new()),
++            ("save filtered", true, Some(images.clone()), images.clone()),
++            ("save unfiltered after a filtered one", true, None, Vec::new()),
++            ("open with no filters", false, Some(Vec::new()), Vec::new()),
++        ];
++        let options = || PathPromptOptions {
++            files: true,
++            directories: false,
++            multiple: false,
++            prompt: None,
++        };
++        for (name, save, given, seen) in rows {
++            cx.update(|cx| match (save, given) {
++                (false, Some(filters)) => drop(cx.prompt_for_paths_filtered(options(), filters)),
++                (false, None) => drop(cx.prompt_for_paths(options())),
++                (true, Some(filters)) => {
++                    drop(cx.prompt_for_new_path_filtered(Path::new("/"), None, filters))
++                }
++                (true, None) => drop(cx.prompt_for_new_path(Path::new("/"), None)),
++            });
++            assert_eq!(cx.path_prompt_filters(), seen, "{name}");
++        }
++    }
+ }
+diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+index d6f08df..2af8459 100644
+--- a/gpui-pre/src/platform.rs
++++ b/gpui-pre/src/platform.rs
+@@ -1,6 +1,7 @@
+ mod app_menu;
+ mod keyboard;
+ mod keystroke;
++mod path_filter;
+ mod platform_info;
+ 
+ #[cfg(all(target_os = "linux", feature = "wayland"))]
+@@ -82,6 +83,7 @@ use uuid::Uuid;
+ pub use app_menu::*;
+ pub use keyboard::*;
+ pub use keystroke::*;
++pub use path_filter::*;
+ 
+ /// Whether the platform is presenting a window's frames.
+ ///
+@@ -491,6 +493,25 @@ pub trait Platform: 'static {
+         directory: &Path,
+         suggested_name: Option<&str>,
+     ) -> oneshot::Receiver<Result<Option<PathBuf>>>;
++    /// [`Self::prompt_for_paths`] showing only files the filters match. A platform that cannot filter keeps this
++    /// default, which shows every file.
++    fn prompt_for_paths_filtered(
++        &self,
++        options: PathPromptOptions,
++        _filters: Vec<PathFilter>,
++    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
++        self.prompt_for_paths(options)
++    }
++    /// [`Self::prompt_for_new_path`] offering the filters as the file types to save as. A platform that cannot
++    /// filter keeps this default.
++    fn prompt_for_new_path_filtered(
++        &self,
++        directory: &Path,
++        suggested_name: Option<&str>,
++        _filters: Vec<PathFilter>,
++    ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
++        self.prompt_for_new_path(directory, suggested_name)
++    }
+     fn can_select_mixed_files_and_dirs(&self) -> bool;
+     fn reveal_path(&self, path: &Path);
+     fn open_with_system(&self, path: &Path);
+diff --git a/gpui-pre/src/platform/path_filter.rs b/gpui-pre/src/platform/path_filter.rs
+new file mode 100644
+index 0000000..27b4cce
+--- /dev/null
++++ b/gpui-pre/src/platform/path_filter.rs
+@@ -0,0 +1,144 @@
++use crate::SharedString;
++
++/// A file-type filter for [`App::prompt_for_paths_filtered`](crate::App::prompt_for_paths_filtered) and
++/// [`App::prompt_for_new_path_filtered`](crate::App::prompt_for_new_path_filtered): one named group of file
++/// extensions and MIME types, as every OS file dialog takes them (NSOpenPanel's content types, IFileDialog's
++/// file types, the XDG portal's filters, UIDocumentPicker's types, Android's SAF MIME types, `<input accept>`).
++///
++/// macOS, iOS and the web show the files any filter matches; Windows and Linux show the filters as a file-type
++/// dropdown, [`PathFilter::with_all_supported`] first. A platform that cannot filter shows every file. Build one with
++/// [`PathFilter::new`] and the `extensions` / `mime` builders, so a field added later is not a breaking change.
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++#[non_exhaustive]
++pub struct PathFilter {
++    /// The group's name, as the dialog shows it ("Images").
++    pub name: SharedString,
++    /// File extensions without the dot ("png"), matched case-insensitively by the OS.
++    pub extensions: Vec<SharedString>,
++    /// MIME types ("image/png", "image/*"), for the platforms that filter by type.
++    pub mime: Vec<SharedString>,
++}
++
++impl PathFilter {
++    /// A filter named `name` that matches nothing until extensions or MIME types are added.
++    pub fn new(name: impl Into<SharedString>) -> Self {
++        Self {
++            name: name.into(),
++            ..Self::default()
++        }
++    }
++
++    /// Adds file extensions; a leading dot is dropped (".png" and "png" are the same).
++    pub fn extensions(mut self, extensions: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
++        self.extensions.extend(extensions.into_iter().map(|extension| {
++            let extension: SharedString = extension.into();
++            match extension.strip_prefix('.') {
++                Some(bare) => SharedString::from(bare.to_string()),
++                None => extension,
++            }
++        }));
++        self
++    }
++
++    /// Adds MIME types.
++    pub fn mime(mut self, mime: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
++        self.mime.extend(mime.into_iter().map(Into::into));
++        self
++    }
++
++    /// The extensions as glob patterns ("*.png"), the form Windows' file types and the XDG portal take.
++    pub fn globs(&self) -> Vec<String> {
++        self.extensions
++            .iter()
++            .map(|extension| format!("*.{extension}"))
++            .collect()
++    }
++
++    /// The filters as a file-type dropdown takes them (Windows' IFileDialog, the XDG portal): with more than one, a
++    /// combined filter of every extension and MIME type comes first. A dropdown applies one filter at a time, the
++    /// first on opening, so without it "Images" and "Videos" would open on images only, where macOS and the web
++    /// show the union of all filters.
++    pub fn with_all_supported(filters: &[PathFilter]) -> Vec<PathFilter> {
++        if filters.len() < 2 {
++            return filters.to_vec();
++        }
++        let union = |field: fn(&PathFilter) -> &Vec<SharedString>| {
++            let mut all: Vec<SharedString> = Vec::new();
++            for value in filters.iter().flat_map(field) {
++                if !all.contains(value) {
++                    all.push(value.clone());
++                }
++            }
++            all
++        };
++        let all = PathFilter {
++            name: ALL_SUPPORTED.into(),
++            extensions: union(|filter| &filter.extensions),
++            mime: union(|filter| &filter.mime),
++        };
++        std::iter::once(all).chain(filters.iter().cloned()).collect()
++    }
++}
++
++/// The name of the combined filter [`PathFilter::with_all_supported`] puts first.
++const ALL_SUPPORTED: &str = "All supported files";
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn path_filter_builds_and_globs() {
++        // (name, filter, extensions, mime, globs)
++        let rows: [(&str, PathFilter, &[&str], &[&str], &[&str]); 4] = [
++            ("empty", PathFilter::new("Any"), &[], &[], &[]),
++            (
++                "extensions",
++                PathFilter::new("Images").extensions(["png", "jpg"]),
++                &["png", "jpg"],
++                &[],
++                &["*.png", "*.jpg"],
++            ),
++            (
++                "leading dot dropped",
++                PathFilter::new("Text").extensions([".txt", "md"]),
++                &["txt", "md"],
++                &[],
++                &["*.txt", "*.md"],
++            ),
++            (
++                "mime only has no globs",
++                PathFilter::new("Images").mime(["image/*"]),
++                &[],
++                &["image/*"],
++                &[],
++            ),
++        ];
++        for (name, filter, extensions, mime, globs) in rows {
++            assert_eq!(filter.extensions, extensions, "{name}: extensions");
++            assert_eq!(filter.mime, mime, "{name}: mime");
++            assert_eq!(filter.globs(), globs, "{name}: globs");
++        }
++    }
++
++    #[test]
++    fn dropdowns_get_all_supported_first() {
++        let images = PathFilter::new("Images").extensions(["png", "jpg"]).mime(["image/*"]);
++        let videos = PathFilter::new("Videos").extensions(["mp4", "png"]).mime(["video/*"]);
++        let all = PathFilter::new(ALL_SUPPORTED)
++            .extensions(["png", "jpg", "mp4"])
++            .mime(["image/*", "video/*"]);
++        let rows: [(&str, Vec<PathFilter>, Vec<PathFilter>); 3] = [
++            ("no filters: none", vec![], vec![]),
++            ("one filter: as given", vec![images.clone()], vec![images.clone()]),
++            (
++                "two filters: their union first, no repeats (images and videos open together)",
++                vec![images.clone(), videos.clone()],
++                vec![all, images, videos],
++            ),
++        ];
++        for (name, filters, dropdown) in rows {
++            assert_eq!(PathFilter::with_all_supported(&filters), dropdown, "{name}");
++        }
++    }
++}
+diff --git a/gpui-pre/src/platform/test/platform.rs b/gpui-pre/src/platform/test/platform.rs
+index b868944..b389b55 100644
+--- a/gpui-pre/src/platform/test/platform.rs
++++ b/gpui-pre/src/platform/test/platform.rs
+@@ -123,6 +123,8 @@ pub(crate) struct TestPrompts {
+         PathPromptOptions,
+         oneshot::Sender<Result<Option<Vec<PathBuf>>>>,
+     )>,
++    /// The filters the latest path prompt was given (empty for an unfiltered one).
++    filters: Vec<crate::PathFilter>,
+ }
+ 
+ impl TestPlatform {
+@@ -310,6 +312,11 @@ impl TestPlatform {
+         tx.send(Ok(selection)).ok();
+     }
+ 
++    #[cfg(any(test, feature = "test-support"))]
++    pub(crate) fn path_prompt_filters(&self) -> Vec<crate::PathFilter> {
++        self.prompts.borrow().filters.clone()
++    }
++
+     #[cfg(any(test, feature = "test-support"))]
+     pub(crate) fn did_prompt_for_paths(&self) -> bool {
+         !self.prompts.borrow().paths.is_empty()
+@@ -642,7 +649,22 @@ impl Platform for TestPlatform {
+         options: crate::PathPromptOptions,
+     ) -> oneshot::Receiver<Result<Option<Vec<std::path::PathBuf>>>> {
+         let (tx, rx) = oneshot::channel();
+-        self.prompts.borrow_mut().paths.push_back((options, tx));
++        let mut prompts = self.prompts.borrow_mut();
++        prompts.paths.push_back((options, tx));
++        prompts.filters.clear();
++        rx
++    }
++
++    /// Queues the prompt like [`Self::prompt_for_paths`] and records its filters for
++    /// `TestAppContext::path_prompt_filters`.
++    #[cfg(any(test, feature = "test-support"))]
++    fn prompt_for_paths_filtered(
++        &self,
++        options: crate::PathPromptOptions,
++        filters: Vec<crate::PathFilter>,
++    ) -> oneshot::Receiver<Result<Option<Vec<std::path::PathBuf>>>> {
++        let rx = self.prompt_for_paths(options);
++        self.prompts.borrow_mut().filters = filters;
+         rx
+     }
+ 
+@@ -667,10 +689,23 @@ impl Platform for TestPlatform {
+         _suggested_name: Option<&str>,
+     ) -> oneshot::Receiver<Result<Option<std::path::PathBuf>>> {
+         let (tx, rx) = oneshot::channel();
+-        self.prompts
+-            .borrow_mut()
+-            .new_path
+-            .push_back((directory.to_path_buf(), tx));
++        let mut prompts = self.prompts.borrow_mut();
++        prompts.new_path.push_back((directory.to_path_buf(), tx));
++        prompts.filters.clear();
++        rx
++    }
++
++    /// Queues the prompt like [`Self::prompt_for_new_path`] and records its filters for
++    /// `TestAppContext::path_prompt_filters`.
++    #[cfg(any(test, feature = "test-support"))]
++    fn prompt_for_new_path_filtered(
++        &self,
++        directory: &std::path::Path,
++        suggested_name: Option<&str>,
++        filters: Vec<crate::PathFilter>,
++    ) -> oneshot::Receiver<Result<Option<std::path::PathBuf>>> {
++        let rx = self.prompt_for_new_path(directory, suggested_name);
++        self.prompts.borrow_mut().filters = filters;
+         rx
+     }
+ 

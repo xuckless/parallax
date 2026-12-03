@@ -20,7 +20,9 @@ Checks and verdicts: [api-checks.md](api-checks.md).
    [ci-tiers.md](ci-tiers.md)). A failure on runner or emulator trouble is recorded in
    [known-flaky.md](known-flaky.md), with its run, not waved through silently.
 2. **Version**: `[workspace.package] version` and the inner crates' `version = "…"` in the root
-   [Cargo.toml](../Cargo.toml); `api/*.txt` rewritten if the API moved (`scripts/api-snapshot.sh`).
+   [Cargo.toml](../Cargo.toml), and each plugin's `parallax = { …, version = "…" }` (plugins/*/Cargo.toml) to the
+   release's version: a plugin needs the APIs the release adds, and `^0.N.x` keeps an app on an older patch
+   otherwise; `api/*.txt` rewritten if the API moved (`scripts/api-snapshot.sh`).
 3. **Docs**: a `CHANGELOG.md` entry (Added, Changed, Fixed; a breaking line adds Migration); for a new line, a
    migration guide `docs/migrations/0.N.md` from [migration-template.md](migration-template.md) and a row in
    [compatibility.md](compatibility.md); `NOTICE` and every `third_party/*/PORTED.md` current; the gate doc, if the
@@ -28,7 +30,8 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 4. **Fork crates first**, when the fork version changed: `scripts/publish-fork.sh --dry-run`, then
    `scripts/publish-fork.sh` ([gpui-fork-crates.md](gpui-fork-crates.md)); `--published` exits 0 once all are up.
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`,
-   `parallax-platform`, `parallax-ext`, `parallax-widgets`, `parallax`, then `cargo-parallax`
+   `parallax-platform`, `parallax-ext`, `parallax-widgets`, `parallax`, the plugins (`parallax-native-ui`), then
+   `cargo-parallax`
    (`cargo publish -p <crate>`; a `cargo package` of each first, as [ci-local.md](ci-local.md) does).
 6. **Tag and branch**: tag `v0.N.x` on the release commit and push it; a new line also pushes `release/0.N`.
 7. **Fresh install**, headless, outside the repo: `cargo install cargo-parallax --version 0.N.x`, then make

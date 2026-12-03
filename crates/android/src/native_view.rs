@@ -304,7 +304,7 @@ fn with_env<R>(f: impl FnOnce(&mut JNIEnv) -> Result<R, jni::errors::Error>) -> 
 }
 
 /// The Activity showing `window`, and its native views.
-fn activity_window(window: &Window) -> Result<Rc<ActivityWindow>, Error> {
+pub(crate) fn activity_window(window: &Window) -> Result<Rc<ActivityWindow>, Error> {
     crate::host::shell()?
         .window_for(window.window_handle())
         .ok_or(Error::NoActivityForWindow)
@@ -319,7 +319,14 @@ pub fn with_activity<R>(
     window: &Window,
     f: impl FnOnce(&mut JNIEnv, &JObject) -> R,
 ) -> Result<R, Error> {
-    let activity_window = activity_window(window)?;
+    with_activity_of(&*activity_window(window)?, f)
+}
+
+/// [`with_activity`] for an Activity's window as the backend holds it.
+pub(crate) fn with_activity_of<R>(
+    activity_window: &ActivityWindow,
+    f: impl FnOnce(&mut JNIEnv, &JObject) -> R,
+) -> Result<R, Error> {
     let host = activity_window
         .native_views
         .host

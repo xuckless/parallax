@@ -1,0 +1,87 @@
+[package]
+name = "parallax-native-ui"
+description = "Native OS UI for Parallax apps: alerts, action sheets, popup, context and app menus, date, file, image and colour pickers, share; Parallax widgets where the OS has none."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Parallax's own code is Apache-2.0 (LICENSE); its menu fallback follows GPUI Kit's native_menu rule (Apache-2.0,
+# LICENSE-GPUI-KIT). The per-OS ports (Phase 9 lanes) bring React Native code (MIT, LICENSE-REACT-NATIVE)
+# and Chromium's share and colour glue (BSD-3-Clause, LICENSE-CHROMIUM); the Android Java ports Expo,
+# react-native-menu, datetimepicker and image-picker (MIT: LICENSE-EXPO, -MENU, -DATETIMEPICKER, -IMAGE-PICKER) and
+# AndroidX (Apache-2.0, LICENSE-ANDROIDX). Credits in NOTICE.
+license = "Apache-2.0 AND MIT AND BSD-3-Clause"
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "dialogs", "pickers", "menus"]
+categories = ["gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade only: one version pins a tested set of GPUI and the Parallax crates (docs/plugins.md). Never
+# parallax-gpui*, gpui* or the inner parallax-* crates; scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.4.1" }
+thiserror.workspace = true
+# The answer of a presentation that ends in a callback (a fallback dialog, later JNI and Objective-C).
+futures-channel = "0.3"
+log = "0.4"
+# iOS menus take react-native-menu's action dictionaries as JSON (src/menu.rs `rn_menu_actions`, tested on the host),
+# Android's popup menu rows the JSON MenuView reads, and route.rs checks the example's check table.
+serde_json = "1"
+
+# The share fallback's Email row: the desktop portal's Email request, at gpui_linux's ashpd (one ashpd in the build).
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "email"] }
+
+# iOS: GPUI's UIView, which every presentation hangs off (ios.rs).
+[target.'cfg(target_os = "ios")'.dependencies]
+raw-window-handle = "0.6"
+
+# macOS's menus, date popover, share picker and colour panel (macos.rs), at gpui_macos's objc2 versions (one objc2
+# in the build); raw-window-handle for the window's NSView (GPUI's `Window` implements its trait).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std", "FoundationErrors", "NSArray", "NSDate", "NSError", "NSGeometry", "NSNotification", "NSObject", "NSString",
+  "NSTimeZone", "NSURL",
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "std", "NSColor", "NSColorPanel", "NSColorSpace", "NSControl", "NSDatePicker", "NSDatePickerCell", "NSMenu",
+  "NSMenuItem", "NSPanel", "NSPopover", "NSResponder", "NSSharingService", "NSView", "NSViewController", "NSWindow",
+] }
+raw-window-handle = "0.6"
+# Windows' own menus, colour dialog and share window (win32.rs), at the fork's windows (one windows in the build).
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = [
+  "ApplicationModel_DataTransfer", "Foundation", "Foundation_Collections", "Storage", "Storage_Streams", "Win32_Graphics_Gdi",
+  "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+windows-collections = "0.3"
+
+# The web's picked files (`FileSource::Web`) and their bytes.
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen-futures = "0.4"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+  "Blob", "BlobPropertyBag", "CssStyleDeclaration", "Document", "Element", "Event", "EventTarget", "File", "FileList",
+  "HtmlAnchorElement", "HtmlElement", "HtmlInputElement", "Navigator", "Url", "Window",
+] }
+
+[dev-dependencies]
+# GPUI's test platform (`#[parallax::gpui::test]`): every fallback driven by keyboard, mouse, touch and screen reader.
+parallax = { path = "../../crates/parallax", features = ["test-support"] }
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.ios]
+# Swift, Objective-C and Objective-C++ (React Native's .mm modules, ported as they are).
+sources = "ios"
+frameworks = ["UIKit", "PhotosUI", "UniformTypeIdentifiers"]
+
+# The Android side (docs/native-ui-android.md).
+[package.metadata.parallax.android]
+java = "android/java"
+application = "android/application.xml"
+proguard = "android/proguard-rules.pro"

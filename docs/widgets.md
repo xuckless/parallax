@@ -14,6 +14,7 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 | [`button`](../crates/widgets/src/button.rs) | `Button`: variants, sizes, touch target, hover motion | [widgets-button.md](widgets-button.md) |
 | [`popover`](../crates/widgets/src/popover.rs) | `Popover`: trigger plus a non-modal dialog | [widgets-overlays.md](widgets-overlays.md) |
 | [`slider`](../crates/widgets/src/slider.rs) | `Slider`, `SliderState`, `ValueMapping` | [widgets-slider.md](widgets-slider.md) |
+| [`color_picker`](../crates/widgets/src/color_picker.rs) | `ColorPicker`, `ColorPickerState`: area, hue and alpha sliders, hex field, swatches; `theme.color_picker` | [widgets-color-picker.md](widgets-color-picker.md) |
 | [`switch`](../crates/widgets/src/switch.rs), [`checkbox`](../crates/widgets/src/checkbox.rs), [`radio`](../crates/widgets/src/radio.rs) | `Switch`, `Checkbox`, `Radio`, `RadioGroup` | [widgets-toggles.md](widgets-toggles.md) |
 | [`calendar`](../crates/widgets/src/calendar.rs), [`date_picker`](../crates/widgets/src/date_picker.rs) | `Calendar` (day, month, year views; single or range; bounds) and `DatePicker` (trigger or typed fields plus a popover holding the calendar; clear, presets) | [widgets-calendar.md](widgets-calendar.md), [widgets-date-picker.md](widgets-date-picker.md) |
 | [`time_field`](../crates/widgets/src/time_field.rs), [`date_field`](../crates/widgets/src/date_field.rs) | `TimeField` and `DateField`: segmented entry, a spin button per segment | [widgets-time-field.md](widgets-time-field.md) |
@@ -63,7 +64,11 @@ modes, the touch-target minimum and its parts: [widgets-button.md](widgets-butto
 2. Look: read every value from `cx.theme()`; a new role or size goes into `theme_tokens.rs` with a value in the
    neutral preset ([widgets-theme.md](widgets-theme.md)).
 3. Motion: hold a `parallax_motion::Motion` in the widget's state, created with `theme.motion.reduce_motion`, moved
-   with `theme.motion.open`/`close`/`hover`, sampled while rendering (it asks for frames only while it moves).
+   with `theme.motion.open`/`close`/`hover`, sampled while rendering (it asks for frames only while it moves; `to`
+   its current target on every render is fine). Bounds kept for the next frame's layout (a stack's offsets, a
+   popup's cap) are recorded with [`measure`](../crates/widgets/src/measure.rs), which asks for that frame only
+   when they change; the demo's checks fail a screen or row that asks for frames once settled
+   ([widgets-checks.md](widgets-checks.md)).
 4. Accessibility: a role (`RoleOverride` so the app may change it), a label, state (`aria_expanded`, toggled,
    value), `a11y_disabled(disabled)`; test it through the test platform's tree (`cx.simulate_a11y_activation()`,
    `cx.a11y_tree_updates()`).

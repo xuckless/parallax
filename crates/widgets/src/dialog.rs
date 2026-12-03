@@ -57,6 +57,7 @@ use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, FocusTrapElement as _,
     LayoutDirection, MotionTokens, PartStyles, Placement, Root, RootPlugin, State, StyledExt as _,
     actions::{Cancel, Confirm},
+    measure::measure,
     pointer::press_by_touch,
 };
 
@@ -579,7 +580,7 @@ struct Resolved {
 
 /// Sizes measured at the last paint: the surface (a side or top sheet's extent) and, for `Detent::FitContent`, the
 /// heights of its parts, which do not depend on the sheet's own height.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Measured {
     surface: Size<Pixels>,
     header: Pixels,
@@ -587,21 +588,14 @@ struct Measured {
     footer: Pixels,
 }
 
-/// A canvas over its (relative) parent that records the parent's height with `set`.
+/// Records its (relative) parent's height with `set`, for the next frame's detents.
 fn measure_height(measured: &Rc<Cell<Measured>>, set: fn(&mut Measured, Pixels)) -> AnyElement {
     let measured = measured.clone();
-    canvas(
-        move |bounds, _, _| {
-            let mut sizes = measured.get();
-            set(&mut sizes, bounds.size.height);
-            measured.set(sizes);
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_full()
-    .top_0()
-    .left_0()
+    measure(move |bounds, _, _| {
+        let mut sizes = measured.get();
+        set(&mut sizes, bounds.size.height);
+        measured.replace(sizes) != sizes
+    })
     .into_any_element()
 }
 
@@ -2030,25 +2024,16 @@ impl LayerView {
             .child(header)
             .child(body)
             .children(footer)
-            .child(
-                canvas(
-                    move |bounds, window, _| {
-                        let mut sizes = measured.get();
-                        sizes.surface = bounds.size;
-                        measured.set(sizes);
-                        // Flutter's `ModalRoute` takes back while it is the top route (patch 0100): Android
-                        // routes back to the app, the web traps the browser's back button.
-                        if answers {
-                            window.set_framework_handles_back(true);
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full()
-                .top_0()
-                .left_0(),
-            )
+            .child(measure(move |bounds, window, _| {
+                let mut sizes = measured.get();
+                sizes.surface = bounds.size;
+                // Flutter's `ModalRoute` takes back while it is the top route (patch 0100): Android routes back
+                // to the app, the web traps the browser's back button.
+                if answers {
+                    window.set_framework_handles_back(true);
+                }
+                measured.replace(sizes) != sizes
+            }))
             // While it leaves, nothing inside takes a press (gpui-kit's input shield).
             .when(closing, |this| {
                 this.child(div().absolute().inset_0().occlude())

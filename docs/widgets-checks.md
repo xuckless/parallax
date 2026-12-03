@@ -7,7 +7,10 @@ of [examples/widgets](examples-widgets.md):
 - **Host** ([checks.rs](../examples/widgets/src/checks.rs), `cargo test -p widgets`): GPUI's test platform plays
   mouse, touchscreen, keyboard and screen reader (patch 0073); every property of every row is checked through
   [crates/a11y-table](../crates/a11y-table/) (shared with hello's table, [examples-a11y.md](examples-a11y.md)). It
-  also fails when a widget lacks a row for one of the four input kinds, or a screen has no node rows.
+  also fails when a widget lacks a row for one of the four input kinds, or a screen has no node rows, or a screen
+  still asks for frames 1 s after it opened, or paints at presents unless it is in `ALWAYS_ANIMATING` (the one screen
+  that never rests, feedback's spinners, indeterminate bar and skeletons: it paints at each present and asks for no
+  frames, [widgets-feedback.md](widgets-feedback.md)).
 - **Per target** ([widgets-checks.sh](../scripts/widgets-checks.sh) sets up,
   [widgets-checks.py](../scripts/widgets-checks.py) replays): the target's own input tools, the screen reader's API.
 

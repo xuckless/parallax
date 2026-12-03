@@ -893,6 +893,100 @@ impl gpui::styled::Styled for parallax_widgets::checkbox::Checkbox
 pub fn parallax_widgets::checkbox::Checkbox::style(&mut self) -> &mut gpui::style::StyleRefinement
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::checkbox::Checkbox
 pub fn parallax_widgets::checkbox::Checkbox::disabled(self, bool) -> Self
+pub mod parallax_widgets::color8
+pub fn parallax_widgets::color8::from_hex(&str) -> core::option::Option<gpui::color::Hsla>
+pub fn parallax_widgets::color8::from_rgba8([u8; 4]) -> gpui::color::Hsla
+pub fn parallax_widgets::color8::to_hex(gpui::color::Hsla) -> alloc::string::String
+pub fn parallax_widgets::color8::to_rgba8(gpui::color::Hsla) -> [u8; 4]
+pub mod parallax_widgets::color_picker
+#[non_exhaustive] pub enum parallax_widgets::color_picker::ColorPickerEvent
+pub parallax_widgets::color_picker::ColorPickerEvent::Change(gpui::color::Hsla)
+pub parallax_widgets::color_picker::ColorPickerEvent::Release(gpui::color::Hsla)
+impl core::clone::Clone for parallax_widgets::color_picker::ColorPickerEvent
+pub fn parallax_widgets::color_picker::ColorPickerEvent::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::color_picker::ColorPickerEvent
+pub fn parallax_widgets::color_picker::ColorPickerEvent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::color_picker::ColorPickerEvent
+pub fn parallax_widgets::color_picker::ColorPickerEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::color_picker::ColorPickerEvent
+impl core::marker::StructuralPartialEq for parallax_widgets::color_picker::ColorPickerEvent
+impl gpui::EventEmitter<parallax_widgets::color_picker::ColorPickerEvent> for parallax_widgets::color_picker::ColorPickerState
+#[non_exhaustive] pub enum parallax_widgets::color_picker::ColorPickerPart
+pub parallax_widgets::color_picker::ColorPickerPart::Area
+pub parallax_widgets::color_picker::ColorPickerPart::AreaThumb
+pub parallax_widgets::color_picker::ColorPickerPart::Preview
+pub parallax_widgets::color_picker::ColorPickerPart::SliderThumb
+pub parallax_widgets::color_picker::ColorPickerPart::SliderTrack
+pub parallax_widgets::color_picker::ColorPickerPart::Swatch
+impl core::clone::Clone for parallax_widgets::color_picker::ColorPickerPart
+pub fn parallax_widgets::color_picker::ColorPickerPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::color_picker::ColorPickerPart
+impl core::cmp::PartialEq for parallax_widgets::color_picker::ColorPickerPart
+pub fn parallax_widgets::color_picker::ColorPickerPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::color_picker::ColorPickerPart
+pub fn parallax_widgets::color_picker::ColorPickerPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::color_picker::ColorPickerPart
+impl core::marker::StructuralPartialEq for parallax_widgets::color_picker::ColorPickerPart
+pub struct parallax_widgets::color_picker::ColorPicker
+impl parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::alpha(self, bool) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::disabled(self, bool) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::new(&gpui::app::entity_map::Entity<parallax_widgets::color_picker::ColorPickerState>) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::swatch(self, impl core::convert::Into<gpui::color::Hsla>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::swatches(self, impl core::iter::traits::collect::IntoIterator<Item = gpui::color::Hsla>) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::track_focus(self, &gpui::window::FocusHandle) -> Self
+impl parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::motion(self, impl core::ops::function::Fn(parallax_widgets::color_picker::ColorPickerMotion) -> parallax_widgets::color_picker::ColorPickerMotion + 'static) -> Self
+impl parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::part(self, parallax_widgets::color_picker::ColorPickerPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::part_state(self, parallax_widgets::color_picker::ColorPickerPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::color_picker::ColorPicker
+pub type parallax_widgets::color_picker::ColorPicker::Element = gpui::view::ViewElement<parallax_widgets::color_picker::ColorPicker>
+pub fn parallax_widgets::color_picker::ColorPicker::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::color_picker::ColorPicker::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::elements::div::InteractiveElement for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::interactivity(&mut self) -> &mut gpui::elements::div::Interactivity
+impl gpui::elements::div::StatefulInteractiveElement for parallax_widgets::color_picker::ColorPicker
+impl gpui::styled::Styled for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::style(&mut self) -> &mut gpui::style::StyleRefinement
+impl parallax_widgets::component_traits::Disableable for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::disabled(self, bool) -> Self
+#[non_exhaustive] pub struct parallax_widgets::color_picker::ColorPickerMotion
+pub parallax_widgets::color_picker::ColorPickerMotion::thumb: parallax_motion::motion::driver::Transition
+impl parallax_widgets::color_picker::ColorPickerMotion
+pub fn parallax_widgets::color_picker::ColorPickerMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
+pub fn parallax_widgets::color_picker::ColorPickerMotion::thumb(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+impl core::clone::Clone for parallax_widgets::color_picker::ColorPickerMotion
+pub fn parallax_widgets::color_picker::ColorPickerMotion::clone(&self) -> Self
+pub struct parallax_widgets::color_picker::ColorPickerState
+impl parallax_widgets::color_picker::ColorPickerState
+pub fn parallax_widgets::color_picker::ColorPickerState::default_value(self, impl core::convert::Into<gpui::color::Hsla>) -> Self
+pub fn parallax_widgets::color_picker::ColorPickerState::hex(&self) -> gpui_shared_string::SharedString
+pub fn parallax_widgets::color_picker::ColorPickerState::new(impl core::convert::Into<gpui_shared_string::SharedString>, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::color_picker::ColorPickerState::set_value(&mut self, impl core::convert::Into<gpui::color::Hsla>, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::color_picker::ColorPickerState::value(&self) -> gpui::color::Hsla
+impl gpui::EventEmitter<parallax_widgets::color_picker::ColorPickerEvent> for parallax_widgets::color_picker::ColorPickerState
+#[non_exhaustive] pub struct parallax_widgets::color_picker::ColorPickerTokens
+pub parallax_widgets::color_picker::ColorPickerTokens::area_height: gpui::geometry::Pixels
+pub parallax_widgets::color_picker::ColorPickerTokens::swatch: gpui::geometry::Pixels
+pub parallax_widgets::color_picker::ColorPickerTokens::thumb: gpui::geometry::Pixels
+impl parallax_widgets::color_picker::ColorPickerTokens
+pub const parallax_widgets::color_picker::ColorPickerTokens::NEUTRAL: parallax_widgets::color_picker::ColorPickerTokens
+impl core::clone::Clone for parallax_widgets::color_picker::ColorPickerTokens
+pub fn parallax_widgets::color_picker::ColorPickerTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::color_picker::ColorPickerTokens
+pub fn parallax_widgets::color_picker::ColorPickerTokens::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::color_picker::ColorPickerTokens
+pub fn parallax_widgets::color_picker::ColorPickerTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::color_picker::ColorPickerTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::color_picker::ColorPickerTokens
+pub fn parallax_widgets::color_picker::from_hex(&str) -> core::option::Option<gpui::color::Hsla>
+pub fn parallax_widgets::color_picker::from_rgba8([u8; 4]) -> gpui::color::Hsla
+pub fn parallax_widgets::color_picker::to_hex(gpui::color::Hsla) -> alloc::string::String
+pub fn parallax_widgets::color_picker::to_rgba8(gpui::color::Hsla) -> [u8; 4]
 pub mod parallax_widgets::combobox
 #[non_exhaustive] pub enum parallax_widgets::combobox::ComboboxEvent
 pub parallax_widgets::combobox::ComboboxEvent::Change(core::option::Option<usize>)
@@ -961,6 +1055,8 @@ impl parallax_widgets::component_traits::Disableable for parallax_widgets::butto
 pub fn parallax_widgets::button::Button::disabled(self, bool) -> Self
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::checkbox::Checkbox
 pub fn parallax_widgets::checkbox::Checkbox::disabled(self, bool) -> Self
+impl parallax_widgets::component_traits::Disableable for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::disabled(self, bool) -> Self
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::radio::Radio
 pub fn parallax_widgets::radio::Radio::disabled(self, bool) -> Self
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::slider::Slider
@@ -3232,6 +3328,7 @@ impl core::marker::Copy for parallax_widgets::theme::Appearance
 impl core::marker::StructuralPartialEq for parallax_widgets::theme::Appearance
 #[non_exhaustive] pub struct parallax_widgets::theme::Theme
 pub parallax_widgets::theme::Theme::appearance: parallax_widgets::theme::Appearance
+pub parallax_widgets::theme::Theme::color_picker: parallax_widgets::color_picker::ColorPickerTokens
 pub parallax_widgets::theme::Theme::colors: parallax_widgets::theme_tokens::ColorTokens
 pub parallax_widgets::theme::Theme::feedback: parallax_widgets::theme_feedback::FeedbackTokens
 pub parallax_widgets::theme::Theme::lists: parallax_widgets::theme_lists::ListTokens
@@ -4524,6 +4621,34 @@ impl core::fmt::Debug for parallax_widgets::dialog::CloseReason
 pub fn parallax_widgets::dialog::CloseReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::dialog::CloseReason
 impl core::marker::StructuralPartialEq for parallax_widgets::dialog::CloseReason
+#[non_exhaustive] pub enum parallax_widgets::ColorPickerEvent
+pub parallax_widgets::ColorPickerEvent::Change(gpui::color::Hsla)
+pub parallax_widgets::ColorPickerEvent::Release(gpui::color::Hsla)
+impl core::clone::Clone for parallax_widgets::color_picker::ColorPickerEvent
+pub fn parallax_widgets::color_picker::ColorPickerEvent::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::color_picker::ColorPickerEvent
+pub fn parallax_widgets::color_picker::ColorPickerEvent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::color_picker::ColorPickerEvent
+pub fn parallax_widgets::color_picker::ColorPickerEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::color_picker::ColorPickerEvent
+impl core::marker::StructuralPartialEq for parallax_widgets::color_picker::ColorPickerEvent
+impl gpui::EventEmitter<parallax_widgets::color_picker::ColorPickerEvent> for parallax_widgets::color_picker::ColorPickerState
+#[non_exhaustive] pub enum parallax_widgets::ColorPickerPart
+pub parallax_widgets::ColorPickerPart::Area
+pub parallax_widgets::ColorPickerPart::AreaThumb
+pub parallax_widgets::ColorPickerPart::Preview
+pub parallax_widgets::ColorPickerPart::SliderThumb
+pub parallax_widgets::ColorPickerPart::SliderTrack
+pub parallax_widgets::ColorPickerPart::Swatch
+impl core::clone::Clone for parallax_widgets::color_picker::ColorPickerPart
+pub fn parallax_widgets::color_picker::ColorPickerPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::color_picker::ColorPickerPart
+impl core::cmp::PartialEq for parallax_widgets::color_picker::ColorPickerPart
+pub fn parallax_widgets::color_picker::ColorPickerPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::color_picker::ColorPickerPart
+pub fn parallax_widgets::color_picker::ColorPickerPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::color_picker::ColorPickerPart
+impl core::marker::StructuralPartialEq for parallax_widgets::color_picker::ColorPickerPart
 #[non_exhaustive] pub enum parallax_widgets::ComboboxEvent
 pub parallax_widgets::ComboboxEvent::Change(core::option::Option<usize>)
 pub parallax_widgets::ComboboxEvent::Query(gpui_shared_string::SharedString)
@@ -5945,6 +6070,62 @@ impl gpui::styled::Styled for parallax_widgets::checkbox::Checkbox
 pub fn parallax_widgets::checkbox::Checkbox::style(&mut self) -> &mut gpui::style::StyleRefinement
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::checkbox::Checkbox
 pub fn parallax_widgets::checkbox::Checkbox::disabled(self, bool) -> Self
+pub struct parallax_widgets::ColorPicker
+impl parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::alpha(self, bool) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::disabled(self, bool) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::new(&gpui::app::entity_map::Entity<parallax_widgets::color_picker::ColorPickerState>) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::swatch(self, impl core::convert::Into<gpui::color::Hsla>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::swatches(self, impl core::iter::traits::collect::IntoIterator<Item = gpui::color::Hsla>) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::track_focus(self, &gpui::window::FocusHandle) -> Self
+impl parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::motion(self, impl core::ops::function::Fn(parallax_widgets::color_picker::ColorPickerMotion) -> parallax_widgets::color_picker::ColorPickerMotion + 'static) -> Self
+impl parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::part(self, parallax_widgets::color_picker::ColorPickerPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::color_picker::ColorPicker::part_state(self, parallax_widgets::color_picker::ColorPickerPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::color_picker::ColorPicker
+pub type parallax_widgets::color_picker::ColorPicker::Element = gpui::view::ViewElement<parallax_widgets::color_picker::ColorPicker>
+pub fn parallax_widgets::color_picker::ColorPicker::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::color_picker::ColorPicker::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::elements::div::InteractiveElement for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::interactivity(&mut self) -> &mut gpui::elements::div::Interactivity
+impl gpui::elements::div::StatefulInteractiveElement for parallax_widgets::color_picker::ColorPicker
+impl gpui::styled::Styled for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::style(&mut self) -> &mut gpui::style::StyleRefinement
+impl parallax_widgets::component_traits::Disableable for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::disabled(self, bool) -> Self
+#[non_exhaustive] pub struct parallax_widgets::ColorPickerMotion
+pub parallax_widgets::ColorPickerMotion::thumb: parallax_motion::motion::driver::Transition
+impl parallax_widgets::color_picker::ColorPickerMotion
+pub fn parallax_widgets::color_picker::ColorPickerMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
+pub fn parallax_widgets::color_picker::ColorPickerMotion::thumb(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+impl core::clone::Clone for parallax_widgets::color_picker::ColorPickerMotion
+pub fn parallax_widgets::color_picker::ColorPickerMotion::clone(&self) -> Self
+pub struct parallax_widgets::ColorPickerState
+impl parallax_widgets::color_picker::ColorPickerState
+pub fn parallax_widgets::color_picker::ColorPickerState::default_value(self, impl core::convert::Into<gpui::color::Hsla>) -> Self
+pub fn parallax_widgets::color_picker::ColorPickerState::hex(&self) -> gpui_shared_string::SharedString
+pub fn parallax_widgets::color_picker::ColorPickerState::new(impl core::convert::Into<gpui_shared_string::SharedString>, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::color_picker::ColorPickerState::set_value(&mut self, impl core::convert::Into<gpui::color::Hsla>, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::color_picker::ColorPickerState::value(&self) -> gpui::color::Hsla
+impl gpui::EventEmitter<parallax_widgets::color_picker::ColorPickerEvent> for parallax_widgets::color_picker::ColorPickerState
+#[non_exhaustive] pub struct parallax_widgets::ColorPickerTokens
+pub parallax_widgets::ColorPickerTokens::area_height: gpui::geometry::Pixels
+pub parallax_widgets::ColorPickerTokens::swatch: gpui::geometry::Pixels
+pub parallax_widgets::ColorPickerTokens::thumb: gpui::geometry::Pixels
+impl parallax_widgets::color_picker::ColorPickerTokens
+pub const parallax_widgets::color_picker::ColorPickerTokens::NEUTRAL: parallax_widgets::color_picker::ColorPickerTokens
+impl core::clone::Clone for parallax_widgets::color_picker::ColorPickerTokens
+pub fn parallax_widgets::color_picker::ColorPickerTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::color_picker::ColorPickerTokens
+pub fn parallax_widgets::color_picker::ColorPickerTokens::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::color_picker::ColorPickerTokens
+pub fn parallax_widgets::color_picker::ColorPickerTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::color_picker::ColorPickerTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::color_picker::ColorPickerTokens
 #[non_exhaustive] pub struct parallax_widgets::ColorTokens
 pub parallax_widgets::ColorTokens::accent: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::accent_foreground: gpui::color::Hsla
@@ -7398,6 +7579,7 @@ impl core::clone::Clone for parallax_widgets::tabs::TabsMotion
 pub fn parallax_widgets::tabs::TabsMotion::clone(&self) -> Self
 #[non_exhaustive] pub struct parallax_widgets::Theme
 pub parallax_widgets::Theme::appearance: parallax_widgets::theme::Appearance
+pub parallax_widgets::Theme::color_picker: parallax_widgets::color_picker::ColorPickerTokens
 pub parallax_widgets::Theme::colors: parallax_widgets::theme_tokens::ColorTokens
 pub parallax_widgets::Theme::feedback: parallax_widgets::theme_feedback::FeedbackTokens
 pub parallax_widgets::Theme::lists: parallax_widgets::theme_lists::ListTokens
@@ -7664,6 +7846,8 @@ impl parallax_widgets::component_traits::Disableable for parallax_widgets::butto
 pub fn parallax_widgets::button::Button::disabled(self, bool) -> Self
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::checkbox::Checkbox
 pub fn parallax_widgets::checkbox::Checkbox::disabled(self, bool) -> Self
+impl parallax_widgets::component_traits::Disableable for parallax_widgets::color_picker::ColorPicker
+pub fn parallax_widgets::color_picker::ColorPicker::disabled(self, bool) -> Self
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::radio::Radio
 pub fn parallax_widgets::radio::Radio::disabled(self, bool) -> Self
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::slider::Slider

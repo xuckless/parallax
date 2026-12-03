@@ -36,6 +36,21 @@ gesture tracking (NativeViewTouchDispatcher.java), all licensed under the MIT
 License (LICENSE-REACT-NATIVE in parallax-gpui-ios and parallax-android, third_party/react-native/LICENSE).
 Copyright (c) Meta Platforms, Inc. and affiliates.
 
+parallax-gpui-apple and parallax-gpui-ios include code ported from Expo (https://github.com/expo/expo):
+packages/expo-document-picker/ios/DocumentPickerModule.swift @ 2868d36 (expo-document-picker@58.0.5), its MIME type
+to UTType table (patch 0128, path_filter_types.rs), and with DocumentPickingDelegate.swift its document picker
+(patch 0130, document_picker.rs), licensed under the MIT License (LICENSE-EXPO in parallax-gpui-apple and
+parallax-gpui-ios, third_party/expo/LICENSE, third_party/expo/PORTED.md). Copyright (c) 2015-present 650
+Industries, Inc. (aka Expo). parallax-gpui-ios's save picker (patch 0130) ports Tauri's
+(https://github.com/tauri-apps/plugins-workspace @ c45784b, plugins/dialog/ios/Sources/DialogPlugin.swift), licensed
+under the Apache License 2.0 or the MIT License, used under the Apache License 2.0 (third_party/tauri/PORTED.md).
+Copyright the Tauri Programme within The Commons Conservancy.
+
+parallax-gpui-ios's alert (patch 0129, alert.rs) ports React Native's
+packages/react-native/React/CoreModules/RCTAlertManager.mm and RCTAlertController.mm v0.88.1, licensed under the MIT
+License (LICENSE-REACT-NATIVE in parallax-gpui-ios, third_party/react-native/LICENSE). Copyright (c) Meta Platforms,
+Inc. and affiliates.
+
 parallax-android includes code ported from AccessKit (https://github.com/AccessKit/accesskit): its Android adapter,
 accesskit_android 0.7.5 with fixes from AccessKit main @ 0977e030 (src/a11y/), licensed under the MIT License
 (LICENSE-ACCESSKIT in parallax-android, third_party/accesskit/LICENSE-MIT; AccessKit is MIT OR Apache-2.0). Copyright
@@ -149,6 +164,18 @@ scripts/vendor-zed.py ports the staging step of GPUI Kit's script/bump-gpui.ts
 under the Apache License 2.0. Copyright the GPUI Kit authors (Longbridge). It is a repository script; no published
 crate contains it.
 
+parallax-android's file prompts (FilePicker.java) port Tauri's dialog plugin
+(https://github.com/tauri-apps/plugins-workspace) @ dialog-v3.0.0-alpha.4: plugins/dialog/android/src/main/java/
+DialogPlugin.kt and FilePickerUtils.kt, licensed under the Apache License 2.0 or the MIT License, used under the
+Apache License 2.0 (LICENSE-TAURI in parallax-android, third_party/tauri/PORTED.md). Copyright 2019-2023 Tauri
+Programme within The Commons Conservancy. They also port Expo's packages/expo-document-picker/android/.../DocumentPickerModule.kt
+@ expo-document-picker@58.0.5, licensed under the MIT License (LICENSE-EXPO in parallax-android,
+third_party/expo/LICENSE). Copyright (c) 2015-present 650 Industries, Inc. (aka Expo). parallax-android's alerts
+(DialogModule.java) port React Native's packages/react-native/ReactAndroid/.../modules/dialog/DialogModule.kt and
+AlertFragment.kt v0.88.1 (MIT, LICENSE-REACT-NATIVE), and its open_url (UrlLauncher.java) and plugin listeners
+(ParallaxActivity.java) port Flutter's url_launcher_android UrlLauncher.java @ url_launcher_android-v6.3.9 and
+PluginRegistry.java / FlutterEngineConnectionRegistry.java @ 3.50.1 (BSD 3-Clause, LICENSE-FLUTTER).
+
 cargo-parallax's macOS signing and notarization (crates/cli/src/macos_sign.rs) ports Tauri
 (https://github.com/tauri-apps/tauri) @ bd9e9fd: crates/tauri-bundler/src/bundle/macos/app.rs and dmg/mod.rs, and
 crates/tauri-macos-sign/src/keychain.rs and lib.rs, licensed under the Apache License 2.0 or the MIT License, used
@@ -229,11 +256,27 @@ Aria's useProgressBar (Apache-2.0, credited above).
 
 The Windows widget checks' tools (crates/touch-inject's typing, scripts/a11y-uia.ps1's pattern calls; dev-only, not
 published) port Appium's NovaWindows driver (https://github.com/AutomateThePlanet/appium-novawindows-driver @ 9fa30b6),
-licensed under the Apache License 2.0 (third_party/appium/LICENSE, third_party/appium/PORTED.md).
+licensed under the Apache License 2.0 (third_party/appium/LICENSE, third_party/appium/PORTED.md). The Android smoke
+test's reconnect (scripts/adb-helpers.sh, dev-only) ports Appium's adb client (https://github.com/appium/appium-adb
+@ v16.0.9), under the same licence.
 
 The widget checks' stable-element wait (scripts/widgets-checks.py, dev-only) ports Playwright's actionability check
 (https://github.com/microsoft/playwright @ 031ea3e), licensed under the Apache License 2.0
 (third_party/playwright/LICENSE, third_party/playwright/PORTED.md). Copyright (c) Microsoft Corporation.
+
+The native UI checks (scripts/widgets-checks.py, dev-only) port the alert rules of Appium's
+appium-uiautomator2-server AlertHelpers.java (https://github.com/appium/appium-uiautomator2-server @ 4a81391),
+Apache License 2.0, and WebDriverAgent's FBAlert.m (https://github.com/appium/WebDriverAgent @ 02cb92f), BSD
+3-Clause License (third_party/appium/LICENSE-WEBDRIVERAGENT). Copyright (c) 2015-present, Facebook, Inc.
+
+parallax-native-ui (plugins/native-ui) follows GPUI Kit's native_menu fallback (third_party/gpui-kit/PORTED.md); its web
+backend ports flutter/packages file_selector_web (BSD 3-Clause), fluttercommunity/plus_plugins share_plus_web (BSD
+3-Clause, third_party/plus-plugins) and rfd's web download (MIT, third_party/rfd); its iOS side ports React Native's
+RCTActionSheetManager.mm (MIT, third_party/react-native) and react-native-menu, react-native-datetimepicker and
+react-native-image-picker iOS files (MIT, third_party/react-native-community); its Android Java ports React Native's
+ShareModule with Expo's file share (MIT) and share_plus's share cache rules (BSD 3-Clause), react-native-menu, react-native-datetimepicker and react-native-image-picker
+(MIT, third_party/react-native-community) and AndroidX's FileProvider and photo picker contracts (Apache License 2.0,
+third_party/androidx); its credits are in plugins/native-ui/NOTICE.
 
 examples/hello/fonts/ holds Noto Sans and Noto Sans Arabic (copied from the cosmic-text crate),
 licensed under the SIL Open Font License 1.1 (examples/hello/fonts/OFL.txt).

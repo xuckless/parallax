@@ -8,6 +8,7 @@ scripts/widgets-checks.sh wayland | x11          # Weston headless, Weston's tes
 scripts/widgets-checks.sh windows                # touch-inject, UI Automation
 scripts/widgets-checks.sh android                # adb input (touchscreen, keyevent, text), uiautomator
 scripts/widgets-checks.sh ios                    # macOS: idb (tap, key, text), idb describe-all
+scripts/widgets-checks.sh macos                  # a GUI session: CGEvents, the AX API (a11y-ax.swift)
 scripts/widgets-checks.sh web                    # Playwright (widgets-web.mjs) in Chromium, the semantics DOM
 scripts/widgets-checks.sh --browser firefox web popover   # Firefox, only rows whose widget/input/name has "popover"
 scripts/widgets-checks.sh --device emulator-5556 android   # that device (an iOS simulator's name or udid for ios)
@@ -17,10 +18,12 @@ scripts/widgets-checks.sh --port 8800 web        # web on 8800, Chromium's debug
 Flags come before the target, check filters after it. `--browser` is `chromium` (default), `firefox` or
 `firefox-touch`; `--device` defaults to ANDROID_SERIAL or the only device, or the first iPhone simulator; `--port
 <base>` moves the local ports so parallel runs don't collide: the web server on `<base>` and Chromium's debugging port
-on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883).
+on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883). `--app native-ui` runs
+parallax-native-ui's example and table instead of the widgets demo ([native-ui-checks.md](native-ui-checks.md)).
 
 Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s, a pointer step waits for its node to stand still (two equal
-reads, Playwright's "stable" check, [ledger](../third_party/playwright/PORTED.md); `widgets-checks.py --test`), and a tool
+reads, Playwright's "stable" check, [ledger](../third_party/playwright/PORTED.md); `widgets-checks.py --test`) for up
+to `FIND_SECONDS` (10 s; 30 s on Android and iOS, whose reads take seconds), and a tool
 call that hangs fails its row after 120 s. The checks never scroll, so each target shows every screen whole: Weston's
 output is 400 × 1200 px, the Windows demo's client area 420 × 1000 on a 1920 × 1080 display (touch-inject
 `place`, `display`), Android's display 1080 × 4200, and CI runs iOS on the tallest iPad simulator. Compared per
@@ -37,7 +40,8 @@ parallax-android sets to the author id (Flutter's `setViewIdResourceName(identif
 is its name and its text its value. A field's or spin button's label is its hint, which uiautomator does not dump:
 its name is not compared there (TalkBack reads it: an owner check); idb stops at a labelled group, so every node its
 dump leaves out is taken from idb's `--api axbridge` view tree and read with `describe-point` at its centre (or just
-inside a corner); one no point reaches is a container, read from the tree as a group (a dialog on iOS). `KNOWN_GAPS`
+inside a corner); one no point reaches is a container, read from the tree as a group (a dialog on iOS), or a
+childless leaf a same-frame sibling covers (the colour area's sliders), typed from its traits. `KNOWN_GAPS`
 skips rows that need a node an adapter does not show yet ([known-gaps.md](known-gaps.md)); iOS has no mixed toggle value, so a mixed check box reads as checked there, as on Android. Every target's SetValue types text, so a slider's numeric SetValue row is the host's only. Logs and failed dumps:
 `target/widgets-checks/<target>/` (`web-<browser>/`). Needs: as [a11y-checks.md](a11y-checks.md) (Linux, Windows),
 [ios-a11y-checks.md](ios-a11y-checks.md) (idb), [web-text-input.md](web-text-input.md) (Playwright), and
@@ -48,8 +52,10 @@ at-spi2-core, python3-pyatspi; the checkout at its own path, its `target/` on a 
 `WESTON_RUN` alone: the container's own network namespace keeps Xwayland's abstract X socket apart from the
 desktop's, so the demo can never open on a display of the desktop session. The container needs a `/tmp/.X11-unix`.
 
-**macOS** is not automated: the AX API needs Accessibility access, which ssh and CI lack (as
-[a11y-checks.md](a11y-checks.md)). Owner checks below.
+**macOS** (backend `ax`) reads [a11y-ax.swift](../scripts/a11y-ax.swift)'s `nodes` (AXIdentifier is the row's id)
+and drives with CGEvents (`click`, `key`, kVK codes in `KEYS`' `mac` column); it needs a logged-in GUI session whose
+terminal has Accessibility access, which ssh and CI lack (as [a11y-checks.md](a11y-checks.md)), so it is an owner run.
+Its `ROLES` column comes from accesskit_macos and is unverified until that run.
 
 CI ([ci-tiers.md](ci-tiers.md), essentials tier): `essentials-linux` runs `wayland` and `x11`, `essentials-windows` runs
 `windows`, `essentials-web` runs `web` with `--browser chromium`, `firefox` and `firefox-touch`, `essentials-ios` runs

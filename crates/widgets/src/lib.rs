@@ -7,10 +7,16 @@
 mod a11y_disabled;
 pub mod actions;
 pub mod component_traits;
+/// 8-bit colour channels and `#RRGGBB` text: the one rounding rule the colour picker and plugins (an OS colour
+/// picker's answer) share.
+pub mod color8 {
+    pub use crate::color_picker::{from_hex, from_rgba8, to_hex, to_rgba8};
+}
 pub mod focus_trap;
 pub mod geometry;
 mod global_state;
 pub mod layout_direction;
+mod measure;
 pub mod popup;
 pub mod positioner;
 pub mod root;
@@ -34,6 +40,9 @@ pub mod slider;
 pub mod switch;
 mod toggle_control;
 pub mod value_mapping;
+
+// Colour picker (docs/widgets-color-picker.md).
+pub mod color_picker;
 
 // Calendar, date picker, time and date fields (docs/widgets-calendar.md, widgets-date-picker.md, widgets-time-field.md).
 pub mod calendar;
@@ -92,6 +101,10 @@ pub use calendar::{
 };
 pub use card::{Card, CardMotion, CardPart};
 pub use checkbox::{Checkbox, CheckboxState};
+pub use color_picker::{
+    ColorPicker, ColorPickerEvent, ColorPickerMotion, ColorPickerPart, ColorPickerState,
+    ColorPickerTokens,
+};
 pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
 pub(crate) use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};

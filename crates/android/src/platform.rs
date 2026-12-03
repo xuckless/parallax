@@ -13,10 +13,10 @@ use futures::channel::oneshot;
 use gpui::{
     AccessibilityDisplaySettings, Action, ActivityGuard, AnyWindowHandle, AppLifecyclePhase,
     BackgroundExecutor, Bounds, ClipboardItem, CursorStyle, DisplayId, DummyKeyboardMapper,
-    ForegroundExecutor, Keymap, Menu, MenuItem, OperatingSystem, PathPromptOptions, Pixels,
-    Platform, PlatformDisplay, PlatformInfo, PlatformKeyboardLayout, PlatformKeyboardMapper,
-    PlatformTarget, PlatformTextSystem, PlatformWindow, Task, ThermalState, WindowAppearance,
-    WindowParams,
+    ForegroundExecutor, Keymap, Menu, MenuItem, OperatingSystem, PathFilter, PathPromptOptions,
+    Pixels, Platform, PlatformDisplay, PlatformInfo, PlatformKeyboardLayout,
+    PlatformKeyboardMapper, PlatformTarget, PlatformTextSystem, PlatformWindow, Task, ThermalState,
+    WindowAppearance, WindowParams,
 };
 
 use gpui_wgpu::CosmicTextSystem;
@@ -26,8 +26,13 @@ use jni::{
 };
 
 use crate::{
-    Error, dispatcher::AndroidDispatcher, host::Shell, metrics::Metrics,
-    text_system::AndroidTextSystem, window::AndroidWindow,
+    Error,
+    dispatcher::AndroidDispatcher,
+    host::Shell,
+    metrics::Metrics,
+    services::{self, FilePrompt},
+    text_system::AndroidTextSystem,
+    window::AndroidWindow,
 };
 
 pub(crate) struct AndroidPlatform {
@@ -211,8 +216,9 @@ impl Platform for AndroidPlatform {
         WindowAppearance::Light // Not yet on Android: dark mode (Configuration.uiMode).
     }
 
-    fn open_url(&self, _url: &str) {
-        // Not yet on Android: an ACTION_VIEW intent over JNI.
+    // An ACTION_VIEW intent (docs/android-dialogs.md).
+    fn open_url(&self, url: &str) {
+        services::open_url(&self.shell, url);
     }
 
     fn on_open_urls(&self, _callback: Box<dyn FnMut(Vec<String>)>) {
@@ -225,21 +231,57 @@ impl Platform for AndroidPlatform {
 
     fn prompt_for_paths(
         &self,
-        _options: PathPromptOptions,
+        options: PathPromptOptions,
     ) -> oneshot::Receiver<anyhow::Result<Option<Vec<PathBuf>>>> {
-        not_yet_receiver("prompt_for_paths")
+        self.prompt_for_paths_filtered(options, Vec::new())
+    }
+
+    // The storage access framework; picks are copied to the cache (docs/android-dialogs.md). Folders are tree URIs,
+    // not paths: not yet on Android.
+    fn prompt_for_paths_filtered(
+        &self,
+        options: PathPromptOptions,
+        filters: Vec<PathFilter>,
+    ) -> oneshot::Receiver<anyhow::Result<Option<Vec<PathBuf>>>> {
+        let (answer, receiver) = oneshot::channel();
+        if !options.files {
+            // The receiver is alive right here, so this send cannot fail.
+            let _ = answer.send(Err(Error::NotYet("choosing folders").into()));
+            return receiver;
+        }
+        let multiple = options.multiple;
+        let prompt = FilePrompt::Open { multiple, answer };
+        services::prompt_for_file(&self.shell, prompt, &services::filter_types(&filters));
+        receiver
     }
 
     fn prompt_for_new_path(
         &self,
-        _directory: &Path,
-        _suggested_name: Option<&str>,
+        directory: &Path,
+        suggested_name: Option<&str>,
     ) -> oneshot::Receiver<anyhow::Result<Option<PathBuf>>> {
-        not_yet_receiver("prompt_for_new_path")
+        self.prompt_for_new_path_filtered(directory, suggested_name, Vec::new())
+    }
+
+    // ACTION_CREATE_DOCUMENT; the path is a cache file copied to the document each time the app closes it after
+    // writing (docs/android-dialogs.md). The picker opens where it last was: `directory` is a path, not a document.
+    fn prompt_for_new_path_filtered(
+        &self,
+        _directory: &Path,
+        suggested_name: Option<&str>,
+        filters: Vec<PathFilter>,
+    ) -> oneshot::Receiver<anyhow::Result<Option<PathBuf>>> {
+        let (answer, receiver) = oneshot::channel();
+        let prompt = FilePrompt::Save {
+            suggested_name,
+            answer,
+        };
+        services::prompt_for_file(&self.shell, prompt, &services::filter_types(&filters));
+        receiver
     }
 
     fn can_select_mixed_files_and_dirs(&self) -> bool {
-        false // Not yet on Android: the storage access framework.
+        false // folders are not yet on Android
     }
 
     fn reveal_path(&self, _path: &Path) {
@@ -435,12 +477,4 @@ impl Platform for AndroidPlatform {
     fn on_keyboard_layout_change(&self, _callback: Box<dyn FnMut()>) {
         // Not yet on Android: IME subtype changes.
     }
-}
-
-/// A receiver already holding the typed "not yet on Android" error, for the file prompts.
-fn not_yet_receiver<T>(what: &'static str) -> oneshot::Receiver<anyhow::Result<T>> {
-    let (sender, receiver) = oneshot::channel();
-    // The receiver is alive right here, so this send cannot fail.
-    let _ = sender.send(Err(Error::NotYet(what).into()));
-    receiver
 }

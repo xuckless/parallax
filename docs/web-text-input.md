@@ -48,6 +48,9 @@ so CI's `patch-tests` job runs them:
 - `input_modes`: Flutter's "sets correct input type" cases (Android, iOS, Firefox on Android). All failed upstream.
 - `edits`: Flutter's 7 `TextEditingDeltaState` cases plus upstream's caret-anchored case, against upstream's own diff
   (moved, unchanged, into `infer_edit`). All passed upstream.
+- `edits_land_relative_to_the_selection` (patch 0134, `ime_edit_range.rs`): where a diffed edit lands. The diff
+  drops characters a replacement shares with the selection it replaces, so each end keeps its own offset from the
+  selection; upstream only widened the range and lost them (a select-all then `#ff0000` over `#3B82F6` read `ff0000`).
 
 Not ported, by design: blur and refocus strategies per browser (GPUI's focus owns the connection, not the DOM),
 autofill forms, the delta model, inverted selections (the import diffs offsets, so direction never matters),

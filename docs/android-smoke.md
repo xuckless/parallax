@@ -23,7 +23,7 @@ drew); any failure prints `FAIL: <step>: <why>` and the last app lines of logcat
 
 ## Steps
 
-Each row is `step <name> <command> <regex> <seconds>` (trusted code: the command runs through `eval`): run the
+Each row is `step <name> idempotent|once <command> <regex> <seconds>` (trusted code: the command runs through `eval`): run the
 command, then poll logcat once a second (`adb logcat -d`; a streaming `adb logcat` stalled for good on a CI runner)
 for a line logged at or after the command started that matches the regex. A crash, a native signal, an ANR for the
 app, or a surface it cannot attach or a GPU device it cannot recover (`host.rs`'s error lines) fails the current step
@@ -56,5 +56,13 @@ broadcasts `CLOSE_SYSTEM_DIALOGS`, up to 5 times. A dialog for hello is left to 
 **Rotation:** `rotate N` writes `user_rotation` and waits up to 10 s for `dumpsys window` (whole: API 28 prints it outside `displays`) to report
 `mCurrentRotation` N. One CI emulator never changed configuration, so a second try writes the setting again plus
 `wm user-rotation lock N`; after that it fails with `the emulator did not rotate to N`, before the frame wait.
+
+**Offline:** a step whose command fails while `adb get-state` says the device dropped off (`offline`, `not found`,
+`still connecting`) waits up to 30 s for it (`wait-for-device`, then `echo ping`; `adb -s <serial> reconnect` between
+tries), then runs the command again only when its row is `idempotent`; a `once` row (a tap, a key, text) may have
+landed before the drop, so its logcat check decides. The adb server is never restarted: every emulator on the machine
+shares it. appium-adb's `reconnect` / `waitForDevice` / `adbExec` retry, ported in
+[adb-helpers.sh](../scripts/adb-helpers.sh) ([ledger](../third_party/appium/PORTED.md)); rows in
+[adb-helpers-test.sh](../scripts/adb-helpers-test.sh) (a fake adb, run by CI before the emulator).
 
 Finding tap targets, the CI job and the limits: [android-smoke-ci.md](android-smoke-ci.md).

@@ -30,7 +30,7 @@ versions are `app.version` (else the crate's) through Flutter's build-name / bui
    `transportType` one Flutter's `IOSCoreDevice.connectionInterface` knows (`wired`, `localNetwork`; the
    `CONNECTION_INTERFACES` table), so a device devicectl only remembers is never picked unnamed; or the one named.
    `--device` needs `ios.team`.
-3. Plugins' `.swift` and `.m` files ([plugins.md](plugins.md)) compiled for `<t>` by `xcrun swiftc` / `clang`,
+3. Plugins' `.swift`, `.m` and `.mm` files ([plugins.md](plugins.md)) compiled for `<t>` by `xcrun swiftc` / `clang` / `clang++`,
    then `cargo build --bin <bin> --target <t>` (`cargo rustc` with the objects, Swift runtime paths and frameworks as
    link arguments when a plugin has any) with `IPHONEOS_DEPLOYMENT_TARGET`; host CPU → Rust target is the row's
    `rust_targets` (`aarch64-apple-ios-sim`, `x86_64-apple-ios` on Intel, `aarch64-apple-ios`).

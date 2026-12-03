@@ -19,9 +19,9 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Div, ElementId, InteractiveElement, Interactivity, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
-    Window, div, prelude::FluentBuilder as _, relative,
+    App, Bounds, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
+    ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
+    StyleRefinement, Styled, Window, div, point, prelude::FluentBuilder as _, relative,
 };
 use parallax_motion::{
     Curve as _, Transition,
@@ -30,7 +30,7 @@ use parallax_motion::{
 
 use crate::{
     ActiveTheme as _, Customize, LayoutDirection, PartStyles, State, StyledExt as _,
-    animate::{Tracked, cycle},
+    animate::{Tracked, cycle, layout_only, looping, paint_style},
     theme_feedback::FeedbackMotionTokens,
 };
 
@@ -215,13 +215,24 @@ impl Styled for ProgressBar {
     }
 }
 
-/// A segment from `from` to `to` (fractions from the start edge): the left side, or the right in right to left.
-fn segment(from: f32, to: f32, rtl: bool) -> Div {
-    let start = div().absolute().top_0().h_full().w(relative(to - from));
+/// A segment from `from` to `to` (fractions from the start edge: the left side, or the right in right to left) as
+/// its left and right edges, fractions from the left.
+fn edges(from: f32, to: f32, rtl: bool) -> (f32, f32) {
     match rtl {
-        true => start.right(relative(from)),
-        false => start.left(relative(from)),
+        true => (1. - to, 1. - from),
+        false => (from, to),
     }
+}
+
+/// A laid out segment from `from` to `to` (fractions from the start edge).
+fn segment(from: f32, to: f32, rtl: bool) -> Div {
+    let (left, right) = edges(from, to, rtl);
+    div()
+        .absolute()
+        .top_0()
+        .h_full()
+        .left(relative(left))
+        .w(relative(right - left))
 }
 
 impl RenderOnce for ProgressBar {
@@ -263,17 +274,47 @@ impl RenderOnce for ProgressBar {
             })
         });
         let buffer = buffer.map(|buffer| fraction(buffer, min, max));
-        let indicator: Vec<Div> = match shown {
-            Some(shown) => vec![segment(0., shown, rtl)],
-            None => {
-                let t = cycle((id.clone(), "cycle"), motion.period, false, window, cx);
-                t.map_or(STILL, indeterminate_lines)
-                    .into_iter()
-                    .filter(|(tail, head)| head > tail)
-                    .map(|(tail, head)| segment(tail, head, rtl))
-                    .collect()
-            }
+        let indicator_style = resolve(ProgressPart::Indicator);
+        // The indicator's own look under its part style: a rounded line in the primary colour.
+        let look = StyleRefinement::default()
+            .rounded(radius.full)
+            .bg(colors.primary);
+        let running = match shown {
+            Some(_) => None,
+            None => cycle((id.clone(), "cycle"), motion.period, false, window, cx),
         };
+        // A value, or the still endless line under reduced motion: laid out lines. Running endless: one lane across
+        // the bar (laid out by the part style) whose lines are painted at each present, rendering no view.
+        let indicator: Vec<Div> = match (shown, running) {
+            (Some(shown), _) => vec![segment(0., shown, rtl)],
+            (None, None) => STILL
+                .into_iter()
+                .filter(|(tail, head)| head > tail)
+                .map(|(tail, head)| segment(tail, head, rtl))
+                .collect(),
+            (None, Some(_)) => Vec::new(),
+        };
+        let lane = running.map(|running| {
+            let painted = paint_style(look.clone(), &indicator_style);
+            segment(0., 1., rtl)
+                .debug_selector(|| "progress-indicator".into())
+                .refine_style(&layout_only(&indicator_style))
+                .child(
+                    looping(Some(running), move |t, lane, window, cx| {
+                        for (tail, head) in indeterminate_lines(t.unwrap_or(0.)) {
+                            let (left, right) = edges(tail, head, rtl);
+                            if right > left {
+                                let line = Bounds::from_corners(
+                                    point(lane.left() + lane.size.width * left, lane.top()),
+                                    point(lane.left() + lane.size.width * right, lane.bottom()),
+                                );
+                                painted.paint(line, window, cx, |_, _| {});
+                            }
+                        }
+                    })
+                    .size_full(),
+                )
+        });
 
         base.role(Role::ProgressIndicator)
             .when_some(label, |this, label| this.aria_label(label))
@@ -307,10 +348,10 @@ impl RenderOnce for ProgressBar {
             })
             .children(indicator.into_iter().map(|line| {
                 line.debug_selector(|| "progress-indicator".into())
-                    .rounded(radius.full)
-                    .bg(colors.primary)
-                    .refine_style(&resolve(ProgressPart::Indicator))
+                    .refine_style(&look)
+                    .refine_style(&indicator_style)
             }))
+            .children(lane)
             .refine_style(&style)
     }
 }

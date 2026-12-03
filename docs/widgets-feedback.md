@@ -23,10 +23,14 @@ Badge::new("inbox-badge", BadgeContent::Count(120), inbox_button).accessibility_
 | [`Skeleton`](../crates/widgets/src/skeleton.rs) | `Rect`, `Circle` or `Text { lines }` (the last line 60 %); pulses (gpui-kit) or shimmers (flutter_animate) | hidden; `SkeletonGroup` is a busy group with the app's label |
 | [`Badge`](../crates/widgets/src/badge.rs) | A count (hidden at 0, "99+" above `max`), a dot or text on a corner of its child (`TopEnd` … `BottomStart`, start and end mirrored in right to left); fades in and out | folds into the child's description ("Inbox, button, 3 unread"); its shape is no node |
 
-Endless animations are a parallax-motion controller repeating in the element's state ([animate.rs](../crates/widgets/src/animate.rs)):
-frames are asked for only while it is drawn, so a removed or hidden one costs nothing (the
-[no-idle-frames rule](motion-idle-check.md)); under reduced motion it stops on a still frame (a centred bar, three
-quarters of a ring, still spokes, a still skeleton) and asks for none. Value changes use `Motion`s; reduced, they jump.
+Endless animations (the endless bar's lines, a spinner's arc or spokes, a skeleton's pulse or shimmer) are GPUI paint
+animations ([patch 0132](../patches/0132-paint-animations.patch), `looping` in
+[animate.rs](../crates/widgets/src/animate.rs)): the window paints them again before each present, from the loop's
+phase (Flutter's `repeat`, from when the element was first drawn), and renders, lays out and paints no view for it, as
+a Flutter indicator repaints only its own layer. Its element lays the part out (part styles keep sizing it) and the
+animation paints the part's background, border and shadow. Only a drawn one runs, so a removed or hidden one costs
+nothing (the [no-idle-frames rule](motion-idle-check.md)); under reduced motion it paints a still frame (a centred
+bar, three quarters of a ring, still spokes, a still skeleton) once. Value changes use `Motion`s; reduced, they jump.
 
 ## Parts, states, motion
 

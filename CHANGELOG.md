@@ -1,11 +1,158 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, and from 0.4.1 the plugin `parallax-native-ui`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
 ## [Unreleased]
+
+## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
+
+Additive on the 0.4 line. Fork `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.3.g0ad6d70 (Zed `0ad6d70`, patches
+through 0134 and 0140–0142); AccessKit forks unchanged. Gate check: docs/gate-9.md.
+
+### Added
+
+- `parallax-native-ui` on macOS (docs/native-ui-macos.md): `popup_menu`, `.native_context_menu` and
+  `action_sheet` as NSMenus, `pick_date` as an NSDatePicker popover, `share` through NSSharingServicePicker and
+  `pick_colour` through NSColorPanel. Ported from GPUI Kit, react-native-macos and Chromium.
+- `parallax-native-ui` on Windows (docs/native-ui-windows.md): `popup_menu`, `.native_context_menu` and
+  `action_sheet` as `TrackPopupMenuEx` menus, the app's menu bar as an `HMENU` on each window that places
+  `AppMenuBar` (a window with its own title bar keeps the in-window bar), `pick_colour` through `ChooseColorW` and
+  `share` through the Windows share window. Ported from GPUI Kit, muda, Chromium and React Native macOS.
+- New plugin `parallax-native-ui` (docs/native-ui.md): `alert`, `action_sheet`, `popup_menu`,
+  `.native_context_menu`, `set_app_menus` with an in-window `AppMenuBar`, `pick_date`, `share`, `pick_files`,
+  `pick_images`, `save_file` (with `PathFilter`s), `pick_colour`, `route(Item)`; one presentation at a time
+  (`Error::Busy`). The OS's UI where Parallax drives it today (macOS and Windows alerts and file dialogs, the Linux
+  portal, the macOS menu bar), parallax-widgets fallbacks elsewhere; each target's own UI is below. Apps add
+  `parallax-native-ui = "0.4.1"` beside `parallax`. It needs `parallax` 0.4.1 (the `PathFilter`s, `ColorPicker`).
+- `parallax-native-ui` on the web (docs/native-ui-web.md): `pick_files` and `pick_images` through a file input
+  (`accept` from the filters), `save_file` through `showSaveFilePicker` or an `<a download>`, `pick_date` and
+  `pick_colour` through `showPicker()` (opaque colours) and `share` through `navigator.share` where the browser has
+  them (route probes; the widgets fallbacks otherwise); a call outside user activation answers
+  `Error::NeedsUserActivation`. Ported from file_selector_web, share_plus_web and rfd.
+- `parallax-native-ui` on Android (docs/native-ui-android.md): `action_sheet` as the list dialog, `popup_menu` and
+  `.native_context_menu` as `PopupMenu` (the context menu after a long press), `pick_date` as the date and time
+  dialogs (DateTime: the day, then the time), `share` through the chooser with files as content URIs (a ported
+  `FileProvider`; the plugin adds its `<provider>`), `pick_images` through the photo picker; `alert`, `pick_files`
+  and `save_file` now use parallax-android's dialogs. Ported from React Native, Expo, react-native-menu,
+  datetimepicker, image-picker and AndroidX. `ParallaxActivity.dialogModule()` (Java) lets plugins show their
+  dialogs through the Activity's one `DialogModule`.
+
+- Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
+  `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
+  (patch 0128, the backends in 0140–0142; additive, the old methods are unchanged). Windows and the portal show
+  several filters as a dropdown with "All supported files" (their union) first, and the portal's globs match either
+  case. docs/os-dialogs.md.
+- Android: `Window::prompt` is a native `AlertDialog` (React Native's DialogModule, ported), `open_url` opens links
+  (Flutter's UrlLauncher), and the file prompts use the storage access framework with filters (picks copied to the
+  cache, saves written back). Plugins get `ParallaxActivity.addActivityResultListener` / `addOnDestroyListener`
+  (Java, Flutter's ActivityPluginBinding shape). New `parallax_android::Error::Busy` / `Documents` variants
+  (additive: `Error` is `#[non_exhaustive]`). docs/android-dialogs.md, docs/plugins.md.
+
+- `parallax::widgets::ColorPicker` and `ColorPickerState` (docs/widgets-color-picker.md): a saturation × brightness
+  area, hue and optional alpha sliders, a hex field and named swatches, by keyboard (React Aria's area keys), pointer,
+  touch and screen reader (a slider per area channel with React Aria's value text, a list box of swatches);
+  `ColorPickerEvent::{Change, Release}`, `ColorPickerPart` × `State` styles, `ColorPickerMotion`, and the theme's
+  `theme.color_picker` (`ColorPickerTokens`). Ported from GPUI Kit's `color_picker.rs`. Additive.
+- Fork, iOS: `window.prompt` shows a `UIAlertController` (patch 0129), file open and save go through
+  `UIDocumentPickerViewController` (patch 0130), and `set_menus` fills the iPad menu bar, with `get_menus` and
+  `on_app_menu_action` (patch 0131: an "Edit" menu joins UIKit's, so its cut, copy, paste and select all keep
+  working; only ⌘ or ⌃ chords become key commands). They answered `None`, an error or nothing before.
+- `cargo-parallax`: a plugin's `ios.sources` also compiles `.mm` (Objective-C++) files, by `clang++`, and links
+  libc++ when it has one, so React Native's `.mm` modules port as they are. docs/plugins.md.
+- `parallax-native-ui` on iOS (docs/native-ui-ios.md): the alert, action sheet (iPad popover at its anchor),
+  popup and context menus (`UIEditMenuInteraction`; the context menu on GPUI's long press), `pick_date`
+  (`UIDatePicker` in a sheet or iPad popover), `share` (`UIActivityViewController`, text, link and files),
+  `pick_images` (`PHPickerViewController`, picks copied to tmp), `pick_colour` (`UIColorPickerViewController`) and
+  the file pickers and iPad menu bar of patches 0129–0131 are the OS's now. Ported from React Native's
+  `RCTActionSheetManager.mm`, react-native-menu, react-native-datetimepicker and react-native-image-picker. New
+  `Error::Invalid` (additive: `#[non_exhaustive]`): `pick_date` with `min` after `max` (datetimepicker's rule).
+- `parallax::widgets::color8` (`to_rgba8`, `from_rgba8`, `to_hex`, `from_hex`): the colour picker's one 0–1 → 8-bit
+  rule, which parallax-native-ui's OS pickers share. `parallax::platform::Target::name()` (`macos`, `ios`, …).
+  Additive.
+- `scripts/widgets-checks.sh` runs on macOS's bash 3.2 again (its app table is a `case`).
+- `parallax::gpui`: `Window::paint_animation(paint, cx)` (fork patch 0132): a paint closure the window calls again
+  before each present that has nothing else to draw, in its place in the scene, so an endless animation renders,
+  lays out and paints no view. `Window::simulate_present` (test-support) does what such a present does.
+- `parallax::android::jni_helpers` (`framed`, `optional_string`, `string_array`, `read_string_array`): the JNI
+  helpers parallax-android's services use, for plugins (docs/plugins.md). Additive.
+- `parallax::android::commit_saved_file(window, path)`: copies a saved file to the document the user chose now and
+  returns the copy's error (docs/android-dialogs.md). Additive.
+
+### Changed
+
+- Android and iOS: `window.prompt` shows the OS's alert (`AlertDialog`, `UIAlertController`) where it showed GPUI's
+  in-window fallback, so an app that styled the fallback sees the OS's look there now.
+- `parallax-native-ui`: every OS colour picker answers 8-bit channels (iOS answered its components unrounded); the
+  iOS menu bar route is `Native` only on an iPad (an iPhone has no menu bar: `Unsupported`); `action_sheet` with no
+  actions answers `Error::Invalid`, and `popup_menu` with no rows answers `None` without showing.
+
+### Fixed
+
+- `parallax-native-ui`: a presentation always ends, so a lost answer no longer leaves every later call `Busy`
+  until relaunch: its window closing cancels it (the caller's task resolves at once), a fallback the app closes
+  (`Modals::close_all`, a replaced `Root`) cancels it, and the paths that never answered now do: an empty popup menu
+  (fallback, Android, iOS), an Android Activity without a document picker, an iOS presentation made while the last
+  one was still dismissing (answers now wait for the dismissal), a share UIKit closed silently, a second iOS menu
+  opened from the first's choice, a macOS colour panel or date popover outlived by its window. Also: iOS dates are
+  Gregorian whatever the person's calendar (Buddhist, Japanese, Hebrew calendars answered wrong years), several
+  iOS photo picks no longer race on one array, the Windows desktop action sheet opens at the pointer without an
+  anchor (as on macOS), `&` in Windows menu labels shows, a Windows share whose file fails shares nothing, a web
+  colour or time pick that the next press beat is kept (a time ends when its picker closes), a browser without the
+  input `cancel` event ends a file pick at the next press, a web download's object URL is revoked, and a browser's
+  permissions-policy refusal is `Os`, not `NeedsUserActivation`.
+- `parallax-motion`: `Motion::to(target, transition)` toward the target a running motion already heads to keeps that
+  motion's transition (it switched to the new one before): retarget to a different value to change the transition.
+- `parallax-widgets`: endless animations (an indeterminate `ProgressBar`, a `Spinner` without a value, `Skeleton`'s
+  pulse and shimmer) re-rendered their whole window every frame: they asked for frames, which notify the enclosing
+  view. They are paint animations now, so each frame replays the scene and paints only them. The widgets demo's
+  feedback screen, headless at 29 frames/s: 0.94 → 0.45 ms CPU per frame on Wayland, 1.17 → 0.47 ms on X11, no view
+  rendered after the first frame. A skeleton's pulse now dims its bones' paint (part styles included), not a
+  background set on the skeleton itself.
+- Linux X11: a visible window's refresh timer ticked at the display's rate while idle (fork patch 0133, gpui_apple's
+  frame demand ported): it parks after a tick with nothing to draw and GPUI wakes it. An idle window: 68 → 8
+  wakeups/s, 0.3 → 0.0 % CPU, as on Wayland.
+- Web: replacing a field's selection with text that starts or ends like it dropped the shared characters (select all
+  of `#3B82F6`, type `#ff0000`: the field read `ff0000`): the IME mirror's edit now lands relative to the selection
+  at both ends (fork patch 0134).
+- Android save prompts: the write-back watcher follows the file's directory, so an atomic write (a temp file renamed
+  over the path) reaches the document; it was never copied.
+- Android file prompts: a device without a document picker (TV, Wear, kiosk builds) answers the prompt with an error
+  and leaves no prompt open; every later prompt answered `Busy` before.
+- `parallax-native-ui` on Android: a file share works on API 28 (it used the API 29 `FileUtils.copy`); each share
+  deletes the last share's copies and revokes their grants; a popup menu with no row to show answers a dismissal
+  (it never answered), shows once its anchor is laid out, and an Activity destroyed under it no longer removes the
+  anchor twice; date pickers offer the `min`/`max` days in the device's zone and clamp every answer to them; the
+  date-then-time chain, a failed photo copy and a document with no display name answer instead of hanging or
+  crashing.
+- `scripts/android-smoke.sh`: a device that drops off adb is reconnected by serial and never by restarting the
+  shared adb server (that dropped the other emulators); a tap, key or text step is never sent twice.
+- `parallax-motion`: `Motion::to` with the target the motion rests at or already heads to is a no-op (Flutter's
+  `animateTo` and implicit-animation rule). It restarted the motion, so a view that retargets on every render, as
+  `TextField` does with its outline and error fade, asked for a frame forever: any window with a text field redrew
+  at the frame rate while idle (29 frames/s in an unfocused window headless on Wayland and X11, 0 now; idle CPU
+  1.6–2.9% to 0.0–0.2%).
+- `parallax-motion`: a timed transition ends exactly on its target (Flutter's `Tween.transform`), not on a lerp to it:
+  a colour (lerped in RGB, held in HSL) landed a rounding off, so an invalid `TextField`'s outline, retargeted to the
+  same red each render, restarted forever (120 frame requests a second on the host).
+- `parallax-widgets`: a focused `TextField` asked for a frame on every caret blink (it told the IME the caret moved
+  when the blink only hid it); popups, sheets and tooltips now record the bounds they lay out with in the next frame
+  through one helper that asks for that frame when they change and never otherwise (the toast fix below, made
+  general): an open popup whose trigger moved kept last frame's size cap until something else drew.
+- `parallax-widgets`: with reduced motion (the OS's animations off), a new toast sat one toast-height below its place
+  until something else drew the window: the stack places toasts by last frame's size and no motion asked for the
+  next frame. A toast now asks for a frame when its size changes. Seen on Windows CI, whose runner has animations off.
+- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.3.g0ad6d70`: new patches 0128 (path
+  prompt filters, the core) with 0140–0142 (filled on macOS, Windows and Linux), 0129 (the iOS alert prompt), 0130
+  (the iOS document picker), 0131 (the iPad menu builder) and 0132–0134 (paint animations, the X11 refresh timer,
+  the web IME edit range), all listed above; patch 0127 is rewritten in git format.
+- Tooling (no published crate changes): `scripts/sync-fork.sh` rebuilds our Zed fork's `parallax` branch again:
+  `patch-paths.sh --fork` (was `--drop-manifests`) leaves out gpui-pre-only files, so patch 0123 becomes an empty
+  fork commit, and patch 0127 is in git format. The widget checks give Android and iOS 30 s for a node to stand
+  still (their reads take seconds), name failure dumps without `:`, and skip the iPad's AM/PM double tap again;
+  `android-smoke` reconnects and retries a step once when the emulator goes offline (ported from appium-adb).
 
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
