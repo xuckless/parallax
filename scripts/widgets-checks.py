@@ -122,14 +122,6 @@ LEAF_GROUP_AS_TEXT = {"web": None, "idb": "StaticText"}
 # Nodes an API's adapter does not show yet, with why: their node rows and every check that steps on them or expects
 # them present print `skip` there. Each one is a line in docs/known-gaps.md; fix the adapter, then delete both.
 KNOWN_GAPS = {}
-# Checks whose steps a platform answers differently by design, by check name, with why: they print `skip` there.
-PLATFORM_ROWS = {
-    "idb": {
-        # Seen on the iPad simulator (iOS 26.5): the first tap focuses the field and UIKit floats a number pad.
-        "time-field/touch/tap AM/PM twice": "iPadOS's floating number pad closes on the next tap outside it, "
-                                            "which UIKit keeps from the field",
-    },
-}
 
 
 def api_role(api, role, states=None):
@@ -709,7 +701,6 @@ class Run:
             ids = [step[1] for step in row["steps"] if len(step) > 1] + [
                 e["id"] for e in row.get("expect", []) if e.get("present", True)]
             why = why or next((gaps[i] for i in ids if i in gaps), None)
-            why = why or PLATFORM_ROWS.get(self.backend.api, {}).get(name)
             if why:
                 print(f"skip [{name}]: {why}", flush=True)
                 continue
