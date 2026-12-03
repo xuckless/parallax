@@ -46,7 +46,7 @@ desktop root, not the app's window ([a11y-uia.ps1](../scripts/a11y-uia.ps1) `os`
 What UI Automation does not show is read with Win32's own messages (CI run 47088041132 showed popup menus without
 rows and modal dialogs as bare panes under their owner): menu rows and their rectangles (`MN_GETHMENU`, `GetMenu`),
 OK (`WM_COMMAND IDOK`), a TaskDialog button (`TDM_CLICK_BUTTON`); a modal dialog is found as a `Window` element
-under its owner.
+under its owner, a menu bar's dropdown (which UI Automation lists nowhere) by `EnumWindows`.
 
 `os-button dismiss` is Escape. `accept` types a path into a file dialog's focused name box and Enter (Open: a file
 it writes, Save As: `saved.txt`), presses a TaskDialog's last button (WebDriverAgent's `FBAlert` rule) or OK.

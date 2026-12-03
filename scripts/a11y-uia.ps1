@@ -234,6 +234,25 @@ public static class Win32Ui {
         }
         return rows;
     }
+    // The process's visible popup menu windows (`#32768`): a menu bar's dropdown is one, yet UI Automation lists it
+    // nowhere (CI run 47099277396: the File menu open, its rows highlighted, no element for it).
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int max);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    public static List<long> Popups(uint pid) {
+        var found = new List<long>();
+        EnumWindows((h, l) => {
+            var name = new StringBuilder(32);
+            uint owner;
+            GetClassNameW(h, name, 32);
+            GetWindowThreadProcessId(h, out owner);
+            if (name.ToString() == "#32768" && owner == pid && IsWindowVisible(h)) found.Add(h.ToInt64());
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
     public static void Command(IntPtr dialog, int id) { SendMessageW(dialog, WM_COMMAND, (IntPtr)id, IntPtr.Zero); }
     public static void TaskButton(IntPtr dialog, int id) { SendMessageW(dialog, TDM_CLICK_BUTTON, (IntPtr)id, IntPtr.Zero); }
     // What Alt or F10 does: the menu bar takes the keyboard (posted: the menu loop it starts would block a send).
@@ -274,6 +293,15 @@ if ($Command -eq 'os') {
             }
         }
     }
+    $listed = @($all | ForEach-Object { [long]$_.Current.NativeWindowHandle })
+    $out = @($out) + @(foreach ($popup in [Win32Ui]::Popups([uint32]$ProcessId)) {
+        if ($listed -notcontains $popup) {
+            $items = @(foreach ($row in [Win32Ui]::Rows([IntPtr]$popup, $true)) {
+                [ordered]@{ id = $null; role = 'MenuItem'; name = $row[0]; value = $null; bounds = @($row[1], $row[2], $row[3], $row[4]) }
+            })
+            [ordered]@{ hwnd = $popup; pid = $ProcessId; class = '#32768'; name = ''; mine = $true; items = $items }
+        }
+    })
     ConvertTo-Json -InputObject @($out) -Depth 5 -Compress
     exit 0
 }
