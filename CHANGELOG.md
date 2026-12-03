@@ -7,8 +7,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
+
 ### Added
 
+- Backdrop materials (fork patch 0150, docs/material.md): `div().backdrop(BackdropMaterial::glass())` draws glass or
+  frost from what is behind an element, under its background. `BackdropMaterial` has `glass()`, `clear()` and
+  `frosted(radius)` plus `const fn` setters, with rows from the owner's glass shader (private). How much draws comes
+  from one table, `tier(gpu, reduce_transparency, cap)` → `MaterialTier { Solid, Blur, Full }`. Its inputs are
+  `Window::material_tier()`, `App::set_material_tier_cap` and `PlatformWindow::gpu_tier()`. The Solid tier draws
+  the material's fallback colour. Renderers draw Solid only until their backend patches land.
+- `CornerShape` (`Circular`) on `Style` (`Styled::corner_shape`), `PaintQuad`, `Quad` and `Shadow`, so continuous
+  corners can arrive as a new variant.
+- Test support: `TestWindow::backdrops()` (the last presented frame's) and `TestWindow::set_gpu_tier`.
 - parallax-widgets: the theme sheet (docs/widgets-styling.md#the-theme-sheet). `StyleSheet<P>` (the part × state
   table, `part`, `part_state`, `then`, `resolve`) is public, and `Theme.styles: ThemeStyles` holds one per widget,
   by variant where a widget has variants (`VariantSheet`: `button` by `ButtonVariant`, `dialog` by `Presentation`,
@@ -35,6 +46,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   at once, like one with a NaN field.
 
 ### Migration
+
+**GPUI (Tier B, fork patch 0150)**
+
+- `parallax::gpui::Primitive` and `PrimitiveBatch` are `#[non_exhaustive]` and gain `Backdrop` / `Backdrops`. A
+  `match` on them outside GPUI needs a `_` arm.
+- `Style` gains `corner_shape` and `backdrop`; `PaintQuad`, `Quad` and `Shadow` gain `corner_shape`. Struct
+  literals add `corner_shape: CornerShape::Circular` (and `backdrop: None` for `Style`), or use
+  `..Default::default()` / the `quad()`, `fill()` and `outline()` helpers. `Shadow.pad` is a `u16` now.
+- `BorderStyle` is `repr(u16)` (it was `repr(C)`). Only code that reads its bytes notices.
+
+**Parallax API (Tier A)**
 
 - `ControlMetrics::font_size` is gone: a control's label size is `theme.text.control(size)`. Before:
   `medium.font_size = px(22.)`. After: `theme.text.label.size = px(22.)` (`label_small` for `Small`, `label_large`
