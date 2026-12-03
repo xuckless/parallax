@@ -45,7 +45,7 @@ pub enum PageTransition {
 }
 
 impl PageTransition {
-    /// Every built-in transition, in [`SPECS`] order (the example's picker lists them).
+    /// Every built-in transition, in the order of the private `SPECS` table (the example's picker lists them).
     pub const ALL: [PageTransition; 5] = [
         PageTransition::Cupertino,
         PageTransition::Zoom,
