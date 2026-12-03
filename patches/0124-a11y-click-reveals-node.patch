@@ -1,0 +1,142 @@
+A screen reader's Click on a node scrolled out of view reveals it first, then presses it.
+
+What: when no listener takes `Click`, `handle_a11y_action` now calls `Window::reveal_a11y_click_target`
+(window/a11y/scroll.rs, patch 0075's file) before its press at the node's centre: it scrolls the node into view
+through every scroll container around it (0075's `scroll_node_into_view`, Flutter's `showInViewport`, innermost
+first, no move when already shown) and, when that moved anything, draws on the spot so node bounds and hitboxes are
+where the press lands. `scroll_node_into_view` now says whether a container really moved (was: whether one
+existed), so a shown node costs no extra frame and a `ScrollIntoView` on it no refresh. Hooks into upstream files:
+two lines in `handle_a11y_action` (window.rs).
+
+Why: the press landed at the node's old centre, outside its containers' views, where it hit nothing (or what covers
+that point): TalkBack, VoiceOver, Orca or Narrator activating a button below the fold did nothing (Gate 8).
+
+Choice: reveal, then press, rather than calling the element's click listeners directly. Both are what Flutter does in
+effect (its engines ask the framework to `showOnScreen` a node a screen reader reaches, and `SemanticsAction.tap`
+runs the tap handler), but a direct call would skip what the press reaches today and widgets rely on: a popup
+trigger's own mouse-down handler (parallax-widgets' Popover, Select), focus on press, `stop_propagation`. Reusing
+0075's reveal keeps one scroll-into-view rule for `ScrollIntoView` and `Click`; 0111's `request_autoscroll` moves
+containers only on the next frame, too late for a press in this one. Drawing inside the action is safe: actions
+arrive in a task on the window's thread (`action_receiver`), never inside a frame or an adapter's borrow.
+
+Tests: `window::a11y::scroll::tests::a_click_reveals_a_button_below_the_fold` (one and two nested scroll views:
+the handler runs, the button ends at the view's bottom edge); fails without this patch.
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+--- a/gpui-pre/src/window/a11y/scroll/tests.rs
++++ b/gpui-pre/src/window/a11y/scroll/tests.rs
+@@ -402,3 +402,70 @@
+         (Some(0.), (false, false), false, false)
+     );
+ }
++
++/// A button below the fold: after [`ROWS`] rows in a scroll view, which sits after [`ROWS`] more rows of an outer
++/// scroll view when `nested`.
++struct BelowTheFold {
++    nested: bool,
++    clicks: Rc<RefCell<usize>>,
++}
++
++impl Render for BelowTheFold {
++    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++        let clicks = self.clicks.clone();
++        let button = div()
++            .id("button")
++            .role(Role::Button)
++            .aria_label("below the fold")
++            .h(px(ROW))
++            .on_click(move |_, _, _| *clicks.borrow_mut() += 1);
++        let scroll_view = |id: &'static str| {
++            div()
++                .id(id)
++                .role(Role::ScrollView)
++                .w(px(200.))
++                .h(px(VIEWPORT))
++                .flex_none()
++                .overflow_y_scroll()
++                .children((0..ROWS).map(row))
++        };
++        let inner = scroll_view("inner").child(button);
++        match self.nested {
++            false => div().child(inner),
++            true => div().child(scroll_view("outer").child(inner)),
++        }
++    }
++}
++
++/// A screen reader's Click on a node scrolled out of view: GPUI first scrolls it into view through every scroll
++/// container around it, then presses it, so its handler runs. Before, the press landed at the node's old centre,
++/// outside every container's view, and hit nothing. Rows: (name, nested).
++#[crate::test]
++fn a_click_reveals_a_button_below_the_fold(cx: &mut TestAppContext) {
++    for (name, nested) in [("one scroll view", false), ("nested scroll views", true)] {
++        let clicks = Rc::new(RefCell::new(0));
++        let (_, cx) = cx.add_window_view({
++            let clicks = clicks.clone();
++            move |_, _| BelowTheFold { nested, clicks }
++        });
++        cx.simulate_a11y_activation();
++        let button = |cx: &mut VisualTestContext| {
++            let frame = frame(cx);
++            frame
++                .nodes
++                .iter()
++                .find(|(_, node)| node.role() == Role::Button)
++                .and_then(|(id, node)| Some((*id, node.bounds()?.y1 / frame.scale)))
++                .expect("the button has a node with bounds")
++        };
++        let (target, bottom) = button(cx);
++        assert!(bottom > f64::from(VIEWPORT), "{name}: starts below the fold");
++        cx.simulate_a11y_action(request(Action::Click, target, None));
++        assert_eq!(*clicks.borrow(), 1, "{name}: its handler ran");
++        assert_eq!(
++            button(cx).1,
++            f64::from(VIEWPORT),
++            "{name}: shown at the view's bottom"
++        );
++    }
++}
+--- a/gpui-pre/src/window/a11y/scroll.rs
++++ b/gpui-pre/src/window/a11y/scroll.rs
+@@ -270,7 +270,19 @@
+         moved
+     }
+ 
+-    /// Scrolls every scroll container around `node` (innermost first) so that it shows.
++    /// `Click`'s first step when no listener takes it: the press GPUI sends lands at the node's centre, which in a
++    /// node scrolled out of its containers' views hits nothing (or whatever covers that point). So it first shows
++    /// the node, as Flutter's engines ask the framework to (`SemanticsAction.showOnScreen`) when a screen reader
++    /// reaches a node off screen, and, when that moved anything, draws now so its bounds and hitbox are where the
++    /// press lands. Drawing here is safe: actions arrive in a task on the window's thread, never inside a frame or an
++    /// adapter's borrow (window.rs, `action_receiver`).
++    pub(crate) fn reveal_a11y_click_target(&mut self, node: NodeId, cx: &mut crate::App) {
++        if self.scroll_node_into_view(node, None) {
++            self.draw(cx).clear(cx);
++        }
++    }
++
++    /// Scrolls every scroll container around `node` (innermost first) so that it shows; returns whether one moved.
+     fn scroll_node_into_view(&mut self, node: NodeId, hint: Option<ScrollHint>) -> bool {
+         let Some(mut target) = self.a11y.node_bounds.get(&node).copied() else {
+             return false;
+@@ -304,7 +316,7 @@
+                 container.scroller.set_position(to);
+                 // The node moves with its container's content.
+                 target.origin -= to - current;
+-                moved = true;
++                moved |= to != current;
+             }
+             ancestor = self.a11y.nodes.parents.get(&id).copied();
+         }
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -8268,6 +8268,8 @@
+         // Fall back to built-in action handling.
+         match request.action {
+             accesskit::Action::Click => {
++                // A node scrolled out of view has no hitbox under its centre (window/a11y/scroll.rs).
++                self.reveal_a11y_click_target(request.target_node, cx);
+                 if let Some(bounds) = self.a11y.node_bounds.get(&request.target_node).copied() {
+                     let center = bounds.center();
+                     let mouse_down = PlatformInput::MouseDown(crate::MouseDownEvent {
