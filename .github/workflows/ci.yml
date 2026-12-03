@@ -480,18 +480,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/gate5-setup
-      # The first available iPhone simulator; `run ios` boots it and streams the app's log, which run-check.sh stops.
-      # The tallest iPad simulator runs the widget checks (booted below).
+      # One simulator for the whole job, the tallest iPad: the widget checks never scroll, and an iPhone's screen ends
+      # above the longest screens' last rows (the Lists screen ends near 950 pt), as Weston's tall output and
+      # Android's display. A fresh simulator's first boot migrates data for minutes; meanwhile the runner's xcodebuild
+      # saw no simulators (run 47028392913), and right after `bootstatus` returns install fails or a launched app
+      # never draws (run 47006500686). So it boots before anything builds, and the job waits until it runs an app.
       - run: |
-          udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')
+          udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"].startswith("iPad")]; print(next((d["udid"] for d in ds if "13-inch" in d["name"] or "12.9-inch" in d["name"]), ds[0]["udid"]))')
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
-          ipad=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"].startswith("iPad")]; print(next((d["udid"] for d in ds if "13-inch" in d["name"] or "12.9-inch" in d["name"]), ds[0]["udid"]))')
-          echo "IPAD=$ipad" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          for _ in $(seq 1 60); do xcrun simctl launch "$udid" com.apple.Preferences && break; sleep 5; done
+          xcrun simctl terminate "$udid" com.apple.Preferences
+      # `run ios` streams the app's log, which run-check.sh stops.
       - run: scripts/run-check.sh --log hello-ios.log examples/hello "window open" -- cargo parallax run ios --simulator "$SIMULATOR"
-      # A simulator's first boot migrates data for minutes and, right after `bootstatus` returns, install fails or the
-      # launched app never draws (run 47006500686): the iPad boots now, while the lighter steps below run. Not
-      # earlier: beside hello's first build and the iPhone's first boot it pushes hello past run-check's 900 s.
-      - run: xcrun simctl boot "$IPAD"
       - run: |
           scripts/run-check.sh --log native-view-ios.log examples/native-view "native-view: window open" \
             "no native view: no-view" -- cargo parallax run ios --simulator "$SIMULATOR" -- --no-view
@@ -504,29 +506,25 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
           IDB="$RUNNER_TEMP/idb/bin/idb" scripts/ios-a11y-checks.sh "$SIMULATOR"
       # Gate 8: every widget of examples/widgets by touch and keyboard through idb (docs/widgets-checks.md).
-      # On the tallest iPad simulator: the checks never scroll, and an iPhone's screen ends above the longest
-      # screens' last rows (the Lists screen ends near 950 pt), as Weston's tall output and Android's display.
       - if: ${{ !cancelled() }}
-        run: |
-          xcrun simctl bootstatus "$IPAD"
-          IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --device "$IPAD" ios
+        run: IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --device "$SIMULATOR" ios
       # Diagnostic (temporary): does the runner's iPad show a software keyboard after one tap on AM/PM?
       - if: ${{ !cancelled() }}
         run: |
-          idb_companion --udid "$IPAD" --grpc-port 10890 > /dev/null 2>&1 &
+          idb_companion --udid "$SIMULATOR" --grpc-port 10890 > /dev/null 2>&1 &
           companion=$!
           sleep 5
           idb="$RUNNER_TEMP/idb/bin/idb"
           "$idb" connect localhost 10890
-          xcrun simctl terminate "$IPAD" io.github.xuckless.parallax.widgets || true
-          xcrun simctl launch "$IPAD" io.github.xuckless.parallax.widgets
+          xcrun simctl terminate "$SIMULATOR" io.github.xuckless.parallax.widgets || true
+          xcrun simctl launch "$SIMULATOR" io.github.xuckless.parallax.widgets
           sleep 5
-          "$idb" ui tap --udid "$IPAD" 389 66
+          "$idb" ui tap --udid "$SIMULATOR" 389 66
           sleep 2
-          "$idb" ui tap --udid "$IPAD" 87 596
+          "$idb" ui tap --udid "$SIMULATOR" 87 596
           sleep 2
           mkdir -p target/widgets-checks/ios
-          xcrun simctl io "$IPAD" screenshot target/widgets-checks/ios/ampm-after-one-tap.png
+          xcrun simctl io "$SIMULATOR" screenshot target/widgets-checks/ios/ampm-after-one-tap.png
           kill "$companion"
       - if: always()
         run: xcrun simctl shutdown all
