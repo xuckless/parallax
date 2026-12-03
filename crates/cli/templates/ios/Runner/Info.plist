@@ -5,7 +5,7 @@
      (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
      third_party/flutter/LICENSE. Parallax changes: the scene delegate is GPUI's (GPUIIosSceneDelegate, under the
      configuration name gpui_ios asks for); no Main storyboard (GPUI makes the window); versions from the app's
-     Cargo.toml. UIDeviceFamily (iPhone and iPad, so an iPad runs the app natively, not scaled) and MinimumOSVersion
+     Cargo.toml; plugins' keys ([package.metadata.parallax.ios] info_plist) last. UIDeviceFamily (iPhone and iPad, so an iPad runs the app natively, not scaled) and MinimumOSVersion
      come from TARGETED_DEVICE_FAMILY and IPHONEOS_DEPLOYMENT_TARGET. Ledger: third_party/flutter/PORTED.md. -->
 <plist version="1.0">
 <dict>
@@ -69,5 +69,5 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-</dict>
+{{plugin_plist}}</dict>
 </plist>

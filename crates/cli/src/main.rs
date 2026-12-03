@@ -10,6 +10,7 @@ mod icon;
 mod ios;
 mod macos;
 mod macos_sign;
+mod plugin;
 mod template;
 mod version;
 mod web;

@@ -139,6 +139,36 @@ pub enum CliError {
     )]
     NoParallaxAndroid(String),
     #[error(
+        "parallax-android {0} declares no Java sources in [package.metadata.parallax.android]; this cargo-parallax needs parallax 0.4 or later (docs/compatibility.md)"
+    )]
+    AndroidJavaMissing(String),
+    #[error(
+        "{plugin}: [package.metadata.parallax] does not parse: {reason}. Keys: docs/plugins.md"
+    )]
+    PluginMetadata { plugin: String, reason: String },
+    #[error("{plugin}: [package.metadata.parallax] {key} names {path}, which does not exist")]
+    PluginPathMissing {
+        plugin: String,
+        key: &'static str,
+        path: PathBuf,
+    },
+    #[error(
+        "Info.plist key {key} is set by both {first} and {second} with different values; one plugin must drop it"
+    )]
+    PluginPlistConflict {
+        key: String,
+        first: String,
+        second: String,
+    },
+    #[error(
+        "{plugin}: Info.plist key {key} is cargo parallax's own (templates/ios/Runner/Info.plist); a plugin cannot set it"
+    )]
+    PluginPlistKeyTaken { plugin: String, key: String },
+    #[error("plugin name {name:?}: {reason}")]
+    PluginName { name: String, reason: &'static str },
+    #[error("{0} already exists; cargo parallax new writes only into a new directory")]
+    DirExists(PathBuf),
+    #[error(
         "no Android device online (adb devices). Start an emulator or plug in a device with USB debugging on"
     )]
     NoDevice,
