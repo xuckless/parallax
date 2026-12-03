@@ -186,15 +186,21 @@ pub(crate) enum FilePrompt<'a> {
     },
 }
 
+/// What Java's `FilePicker` is asked to show: a [`FilePrompt`] without its sender, which waits in [`Request`].
+enum Ask<'a> {
+    Open { multiple: bool },
+    Save { suggested_name: Option<&'a str> },
+}
+
 /// `Platform::prompt_for_paths` / `prompt_for_new_path` on the newest Activity: the storage access framework, through
 /// `FilePicker`. `filters` are extensions or MIME types (Tauri's rule). Errors go to the prompt's own sender.
 pub(crate) fn prompt_for_file(shell: &Shell, prompt: FilePrompt, filters: &[String]) {
     let (request, ask) = match prompt {
-        FilePrompt::Open { multiple, answer } => (Request::Paths(answer), Err(multiple)),
+        FilePrompt::Open { multiple, answer } => (Request::Paths(answer), Ask::Open { multiple }),
         FilePrompt::Save {
             suggested_name,
             answer,
-        } => (Request::NewPath(answer), Ok(suggested_name)),
+        } => (Request::NewPath(answer), Ask::Save { suggested_name }),
     };
     let token = shell.requests.open(request);
     let shown = shell
@@ -208,7 +214,7 @@ pub(crate) fn prompt_for_file(shell: &Shell, prompt: FilePrompt, filters: &[Stri
                 |env, picker| {
                     let filters = string_array(env, filters.iter().map(String::as_str))?;
                     match ask {
-                        Err(multiple) => env.call_method(
+                        Ask::Open { multiple } => env.call_method(
                             picker,
                             "showFilePicker",
                             "(IZ[Ljava/lang/String;)Z",
@@ -218,7 +224,7 @@ pub(crate) fn prompt_for_file(shell: &Shell, prompt: FilePrompt, filters: &[Stri
                                 JValue::Object(&filters),
                             ],
                         ),
-                        Ok(suggested_name) => {
+                        Ask::Save { suggested_name } => {
                             let name = optional_string(env, suggested_name)?;
                             env.call_method(
                                 picker,
