@@ -36,6 +36,12 @@ gesture tracking (NativeViewTouchDispatcher.java), all licensed under the MIT
 License (LICENSE-REACT-NATIVE in parallax-gpui-ios and parallax-android, third_party/react-native/LICENSE).
 Copyright (c) Meta Platforms, Inc. and affiliates.
 
+parallax-gpui-apple includes code ported from Expo (https://github.com/expo/expo):
+packages/expo-document-picker/ios/DocumentPickerModule.swift @ 2868d36 (expo-document-picker@58.0.5), its MIME type
+to UTType table (patch 0128, path_filter_types.rs), licensed under the MIT License (LICENSE-EXPO in
+parallax-gpui-apple, third_party/expo/LICENSE, third_party/expo/PORTED.md). Copyright (c) 2015-present 650
+Industries, Inc. (aka Expo).
+
 parallax-android includes code ported from AccessKit (https://github.com/AccessKit/accesskit): its Android adapter,
 accesskit_android 0.7.5 with fixes from AccessKit main @ 0977e030 (src/a11y/), licensed under the MIT License
 (LICENSE-ACCESSKIT in parallax-android, third_party/accesskit/LICENSE-MIT; AccessKit is MIT OR Apache-2.0). Copyright

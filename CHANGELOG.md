@@ -7,6 +7,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+- Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
+  `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
+  (patch 0128; additive, the old methods are unchanged). docs/os-dialogs.md.
+
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
 The first line under the API rule (docs/api-stability.md): apps and plugins depend on `parallax` alone, its own API

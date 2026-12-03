@@ -60,3 +60,4 @@ a next-line change, noted in that line's migration guide:
 | `ScrollPhysics`, `VelocityTrackerKind`, `Overscroll`, `Haptic`, `TouchDragKind` | 0011, 0012, 0017, 0018, 0044 | build (behaviour rows) |
 | `KeyboardType`, `AutofillHint` | 0005 | build |
 | `VelocityTracker`, `VelocityEstimate` | 0099 | call |
+| `PathFilter` (new, `#[non_exhaustive]`: `new` + `extensions` / `mime`) | 0128 | build |
