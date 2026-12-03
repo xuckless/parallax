@@ -29,7 +29,6 @@ be ordered by the scene among the other primitives. New code is in new files (`m
 files, `custom_material.rs` per renderer); upstream files get small hooks.
 
 Needs patches 0150 to 0153. Upstream: not filed (patch rule 14). Docs: docs/material-shaders.md.
-
 diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
 index 02e6a69..684d345 100644
 --- a/gpui-pre-apple/src/metal_renderer.rs
@@ -1243,7 +1242,7 @@ index 0000000..eacc870
 +    Ok(())
 +}
 diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 92d51b8..3e57b7f 100644
+index 9053095..046f542 100644
 --- a/gpui-pre-windows/src/directx_renderer.rs
 +++ b/gpui-pre-windows/src/directx_renderer.rs
 @@ -25,6 +25,7 @@ use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, Sh
@@ -1297,7 +1296,7 @@ index 92d51b8..3e57b7f 100644
      }
  }
 diff --git a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-index 49d0b78..6e95a4d 100644
+index 1dd9278..cdc5ef9 100644
 --- a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
 +++ b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
 @@ -3,7 +3,9 @@
@@ -1311,8 +1310,8 @@ index 49d0b78..6e95a4d 100644
  
  /// The deepest pyramid level below the captured image, as the owner's glass shader (private) @ 8bba8d9 caps its
  /// pyramid (`engine.ts`: `Math.min(7, …)`).
-@@ -20,6 +22,44 @@ pub(crate) fn gpu_tier(feature_level_11: bool, software: bool) -> GpuTier {
-     }
+@@ -33,6 +35,44 @@ pub(crate) fn software_adapter(flagged: bool, vendor: u32, device: u32) -> bool
+     flagged || SOFTWARE_ADAPTERS.contains(&(vendor, device))
  }
  
 +/// What `batch` reads of the target drawn before it: the union of its reach and the deepest blur it reads, device
@@ -1356,7 +1355,7 @@ index 49d0b78..6e95a4d 100644
  /// How many quads the opaque pass draws: those drawn before the first backdrop batch, or all of them.
  ///
  /// The opaque pass draws ahead of every batch, so an opaque quad painted over a backdrop would already be in the
-@@ -31,7 +71,8 @@ pub(crate) fn opaque_quad_limit(
+@@ -44,7 +84,8 @@ pub(crate) fn opaque_quad_limit(
      let mut drawn = 0;
      for batch in batches {
          match batch {
@@ -1366,7 +1365,7 @@ index 49d0b78..6e95a4d 100644
              PrimitiveBatch::Quads(range) => drawn += range.len(),
              _ => {}
          }
-@@ -65,12 +106,20 @@ pub(crate) fn capture(backdrops: &[PaintBackdrop], target: [u32; 2]) -> Option<C
+@@ -78,12 +119,20 @@ pub(crate) fn capture(backdrops: &[PaintBackdrop], target: [u32; 2]) -> Option<C
          .iter()
          .map(PaintBackdrop::reach_bounds)
          .reduce(|a, b| a.union(&b))?;
@@ -1825,10 +1824,10 @@ index 0000000..6f733d4
 +    }
 +}
 diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-index a77b8ab..08d6455 100644
+index c71414e..8ff2f31 100644
 --- a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-@@ -212,7 +212,7 @@ enum Rows {
+@@ -218,7 +218,7 @@ enum Rows {
  
  impl Behind {
      pub(super) fn new(scene: &Scene, target: [u32; 2], opaque: bool) -> Self {
@@ -1837,7 +1836,7 @@ index a77b8ab..08d6455 100644
              true => Rows::Unused,
              false => {
                  let mut hasher = DefaultHasher::new();
-@@ -246,14 +246,26 @@ impl Behind {
+@@ -253,6 +253,16 @@ impl Behind {
                  Some(row_bytes(&scene.polychrome_sprites[range.clone()]))
              }
              PrimitiveBatch::Backdrops(range) => Some(row_bytes(&scene.backdrops[range.clone()])),
@@ -1853,7 +1852,8 @@ index a77b8ab..08d6455 100644
 +            }
              // This renderer draws nothing for surfaces.
              PrimitiveBatch::Surfaces(_) => Some(&[][..]),
-             PrimitiveBatch::Paths(_) | PrimitiveBatch::NativeViews(_) => None,
+             PrimitiveBatch::Paths(range) => {
+@@ -281,8 +291,10 @@ impl Behind {
              // Kinds newer than this renderer.
              _ => None,
          };
@@ -1866,7 +1866,7 @@ index a77b8ab..08d6455 100644
          {
              self.batch += 1;
          }
-@@ -311,14 +323,79 @@ impl DirectXRenderer {
+@@ -345,14 +357,79 @@ impl DirectXRenderer {
          depth: f32,
          behind: &Behind,
      ) -> Result<()> {
@@ -1949,7 +1949,7 @@ index a77b8ab..08d6455 100644
          let pipelines = &mut self.pipelines.backdrops;
          let extent = backdrop_plan::pyramid_extent(capture.size);
          let pyramid = Pyramid::for_batch(
-@@ -427,19 +504,9 @@ impl DirectXRenderer {
+@@ -461,19 +538,9 @@ impl DirectXRenderer {
              );
              context.RSSetViewports(Some(slice::from_ref(&viewport)));
          }

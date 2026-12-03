@@ -33,7 +33,8 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - Windows draws backdrop materials (fork patch 0153, docs/material-directx.md): the Direct3D 11 renderer copies only
   each batch's reach rect, blurs it through a mip pyramid, draws the glass shader in one instanced draw per batch,
   and skips the copy and blur when nothing behind changed. Windows report `GpuTier::High` on hardware adapters at
-  feature level 11_0 and up, `Low` (Blur) on WARP and feature level 10_1.
+  feature level 11_0 and up, `Low` (Blur) on WARP (also as "Microsoft Basic Render Driver", whose software flag
+  DXGI hides) and feature level 10_1.
 - Material shaders (fork patch 0154, docs/material-shaders.md): an app's own WGSL as an element's backdrop.
   `App::register_material_shader(wgsl) -> Result<ShaderId, ShaderError>` checks it once against the versioned
   prelude (`// material prelude 1`: `MaterialInput`, `backdrop(pos, blur)`, `sd_rounded_rect`) with naga and

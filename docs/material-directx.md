@@ -22,8 +22,9 @@ clamp to the captured texels at every level, as the owner's `CLAMP_TO_EDGE` does
 
 **The key** hashes the instance rows of every batch drawn before (`Behind` in `directx_backdrop.rs`), the captured
 rect and levels, the target size and the clear colour. Only frames with backdrops hash. A batch wholly off the target
-captures nothing and takes no pyramid slot. Paths and native view holes
-draw from more than their rows, so a frame with one before the batch has no key and captures again.
+captures nothing and takes no pyramid slot. Paths hash their paints, curves and tiles (gathered in a scratch kept
+across frames), native view holes their bounds and clip, as patch 0151 does; only a kind newer than the renderer
+leaves the frame without a key, so it captures again.
 
 **Opaque quads.** The opaque pass draws ahead of every batch, so an opaque quad painted over glass would be in the
 back buffer when the glass copies it, and bleed into the blur. `backdrop_plan::opaque_quad_limit` stops the pass at
@@ -46,8 +47,10 @@ in device pixels, grain from the pcg2d integer hash, `luminosity` moving the col
 
 `DirectXRenderer::gpu_tier`, read by the window's `PlatformWindow::gpu_tier` every frame: `High` on a hardware
 adapter at feature level 11_0 and up, `Low` on WARP and at feature level 10_1 (`backdrop_plan::gpu_tier`, one row
-per input pair). CI's runners render with "Microsoft Basic Render Driver", which DXGI enumerates without the
-software flag, so a window there reports `High` and draws the Full tier.
+per input pair). An adapter is software when DXGI flags it, or when its ids are a row of `SOFTWARE_ADAPTERS`
+(`backdrop_plan::software_adapter`): CI's runners render with WARP as "Microsoft Basic Render Driver" (vendor
+`0x1414`, device `0x8C`), which DXGI enumerates without the flag, so a window there reports `Low` and draws the Blur
+tier.
 
 ## Acrylic as a parameter row
 
