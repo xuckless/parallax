@@ -171,10 +171,18 @@ index 0000000..cc214b0
 +    }
 +}
 diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
-index af08002..ea7a902 100644
+index dc62421..f2b336e 100644
 --- a/gpui-pre/src/platform/test/window.rs
 +++ b/gpui-pre/src/platform/test/window.rs
-@@ -69,6 +69,7 @@ pub(crate) struct TestWindowState {
+@@ -19,7 +19,6 @@ use std::{
+ };
+ 
+ pub(crate) struct TestWindowState {
+-    a11y_callbacks: Option<crate::A11yCallbacks>,
+     pub(crate) bounds: Bounds<Pixels>,
+     pub(crate) handle: AnyWindowHandle,
+     display: Rc<dyn PlatformDisplay>,
+@@ -71,6 +70,7 @@ pub(crate) struct TestWindowState {
      decorations: Decorations,
      external_drag_files: Vec<(PathBuf, bool)>,
      start_external_drag_result: bool,
@@ -182,7 +190,29 @@ index af08002..ea7a902 100644
  }
  
  #[derive(Clone)]
-@@ -155,6 +156,7 @@ impl TestWindow {
+@@ -96,11 +96,8 @@ impl HasDisplayHandle for TestWindow {
+ 
+ impl TestWindow {
+     pub(crate) fn simulate_accessibility_activation(&self) {
+-        let callbacks = self.0.lock().a11y_callbacks.take();
+-        if let Some(callbacks) = callbacks {
+-            (callbacks.activation)();
+-            self.0.lock().a11y_callbacks = Some(callbacks);
+-        }
++        // One adapter state for both entry points: see `TestA11y`.
++        self.simulate_a11y_activation();
+     }
+ 
+     pub(crate) fn new(
+@@ -115,7 +112,6 @@ impl TestWindow {
+             None => Arc::new(HeadlessAtlas::default()),
+         };
+         Self(Rc::new(Mutex::new(TestWindowState {
+-            a11y_callbacks: None,
+             bounds: params.bounds,
+             display,
+             platform,
+@@ -167,6 +163,7 @@ impl TestWindow {
              decorations: Decorations::default(),
              external_drag_files: Vec::new(),
              start_external_drag_result: false,
@@ -190,18 +220,16 @@ index af08002..ea7a902 100644
          })))
      }
      pub fn simulate_close(&self) {
-@@ -414,6 +416,14 @@ impl TestWindow {
- }
+@@ -427,7 +424,11 @@ impl TestWindow {
  
  impl PlatformWindow for TestWindow {
-+    fn a11y_init(&self, callbacks: crate::A11yCallbacks) {
+     fn a11y_init(&self, callbacks: crate::A11yCallbacks) {
+-        self.0.lock().a11y_callbacks = Some(callbacks);
 +        self.0.lock().a11y.callbacks = Some(callbacks);
 +    }
 +
 +    fn a11y_tree_update(&self, tree_update: accesskit::TreeUpdate) {
 +        self.0.lock().a11y.tree_updates.push(tree_update);
-+    }
-+
+     }
+ 
      fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
-         let state = self.0.lock();
-         state

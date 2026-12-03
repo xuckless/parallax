@@ -101,7 +101,7 @@ pub fn open_window(cx: &mut App) {
 
 /// Desktop and iOS entry point (main.rs).
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-pub fn main() -> Result<(), parallax::parallax_platform::Error> {
+pub fn main() -> Result<(), parallax::platform::Error> {
     // The renderers' lines: the alpha mode each chose (wgpu, gpui_windows, gpui_apple), and on Windows one line per
     // GPUI frame copied into its composition surface, which the checks count.
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(

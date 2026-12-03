@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-http-client"
-version = "0.3.15-zed.20261128.gec7624f"
+version = "0.3.16-zed.20261203.g0ad6d70"
 dependencies = [
  "anyhow",
  "bytes",

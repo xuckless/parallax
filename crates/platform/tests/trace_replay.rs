@@ -192,17 +192,14 @@ fn parse(trace: &str) -> Vec<(u64, TouchEvent)> {
         .map(|line| {
             let fields: Vec<&str> = line["touch(".len()..line.len() - 1].split(", ").collect();
             let number = |i: usize| fields[i].parse::<f32>().unwrap();
-            let event = TouchEvent {
-                id: TouchId(fields[1].parse().unwrap()),
-                phase: phase(fields[2]),
-                position: point(px(number(3)), px(number(4))),
-                predicted_position: None,
-                force: None,
-                device: device(fields.get(5).copied()),
-                // Each touch is dispatched at its `at_ms` (the platform's event time, docs/traces.md), so GPUI's
-                // dispatch time is its time stamp.
-                time_stamp: None,
-            };
+            // No time stamp: each touch is dispatched at its `at_ms` (the platform's event time, docs/traces.md),
+            // so GPUI's dispatch time is its time stamp.
+            let event = TouchEvent::new(
+                TouchId(fields[1].parse().unwrap()),
+                phase(fields[2]),
+                point(px(number(3)), px(number(4))),
+            )
+            .with_device(device(fields.get(5).copied()));
             (fields[0].parse().unwrap(), event)
         })
         .collect()

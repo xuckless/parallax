@@ -17,7 +17,7 @@ use parallax::gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, MouseButton, NativeView,
     Subscription, Window, div, prelude::*, px, rgb,
 };
-use parallax::parallax_widgets::text_field::{self, TextField};
+use parallax::widgets::text_field::{self, TextField};
 use std::{ffi::CStr, ptr::NonNull, sync::OnceLock};
 
 use crate::demo::{Demo, Extra};

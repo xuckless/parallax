@@ -5,9 +5,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Context, Entity, IntoElement, Pixels, Point, PointerDevice, Render, ScrollHandle,
-    TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext, Window, div, point,
-    prelude::*, px,
+    Context, Entity, IntoElement, Pixels, Point, Render, ScrollHandle, TestAppContext, TouchEvent,
+    TouchId, TouchPhase, VisualTestContext, Window, div, point, prelude::*, px,
 };
 use parallax_ext::text_selection::{Selection, TextSelection};
 use parallax_platform::{Target, behaviour::behaviour};
@@ -81,15 +80,7 @@ fn frame(cx: &mut VisualTestContext) {
 /// A finger down at `from`, moved to `to` in `steps` moves `ms` apart, then lifted.
 fn drag(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>, steps: usize, ms: u64) {
     let send = |cx: &mut VisualTestContext, phase, position| {
-        cx.simulate_event(TouchEvent {
-            id: TouchId(7),
-            phase,
-            position,
-            predicted_position: None,
-            force: None,
-            device: PointerDevice::Touch,
-            time_stamp: None,
-        });
+        cx.simulate_event(TouchEvent::new(TouchId(7), phase, position));
         cx.executor().advance_clock(Duration::from_millis(ms));
         cx.run_until_parked();
     };
@@ -158,26 +149,10 @@ fn a_long_press_still_selects_a_word(cx: &mut TestAppContext) {
     let (field, _, cx) = page(cx, true, LINES);
     let view = view(&field, cx);
     let at = point(view.left() + px(6.), view.top() + px(4.));
-    cx.simulate_event(TouchEvent {
-        id: TouchId(1),
-        phase: TouchPhase::Started,
-        position: at,
-        predicted_position: None,
-        force: None,
-        device: PointerDevice::Touch,
-        time_stamp: None,
-    });
+    cx.simulate_event(TouchEvent::new(TouchId(1), TouchPhase::Started, at));
     cx.executor().advance_clock(Duration::from_millis(700));
     cx.run_until_parked();
-    cx.simulate_event(TouchEvent {
-        id: TouchId(1),
-        phase: TouchPhase::Ended,
-        position: at,
-        predicted_position: None,
-        force: None,
-        device: PointerDevice::Touch,
-        time_stamp: None,
-    });
+    cx.simulate_event(TouchEvent::new(TouchId(1), TouchPhase::Ended, at));
     cx.run_until_parked();
     let selection = field.read_with(cx, |field, _| field.selection);
     assert_eq!(

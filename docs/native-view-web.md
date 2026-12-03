@@ -37,8 +37,9 @@ colour fills that frame (white for most pages). With no colour the page behind t
   others it asks GPUI's hit test (`hit_test_native_view`) and sets the canvas's `pointer-events`
   (`native_view_layout::step`, one row per state × event × what the browser hit): `none` over an uncovered view, so
   the browser gives the element trusted events (iframe clicks and wheels, text selection, video controls); `auto`
-  elsewhere. Over a view, GPUI's hitboxes painted after it (`PlatformWindow::on_native_view_occluders`) get
-  transparent shields, so the pointer leaving an iframe for a GPUI div lands on GPUI's side; an event the browser
+  elsewhere. Over a view, GPUI's hitboxes painted after it that block the mouse (`occlude`,
+  `block_mouse_except_scroll`: the hitboxes that keep the mouse from a view on every target since Zed `48293a7`;
+  `PlatformWindow::on_native_view_occluders`) get transparent shields, so the pointer leaving an iframe for a GPUI div lands on GPUI's side; an event the browser
   gives a shield or the layer is copied to the canvas. One a shield takes where GPUI now hit-tests the view puts every
   shield back and is copied to the element under it (a same-document element; an iframe's own document gets no
   copy). A drag stays with its press's target. Views that start to show, and every touch release, give the views the

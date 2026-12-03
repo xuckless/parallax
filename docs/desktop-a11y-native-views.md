@@ -16,7 +16,7 @@ the desktop the view's own content gets there one of two ways, per OS (owner dec
 - **macOS:** nothing to do: every attached view without a graft is listed. Give the placeholder a label and role
   (`set_accessibility_label`, `set_accessibility_role`); the `NSView` answers for its own content (a `WKWebView`
   does).
-- **Windows:** `gpui_windows::set_native_view_automation_provider(&view, Some(provider))`; GPUI keeps it until the
+- **Windows:** `parallax::windows::set_native_view_automation_provider(&view, Some(provider))`; GPUI keeps it until the
   view drops (or `None`) and hands it to the adapter at once. The view's fragments must answer their own navigation,
   their parent and siblings included. **WebView2 (open):** with
   `ICoreWebView2CompositionController2::AutomationProvider()` stitched in (CI run 46224569430), UIA reached the

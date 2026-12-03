@@ -11,7 +11,7 @@ its own frame rate and GPUI draws no frame while only the view changes. How it w
 |---|---|---|
 | macOS / iOS | an `NSView` / `UIView` | [native-view-apple.md](native-view-apple.md) |
 | Windows | DirectComposition content (a swap chain, a visual); a WebView2 page | [native-view-windows.md](native-view-windows.md), [WebView2](native-view-webview2.md) |
-| Linux (Wayland) | your own `wl_surface`; commit its buffers through `gpui_linux::NativeViewBuffers` | [native-view-wayland.md](native-view-wayland.md) |
+| Linux (Wayland) | your own `wl_surface`; commit its buffers through `parallax::linux::NativeViewBuffers` | [native-view-wayland.md](native-view-wayland.md) |
 | Android | a JNI reference to a `View` or a `SurfaceControl` | [native-view-android.md](native-view-android.md) |
 | Web | a DOM element (`iframe`, `video`, `canvas`, …) | [native-view-web.md](native-view-web.md) |
 

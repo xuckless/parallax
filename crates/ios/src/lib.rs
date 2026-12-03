@@ -26,10 +26,13 @@
 //!   behalf.
 //!
 //! Parallax: this is `accesskit_ios` moved to objc2 0.6 (what `gpui_ios` uses), on AccessKit 0.24, with the iOS
-//! fixes from AccessKit's main ported in. Off iOS the crate is empty. How it works: `docs/ios-a11y.md`.
+//! fixes from AccessKit's main ported in. Off iOS the crate is empty. How it works: `docs/ios-a11y.md`. Its public face
+//! is [`host_factory`], which `parallax-platform` installs on `gpui_ios`; the adapters are hidden, public only for the
+//! ported tests in tests/integration (apps never name this crate).
 
 #![cfg(target_os = "ios")]
 #![deny(unsafe_op_in_unsafe_fn)]
+#![warn(missing_docs)]
 
 mod container;
 mod context;
@@ -40,41 +43,58 @@ mod text_input;
 mod util;
 
 mod adapter;
+#[doc(hidden)]
 pub use adapter::Adapter;
 
 mod event;
+#[doc(hidden)]
 pub use event::QueuedEvents;
 
 mod subclass;
+#[doc(hidden)]
 pub use subclass::SubclassingAdapter;
 
 mod host;
 pub use host::host_factory;
 
+#[doc(hidden)]
 pub use objc2_core_foundation::CGPoint;
+#[doc(hidden)]
 pub use objc2_foundation::{NSArray, NSInteger, NSObject};
 
 /// Why an adapter could not be created. AccessKit panics in these cases; Parallax returns them (AGENTS.md, Errors).
+/// More variants may come in any release.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
+    /// The view pointer is null.
     #[error("the view pointer is null")]
     NullView,
+    /// Called off the main thread.
     #[error("adapters must be created on the main thread")]
     NotMainThread,
+    /// The view already has a subclassing adapter.
     #[error("subclassing adapter already instantiated on view {0:?}")]
     AlreadyInstantiated(*mut std::ffi::c_void),
+    /// Something observes the view with key-value observing already.
     #[error(
         "view {view:?} is already observed with key-value observing (its class {class} reports itself as {reported}); create the subclassing adapter before anything observes the view"
     )]
     ObservedView {
+        /// The view.
         view: *mut std::ffi::c_void,
+        /// Its class.
         class: String,
+        /// The class it reports itself as.
         reported: String,
     },
+    /// The Objective-C runtime refused to create the subclass (named).
     #[error("the Objective-C runtime refused to create class {0}")]
     SubclassNotCreated(String),
+    /// The window has no root view controller.
     #[error("window has no root view controller")]
     NoRootViewController,
+    /// The root view controller has no view.
     #[error("root view controller has no view")]
     NoRootView,
 }

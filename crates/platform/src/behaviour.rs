@@ -38,7 +38,9 @@ use crate::{Error, Target};
 // (`gpui::ScrollPhysics`) are GPUI's, the one copy; this table holds only what Flutter picks per platform.
 
 // material/constants.dart and cupertino/constants.dart.
+/// Material's smallest tap target for a touch, 48 logical pixels.
 pub const kMinInteractiveDimension: Pixels = px(48.0);
+/// Cupertino's smallest tap target for a touch, 44 logical pixels.
 pub const kMinInteractiveDimensionCupertino: Pixels = px(44.0);
 /// Apple's minimum touch hit area on macOS 27, 36 pt on each axis ("Bring Touch to your Mac app",
 /// https://developer.apple.com/videos/play/tech-talks/111468/, "Expand hit targets for touch"). Flutter has no macOS
@@ -50,8 +52,10 @@ pub const APPLE_MACOS_MIN_TOUCH_TARGET: Pixels = px(36.0);
 pub use gpui::overscroll::Overscroll;
 
 /// The haptic Flutter's widgets play per event, `None` for none. Each is a `gpui::Haptic` (Flutter's `HapticFeedback`
-/// calls), which the platform plays (`docs/haptics.md`).
+/// calls), which the platform plays (`docs/haptics.md`). Fields may be added in any release: read them, or change a
+/// copy of a row's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Haptics {
     /// `Feedback.forTap` (Android plays a click sound, no haptic).
     pub tap: Option<Haptic>,
@@ -71,7 +75,10 @@ pub enum TouchSlop {
     /// The platform reports its own at runtime, in logical pixels (Android's embedding sends
     /// `ViewConfiguration.getScaledTouchSlop()` as `physicalTouchSlop`; `DeviceGestureSettings.fromView` divides it by
     /// the density). `fallback` holds until the platform has reported one.
-    Device { fallback: Pixels },
+    Device {
+        /// The slop used until the platform reports one, in logical pixels.
+        fallback: Pixels,
+    },
 }
 
 impl TouchSlop {
@@ -91,9 +98,12 @@ impl TouchSlop {
     }
 }
 
-/// One row of [`TABLE`]: everything Flutter decides from a `TargetPlatform`.
+/// One row of [`TABLE`]: everything Flutter decides from a `TargetPlatform`. Fields are added as Flutter's defaults
+/// are ported, in any release: read them, or change a copy of a row's ([`current_behaviour`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Behaviour {
+    /// The target this row is for (the web takes its host OS's row, [`web_behaviour`]).
     pub target: Target,
     /// The embedder's `DeviceGestureSettings.touchSlop`, [`TouchSlop::resolve`]d with the platform's reported value.
     /// `gpui::slops` turns it into the hit, pan and scale slops per pointer kind.
@@ -104,6 +114,7 @@ pub struct Behaviour {
     pub velocity_tracker: VelocityTrackerKind,
     /// `ScrollBehavior.buildOverscrollIndicator` (bouncing physics shows none: the physics overscrolls).
     pub overscroll: Overscroll,
+    /// The haptic Flutter's widgets play per event.
     pub haptics: Haptics,
     /// Smallest tap target a control should have for a touch: Material's 48 or Cupertino's 44 (the set `.adaptive`
     /// widgets pick per platform, padded as Flutter pads for touch: `MaterialTapTargetSize.padded`). On desktop
@@ -156,7 +167,9 @@ pub enum TextSelectionControls {
 
 /// Flutter's per-`TargetPlatform` text selection choices: each field names the `switch (defaultTargetPlatform)` in
 /// widgets/text_selection.dart it comes from. `parallax_ext::text_selection` reads them; docs/text-selection.md.
+/// Fields may be added in any release: read them, or change a copy of a row's.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct SelectionRules {
     /// `onTapDown` places the caret on desktop; `onSingleTapUp` does on mobile.
     pub tap_selects_on: TapEdge,
@@ -190,6 +203,7 @@ pub struct SelectionRules {
     pub select_all: SelectAllButton,
 }
 
+/// Whether a drag that changes the selection hides the text toolbar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DragToolbar {
     /// Mobile: a drag leaves the toolbar as it is.
@@ -198,6 +212,7 @@ pub enum DragToolbar {
     Hides,
 }
 
+/// When the text toolbar offers Select all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SelectAllButton {
     /// Android, Linux, Windows: while the text is not empty and not all selected.
@@ -206,18 +221,25 @@ pub enum SelectAllButton {
     Never,
 }
 
+/// Which edge of a tap places the caret.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TapEdge {
+    /// The pointer going down (desktop).
     Down,
+    /// The pointer coming up (mobile).
     Up,
 }
 
+/// What shift + tap or drag does to a selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShiftSelect {
+    /// `_extendSelection`: the base stays, the extent moves.
     Extend,
+    /// `_expandSelection` (Apple): grows from the nearer end.
     AppleExpand,
 }
 
+/// What a long press in a text field selects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LongPressSelects {
     /// Select the word, then word by word as the press moves.
@@ -226,6 +248,7 @@ pub enum LongPressSelects {
     AppleCaretWhenFocused,
 }
 
+/// How consecutive taps count past three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TapCount {
     /// Android, Linux: a fourth tap starts again at one.
@@ -236,6 +259,7 @@ pub enum TapCount {
     Alternate,
 }
 
+/// What a finger drag in a text field does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TouchDragSelects {
     /// Android: a finger drag moves the caret, only in a focused field.
@@ -244,12 +268,16 @@ pub enum TouchDragSelects {
     Range,
 }
 
+/// What a triple tap selects in a multi-line field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextBoundaryKind {
+    /// The paragraph under the tap.
     Paragraph,
+    /// The line under the tap.
     Line,
 }
 
+/// What a secondary (right) tap in a text field does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecondaryTap {
     /// Non-Apple: an unfocused field places the caret; the toolbar toggles.
@@ -258,6 +286,7 @@ pub enum SecondaryTap {
     AppleSelectWord,
 }
 
+/// How a dragged selection handle moves past the other one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandleDrag {
     /// The dragged handle stays on its side: a drag past the other handle is ignored.
@@ -266,8 +295,10 @@ pub enum HandleDrag {
     AppleExtent,
 }
 
+/// The loupe shown while selecting by touch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MagnifierKind {
+    /// No loupe.
     None,
     /// Material's `TextMagnifier` (Android 12's loupe).
     Material,
@@ -445,21 +476,22 @@ impl Behaviour {
     /// long-press haptic; the rest are Flutter's constants, which `GestureTuning::default()` holds. Pass it, or a
     /// changed copy, to `App::set_gesture_tuning` (patch 0014) before opening a window.
     pub fn gesture_tuning(&self, reported_touch_slop: Option<Pixels>) -> GestureTuning {
-        GestureTuning {
-            touch_slop: self.hit_slop(reported_touch_slop),
-            scroll_physics: self.scroll_physics,
-            min_fling_velocity: self.scroll_physics.min_fling_velocity(),
-            max_fling_velocity: self.scroll_physics.max_fling_velocity(),
-            velocity_tracker: self.velocity_tracker,
-            overscroll: self.overscroll,
-            long_press_haptic: self.haptics.long_press,
-            ..GestureTuning::default()
-        }
+        // `GestureTuning` is `#[non_exhaustive]` (patch 0125): fields are set on a copy of the default.
+        let mut tuning = GestureTuning::default();
+        tuning.touch_slop = self.hit_slop(reported_touch_slop);
+        tuning.scroll_physics = self.scroll_physics;
+        tuning.min_fling_velocity = self.scroll_physics.min_fling_velocity();
+        tuning.max_fling_velocity = self.scroll_physics.max_fling_velocity();
+        tuning.velocity_tracker = self.velocity_tracker;
+        tuning.overscroll = self.overscroll;
+        tuning.long_press_haptic = self.haptics.long_press;
+        tuning
     }
 
     /// `current` after the platform's reported touch slop changed to `reported` (Android: a density change): with the
     /// row's new hit slop when the platform owns the tuning; `None` when the slop stays or the app owns it (the app's
-    /// tuning always wins, even one equal to the platform's).
+    /// tuning always wins, even one equal to the platform's). Hidden: the facade calls it when Android's slop changes.
+    #[doc(hidden)]
     pub fn retune(
         &self,
         source: TuningSource,
@@ -469,11 +501,9 @@ impl Behaviour {
         match source {
             TuningSource::App => None,
             TuningSource::Platform => {
-                let touch_slop = self.hit_slop(reported);
-                (current.touch_slop != touch_slop).then_some(GestureTuning {
-                    touch_slop,
-                    ..current
-                })
+                let mut tuning = current;
+                tuning.touch_slop = self.hit_slop(reported);
+                (tuning.touch_slop != current.touch_slop).then_some(tuning)
             }
         }
     }
@@ -488,10 +518,14 @@ impl Behaviour {
 }
 
 /// Who set the app's gesture tuning last, so who may change it: the facade records `Platform` when it applies the
-/// row and `App` when the app sets its own (`parallax::set_gesture_tuning`). [`Behaviour::retune`] reads it.
+/// row and `App` when the app sets its own (`parallax::set_gesture_tuning`). [`Behaviour::retune`] reads it. Hidden:
+/// only the facade keeps it.
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TuningSource {
+    /// The facade applied the behaviour row's tuning.
     Platform,
+    /// The app set its own.
     App,
 }
 
@@ -541,7 +575,8 @@ pub fn current_behaviour() -> Result<Behaviour, Error> {
 
 /// `BrowserDetection.detectOperatingSystem` then `_operatingSystemToTargetPlatform` (foundation/_platform_web.dart),
 /// which resolves an unknown OS to Android. Rules run in order; the first match wins.
-pub fn detect_operating_system(platform: &str, user_agent: &str, max_touch_points: i32) -> Target {
+#[cfg(any(target_family = "wasm", test))]
+fn detect_operating_system(platform: &str, user_agent: &str, max_touch_points: i32) -> Target {
     let lower = platform.to_lowercase();
     // (rule, target). To extend: add a row where Flutter adds a branch, in the same position.
     let rules: [(bool, Target); 6] = [
@@ -967,9 +1002,10 @@ mod tests {
     fn retune_table() {
         let android = behaviour(Some(Target::Android)).expect("android has a row");
         let ios = behaviour(Some(Target::Ios)).expect("ios has a row");
-        let tuning = |touch_slop: f32| GestureTuning {
-            touch_slop: px(touch_slop),
-            ..android.gesture_tuning(None)
+        let tuning = |touch_slop: f32| {
+            let mut tuning = android.gesture_tuning(None);
+            tuning.touch_slop = px(touch_slop);
+            tuning
         };
         use TuningSource::{App, Platform};
         // (row name, behaviour, who owns the tuning, current tuning, reported slop now, expected slop or no change)
@@ -1018,9 +1054,10 @@ mod tests {
                 "android: a platform-owned window the app retuned keeps its other values",
                 android,
                 Platform,
-                GestureTuning {
-                    long_press_haptic: None,
-                    ..tuning(8.)
+                {
+                    let mut retuned = tuning(8.);
+                    retuned.long_press_haptic = None;
+                    retuned
                 },
                 Some(10.5),
                 Some(10.5),
@@ -1042,14 +1079,9 @@ mod tests {
                 "{name}"
             );
             if let Some(retuned) = retuned {
-                assert_eq!(
-                    GestureTuning {
-                        touch_slop: current.touch_slop,
-                        ..retuned
-                    },
-                    current,
-                    "{name}: only the touch slop changes"
-                );
+                let mut restored = retuned;
+                restored.touch_slop = current.touch_slop;
+                assert_eq!(restored, current, "{name}: only the touch slop changes");
             }
         }
     }

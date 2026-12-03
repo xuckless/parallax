@@ -5,9 +5,8 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
-    AppContext as _, Bounds, Context, FocusHandle, Modifiers, Point, PointerDevice, Render,
-    TestAppContext, TouchEvent, TouchId, VisualTestContext, accesskit::Role as A11yRole, point, px,
-    size,
+    AppContext as _, Bounds, Context, FocusHandle, Modifiers, Point, Render, TestAppContext,
+    TouchEvent, TouchId, VisualTestContext, accesskit::Role as A11yRole, point, px, size,
 };
 
 use super::*;
@@ -397,15 +396,7 @@ fn a_sheet_closes_from_its_scrim_unless_it_is_an_alert(cx: &mut TestAppContext) 
 
 fn touch(cx: &mut VisualTestContext, phase: TouchPhase, position: Point<Pixels>, after: Duration) {
     cx.executor().advance_clock(after);
-    cx.simulate_event(TouchEvent {
-        id: TouchId(3),
-        phase,
-        position,
-        predicted_position: None,
-        force: None,
-        device: PointerDevice::Touch,
-        time_stamp: None,
-    });
+    cx.simulate_event(TouchEvent::new(TouchId(3), phase, position));
     draw(cx);
 }
 

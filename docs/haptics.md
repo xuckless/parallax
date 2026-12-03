@@ -18,7 +18,7 @@ embedder uses for it, ported (ledger: [PORTED.md](../third_party/flutter/PORTED.
   has the widgets that play them (selection handles, pickers).
 
 To change the long-press haptic, override the tuning as [behaviour.md](behaviour-tuning.md)
-shows, e.g. `GestureTuning { long_press_haptic: None, ..cx.gesture_tuning() }`.
+shows, e.g. `let mut tuning = cx.gesture_tuning(); tuning.long_press_haptic = None;`.
 
 ## Per platform
 

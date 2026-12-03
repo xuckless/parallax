@@ -152,7 +152,7 @@ impl Extra for Field {
 /// Web entry point: wasm-bindgen runs it when the module loads.
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
-    parallax::parallax_platform::web_init();
+    parallax::platform::web_init();
     let started = parallax::run(|cx| match cx.text_system().add_fonts(vec![FONT.into()]) {
         Ok(()) => crate::open_window(cx),
         Err(error) => log::error!("native-view: cannot load the font: {error:#}"),

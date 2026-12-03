@@ -15,14 +15,11 @@ use parallax::gpui::{
     App, Bounds, Context, Div, KeyBinding, Role, SharedString, Stateful, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, size,
 };
-use parallax::parallax_platform::behaviour::{Behaviour, current_behaviour};
-use parallax::parallax_widgets::{self, ActiveTheme, Appearance, Root, Switch, Theme};
+use parallax::platform::behaviour::{Behaviour, current_behaviour};
+use parallax::widgets::{self, ActiveTheme, Appearance, Root, Switch, Theme};
 use screens::{SCREENS, Screens};
 
-// `actions!` expands to paths through a crate named `gpui`; through the facade it is `parallax::gpui`.
-use parallax::gpui;
-
-gpui::actions!(widgets, [FocusNext, FocusPrevious]);
+parallax::gpui::actions!(widgets, [FocusNext, FocusPrevious]);
 
 /// A node with `id` as both its GPUI element id and its accessibility id (the table finds nodes by it).
 fn node(id: impl Into<SharedString>) -> Stateful<Div> {
@@ -145,7 +142,7 @@ impl Render for Demo {
 /// Setup once per process, after the facade's: parallax-widgets' bindings, and Tab and Shift-Tab moving focus
 /// through the demo's controls. The theme is set as the window opens.
 pub fn launch(cx: &mut App) {
-    parallax_widgets::init(cx);
+    widgets::init(cx);
     cx.bind_keys([
         KeyBinding::new("tab", FocusNext, Some("Widgets")),
         KeyBinding::new("shift-tab", FocusPrevious, Some("Widgets")),
@@ -181,7 +178,7 @@ pub fn open_window(cx: &mut App) {
 
 /// Desktop and iOS entry point (main.rs). `parallax::run` applies the platform behaviour table first.
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-pub fn main() -> Result<(), parallax::parallax_platform::Error> {
+pub fn main() -> Result<(), parallax::platform::Error> {
     // stderr logger: warnings from every crate, `info` from widgets, unless RUST_LOG says otherwise.
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("warn,widgets=info"),
@@ -200,7 +197,7 @@ parallax::android_main!(launch, open_window);
 #[cfg(target_family = "wasm")]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
-    parallax::parallax_platform::web_init();
+    parallax::platform::web_init();
     let started = parallax::run(|cx| {
         let font = include_bytes!("../../hello/fonts/NotoSans-Regular.ttf");
         match cx.text_system().add_fonts(vec![font.as_slice().into()]) {

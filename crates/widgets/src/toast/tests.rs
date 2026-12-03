@@ -347,15 +347,7 @@ fn close_centre(cx: &mut VisualTestContext) -> Point<Pixels> {
 
 /// A finger event, then a frame drawn (no time passes: the caller moves the clock).
 fn touch(cx: &mut VisualTestContext, phase: TouchPhase, position: Point<Pixels>) {
-    cx.simulate_event(TouchEvent {
-        id: TouchId(7),
-        phase,
-        position,
-        predicted_position: None,
-        force: None,
-        device: PointerDevice::Touch,
-        time_stamp: None,
-    });
+    cx.simulate_event(TouchEvent::new(TouchId(7), phase, position));
     cx.run_until_parked();
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }

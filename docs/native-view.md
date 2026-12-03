@@ -20,7 +20,7 @@ last frame: the whole view, so pointer positions stay view-relative when a clip 
 cuts (scrolled partly out of a container) shows only the part the clip leaves, at its full size and position, on
 every target (a clipping container on Apple, a clip visual on Windows, a crop on Wayland, `setClipBounds` or a
 `SurfaceControl` crop on Android, API 33+ for the crop; the slot's clip on the web); clipped away entirely, it
-hides. On Wayland the app commits every buffer through `gpui_linux::NativeViewBuffers`, which sets that crop for
+hides. On Wayland the app commits every buffer through `parallax::linux::NativeViewBuffers`, which sets that crop for
 each buffer's size ([native-view-wayland.md](native-view-wayland.md#clipped-views)).
 
 ## Placement

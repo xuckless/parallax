@@ -1,7 +1,7 @@
 # parallax-widgets
 
 [`parallax-widgets`](../crates/widgets) holds Parallax's everyday widgets (plan: [ROADMAP.md](../ROADMAP.md) Phase 8),
-re-exported by the facade as `parallax::parallax_widgets`. Behaviour is ported from GPUI Kit's `gpui-base`
+re-exported by the facade as `parallax::widgets`. Behaviour is ported from GPUI Kit's `gpui-base`
 (longbridge/gpui-kit @ 57db94a, Apache-2.0; [ledger](../third_party/gpui-kit/PORTED.md)). Each widget's look comes from a
 theme the app supplies as data. Keyboard follows the WAI-ARIA Authoring Practices, touch goes through GPUI's touch to
 mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)), and every open and close runs on

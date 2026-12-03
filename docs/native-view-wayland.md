@@ -12,7 +12,7 @@ What was measured (setups, alpha mode, cost): [native-view-wayland-results.md](n
    queue on it (`wayland_backend::client::Backend::from_foreign_display`), bind `wl_compositor` (and `wl_shm` or
    `zwp_linux_dmabuf_v1`) there, and make a `wl_surface`. Give it no role, no `wp_viewport`, no subsurfaces.
 2. `NativeView::new(surface_proxy, window, cx)`. Keep the surface alive until the last handle is dropped.
-3. `gpui_linux::NativeViewBuffers::of(&view)`: a `Send` handle. Commit **every** buffer through it, from any thread:
+3. `parallax::linux::NativeViewBuffers::of(&view)`: a `Send` handle. Commit **every** buffer through it, from any thread:
    `buffers.commit_buffer(&surface, &buffer, size)` attaches, damages and commits with the crop GPUI placed the view
    with, set for that buffer's size. Any size: the view is scaled to its element (`wp_viewport.set_destination`); for a
    sharp view, use the element's size times `window.scale_factor()`. Keep buffer scale 1 and the normal transform (GPUI
