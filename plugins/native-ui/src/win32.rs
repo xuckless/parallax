@@ -106,7 +106,7 @@ mod shell {
     use std::time::Duration;
 
     use futures_channel::{mpsc, oneshot};
-    use parallax::gpui::{Action, App, OwnedMenu, OwnedMenuItem, Pixels, Point, Window};
+    use parallax::gpui::{Action, App, AppContext as _, OwnedMenuItem, Pixels, Point, Window};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows::ApplicationModel::DataTransfer::{
         DataPackage, DataRequestDeferral, DataRequestedEventArgs, DataTransferManager,
@@ -124,9 +124,9 @@ mod shell {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         AppendMenuW, CreateMenu, CreatePopupMenu, DestroyMenu, DrawMenuBar, GetWindowRect, HMENU,
-        MENU_ITEM_FLAGS, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING,
-        SetForegroundWindow, SetMenu, TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_TOPALIGN,
-        TrackPopupMenuEx, WM_COMMAND, WM_NCDESTROY,
+        MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, SetForegroundWindow, SetMenu,
+        TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_TOPALIGN, TrackPopupMenuEx, WM_COMMAND,
+        WM_NCDESTROY,
     };
     use windows::core::{HSTRING, IUnknown, Interface, PCWSTR};
 
@@ -377,7 +377,8 @@ mod shell {
     /// Chromium's `ShowShareUIForWindowOperation::Run`: the data transfer manager for the window (its interop
     /// interface is cloaked: fetched as `IUnknown`, then cast), a `DataRequested` handler, the share window. Answers
     /// `Shared` once the window has the data (Windows says no more); no request in 30 s fails, as Chromium's
-    /// `kMaxExecutionTime`.
+    /// `kMaxExecutionTime`. The window opens from a foreground task: it activates and messages the app's window,
+    /// which must not happen inside GPUI's update.
     pub(crate) fn share(
         token: Token,
         window: &mut Window,
@@ -386,42 +387,51 @@ mod shell {
     ) -> Result<(), Error> {
         const MAX_EXECUTION_TIME: Duration = Duration::from_secs(30);
         let hwnd = hwnd(window)?;
-        let interop: IDataTransferManagerInterop =
-            windows::core::factory::<DataTransferManager, IUnknown>()
-                .and_then(|f| f.cast())
-                .map_err(os)?;
-        // SAFETY: a live window of this thread.
-        let manager: DataTransferManager = unsafe { interop.GetForWindow(hwnd) }.map_err(os)?;
         let content = Content {
             text: share.text.as_ref().map(|text| text.to_string()),
             url: share.url.as_ref().map(|url| url.to_string()),
             files: share.files.clone(),
         };
-        let (sender, shared) = oneshot::channel();
-        let reply: Reply = Arc::new(Mutex::new(Some(sender)));
-        let handler_reply = reply.clone();
-        let handler =
-            TypedEventHandler::new(move |_, args: windows::core::Ref<DataRequestedEventArgs>| {
-                on_data_requested(args.as_ref(), &content, &handler_reply);
-                // Always S_OK: a failed handler gets the process killed (Chromium); the failure is the answer.
-                Ok(())
-            });
-        let registration = manager.DataRequested(&handler).map_err(os)?;
-        // SAFETY: a live window of this thread.
-        if let Err(error) = unsafe { interop.ShowShareUIForWindow(hwnd) } {
-            let _ = manager.RemoveDataRequested(registration);
-            return Err(os(error));
-        }
         let timer = cx.background_executor().timer(MAX_EXECUTION_TIME);
-        cx.spawn(async move |_| {
-            timer.await;
-            answer(
-                &reply,
-                Err("the share window never asked for the data".into()),
+        cx.spawn(async move |cx| {
+            let (sender, shared) = oneshot::channel();
+            let reply: Reply = Arc::new(Mutex::new(Some(sender)));
+            let handler_reply = reply.clone();
+            let handler = TypedEventHandler::new(
+                move |_, args: windows::core::Ref<DataRequestedEventArgs>| {
+                    on_data_requested(args.as_ref(), &content, &handler_reply);
+                    // Always S_OK: a failed handler gets the process killed (Chromium); the failure is the answer.
+                    Ok(())
+                },
             );
-        })
-        .detach();
-        cx.spawn(async move |_| {
+            let shown = (|| -> windows::core::Result<(DataTransferManager, i64)> {
+                let interop: IDataTransferManagerInterop =
+                    windows::core::factory::<DataTransferManager, IUnknown>()?.cast()?;
+                // SAFETY: a live window of this thread.
+                let manager: DataTransferManager = unsafe { interop.GetForWindow(hwnd) }?;
+                let registration = manager.DataRequested(&handler)?;
+                // SAFETY: a live window of this thread.
+                if let Err(error) = unsafe { interop.ShowShareUIForWindow(hwnd) } {
+                    let _ = manager.RemoveDataRequested(registration);
+                    return Err(error);
+                }
+                Ok((manager, registration))
+            })();
+            let (manager, registration) = match shown {
+                Ok(shown) => shown,
+                Err(error) => return pending::finish(token, Outcome::Failed(os(error))),
+            };
+            cx.background_spawn({
+                let reply = reply.clone();
+                async move {
+                    timer.await;
+                    answer(
+                        &reply,
+                        Err("the share window never asked for the data".into()),
+                    );
+                }
+            })
+            .detach();
             let outcome = match shared.await {
                 Ok(Ok(())) => Outcome::Done(Answer::Share(ShareOutcome::Shared { target: None })),
                 Ok(Err(error)) => Outcome::Failed(Error::Os(error)),
@@ -449,50 +459,38 @@ mod shell {
         chosen: mpsc::UnboundedSender<Box<dyn Action>>,
     }
 
-    /// muda's `attach_item` for GPUI's menus: a menu bar of `menus`, each action row `name\tshortcut`.
-    ///
-    /// # Safety
-    /// Win32 menu calls; the caller destroys the returned menu or gives it to a window.
-    unsafe fn build_bar(
-        menus: &[OwnedMenu],
-        window: &Window,
-        actions: &mut Vec<Box<dyn Action>>,
-    ) -> Result<HMENU, Error> {
-        // SAFETY: as the function's.
-        let bar = unsafe { CreateMenu() }.map_err(os)?;
-        for menu in menus {
-            // SAFETY: as the function's; the submenu is owned by `bar` once appended.
-            let submenu = unsafe { build_items(&menu.items, window, actions) }?;
-            let flags = match menu.disabled {
-                true => MF_POPUP | MF_GRAYED,
-                false => MF_POPUP,
-            };
-            let label = wide(&menu.name);
-            // SAFETY: `label` outlives the call.
-            unsafe { AppendMenuW(bar, flags, submenu.0 as usize, PCWSTR(label.as_ptr())) }
-                .map_err(os)?;
-        }
-        Ok(bar)
+    /// One menu bar row as plain values (muda's `attach_item` arguments): planned in the frame, where the window
+    /// knows each action's shortcut, and built after it.
+    enum BarRow {
+        Separator,
+        /// The next action in the plan's list.
+        Action {
+            label: String,
+            checked: bool,
+            disabled: bool,
+        },
+        Submenu {
+            label: String,
+            disabled: bool,
+            rows: Vec<BarRow>,
+        },
     }
 
-    /// # Safety
-    /// As [`build_bar`].
-    unsafe fn build_items(
+    /// GPUI's menus as rows, each action row `name\tshortcut`, and their actions in command id order.
+    fn plan(
         items: &[OwnedMenuItem],
         window: &Window,
         actions: &mut Vec<Box<dyn Action>>,
-    ) -> Result<HMENU, Error> {
-        // SAFETY: as the function's.
-        let menu = unsafe { CreatePopupMenu() }.map_err(os)?;
+    ) -> Vec<BarRow> {
+        let mut rows = Vec::new();
         for item in items {
-            let (flags, id, label): (MENU_ITEM_FLAGS, usize, String) = match item {
-                OwnedMenuItem::Separator => (MF_SEPARATOR, 0, String::new()),
-                // SAFETY: as the function's.
-                OwnedMenuItem::Submenu(submenu) => (
-                    MF_POPUP,
-                    unsafe { build_items(&submenu.items, window, actions) }?.0 as usize,
-                    submenu.name.to_string(),
-                ),
+            rows.push(match item {
+                OwnedMenuItem::Separator => BarRow::Separator,
+                OwnedMenuItem::Submenu(menu) => BarRow::Submenu {
+                    label: menu.name.to_string(),
+                    disabled: menu.disabled,
+                    rows: plan(&menu.items, window, actions),
+                },
                 // macOS's Services menu: Windows has none.
                 OwnedMenuItem::SystemMenu(_) => continue,
                 OwnedMenuItem::Action {
@@ -510,10 +508,40 @@ mod shell {
                                 accelerator(keystroke.modifiers(), keystroke.key())
                             })
                         });
-                    let label = match shortcut {
-                        Some(shortcut) => format!("{name}\t{shortcut}"),
-                        None => name.to_string(),
-                    };
+                    actions.push(action.boxed_clone());
+                    BarRow::Action {
+                        label: match shortcut {
+                            Some(shortcut) => format!("{name}\t{shortcut}"),
+                            None => name.to_string(),
+                        },
+                        checked: *checked,
+                        disabled: *disabled,
+                    }
+                }
+            });
+        }
+        rows
+    }
+
+    /// `rows` as a menu (a bar when `bar`, else a popup); action rows take command ids from `next` on.
+    ///
+    /// # Safety
+    /// Win32 menu calls; the caller destroys the returned menu or gives it to a window.
+    unsafe fn build_menu(rows: &[BarRow], bar: bool, next: &mut usize) -> Result<HMENU, Error> {
+        // SAFETY: as the function's.
+        let menu = match bar {
+            true => unsafe { CreateMenu() },
+            false => unsafe { CreatePopupMenu() },
+        }
+        .map_err(os)?;
+        for row in rows {
+            let (flags, id, label) = match row {
+                BarRow::Separator => (MF_SEPARATOR, 0, ""),
+                BarRow::Action {
+                    label,
+                    checked,
+                    disabled,
+                } => {
                     let mut flags = MF_STRING;
                     if *disabled {
                         flags |= MF_GRAYED;
@@ -521,91 +549,132 @@ mod shell {
                     if *checked {
                         flags |= MF_CHECKED;
                     }
-                    actions.push(action.boxed_clone());
-                    (flags, FIRST_COMMAND + actions.len() - 1, label)
+                    *next += 1;
+                    (flags, *next - 1, label.as_str())
+                }
+                BarRow::Submenu {
+                    label,
+                    disabled,
+                    rows,
+                } => {
+                    // SAFETY: as the function's; the submenu is owned by `menu` once appended.
+                    let submenu = unsafe { build_menu(rows, false, next) }?;
+                    let flags = match disabled {
+                        true => MF_POPUP | MF_GRAYED,
+                        false => MF_POPUP,
+                    };
+                    (flags, submenu.0 as usize, label.as_str())
                 }
             };
-            let label = wide(&label);
-            // SAFETY: `label` outlives the call.
+            let label = wide(label);
+            // SAFETY: `label` outlives the call, which copies it.
             unsafe { AppendMenuW(menu, flags, id, PCWSTR(label.as_ptr())) }.map_err(os)?;
         }
         Ok(menu)
     }
 
-    /// muda's `init_for_hwnd`: puts the app's menus ([`AppMenus`]) on the window as its menu bar, once per
-    /// generation (the bar is rebuilt when they change); a chosen row dispatches its action to the window, as GPUI's
-    /// macOS menu bar does.
-    pub(crate) fn menu_bar(window: &mut Window, cx: &mut App) -> Result<(), Error> {
-        let hwnd = hwnd(window)?;
-        let Some(AppMenus { menus, generation }) = cx.try_global::<AppMenus>() else {
-            return Ok(());
-        };
-        let generation = *generation;
+    /// The window's bar, when its subclass is on.
+    fn attached(hwnd: HWND) -> Option<*mut MenuBar> {
         let mut data = 0usize;
-        // SAFETY: a live window of this thread; `data` outlives the call.
-        let attached = unsafe {
+        // SAFETY: a live window of this thread; `data` outlives the call. It sends no message.
+        let on = unsafe {
             GetWindowSubclass(
                 hwnd,
                 Some(menu_bar_proc),
                 MENU_BAR_SUBCLASS,
                 Some(&mut data),
             )
-        }
-        .as_bool();
-        let mut actions = Vec::new();
-        if attached {
-            // SAFETY: the subclass's data is the `MenuBar` this function boxed, alive until `WM_NCDESTROY`, and
-            // used on this thread only.
-            let bar = unsafe { &mut *(data as *mut MenuBar) };
-            if bar.generation == generation {
-                return Ok(());
-            }
-            let menus = menus.clone();
-            // SAFETY: Win32 menu calls on a live window; the old menu is destroyed once replaced.
-            unsafe {
-                let menu = build_bar(&menus, window, &mut actions)?;
-                SetMenu(hwnd, Some(menu)).map_err(os)?;
-                let _ = DestroyMenu(bar.menu);
-                let _ = DrawMenuBar(hwnd);
-                *bar = MenuBar {
-                    generation,
-                    menu,
-                    actions,
-                    chosen: bar.chosen.clone(),
-                };
-            }
+        };
+        on.as_bool().then_some(data as *mut MenuBar)
+    }
+
+    /// muda's `init_for_hwnd`: puts the app's menus ([`AppMenus`]) on the window as its menu bar, once per
+    /// generation (the bar is rebuilt when they change); a chosen row dispatches its action to the window, as GPUI's
+    /// macOS menu bar does. Called in the frame, it only plans: `SetMenu` resizes the window, whose messages must
+    /// reach GPUI outside its update, so the bar goes on from a foreground task.
+    pub(crate) fn menu_bar(window: &mut Window, cx: &mut App) -> Result<(), Error> {
+        let hwnd = hwnd(window)?;
+        let Some(AppMenus { menus, generation }) = cx.try_global::<AppMenus>() else {
+            return Ok(());
+        };
+        let generation = *generation;
+        // SAFETY: the subclass's data is the `MenuBar` `put` boxed, alive until `WM_NCDESTROY`, on this thread.
+        let current = attached(hwnd).map(|bar| unsafe { (*bar).generation });
+        if current == Some(generation) {
             return Ok(());
         }
-        let menus = menus.clone();
-        let (chosen, mut commands) = mpsc::unbounded::<Box<dyn Action>>();
+        let mut actions = Vec::new();
+        let rows: Vec<BarRow> = menus
+            .iter()
+            .map(|menu| BarRow::Submenu {
+                label: menu.name.to_string(),
+                disabled: menu.disabled,
+                rows: plan(&menu.items, window, &mut actions),
+            })
+            .collect();
         let handle = Window::window_handle(window);
-        // Ends when the window's bar is freed (`WM_NCDESTROY` drops the sender).
         cx.spawn(async move |cx| {
-            while let Ok(action) = commands.recv().await {
-                let _ = handle.update(cx, |_, window, cx| window.dispatch_action(action, cx));
+            // A frame since may have put this generation on already.
+            // SAFETY: as above.
+            let current = attached(hwnd).map(|bar| unsafe { (*bar).generation });
+            if current == Some(generation) {
+                return;
             }
+            let mut next = FIRST_COMMAND;
+            // SAFETY: Win32 menu calls on a live window of this thread, outside GPUI's update.
+            let menu = match unsafe { build_menu(&rows, true, &mut next) } {
+                Ok(menu) => menu,
+                Err(error) => return log::error!("native-ui: the Windows menu bar: {error}"),
+            };
+            match attached(hwnd) {
+                // SAFETY: as above; the old menu is destroyed once replaced.
+                Some(bar) => unsafe {
+                    let old = std::mem::replace(&mut (*bar).menu, menu);
+                    (*bar).generation = generation;
+                    (*bar).actions = actions;
+                    let _ = SetMenu(hwnd, Some(menu));
+                    let _ = DestroyMenu(old);
+                },
+                None => {
+                    let (chosen, mut commands) = mpsc::unbounded::<Box<dyn Action>>();
+                    let bar = Box::into_raw(Box::new(MenuBar {
+                        generation,
+                        menu,
+                        actions,
+                        chosen,
+                    }));
+                    // SAFETY: the boxed bar goes to the subclass, which frees it at `WM_NCDESTROY`.
+                    unsafe {
+                        if !SetWindowSubclass(
+                            hwnd,
+                            Some(menu_bar_proc),
+                            MENU_BAR_SUBCLASS,
+                            bar as usize,
+                        )
+                        .as_bool()
+                        {
+                            drop(Box::from_raw(bar));
+                            let _ = DestroyMenu(menu);
+                            return log::error!(
+                                "native-ui: the Windows menu bar: SetWindowSubclass failed"
+                            );
+                        }
+                        let _ = SetMenu(hwnd, Some(menu));
+                    }
+                    // Ends when the window's bar is freed (`WM_NCDESTROY` drops the sender).
+                    cx.spawn(async move |cx| {
+                        while let Ok(action) = commands.recv().await {
+                            let _ = handle
+                                .update(cx, |_, window, cx| window.dispatch_action(action, cx));
+                        }
+                    })
+                    .detach();
+                }
+            }
+            // SAFETY: a live window of this thread.
+            let _ = unsafe { DrawMenuBar(hwnd) };
         })
         .detach();
-        // SAFETY: Win32 menu calls on a live window of this thread; the boxed bar goes to the subclass, which frees
-        // it at `WM_NCDESTROY`.
-        unsafe {
-            let menu = build_bar(&menus, window, &mut actions)?;
-            let bar = Box::into_raw(Box::new(MenuBar {
-                generation,
-                menu,
-                actions,
-                chosen,
-            }));
-            if !SetWindowSubclass(hwnd, Some(menu_bar_proc), MENU_BAR_SUBCLASS, bar as usize)
-                .as_bool()
-            {
-                drop(Box::from_raw(bar));
-                let _ = DestroyMenu(menu);
-                return Err(Error::Os("SetWindowSubclass failed".into()));
-            }
-            SetMenu(hwnd, Some(menu)).map_err(os)?;
-            let _ = DrawMenuBar(hwnd);
-        }
         Ok(())
     }
 
