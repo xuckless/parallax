@@ -9,8 +9,8 @@ mod checks;
 use std::fmt::Display;
 
 use parallax::gpui::{
-    App, AppContext as _, Bounds, Context, Entity, KeyBinding, Menu, MenuItem, Role, SharedString,
-    Task, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
+    App, AppContext as _, Bounds, Context, Entity, Global, KeyBinding, Menu, MenuItem, Role,
+    SharedString, Task, WeakEntity, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
 use parallax::platform::behaviour::current_behaviour;
 use parallax::widgets::jiff::civil::{DateTime, date};
@@ -31,7 +31,23 @@ pub struct Demo {
     last: SharedString,
 }
 
+/// Every open demo: the app menu's action is app-wide, since an OS menu bar dispatches to the focused element and the
+/// demo may have none focused (then only app-wide listeners hear it).
+#[derive(Default)]
+struct Demos(Vec<WeakEntity<Demo>>);
+
+impl Global for Demos {}
+
 impl Demo {
+    /// A demo, listed for the app menu's action.
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let demo = cx.weak_entity();
+        cx.default_global::<Demos>().0.push(demo);
+        Self {
+            last: "native-ui: ready".into(),
+        }
+    }
+
     fn show(&mut self, line: String, cx: &mut Context<Self>) {
         log::info!("{line}");
         self.last = line.into();
@@ -234,9 +250,6 @@ impl Render for Demo {
             .key_context("NativeUi")
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
-            .on_action(cx.listener(|demo, _: &NewDocument, _, cx| {
-                demo.show(format!("native-ui: {} new", Item::AppMenus.name()), cx)
-            }))
             .size_full()
             .pt(safe.top)
             .pr(safe.right)
@@ -277,6 +290,14 @@ pub fn launch(cx: &mut App) {
         KeyBinding::new("tab", FocusNext, Some("NativeUi")),
         KeyBinding::new("shift-tab", FocusPrevious, Some("NativeUi")),
     ]);
+    cx.on_action(|_: &NewDocument, cx| {
+        let demos = cx.default_global::<Demos>().0.clone();
+        for demo in demos.iter().filter_map(WeakEntity::upgrade) {
+            demo.update(cx, |demo, cx| {
+                demo.show(format!("native-ui: {} new", Item::AppMenus.name()), cx)
+            });
+        }
+    });
     parallax_native_ui::set_app_menus(
         cx,
         vec![Menu::new("File").items([MenuItem::action("New", NewDocument)])],
@@ -299,9 +320,7 @@ pub fn open_window(cx: &mut App) {
         ..Default::default()
     };
     let opened = cx.open_window(options, |window, cx| {
-        let demo = cx.new(|_| Demo {
-            last: "native-ui: ready".into(),
-        });
+        let demo = cx.new(Demo::new);
         cx.new(|cx| Root::new(demo, window, cx))
     });
     match opened {

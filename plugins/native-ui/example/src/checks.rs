@@ -107,9 +107,7 @@ fn open(cx: &mut TestAppContext) -> &mut VisualTestContext {
         }
     });
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let demo = cx.new(|_| Demo {
-            last: "native-ui: ready".into(),
-        });
+        let demo = cx.new(Demo::new);
         Root::new(demo, window, cx)
     });
     cx.update(|window, _| window.activate_window());

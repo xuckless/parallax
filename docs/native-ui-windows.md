@@ -19,8 +19,10 @@ Rules worth knowing:
 - **The menu bar needs `AppMenuBar` in the window.** On Windows it draws nothing and puts the OS bar on its window
   (once per `set_app_menus`); a window with its own title bar (`appears_transparent`) has no room for one, so the
   `CustomTitleBar` route probe gives it the in-window row instead. Presses on the bar go straight to Windows (GPUI
-  would take them as its own mouse events; [upstream-notes.md](upstream-notes.md)). GPUI's keymap runs the shortcuts; the bar only
-  shows them (no accelerator table). Disabled rows are the menus' own `disabled` (no per-frame validation).
+  would take them as its own mouse events; [upstream-notes.md](upstream-notes.md)). A row's action goes to the
+  focused element, else only to app-wide listeners (`cx.on_action`), as on macOS. GPUI's keymap runs the shortcuts;
+  the bar only shows them (no accelerator table). Disabled rows are the menus' own `disabled` (no per-frame
+  validation).
 - **Colour is opaque.** The dialog has no alpha: the initial colour's opacity is kept. Custom colours last one
   dialog (Chromium keeps them for the process).
 - **Share answers when the window has the data.** Windows reports neither the chosen target nor a cancel to the
