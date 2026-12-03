@@ -34,7 +34,8 @@ handles, unless the app's own `on_a11y_action` takes them:
 Node bounds, and the `Click` fallback that clicks a node's centre, already follow scrolling; tests pin both. A
 `Click` no listener takes first scrolls its node into view as `ScrollIntoView` does and, if anything moved, draws on
 the spot, so a button below the fold gets the press ([patch 0124](../patches/0124-a11y-click-reveals-node.patch):
-why a press and not a direct call to its click handler). Virtual
+why a press and not a direct call to its click handler). An `Expand` or `Collapse` no listener takes is that
+`Click` (Narrator opens a popup trigger through ExpandCollapse, [patch 0127](../patches/0127-a11y-expand-collapse-as-click.patch)). Virtual
 lists put only the rows they show in the tree, and AccessKit 0.24 has no child count, so rows carry
 `aria_position_in_set` / `aria_size_of_set`; `ScrollIntoView` reaches only rows in the tree.
 
