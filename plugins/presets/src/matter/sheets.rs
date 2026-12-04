@@ -366,12 +366,8 @@ pub(super) fn expressive(mut s: ThemeStyles) -> ThemeStyles {
     let inner = px(4.);
     s.split_button = s
         .split_button
-        .part(SplitButtonPart::Main, |s| {
-            s.rounded_tr(inner).rounded_br(inner)
-        })
-        .part(SplitButtonPart::Arrow, |s| {
-            s.rounded_tl(inner).rounded_bl(inner)
-        })
+        // The joined edges, mirrored right to left by the widget.
+        .part(SplitButtonPart::Joint, |s| s.rounded(inner))
         .part(SplitButtonPart::Separator, |s| {
             s.w(px(2.)).bg(parallax::gpui::transparent_black())
         });
