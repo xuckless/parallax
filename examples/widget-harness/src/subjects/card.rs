@@ -6,6 +6,7 @@ use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _,
 use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule};
 
+use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};
 use crate::subject::{DynSubject, PartsHook, Path};
 
@@ -20,15 +21,23 @@ impl Spec for Card {
     const NAME: &'static str = "Card";
     const SIZE: (f32, f32) = (320., 128.);
     const SCRIPTS: &'static [(&'static str, &'static str)] = &[("press", "Press"), ("interrupt", "Press, interrupted")];
+        const ROWS: &'static [Row<CardModel>] = &[
+        ("press k", |m| m.tuning.press.0, |m, v| m.tuning.press.0 = v, 20.),
+        ("press c", |m| m.tuning.press.1, |m, v| m.tuning.press.1 = v, 1.),
+        ("sink", |m| m.tuning.sink, |m, v| m.tuning.sink = v, 0.05),
+    ];
+    fn copy_tuning(from: &CardModel, to: &mut CardModel) {
+        to.tuning = from.tuning;
+    }
     const GRAPHED: (&'static str, &'static str) = ("card", "inner");
     fn model(_cx: &App) -> CardModel {
         CardModel::new(0.)
     }
-    fn element(state: &Entity<ContainerState<CardModel>>, hook: PartsHook, cx: &mut App) -> AnyElement {
+    fn element(state: &Entity<ContainerState<CardModel>>, hook: PartsHook, tuned: &CardModel, cx: &mut App) -> AnyElement {
         let well = cx.theme().colors.secondary;
         ElasticCard::new(state)
             .pressable(true)
-            .on_parts(hook)
+            .tuning(tuned.tuning).on_parts(hook)
             .child(div().h(px(96.)).rounded(px(CardMetrics::DESIGN.inner_r)).bg(well))
             .into_any_element()
     }

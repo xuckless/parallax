@@ -5,6 +5,7 @@ use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _,
 use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
 
+use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};
 use crate::subject::{DynSubject, PartsHook, Path};
 
@@ -27,11 +28,24 @@ impl Spec for Scroll {
         ("thumb-drag", "Drag the thumb"),
         ("interrupt", "Fling, caught"),
     ];
+        const ROWS: &'static [Row<ScrollModel>] = &[
+        ("settle k", |m| m.tuning.axis.settle.0, |m, v| m.tuning.axis.settle.0 = v, 20.),
+        ("settle c", |m| m.tuning.axis.settle.1, |m, v| m.tuning.axis.settle.1 = v, 1.),
+        ("exit k", |m| m.tuning.axis.exit.0, |m, v| m.tuning.axis.exit.0 = v, 20.),
+        ("exit c", |m| m.tuning.axis.exit.1, |m, v| m.tuning.axis.exit.1 = v, 1.),
+        ("fling drag", |m| m.tuning.axis.drag, |m, v| m.tuning.axis.drag = v, 0.1),
+        ("rubber band", |m| m.tuning.axis.band, |m, v| m.tuning.axis.band = v, 4.),
+        ("grow k", |m| m.tuning.grow.0, |m, v| m.tuning.grow.0 = v, 20.),
+        ("fade k", |m| m.tuning.fade.0, |m, v| m.tuning.fade.0 = v, 20.),
+    ];
+    fn copy_tuning(from: &ScrollModel, to: &mut ScrollModel) {
+        to.tuning = from.tuning;
+    }
     const GRAPHED: (&'static str, &'static str) = ("thumb", "content");
     fn model(_cx: &App) -> ScrollModel {
         ScrollModel::new(ScrollMetrics::DESIGN, 0.)
     }
-    fn element(state: &Entity<ContainerState<ScrollModel>>, hook: PartsHook, cx: &mut App) -> AnyElement {
+    fn element(state: &Entity<ContainerState<ScrollModel>>, hook: PartsHook, tuned: &ScrollModel, cx: &mut App) -> AnyElement {
         let c = cx.theme().colors;
         let blocks: Vec<AnyElement> = (0..10)
             .map(|i| {
@@ -39,7 +53,7 @@ impl Spec for Scroll {
                 div().absolute().left(px(16.)).top(px(8. + i as f32 * 80.)).w(px(280.)).h(px(72.)).rounded(px(8.)).bg(fill).into_any_element()
             })
             .collect();
-        let mut e = ElasticScroll::new(state).on_parts(hook);
+        let mut e = ElasticScroll::new(state).tuning(tuned.tuning).on_parts(hook);
         for b in blocks {
             e = e.child(b);
         }

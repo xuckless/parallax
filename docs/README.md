@@ -22,6 +22,7 @@ For app developers, start here:
 | [facade.md](facade.md) | The one crate apps and plugins depend on: `parallax::gpui`, the short module names, the prelude, `test-support`, GPUI's macros through the facade (patch 0123), the dependency check |
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
 | [widget-harness.md](widget-harness.md) | The dev widget harness: blueprint canvas, rulers, loupe, part bounds, the motion timeline and alignment report, owner notes |
+| [icons.md](icons.md) | Icons: the Lucide set as path data, IconStyle, overriding and adding icons, morph pairs |
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
 | [presets.md](presets.md) | `parallax-presets`, the OS looks plugin: the `Look` enum, one theme module per look, how the demo's `--look` maps to it. |

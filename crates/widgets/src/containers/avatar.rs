@@ -85,7 +85,7 @@ pub struct AvatarTokens {
 
 /// The avatar's geometry table.
 pub fn geometry(m: &AvatarMetrics, t: &AvatarTuning) -> Vec<Rule> {
-    vec![
+    let mut rows = vec![
         rule(
             "base",
             "u (grid unit)",
@@ -176,7 +176,8 @@ pub fn geometry(m: &AvatarMetrics, t: &AvatarTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ];
+    tolerate(rows)
 }
 
 /// The avatar's motion: the picture's fade.
@@ -283,6 +284,11 @@ impl ElasticAvatar {
         self.src = Some(src.into());
         self
     }
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, t: AvatarTuning) -> Self {
+        self.tuning = Some(t);
+        self
+    }
     /// Debug hook: every drawn part each paint, device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
         self.on_parts = Some(Box::new(hook));
@@ -305,8 +311,13 @@ impl RenderOnce for ElasticAvatar {
         let c = cx.theme().colors;
         let font = elastic_font(window, cx);
         let initials: SharedString = crate::avatar::initials(&self.name).into();
-        let disc = c.secondary;
-        let ink = ink_on(&c, disc);
+        let dis = state.read(cx).disabled;
+        let disc = if dis { c.muted } else { c.secondary };
+        let ink = if dis {
+            c.muted_foreground
+        } else {
+            ink_on(&c, disc)
+        };
         let line = shape(window, &initials, m.font, ink, &font);
         let text_w = f32::from(line.width);
         let hook = self.on_parts;
@@ -324,6 +335,7 @@ impl RenderOnce for ElasticAvatar {
         div()
             .id(("elastic-avatar", state.entity_id()))
             .role(Role::Image)
+            .aria_disabled(dis)
             .aria_label(self.name)
             .relative()
             .size(px(m.d))

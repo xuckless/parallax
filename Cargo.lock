@@ -3885,6 +3885,7 @@ dependencies = [
  "parallax-gpui",
  "parallax-gpui-linux",
  "parallax-gpui-windows",
+ "parallax-icons",
  "parallax-motion",
  "parallax-platform",
  "parallax-web",
@@ -4417,6 +4418,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-icons"
+version = "0.6.2"
+dependencies = [
+ "log",
+ "parallax-gpui",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "parallax-ios"
 version = "0.6.2"
 dependencies = [
@@ -4524,6 +4534,7 @@ dependencies = [
  "log",
  "parallax-ext",
  "parallax-gpui",
+ "parallax-icons",
  "parallax-motion",
  "parallax-platform",
  "thiserror 2.0.21",

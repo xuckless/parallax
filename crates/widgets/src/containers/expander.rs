@@ -11,7 +11,6 @@ use gpui::{
 
 use super::kit::*;
 use crate::ActiveTheme as _;
-use crate::icons::containers::chevron;
 
 /// The expander's sizes: every field derives from [`Base`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,10 +21,8 @@ pub struct ExpanderMetrics {
     pub header: f32,
     /// The inset of header text and content: 8u = 16.
     pub pad: f32,
-    /// The chevron's half-width: 3u = 6.
-    pub chev_r: f32,
-    /// The chevron's stroke: u = 2.
-    pub stroke: f32,
+    /// The chevron's slot: the icons' 24 keyline box, 12u = 24 (parallax-icons draws it, Lucide's 2 px stroke).
+    pub icon: f32,
     /// The corner radius: 8u = 16.
     pub radius: f32,
     /// The header's text size: base font.
@@ -41,8 +38,8 @@ impl ExpanderMetrics {
             base: b,
             header: b.target,
             pad: 8. * b.u,
-            chev_r: 3. * b.u,
-            stroke: b.u,
+            icon: 12. * b.u,
+
             radius: 8. * b.u,
             font: b.font,
             cap_ratio: 0.7,
@@ -65,6 +62,10 @@ pub struct ExpanderTuning {
     pub open: (f32, f32),
     /// The chevron's spring: a beat behind.
     pub turn: (f32, f32),
+    /// The body's closing spring: settle time × 0.8 (Encouraged #1, exits about 20% faster).
+    pub close: (f32, f32),
+    /// The chevron's closing spring: its lag × 0.8.
+    pub turn_close: (f32, f32),
     /// The header's press spring.
     pub press: (f32, f32),
 }
@@ -76,6 +77,8 @@ impl ExpanderTuning {
         Self {
             open: b.settle(),
             turn: b.detail(),
+            close: b.exit(),
+            turn_close: spring_for(1., b.lag * 5.83 / 2. * 0.8),
             press: spring_for(1., b.settle_time * 2. / 3.),
         }
     }
@@ -98,7 +101,7 @@ pub struct ExpanderTokens {
 
 /// The expander's geometry table.
 pub fn geometry(m: &ExpanderMetrics, t: &ExpanderTuning) -> Vec<Rule> {
-    vec![
+    let mut rows = vec![
         rule(
             "base",
             "u (grid unit)",
@@ -119,8 +122,8 @@ pub fn geometry(m: &ExpanderMetrics, t: &ExpanderTuning) -> Vec<Rule> {
         ),
         rule(
             "chevron",
-            "chevron box",
-            2. * m.chev_r,
+            "chevron slot",
+            m.icon,
             "2 · 3u = 12",
             "Twice the half-width; an even box about a whole-pixel centre.",
             When::Always,
@@ -147,9 +150,9 @@ pub fn geometry(m: &ExpanderMetrics, t: &ExpanderTuning) -> Vec<Rule> {
         rule(
             "chevron",
             "stroke",
-            m.stroke,
+            m.base.u,
             "u = 2",
-            "A 2 px line: legible at 1x, matching the focus ring's width.",
+            "The icon set's own stroke on the 24 grid (Lucide, 2 px): the chevron is parallax-icons' chevron-down ↔ chevron-up pair, morphed inside one fixed slot.",
             When::Spec,
             Measure::None,
         ),
@@ -200,14 +203,16 @@ pub fn geometry(m: &ExpanderMetrics, t: &ExpanderTuning) -> Vec<Rule> {
         ),
         rule(
             "motion",
-            "close speed",
-            1.,
-            "same spring, exits ≈ 20% faster by the pull of a higher start velocity",
-            "Encouraged #1: exits about 20% faster. Not applied: one critically damped spring both ways keeps interruptions smooth. The owner decides.",
+            "close ω²",
+            t.close.0,
+            "ζ = 1, t = 0.3 × 0.8 = 0.24 s",
+            "Encouraged #1: exits about 20% faster (the slider's fade_out). A close retargets from the current height and velocity.",
             When::Spec,
             Measure::None,
         ),
-    ]
+    ];
+    rows.push(ring_rule(&m.base));
+    tolerate(rows)
 }
 
 /// The expander's own inputs.
@@ -268,8 +273,14 @@ impl Motion for ExpanderModel {
     }
     fn step(&mut self, dt: f32) {
         let (t, p) = (self.tuning, f32::from(u8::from(self.open)));
-        spring_step(&mut self.body, p, t.open.0, t.open.1, dt);
-        spring_step(&mut self.turn, p, t.turn.0, t.turn.1, dt);
+        // Opening and closing are two springs: exits are about 20% faster. Both retarget from the current value and velocity.
+        let (body, turn) = if self.open {
+            (t.open, t.turn)
+        } else {
+            (t.close, t.turn_close)
+        };
+        spring_step(&mut self.body, p, body.0, body.1, dt);
+        spring_step(&mut self.turn, p, turn.0, turn.1, dt);
         spring_step(
             &mut self.press,
             f32::from(u8::from(self.down)),
@@ -324,7 +335,7 @@ pub fn expander_parts(
     let (w, head) = (dev(width * scale), even(m.header * scale));
     let body = dev(content_h * scale * model.body.x.max(0.));
     let (cx, cy) = (x + w - head / 2., y + head / 2.);
-    let c = even(2. * m.chev_r * scale);
+    let c = even(m.icon * scale);
     let (cap, tw) = (even(m.font * m.cap_ratio * scale), even(title_w * scale));
     let pad = dev(m.pad * scale);
     vec![
@@ -397,6 +408,11 @@ impl ElasticExpander {
         self.metrics = Some(m);
         self
     }
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, t: ExpanderTuning) -> Self {
+        self.tuning = Some(t);
+        self
+    }
     /// Debug hook: every drawn part each paint, device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
         self.on_parts = Some(Box::new(hook));
@@ -423,20 +439,35 @@ impl RenderOnce for ElasticExpander {
             s.model.metrics = m;
         });
         let model = state.read(cx).model.clone();
+        let dis = state.read(cx).disabled;
         let c = cx.theme().colors;
         let font = elastic_font(window, cx);
         let (width, content_h, hook) = (self.width, self.content_h, self.on_parts);
-        let title_line = shape(window, &self.title, m.font, c.foreground, &font);
+        let ink = if dis {
+            c.muted_foreground
+        } else {
+            c.foreground
+        };
+        let title_line = shape(window, &self.title, m.font, ink, &font);
         let title_w = f32::from(title_line.width);
         let focus = state.read(cx).focus.clone();
         let key_state = state.clone();
         let body_px = (content_h * model.body.x.max(0.)).round();
+        // The chevron sits in one fixed T × T slot at the header's end: it morphs inside it and never moves.
+        let chevron = parallax_icons::Icon::morph("chevron-down", "chevron-up", model.turn.x)
+            .size(px(m.icon))
+            .color(if dis {
+                c.muted_foreground
+            } else {
+                c.foreground
+            });
         div()
             .id(("elastic-expander", state.entity_id()))
             .track_focus(&focus)
             .role(Role::Group)
             .aria_label(self.title.clone())
             .aria_expanded(model.open)
+            .aria_disabled(dis)
             .relative()
             .w(px(width))
             .h(px(m.header + body_px))
@@ -459,16 +490,20 @@ impl RenderOnce for ElasticExpander {
                         move |model, bounds, s, window, cx| {
                             let origin = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
                             let parts = expander_parts(model, origin, width, content_h, title_w, s);
-                            let (all, head, chev) =
-                                (parts[0].bounds, parts[1].bounds, parts[2].bounds);
-                            fill_part(window, &all, m.radius * s, s, c.surface);
+                            let (all, head) = (parts[0].bounds, parts[1].bounds);
                             fill_part(
                                 window,
-                                &head,
+                                &all,
                                 m.radius * s,
                                 s,
-                                mix(c.surface, c.secondary, model.press.x),
+                                if dis { c.muted } else { c.surface },
                             );
+                            let head_fill = if dis {
+                                c.muted
+                            } else {
+                                mix(c.surface, c.secondary, model.press.x)
+                            };
+                            fill_part(window, &head, m.radius * s, s, head_fill);
                             let t = parts[3].bounds;
                             paint_cap_centred(
                                 window,
@@ -481,19 +516,20 @@ impl RenderOnce for ElasticExpander {
                                 m.font * m.cap_ratio,
                                 m.font * 1.25,
                             );
-                            let (ccx, ccy) = (
-                                (chev.origin.x + chev.size.width / 2.) / s,
-                                (chev.origin.y + chev.size.height / 2.) / s,
-                            );
-                            stroke_polyline(
-                                window,
-                                &chevron(ccx, ccy, m.chev_r, model.turn.x * 0.5),
-                                m.stroke,
-                                c.muted_foreground,
-                            );
                             parts
                         },
                     )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(px(width - m.header))
+                    .size(px(m.header))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(chevron),
             )
             .child(
                 div()
@@ -505,5 +541,21 @@ impl RenderOnce for ElasticExpander {
                     .overflow_hidden()
                     .child(div().h(px(content_h)).children(self.children)),
             )
+            .child(ring_overlay(
+                &state,
+                m.base,
+                "header",
+                m.radius,
+                move |model, b, s| {
+                    expander_parts(
+                        model,
+                        (f32::from(b.origin.x), f32::from(b.origin.y)),
+                        width,
+                        content_h,
+                        0.,
+                        s,
+                    )
+                },
+            ))
     }
 }

@@ -366,3 +366,8 @@ License, used under the Apache License 2.0 (third_party/wgpu/PORTED.md). Copyrig
 examples/hello/fonts/ holds Noto Sans and Noto Sans Arabic (copied from the cosmic-text crate),
 licensed under the SIL Open Font License 1.1 (examples/hello/fonts/OFL.txt).
 Copyright 2015-2021 Google LLC. The hello example is not published.
+
+parallax-icons (crates/icons) ports the icon drawings of Lucide (https://github.com/lucide-icons/lucide, commit
+2f44fd7ca3943a86f73de4416ab316c8261eb232), licensed under the ISC License; the icons Lucide derived from Feather are
+under the MIT License (third_party/lucide/PORTED.md, crates/icons/LICENSE-LUCIDE). Copyright (c) 2026 Lucide Icons
+and Contributors; Copyright (c) 2013-present Cole Bemis (Feather).

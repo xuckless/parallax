@@ -92,7 +92,7 @@ pub struct CarouselTokens {
 
 /// The carousel's geometry table.
 pub fn geometry(m: &CarouselMetrics, t: &CarouselTuning) -> Vec<Rule> {
-    vec![
+    let mut rows = vec![
         rule(
             "base",
             "u (grid unit)",
@@ -183,7 +183,9 @@ pub fn geometry(m: &CarouselMetrics, t: &CarouselTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ];
+    rows.push(ring_rule(&m.base));
+    tolerate(rows)
 }
 
 /// The carousel's own inputs.
@@ -392,6 +394,7 @@ impl RenderOnce for ElasticCarousel {
         let model = state.read(cx).model.clone();
         let m = model.metrics;
         let c = cx.theme().colors;
+        let dis = state.read(cx).disabled;
         let focus = state.read(cx).focus.clone();
         let key_state = state.clone();
         let pages: Vec<AnyElement> = self
@@ -416,6 +419,7 @@ impl RenderOnce for ElasticCarousel {
             .track_focus(&focus)
             .role(Role::Group)
             .aria_label(self.label)
+            .aria_disabled(dis)
             .relative()
             .w(px(m.view_w))
             .h(px(m.view_h + m.dots_h))
@@ -455,12 +459,33 @@ impl RenderOnce for ElasticCarousel {
                             for i in 0..model.n {
                                 let b =
                                     rect(d0.origin.x + dev(i as f32 * dp), d0.origin.y, dot, dot);
-                                fill_part(window, &b, dot / 2., s, c.secondary);
+                                fill_part(
+                                    window,
+                                    &b,
+                                    dot / 2.,
+                                    s,
+                                    if dis { c.muted } else { c.secondary },
+                                );
                             }
-                            fill_part(window, &parts[5].bounds, dot / 2., s, c.primary);
+                            fill_part(
+                                window,
+                                &parts[5].bounds,
+                                dot / 2.,
+                                s,
+                                if dis { c.muted_foreground } else { c.primary },
+                            );
                             parts
                         },
                     )),
             )
+            .child(ring_overlay(
+                &state,
+                m.base,
+                "viewport",
+                8. * m.base.u,
+                move |model, b, s| {
+                    carousel_parts(model, (f32::from(b.origin.x), f32::from(b.origin.y)), s)
+                },
+            ))
     }
 }

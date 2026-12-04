@@ -103,7 +103,7 @@ pub struct RefreshTokens {
 
 /// The refresh control's geometry table.
 pub fn geometry(m: &RefreshMetrics, t: &RefreshTuning) -> Vec<Rule> {
-    vec![
+    let mut rows = vec![
         rule(
             "base",
             "u (grid unit)",
@@ -196,6 +196,15 @@ pub fn geometry(m: &RefreshMetrics, t: &RefreshTuning) -> Vec<Rule> {
         ),
         rule(
             "motion",
+            "retract ω², 2ζω",
+            t.axis.exit.0,
+            "ζ = 1, t = 0.3 × 0.8 = 0.24 s",
+            "Encouraged #1: the retract is an exit, about 20% faster than the pull-in settle; it retargets from the current position and velocity.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
             "tick ω², 2ζω",
             t.tick.0,
             "ζ = 1, t = 0.3 s",
@@ -221,7 +230,8 @@ pub fn geometry(m: &RefreshMetrics, t: &RefreshTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ];
+    tolerate(rows)
 }
 
 /// Where a refresh is.
@@ -279,7 +289,10 @@ impl RefreshModel {
             metrics: m,
             time: t,
             phase: Phase::Idle,
-            axis: Axis::new(0., 0., 0.),
+            axis: Axis {
+                exit_at: Some(0.),
+                ..Axis::new(0., 0., 0.)
+            },
             tick: SpringState { x: 0., v: 0. },
             spin: 0.,
         }
@@ -425,6 +438,11 @@ impl ElasticRefresh {
             children: Vec::new(),
         }
     }
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, t: RefreshTuning) -> Self {
+        self.tuning = Some(t);
+        self
+    }
     /// Debug hook: every drawn part each paint, device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
         self.on_parts = Some(Box::new(hook));
@@ -451,10 +469,12 @@ impl RenderOnce for ElasticRefresh {
         let model = state.read(cx).model.clone();
         let m = model.metrics;
         let c = cx.theme().colors;
+        let dis = state.read(cx).disabled;
         let hook = self.on_parts;
         div()
             .id(("elastic-refresh", state.entity_id()))
             .role(Role::Group)
+            .aria_disabled(dis)
             .aria_label(self.label)
             .relative()
             .overflow_hidden()
@@ -491,7 +511,13 @@ impl RenderOnce for ElasticRefresh {
                                     ind.origin.x + ind.size.width / 2.,
                                     ind.origin.y + ind.size.height / 2.,
                                 );
-                                fill_part(window, &ind, ind.size.width / 2., s, c.secondary);
+                                fill_part(
+                                    window,
+                                    &ind,
+                                    ind.size.width / 2.,
+                                    s,
+                                    if dis { c.muted } else { c.secondary },
+                                );
                                 let r = m.d / 2. - m.arc_inset;
                                 // The arc turns with the pull until work runs, then spins; the tick is the same points.
                                 let start = if model.phase == Phase::Refreshing
@@ -508,7 +534,12 @@ impl RenderOnce for ElasticRefresh {
                                     start,
                                     model.tick.x.clamp(0., 1.),
                                 );
-                                stroke_polyline(window, &pts, m.stroke, c.primary);
+                                stroke_polyline(
+                                    window,
+                                    &pts,
+                                    m.stroke,
+                                    if dis { c.muted_foreground } else { c.primary },
+                                );
                             }
                             parts
                         },

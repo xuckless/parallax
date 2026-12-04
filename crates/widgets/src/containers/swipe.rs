@@ -100,7 +100,7 @@ pub struct SwipeTokens {
 
 /// The swipe row's geometry table.
 pub fn geometry(m: &SwipeMetrics, t: &SwipeTuning) -> Vec<Rule> {
-    vec![
+    let mut rows = vec![
         rule(
             "base",
             "u (grid unit)",
@@ -175,6 +175,15 @@ pub fn geometry(m: &SwipeMetrics, t: &SwipeTuning) -> Vec<Rule> {
         ),
         rule(
             "motion",
+            "close ω², 2ζω",
+            t.axis.exit.0,
+            "ζ = 1, t = 0.3 × 0.8 = 0.24 s",
+            "Encouraged #1: exits about 20% faster. Closing retargets from the current position and velocity.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
             "label lag",
             t.reveal.0,
             "detail spring, 0.1 s",
@@ -200,7 +209,9 @@ pub fn geometry(m: &SwipeMetrics, t: &SwipeTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ];
+    rows.push(ring_rule(&m.base));
+    tolerate(rows)
 }
 
 /// The swipe row's own inputs.
@@ -235,7 +246,10 @@ impl SwipeModel {
             metrics: m,
             time: t,
             n,
-            axis: Axis::new(0., -m.reach(n), 0.),
+            axis: Axis {
+                exit_at: Some(0.),
+                ..Axis::new(0., -m.reach(n), 0.)
+            },
             reveal: SpringState { x: 0., v: 0. },
         }
     }
@@ -366,6 +380,11 @@ impl ElasticSwipe {
             on_parts: None,
         }
     }
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, t: SwipeTuning) -> Self {
+        self.tuning = Some(t);
+        self
+    }
     /// Debug hook: every drawn part each paint, device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
         self.on_parts = Some(Box::new(hook));
@@ -386,8 +405,19 @@ impl RenderOnce for ElasticSwipe {
         let m = state.read(cx).model.metrics;
         let c = cx.theme().colors;
         let font = elastic_font(window, cx);
-        let title = shape(window, &self.title, m.font, c.foreground, &font);
+        let title = shape(
+            window,
+            &self.title,
+            m.font,
+            if state.read(cx).disabled {
+                c.muted_foreground
+            } else {
+                c.foreground
+            },
+            &font,
+        );
         let title_w = f32::from(title.width);
+        let dis = state.read(cx).disabled;
         let actions = self.actions;
         let focus = state.read(cx).focus.clone();
         let key_state = state.clone();
@@ -397,8 +427,8 @@ impl RenderOnce for ElasticSwipe {
             .track_focus(&focus)
             .role(Role::ListItem)
             .aria_label(self.title)
+            .aria_disabled(dis)
             .relative()
-            .overflow_hidden()
             .w(px(m.width))
             .h(px(m.row))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
@@ -408,58 +438,91 @@ impl RenderOnce for ElasticSwipe {
                     cx.stop_propagation();
                 }
             })
-            .child(canvas_surface(
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .overflow_hidden()
+                    .child(canvas_surface(
+                        &state,
+                        hook,
+                        move |model, bounds, s, window, cx| {
+                            let parts = swipe_parts(
+                                model,
+                                (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+                                s,
+                                title_w,
+                            );
+                            // Action → (fill role, its index). Add a row to add an action.
+                            let fills = [c.primary, c.danger];
+                            let n = model.n.min(2);
+                            for (k, name) in
+                                ["action-a", "action-b"].into_iter().enumerate().skip(2 - n)
+                            {
+                                let b = parts.iter().find(|p| p.name == name).map(|p| p.bounds);
+                                let Some(b) = b else { continue };
+                                let fill = if dis { c.muted } else { fills[k] };
+                                fill_part(window, &b, m.radius * s, s, fill);
+                                // The label arrives a stagger after its neighbour.
+                                let i = (k + n - 2) as f32;
+                                let shown = ((model.reveal.x - m.stagger * (n as f32 - 1. - i))
+                                    / (1. - m.stagger * (n as f32 - 1.)))
+                                    .clamp(0., 1.);
+                                let ink = mix(
+                                    fill,
+                                    if dis {
+                                        c.muted_foreground
+                                    } else {
+                                        ink_on(&c, fill)
+                                    },
+                                    shown,
+                                );
+                                let line = shape(window, &actions[k], m.font, ink, &font);
+                                paint_cap_centred(
+                                    window,
+                                    cx,
+                                    &line,
+                                    (
+                                        (b.origin.x + b.size.width / 2.) / s,
+                                        (b.origin.y + b.size.height / 2.) / s,
+                                    ),
+                                    m.font * m.cap_ratio,
+                                    m.font * 1.25,
+                                );
+                            }
+                            let row = parts[1].bounds;
+                            fill_part(
+                                window,
+                                &row,
+                                m.radius * s,
+                                s,
+                                if dis { c.muted } else { c.surface },
+                            );
+                            let t = parts[4].bounds;
+                            paint_cap_centred(
+                                window,
+                                cx,
+                                &title,
+                                (
+                                    (t.origin.x + t.size.width / 2.) / s,
+                                    (t.origin.y + t.size.height / 2.) / s,
+                                ),
+                                m.font * m.cap_ratio,
+                                m.font * 1.25,
+                            );
+                            parts
+                        },
+                    )),
+            )
+            .child(ring_overlay(
                 &state,
-                hook,
-                move |model, bounds, s, window, cx| {
-                    let parts = swipe_parts(
-                        model,
-                        (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
-                        s,
-                        title_w,
-                    );
-                    // Action → (fill role, its index). Add a row to add an action.
-                    let fills = [c.primary, c.danger];
-                    let n = model.n.min(2);
-                    for (k, name) in ["action-a", "action-b"].into_iter().enumerate().skip(2 - n) {
-                        let b = parts.iter().find(|p| p.name == name).map(|p| p.bounds);
-                        let Some(b) = b else { continue };
-                        let fill = fills[k];
-                        fill_part(window, &b, m.radius * s, s, fill);
-                        // The label arrives a stagger after its neighbour.
-                        let i = (k + n - 2) as f32;
-                        let shown = ((model.reveal.x - m.stagger * (n as f32 - 1. - i))
-                            / (1. - m.stagger * (n as f32 - 1.)))
-                            .clamp(0., 1.);
-                        let ink = mix(fill, ink_on(&c, fill), shown);
-                        let line = shape(window, &actions[k], m.font, ink, &font);
-                        paint_cap_centred(
-                            window,
-                            cx,
-                            &line,
-                            (
-                                (b.origin.x + b.size.width / 2.) / s,
-                                (b.origin.y + b.size.height / 2.) / s,
-                            ),
-                            m.font * m.cap_ratio,
-                            m.font * 1.25,
-                        );
-                    }
-                    let row = parts[1].bounds;
-                    fill_part(window, &row, m.radius * s, s, c.surface);
-                    let t = parts[4].bounds;
-                    paint_cap_centred(
-                        window,
-                        cx,
-                        &title,
-                        (
-                            (t.origin.x + t.size.width / 2.) / s,
-                            (t.origin.y + t.size.height / 2.) / s,
-                        ),
-                        m.font * m.cap_ratio,
-                        m.font * 1.25,
-                    );
-                    parts
+                m.base,
+                "viewport",
+                m.radius,
+                move |model, b, s| {
+                    swipe_parts(model, (f32::from(b.origin.x), f32::from(b.origin.y)), s, 0.)
                 },
             ))
     }

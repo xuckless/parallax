@@ -77,7 +77,8 @@ pub fn geometry(m: &VirtualMetrics, t: &ScrollTuning) -> Vec<Rule> {
         When::Spec,
         Measure::None,
     ));
-    rows
+    rows.push(ring_rule(&m.scroll.base));
+    tolerate(rows)
 }
 
 /// A row builder: index → its element.
@@ -124,6 +125,7 @@ pub struct ElasticVirtualList {
     width: f32,
     label: SharedString,
     row: RowFn,
+    tuning: Option<ScrollTuning>,
     on_parts: Option<PartsHook>,
 }
 
@@ -140,12 +142,18 @@ impl ElasticVirtualList {
             width: 320.,
             label: "List".into(),
             row: Rc::new(row),
+            tuning: None,
             on_parts: None,
         }
     }
     /// The width, logical px.
     pub fn width(mut self, w: f32) -> Self {
         self.width = w;
+        self
+    }
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, t: ScrollTuning) -> Self {
+        self.tuning = Some(t);
         self
     }
     /// Debug hook: every drawn part each paint, device px.
@@ -157,7 +165,9 @@ impl ElasticVirtualList {
 
 impl RenderOnce for ElasticVirtualList {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tuning = cx.theme().parts.containers.scroll.tuning;
+        let tuning = self
+            .tuning
+            .unwrap_or(cx.theme().parts.containers.scroll.tuning);
         let state = self.state.clone();
         let (width, m) = (self.width, self.metrics);
         state.update(cx, |s, _| {
@@ -169,6 +179,7 @@ impl RenderOnce for ElasticVirtualList {
         });
         let model = state.read(cx).model.clone();
         let c = cx.theme().colors;
+        let dis = state.read(cx).disabled;
         let focus = state.read(cx).focus.clone();
         let key_state = state.clone();
         let (first, last) = visible(&m, model.offset());
@@ -191,8 +202,8 @@ impl RenderOnce for ElasticVirtualList {
             .track_focus(&focus)
             .role(Role::List)
             .aria_label(self.label)
+            .aria_disabled(dis)
             .relative()
-            .overflow_hidden()
             .w(px(width))
             .h(px(m.scroll.view_h))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
@@ -202,27 +213,49 @@ impl RenderOnce for ElasticVirtualList {
                     cx.stop_propagation();
                 }
             })
-            .children(rows)
             .child(
                 div()
                     .absolute()
                     .top_0()
                     .left_0()
                     .size_full()
-                    .child(canvas_surface(
-                        &state,
-                        hook,
-                        move |model, bounds, s, window, _| {
-                            let parts = virtual_parts(
-                                model,
-                                &m,
-                                (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
-                                s,
-                            );
-                            paint_thumb(window, &parts, s, c.muted_foreground);
-                            parts
-                        },
-                    )),
+                    .overflow_hidden()
+                    .children(rows)
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full()
+                            .child(canvas_surface(
+                                &state,
+                                hook,
+                                move |model, bounds, s, window, _| {
+                                    let parts = virtual_parts(
+                                        model,
+                                        &m,
+                                        (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+                                        s,
+                                    );
+                                    paint_thumb(
+                                        window,
+                                        &parts,
+                                        s,
+                                        if dis { c.muted } else { c.muted_foreground },
+                                    );
+                                    parts
+                                },
+                            )),
+                    ),
             )
+            .child(ring_overlay(
+                &state,
+                m.scroll.base,
+                "viewport",
+                0.,
+                move |model, b, s| {
+                    virtual_parts(model, &m, (f32::from(b.origin.x), f32::from(b.origin.y)), s)
+                },
+            ))
     }
 }

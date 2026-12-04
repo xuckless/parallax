@@ -20,6 +20,7 @@ macro_rules! subjects {
 subjects! {
     slider,
     switch,
+    icons,
     card,
     avatar,
     list,

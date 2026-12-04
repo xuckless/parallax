@@ -113,7 +113,7 @@ pub struct ListTokens {
 
 /// The list's geometry table.
 pub fn geometry(m: &ListMetrics, t: &ListTuning) -> Vec<Rule> {
-    vec![
+    let mut rows = vec![
         rule(
             "base",
             "u (grid unit)",
@@ -231,7 +231,9 @@ pub fn geometry(m: &ListMetrics, t: &ListTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ];
+    rows.push(ring_rule(&m.base));
+    tolerate(rows)
 }
 
 /// The list's own inputs.
@@ -457,6 +459,11 @@ impl ElasticList {
         self.metrics = Some(m);
         self
     }
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, t: ListTuning) -> Self {
+        self.tuning = Some(t);
+        self
+    }
     /// Debug hook: every drawn part each paint, device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
         self.on_parts = Some(Box::new(hook));
@@ -478,6 +485,7 @@ impl RenderOnce for ElasticList {
             s.model.n = self.items.len();
         });
         let c = cx.theme().colors;
+        let dis = state.read(cx).disabled;
         let font = elastic_font(window, cx);
         let (width, items, hook) = (self.width, self.items, self.on_parts);
         let focus = state.read(cx).focus.clone();
@@ -487,6 +495,8 @@ impl RenderOnce for ElasticList {
             .id(("elastic-list", state.entity_id()))
             .track_focus(&focus)
             .role(Role::List)
+            .aria_disabled(dis)
+            .relative()
             .aria_label(self.label)
             .w(px(width))
             .h(px(height))
@@ -507,7 +517,13 @@ impl RenderOnce for ElasticList {
                     let radius = |b: &Bounds<f32>| (b.size.height / 2.).min(m.row_r * s);
                     let get = |name| part_of(&parts, name).copied();
                     if let Some(b) = get("list") {
-                        fill_part(window, &b, m.radius() * s, s, c.surface);
+                        fill_part(
+                            window,
+                            &b,
+                            m.radius() * s,
+                            s,
+                            if dis { c.muted } else { c.surface },
+                        );
                     }
                     if let Some(b) = get("hover") {
                         let on = parts
@@ -517,7 +533,13 @@ impl RenderOnce for ElasticList {
                         fill_part(window, &b, radius(&b), s, mix(c.surface, c.secondary, on));
                     }
                     if let Some(b) = get("highlight") {
-                        fill_part(window, &b, radius(&b), s, c.primary);
+                        fill_part(
+                            window,
+                            &b,
+                            radius(&b),
+                            s,
+                            if dis { c.muted } else { c.primary },
+                        );
                     }
                     let pitch = dev(m.pitch() * s);
                     let (pad, row) = (dev(m.pad * s), even(m.row * s));
@@ -527,8 +549,21 @@ impl RenderOnce for ElasticList {
                         let cy = list.origin.y + pad + dev(i as f32 * pitch) + row / 2.;
                         // The text takes the highlight's ink as it passes under it, and the surface's after.
                         let near = (1. - (model.sel.x - i as f32).abs()).clamp(0., 1.);
-                        let ink = mix(c.foreground, ink_on(&c, c.primary), near);
-                        let sub = mix(c.muted_foreground, ink_on(&c, c.primary), near);
+                        let on = if dis {
+                            c.muted_foreground
+                        } else {
+                            ink_on(&c, c.primary)
+                        };
+                        let ink = mix(
+                            if dis {
+                                c.muted_foreground
+                            } else {
+                                c.foreground
+                            },
+                            on,
+                            near,
+                        );
+                        let sub = mix(c.muted_foreground, on, near);
                         let (t, d) = (
                             shape(window, title, m.font, ink, &font),
                             shape(window, detail, m.font, sub, &font),
@@ -554,6 +589,21 @@ impl RenderOnce for ElasticList {
                         );
                     }
                     parts
+                },
+            ))
+            .child(ring_overlay(
+                &state,
+                m.base,
+                "list",
+                m.radius(),
+                move |model, b, s| {
+                    list_parts(
+                        model,
+                        (f32::from(b.origin.x), f32::from(b.origin.y)),
+                        width,
+                        s,
+                        0.,
+                    )
                 },
             ))
     }

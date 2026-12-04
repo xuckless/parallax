@@ -5,6 +5,7 @@ use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _,
 use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Rule, elastic_font};
 
+use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};
 use crate::subject::{DynSubject, PartsHook, Path};
 
@@ -21,13 +22,23 @@ impl Spec for List {
     const NAME: &'static str = "List";
     const SIZE: (f32, f32) = (320., 240.);
     const SCRIPTS: &'static [(&'static str, &'static str)] = &[("select", "Select row 3"), ("hover", "Hover across"), ("keys", "Arrow keys"), ("interrupt", "Interrupted")];
+        const ROWS: &'static [Row<ListModel>] = &[
+        ("select k", |m| m.tuning.select.0, |m, v| m.tuning.select.0 = v, 20.),
+        ("select c", |m| m.tuning.select.1, |m, v| m.tuning.select.1 = v, 1.),
+        ("hover k", |m| m.tuning.hover.0, |m, v| m.tuning.hover.0 = v, 20.),
+        ("hover c", |m| m.tuning.hover.1, |m, v| m.tuning.hover.1 = v, 1.),
+        ("presence k", |m| m.tuning.presence.0, |m, v| m.tuning.presence.0 = v, 20.),
+    ];
+    fn copy_tuning(from: &ListModel, to: &mut ListModel) {
+        to.tuning = from.tuning;
+    }
     const GRAPHED: (&'static str, &'static str) = ("highlight", "hover");
     fn model(_cx: &App) -> ListModel {
         ListModel::new(ITEMS.len(), 0, 0.)
     }
-    fn element(state: &Entity<ContainerState<ListModel>>, hook: PartsHook, _cx: &mut App) -> AnyElement {
+    fn element(state: &Entity<ContainerState<ListModel>>, hook: PartsHook, tuned: &ListModel, _cx: &mut App) -> AnyElement {
         let items = ITEMS.iter().map(|(a, b)| (SharedString::from(*a), SharedString::from(*b))).collect();
-        ElasticList::new(state, items).on_parts(hook).into_any_element()
+        ElasticList::new(state, items).tuning(tuned.tuning).on_parts(hook).into_any_element()
     }
     fn parts(m: &ListModel, origin: Point<Pixels>, window: &Window, cx: &App) -> Vec<Part> {
         let metrics = cx.theme().parts.containers.list.metrics;

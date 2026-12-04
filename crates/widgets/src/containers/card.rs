@@ -84,7 +84,7 @@ pub struct CardTokens {
 
 /// The card's geometry table. Add a row per new dimension; the harness shows, compares and measures them.
 pub fn geometry(m: &CardMetrics, t: &CardTuning) -> Vec<Rule> {
-    vec![
+    let mut rows = vec![
         rule(
             "base",
             "u (grid unit)",
@@ -175,7 +175,9 @@ pub fn geometry(m: &CardMetrics, t: &CardTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ];
+    rows.push(ring_rule(&m.base));
+    tolerate(rows)
 }
 
 /// The card's motion: only a press, as a spring.
@@ -345,32 +347,48 @@ impl RenderOnce for ElasticCard {
         let m = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
+        let dis = state.read(cx).disabled;
         state.update(cx, |s, _| {
             let now = s.clock.now();
             s.model.advance_to(now);
             s.model.tuning = tuning;
-            if !self.pressable {
+            if !self.pressable || dis {
                 s.model.down = false;
             }
         });
         let press = state.read(cx).model.press.x;
         let c = cx.theme().colors;
-        let shadow = shadow_of(cx, press, tuning.sink);
+        let shadow = if dis {
+            Vec::new()
+        } else {
+            shadow_of(cx, press, tuning.sink)
+        };
         let probe_state = state.clone();
         let hook = self.on_parts;
-        div()
+        let focus = state.read(cx).focus.clone();
+        let pressable = self.pressable;
+        let surface = if dis {
+            c.muted
+        } else {
+            mix(c.surface, c.secondary, press)
+        };
+        let base = m.base;
+        let card_r = m.radius();
+        let ring_state = state.clone();
+        let d = div()
             .id(("elastic-card", state.entity_id()))
             .role(if self.pressable {
                 Role::Button
             } else {
                 Role::Group
             })
+            .aria_disabled(dis)
             .aria_label(self.label)
             .relative()
             .w(px(self.width))
             .p(px(m.pad))
             .rounded(px(m.radius()))
-            .bg(mix(c.surface, c.secondary, press))
+            .bg(surface)
             .shadow(shadow)
             .child(
                 div()
@@ -385,5 +403,14 @@ impl RenderOnce for ElasticCard {
                     )),
             )
             .children(self.children)
+            .child(ring_overlay(
+                &ring_state,
+                base,
+                "card",
+                card_r,
+                move |_, b, s| card_parts(b, s, &m),
+            ));
+        // Only a pressable card takes focus.
+        if pressable { d.track_focus(&focus) } else { d }
     }
 }

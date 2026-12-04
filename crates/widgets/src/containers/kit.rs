@@ -68,6 +68,11 @@ impl Base {
         spring_for(self.zeta, self.settle_time)
     }
 
+    /// The exit spring: the settle spring with its time × 0.8 (Encouraged #1), as the slider's `fade_out`.
+    pub fn exit(&self) -> (f32, f32) {
+        spring_for(self.zeta, self.settle_time * 0.8)
+    }
+
     /// The lagging detail's spring: critically damped, settling a beat after the body.
     pub fn detail(&self) -> (f32, f32) {
         spring_for(1., self.lag * 5.83 / 2.)
@@ -168,6 +173,8 @@ pub struct AxisTune {
     pub drag: f32,
     /// Rubber band asymptote, px.
     pub band: f32,
+    /// The exit spring: settle time × 0.8 (the owner's Encouraged #1: exits about 20% faster).
+    pub exit: (f32, f32),
 }
 
 impl AxisTune {
@@ -177,6 +184,7 @@ impl AxisTune {
             settle: b.settle(),
             drag: b.fling_drag,
             band: b.band,
+            exit: b.exit(),
         }
     }
 }
@@ -199,6 +207,8 @@ pub struct Axis {
     pub page: f32,
     /// Where it comes to rest after a release (set on release, or by the owner: refresh holds the pull).
     pub rest: Option<f32>,
+    /// The position that counts as closed (a swipe shut, a refresh retracted): going there takes the exit spring.
+    pub exit_at: Option<f32>,
 }
 
 impl Axis {
@@ -212,6 +222,7 @@ impl Axis {
             vel: 0.,
             page: 0.,
             rest: None,
+            exit_at: None,
         }
     }
 
@@ -296,7 +307,12 @@ impl Axis {
                     .or_else(|| outside.then(|| self.pos.x.clamp(self.lo, self.hi)));
                 match target {
                     Some(t) => {
-                        spring_step(&mut self.pos, t, tune.settle.0, tune.settle.1, dt);
+                        let (k, c) = if self.exit_at == Some(t) {
+                            tune.exit
+                        } else {
+                            tune.settle
+                        };
+                        spring_step(&mut self.pos, t, k, c, dt);
                     }
                     None => {
                         self.pos.v *= (-tune.drag * dt).exp();
@@ -569,4 +585,94 @@ pub fn stroke_polyline(window: &mut Window, pts: &[gpui::Point<Pixels>], width: 
         Ok(path) => window.paint_path(path, color),
         Err(error) => log::warn!("container icon: {error}"),
     }
+}
+
+/// A tuning row for the harness: name, read, write, step.
+pub type Row<M> = (&'static str, fn(&M) -> f32, fn(&mut M, f32), f32);
+
+/// The tolerance of a measured row: 0.5 px (the slider's convention: whole-pixel rows and text centring).
+pub const TOL: f32 = 0.5;
+
+/// Gives every measured row the 0.5 px tolerance; timings and ratios (not measured) keep theirs.
+pub fn tolerate(rows: Vec<Rule>) -> Vec<Rule> {
+    rows.into_iter()
+        .map(|r| {
+            if r.measure == Measure::None {
+                r
+            } else {
+                r.tol(TOL)
+            }
+        })
+        .collect()
+}
+
+/// The focus ring's row for a table: offset 2u + width u (the switch's ring), keyboard focus only.
+pub fn ring_rule(b: &Base) -> Rule {
+    rule(
+        "ring",
+        "focus ring",
+        3. * b.u,
+        "offset = 2u gap + u width, radius = shape + 3u",
+        "WCAG 2.4.7 focus visible, keyboard focus only; the owner's outline 2 px at offset 4 px, concentric with the shape (the switch's ring).",
+        When::Spec,
+        Measure::None,
+    )
+}
+
+/// Paints the focus ring around `target` (device px) when `state` has keyboard focus: gap 2u, width u, its radius
+/// the shape's plus both.
+pub fn paint_ring<M: Motion>(
+    window: &mut Window,
+    cx: &App,
+    state: &Entity<ContainerState<M>>,
+    target: &Bounds<f32>,
+    radius: f32,
+    base: &Base,
+) {
+    if !(state.read(cx).focus.is_focused(window) && window.last_input_was_keyboard()) {
+        return;
+    }
+    let s = window.scale_factor();
+    let (gap, w) = (dev(2. * base.u * s), dev(base.u * s));
+    let off = gap + w;
+    let b = rect(
+        target.origin.x - off,
+        target.origin.y - off,
+        target.size.width + 2. * off,
+        target.size.height + 2. * off,
+    );
+    let r = (radius * s + off).min(b.size.width.min(b.size.height) / 2.);
+    window.paint_quad(gpui::quad(
+        logical(&b, s),
+        gpui::Corners::all(px(r / s)),
+        gpui::transparent_black(),
+        gpui::Edges::all(px(w / s)),
+        cx.theme().colors.ring,
+        gpui::BorderStyle::Solid,
+    ));
+}
+
+/// An overlay (outside any clip) that draws the focus ring around the part `name` of `parts(model, bounds, scale)`.
+pub fn ring_overlay<M: Motion>(
+    state: &Entity<ContainerState<M>>,
+    base: Base,
+    name: &'static str,
+    radius: f32,
+    parts: impl Fn(&M, Bounds<Pixels>, f32) -> Vec<Part> + 'static,
+) -> impl gpui::IntoElement {
+    use gpui::{ParentElement as _, Styled as _};
+    let state = state.clone();
+    gpui::div().absolute().top_0().left_0().size_full().child(
+        gpui::canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                let model = state.read(cx).model.clone();
+                let all = parts(&model, bounds, window.scale_factor());
+                if let Some(b) = part_of(&all, name) {
+                    paint_ring(window, cx, &state, b, radius, &base);
+                }
+            },
+        )
+        .size_full(),
+    )
 }
