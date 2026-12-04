@@ -10,9 +10,10 @@ use parallax::gpui::{
 use crate::fx::Band;
 use crate::tokens::{BLACK, FONT_SANS, GRAPHITE, STEEL, WHITE, colour, colour_alpha};
 
-/// Hover shadow for `.px-btn`: 4px tube + 8px graphite hard offset shadows.
+/// Hover shadow for `.px-btn`: 8px graphite at the back, 4px tube above it, hard offsets. GPUI paints shadows in
+/// list order (a later one covers an earlier one), the reverse of CSS `box-shadow`, so the back one comes first.
 fn btn_hover_shadows(tube: u32) -> Vec<BoxShadow> {
-    [(tube, 4.0), (GRAPHITE, 8.0)]
+    [(GRAPHITE, 8.0), (tube, 4.0)]
         .map(|(hex, d)| BoxShadow {
             color: colour(hex),
             offset: point(px(d), px(d)),

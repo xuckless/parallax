@@ -41,7 +41,8 @@ html { scroll-behavior: smooth; }
   }
 }
 
-/* Buttons: square, 2px, they lift onto a tube and graphite shadow on hover. */
+/* Buttons: square, 2px, they lift on hover onto two hard echoes: graphite at the back (8px), the tube above it
+   (4px), the button on top. box-shadow lists the front echo first. */
 .btns { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 32px; }
 .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 18px 28px; border: 2px solid var(--white); background: var(--black); color: var(--white);
   font: 600 16px/1 var(--sans); text-decoration: none; white-space: nowrap; transition: transform .12s, box-shadow .12s; }
