@@ -254,5 +254,7 @@ impl RenderOnce for SearchBar {
     }
 }
 
+pub mod elastic;
+
 #[cfg(test)]
 mod tests;

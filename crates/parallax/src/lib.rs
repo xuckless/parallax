@@ -14,6 +14,8 @@ pub use ::parallax_motion as motion;
 pub use ::parallax_platform as platform;
 /// The widget library and its theme.
 pub use ::parallax_widgets as widgets;
+/// Icons as editable SVG path data, stroked crisply; morph pairs.
+pub use ::parallax_icons as icons;
 
 /// Android hooks an app may call (JNI, surfaces, sharing).
 #[cfg(target_os = "android")]

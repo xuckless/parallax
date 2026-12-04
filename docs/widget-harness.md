@@ -22,6 +22,10 @@ Run: `cargo run -p widget-harness` (flags: `--report` runs every scripted motion
   glass page; `--<widget>` (e.g. `--switch`) or `--glass` opens on one. Digits run the subject's scripted motions; X
   disables it; its variants, if any, sit under the picker. Recordings, replay, the timeline, justify and the report
   run the same for every subject.
+- **Review** (`--review`): the owner walks every registered widget (← → or Previous / Next), approves (A) or
+  declines (X) it with a comment (Enter writes one), and the side panel lists each widget's state. Verdicts append
+  to `drafts/harness-notes/verdicts.json` (widget, verdict, comment, timestamp, screenshot path); the latest per
+  widget is its state. Slider, Switch and Glass are seeded as approved ([review.rs](../examples/widget-harness/src/review.rs)).
 - **Numbers are fields.** Each elastic widget's sizes and feel are plain structs (`ElasticMetrics` / `ElasticTuning`,
   `SwitchMetrics` / `SwitchTuning`) derived from a base (`ElasticBase`, `SwitchBase`); the theme carries them
   (`theme.parts.elastic_slider`, `theme.parts.elastic_switch`) and an instance's `.metrics(..)` / `.tuning(..)` win.

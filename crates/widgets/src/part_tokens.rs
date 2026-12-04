@@ -52,6 +52,34 @@ pub struct PartTokens {
     pub elastic_split_button: crate::split_button::elastic::ElasticSplitTokens,
     /// The elastic spin button's sizes and feel (every number a field, derived by default).
     pub elastic_spin_button: crate::spin_button::elastic::ElasticSpinTokens,
+    /// The elastic button's sizes and feel (every number a field, derived by default).
+    pub elastic_button: crate::button::elastic::ElasticButtonTokens,
+    /// The icon set and the look every icon starts from (parallax-icons; installed by `Theme::set`).
+    pub icons: parallax_icons::IconTheme,
+    /// The container widgets' sizes and feel (card, avatar, list, scroll, carousel, refresh, swipe).
+    pub containers: crate::containers::ContainersTokens,
+    /// The picker family's sizes and feel (calendar, fields, date picker, time dial, colour picker).
+    pub pickers: crate::pickers::PickerTokens,
+    /// The elastic text field's sizes and feel (shared by the search bar and the combobox).
+    pub elastic_field: crate::text_field::elastic::ElasticFieldTokens,
+    /// The elastic select's list sizes and feel (shared by the select list and the combobox).
+    pub elastic_select: crate::select::elastic::ElasticSelectTokens,
+    /// The generic spinner (feedback lane).
+    pub elastic_spinner: crate::spinner::elastic::ElasticSpinnerTokens,
+    /// The generic progress bar and ring (feedback lane).
+    pub elastic_progress: crate::progress::elastic::ElasticProgressTokens,
+    /// The generic level bar (feedback lane).
+    pub elastic_level_bar: crate::level_bar::elastic::ElasticLevelBarTokens,
+    /// The generic skeleton (feedback lane).
+    pub elastic_skeleton: crate::skeleton::elastic::ElasticSkeletonTokens,
+    /// The generic count badge (feedback lane).
+    pub elastic_badge: crate::badge::elastic::ElasticBadgeTokens,
+    /// The generic banner (feedback lane).
+    pub elastic_banner: crate::banner::elastic::ElasticBannerTokens,
+    /// The generic toast (feedback lane).
+    pub elastic_toast: crate::toast::elastic::ElasticToastTokens,
+    /// The generic tooltip (feedback lane).
+    pub elastic_tooltip: crate::tooltip::elastic::ElasticTooltipTokens,
 }
 
 /// How a press shows on a part (G1).

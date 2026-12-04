@@ -12,8 +12,10 @@ pub mod component_traits;
 pub mod color8 {
     pub use crate::color_picker::{from_hex, from_rgba8, to_hex, to_rgba8};
 }
+pub mod containers;
 pub mod focus_trap;
 pub mod geometry;
+pub mod icons;
 mod global_state;
 pub mod layout_direction;
 mod measure;
@@ -48,6 +50,7 @@ pub mod radio;
 pub mod slider;
 pub mod spin_button;
 pub mod switch;
+pub mod pickers;
 mod toggle_control;
 pub mod value_mapping;
 
@@ -72,6 +75,7 @@ mod animate;
 pub mod badge;
 pub mod banner;
 pub mod bottom_app_bar;
+pub mod feedback;
 pub mod level_bar;
 pub mod progress;
 mod reveal;
@@ -207,7 +211,6 @@ pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, Sli
 // The generic (neutral) slider, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Slider`.
 pub use slider::elastic::{ElasticSlider, ElasticSliderState};
 // The generic (neutral) switch, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Switch`.
-pub use switch::elastic::{ElasticSwitch, ElasticSwitchState};
 // The generic choice widgets (checkbox, radio group, segmented control, button group, split button, spin button):
 // the elastic ones, states in `choice_kit::ChoiceState`. The OS looks keep the old ones.
 pub use button_group::elastic::ElasticButtonGroup;
@@ -225,6 +228,7 @@ pub use stroke::{BorderSide, SideBorders, Sides, Stroke};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::SwipeSide;
 pub use switch::Switch;
+pub use switch::elastic::{ElasticSwitch, ElasticSwitchState};
 pub use tab_bar::{TabBar, TabBarItem, TabBarLayout, TabBarMotion, TabBarPart, TabStacks};
 pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
 pub use theme::{ActiveTheme, Appearance, Theme};

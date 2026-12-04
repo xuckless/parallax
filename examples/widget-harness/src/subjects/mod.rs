@@ -8,6 +8,8 @@ use crate::subject::DynSubject;
 /// A subject's constructor.
 pub type New = fn(&mut Window, &mut App) -> Box<dyn DynSubject>;
 
+mod picker_kit;
+
 macro_rules! subjects {
     ($($widget:ident),* $(,)?) => {
         $(pub mod $widget;)*
@@ -17,6 +19,8 @@ macro_rules! subjects {
 }
 
 // The registry: one line per widget.
+mod feedback;
+
 subjects! {
     slider,
     switch,
@@ -26,7 +30,42 @@ subjects! {
     button_group,
     split_button,
     spin_button,
+    button,
+    icons,
+    card,
+    avatar,
+    list,
+    expander,
+    scroll,
+    virtual_list,
+    carousel,
+    refresh,
+    swipe,
+    calendar,
+    date_field,
+    date_picker,
+    time_field,
+    time_dial,
+    colour_picker,
+    text_field,
+    search_bar,
+    select,
+    select_list,
+    combobox,
+    spinner,
+    progress,
+    progress_ring,
+    level_bar,
+    level_bar_blocks,
+    skeleton,
+    badge,
+    banner,
+    toast,
+    tooltip,
 }
+
+/// The adapter every container widget's subject shares.
+pub mod container;
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).
 pub fn text_width(window: &Window, font: &parallax::gpui::Font, text: &str, size: f32) -> f32 {
@@ -41,7 +80,12 @@ pub fn text_width(window: &Window, font: &parallax::gpui::Font, text: &str, size
     f32::from(
         window
             .text_system()
-            .shape_line(text.to_string().into(), parallax::gpui::px(size), &[run], None)
+            .shape_line(
+                text.to_string().into(),
+                parallax::gpui::px(size),
+                &[run],
+                None,
+            )
             .width,
     )
 }
