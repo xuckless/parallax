@@ -281,7 +281,7 @@ fn every_screen_has_node_rows() {
 }
 
 /// Every shot row of gallery.json plays here (its `shot` steps need a still window) and every crop names a node of
-/// its screen, so a target's run finds them.
+/// its shot (`shot`, the Gallery's `rest` when absent), so a target's run finds them.
 #[parallax::gpui::test]
 fn every_gallery_shot_row_rests(cx: &mut TestAppContext) {
     let gallery: Value = serde_json::from_str(GALLERY).expect("a11y/gallery.json is JSON");
@@ -292,7 +292,11 @@ fn every_gallery_shot_row_rests(cx: &mut TestAppContext) {
             run(cx, step);
         }
         let tree = Tree::last(cx);
-        for crop in rows(&gallery, "crops") {
+        let name = row["name"].as_str().expect("a shot row has a name");
+        for crop in rows(&gallery, "crops")
+            .iter()
+            .filter(|crop| crop["shot"].as_str().unwrap_or("rest") == name)
+        {
             let id = crop["id"].as_str().expect("a crop names its node");
             assert!(tree.has(id), "{}: no node {id} to crop", row["name"]);
         }
