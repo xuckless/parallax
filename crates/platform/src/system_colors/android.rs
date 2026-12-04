@@ -1,8 +1,9 @@
 //! Android's shell: a resource path (`@android:color/…`, `?android:attr/…`, `?attr/…`) through React Native's
 //! `ColorPropConverter.resolveResourcePath`, ported as Java, with the window's Activity as the context; contrast is
-//! Android 14's `UiModeManager.getContrast()` (`SystemColors.contrast` in Java). No watcher: the manifest handles
+//! Android 14's `UiModeManager.getContrast()` (`SystemColors.contrast` in Java). No watcher here: the manifest handles
 //! `uiMode`, so a dark mode change reaches `onConfigurationChanged` and parallax-android reports it as GPUI's
-//! appearance change; a wallpaper (dynamic colour) change recreates the Activity, whose new window reads afresh.
+//! appearance change, and a contrast change (no configuration change) reaches it through `UiModeManager`'s
+//! contrast listener (`SystemColors.watchContrast`, API 34), as the same signal; a wallpaper (dynamic colour) change recreates the Activity, whose new window reads afresh.
 
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{App, Hsla, Window};

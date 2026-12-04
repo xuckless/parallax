@@ -45,7 +45,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 28] {
+fn natives() -> [NativeMethod; 29] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -69,6 +69,11 @@ fn natives() -> [NativeMethod; 28] {
         ),
         row("nativeFrame", "(I)V", frame as *mut c_void),
         row("nativeColorScheme", "(IZ)V", color_scheme as *mut c_void),
+        row(
+            "nativeContrastChanged",
+            "(I)V",
+            contrast_changed as *mut c_void,
+        ),
         row(
             "nativeLocalesChanged",
             "(ILjava/lang/String;)V",
@@ -563,6 +568,12 @@ extern "system" fn color_scheme(_env: JNIEnv, _class: JClass, activity: jint, da
         _ => WindowAppearance::Dark,
     };
     with_window(activity, |_, window| window.follow_appearance(appearance));
+}
+
+/// `UiModeManager`'s contrast listener (`SystemColors.watchContrast`): the contrast level is no configuration change,
+/// so GPUI's appearance observers (parallax-platform's system colours) hear it here.
+extern "system" fn contrast_changed(_env: JNIEnv, _class: JClass, activity: jint) {
+    with_window(activity, |_, window| window.appearance_changed());
 }
 
 /// The view's `onConfigurationChanged` (the manifest handles `locale|layoutDirection` itself, as Flutter's does):

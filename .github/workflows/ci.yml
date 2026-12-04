@@ -849,6 +849,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: scripts/widgets-checks.sh windows
         timeout-minutes: 90
+      # The OS accent changed while the widgets demo runs: its snapshot and its Accent chip follow (docs/system-colors.md).
+      - if: ${{ !cancelled() }}
+        run: scripts/system-colors-windows-check.sh
+        timeout-minutes: 15
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -856,6 +860,7 @@ jobs:
           path: |
             target/motion-idle-check/
             target/widgets-checks/
+            target/system-colors-checks-windows/
 
   essentials-macos:
     name: essentials macos
@@ -987,8 +992,9 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-web-firefox')
     runs-on: ubuntu-latest
-    # About 25 minutes (run 47233302935): a 3-minute release build, then two runs of about 150 rows at 3.3 s each.
-    timeout-minutes: 50
+    # About 25 minutes (run 47233302935): a 3-minute release build, then two runs of about 150 rows at 3.3 s each;
+    # plus the glass check (its own step limit, 15 minutes, not yet measured).
+    timeout-minutes: 65
     env: *essentials-web-env
     steps:
       - uses: actions/checkout@v7.0.1
@@ -1007,11 +1013,17 @@ jobs:
           xvfb-run -a scripts/widgets-checks.sh --browser firefox web || failed=1
           xvfb-run -a scripts/widgets-checks.sh --browser firefox-touch web || failed=1
           exit $failed
+      # The motion demo's Glass screen on WebGL2 in Firefox: the frosted pane blurs what is behind it (docs/material-wgpu.md).
+      - if: ${{ !cancelled() }}
+        run: xvfb-run -a scripts/web-glass-check.sh
+        timeout-minutes: 15
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: essentials-web-firefox
-          path: target/widgets-checks/
+          path: |
+            target/widgets-checks/
+            target/web-glass-check/
 
   essentials-android:
     name: essentials android

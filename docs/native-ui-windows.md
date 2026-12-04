@@ -46,7 +46,7 @@ desktop root, not the app's window ([a11y-uia.ps1](../scripts/a11y-uia.ps1) `os`
 | `window:<name>[:<text>]` | a top-level window by title, showing `<text>` (a file dialog's type filter) |
 | `menu:<label>` | a popup menu (`#32768`) of the app with that row |
 | `menubar:<label>` | the app window's menu bar item |
-| `share` | another process's share window (a nameless `ApplicationFrameWindow` on Windows 11) |
+| `share` | the focused window of another process that is not the shell's (explorer's nameless `ApplicationFrameWindow` exists before any share: matching it sent Escape to the app, CI runs 47222251838 and 47233302935). The app logs its activation changes during a share, so a dump says whether the share window took the focus |
 
 What UI Automation does not show is read with Win32's own messages (CI run 47088041132 showed popup menus without
 rows and modal dialogs as bare panes under their owner): menu rows and their rectangles (`MN_GETHMENU`, `GetMenu`),

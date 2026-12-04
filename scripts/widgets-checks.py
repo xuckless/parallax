@@ -463,7 +463,7 @@ class Uia:
 
     def os_describe(self):
         """The top-level windows the last `os` step saw, for its failure."""
-        return f"top-level windows (class, name): {[(w['class'], w['name']) for w in getattr(self, 'os_seen', [])]}"
+        return f"top-level windows (class, name, foreground): {[(w['class'], w['name'], w.get('foreground')) for w in getattr(self, 'os_seen', [])]}"
 
     def evidence(self):
         """A failed row's dump gets the last `os` step's windows with their elements and the app's log."""
@@ -558,12 +558,16 @@ UIA_TASK_BUTTON = "CommandButton_"
 UIA_RGB_BOXES = ("706", "707", "708")  # COLOR_RED, COLOR_GREEN, COLOR_BLUE
 
 
+# The desktop shell's own top-level windows, never an app's UI. To extend: a class name.
+SHELL_CLASSES = ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd")
+
+
 def uia_os_window(windows, locator):
     """The top-level window (a11y-uia.ps1 `os` rows) that `locator` names, or None:
     `alert:<text>` a dialog of the app showing <text> (a TaskDialog); `window:<name>[:<text>]` a window of that name,
     of the app showing <text> when named (a file dialog's type filter); `menu:<label>` a popup menu (`#32768`) of the
-    app with that row; `menubar:<label>` the app's main window with that menu bar item; `share` another process's
-    window named Share (the share window). The main window is the one holding the example's status node."""
+    app with that row; `menubar:<label>` the app's main window with that menu bar item; `share` the focused window of another
+    process (the share window). The main window is the one holding the example's status node."""
     kind, _, rest = locator.partition(":")
 
     def shows(window, text):
@@ -584,9 +588,10 @@ def uia_os_window(windows, locator):
         found = [w for w in mine if main(w) and any(i["role"] == "MenuItem" and i.get("name") == rest
                                                      for i in w["items"])]
     elif kind == "share":
-        # Windows 11's share window is a UWP frame of the shell, nameless on the runner (CI run 47085256434).
-        found = [w for w in windows if not w["mine"] and (w["class"] == "ApplicationFrameWindow"
-                                                           or "Share" in (w.get("name") or ""))]
+        # Another process's window that has the keyboard focus, bar the shell's own: the nameless ApplicationFrameWindow
+        # of explorer.exe is there before any share (CI runs 47222251838 and 47233302935: found at once, Escape went to
+        # the app, the share window never showed in the dump). The share window takes the focus when it is up.
+        found = [w for w in windows if not w["mine"] and w.get("foreground") and w["class"] not in SHELL_CLASSES]
     else:
         raise RuntimeError(f"os: no {kind} locator on Windows")
     return found[0] if found else None
@@ -914,14 +919,30 @@ class Idb:
             # controls), then the item pressed unless it is that one.
             which = which.removeprefix("menubar:")
             self.show_menu_bar()
-            self.tap(*self.APP_MENU)
-            time.sleep(1)
-            node = next((e for e in json.loads(self.idb("ui", "describe-all"))
-                         if e.get("AXLabel") == which and e.get("type") == "Button"), None)
+            width = json.loads(self.idb("ui", "describe-all"))[0]["frame"]["width"]
+
+            def named():
+                return next((e for e in json.loads(self.idb("ui", "describe-all"))
+                             if e.get("AXLabel") == which and e.get("type") == "Button"), None)
+
+            # Where the first menu is depends on the iPad (CI's 13-inch iPad Pro, iOS 26.4.1, found nothing at the 11-inch
+            # one's (240, 16), run 47222251838): the bar's strip is swept from the window controls on, one menu opened
+            # per tap, until the item reads its label.
+            node = None
+            for x in [self.APP_MENU[0], *range(120, int(width / 2), 48)]:
+                self.tap(x, self.APP_MENU[1])
+                time.sleep(1)
+                node = named()
+                if node is not None:
+                    self.app_menu_x = x
+                    break
+                self.show_menu_bar()
             if node is None:
-                raise RuntimeError(f"os-button: no menu bar item {which!r}")
+                top = [(e.get("AXLabel"), e.get("type")) for e in json.loads(self.idb("ui", "describe-all"))
+                       if e["frame"]["y"] < 60]
+                raise RuntimeError(f"os-button: no menu bar item {which!r}; the top strip: {top}")
             f = node["frame"]
-            if not f["x"] <= self.APP_MENU[0] < f["x"] + f["width"]:
+            if not f["x"] <= self.app_menu_x < f["x"] + f["width"]:
                 self.tap(f["x"] + f["width"] / 2, f["y"] + f["height"] / 2)
             return None
         alert, buttons = self.os_alert(getattr(self, "title", None))

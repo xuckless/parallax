@@ -40,6 +40,8 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
   `ParallaxActivity` reads the launch extras `look` and `appearance` (`am start --es look liquid27`) and
   `parallax::android::launch_args()` gives them to the app as `--look` / `--appearance`. presets-checks gains text
   masks, crop scaling for iOS, Windows and macOS, `--ref swiftui|winui|gtk` and `--test`.
+- CI rows: the Windows accent changed live under the widgets demo (`scripts/system-colors-windows-check.sh`) and the
+  motion demo's Glass screen on WebGL2 in Firefox (`scripts/web-glass-check.sh`).
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
@@ -168,6 +170,12 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 
 ### Fixed
 
+- Check harness (`scripts/widgets-checks.py`, dev-only): the Windows `share` locator matches the focused window of another
+  process, not explorer's always-present `ApplicationFrameWindow` (the share row sent Escape to the app); the iPad menu
+  bar item is found by sweeping the bar's strip for the item's label, not at the 11-inch iPad's position; Windows
+  share logs the app window's activation changes for the next dump.
+- Android: system colours follow a contrast change at once (`UiModeManager`'s contrast listener, API 34), not at the
+  next appearance change.
 - iOS: a presentation of a remote controller (the colour picker, the photo picker) no longer answers `Error::Os`
   while it appears on an iPad.
 - wgpu on GL devices whose buffer bindings must be 16-byte multiples (the Android emulator's GLES): paths draw again;
