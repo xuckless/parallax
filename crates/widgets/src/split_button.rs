@@ -12,14 +12,14 @@ use std::rc::Rc;
 
 use gpui::{
     Anchor, AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement,
-    StatefulInteractiveElement as _,
-    ParentElement as _, RenderOnce, Role, SharedString, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::{
-    ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, DropdownMenu, LayoutDirection,
-    MenuBuilder, MenuOptions, Placement, State, StyleSheet, StyledExt as _, part_draw::triangle,
+    ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, DropdownMenu,
+    LayoutDirection, MenuBuilder, MenuOptions, Placement, State, StyleSheet, StyledExt as _,
+    part_draw::triangle,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -187,9 +187,10 @@ impl RenderOnce for SplitButton {
             .disabled(self.disabled)
             .min_w(px(0.))
             .accessibility_label(self.dropdown_label)
-            .parts(joined(arrow_edge, SplitButtonPart::Arrow).part(ButtonPart::Surface, |s| {
-                s.px(px(8.))
-            }))
+            .parts(
+                joined(arrow_edge, SplitButtonPart::Arrow)
+                    .part(ButtonPart::Surface, |s| s.px(px(8.))),
+            )
             .child(triangle(Placement::Bottom, foreground).w(px(8.)).h(px(5.)));
         let separator = div()
             .debug_selector(|| "split-button-separator".into())

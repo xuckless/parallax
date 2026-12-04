@@ -6,10 +6,10 @@
 
 use parallax::gpui::{Styled, px};
 use parallax::widgets::{
-    ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, ExpanderPart, LevelBarPart, ListPart,
-    ListStyle, MenuPart,
-    PopoverPart, Presentation, ProgressPart, ScrollbarPart, SegmentedPart, SelectPart, SliderPart,
-    State, TabsPart, ThemeStyles, ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
+    ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, ExpanderPart, LevelBarPart,
+    ListPart, ListStyle, MenuPart, PopoverPart, Presentation, ProgressPart, ScrollbarPart,
+    SegmentedPart, SelectPart, SliderPart, State, TabsPart, ThemeStyles, ToastPart, TogglePart,
+    TooltipPart, text_field::TextFieldPart,
 };
 
 use super::{Palette, WINDOW_RADIUS};
@@ -111,8 +111,6 @@ pub(super) fn styles(p: &Palette, colors: &ColorTokens) -> ThemeStyles {
         .part(ExpanderPart::Header, |s| s.rounded(px(12.))) // measure
         .part(ExpanderPart::Content, |s| s.bg(p.card_bg.hsla()));
     // measure: the discrete level bar's block radius.
-    s.level_bar = s
-        .level_bar
-        .part(LevelBarPart::Empty, |s| s.rounded(px(3.)));
+    s.level_bar = s.level_bar.part(LevelBarPart::Empty, |s| s.rounded(px(3.)));
     s
 }

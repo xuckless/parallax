@@ -232,8 +232,14 @@ fn every_widget_has_a_sheet_row() {
         ("level bar", s.level_bar.resolve(LevelBarPart::Empty, &[])),
         ("banner", s.banner.resolve(BannerPart::Strip, &[])),
         ("expander", s.expander.resolve(ExpanderPart::Content, &[])),
-        ("spin button", s.spin_button.resolve(SpinButtonPart::Stepper, &[])),
-        ("split button", s.split_button.resolve(SplitButtonPart::Separator, &[])),
+        (
+            "spin button",
+            s.spin_button.resolve(SpinButtonPart::Stepper, &[]),
+        ),
+        (
+            "split button",
+            s.split_button.resolve(SplitButtonPart::Separator, &[]),
+        ),
         ("carousel", s.carousel.resolve(CarouselPart::Viewport, &[])),
     ];
     for (name, style) in rows {

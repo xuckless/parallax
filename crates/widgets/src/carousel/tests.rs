@@ -4,8 +4,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    Modifiers, MouseButton, TestAppContext, VisualTestContext, accesskit::Role as A11yRole, point,
-    px, size,
+    AppContext as _, Modifiers, MouseButton, TestAppContext, VisualTestContext,
+    accesskit::Role as A11yRole, point, px, size,
 };
 
 use super::*;
@@ -25,7 +25,11 @@ fn a_release_snaps_to_the_page_flutter_picks() {
         ("not before the first", 0.1, -5., 0., 0),
     ];
     for (name, position, velocity, from, page) in rows {
-        assert_eq!(target_page(position, velocity, 0.1, from, 5), page, "{name}");
+        assert_eq!(
+            target_page(position, velocity, 0.1, from, 5),
+            page,
+            "{name}"
+        );
     }
 }
 
@@ -42,7 +46,11 @@ fn a_drag_moves_against_the_finger() {
     for (name, from, dx, rtl, position) in rows {
         assert_eq!(dragged(from, px(dx), px(100.), rtl, 5), position, "{name}");
     }
-    assert_eq!(dragged(1., px(-50.), px(0.), false, 5), 1., "unmeasured: no move");
+    assert_eq!(
+        dragged(1., px(-50.), px(0.), false, 5),
+        1.,
+        "unmeasured: no move"
+    );
 }
 
 /// (name, dot, position, weight) and (name, key, page, rtl, next)
@@ -94,7 +102,11 @@ impl gpui::Render for Host {
 
 fn harness(
     cx: &mut TestAppContext,
-) -> (&mut VisualTestContext, Entity<CarouselState>, Rc<RefCell<Vec<usize>>>) {
+) -> (
+    &mut VisualTestContext,
+    Entity<CarouselState>,
+    Rc<RefCell<Vec<usize>>>,
+) {
     cx.update(|cx| {
         init_with_theme(cx);
         cx.set_reduce_motion(true);
@@ -144,10 +156,23 @@ fn keys_and_drags_move_a_page(cx: &mut TestAppContext) {
 
     let at = viewport.center();
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
-    cx.simulate_mouse_move(point(at.x - px(130.), at.y), MouseButton::Left, Modifiers::default());
-    cx.executor().advance_clock(std::time::Duration::from_millis(200));
-    cx.simulate_mouse_move(point(at.x - px(130.), at.y), MouseButton::Left, Modifiers::default());
-    cx.simulate_mouse_up(point(at.x - px(130.), at.y), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(
+        point(at.x - px(130.), at.y),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(200));
+    cx.simulate_mouse_move(
+        point(at.x - px(130.), at.y),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    cx.simulate_mouse_up(
+        point(at.x - px(130.), at.y),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
     draw(cx);
     assert_eq!(state.read_with(cx, |s, _| s.page()), 1, "dragged past half");
     assert_eq!(seen.borrow().as_slice(), &[1, 2, 0, 1]);
@@ -187,6 +212,14 @@ fn part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
             .part_state(CarouselPart::Dot, State::Selected, |s| s.size(px(14.))),
         ..s
     });
-    assert_eq!(cx.debug_bounds("carousel-dot-0").map(|b| b.size.width), Some(px(14.)), "selected");
-    assert_eq!(cx.debug_bounds("carousel-dot-1").map(|b| b.size.width), Some(px(12.)), "rest");
+    assert_eq!(
+        cx.debug_bounds("carousel-dot-0").map(|b| b.size.width),
+        Some(px(14.)),
+        "selected"
+    );
+    assert_eq!(
+        cx.debug_bounds("carousel-dot-1").map(|b| b.size.width),
+        Some(px(12.)),
+        "rest"
+    );
 }

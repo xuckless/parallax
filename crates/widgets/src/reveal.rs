@@ -53,19 +53,15 @@ pub(crate) fn reveal(
             .justify_end()
             .overflow_hidden()
             .when_some(clip, |this, clip| this.h(clip))
-            .child(
-                div()
-                    .relative()
-                    .flex_none()
-                    .child(content)
-                    .child(measure(move |bounds, _, cx| {
-                        record.update(cx, |state, _| {
-                            let changed = state.height != Some(bounds.size.height);
-                            state.height = Some(bounds.size.height);
-                            changed
-                        })
-                    })),
-            )
+            .child(div().relative().flex_none().child(content).child(measure(
+                move |bounds, _, cx| {
+                    record.update(cx, |state, _| {
+                        let changed = state.height != Some(bounds.size.height);
+                        state.height = Some(bounds.size.height);
+                        changed
+                    })
+                },
+            )))
             .into_any_element(),
     )
 }

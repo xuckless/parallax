@@ -58,7 +58,7 @@ fn it_is_a_group_of_two_buttons(cx: &mut TestAppContext) {
             .iter()
             .map(|(_, node)| node)
             .find(|node| node.role() == role && node.label() == Some(label))
-            .unwrap_or_else(|| panic!("{role:?} {label}"))
+            .expect("a node with that role and label")
             .clone()
     };
     find(A11yRole::Group, "Open");
@@ -114,7 +114,8 @@ fn part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
             ..s
         });
         assert_eq!(
-            cx.debug_bounds("split-button-separator").map(|b| b.size.width),
+            cx.debug_bounds("split-button-separator")
+                .map(|b| b.size.width),
             Some(width),
             "{name}"
         );

@@ -78,5 +78,5 @@ pub(crate) fn a11y_node(
         .into_iter()
         .map(|(_, node)| node)
         .find(|node| node.role() == role && node.label() == Some(label))
-        .unwrap_or_else(|| panic!("a {role:?} node named {label}"))
+        .expect("a node with that role and label")
 }

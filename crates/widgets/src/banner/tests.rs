@@ -14,7 +14,13 @@ fn revealed_shows_the_strip_and_its_button(cx: &mut TestAppContext) {
     let rows = [
         ("hidden by default", None, None, false, false),
         ("revealed, no button", Some(true), None, true, false),
-        ("revealed with a button", Some(true), Some("Undo"), true, true),
+        (
+            "revealed with a button",
+            Some(true),
+            Some("Undo"),
+            true,
+            true,
+        ),
         ("hidden again", Some(false), Some("Undo"), false, false),
     ];
     for (name, revealed, button, strip, shown) in rows {
@@ -50,7 +56,10 @@ fn it_is_a_status_and_its_button_clicks(cx: &mut TestAppContext) {
     assert_eq!(node.live(), Some(Live::Polite));
     let strip = cx.debug_bounds("banner-strip").expect("strip");
     let button = cx.debug_bounds("banner-button").expect("button");
-    assert!(button.right() <= strip.right(), "the button sits in the strip");
+    assert!(
+        button.right() <= strip.right(),
+        "the button sits in the strip"
+    );
     cx.simulate_click(button.center(), Modifiers::default());
     assert_eq!(clicks.get(), 1);
 }

@@ -11,9 +11,9 @@
 //! (a battery, a password's strength). See docs/widgets-feedback.md.
 
 use gpui::{
-    App, Div, ElementId, Hsla, InteractiveElement, Interactivity, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
+    App, Div, ElementId, Hsla, InteractiveElement, Interactivity, IntoElement, ParentElement as _,
+    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
+    Window, div, prelude::FluentBuilder as _, px, relative,
 };
 use parallax_motion::Transition;
 

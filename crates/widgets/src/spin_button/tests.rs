@@ -19,14 +19,37 @@ const RANGE: Range = Range {
 /// (name, range, value, move, expected)
 #[test]
 fn spinning_snaps_steps_and_wraps() {
-    let wrap = Range { wrap: true, ..RANGE };
-    let tenth = Range { step: 0.1, max: 1., ..RANGE };
-    let offset = Range { min: 0.5, step: 2., ..RANGE };
+    let wrap = Range {
+        wrap: true,
+        ..RANGE
+    };
+    let tenth = Range {
+        step: 0.1,
+        max: 1.,
+        ..RANGE
+    };
+    let offset = Range {
+        min: 0.5,
+        step: 2.,
+        ..RANGE
+    };
     let rows = [
         ("a step up", RANGE, 3., Spin::Step(1), 4.),
         ("a step down", RANGE, 3., Spin::Step(-1), 2.),
-        ("off-step snaps up first (safeNextStep)", RANGE, 3.6, Spin::Step(1), 4.),
-        ("off-step below the half steps on", RANGE, 3.2, Spin::Step(1), 4.),
+        (
+            "off-step snaps up first (safeNextStep)",
+            RANGE,
+            3.6,
+            Spin::Step(1),
+            4.,
+        ),
+        (
+            "off-step below the half steps on",
+            RANGE,
+            3.2,
+            Spin::Step(1),
+            4.,
+        ),
         ("off-step snaps down first", RANGE, 3.4, Spin::Step(-1), 3.),
         ("clamped at the maximum", RANGE, 10., Spin::Step(1), 10.),
         ("clamped at the minimum", RANGE, 0., Spin::Step(-1), 0.),
@@ -35,16 +58,55 @@ fn spinning_snaps_steps_and_wraps() {
         ("a page down", RANGE, 8., Spin::Page(-1), 3.),
         ("home", RANGE, 6., Spin::Min, 0.),
         ("end", RANGE, 6., Spin::Max, 10.),
-        ("wrap: past the maximum goes to the minimum", wrap, 10., Spin::Step(1), 0.),
-        ("wrap: past the minimum goes to the maximum", wrap, 0., Spin::Step(-1), 10.),
-        ("wrap: short of a limit, steps clamp first", wrap, 9.5, Spin::Page(1), 10.),
-        ("decimal steps shed binary noise", tenth, 0.2, Spin::Step(1), 0.3),
-        ("steps count from the minimum", offset, 0.5, Spin::Step(1), 2.5),
-        ("the last whole step under the maximum", offset, 8.5, Spin::Step(1), 8.5),
+        (
+            "wrap: past the maximum goes to the minimum",
+            wrap,
+            10.,
+            Spin::Step(1),
+            0.,
+        ),
+        (
+            "wrap: past the minimum goes to the maximum",
+            wrap,
+            0.,
+            Spin::Step(-1),
+            10.,
+        ),
+        (
+            "wrap: short of a limit, steps clamp first",
+            wrap,
+            9.5,
+            Spin::Page(1),
+            10.,
+        ),
+        (
+            "decimal steps shed binary noise",
+            tenth,
+            0.2,
+            Spin::Step(1),
+            0.3,
+        ),
+        (
+            "steps count from the minimum",
+            offset,
+            0.5,
+            Spin::Step(1),
+            2.5,
+        ),
+        (
+            "the last whole step under the maximum",
+            offset,
+            8.5,
+            Spin::Step(1),
+            8.5,
+        ),
     ];
     for (name, range, value, spin, expected) in rows {
         let got = range.spin(value, spin);
-        assert!((got - expected).abs() < 1e-9, "{name}: {got}, expected {expected}");
+        assert!(
+            (got - expected).abs() < 1e-9,
+            "{name}: {got}, expected {expected}"
+        );
     }
 }
 
@@ -86,9 +148,9 @@ struct Host {
 
 impl gpui::Render for Host {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(240.)).child(
-            SpinButton::new("copies", &self.state).accessibility_label("Copies"),
-        )
+        div()
+            .w(px(240.))
+            .child(SpinButton::new("copies", &self.state).accessibility_label("Copies"))
     }
 }
 
@@ -143,7 +205,13 @@ fn steppers_keys_and_typing_change_the_value(cx: &mut TestAppContext) {
     let entry = cx.debug_bounds("spin-button-entry").expect("entry");
     cx.simulate_click(entry.center(), Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    for (key, value) in [("up", 4.), ("pageup", 9.), ("end", 10.), ("home", 0.), ("down", 0.)] {
+    for (key, value) in [
+        ("up", 4.),
+        ("pageup", 9.),
+        ("end", 10.),
+        ("home", 0.),
+        ("down", 0.),
+    ] {
         crate::button::tests::press(cx, key);
         assert_eq!(state.read_with(cx, |s, _| s.value()), value, "{key}");
     }
@@ -152,7 +220,11 @@ fn steppers_keys_and_typing_change_the_value(cx: &mut TestAppContext) {
     };
     assert_eq!(text(cx), "0", "the entry shows the value");
     cx.simulate_keystrokes("backspace 7 x enter");
-    assert_eq!(state.read_with(cx, |s, _| s.value()), 7., "typed, the letter refused");
+    assert_eq!(
+        state.read_with(cx, |s, _| s.value()),
+        7.,
+        "typed, the letter refused"
+    );
     assert_eq!(
         seen.borrow().as_slice(),
         &[5., 4., 3., 4., 9., 10., 0., 7.],

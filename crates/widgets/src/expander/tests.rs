@@ -18,7 +18,12 @@ fn disclosure_follows_its_table() {
         ("expanded, header: collapses", Expanded, Toggle, Collapsed),
         ("off, header: rejected", Off, Toggle, Off),
         ("off, switch on: expands", Off, Enable, Expanded),
-        ("collapsed, switch on: no change", Collapsed, Enable, Collapsed),
+        (
+            "collapsed, switch on: no change",
+            Collapsed,
+            Enable,
+            Collapsed,
+        ),
         ("expanded, switch on: no change", Expanded, Enable, Expanded),
         ("off, switch off: no change", Off, Disable, Off),
         ("collapsed, switch off", Collapsed, Disable, Off),
@@ -41,7 +46,12 @@ fn expander(
             .state(state)
             .enable_switch(true)
             .on_change(move |next, _, _| seen.set(Some(next)))
-            .child(div().debug_selector(|| "inside".into()).h(px(40.)).child("Network"))
+            .child(
+                div()
+                    .debug_selector(|| "inside".into())
+                    .h(px(40.))
+                    .child("Network"),
+            )
             .into_any_element()
     }
 }
@@ -50,18 +60,58 @@ fn expander(
 #[gpui::test]
 fn the_header_and_switch_report_the_next_state(cx: &mut TestAppContext) {
     let rows = [
-        ("click collapsed", Disclosure::Collapsed, "click", Some(Disclosure::Expanded), false),
-        ("click expanded", Disclosure::Expanded, "click", Some(Disclosure::Collapsed), true),
+        (
+            "click collapsed",
+            Disclosure::Collapsed,
+            "click",
+            Some(Disclosure::Expanded),
+            false,
+        ),
+        (
+            "click expanded",
+            Disclosure::Expanded,
+            "click",
+            Some(Disclosure::Collapsed),
+            true,
+        ),
         ("click off: nothing", Disclosure::Off, "click", None, false),
-        ("enter collapsed", Disclosure::Collapsed, "enter", Some(Disclosure::Expanded), false),
-        ("space expanded", Disclosure::Expanded, "space", Some(Disclosure::Collapsed), true),
-        ("switch off", Disclosure::Expanded, "switch", Some(Disclosure::Off), true),
-        ("switch on", Disclosure::Off, "switch", Some(Disclosure::Expanded), false),
+        (
+            "enter collapsed",
+            Disclosure::Collapsed,
+            "enter",
+            Some(Disclosure::Expanded),
+            false,
+        ),
+        (
+            "space expanded",
+            Disclosure::Expanded,
+            "space",
+            Some(Disclosure::Collapsed),
+            true,
+        ),
+        (
+            "switch off",
+            Disclosure::Expanded,
+            "switch",
+            Some(Disclosure::Off),
+            true,
+        ),
+        (
+            "switch on",
+            Disclosure::Off,
+            "switch",
+            Some(Disclosure::Expanded),
+            false,
+        ),
     ];
     for (name, state, input, next, shown) in rows {
         let seen = Rc::new(Cell::new(None));
         let cx = open_still(cx, expander(state, seen.clone()));
-        assert_eq!(cx.debug_bounds("inside").is_some(), shown, "{name}: content");
+        assert_eq!(
+            cx.debug_bounds("inside").is_some(),
+            shown,
+            "{name}: content"
+        );
         let header = cx.debug_bounds("expander-header").expect("header");
         match input {
             "click" => cx.simulate_click(header.center(), Modifiers::default()),
@@ -94,7 +144,10 @@ fn the_header_reads_expanded(cx: &mut TestAppContext) {
 /// app's row beating it.
 #[gpui::test]
 fn part_state_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
-    for (state, height) in [(Disclosure::Collapsed, px(20.)), (Disclosure::Expanded, px(30.))] {
+    for (state, height) in [
+        (Disclosure::Collapsed, px(20.)),
+        (Disclosure::Expanded, px(30.)),
+    ] {
         let cx = open_still(cx, move || {
             Expander::new("e")
                 .title("T")

@@ -330,10 +330,7 @@ impl RenderOnce for Expander {
             )
             .child({
                 let box_style = resolve(ExpanderPart::Arrow);
-                let color = box_style
-                    .text
-                    .color
-                    .unwrap_or(dim);
+                let color = box_style.text.color.unwrap_or(dim);
                 div()
                     .debug_selector(|| "expander-arrow".into())
                     .flex_none()

@@ -17,10 +17,11 @@
 //! docs/widgets-spin-split.md.
 
 use gpui::{
-    AccessibleAction, App, AppContext as _, Context, ElementId, Entity, EventEmitter, Focusable as _,
-    InteractiveElement as _, IntoElement, KeyBinding, KeyboardType, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Subscription, TextInputConfiguration, Window, div, prelude::FluentBuilder as _, px,
+    AccessibleAction, App, AppContext as _, Context, ElementId, Entity, EventEmitter,
+    Focusable as _, InteractiveElement as _, IntoElement, KeyBinding, KeyboardType,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Subscription, TextInputConfiguration, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::{
@@ -219,8 +220,10 @@ impl SpinButtonState {
         let id = SharedString::from(format!("spin-button-{}", cx.entity_id()));
         let label = label.into();
         let field = cx.new(|cx| {
-            let mut configuration = TextInputConfiguration::default();
-            configuration.keyboard_type = KeyboardType::Decimal;
+            let configuration = TextInputConfiguration {
+                keyboard_type: KeyboardType::Decimal,
+                ..Default::default()
+            };
             TextField::new(id, cx)
                 .label(label)
                 .configuration(configuration)
@@ -433,7 +436,14 @@ impl RenderOnce for SpinButton {
                 (-1, "Decrease", "−", Placement::Bottom),
             ],
         };
-        let at_limit = |dir: i8| !range.wrap && if dir > 0 { value >= range.max } else { value <= range.min };
+        let at_limit = |dir: i8| {
+            !range.wrap
+                && if dir > 0 {
+                    value >= range.max
+                } else {
+                    value <= range.min
+                }
+        };
         let buttons = steppers.map(|(dir, name, glyph, toward)| {
             let state = state.clone();
             Button::new((self.id.clone(), name))

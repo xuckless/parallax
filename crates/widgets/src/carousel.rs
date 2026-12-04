@@ -90,7 +90,13 @@ pub(crate) enum Drag {
 
 /// `PageScrollPhysics._getTargetPixels` in pages: a release faster than `tolerance` (pages per second) moves half a
 /// page its way, then rounds to a page; kept within one page of `from` (no long swipes) and among `count` pages.
-pub(crate) fn target_page(position: f32, velocity: f32, tolerance: f32, from: f32, count: usize) -> usize {
+pub(crate) fn target_page(
+    position: f32,
+    velocity: f32,
+    tolerance: f32,
+    from: f32,
+    count: usize,
+) -> usize {
     let page = match (velocity < -tolerance, velocity > tolerance) {
         (true, _) => position - 0.5,
         (false, true) => position + 0.5,
@@ -182,7 +188,12 @@ impl CarouselState {
     }
 
     /// Snaps to `page` (clamped to the pages there are) on `transition`.
-    pub fn scroll_to(&mut self, page: usize, transition: impl Into<Transition>, cx: &mut Context<Self>) {
+    pub fn scroll_to(
+        &mut self,
+        page: usize,
+        transition: impl Into<Transition>,
+        cx: &mut Context<Self>,
+    ) {
         let page = page.min(self.count.saturating_sub(1));
         self.position.to(page as f32, transition);
         self.land(page, cx);
@@ -197,13 +208,20 @@ impl CarouselState {
     }
 
     /// A drag let go at `now`: read the release velocity, snap to the page it asks for.
-    fn release(&mut self, transition: Transition, scale: f32, now: web_time::Instant, cx: &mut Context<Self>) {
+    fn release(
+        &mut self,
+        transition: Transition,
+        scale: f32,
+        now: web_time::Instant,
+        cx: &mut Context<Self>,
+    ) {
         let Drag::Held { from, .. } = self.drag else {
             return;
         };
         self.drag = Drag::Idle;
         let held = self.position.value();
-        self.position.release(Release::To(held, transition.clone()), now);
+        self.position
+            .release(Release::To(held, transition.clone()), now);
         let width = f32::from(self.width.unwrap_or(px(1.))).max(1.);
         // `toleranceFor`'s velocity, in pages per second.
         let tolerance = 1. / (0.050 * scale) / width;
@@ -371,7 +389,8 @@ impl RenderOnce for Carousel {
                 }
                 let rtl = LayoutDirection::global(cx).is_rtl();
                 keys.update(cx, |s, cx| {
-                    if let Some(next) = key_page(event.keystroke.key.as_str(), s.page, s.count, rtl) {
+                    if let Some(next) = key_page(event.keystroke.key.as_str(), s.page, s.count, rtl)
+                    {
                         s.scroll_to(next, snap_keys.clone(), cx);
                         cx.stop_propagation();
                     }
@@ -535,7 +554,10 @@ impl RenderOnce for CarouselDots {
             .refine_style(&parts.resolve(CarouselPart::Dots, &[]))
             .children((0..count).map(|ix| {
                 let weight = dot_weight(ix, position);
-                let states: Vec<State> = (ix == page).then_some(State::Selected).into_iter().collect();
+                let states: Vec<State> = (ix == page)
+                    .then_some(State::Selected)
+                    .into_iter()
+                    .collect();
                 div()
                     .debug_selector(move || format!("carousel-dot-{ix}"))
                     .flex_none()

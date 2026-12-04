@@ -10,12 +10,29 @@ use crate::test_support::{a11y_node, open_still as harness, redraw_with_sheet};
 #[test]
 fn the_offset_topping_the_value_picks_the_colour() {
     let shuffled = [DEFAULT_OFFSETS[2], DEFAULT_OFFSETS[0], DEFAULT_OFFSETS[1]];
-    let rows: [(&str, f32, &[LevelOffset], Option<Option<Status>>); 7] = [
-        ("empty is low", 0., &DEFAULT_OFFSETS, Some(Some(Status::Warning))),
-        ("at low's top", 0.25, &DEFAULT_OFFSETS, Some(Some(Status::Warning))),
+    // (name, fraction, offsets, the level's status: `None` for no level, `Some(None)` for the accent)
+    type Row<'a> = (&'a str, f32, &'a [LevelOffset], Option<Option<Status>>);
+    let rows: [Row; 7] = [
+        (
+            "empty is low",
+            0.,
+            &DEFAULT_OFFSETS,
+            Some(Some(Status::Warning)),
+        ),
+        (
+            "at low's top",
+            0.25,
+            &DEFAULT_OFFSETS,
+            Some(Some(Status::Warning)),
+        ),
         ("just past low: high", 0.26, &DEFAULT_OFFSETS, Some(None)),
         ("at high's top", 0.75, &DEFAULT_OFFSETS, Some(None)),
-        ("past high: full", 0.9, &DEFAULT_OFFSETS, Some(Some(Status::Success))),
+        (
+            "past high: full",
+            0.9,
+            &DEFAULT_OFFSETS,
+            Some(Some(Status::Success)),
+        ),
         ("order given does not matter", 0.5, &shuffled, Some(None)),
         ("no offsets", 0.5, &[], None),
     ];
@@ -63,7 +80,10 @@ fn it_is_a_meter_and_draws_blocks(cx: &mut TestAppContext) {
     assert_eq!(node.min_numeric_value(), Some(0.));
     assert_eq!(node.max_numeric_value(), Some(5.));
     assert_eq!(node.value(), Some("3 of 5"));
-    assert!(cx.debug_bounds("level-bar-block-4").is_some(), "five blocks");
+    assert!(
+        cx.debug_bounds("level-bar-block-4").is_some(),
+        "five blocks"
+    );
     assert!(cx.debug_bounds("level-bar-block-5").is_none(), "only five");
 }
 
@@ -83,7 +103,11 @@ fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         "root"
     );
     let fill = cx_.debug_bounds("level-bar-fill").expect("fill");
-    assert_eq!((fill.size.height, fill.size.width), (px(4.), px(100.)), "part, half");
+    assert_eq!(
+        (fill.size.height, fill.size.width),
+        (px(4.), px(100.)),
+        "part, half"
+    );
 
     let rows = [
         ("the sheet's row", false, px(6.)),
