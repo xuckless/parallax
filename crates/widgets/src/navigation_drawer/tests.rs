@@ -11,6 +11,7 @@ use gpui::{
 
 use super::*;
 use crate::{
+    State,
     button::tests::{press, tap},
     tabs::tests::settle,
     test_support::{a11y_node, init_with_theme, redraw_with_sheet},

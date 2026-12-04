@@ -16,10 +16,10 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement,
-    Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, RenderOnce, Role,
-    ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
-    Window, accesskit, div, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, FontWeight,
+    InteractiveElement, Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render,
+    RenderOnce, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
+    StyleRefinement, Styled, Window, accesskit, div, prelude::FluentBuilder as _, px, relative,
 };
 use parallax_motion::{
     Motion, Transition,
@@ -33,7 +33,7 @@ use crate::{
     glass::scroll_edge_material,
     ink::pressable,
     part_draw::{ring_overlay, ring_style},
-    part_style::{apply_part, ring_and_press},
+    part_style::{Pointer, apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     tabs::Activation,
@@ -41,7 +41,7 @@ use crate::{
     theme_tokens::{MaterialExt as _, TabBarShape},
 };
 
-type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+pub(crate) type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A tab bar's pieces, for [`TabBar::part`] and [`TabBar::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +83,130 @@ impl TabBarLayout {
             TabBarLayout::Bottom => false,
             TabBarLayout::Rail | TabBarLayout::WideRail(_) => true,
         }
+    }
+}
+
+/// How an item stands: its icon over its label (a bar, a rail, a collapsed wide rail) or beside it (an expanded wide
+/// rail). Chosen once from the [`TabBarLayout`]; each piece of an item matches on it.
+#[derive(Clone, Copy)]
+enum ItemLayout {
+    Stacked,
+    Beside,
+}
+
+/// One destination of a [`TabBar`] or a [`crate::NavigationDrawer`]: what both rows share, so their semantics and
+/// states never drift apart. A tab node with its name, description, selection and place in the set; one roving Tab
+/// stop; a click that selects; ink by selection; the focus ring, the part's rows and the press ink.
+pub(crate) struct Destination<'a, P> {
+    pub(crate) id: SharedString,
+    pub(crate) label: SharedString,
+    pub(crate) description: Option<SharedString>,
+    pub(crate) ix: usize,
+    pub(crate) count: usize,
+    pub(crate) selected: bool,
+    pub(crate) disabled: bool,
+    pub(crate) handle: FocusHandle,
+    pub(crate) tab_stop: bool,
+    pub(crate) on_select: Option<SelectHandler>,
+    /// The row's and its focus ring's corner radius.
+    pub(crate) corner: Pixels,
+    pub(crate) parts: &'a StyleSheet<P>,
+    pub(crate) part: P,
+    /// The pressed and hovered looks under the part's rows (none on a disabled destination).
+    pub(crate) press: Option<StyleRefinement>,
+    pub(crate) hover: Option<StyleRefinement>,
+}
+
+impl<P: Copy + Eq> Destination<'_, P> {
+    /// The row. `content` lays it out and adds its children, given the destination's states for its own parts; the
+    /// focus ring, the part's rows and the ink go on top.
+    pub(crate) fn render(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+        content: impl FnOnce(Stateful<Div>, &[State]) -> Stateful<Div>,
+    ) -> AnyElement {
+        let Destination {
+            id,
+            label,
+            description,
+            ix,
+            count,
+            selected,
+            disabled,
+            handle,
+            tab_stop,
+            on_select,
+            corner,
+            parts,
+            part,
+            press,
+            hover,
+        } = self;
+        let states: Vec<State> = [
+            selected.then_some(State::Selected),
+            disabled.then_some(State::Disabled),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let colors = cx.theme().colors;
+        let ink = match (disabled, selected) {
+            (true, _) => colors.muted_foreground.opacity(0.5),
+            (false, true) => colors.foreground,
+            (false, false) => colors.muted_foreground,
+        };
+        let overlay = ring_overlay(
+            gpui::ElementId::Name(format!("{id}-ring").into()),
+            &handle,
+            corner,
+            true,
+            window,
+            cx,
+        );
+        let pointer: Vec<_> = ring_and_press(ring_style(cx.theme(), overlay.is_some()), press)
+            .into_iter()
+            .chain(hover.map(|hover| (State::Hovered, Pointer::Hover, hover)))
+            .collect();
+        let focused = handle.is_focused(window);
+        let row = div()
+            .id(id.clone())
+            .accessibility_id(id.clone())
+            .role(Role::Tab)
+            .aria_label(label)
+            .when_some(description, |this, description| {
+                this.aria_description(description)
+            })
+            .aria_selected(selected)
+            .aria_position_in_set(ix + 1)
+            .aria_size_of_set(count)
+            .relative()
+            .text_color(ink)
+            .rounded(corner)
+            // A disabled destination keeps focus it already has, so the roving stop is not lost.
+            .when(!disabled || focused, |this| {
+                this.track_focus(&handle.tab_index(0).tab_stop(tab_stop))
+            })
+            .when(!disabled, |this| {
+                this.when_some(on_select, |this, on_select| {
+                    this.on_click(move |_, window, cx| on_select(ix, window, cx))
+                })
+            });
+        content(row, &states)
+            .children(overlay)
+            .map(|this| apply_part(parts, part, this, &states, &pointer, None))
+            .map(|this| {
+                pressable(
+                    this,
+                    gpui::ElementId::Name(format!("{id}-ink").into()),
+                    None,
+                    focused,
+                    window,
+                    cx,
+                )
+            })
+            .a11y_disabled(disabled)
+            .into_any_element()
     }
 }
 
@@ -398,11 +522,20 @@ impl RenderOnce for TabBar {
         let start_inset = if rtl { safe.right } else { safe.left };
         let rail = self.layout.is_rail();
         // A wide rail's expansion, which its width follows; each item's layout follows the target at once.
-        let (spread_target, wide_expanded) = match self.layout {
-            TabBarLayout::WideRail(expansion) => {
-                (expansion.progress(), expansion == Expansion::Expanded)
-            }
-            TabBarLayout::Bottom | TabBarLayout::Rail => (0., false),
+        let (spread_target, item_layout) = match self.layout {
+            TabBarLayout::WideRail(expansion) => (
+                expansion.progress(),
+                match expansion {
+                    Expansion::Expanded => ItemLayout::Beside,
+                    Expansion::Collapsed => ItemLayout::Stacked,
+                },
+            ),
+            TabBarLayout::Bottom | TabBarLayout::Rail => (0., ItemLayout::Stacked),
+        };
+        // (icon box width, its height, the label's text role) per item layout.
+        let (icon_width, icon_height, label_role) = match item_layout {
+            ItemLayout::Stacked => (nav.item_indicator_width, nav.item_indicator_height, caption),
+            ItemLayout::Beside => (nav.icon_size, nav.icon_size, wide_label),
         };
         let floating = match (rail, nav.tab_bar_shape) {
             (
@@ -487,175 +620,134 @@ impl RenderOnce for TabBar {
             .enumerate()
             .map(|(ix, item)| {
                 let selected = self.selected == Some(ix);
-                let id: SharedString = format!("{}-item-{ix}", self.id).into();
-                let states: Vec<State> = [
-                    selected.then_some(State::Selected),
-                    item.disabled.then_some(State::Disabled),
-                ]
-                .into_iter()
-                .flatten()
-                .collect();
-                let overlay = ring_overlay(
-                    gpui::ElementId::Name(format!("{}-ring-{ix}", self.id).into()),
-                    &handles[ix],
-                    radius.md,
-                    true,
-                    window,
-                    cx,
-                );
-                let pointer = ring_and_press(
-                    ring_style(cx.theme(), overlay.is_some()),
-                    (!item.disabled).then(|| StyleRefinement::default().opacity(0.7)),
-                );
-                let handle = handles[ix].clone();
-                let tracked = !item.disabled || handle.is_focused(window);
-                let ink = match (item.disabled, selected) {
-                    (true, _) => colors.muted_foreground.opacity(0.5),
-                    (false, true) => colors.foreground,
-                    (false, false) => colors.muted_foreground,
-                };
                 let pill_width = match selected {
                     true => nav.item_indicator_width * grown,
                     false => px(0.),
                 };
-                let pill = selected.then(|| {
-                    div()
-                        .debug_selector(|| "tab-bar-indicator".into())
-                        .absolute()
-                        .top(px(0.))
-                        .map(|this| match wide_expanded {
-                            // Behind the icon and its label: the whole item, growing from its centre.
-                            true => this
-                                .left(relative((1. - grown) / 2.))
-                                .w(relative(grown))
-                                .h_full(),
-                            false => this
-                                .left((nav.item_indicator_width - pill_width) / 2.)
-                                .w(pill_width)
-                                .h(nav.item_indicator_height),
-                        })
-                        .rounded(radius.full)
-                        .bg(colors.secondary_active)
-                        .refine_style(&parts.resolve(TabBarPart::Indicator, &states))
-                });
-                let (icon_pill, item_pill) = match wide_expanded {
-                    true => (None, pill),
-                    false => (pill, None),
-                };
-                let badge = item.badge.map(|badge| {
-                    div()
-                        .absolute()
-                        .top(px(0.))
-                        .right(size.overlay_offset)
-                        .min_w(nav.badge_size)
-                        .h(nav.badge_size)
-                        .px(size.overlay_offset)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(radius.full)
-                        .bg(colors.danger)
-                        .text_color(colors.danger_foreground)
-                        .typeset(badge_role, scale)
-                        .child(badge)
-                        .refine_style(&parts.resolve(TabBarPart::Badge, &states))
-                });
-                let icon = div()
-                    .relative()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .map(|this| match wide_expanded {
-                        true => this.size(nav.icon_size),
-                        false => this
-                            .w(nav.item_indicator_width)
-                            .h(nav.item_indicator_height),
-                    })
-                    .children(icon_pill)
-                    .child(
+                let badge = item.badge;
+                let icon = item.icon;
+                let item_label = item.label.clone();
+                Destination {
+                    id: format!("{}-item-{ix}", self.id).into(),
+                    label: item.label,
+                    description: item.badge_label,
+                    ix,
+                    count,
+                    selected,
+                    disabled: item.disabled,
+                    handle: handles[ix].clone(),
+                    tab_stop: stop == Some(ix),
+                    on_select: on_select.clone(),
+                    corner: radius.md,
+                    parts,
+                    part: TabBarPart::Item,
+                    press: (!item.disabled).then(|| StyleRefinement::default().opacity(0.7)),
+                    hover: None,
+                }
+                .render(window, cx, |row, states| {
+                    let pill = selected.then(|| {
                         div()
-                            .relative()
+                            .debug_selector(|| "tab-bar-indicator".into())
+                            .absolute()
+                            .top(px(0.))
+                            .rounded(radius.full)
+                            .bg(colors.secondary_active)
+                    });
+                    let (icon_pill, item_pill) = match item_layout {
+                        ItemLayout::Stacked => (
+                            pill.map(|pill| {
+                                pill.left((nav.item_indicator_width - pill_width) / 2.)
+                                    .w(pill_width)
+                                    .h(nav.item_indicator_height)
+                            }),
+                            None,
+                        ),
+                        // Behind the icon and its label: the whole item, growing from its centre.
+                        ItemLayout::Beside => (
+                            None,
+                            pill.map(|pill| {
+                                pill.left(relative((1. - grown) / 2.))
+                                    .w(relative(grown))
+                                    .h_full()
+                            }),
+                        ),
+                    };
+                    let indicator = |pill: Option<Div>| {
+                        pill.map(|pill| {
+                            pill.refine_style(&parts.resolve(TabBarPart::Indicator, states))
+                        })
+                    };
+                    let badge = badge.map(|badge| {
+                        div()
+                            .absolute()
+                            .top(px(0.))
+                            .right(size.overlay_offset)
+                            .min_w(nav.badge_size)
+                            .h(nav.badge_size)
+                            .px(size.overlay_offset)
                             .flex()
                             .items_center()
                             .justify_center()
-                            .size(nav.icon_size)
-                            .children(item.icon),
-                    )
-                    .children(badge)
-                    .refine_style(&parts.resolve(TabBarPart::Icon, &states));
-                let label = div()
-                    .typeset(
-                        match wide_expanded {
-                            true => wide_label,
-                            false => caption,
-                        },
-                        scale,
-                    )
-                    .when(selected, |this| this.font_weight(FontWeight::SEMIBOLD))
-                    .child(item.label.clone())
-                    .refine_style(&parts.resolve(TabBarPart::Label, &states));
-                let on_select = on_select.clone();
-                div()
-                    .id(id.clone())
-                    .accessibility_id(id.clone())
-                    .role(Role::Tab)
-                    .aria_label(item.label)
-                    .when_some(item.badge_label, |this, label| this.aria_description(label))
-                    .aria_selected(selected)
-                    .aria_position_in_set(ix + 1)
-                    .aria_size_of_set(count)
-                    .flex()
-                    .items_center()
-                    .map(|this| match wide_expanded {
-                        true => this
-                            .relative()
-                            .justify_start()
-                            .gap(WIDE_ICON_LABEL_GAP)
-                            .h(WIDE_ITEM_HEIGHT)
-                            .px(WIDE_ITEM_PADDING),
-                        false => this.flex_col().justify_center().gap(size.overlay_offset),
-                    })
-                    .map(|this| match (rail, floating) {
-                        (true, _) => this,
-                        (false, None) => this.flex_1().flex_basis(Pixels::ZERO),
-                        (false, Some((_, item_width, _))) => {
-                            this.flex_none().w(item_width).h_full()
-                        }
-                    })
-                    .min_w(size.min_touch_target)
-                    .min_h(size.min_touch_target)
-                    .py(size.overlay_offset)
-                    .text_color(ink)
-                    .rounded(radius.md)
-                    .border(size.focus_ring_width)
-                    .border_color(gpui::transparent_black())
-                    .when(tracked, |this| {
-                        this.track_focus(&handle.tab_index(0).tab_stop(stop == Some(ix)))
-                    })
-                    .when(!item.disabled, |this| {
-                        this.when_some(on_select, |this, on_select| {
-                            this.on_click(move |_, window, cx| on_select(ix, window, cx))
-                        })
-                    })
-                    .children(item_pill)
-                    .child(icon)
-                    .child(label)
-                    .when(overlay.is_some(), |this| this.relative())
-                    .children(overlay)
-                    .map(|this| apply_part(parts, TabBarPart::Item, this, &states, &pointer, None))
-                    .map(|this| {
-                        pressable(
-                            this,
-                            gpui::ElementId::Name(format!("{id}-ink").into()),
-                            None,
-                            handles[ix].is_focused(window),
-                            window,
-                            cx,
+                            .rounded(radius.full)
+                            .bg(colors.danger)
+                            .text_color(colors.danger_foreground)
+                            .typeset(badge_role, scale)
+                            .child(badge)
+                            .refine_style(&parts.resolve(TabBarPart::Badge, states))
+                    });
+                    let icon = div()
+                        .relative()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .w(icon_width)
+                        .h(icon_height)
+                        .children(indicator(icon_pill))
+                        .child(
+                            div()
+                                .relative()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(nav.icon_size)
+                                .children(icon),
                         )
-                    })
-                    .a11y_disabled(item.disabled)
-                    .into_any_element()
+                        .children(badge)
+                        .refine_style(&parts.resolve(TabBarPart::Icon, states));
+                    let label = div()
+                        .typeset(label_role, scale)
+                        .when(selected, |this| this.font_weight(FontWeight::SEMIBOLD))
+                        .child(item_label)
+                        .refine_style(&parts.resolve(TabBarPart::Label, states));
+                    row.flex()
+                        .items_center()
+                        .map(|this| match item_layout {
+                            ItemLayout::Stacked => {
+                                this.flex_col().justify_center().gap(size.overlay_offset)
+                            }
+                            ItemLayout::Beside => this
+                                .justify_start()
+                                .gap(WIDE_ICON_LABEL_GAP)
+                                .h(WIDE_ITEM_HEIGHT)
+                                .px(WIDE_ITEM_PADDING),
+                        })
+                        .map(|this| match (rail, floating) {
+                            (true, _) => this,
+                            (false, None) => this.flex_1().flex_basis(Pixels::ZERO),
+                            (false, Some((_, item_width, _))) => {
+                                this.flex_none().w(item_width).h_full()
+                            }
+                        })
+                        .min_w(size.min_touch_target)
+                        .min_h(size.min_touch_target)
+                        .py(size.overlay_offset)
+                        .border(size.focus_ring_width)
+                        .border_color(gpui::transparent_black())
+                        .children(indicator(item_pill))
+                        .child(icon)
+                        .child(label)
+                })
             })
             .collect();
 
@@ -695,9 +787,9 @@ impl RenderOnce for TabBar {
                 // A rail: a column of items from the top, at the start edge, inside the start safe area.
                 (true, _) => this
                     .flex_col()
-                    .map(|this| match wide_expanded {
-                        true => this.items_start().px(WIDE_RAIL_PADDING),
-                        false => this.items_center(),
+                    .map(|this| match item_layout {
+                        ItemLayout::Beside => this.items_start().px(WIDE_RAIL_PADDING),
+                        ItemLayout::Stacked => this.items_center(),
                     })
                     .gap(size.overlay_padding)
                     .size_full()
