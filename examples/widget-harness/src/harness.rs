@@ -1049,6 +1049,8 @@ impl Harness {
     pub fn set_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         self.go_live(cx);
         self.page = page;
+        // The new widget reports its own parts on its first paint; a subject without a hook shows none.
+        self.parts.clear();
         self.d.canvas = notes::load(&self.widget());
         self.d.report = None;
         self.d.reports.clear();
