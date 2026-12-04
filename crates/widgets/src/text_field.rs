@@ -41,7 +41,6 @@ use parallax_ext::text_formatter::{TextEditingValue, limit_length};
 use parallax_ext::text_selection::{
     Field, Input, Lines, Selection, TextLayout, TextSelection, TextVisibility,
 };
-use parallax_motion::Motion;
 use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_behaviour};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -172,7 +171,7 @@ pub struct TextField {
     outline: Tracked<Hsla>,
     error_opacity: Tracked<f32>,
     /// G8: the floating label's progress, 0 resting inside the field, 1 on the border.
-    floated: Motion<f32>,
+    floated: Tracked<f32>,
     /// Flutter's selection gestures and overlay; `None` where the platform selects natively (iOS).
     selection_ui: Option<TextSelection>,
     /// The text last drawn (the shown text: masked when secure), `None` while the placeholder shows.
@@ -254,7 +253,7 @@ impl TextField {
             blink,
             outline: Tracked::at(outline, reduce_motion),
             error_opacity: Tracked::at(0., reduce_motion),
-            floated: Motion::new(0.).with_reduce_motion(reduce_motion),
+            floated: Tracked::at(0., reduce_motion),
             selection_ui: behaviour.and_then(|behaviour| TextSelection::for_behaviour(&behaviour)),
             last_layout: None,
             last_bounds: None,
@@ -592,7 +591,7 @@ impl TextField {
             LabelPlacement::Floating { .. }
         ) && self.label.is_some();
         let placeholder_opacity = match label_floats {
-            true => self.floated.value(),
+            true => self.floated.motion.value(),
             false => 1.,
         };
         PartLooks {
@@ -1476,8 +1475,8 @@ impl Render for TextField {
         ) && self.label.is_some();
         let lifted = focused || !self.content.is_empty();
         self.floated
-            .to(f32::from(u8::from(lifted)), motion.focus_ring.clone());
-        let float = self.floated.sample(window, cx);
+            .aim(f32::from(u8::from(lifted)), &motion.focus_ring, true);
+        let float = self.floated.motion.sample(window, cx);
         let mut field = div()
             .id(ElementId::Name(self.id.clone()))
             .accessibility_id(self.id.clone());
