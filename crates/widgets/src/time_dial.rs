@@ -490,6 +490,12 @@ pub(crate) fn key_move(
     })
 }
 
+/// The screen reader's step actions on the toggles and the face: (action, steps).
+const STEP_ACTIONS: [(AccessibleAction, i32); 2] = [
+    (AccessibleAction::Increment, 1),
+    (AccessibleAction::Decrement, -1),
+];
+
 /// What holds the hand.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Gesture {
@@ -510,8 +516,6 @@ pub struct TimeDialState {
     radius: Motion<f32>,
     gesture: Gesture,
     face: Option<gpui::Bounds<Pixels>>,
-    /// The hand's transition from the last render, `None` before it (the hand then lands at once).
-    hand: Option<Transition>,
     focus: FocusHandle,
 }
 
@@ -533,17 +537,16 @@ impl TimeDialState {
             radius: Motion::new(1.).with_reduce_motion(reduce),
             gesture: Gesture::Idle,
             face: None,
-            hand: None,
             focus: cx.focus_handle(),
         };
-        state.turn_hand();
+        state.turn_hand(None);
         state
     }
 
     /// Counts hours on `hour_cycle`: one ring of 12 with AM/PM, or two rings of 24.
     pub fn hour_cycle(mut self, hour_cycle: HourCycle) -> Self {
         self.cycle = hour_cycle;
-        self.turn_hand();
+        self.turn_hand(None);
         self
     }
 
@@ -557,19 +560,30 @@ impl TimeDialState {
         self.mode
     }
 
-    /// Sets the time (whole minutes); the hand turns to it.
-    pub fn set_time(&mut self, time: Time, cx: &mut Context<Self>) {
+    /// Sets the time (whole minutes); the hand turns to it on `transition` (a dial's is
+    /// [`TimeDialMotion::hand`]).
+    pub fn set_time(
+        &mut self,
+        time: Time,
+        transition: impl Into<Transition>,
+        cx: &mut Context<Self>,
+    ) {
         self.change(time, cx);
-        self.turn_hand();
+        self.turn_hand(Some(transition.into()));
     }
 
-    /// Picks the hour or the minute; the hand turns to it.
-    pub fn set_mode(&mut self, mode: DialMode, cx: &mut Context<Self>) {
+    /// Picks the hour or the minute; the hand turns to it on `transition` (a dial's is [`TimeDialMotion::hand`]).
+    pub fn set_mode(
+        &mut self,
+        mode: DialMode,
+        transition: impl Into<Transition>,
+        cx: &mut Context<Self>,
+    ) {
         if mode != self.mode {
             self.mode = mode;
             cx.emit(TimeDialEvent::ModeChanged(mode));
         }
-        self.turn_hand();
+        self.turn_hand(Some(transition.into()));
         cx.notify();
     }
 
@@ -582,11 +596,12 @@ impl TimeDialState {
         cx.notify();
     }
 
-    /// `_animateTo` the time's angle and radius: from the nearest turn of where the hand is.
-    fn turn_hand(&mut self) {
+    /// `_animateTo` the time's angle and radius on `hand`, from the nearest turn of where the hand is; `None` lands
+    /// at once (before the first render, when no dial has given its transition).
+    fn turn_hand(&mut self, hand: Option<Transition>) {
         let target = theta_for_time(self.time, self.mode);
         let target_radius = radius_for_time(self.time, self.mode, self.cycle);
-        match self.hand.clone() {
+        match hand {
             Some(hand) => {
                 let theta = self.theta.value() as f64;
                 let begin = animation_start(target, theta, theta - TWO_PI, theta + TWO_PI);
@@ -649,7 +664,7 @@ impl TimeDialState {
 
     /// The pointer lifts at `at`: a tap picks the rounded value (`_handleTapUp`), a drag keeps its own
     /// (`_handlePanEnd`); either way an hour pick moves on to the minutes (`onHourSelected`).
-    fn release(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+    fn release(&mut self, at: Point<Pixels>, hand: Transition, cx: &mut Context<Self>) {
         match self.gesture {
             Gesture::Idle => return,
             Gesture::Pressed { .. } => self.pan(at, true, cx),
@@ -657,9 +672,9 @@ impl TimeDialState {
         }
         self.gesture = Gesture::Idle;
         match self.mode {
-            DialMode::Hour => self.set_mode(DialMode::Minute, cx),
+            DialMode::Hour => self.set_mode(DialMode::Minute, hand, cx),
             DialMode::Minute => {
-                self.turn_hand();
+                self.turn_hand(Some(hand));
                 cx.notify();
             }
         }
@@ -740,7 +755,6 @@ impl RenderOnce for TimeDial {
         let scale = cx.text_scale_factor().min(2.);
         let state = self.state.clone();
         let (time, mode, cycle, theta, radius, gesture, face, focus) = state.update(cx, |s, cx| {
-            s.hand = Some(hand.clone());
             let theta = s.theta.sample(window, cx) as f64;
             let radius = s.radius.sample(window, cx) as f64;
             (
@@ -776,14 +790,21 @@ impl RenderOnce for TimeDial {
         }
         .into();
 
+        // Increment and Decrement on a toggle (its mode) or the face (the mode it shows): one step
+        // (`_DialHourControl`'s and `_DialMinuteControl`'s semantics actions).
+        let step_action = |step_mode: DialMode, by: i32| {
+            let (state, hand) = (state.clone(), hand.clone());
+            move |_: Option<&gpui::accesskit::ActionData>, _: &mut Window, cx: &mut App| {
+                state.update(cx, |s, cx| {
+                    let next = step(s.time, step_mode, s.cycle, by);
+                    s.set_time(next, hand.clone(), cx);
+                });
+            }
+        };
+
         // The header: each toggle a button picking its mode, stepped by screen readers.
         let toggle = |toggle_mode: DialMode, part: TimeDialPart, name: &'static str| {
-            let (select, inc, dec) = (state.clone(), state.clone(), state.clone());
-            let (select_hand, step_hand) = (hand.clone(), hand.clone());
-            let actions: [(AccessibleAction, i32, Entity<TimeDialState>); 2] = [
-                (AccessibleAction::Increment, 1, inc),
-                (AccessibleAction::Decrement, -1, dec),
-            ];
+            let (select, select_hand) = (state.clone(), hand.clone());
             let button = Button::new((self.id.clone(), name))
                 .debug_selector(move || format!("time-dial-{name}"))
                 .variant(ButtonVariant::Secondary)
@@ -802,24 +823,12 @@ impl RenderOnce for TimeDial {
                         .then(&parts.forward(part, ButtonPart::Surface)),
                 )
                 .on_click(move |_, _, cx| {
-                    let hand = select_hand.clone();
-                    select.update(cx, |s, cx| {
-                        s.hand = Some(hand);
-                        s.set_mode(toggle_mode, cx)
-                    });
+                    select.update(cx, |s, cx| s.set_mode(toggle_mode, select_hand.clone(), cx));
                 });
-            actions
+            STEP_ACTIONS
                 .into_iter()
-                .fold(button, |button, (action, by, state)| {
-                    let hand = step_hand.clone();
-                    button.on_a11y_action(action, move |_, _, cx| {
-                        let hand = hand.clone();
-                        state.update(cx, |s, cx| {
-                            s.hand = Some(hand);
-                            let next = step(s.time, toggle_mode, s.cycle, by);
-                            s.set_time(next, cx);
-                        });
-                    })
+                .fold(button, |button, (action, by)| {
+                    button.on_a11y_action(action, step_action(toggle_mode, by))
                 })
         };
         let separator = div()
@@ -1035,11 +1044,7 @@ impl RenderOnce for TimeDial {
             state.clone(),
             state.clone(),
         );
-        let key_hand = hand.clone();
-        let face_actions: [(AccessibleAction, i32); 2] = [
-            (AccessibleAction::Increment, 1),
-            (AccessibleAction::Decrement, -1),
-        ];
+        let (key_hand, up_hand, up_out_hand) = (hand.clone(), hand.clone(), hand.clone());
         let face_el = div()
             .id((self.id.clone(), "face"))
             .debug_selector(|| "time-dial-face".into())
@@ -1090,13 +1095,11 @@ impl RenderOnce for TimeDial {
                 if event.keystroke.modifiers.modified() {
                     return;
                 }
-                let hand = key_hand.clone();
                 keys.update(cx, |s, cx| {
                     let key = event.keystroke.key.as_str();
                     if let Some((next, next_mode)) = key_move(key, s.time, s.mode, s.cycle) {
-                        s.hand = Some(hand);
                         s.change(next, cx);
-                        s.set_mode(next_mode, cx);
+                        s.set_mode(next_mode, key_hand.clone(), cx);
                         cx.stop_propagation();
                     }
                 });
@@ -1107,23 +1110,17 @@ impl RenderOnce for TimeDial {
                 });
             })
             .on_mouse_up(MouseButton::Left, move |event, _, cx| {
-                up.update(cx, |s, cx| s.release(event.position, cx));
+                up.update(cx, |s, cx| s.release(event.position, up_hand.clone(), cx));
             })
             .on_mouse_up_out(MouseButton::Left, move |event, _, cx| {
-                up_out.update(cx, |s, cx| s.release(event.position, cx));
+                up_out.update(cx, |s, cx| {
+                    s.release(event.position, up_out_hand.clone(), cx)
+                });
             });
-        let face_el = face_actions
+        let face_el = STEP_ACTIONS
             .into_iter()
             .fold(face_el, |face_el, (action, by)| {
-                let (state, hand) = (state.clone(), hand.clone());
-                face_el.on_a11y_action(action, move |_, _, cx| {
-                    let hand = hand.clone();
-                    state.update(cx, |s, cx| {
-                        s.hand = Some(hand);
-                        let next = step(s.time, s.mode, s.cycle, by);
-                        s.set_time(next, cx);
-                    });
-                })
+                face_el.on_a11y_action(action, step_action(mode, by))
             });
         let face_el = apply_part(
             &parts,

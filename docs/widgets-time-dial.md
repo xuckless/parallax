@@ -27,8 +27,9 @@ period. The time is whole minutes.
 | Hour or minute toggle | That mode |
 | AM / PM | That period (`_togglePeriod`) |
 
-`set_time` and `set_mode` change it from code; `TimeDialEvent::Changed` and `ModeChanged` report both. The hand turns
-on `theme.motion.toggle` (`TimeDial::motion` changes it); before the first render it lands at once.
+`set_time` and `set_mode` change it from code, the hand turning on the transition they are given;
+`TimeDialEvent::Changed` and `ModeChanged` report both. The dial's own turns run on `TimeDialMotion::hand`
+(`theme.motion.toggle`; `TimeDial::motion` changes it); a new state's hand, or one given a new hour cycle, lands at once.
 
 Screen readers: a group named by the time ("9:30 AM", Flutter's header label) holding the toggles, buttons named
 "Select hours" and "Select minutes", pressed in their mode, valued by what they show and taking Increment and
