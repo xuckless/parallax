@@ -446,6 +446,8 @@ impl RenderOnce for ButtonGroup {
         let rtl = LayoutDirection::global(cx).is_rtl();
         let (gap, grows) = self.kind.layout();
         let (group_role, item_role, toggles) = self.selection.roles();
+        // A single choice's chosen item asks nothing: choosing it again changes nothing.
+        let single = matches!(self.selection, ButtonGroupSelection::Single(_));
 
         let count = self.items.len();
         let disabled: Vec<bool> = self.items.iter().map(|item| item.disabled).collect();
@@ -555,7 +557,7 @@ impl RenderOnce for ButtonGroup {
                     .tab_stop(stop == Some(ix))
                     .flex_grow(1.)
                     .parts(defaults.then(&forwarded))
-                    .when(!(chosen && item_role == Role::RadioButton), |b| {
+                    .when(!(chosen && single), |b| {
                         b.when_some(on_select.clone(), |b, on_select| {
                             b.on_click(move |_, window, cx| on_select(ix, window, cx))
                         })
