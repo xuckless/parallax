@@ -25,10 +25,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
   time, snapping on a spring by Flutter's `PageScrollPhysics`, Left/Right/Home/End, dots following the position;
   `theme.styles.carousel`.
+- `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
 - `parallax-presets`: every look but the neutral one styles the six widgets above from its own colours and radius;
   Donux draws the expander row as a boxed-list row.
 
 ### Changed
+
+- `parallax-presets`: the Donux (GNOME) look is measured from GNOME 51's own widgets (GTK 4.24.2, libadwaita
+  1.10.0): buttons radius 9 with bold labels and GNOME's hover and press fills, the 46 × 26 switch, 20 check boxes
+  and radios, 8 progress and level bars, 54 list rows, the 46 header bar, popovers and menus radius 15, the 300 wide
+  alert, GNOME's scrim, toast and banner colours, the type ramp and libadwaita's springs
+  ([presets-donux.md](docs/presets-donux.md)).
 
 - `parallax-presets`: the liquid27 (iOS 27) and laptop-liquid27 (macOS 27) looks are measured from the OS's own
   controls: sizes, colours, corners, glass and motion ([presets-liquid27.md](docs/presets-liquid27.md),
