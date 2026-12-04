@@ -535,6 +535,15 @@ enum Gesture {
     Dragging,
 }
 
+/// Where a held pointer lifted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lift {
+    /// On the face, at this point.
+    Face(Point<Pixels>),
+    /// Off the face, or outside the window.
+    Outside,
+}
+
 /// A time dial's time, mode and hand, held in an `Entity` the app keeps.
 pub struct TimeDialState {
     time: Time,
@@ -690,13 +699,19 @@ impl TimeDialState {
         }
     }
 
-    /// The pointer lifts at `at`: a tap picks the rounded value (`_handleTapUp`), a drag keeps its own
-    /// (`_handlePanEnd`); either way an hour pick moves on to the minutes (`onHourSelected`).
-    fn release(&mut self, at: Point<Pixels>, hand: Transition, cx: &mut Context<Self>) {
-        match self.gesture {
-            Gesture::Idle => return,
-            Gesture::Pressed { .. } => self.pan(at, true, cx),
-            Gesture::Dragging => {}
+    /// The pointer lifts: a tap on the face picks the rounded value (`_handleTapUp`), a drag keeps its own
+    /// (`_handlePanEnd`); either way an hour pick moves on to the minutes (`onHourSelected`). A press lifted off the
+    /// face (or outside the window) without dragging is no tap: it only lets go.
+    fn release(&mut self, lift: Lift, hand: Transition, cx: &mut Context<Self>) {
+        match (self.gesture, lift) {
+            (Gesture::Idle, Lift::Face(_) | Lift::Outside) => return,
+            (Gesture::Pressed { .. }, Lift::Outside) => {
+                self.gesture = Gesture::Idle;
+                cx.notify();
+                return;
+            }
+            (Gesture::Pressed { .. }, Lift::Face(at)) => self.pan(at, true, cx),
+            (Gesture::Dragging, Lift::Face(_) | Lift::Outside) => {}
         }
         self.gesture = Gesture::Idle;
         let next = dial_row(self.mode, self.cycle).next.unwrap_or(self.mode);
@@ -1131,16 +1146,19 @@ impl RenderOnce for TimeDial {
                 });
             })
             .on_mouse_down(MouseButton::Left, move |event, _, cx| {
-                down.update(cx, |s, _| {
-                    s.gesture = Gesture::Pressed { at: event.position }
+                down.update(cx, |s, cx| {
+                    s.gesture = Gesture::Pressed { at: event.position };
+                    cx.notify();
                 });
             })
             .on_mouse_up(MouseButton::Left, move |event, _, cx| {
-                up.update(cx, |s, cx| s.release(event.position, up_hand.clone(), cx));
+                up.update(cx, |s, cx| {
+                    s.release(Lift::Face(event.position), up_hand.clone(), cx)
+                });
             })
-            .on_mouse_up_out(MouseButton::Left, move |event, _, cx| {
+            .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
                 up_out.update(cx, |s, cx| {
-                    s.release(event.position, up_out_hand.clone(), cx)
+                    s.release(Lift::Outside, up_out_hand.clone(), cx)
                 });
             });
         let face_el = STEP_ACTIONS

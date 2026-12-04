@@ -707,6 +707,54 @@ fn taps_drags_keys_and_toggles_pick_the_time(cx: &mut TestAppContext) {
     );
 }
 
+/// A press shows `Pressed` until the pointer lifts; lifted off the face (or outside the window) without a drag it is no
+/// tap. (name, lift offset from the centre, the time and mode after)
+#[gpui::test]
+fn a_press_lifted_off_the_face_lets_go(cx: &mut TestAppContext) {
+    let rows = [
+        (
+            "lifted on the face: a tap on 3",
+            (px(51.), px(0.)),
+            (time(3, 30, 0, 0), DialMode::Minute),
+        ),
+        (
+            "lifted beside the face: no tap",
+            (px(200.), px(0.)),
+            (time(9, 30, 0, 0), DialMode::Hour),
+        ),
+        (
+            "lifted outside the window: no tap",
+            (px(900.), px(900.)),
+            (time(9, 30, 0, 0), DialMode::Hour),
+        ),
+    ];
+    for (name, (dx, dy), after) in rows {
+        let (cx, state, _) = harness(cx, None);
+        let c = cx
+            .debug_bounds("time-dial-face")
+            .expect("the face")
+            .center();
+        cx.simulate_mouse_down(
+            point(c.x + px(50.), c.y),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        let pressed = state.read_with(cx, |s, _| s.gesture);
+        assert!(
+            matches!(pressed, Gesture::Pressed { .. }),
+            "{name}: pressed"
+        );
+        cx.simulate_mouse_up(
+            point(c.x + dx, c.y + dy),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        draw(cx);
+        let got = state.read_with(cx, |s, _| (s.time(), s.mode(), s.gesture));
+        assert_eq!(got, (after.0, after.1, Gesture::Idle), "{name}");
+    }
+}
+
 /// The picker's group named by the time; the toggles are buttons named by their mode, pressed in it and valued by
 /// what they show; AM and PM are toggle buttons; the face is a slider in the current mode.
 #[gpui::test]
