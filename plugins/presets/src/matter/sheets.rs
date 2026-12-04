@@ -47,7 +47,7 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
         .progress
         .part(ProgressPart::Track, |s| s.rounded_full())
         .part(ProgressPart::Indicator, |s| s.rounded_full());
-    // Outlined text field: radius 4, outline 1 -> 3 focused (OutlinedTextFieldTokens). measure: height 56.
+    // Outlined text field: radius 4, outline 1 -> 3 focused (OutlinedTextFieldTokens), TextFieldDefaults MinHeight 56.
     s.text_field = s
         .text_field
         .part(TextFieldPart::Field, |s| {
@@ -69,7 +69,7 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
     s.menu = s
         .menu
         .part(MenuPart::Surface, |s| s.rounded(px(4.)))
-        .part(MenuPart::Item, |s| s.h(px(48.))); // measure: item height
+        .part(MenuPart::Item, |s| s.h(px(48.))); // Menu.kt DropdownMenuItemDefaultMinHeight
     s.dialog = s.dialog.variant(Presentation::Center, |s| {
         s.part(DialogPart::Surface, |s| {
             s.rounded(px(28.))

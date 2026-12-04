@@ -81,11 +81,11 @@ fn text() -> parallax::widgets::TextTokens {
 
 /// Expressive button sizes (small 32 = XS, medium 40 = S, large 56 = M), switch, check, slider and navigation sizes.
 fn sizes(t: &mut Theme) {
-    // (size, height, padding_x, gap, icon): Expressive button sizes XS, S, M. measure: heights, padding and gap (not in
-    // the fetched tokens; from the parity table); the icon sizes are ButtonDefaults', also unfetched.
+    // (size, height, padding_x, gap, icon): ButtonXSmall / Small / Medium tokens (ContainerHeight 32 / 40 / 56,
+    // Leading/TrailingSpace Space150 / 200 / 300 = 12 / 16 / 24, IconLabelSpace 4 / 8 / 8, IconSize 20 / 20 / 24).
     let rows = [
         (ControlSize::Small, 32., 12., 4., 20.),
-        (ControlSize::Medium, 40., 24., 8., 20.),
+        (ControlSize::Medium, 40., 16., 8., 20.),
         (ControlSize::Large, 56., 24., 8., 24.),
     ];
     for (size, height, padding_x, gap, icon) in rows {
@@ -98,12 +98,13 @@ fn sizes(t: &mut Theme) {
     t.size.border_width = px(1.);
     t.size.focus_ring_width = px(3.);
     t.size.overlay_padding = px(8.);
-    // measure: dialog width (DialogTokens has no width; Compose min 280, max 560).
-    t.size.dialogs.width = px(312.);
+    // AlertDialog.kt DialogMinWidth 280 (max 560). Menu.kt: menu width 112 to 280, item min height 48.
+    t.size.dialogs.width = px(280.);
+    t.size.menu_max_width = px(280.);
     // PlainTooltipTokens MaxWidth.
     t.size.tooltip_max_width = px(320.);
     // SwitchTokens: track 52 x 32. Checkbox 18 box, mark 2 stroke. SliderTokens: track 16, handle 44 high.
-    // measure: the check mark's size and the switch thumb's inset (parts.switch_thumb sizes the thumb).
+    // measure: the check mark's size (CheckboxTokens has the 18 box and 18 icon only) and the switch thumb's inset (parts.switch_thumb sizes the thumb).
     for toggle in &mut t.size.toggles {
         toggle.indicator = px(18.);
         toggle.mark = px(12.);
@@ -115,14 +116,15 @@ fn sizes(t: &mut Theme) {
         toggle.slider_thumb = px(44.);
     }
     let nav = &mut t.size.nav;
-    // measure: app bar heights (64 small, 112 medium; no fetched token).
+    // AppBarSmall / Large tokens ContainerHeight 64 / 152 (medium is 112).
     nav.app_bar_height = px(64.);
-    nav.large_title_height = px(112.);
+    nav.large_title_height = px(152.);
     // NavigationBarTokens ContainerHeight 64 (TallContainerHeight is 80).
     nav.tab_bar_height = px(64.);
     nav.rail_width = px(80.);
-    // measure: the indicator pill (64 x 32) and the segmented height (40).
-    nav.item_indicator_width = px(64.);
+    // NavigationBarVerticalItemTokens ActiveIndicator 56 x 32; OutlinedSegmentedButtonTokens ContainerHeight 40.
+    // measure: the bar item's own pill width (64 in the parity table) and the badge size.
+    nav.item_indicator_width = px(56.);
     nav.item_indicator_height = px(32.);
     nav.badge_size = px(16.);
     nav.tab_height = px(48.);
@@ -161,8 +163,8 @@ fn parts(t: &mut Theme) {
     p.switch_thumb.pressed = Some(px(28.));
     p.switch_thumb.icon = true;
     p.check.draw_in = true;
-    // SliderTokens: stop indicator 4. measure: the gap round the handle (6); LinearProgressIndicatorTokens'
-    // TrackActiveSpace is 4, and `track.gap` is one value: needs a progress gap of its own.
+    // SliderTokens: stop indicator 4, handle padding Space75 = 6. LinearProgressIndicatorTokens TrackActiveSpace is
+    // Space50 = 4, and `track.gap` is one value: the widgets need a progress gap of its own.
     p.track.gap = px(6.);
     p.track.stop_size = px(4.);
     p.track.value_label = true;
