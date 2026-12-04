@@ -7,7 +7,7 @@ use parallax::widgets::radio::elastic::{
 };
 use parallax::widgets::slider::elastic::{Part, elastic_font};
 
-use crate::choice_subject::{ChoiceSubject, Row, Spec, state, tap};
+use crate::choice_subject::{ChoiceSubject, Row, Spec, centred, state, tap};
 use crate::subject::{DynSubject, Registered};
 
 const LABELS: [&str; 3] = ["Small", "Medium", "Large"];
@@ -109,7 +109,16 @@ const SPEC: Spec<RadioModel> = Spec {
     rows: &ROWS,
     graphed: ("radio-1", "dot-1"),
     value: |m| m.value.map_or("none".into(), |i| LABELS[i].to_lowercase()),
-    checks: |_: &[Part]| Vec::new(),
+    checks: |parts: &[Part]| {
+        centred(
+            parts,
+            &[
+                ("dot-0", "radio-0"),
+                ("dot-1", "radio-1"),
+                ("dot-2", "radio-2"),
+            ],
+        )
+    },
     variants: &[],
     variant: |_, m| m.clone(),
 };

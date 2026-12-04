@@ -7,7 +7,7 @@ use parallax::widgets::split_button::elastic::{
     self as sp, ElasticSplitButton, MAIN, MENU, SplitInput, SplitMetrics, SplitModel, SplitTuning,
 };
 
-use crate::choice_subject::{ChoiceSubject, Row, Spec, state, tap};
+use crate::choice_subject::{ChoiceSubject, Row, Spec, centred, state, tap};
 use crate::subject::{DynSubject, Registered};
 
 const LABEL: &str = "Save";
@@ -122,7 +122,7 @@ const SPEC: Spec<SplitModel> = Spec {
     rows: &ROWS,
     graphed: ("menu", "chevron"),
     value: |m| if m.value.open { "open" } else { "closed" }.into(),
-    checks: |_: &[Part]| Vec::new(),
+    checks: |parts: &[Part]| centred(parts, &[("chevron", "menu"), ("main-label", "main")]),
     variants: &[],
     variant: |_, m| m.clone(),
 };

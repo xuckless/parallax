@@ -20,7 +20,6 @@ mod global_state;
 pub mod layout_direction;
 mod measure;
 pub mod choice_kit;
-pub mod icons;
 pub mod popup;
 pub mod positioner;
 pub mod root;

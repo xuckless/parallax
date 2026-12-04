@@ -45,14 +45,6 @@ pub struct ChoiceBase {
     pub repeat_every: f32,
     /// Least contrast for the state's parts (WCAG 1.4.11 non-text contrast 3:1).
     pub contrast: f32,
-    /// The button's label font size, px (the elastic button's 15, so a group's buttons match a lone one).
-    pub button_font: f32,
-    /// The owner's button height (.ur-publish 52): the button's radius and padding are its ratios of this.
-    pub design_h: f32,
-    /// The owner's button corner radius on `design_h` (14).
-    pub design_radius: f32,
-    /// The owner's button side padding on `design_h` (22).
-    pub design_pad: f32,
 }
 
 impl ChoiceBase {
@@ -73,10 +65,6 @@ impl ChoiceBase {
         repeat_delay: 0.4,
         repeat_every: 0.06,
         contrast: 3.,
-        button_font: 15.,
-        design_h: 52.,
-        design_radius: 14.,
-        design_pad: 22.,
     };
 }
 
@@ -92,10 +80,14 @@ macro_rules! rows {
     ($($part:literal, $name:literal, $value:expr, $formula:literal, $reason:literal, $when:ident, $measure:expr;)*) => {
         vec![$($crate::slider::elastic::rule(
             $part, $name, $value, $formula, $reason, $crate::slider::elastic::When::$when, $measure,
-        )),*]
+        ).tol($crate::choice_kit::TOL)),*]
     };
 }
 pub(crate) use rows;
+
+/// How far a measured row may be from its value before the report goes red: half a pixel (the owner's rule for the
+/// passed Button; whole-pixel rows and text positions alike).
+pub const TOL: f32 = 0.5;
 
 /// A choice widget's motion: springs advanced in fixed steps up to a clock time, driven by timed inputs. Clone it to
 /// replay from a point. The harness records the inputs and replays them through these methods.
@@ -335,14 +327,74 @@ pub fn paint_ring(
     width: f32,
     color: Hsla,
 ) {
+    paint_ring_corners(window, b, scale, [radius; 4], width, color);
+}
+
+/// The focus ring with a radius per corner `[top-left, top-right, bottom-right, bottom-left]`: concentric with a
+/// shape whose corners differ (a button in a group).
+pub fn paint_ring_corners(
+    window: &mut Window,
+    b: &Bounds<f32>,
+    scale: f32,
+    radii: [f32; 4],
+    width: f32,
+    color: Hsla,
+) {
+    let [top_left, top_right, bottom_right, bottom_left] = radii.map(px);
     window.paint_quad(gpui::quad(
         logical(b, scale),
-        Corners::all(px(radius)),
+        Corners {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        },
         gpui::transparent_black(),
         gpui::Edges::all(px((width * scale).round() / scale)),
         color,
         gpui::BorderStyle::Solid,
     ));
+}
+
+/// A smooth anti-aliased disc: centre and diameter in logical px, any diameter (no snapping, so a growing dot
+/// never steps). At a whole-pixel diameter about a whole-pixel centre it lands on whole pixels.
+pub fn paint_disc(window: &mut Window, centre: Point<Pixels>, diameter: f32, color: Hsla) {
+    let r = diameter / 2.;
+    if r <= 0. {
+        return;
+    }
+    let mut path = PathBuilder::fill();
+    let n = 64;
+    let at = |i: usize| {
+        let a = i as f32 / n as f32 * std::f32::consts::TAU;
+        point(centre.x + px(r * a.cos()), centre.y + px(r * a.sin()))
+    };
+    path.move_to(at(0));
+    for i in 1..n {
+        path.line_to(at(i));
+    }
+    path.close();
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// Draws icon `paths` (the 24 grid, from `parallax-icons`) in the `slot` square: `size` px, its stroke `stroke` px
+/// whatever the size (the icon crate scales a grid stroke by size/24).
+pub fn paint_icon(
+    window: &mut Window,
+    paths: &[Vec<parallax_icons::Seg>],
+    slot: Bounds<Pixels>,
+    size: f32,
+    stroke: f32,
+    color: Hsla,
+) {
+    let style = parallax_icons::IconStyle {
+        size: px(size),
+        stroke: stroke * 24. / size,
+        ..Default::default()
+    };
+    parallax_icons::paint_paths(paths, slot, &style, color, window);
 }
 
 /// Strokes `points` (logical px) as one polyline with round caps and joins: the marks and glyphs, drawn as paths.

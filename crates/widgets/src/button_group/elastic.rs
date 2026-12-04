@@ -17,13 +17,14 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
+use crate::button::elastic::{ButtonBase, ButtonMetrics};
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_ring, paint_text, rows,
-    shape, wire,
+    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_ring_corners,
+    paint_text, rows, shape, wire,
 };
 use crate::radio::elastic::MAX;
 use crate::slider::elastic::{
-    Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
+    Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, rect, spring_for,
 };
 use crate::switch::elastic::{Paints, mix};
 
@@ -56,19 +57,22 @@ pub enum Mode {
 pub struct GroupMetrics {
     /// The base numbers these were derived from.
     pub base: ChoiceBase,
+    /// The elastic button's metrics (derived from this base's grid unit and target): the group's height, radius,
+    /// padding, font, label row, ring and icon slot are these fields, never a copy of the numbers.
+    pub button: ButtonMetrics,
     /// Button height: T = 44, the touch target.
     pub height: f32,
-    /// The group's outer corner radius: even(T·14/52) = 12, the elastic button's.
+    /// The group's outer corner radius: the elastic button's (12).
     pub radius: f32,
     /// The corner radius where two buttons join: 2u = 4.
     pub inner: f32,
-    /// Side padding: even(T·22/52) = 18, the elastic button's.
+    /// Side padding: the elastic button's (18).
     pub pad: f32,
     /// Gap between buttons: u = 2.
     pub gap: f32,
-    /// Label font size: the button's 15.
+    /// Label font size: the elastic button's (15).
     pub font: f32,
-    /// Label row height: even(font·√2) = 22.
+    /// Label row height: the elastic button's (22).
     pub label_row: f32,
     /// Focus ring width: u = 2.
     pub ring_w: f32,
@@ -79,18 +83,24 @@ pub struct GroupMetrics {
 impl GroupMetrics {
     /// Every size from `b`.
     pub const fn derive(b: ChoiceBase) -> Self {
-        let k = b.target / b.design_h;
+        let bm = ButtonMetrics::derive(ButtonBase {
+            u: b.u,
+            target: b.target,
+            line: b.line,
+            ..ButtonBase::DEFAULT
+        });
         Self {
             base: b,
-            height: b.target,
-            radius: even_const(b.design_radius * k),
+            button: bm,
+            height: bm.height,
+            radius: bm.radius,
             inner: 2. * b.u,
-            pad: even_const(b.design_pad * k),
+            pad: bm.pad,
             gap: b.u,
-            font: b.button_font,
-            label_row: even_const(b.button_font * b.line),
-            ring_w: b.u,
-            ring_gap: 2. * b.u,
+            font: bm.font,
+            label_row: bm.label_row,
+            ring_w: bm.ring_w,
+            ring_gap: bm.ring_gap,
         }
     }
 
@@ -168,17 +178,13 @@ pub struct ElasticButtonGroupTokens {
 /// The button group's geometry table (measured on buttons 0 and 1).
 pub fn geometry(m: &GroupMetrics, t: &GroupTuning) -> Vec<Rule> {
     let b = &m.base;
-    rows! {
+    let mut table = matches_button(m, "button-0", Some("label-0"));
+    table.extend(rows! {
         "base", "u (grid unit)", b.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x (shared with the switch).", Spec, M::None;
         "base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum). Every button is a full-height target.", Spec, M::None;
-        "button", "button height", m.height, "h = T", "The elastic button's height: a group's buttons match a lone one.", Always, M::Height("button-0");
-        "button", "outer radius", m.radius, "even(T · 14/52) = 12", "The elastic button's radius (the owner's 14 on 52). Only the group's outer corners take it. Avoid #1 (no pill), #16 (no squircle), #8 (no border).", Spec, M::None;
         "button", "inner radius", m.inner, "2u = 4", "Where buttons join the corners tighten (Material 3's connected group: 4 dp), so the group reads as one shape cut in pieces.", Spec, M::None;
-        "button", "side padding", m.pad, "even(T · 22/52) = 18", "The elastic button's padding (the owner's 22 on 52); a button is its label plus this on both sides, at least T wide.", Spec, M::None;
         "button", "minimum width", m.height, "w ≥ T", "Fitts: a short label never makes a target narrower than 44.", Spec, M::None;
         "button", "gap", m.gap, "u = 2", "A strip of the page between buttons rather than a divider (owner's Avoid #6); one grid unit.", Always, M::Distance(("button-0", Side::Right), ("button-1", Side::Left));
-        "label", "font size", m.font, "font = 15", "The elastic button's label (the owner's 15 px). Avoid #4: no negative kerning; Avoid #18/#20: sentence case, no period.", Spec, M::None;
-        "label", "label row", m.label_row, "even(font·√2) = 22", "Inside the 1.3–1.5 UI line-height band, on an even pixel; the elastic button's.", Always, M::Height("label-0");
         "label", "label centred on button", 0., "label_cy − button_cy = 0", "One centre line.", Always, M::Distance(("button-0", Side::CentreY), ("label-0", Side::CentreY));
         "ring", "focus ring offset", m.ring(), "button_top − ring_top = gap + width = 2u + u", "The switch's and the button's ring. Keyboard focus only (WCAG 2.4.7). The ring slides between buttons.", Always, M::Distance(("ring", Side::Top), ("button-0", Side::Top));
         "ring", "focus ring height", m.height + 2. * m.ring(), "T + 2·(gap + width)", "Concentric with the button.", Always, M::Height("ring");
@@ -190,7 +196,34 @@ pub fn geometry(m: &GroupMetrics, t: &GroupTuning) -> Vec<Rule> {
         "motion", "exit spring", t.settle_exit.0, "k = (5.83/(0.8·t))²", "Encouraged #1: exits about 20% faster than entrances.", Spec, M::None;
         "motion", "press preview", t.preview, "1/φ³ toward the other role", "The press answers before the release. The elastic button's 0.97 scale is skipped: a group's buttons share edges on whole pixels, a scaled one would open a gap.", Spec, M::None;
         "motion", "action pulse", t.pulse, "1/φ² peak, ζ = 1", "Encouraged #8: an action confirms with a pulse of the fill that returns on its own; no overshoot.", Spec, M::None;
+    });
+    table
+}
+
+/// The rows "matches Button: <field>": every size a button-bearing widget shares with the elastic button, read
+/// from the button's own metrics (`m.button`). `height_of` and `label_of` name the parts measured against it.
+pub fn matches_button(
+    m: &GroupMetrics,
+    height_of: &'static str,
+    label_of: Option<&'static str>,
+) -> Vec<Rule> {
+    let b = &m.button;
+    let mut rows = rows! {
+        "button", "matches Button: height", b.height, "ButtonMetrics.height", "Passed by the owner: a lone button and this widget's buttons are one height.", Always, M::Height(height_of);
+        "button", "matches Button: radius", b.radius, "ButtonMetrics.radius", "The button's corner radius on the outer corners.", Spec, M::None;
+        "button", "matches Button: padding", b.pad, "ButtonMetrics.pad", "The button's side padding.", Spec, M::None;
+        "button", "matches Button: font", b.font, "ButtonMetrics.font", "The button's label size.", Spec, M::None;
+        "button", "matches Button: icon slot", b.icon, "ButtonMetrics.icon", "The button's icon box.", Spec, M::None;
+        "button", "matches Button: icon stroke", b.stroke, "ButtonMetrics.stroke", "The button's icon stroke.", Spec, M::None;
+        "button", "matches Button: ring width", b.ring_w, "ButtonMetrics.ring_w", "The button's focus ring width.", Spec, M::None;
+        "button", "matches Button: ring gap", b.ring_gap, "ButtonMetrics.ring_gap", "The button's focus ring gap.", Spec, M::None;
+    };
+    if let Some(label) = label_of {
+        rows.extend(rows! {
+            "button", "matches Button: label row", b.label_row, "ButtonMetrics.label_row", "The button's label line box.", Always, M::Height(label);
+        });
     }
+    rows
 }
 
 /// What the group holds, emitted on every activation.
@@ -478,6 +511,15 @@ pub fn corners(i: usize, n: usize, m: &GroupMetrics) -> [f32; 4] {
     [start, end, end, start]
 }
 
+/// The focus ring's corner radii at ring position `at` (buttons from the first): each button's corners plus the ring's
+/// reach, blended between two buttons as it slides, so the ring is concentric with the shape it is on.
+pub fn ring_corners(at: f32, n: usize, m: &GroupMetrics) -> [f32; 4] {
+    let at = at.clamp(0., (n - 1) as f32);
+    let (i, k) = (at.floor() as usize, at.fract());
+    let (a, b) = (corners(i, n, m), corners((i + 1).min(n - 1), n, m));
+    std::array::from_fn(|c| a[c] + (b[c] - a[c]) * k + m.ring())
+}
+
 /// The group's state entity.
 pub type GroupState = ChoiceState<GroupModel>;
 
@@ -625,11 +667,11 @@ impl RenderOnce for ElasticButtonGroup {
                             let at = NAMES.iter().position(|names| names.contains(&part.name));
                             // Part → how it is drawn: buttons and labels by index, the ring.
                             match (part.name, at) {
-                                ("ring", _) => paint_ring(
+                                ("ring", _) => paint_ring_corners(
                                     window,
                                     &part.bounds,
                                     s,
-                                    metrics.radius + metrics.ring(),
+                                    ring_corners(model.ring.x, n, &metrics),
                                     metrics.ring_w,
                                     paints.ring,
                                 ),

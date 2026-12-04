@@ -7,7 +7,7 @@ use parallax::widgets::checkbox::elastic::{
 };
 use parallax::widgets::slider::elastic::{Part, elastic_font};
 
-use crate::choice_subject::{ChoiceSubject, Row, Spec, state, tap};
+use crate::choice_subject::{ChoiceSubject, Row, Spec, centred, state, tap};
 use crate::subject::{DynSubject, Registered};
 
 const LABEL: &str = "Remember me";
@@ -106,7 +106,7 @@ const SPEC: Spec<CheckModel> = Spec {
     rows: &ROWS,
     graphed: ("box", "mark"),
     value: |m| format!("{:?}", m.value).to_lowercase(),
-    checks: |_: &[Part]| Vec::new(),
+    checks: |parts: &[Part]| centred(parts, &[("mark", "box"), ("label", "box")]),
     variants: &[],
     variant: |_, m| m.clone(),
 };

@@ -198,3 +198,29 @@ pub fn state<M: Motion>(
 pub fn tap<I: Copy>(t: f64, down: I, up: I) -> [(f64, I); 2] {
     [(t, down), (t + 0.08, up)]
 }
+
+/// A problem string for each of `pairs` (inner, outer) drawn whose centres differ by more than half a pixel, on
+/// either axis: the shared "centred in" check of the choice widgets.
+pub fn centred(parts: &[Part], pairs: &[(&str, &str)]) -> Vec<String> {
+    let find = |name: &str| parts.iter().find(|p| p.name == name && p.opacity > 0.);
+    let mid = |p: &Part| {
+        (
+            p.bounds.origin.x + p.bounds.size.width / 2.,
+            p.bounds.origin.y + p.bounds.size.height / 2.,
+        )
+    };
+    let mut out = Vec::new();
+    for (inner, outer) in pairs {
+        if let (Some(a), Some(b)) = (find(inner), find(outer)) {
+            let (a, b) = (mid(a), mid(b));
+            for (axis, d) in [("x", a.0 - b.0), ("y", a.1 - b.1)] {
+                if d.abs() > 0.5 {
+                    out.push(format!(
+                        "{inner} off-centre in {outer} by {d:+.2} px ({axis})"
+                    ));
+                }
+            }
+        }
+    }
+    out
+}

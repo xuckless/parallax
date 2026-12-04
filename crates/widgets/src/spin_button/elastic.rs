@@ -17,12 +17,11 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
-use crate::button_group::elastic::{GroupMetrics, GroupTuning};
+use crate::button_group::elastic::{GroupMetrics, GroupTuning, matches_button};
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_ring, paint_text, rows,
-    shape, stroke_round, wire,
+    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_icon, paint_ring,
+    paint_text, rows, shape, wire,
 };
-use crate::icons::choice::{MINUS, PLUS_BAR};
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
 };
@@ -42,25 +41,22 @@ pub struct SpinMetrics {
     pub stepper_w: f32,
     /// The value field's width: even(T·φ) = 72, room for three digits at 15 px.
     pub field_w: f32,
-    /// The icon slot: even(font · 4/3) = 20, the elastic button's.
+    /// The icon slot: the elastic button's (20).
     pub icon: f32,
-    /// The plus and minus glyph box inside the slot: even(icon · 0.6) = 12.
-    pub glyph: f32,
-    /// The glyphs' stroke: u = 2.
+    /// The glyphs' stroke: the elastic button's (2).
     pub stroke: f32,
 }
 
 impl SpinMetrics {
     /// Every size from `b`.
     pub const fn derive(b: ChoiceBase) -> Self {
-        let icon = even_const(b.button_font * 4. / 3.);
+        let group = GroupMetrics::derive(b);
         Self {
-            group: GroupMetrics::derive(b),
+            group,
             stepper_w: b.target,
             field_w: even_const(b.target * b.phi),
-            icon,
-            glyph: even_const(icon * 0.6),
-            stroke: b.u,
+            icon: group.button.icon,
+            stroke: group.button.stroke,
         }
     }
 
@@ -134,23 +130,21 @@ pub struct ElasticSpinTokens {
 pub fn geometry(m: &SpinMetrics, t: &SpinTuning) -> Vec<Rule> {
     let g = &m.group;
     let b = &g.base;
-    rows! {
+    let mut table = matches_button(g, "minus", None);
+    table.extend(rows! {
         "base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum). Both steppers are full-height targets.", Spec, M::None;
         "stepper", "stepper width", m.stepper_w, "w = T", "A square target of the button's height.", Always, M::Width("minus");
-        "stepper", "stepper height", g.height, "h = T", "The elastic button's height, as the button group's.", Always, M::Height("minus");
         "stepper", "plus matches minus", m.stepper_w, "w = T", "Both steppers are one size.", Always, M::Width("plus");
-        "stepper", "outer radius", g.radius, "even(T · 14/52) = 12", "The elastic button's radius on the control's outer corners; 2u = 4 where the field joins a stepper (the button group's rule). Avoid #1, #16, #8.", Spec, M::None;
         "stepper", "gap to field", g.gap, "u = 2", "The button group's 2 px strip of the page, no divider (owner's Avoid #6).", Always, M::Distance(("minus", Side::Right), ("value", Side::Left));
         "stepper", "gap to field (plus)", g.gap, "u = 2", "As the minus side: the field sits in the middle.", Always, M::Distance(("value", Side::Right), ("plus", Side::Left));
         "value", "field width", m.field_w, "even(T·φ) = even(71.2)", "Golden ratio of the target: room for three tabular digits at 15 px. Fixed whatever the value: the control never changes size.", Always, M::Width("value");
         "value", "field height", g.height, "h = T", "As the steppers.", Always, M::Height("value");
         "value", "digit row", g.label_row, "even(font·√2) = 22 (rolls through the field's clip)", "Inside the 1.3–1.5 UI line-height band. Two rows a field-height apart slide through the clip, so a digit enters as the old one leaves and nothing jumps; tabular digits (owner's Avoid #17) keep the width still.", Spec, M::None;
-        "icon", "icon slot", m.icon, "even(15 · 4/3) = 20", "The elastic button's icon box: one fixed slot per stepper; the glyph never moves in it.", Always, M::Width("minus-icon");
+        "icon", "icon slot", m.icon, "ButtonMetrics.icon = 20", "The elastic button's icon box: one fixed slot per stepper; the glyph never moves in it.", Always, M::Width("minus-icon");
         "icon", "minus slot centre x", 0., "slot_cx − stepper_cx = 0", "The slot's centre is constant across phases (owner's pattern, the Button).", Always, M::Distance(("minus", Side::CentreX), ("minus-icon", Side::CentreX));
         "icon", "minus slot centre y", 0., "slot_cy − stepper_cy = 0", "As x.", Always, M::Distance(("minus", Side::CentreY), ("minus-icon", Side::CentreY));
         "icon", "plus slot centre x", 0., "slot_cx − stepper_cx = 0", "As the minus.", Always, M::Distance(("plus", Side::CentreX), ("plus-icon", Side::CentreX));
         "icon", "plus slot centre y", 0., "slot_cy − stepper_cy = 0", "As the minus.", Always, M::Distance(("plus", Side::CentreY), ("plus-icon", Side::CentreY));
-        "icon", "glyph", m.glyph, "even(slot · 0.6) = 12; stroke u = 2", "The plus is the minus and one more bar on the same centre; round caps. Optical centring on the keyline box.", Spec, M::None;
         "ring", "focus ring offset", g.ring(), "control_left − ring_left = gap + width = 2u + u", "The switch's ring, around the whole control (one focus stop, WAI-ARIA spin button). Keyboard focus only (WCAG 2.4.7).", Always, M::Distance(("ring", Side::Left), ("minus", Side::Left));
         "colour", "contrast", b.contrast, "cells: secondary; digits: foreground; a pressed stepper moves toward primary; an unavailable one toward muted", "WCAG 1.4.3 4.5:1 for digits and glyphs on their fills (disabled is exempt). Avoid #7: states by colour role, never opacity.", Spec, M::None;
         "motion", "morph, never teleport", 0., "the value, each stepper's fill and availability are springs", "Owner's baseline: a change rolls the digits; reaching a limit fades the stepper to the muted role; an interruption retargets from the current value and velocity.", Spec, M::None;
@@ -158,7 +152,11 @@ pub fn geometry(m: &SpinMetrics, t: &SpinTuning) -> Vec<Rule> {
         "motion", "press preview", t.group.preview, "1/φ³ toward the on role", "The button group's: the press answers at once (no 0.97 scale: cells share edges on whole pixels).", Spec, M::None;
         "motion", "repeat delay", t.repeat_delay, "0.4 s", "React Aria `useSpinButton`: hold this long before the repeat starts.", Spec, M::None;
         "motion", "repeat interval", t.repeat_every, "0.06 s", "React Aria `useSpinButton`: a step every 60 ms while held.", Spec, M::None;
-    }
+        "value", "digits slot", g.label_row, "label row, centred in the field", "The digits roll inside one fixed slot the field's width: its size and centre never change with the value (the owner's pattern: fixed slot, content moves inside).", Always, M::Height("digits");
+        "value", "digits centred x", 0., "digits_cx − field_cx = 0", "Fixed slot, centred.", Always, M::Distance(("value", Side::CentreX), ("digits", Side::CentreX));
+        "value", "digits centred y", 0., "digits_cy − field_cy = 0", "Fixed slot, centred.", Always, M::Distance(("value", Side::CentreY), ("digits", Side::CentreY));
+    });
+    table
 }
 
 /// Whether a stepper is held, and when its next repeat is due.
@@ -434,6 +432,16 @@ pub fn spin_parts(frame: &Frame) -> Vec<Part> {
         cell("minus", left, sw),
         cell("value", field, fw),
         cell("plus", plus, sw),
+        Part {
+            name: "digits",
+            bounds: rect(
+                field,
+                cy - even(g.label_row * s) / 2.,
+                fw,
+                even(g.label_row * s),
+            ),
+            opacity: 1.,
+        },
         slot("minus-icon", left),
         slot("plus-icon", plus),
     ]
@@ -509,6 +517,7 @@ impl RenderOnce for ElasticSpinButton {
         let colours = cx.theme().colors;
         let paints = Paints::of(cx, disabled, g.base.contrast);
         let font = elastic_font(window, cx);
+        let icons = cx.theme().parts.icons.set.clone();
         let (label, width, on_parts) = (self.label.clone(), self.width, self.on_parts);
         let height = g.height + 2. * g.ring();
         let paint_state = state.clone();
@@ -645,26 +654,14 @@ impl RenderOnce for ElasticSpinButton {
                                 }
                                 "minus-icon" | "plus-icon" => {
                                     let plus = part.name == "plus-icon";
-                                    let colour = glyph_colour(usize::from(plus));
-                                    let (cx0, cy0) = (
-                                        f32::from(b.origin.x + b.size.width / 2.),
-                                        f32::from(b.origin.y + b.size.height / 2.),
-                                    );
-                                    let bar = |bar: &[(f32, f32); 2]| -> Vec<_> {
-                                        bar.iter()
-                                            .map(|(x, y)| {
-                                                point(
-                                                    px(cx0 + (x - 0.5) * metrics.glyph),
-                                                    px(cy0 + (y - 0.5) * metrics.glyph),
-                                                )
-                                            })
-                                            .collect()
-                                    };
-                                    stroke_round(window, &bar(&MINUS), metrics.stroke, colour);
-                                    if plus {
-                                        stroke_round(
+                                    let name = if plus { "plus" } else { "minus" };
+                                    if let Some(paths) = icons.get(name) {
+                                        let colour = glyph_colour(usize::from(plus));
+                                        paint_icon(
                                             window,
-                                            &bar(&PLUS_BAR),
+                                            paths,
+                                            b,
+                                            metrics.icon,
                                             metrics.stroke,
                                             colour,
                                         );
