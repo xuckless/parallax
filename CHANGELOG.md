@@ -11,6 +11,12 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
 ### Added
 
+- HDR (fork patch 0160, docs/hdr.md): `WindowOptions::dynamic_range` (`DynamicRange::Standard` by default, or
+  `High`) opts a window into a float surface. `Background::brightness(f32)` makes a fill brighter than white
+  (linear light, 1.0 by default; an SDR window clamps it). `Window::hdr_headroom()` says how far past white the
+  window can show now. Metal draws `High` windows to an `RGBA16Float` extended sRGB EDR layer on macOS and iOS, with
+  headroom from the screen. Test support: `TestWindow::set_display_headroom`,
+  `MetalRenderer::new_headless_with_range` and `render_scene_to_rgba_f32`.
 - Backdrop materials (fork patch 0150, docs/material.md): `div().backdrop(BackdropMaterial::glass())` draws glass or
   frost from what is behind an element, under its background. `BackdropMaterial` has `glass()`, `clear()` and
   `frosted(radius)` plus `const fn` setters, with rows from the owner's glass shader (private). How much draws comes
