@@ -1,0 +1,864 @@
+Subject: Many windows on one web page (islands), each asleep while out of view
+
+What: gpui_web opens any number of top-level windows, each on its own canvas, so a page can hold GPUI "islands"
+in its HTML (the Figma and Linear pattern).
+- `open_window` no longer fails with `AlreadyOpen` or `ReopeningUnsupported` (both variants are gone). The first
+  window takes the canvas graphics initialization made; each later one gets a new canvas (`islands.rs`
+  `later_window_graphics`): a surface on the shared WebGPU device, or on WebGL2, whose device draws only into its
+  own canvas (wgpu-hal presents through the adapter's GL context), its own context, made at once because
+  wgpu-core's adapter and device requests are ready futures.
+- Each canvas is tagged `data-gpui-window="<window id>"`; `gpui_web::window_canvas(handle)` finds it so the app
+  can move it into the element the window belongs in. Each window keeps its own input listeners, IME mirror,
+  resize observer and accessibility host (`A11yHostWindow` gains `window`, so a host can keep DOM ids unique);
+  closing one removes its canvas and frees them.
+- A window whose canvas is out of view (an IntersectionObserver, 64 px margin) sleeps: the frames GPUI asks for,
+  resize renders included, are owed, not drawn, and the owed frame draws when it returns (`island_state.rs`
+  `next`). GPUI hears it hidden and inactive (`status`: visible = the page shows and the canvas is in view;
+  active = also the page is active and the window holds the focus).
+- `Platform::active_window` follows focus: the last window clicked (pointerdown) or focused (its IME mirror), as
+  a desktop's key window; a window opened with `focus` takes it (`Islands`). The window losing it hears after the
+  open returns, as GPUI's app is busy opening.
+
+Why: a docs page, a homepage or a gallery shows many live GPUI views between its HTML, each live in view and
+costing nothing out of view. Upstream gpui_web (Zed main, 2026-12-03) allows one window per page.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-web/Cargo.toml b/gpui-pre-web/Cargo.toml
+index 2b925fc..a0268c5 100644
+--- a/gpui-pre-web/Cargo.toml
++++ b/gpui-pre-web/Cargo.toml
+@@ -155,6 +155,9 @@ features = [
+     "IdleRequestOptions",
+     "ImageData",
+     "InputEvent",
++    "IntersectionObserver",
++    "IntersectionObserverEntry",
++    "IntersectionObserverInit",
+     "KeyboardEvent",
+     "Location",
+     "MediaQueryList",
+diff --git a/gpui-pre-web/src/a11y_host.rs b/gpui-pre-web/src/a11y_host.rs
+index 0f89262..d1e0127 100644
+--- a/gpui-pre-web/src/a11y_host.rs
++++ b/gpui-pre-web/src/a11y_host.rs
+@@ -8,6 +8,8 @@ use std::rc::Rc;
+ /// box) and the element GPUI's keyboard listeners sit on (the IME mirror), so key events that land on the host's
+ /// focused elements can reach GPUI.
+ pub struct A11yHostWindow {
++    /// The window served: a page may hold many (islands.rs), so ids the host puts in the DOM name it.
++    pub window: gpui::AnyWindowHandle,
+     pub canvas: web_sys::HtmlCanvasElement,
+     pub key_target: web_sys::EventTarget,
+     /// The browser's OS (`navigator`), as gpui_web reads it.
+diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+index 16e0053..6f41d52 100644
+--- a/gpui-pre-web/src/events.rs
++++ b/gpui-pre-web/src/events.rs
+@@ -566,7 +566,7 @@ impl WebWindowInner {
+         let callback = wasm_bindgen::closure::Closure::once_into_js({
+             let this = Rc::clone(self);
+             move || {
+-                this.refresh_active_status();
++                this.refresh_status();
+             }
+         });
+         if let Err(error) = self
+@@ -1185,7 +1185,7 @@ impl WebWindowInner {
+                 if this.suppress_focus_status_events.get() {
+                     return;
+                 }
+-                this.refresh_active_status();
++                this.refresh_status();
+             },
+         )
+     }
+@@ -1199,7 +1199,7 @@ impl WebWindowInner {
+                 if this.suppress_focus_status_events.get() {
+                     return;
+                 }
+-                this.refresh_active_status();
++                this.refresh_status();
+             },
+         )
+     }
+diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+index 0c33526..33ed07a 100644
+--- a/gpui-pre-web/src/gpui_web.rs
++++ b/gpui-pre-web/src/gpui_web.rs
+@@ -1,7 +1,7 @@
+-//! GPUI's browser platform uses one document-owned canvas and supports one top-level window.
++//! GPUI's browser platform. Each top-level window draws into its own document-owned canvas, which
++//! the app may move anywhere in the page (`window_canvas`); windows out of view sleep (islands.rs).
+ //! Browser WebGPU is preferred by default, with an automatic WebGL2 fallback. Applications can
+-//! force either backend with `WebBackendPreference`. Opening a second top-level window, or
+-//! reopening one after it closes, returns `WebWindowError`.
++//! force either backend with `WebBackendPreference`.
+ 
+ #[cfg(target_family = "wasm")]
+ mod a11y_host;
+@@ -28,6 +28,10 @@ mod ime_mirror;
+ #[cfg(any(target_family = "wasm", test))]
+ mod ime_edit_range;
+ #[cfg(target_family = "wasm")]
++mod island_state;
++#[cfg(target_family = "wasm")]
++mod islands;
++#[cfg(target_family = "wasm")]
+ mod keyboard;
+ #[cfg(target_family = "wasm")]
+ mod key_char;
+@@ -70,6 +74,8 @@ pub use gpui_wgpu::WebBackendPreference;
+ #[cfg(target_family = "wasm")]
+ pub use http_client::{FetchCredentials, FetchHttpClient};
+ #[cfg(target_family = "wasm")]
++pub use islands::window_canvas;
++#[cfg(target_family = "wasm")]
+ pub use keyboard::WebKeyboardLayout;
+ #[cfg(target_family = "wasm")]
+ pub use logging::init_logging;
+diff --git a/gpui-pre-web/src/island_state.rs b/gpui-pre-web/src/island_state.rs
+new file mode 100644
+index 0000000..d6378f3
+--- /dev/null
++++ b/gpui-pre-web/src/island_state.rs
+@@ -0,0 +1,121 @@
++//! The pure part of islands (islands.rs): a window's frame loop while its canvas is in or out of view, and what it
++//! tells GPUI. Pure, so it is tested on any host (patch-test.sh's web-pure crate).
++
++use crate::page_lifecycle::PageState;
++use gpui::WindowVisibility;
++
++/// Whether this window holds the page's focus.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum Focus {
++    Here,
++    Elsewhere,
++}
++
++/// A window's canvas against the viewport (plus [`WAKE_MARGIN`]).
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum Sight {
++    InView,
++    /// Asleep: `frame_owed` once GPUI asked for a frame since.
++    OutOfView { frame_owed: bool },
++}
++
++/// What reaches a window's frame loop.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum SightEvent {
++    /// GPUI asked for a frame (its frame waker).
++    FrameWanted,
++    /// The canvas came into view.
++    Entered,
++    /// The canvas left the view.
++    Left,
++}
++
++/// Whether to ask the browser for an animation frame.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum FrameAction {
++    None,
++    Schedule,
++}
++
++/// The frame loop's transitions: (sight × event) → (next sight, action). Every pair is a row; a new event or sight
++/// adds its rows here.
++pub(crate) fn next(sight: Sight, event: SightEvent) -> (Sight, FrameAction) {
++    use FrameAction::{None as Nothing, Schedule};
++    use Sight::{InView, OutOfView};
++    use SightEvent::{Entered, FrameWanted, Left};
++    match (sight, event) {
++        (InView, FrameWanted) => (InView, Schedule),
++        (InView, Entered) => (InView, Nothing),
++        (InView, Left) => (OutOfView { frame_owed: false }, Nothing),
++        (OutOfView { .. }, FrameWanted) => (OutOfView { frame_owed: true }, Nothing),
++        (OutOfView { frame_owed: true }, Entered) => (InView, Schedule),
++        (OutOfView { frame_owed: false }, Entered) => (InView, Nothing),
++        (OutOfView { frame_owed }, Left) => (OutOfView { frame_owed }, Nothing),
++    }
++}
++
++/// What the window reports to GPUI: visible while the page shows and the canvas is in view; active while also the
++/// page is active (visible and focused) and this window holds the focus.
++pub(crate) fn status(page: PageState, sight: Sight, focus: Focus) -> (WindowVisibility, bool) {
++    let page_shows = match page {
++        PageState::Active | PageState::Passive => true,
++        PageState::Hidden | PageState::Frozen | PageState::Terminated => false,
++    };
++    let in_view = sight == Sight::InView;
++    let visibility = match page_shows && in_view {
++        true => WindowVisibility::Visible,
++        false => WindowVisibility::Hidden,
++    };
++    let active = page == PageState::Active && in_view && focus == Focus::Here;
++    (visibility, active)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use FrameAction::{None as Nothing, Schedule};
++    use Sight::{InView, OutOfView};
++    use SightEvent::{Entered, FrameWanted, Left};
++
++    #[test]
++    fn frame_loop() {
++        let rows: [(&str, Sight, SightEvent, Sight, FrameAction); 9] = [
++            ("in view: a wanted frame is drawn", InView, FrameWanted, InView, Schedule),
++            ("in view: entering again changes nothing", InView, Entered, InView, Nothing),
++            ("leaving sleeps, nothing owed", InView, Left, OutOfView { frame_owed: false }, Nothing),
++            ("asleep: a wanted frame is owed", OutOfView { frame_owed: false }, FrameWanted, OutOfView { frame_owed: true }, Nothing),
++            ("asleep: owed stays owed", OutOfView { frame_owed: true }, FrameWanted, OutOfView { frame_owed: true }, Nothing),
++            ("waking draws the owed frame", OutOfView { frame_owed: true }, Entered, InView, Schedule),
++            ("waking with nothing owed keeps the last frame", OutOfView { frame_owed: false }, Entered, InView, Nothing),
++            ("asleep: leaving again keeps owed", OutOfView { frame_owed: true }, Left, OutOfView { frame_owed: true }, Nothing),
++            ("asleep: leaving again keeps not owed", OutOfView { frame_owed: false }, Left, OutOfView { frame_owed: false }, Nothing),
++        ];
++        for (name, sight, event, want_sight, want_action) in rows {
++            assert_eq!(next(sight, event), (want_sight, want_action), "{name}");
++        }
++    }
++
++    #[test]
++    fn window_status() {
++        use Focus::{Elsewhere, Here};
++        use PageState::{Active as Focused, Frozen, Hidden, Passive as Shown};
++        use WindowVisibility::{Hidden as Gone, Visible};
++        let asleep = OutOfView { frame_owed: false };
++        let rows: [(&str, PageState, Sight, Focus, WindowVisibility, bool); 11] = [
++            ("focused page, in view, holds focus: visible and active", Focused, InView, Here, Visible, true),
++            ("focus in another window: visible, inactive", Focused, InView, Elsewhere, Visible, false),
++            ("out of view: hidden and inactive though focused", Focused, asleep, Here, Gone, false),
++            ("out of view, owed frame: still hidden", Focused, OutOfView { frame_owed: true }, Here, Gone, false),
++            ("out of view, not focused", Focused, asleep, Elsewhere, Gone, false),
++            ("page shown without focus: visible, inactive", Shown, InView, Here, Visible, false),
++            ("page shown, out of view", Shown, asleep, Here, Gone, false),
++            ("page hidden: hidden though in view", Hidden, InView, Here, Gone, false),
++            ("page hidden, out of view", Hidden, asleep, Here, Gone, false),
++            ("page hidden, focus elsewhere", Hidden, InView, Elsewhere, Gone, false),
++            ("page frozen: hidden", Frozen, InView, Here, Gone, false),
++        ];
++        for (name, page, sight, focus, visibility, active) in rows {
++            assert_eq!(status(page, sight, focus), (visibility, active), "{name}");
++        }
++    }
++}
+diff --git a/gpui-pre-web/src/islands.rs b/gpui-pre-web/src/islands.rs
+new file mode 100644
+index 0000000..38ca638
+--- /dev/null
++++ b/gpui-pre-web/src/islands.rs
+@@ -0,0 +1,252 @@
++//! Many windows on one page ("islands", the Figma and Linear pattern: an HTML page with GPUI canvases in it). Each
++//! window draws into its own canvas, which `open_window` appends to `<body>` tagged `data-gpui-window="<id>"`; the
++//! app moves it where the window belongs ([`window_canvas`]). Windows share the WebGPU device; on WebGL2, whose
++//! device draws only into its own canvas, each later window gets its own context ([`later_window_graphics`]).
++//!
++//! A window whose canvas is out of view sleeps: frames GPUI asks for are owed, not drawn, until the canvas comes
++//! back. GPUI hears that as the window going hidden and inactive (island_state.rs); the window holding the page's focus
++//! is the last one clicked or focused, as a desktop's key window ([`Islands`]).
++
++use crate::events::EventListenerHandle;
++use crate::island_state::{Focus, FrameAction, Sight, SightEvent, next, status};
++use crate::page_lifecycle::PageState;
++use crate::platform::page_document;
++use crate::window::WebWindowInner;
++use gpui::{AnyWindowHandle, WindowVisibility};
++use gpui_wgpu::{WebBackendPreference, WgpuBackend, WgpuContext, wgpu};
++use std::rc::{Rc, Weak};
++use wasm_bindgen::prelude::*;
++
++/// How far outside the viewport a canvas still counts as in view, so a window scrolled toward is awake (and has
++/// drawn any owed frame) before it shows.
++const WAKE_MARGIN: &str = "64px";
++
++fn page_state(browser_window: &web_sys::Window) -> PageState {
++    PageState::current(page_document(browser_window))
++}
++
++/// The page's open windows and which one holds its focus: shared by the platform (`Platform::active_window`) and
++/// every window, so a window taking the focus can tell the one losing it.
++#[derive(Default)]
++pub(crate) struct Islands {
++    focused: Option<AnyWindowHandle>,
++    open: Vec<(AnyWindowHandle, Weak<WebWindowInner>)>,
++}
++
++impl Islands {
++    pub(crate) fn focused(&self) -> Option<AnyWindowHandle> {
++        self.focused
++    }
++
++    pub(crate) fn focus_of(&self, window: AnyWindowHandle) -> Focus {
++        match self.focused == Some(window) {
++            true => Focus::Here,
++            false => Focus::Elsewhere,
++        }
++    }
++
++    pub(crate) fn open(&mut self, window: AnyWindowHandle, inner: Weak<WebWindowInner>) {
++        self.open.push((window, inner));
++    }
++
++    pub(crate) fn close(&mut self, window: AnyWindowHandle) {
++        self.open.retain(|(open, _)| *open != window);
++        if self.focused == Some(window) {
++            self.focused = None;
++        }
++    }
++
++    /// Gives `window` the focus; returns the window that lost it, to refresh.
++    pub(crate) fn focus(&mut self, window: AnyWindowHandle) -> Option<Rc<WebWindowInner>> {
++        let previous = self.focused.replace(window).filter(|&old| old != window)?;
++        self.open
++            .iter()
++            .find(|(open, _)| *open == previous)
++            .and_then(|(_, inner)| inner.upgrade())
++    }
++}
++
++/// The canvas of `window`, which `open_window` appended to `<body>`: move it into the element the window belongs in
++/// (it fills it). None for a closed window or another platform's.
++pub fn window_canvas(window: AnyWindowHandle) -> Option<web_sys::HtmlCanvasElement> {
++    let selector = format!("canvas[{CANVAS_ATTRIBUTE}=\"{}\"]", window.window_id().as_u64());
++    web_sys::window()?
++        .document()?
++        .query_selector(&selector)
++        .ok()??
++        .dyn_into()
++        .ok()
++}
++
++/// The attribute naming a canvas's window.
++pub(crate) const CANVAS_ATTRIBUTE: &str = "data-gpui-window";
++
++/// A later window's canvas and surface, and its own context on WebGL2. WebGPU surfaces from one instance share its
++/// device; a WebGL2 device draws only into the canvas it was made on (wgpu-hal presents through the adapter's GL
++/// context), so each later window gets one, made at once: wgpu-core's adapter and device requests are ready
++/// futures. Chromium allows 16 WebGL contexts per page.
++pub(crate) fn later_window_graphics(
++    browser_window: &web_sys::Window,
++    shared: &WgpuContext,
++) -> anyhow::Result<(
++    web_sys::HtmlCanvasElement,
++    Option<WgpuContext>,
++    wgpu::Surface<'static>,
++)> {
++    use futures::FutureExt as _;
++    let canvas = crate::window::WebWindow::prepare_canvas(browser_window)?;
++    let made = match shared.backend() {
++        WgpuBackend::Gl => WgpuContext::new_web(&canvas, WebBackendPreference::WebGl)
++            .now_or_never()
++            .unwrap_or_else(|| Err(anyhow::anyhow!("WebGL2 context creation did not finish at once")))
++            .map(|prepared| (Some(prepared.context), prepared.surface)),
++        WgpuBackend::BrowserWebGpu | WgpuBackend::Native(_) => shared
++            .instance
++            .create_surface(wgpu::SurfaceTarget::Canvas(canvas.clone()))
++            .map(|surface| (None, surface))
++            .map_err(|error| anyhow::anyhow!("Failed to create browser graphics surface: {error}")),
++    };
++    match made {
++        Ok((context, surface)) => Ok((canvas, context, surface)),
++        Err(error) => {
++            let element: &web_sys::Element = canvas.as_ref();
++            element.remove();
++            Err(error)
++        }
++    }
++}
++
++/// A window's watch on its canvas: the intersection observer and the listeners that make it the focused window.
++/// Dropping it disconnects them.
++pub(crate) struct IslandWatch {
++    observer: Option<web_sys::IntersectionObserver>,
++    _observer_closure: Closure<dyn FnMut(js_sys::Array)>,
++    _focus_listeners: [EventListenerHandle; 2],
++}
++
++impl Drop for IslandWatch {
++    fn drop(&mut self) {
++        if let Some(observer) = &self.observer {
++            observer.disconnect();
++        }
++    }
++}
++
++impl WebWindowInner {
++    /// Starts watching the canvas. Call before the input listeners, so a click activates the window before GPUI
++    /// hears it, as on a desktop.
++    pub(crate) fn watch_island(self: &Rc<Self>) -> IslandWatch {
++        let weak = Rc::downgrade(self);
++        let observer_closure = Closure::<dyn FnMut(js_sys::Array)>::new(move |entries: js_sys::Array| {
++            let Some(inner) = weak.upgrade() else {
++                return;
++            };
++            let Some(entry) = entries
++                .iter()
++                .last()
++                .and_then(|entry| entry.dyn_into::<web_sys::IntersectionObserverEntry>().ok())
++            else {
++                return;
++            };
++            inner.sight_event(match entry.is_intersecting() {
++                true => SightEvent::Entered,
++                false => SightEvent::Left,
++            });
++        });
++        let options = web_sys::IntersectionObserverInit::new();
++        options.set_root_margin(WAKE_MARGIN);
++        let observer = web_sys::IntersectionObserver::new_with_options(
++            observer_closure.as_ref().unchecked_ref(),
++            &options,
++        )
++        .map_err(|error| log::warn!("Failed to watch the canvas's visibility: {error:?}"))
++        .ok();
++        if let Some(observer) = &observer {
++            observer.observe(&self.canvas);
++        }
++        let take_focus = |inner: &Rc<Self>| {
++            let weak = Rc::downgrade(inner);
++            move |_: JsValue| {
++                if let Some(inner) = weak.upgrade()
++                    && !inner.suppress_focus_status_events.get()
++                {
++                    inner.take_focus();
++                }
++            }
++        };
++        IslandWatch {
++            observer,
++            _observer_closure: observer_closure,
++            _focus_listeners: [
++                EventListenerHandle::add(self.canvas.as_ref(), "pointerdown", take_focus(self)),
++                EventListenerHandle::add(self.ime_mirror.event_target(), "focusin", take_focus(self)),
++            ],
++        }
++    }
++
++    /// Runs `event` through [`next`]; a crossing also refreshes what GPUI hears.
++    pub(crate) fn sight_event(&self, event: SightEvent) {
++        let (sight, action) = next(self.sight.get(), event);
++        self.sight.set(sight);
++        if event != SightEvent::FrameWanted {
++            self.refresh_status();
++        }
++        if action == FrameAction::Schedule {
++            self.request_animation_frame();
++        }
++    }
++
++    fn take_focus(&self) {
++        let lost = self.islands.borrow_mut().focus(self.handle);
++        if let Some(lost) = lost {
++            lost.refresh_status();
++        }
++        self.refresh_status();
++    }
++
++    /// Tells GPUI the window's visibility and activity where they changed ([`status`]).
++    pub(crate) fn refresh_status(&self) {
++        let focus = self.islands.borrow().focus_of(self.handle);
++        let (visibility, active) = status(page_state(&self.browser_window), self.sight.get(), focus);
++        let (visibility_changed, active_changed) = {
++            let mut state = self.state.borrow_mut();
++            (
++                std::mem::replace(&mut state.visibility, visibility) != visibility,
++                std::mem::replace(&mut state.is_active, active) != active,
++            )
++        };
++        if visibility_changed {
++            self.with_callback(
++                |callbacks| &mut callbacks.visibility_change,
++                |callback| callback(visibility),
++            );
++        }
++        if active_changed {
++            self.with_callback(
++                |callbacks| &mut callbacks.active_status_change,
++                |callback| callback(active),
++            );
++        }
++    }
++
++    /// [`Self::refresh_status`] in a task of its own, for callers inside a GPUI update.
++    pub(crate) fn refresh_status_later(self: &Rc<Self>) {
++        let this = Rc::clone(self);
++        let callback = Closure::once_into_js(move || this.refresh_status());
++        if let Err(error) = self
++            .browser_window
++            .set_timeout_with_callback(callback.unchecked_ref())
++        {
++            log::warn!("Failed to defer a window's status: {error:?}");
++        }
++    }
++
++    /// The status a window opens with: in view until its observer first reports.
++    pub(crate) fn initial_status(
++        browser_window: &web_sys::Window,
++        focus: Focus,
++    ) -> (WindowVisibility, bool) {
++        status(page_state(browser_window), Sight::InView, focus)
++    }
++}
++
+diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+index b049b27..2986c0f 100644
+--- a/gpui-pre-web/src/platform.rs
++++ b/gpui-pre-web/src/platform.rs
+@@ -38,11 +38,13 @@ pub struct WebPlatform {
+     background_executor: BackgroundExecutor,
+     foreground_executor: ForegroundExecutor,
+     text_system: Arc<dyn PlatformTextSystem>,
+-    active_window: Rc<RefCell<Option<AnyWindowHandle>>>,
++    /// The page's windows and which one holds its focus (islands.rs).
++    islands: Rc<RefCell<crate::islands::Islands>>,
+     active_display: Rc<dyn PlatformDisplay>,
+     callbacks: RefCell<WebPlatformCallbacks>,
+     backend_preference: WebBackendPreference,
+     wgpu_context: Rc<RefCell<Option<WgpuContext>>>,
++    /// The canvas and surface graphics initialization made, for the first window; later ones make their own.
+     prepared_window: Rc<RefCell<Option<PreparedWebWindow>>>,
+     window_lifecycle: Rc<Cell<WebWindowLifecycle>>,
+     cursor_visible: Rc<Cell<bool>>,
+@@ -116,18 +118,15 @@ struct PreparedWebWindow {
+     surface: wgpu::Surface<'static>,
+ }
+ 
++/// Whether windows can open: graphics initialized, or failed. Any number of windows may be open (islands.rs).
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub(crate) enum WebWindowLifecycle {
+     Available,
+-    Open,
+-    Closed,
+     Unavailable,
+ }
+ 
+ #[derive(Debug)]
+ pub enum WebWindowError {
+-    AlreadyOpen,
+-    ReopeningUnsupported,
+     UnsupportedWindowKind(&'static str),
+     /// Graphics initialization has not completed yet; retrying after it
+     /// finishes (e.g. from the `Platform::run` callback) can succeed.
+@@ -140,12 +139,6 @@ pub enum WebWindowError {
+ impl std::fmt::Display for WebWindowError {
+     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         match self {
+-            Self::AlreadyOpen => formatter.write_str(
+-                "GPUI web supports only one top-level window; a window is already open",
+-            ),
+-            Self::ReopeningUnsupported => formatter.write_str(
+-                "reopening the GPUI web top-level window after it closes is not supported",
+-            ),
+             Self::UnsupportedWindowKind(kind) => write!(
+                 formatter,
+                 "GPUI web does not support {kind} as a separate top-level window; render it inside the normal window instead"
+@@ -236,7 +229,7 @@ impl WebPlatform {
+             background_executor,
+             foreground_executor,
+             text_system,
+-            active_window: Rc::new(RefCell::new(None)),
++            islands: Rc::default(),
+             active_display,
+             callbacks: RefCell::new(WebPlatformCallbacks::default()),
+             backend_preference,
+@@ -437,7 +430,7 @@ impl Platform for WebPlatform {
+     fn on_displays_changed(&self, _callback: Box<dyn FnMut()>) {}
+ 
+     fn active_window(&self) -> Option<AnyWindowHandle> {
+-        *self.active_window.borrow()
++        self.islands.borrow().focused()
+     }
+ 
+     fn open_window(
+@@ -460,10 +453,6 @@ impl Platform for WebPlatform {
+         }
+ 
+         match self.window_lifecycle.get() {
+-            WebWindowLifecycle::Open => return Err(WebWindowError::AlreadyOpen.into()),
+-            WebWindowLifecycle::Closed => {
+-                return Err(WebWindowError::ReopeningUnsupported.into());
+-            }
+             WebWindowLifecycle::Unavailable => {
+                 return Err(WebWindowError::GraphicsUnavailable.into());
+             }
+@@ -474,35 +463,30 @@ impl Platform for WebPlatform {
+         let context = context_ref
+             .as_ref()
+             .ok_or(WebWindowError::GraphicsInitializationPending)?;
+-        let prepared_window = self
+-            .prepared_window
+-            .borrow_mut()
+-            .take()
+-            .ok_or(WebWindowError::GraphicsInitializationPending)?;
+-        let canvas = prepared_window.canvas;
++        // The first window takes the canvas graphics initialization drew into; later ones make their own.
++        let prepared_window = self.prepared_window.borrow_mut().take();
++        let (canvas, own_context, surface) = match prepared_window {
++            Some(PreparedWebWindow { canvas, surface }) => (canvas, None, surface),
++            None => crate::islands::later_window_graphics(&self.browser_window, context)?,
++        };
+         let canvas_for_cleanup = canvas.clone();
+ 
+         let window = WebWindow::new(
+             handle,
+             params,
+             context,
++            own_context,
+             canvas,
+-            prepared_window.surface,
++            surface,
+             self.browser_window.clone(),
+-            self.window_lifecycle.clone(),
+-            self.active_window.clone(),
++            self.islands.clone(),
+             self.a11y_host.borrow().clone(),
+         );
+         match window {
+-            Ok(window) => {
+-                self.window_lifecycle.set(WebWindowLifecycle::Open);
+-                *self.active_window.borrow_mut() = Some(handle);
+-                Ok(Box::new(window))
+-            }
++            Ok(window) => Ok(Box::new(window)),
+             Err(error) => {
+                 let canvas: &web_sys::Element = canvas_for_cleanup.as_ref();
+                 canvas.remove();
+-                self.window_lifecycle.set(WebWindowLifecycle::Unavailable);
+                 Err(error)
+             }
+         }
+@@ -948,7 +932,7 @@ impl WebLifecycle {
+     }
+ }
+ 
+-fn page_document(browser_window: &web_sys::Window) -> Document {
++pub(crate) fn page_document(browser_window: &web_sys::Window) -> Document {
+     Document {
+         hidden: !crate::window::document_visibility(browser_window).is_visible(),
+         has_focus: browser_window
+diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+index 41f2162..5c02334 100644
+--- a/gpui-pre-web/src/window.rs
++++ b/gpui-pre-web/src/window.rs
+@@ -1,8 +1,9 @@
+ use crate::display::WebDisplay;
+ use crate::events::{ClickState, EventListenerHandle, TouchIds, WebEventListeners};
+ use crate::ime_mirror::ImeMirror;
++use crate::island_state::{Sight, SightEvent};
++use crate::islands::{CANVAS_ATTRIBUTE, IslandWatch, Islands};
+ use crate::native_views::NativeViews;
+-use crate::platform::WebWindowLifecycle;
+ use crate::viewport::WebViewport;
+ use std::sync::Arc;
+ use std::{cell::Cell, cell::RefCell, rc::Rc};
+@@ -99,6 +100,10 @@ pub(crate) struct WebWindowInner {
+     /// The browser's back button trap, once the app handles back (url_strategy.rs).
+     pub(crate) browser_history: RefCell<Option<Rc<crate::url_strategy::BrowserUrlStrategy>>>,
+     mql_handle: RefCell<Option<MqlHandle>>,
++    /// This window, the page's windows (islands.rs) and its canvas against the viewport.
++    pub(crate) handle: AnyWindowHandle,
++    pub(crate) islands: Rc<RefCell<Islands>>,
++    pub(crate) sight: Cell<Sight>,
+     pending_physical_size: Cell<Option<(u32, u32)>>,
+     raf_id: Cell<Option<i32>>,
+     raf_function: RefCell<Option<js_sys::Function>>,
+@@ -107,8 +112,9 @@ pub(crate) struct WebWindowInner {
+ pub struct WebWindow {
+     inner: Rc<WebWindowInner>,
+     display: Rc<dyn PlatformDisplay>,
+-    lifecycle: Rc<Cell<WebWindowLifecycle>>,
+-    active_window: Rc<RefCell<Option<AnyWindowHandle>>>,
++    /// Its own WebGL2 context, for a later window on WebGL2 (islands.rs).
++    _own_context: Option<WgpuContext>,
++    _island_watch: IslandWatch,
+     _raf_closure: Closure<dyn FnMut()>,
+     _resize_observer: Option<web_sys::ResizeObserver>,
+     _resize_observer_closure: Closure<dyn FnMut(js_sys::Array)>,
+@@ -157,14 +163,14 @@ impl WebWindow {
+     }
+ 
+     pub(crate) fn new(
+-        _handle: AnyWindowHandle,
++        handle: AnyWindowHandle,
+         params: WindowParams,
+         context: &WgpuContext,
++        own_context: Option<WgpuContext>,
+         canvas: web_sys::HtmlCanvasElement,
+         surface: wgpu::Surface<'static>,
+         browser_window: web_sys::Window,
+-        lifecycle: Rc<Cell<WebWindowLifecycle>>,
+-        active_window: Rc<RefCell<Option<AnyWindowHandle>>>,
++        islands: Rc<RefCell<Islands>>,
+         a11y_host: Option<crate::A11yHostFactory>,
+     ) -> anyhow::Result<Self> {
+         let document = browser_window
+@@ -185,7 +191,25 @@ impl WebWindow {
+             preferred_present_mode: None,
+             dynamic_range: params.dynamic_range,
+         };
+-        let renderer = WgpuRenderer::new_from_surface(context, surface, renderer_config)?;
++        let renderer = WgpuRenderer::new_from_surface(
++            own_context.as_ref().unwrap_or(context),
++            surface,
++            renderer_config,
++        )?;
++        canvas
++            .set_attribute(CANVAS_ATTRIBUTE, &handle.window_id().as_u64().to_string())
++            .map_err(|error| anyhow::anyhow!("Failed to name the canvas's window: {error:?}"))?;
++        // A window opened with focus takes it, as on a desktop; the window losing it hears after this open
++        // returns (GPUI's app is busy opening).
++        let lost_focus = params
++            .focus
++            .then(|| islands.borrow_mut().focus(handle))
++            .flatten();
++        if let Some(lost) = lost_focus {
++            lost.refresh_status_later();
++        }
++        let (visibility, is_active) =
++            WebWindowInner::initial_status(&browser_window, islands.borrow().focus_of(handle));
+ 
+         let touch_input = browser_window
+             .match_media("(pointer: coarse)")
+@@ -218,8 +242,8 @@ impl WebWindow {
+             title: String::new(),
+             input_handler: None,
+             is_fullscreen: false,
+-            is_active: document_is_active(&browser_window),
+-            visibility: document_visibility(&browser_window),
++            is_active,
++            visibility,
+             is_hovered: false,
+             mouse_position: Point::default(),
+             modifiers: Modifiers::default(),
+@@ -250,11 +274,19 @@ impl WebWindow {
+             native_views: NativeViews::default(),
+             browser_history: RefCell::new(None),
+             mql_handle: RefCell::new(None),
++            handle,
++            islands,
++            sight: Cell::new(Sight::InView),
+             pending_physical_size: Cell::new(None),
+             raf_id: Cell::new(None),
+             raf_function: RefCell::new(None),
+         });
+ 
++        inner
++            .islands
++            .borrow_mut()
++            .open(handle, Rc::downgrade(&inner));
++        let island_watch = inner.watch_island();
+         let raf_closure = inner.create_raf_closure();
+         inner.wake_frame_loop();
+ 
+@@ -292,6 +324,7 @@ impl WebWindow {
+ 
+         let a11y_host = a11y_host.map(|factory| {
+             factory(crate::A11yHostWindow {
++                window: handle,
+                 canvas: inner.canvas.clone(),
+                 key_target: inner.ime_mirror.event_target().clone(),
+                 os: inner.os,
+@@ -301,8 +334,8 @@ impl WebWindow {
+         Ok(Self {
+             inner,
+             display,
+-            lifecycle,
+-            active_window,
++            _own_context: own_context,
++            _island_watch: island_watch,
+             _raf_closure: raf_closure,
+             _resize_observer: resize_observer,
+             _resize_observer_closure: resize_observer_closure,
+@@ -429,7 +462,12 @@ impl WebWindow {
+             // ResizeObserver runs after layout but before the browser paints.
+             // Render synchronously here so the newly resized CSS canvas is
+             // never presented with its previous backing image stretched into
+-            // the new viewport dimensions.
++            // the new viewport dimensions. A canvas out of view owes the frame
++            // instead (islands.rs).
++            if inner.sight.get() != Sight::InView {
++                inner.sight_event(SightEvent::FrameWanted);
++                return;
++            }
+             inner.with_callback(
+                 |callbacks| &mut callbacks.request_frame,
+                 |callback| {
+@@ -484,16 +522,6 @@ impl WebWindowInner {
+         );
+     }
+ 
+-    pub(crate) fn refresh_active_status(&self) {
+-        let active = document_is_active(&self.browser_window);
+-        if std::mem::replace(&mut self.state.borrow_mut().is_active, active) != active {
+-            self.with_callback(
+-                |callbacks| &mut callbacks.active_status_change,
+-                |callback| callback(active),
+-            );
+-        }
+-    }
+-
+     /// Invokes a registered callback with take/call/restore semantics.
+     ///
+     /// The callback is removed from the slot for the duration of the call, so
+@@ -541,7 +569,12 @@ impl WebWindowInner {
+         closure
+     }
+ 
++    /// GPUI wants a frame: drawn in view, owed while the canvas is out of view (islands.rs).
+     pub(crate) fn wake_frame_loop(&self) {
++        self.sight_event(SightEvent::FrameWanted);
++    }
++
++    pub(crate) fn request_animation_frame(&self) {
+         if self.raf_id.get().is_some() {
+             return;
+         }
+@@ -596,20 +629,7 @@ impl WebWindowInner {
+         Some(EventListenerHandle::add(
+             document.as_ref(),
+             "visibilitychange",
+-            move |_event: JsValue| {
+-                let visibility = document_visibility(&this.browser_window);
+-                let visibility_changed = {
+-                    let mut state = this.state.borrow_mut();
+-                    std::mem::replace(&mut state.visibility, visibility) != visibility
+-                };
+-                this.refresh_active_status();
+-                if visibility_changed {
+-                    this.with_callback(
+-                        |callbacks| &mut callbacks.visibility_change,
+-                        |callback| callback(visibility),
+-                    );
+-                }
+-            },
++            move |_event: JsValue| this.refresh_status(),
+         ))
+     }
+ 
+@@ -693,8 +713,7 @@ impl Drop for WebWindow {
+         let canvas: &web_sys::Element = self.inner.canvas.as_ref();
+         canvas.remove();
+         self.inner.ime_mirror.remove();
+-        self.active_window.borrow_mut().take();
+-        self.lifecycle.set(WebWindowLifecycle::Closed);
++        self.inner.islands.borrow_mut().close(self.inner.handle);
+     }
+ }
+ 
+@@ -729,14 +748,6 @@ pub(crate) fn document_visibility(browser_window: &web_sys::Window) -> WindowVis
+     }
+ }
+ 
+-fn document_is_active(browser_window: &web_sys::Window) -> bool {
+-    document_visibility(browser_window).is_visible()
+-        && browser_window
+-            .document()
+-            .and_then(|document| document.has_focus().ok())
+-            .unwrap_or(true)
+-}
+-
+ struct MqlHandle {
+     mql: web_sys::MediaQueryList,
+     _closure: Closure<dyn FnMut(JsValue)>,

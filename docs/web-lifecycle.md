@@ -44,7 +44,8 @@ Both modules are pure and run on the host as the `web-pure` crate of [patch-test
 ([patch-tests.md](patch-tests.md)), so CI's `patch-tests` job runs them: `transitions` (17 rows: Flutter's four
 listeners, then freeze, resume, bfcache, unload and rejected events), `current_state`, `every_legal_step_has_phases`,
 and `insets` (8 rows, 3 of them Flutter's tests). Flutter's one lifecycle test (views registered and disposed) has
-no counterpart: the web has one window.
+no counterpart. A page may hold many windows (islands); each window's own visible and active state combines the
+page state with its canvas being in view and holding the focus ([web-islands.md](web-islands.md)).
 
 In a browser, [hello](examples.md) logs `lifecycle <phase>` and `keyboard inset <px>`.
 [web-checks.mjs](../scripts/web-checks.mjs) checks both (and the text-input checks of
