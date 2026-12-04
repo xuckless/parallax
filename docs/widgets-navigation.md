@@ -38,7 +38,10 @@ Items: label (the name), `icon`, `badge` slots (`badge_label` is read after the 
 screen readers and the keyboard (APG Tabs: one Tab stop, arrows, Home/End, automatic or manual activation). A click,
 tap, Enter or Space calls `on_select`, on the selected item too: `TabStacks::select` pops that stack to its root
 (iOS, React Navigation). `rail(true)`: Material's navigation rail at the start edge (Up/Down). `hide_on_scroll` slides
-the bottom bar away (`EnterAlways`). Pads itself by the bottom (rail: start) safe area. `TabStacks` keeps every
+the bottom bar away (`EnterAlways`). Pads itself by the bottom (rail: start) safe area. `theme.size.nav.tab_bar_shape`
+picks the bottom bar's shape: `Docked` (edge to edge) or `Floating { margin, item_width, inset }`, a capsule as wide as
+its items, `margin` above the screen's bottom edge (iOS 26's bar); there the bar's material and `Root` row style the
+capsule. `TabStacks` keeps every
 stack drawn but hidden, so pages keep their element state; only the shown navigator hears back. Each tab is a focus
 scope ([motion-navigator.md](motion-navigator.md#how-it-works)): switching tabs from inside the shown one moves focus to
 the new tab's last focused element or first control; focus on the tab bar stays there.

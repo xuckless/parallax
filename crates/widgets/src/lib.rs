@@ -188,7 +188,7 @@ pub use theme_styles::{ThemeStyles, VariantSheet};
 pub use theme_text::{TextTokens, TypeStyle};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
-    MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
+    MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, TabBarShape, ToggleMetrics,
 };
 pub use time_field::{
     DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,

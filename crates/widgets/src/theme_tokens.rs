@@ -214,6 +214,25 @@ pub struct DialogMetrics {
     pub sheet_max_width: Pixels,
 }
 
+/// How a bottom tab bar sits on the screen (tab_bar.rs); a rail is always docked. To add a shape: a variant and its
+/// arm in the tab bar's layout.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum TabBarShape {
+    /// Edge to edge, down through the bottom safe area (Material's navigation bar, iOS before 26).
+    Docked,
+    /// A capsule as wide as its items, centred, `margin` above the screen's bottom edge whatever the safe area
+    /// (iOS 26's floating bar). Each item is `item_width` wide and sits `inset` inside the capsule.
+    Floating {
+        /// The gap under the capsule, to the screen's bottom edge.
+        margin: Pixels,
+        /// Each item's width.
+        item_width: Pixels,
+        /// The gap between the capsule and its items.
+        inset: Pixels,
+    },
+}
+
 /// The sizes of the navigation chrome (app_bar.rs, tab_bar.rs, tabs.rs, segmented.rs). Heights are the visible bar,
 /// without the safe area the bar adds below or above it; each item's hit area is still at least `min_touch_target`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -228,6 +247,8 @@ pub struct NavMetrics {
     /// A bottom tab bar's height (Material's 80 px navigation bar; iOS's is 49) and a navigation rail's width
     /// (Material's 80).
     pub tab_bar_height: Pixels,
+    /// Whether the bottom tab bar is docked to the edge or floats as a capsule.
+    pub tab_bar_shape: TabBarShape,
     /// A navigation rail's width.
     pub rail_width: Pixels,
     /// A tab bar item's icon box (Material's 24 px icons; its label is `theme.text.caption`).
@@ -255,6 +276,7 @@ impl NavMetrics {
         large_title_height: px(52.),
         center_title: false,
         tab_bar_height: px(80.),
+        tab_bar_shape: TabBarShape::Docked,
         rail_width: px(80.),
         icon_size: px(24.),
         item_indicator_width: px(64.),
