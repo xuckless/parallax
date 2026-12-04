@@ -12,11 +12,14 @@ pub mod component_traits;
 pub mod color8 {
     pub use crate::color_picker::{from_hex, from_rgba8, to_hex, to_rgba8};
 }
+pub mod containers;
 pub mod focus_trap;
 pub mod geometry;
+pub mod icons;
 mod global_state;
 pub mod layout_direction;
 mod measure;
+pub mod choice_kit;
 pub mod popup;
 pub mod positioner;
 pub mod root;
@@ -43,9 +46,11 @@ pub mod part_tokens;
 mod pointer;
 mod press_track;
 pub mod radio;
+pub mod overlays;
 pub mod slider;
 pub mod spin_button;
 pub mod switch;
+pub mod pickers;
 mod toggle_control;
 pub mod value_mapping;
 
@@ -70,6 +75,7 @@ mod animate;
 pub mod badge;
 pub mod banner;
 pub mod bottom_app_bar;
+pub mod feedback;
 pub mod level_bar;
 pub mod progress;
 mod reveal;
@@ -204,6 +210,16 @@ pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, Skelet
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 // The generic (neutral) slider, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Slider`.
 pub use slider::elastic::{ElasticSlider, ElasticSliderState};
+// The generic (neutral) switch, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Switch`.
+pub use switch::elastic::{ElasticSwitch, ElasticSwitchState};
+// The generic choice widgets (checkbox, radio group, segmented control, button group, split button, spin button):
+// the elastic ones, states in `choice_kit::ChoiceState`. The OS looks keep the old ones.
+pub use button_group::elastic::ElasticButtonGroup;
+pub use checkbox::elastic::ElasticCheckbox;
+pub use radio::elastic::ElasticRadioGroup;
+pub use segmented::elastic::ElasticSegmented;
+pub use spin_button::elastic::ElasticSpinButton;
+pub use split_button::elastic::ElasticSplitButton;
 pub use spin_button::{SpinButton, SpinButtonEvent, SpinButtonPart, SpinButtonState};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
 pub use split_button::{SplitButton, SplitButtonPart};

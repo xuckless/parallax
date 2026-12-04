@@ -22,6 +22,8 @@ For app developers, start here:
 | [facade.md](facade.md) | The one crate apps and plugins depend on: `parallax::gpui`, the short module names, the prelude, `test-support`, GPUI's macros through the facade (patch 0123), the dependency check |
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
 | [widget-harness.md](widget-harness.md) | The dev widget harness: blueprint canvas, rulers, loupe, part bounds, the motion timeline and alignment report, owner notes |
+| [icons.md](icons.md) | Icons: the Lucide set as path data, IconStyle, overriding and adding icons, morph pairs |
+| [widgets-choice.md](widgets-choice.md) | The generic checkbox, radio group, segmented control, button group, split button and spin button: shared kit, harness subjects |
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
 | [presets.md](presets.md) | `parallax-presets`, the OS looks plugin: the `Look` enum, one theme module per look, how the demo's `--look` maps to it. |
@@ -249,6 +251,7 @@ How the code works:
 | [widgets-time-field.md](widgets-time-field.md) | `TimeField` and `DateField`: segmented entry, the key table (React Aria's page/home/end), spin button segments, touch keyboard, parts, parity |
 | [widgets-time-dial.md](widgets-time-dial.md) | `TimeDial` (Flutter's M3 time picker dial: tap and drag maths, 24-hour inner ring, five-minute tap rounding, hour then minutes, toggles and AM/PM, keys, slider node), parts, parity |
 | [widgets-overlays.md](widgets-overlays.md) | The widget overlay layer: `Root` and its plugins, `Popup`, `Positioner` placement, focus traps, the open-popup registry, `Popover` (keyboard, touch, screen reader, motion) |
+| [widgets-elastic-overlays.md](widgets-elastic-overlays.md) | The generic overlay widgets (popover, menu, dialog, tabs, tab bar, app bars, drawer, toolbar): one tween/presence/travel core, pieces and tones, geometry tables |
 | [widgets-toggles.md](widgets-toggles.md) | `Switch` (thumb drag), `Checkbox` (mixed), `Radio` and `RadioGroup` (group value): WAI-ARIA keys, pointer and touch, screen reader nodes, sizes, label side and RTL, parts, states, motion, parity |
 | [widgets-slider.md](widgets-slider.md) | `Slider` (single and range, horizontal and vertical, steps, value mappings): keys, pointer and touch, coincident thumbs, events, screen reader values and names, parts, states, motion, parity |
 | [widgets-color-picker.md](widgets-color-picker.md) | `ColorPicker`: saturation × brightness area, hue and alpha sliders, hex field, swatches; React Aria's area keys and value text, pointer and touch, screen-reader nodes, parts, states, motion, theme tokens, parity |

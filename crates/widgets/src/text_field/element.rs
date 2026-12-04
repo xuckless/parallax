@@ -764,7 +764,19 @@ impl Element for TextElement {
             lit: true,
         }) = prepaint.caret
         {
-            window.paint_quad(fill(caret, caret_color));
+            // On whole device pixels, so the caret is the same crisp bar at every position (owner's baseline).
+            let scale = window.scale_factor();
+            let whole = |v: Pixels| px((f32::from(v) * scale).round() / scale);
+            let edge = |from: Pixels, to: Pixels| (whole(from), whole(to) - whole(from));
+            let ((x, w), (y, h)) = (
+                edge(caret.left(), caret.right()),
+                edge(caret.top(), caret.bottom()),
+            );
+            let w = w.max(px(1. / scale));
+            window.paint_quad(fill(
+                Bounds::new(point(x, y), size(w, h)),
+                caret_color,
+            ));
         }
         prepaint.shaped.paint(bounds.origin, window, cx);
         if editing.selects() {

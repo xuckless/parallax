@@ -5,27 +5,25 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    App, Bounds, ClickEvent, Context, Entity, FocusHandle, Hsla, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, Render, SharedString,
-    TextAlign, TextRun, Window, canvas, div, hsla, point, prelude::*, px, rgb, rgba, size,
+    AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle, Hsla, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, Render,
+    SharedString, TextAlign, TextRun, Window, canvas, div, hsla, point, prelude::*, px, rgb, rgba,
+    size,
 };
-use parallax::widgets::slider::elastic::{
-    Clock, ElasticMetrics, ElasticModel, ElasticSlider, ElasticSliderState, ElasticTuning, Frame,
-    GEOMETRY, Hold, Part, applies, elastic_font, elastic_parts, measure, tolerance,
-};
+use parallax::widgets::slider::elastic::{Clock, Part, Rule, Timed, measure};
 use parallax::widgets::{Appearance, Theme};
 
 use crate::notes::{self, Canvas, Guide, Mark, Pt};
+use crate::review::{Comment, Entry, Filter, Review, Verdict};
+use crate::subject::{Act, DynSubject, Model};
 use crate::timeline::{self, Recording, Report};
 use crate::twin::Twin;
 
 pub const RULER: f32 = 20.;
 pub const SIDE: f32 = 320.;
 pub const BOTTOM: f32 = 250.;
-const WIDGET_W: f32 = 300.;
 /// The stage's margin around the widget.
 const MARGIN: (f32, f32) = (120., 100.);
-pub const WIDGET: &str = "slider";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
@@ -70,7 +68,7 @@ pub struct Play {
 pub enum Mode {
     Live,
     Recording {
-        start: ElasticModel,
+        start: Model,
         frames: Vec<f64>,
     },
     Replay {
@@ -101,7 +99,6 @@ pub struct Data {
     pub typing: Option<(Pt, String)>,
     pub show: Show,
     pub cursor: Option<Point<Pixels>>,
-    pub tuning: ElasticTuning,
     pub speed: f64,
     pub mode: Mode,
     pub report: Option<Rc<Report>>,
@@ -121,10 +118,10 @@ pub struct Sample {
     pub velocity: f32,
 }
 
-/// Which page the harness shows. Add a variant per widget page, with its key and picker button.
+/// Which page the harness shows: a registered subject (subjects/mod.rs) or the glass page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
-    Slider,
+    Subject(usize),
     Glass,
 }
 
@@ -132,17 +129,18 @@ pub struct Harness {
     pub page: Page,
     pub glass: Option<Entity<crate::glass_page::GlassPage>>,
     pub d: Data,
-    pub slider: Entity<ElasticSliderState>,
-    /// Parts the slider drew this frame (its debug hook).
+    /// Every registered widget, in picker order.
+    pub subjects: Vec<Box<dyn DynSubject>>,
+    /// The review page's state (`--review`), or none.
+    pub review: Option<Review>,
+    /// Parts the widget drew this frame (its debug hook).
     pub parts: Vec<Part>,
     /// The live model while a recording is replayed.
-    stash: Option<ElasticModel>,
+    stash: Option<Model>,
     epoch: web_time::Instant,
     focus: FocusHandle,
     /// The offscreen renderer (live window only).
     twin: Option<Twin>,
-    /// Text widths by (text, font size bits), for `parts_of`.
-    widths: std::cell::RefCell<std::collections::HashMap<(String, u32), f32>>,
     /// The last offscreen frame, for the loupe, and whether it is stale.
     pixels: Option<(image::RgbaImage, bool)>,
 }
@@ -155,7 +153,7 @@ pub struct Layout {
     pub widget: Point<Pixels>,
 }
 
-pub fn layout(window: &Window) -> Layout {
+pub fn layout(window: &Window, (w, h): (f32, f32)) -> Layout {
     let view = window.viewport_size();
     let s = window.scale_factor();
     let snap = |v: f32| (v * s).round() / s;
@@ -166,15 +164,14 @@ pub fn layout(window: &Window) -> Layout {
             view.height - px(RULER + BOTTOM),
         ),
     );
-    let h = ElasticMetrics::DESIGN.height();
     let centre = canvas.center();
     let widget = point(
-        px(snap(f32::from(centre.x) - WIDGET_W / 2.)),
+        px(snap(f32::from(centre.x) - w / 2.)),
         px(snap(f32::from(centre.y) - h / 2.)),
     );
     let stage = Bounds::new(
         point(widget.x - px(MARGIN.0), widget.y - px(MARGIN.1)),
-        size(px(WIDGET_W + 2. * MARGIN.0), px(h + 2. * MARGIN.1)),
+        size(px(w + 2. * MARGIN.0), px(h + 2. * MARGIN.1)),
     );
     Layout {
         canvas,
@@ -246,19 +243,18 @@ fn palette(dark: bool) -> Ink {
 
 impl Harness {
     pub fn new(twin: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let slider = cx.new(|cx| ElasticSliderState::new(64., cx));
-        cx.observe(&slider, |_, _, cx| cx.notify()).detach();
-        let epoch = match slider.read(cx).clock {
-            Clock::Live(epoch) => epoch,
-            Clock::Virtual(_) => web_time::Instant::now(),
-        };
+        let subjects: Vec<Box<dyn DynSubject>> = crate::subjects::ALL
+            .iter()
+            .map(|new| new(window, cx))
+            .collect();
+        let epoch = web_time::Instant::now();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         Self {
             d: Data {
                 dark: true,
                 tool: Tool::Interact,
-                canvas: notes::load(WIDGET),
+                canvas: notes::load(&subjects[0].name().to_lowercase()),
                 drag: Drag::None,
                 typing: None,
                 show: Show {
@@ -269,7 +265,6 @@ impl Harness {
                     justify: false,
                 },
                 cursor: None,
-                tuning: ElasticTuning::calm(),
                 speed: 0.25,
                 mode: Mode::Live,
                 report: None,
@@ -277,33 +272,54 @@ impl Harness {
                 samples: Rc::default(),
                 status: String::new(),
             },
-            slider,
+            subjects,
+            review: None,
             parts: Vec::new(),
             stash: None,
             epoch,
             focus,
             twin: (!twin).then(Twin::default),
-            widths: Default::default(),
-            page: Page::Slider,
+            page: Page::Subject(0),
             glass: None,
             pixels: None,
         }
     }
 
-    /// The twin shows `data` with the slider at `model`, frozen.
-    pub fn show_frozen(&mut self, data: Data, model: ElasticModel, cx: &mut Context<Self>) {
+    /// The twin shows `data` on `page` with its widget at `model`, frozen.
+    pub fn show_frozen(&mut self, data: Data, page: Page, model: Model, cx: &mut Context<Self>) {
         self.d = data;
+        self.page = page;
         self.d.cursor = None;
         self.d.show.loupe = false;
-        self.slider.update(cx, |s, _| {
-            s.clock = Clock::Virtual(model.time);
-            s.model = model;
-        });
+        let t = model.time();
+        self.set_model(model, Clock::Virtual(t), cx);
         cx.notify();
     }
 
     fn now(&self) -> f64 {
         self.epoch.elapsed().as_secs_f64()
+    }
+
+    /// The subject on screen (the first while the glass page shows).
+    pub fn subject(&self) -> &dyn DynSubject {
+        let i = match self.page {
+            Page::Subject(i) => i,
+            Page::Glass => 0,
+        };
+        &*self.subjects[i.min(self.subjects.len() - 1)]
+    }
+
+    /// The page's notes folder.
+    pub fn widget(&self) -> String {
+        match self.page {
+            Page::Subject(_) => self.subject().name().to_lowercase(),
+            Page::Glass => "glass".into(),
+        }
+    }
+
+    /// Where things sit for the subject on screen.
+    pub fn layout(&self, window: &Window) -> Layout {
+        layout(window, self.subject().size())
     }
 
     fn touched(&mut self, cx: &mut Context<Self>) {
@@ -314,59 +330,53 @@ impl Harness {
     }
 
     fn save_canvas(&self) {
-        notes::save(WIDGET, &self.d.canvas);
+        notes::save(&self.widget(), &self.d.canvas);
     }
 
-    /// The drawn parts of `model`, as the slider would draw them in this window.
-    fn parts_of(&self, model: &ElasticModel, window: &Window, cx: &App) -> Vec<Part> {
-        let lay = layout(window);
-        let state = self.slider.read(cx);
-        let value = state.value_of(model).to_string();
-        let font = elastic_font(window, cx);
-        let text = window.text_system().clone();
-        let measure = |t: &str, size: f32| {
-            // Shaped once per (text, size): a report over 10k quarter frames shapes a few hundred strings.
-            let key = (t.to_string(), size.to_bits());
-            if let Some(w) = self.widths.borrow().get(&key) {
-                return *w;
-            }
-            let run = TextRun {
-                len: t.len(),
-                font: font.clone(),
-                color: hsla(0., 0., 0., 1.),
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            let w = f32::from(
-                text.shape_line(t.to_string().into(), px(size), &[run], None)
-                    .width,
-            );
-            self.widths.borrow_mut().insert(key, w);
-            w
-        };
-        elastic_parts(
+    /// The drawn parts of `model`, as its widget would draw them in this window.
+    fn parts_of(&self, model: &Model, window: &Window, cx: &App) -> Vec<Part> {
+        self.subject()
+            .parts(model, self.layout(window).widget, window, cx)
+    }
+
+    /// The subject's geometry rows as set, and as derived from their base.
+    fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
+        self.subject().rules(cx)
+    }
+
+    /// Every alignment problem of `model` as drawn: the shared checks, the subject's, and the measured geometry rows.
+    fn issues_of(&self, model: &Model, window: &Window, cx: &App) -> Vec<String> {
+        let parts = self.parts_of(model, window, cx);
+        let mut found = timeline::check(&parts);
+        found.extend(self.subject().checks(&parts));
+        found.extend(timeline::derived(
+            &self.rules(cx).0,
+            &parts,
             model,
-            &Frame {
-                origin: lay.widget,
-                width: WIDGET_W,
-                scale: window.scale_factor(),
-                metrics: ElasticMetrics::DESIGN,
-                label: "Volume",
-                value: &value,
-                measure: &measure,
-            },
-        )
+            window.scale_factor(),
+        ));
+        found
+    }
+
+    /// The live widget's model.
+    fn live_model(&self, cx: &App) -> Model {
+        self.subject().live(cx)
+    }
+
+    fn live_clock(&self, cx: &App) -> Clock {
+        self.subject().clock(cx)
+    }
+
+    /// Starts (true) or stops recording the live widget's inputs; returns what it held.
+    fn journal(&mut self, start: bool, cx: &mut Context<Self>) -> Vec<Timed<Act>> {
+        self.subject().journal(start, cx)
     }
 
     // ── modes ──
 
-    fn set_model(&mut self, model: ElasticModel, clock: Clock, cx: &mut Context<Self>) {
-        self.slider.update(cx, |s, cx| {
-            s.model = model;
-            s.clock = clock;
-            cx.notify();
-        });
+    fn set_model(&mut self, model: Model, clock: Clock, cx: &mut Context<Self>) {
+        self.subject().set_live(model, clock, cx);
+        cx.notify();
     }
 
     fn toggle_record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -374,20 +384,17 @@ impl Harness {
         match std::mem::replace(&mut self.d.mode, Mode::Live) {
             Mode::Live | Mode::Replay { .. } => {
                 self.go_live(cx);
-                let mut start = self.slider.read(cx).model.clone();
+                let mut start = self.live_model(cx);
                 start.advance_to(now);
-                self.slider.update(cx, |s, _| s.journal = Some(Vec::new()));
+                self.journal(true, cx);
                 self.d.mode = Mode::Recording {
                     start,
                     frames: Vec::new(),
                 };
-                self.d.status = "Recording: use the slider, Space to stop".into();
+                self.d.status = "Recording: use the widget, Space to stop".into();
             }
             Mode::Recording { start, frames } => {
-                let inputs = self
-                    .slider
-                    .update(cx, |s, _| s.journal.take())
-                    .unwrap_or_default();
+                let inputs = self.journal(false, cx);
                 let rec = Recording {
                     name: "recorded".into(),
                     start,
@@ -404,18 +411,12 @@ impl Harness {
 
     fn replay(&mut self, mut rec: Recording, window: &mut Window, cx: &mut Context<Self>) {
         if self.stash.is_none() {
-            let mut live = self.slider.read(cx).model.clone();
-            live.hold = Hold::Free {
-                target: live.fraction(),
-            };
-            self.stash = Some(live);
+            self.stash = Some(self.subject().released(self.live_model(cx)));
         }
-        rec.start.tuning = self.d.tuning;
+        rec.start = self.subject().retune(rec.start);
         let began = web_time::Instant::now();
         rec.cache();
-        let report = timeline::report(&rec, window.scale_factor(), &|m| {
-            self.parts_of(m, window, cx)
-        });
+        let report = timeline::report(&rec, &|m| self.issues_of(m, window, cx));
         log::info!("harness report: {}", report.summary());
         for issue in report.issues.iter().take(40) {
             log::info!("  frame {:.2}: {}", issue.frame, issue.text);
@@ -450,14 +451,19 @@ impl Harness {
             .map(|(t, m, _)| {
                 let t = *t;
                 let parts = self.parts_of(m, window, cx);
-                let thumb = find(&parts, "thumb");
-                let bubble = find(&parts, "bubble");
+                // The body (graphed by x, width, height, velocity) and its detail (by x).
+                let (body, detail) = self.subject().graphed();
+                let thumb = find(&parts, body);
+                let detail_x = self.subject().detail_x(m, &parts).unwrap_or_else(|| {
+                    let d = find(&parts, detail);
+                    d.origin.x + d.size.width / 2.
+                });
                 Sample {
                     t,
                     thumb_x: thumb.origin.x + thumb.size.width / 2.,
                     thumb_w: thumb.size.width,
                     thumb_h: thumb.size.height,
-                    bubble_x: bubble.origin.x + bubble.size.width / 2.,
+                    bubble_x: detail_x,
                     velocity: 0.,
                 }
             })
@@ -484,8 +490,8 @@ impl Harness {
 
     fn go_live(&mut self, cx: &mut Context<Self>) {
         if let Some(mut model) = self.stash.take() {
-            model.time = self.now();
-            model.tuning = self.d.tuning;
+            model.set_time(self.now());
+            let model = self.subject().retune(model);
             self.set_model(model, Clock::Live(self.epoch), cx);
         }
         self.d.mode = Mode::Live;
@@ -493,15 +499,11 @@ impl Harness {
     }
 
     fn run_script(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let mut start = self
-            .stash
-            .clone()
-            .unwrap_or_else(|| self.slider.read(cx).model.clone());
-        start.hold = Hold::Free { target: 0.5 };
-        start.x.x = 0.5 * start.width;
-        start.bubble.x = start.x.x;
-        start.time = 0.;
-        self.replay(timeline::scripted(name, &start), window, cx);
+        let live = self.stash.clone().unwrap_or_else(|| self.live_model(cx));
+        let Some((start, path)) = self.subject().script(name, &live) else {
+            return;
+        };
+        self.replay(timeline::scripted(name, start, path), window, cx);
         self.d.status = format!("Scripted {name}");
     }
 
@@ -511,7 +513,7 @@ impl Harness {
 
     fn run_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut reports = Vec::new();
-        for name in timeline::SCRIPTS {
+        for (name, _) in self.subject().scripts() {
             self.run_script(name, window, cx);
             reports.extend(self.d.report.clone());
         }
@@ -552,14 +554,15 @@ impl Harness {
     }
 
     fn tune(&mut self, row: usize, up: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let (_, get, set, step) = TUNING[row];
-        let v = get(&self.d.tuning) + if up { step } else { -step };
-        set(&mut self.d.tuning, (v.max(0.) * 1000.).round() / 1000.);
-        let tuning = self.d.tuning;
-        if let Some(stash) = &mut self.stash {
-            stash.tuning = tuning;
+        let Some((_, value, step)) = self.subject().tuning().get(row).copied() else {
+            return;
+        };
+        let v = value + if up { step } else { -step };
+        self.subject()
+            .tune(row, (v.max(0.) * 1000.).round() / 1000., cx);
+        if let Some(stash) = self.stash.take() {
+            self.stash = Some(self.subject().retune(stash));
         }
-        self.slider.update(cx, |s, _| s.model.tuning = tuning);
         if let Mode::Replay { rec, t, .. } = &self.d.mode {
             let (rec, t) = ((**rec).clone(), *t);
             self.replay(rec, window, cx);
@@ -607,12 +610,12 @@ impl Harness {
             })
             .collect();
         let sent = notes::Sent {
-            widget: WIDGET,
+            widget: &self.widget(),
             frame,
             time,
             recording,
-            value: self.slider.read(cx).value(),
-            tuning: format!("{:?}", self.d.tuning),
+            value: self.subject().value(cx),
+            tuning: self.subject().tuning_text(),
             marks: &self.d.canvas.marks,
             comments,
             guides: &self.d.canvas.guides,
@@ -629,11 +632,12 @@ impl Harness {
     /// The window as drawn, via the twin.
     fn shot(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<image::RgbaImage> {
         let data = self.d.clone();
-        let model = self.slider.read(cx).model.clone();
+        let model = self.live_model(cx);
+        let page = self.page;
         let viewport = window.viewport_size();
         let scale = window.scale_factor();
         let twin = self.twin.as_mut()?;
-        match twin.render(data, model, viewport, scale) {
+        match twin.render(data, page, model, viewport, scale) {
             Ok(image) => Some(image),
             Err(error) => {
                 log::warn!("harness: offscreen render failed: {error}");
@@ -679,8 +683,14 @@ impl Harness {
             self.touched(cx);
             return;
         }
+        if self.review_key(event, window, cx) {
+            return;
+        }
         if k.key == "g" && !k.modifiers.control {
-            self.toggle_page(window, cx);
+            // G cycles the pages in picker order.
+            let pages = self.pages();
+            let at = pages.iter().position(|p| *p == self.page).unwrap_or(0);
+            self.set_page(pages[(at + 1) % pages.len()], window, cx);
             return;
         }
         if self.page == Page::Glass {
@@ -725,11 +735,14 @@ impl Harness {
                 }
             }
             ("d", false, _) => self.set_dark(!self.d.dark, cx),
+            ("x", false, _) => self.toggle_disabled(cx),
             ("e", false, _) => self.run_all(window, cx),
-            ("1", false, _) => self.run_script("drag", window, cx),
-            ("2", false, _) => self.run_script("fling", window, cx),
-            ("3", false, _) => self.run_script("band", window, cx),
-            ("4", false, _) => self.run_script("band-left", window, cx),
+            (digit @ ("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"), false, _) => {
+                let at = digit.parse::<usize>().unwrap_or(1) - 1;
+                if let Some((name, _)) = self.subject().scripts().get(at) {
+                    self.run_script(name, window, cx);
+                }
+            }
             ("escape", _, _) => {
                 self.d.drag = Drag::None;
                 self.go_live(cx);
@@ -752,6 +765,272 @@ impl Harness {
         self.touched(cx);
     }
 
+    /// Review keys (`--review`): arrows walk the widgets, A approves, X declines, Enter writes a comment (Enter or
+    /// Escape ends it). Returns whether the key was the review's.
+    fn review_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let k = &event.keystroke;
+        let Some(review) = &mut self.review else {
+            return false;
+        };
+        if let Comment::Editing(text) = &mut review.comment {
+            match k.key.as_str() {
+                "enter" | "escape" => review.comment = Comment::Idle(std::mem::take(text)),
+                "backspace" => {
+                    text.pop();
+                }
+                _ => {
+                    if let Some(ch) = &k.key_char {
+                        text.push_str(ch);
+                    }
+                }
+            }
+            cx.notify();
+            return true;
+        }
+        let plain = !(k.modifiers.control || k.modifiers.platform || k.modifiers.shift);
+        match (k.key.as_str(), plain) {
+            ("left", true) => self.step_page(-1, window, cx),
+            ("right", true) => self.step_page(1, window, cx),
+            ("a", true) => self.judge(Verdict::Approved, window, cx),
+            ("x", true) => self.judge(Verdict::Declined, window, cx),
+            ("f", true) => self.toggle_filter(window, cx),
+            ("enter", true) => {
+                review.comment = Comment::Editing(review.comment.text().to_string());
+                cx.notify();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The pages the review walks: every page, or under the filter the ones not approved.
+    fn review_pages(&self) -> Vec<Page> {
+        let pages = self.pages();
+        match &self.review {
+            Some(review) => pages
+                .into_iter()
+                .filter(|p| review.shows(&self.page_name(*p).to_lowercase()))
+                .collect(),
+            None => pages,
+        }
+    }
+
+    /// The previous (-1) or next (1) page the review walks, wrapping.
+    fn step_page(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let pages = self.review_pages();
+        if pages.is_empty() {
+            return;
+        }
+        let n = pages.len() as isize;
+        let at = match pages.iter().position(|p| *p == self.page) {
+            Some(at) => at as isize,
+            // Off the walk (filtered out): the first page is the next one, the last the previous.
+            None if by > 0 => -1,
+            None => n,
+        };
+        self.set_page(pages[(at + by).rem_euclid(n) as usize], window, cx);
+    }
+
+    /// "Not approved only" on or off (F); on, the page moves to the first open widget if it is not one.
+    fn toggle_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(review) = &mut self.review else {
+            return;
+        };
+        review.filter = match review.filter {
+            Filter::All => Filter::Open,
+            Filter::Open => Filter::All,
+        };
+        let pages = self.review_pages();
+        if !pages.contains(&self.page)
+            && let Some(first) = pages.first()
+        {
+            self.set_page(*first, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Records a verdict on the page's widget with the comment and a shot of the page.
+    fn judge(&mut self, verdict: Verdict, window: &mut Window, cx: &mut Context<Self>) {
+        let widget = self.widget();
+        let shot = self.shot(window, cx).and_then(|image| {
+            let stamp = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
+            let path = notes::root()
+                .join(&widget)
+                .join(format!("verdict-{stamp}.png"));
+            std::fs::create_dir_all(path.parent()?).ok()?;
+            image.save(&path).ok()?;
+            Some(path.display().to_string())
+        });
+        let Some(review) = &mut self.review else {
+            return;
+        };
+        let entry = Entry {
+            widget: widget.clone(),
+            verdict,
+            comment: review.comment.text().to_string(),
+            timestamp: crate::review::now(),
+            screenshot: shot,
+        };
+        self.d.status = match review.record(entry) {
+            Ok(()) => format!("{widget}: {verdict:?}"),
+            Err(e) => format!("Verdict not saved: {e}"),
+        };
+        cx.notify();
+    }
+
+    /// The review panel: every widget with its verdict, Previous / Next, Approve / Decline and the comment box.
+    fn review_panel(&self, ink: &Ink, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let review = self.review.as_ref()?;
+        let button = |id: SharedString, label: String, border: Hsla| {
+            div()
+                .id(id)
+                .px(px(8.))
+                .py(px(3.))
+                .rounded(px(4.))
+                .text_size(px(12.))
+                .text_color(ink.text)
+                .border_1()
+                .border_color(border)
+                .child(label)
+        };
+        // Verdict → its word and colour. Add a row per verdict.
+        let look = |v: Verdict| match v {
+            Verdict::Pending => ("pending", ink.tick),
+            Verdict::Approved => ("approved", ink.ok),
+            Verdict::Declined => ("declined", ink.bad),
+        };
+        let rows = self.review_pages().into_iter().map(|page| {
+            let name = self.page_name(page);
+            let (word, colour) = look(review.of(&name.to_lowercase()));
+            div()
+                .id(SharedString::from(format!("review-{name}")))
+                .flex()
+                .justify_between()
+                .px(px(6.))
+                .py(px(2.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(if page == self.page {
+                    ink.guide
+                } else {
+                    ink.panel
+                })
+                .text_size(px(12.))
+                .child(div().text_color(ink.text).child(name))
+                .child(div().text_color(colour).child(word))
+                .on_click(
+                    cx.listener(move |h, _: &ClickEvent, window, cx| h.set_page(page, window, cx)),
+                )
+        });
+        let editing = matches!(review.comment, Comment::Editing(_));
+        let comment = match (review.comment.text(), editing) {
+            ("", false) => "Comment (Enter)".to_string(),
+            (text, true) => format!("{text}|"),
+            (text, false) => text.to_string(),
+        };
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .p(px(8.))
+                .rounded(px(6.))
+                .bg(ink.panel)
+                .border_1()
+                .border_color(ink.edge)
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(ink.tick)
+                        .child("REVIEW (← → walk)"),
+                )
+                .child(
+                    button(
+                        "review-filter".into(),
+                        "Not approved only (F)".into(),
+                        if review.filter == Filter::Open { ink.guide } else { ink.edge },
+                    )
+                    .on_click(cx.listener(|h, _: &ClickEvent, w, cx| h.toggle_filter(w, cx))),
+                )
+                .children(rows)
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .child(
+                            button("review-prev".into(), "← Previous".into(), ink.edge).on_click(
+                                cx.listener(|h, _: &ClickEvent, w, cx| h.step_page(-1, w, cx)),
+                            ),
+                        )
+                        .child(
+                            button("review-next".into(), "Next →".into(), ink.edge).on_click(
+                                cx.listener(|h, _: &ClickEvent, w, cx| h.step_page(1, w, cx)),
+                            ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .child(
+                            button("review-approve".into(), "Approve (A)".into(), ink.ok).on_click(
+                                cx.listener(|h, _: &ClickEvent, w, cx| {
+                                    h.judge(Verdict::Approved, w, cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            button("review-decline".into(), "Decline (X)".into(), ink.bad)
+                                .on_click(cx.listener(|h, _: &ClickEvent, w, cx| {
+                                    h.judge(Verdict::Declined, w, cx)
+                                })),
+                        ),
+                )
+                .child(
+                    button(
+                        "review-comment".into(),
+                        comment,
+                        if editing { ink.guide } else { ink.edge },
+                    )
+                    .min_h(px(40.))
+                    .on_click(cx.listener(|h, _: &ClickEvent, _, cx| {
+                        if let Some(review) = &mut h.review {
+                            review.comment = Comment::Editing(review.comment.text().to_string());
+                        }
+                        cx.notify();
+                    })),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// The widget's disabled state, if it has one.
+    fn toggle_disabled(&mut self, cx: &mut Context<Self>) {
+        self.subject().toggle_disabled(cx);
+        cx.notify();
+    }
+
+    /// Every page in picker order: the subjects, then glass.
+    pub fn pages(&self) -> Vec<Page> {
+        (0..self.subjects.len())
+            .map(Page::Subject)
+            .chain([Page::Glass])
+            .collect()
+    }
+
+    /// A page's picker name.
+    pub fn page_name(&self, page: Page) -> &'static str {
+        match page {
+            Page::Subject(i) => self.subjects.get(i).map_or("", |s| s.name()),
+            Page::Glass => "Glass",
+        }
+    }
+
     fn set_dark(&mut self, dark: bool, cx: &mut Context<Self>) {
         self.d.dark = dark;
         let appearance = if dark {
@@ -765,7 +1044,7 @@ impl Harness {
     }
 
     fn rel(&self, p: Point<Pixels>, window: &Window) -> Pt {
-        let o = layout(window).widget;
+        let o = self.layout(window).widget;
         (f32::from(p.x - o.x), f32::from(p.y - o.y))
     }
 
@@ -813,11 +1092,22 @@ impl Harness {
         self.touched(cx);
     }
 
-    pub fn toggle_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.page = match self.page {
-            Page::Slider => Page::Glass,
-            Page::Glass => Page::Slider,
-        };
+    /// Shows `page`: the live widget, its own notes canvas and reports.
+    pub fn set_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_live(cx);
+        self.page = page;
+        // The new widget reports its own parts on its first paint; a subject without a hook shows none.
+        self.parts.clear();
+        // Each page starts in Interact: a drawing tool left on covers the stage and eats the widget's clicks.
+        self.d.tool = Tool::Interact;
+        if let Page::Subject(_) = page {
+            self.subject().shown(cx);
+        }
+        self.d.canvas = notes::load(&self.widget());
+        self.d.report = None;
+        self.d.reports.clear();
+        self.d.samples = Rc::default();
+        self.parts.clear();
         if self.page == Page::Glass {
             let glass = self
                 .glass
@@ -884,51 +1174,8 @@ impl Harness {
     }
 }
 
-/// Tuning rows: name, read, write, step. Add a row to tune another number live.
-type Get = fn(&ElasticTuning) -> f32;
-type Set = fn(&mut ElasticTuning, f32);
-const TUNING: [(&str, Get, Set, f32); 10] = [
-    (
-        "stretch max",
-        |t| t.stretch_max,
-        |t, v| t.stretch_max = v,
-        0.01,
-    ),
-    (
-        "stretch speed",
-        |t| t.stretch_speed,
-        |t, v| t.stretch_speed = v,
-        100.,
-    ),
-    ("band px", |t| t.band, |t, v| t.band = v, 2.),
-    ("settle k", |t| t.settle.0, |t, v| t.settle.0 = v, 20.),
-    ("settle c", |t| t.settle.1, |t, v| t.settle.1 = v, 1.),
-    (
-        "stretch k",
-        |t| t.stretch_spring.0,
-        |t, v| t.stretch_spring.0 = v,
-        50.,
-    ),
-    (
-        "stretch c",
-        |t| t.stretch_spring.1,
-        |t, v| t.stretch_spring.1 = v,
-        2.,
-    ),
-    (
-        "release squash",
-        |t| t.release_squash,
-        |t, v| t.release_squash = v,
-        0.25,
-    ),
-    ("detail k", |t| t.detail.0, |t, v| t.detail.0 = v, 20.),
-    (
-        "detail lag px",
-        |t| t.detail_lag,
-        |t, v| t.detail_lag = v,
-        2.,
-    ),
-];
+/// Element ids of the script buttons, by position.
+const SCRIPT_IDS: [&str; 9] = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"];
 
 fn scrub_bar(window: &Window) -> Bounds<Pixels> {
     let view = window.viewport_size();
@@ -1085,6 +1332,14 @@ impl Render for Harness {
                 .size_full()
                 .on_key_down(cx.listener(Self::key))
                 .child(glass.clone())
+                .children(self.review_panel(&palette(self.d.dark), cx).map(|panel| {
+                    div()
+                        .absolute()
+                        .top(px(12.))
+                        .right(px(12.))
+                        .w(px(260.))
+                        .child(panel)
+                }))
                 .into_any_element();
         }
         // Playback: the replay time follows the wall clock at the slow-motion speed.
@@ -1106,7 +1361,7 @@ impl Render for Harness {
             self.seek(next, cx);
             window.request_animation_frame();
         }
-        let lay = layout(window);
+        let lay = self.layout(window);
         let ink_now = palette(self.d.dark);
         let colors = parallax::widgets::ActiveTheme::theme(&**cx).colors;
         let this = cx.entity();
@@ -1161,14 +1416,16 @@ impl Render for Harness {
             .bg(colors.surface);
 
         let hook_target = this.downgrade();
-        let slider = div().absolute().left(lay.widget.x).top(lay.widget.y).child(
-            ElasticSlider::new(&self.slider)
-                .width(WIDGET_W)
-                .on_parts(move |parts, _, cx| {
-                    let parts = parts.to_vec();
-                    let _ = hook_target.update(cx, |h, _| h.parts = parts);
-                }),
-        );
+        let hook = move |parts: &[Part], _: &mut Window, cx: &mut App| {
+            let parts = parts.to_vec();
+            let _ = hook_target.update(cx, |h, _| h.parts = parts);
+        };
+        let widget = self.subject().element(Box::new(hook), cx);
+        let slider = div()
+            .absolute()
+            .left(lay.widget.x)
+            .top(lay.widget.y)
+            .child(widget);
 
         // Overlay: onion skin, centre lines, guides, bounds, marks, measure crosshair; records frame times.
         let overlay_target = this.clone();
@@ -1196,8 +1453,9 @@ impl Render for Harness {
                 let o = lay.widget;
                 let recording = matches!(data.mode, Mode::Recording { .. });
                 let parts = overlay_target.update(cx, |h, cx| {
+                    let now = h.live_clock(cx).now();
                     if let Mode::Recording { frames, .. } = &mut h.d.mode {
-                        frames.push(h.slider.read(cx).clock.now());
+                        frames.push(now);
                     }
                     h.parts.clone()
                 });
@@ -1210,7 +1468,7 @@ impl Render for Harness {
                     let alpha = 0.15 + 0.5 * (i + 1) as f32 / n.max(1) as f32;
                     for part in parts
                         .iter()
-                        .filter(|p| matches!(p.name, "thumb" | "bubble"))
+                        .filter(|p| matches!(p.name, "thumb" | "bubble" | "knob"))
                     {
                         if part.opacity <= 0. {
                             continue;
@@ -1258,7 +1516,7 @@ impl Render for Harness {
                         ink.centre.opacity(0.5),
                     );
                     // The track's centre line, across the canvas.
-                    if let Some(rail) = parts.iter().find(|p| p.name == "rail") {
+                    if let Some(rail) = parts.iter().find(|p| matches!(p.name, "rail" | "track")) {
                         let cy = (rail.bounds.origin.y + rail.bounds.size.height / 2.) / s;
                         hair(
                             window,
@@ -1269,7 +1527,7 @@ impl Render for Harness {
                             ink.guide.opacity(0.35),
                         );
                     }
-                    if let Some(thumb) = parts.iter().find(|p| p.name == "thumb") {
+                    if let Some(thumb) = parts.iter().find(|p| matches!(p.name, "thumb" | "knob")) {
                         let cx_ = (thumb.bounds.origin.x + thumb.bounds.size.width / 2.) / s;
                         hair(
                             window,
@@ -1412,7 +1670,7 @@ impl Render for Harness {
         if self.d.show.loupe
             && matches!(self.pixels, Some((_, true)) | None)
             && self.twin.is_some()
-            && !self.slider.read(cx).model.moving()
+            && !self.live_model(cx).moving()
         {
             self.refresh_pixels(window, cx);
         }
@@ -1548,6 +1806,7 @@ impl Harness {
         scale: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let review = self.review_panel(ink, cx);
         let small = |s: String| div().text_size(px(12.)).text_color(ink.text).child(s);
         let heading = |s: &str| {
             div()
@@ -1587,6 +1846,7 @@ impl Harness {
             ("Onion skin (K)", self.d.show.onion, "k"),
             ("Justify all (J)", self.d.show.justify, "j"),
             ("Dark (D)", self.d.dark, "d"),
+            ("Disabled (X)", self.subject().disabled(cx), "x"),
         ]
         .map(|(label, on, key)| {
             button(format!("toggle-{key}").into(), label.into(), on).on_click(cx.listener(
@@ -1596,6 +1856,7 @@ impl Harness {
                         "c" => h.d.show.centre = !h.d.show.centre,
                         "k" => h.d.show.onion = !h.d.show.onion,
                         "j" => h.d.show.justify = !h.d.show.justify,
+                        "x" => h.toggle_disabled(cx),
                         "z" => {
                             h.d.show.loupe = !h.d.show.loupe;
                             if h.d.show.loupe {
@@ -1608,36 +1869,45 @@ impl Harness {
                 },
             ))
         });
-        let tuning = TUNING.iter().enumerate().map(|(row, (name, get, ..))| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .child(
+        let tuning =
+            self.subject()
+                .tuning()
+                .into_iter()
+                .enumerate()
+                .map(|(row, (name, value, _))| {
                     div()
-                        .w(px(120.))
-                        .text_size(px(12.))
-                        .text_color(ink.text)
-                        .child(*name),
-                )
-                .child(
-                    div()
-                        .w(px(60.))
-                        .text_size(px(12.))
-                        .text_color(ink.text)
-                        .child(format!("{}", get(&self.d.tuning))),
-                )
-                .child(
-                    button(format!("tune-{row}-").into(), "−".into(), false).on_click(
-                        cx.listener(move |h, _: &ClickEvent, w, cx| h.tune(row, false, w, cx)),
-                    ),
-                )
-                .child(
-                    button(format!("tune-{row}+").into(), "+".into(), false).on_click(
-                        cx.listener(move |h, _: &ClickEvent, w, cx| h.tune(row, true, w, cx)),
-                    ),
-                )
-        });
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .w(px(120.))
+                                .text_size(px(12.))
+                                .text_color(ink.text)
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .w(px(60.))
+                                .text_size(px(12.))
+                                .text_color(ink.text)
+                                .child(format!("{value}")),
+                        )
+                        .child(
+                            button(format!("tune-{row}-").into(), "−".into(), false).on_click(
+                                cx.listener(move |h, _: &ClickEvent, w, cx| {
+                                    h.tune(row, false, w, cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            button(format!("tune-{row}+").into(), "+".into(), false).on_click(
+                                cx.listener(move |h, _: &ClickEvent, w, cx| {
+                                    h.tune(row, true, w, cx)
+                                }),
+                            ),
+                        )
+                });
         let parts = self.parts.iter().filter(|p| p.opacity > 0.).map(|p| {
             let b = p.bounds;
             small(format!(
@@ -1646,9 +1916,10 @@ impl Harness {
             ))
             .font_family("monospace")
         });
-        let model = self.slider.read(cx).model.clone();
+        let model = self.live_model(cx);
+        let (rules, derived_rules) = self.rules(cx);
         let mut live_issues = timeline::check(&self.parts);
-        live_issues.extend(timeline::derived(&self.parts, &model, scale));
+        live_issues.extend(timeline::derived(&rules, &self.parts, &model, scale));
         // Justify: the hovered part's geometry rows (all rows with J), each beside its live measured value; a row
         // that holds now and measures off its derived value is red.
         let hovered = self.d.cursor.and_then(|c| {
@@ -1669,13 +1940,17 @@ impl Harness {
                 })
                 .map(|p| p.name)
         });
-        let justify = GEOMETRY
+        let justify = rules
             .iter()
-            .filter(|r| self.d.show.justify || Some(r.part) == hovered)
-            .map(|r| {
+            .zip(derived_rules.iter())
+            .filter(|(r, _)| self.d.show.justify || Some(r.part) == hovered)
+            .map(|(r, derived)| {
                 let got = measure(r, &self.parts, scale);
-                let holds = applies(r, &model);
-                let off = holds && got.is_some_and(|g| (g - r.value).abs() > tolerance(r));
+                let holds = model.applies(r);
+                let off = holds && got.is_some_and(|g| (g - r.value).abs() > r.tolerance);
+                // A value set away from its derived default is an override, shown as such (not an error); the
+                // alignment rules still check it.
+                let overridden = (r.value - derived.value).abs() > 1e-4;
                 let measured = match (got, holds) {
                     (Some(g), true) => format!("measured {g:.2}"),
                     (Some(g), false) => format!("measured {g:.2} (not in force now)"),
@@ -1692,6 +1967,11 @@ impl Harness {
                         ink.text
                     })
                     .child(format!("{} · {}: {}", r.part, r.name, r.value))
+                    .children(overridden.then(|| {
+                        div()
+                            .text_color(ink.guide)
+                            .child(format!("override (derived: {})", derived.value))
+                    }))
                     .child(div().child(r.formula))
                     .child(
                         div()
@@ -1742,19 +2022,53 @@ impl Harness {
             .flex_col()
             .gap(px(4.))
             .overflow_y_scroll()
+            .child(div().text_size(px(14.)).text_color(ink.text).child(format!(
+                "Widget: {} (elastic, neutral)",
+                self.page_name(self.page)
+            )))
+            .children(review)
+            .child(heading("Widget (G cycles)"))
             .child(
                 div()
-                    .text_size(px(14.))
-                    .text_color(ink.text)
-                    .child("Widget: Slider (elastic, neutral)"),
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(4.))
+                    .children(self.pages().into_iter().map(|page| {
+                        let name = self.page_name(page);
+                        button(
+                            format!("page-{name}").into(),
+                            name.into(),
+                            self.page == page,
+                        )
+                        .on_click(cx.listener(
+                            move |h, _: &ClickEvent, window, cx| h.set_page(page, window, cx),
+                        ))
+                    })),
+            )
+            .child(
+                // The subject's variants, if it has several looks.
+                div().flex().flex_wrap().gap(px(4.)).children(
+                    self.subject()
+                        .variants()
+                        .iter()
+                        .enumerate()
+                        .map(|(i, name)| {
+                            button(
+                                format!("variant-{i}").into(),
+                                (*name).into(),
+                                self.subject().variant() == i,
+                            )
+                            .on_click(cx.listener(
+                                move |h, _: &ClickEvent, _, cx| {
+                                    h.subject().set_variant(i, cx);
+                                    h.touched(cx);
+                                },
+                            ))
+                        }),
+                ),
             )
             .child(heading(&justify_title))
             .children(justify)
-            .child(
-                button("page-glass".into(), "Page: Glass (G)".into(), false).on_click(
-                    cx.listener(|h, _: &ClickEvent, window, cx| h.toggle_page(window, cx)),
-                ),
-            )
             .child(heading("Tools"))
             .child(div().flex().flex_wrap().gap(px(4.)).children(tools))
             .child(heading("Show"))
@@ -1788,7 +2102,7 @@ impl Harness {
                     ),
             )
             .child(small(self.d.status.clone()))
-            .child(heading("Tuning (calm feel)"))
+            .child(heading("Tuning (calm feel; a change shows as an override)"))
             .children(tuning)
             .child(heading("Parts, device px"))
             .children(parts)
@@ -1800,7 +2114,7 @@ impl Harness {
             .child(heading("Alignment report"))
             .children(self.d.reports.iter().map(|r| small(r.summary())))
             .child(small(report.as_ref().map_or(
-                "Record (Space) or run a script (1-4, E all)".into(),
+                "Record (Space) or run a script (1-6, E all)".into(),
                 |r| r.summary(),
             )))
             .children(issues)
@@ -1843,6 +2157,17 @@ impl Harness {
                 .child(label.to_string())
         };
         let samples = self.d.samples.clone();
+        // Page → graph series names: (body x, w, h, velocity), detail x.
+        let (body, detail) = self.subject().graphed();
+        let names = (
+            [
+                format!("{body} x"),
+                format!("{body} w"),
+                format!("{body} h"),
+                body.to_string(),
+            ],
+            format!("{detail} x"),
+        );
         let dark = self.d.dark;
         let bar = scrub_bar(window);
         let boxes = graphs(window);
@@ -1885,17 +2210,18 @@ impl Harness {
                     ink.mark,
                 ));
                 // Graphs: (title, series (label, value of sample, colour)). Add a series as a row.
-                type Series = (&'static str, fn(&Sample) -> f32);
+                type Series<'a> = (&'a str, fn(&Sample) -> f32);
+                let (body, detail) = &names;
                 let rows: [(&str, Vec<Series>); 3] = [
                     (
                         "position (dp)",
-                        vec![("thumb x", |s| s.thumb_x), ("bubble x", |s| s.bubble_x)],
+                        vec![(&body[0], |s| s.thumb_x), (detail, |s| s.bubble_x)],
                     ),
                     (
                         "size (dp)",
-                        vec![("thumb w", |s| s.thumb_w), ("thumb h", |s| s.thumb_h)],
+                        vec![(&body[1], |s| s.thumb_w), (&body[2], |s| s.thumb_h)],
                     ),
-                    ("velocity (dp/s)", vec![("thumb", |s| s.velocity)]),
+                    ("velocity (dp/s)", vec![(&body[3], |s| s.velocity)]),
                 ];
                 let colours = [ink.guide, ink.mark];
                 for (b, (title, series)) in boxes.iter().zip(rows.iter()) {
@@ -2028,17 +2354,17 @@ impl Harness {
                             cx.notify();
                         },
                     )))
-                    .child(button("s1", "Drag (1)").on_click(
-                        cx.listener(|h, _: &ClickEvent, w, cx| h.run_script("drag", w, cx)),
-                    ))
-                    .child(button("s2", "Fling (2)").on_click(
-                        cx.listener(|h, _: &ClickEvent, w, cx| h.run_script("fling", w, cx)),
-                    ))
-                    .child(button("s3", "Band → (3)").on_click(
-                        cx.listener(|h, _: &ClickEvent, w, cx| h.run_script("band", w, cx)),
-                    ))
-                    .child(button("s4", "← Band (4)").on_click(
-                        cx.listener(|h, _: &ClickEvent, w, cx| h.run_script("band-left", w, cx)),
+                    .children(self.subject().scripts().iter().enumerate().map(
+                        |(i, (name, label))| {
+                            let name: &'static str = name;
+                            button(
+                                SCRIPT_IDS[i % SCRIPT_IDS.len()],
+                                &format!("{label} ({})", i + 1),
+                            )
+                            .on_click(cx.listener(
+                                move |h, _: &ClickEvent, w, cx| h.run_script(name, w, cx),
+                            ))
+                        },
                     ))
                     .child(
                         button("all", "Report all (E)")

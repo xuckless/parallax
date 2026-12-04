@@ -285,5 +285,6 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> RenderOnce for Badge
     }
 }
 
+pub mod elastic;
 #[cfg(test)]
-mod tests;
+mod tests; // the generic count badge: digits roll, tabular

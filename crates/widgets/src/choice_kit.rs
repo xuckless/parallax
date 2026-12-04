@@ -1,0 +1,481 @@
+//! What the choice widgets (checkbox, radio, segmented control, button group, split button, spin button) share, so
+//! each stays a model, a geometry table and a drawing table: the base numbers, the [`Motion`] trait over their
+//! deterministic models, one state entity ([`ChoiceState`]) for the clock, journal, focus and disabled flag, and the
+//! few drawing and pointer helpers every one of them calls. The template is [`crate::switch::elastic`].
+
+use gpui::{
+    App, Bounds, Context, Corners, Entity, EventEmitter, FocusHandle, Hitbox, HitboxBehavior, Hsla,
+    LineCap, LineJoin, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder,
+    PathStyle, Pixels, Point, SharedString, StrokeOptions, TextRun, Window, point, px, size,
+};
+
+use crate::slider::elastic::{Clock, Rule, STEP, Timed, When};
+
+/// The base numbers of every choice widget. Each widget's metrics and tuning derive from these; change one and call
+/// the widget's `derive`, and every size and time hanging off it follows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChoiceBase {
+    /// Grid unit, px: even, so half of any multiple lands on a whole pixel at 1x (shared with the switch).
+    pub u: f32,
+    /// Minimum touch target, px (Fitts; Apple HIG 44 pt, WCAG 2.5.8 24 px minimum).
+    pub target: f32,
+    /// The golden ratio.
+    pub phi: f32,
+    /// Line-height ratio for labels (√2, inside the 1.3–1.5 UI band).
+    pub line: f32,
+    /// Label font size, px (the owner's 14 px).
+    pub font: f32,
+    /// Damping ratio of every move between states (1: no bounce, owner's Encouraged #13).
+    pub settle_zeta: f32,
+    /// Settling time of a move, s (Material medium 300 ms).
+    pub settle_time: f32,
+    /// Exit time over entrance time (owner's Encouraged #1: exits about 20% faster).
+    pub exit: f32,
+    /// A detail's lag behind its body, s (Overlap: the owner's 70–120 ms staggers).
+    pub detail_lag_time: f32,
+    /// Press feedback settling time, s (Material short 100 ms).
+    pub press_time: f32,
+    /// Scale of a mark while pressed (owner's Encouraged #4).
+    pub press_scale: f32,
+    /// Most a moving indicator stretches with speed (owner's Encouraged #5).
+    pub stretch_max: f32,
+    /// Auto-repeat delay while a stepper is held, s (React Aria `useSpinButton`: 400 ms).
+    pub repeat_delay: f32,
+    /// Auto-repeat interval while a stepper is held, s (React Aria `useSpinButton`: 60 ms).
+    pub repeat_every: f32,
+    /// Least contrast for the state's parts (WCAG 1.4.11 non-text contrast 3:1).
+    pub contrast: f32,
+}
+
+impl ChoiceBase {
+    /// Today's base numbers.
+    pub const DEFAULT: Self = Self {
+        u: 2.,
+        target: 44.,
+        phi: std::f32::consts::GOLDEN_RATIO,
+        line: std::f32::consts::SQRT_2,
+        font: 14.,
+        settle_zeta: 1.,
+        settle_time: 0.3,
+        exit: 0.8,
+        detail_lag_time: 0.1,
+        press_time: 0.1,
+        press_scale: 0.97,
+        stretch_max: 0.12,
+        repeat_delay: 0.4,
+        repeat_every: 0.06,
+        contrast: 3.,
+    };
+}
+
+impl Default for ChoiceBase {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// `rows!{ part, name, value, formula, reason, When, measure; … }`: a geometry table, one row per line. Braces keep
+/// rustfmt from spreading each row over ten lines.
+macro_rules! rows {
+    ($($part:literal, $name:literal, $value:expr, $formula:literal, $reason:literal, $when:ident, $measure:expr;)*) => {
+        vec![$($crate::slider::elastic::rule(
+            $part, $name, $value, $formula, $reason, $crate::slider::elastic::When::$when, $measure,
+        ).tol($crate::choice_kit::TOL)),*]
+    };
+}
+pub(crate) use rows;
+
+/// How far a measured row may be from its value before the report goes red: half a pixel (the owner's rule for the
+/// passed Button; whole-pixel rows and text positions alike).
+pub const TOL: f32 = 0.5;
+
+/// A choice widget's motion: springs advanced in fixed steps up to a clock time, driven by timed inputs. Clone it to
+/// replay from a point. The harness records the inputs and replays them through these methods.
+pub trait Motion: Clone + PartialEq + std::fmt::Debug + 'static {
+    /// One input.
+    type Input: Copy + PartialEq + std::fmt::Debug + 'static;
+    /// What the widget holds (emitted when it changes).
+    type Value: Copy + PartialEq + std::fmt::Debug + 'static;
+    /// Feel.
+    type Tuning: Copy + std::fmt::Debug;
+    /// The held value.
+    fn value(&self) -> Self::Value;
+    /// The clock time reached, s.
+    fn time(&self) -> f64;
+    /// Sets the clock time reached.
+    fn set_time(&mut self, t: f64);
+    /// One fixed step of `dt` seconds.
+    fn step(&mut self, dt: f32);
+    /// Applies `timed` (its time is already reached).
+    fn apply_now(&mut self, input: Self::Input);
+    /// Whether anything still moves.
+    fn moving(&self) -> bool;
+    /// Whether a pointer is down (the element then listens for moves and the release).
+    fn held(&self) -> bool;
+    /// The same model with no pointer down.
+    fn released(self) -> Self;
+    /// Replaces the feel.
+    fn set_tuning(&mut self, tuning: Self::Tuning);
+    /// Key → input; the table lives with the widget.
+    fn key(&self, key: &str) -> Option<Self::Input>;
+    /// Whether the value rests at its minimum (Some(false)), maximum (Some(true)) or neither (None), for rows that
+    /// hold only there.
+    fn end(&self) -> Option<bool>;
+    /// Whether `input` is a layout fact that still applies while disabled.
+    fn passes_disabled(_input: &Self::Input) -> bool {
+        false
+    }
+
+    /// Steps the springs up to `t` (whole steps; the rest waits for the next call).
+    fn advance_to(&mut self, t: f64) {
+        while self.time() + STEP <= t + 1e-9 {
+            self.step(STEP as f32);
+            self.set_time(self.time() + STEP);
+        }
+    }
+
+    /// Advances to `timed.t`, then applies its input.
+    fn apply(&mut self, timed: Timed<Self::Input>) {
+        self.advance_to(timed.t);
+        self.apply_now(timed.input);
+    }
+
+    /// Whether `rule` holds now.
+    fn applies(&self, rule: &Rule) -> bool {
+        let rest = !self.moving();
+        match rule.when {
+            When::Always => true,
+            When::Rest => rest,
+            When::RestAtMin => rest && self.end() == Some(false),
+            When::RestAtMax => rest && self.end() == Some(true),
+            When::Shown | When::Spec => false,
+        }
+    }
+}
+
+/// The value changed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Changed<V>(pub V);
+
+/// A choice widget's state: the motion model, its clock, journal, focus and whether it is disabled.
+pub struct ChoiceState<M: Motion> {
+    /// The motion.
+    pub model: M,
+    /// Where time comes from.
+    pub clock: Clock,
+    /// Every input since recording began, when recording.
+    pub journal: Option<Vec<Timed<M::Input>>>,
+    /// Disabled: no input, muted colours.
+    pub disabled: bool,
+    pub(crate) focus: FocusHandle,
+}
+
+impl<M: Motion> EventEmitter<Changed<M::Value>> for ChoiceState<M> {}
+
+impl<M: Motion> ChoiceState<M> {
+    /// On the live clock; `make` builds the model at the clock's time.
+    pub fn new(make: impl FnOnce(f64) -> M, cx: &mut Context<Self>) -> Self {
+        let clock = Clock::Live(web_time::Instant::now());
+        Self {
+            model: make(clock.now()),
+            clock,
+            journal: None,
+            disabled: false,
+            focus: cx.focus_handle(),
+        }
+    }
+
+    /// The value.
+    pub fn value(&self) -> M::Value {
+        self.model.value()
+    }
+
+    /// Applies `input` now: records it, advances the model, emits a change.
+    pub fn input(&mut self, input: M::Input, cx: &mut Context<Self>) {
+        if self.disabled && !M::passes_disabled(&input) {
+            return;
+        }
+        let timed = Timed {
+            t: self.clock.now(),
+            input,
+        };
+        if let Some(journal) = &mut self.journal {
+            journal.push(timed);
+        }
+        let was = self.model.value();
+        self.model.apply(timed);
+        if self.model.value() != was {
+            cx.emit(Changed(self.model.value()));
+        }
+        cx.notify();
+    }
+
+    /// Handles a key; true when it was the widget's.
+    pub fn key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let input = self.model.key(key);
+        if let Some(input) = input {
+            self.input(input, cx);
+        }
+        input.is_some()
+    }
+
+    /// Brings the model to the clock and gives it the feel; call once per paint. A change the clock itself made
+    /// (a held stepper repeating) is emitted here.
+    pub fn prepare(&mut self, tuning: M::Tuning, cx: &mut Context<Self>) {
+        let was = self.model.value();
+        self.model.advance_to(self.clock.now());
+        self.model.set_tuning(tuning);
+        if self.model.value() != was {
+            cx.emit(Changed(self.model.value()));
+        }
+    }
+}
+
+/// Wires the pointer to a state: `down` maps a press (px inside `bounds`) to an input, `moved` and `up` map the
+/// held pointer's moves and release (they are listened for only while the model is held).
+pub fn wire<M: Motion>(
+    window: &mut Window,
+    hitbox: Hitbox,
+    bounds: Bounds<Pixels>,
+    state: &Entity<ChoiceState<M>>,
+    cx: &App,
+    down: impl Fn(Point<f32>) -> Option<M::Input> + 'static,
+    moved: impl Fn(Point<f32>) -> Option<M::Input> + 'static,
+    up: impl Fn(Point<f32>) -> Option<M::Input> + 'static,
+) {
+    let along = move |p: Point<Pixels>| {
+        point(
+            f32::from(p.x - bounds.origin.x),
+            f32::from(p.y - bounds.origin.y),
+        )
+    };
+    let press = state.clone();
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        if phase.bubble() && event.button == MouseButton::Left && hitbox.is_hovered(window) {
+            press.update(cx, |s, cx| {
+                window.focus(&s.focus, cx);
+                if let Some(input) = down(along(event.position)) {
+                    s.input(input, cx);
+                }
+            });
+        }
+    });
+    if state.read(cx).model.held() {
+        let drag = state.clone();
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+            if phase.bubble()
+                && let Some(input) = moved(along(event.position))
+            {
+                drag.update(cx, |s, cx| s.input(input, cx));
+            }
+        });
+        let release = state.clone();
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+            if phase.bubble()
+                && event.button == MouseButton::Left
+                && let Some(input) = up(along(event.position))
+            {
+                release.update(cx, |s, cx| s.input(input, cx));
+            }
+        });
+    }
+}
+
+/// The hitbox a widget's canvas inserts in prepaint.
+pub fn hitbox(bounds: Bounds<Pixels>, window: &mut Window) -> Hitbox {
+    window.insert_hitbox(bounds, HitboxBehavior::Normal)
+}
+
+/// Device-pixel bounds as logical bounds at `scale`.
+pub fn logical(b: &Bounds<f32>, scale: f32) -> Bounds<Pixels> {
+    Bounds::new(
+        point(px(b.origin.x / scale), px(b.origin.y / scale)),
+        size(px(b.size.width / scale), px(b.size.height / scale)),
+    )
+}
+
+/// Fills `b` (device px) with `color`, corners `radius` logical px.
+pub fn paint_fill(window: &mut Window, b: &Bounds<f32>, scale: f32, radius: f32, color: Hsla) {
+    window.paint_quad(
+        gpui::fill(logical(b, scale), color).corner_radii(Corners::all(px(radius.max(0.)))),
+    );
+}
+
+/// Fills `b` (device px) with `color`, corner radii `[top-left, top-right, bottom-right, bottom-left]` logical px.
+pub fn paint_corners(
+    window: &mut Window,
+    b: &Bounds<f32>,
+    scale: f32,
+    radii: [f32; 4],
+    color: Hsla,
+) {
+    let [top_left, top_right, bottom_right, bottom_left] = radii.map(px);
+    window.paint_quad(gpui::fill(logical(b, scale), color).corner_radii(Corners {
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+    }));
+}
+
+/// The focus ring: `width` px (device) round `b`, corners `radius` logical px, on whole pixels.
+pub fn paint_ring(
+    window: &mut Window,
+    b: &Bounds<f32>,
+    scale: f32,
+    radius: f32,
+    width: f32,
+    color: Hsla,
+) {
+    paint_ring_corners(window, b, scale, [radius; 4], width, color);
+}
+
+/// The focus ring with a radius per corner `[top-left, top-right, bottom-right, bottom-left]`: concentric with a
+/// shape whose corners differ (a button in a group).
+pub fn paint_ring_corners(
+    window: &mut Window,
+    b: &Bounds<f32>,
+    scale: f32,
+    radii: [f32; 4],
+    width: f32,
+    color: Hsla,
+) {
+    let [top_left, top_right, bottom_right, bottom_left] = radii.map(px);
+    window.paint_quad(gpui::quad(
+        logical(b, scale),
+        Corners {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        },
+        gpui::transparent_black(),
+        gpui::Edges::all(px((width * scale).round() / scale)),
+        color,
+        gpui::BorderStyle::Solid,
+    ));
+}
+
+/// A smooth anti-aliased disc: centre and diameter in logical px, any diameter (no snapping, so a growing dot
+/// never steps). At a whole-pixel diameter about a whole-pixel centre it lands on whole pixels.
+pub fn paint_disc(window: &mut Window, centre: Point<Pixels>, diameter: f32, color: Hsla) {
+    let r = diameter / 2.;
+    if r <= 0. {
+        return;
+    }
+    let mut path = PathBuilder::fill();
+    let n = 64;
+    let at = |i: usize| {
+        let a = i as f32 / n as f32 * std::f32::consts::TAU;
+        point(centre.x + px(r * a.cos()), centre.y + px(r * a.sin()))
+    };
+    path.move_to(at(0));
+    for i in 1..n {
+        path.line_to(at(i));
+    }
+    path.close();
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// Draws icon `paths` (the 24 grid, from `parallax-icons`) in the `slot` square: `size` px, its stroke `stroke` px
+/// whatever the size (the icon crate scales a grid stroke by size/24).
+pub fn paint_icon(
+    window: &mut Window,
+    paths: &[Vec<parallax_icons::Seg>],
+    slot: Bounds<Pixels>,
+    size: f32,
+    stroke: f32,
+    color: Hsla,
+) {
+    let style = parallax_icons::IconStyle {
+        size: px(size),
+        stroke: stroke * 24. / size,
+        ..Default::default()
+    };
+    parallax_icons::paint_paths(paths, slot, &style, color, window);
+}
+
+/// Strokes `points` (logical px) as one polyline with round caps and joins: the marks and glyphs, drawn as paths.
+pub fn stroke_round(window: &mut Window, points: &[Point<Pixels>], width: f32, color: Hsla) {
+    let mut path = PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(StrokeOptions {
+        line_width: width,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    }));
+    for (index, at) in points.iter().enumerate() {
+        match index {
+            0 => path.move_to(*at),
+            _ => path.line_to(*at),
+        }
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// The first `fraction` (0..1) of a polyline's length, as points: a stroke drawing itself in.
+pub fn trim(points: &[(f32, f32)], fraction: f32) -> Vec<(f32, f32)> {
+    let length = |a: (f32, f32), b: (f32, f32)| ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+    let total: f32 = points.windows(2).map(|w| length(w[0], w[1])).sum();
+    let mut left = total * fraction.clamp(0., 1.);
+    let mut out = points.first().copied().into_iter().collect::<Vec<_>>();
+    for w in points.windows(2) {
+        let run = length(w[0], w[1]);
+        let k = if run > 0. { (left / run).min(1.) } else { 1. };
+        out.push((
+            w[0].0 + (w[1].0 - w[0].0) * k,
+            w[0].1 + (w[1].1 - w[0].1) * k,
+        ));
+        left -= run * k;
+        if left <= 0. {
+            break;
+        }
+    }
+    out
+}
+
+/// The label text shaped in the elastic font (tabular digits), for measuring and painting.
+pub fn shape(
+    window: &Window,
+    text: &SharedString,
+    size: f32,
+    color: Hsla,
+    font: &gpui::Font,
+) -> gpui::ShapedLine {
+    let run = TextRun {
+        len: text.len(),
+        font: font.clone(),
+        color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_line(text.clone(), px(size), &[run], None)
+}
+
+/// Paints `line` with its box at `b` (logical px).
+pub fn paint_text(
+    line: &gpui::ShapedLine,
+    b: &Bounds<Pixels>,
+    align: gpui::TextAlign,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if let Err(error) = line.paint(b.origin, b.size.height, align, None, window, cx) {
+        log::warn!("choice widget text: {error}");
+    }
+}
+
+/// The (stiffness, damping) of the base's settle spring, entering and leaving: `(enter, exit)`.
+pub fn settle_pair(b: &ChoiceBase) -> ((f32, f32), (f32, f32)) {
+    use crate::slider::elastic::spring_for;
+    (
+        spring_for(b.settle_zeta, b.settle_time),
+        spring_for(b.settle_zeta, b.settle_time * b.exit),
+    )
+}

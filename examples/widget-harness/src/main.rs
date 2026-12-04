@@ -1,8 +1,12 @@
 //! Dev-only widget harness (docs/widget-harness.md): `cargo run -p widget-harness`.
 
+mod choice_subject;
 mod glass_page;
 mod harness;
 mod notes;
+mod review;
+mod subject;
+mod subjects;
 mod timeline;
 mod twin;
 
@@ -44,8 +48,22 @@ fn main() -> Result<(), parallax::platform::Error> {
             },
             |window, cx| {
                 let h = cx.new(|cx| harness::Harness::new(false, window, cx));
-                if std::env::args().any(|a| a == "--glass") {
-                    h.update(cx, |h, cx| h.toggle_page(window, cx));
+                // --glass or --<widget> (a registered subject's name, lower-cased) opens on that page.
+                let page = h.update(cx, |h, _| {
+                    h.pages().into_iter().find(|p| {
+                        let flag = format!("--{}", h.page_name(*p).to_lowercase());
+                        std::env::args().any(|a| a == flag)
+                    })
+                });
+                if let Some(page) = page {
+                    h.update(cx, |h, cx| h.set_page(page, window, cx));
+                }
+                // --review: the review page, one widget at a time with its verdict.
+                if std::env::args().any(|a| a == "--review") {
+                    h.update(cx, |h, cx| {
+                        h.review = Some(crate::review::Review::load());
+                        cx.notify();
+                    });
                 }
                 if report || shot {
                     // Lets the first frame lay the slider out, then runs every scripted motion's report.

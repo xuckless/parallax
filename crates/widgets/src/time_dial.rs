@@ -1178,5 +1178,6 @@ impl RenderOnce for TimeDial {
     }
 }
 
+pub mod elastic; // the generic time dial: the hand travels along its arc
 #[cfg(test)]
 mod tests;

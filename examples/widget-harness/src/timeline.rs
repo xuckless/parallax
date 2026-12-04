@@ -3,22 +3,22 @@
 
 use std::rc::Rc;
 
-use parallax::widgets::slider::elastic::{
-    ElasticModel, GEOMETRY, Input, Part, Timed, applies, measure, tolerance,
-};
+use parallax::widgets::slider::elastic::{Part, Rule, Timed, measure};
+
+use crate::subject::{Act, Model};
 
 /// One recorded interaction: the model when recording began, every input after it, and the frames painted.
 #[derive(Clone, Debug)]
 pub struct Recording {
     pub name: String,
-    pub start: ElasticModel,
-    pub inputs: Vec<Timed>,
+    pub start: Model,
+    pub inputs: Vec<Timed<Act>>,
     /// Paint times, seconds on the slider's clock.
     pub frames: Vec<f64>,
     pub end: f64,
     /// The model at every quarter frame, with the next input after it ([`Recording::cache`]): seeking reads the
     /// nearest one and steps at most a quarter frame, so playback costs the same at frame 10 or 10,000.
-    pub cached: Vec<(f64, ElasticModel, usize)>,
+    pub cached: Vec<(f64, Model, usize)>,
 }
 
 impl Recording {
@@ -38,7 +38,7 @@ impl Recording {
     }
 
     pub fn t0(&self) -> f64 {
-        self.start.time
+        self.start.time()
     }
 
     /// Frame number (fractional) of time `t`.
@@ -63,7 +63,7 @@ impl Recording {
             .iter()
             .map(|&t| {
                 while next < self.inputs.len() && self.inputs[next].t <= t {
-                    model.apply(self.inputs[next]);
+                    model.apply(self.inputs[next].clone());
                     next += 1;
                 }
                 model.advance_to(t);
@@ -73,14 +73,14 @@ impl Recording {
     }
 
     /// The model at `t`: from the cached quarter frame at or before it, stepped the rest of the way.
-    pub fn model_at(&self, t: f64) -> ElasticModel {
+    pub fn model_at(&self, t: f64) -> Model {
         let at = self.cached.partition_point(|(ct, ..)| *ct <= t);
         let (mut model, mut next) = match at.checked_sub(1).and_then(|i| self.cached.get(i)) {
             Some((_, model, next)) => (model.clone(), *next),
             None => (self.start.clone(), 0),
         };
         while next < self.inputs.len() && self.inputs[next].t <= t {
-            model.apply(self.inputs[next]);
+            model.apply(self.inputs[next].clone());
             next += 1;
         }
         model.advance_to(t);
@@ -88,7 +88,7 @@ impl Recording {
     }
 
     /// Every model at `times`.
-    pub fn models_at(&self, times: &[f64]) -> Vec<ElasticModel> {
+    pub fn models_at(&self, times: &[f64]) -> Vec<Model> {
         times.iter().map(|&t| self.model_at(t)).collect()
     }
 
@@ -101,50 +101,10 @@ impl Recording {
     }
 }
 
-/// A scripted pointer path: (seconds from start, input). Ends are rubber-banded past by `over` px.
-pub fn script(name: &str, width: f32) -> Vec<(f64, Input)> {
-    let w = width;
-    // Moves at 120 Hz between waypoints (seconds, px), linear.
-    let path = |points: &[(f64, f32)]| -> Vec<(f64, Input)> {
-        let mut out = vec![(points[0].0, Input::Press(points[0].1))];
-        for pair in points.windows(2) {
-            let ((t0, x0), (t1, x1)) = (pair[0], pair[1]);
-            let steps = ((t1 - t0) * 120.).round().max(1.) as usize;
-            for i in 1..=steps {
-                let k = i as f64 / steps as f64;
-                out.push((t0 + (t1 - t0) * k, Input::Move(x0 + (x1 - x0) * k as f32)));
-            }
-        }
-        out
-    };
-    // Script name → pointer path and when it lets go. Add a row for another motion.
-    let (mut inputs, release) = match name {
-        "drag" => (
-            path(&[(0.1, w * 0.4), (0.9, w * 0.7), (1.2, w * 0.7)]),
-            1.25,
-        ),
-        "fling" => (
-            path(&[(0.1, w * 0.2), (0.2, w * 0.22), (0.3, w * 0.9)]),
-            0.3,
-        ),
-        "band" => (
-            path(&[(0.1, w * 0.8), (0.5, w + 90.), (0.7, w + 90.)]),
-            0.75,
-        ),
-        "band-left" => (path(&[(0.1, w * 0.2), (0.5, -90.), (0.7, -90.)]), 0.75),
-        _ => (Vec::new(), 0.),
-    };
-    inputs.push((release, Input::Release));
-    inputs
-}
-
-/// The scripted motions the report runs. Add a name to `script` and here.
-pub const SCRIPTS: [&str; 4] = ["drag", "fling", "band", "band-left"];
-
-/// A recording of `name` from a model at rest, at 60 Hz frames, settled for 1.2 s after release.
-pub fn scripted(name: &str, start: &ElasticModel) -> Recording {
-    let t0 = start.time;
-    let inputs: Vec<Timed> = script(name, start.width)
+/// A recording of `name` from a model at rest, at 60 Hz frames, settled for 1.2 s after the last input.
+pub fn scripted(name: &str, start: Model, path: crate::subject::Path<Act>) -> Recording {
+    let t0 = start.time();
+    let inputs: Vec<Timed<Act>> = path
         .into_iter()
         .map(|(t, input)| Timed { t: t0 + t, input })
         .collect();
@@ -154,7 +114,7 @@ pub fn scripted(name: &str, start: &ElasticModel) -> Recording {
         .collect();
     Recording {
         name: name.into(),
-        start: start.clone(),
+        start,
         inputs,
         frames,
         end,
@@ -177,15 +137,14 @@ fn centre(b: &parallax::gpui::Bounds<f32>) -> (f32, f32) {
     )
 }
 
-/// The slider's alignment rules on one set of drawn parts (device px). Returns what breaks them.
-/// Every measured row of the slider's geometry table that holds now but does not measure its derived value.
-pub fn derived(parts: &[Part], model: &ElasticModel, scale: f32) -> Vec<String> {
-    GEOMETRY
+/// Every measured row of a widget's geometry table that holds now but does not measure its value.
+pub fn derived(rules: &[Rule], parts: &[Part], model: &Model, scale: f32) -> Vec<String> {
+    rules
         .iter()
-        .filter(|rule| applies(rule, model))
+        .filter(|rule| model.applies(rule))
         .filter_map(|rule| {
             let got = measure(rule, parts, scale)?;
-            ((got - rule.value).abs() > tolerance(rule)).then(|| {
+            ((got - rule.value).abs() > rule.tolerance).then(|| {
                 format!(
                     "{}: {} = {got:.2}, derived {:.2} ({})",
                     rule.part, rule.name, rule.value, rule.formula
@@ -217,6 +176,9 @@ pub fn check(parts: &[Part]) -> Vec<String> {
         ("thumb", "rail"),
         ("bubble-text", "bubble"),
         ("value", "label"),
+        ("knob", "track"),
+        ("label", "track"),
+        ("ring", "track"),
     ];
     for (a, b) in same_y {
         if let (Some(pa), Some(pb)) = (find(a), find(b)) {
@@ -258,6 +220,30 @@ pub fn check(parts: &[Part]) -> Vec<String> {
             ));
         }
     }
+    // The switch: the knob's inset is its gap above the track's top; it must equal the gap below (knob centred), and
+    // the knob may never come closer than it to either end (no sliver, no gap), so at an end both insets are equal.
+    if let (Some(knob), Some(track)) = (find("knob"), find("track")) {
+        let (k, t) = (&knob.bounds, &track.bounds);
+        let above = k.origin.y - t.origin.y;
+        let below = (t.origin.y + t.size.height) - (k.origin.y + k.size.height);
+        if (above - below).abs() > EPS {
+            out.push(format!(
+                "knob inset unequal: {above:.2} px above, {below:.2} px below"
+            ));
+        }
+        let left = k.origin.x - t.origin.x;
+        let right = (t.origin.x + t.size.width) - (k.origin.x + k.size.width);
+        if left < above - EPS {
+            out.push(format!(
+                "knob closer to the off end than its inset: {left:.2} < {above:.2} px (sliver)"
+            ));
+        }
+        if right < above - EPS {
+            out.push(format!(
+                "knob closer to the on end than its inset: {right:.2} < {above:.2} px (sliver)"
+            ));
+        }
+    }
     if let (Some(text), Some(bubble)) = (find("bubble-text"), find("bubble")) {
         let d = centre(&text.bounds).0 - centre(&bubble.bounds).0;
         if d.abs() > 0.5 {
@@ -268,20 +254,13 @@ pub fn check(parts: &[Part]) -> Vec<String> {
 }
 
 /// The report over a whole recording: every quarter frame where a rule breaks.
-pub fn report(
-    rec: &Recording,
-    scale: f32,
-    parts_of: &dyn Fn(&ElasticModel) -> Vec<Part>,
-) -> Rc<Report> {
+pub fn report(rec: &Recording, issues_of: &dyn Fn(&Model) -> Vec<String>) -> Rc<Report> {
     let issues = rec
         .cached
         .iter()
         .flat_map(|(t, model, _)| {
             let t = *t;
-            let parts = parts_of(model);
-            let mut found = check(&parts);
-            found.extend(derived(&parts, model, scale));
-            found.into_iter().map(move |text| Issue {
+            issues_of(model).into_iter().map(move |text| Issue {
                 t,
                 frame: rec.frame_of(t),
                 text,

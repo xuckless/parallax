@@ -766,5 +766,7 @@ impl RenderOnce for Button {
     }
 }
 
+pub mod elastic; // the owner's Publish button: variants, a press, a spinner that opens into a tick
+
 #[cfg(test)]
 pub(crate) mod tests;

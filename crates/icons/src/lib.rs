@@ -1,0 +1,62 @@
+//! Everyday icons for GPUI as editable SVG path data. The drawings are Lucide's (24 x 24 grid, 2 px stroke, round
+//! caps and joins), stroked by GPUI's `PathBuilder` at any size: [`icon`] draws one by name, [`IconStyle`] holds every
+//! look number (instance over theme over default), [`IconSet`] is the table an app overrides or extends, and
+//! [`MORPHS`] are pairs drawn on one skeleton so [`Icon::morph`] interpolates instead of jumping. docs/icons.md.
+
+mod data;
+mod element;
+mod morph;
+mod path;
+mod set;
+mod style;
+
+pub use data::ICONS;
+pub use element::{Icon, IconTheme, icon, paint_paths};
+pub use morph::{MORPHS, MorphPair, morph};
+pub use path::{ArcSeg, Seg, parse_path};
+pub use set::{IconSet, parse_svg};
+pub use style::{
+    GRID, IconColor, IconOverride, IconRule, IconStyle, MIN_STROKE_DEVICE_PX, SIZE_LARGE,
+    SIZE_MEDIUM, SIZE_SMALL, STROKE_AT_GRID, U, geometry,
+};
+
+/// One icon of the built-in table: its name and the SVG path strings drawn in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IconData {
+    /// The icon's name (lowercase, hyphenated).
+    pub name: &'static str,
+    /// SVG path data on the 24 x 24 grid, one string per stroked path.
+    pub paths: &'static [&'static str],
+}
+
+/// Looks `name` up in the built-in [`ICONS`] (sorted by name, so a binary search).
+pub fn lookup(name: &str) -> Option<&'static IconData> {
+    ICONS
+        .binary_search_by(|row| row.name.cmp(name))
+        .ok()
+        .map(|i| &ICONS[i])
+}
+
+/// Everything that can go wrong parsing path data or SVG, or morphing.
+#[derive(Debug, thiserror::Error, PartialEq)]
+#[non_exhaustive]
+pub enum Error {
+    /// Path data the parser cannot read: byte offset and what it wanted.
+    #[error("path data: {what} at byte {at}")]
+    Path { at: usize, what: &'static str },
+    /// An SVG whose `viewBox` is not the 24 x 24 grid.
+    #[error("svg viewBox is {0:?}, not \"0 0 24 24\"")]
+    NotGrid(String),
+    /// An SVG with no drawable element.
+    #[error("svg has no path, circle, ellipse, rect, line, polyline or polygon")]
+    Empty,
+    /// A shape element missing a number it needs.
+    #[error("svg <{element}> lacks `{attr}`")]
+    Attr {
+        element: &'static str,
+        attr: &'static str,
+    },
+    /// Two drawings that do not share a skeleton: segment `index` differs in kind (or the counts differ).
+    #[error("morph: drawings differ at segment {index}")]
+    Skeleton { index: usize },
+}

@@ -36,6 +36,68 @@ pub struct PartTokens {
     pub pill: PillTokens,
     /// G28: scrollbar arrows.
     pub scrollbar_arrows: ScrollbarArrows,
+    /// The elastic slider's sizes and feel (every number a field, derived by default).
+    pub elastic_slider: crate::slider::elastic::ElasticSliderTokens,
+    /// The elastic switch's sizes and feel (every number a field, derived by default).
+    pub elastic_switch: crate::switch::elastic::ElasticSwitchTokens,
+    /// The elastic button's sizes and feel (every number a field, derived by default).
+    pub elastic_button: crate::button::elastic::ElasticButtonTokens,
+    /// The icon set and the look every icon starts from (parallax-icons; installed by `Theme::set`).
+    pub icons: parallax_icons::IconTheme,
+    /// The container widgets' sizes and feel (card, avatar, list, scroll, carousel, refresh, swipe).
+    pub containers: crate::containers::ContainersTokens,
+    /// The picker family's sizes and feel (calendar, fields, date picker, time dial, colour picker).
+    pub pickers: crate::pickers::PickerTokens,
+    /// The elastic text field's sizes and feel (shared by the search bar and the combobox).
+    pub elastic_field: crate::text_field::elastic::ElasticFieldTokens,
+    /// The elastic select's list sizes and feel (shared by the select list and the combobox).
+    pub elastic_select: crate::select::elastic::ElasticSelectTokens,
+    /// The generic spinner (feedback lane).
+    pub elastic_spinner: crate::spinner::elastic::ElasticSpinnerTokens,
+    /// The generic progress bar and ring (feedback lane).
+    pub elastic_progress: crate::progress::elastic::ElasticProgressTokens,
+    /// The generic level bar (feedback lane).
+    pub elastic_level_bar: crate::level_bar::elastic::ElasticLevelBarTokens,
+    /// The generic skeleton (feedback lane).
+    pub elastic_skeleton: crate::skeleton::elastic::ElasticSkeletonTokens,
+    /// The generic count badge (feedback lane).
+    pub elastic_badge: crate::badge::elastic::ElasticBadgeTokens,
+    /// The generic banner (feedback lane).
+    pub elastic_banner: crate::banner::elastic::ElasticBannerTokens,
+    /// The generic toast (feedback lane).
+    pub elastic_toast: crate::toast::elastic::ElasticToastTokens,
+    /// The generic tooltip (feedback lane).
+    pub elastic_tooltip: crate::tooltip::elastic::ElasticTooltipTokens,
+    /// The elastic checkbox's sizes and feel (every number a field, derived by default).
+    pub elastic_checkbox: crate::checkbox::elastic::ElasticCheckboxTokens,
+    /// The elastic radio group's sizes and feel (every number a field, derived by default).
+    pub elastic_radio: crate::radio::elastic::ElasticRadioTokens,
+    /// The elastic segmented control's sizes and feel (every number a field, derived by default).
+    pub elastic_segmented: crate::segmented::elastic::ElasticSegmentedTokens,
+    /// The elastic button group's sizes and feel (every number a field, derived by default).
+    pub elastic_button_group: crate::button_group::elastic::ElasticButtonGroupTokens,
+    /// The elastic split button's sizes and feel (every number a field, derived by default).
+    pub elastic_split_button: crate::split_button::elastic::ElasticSplitTokens,
+    /// The elastic spin button's sizes and feel (every number a field, derived by default).
+    pub elastic_spin_button: crate::spin_button::elastic::ElasticSpinTokens,
+    /// The generic popover's sizes and feel (every number a field, derived by default).
+    pub popover: crate::popover::elastic::PopoverTokens,
+    /// The generic menu's sizes and feel.
+    pub menu: crate::menu::elastic::MenuTokens,
+    /// The generic dialog's sizes and feel.
+    pub dialog: crate::dialog::elastic::DialogTokens,
+    /// The generic tabs's sizes and feel.
+    pub tabs: crate::tabs::elastic::TabsTokens,
+    /// The generic tab bar's sizes and feel.
+    pub tab_bar: crate::tab_bar::elastic::TabBarTokens,
+    /// The generic app bar's sizes and feel.
+    pub app_bar: crate::app_bar::elastic::AppBarTokens,
+    /// The generic bottom app bar's sizes and feel.
+    pub bottom_app_bar: crate::bottom_app_bar::elastic::BottomAppBarTokens,
+    /// The generic navigation drawer's sizes and feel.
+    pub drawer: crate::navigation_drawer::elastic::DrawerTokens,
+    /// The generic floating toolbar's sizes and feel.
+    pub floating_toolbar: crate::floating_toolbar::elastic::ToolbarTokens,
 }
 
 /// How a press shows on a part (G1).
