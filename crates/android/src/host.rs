@@ -1016,6 +1016,7 @@ impl Shell {
     pub(crate) fn open_window(
         &self,
         handle: AnyWindowHandle,
+        dynamic_range: gpui::DynamicRange,
     ) -> Result<(Rc<ActivityWindow>, Arc<dyn PlatformAtlas>), Error> {
         let window = self
             .windows
@@ -1025,7 +1026,7 @@ impl Shell {
             .find(|window| window.is_requested())
             .cloned()
             .ok_or(Error::NoActivityForWindow)?;
-        let atlas = window.open(handle)?;
+        let atlas = window.open(handle, dynamic_range)?;
         log::info!("parallax: window opened for Activity {}", window.activity.0);
         Ok((window, atlas))
     }

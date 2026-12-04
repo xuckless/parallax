@@ -10,8 +10,8 @@ use std::{
 };
 
 use gpui::{
-    AnyWindowHandle, BackGestureEvent, DevicePixels, DispatchEventResult, Edges, Haptic,
-    NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
+    AnyWindowHandle, BackGestureEvent, DevicePixels, DispatchEventResult, DynamicRange, Edges,
+    Haptic, NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
     RequestFrameOptions, Size, WindowAppearance, WindowInsets, WindowVisibility, point, px,
 };
 use gpui_wgpu::{GpuContext, WgpuRenderer};
@@ -161,6 +161,8 @@ pub(crate) struct ActivityWindow {
     /// The app's native views under GPUI's surface (docs/native-view-android.md).
     pub(crate) native_views: NativeViews,
     views_backend: Cell<ViewsBackend>,
+    /// The range GPUI asked for when it opened the window (`WindowOptions::dynamic_range`), for each new surface.
+    dynamic_range: Cell<DynamicRange>,
     /// Accessibility: GPUI's callbacks and, while a service reads it, AccessKit's adapter (docs/android-a11y.md).
     pub(crate) a11y: RefCell<a11y::A11y<GlobalRef>>,
 }
@@ -192,6 +194,7 @@ impl ActivityWindow {
             first_frame: Cell::new(FirstFrame::Pending),
             native_views: NativeViews::default(),
             views_backend: Cell::new(ViewsBackend::Unchecked),
+            dynamic_range: Cell::new(DynamicRange::Standard),
             a11y: RefCell::new(a11y::A11y::Unbound),
         }
     }
@@ -283,10 +286,22 @@ impl ActivityWindow {
         effect
     }
 
-    /// Opens this Activity's GPUI window: creates the renderer on the ready surface and returns its atlas.
-    pub(crate) fn open(&self, handle: AnyWindowHandle) -> Result<Arc<dyn PlatformAtlas>, Error> {
+    /// Opens this Activity's GPUI window of `dynamic_range`: creates the renderer on the ready surface and returns
+    /// its atlas.
+    pub(crate) fn open(
+        &self,
+        handle: AnyWindowHandle,
+        dynamic_range: DynamicRange,
+    ) -> Result<Arc<dyn PlatformAtlas>, Error> {
         let window = self.current_window().ok_or(Error::NoSurface)?;
-        let renderer = renderer::create(&self.gpu, self.device, &window, self.metrics.get().size)?;
+        self.dynamic_range.set(dynamic_range);
+        let renderer = renderer::create(
+            &self.gpu,
+            self.device,
+            &window,
+            self.metrics.get().size,
+            dynamic_range,
+        )?;
         let atlas: Arc<dyn PlatformAtlas> = renderer.sprite_atlas().clone();
         let opened = GpuiEvent::Opened(OpenWindow {
             handle,
@@ -368,7 +383,11 @@ impl ActivityWindow {
                             .map(|context| context.instance.clone());
                         instance.ok_or(Error::NoBackend).and_then(|instance| {
                             renderer
-                                .replace_surface(&window, renderer::surface_config(size), &instance)
+                                .replace_surface(
+                                    &window,
+                                    renderer::surface_config(size, self.dynamic_range.get()),
+                                    &instance,
+                                )
                                 .map_err(|error| Error::Renderer(format!("{error:#}")))
                         })
                     })
