@@ -233,8 +233,8 @@ pub(super) fn styles(p: &Palette, colors: &ColorTokens) -> ThemeStyles {
     });
     // The parity widgets (level bar, banner, expander row, spin button, split button, carousel) from the tokens at
     // the button radius 9, then what was measured: an expander row is a boxed-list row (54 high, radius 12, the card
-    // colour); a level bar is an 8 trough rounded at its ends, its discrete blocks square and 2 apart, empty the
-    // foreground at 15%, full the success colour.
+    // colour); a level bar keeps the widget's shape (an 8 trough rounded at its ends, square discrete blocks 2 apart),
+    // its empty blocks the foreground at 15%.
     let mut s = crate::derived::rows(s, colors, px(BUTTON_RADIUS));
     s.expander = s
         .expander
@@ -251,9 +251,7 @@ pub(super) fn styles(p: &Palette, colors: &ColorTokens) -> ThemeStyles {
         .part(BannerPart::Title, |s| s.font_weight(FontWeight::BOLD));
     s.level_bar = s
         .level_bar
-        .part(LevelBarPart::Trough, |s| s.rounded_full())
-        .part(LevelBarPart::Fill, |s| s.rounded(px(0.)))
-        .part(LevelBarPart::Empty, |s| s.rounded(px(0.)).bg(colors.border));
+        .part(LevelBarPart::Empty, |s| s.bg(colors.border));
     s
 }
 
