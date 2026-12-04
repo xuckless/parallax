@@ -967,7 +967,25 @@ impl RenderOnce for TimeDial {
                     changed
                 })
             }))
-            .child(drag_layer(drags))
+            // A held pointer followed anywhere in the window (it may leave the face, as Flutter's pan does).
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| {
+                        let state = drags.clone();
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                            if !phase.bubble() || event.pressed_button != Some(MouseButton::Left) {
+                                return;
+                            }
+                            state.update(cx, |s, cx| s.drag_to(event.position, cx));
+                        });
+                    },
+                )
+                .absolute()
+                .size_full()
+                .top_0()
+                .left_0(),
+            )
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if event.keystroke.modifiers.modified() {
                     return;
@@ -1031,26 +1049,6 @@ impl RenderOnce for TimeDial {
             .refine_style(&parts.resolve(TimeDialPart::Root, &[]))
             .refine_style(&self.style)
     }
-}
-
-/// A held pointer followed anywhere in the window (it may leave the face, as Flutter's pan does).
-fn drag_layer(state: Entity<TimeDialState>) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |_, _, window, _| {
-            let state = state.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                if !phase.bubble() || event.pressed_button != Some(MouseButton::Left) {
-                    return;
-                }
-                state.update(cx, |s, cx| s.drag_to(event.position, cx));
-            });
-        },
-    )
-    .absolute()
-    .size_full()
-    .top_0()
-    .left_0()
 }
 
 #[cfg(test)]
