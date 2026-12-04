@@ -34,6 +34,10 @@ FIND_SECONDS = {"atspi": 10, "uia": 10, "web": 10, "android": 30, "idb": 30, "ax
 # How long a step waits between two reads, seconds: at least a frame apart, so a moving node reads as moving (a web
 # read takes milliseconds; Playwright's check compares two animation frames).
 FIND_INTERVAL = 0.5
+# How long a fresh app pauses after its tab opens, before the row's steps, per backend, seconds: where the input call
+# returns before the app has drawn its answer. The web's click and tap return once the page has drawn the frame after
+# them (widgets-web.mjs `drawn`, Playwright's auto-wait), so it needs none. To extend: a row per backend.
+OPENED_SECONDS = {"atspi": 1, "uia": 1, "web": 0, "android": 1, "idb": 1, "ax": 1}
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 # Backend → the target name a table's `routes` use (plugins/native-ui/example/checks/expected.json).
@@ -1218,7 +1222,7 @@ class Run:
         # Open the tab, or press a table's first node when it has no tabs (a status line): Xwayland spends the first
         # pointer press on raising the window.
         self.perform([self.backend.open_verb, first])
-        time.sleep(1)
+        time.sleep(OPENED_SECONDS[self.backend.api])
 
     def report(self, name, problems):
         if problems:
@@ -1453,11 +1457,12 @@ def self_test():
         failed += not ok
         print(f"{'pass' if ok else 'FAIL'} [{name}]: {locator} found window {(found or {}).get("hwnd")}")
     # Every backend has its per-backend rows (a backend added without one fails its first step with a KeyError).
-    for table_name, table in [("FIND_SECONDS", FIND_SECONDS), ("TARGETS", TARGETS)]:
+    for table_name, table in [("FIND_SECONDS", FIND_SECONDS), ("OPENED_SECONDS", OPENED_SECONDS),
+                              ("TARGETS", TARGETS)]:
         missing = sorted(set(BACKENDS) - set(table))
         failed += bool(missing)
         print(f"{'FAIL' if missing else 'pass'} [every backend has a {table_name} row]: missing {missing}")
-    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS) + 2
+    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS) + 3
     print(f"{total - failed}/{total} rows pass")
     sys.exit(1 if failed else 0)
 

@@ -21,7 +21,10 @@ Flags come before the target, check filters after it. `--browser` is `chromium` 
 on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883). `--app native-ui` runs
 parallax-native-ui's example and table instead of the widgets demo ([native-ui-checks.md](native-ui-checks.md)).
 
-Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s, a pointer step waits for its node to stand still (two equal
+Each screen's node rows, then each check row, run on a fresh app (on the web a release build, reloaded per row from
+the browser's cache: the server answers an unchanged file `304`, [cli-web.md](cli-web.md)), its tab opened, then a
+pause of `OPENED_SECONDS` (1 s; none on the web, whose click and tap return once the page drew the frame after them,
+Playwright's auto-wait); a result is polled for up to 10 s, a pointer step waits for its node to stand still (two equal
 reads, Playwright's "stable" check, [ledger](../third_party/playwright/PORTED.md); `widgets-checks.py --test`) for up
 to `FIND_SECONDS` (10 s; 30 s on Android and iOS, whose reads take seconds), and a tool
 call that hangs fails its row after 120 s. The checks never scroll, so each target shows every screen whole: Weston's
@@ -58,6 +61,7 @@ terminal has Accessibility access, which ssh and CI lack (as [a11y-checks.md](a1
 Its `ROLES` column comes from accesskit_macos and is unverified until that run.
 
 CI ([ci-tiers.md](ci-tiers.md), essentials tier): `essentials-linux` runs `wayland` and `x11`, `essentials-windows` runs
-`windows`, `essentials-web` runs `web` with `--browser chromium`, `firefox` and `firefox-touch`, `essentials-ios` runs
+`windows`, `essentials-web-chromium` runs `web --browser chromium` and `essentials-web-firefox`, in parallel, `firefox` then `firefox-touch`
+(one artifact per job), `essentials-ios` runs
 `ios` (the motion demo too) on the tallest iPad simulator, booted first and used once it launches an app,
 `essentials-android` runs `android`.
