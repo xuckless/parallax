@@ -61,6 +61,7 @@ publish hook: on `main`, `scripts/ci-docs-publish.sh` runs once it exists (a sit
 
 - Move a path: add a row to `PATHS` above the catch-all, and a row to the table above.
 - Add a job: give it `needs: changes` and its tier's `if:` (a device job: a `DEVICE_JOBS` row and
-  `if: contains(fromJSON(needs.changes.outputs.devices), '<job>')`), and add it to a `tier-*` job's `needs`.
+  `if: contains(fromJSON(needs.changes.outputs.devices), '<job>')`), and add it to a `tier-*` job's `needs`. A
+  job split to run in parallel (essentials-web-chromium, -firefox) is one row per job.
 - `scripts/ci-tiers.py --test` runs the rows of `TESTS` (one per path class and full ref, with a `demo` plugin) and
   checks ci.yml's device jobs against `DEVICE_JOBS`; the `changes` job runs it first. Add a row with every new path row.

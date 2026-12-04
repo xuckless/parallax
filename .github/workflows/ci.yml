@@ -923,31 +923,36 @@ jobs:
             target/widgets-checks/
             target/motion-idle-check/
 
-  essentials-web:
-    name: essentials web
+  # The web's essentials in two parallel jobs, each building the demo (release, docs/widgets-checks-targets.md) against
+  # its cached build: Chromium (with the motion checks), and Playwright's Firefox with a mouse, then with touch.
+  essentials-web-chromium:
+    name: essentials web chromium
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-web')
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-web-chromium')
     runs-on: ubuntu-latest
-    # The widget checks take about 30 minutes per browser (Chromium, Firefox, Firefox with touch).
-    timeout-minutes: 130
-    env:
+    timeout-minutes: 60
+    env: &essentials-web-env
       PLAYWRIGHT_DIR: ${{ github.workspace }}/target/playwright
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/target/playwright/browsers
       # As gate5-web: Playwright 1.56's 24.04 Firefox build on ubuntu-latest.
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
       - uses: actions/checkout@v7.0.1
-      # Mesa and Xvfb: headless Firefox finds no GL without an X display (as gate5-web).
-      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dri libegl1 xvfb
+      # binaryen: wasm-opt for the release build the checks serve. Mesa and Xvfb: headless Firefox finds no GL without
+      # an X display (as gate5-web).
+      - &essentials-web-apt
+        run: sudo apt-get update && sudo apt-get install -y binaryen libgl1-mesa-dri libegl1 xvfb
+      # Playwright drives Chromium over CDP; no browser of its own here.
       - run: |
           mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
           npm install playwright@1.56.1
-          npx playwright install --with-deps firefox || npx playwright install firefox
-      - uses: ./.github/actions/gate5-setup
+      - &essentials-web-setup
+        uses: ./.github/actions/gate5-setup
         with:
           cache-key: essentials-web
       # wasm-bindgen-cli at exactly the wasm-bindgen version in Cargo.lock (cargo parallax checks it).
-      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
+      - &essentials-web-bindgen
+        run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
       # The motion demo, left running: no frame and no rAF callback while idle in headless Chromium, then the browser's
       # back button (docs/web-history.md) on its own fresh one.
       - run: |
@@ -963,22 +968,47 @@ jobs:
           node scripts/web-back-check.mjs http://127.0.0.1:8772/ 9224 || status=$?
           kill $pid; wait $pid 2>/dev/null || true
           exit $status
-      # Every widget of examples/widgets through Playwright, read from the semantics DOM, in Chromium and Firefox.
+      # Every widget of examples/widgets through Playwright, read from the semantics DOM.
+      - if: ${{ !cancelled() }}
+        run: CHROMIUM=google-chrome scripts/widgets-checks.sh --browser chromium web
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: essentials-web-chromium
+          path: |
+            *-web*.log
+            target/motion-idle-check/
+            target/widgets-checks/
+
+  essentials-web-firefox:
+    name: essentials web firefox
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-web-firefox')
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env: *essentials-web-env
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - *essentials-web-apt
+      - run: |
+          mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
+          npm install playwright@1.56.1
+          npx playwright install --with-deps firefox || npx playwright install firefox
+      - *essentials-web-setup
+      - *essentials-web-bindgen
+      # The widget checks in Playwright's Firefox (a page has a mouse or touch, not both: docs/widgets-checks-targets.md),
+      # under Xvfb for its GL (llvmpipe). One build serves both runs.
       - if: ${{ !cancelled() }}
         run: |
           failed=0
-          CHROMIUM=google-chrome scripts/widgets-checks.sh --browser chromium web || failed=1
           xvfb-run -a scripts/widgets-checks.sh --browser firefox web || failed=1
           xvfb-run -a scripts/widgets-checks.sh --browser firefox-touch web || failed=1
           exit $failed
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: essentials-web
-          path: |
-            *-web*.log
-            target/motion-idle-check/
-            target/widgets-checks/
+          name: essentials-web-firefox
+          path: target/widgets-checks/
 
   essentials-android:
     name: essentials android
@@ -1218,7 +1248,8 @@ jobs:
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dri libegl1 xvfb
+      # binaryen: wasm-opt for the release build widgets-checks.sh serves; Mesa and Xvfb for Firefox (as essentials-web-firefox).
+      - run: sudo apt-get update && sudo apt-get install -y binaryen libgl1-mesa-dri libegl1 xvfb
       - run: |
           mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
           npm install playwright@1.56.1
@@ -1362,7 +1393,7 @@ jobs:
   tier-essentials:
     name: tier essentials
     if: always()
-    needs: [changes, build, api, essentials-linux, essentials-windows, essentials-macos, essentials-ios, essentials-web, essentials-android]
+    needs: [changes, build, api, essentials-linux, essentials-windows, essentials-macos, essentials-ios, essentials-web-chromium, essentials-web-firefox, essentials-android]
     runs-on: ubuntu-latest
     steps:
       - *verdict

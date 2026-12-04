@@ -84,7 +84,8 @@ DEVICE_JOBS = {
     "essentials-windows": "essentials",
     "essentials-macos": "essentials",
     "essentials-ios": "essentials",
-    "essentials-web": "essentials",
+    "essentials-web-chromium": "essentials",  # the web in two parallel jobs: Chromium, then Firefox (mouse, then touch)
+    "essentials-web-firefox": "essentials",
     "essentials-android": "essentials",
     # parallax-native-ui's checks per target (plugins/native-ui/example/checks/expected.json, docs/native-ui-checks.md).
     "native-ui-linux": "plugin:native-ui",
