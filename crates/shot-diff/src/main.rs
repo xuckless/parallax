@@ -1,9 +1,10 @@
 //! shot-diff's command line (docs/shot-diff.md), for scripts/presets-checks.py and the goldens:
 //!
-//!   shot-diff compare <a.png> <b.png> [--rect x,y,w,h] [--rect-b x,y,w,h] [--mask x,y,w,h]… [--diff <out.png>]
+//!   shot-diff compare <a.png> <b.png> [--rect x,y,w,h] [--rect-b x,y,w,h] [--mask x,y,w,h]… [--depth r,g,b]
+//!       [--diff <out.png>]
 //!       crops a by --rect and b by --rect-b (default: --rect; none: whole images), cuts both to their common size
 //!       about their centres, masks --mask rects (in a's pixels, relative to the image), prints the metrics as one
-//!       JSON line and writes pixelmatch's diff image to --diff
+//!       JSON line and writes pixelmatch's diff image to --diff; --depth shows both at that many bits per channel
 //!   shot-diff stable --out <png> [--threshold t] -- <command…>
 //!       runs the command (its stdout a PNG or touch-inject raw screenshot) until two consecutive screenshots match
 //!       (Playwright's rule, `stable`), writes the second as a PNG, prints how many tries it took; exits 1 when the
@@ -77,13 +78,25 @@ fn compare(args: &[String]) -> Result<ExitCode, String> {
         width: image.width,
         height: image.height,
     };
-    let (mut rect_a, mut rect_b, mut masks, mut diff) = (None, None, Vec::new(), None);
+    let (mut rect_a, mut rect_b, mut masks, mut diff, mut depth) =
+        (None, None, Vec::new(), None, None);
     for (name, value) in pairs(rest)? {
         match name {
             "--rect" => rect_a = Some(rect(value)?),
             "--rect-b" => rect_b = Some(rect(value)?),
             "--mask" => masks.push(rect(value)?),
             "--diff" => diff = Some(value.to_string()),
+            "--depth" => {
+                let bits: Vec<u32> = value
+                    .split(',')
+                    .map(str::parse)
+                    .collect::<Result<_, _>>()
+                    .map_err(|e| format!("--depth {value}: {e}"))?;
+                depth = match bits[..] {
+                    [r, g, b] if [r, g, b].iter().all(|b| (4..=8).contains(b)) => Some([r, g, b]),
+                    _ => return Err(format!("--depth {value}: give r,g,b bits, 4 to 8 each")),
+                }
+            }
             _ => return Err(format!("compare: no option {name}")),
         }
     }
@@ -107,8 +120,12 @@ fn compare(args: &[String]) -> Result<ExitCode, String> {
             })
             .collect::<Vec<u8>>()
     });
-    let a = a.crop(crop_a).map_err(|e| e.to_string())?;
-    let b = b.crop(crop_b).map_err(|e| e.to_string())?;
+    let shown = |image: Image| match depth {
+        Some(bits) => image.at_depth(bits),
+        None => image,
+    };
+    let a = shown(a.crop(crop_a).map_err(|e| e.to_string())?);
+    let b = shown(b.crop(crop_b).map_err(|e| e.to_string())?);
     let measured = metrics(&a, &b, mask.as_deref()).map_err(|e| e.to_string())?;
     if let Some(path) = diff {
         let mut out = Image {

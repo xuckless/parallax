@@ -122,6 +122,35 @@ impl Image {
         Ok(out)
     }
 
+    /// The image as a display of `bits` red, green and blue bits shows it: each channel keeps its top bits, widened
+    /// back to 8 by repeating them (4 to 8 bits each) (how a GPU expands a narrow unorm channel). Alpha is kept. A renderer on an RGB 565
+    /// surface (the Android emulator's GL, docs/known-gaps.md) is compared with a reference shown at `[5, 6, 5]`.
+    pub fn at_depth(&self, bits: [u32; 3]) -> Image {
+        // Bits 4 to 8: the top bits, then as many again from their top (5 bits 11010 → 11010 110).
+        let widen = |value: u8, bits: u32| {
+            let top = u32::from(value) >> (8 - bits);
+            ((top << (8 - bits)) | (top >> (2 * bits - 8))) as u8
+        };
+        let rgba = self
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| {
+                [
+                    widen(p[0], bits[0]),
+                    widen(p[1], bits[1]),
+                    widen(p[2], bits[2]),
+                    p[3],
+                ]
+            })
+            .collect();
+        Image {
+            rgba,
+            ..self.clone()
+        }
+    }
+
     pub fn crop(&self, rect: Rect) -> Result<Image, Error> {
         if rect.x + rect.width > self.width || rect.y + rect.height > self.height {
             return Err(Error::Outside {
