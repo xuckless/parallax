@@ -693,5 +693,7 @@ impl RenderOnce for Combobox {
     }
 }
 
+pub mod elastic;
+
 #[cfg(test)]
 mod tests;

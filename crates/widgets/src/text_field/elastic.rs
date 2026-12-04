@@ -271,7 +271,7 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning, cfg: Config) -> Vec<Rule> {
     let mut rows = vec![
         rule("base", "u (grid unit)", b.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x (shared with the switch and slider).", When::Spec, Measure::None),
         rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum). The field is one target tall.", When::Spec, Measure::None),
-        rule("field", "field height", m.height, "h = T", "The whole field takes the press; label, value and indicator sit inside it.", When::Always, Measure::Height("field")),
+        rule("field", "field height", m.height, "h = T", "The whole field takes the press; label, value and indicator sit inside it. Owner-passed pattern: the box never changes size across phases (helper room is reserved).", When::Always, Measure::Height("field")).tol(0.5),
         rule("field", "field radius", m.radius, "r = 6u", "The owner's 13 on the 2 px grid. No border (owner's Avoid #8): a filled surface carries the shape.", When::Spec, Measure::None),
         rule("field", "side padding", m.pad_x, "pad = 6u", "The owner's 14 on the grid; equal at both ends. The label, value and helper text start at this one left edge.", When::Spec, Measure::None),
         rule("value", "value size", m.font, "font = 14", "The owner's toggle and label size; no negative kerning (Avoid #4), sentence case, no period (Avoid #18, #20).", When::Spec, Measure::None),
@@ -299,6 +299,7 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning, cfg: Config) -> Vec<Rule> {
         rows.extend([
             rule("icon", "icon size", m.icon, "icon = value_row = 20", "The icon is as tall as the text line, so it centres optically with the cap height of the value.", When::Always, Measure::Width("icon")),
             rule("icon", "icon left inset", m.pad_x, "pad = 6u", "Same left edge as every other part.", When::Always, Measure::Distance(("field", Side::Left), ("icon", Side::Left))),
+            rule("icon", "icon slot centre constant", m.pad_x + m.icon / 2., "icon_cx − field_left = pad + icon/2, every phase", "Owner-passed pattern (the Button): one fixed slot, magnifier and × morph inside it and never move; the box never changes size across phases.", When::Always, Measure::Distance(("field", Side::Left), ("icon", Side::CentreX))).tol(0.5),
             rule("icon", "icon centred", 0., "icon_cy − field_cy = 0", "One centre line for icon, value and field.", When::Always, Measure::Distance(("field", Side::CentreY), ("icon", Side::CentreY))),
             rule("icon", "icon to value gap", m.icon_gap, "gap = 4u = 8", "Two grid units of breathing room per side of the icon's visual edge (the strokes sit inside the box).", When::Always, Measure::Distance(("icon", Side::Right), ("value", Side::Left))),
             rule("icon", "icon target", b.target, "hit = T wide × T tall", "Fitts: the clear × is tapped; its target is the whole leading 44 px column.", When::Spec, Measure::None),
@@ -308,6 +309,7 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning, cfg: Config) -> Vec<Rule> {
         rows.extend([
             rule("chevron", "chevron size", m.icon, "icon = value_row = 20", "As the leading icon: one icon size across the field family.", When::Always, Measure::Width("chevron")),
             rule("chevron", "chevron right inset", m.pad_x, "pad = 6u", "Mirrors the left padding.", When::Always, Measure::Distance(("chevron", Side::Right), ("field", Side::Right))),
+            rule("chevron", "chevron slot centre constant", m.pad_x + m.icon / 2., "field_right − chevron_cx = pad + icon/2, every phase", "One fixed slot: the chevron turns inside it and never moves.", When::Always, Measure::Distance(("chevron", Side::CentreX), ("field", Side::Right))).tol(0.5),
             rule("chevron", "chevron centred", 0., "chevron_cy − field_cy = 0", "One centre line.", When::Always, Measure::Distance(("field", Side::CentreY), ("chevron", Side::CentreY))),
         ]);
     }

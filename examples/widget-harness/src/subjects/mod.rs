@@ -22,6 +22,9 @@ subjects! {
     switch,
     text_field,
     search_bar,
+    select,
+    select_list,
+    combobox,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).

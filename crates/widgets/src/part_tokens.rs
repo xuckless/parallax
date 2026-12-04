@@ -42,6 +42,8 @@ pub struct PartTokens {
     pub elastic_switch: crate::switch::elastic::ElasticSwitchTokens,
     /// The elastic text field's sizes and feel (shared by the search bar and the combobox).
     pub elastic_field: crate::text_field::elastic::ElasticFieldTokens,
+    /// The elastic select's list sizes and feel (shared by the select list and the combobox).
+    pub elastic_select: crate::select::elastic::ElasticSelectTokens,
 }
 
 /// How a press shows on a part (G1).
