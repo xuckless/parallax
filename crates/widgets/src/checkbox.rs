@@ -246,5 +246,7 @@ impl RenderOnce for Checkbox {
     }
 }
 
+pub mod elastic; // the generic one: the owner's baseline, every number a derived field
+
 #[cfg(test)]
 mod tests;
