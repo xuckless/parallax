@@ -3432,6 +3432,7 @@ pub fn parallax_widgets::spin_button::SpinButtonState::wrap(self, bool) -> Self
 impl gpui::EventEmitter<parallax_widgets::spin_button::SpinButtonEvent> for parallax_widgets::spin_button::SpinButtonState
 pub mod parallax_widgets::spinner
 #[non_exhaustive] pub enum parallax_widgets::spinner::SpinnerPart
+pub parallax_widgets::spinner::SpinnerPart::Container
 pub parallax_widgets::spinner::SpinnerPart::Indicator
 pub parallax_widgets::spinner::SpinnerPart::Track
 impl core::clone::Clone for parallax_widgets::spinner::SpinnerPart
@@ -3446,6 +3447,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::spinner::SpinnerPar
 pub struct parallax_widgets::spinner::Spinner
 impl parallax_widgets::spinner::Spinner
 pub fn parallax_widgets::spinner::Spinner::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::spinner::Spinner::contained(self, bool) -> Self
 pub fn parallax_widgets::spinner::Spinner::look(self, parallax_widgets::theme_feedback::SpinnerLook) -> Self
 pub fn parallax_widgets::spinner::Spinner::new(impl core::convert::Into<gpui::window::ElementId>) -> Self
 pub fn parallax_widgets::spinner::Spinner::value(self, core::option::Option<f32>) -> Self
@@ -4098,6 +4100,7 @@ impl core::marker::Copy for parallax_widgets::theme_feedback::SkeletonEffect
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_feedback::SkeletonEffect
 #[non_exhaustive] pub enum parallax_widgets::theme_feedback::SpinnerLook
 pub parallax_widgets::theme_feedback::SpinnerLook::Circular
+pub parallax_widgets::theme_feedback::SpinnerLook::Morph
 pub parallax_widgets::theme_feedback::SpinnerLook::Spokes
 impl core::clone::Clone for parallax_widgets::theme_feedback::SpinnerLook
 pub fn parallax_widgets::theme_feedback::SpinnerLook::clone(&self) -> Self
@@ -6394,6 +6397,7 @@ impl core::marker::Copy for parallax_widgets::spin_button::SpinButtonPart
 impl core::marker::StructuralPartialEq for parallax_widgets::spin_button::SpinButtonPart
 #[non_exhaustive] pub enum parallax_widgets::SpinnerLook
 pub parallax_widgets::SpinnerLook::Circular
+pub parallax_widgets::SpinnerLook::Morph
 pub parallax_widgets::SpinnerLook::Spokes
 impl core::clone::Clone for parallax_widgets::theme_feedback::SpinnerLook
 pub fn parallax_widgets::theme_feedback::SpinnerLook::clone(&self) -> Self
@@ -6405,6 +6409,7 @@ pub fn parallax_widgets::theme_feedback::SpinnerLook::fmt(&self, &mut core::fmt:
 impl core::marker::Copy for parallax_widgets::theme_feedback::SpinnerLook
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_feedback::SpinnerLook
 #[non_exhaustive] pub enum parallax_widgets::SpinnerPart
+pub parallax_widgets::SpinnerPart::Container
 pub parallax_widgets::SpinnerPart::Indicator
 pub parallax_widgets::SpinnerPart::Track
 impl core::clone::Clone for parallax_widgets::spinner::SpinnerPart
@@ -8747,6 +8752,7 @@ impl gpui::EventEmitter<parallax_widgets::spin_button::SpinButtonEvent> for para
 pub struct parallax_widgets::Spinner
 impl parallax_widgets::spinner::Spinner
 pub fn parallax_widgets::spinner::Spinner::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::spinner::Spinner::contained(self, bool) -> Self
 pub fn parallax_widgets::spinner::Spinner::look(self, parallax_widgets::theme_feedback::SpinnerLook) -> Self
 pub fn parallax_widgets::spinner::Spinner::new(impl core::convert::Into<gpui::window::ElementId>) -> Self
 pub fn parallax_widgets::spinner::Spinner::value(self, core::option::Option<f32>) -> Self

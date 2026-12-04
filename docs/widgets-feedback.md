@@ -19,7 +19,7 @@ Badge::new("inbox-badge", BadgeContent::Count(120), inbox_button).accessibility_
 | Widget | Behaviour | Screen readers |
 |---|---|---|
 | [`ProgressBar`](../crates/widgets/src/progress.rs) | A value in `range(min, max)` (0–100) filling from the start edge (the right in right to left), sliding to a new value; a buffer ahead of it; without a value, Flutter's two-line endless animation (1800 ms) | `ProgressIndicator` with value, min and max and `value_text`; busy and no value while endless |
-| [`Spinner`](../crates/widgets/src/spinner.rs) | Two looks of one widget (`SpinnerLook`): Material's circular arc (Flutter's head, tail, offset and rotation tweens) or iOS's eight spokes; `.value(Some(f))` fills the ring or reveals spokes (Cupertino's `partiallyRevealed`) | `ProgressIndicator`; busy while endless, else the value as a percentage |
+| [`Spinner`](../crates/widgets/src/spinner.rs) | Three looks of one widget (`SpinnerLook`): Material's circular arc (Flutter's head, tail, offset and rotation tweens), iOS's eight spokes, or Material 3 Expressive's morphing shape ([widgets-loading.md](widgets-loading.md)); `.value(Some(f))` fills the ring, reveals spokes (Cupertino's `partiallyRevealed`) or morphs the shape; `.contained(true)` puts it on a round container | `ProgressIndicator`; busy while endless, else the value as a percentage |
 | [`Skeleton`](../crates/widgets/src/skeleton.rs) | `Rect`, `Circle` or `Text { lines }` (the last line 60 %); pulses (gpui-kit) or shimmers (flutter_animate) | hidden; `SkeletonGroup` is a busy group with the app's label |
 | [`Badge`](../crates/widgets/src/badge.rs) | A count (hidden at 0, "99+" above `max`), a dot or text on a corner of its child (`TopEnd` … `BottomStart`, start and end mirrored in right to left); fades in and out | folds into the child's description ("Inbox, button, 3 unread"); its shape is no node |
 | [`LevelBar`](../crates/widgets/src/level_bar.rs) | GtkLevelBar: a value in `range` (0–1) as one fill or, `LevelMode::Discrete`, a square block per unit in a trough rounded at its ends (past 64 units, one fill); the offset topping the value picks the fill's colour (`DEFAULT_OFFSETS`: low 0.25 warning, high 0.75 accent, full 1.0 success, as fractions of the range) | `Meter` with value, min, max and `value_text` |
@@ -39,7 +39,7 @@ bar, three quarters of a ring, still spokes, a still skeleton) once. Value chang
 | Widget | Parts | States it sets | Motion |
 |---|---|---|---|
 | `ProgressBar` | `Track`, `Buffer`, `Indicator`; `Styled` styles the bar | `Busy` (endless) | `ProgressMotion { value, period }` |
-| `Spinner` | `Track` (a determinate ring), `Indicator`; a painted part's colour is its text colour | `Busy` (endless) | `SpinnerMotion { value, spokes_period, circular_period }` |
+| `Spinner` | `Track` (a determinate ring), `Indicator`, `Container` (contained only, its background); a painted part's colour is its text colour | `Busy` (endless) | `SpinnerMotion { value, spokes_period, circular_period }` |
 | `Skeleton` | `Bone` (each shape or line), `Highlight` (the shimmer band) | `Busy` (always) | `SkeletonMotion { cycle }` (period and curve) |
 | `Badge` | `Badge`, `Label`; `Styled` styles the box around the child | none | `BadgeMotion { show }` |
 | `LevelBar` | `Trough`, `Fill` (or each filled block), `Empty` (each empty block) | none | `LevelBarMotion { value }` |
@@ -56,6 +56,7 @@ Defaults come from `theme.feedback` and `theme.motion`; contract: [widgets-styli
 | Buffer | — | — (M2 had none) | MUI `buffer` | present |
 | Circular and spokes looks | circle, icon spinner | Material, Cupertino | RN `ActivityIndicator` (platform look) | present (one widget, theme picks) |
 | Determinate ring | `ProgressCircle` | `value` | — | present (`Spinner::value`) |
+| M3 Expressive loading indicator, contained | — | — (Compose `LoadingIndicator`) | — | present (`SpinnerLook::Morph`, `contained`) |
 | Track gap, stop indicator, stroke cap | — | M3 2024 | — | deferred: part styles cover colour and size |
 | Skeleton pulse, shimmer, shapes | pulse | flutter_animate shimmer | RN skeleton libs | present |
 | Badge count cap, dot, text, corner, RTL | yes, icon badge | `Badge`, `Badge.count` | MUI Badge | present; icon badge deferred (no icon set) |

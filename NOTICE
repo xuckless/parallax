@@ -259,6 +259,13 @@ button's keys and steppers, spinbutton/useSpinButton.ts, and its semantics on th
 numberfield/useNumberField.ts), licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets,
 third_party/react-aria/LICENSE, third_party/react-aria/PORTED.md). Copyright 2020 Adobe.
 
+parallax-widgets includes code ported from AndroidX (https://github.com/androidx/androidx @
+5086ec67fb0ed9263046241f1efff502af9cf5ba: graphics/graphics-shapes' rounded polygons, cubics, measuring, feature
+mapping and morphs and their tests; compose/material3's MaterialShapes, LoadingIndicator and its tokens; compose
+animation-core's spring duration estimate), licensed under the Apache License 2.0 (LICENSE-ANDROIDX in
+parallax-widgets, third_party/androidx/LICENSE, third_party/androidx/PORTED.md). Copyright 2020 - 2024 The Android
+Open Source Project.
+
 parallax-widgets includes code ported from React Stately (https://github.com/adobe/react-spectrum,
 packages/react-stately @ 0621b6d: step precision and snapping, utils/number.ts roundToStepPrecision and
 snapValueToStep; a spin button's stepping and commit, numberfield/useNumberFieldState.ts), and its typed-text rule

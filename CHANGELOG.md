@@ -9,6 +9,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-widgets`: `SpinnerLook::Morph`, Material 3 Expressive's loading indicator (ported from androidx): a shape
+  morphing through seven rounded polygons as it turns, or with a value a circle morphing into a soft burst; and
+  `Spinner::contained` with `SpinnerPart::Container`, a round container behind any look (`ContainedLoadingIndicator`).
 - `parallax-widgets`: `TabBarShape` and `NavMetrics::tab_bar_shape`: a bottom `TabBar` is `Docked` (as before, the
   default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
 - `parallax-widgets`: `ButtonVariant::Elevated`, `ButtonVariant::Fab` (a floating action button) and

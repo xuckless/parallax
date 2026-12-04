@@ -72,6 +72,8 @@ pub mod progress;
 mod reveal;
 pub mod skeleton;
 pub mod spinner;
+// androidx's graphics-shapes: rounded polygons and morphs, for the spinner's morph look (docs/widgets-loading.md).
+mod shapes;
 pub mod split_button;
 pub mod theme_feedback;
 pub mod toast;

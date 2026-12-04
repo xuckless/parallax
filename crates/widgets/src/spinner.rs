@@ -10,20 +10,27 @@
 // `_kAlphaValues`, `partiallyRevealed`) @ 3.50.1. Copyright 2014 The Flutter Authors. BSD-3-Clause, see
 // third_party/flutter/LICENSE.
 //
+// The morph look and the contained variant port androidx/androidx compose/material3's `LoadingIndicator` and
+// `ContainedLoadingIndicator` (spinner/loading.rs, shapes.rs) @ 5086ec67fb0ed9263046241f1efff502af9cf5ba. Copyright
+// 2024 The Android Open Source Project. Apache-2.0, see third_party/androidx/LICENSE.
+//
 // Dropped: gpui-kit's icon spinner (an icon font Parallax has no part of) and its easing option; Flutter's stroke
-// alignment, stroke cap and track gap. Changed: one widget with two looks from the theme (`SpinnerLook`), painted
+// alignment, stroke cap and track gap. Changed: one widget with three looks from the theme (`SpinnerLook`), painted
 // with GPUI paths; the loop is a parallax-motion controller (animate.rs).
 
-//! A spinner (activity indicator): Material's circular look or iOS's spokes, picked by the theme, endless or showing
-//! a value. See docs/widgets-feedback.md.
+//! A spinner (activity indicator): Material's circular look, iOS's spokes or Material 3 Expressive's morphing shape,
+//! picked by the theme, endless or showing a value, bare or on a round container. See docs/widgets-feedback.md and
+//! docs/widgets-loading.md.
 
-use std::{f32::consts::TAU, time::Duration};
+mod loading;
+
+use std::{f32::consts::TAU, rc::Rc, time::Duration};
 
 use gpui::{
     App, Bounds, Div, ElementId, Hsla, InteractiveElement, Interactivity, IntoElement,
     ParentElement as _, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, Stateful,
     StatefulInteractiveElement, StyleRefinement, Styled, Window, div, point,
-    prelude::FluentBuilder as _,
+    prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
     Curve as _, Curves, Transition,
@@ -33,7 +40,11 @@ use parallax_motion::{
 use crate::{
     ActiveTheme as _, Customize, StyleSheet, StyledExt as _,
     animate::{Tracked, cycle, looping},
+    shapes::Cubic,
     theme_feedback::{FeedbackMotionTokens, SpinnerLook, SpinnerTokens},
+};
+use loading::{
+    INDETERMINATE_PERIOD, MorphFrame, MorphSequence, determinate_frame, indeterminate_frame, place,
 };
 
 /// A spinner's pieces, for [`Spinner::part`]. A painted part's colour is its style's text colour.
@@ -42,8 +53,11 @@ use crate::{
 pub enum SpinnerPart {
     /// The ring behind a determinate circular spinner.
     Track,
-    /// The arc or the spokes.
+    /// The arc, the spokes or the morphing shape.
     Indicator,
+    /// The round fill behind a contained spinner (Material's `ContainedLoadingIndicator`); its colour is its
+    /// background.
+    Container,
 }
 
 /// The transitions a spinner runs; defaults from `theme.feedback`. Change them with [`Spinner::motion`].
@@ -97,6 +111,7 @@ pub struct Spinner {
     style: StyleRefinement,
     parts: StyleSheet<SpinnerPart>,
     look: Option<SpinnerLook>,
+    contained: bool,
     value: Option<f32>,
     label: Option<SharedString>,
     motion: Option<Customize<SpinnerMotion>>,
@@ -112,15 +127,23 @@ impl Spinner {
             style: StyleRefinement::default(),
             parts: StyleSheet::default(),
             look: None,
+            contained: false,
             value: None,
             label: None,
             motion: None,
         }
     }
 
-    /// Circular or spokes, over the theme's choice.
+    /// Circular, spokes or morph, over the theme's choice.
     pub fn look(mut self, look: SpinnerLook) -> Self {
         self.look = Some(look);
+        self
+    }
+
+    /// Draws it on a round container filling its box ([`SpinnerPart::Container`], `theme.colors.secondary`), the
+    /// indicator in the container's foreground: Material's `ContainedLoadingIndicator`, for any look.
+    pub fn contained(mut self, contained: bool) -> Self {
+        self.contained = contained;
         self
     }
 
@@ -229,6 +252,26 @@ fn arc_points(
         .collect()
 }
 
+/// Fills the closed outline of `cubics` (window coordinates), as `pathFromCubics` draws a morph.
+fn fill(cubics: &[Cubic], color: Hsla, window: &mut Window) {
+    let at = |p: Point<f32>| point(px(p.x), px(p.y));
+    let mut path = PathBuilder::fill();
+    for (index, cubic) in cubics.iter().enumerate() {
+        if index == 0 {
+            path.move_to(at(cubic.anchor0()));
+        }
+        path.cubic_bezier_to(
+            at(cubic.anchor1()),
+            at(cubic.control0()),
+            at(cubic.control1()),
+        );
+    }
+    path.close();
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
 fn stroke(points: &[Point<Pixels>], width: Pixels, color: Hsla, window: &mut Window) {
     let mut path = PathBuilder::stroke(width);
     for (index, &p) in points.iter().enumerate() {
@@ -245,8 +288,15 @@ fn stroke(points: &[Point<Pixels>], width: Pixels, color: Hsla, window: &mut Win
 /// Paints a part into its bounds at a loop phase (`None`: still).
 type Paint = Box<dyn Fn(Option<f32>, Bounds<Pixels>, &mut Window)>;
 
+/// What a look draws with: the morph look keeps its morph sequence (built once per spinner and mode).
+enum Drawn {
+    Circular,
+    Spokes,
+    Morph(Rc<MorphSequence>),
+}
+
 /// What a frame draws.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Frame {
     /// The ring: a track (determinate only) and an arc.
     Arc {
@@ -256,6 +306,8 @@ enum Frame {
     },
     /// The spokes' alphas.
     Spokes([Option<u8>; 8]),
+    /// A morph of the sequence at a progress, turned.
+    Morph(Rc<MorphSequence>, MorphFrame),
 }
 
 impl RenderOnce for Spinner {
@@ -271,10 +323,13 @@ impl RenderOnce for Spinner {
             None => motion,
         };
         let reduce = theme.motion.reduce_motion;
-        // Look → default colour: Material's primary arc, iOS's grey spokes.
-        let default_color = match look {
-            SpinnerLook::Circular => theme.colors.primary,
-            SpinnerLook::Spokes => theme.colors.muted_foreground,
+        let colors = theme.colors;
+        // (contained, look) → default colour: Material's primary arc and shape, iOS's grey spokes; on a container,
+        // its foreground.
+        let default_color = match (self.contained, look) {
+            (true, _) => colors.secondary_foreground,
+            (false, SpinnerLook::Circular | SpinnerLook::Morph) => colors.primary,
+            (false, SpinnerLook::Spokes) => colors.muted_foreground,
         };
         let states: Vec<crate::State> = self
             .value
@@ -282,9 +337,10 @@ impl RenderOnce for Spinner {
             .then_some(crate::State::Busy)
             .into_iter()
             .collect();
-        let (indicator_style, track_style) = (
+        let (indicator_style, track_style, container_style) = (
             self.parts.resolve(SpinnerPart::Indicator, &states),
             self.parts.resolve(SpinnerPart::Track, &states),
+            self.parts.resolve(SpinnerPart::Container, &states),
         );
         // A painted part's colour: its own text colour, else the spinner's, else the look's default.
         let indicator = indicator_style
@@ -306,15 +362,34 @@ impl RenderOnce for Spinner {
                 })
                 .clamp(0., 1.)
         });
+        let drawn = match look {
+            SpinnerLook::Circular => Drawn::Circular,
+            SpinnerLook::Spokes => Drawn::Spokes,
+            SpinnerLook::Morph => {
+                // Mode → the morph sequence a spinner keeps (a value morphs between two shapes, endless through
+                // seven).
+                let (key, build): (&str, fn() -> MorphSequence) = match shown {
+                    Some(_) => ("morph-determinate", MorphSequence::determinate),
+                    None => ("morph-indeterminate", MorphSequence::indeterminate),
+                };
+                let sequence =
+                    window.use_keyed_state((self.id.clone(), key), cx, |_, _| Rc::new(build()));
+                Drawn::Morph(sequence.read(cx).clone())
+            }
+        };
         // What a frame draws at loop phase `t` (`None`: a value, or still under reduced motion).
-        let frame = move |t: Option<f32>| match (look, shown) {
-            (SpinnerLook::Circular, Some(value)) => Frame::Arc {
+        let frame = move |t: Option<f32>| match (&drawn, shown) {
+            (Drawn::Circular, Some(value)) => Frame::Arc {
                 start: -TAU / 4.,
                 sweep: value * (TAU - EPSILON),
                 track: Some(track),
             },
-            (SpinnerLook::Spokes, Some(value)) => Frame::Spokes(spoke_alphas(0., value)),
-            (SpinnerLook::Circular, None) => {
+            (Drawn::Spokes, Some(value)) => Frame::Spokes(spoke_alphas(0., value)),
+            (Drawn::Morph(sequence), Some(value)) => Frame::Morph(
+                sequence.clone(),
+                determinate_frame(value, sequence.morphs.len()),
+            ),
+            (Drawn::Circular, None) => {
                 // Still: three quarters of the ring.
                 let (start, sweep) = t.map_or((-TAU / 4., 0.75 * TAU), circular_arc);
                 Frame::Arc {
@@ -323,12 +398,21 @@ impl RenderOnce for Spinner {
                     track: None,
                 }
             }
-            (SpinnerLook::Spokes, None) => Frame::Spokes(spoke_alphas(t.unwrap_or(0.), 1.)),
+            (Drawn::Spokes, None) => Frame::Spokes(spoke_alphas(t.unwrap_or(0.), 1.)),
+            // Still: the loop's first frame.
+            (Drawn::Morph(sequence), None) => Frame::Morph(
+                sequence.clone(),
+                indeterminate_frame(
+                    INDETERMINATE_PERIOD.mul_f64(f64::from(t.unwrap_or(0.))),
+                    sequence.morphs.len(),
+                ),
+            ),
         };
         // Look → one endless loop's period; a value shows still.
         let period = match look {
             SpinnerLook::Circular => motion.circular_period,
             SpinnerLook::Spokes => motion.spokes_period,
+            SpinnerLook::Morph => INDETERMINATE_PERIOD,
         };
         let running = match shown {
             Some(_) => None,
@@ -368,8 +452,17 @@ impl RenderOnce for Spinner {
                     )
                 }),
             )),
-            Frame::Arc { track: None, .. } | Frame::Spokes(_) => None,
+            Frame::Arc { track: None, .. } | Frame::Spokes(_) | Frame::Morph(..) => None,
         };
+        let container_part = self.contained.then(|| {
+            div()
+                .absolute()
+                .size_full()
+                .rounded_full()
+                .bg(colors.secondary)
+                .debug_selector(|| "spinner-container".into())
+                .refine_style(&container_style)
+        });
         let indicator_part = part(
             "spinner-indicator",
             &indicator_style,
@@ -401,6 +494,22 @@ impl RenderOnce for Spinner {
                         );
                     }
                 }
+                Frame::Morph(sequence, frame) => {
+                    let (centre, side) =
+                        (bounds.center(), bounds.size.width.min(bounds.size.height));
+                    let cubics = sequence.morphs[frame.morph].as_cubics(frame.progress);
+                    fill(
+                        &place(
+                            &cubics,
+                            f32::from(side),
+                            sequence.scale_factor,
+                            frame.rotation,
+                            point(f32::from(centre.x), f32::from(centre.y)),
+                        ),
+                        indicator,
+                        window,
+                    );
+                }
             }),
         );
 
@@ -416,6 +525,7 @@ impl RenderOnce for Spinner {
             .relative()
             .flex_none()
             .size(tokens.size)
+            .children(container_part)
             .children(track_part)
             .child(indicator_part)
             .refine_style(&self.style)
