@@ -1,4 +1,4 @@
-/* Parallax docs: the site's brand (site/src/tokens.rs). Black ground, square corners, 2px rules, one tube accent. */
+/* Parallax docs and site: the brand (the owner's design). Black ground, square corners, 2px rules, one tube accent. */
 @font-face { font-family: "Geist"; src: url("fonts/Geist-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Geist"; src: url("fonts/Geist-Medium.ttf") format("truetype"); font-weight: 500 700; font-display: swap; }
 @font-face { font-family: "Geist"; src: url("fonts/Geist-ExtraBold.ttf") format("truetype"); font-weight: 800; font-display: swap; }
@@ -13,6 +13,16 @@
   --white: #FFFFFF;
   --tube: #FF4A1C;
   --rule: 2px solid var(--carbon);
+  /* Motion (the owner's design): moves ease in-out, entrances and lifts ease out, exits run about 20% shorter. */
+  --move: cubic-bezier(.65, 0, .35, 1);
+  --out: cubic-bezier(.22, 1, .36, 1);
+  /* A lifted plane shows the two behind it: the tube above, graphite at the back. */
+  --echoes: 4px 4px 0 var(--tube), 8px 8px 0 var(--graphite);
+  --echoes-sm: 2px 2px 0 var(--tube), 4px 4px 0 var(--graphite); /* the same at a small control's size */
+  /* The brand's sheared bar, the mark's stroke: `clip-path: var(--bar)` on a box. */
+  --bar: polygon(0 100%, 57.9% 100%, 100% 0, 42.1% 0);
+  /* A tube's strike; reduced motion makes every strike a plain fade of this length (see the end of this file). */
+  --strike: 700ms;
   --sans: "Geist", system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
   color-scheme: dark;
@@ -23,10 +33,26 @@ html { background: var(--black); }
 body { margin: 0; background: var(--black); color: var(--ash); font: 400 16px/1.65 var(--sans); -webkit-text-size-adjust: 100%; }
 a { color: var(--white); text-decoration-color: var(--graphite); text-underline-offset: 3px; }
 a:hover { text-decoration-color: var(--tube); }
+::selection { background: var(--tube); color: var(--black); }
 :focus-visible { outline: 2px solid var(--tube); outline-offset: 2px; }
 
 .skip { position: absolute; left: -9999px; }
 .skip:focus { left: 16px; top: 8px; background: var(--white); color: var(--black); padding: 4px 8px; z-index: 10; }
+
+/* Motion: one language for the homepage and the docs (docs/site.md). Tubes strike through hard cuts between off, dim
+   (28%) and on, tinted in the tube colour until they lock; moving things leave echoes. Only opacity and transform
+   animate. To add an effect: a keyframe here and its reduced-motion twin at the end of this file. */
+/* Strikes and blinks swing at most four times (two flashes), within WCAG 2.3.1 at any size (docs/site.md). */
+@keyframes px-strike { 0% { opacity: 0; } 10% { opacity: 1; color: var(--tube); } 22% { opacity: 0; } 40% { opacity: .28; color: var(--tube); } 70%, 100% { opacity: 1; } }
+@keyframes px-blink { 0% { opacity: 0; } 11% { opacity: 1; } 31% { opacity: 0; } 53% { opacity: .28; } 75%, 100% { opacity: 1; } }
+/* A live canvas settles in: no strike, the demo is content. */
+@keyframes px-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Lift: the plane rises toward the viewer and its echoes cut in behind it (only translate animates). Every lifting
+   control has class="echo". A small one sets --lift and --lifted (one step, --echoes-sm); one resting off 0 0 sets
+   --rest and a --lift from there. */
+.echo { transition: translate 180ms var(--out), scale 180ms var(--out), opacity 120ms, border-color 120ms; }
+.echo:hover, .echo:focus-visible { translate: var(--lift, -4px -4px); box-shadow: var(--lifted, var(--echoes)); }
+.echo:active { translate: var(--rest, 0 0); scale: .97; box-shadow: none; transition-duration: 70ms; }
 
 /* Header */
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 24px; background: var(--black); border-bottom: var(--rule); }
@@ -50,9 +76,13 @@ a:hover { text-decoration-color: var(--tube); }
 #toc ul { list-style: none; margin: 0; padding: 0; }
 #toc li.section { margin: 20px 0 6px; color: var(--steel); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
 #toc li.section:first-child { margin-top: 0; }
-#toc a { display: block; padding: 3px 0 3px 10px; border-left: 2px solid transparent; text-decoration: none; color: var(--ash); font-size: 14px; }
-#toc a:hover { color: var(--white); }
-#toc a[aria-current="page"] { color: var(--white); border-left-color: var(--tube); }
+#toc a { position: relative; display: block; padding: 3px 0 3px 10px; text-decoration: none; color: var(--ash); font-size: 14px; transition: translate 160ms var(--out), color 120ms; }
+#toc a::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; background: var(--tube); opacity: 0; }
+#toc a:hover { color: var(--white); translate: 3px 0; }
+#toc a:hover::before { opacity: .5; }
+/* The page you are on: its bar strikes once as the page opens. */
+#toc a[aria-current="page"] { color: var(--white); }
+#toc a[aria-current="page"]::before { opacity: 1; animation: px-blink 180ms steps(1, end) 240ms backwards; }
 
 main { min-width: 0; padding: 32px 48px 64px; max-width: 820px; }
 /* The guide's `> AI agents: read SKILL.md first` line under each title: kept as text for agents, quiet for people. */
@@ -65,23 +95,43 @@ article svg g { fill: var(--white); }
 article p > svg { display: inline-block; vertical-align: middle; margin: 8px 24px 8px 0; max-width: calc(100% - 24px); max-height: 96px; width: auto; height: auto; }
 
 /* Prose */
-article h1 { margin: 0 0 16px; color: var(--white); font-size: 40px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+article h1 { margin: 0 0 16px; color: var(--white); font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -0.03em;
+  text-shadow: .04em .04em 0 var(--graphite); animation: px-strike var(--strike) steps(1, end) 80ms backwards; }
 article h2 { margin: 40px 0 12px; padding-top: 16px; border-top: var(--rule); color: var(--white); font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
 article h3 { margin: 28px 0 8px; color: var(--white); font-size: 18px; font-weight: 500; }
+/* A section's link to itself: the brand's sheared bar, lit on hover or focus. */
+article .anchor { display: inline-block; width: 8px; height: .7em; margin-left: 12px; background: var(--steel); clip-path: var(--bar);
+  opacity: 0; transition: opacity 120ms, translate 160ms var(--out); }
+article :is(h2, h3):hover .anchor, article .anchor:focus-visible { opacity: 1; translate: 2px 0; }
+article .anchor:hover { background: var(--tube); }
+/* Sections strike quietly (dim, no tube) as they scroll in, where the browser has scroll-driven animations. */
+@supports (animation-timeline: view()) {
+  article h2 { animation: px-blink linear backwards; animation-timeline: view(); animation-range: entry 0% entry 35%; }
+}
 article p, article li { max-width: 68ch; }
 article :not(pre) > code { font: 14px var(--mono); color: var(--white); background: var(--carbon); padding: 1px 5px; overflow-wrap: anywhere; }
 article table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 16px 0; font-size: 15px; }
 article th, article td { text-align: left; padding: 8px 16px 8px 0; border-bottom: var(--rule); vertical-align: top; }
 article th { color: var(--white); font-weight: 500; border-bottom-color: var(--graphite); }
-article blockquote { margin: 16px 0; padding: 4px 16px; border-left: 2px solid var(--graphite); color: var(--steel); }
+article blockquote { position: relative; margin: 16px 0; padding: 4px 16px; color: var(--steel); }
+article blockquote::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--graphite); }
+article blockquote::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--tube); opacity: 0; transition: opacity 120ms; }
+article blockquote:hover::after { opacity: 1; }
 article img, article svg { max-width: 100%; height: auto; }
 
 /* Code */
 .code { position: relative; margin: 16px 0; background: var(--carbon); border: var(--rule); }
 .code pre { margin: 0; padding: 16px 20px; overflow-x: auto; font: 14px/1.6 var(--mono); color: var(--ash); tab-size: 4; }
-.copy { position: absolute; top: 8px; right: 8px; font: 500 12px var(--sans); color: var(--steel); background: var(--black); border: 2px solid var(--graphite); padding: 2px 8px; cursor: pointer; opacity: 0; }
+.copy { position: absolute; top: 8px; right: 8px; font: 500 12px var(--sans); color: var(--steel); background: var(--black); border: 2px solid var(--graphite); padding: 2px 8px; cursor: pointer; opacity: 0;
+  --lift: -2px -2px; --lifted: var(--echoes-sm); }
 .code:hover .copy, .copy:focus-visible { opacity: 1; }
-.copy:hover { color: var(--white); }
+.copy:hover { color: var(--white); border-color: var(--white); }
+/* Copied: the button restrikes (docs.js sets data-done). */
+.copy[data-done] { opacity: 1; color: var(--white); animation: px-blink 180ms steps(1, end); }
+/* A block blinks on once as it scrolls in. */
+@supports (animation-timeline: view()) {
+  .code { animation: px-blink linear backwards; animation-timeline: view(); animation-range: entry 0% entry 30%; }
+}
 @media (hover: none) { .copy { opacity: 1; } }
 
 /* Highlighting: classes from syntect's scopes (docs-gen markdown.rs). Ash text, steel comments, white keywords, tube strings. */
@@ -94,18 +144,29 @@ article img, article svg { max-width: 100%; height: auto; }
 .hl-punctuation, .hl-keyword.hl-operator { color: var(--steel); font-weight: 400; }
 .hl-variable.hl-parameter { color: var(--ash); }
 
-/* Live demos: the page reserves each one's height, so mounting never shifts the layout. */
+/* Islands: live Parallax canvases (islands.js). The page reserves each one's height, so mounting never shifts the
+   layout. Until it runs, an island is a poster: the ruled ground and a button that lifts on its echoes. */
 .demo { margin: 0 0 24px; }
 .demo figcaption { margin: 0 0 8px; color: var(--steel); font-size: 14px; }
-/* islands.js draws the canvas and keeps a vertical swipe for the page; this is only the frame. */
-parallax-island { display: block; position: relative; background: var(--black); border: 2px solid var(--graphite); }
+/* islands.js draws the canvas and keeps a vertical swipe for the page; this is only the frame: the ruled ground
+   until it goes live, a calm reveal when it does. A page's poster (.demo-idle, not interactive) lifts on its echoes
+   while the island is hovered. */
+parallax-island { display: block; position: relative; background: var(--black) repeating-linear-gradient(0deg, var(--carbon) 0 1px, transparent 1px 24px);
+  border: 2px solid var(--graphite); transition: border-color 160ms; }
+parallax-island:hover { border-color: var(--steel); }
 parallax-island[data-island="live"] { border-color: var(--tube); }
-parallax-island[data-island="failed"]::after { content: "This browser cannot run the live demo (needs WebGPU or WebGL2)."; position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; font: 500 14px var(--sans); color: var(--steel); }
+parallax-island > canvas { animation: px-reveal 320ms var(--out) both; }
+parallax-island[data-island="failed"]::after { content: "This browser cannot run the live demo (needs WebGPU or WebGL2)."; position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; font: 500 14px var(--sans); color: var(--steel); background: var(--black); }
+.demo-idle { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 18px;
+  font: 500 14px var(--sans); color: var(--ash); background: var(--black); border: 2px solid var(--graphite); max-width: calc(100% - 32px); text-align: left;
+  transition: translate 180ms var(--out), border-color 120ms; }
+.demo-idle::before { content: ""; width: 8px; height: 14px; background: var(--tube); clip-path: var(--bar); }
+parallax-island:hover .demo-idle { color: var(--white); border-color: var(--white); translate: calc(-50% - 4px) calc(-50% - 4px); box-shadow: var(--echoes); }
 
 /* Pager and footer */
 .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 48px; }
-.pager a { display: block; padding: 12px 16px; border: 2px solid var(--graphite); text-decoration: none; color: var(--white); font-weight: 500; }
-.pager a:hover { border-color: var(--tube); }
+.pager a { display: block; padding: 12px 16px; border: 2px solid var(--graphite); background: var(--black); text-decoration: none; color: var(--white); font-weight: 500; }
+.pager a:hover, .pager a:focus-visible { border-color: var(--white); }
 .pager a span { display: block; color: var(--steel); font-size: 12px; font-weight: 400; }
 .pager .next { text-align: right; grid-column: 2; }
 .bottom { border-top: var(--rule); padding: 24px; color: var(--steel); font-size: 13px; }
@@ -126,3 +187,13 @@ parallax-island[data-island="failed"]::after { content: "This browser cannot run
   .bottom { padding: 24px 16px; }
 }
 @media (max-width: 420px) { .top .docs-home .line { display: none; } }
+
+/* Reduced motion (the owner's design): strikes become 200 ms fades; blinks, echoes in motion and lifts are off. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --strike: 200ms; }
+  @keyframes px-strike { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes px-blink { from { opacity: 1; } to { opacity: 1; } }
+  @keyframes px-reveal { from { opacity: 0; } to { opacity: 1; } }
+  *, *::before, *::after { transition-duration: 1ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+  article h1 { animation-timing-function: ease-out; }
+}

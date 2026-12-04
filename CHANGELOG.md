@@ -16,6 +16,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (`docs/islands.js`): mounted as they come within 120 px of the viewport, at most 8 windows at once (the page's
   `<meta name="parallax-islands">` sets both), `data-look` / `data-appearance` passed through; the "Run the live
   demo" button is gone ([web-islands.md](docs/web-islands.md)).
+- parallax-widgets: `Theme::set_for_window` / `Theme::clear_for_window`: a window may have its own theme over the
+  app's, and `cx.theme()` reads the window being drawn first (fork patch 0168, `App::updating_window`, revision 7).
+  The site's islands each show their own look.
 - parallax-web: `DomIds`, `Env::for_window` and `SemanticsTextEditingStrategy::for_window`: a window's semantics
   element ids name it (`px-<window>-semantic-node-<node>`), unique on a page of many windows.
 
@@ -29,6 +32,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - parallax-web (doc-hidden semantics module): `NODE_ID_PREFIX`, `get_id_attribute` and `EDITING_ELEMENT_ID` name no
   window; use `DomIds`.
+
+### Changed
+
+- The website (no crate changes): the homepage follows the owner's design again, its canvas hero (logos folding into
+  the mark, the camera swinging to the copies at depth) and motion ported as plain JS, on native scroll; three live
+  Parallax islands below the fold (a settings card the platform cards re-skin per look, the "Write it once" sample
+  running, and glass, motion and new widgets in tabs); the docs pages share its motion, quieter, with heading links
+  ([site.md](docs/site.md)).
 
 ## [0.6.1] - 2026-12-04
 

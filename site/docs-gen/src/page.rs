@@ -84,7 +84,7 @@ fn nav(entries: &[Entry], current: usize, site: &Site) -> String {
 fn pager(entries: &[Entry], current: usize) -> String {
     let link = |rel: &str, label: &str, entry: Option<&Entry>| match entry {
         Some(entry) => format!(
-            "<a class=\"{rel}\" rel=\"{rel}\" href=\"{}\"><span>{label}</span>{}</a>",
+            "<a class=\"{rel} echo\" rel=\"{rel}\" href=\"{}\"><span>{label}</span>{}</a>",
             entry.html(),
             escape(&entry.title)
         ),

@@ -19,10 +19,17 @@ use syntect::parsing::SyntaxSet;
 const FLAGS: [&str; 4] = ["--guide", "--skill", "--out", "--site-url"];
 
 /// Files written as they are, (path under the site root, bytes): the homepage (site/web: static HTML and CSS over
-/// docs.css, no wasm; docs/site.md), then the docs' own. Add a row to ship another asset.
-const ASSETS: [(&str, &[u8]); 15] = [
+/// docs.css, its canvas hero and motion in plain JS under px/, islands below the fold; docs/site.md), then the docs' own. Add a row to ship another asset.
+const ASSETS: [(&str, &[u8]); 22] = [
     ("index.html", include_bytes!("../../web/index.html")),
     ("home.css", include_bytes!("../../web/home.css")),
+    ("home.js", include_bytes!("../../web/home.js")),
+    ("px/flicker.js", include_bytes!("../../web/px/flicker.js")),
+    ("px/fx.js", include_bytes!("../../web/px/fx.js")),
+    ("px/page.js", include_bytes!("../../web/px/page.js")),
+    ("px/hero.js", include_bytes!("../../web/px/hero.js")),
+    ("px/brand.js", include_bytes!("../../web/px/brand.js")),
+    ("px/logos.js", include_bytes!("../../web/px/logos.js")),
     ("manifest.json", include_bytes!("../../web/manifest.json")),
     ("og.png", include_bytes!("../../web/og.png")),
     (
@@ -189,4 +196,24 @@ fn main() -> Result<()> {
     }
     println!("docs-gen: {} pages into {}", entries.len(), docs.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ASSETS;
+
+    /// Every module the homepage imports from site/web/px ships: a missing row breaks every script after it.
+    #[test]
+    fn every_px_module_ships() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/px");
+        let files = std::fs::read_dir(&dir).expect("site/web/px exists");
+        for file in files {
+            let name = file.expect("a readable entry").file_name();
+            let path = format!("px/{}", name.to_string_lossy());
+            assert!(
+                ASSETS.iter().any(|(shipped, _)| *shipped == path),
+                "{path} has no ASSETS row"
+            );
+        }
+    }
 }

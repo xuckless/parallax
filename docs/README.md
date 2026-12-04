@@ -181,7 +181,8 @@ How the code works:
 | [android-smoke.md](android-smoke.md) | android-smoke.sh: hello on an emulator, the step table (tap, type, rotate, background) |
 | [android-smoke-ci.md](android-smoke-ci.md) | android-smoke.sh: finding tap targets by colour, the CI job, limits |
 | [examples.md](examples.md) | The hello example: what it shows, its entry point per target |
-| [site.md](site.md) | The website: the static homepage (HTML and CSS, no wasm) and Meet the presets, how to run and deploy it |
+| [site.md](site.md) | The website: the homepage (HTML and CSS, the owner's design's canvas hero and motion in plain JS) and the local-only Meet the presets page, how to run and deploy it |
+| [site-islands.md](site-islands.md) | Live Parallax canvases in the site's pages: islands.js, the `data-look` theme, the homepage's islands, how to add one |
 | [examples-a11y.md](examples-a11y.md) | hello's accessibility screen: its node ids, the expected-tree and action tables every adapter checks against (`a11y/expected.json`), and the host test |
 | [examples-native-view.md](examples-native-view.md) | The `native-view` example, one crate for every target: the shared GPUI side, the `make_view` rows per target (Wayland, Windows and WebView2, Apple, Android, web), its options, its log lines and the regexes the checks read them with |
 | [examples-motion.md](examples-motion.md) | The `motion` example: a screen per motion feature on GPUI's own animation element and spring, the `// lane:` spots parallax-motion takes over, the idle meter (a root canvas frame counter) and its log lines |

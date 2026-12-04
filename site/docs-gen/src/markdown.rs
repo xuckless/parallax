@@ -126,7 +126,7 @@ fn code_block(code: &str, info: &str, syntaxes: &SyntaxSet) -> Result<String> {
     let (lang, demo) = fence(info);
     let mut html = format!(
         "<div class=\"code\"><pre><code class=\"language-{}\">{}</code></pre>\
-         <button class=\"copy\" type=\"button\" aria-label=\"Copy code\">Copy</button></div>\n",
+         <button class=\"copy echo\" type=\"button\" aria-label=\"Copy code\">Copy</button></div>\n",
         escape(lang),
         highlight(code, lang, syntaxes)?
     );
@@ -237,11 +237,18 @@ pub fn render(
                 if level == 1 && title.is_empty() {
                     title = text.clone();
                 }
-                out.push(Event::Html(
-                    format!("<h{level} id=\"{}\">", slug(&text)).into(),
-                ));
+                let id = slug(&text);
+                out.push(Event::Html(format!("<h{level} id=\"{id}\">").into()));
                 out.extend(events);
-                out.push(Event::Html(format!("</h{level}>\n").into()));
+                // h2 and h3 get a link to themselves (docs.css draws it as the brand's sheared bar on hover). It is a
+                // pointer convenience, hidden from screen readers and Tab, so it never joins the heading's name.
+                let anchor = match level {
+                    2 | 3 => format!(
+                        "<a class=\"anchor\" href=\"#{id}\" aria-hidden=\"true\" tabindex=\"-1\"></a>"
+                    ),
+                    _ => String::new(),
+                };
+                out.push(Event::Html(format!("{anchor}</h{level}>\n").into()));
                 Inside::Body
             }
             (Inside::Heading { level, mut events }, event) => {
@@ -389,13 +396,14 @@ mod tests {
                 Some(&[
                     "<h1 id=\"hi\">Hi</h1>",
                     "<h2 id=\"two-words\">",
+                    "<a class=\"anchor\" href=\"#two-words\" aria-hidden=\"true\" tabindex=\"-1\"></a></h2>",
                     "href=\"next.html\"",
                 ]),
             ),
             (
                 "highlighted code with copy",
                 "# Hi\n\n```rust\nlet x = 1;\n```\n",
-                Some(&["class=\"hl-keyword", "class=\"copy\""]),
+                Some(&["class=\"hl-keyword", "class=\"copy echo\""]),
             ),
             (
                 "demo with the default height",

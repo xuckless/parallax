@@ -7,8 +7,20 @@
 
 use parallax::prelude::*;
 
+/// The homepage's "Write it once" sample, shown on the page character for character (so rustfmt keeps off it).
+#[rustfmt::skip]
+pub mod hello;
+
 /// The docs site's live-demo host: the id → demo table and the web bundle's `mount` (docs/docs-site.md).
 pub mod host;
+
+/// The homepage's islands (docs/site.md).
+pub mod site;
+
+/// The widget gallery's demos: the presets page's widget sections (docs/site.md, `scripts/gallery-preview.sh`) and
+/// the homepage's Widgets tab. The 3D viewport only with the `gallery` feature, so the deployed bundle has no wgpu
+/// renderer of its own.
+pub mod gallery;
 
 #[rustfmt::skip]
 pub fn demo_button(_window: &mut Window, _cx: &mut App) -> impl IntoElement {

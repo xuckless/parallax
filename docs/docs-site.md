@@ -24,11 +24,11 @@ It needs `cargo-parallax` and `wasm-bindgen-cli` on PATH ([cli-web.md](cli-web.m
 | `docs/<page>.html` and `docs/<page>.md` | each guide page, in [llms.txt](../guide/llms.txt)'s order and sections ([nav.rs](../site/docs-gen/src/nav.rs)); a guide page missing from llms.txt fails the build |
 | `docs/index.html` | a redirect to the first page (`README.html`) |
 | `llms.txt`, `llms-full.txt`, `skill.md` | llms.txt as is; every page concatenated; [SKILL.md](../skills/parallax/SKILL.md) |
-| `docs/docs.css`, `docs.js`, `fonts/` | [assets/](../site/docs-gen/assets/), Geist from [site/fonts](../site/fonts/OFL.txt) |
-| `index.html`, `home.css`, icons | the static homepage from [site/web](../site/web) ([site.md](site.md)) |
+| `docs/docs.css`, `docs.js`, `islands.js`, `fonts/` | [assets/](../site/docs-gen/assets/), Geist from [site/fonts](../site/fonts/OFL.txt) |
+| `index.html`, `home.css`, `home.js`, `px/`, icons | the homepage from [site/web](../site/web) ([site.md](site.md)) |
 
 [markdown.rs](../site/docs-gen/src/markdown.rs) gives headings ids, turns `page.md` links into `page.html` and repo
-links (`../docs/x.md`) into GitHub links, inlines local SVG images (the brand page's mark and wordmark), and
+links (`../docs/x.md`) into GitHub links, gives h2 and h3 a link to themselves, inlines local SVG images (the brand page's mark and wordmark), and
 highlights code into `hl-*` classes that docs.css colours. [page.rs](../site/docs-gen/src/page.rs) is the shell:
 title, description (the first paragraph outside a quote), canonical URL, `rel=alternate` links to SKILL.md, the
 page's Markdown and llms files, the `ai-agent-instructions` meta tag, the nav (guide sections, then "For AI agents"
@@ -49,6 +49,12 @@ the page. Semantics are on, so each demo is in the accessibility tree where it s
 scrolls the page (islands.js sets `touch-action: pan-y`); taps and sideways drags reach the demo, and demos that
 scroll inside (`DEMOS_THAT_SCROLL` in markdown.rs) get `touch="demo"` and keep the finger. Without WebGPU or WebGL2
 a demo says so in its box. CI's `docs site` job builds the site and runs [islands-check.sh](../scripts/islands-check.sh).
+
+The shell speaks the site's motion language ([site.md](site.md)), quieter: the title strikes once, sections and code
+blocks blink on as they scroll in (scroll-driven animations, where the browser has them), the nav's current page
+blinks its tube bar, h2 and h3 carry a sheared-bar link to themselves, the pager and copy button lift on their echoes
+and the copy button restrikes when it copies. With `prefers-reduced-motion`, strikes are 200 ms fades and nothing
+blinks or lifts.
 
 Headless Chromium whose WebGPU draws nothing falls back to WebGL2 and logs gpui_wgpu's "device lost" for the
 dropped probe device; with a working WebGPU or none at all, a page logs no errors.

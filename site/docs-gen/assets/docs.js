@@ -8,10 +8,14 @@ for (const button of document.querySelectorAll(".code .copy")) {
     try {
       await navigator.clipboard.writeText(code);
       button.textContent = "Copied";
+      button.setAttribute("data-done", "");
     } catch {
       button.textContent = "Select and copy";
     }
-    setTimeout(() => (button.textContent = "Copy"), 1500);
+    setTimeout(() => {
+      button.textContent = "Copy";
+      button.removeAttribute("data-done");
+    }, 1500);
   });
 }
 

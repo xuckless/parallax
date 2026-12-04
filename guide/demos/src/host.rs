@@ -2,8 +2,12 @@
 //! island: the page's loader (site/docs-gen/assets/islands.js) calls [`mount`] with a demo id and its `<parallax-island>`
 //! element as that element nears the viewport, which opens a window whose canvas fills the element. Islands out of
 //! view sleep (gpui_web draws no frames for them) and keep their state.
+//! An element may name a look and appearance (`data-look="matter" data-appearance="light"`,
+//! [`LOOKS`](parallax_presets::LOOKS) names; neutral and dark when absent): every mount sets that theme for the
+//! island's window (`Theme::set_for_window`), so each island shows its own look.
 
 use parallax::gpui::{AnyElement, WindowHandle};
+use parallax::platform::behaviour::Behaviour;
 use parallax::prelude::*;
 
 /// A demo, type-erased: the crate's `demo_<id>` with its element made `AnyElement`.
@@ -93,8 +97,42 @@ pub const DEMOS: &[(&str, Demo)] = &[
     ("looks", |w, cx| crate::demo_looks(w, cx).into_any_element()),
 ];
 
-/// The brand's black ground behind every demo (site/src/tokens.rs `BLACK`).
+/// Every id → demo table, searched in order: the guide's, the site's and the gallery's (docs/site.md). A new one: a row.
+const TABLES: &[&[(&str, Demo)]] = &[DEMOS, crate::site::SITE_DEMOS, crate::gallery::GALLERY];
+
+/// The demo with `id`, from any of [`TABLES`].
+pub fn find(id: &str) -> Option<Demo> {
+    TABLES
+        .iter()
+        .flat_map(|table| table.iter())
+        .find(|(known, _)| *known == id)
+        .map(|(_, demo)| *demo)
+}
+
+/// The brand's black ground behind every demo (docs.css `--black`).
 const GROUND: u32 = 0x000000;
+
+/// `data-appearance` values → appearance, also looks.json's keys (examples/look_tokens.rs). Anything else is dark, the
+/// site's ground.
+pub const APPEARANCES: [(&str, Appearance); 2] =
+    [("light", Appearance::Light), ("dark", Appearance::Dark)];
+
+/// The theme an island asks for: look `name` (a `LOOKS` name) in `appearance` (an [`APPEARANCES`] name), set in
+/// Geist (the browser gives GPUI no other font). The neutral dark look keeps the brand's black ground. None for an
+/// unknown look.
+pub fn island_theme(name: &str, appearance: Option<&str>, behaviour: &Behaviour) -> Option<Theme> {
+    let look = parallax_presets::Look::from_name(name)?;
+    let appearance = APPEARANCES
+        .iter()
+        .find(|(known, _)| Some(*known) == appearance)
+        .map_or(Appearance::Dark, |(_, appearance)| *appearance);
+    let mut theme = look.theme(appearance, behaviour);
+    if look == parallax_presets::Look::Neutral && appearance == Appearance::Dark {
+        theme.colors.background = rgb(GROUND).into();
+    }
+    theme.text.font_family = Some("Geist".into());
+    Some(theme)
+}
 
 /// The window's one view: the demo the page shows now, rendered afresh each frame as the guide's signature expects.
 #[derive(Default)]
@@ -103,9 +141,9 @@ pub struct DemoHost {
 }
 
 impl DemoHost {
-    /// Shows demo `id`. False for an id not in [`DEMOS`].
+    /// Shows demo `id`. False for an id in none of [`TABLES`].
     pub fn show(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
-        let Some(&(_, demo)) = DEMOS.iter().find(|(known, _)| *known == id) else {
+        let Some(demo) = find(id) else {
             return false;
         };
         self.shown = Some(demo);
@@ -117,6 +155,7 @@ impl DemoHost {
 impl Render for DemoHost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let foreground = cx.theme().colors.foreground;
+        let ground = cx.theme().colors.background;
         let shown = self.shown.map(|demo| demo(window, cx));
         div()
             .size_full()
@@ -124,7 +163,7 @@ impl Render for DemoHost {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgb(GROUND))
+            .bg(ground)
             .text_color(foreground)
             .children(shown)
     }
@@ -146,12 +185,10 @@ pub fn launch(cx: &mut App) {
     }
     parallax::widgets::init(cx);
     match parallax::platform::behaviour::current_behaviour() {
-        Ok(behaviour) => {
-            let mut theme = Theme::neutral(Appearance::Dark, &behaviour);
-            theme.colors.background = rgb(GROUND).into();
-            theme.text.font_family = Some("Geist".into());
-            theme.set(cx);
-        }
+        Ok(behaviour) => match island_theme("neutral", Some("dark"), &behaviour) {
+            Some(theme) => theme.set(cx),
+            None => log::error!("guide demos: no neutral look"),
+        },
         Err(error) => log::error!("guide demos: no behaviour row, no theme: {error}"),
     }
 }
@@ -250,8 +287,19 @@ mod web {
         placed
     }
 
-    /// Switches `island` to demo `id`.
+    /// Gives `island`'s window the look its element names (`data-look`, `data-appearance`; neutral and dark when
+    /// absent), then switches it to demo `id`.
     fn show_in(cx: &mut App, island: &Island, id: &str) -> Result<(), JsValue> {
+        let look = island
+            .element
+            .get_attribute("data-look")
+            .unwrap_or_else(|| "neutral".into());
+        let appearance = island.element.get_attribute("data-appearance");
+        let behaviour = parallax::platform::behaviour::current_behaviour()
+            .map_err(|error| JsValue::from(format!("guide demos: {error}")))?;
+        super::island_theme(&look, appearance.as_deref(), &behaviour)
+            .ok_or_else(|| JsValue::from(format!("guide demos: no look {look:?}")))?
+            .set_for_window(island.window.window_id(), cx);
         let host = island.host.clone();
         match island
             .window
@@ -265,6 +313,7 @@ mod web {
 
     /// Closes `island`'s window; its canvas goes with it.
     fn close(cx: &mut App, island: &Island) {
+        parallax::widgets::Theme::clear_for_window(island.window.window_id(), cx);
         if let Err(error) = island
             .window
             .update(cx, |_, window, _| window.remove_window())
@@ -394,6 +443,22 @@ mod tests {
         assert_eq!(rows, ids);
     }
 
+    /// Every look and appearance an island can name gives a theme in Geist; unknown looks give none.
+    #[test]
+    fn island_themes() {
+        let row = parallax::platform::behaviour::web_behaviour(parallax::platform::Target::Linux)
+            .expect("Linux has a behaviour row");
+        for (name, _) in parallax_presets::LOOKS {
+            for appearance in [Some("light"), Some("dark"), None] {
+                let theme = island_theme(name, appearance, &row).expect(name);
+                assert_eq!(theme.text.font_family.as_deref(), Some("Geist"), "{name}");
+            }
+        }
+        let ground = island_theme("neutral", Some("dark"), &row).map(|t| t.colors.background);
+        assert_eq!(ground, Some(rgb(GROUND).into()));
+        assert!(island_theme("nope", None, &row).is_none());
+    }
+
     /// Every row of DEMOS renders under the docs' theme in a Root, as the page shows it.
     #[parallax::gpui::test]
     fn every_demo_draws(cx: &mut TestAppContext) {
@@ -401,7 +466,7 @@ mod tests {
         let host = cx.new(|_| DemoHost::default());
         let root_host = host.clone();
         let (_, cx) = cx.add_window_view(|window, cx| Root::new(root_host, window, cx));
-        for (id, _) in DEMOS {
+        for (id, _) in TABLES.iter().flat_map(|table| table.iter()) {
             let shown = cx.update(|_, cx| host.update(cx, |host, cx| host.show(id, cx)));
             assert!(shown, "demo {id}");
             cx.run_until_parked();
