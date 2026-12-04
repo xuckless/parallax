@@ -189,6 +189,8 @@ pub struct CardModel {
     pub time: f64,
     /// A pointer is down.
     pub down: bool,
+    /// Seconds a key press still holds the card down (0: none).
+    pub key_hold: f32,
     /// 0 raised, 1 pressed.
     pub press: SpringState,
 }
@@ -200,6 +202,7 @@ impl CardModel {
             tuning: CardTuning::default(),
             time: t,
             down: false,
+            key_hold: 0.,
             press: SpringState { x: 0., v: 0. },
         }
     }
@@ -214,24 +217,43 @@ impl Motion for CardModel {
         self.time = t;
     }
     fn step(&mut self, dt: f32) {
+        // A key press holds the card down for a beat, then lets go, as a tap would.
+        if self.key_hold > 0. {
+            self.key_hold -= dt;
+            if self.key_hold <= 0. {
+                self.down = false;
+            }
+        }
         let (k, c) = self.tuning.press;
         spring_step(&mut self.press, f32::from(u8::from(self.down)), k, c, dt);
     }
     fn input(&mut self, input: Act<bool>) {
         match input {
-            Act::Ptr(Ptr::Down(..)) | Act::Own(true) => self.down = true,
+            Act::Own(true) => {
+                self.down = true;
+                self.key_hold = 0.12;
+            }
+            Act::Ptr(Ptr::Down(..)) => {
+                self.down = true;
+                self.key_hold = 0.;
+            }
             Act::Ptr(Ptr::Up | Ptr::Leave) | Act::Own(false) => self.down = false,
             Act::Ptr(Ptr::Move(..) | Ptr::Wheel(..)) => {}
         }
     }
     fn moving(&self) -> bool {
-        !(self.press.v == 0. && self.press.x == f32::from(u8::from(self.down)))
+        self.key_hold > 0.
+            || !(self.press.v == 0. && self.press.x == f32::from(u8::from(self.down)))
     }
     fn held(&self) -> bool {
         self.down
     }
     fn released(&mut self) {
         self.down = false;
+        self.key_hold = 0.;
+    }
+    fn key(&self, key: &str) -> Option<bool> {
+        matches!(key, "enter" | "space").then_some(true)
     }
 }
 
@@ -375,6 +397,7 @@ impl RenderOnce for ElasticCard {
         let base = m.base;
         let card_r = m.radius();
         let ring_state = state.clone();
+        let key_state = state.clone();
         let d = div()
             .id(("elastic-card", state.entity_id()))
             .role(if self.pressable {
@@ -388,6 +411,13 @@ impl RenderOnce for ElasticCard {
             .w(px(self.width))
             .p(px(m.pad))
             .rounded(px(m.radius()))
+            .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
+                let own = key_state.read(cx).model.key(event.keystroke.key.as_str());
+                if let Some(own) = own {
+                    key_state.update(cx, |s, cx| s.send(Act::Own(own), cx));
+                    cx.stop_propagation();
+                }
+            })
             .bg(surface)
             .shadow(shadow)
             .child(
