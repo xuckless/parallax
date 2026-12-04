@@ -1,7 +1,7 @@
 // Shape after Flutter's `TextTheme` (material/text_theme.dart: display, title, body and label roles, each a size,
 // weight and line height). No code is ported; the neutral sizes are the ones widgets used before the ramp.
 
-//! The type ramp: one [`TypeStyle`] per text role, read by every widget (docs/widgets-theme.md#typography).
+//! The type ramp: one [`TypeStyle`] per text role, read by every widget (docs/widgets-type-and-material.md).
 
 use gpui::{FontFallbacks, FontWeight, Pixels, SharedString, Styled, px, relative};
 
@@ -116,6 +116,29 @@ impl TextTokens {
         }
     }
 
+    /// The family a window's text is set in, given the families the text system has (`have`): the theme's own
+    /// (`None`: GPUI's default) while GPUI can resolve it or fall back from it, else the first of the theme's fallbacks
+    /// the text system has, else its first family. GPUI panics on a family it cannot resolve when none of its own
+    /// last-resort families is installed either: a browser has only the fonts the app loaded, so `.SystemUIFont`,
+    /// "Segoe UI Variable" and the like never resolve there (docs/widgets-type-and-material.md).
+    pub(crate) fn usable_family(&self, have: &[String]) -> Option<SharedString> {
+        let has = |name: &str| have.iter().any(|family| family == name);
+        let wanted = self.font_family.as_deref().unwrap_or(GPUI_DEFAULT_FAMILY);
+        if has(wanted) || GPUI_LAST_RESORT.iter().any(|family| has(family)) {
+            return self.font_family.clone();
+        }
+        let fallbacks = self
+            .font_fallbacks
+            .as_ref()
+            .map_or(&[][..], |f| f.fallback_list());
+        fallbacks
+            .iter()
+            .find(|family| has(family))
+            .or(have.first())
+            .map(|family| SharedString::from(family.clone()))
+            .or_else(|| self.font_family.clone())
+    }
+
     /// The label role of a control of `size`.
     pub fn control(&self, size: ControlSize) -> TypeStyle {
         // Control size → label role.
@@ -126,6 +149,25 @@ impl TextTokens {
         }
     }
 }
+
+/// The family GPUI's text style names when none is set.
+const GPUI_DEFAULT_FAMILY: &str = ".SystemUIFont";
+
+/// GPUI's own last resort (`TextSystem::new`'s `fallback_font_stack`, its `.ZedMono` and `.ZedSans` as the families
+/// they stand for): with one of these installed a missing family falls back instead of panicking. A mirror of
+/// upstream's list: re-check it at every sync.
+const GPUI_LAST_RESORT: [&str; 10] = [
+    "Lilex",
+    "IBM Plex Sans",
+    "Helvetica",
+    "Segoe UI",
+    "Ubuntu",
+    "Adwaita Sans",
+    "Cantarell",
+    "Noto Sans",
+    "DejaVu Sans",
+    "Arial",
+];
 
 /// Sets an element's text to a ramp role.
 pub(crate) trait Typeset: Styled + Sized {
@@ -154,6 +196,81 @@ mod tests {
         ];
         for (size, role) in rows {
             assert_eq!(text.control(size), role, "{size:?}");
+        }
+    }
+
+    /// (name, the theme's family, its fallbacks, the families the text system has, the family set).
+    type FamilyRow = (
+        &'static str,
+        Option<&'static str>,
+        &'static [&'static str],
+        &'static [&'static str],
+        Option<&'static str>,
+    );
+
+    #[test]
+    fn the_family_set_is_one_the_text_system_resolves() {
+        let rows: [FamilyRow; 7] = [
+            (
+                "an installed family is kept",
+                Some("Geist"),
+                &[],
+                &["Geist"],
+                Some("Geist"),
+            ),
+            (
+                "GPUI falls back on its own",
+                Some("Segoe UI Variable"),
+                &[],
+                &["Arial"],
+                Some("Segoe UI Variable"),
+            ),
+            (
+                "no family, GPUI falls back",
+                None,
+                &[],
+                &["DejaVu Sans"],
+                None,
+            ),
+            (
+                "a browser: the first fallback it has",
+                Some("Segoe UI Variable"),
+                &["Nope", "Inter"],
+                &["Geist", "Inter"],
+                Some("Inter"),
+            ),
+            (
+                "a browser: its first family",
+                Some(".SystemUIFont"),
+                &[],
+                &["Geist", "Geist Mono"],
+                Some("Geist"),
+            ),
+            (
+                "a browser, no family: its first family",
+                None,
+                &[],
+                &["Geist"],
+                Some("Geist"),
+            ),
+            (
+                "no fonts at all: unchanged",
+                Some("Geist"),
+                &[],
+                &[],
+                Some("Geist"),
+            ),
+        ];
+        for (name, family, fallbacks, have, set) in rows {
+            let text = TextTokens {
+                font_family: family.map(SharedString::from),
+                font_fallbacks: Some(FontFallbacks::from_fonts(
+                    fallbacks.iter().map(|f| f.to_string()).collect(),
+                )),
+                ..TextTokens::NEUTRAL
+            };
+            let have: Vec<String> = have.iter().map(|f| f.to_string()).collect();
+            assert_eq!(text.usable_family(&have).as_deref(), set, "{name}");
         }
     }
 }

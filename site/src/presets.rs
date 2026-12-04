@@ -110,8 +110,6 @@ struct LookSwitch {
 /// The "Meet the presets" page.
 pub struct PresetsView {
     behaviour: Behaviour,
-    /// The font families this run has (the looks' own may be missing, see `look_theme`).
-    fonts: Vec<String>,
     appearance: Appearance,
     tube: u32,
     started_at: Instant,
@@ -171,7 +169,6 @@ impl PresetsView {
         let now = Instant::now();
         Self {
             behaviour,
-            fonts: cx.text_system().all_font_names(),
             appearance: Appearance::Dark,
             tube,
             started_at: now,
@@ -199,13 +196,9 @@ impl PresetsView {
     }
 
     /// The first look's theme, set before the page first draws.
-    pub fn initial_theme(behaviour: &Behaviour, cx: &App) -> Theme {
-        look_theme(
-            0,
-            Appearance::Dark,
-            behaviour,
-            &cx.text_system().all_font_names(),
-        )
+    /// A look whose family the browser lacks is drawn in the page's own: `Root` swaps it (TextTokens::usable_family).
+    pub fn initial_theme(behaviour: &Behaviour) -> Theme {
+        LOOKS[0].0.theme(Appearance::Dark, behaviour)
     }
 
     fn tops(&self) -> [f32; SECTIONS] {
@@ -238,7 +231,7 @@ impl PresetsView {
     }
 
     fn start_switch(&mut self, to: usize) {
-        let theme = look_theme(to, self.appearance, &self.behaviour, &self.fonts);
+        let theme = LOOKS[to].0.theme(self.appearance, &self.behaviour);
         let background = theme.colors.background;
         self.switch = Some(LookSwitch {
             to,
@@ -822,20 +815,6 @@ impl PresetsView {
     }
 }
 
-/// Look `i`'s theme in `appearance`, with a font this run has: a look whose family is not among `fonts` (a browser
-/// has only the page's embedded Geist; `.SystemUIFont`, Segoe UI Variable and the like never resolve there, and the
-/// text system finds no font), or none (the widgets' default), gets Geist instead.
-fn look_theme(i: usize, appearance: Appearance, behaviour: &Behaviour, fonts: &[String]) -> Theme {
-    let mut theme = LOOKS[i].0.theme(appearance, behaviour);
-    // No family means the widgets' default, `.SystemUIFont`, which a browser never has either.
-    let missing =
-        |f: &parallax::gpui::SharedString| !fonts.iter().any(|n| n.as_str() == f.as_ref());
-    if theme.text.font_family.as_ref().is_none_or(missing) {
-        theme.text.font_family = Some(FONT_SANS.into());
-    }
-    theme
-}
-
 /// The `Look` variant's name, for the section's label.
 fn look_variant(i: usize) -> &'static str {
     [
@@ -876,7 +855,10 @@ impl AppearanceSwitch for Context<'_, PresetsView> {
                     } else {
                         Appearance::Light
                     };
-                    look_theme(this.look, this.appearance, &this.behaviour, &this.fonts).set(cx);
+                    LOOKS[this.look]
+                        .0
+                        .theme(this.appearance, &this.behaviour)
+                        .set(cx);
                     cx.notify();
                 })
                 .ok();

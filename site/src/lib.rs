@@ -86,9 +86,7 @@ pub fn open_window(cx: &mut App) {
     };
     let opened = match page {
         Page::Home => cx
-            .open_window(options, |_, cx| {
-                cx.new(|cx| SiteView::new(tube, reduced, cx))
-            })
+            .open_window(options, |_, cx| cx.new(|_| SiteView::new(tube, reduced)))
             .map(|_| ()),
         Page::Presets => {
             let behaviour = match parallax::platform::behaviour::current_behaviour() {
@@ -98,7 +96,7 @@ pub fn open_window(cx: &mut App) {
                     return;
                 }
             };
-            presets::PresetsView::initial_theme(&behaviour, cx).set(cx);
+            presets::PresetsView::initial_theme(&behaviour).set(cx);
             cx.open_window(options, |window, cx| {
                 let view = cx.new(|cx| presets::PresetsView::new(behaviour, tube, window, cx));
                 cx.new(|cx| parallax::widgets::Root::new(view, window, cx))

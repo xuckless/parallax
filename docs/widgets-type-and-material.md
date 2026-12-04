@@ -11,6 +11,10 @@ Overview: [widgets-theme.md](widgets-theme.md).
 size) per role, the shape of Flutter's `TextTheme`. Widgets set a role with the crate's `typeset(role, scale)`, which
 multiplies the size by the OS text scale (`App::text_scale_factor`), so every widget follows it. The family and
 fallbacks go on the window's [`Root`](../crates/widgets/src/root.rs) and are inherited; `None` keeps GPUI's.
+A family the text system can neither resolve nor fall back from (GPUI panics then; a browser has only the fonts the
+app loaded, so `.SystemUIFont` or "Segoe UI Variable" never resolve there) is swapped by `Root` for the first of the
+theme's fallbacks the text system has, else its first family (`TextTokens::usable_family`, table-tested). GPUI's own
+last-resort list is mirrored there: re-check it at every upstream sync.
 
 | Role | Neutral | Read by |
 |---|---|---|
