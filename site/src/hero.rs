@@ -1,7 +1,6 @@
 //! The hero canvas: platform logos strike on at different depths, then each
 //! silhouette travels an arc and folds into a bar of the mark. Once locked, the
 //! camera swings round to show the outlined copies standing behind it.
-//! Also used in `HeroMode::Locked` for the Parallax motion demo.
 
 use std::collections::VecDeque;
 
@@ -46,13 +45,6 @@ const SLOTS: [P2; 5] = [
 
 /// Per-logo depth (in 500px-mark coordinates).
 const LOGO_Z: [f32; 5] = [60.0, -60.0, -220.0, -300.0, -460.0];
-
-/// Whether the hero plays the intro morph or starts locked as the 3D mark.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum HeroMode {
-    Intro,
-    Locked,
-}
 
 /// Explicit hero animation phase.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,7 +110,6 @@ struct Piece {
 
 /// Stateful hero simulation, updated each frame and painted onto a GPUI `canvas`.
 pub struct HeroState {
-    pub mode: HeroMode,
     pub phase: HeroPhase,
     pub tube: u32,
     pub hold_ms: f32,
@@ -144,10 +135,10 @@ pub struct HeroState {
 }
 
 impl HeroState {
-    pub fn new(mode: HeroMode, tube: u32, hold_ms: f32, reduced_motion: bool) -> Self {
+    pub fn new(tube: u32, hold_ms: f32, reduced_motion: bool) -> Self {
         let centred_bars = BARS.map(|b| b.pts.map(|[x, y]| [x - 60.0, y - 60.0]));
         let pieces = build_pieces(&centred_bars);
-        let phase = if mode == HeroMode::Locked || reduced_motion {
+        let phase = if reduced_motion {
             HeroPhase::Locked
         } else {
             HeroPhase::In
@@ -166,7 +157,6 @@ impl HeroState {
             strike_segs("copy3", 0.7),
         ];
         Self {
-            mode,
             phase,
             tube,
             hold_ms,
@@ -618,11 +608,7 @@ impl HeroState {
             }
 
             // Two thin tube-coloured impact bands for two frames on intro lock.
-            if self.phase == HeroPhase::Locked
-                && !reduced_motion
-                && t < 90.0
-                && self.mode == HeroMode::Intro
-            {
+            if self.phase == HeroPhase::Locked && !reduced_motion && t < 90.0 {
                 let suffix = if t < 45.0 { "a" } else { "b" };
                 let mut r = Rng::seeded(&format!("tear{}{suffix}", self.cycle));
                 let band_col = colour(self.tube);

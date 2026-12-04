@@ -9,7 +9,7 @@ Geist (OFL, [site/fonts](../site/fonts)), and three habits: flicker ([flicker.rs
 
 | Page | File | What it is |
 |---|---|---|
-| `/` | [site.rs](../site/src/site.rs), [web/index.html](../site/web/index.html) | Hero (logos fold into the mark), platforms, how it works, code, features, three quirks, start, footer |
+| `/` | [site.rs](../site/src/site.rs), [web/index.html](../site/web/index.html) | Hero (logos fold into the mark), platforms, how it works, code, features, start, footer |
 | `/presets.html` | [presets.rs](../site/src/presets.rs), [web/presets.html](../site/web/presets.html) | Brand hero, then one section per look over the same gallery of real widgets; scrolling switches the page's theme |
 
 `lib.rs`'s `page_for` picks the page from the URL path (`presets` as a desktop argument). To add a page: a `Page`

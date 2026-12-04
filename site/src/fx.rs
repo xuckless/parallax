@@ -1,7 +1,6 @@
 //! Ghosting, from the design's fx.ts, as pure functions of time:
 //! - tear (slices): bands of a thing rip sideways in hard cuts for 170 ms, the first band in the tube colour;
-//! - afterimage: replaced content stays as dim phosphor for 520 ms;
-//! - flight: a moving thing drags echoes that catch up 55 ms late, each a value darker.
+//! - afterimage: replaced content stays as dim phosphor for 520 ms.
 //!
 //! With reduced motion callers start none of these (the design turns echoes, slices and twitches off).
 
@@ -14,18 +13,11 @@ use crate::flicker::Rng;
 pub const TEAR_MS: f32 = 170.0;
 /// Afterimage length.
 pub const AFTERIMAGE_MS: f32 = 520.0;
-/// Each echo of a flight starts this much later than the one in front.
-pub const ECHO_LAG_MS: f32 = 55.0;
-/// The ghost demo's flight: 760 ms on an arc 46 px high.
-pub const FLIGHT_MS: f32 = 760.0;
-const FLIGHT_ARC_PX: f32 = 46.0;
 
 /// Moves: `cubic-bezier(.65,0,.35,1)`.
 pub const EASE_MOVE: Cubic = Cubic::new(0.65, 0.0, 0.35, 1.0);
-/// Entrances, popovers and lifts: `cubic-bezier(.22,1,.36,1)`.
-pub const EASE_ENTER: Cubic = Cubic::new(0.22, 1.0, 0.36, 1.0);
 
-/// The hero's and flights' ease-in-out, exactly as the design's canvas code (`4x³`, then mirrored).
+/// The hero's ease-in-out, exactly as the design's canvas code (`4x³`, then mirrored).
 pub fn ease(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     if x < 0.5 {
@@ -120,20 +112,6 @@ pub fn afterimage_level(t: f32, ms: f32) -> f32 {
     }
 }
 
-/// Where a flight from `from` to `to` (px) is `t` ms in: eased along x, on an arc above.
-pub fn flight_at(t: f32, from: f32, to: f32) -> (f32, f32) {
-    let e = ease(t / FLIGHT_MS);
-    (
-        from + (to - from) * e,
-        -(std::f32::consts::PI * e).sin() * FLIGHT_ARC_PX,
-    )
-}
-
-/// The brightness of echo `i` (1-based) behind a moving thing: `max(0.08, 0.54 / i)`.
-pub fn echo_brightness(i: usize) -> f32 {
-    (0.54 / i.max(1) as f32).max(0.08)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,21 +154,5 @@ mod tests {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn flight_table() {
-        let cases = [
-            ("start", 0.0, (0.0, 0.0)),
-            ("middle, top of the arc", FLIGHT_MS / 2.0, (50.0, -46.0)),
-            ("end", FLIGHT_MS, (100.0, 0.0)),
-            ("after", FLIGHT_MS * 2.0, (100.0, 0.0)),
-        ];
-        for (name, t, (x, y)) in cases {
-            let (gx, gy) = flight_at(t, 0.0, 100.0);
-            assert!((gx - x).abs() < 1e-2 && (gy - y).abs() < 1e-2, "{name}");
-        }
-        assert_eq!(echo_brightness(1), 0.54);
-        assert_eq!(echo_brightness(9), 0.08);
     }
 }
