@@ -107,6 +107,8 @@ pub struct ThemeStyles {
     pub list: VariantSheet<ListStyle, ListPart>,
     /// Menus: [`DropdownMenu`](crate::DropdownMenu) and [`ContextMenu`](crate::ContextMenu).
     pub menu: StyleSheet<MenuPart>,
+    /// [`NavigationDrawer`](crate::NavigationDrawer).
+    pub navigation_drawer: StyleSheet<crate::NavigationDrawerPart>,
     /// [`Popover`](crate::Popover).
     pub popover: StyleSheet<PopoverPart>,
     /// [`ProgressBar`](crate::ProgressBar).

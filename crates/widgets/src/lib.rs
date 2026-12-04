@@ -94,12 +94,14 @@ pub mod swipe;
 pub mod theme_lists;
 pub mod virtual_list;
 // Navigation chrome: app bar, tab bar and tab stacks, tabs, segmented control
-// (docs/widgets-navigation.md).
+// (docs/widgets-navigation.md), navigation drawer
+// (docs/widgets-navigation-drawer.md).
 pub mod app_bar;
 pub mod glass;
 mod glow;
 mod indicator;
 mod ink;
+pub mod navigation_drawer;
 #[cfg(test)]
 mod parts_contract;
 mod press_morph;
@@ -156,6 +158,7 @@ pub use list::{
 pub use menu::{
     ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
 };
+pub use navigation_drawer::{NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart};
 pub use part_tokens::{
     ArrowTokens, CheckDraw, FieldTokens, InkKind, InkRipple, InkTokens, LabelPlacement, MenuOpen,
     PartTokens, PillTokens, PressMorph, RingTokens, ScrollbarArrows, StateLayer, StepperTokens,

@@ -37,6 +37,7 @@ what is painted under it). How the tree is built: [a11y-core.md](a11y-core.md). 
 | AppBar (nav) | title | `Role::Heading` + `aria_level` (`heading_level`, 1 by default), on the large title while it shows, else the toolbar's |
 | Tabs (nav) | tab list, tabs, panel | `Role::TabList` + `aria_orientation`; `Role::Tab` + `aria_selected`, `aria_position_in_set`, `aria_controls(panel)`; `Role::TabPanel` named by its tab |
 | TabBar (nav) | bar, items | `Role::TabList` + `aria_orientation` (vertical on a rail); `Role::Tab` + `aria_selected`, the badge as `aria_description` |
+| NavigationDrawer | landmark, list, items | `Role::Navigation` named; `Role::TabList` vertical; `Role::Tab` + `aria_selected`, position, the badge as `aria_description`; headlines `Role::Heading` level 2 |
 | SegmentedControl (nav) | group, segments | `Role::RadioGroup`; `Role::RadioButton` + `aria_toggled`, `aria_selected`, `aria_position_in_set` |
 | Toast (feedback) | toast | `Role::Status` + `aria_live(Polite)`, or `Role::Alert` + `Assertive` for danger; `aria_hidden` while it leaves |
 | ProgressBar, Spinner (feedback) | indicator | `Role::ProgressIndicator`, `aria_numeric_value` / min / max, `aria_value` (value text); `aria_busy` and no value while endless |

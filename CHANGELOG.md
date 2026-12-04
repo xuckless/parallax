@@ -28,6 +28,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
   time, snapping on a spring by Flutter's `PageScrollPhysics`, a mouse drag past a 2 px slop, Left/Right/Home/End,
   pages out of view at rest not built (no tab stops), dots following the position; `theme.styles.carousel`.
+- `parallax-widgets`: `NavigationDrawer` and `NavigationDrawerItem` (Material 3's navigation drawer content):
+  destinations with icon, label and badge text, section headlines and dividers, the selected pill, Up/Down/Home/End
+  moving focus and Enter/Space selecting, a navigation landmark of tabs; shown modally in a start-edge `Dialog`
+  sheet; `theme.styles.navigation_drawer`.
 - `parallax-widgets`: `MotionTokens::dialog`: a dialog's or sheet's open and close, apart from popups' (`None`, the
   default, keeps `open` and `close`).
 - `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
