@@ -8,18 +8,15 @@ use crate::host::Demo;
 /// Site demo id → demo. Add a row per homepage island (its height is set in site/web/index.html).
 pub const SITE_DEMOS: &[(&str, Demo)] = &[
     ("hello", crate::hello::island),
-    ("settings_card", |w, cx| {
-        settings_card(w, cx).into_any_element()
-    }),
+    ("settings_card", settings_card),
     ("home_glass", home_glass),
     ("home_motion", home_motion),
     ("home_widgets", home_widgets),
 ];
 
-
 /// "Every platform": one small settings card the platform cards re-skin (a switch, a slider, a segmented control
 /// and a button), the same widgets in every look.
-fn settings_card(window: &mut Window, cx: &mut App) -> impl IntoElement {
+fn settings_card(window: &mut Window, cx: &mut App) -> AnyElement {
     use parallax::widgets::*;
     let theme = cx.theme();
     let (card, border, muted) = (
@@ -61,6 +58,7 @@ fn settings_card(window: &mut Window, cx: &mut App) -> impl IntoElement {
                     .child("Apply"),
             ),
         )
+        .into_any_element()
 }
 
 /// The glass pane's colours behind it: the guide's glass demo's (guide/glass.md), bright so the glass shows.
@@ -73,7 +71,7 @@ const STRIPE_COPIES: usize = 8;
 
 /// Where the glass pane is: resting at `at` (from the stage's top left), or following the pointer that grabbed it
 /// `grab` away from `at`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Pane {
     Resting {
         at: parallax::gpui::Point<Pixels>,
@@ -238,3 +236,61 @@ fn home_widgets(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{Pane, PaneEvent};
+    use parallax::gpui::{point, px};
+
+    /// The glass pane's lifecycle: one row per (state, event) → next, the rejected events included.
+    #[test]
+    fn pane_transitions() {
+        let at = point(px(100.), px(50.));
+        let grab = point(px(10.), px(5.));
+        let resting = Pane::Resting { at };
+        let dragging = Pane::Dragging { at, grab };
+        let rows = [
+            (
+                "press grabs",
+                resting,
+                PaneEvent::Press(at + grab),
+                dragging,
+            ),
+            (
+                "move without a grab is ignored",
+                resting,
+                PaneEvent::Move(point(px(0.), px(0.))),
+                resting,
+            ),
+            (
+                "release without a grab is ignored",
+                resting,
+                PaneEvent::Release,
+                resting,
+            ),
+            (
+                "move drags, keeping the grab",
+                dragging,
+                PaneEvent::Move(point(px(210.), px(105.))),
+                Pane::Dragging {
+                    at: point(px(200.), px(100.)),
+                    grab,
+                },
+            ),
+            (
+                "second press is ignored",
+                dragging,
+                PaneEvent::Press(point(px(0.), px(0.))),
+                dragging,
+            ),
+            (
+                "release rests where it is",
+                dragging,
+                PaneEvent::Release,
+                resting,
+            ),
+        ];
+        for (name, state, event, next) in rows {
+            assert_eq!(state.next(event), next, "{name}");
+        }
+    }
+}
