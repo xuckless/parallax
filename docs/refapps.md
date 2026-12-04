@@ -7,7 +7,7 @@ decision Q7 A). [refapps/](../refapps/) is dev-only and never published.
 
 | App | Toolkit | Look it stands for | Target | Status |
 |---|---|---|---|---|
-| [refapps/compose](../refapps/compose/) | Jetpack Compose Material 3 (baseline colours) | Matter | Android | built; every Gallery row |
+| [refapps/compose](../refapps/compose/) | Jetpack Compose Material 3 (baseline colours) | Matter | Android | built; every Gallery row and the Material catalogue |
 | [refapps/swiftui](../refapps/swiftui/) | SwiftUI, one project for iOS and macOS | liquid27, laptop-liquid27 | iOS, macOS | builds (Xcode 27, both targets) |
 | [refapps/winui](../refapps/winui/) | WinUI 3, unpackaged C# | Doors11 | Windows | written; first build in CI |
 | [refapps/gtk](../refapps/gtk/) | GTK 4 + libadwaita (gtk4-rs, MIT), its own Cargo workspace | Donux | Linux | written; first build in CI |
@@ -30,9 +30,19 @@ decision Q7 A). [refapps/](../refapps/) is dev-only and never published.
 ## Compose
 
 Built by `scripts/presets-checks.sh … android --ref compose` in `target/refapps/compose/` with cargo-parallax's
-Gradle wrapper ([crates/cli/templates/android/gradle/wrapper](../crates/cli/templates/android/gradle/wrapper/)), AGP
-9.3.1, Kotlin 2.5 and the Compose BOM 2026.05.01 (compileSdk 36; newer BOMs need 37.1). Gradle runs with four
-workers and 2 GB and is stopped after the build.
+Gradle wrapper ([crates/cli/templates/android/gradle/wrapper](../crates/cli/templates/android/gradle/wrapper/), Gradle
+9.8.2), AGP 9.5.3, Kotlin 2.5.0, the Compose BOM 2026.12.00 (material3 1.5.0, Compose UI 1.13.1), activity-compose
+1.13.0 and compileSdk 37.2 (`platforms;android-37.2`; Compose UI 1.13's AAR asks for 37.1 or newer). Versions as of
+2026-12-04 from Google's Maven (`compose-bom/maven-metadata.xml`, the BOM's POM, the AARs' `aar-metadata.properties`),
+the [AGP release notes](https://developer.android.com/build/releases/gradle-plugin) and the SDK repository
+(`repository2-3.xml`). Gradle runs with four workers and 2 GB and is stopped after the build.
+
+Besides the Gallery, [Catalogue.kt](../refapps/compose/src/main/kotlin/io/github/xuckless/parallax/refapp/Catalogue.kt)
+draws every stock Material 3 component and its static states, a page each (`am start --es page <name>`: actions,
+inputs, containers, bars, dialog, menu, sheet, snackbar, tooltip, date, time, drawer, and `motion`, live controls
+for recordings), with Google's Compose Material Catalog sample as the checklist. examples/widgets' Catalogue screen
+draws the same pages under the same ids; gallery.json's rows with `"refs": ["compose"]` shoot them (the reference
+app gets the page as its `page` extra, ours taps `cat-<page>`).
 
 ## SwiftUI, WinUI, GTK
 
@@ -44,5 +54,5 @@ workers and 2 GB and is stopped after the build.
 - GTK: `cargo build --manifest-path refapps/gtk/Cargo.toml` needs `libgtk-4-dev` and `libadwaita-1-dev`; the widget
   name is AT-SPI's accessible id.
 
-Build checks so far: Compose assembles (AGP 9.3.1); SwiftUI builds for the iOS simulator and macOS; WinUI and GTK
+Build checks so far: Compose assembles (AGP 9.5.3, BOM 2026.12.00); SwiftUI builds for the iOS simulator and macOS; WinUI and GTK
 have not been built (no .NET or GTK here): the end phase's CI runs are their first.

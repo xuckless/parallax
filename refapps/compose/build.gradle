@@ -8,7 +8,7 @@ buildscript {
     }
 }
 plugins {
-    id 'com.android.application' version '9.3.1'
+    id 'com.android.application' version '9.5.3'
     id 'org.jetbrains.kotlin.plugin.compose' version '2.5.0'
 }
 
@@ -20,7 +20,10 @@ java {
 
 android {
     namespace = 'io.github.xuckless.parallax.refapp'
-    compileSdk = 36
+    // Compose UI 1.13 (BOM 2026.12.00) needs compileSdk 37.1 or newer (its AAR metadata).
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = 'io.github.xuckless.parallax.refapp'
@@ -35,7 +38,9 @@ android {
 }
 
 dependencies {
-    implementation platform('androidx.compose:compose-bom:2026.05.01')
+    implementation platform('androidx.compose:compose-bom:2026.12.00')
     implementation 'androidx.compose.material3:material3'
-    implementation 'androidx.activity:activity-compose:1.12.4'
+    // Icons.Filled.* for the catalogue's FABs, icon buttons, bars and chips.
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.activity:activity-compose:1.13.0'
 }
