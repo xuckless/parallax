@@ -10,7 +10,8 @@
 // swipe uses it (list.rs).
 //
 // Dropped: the scroll wheel (`allow-scroll-wheel`), vertical orientation, `reveal-duration`, long swipes. Added: Left
-// and Right (mirrored in right to left), Home and End move a page; hidden pages leave the accessibility tree at rest.
+// and Right (mirrored in right to left), Home and End move a page; pages out of view at rest are not built (PageView's
+// `cacheExtent` 0), so they have no nodes and no tab stops; a mouse drag starts past a 2 px slop.
 
 //! A carousel: pages side by side, swiped or dragged one at a time and snapping to a page on a spring, with dots
 //! showing the position. See docs/widgets-expander-carousel.md.
@@ -84,9 +85,15 @@ pub(crate) enum Drag {
     Idle,
     /// A finger came down and the carousel competes for its horizontal drag (so a tap stays a tap).
     Offered,
+    /// The mouse went down at `x`; it drags once it travels [`MOUSE_SLOP`] (so a click on a page stays a click).
+    Pressed { x: Pixels },
     /// A pointer or finger drags the pages: `from` is the position (in pages) and `x` the pointer where it began.
     Held { from: f32, x: Pixels },
 }
+
+/// How far a held mouse travels before it drags the pages: GPUI's own drag start (`DRAG_THRESHOLD`, div.rs), which is
+/// also Flutter's `kPrecisePointerPanSlop` (constants.dart).
+const MOUSE_SLOP: Pixels = px(2.);
 
 /// `PageScrollPhysics._getTargetPixels` in pages: a release faster than `tolerance` (pages per second) moves half a
 /// page its way, then rounds to a page; kept within one page of `from` (no long swipes) and among `count` pages.
@@ -124,25 +131,36 @@ pub(crate) fn dot_weight(ix: usize, position: f32) -> f32 {
     (1. - (position - ix as f32).abs()).max(0.)
 }
 
-/// The page a key moves to from `page`, or `None` for another key: (key, step toward the end, mirrored in right to
-/// left). Add a key with a row.
-const KEYS: [(&str, Option<i8>, bool); 4] = [
-    ("right", Some(1), true),
-    ("left", Some(-1), true),
-    ("home", None, false),
-    ("end", None, false),
+/// Where a key moves the pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KeyMove {
+    /// Pages toward the end (negative: toward the start), mirrored in right to left.
+    Step(i8),
+    /// To the first page.
+    First,
+    /// To the last page.
+    Last,
+}
+
+/// The keys a focused carousel takes. Add a key with a row.
+const KEYS: [(&str, KeyMove); 4] = [
+    ("right", KeyMove::Step(1)),
+    ("left", KeyMove::Step(-1)),
+    ("home", KeyMove::First),
+    ("end", KeyMove::Last),
 ];
 
+/// The page `key` moves to from `page` among `count`, or `None` for another key.
 fn key_page(key: &str, page: usize, count: usize, rtl: bool) -> Option<usize> {
-    let (name, step, mirrored) = KEYS.iter().find(|(k, ..)| *k == key)?;
+    let (_, key_move) = KEYS.iter().find(|(name, _)| *name == key)?;
     let last = count.saturating_sub(1);
-    Some(match (step, *name) {
-        (Some(step), _) => {
-            let step = if *mirrored && rtl { -step } else { *step };
+    Some(match *key_move {
+        KeyMove::Step(step) => {
+            let step = if rtl { -step } else { step };
             page.saturating_add_signed(step as isize).min(last)
         }
-        (None, "home") => 0,
-        (None, _) => last,
+        KeyMove::First => 0,
+        KeyMove::Last => last,
     })
 }
 
@@ -187,14 +205,18 @@ impl CarouselState {
         self.position.value()
     }
 
-    /// Snaps to `page` (clamped to the pages there are) on `transition`.
+    /// Snaps to `page` (clamped to the pages there are) on `transition`. Before the first render the page count is
+    /// not known: the page is kept, and the render clamps it.
     pub fn scroll_to(
         &mut self,
         page: usize,
         transition: impl Into<Transition>,
         cx: &mut Context<Self>,
     ) {
-        let page = page.min(self.count.saturating_sub(1));
+        let page = match self.count {
+            0 => page,
+            count => page.min(count - 1),
+        };
         self.position.to(page as f32, transition);
         self.land(page, cx);
     }
@@ -215,8 +237,14 @@ impl CarouselState {
         now: web_time::Instant,
         cx: &mut Context<Self>,
     ) {
-        let Drag::Held { from, .. } = self.drag else {
-            return;
+        let from = match self.drag {
+            Drag::Held { from, .. } => from,
+            // A click that never dragged.
+            Drag::Pressed { .. } => {
+                self.drag = Drag::Idle;
+                return;
+            }
+            Drag::Idle | Drag::Offered => return,
         };
         self.drag = Drag::Idle;
         let held = self.position.value();
@@ -314,8 +342,8 @@ impl RenderOnce for Carousel {
         let (position, page, drag, width, focus) = state.update(cx, |s, cx| {
             s.count = count;
             if s.page >= count && count > 0 {
-                s.page = count - 1;
-                s.position.set(s.page as f32);
+                s.position.set((count - 1) as f32);
+                s.land(count - 1, cx);
             }
             let position = s.position.sample(window, cx);
             (position, s.page, s.drag, s.width, s.focus.clone())
@@ -323,9 +351,11 @@ impl RenderOnce for Carousel {
         let moving = matches!(drag, Drag::Held { .. }) || (position - page as f32).abs() > 1e-3;
         let states: Vec<State> = match drag {
             Drag::Held { .. } => vec![State::Pressed],
-            Drag::Idle | Drag::Offered => vec![],
+            Drag::Idle | Drag::Offered | Drag::Pressed { .. } => vec![],
         };
         let stride = width.map(|width| width + self.spacing);
+        // A page out of view at rest is not built (Flutter's PageView: `cacheExtent` 0 unless `allowImplicitScrolling`),
+        // so its content has no tab stops and no nodes, and focus can never scroll to it; its box keeps the layout.
         let pages = self.pages.into_iter().enumerate().map(|(ix, content)| {
             let shown = moving || ix == page;
             div()
@@ -340,7 +370,7 @@ impl RenderOnce for Carousel {
                     Some(width) => this.w(width),
                     None => this.w(relative(1.)),
                 })
-                .child(content)
+                .when(shown, |this| this.child(content))
                 .refine_style(&parts.resolve(CarouselPart::Page, &states))
         });
         let offset = stride.map_or(Pixels::ZERO, |stride| stride * position);
@@ -397,14 +427,10 @@ impl RenderOnce for Carousel {
                 });
             })
             .on_mouse_down(MouseButton::Left, move |event, _, cx| {
-                let now = cx.background_executor().now();
                 down.update(cx, |s, _| {
-                    let from = s.position.value();
-                    s.position.track(from, now);
-                    s.drag = Drag::Held {
-                        from,
+                    s.drag = Drag::Pressed {
                         x: event.position.x,
-                    };
+                    }
                 });
             })
             .on_mouse_up(MouseButton::Left, move |_, _, cx| {
@@ -443,11 +469,24 @@ fn drag_layer(state: Entity<CarouselState>, snap: Transition, scale: f32) -> imp
                 let now = cx.background_executor().now();
                 let rtl = LayoutDirection::global(cx).is_rtl();
                 moved.update(cx, |s, cx| {
-                    if let Drag::Held { from, x } = s.drag {
-                        let width = s.width.unwrap_or(px(1.));
-                        let at = dragged(from, event.position.x - x, width, rtl, s.count);
-                        s.position.track(at, now);
-                        cx.notify();
+                    // Past the slop a press becomes a drag, measured from where the mouse went down.
+                    s.drag = match s.drag {
+                        Drag::Pressed { x } if (event.position.x - x).abs() >= MOUSE_SLOP => {
+                            Drag::Held {
+                                from: s.position.value(),
+                                x,
+                            }
+                        }
+                        drag => drag,
+                    };
+                    match s.drag {
+                        Drag::Held { from, x } => {
+                            let width = s.width.unwrap_or(px(1.));
+                            let at = dragged(from, event.position.x - x, width, rtl, s.count);
+                            s.position.track(at, now);
+                            cx.notify();
+                        }
+                        Drag::Idle | Drag::Offered | Drag::Pressed { .. } => {}
                     }
                 });
             });
