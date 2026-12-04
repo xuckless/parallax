@@ -251,6 +251,11 @@ pub struct NavMetrics {
     pub tab_bar_shape: TabBarShape,
     /// A navigation rail's width.
     pub rail_width: Pixels,
+    /// A collapsed wide navigation rail's width (Material 3 Expressive's 96, `NavigationRailCollapsedTokens`).
+    pub wide_rail_width: Pixels,
+    /// An expanded wide navigation rail's width (Material 3 Expressive's 220 least width,
+    /// `NavigationRailExpandedTokens.ContainerWidthMinimum`).
+    pub wide_rail_expanded_width: Pixels,
     /// A tab bar item's icon box (Material's 24 px icons; its label is `theme.text.caption`).
     pub icon_size: Pixels,
     /// The pill behind a selected tab bar item's icon (Material 3's 64 × 32 active indicator).
@@ -278,6 +283,8 @@ impl NavMetrics {
         tab_bar_height: px(80.),
         tab_bar_shape: TabBarShape::Docked,
         rail_width: px(80.),
+        wide_rail_width: px(96.),
+        wide_rail_expanded_width: px(220.),
         icon_size: px(24.),
         item_indicator_width: px(64.),
         item_indicator_height: px(32.),
@@ -474,6 +481,12 @@ pub struct MotionTokens {
     pub hover: Transition,
     /// A switch's or slider's thumb moving to its new value (a drag follows the finger without it).
     pub toggle: Transition,
+    /// A shape or size change that follows a press or a toggle at once: a button group's pressed item growing, a
+    /// floating toolbar collapsing into its FAB (Material's `FastSpatial` spring, damping ratio 0.6, stiffness 800).
+    pub fast_spatial: Transition,
+    /// A time dial's hand turning to a picked value or the other mode (Flutter's `_kDialAnimateDuration`, 200 ms on
+    /// `standardEasing`, time_picker.dart @ 3.50.1; no look changes it yet).
+    pub dial: Transition,
     /// A selection indicator moving to the new item: a tab's underline, a segmented control's thumb, a tab bar's
     /// pill (Material's 300 ms emphasized tab indicator; iOS's segment thumb is a spring of about the same length).
     pub indicator: Transition,
@@ -516,6 +529,10 @@ impl MotionTokens {
             .into(),
             hover: Timing::new(Duration::from_millis(100), Curves::EASE).into(),
             toggle: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
+            // The same short timed move as `toggle`: the neutral look does not bounce; Material's spring is a look's.
+            fast_spatial: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
+            // Flutter's dial turn: `_kDialAnimateDuration` on `standardEasing` (`Curves.fastOutSlowIn`).
+            dial: Timing::new(Duration::from_millis(200), Curves::FAST_OUT_SLOW_IN).into(),
             indicator: Timing::new(Duration::from_millis(250), Curves::EASE_OUT).into(),
             bar: Timing::new(Duration::from_millis(150), Curves::EASE).into(),
             reduce_motion: ReduceMotion::System,

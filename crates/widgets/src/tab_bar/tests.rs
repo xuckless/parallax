@@ -98,7 +98,7 @@ fn the_keyboard_moves_along_the_bar(cx: &mut TestAppContext) {
         &'static str,
         &'static [usize],
     );
-    let rows: [Row; 6] = [
+    let rows: [Row; 7] = [
         (
             "tab enters on the selected item",
             |b| b,
@@ -146,6 +146,14 @@ fn the_keyboard_moves_along_the_bar(cx: &mut TestAppContext) {
             &["right"],
             "bar-item-0",
             &[],
+        ),
+        (
+            "an expanded wide rail moves with down",
+            |b| b.layout(TabBarLayout::WideRail(Expansion::Expanded)),
+            0,
+            &["down"],
+            "bar-item-1",
+            &[1],
         ),
     ];
     for (name, build, selected, keys, focused, expected) in rows {
@@ -248,6 +256,62 @@ fn the_bar_and_the_rail_keep_clear_of_the_safe_area(cx: &mut TestAppContext) {
         Tree::last(cx).node("bar").orientation(),
         Some(Orientation::Vertical)
     );
+}
+
+/// Compose's `WideNavigationRail`: collapsed 96 wide with icons over labels, expanded 220 with each label beside its
+/// icon in a 56 tall item; a header sits above a rail's items and a bottom bar ignores it. (name, build, width, label
+/// beside the icon, header shown)
+#[gpui::test]
+fn a_wide_rail_widens_and_puts_labels_beside_icons(cx: &mut TestAppContext) {
+    type Row = (&'static str, Build, Option<Pixels>, bool, bool);
+    let rows: [Row; 4] = [
+        (
+            "collapsed",
+            |b| b.layout(TabBarLayout::WideRail(Expansion::Collapsed)),
+            Some(px(96.)),
+            false,
+            false,
+        ),
+        (
+            "expanded",
+            |b| b.layout(TabBarLayout::WideRail(Expansion::Expanded)),
+            Some(px(220.)),
+            true,
+            false,
+        ),
+        (
+            "a rail's header",
+            |b| {
+                b.layout(TabBarLayout::WideRail(Expansion::Expanded))
+                    .header(div().debug_selector(|| "header".into()).size(px(40.)))
+            },
+            Some(px(220.)),
+            true,
+            true,
+        ),
+        (
+            "a bottom bar ignores the header",
+            |b| b.header(div().debug_selector(|| "header".into()).size(px(40.))),
+            None,
+            false,
+            false,
+        ),
+    ];
+    for (name, build, width, beside, header) in rows {
+        let (cx, _, _) = open(cx, 0, build);
+        if let Some(width) = width {
+            let rail = cx.debug_bounds("bar").expect("the rail");
+            assert_eq!(rail.size.width, width, "{name}: width");
+            let item = Tree::last(cx).bounds("bar-item-0");
+            assert_eq!(item.size.height == px(56.), beside, "{name}: {item:?}");
+        }
+        let header_bounds = cx.debug_bounds("header");
+        assert_eq!(header_bounds.is_some(), header, "{name}: header");
+        if let Some(header_bounds) = header_bounds {
+            let first = Tree::last(cx).bounds("bar-item-0");
+            assert!(first.top() >= header_bounds.bottom() + HEADER_GAP, "{name}");
+        }
+    }
 }
 
 /// `hide_on_scroll`: the bar slides away as the content scrolls forward and returns on a scroll back.

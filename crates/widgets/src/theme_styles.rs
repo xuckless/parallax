@@ -79,8 +79,12 @@ pub struct ThemeStyles {
     pub badge: StyleSheet<BadgePart>,
     /// [`Banner`](crate::Banner).
     pub banner: StyleSheet<crate::BannerPart>,
+    /// [`BottomAppBar`](crate::BottomAppBar).
+    pub bottom_app_bar: StyleSheet<crate::BottomAppBarPart>,
     /// [`Button`](crate::Button), by [`ButtonVariant`].
     pub button: VariantSheet<ButtonVariant, ButtonPart>,
+    /// [`ButtonGroup`](crate::ButtonGroup).
+    pub button_group: StyleSheet<crate::ButtonGroupPart>,
     /// [`Calendar`](crate::Calendar).
     pub calendar: StyleSheet<CalendarPart>,
     /// [`Card`](crate::Card).
@@ -101,12 +105,16 @@ pub struct ThemeStyles {
     pub dialog: VariantSheet<Presentation, DialogPart>,
     /// [`Expander`](crate::Expander).
     pub expander: StyleSheet<crate::ExpanderPart>,
+    /// [`FloatingToolbar`](crate::FloatingToolbar).
+    pub floating_toolbar: StyleSheet<crate::FloatingToolbarPart>,
     /// [`LevelBar`](crate::LevelBar).
     pub level_bar: StyleSheet<crate::LevelBarPart>,
     /// [`List`](crate::List), its sections and rows, by [`ListStyle`].
     pub list: VariantSheet<ListStyle, ListPart>,
     /// Menus: [`DropdownMenu`](crate::DropdownMenu) and [`ContextMenu`](crate::ContextMenu).
     pub menu: StyleSheet<MenuPart>,
+    /// [`NavigationDrawer`](crate::NavigationDrawer).
+    pub navigation_drawer: StyleSheet<crate::NavigationDrawerPart>,
     /// [`Popover`](crate::Popover).
     pub popover: StyleSheet<PopoverPart>,
     /// [`ProgressBar`](crate::ProgressBar).
@@ -117,6 +125,8 @@ pub struct ThemeStyles {
     pub scroll_view: StyleSheet<ScrollViewPart>,
     /// [`Scrollbar`](crate::Scrollbar).
     pub scrollbar: StyleSheet<ScrollbarPart>,
+    /// [`SearchBar`](crate::SearchBar).
+    pub search_bar: StyleSheet<crate::SearchBarPart>,
     /// [`SegmentedControl`](crate::SegmentedControl).
     pub segmented: StyleSheet<SegmentedPart>,
     /// [`Select`](crate::Select).
@@ -139,6 +149,8 @@ pub struct ThemeStyles {
     pub tabs: StyleSheet<TabsPart>,
     /// [`TextField`](crate::text_field::TextField).
     pub text_field: StyleSheet<TextFieldPart>,
+    /// [`TimeDial`](crate::TimeDial).
+    pub time_dial: StyleSheet<crate::TimeDialPart>,
     /// [`TimeField`](crate::TimeField).
     pub time_field: StyleSheet<FieldPart>,
     /// [`Toast`](crate::Toast).

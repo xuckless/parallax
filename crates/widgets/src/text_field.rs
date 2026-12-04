@@ -159,6 +159,9 @@ pub struct TextField {
     /// A widget built around the field adds its semantics to the field's node (an editable combobox's role and
     /// states belong on the focused input, APG): run last on the node's element.
     a11y_override: Option<A11yOverride>,
+    /// A widget built around the field restyles its parts (a search bar's borderless input): layered between the
+    /// theme's sheet and the app's own rows.
+    host_parts: StyleSheet<TextFieldPart>,
     /// Byte offsets; `extent` is the caret end.
     selection: Selection,
     /// The IME's composing range, in bytes.
@@ -245,6 +248,7 @@ impl TextField {
             parts: StyleSheet::default(),
             motion: None,
             a11y_override: None,
+            host_parts: StyleSheet::default(),
             selection: Selection::default(),
             marked: None,
             vertical_x: None,
@@ -402,6 +406,11 @@ impl TextField {
     /// Sets the semantics a widget built around the field adds to its node (see `a11y_override`).
     pub(crate) fn set_a11y_override(&mut self, a11y_override: Option<A11yOverride>) {
         self.a11y_override = a11y_override;
+    }
+
+    /// Sets the part rows a widget built around the field layers under the app's (see `host_parts`).
+    pub(crate) fn set_host_parts(&mut self, parts: StyleSheet<TextFieldPart>) {
+        self.host_parts = parts;
     }
 
     /// The text as shown (a masked field's masked text: [`MaskPattern::unmask`] gives what was typed).
@@ -1418,7 +1427,12 @@ impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.listen_for_focus(window, cx);
         let look = look::tokens(cx, self.editing);
-        let parts = cx.theme().styles.text_field.then(&self.parts);
+        let parts = cx
+            .theme()
+            .styles
+            .text_field
+            .then(&self.host_parts)
+            .then(&self.parts);
         let motion = self.resolved_motion(cx);
         if self.blink.read(cx).policy() != motion.caret_blink {
             self.blink

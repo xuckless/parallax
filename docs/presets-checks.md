@@ -11,6 +11,15 @@ from our own apps ([refapps.md](refapps.md)); no OS screenshot is ever committed
 | 2 goldens | `scripts/presets-checks.sh host` ([goldens.rs](../examples/widgets/src/goldens.rs)): the Gallery rendered headless (wgpu, Noto Sans only) per look × appearance against [goldens/](../examples/widgets/goldens/), Playwright's comparator (pixelmatch 0.1, ≤ 0.1 % of pixels); `--bless` takes new renders | CI `essentials-linux` |
 | 3 parity | `scripts/presets-checks.sh [--device id] [--port base] <wayland\|android\|web\|ios\|windows\|macos> [--runs N] [--ref compose\|swiftui\|winui\|gtk] [--look name] [--appearance dark]` ([presets-checks.py](../scripts/presets-checks.py) on widgets-checks.sh's setup and backends): `--runs` gives the noise floor (run 1 against the others), `--ref` ours against the reference app, per crop | CI `presets` (nightly, main, tags) |
 
+**Catalogue pages.** A shot row with a `page` and `refs` (gallery.json) is one page of examples/widgets' Catalogue
+screen ([material.rs](../examples/widgets/src/material.rs)): ours opens `tab-catalogue` and taps `cat-<page>`, the
+reference apps named in `refs` start on that page (the `REFAPPS` row's `page` arguments: Compose's `--es page`).
+Each crop names its `shot`; a run plays only its `--ref`'s rows (`rows_for`), each in a fresh launch.
+
+**Display depth.** On an Android emulator our renderer takes GL, whose surface is RGB 565
+([known-gaps.md](known-gaps.md)); `depth` reads `ro.hardware` (the `EMULATOR_HARDWARE` set, read from [backend.rs](../crates/android/src/backend.rs)) and
+parity compares both crops at 5, 6 and 5 bits (shot-diff `--depth`), since 565 alone costs mean ΔE00 1.9 in dark.
+
 A `shot` is shot-diff's stable capture (Playwright's rule) of the backend's screen, then the nodes' bounds. Crops are
 the nodes' bounds in shot pixels, scaled per backend (`BOUNDS_IN`): Android, Weston and Chromium report pixels; UIA's
 are the client area's logical px times the window's scale; idb's (iOS) and the macOS AX window's are points, scaled by
@@ -36,9 +45,8 @@ a crop, no masked row. `presets-checks.py --test` holds the table rows for the s
 | Chromium headless (web), light and dark | ours | 0 | 0 | 0 | 1 | 0 |
 | Weston headless (pixman), light and dark | ours | 0 | 0 | 0 | 1 | 0 |
 
-Every capture stood still within three tries (two on the web and for Compose). Cost:
-Android about 11.5 s per shot of ours, 6.7 s of Compose (1080 × 4200
-display), web 4 s; 17 crops compare in well under a second each.
+Every capture stood still within three tries (two on the web and for Compose). Cost: Android about 11.5 s per shot
+of ours, 6.7 s of Compose (1080 × 4200 display), web 4 s; a crop compares in well under a second.
 
 ## Pilot: neutral Button against Compose's Button (Android, run 1)
 
@@ -51,9 +59,8 @@ display), web 4 s; 17 crops compare in well under a second each.
 | Danger ↔ error `Button` | 73.8 / 75.8 | 17.2 / 20.4 | 54.0 | 0.72 / 0.71 | 9.5 |
 | Disabled ↔ disabled `Button` | 12.1 / 12.2 | 7.4 / 9.1 | 16.9 | 0.81 / 0.71 | 8.8 |
 
-Heights match (48 dp touch targets). The neutral look is not Material, and every row fails the plan's thresholds,
-as it should: the harness tells a different look apart. The other 11 crops (switches, check boxes, radios, slider,
-bar) are in the report; radio rows differ by 300 pt in width (ours span the row, Compose's hug their label).
+Heights match (48 dp touch targets). Neutral is not Material and every row fails, as it should: the harness tells
+a different look apart (Matter's own run: [presets-matter.md](presets-matter.md#parity)).
 
 ## Thresholds
 
@@ -65,11 +72,9 @@ fails on a crop the reference app lacks. The floor is zero on every target, so t
 - **Level 3**: keep the plan's geometry (bounds within ±1 pt, radius ±1 px @1x) and colour (mean ΔE00 ≤ 2.0 over
   non-text pixels, key points ≤ 1.5, SSIM ≥ 0.92 grayscale with text masked; glass 4.0 / 0.85). Add a validity rule:
   a run whose own floor exceeds mean ΔE00 0.5 or a diff of 0.1 % on any crop is void, not failed.
-- **Text first**: the Ghost row (mostly label) shows mean ΔE00 7.2 from glyph shapes alone; colour and SSIM
-  thresholds apply only once text is masked (shot-diff's `--mask`; the label's bounds are Wave 23's).
+- **Text first**: glyph shapes alone cost mean ΔE00 7.2 (the Ghost row), so colour and SSIM apply with text masked.
 
 ## Limits
 
-macOS has no screenshot step yet (`screencapture` needs Screen Recording), so its crops are rules only until the
-backend gets a capture command. iOS, Windows and macOS scaling, the text masks and the Android extras are tested
+macOS has no screenshot step yet (`screencapture` needs Screen Recording). iOS, Windows and macOS scaling are tested
 by table rows, not yet by a device run. GTK's and WinUI's reference apps were not built when this was written.

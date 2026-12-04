@@ -39,7 +39,7 @@ pub struct Screen {
 }
 
 /// The tabs, in order. Add a screen: a row, its function, its state in `Screens`, and its rows in a11y/expected.json.
-pub const SCREENS: [Screen; 12] = [
+pub const SCREENS: [Screen; 13] = [
     Screen {
         tab: "tab-buttons",
         label: "Buttons",
@@ -99,6 +99,13 @@ pub const SCREENS: [Screen; 12] = [
         tab: "tab-gallery",
         label: "Gallery",
         draw: crate::gallery::gallery,
+        first: |_, _| None,
+    },
+    // Material 3's components, a page each, for Gate 10's Android parity (the Compose reference's catalogue).
+    Screen {
+        tab: "tab-catalogue",
+        label: "Catalogue",
+        draw: crate::material::material,
         first: |_, _| None,
     },
     Screen {
@@ -166,6 +173,8 @@ pub struct Screens {
     pub(crate) gallery: crate::gallery::Gallery,
     /// The catalogue's pages (`--page`).
     pub(crate) catalogue: crate::catalogue::Catalogue,
+    /// Catalogue tab: the Material 3 pages beside Compose's catalogue (material.rs).
+    pub(crate) material: crate::material::Material,
 }
 
 impl Screens {
@@ -282,6 +291,7 @@ impl Screens {
             materials: crate::materials::Materials::new(cx),
             gallery: crate::gallery::Gallery::new(cx),
             catalogue: crate::catalogue::Catalogue::new(window, cx),
+            material: crate::material::Material::new(window, cx),
         }
     }
 }

@@ -15,6 +15,7 @@ renders), report-<appearance>.json with every number, a summary table on stdout.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -29,13 +30,15 @@ SHOT_DIFF = os.environ.get("SHOT_DIFF", os.path.join(REPO, "target", "debug", "s
 # Reference apps (refapps/, docs/refapps.md): name -> the looks it stands for (`neutral` runs against any) and, per
 # backend it runs on, how the backend finds it (environment overrides for the run; "$NAME" is read from this process's
 # environment, which presets-checks.sh sets to the built binary) and its launch arguments. To add one: a row, and its
-# build in presets-checks.sh.
+# build in presets-checks.sh. `page` gives a catalogue page's launch arguments (a reference app without it shows the
+# Gallery only, and gallery.json's catalogue rows name the apps that have them in `refs`).
 REFAPPS = {
     "compose": {
         "looks": ["matter"],
         "on": {"android": {
             "env": {"WIDGETS_COMPONENT": "io.github.xuckless.parallax.refapp/.GalleryActivity"},
             "args": lambda look, appearance: ["--es", "appearance", appearance],
+            "page": lambda page: ["--es", "page", page],
         }},
     },
     # One SwiftUI app, two targets: its iOS build on the simulator, its macOS build as a process.
@@ -92,6 +95,30 @@ def density(backend):
     return int(out.split()[-1]) / 160
 
 
+# `ro.hardware` of virtual Android devices, read from crates/android/src/backend.rs's EMULATOR_HARDWARE (the one
+# source): there our renderer takes GL first, whose surface is RGB 565 (docs/known-gaps.md), so the reference is
+# compared as that depth shows it. To add a device, add it there.
+def emulator_hardware(source):
+    """The quoted values of `const EMULATOR_HARDWARE: [&str; N] = [...]` in Rust `source`."""
+    found = re.search(r"const EMULATOR_HARDWARE: \[&str; \d+\] = \[(.*?)\];", source, re.S)
+    if found is None:
+        raise RuntimeError("crates/android/src/backend.rs: no EMULATOR_HARDWARE array")
+    return set(re.findall(r'"([^"]+)"', found.group(1)))
+
+
+with open(os.path.join(REPO, "crates", "android", "src", "backend.rs")) as backend_rs:
+    EMULATOR_HARDWARE = emulator_hardware(backend_rs.read())
+
+
+def depth(backend):
+    """The bits per channel our renderer shows on this device, when narrower than the screenshot's 8: "5,6,5" on an
+    Android emulator, else None."""
+    if backend.api != "android":
+        return None
+    hardware = backend.adb("shell", "getprop", "ro.hardware").strip()
+    return "5,6,5" if hardware in EMULATOR_HARDWARE else None
+
+
 def png_width(path):
     """A PNG's width in pixels, from its IHDR chunk."""
     with open(path, "rb") as f:
@@ -133,32 +160,58 @@ def text_bounds(shot, node, api):
     return out
 
 
-def shoot(backend, table, app, appearance, run, screen, launch_steps, per_point=1.0):
-    """One fresh app showing its Gallery (our demo: its tab opened; a reference app: its only screen), the launch
-    steps and every shot row played: {shot name: {path, nodes}}."""
+def shoot(backend, rows, app, appearance, run, page_args, per_point=1.0):
+    """Every shot row, each in a fresh app: {shot name: {path, nodes}}. Ours (`page_args` None) settles on the row's
+    tab, opens it and plays the row's steps (a catalogue row clicks its page button); a reference app is launched on
+    the row's page (`page_args(page)` added to its launch arguments, nothing for the Gallery) and only shoots."""
     checks = wc.Run(backend, {"nodes": [], "checks": []})
-    backend.stop()
-    backend.launch()
-    first = screen or table["crops"][0]["id"]
-    if checks.settle([{"id": first}], seconds=30):
-        raise RuntimeError(f"{app}: no {first} after launch")
-    for step in ([[backend.open_verb, screen]] if screen else []) + launch_steps:
-        checks.perform(step)
+    base = list(backend.args)
     shots = {}
-    for row in table["shots"]:
-        for step in row["steps"]:
-            name = None
-            if step[0] == "shot":
-                name, step = step[1], ["shot", f"presets/{app}-{appearance}-{run}-{step[1]}"]
-            checks.perform(step)
-            if name:
-                shots[name] = checks.shots[step[1]]
-    backend.stop()
+    try:
+        for row in rows:
+            page = row.get("page", "gallery")
+            ours = page_args is None
+            backend.args = base + ([] if ours or page == "gallery" else page_args(page))
+            backend.stop()
+            backend.launch()
+            # A reference app settles on the row's first crop (a dialog page's root sits under the dialog's window).
+            first = row["screen"] if ours else row["settle"]
+            if checks.settle([{"id": first}], seconds=30):
+                raise RuntimeError(f"{app}: no {first} after launch")
+            steps = ([[backend.open_verb, row["screen"]]] + row["steps"]) if ours else \
+                [step for step in row["steps"] if step[0] == "shot"]
+            for step in steps:
+                name = None
+                if step[0] == "shot":
+                    name, step = step[1], ["shot", f"presets/{app}-{appearance}-{run}-{step[1]}"]
+                checks.perform(step)
+                if name:
+                    shots[name] = checks.shots[step[1]]
+    finally:
+        backend.stop()
+        backend.args = base
     for shot in shots.values():
         shot["api"] = backend.api
         shot["frame"] = pixel_frame(backend.api, shot["nodes"], png_width(shot["path"]),
                                     getattr(backend, "scale", 1.0), per_point)
     return shots
+
+
+def rows_for(table, ref):
+    """The shot rows a run plays and the crops they hold: a row naming `refs` (the catalogue's pages, which only those
+    reference apps show) runs only against one of them. A crop's shot is its `shot` (the Gallery's `rest` when
+    absent)."""
+    rows = [row for row in table["shots"] if ref in row.get("refs", [ref])]
+    names = {row["name"] for row in rows}
+    crops = [{**crop, "shot": crop.get("shot", "rest")} for crop in table["crops"]]
+    crops = [crop for crop in crops if crop["shot"] in names]
+
+    def settle(row):
+        first = next((c["id"] for c in crops if c["shot"] == row["name"]), None)
+        if first is None:
+            raise RuntimeError(f"gallery.json: shot row {row['name']!r} has no crops (a crop names it in `shot`)")
+        return first
+    return [{**row, "settle": settle(row)} for row in rows], crops
 
 
 def mask_rects(a, na, ra, b, nb, rb):
@@ -168,12 +221,15 @@ def mask_rects(a, na, ra, b, nb, rb):
     dy = (ra[1] + ra[3] / 2) - (rb[1] + rb[3] / 2)
     own = [pixels(t, a["frame"]) for t in text_bounds(a, na, a["api"])]
     other = [pixels(t, b["frame"]) for t in text_bounds(b, nb, b["api"])]
-    return own + [[x + round(dx), y + round(dy), w, h] for x, y, w, h in other]
+    moved = [[x + round(dx), y + round(dy), w, h] for x, y, w, h in other]
+    # A moved rect may start left of or above the image (crops far apart): clip it, drop it when nothing is left.
+    clipped = [[max(x, 0), max(y, 0), w + min(x, 0), h + min(y, 0)] for x, y, w, h in own + moved]
+    return [r for r in clipped if r[2] > 0 and r[3] > 0]
 
 
-def shot_diff(a, b, ra, rb, masks, label, diff=None):
+def shot_diff(a, b, ra, rb, masks, label, diff=None, bits=None):
     command = [SHOT_DIFF, "compare", a["path"], b["path"], "--rect", ",".join(map(str, ra)),
-               "--rect-b", ",".join(map(str, rb))]
+               "--rect-b", ",".join(map(str, rb))] + (["--depth", bits] if bits else [])
     for m in masks:
         command += ["--mask", ",".join(map(str, m))]
     if diff:
@@ -184,22 +240,25 @@ def shot_diff(a, b, ra, rb, masks, label, diff=None):
     return json.loads(done.stdout)
 
 
-def compare(a, b, crop, diff=None):
-    """shot-diff's metrics for one crop of two shots, or None when either lacks the node: geometry deltas in points,
-    and under "masked" the colour and SSIM numbers with the text nodes of both crops left out (when there are any)."""
+def compare(a, b, crop, diff=None, bits=None):
+    """shot-diff's metrics for one crop of two shots, or None when either lacks the node or draws it empty (no pixels
+    to compare): geometry deltas in points,
+    and under "masked" the colour and SSIM numbers with the text nodes of both crops left out (when there are any).
+    `bits`: both shown at that depth (`depth`)."""
     def find(shot):
-        return next((n for n in shot["nodes"] if n.get("id") == crop["id"] and n.get("bounds")), None)
+        return next((n for n in shot["nodes"] if n.get("id") == crop["id"] and n.get("bounds")
+                     and min(pixels(n["bounds"], shot["frame"])[2:]) > 0), None)
     na, nb = find(a), find(b)
     if na is None or nb is None:
         return None
     ra, rb = pixels(na["bounds"], a["frame"]), pixels(nb["bounds"], b["frame"])
-    metrics = shot_diff(a, b, ra, rb, [], crop["id"], diff)
+    metrics = shot_diff(a, b, ra, rb, [], crop["id"], diff, bits)
     per_point = a["frame"][2]
     metrics["size_delta"] = [abs(ra[i] - rb[i]) / per_point for i in (2, 3)]
     metrics["origin_delta"] = [abs(ra[i] - rb[i]) / per_point for i in (0, 1)]
     masks = mask_rects(a, na, ra, b, nb, rb)
     if masks:
-        metrics["masked"] = shot_diff(a, b, ra, rb, masks, f"{crop['id']} masked")
+        metrics["masked"] = shot_diff(a, b, ra, rb, masks, f"{crop['id']} masked", bits=bits)
     return metrics
 
 
@@ -207,7 +266,8 @@ def noise(runs, crops):
     """Run 1 against every later run, per crop: the worst of each metric over the runs."""
     out = {}
     for crop in crops:
-        seen = [m for run in runs[1:] for shot in run if (m := compare(runs[0][shot], run[shot], crop))]
+        shot = crop["shot"]
+        seen = [m for run in runs[1:] if (m := compare(runs[0][shot], run[shot], crop))]
         ssims = [m["ssim"] for m in seen if m["ssim"] is not None]
         if seen:
             out[crop["id"]] = {
@@ -234,7 +294,7 @@ NOISE = (0.5, 0.001)
 def judge(look, parity, crops, floor, thresholds):
     """The failures of a parity run: a crop of ours the reference app lacks, a void run (its noise floor is too high),
     and, when `thresholds` hold (the look is one the reference app stands for; neutral is not), a crop over a limit."""
-    failures = [f"{crop}: no such node in the reference app" for crop in crops if crop not in parity]
+    failures = [f"{crop}: no such node in the reference app, or empty in one of the two" for crop in crops if crop not in parity]
     for crop, m in floor.items():
         if m["mean_delta_e"] > NOISE[0] or m["diff_ratio"] > NOISE[1]:
             failures.append(f"{crop}: the run is void, its own noise floor is {m['mean_delta_e']:.2f} / "
@@ -290,13 +350,13 @@ def main(argv):
     if args.backend not in OPTION_ARGS:
         sys.exit(f"presets-checks: {args.backend} cannot give the demo --look {args.look} (an OPTION_ARGS row)")
     backend.args = OPTION_ARGS[args.backend](args.look, args.appearance)
-    launch_steps = []
     per_point = density(backend)
+    report["depth"] = bits = depth(backend)
     failures = []
-    ours = [shoot(backend, table, "ours", args.appearance, run + 1, "tab-gallery", launch_steps, per_point)
-            for run in range(args.runs)]
+    rows, crops = rows_for(table, args.ref)
+    ours = [shoot(backend, rows, "ours", args.appearance, run + 1, None, per_point) for run in range(args.runs)]
     report["density"] = per_point
-    report["ours_noise"] = noise(ours, table["crops"])
+    report["ours_noise"] = noise(ours, crops)
     report["ours_tries"] = tries(ours)
     summary(f"ours against itself, {args.runs} runs (worst per crop); captures stable after at most "
             f"{report['ours_tries']} tries", report["ours_noise"])
@@ -313,24 +373,25 @@ def main(argv):
         os.environ.update(env)
         backend.args = ref["args"](args.look, args.appearance)
         try:
-            refs = [shoot(backend, table, args.ref, args.appearance, run + 1, None, [], per_point)
-                    for run in range(args.runs)]
+            refs = [shoot(backend, rows, args.ref, args.appearance, run + 1, ref.get("page", lambda page: []),
+                          per_point) for run in range(args.runs)]
         finally:
             for name, value in saved.items():
                 os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value)
-        report["ref_noise"] = noise(refs, table["crops"])
+        report["ref_noise"] = noise(refs, crops)
         report["ref_tries"] = tries(refs)
         summary(f"{args.ref} against itself, {args.runs} runs (worst per crop); captures stable after at most "
                 f"{report['ref_tries']} tries", report["ref_noise"])
         parity = {}
-        for crop in table["crops"]:
+        for crop in crops:
             diff = os.path.join(wc.OUT, "presets", f"diff-{args.ref}-{args.appearance}-{crop['id']}.png")
-            m = compare(ours[0]["rest"], refs[0]["rest"], crop, diff)
+            shot = crop["shot"]
+            m = compare(ours[0][shot], refs[0][shot], crop, diff, bits)
             if m is not None:
                 parity[crop["id"]] = m
         report["parity"] = parity
         shown = {node.get("id") for shot in ours[0].values() for node in shot["nodes"]}
-        failures += judge(args.look, parity, [c["id"] for c in table["crops"] if c["id"] in shown],
+        failures += judge(args.look, parity, [c["id"] for c in crops if c["id"] in shown],
                           {**report["ours_noise"], **{f"{args.ref}:{c}": m for c, m in report["ref_noise"].items()}},
                           args.look in app["looks"])
         summary(f"ours against {args.ref} (run 1)", parity)
@@ -341,7 +402,7 @@ def main(argv):
     with open(os.path.join(wc.OUT, "presets", f"report-{args.appearance}.json"), "w") as f:
         json.dump(report, f, indent=1)
     shown = {node.get("id") for shot in ours[0].values() for node in shot["nodes"]}
-    missing = [c["id"] for c in table["crops"] if c["id"] not in shown]
+    missing = [c["id"] for c in crops if c["id"] not in shown]
     if missing:
         print(f"presets-checks: no crop for {', '.join(missing)}")
     if args.ref and args.look not in app["looks"]:
@@ -386,11 +447,18 @@ def selftest():
     theirs = {"frame": (1.0, (0.0, 0.0), 1.0), "api": "android", "nodes": [ref_crop, ref_label]}
     check("mask_rects both, b moved onto a", mask_rects(ours, crop, [0, 0, 100, 40], theirs, ref_crop,
                                                        [10, 100, 100, 40]), [[30, 10, 40, 20], [32, 12, 40, 20]])
+    far = {**theirs, "nodes": [{"id": "c", "bounds": [300, 0, 100, 40]}, {**ref_label, "bounds": [305, 10, 40, 20]},
+                               {**ref_label, "bounds": [295, 10, 20, 20]}]}
+    check("mask_rects clips a rect moved past the image's left edge",
+          mask_rects(ours, crop, [0, 0, 100, 40], far, far["nodes"][0], [300, 0, 100, 40]),
+          [[30, 10, 40, 20], [5, 10, 40, 20], [0, 10, 15, 20]])
+    empty = {**ours, "nodes": [{"id": "c", "bounds": [0, 0, 100, 0]}]}
+    check("compare skips a crop drawn empty", compare(ours, empty, crop), None)
     steady = {"diff_ratio": 0., "mean_delta_e": 0.}
     close = {"size_delta": [0.5, 0.5], "mean_delta_e": 1., "ssim": 0.95, "diff_ratio": 0.}
     for name, look, parity, floor, thresholds, want in [
         ("within every limit", "matter", {"a": close}, {"a": steady}, True, []),
-        ("crop missing from the reference", "matter", {}, {}, False, ["a: no such node in the reference app"]),
+        ("crop missing from the reference", "matter", {}, {}, False, ["a: no such node in the reference app, or empty in one of the two"]),
         ("size over", "matter", {"a": {**close, "size_delta": [0.5, 3.]}}, {}, True, ["a: size differs by 3.0 pt (limit 1.0)"]),
         ("colour over, masked numbers", "matter", {"a": {**close, "mean_delta_e": 9., "masked": {"mean_delta_e": 1.9, "ssim": 0.95}}}, {}, True, []),
         ("colour over", "matter", {"a": {**close, "mean_delta_e": 2.5}}, {}, True, ["a: mean CIEDE2000 2.50 (limit 2.0)"]),
@@ -401,6 +469,23 @@ def selftest():
          ["a: the run is void, its own noise floor is 0.70 / 0.000 %"]),
     ]:
         check(f"judge {name}", judge(look, parity, ["a"] if "missing" in name else list(parity), floor, thresholds), want)
+    table = {"shots": [{"name": "rest"}, {"name": "actions", "refs": ["compose"]}],
+             "crops": [{"id": "g"}, {"id": "fab", "shot": "actions"}]}
+    for name, ref, want in [("compose plays the catalogue", "compose", (["rest", "actions"], ["g", "fab"])),
+                            ("swiftui the Gallery only", "swiftui", (["rest"], ["g"])),
+                            ("no reference app: the Gallery only", None, (["rest"], ["g"]))]:
+        rows, crops = rows_for(table, ref)
+        check(f"rows_for {name}", ([r["name"] for r in rows], [c["id"] for c in crops]), want)
+    check("rows_for gives every crop its shot", [c["shot"] for c in rows_for(table, "compose")[1]], ["rest", "actions"])
+    try:
+        rows_for({"shots": [{"name": "rest"}, {"name": "bare"}], "crops": [{"id": "g"}]}, None)
+        check("rows_for a shot row with no crops", "no error", "an error")
+    except RuntimeError as error:
+        check("rows_for a shot row with no crops", "'bare' has no crops" in str(error), True)
+    check("emulator_hardware reads the Rust array",
+          emulator_hardware('const EMULATOR_HARDWARE: [&str; 2] = [\n    "ranchu", // emulator\n    "vbox86",\n];'),
+          {"ranchu", "vbox86"})
+    check("EMULATOR_HARDWARE read from backend.rs", "ranchu" in EMULATOR_HARDWARE, True)
     check("OPTION_ARGS android", OPTION_ARGS["android"]("matter", "dark"),
           ["--es", "look", "matter", "--es", "appearance", "dark"])
     check("OPTION_ARGS idb", OPTION_ARGS["idb"]("liquid27", "light"), ["--look", "liquid27", "--appearance", "light"])

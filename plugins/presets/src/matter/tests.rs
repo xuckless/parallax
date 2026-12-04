@@ -86,16 +86,43 @@ fn light_and_dark_differ_where_they_should() {
 }
 
 #[test]
-fn the_baseline_seed_gives_the_m3_baseline_primary_and_an_accent_reseeds() {
+fn no_accent_draws_composes_baseline_and_an_accent_reseeds() {
     let row = current_behaviour().expect("the host target has a behaviour row");
-    let baseline = build(Appearance::Light, &row, None, Contrast::Standard);
-    // TonalSpot keeps the seed's hue (the seed 0x6750A4 is hue 0.7123); the generated primary is tone 40 of a
-    // chroma-36 palette (#65558F), not the hand-made baseline #6750A4.
-    assert!(
-        (baseline.colors.primary.h - 0.7123).abs() < 0.01,
-        "{}",
-        baseline.colors.primary.h
+    // (appearance, role, its widget colour, the colour Compose's default scheme drew on the API 35 emulator, in sRGB).
+    type Role = fn(&parallax::widgets::ColorTokens) -> parallax::gpui::Hsla;
+    let (primary, container, surface, error, outline): (Role, Role, Role, Role, Role) = (
+        |c| c.primary,
+        |c| c.secondary,
+        |c| c.background,
+        |c| c.danger,
+        |c| c.border,
     );
+    let measured = [
+        (Appearance::Light, "primary", primary, 0x6750A4),
+        (
+            Appearance::Light,
+            "secondary container",
+            container,
+            0xE8DEF8,
+        ),
+        (Appearance::Light, "surface", surface, 0xFEF7FF),
+        (Appearance::Light, "error", error, 0xB3261E),
+        (Appearance::Light, "outline variant", outline, 0xCAC4D0),
+        (Appearance::Dark, "primary", primary, 0xD0BCFF),
+        (Appearance::Dark, "secondary container", container, 0x4A4458),
+        (Appearance::Dark, "surface", surface, 0x141218),
+        (Appearance::Dark, "error", error, 0xF2B8B5),
+        (Appearance::Dark, "outline variant", outline, 0x49454F),
+    ];
+    for (appearance, role, of, want) in measured {
+        let c = build(appearance, &row, None, Contrast::Standard).colors;
+        assert_eq!(
+            of(&c),
+            crate::colour::rgb(want, 1.),
+            "{appearance:?} {role}"
+        );
+    }
+    let baseline = build(Appearance::Light, &row, None, Contrast::Standard);
     let green = hsla(0.33, 0.7, 0.4, 1.);
     let seeded = build(Appearance::Light, &row, Some(green), Contrast::Standard);
     assert_ne!(seeded.colors.primary, baseline.colors.primary);

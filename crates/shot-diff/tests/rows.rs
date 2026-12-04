@@ -599,6 +599,47 @@ fn metrics_rows() {
     );
 }
 
+/// `at_depth`: (name, bits, a pixel in, the pixel shown). The 565 rows are the emulator's GL surface as read back
+/// from its screenshots (Compose's dark surface 141218 reads 101018 drawn by our GL renderer, D0BCFF reads D6BEFF).
+#[test]
+fn at_depth_rows() {
+    let rows: [(&str, [u32; 3], [u8; 4], [u8; 4]); 5] = [
+        (
+            "8 bits keep the pixel",
+            [8, 8, 8],
+            [0x14, 0x12, 0x18, 0x80],
+            [0x14, 0x12, 0x18, 0x80],
+        ),
+        (
+            "565 dark surface",
+            [5, 6, 5],
+            [0x14, 0x12, 0x18, 0xff],
+            [0x10, 0x10, 0x18, 0xff],
+        ),
+        (
+            "565 primary",
+            [5, 6, 5],
+            [0xd0, 0xbc, 0xff, 0xff],
+            [0xd6, 0xbe, 0xff, 0xff],
+        ),
+        ("white stays white", [5, 6, 5], [0xff; 4], [0xff; 4]),
+        (
+            "4 bits",
+            [4, 4, 4],
+            [0x9f, 0x00, 0x7f, 0xff],
+            [0x99, 0x00, 0x77, 0xff],
+        ),
+    ];
+    for (name, bits, pixel, shown) in rows {
+        let image = Image {
+            width: 1,
+            height: 1,
+            rgba: pixel.to_vec(),
+        };
+        assert_eq!(image.at_depth(bits).rgba, shown.to_vec(), "{name}");
+    }
+}
+
 #[test]
 fn crop_and_centre_rows() {
     let image = pattern(A);

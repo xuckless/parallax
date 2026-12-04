@@ -284,6 +284,30 @@ fn the_hit_area_is_at_least_the_touch_target(cx: &mut TestAppContext) {
     assert_eq!(label.center(), button.center());
 }
 
+/// An icon with no label: the visible box is a square of the control's height (an icon button, a FAB).
+struct IconOnly;
+
+impl Render for IconOnly {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().flex().child(
+            Button::new("icon")
+                .accessibility_label("Favourite")
+                .icon(div().child("+")),
+        )
+    }
+}
+
+#[gpui::test]
+fn an_icon_only_button_is_a_square_of_its_control_height(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let (_, cx) = cx.add_window_view(|_, _| IconOnly);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let height = cx.update(|_, cx| cx.theme().size.control(crate::ControlSize::Medium).height);
+    let surface = cx.debug_bounds("button-surface").expect("surface drawn");
+    assert_eq!(surface.size.height, height, "{surface:?}");
+    assert_eq!(surface.size.width, height, "{surface:?}");
+}
+
 /// One button built by `build`, measured by its outer box.
 struct StyledButton {
     build: fn(Button) -> Button,
@@ -525,6 +549,12 @@ fn background_follows_state_through_the_variant_table() {
         ),
         (ButtonVariant::Ghost, false, false, true, c.accent),
         (ButtonVariant::Danger, false, false, false, c.danger),
+        (ButtonVariant::Elevated, false, false, false, c.surface),
+        (ButtonVariant::Fab, false, false, false, c.secondary),
+        (ButtonVariant::Fab, false, false, true, c.secondary_hover),
+        // A chip rests on the background and fills with the secondary colour while selected.
+        (ButtonVariant::Chip, false, false, false, c.background),
+        (ButtonVariant::Chip, false, true, false, c.secondary),
         // Disabled ignores hover and selection: muted.
         (ButtonVariant::Primary, true, false, true, c.muted),
         (ButtonVariant::Danger, true, true, false, c.muted),

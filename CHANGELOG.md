@@ -9,6 +9,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-widgets`: `ButtonGroup` (Material 3 Expressive, ported from Compose's `ButtonGroup`): `Standard` (a
+  pressed item grows 15 % into its neighbours) or `Connected` (joined, corners by position, the chosen item fully
+  round); items are `SegmentItem`s, the segmented control's; `ButtonGroupSelection` `None`, `Single` or `Multiple`;
+  React Aria's toolbar and radio group keys and roles; the press on `motion.fast_spatial`; `theme.styles.button_group`.
+- `parallax-widgets`: `FloatingToolbar` (Compose's `HorizontalFloatingToolbar` and `VerticalFloatingToolbar` with a
+  FAB): a pill of buttons, touching, that collapses into the FAB beside it (`Expansion`, in its own `expansion`
+  module) on `motion.fast_spatial`, toolbar keys; `theme.styles.floating_toolbar`.
+- `parallax-widgets`: `TabBarLayout` and `TabBar::layout`: `WideRail(Expansion)` is Compose's `WideNavigationRail`
+  (96 collapsed, 220 expanded with labels beside icons, the width animating on `TabBarMotion::rail`);
+  `TabBar::header`, `TabBarPart::Header`, `NavMetrics::wide_rail_width` and `wide_rail_expanded_width`.
+- `parallax-widgets`: `SpinnerLook::Morph`, Material 3 Expressive's loading indicator (ported from androidx): a shape
+  morphing through seven rounded polygons as it turns, or with a value a circle morphing into a soft burst; and
+  `Spinner::contained` with `SpinnerPart::Container`, a round container behind any look (`ContainedLoadingIndicator`).
 - `parallax-3d`, a new plugin: `Viewport3d` shows what a wgpu `Renderer` draws (`init`, `resize`, `render`), in a
   native-view surface of its own on Wayland, Windows, macOS, iOS, Android and the web, in step with GPUI's frames;
   `LitCube`, a lit turning cube ported from wgpu's examples. Nothing GPUI draws blends over the 3D
@@ -17,6 +30,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   wgpu renderer beside GPUI's.
 - `parallax-widgets`: `TabBarShape` and `NavMetrics::tab_bar_shape`: a bottom `TabBar` is `Docked` (as before, the
   default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
+- `parallax-widgets`: `ButtonVariant::Elevated`, `ButtonVariant::Fab` (a floating action button) and
+  `ButtonVariant::Chip` (assist, filter, input and suggestion chips; `selected` fills it), each a colour row every
+  look gets and styles in its sheet.
+- `parallax-widgets`: `BottomAppBar` (Compose's and Flutter's): icon actions from the start, a floating action button
+  at the end, the bottom safe area below the bar's height (the `Root` part is the bar), a toolbar node;
+  `theme.styles.bottom_app_bar`.
 - `parallax-widgets`: `LevelBar` (GtkLevelBar): a value as one fill or discrete blocks, coloured by the offset
   topping it (`DEFAULT_OFFSETS` low, high, full); a meter for screen readers; `theme.styles.level_bar`.
 - `parallax-widgets`: `Banner` (AdwBanner): a title and an optional button sliding in with `revealed`; a polite
@@ -24,13 +43,29 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `Expander` (AdwExpanderRow): a header button with a turning arrow, content revealed below,
   an optional enable switch; one `Disclosure` state and its table; `theme.styles.expander`.
 - `parallax-widgets`: `SplitButton` (AdwSplitButton): a main action joined with an arrow opening a menu
-  (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `theme.styles.split_button`.
+  (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `SplitButtonPart::Joint` rounds the joined
+  edges in either direction; `theme.styles.split_button`.
 - `parallax-widgets`: `SpinButton` and `SpinButtonState` (GtkSpinButton): a number typed or stepped with − and +,
   React Aria's number field stepping (from the typed text, to the last whole step under an off-grid maximum), GTK's
   wrap and digits, the spin button keys, the spin button node on the focused entry; `theme.styles.spin_button`.
 - `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
   time, snapping on a spring by Flutter's `PageScrollPhysics`, a mouse drag past a 2 px slop, Left/Right/Home/End,
   pages out of view at rest not built (no tab stops), dots following the position; `theme.styles.carousel`.
+- `parallax-widgets`: `TimeDial`, `TimeDialState` and `DialMode` (Flutter's Material 3 time picker dial): hour and
+  minute toggles, AM/PM, a clock face picked by tap (minutes round to five) or drag, a 24-hour inner ring, the hour
+  pick moving on to the minutes, arrow (mirrored right to left), Home/End, Page Up/Down, Enter and Space keys, a
+  slider node per mode, the hand turning on `motion.dial`, `set_time` and `set_mode` given a transition;
+  `theme.styles.time_dial`.
+- `examples/widgets`: the Catalogue's `time` page, the dial at 09:30 on a 12-hour clock (`m3-time`).
+- `parallax-widgets`: `NavigationDrawer` and `NavigationDrawerItem` (Material 3's navigation drawer content):
+  destinations with icon, label and badge text, section headlines and dividers, the selected pill, Up/Down/Home/End
+  moving focus and Enter/Space selecting, a navigation landmark of tab lists (each headline a group with its own
+  list); shown modally in a `Dialog` sheet from the start edge; `theme.styles.navigation_drawer`.
+- `parallax-widgets`: `SearchBar` (Material 3's search bar): a pill around the app's `TextField` (drawn borderless),
+  a drawn magnifier that focuses it, trailing elements, `on_submit` with the query, the field read as a search box;
+  `theme.styles.search_bar`. No suggestions view yet.
+- `parallax-widgets`: `MotionTokens::fast_spatial` (a press or toggle's shape change; Matter: Compose's FastSpatial
+  spring 0.6 / 800) and `MotionTokens::dial` (a time dial's hand; Flutter's 200 ms `standardEasing`).
 - `parallax-widgets`: `MotionTokens::dialog`: a dialog's or sheet's open and close, apart from popups' (`None`, the
   default, keeps `open` and `close`).
 - `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
@@ -40,18 +75,31 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- `parallax-presets`: the Matter look is measured from Compose Material 3 (1.5.0) on the Android emulator: with no
+  OS accent it draws Compose's baseline scheme (`ColorLightTokens`/`ColorDarkTokens`) instead of one generated from
+  the baseline seed; buttons, chips, FABs, switches, sliders, cards, menus, dialogs, sheets, the navigation bar and
+  list rows take the measured sizes and colours, and the switch and sheet the springs fitted to Compose's recorded
+  motion; a held button no longer morphs its corner ([presets-matter.md](docs/presets-matter.md)). It also styles
+  the button group, split button, floating toolbar, contained loading indicator, carousel, search bar, navigation
+  drawer, bottom app bar, snackbar and time dial as measured ([presets-matter-expressive.md](docs/presets-matter-expressive.md)).
+- `parallax-widgets`: a contained `Spinner`'s shape defaults to the `Container` part's text colour.
+- `parallax-widgets`: `FloatingToolbar` puts no gap between its buttons, as Compose's centred row (measured 160 wide
+  for three).
+- `parallax-widgets`: a `Button` with only an icon is a square of its control height (an icon button).
 - `parallax-presets`: the Donux (GNOME) look is measured from GNOME 51's own widgets (GTK 4.24.2, libadwaita
   1.10.0): buttons radius 9 with bold labels and GNOME's hover and press fills, the 46 × 26 switch, 20 check boxes
   and radios, 8 progress and level bars, 54 list rows, the 46 header bar, popovers and menus radius 15, the 300 wide
   alert, GNOME's scrim, toast and banner colours, the type ramp and libadwaita's springs
   ([presets-donux.md](docs/presets-donux.md)).
-
 - `parallax-presets`: the liquid27 (iOS 27) and laptop-liquid27 (macOS 27) looks are measured from the OS's own
   controls: sizes, colours, corners, glass and motion ([presets-liquid27.md](docs/presets-liquid27.md),
   [presets-laptop-liquid27.md](docs/presets-laptop-liquid27.md)). liquid27's tab bar is the floating glass capsule.
 
 ### Fixed
 
+- `scripts/presets-checks.sh`: a crop one app draws empty fails as a row instead of crashing shot-diff.
+- `parallax-widgets`: a `Slider` whose look cuts the track with a gap (`parts.track.gap`) now paints the track pieces
+  with the `SliderPart::Track` style's fill, as an uncut track does.
 - `TextField` retargeted its outline and error motions on every render, so they never came to rest and a window
   showing a field drew frames forever while idle. It now retargets them only when the target changes.
 - `parallax-widgets`: a `Switch` thumb wider than the track's inside height stays inside the track.

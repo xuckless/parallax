@@ -9,6 +9,7 @@ mod color;
 mod feedback;
 mod gallery;
 mod lists;
+mod material;
 mod materials;
 mod options;
 mod screens;

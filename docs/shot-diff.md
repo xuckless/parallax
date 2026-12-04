@@ -17,12 +17,14 @@ from its top-left pixel: the widget's drawn edge). A mask leaves pixels out (tex
 ## The command line
 
 ```
-shot-diff compare <a.png> <b.png> [--rect x,y,w,h] [--rect-b x,y,w,h] [--mask x,y,w,h]… [--diff out.png]
+shot-diff compare <a.png> <b.png> [--rect x,y,w,h] [--rect-b x,y,w,h] [--mask x,y,w,h]… [--depth r,g,b] [--diff out.png]
 shot-diff stable --out <png> [--threshold t] -- <capture command…>
 ```
 
 `compare` crops a by `--rect` and b by `--rect-b` (two apps place a widget apart), cuts both to their common size
-about their centres and prints the metrics as one JSON line. `stable` runs a command whose stdout is a PNG (or
+about their centres and prints the metrics as one JSON line. `--depth 5,6,5` first shows both crops as a display
+of that many bits per channel does (`Image::at_depth`: top bits, widened by repeating them), so a renderer on a
+narrow surface is judged against the reference at the depth it can show. `stable` runs a command whose stdout is a PNG (or
 touch-inject's raw dump) until the screen stands still and writes the last shot; exit 1 when it never does.
 widgets_checks.py's `shot` step calls it with each backend's `capture_command`.
 

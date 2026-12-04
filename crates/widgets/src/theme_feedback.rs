@@ -132,7 +132,7 @@ pub struct ProgressTokens {
     pub period: Duration,
 }
 
-/// The spinner's two looks.
+/// The spinner's looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SpinnerLook {
@@ -140,6 +140,9 @@ pub enum SpinnerLook {
     Circular,
     /// iOS's activity indicator: eight spokes, the bright one turning.
     Spokes,
+    /// Material 3 Expressive's loading indicator: a filled shape morphing through seven rounded polygons as it turns
+    /// (a value morphs a circle into a soft burst). Drawn at 38/48 of the spinner's box.
+    Morph,
 }
 
 /// The spinner: which look, its size and timing.

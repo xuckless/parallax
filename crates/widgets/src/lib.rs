@@ -32,6 +32,7 @@ mod type_ahead;
 
 // Foundation widgets.
 pub mod button;
+pub mod button_group;
 pub mod popover;
 
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
@@ -55,6 +56,7 @@ pub mod color_picker;
 pub mod calendar;
 pub mod date_field;
 pub mod date_picker;
+pub mod time_dial;
 pub mod time_field;
 
 // Select and combobox (docs/widgets-select.md).
@@ -67,11 +69,14 @@ mod select_root;
 mod animate;
 pub mod badge;
 pub mod banner;
+pub mod bottom_app_bar;
 pub mod level_bar;
 pub mod progress;
 mod reveal;
 pub mod skeleton;
 pub mod spinner;
+// androidx's graphics-shapes: rounded polygons and morphs, for the spinner's morph look (docs/widgets-loading.md).
+mod shapes;
 pub mod split_button;
 pub mod theme_feedback;
 pub mod toast;
@@ -85,6 +90,8 @@ pub mod avatar;
 pub mod card;
 pub mod carousel;
 pub mod expander;
+pub mod expansion;
+pub mod floating_toolbar;
 pub mod list;
 pub mod refresh;
 mod reorder;
@@ -94,17 +101,20 @@ pub mod swipe;
 pub mod theme_lists;
 pub mod virtual_list;
 // Navigation chrome: app bar, tab bar and tab stacks, tabs, segmented control
-// (docs/widgets-navigation.md).
+// (docs/widgets-navigation.md), navigation drawer and search bar (docs/widgets-navigation-drawer.md,
+// docs/widgets-search-bar.md).
 pub mod app_bar;
 pub mod glass;
 mod glow;
 mod indicator;
 mod ink;
+pub mod navigation_drawer;
 #[cfg(test)]
 mod parts_contract;
 mod press_morph;
 mod roving;
 mod scroll_link;
+pub mod search_bar;
 pub mod segmented;
 pub mod tab_bar;
 pub mod tabs;
@@ -114,7 +124,11 @@ pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
 pub use banner::{Banner, BannerMotion, BannerPart};
+pub use bottom_app_bar::{BottomAppBar, BottomAppBarPart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
+pub use button_group::{
+    ButtonGroup, ButtonGroupKind, ButtonGroupMotion, ButtonGroupPart, ButtonGroupSelection,
+};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
     CalendarView, Date, DateBounds, DateTime, DayCell, Matcher, Picked,
@@ -141,6 +155,8 @@ pub use dialog::{
     KeyboardBehavior, Modals, Presentation,
 };
 pub use expander::{Disclosure, Expander, ExpanderMotion, ExpanderPart};
+pub use expansion::Expansion;
+pub use floating_toolbar::{FloatingToolbar, FloatingToolbarMotion, FloatingToolbarPart};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use glass::{GlassGroup, GlassTokens};
@@ -156,6 +172,7 @@ pub use list::{
 pub use menu::{
     ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
 };
+pub use navigation_drawer::{NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart};
 pub use part_tokens::{
     ArrowTokens, CheckDraw, FieldTokens, InkKind, InkRipple, InkTokens, LabelPlacement, MenuOpen,
     PartTokens, PillTokens, PressMorph, RingTokens, ScrollbarArrows, StateLayer, StepperTokens,
@@ -176,6 +193,7 @@ pub use scrollbar::{
     Scrollbar, ScrollbarAxis, ScrollbarHandle, ScrollbarMode, ScrollbarMotion, ScrollbarPart,
     Scrollbars,
 };
+pub use search_bar::{SearchBar, SearchBarPart};
 pub use segmented::{SegmentItem, SegmentedControl, SegmentedMotion, SegmentedPart};
 pub use select::{RenderValue, Select, SelectEvent, SelectState};
 pub use select_list::{
@@ -193,7 +211,7 @@ pub use stroke::{BorderSide, SideBorders, Sides, Stroke};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::SwipeSide;
 pub use switch::Switch;
-pub use tab_bar::{TabBar, TabBarItem, TabBarMotion, TabBarPart, TabStacks};
+pub use tab_bar::{TabBar, TabBarItem, TabBarLayout, TabBarMotion, TabBarPart, TabStacks};
 pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_feedback::{
@@ -206,6 +224,9 @@ pub use theme_text::{TextTokens, TypeStyle};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
     MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, TabBarShape, ToggleMetrics,
+};
+pub use time_dial::{
+    DialMode, TimeDial, TimeDialEvent, TimeDialLabel, TimeDialMotion, TimeDialPart, TimeDialState,
 };
 pub use time_field::{
     DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,

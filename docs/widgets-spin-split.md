@@ -47,11 +47,13 @@ SplitButton::new("open").label("Open").variant(ButtonVariant::Primary).on_click(
     .dropdown_label("More open options").items([MenuItem::new("Open in New Window").on_select(new_window)])
 ```
 
-The joined edges lose their corners (the main action's end, the arrow's start); a separator line sits between them.
+The joined edges (the main action's end, the arrow's start, mirrored in right to left) take the `Joint` part's
+rounding, square by default: a look writes `.part(SplitButtonPart::Joint, |s| s.rounded(px(4.)))`, never physical
+corners. A separator line sits between the halves.
 `variant`, `size` and `disabled` apply to both halves. Screen readers: a group named by the label holding two buttons,
 the main action and the arrow (named by `dropdown_label`, "More options" by default) with a menu popup, expanded while
 the menu is open.
 
 | Parts | States it sets | Motion |
 |---|---|---|
-| `Main`, `Arrow` (each forwarded to its button's `Surface`), `Separator` | the buttons' own (`Hovered`, `Pressed`, `FocusVisible`, `Disabled`; `Selected` on the open arrow) | the buttons' and the menu's |
+| `Main`, `Arrow` (each forwarded to its button's `Surface`), `Separator`, `Joint` (the joined corners only) | the buttons' own (`Hovered`, `Pressed`, `FocusVisible`, `Disabled`; `Selected` on the open arrow) | the buttons' and the menu's |

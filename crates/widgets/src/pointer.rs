@@ -7,7 +7,11 @@
 //! - **press:** is this press a tap the widget's touch path already handles? Fingers and pens both send `TouchEvent`s
 //!   (iOS, Android, Windows), so both of their synthesized presses belong to the touch path.
 
-use gpui::{PointerDevice, PointerSource, Window};
+use gpui::{Pixels, PointerDevice, PointerSource, Window, px};
+
+/// How far a held mouse travels before a press becomes a drag (a carousel's pages, a time dial's hand): GPUI's own
+/// drag start (`DRAG_THRESHOLD`, div.rs), which is also Flutter's `kPrecisePointerPanSlop` (constants.dart).
+pub(crate) const MOUSE_SLOP: Pixels = px(2.);
 
 /// What one device's mouse input means: whether its hover is ignored, and whether its presses come from the touch
 /// path. One row per device; a new `PointerDevice` gets an arm here and a test row.
