@@ -85,6 +85,8 @@ pub struct ThemeStyles {
     pub calendar: StyleSheet<CalendarPart>,
     /// [`Card`](crate::Card).
     pub card: StyleSheet<CardPart>,
+    /// [`Carousel`](crate::Carousel) and [`CarouselDots`](crate::CarouselDots).
+    pub carousel: StyleSheet<crate::CarouselPart>,
     /// [`Checkbox`](crate::Checkbox).
     pub checkbox: StyleSheet<TogglePart>,
     /// [`ColorPicker`](crate::ColorPicker).

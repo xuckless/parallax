@@ -83,6 +83,7 @@ pub mod tooltip;
 // card, avatar (docs/widgets-lists.md).
 pub mod avatar;
 pub mod card;
+pub mod carousel;
 pub mod expander;
 pub mod list;
 pub mod refresh;
@@ -119,6 +120,9 @@ pub use calendar::{
     CalendarView, Date, DateBounds, DateTime, DayCell, Matcher, Picked,
 };
 pub use card::{Card, CardMotion, CardPart};
+pub use carousel::{
+    Carousel, CarouselDots, CarouselEvent, CarouselMotion, CarouselPart, CarouselState,
+};
 pub use checkbox::{Checkbox, CheckboxState};
 pub use color_picker::{
     ColorPicker, ColorPickerEvent, ColorPickerMotion, ColorPickerPart, ColorPickerState,

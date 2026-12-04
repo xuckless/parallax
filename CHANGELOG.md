@@ -22,6 +22,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `SpinButton` and `SpinButtonState` (GtkSpinButton): a number typed or stepped with − and +,
   React Aria's number field stepping, GTK's wrap and digits, the spin button keys and node;
   `theme.styles.spin_button`.
+- `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
+  time, snapping on a spring by Flutter's `PageScrollPhysics`, Left/Right/Home/End, dots following the position;
+  `theme.styles.carousel`.
 
 ### Changed
 

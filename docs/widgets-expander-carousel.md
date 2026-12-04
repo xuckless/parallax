@@ -31,3 +31,29 @@ stores what `on_change` reports and renders it back. Screen readers: the header 
 | Parts | States it sets | Motion |
 |---|---|---|
 | `Header` (forwarded to the button's `Surface`), `Title`, `Subtitle`, `Arrow` (its text colour paints the arrow), `Content` | `Open` (expanded), `Disabled` (off) | `ExpanderMotion { reveal, arrow }` (`theme.motion.open`, `toggle`) |
+
+## Carousel
+
+[carousel.rs](../crates/widgets/src/carousel.rs): AdwCarousel and AdwCarouselIndicatorDots. The app keeps a
+`CarouselState` (page, position, drag), listens for `CarouselEvent::PageChanged`, and draws the pages as children of
+`Carousel::new(id, &state)`; `CarouselDots::new(&state)` reads the same state.
+
+```rust
+let photos = cx.new(CarouselState::new);
+Carousel::new("photos", &photos).accessibility_label("Photos").spacing(px(12.)).children(pages)
+CarouselDots::new(&photos)
+```
+
+A mouse drag (followed window-wide, so it may leave the carousel) or a finger's horizontal drag (competed for in the
+touch arena, so taps and vertical pans pass) moves the pages with the pointer, one page either way at most. On release,
+parallax-motion's least-squares tracker gives the velocity and Flutter's `PageScrollPhysics` picks the page (faster
+than `toleranceFor`'s velocity: half a page its way, then round); the pages spring there on `motion.snap`. Keys (the
+carousel is a tab stop): Left and Right a page (mirrored in right to left), Home and End the ends;
+`CarouselState::scroll_to` from code. The dots grow and brighten with how near the position is to their page.
+
+Screen readers: a group named by `accessibility_label`; each page a group "Page N of M", the hidden ones out of the
+tree while it rests; the dots are decorative. Deferred: the scroll wheel, vertical carousels, long swipes.
+
+| Parts | States it sets | Motion |
+|---|---|---|
+| `Viewport`, `Page`, `Dots`, `Dot` (one sheet, `theme.styles.carousel`, for both widgets) | `Pressed` (dragged), `FocusVisible` (viewport); `Selected` (the page's dot) | `CarouselMotion { snap }` (`theme.motion.swipe`) |
