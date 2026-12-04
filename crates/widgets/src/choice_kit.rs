@@ -373,7 +373,10 @@ pub fn trim(points: &[(f32, f32)], fraction: f32) -> Vec<(f32, f32)> {
     for w in points.windows(2) {
         let run = length(w[0], w[1]);
         let k = if run > 0. { (left / run).min(1.) } else { 1. };
-        out.push((w[0].0 + (w[1].0 - w[0].0) * k, w[0].1 + (w[1].1 - w[0].1) * k));
+        out.push((
+            w[0].0 + (w[1].0 - w[0].0) * k,
+            w[0].1 + (w[1].1 - w[0].1) * k,
+        ));
         left -= run * k;
         if left <= 0. {
             break;

@@ -318,7 +318,8 @@ impl Motion for CheckModel {
         // (hold, input) → next. Every input retargets the springs from where they are: nothing jumps.
         match (self.hold, input) {
             (Hold::Free, CheckInput::Press) => self.hold = Hold::Held,
-            (Hold::Held, CheckInput::Press) | (Hold::Free, CheckInput::Release | CheckInput::Cancel) => {}
+            (Hold::Held, CheckInput::Press)
+            | (Hold::Free, CheckInput::Release | CheckInput::Cancel) => {}
             (Hold::Held, CheckInput::Release) => {
                 self.value = self.value.toggled();
                 self.hold = Hold::Free;
@@ -407,7 +408,12 @@ pub fn checkbox_parts(model: &CheckModel, frame: &Frame) -> Vec<Part> {
         },
         Part {
             name: "ring",
-            bounds: rect(left - ring, cy - bd / 2. - ring, bd + 2. * ring, bd + 2. * ring),
+            bounds: rect(
+                left - ring,
+                cy - bd / 2. - ring,
+                bd + 2. * ring,
+                bd + 2. * ring,
+            ),
             opacity: f32::from(u8::from(frame.ring)),
         },
         Part {

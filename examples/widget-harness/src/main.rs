@@ -1,5 +1,6 @@
 //! Dev-only widget harness (docs/widget-harness.md): `cargo run -p widget-harness`.
 
+mod choice_subject;
 mod glass_page;
 mod harness;
 mod notes;

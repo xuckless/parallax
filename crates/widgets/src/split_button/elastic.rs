@@ -249,12 +249,22 @@ impl Motion for SplitModel {
         let t = self.tuning;
         for i in [MAIN, MENU] {
             let to = self.target(i);
-            let k = if to > self.fill[i].x { t.group.settle } else { t.group.settle_exit };
+            let k = if to > self.fill[i].x {
+                t.group.settle
+            } else {
+                t.group.settle_exit
+            };
             spring_step(&mut self.fill[i], to, k.0, k.1, dt);
         }
         let turn = f32::from(u8::from(self.value.open));
         spring_step(&mut self.turn, turn, t.turn.0, t.turn.1, dt);
-        spring_step(&mut self.ring, self.cursor as f32, t.group.ring.0, t.group.ring.1, dt);
+        spring_step(
+            &mut self.ring,
+            self.cursor as f32,
+            t.group.ring.0,
+            t.group.ring.1,
+            dt,
+        );
     }
 
     fn apply_now(&mut self, input: SplitInput) {
@@ -358,7 +368,8 @@ pub fn split_parts(model: &SplitModel, frame: &Frame) -> Vec<Part> {
     let (lw, gap, icon) = (dev(frame.label_width * s), dev(g.gap * s), even(m.icon * s));
     let main_w = even(lw + 2. * dev(g.pad * s)).max(even(g.height * s));
     let menu_w = even(m.menu_w * s);
-    let left = dev(f32::from(frame.origin.x) * s) + dev((frame.width * s - main_w - gap - menu_w) / 2.);
+    let left =
+        dev(f32::from(frame.origin.x) * s) + dev((frame.width * s - main_w - gap - menu_w) / 2.);
     let menu_left = left + main_w + gap;
     // The ring: between the two buttons' boxes by the fraction its position has travelled.
     let k = model.ring.x.clamp(0., 1.);
@@ -389,7 +400,12 @@ pub fn split_parts(model: &SplitModel, frame: &Frame) -> Vec<Part> {
         },
         Part {
             name: "ring",
-            bounds: rect(rl - ring, cy - bh / 2. - ring, rr - rl + 2. * ring, bh + 2. * ring),
+            bounds: rect(
+                rl - ring,
+                cy - bh / 2. - ring,
+                rr - rl + 2. * ring,
+                bh + 2. * ring,
+            ),
             opacity: f32::from(u8::from(frame.ring)),
         },
     ]
@@ -598,7 +614,9 @@ impl RenderOnce for ElasticSplitButton {
                             cx,
                             move |p| button_at(p).map(SplitInput::Press),
                             |_| None,
-                            move |p| Some(button_at(p).map_or(SplitInput::Cancel, SplitInput::Release)),
+                            move |p| {
+                                Some(button_at(p).map_or(SplitInput::Cancel, SplitInput::Release))
+                            },
                         );
                     },
                 )

@@ -312,7 +312,13 @@ impl Motion for SegmentedModel {
         let to = self.target();
         spring_step(&mut self.x, to, t.settle.0, t.settle.1, dt);
         let target = self.stretch_target();
-        spring_step(&mut self.stretch, target, t.stretch_spring.0, t.stretch_spring.1, dt);
+        spring_step(
+            &mut self.stretch,
+            target,
+            t.stretch_spring.0,
+            t.stretch_spring.1,
+            dt,
+        );
     }
 
     fn apply_now(&mut self, input: SegmentedInput) {
@@ -422,7 +428,12 @@ pub fn segmented_parts(model: &SegmentedModel, frame: &Frame) -> Vec<Part> {
     let mut parts = vec![
         Part {
             name: "ring",
-            bounds: rect(left - ring, cy - ch / 2. - ring, width + 2. * ring, ch + 2. * ring),
+            bounds: rect(
+                left - ring,
+                cy - ch / 2. - ring,
+                width + 2. * ring,
+                ch + 2. * ring,
+            ),
             opacity: f32::from(u8::from(frame.ring)),
         },
         Part {
@@ -440,7 +451,12 @@ pub fn segmented_parts(model: &SegmentedModel, frame: &Frame) -> Vec<Part> {
         let lw = dev(frame.label_widths.get(i).copied().unwrap_or(0.) * s);
         parts.push(Part {
             name: LABELS[i],
-            bounds: rect(dev(left + i as f32 * sd + (sd - lw) / 2.), cy - row / 2., lw, row),
+            bounds: rect(
+                dev(left + i as f32 * sd + (sd - lw) / 2.),
+                cy - row / 2.,
+                lw,
+                row,
+            ),
             opacity: 1.,
         });
     }
@@ -450,7 +466,10 @@ pub fn segmented_parts(model: &SegmentedModel, frame: &Frame) -> Vec<Part> {
 /// How much of the segment `seg` spans the indicator covers, 0 to 1 against the indicator's width at rest: the
 /// label's colour mix, so text and indicator agree in every frame.
 pub fn cover(indicator: &Bounds<f32>, seg: (f32, f32), rest_w: f32) -> f32 {
-    let (a, b) = (indicator.origin.x, indicator.origin.x + indicator.size.width);
+    let (a, b) = (
+        indicator.origin.x,
+        indicator.origin.x + indicator.size.width,
+    );
     (((b.min(seg.1) - a.max(seg.0)).max(0.)) / rest_w).clamp(0., 1.)
 }
 
@@ -561,7 +580,9 @@ impl RenderOnce for ElasticSegmented {
                         let s = window.scale_factor();
                         let widths: Vec<f32> = labels
                             .iter()
-                            .map(|l| f32::from(shape(window, l, metrics.font, text_off, &font).width))
+                            .map(|l| {
+                                f32::from(shape(window, l, metrics.font, text_off, &font).width)
+                            })
                             .collect();
                         let model = paint_state.read(cx).model.clone();
                         let frame = Frame {
@@ -572,7 +593,8 @@ impl RenderOnce for ElasticSegmented {
                             metrics,
                         };
                         let parts = segmented_parts(&model, &frame);
-                        let find = |name: &str| parts.iter().find(|p| p.name == name).map(|p| p.bounds);
+                        let find =
+                            |name: &str| parts.iter().find(|p| p.name == name).map(|p| p.bounds);
                         let (indicator, container) = (find("indicator"), find("container"));
                         let (rest_w, sd) = (metrics.indicator_w() * s, even(metrics.segment * s));
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
@@ -591,7 +613,13 @@ impl RenderOnce for ElasticSegmented {
                                     paint_fill(window, &part.bounds, s, metrics.radius, ground);
                                 }
                                 "indicator" => {
-                                    paint_fill(window, &part.bounds, s, metrics.indicator_r(), chosen);
+                                    paint_fill(
+                                        window,
+                                        &part.bounds,
+                                        s,
+                                        metrics.indicator_r(),
+                                        chosen,
+                                    );
                                 }
                                 name => {
                                     if let (Some(i), Some(ind), Some(c)) = (
@@ -623,7 +651,11 @@ impl RenderOnce for ElasticSegmented {
                         let seg_at = move |p: Point<f32>| {
                             let (x, y) = (p.x - metrics.ring(), p.y - metrics.ring());
                             let i = (x / metrics.segment).floor();
-                            (x >= 0. && y >= 0. && y <= metrics.height && i >= 0. && (i as usize) < n)
+                            (x >= 0.
+                                && y >= 0.
+                                && y <= metrics.height
+                                && i >= 0.
+                                && (i as usize) < n)
                                 .then_some(i as usize)
                         };
                         wire(
@@ -635,7 +667,10 @@ impl RenderOnce for ElasticSegmented {
                             move |p| seg_at(p).map(SegmentedInput::Press),
                             |_| None,
                             move |p| {
-                                Some(seg_at(p).map_or(SegmentedInput::Cancel, SegmentedInput::Release))
+                                Some(
+                                    seg_at(p)
+                                        .map_or(SegmentedInput::Cancel, SegmentedInput::Release),
+                                )
                             },
                         );
                     },

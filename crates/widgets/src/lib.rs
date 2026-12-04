@@ -208,6 +208,14 @@ pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, Sli
 pub use slider::elastic::{ElasticSlider, ElasticSliderState};
 // The generic (neutral) switch, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Switch`.
 pub use switch::elastic::{ElasticSwitch, ElasticSwitchState};
+// The generic choice widgets (checkbox, radio group, segmented control, button group, split button, spin button):
+// the elastic ones, states in `choice_kit::ChoiceState`. The OS looks keep the old ones.
+pub use button_group::elastic::ElasticButtonGroup;
+pub use checkbox::elastic::ElasticCheckbox;
+pub use radio::elastic::ElasticRadioGroup;
+pub use segmented::elastic::ElasticSegmented;
+pub use spin_button::elastic::ElasticSpinButton;
+pub use split_button::elastic::ElasticSplitButton;
 pub use spin_button::{SpinButton, SpinButtonEvent, SpinButtonPart, SpinButtonState};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
 pub use split_button::{SplitButton, SplitButtonPart};

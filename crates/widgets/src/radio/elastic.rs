@@ -423,7 +423,12 @@ pub fn radio_parts(model: &RadioModel, frame: &Frame) -> Vec<Part> {
     let ring_cy = mid(model.ring.x);
     parts.push(Part {
         name: "ring",
-        bounds: rect(left - ring, ring_cy - cd / 2. - ring, cd + 2. * ring, cd + 2. * ring),
+        bounds: rect(
+            left - ring,
+            ring_cy - cd / 2. - ring,
+            cd + 2. * ring,
+            cd + 2. * ring,
+        ),
         opacity: f32::from(u8::from(frame.ring)),
     });
     parts
@@ -568,12 +573,18 @@ impl RenderOnce for ElasticRadioGroup {
                                     &part.bounds,
                                     s,
                                     half,
-                                    mix(paints.track.0, paints.track.1, model.fill[i].x.clamp(0., 1.)),
+                                    mix(
+                                        paints.track.0,
+                                        paints.track.1,
+                                        model.fill[i].x.clamp(0., 1.),
+                                    ),
                                 ),
                                 (name, Some(i)) if name == NAMES[i][1] => {
                                     paint_fill(window, &part.bounds, s, half, paints.knob.1);
                                 }
-                                (_, Some(i)) => paint_text(&lines[i], &b, TextAlign::Left, window, cx),
+                                (_, Some(i)) => {
+                                    paint_text(&lines[i], &b, TextAlign::Left, window, cx)
+                                }
                                 _ => {}
                             }
                         }
@@ -596,7 +607,9 @@ impl RenderOnce for ElasticRadioGroup {
                             cx,
                             move |p| row_at(p).map(RadioInput::Press),
                             |_| None,
-                            move |p| Some(row_at(p).map_or(RadioInput::Cancel, RadioInput::Release)),
+                            move |p| {
+                                Some(row_at(p).map_or(RadioInput::Cancel, RadioInput::Release))
+                            },
                         );
                     },
                 )

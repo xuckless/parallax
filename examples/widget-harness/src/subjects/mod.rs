@@ -20,6 +20,12 @@ macro_rules! subjects {
 subjects! {
     slider,
     switch,
+    checkbox,
+    radio,
+    segmented,
+    button_group,
+    split_button,
+    spin_button,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).

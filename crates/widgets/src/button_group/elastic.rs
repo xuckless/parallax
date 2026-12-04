@@ -304,7 +304,11 @@ impl Motion for GroupModel {
         let t = self.tuning;
         for i in 0..self.n {
             let to = self.target(i);
-            let k = if to > self.fill[i].x { t.settle } else { t.settle_exit };
+            let k = if to > self.fill[i].x {
+                t.settle
+            } else {
+                t.settle_exit
+            };
             spring_step(&mut self.fill[i], to, k.0, k.1, dt);
         }
         spring_step(&mut self.ring, self.cursor as f32, t.ring.0, t.ring.1, dt);
@@ -454,7 +458,12 @@ pub fn group_parts(model: &GroupModel, frame: &Frame) -> Vec<Part> {
     }
     parts.push(Part {
         name: "ring",
-        bounds: rect(rl - ring, cy - bh / 2. - ring, rr - rl + 2. * ring, bh + 2. * ring),
+        bounds: rect(
+            rl - ring,
+            cy - bh / 2. - ring,
+            rr - rl + 2. * ring,
+            bh + 2. * ring,
+        ),
         opacity: f32::from(u8::from(frame.ring)),
     });
     parts
@@ -533,7 +542,13 @@ impl RenderOnce for ElasticButtonGroup {
         state.update(cx, |s, cx| s.prepare(tuning, cx));
         let (n, mode, chosen, disabled, focus) = {
             let s = state.read(cx);
-            (s.model.n, s.model.mode, s.value(), s.disabled, s.focus.clone())
+            (
+                s.model.n,
+                s.model.mode,
+                s.value(),
+                s.disabled,
+                s.focus.clone(),
+            )
         };
         let paints = Paints::of(cx, disabled, metrics.base.contrast);
         let font = elastic_font(window, cx);
@@ -591,7 +606,9 @@ impl RenderOnce for ElasticButtonGroup {
                         let s = window.scale_factor();
                         let widths: Vec<f32> = labels
                             .iter()
-                            .map(|l| f32::from(shape(window, l, metrics.font, paints.label, &font).width))
+                            .map(|l| {
+                                f32::from(shape(window, l, metrics.font, paints.label, &font).width)
+                            })
                             .collect();
                         let model = paint_state.read(cx).model.clone();
                         let frame = Frame {
@@ -621,14 +638,22 @@ impl RenderOnce for ElasticButtonGroup {
                                     &part.bounds,
                                     s,
                                     corners(i, n, &metrics),
-                                    mix(paints.track.0, paints.track.1, model.fill[i].x.clamp(0., 1.)),
+                                    mix(
+                                        paints.track.0,
+                                        paints.track.1,
+                                        model.fill[i].x.clamp(0., 1.),
+                                    ),
                                 ),
                                 (_, Some(i)) => {
                                     let line = shape(
                                         window,
                                         &labels[i],
                                         metrics.font,
-                                        mix(paints.knob.0, paints.knob.1, model.fill[i].x.clamp(0., 1.)),
+                                        mix(
+                                            paints.knob.0,
+                                            paints.knob.1,
+                                            model.fill[i].x.clamp(0., 1.),
+                                        ),
                                         &font,
                                     );
                                     paint_text(&line, &b, TextAlign::Left, window, cx);
@@ -666,7 +691,10 @@ impl RenderOnce for ElasticButtonGroup {
                             move |p| button_at(&spans_down, p).map(GroupInput::Press),
                             |_| None,
                             move |p| {
-                                Some(button_at(&spans, p).map_or(GroupInput::Cancel, GroupInput::Release))
+                                Some(
+                                    button_at(&spans, p)
+                                        .map_or(GroupInput::Cancel, GroupInput::Release),
+                                )
                             },
                         );
                     },

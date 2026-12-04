@@ -296,7 +296,11 @@ impl Motion for SpinModel {
         }
         for i in [MINUS_AT, PLUS_AT] {
             let to = self.fill_target(i);
-            let k = if to > self.fill[i].x { t.group.settle } else { t.group.settle_exit };
+            let k = if to > self.fill[i].x {
+                t.group.settle
+            } else {
+                t.group.settle_exit
+            };
             spring_step(&mut self.fill[i], to, k.0, k.1, dt);
             let limit = self.limit_of(i);
             spring_step(&mut self.limit[i], limit, t.avail.0, t.avail.1, dt);
@@ -331,7 +335,8 @@ impl Motion for SpinModel {
         self.hold != Hold::Free
             || !(rest(&self.shown, self.index())
                 && [MINUS_AT, PLUS_AT].iter().all(|&i| {
-                    rest(&self.fill[i], self.fill_target(i)) && rest(&self.limit[i], self.limit_of(i))
+                    rest(&self.fill[i], self.fill_target(i))
+                        && rest(&self.limit[i], self.limit_of(i))
                 }))
     }
 
@@ -418,7 +423,12 @@ pub fn spin_parts(frame: &Frame) -> Vec<Part> {
     vec![
         Part {
             name: "ring",
-            bounds: rect(left - ring, cy - bh / 2. - ring, total + 2. * ring, bh + 2. * ring),
+            bounds: rect(
+                left - ring,
+                cy - bh / 2. - ring,
+                total + 2. * ring,
+                bh + 2. * ring,
+            ),
             opacity: f32::from(u8::from(frame.ring)),
         },
         cell("minus", left, sw),
@@ -554,14 +564,20 @@ impl RenderOnce for ElasticSpinButton {
                             metrics,
                         };
                         let parts = spin_parts(&frame);
-                        let find = |name: &str| parts.iter().find(|p| p.name == name).map(|p| p.bounds);
+                        let find =
+                            |name: &str| parts.iter().find(|p| p.name == name).map(|p| p.bounds);
                         // Cell colours: off role, toward on by the press, toward muted by the limit.
                         let cell = |i: usize| {
-                            let on = mix(paints.track.0, paints.track.1, model.fill[i].x.clamp(0., 1.));
+                            let on = mix(
+                                paints.track.0,
+                                paints.track.1,
+                                model.fill[i].x.clamp(0., 1.),
+                            );
                             mix(on, colours.muted, model.limit[i].x.clamp(0., 1.))
                         };
                         let glyph_colour = |i: usize| {
-                            let on = mix(paints.label, paints.knob.1, model.fill[i].x.clamp(0., 1.));
+                            let on =
+                                mix(paints.label, paints.knob.1, model.fill[i].x.clamp(0., 1.));
                             mix(on, colours.muted_foreground, model.limit[i].x.clamp(0., 1.))
                         };
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
@@ -599,23 +615,33 @@ impl RenderOnce for ElasticSpinButton {
                                         paints.track.0,
                                     );
                                     // The rolling rows, clipped to the field: each a field-height apart.
-                                    window.with_content_mask(Some(ContentMask { bounds: b }), |window| {
-                                        for (value, offset) in roll_rows(&model) {
-                                            let text: SharedString = value.to_string().into();
-                                            let line = shape(window, &text, g.font, paints.label, &font);
-                                            let w = px(f32::from(line.width));
-                                            let row = px(g.label_row);
-                                            let at = gpui::Bounds::new(
-                                                point(
-                                                    b.origin.x + (b.size.width - w) / 2.,
-                                                    b.origin.y + (b.size.height - row) / 2.
-                                                        + b.size.height * offset,
-                                                ),
-                                                gpui::size(w, row),
-                                            );
-                                            paint_text(&line, &at, TextAlign::Left, window, cx);
-                                        }
-                                    });
+                                    window.with_content_mask(
+                                        Some(ContentMask { bounds: b }),
+                                        |window| {
+                                            for (value, offset) in roll_rows(&model) {
+                                                let text: SharedString = value.to_string().into();
+                                                let line = shape(
+                                                    window,
+                                                    &text,
+                                                    g.font,
+                                                    paints.label,
+                                                    &font,
+                                                );
+                                                let w = px(f32::from(line.width));
+                                                let row = px(g.label_row);
+                                                let at = gpui::Bounds::new(
+                                                    point(
+                                                        b.origin.x + (b.size.width - w) / 2.,
+                                                        b.origin.y
+                                                            + (b.size.height - row) / 2.
+                                                            + b.size.height * offset,
+                                                    ),
+                                                    gpui::size(w, row),
+                                                );
+                                                paint_text(&line, &at, TextAlign::Left, window, cx);
+                                            }
+                                        },
+                                    );
                                 }
                                 "minus-icon" | "plus-icon" => {
                                     let plus = part.name == "plus-icon";
@@ -636,7 +662,12 @@ impl RenderOnce for ElasticSpinButton {
                                     };
                                     stroke_round(window, &bar(&MINUS), metrics.stroke, colour);
                                     if plus {
-                                        stroke_round(window, &bar(&PLUS_BAR), metrics.stroke, colour);
+                                        stroke_round(
+                                            window,
+                                            &bar(&PLUS_BAR),
+                                            metrics.stroke,
+                                            colour,
+                                        );
                                     }
                                 }
                                 _ => {}
