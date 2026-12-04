@@ -240,6 +240,15 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
         ),
         rule(
             "tip",
+            "reported bounds = painted bounds",
+            0.,
+            "every part is computed once from the anchor's own layout bounds and both painted and reported from it",
+            "The harness's green outlines and the alignment report trust the reported parts, so they come from the same bounds the quads are painted at: the deferred layer is pinned to the anchor's top-left corner (top 0, left 0), in window coordinates, every frame including the grow and the caret.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "tip",
             "placement order",
             0.,
             "above, below, right, left: the first that fits the window with an 8 px margin",
@@ -884,7 +893,11 @@ impl RenderOnce for ElasticTooltip {
                         keep_moving(&model, state.read(cx).clock, window);
                     },
                 )
+                // Pinned to the anchor's corner: an absolute box with auto insets sits at its flow position (after the
+                // anchor), which put every reported and painted part one anchor-height too low.
                 .absolute()
+                .top_0()
+                .left_0()
                 .size_full(),
             ))
     }
