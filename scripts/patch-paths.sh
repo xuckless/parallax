@@ -45,7 +45,7 @@ untranslatable="
 */Cargo.toml.orig                             refuse  crates.io packaging artifact
 */Cargo.lock                                  refuse  crates.io packaging artifact
 */.cargo-checksum.json                        refuse  cargo vendor artifact
-gpui-pre-apple/vendor/*                       refuse  gpui-pre copy of crates/gpui sources; patch gpui-pre/ instead
+gpui-pre-apple/vendor/*                       drop    gpui-pre copy of crates/gpui sources for build.rs; patch gpui-pre/ instead
 gpui-pre-macros/src/gpui_pre_facade_paths.rs  drop    gpui-pre-only file (gpui-kit's macro path rewrite)
 "
 

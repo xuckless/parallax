@@ -59,8 +59,12 @@ for patch in "${patches[@]}"; do
     out="$translated/$(basename "$patch")"
     # A patch with only a manifest change Zed already has translates to nothing; it still gets its (empty) commit.
     if grep -q '^diff --git ' "$out"; then
-        git -C "$dir" apply --check "$out" || die "$(basename "$patch") does not apply to zed $base"
-        git -C "$dir" apply --index "$out"
+        # A hunk beside one of gpui-pre's own edits (`// Modified for gpui-pre`) differs in its outer context line
+        # only (0152: build.rs's `vendor/gpui`); two lines of context still place it (docs/patch-translation.md).
+        context=()
+        git -C "$dir" apply --check "$out" 2> /dev/null || context=(-C2)
+        git -C "$dir" apply --check "${context[@]}" "$out" || die "$(basename "$patch") does not apply to zed $base"
+        git -C "$dir" apply --index "${context[@]}" "$out"
     fi
     # Subject = first header line, body = the rest of the header (everything above the first `diff --git`).
     header="$(sed '/^diff --git /,$d' "$patch")"
