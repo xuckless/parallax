@@ -1,8 +1,9 @@
 //! The demo's launch options (docs/examples-widgets.md): `--look <name>` and `--appearance <light|dark>`, so Gate 10's
 //! checks (docs/presets-checks.md) open it in a given theme, and `--page <name>` for one catalogue page
 //! (catalogue.rs) in place of the tabs. Desktop and iOS read the command line
-//! (`xcrun simctl launch … --look neutral`); the web reads the page's query (`?look=neutral&appearance=dark`, the
-//! same names); Android reads the Activity's `look` and `appearance` intent extras (`am start --es look neutral`).
+//! (`xcrun simctl launch … --look neutral`); the web reads the page's query (`?look=neutral&appearance=dark&page=toggles`,
+//! the same names); Android reads the Activity's `look` and `appearance` intent extras (`am start --es look neutral`),
+//! not `page`: the catalogue is measured on Linux.
 
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::{Appearance, Theme};
@@ -155,8 +156,9 @@ mod tests {
 
     #[test]
     fn query_rows() {
-        let rows: [(&str, &[&str]); 3] = [
+        let rows: [(&str, &[&str]); 4] = [
             ("", &[]),
+            ("?page=toggles", &["--page", "toggles"]),
             (
                 "?look=neutral&appearance=dark",
                 &["--look", "neutral", "--appearance", "dark"],
