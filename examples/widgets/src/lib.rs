@@ -5,11 +5,11 @@
 //! (scripts/widgets-checks.sh, docs/widgets-checks.md).
 
 mod catalogue;
-mod material;
 mod color;
 mod feedback;
 mod gallery;
 mod lists;
+mod material;
 mod materials;
 mod options;
 mod screens;
