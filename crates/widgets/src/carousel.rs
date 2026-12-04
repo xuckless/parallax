@@ -93,7 +93,7 @@ pub(crate) enum Drag {
 
 /// How far a held mouse travels before it drags the pages: GPUI's own drag start (`DRAG_THRESHOLD`, div.rs), which is
 /// also Flutter's `kPrecisePointerPanSlop` (constants.dart).
-const MOUSE_SLOP: Pixels = px(2.);
+pub(crate) const MOUSE_SLOP: Pixels = px(2.);
 
 /// `PageScrollPhysics._getTargetPixels` in pages: a release faster than `tolerance` (pages per second) moves half a
 /// page its way, then rounds to a page; kept within one page of `from` (no long swipes) and among `count` pages.

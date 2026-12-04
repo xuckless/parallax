@@ -4568,6 +4568,106 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::ToggleMetrics
 pub fn parallax_widgets::theme_tokens::ToggleMetrics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::ToggleMetrics
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::ToggleMetrics
+pub mod parallax_widgets::time_dial
+pub enum parallax_widgets::time_dial::DialMode
+pub parallax_widgets::time_dial::DialMode::Hour
+pub parallax_widgets::time_dial::DialMode::Minute
+impl core::clone::Clone for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::time_dial::DialMode
+impl core::cmp::PartialEq for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::default() -> Self
+impl core::fmt::Debug for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for parallax_widgets::time_dial::DialMode
+impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::DialMode
+#[non_exhaustive] pub enum parallax_widgets::time_dial::TimeDialEvent
+pub parallax_widgets::time_dial::TimeDialEvent::Changed(jiff::civil::time::Time)
+pub parallax_widgets::time_dial::TimeDialEvent::ModeChanged(parallax_widgets::time_dial::DialMode)
+impl core::clone::Clone for parallax_widgets::time_dial::TimeDialEvent
+pub fn parallax_widgets::time_dial::TimeDialEvent::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::time_dial::TimeDialEvent
+impl core::cmp::PartialEq for parallax_widgets::time_dial::TimeDialEvent
+pub fn parallax_widgets::time_dial::TimeDialEvent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::time_dial::TimeDialEvent
+pub fn parallax_widgets::time_dial::TimeDialEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::time_dial::TimeDialEvent
+impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::TimeDialEvent
+impl gpui::EventEmitter<parallax_widgets::time_dial::TimeDialEvent> for parallax_widgets::time_dial::TimeDialState
+pub enum parallax_widgets::time_dial::TimeDialLabel
+pub parallax_widgets::time_dial::TimeDialLabel::AnteMeridiem
+pub parallax_widgets::time_dial::TimeDialLabel::HourModeAnnouncement
+pub parallax_widgets::time_dial::TimeDialLabel::MinuteModeAnnouncement
+pub parallax_widgets::time_dial::TimeDialLabel::PostMeridiem
+impl core::clone::Clone for parallax_widgets::time_dial::TimeDialLabel
+pub fn parallax_widgets::time_dial::TimeDialLabel::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::time_dial::TimeDialLabel
+impl core::cmp::PartialEq for parallax_widgets::time_dial::TimeDialLabel
+pub fn parallax_widgets::time_dial::TimeDialLabel::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::time_dial::TimeDialLabel
+pub fn parallax_widgets::time_dial::TimeDialLabel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::time_dial::TimeDialLabel
+impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::TimeDialLabel
+#[non_exhaustive] pub enum parallax_widgets::time_dial::TimeDialPart
+pub parallax_widgets::time_dial::TimeDialPart::Centre
+pub parallax_widgets::time_dial::TimeDialPart::Face
+pub parallax_widgets::time_dial::TimeDialPart::Hand
+pub parallax_widgets::time_dial::TimeDialPart::Header
+pub parallax_widgets::time_dial::TimeDialPart::HourToggle
+pub parallax_widgets::time_dial::TimeDialPart::MinuteToggle
+pub parallax_widgets::time_dial::TimeDialPart::Number
+pub parallax_widgets::time_dial::TimeDialPart::Period
+pub parallax_widgets::time_dial::TimeDialPart::Root
+pub parallax_widgets::time_dial::TimeDialPart::SelectedNumber
+pub parallax_widgets::time_dial::TimeDialPart::Selector
+pub parallax_widgets::time_dial::TimeDialPart::Separator
+impl core::clone::Clone for parallax_widgets::time_dial::TimeDialPart
+pub fn parallax_widgets::time_dial::TimeDialPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::time_dial::TimeDialPart
+impl core::cmp::PartialEq for parallax_widgets::time_dial::TimeDialPart
+pub fn parallax_widgets::time_dial::TimeDialPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::time_dial::TimeDialPart
+pub fn parallax_widgets::time_dial::TimeDialPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::time_dial::TimeDialPart
+impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::TimeDialPart
+pub struct parallax_widgets::time_dial::TimeDial
+impl parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::accessibility_id(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::time_dial::TimeDial::labels(self, impl core::ops::function::Fn(parallax_widgets::time_dial::TimeDialLabel) -> gpui_shared_string::SharedString + 'static) -> Self
+pub fn parallax_widgets::time_dial::TimeDial::new(impl core::convert::Into<gpui::window::ElementId>, &gpui::app::entity_map::Entity<parallax_widgets::time_dial::TimeDialState>) -> Self
+impl parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::motion(self, impl core::ops::function::Fn(parallax_widgets::time_dial::TimeDialMotion) -> parallax_widgets::time_dial::TimeDialMotion + 'static) -> Self
+impl parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::part(self, parallax_widgets::time_dial::TimeDialPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::time_dial::TimeDial::part_state(self, parallax_widgets::time_dial::TimeDialPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::time_dial::TimeDial
+pub type parallax_widgets::time_dial::TimeDial::Element = gpui::view::ViewElement<parallax_widgets::time_dial::TimeDial>
+pub fn parallax_widgets::time_dial::TimeDial::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::time_dial::TimeDial::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::styled::Styled for parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::style(&mut self) -> &mut gpui::style::StyleRefinement
+#[non_exhaustive] pub struct parallax_widgets::time_dial::TimeDialMotion
+pub parallax_widgets::time_dial::TimeDialMotion::hand: parallax_motion::motion::driver::Transition
+impl parallax_widgets::time_dial::TimeDialMotion
+pub fn parallax_widgets::time_dial::TimeDialMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
+pub fn parallax_widgets::time_dial::TimeDialMotion::hand(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+impl core::clone::Clone for parallax_widgets::time_dial::TimeDialMotion
+pub fn parallax_widgets::time_dial::TimeDialMotion::clone(&self) -> Self
+pub struct parallax_widgets::time_dial::TimeDialState
+impl parallax_widgets::time_dial::TimeDialState
+pub fn parallax_widgets::time_dial::TimeDialState::hour_cycle(self, parallax_widgets::time_field::HourCycle) -> Self
+pub fn parallax_widgets::time_dial::TimeDialState::mode(&self) -> parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::TimeDialState::new(jiff::civil::time::Time, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::time_dial::TimeDialState::set_mode(&mut self, parallax_widgets::time_dial::DialMode, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::time_dial::TimeDialState::set_time(&mut self, jiff::civil::time::Time, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::time_dial::TimeDialState::time(&self) -> jiff::civil::time::Time
+impl gpui::EventEmitter<parallax_widgets::time_dial::TimeDialEvent> for parallax_widgets::time_dial::TimeDialState
 pub mod parallax_widgets::time_field
 pub enum parallax_widgets::time_field::DateOrder
 pub parallax_widgets::time_field::DateOrder::Dmy
@@ -5581,6 +5681,22 @@ impl core::fmt::Debug for parallax_widgets::dialog::Detent
 pub fn parallax_widgets::dialog::Detent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::dialog::Detent
 impl core::marker::StructuralPartialEq for parallax_widgets::dialog::Detent
+pub enum parallax_widgets::DialMode
+pub parallax_widgets::DialMode::Hour
+pub parallax_widgets::DialMode::Minute
+impl core::clone::Clone for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::time_dial::DialMode
+impl core::cmp::PartialEq for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::default() -> Self
+impl core::fmt::Debug for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::DialMode::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for parallax_widgets::time_dial::DialMode
+impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::DialMode
 pub enum parallax_widgets::DialogKind
 pub parallax_widgets::DialogKind::Alert
 pub parallax_widgets::DialogKind::Dialog
@@ -6543,6 +6659,55 @@ impl core::fmt::Debug for parallax_widgets::slider::Thumb
 pub fn parallax_widgets::slider::Thumb::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::slider::Thumb
 impl core::marker::StructuralPartialEq for parallax_widgets::slider::Thumb
+#[non_exhaustive] pub enum parallax_widgets::TimeDialEvent
+pub parallax_widgets::TimeDialEvent::Changed(jiff::civil::time::Time)
+pub parallax_widgets::TimeDialEvent::ModeChanged(parallax_widgets::time_dial::DialMode)
+impl core::clone::Clone for parallax_widgets::time_dial::TimeDialEvent
+pub fn parallax_widgets::time_dial::TimeDialEvent::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::time_dial::TimeDialEvent
+impl core::cmp::PartialEq for parallax_widgets::time_dial::TimeDialEvent
+pub fn parallax_widgets::time_dial::TimeDialEvent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::time_dial::TimeDialEvent
+pub fn parallax_widgets::time_dial::TimeDialEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::time_dial::TimeDialEvent
+impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::TimeDialEvent
+impl gpui::EventEmitter<parallax_widgets::time_dial::TimeDialEvent> for parallax_widgets::time_dial::TimeDialState
+pub enum parallax_widgets::TimeDialLabel
+pub parallax_widgets::TimeDialLabel::AnteMeridiem
+pub parallax_widgets::TimeDialLabel::HourModeAnnouncement
+pub parallax_widgets::TimeDialLabel::MinuteModeAnnouncement
+pub parallax_widgets::TimeDialLabel::PostMeridiem
+impl core::clone::Clone for parallax_widgets::time_dial::TimeDialLabel
+pub fn parallax_widgets::time_dial::TimeDialLabel::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::time_dial::TimeDialLabel
+impl core::cmp::PartialEq for parallax_widgets::time_dial::TimeDialLabel
+pub fn parallax_widgets::time_dial::TimeDialLabel::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::time_dial::TimeDialLabel
+pub fn parallax_widgets::time_dial::TimeDialLabel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::time_dial::TimeDialLabel
+impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::TimeDialLabel
+#[non_exhaustive] pub enum parallax_widgets::TimeDialPart
+pub parallax_widgets::TimeDialPart::Centre
+pub parallax_widgets::TimeDialPart::Face
+pub parallax_widgets::TimeDialPart::Hand
+pub parallax_widgets::TimeDialPart::Header
+pub parallax_widgets::TimeDialPart::HourToggle
+pub parallax_widgets::TimeDialPart::MinuteToggle
+pub parallax_widgets::TimeDialPart::Number
+pub parallax_widgets::TimeDialPart::Period
+pub parallax_widgets::TimeDialPart::Root
+pub parallax_widgets::TimeDialPart::SelectedNumber
+pub parallax_widgets::TimeDialPart::Selector
+pub parallax_widgets::TimeDialPart::Separator
+impl core::clone::Clone for parallax_widgets::time_dial::TimeDialPart
+pub fn parallax_widgets::time_dial::TimeDialPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::time_dial::TimeDialPart
+impl core::cmp::PartialEq for parallax_widgets::time_dial::TimeDialPart
+pub fn parallax_widgets::time_dial::TimeDialPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::time_dial::TimeDialPart
+pub fn parallax_widgets::time_dial::TimeDialPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::time_dial::TimeDialPart
+impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::TimeDialPart
 #[non_exhaustive] pub enum parallax_widgets::TimeFieldEvent
 pub parallax_widgets::TimeFieldEvent::Change(jiff::civil::time::Time)
 impl core::clone::Clone for parallax_widgets::time_field::TimeFieldEvent
@@ -9137,6 +9302,7 @@ pub parallax_widgets::ThemeStyles::switch: parallax_widgets::state_style::StyleS
 pub parallax_widgets::ThemeStyles::tab_bar: parallax_widgets::state_style::StyleSheet<parallax_widgets::tab_bar::TabBarPart>
 pub parallax_widgets::ThemeStyles::tabs: parallax_widgets::state_style::StyleSheet<parallax_widgets::tabs::TabsPart>
 pub parallax_widgets::ThemeStyles::text_field: parallax_widgets::state_style::StyleSheet<parallax_widgets::text_field::TextFieldPart>
+pub parallax_widgets::ThemeStyles::time_dial: parallax_widgets::state_style::StyleSheet<parallax_widgets::time_dial::TimeDialPart>
 pub parallax_widgets::ThemeStyles::time_field: parallax_widgets::state_style::StyleSheet<parallax_widgets::time_field::FieldPart>
 pub parallax_widgets::ThemeStyles::toast: parallax_widgets::state_style::StyleSheet<parallax_widgets::toast::ToastPart>
 pub parallax_widgets::ThemeStyles::tooltip: parallax_widgets::state_style::StyleSheet<parallax_widgets::tooltip::TooltipPart>
@@ -9147,6 +9313,40 @@ impl core::default::Default for parallax_widgets::ThemeStyles
 pub fn parallax_widgets::ThemeStyles::default() -> Self
 impl core::fmt::Debug for parallax_widgets::ThemeStyles
 pub fn parallax_widgets::ThemeStyles::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct parallax_widgets::TimeDial
+impl parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::accessibility_id(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::time_dial::TimeDial::labels(self, impl core::ops::function::Fn(parallax_widgets::time_dial::TimeDialLabel) -> gpui_shared_string::SharedString + 'static) -> Self
+pub fn parallax_widgets::time_dial::TimeDial::new(impl core::convert::Into<gpui::window::ElementId>, &gpui::app::entity_map::Entity<parallax_widgets::time_dial::TimeDialState>) -> Self
+impl parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::motion(self, impl core::ops::function::Fn(parallax_widgets::time_dial::TimeDialMotion) -> parallax_widgets::time_dial::TimeDialMotion + 'static) -> Self
+impl parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::part(self, parallax_widgets::time_dial::TimeDialPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::time_dial::TimeDial::part_state(self, parallax_widgets::time_dial::TimeDialPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::time_dial::TimeDial
+pub type parallax_widgets::time_dial::TimeDial::Element = gpui::view::ViewElement<parallax_widgets::time_dial::TimeDial>
+pub fn parallax_widgets::time_dial::TimeDial::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::time_dial::TimeDial::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::styled::Styled for parallax_widgets::time_dial::TimeDial
+pub fn parallax_widgets::time_dial::TimeDial::style(&mut self) -> &mut gpui::style::StyleRefinement
+#[non_exhaustive] pub struct parallax_widgets::TimeDialMotion
+pub parallax_widgets::TimeDialMotion::hand: parallax_motion::motion::driver::Transition
+impl parallax_widgets::time_dial::TimeDialMotion
+pub fn parallax_widgets::time_dial::TimeDialMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
+pub fn parallax_widgets::time_dial::TimeDialMotion::hand(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+impl core::clone::Clone for parallax_widgets::time_dial::TimeDialMotion
+pub fn parallax_widgets::time_dial::TimeDialMotion::clone(&self) -> Self
+pub struct parallax_widgets::TimeDialState
+impl parallax_widgets::time_dial::TimeDialState
+pub fn parallax_widgets::time_dial::TimeDialState::hour_cycle(self, parallax_widgets::time_field::HourCycle) -> Self
+pub fn parallax_widgets::time_dial::TimeDialState::mode(&self) -> parallax_widgets::time_dial::DialMode
+pub fn parallax_widgets::time_dial::TimeDialState::new(jiff::civil::time::Time, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::time_dial::TimeDialState::set_mode(&mut self, parallax_widgets::time_dial::DialMode, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::time_dial::TimeDialState::set_time(&mut self, jiff::civil::time::Time, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::time_dial::TimeDialState::time(&self) -> jiff::civil::time::Time
+impl gpui::EventEmitter<parallax_widgets::time_dial::TimeDialEvent> for parallax_widgets::time_dial::TimeDialState
 pub struct parallax_widgets::TimeField
 impl parallax_widgets::time_field::TimeField
 pub fn parallax_widgets::time_field::TimeField::accessibility_id(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
