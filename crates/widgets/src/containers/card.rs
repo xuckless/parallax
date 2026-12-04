@@ -1,0 +1,274 @@
+// After the owner's .ur-card surface (a raised panel, no border) and Flutter's card.dart elevation, calmer: depth
+// comes from the shadow and the surface role only (the owner's Avoid #8), and a press sinks the card by easing its
+// shadow out and its fill to the next role, never by a border or an opacity.
+
+//! The generic card: a raised surface whose corner radius is concentric with its content's.
+
+use gpui::{
+    AnyElement, App, BoxShadow, Entity, InteractiveElement as _, IntoElement, StatefulInteractiveElement as _, ParentElement,
+    RenderOnce, Role, SharedString, Styled as _, Window, div, px,
+};
+
+use super::kit::*;
+use crate::ActiveTheme as _;
+
+/// The card's sizes: every field derives from [`Base`] ([`CardMetrics::derive`]); its row in [`geometry`] says how.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardMetrics {
+    /// The base numbers.
+    pub base: Base,
+    /// The inset between the card's edge and its content: 8u = 16.
+    pub pad: f32,
+    /// The content's corner radius: 4u = 8.
+    pub inner_r: f32,
+}
+
+impl CardMetrics {
+    /// Every size from `b`.
+    pub const fn derive(b: Base) -> Self {
+        Self {
+            base: b,
+            pad: 8. * b.u,
+            inner_r: 4. * b.u,
+        }
+    }
+
+    /// The owner's design, derived from [`Base::DEFAULT`].
+    pub const DESIGN: Self = Self::derive(Base::DEFAULT);
+
+    /// The card's corner radius: inner + inset (concentric, structural).
+    pub fn radius(&self) -> f32 {
+        self.inner_r + self.pad
+    }
+}
+
+impl Default for CardMetrics {
+    fn default() -> Self {
+        Self::DESIGN
+    }
+}
+
+/// The card's feel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardTuning {
+    /// The press spring (ω², 2ζω): ζ = 1, settles in 0.2 s.
+    pub press: (f32, f32),
+    /// How much of the shadow a full press takes away.
+    pub sink: f32,
+}
+
+impl CardTuning {
+    /// The feel from `m`.
+    pub fn derive(m: &CardMetrics) -> Self {
+        Self {
+            press: spring_for(m.base.zeta, m.base.settle_time * 2. / 3.),
+            sink: 1.,
+        }
+    }
+}
+
+impl Default for CardTuning {
+    fn default() -> Self {
+        Self::derive(&CardMetrics::DESIGN)
+    }
+}
+
+/// The card's defaults in the theme (`theme.parts.containers.card`).
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct CardTokens {
+    /// Sizes.
+    pub metrics: CardMetrics,
+    /// The feel.
+    pub tuning: CardTuning,
+}
+
+/// The card's geometry table. Add a row per new dimension; the harness shows, compares and measures them.
+pub fn geometry(m: &CardMetrics, t: &CardTuning) -> Vec<Rule> {
+    vec![
+        rule("base", "u (grid unit)", m.base.u, "u = 2", "Pixel grid: an even unit keeps half of any multiple on a whole pixel.", When::Spec, Measure::None),
+        rule("card", "inset", m.pad, "pad = 8u", "Apple HIG and Material both inset content 16 px from a card's edge; a multiple of the grid unit.", When::Always, Measure::Distance(("card", Side::Left), ("inner", Side::Left))),
+        rule("card", "inset (right)", m.pad, "card_right − inner_right = pad", "Equal inset on every side.", When::Always, Measure::Distance(("inner", Side::Right), ("card", Side::Right))),
+        rule("card", "inset (top)", m.pad, "inner_top − card_top = pad", "Equal inset on every side.", When::Always, Measure::Distance(("card", Side::Top), ("inner", Side::Top))),
+        rule("card", "inset (bottom)", m.pad, "card_bottom − inner_bottom = pad", "Equal inset on every side.", When::Always, Measure::Distance(("inner", Side::Bottom), ("card", Side::Bottom))),
+        rule("inner", "content radius", m.inner_r, "inner_r = 4u", "The radius of what the card holds (media, a well): a half-target-ish 8 px, the common small radius.", When::Spec, Measure::None),
+        rule("card", "card radius", m.radius(), "card_r = inner_r + pad", "Concentric radii: the card's curve runs parallel to its content's (outer = inner + inset). Owner's Avoid #16: a plain arc, no squircle.", When::Spec, Measure::None),
+        rule("card", "border", 0., "none", "Owner's Avoid #8: depth is the shadow and the surface role, never a border.", When::Spec, Measure::None),
+        rule("motion", "press ω², 2ζω", t.press.0, "ζ = 1, t = 0.2 s", "Owner's Encouraged #13: no bounce. A press eases the shadow out and the fill to the next role; physics owns it, so no 0.97 scale (Encouraged #4 skipped).", When::Spec, Measure::None),
+        rule("motion", "sink", t.sink, "shadow × (1 − sink · press)", "Morph, not teleport: the elevation travels from what is on screen.", When::Spec, Measure::None),
+    ]
+}
+
+/// The card's motion: only a press, as a spring.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CardModel {
+    /// The feel.
+    pub tuning: CardTuning,
+    /// The clock time reached.
+    pub time: f64,
+    /// A pointer is down.
+    pub down: bool,
+    /// 0 raised, 1 pressed.
+    pub press: SpringState,
+}
+
+impl CardModel {
+    /// Raised, at time `t`.
+    pub fn new(t: f64) -> Self {
+        Self {
+            tuning: CardTuning::default(),
+            time: t,
+            down: false,
+            press: SpringState { x: 0., v: 0. },
+        }
+    }
+}
+
+impl Motion for CardModel {
+    type Own = bool;
+    fn time(&self) -> f64 {
+        self.time
+    }
+    fn set_time(&mut self, t: f64) {
+        self.time = t;
+    }
+    fn step(&mut self, dt: f32) {
+        let (k, c) = self.tuning.press;
+        spring_step(&mut self.press, f32::from(u8::from(self.down)), k, c, dt);
+    }
+    fn input(&mut self, input: Act<bool>) {
+        match input {
+            Act::Ptr(Ptr::Down(..)) | Act::Own(true) => self.down = true,
+            Act::Ptr(Ptr::Up | Ptr::Leave) | Act::Own(false) => self.down = false,
+            Act::Ptr(Ptr::Move(..) | Ptr::Wheel(..)) => {}
+        }
+    }
+    fn moving(&self) -> bool {
+        !(self.press.v == 0. && self.press.x == f32::from(u8::from(self.down)))
+    }
+    fn held(&self) -> bool {
+        self.down
+    }
+}
+
+/// The card's parts from its drawn bounds (logical px) at `scale`: whole device pixels.
+pub fn card_parts(bounds: gpui::Bounds<gpui::Pixels>, scale: f32, m: &CardMetrics) -> Vec<Part> {
+    let (x, y) = (dev(f32::from(bounds.origin.x) * scale), dev(f32::from(bounds.origin.y) * scale));
+    let (w, h) = (dev(f32::from(bounds.size.width) * scale), dev(f32::from(bounds.size.height) * scale));
+    let pad = dev(m.pad * scale);
+    vec![
+        Part { name: "card", bounds: rect(x, y, w, h), opacity: 1. },
+        Part { name: "inner", bounds: rect(x + pad, y + pad, w - 2. * pad, h - 2. * pad), opacity: 1. },
+    ]
+}
+
+/// The elevation: the theme's small shadow, eased out by a press.
+fn shadow_of(cx: &App, press: f32, sink: f32) -> Vec<BoxShadow> {
+    let k = 1. - sink * press;
+    cx.theme()
+        .shadow
+        .sm
+        .iter()
+        .map(|s| BoxShadow {
+            color: gpui::hsla(s.color.h, s.color.s, s.color.l, s.color.a * k),
+            blur_radius: s.blur_radius * k,
+            offset: gpui::point(s.offset.x * k, s.offset.y * k),
+            ..*s
+        })
+        .collect()
+}
+
+/// The generic card element: children inside a raised surface. Press shows when `pressable`.
+#[derive(IntoElement)]
+pub struct ElasticCard {
+    state: Entity<ContainerState<CardModel>>,
+    width: f32,
+    label: SharedString,
+    pressable: bool,
+    metrics: Option<CardMetrics>,
+    tuning: Option<CardTuning>,
+    on_parts: Option<PartsHook>,
+    children: Vec<AnyElement>,
+}
+
+impl ElasticCard {
+    /// A card over `state`, 320 px wide.
+    pub fn new(state: &Entity<ContainerState<CardModel>>) -> Self {
+        Self { state: state.clone(), width: 320., label: "Card".into(), pressable: false, metrics: None, tuning: None, on_parts: None, children: Vec::new() }
+    }
+    /// Sizes for this instance, over the theme's.
+    pub fn metrics(mut self, m: CardMetrics) -> Self {
+        self.metrics = Some(m);
+        self
+    }
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, t: CardTuning) -> Self {
+        self.tuning = Some(t);
+        self
+    }
+    /// The width, logical px.
+    pub fn width(mut self, w: f32) -> Self {
+        self.width = w;
+        self
+    }
+    /// The accessible label.
+    pub fn label(mut self, l: impl Into<SharedString>) -> Self {
+        self.label = l.into();
+        self
+    }
+    /// Whether a press shows.
+    pub fn pressable(mut self, p: bool) -> Self {
+        self.pressable = p;
+        self
+    }
+    /// Debug hook: every drawn part each paint, device px.
+    pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
+        self.on_parts = Some(Box::new(hook));
+        self
+    }
+}
+
+impl ParentElement for ElasticCard {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for ElasticCard {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = cx.theme().parts.containers.card;
+        let m = self.metrics.unwrap_or(tokens.metrics);
+        let tuning = self.tuning.unwrap_or(tokens.tuning);
+        let state = self.state.clone();
+        state.update(cx, |s, _| {
+            let now = s.clock.now();
+            s.model.advance_to(now);
+            s.model.tuning = tuning;
+            if !self.pressable {
+                s.model.down = false;
+            }
+        });
+        let press = state.read(cx).model.press.x;
+        let c = cx.theme().colors;
+        let shadow = shadow_of(cx, press, tuning.sink);
+        let probe_state = state.clone();
+        let hook = self.on_parts;
+        div()
+            .id(("elastic-card", state.entity_id()))
+            .role(if self.pressable { Role::Button } else { Role::Group })
+            .aria_label(self.label)
+            .relative()
+            .w(px(self.width))
+            .p(px(m.pad))
+            .rounded(px(m.radius()))
+            .bg(mix(c.surface, c.secondary, press))
+            .shadow(shadow)
+            .child(
+                div().absolute().top_0().left_0().size_full().child(canvas_surface(
+                    &probe_state,
+                    hook,
+                    move |_, bounds, scale, _, _| card_parts(bounds, scale, &m),
+                )),
+            )
+            .children(self.children)
+    }
+}
