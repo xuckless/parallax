@@ -11,11 +11,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - `parallax-widgets`: `ButtonGroup` (Material 3 Expressive, ported from Compose's `ButtonGroup`): `Standard` (a
   pressed item grows 15 % into its neighbours) or `Connected` (joined, corners by position, the chosen item fully
-  round); `ButtonGroupSelection` `None`, `Single` or `Multiple`; React Aria's toolbar and radio group keys and roles;
-  `theme.styles.button_group`.
+  round); items are `SegmentItem`s, the segmented control's; `ButtonGroupSelection` `None`, `Single` or `Multiple`;
+  React Aria's toolbar and radio group keys and roles; the press on `motion.fast_spatial`; `theme.styles.button_group`.
 - `parallax-widgets`: `FloatingToolbar` (Compose's `HorizontalFloatingToolbar` and `VerticalFloatingToolbar` with a
-  FAB): a pill of buttons that collapses into the FAB beside it (`Expansion`), toolbar keys;
-  `theme.styles.floating_toolbar`.
+  FAB): a pill of buttons, touching, that collapses into the FAB beside it (`Expansion`, in its own `expansion`
+  module) on `motion.fast_spatial`, toolbar keys; `theme.styles.floating_toolbar`.
 - `parallax-widgets`: `TabBarLayout` and `TabBar::layout`: `WideRail(Expansion)` is Compose's `WideNavigationRail`
   (96 collapsed, 220 expanded with labels beside icons, the width animating on `TabBarMotion::rail`);
   `TabBar::header`, `TabBarPart::Header`, `NavMetrics::wide_rail_width` and `wide_rail_expanded_width`.
@@ -28,7 +28,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `ButtonVariant::Chip` (assist, filter, input and suggestion chips; `selected` fills it), each a colour row every
   look gets and styles in its sheet.
 - `parallax-widgets`: `BottomAppBar` (Compose's and Flutter's): icon actions from the start, a floating action button
-  at the end, the bottom safe area, a toolbar node; `theme.styles.bottom_app_bar`.
+  at the end, the bottom safe area below the bar's height (the `Root` part is the bar), a toolbar node;
+  `theme.styles.bottom_app_bar`.
 - `parallax-widgets`: `LevelBar` (GtkLevelBar): a value as one fill or discrete blocks, coloured by the offset
   topping it (`DEFAULT_OFFSETS` low, high, full); a meter for screen readers; `theme.styles.level_bar`.
 - `parallax-widgets`: `Banner` (AdwBanner): a title and an optional button sliding in with `revealed`; a polite
@@ -36,7 +37,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `Expander` (AdwExpanderRow): a header button with a turning arrow, content revealed below,
   an optional enable switch; one `Disclosure` state and its table; `theme.styles.expander`.
 - `parallax-widgets`: `SplitButton` (AdwSplitButton): a main action joined with an arrow opening a menu
-  (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `theme.styles.split_button`.
+  (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `SplitButtonPart::Joint` rounds the joined
+  edges in either direction; `theme.styles.split_button`.
 - `parallax-widgets`: `SpinButton` and `SpinButtonState` (GtkSpinButton): a number typed or stepped with − and +,
   React Aria's number field stepping (from the typed text, to the last whole step under an off-grid maximum), GTK's
   wrap and digits, the spin button keys, the spin button node on the focused entry; `theme.styles.spin_button`.
@@ -45,15 +47,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   pages out of view at rest not built (no tab stops), dots following the position; `theme.styles.carousel`.
 - `parallax-widgets`: `TimeDial`, `TimeDialState` and `DialMode` (Flutter's Material 3 time picker dial): hour and
   minute toggles, AM/PM, a clock face picked by tap (minutes round to five) or drag, a 24-hour inner ring, the hour
-  pick moving on to the minutes, arrow, Page Up/Down and Enter keys, a slider node per mode; `theme.styles.time_dial`.
+  pick moving on to the minutes, arrow (mirrored right to left), Home/End, Page Up/Down, Enter and Space keys, a
+  slider node per mode, the hand turning on `motion.dial`, `set_time` and `set_mode` given a transition;
+  `theme.styles.time_dial`.
 - `examples/widgets`: the Catalogue's `time` page, the dial at 09:30 on a 12-hour clock (`m3-time`).
 - `parallax-widgets`: `NavigationDrawer` and `NavigationDrawerItem` (Material 3's navigation drawer content):
   destinations with icon, label and badge text, section headlines and dividers, the selected pill, Up/Down/Home/End
-  moving focus and Enter/Space selecting, a navigation landmark of tabs; shown modally in a start-edge `Dialog`
-  sheet; `theme.styles.navigation_drawer`.
+  moving focus and Enter/Space selecting, a navigation landmark of tab lists (each headline a group with its own
+  list); shown modally in a `Dialog` sheet from the start edge; `theme.styles.navigation_drawer`.
 - `parallax-widgets`: `SearchBar` (Material 3's search bar): a pill around the app's `TextField` (drawn borderless),
   a drawn magnifier that focuses it, trailing elements, `on_submit` with the query, the field read as a search box;
   `theme.styles.search_bar`. No suggestions view yet.
+- `parallax-widgets`: `MotionTokens::fast_spatial` (a press or toggle's shape change; Matter: Compose's FastSpatial
+  spring 0.6 / 800) and `MotionTokens::dial` (a time dial's hand; Flutter's 200 ms `standardEasing`).
 - `parallax-widgets`: `MotionTokens::dialog`: a dialog's or sheet's open and close, apart from popups' (`None`, the
   default, keeps `open` and `close`).
 - `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
