@@ -15,6 +15,7 @@ renders), report-<appearance>.json with every number, a summary table on stdout.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -94,10 +95,19 @@ def density(backend):
     return int(out.split()[-1]) / 160
 
 
-# `ro.hardware` of virtual Android devices, as crates/android/src/backend.rs's EMULATOR_HARDWARE: there our renderer
-# takes GL first, whose surface is RGB 565 (docs/known-gaps.md), so the reference is compared as that depth shows it.
-# To add a device: a value here and there.
-EMULATOR_HARDWARE = {"ranchu", "goldfish", "cutf_cvm", "vsoc", "vbox86"}
+# `ro.hardware` of virtual Android devices, read from crates/android/src/backend.rs's EMULATOR_HARDWARE (the one
+# source): there our renderer takes GL first, whose surface is RGB 565 (docs/known-gaps.md), so the reference is
+# compared as that depth shows it. To add a device, add it there.
+def emulator_hardware(source):
+    """The quoted values of `const EMULATOR_HARDWARE: [&str; N] = [...]` in Rust `source`."""
+    found = re.search(r"const EMULATOR_HARDWARE: \[&str; \d+\] = \[(.*?)\];", source, re.S)
+    if found is None:
+        raise RuntimeError("crates/android/src/backend.rs: no EMULATOR_HARDWARE array")
+    return set(re.findall(r'"([^"]+)"', found.group(1)))
+
+
+with open(os.path.join(REPO, "crates", "android", "src", "backend.rs")) as backend_rs:
+    EMULATOR_HARDWARE = emulator_hardware(backend_rs.read())
 
 
 def depth(backend):
@@ -157,27 +167,29 @@ def shoot(backend, rows, app, appearance, run, page_args, per_point=1.0):
     checks = wc.Run(backend, {"nodes": [], "checks": []})
     base = list(backend.args)
     shots = {}
-    for row in rows:
-        page = row.get("page", "gallery")
-        ours = page_args is None
-        backend.args = base + ([] if ours or page == "gallery" else page_args(page))
+    try:
+        for row in rows:
+            page = row.get("page", "gallery")
+            ours = page_args is None
+            backend.args = base + ([] if ours or page == "gallery" else page_args(page))
+            backend.stop()
+            backend.launch()
+            # A reference app settles on the row's first crop (a dialog page's root sits under the dialog's window).
+            first = row["screen"] if ours else row["settle"]
+            if checks.settle([{"id": first}], seconds=30):
+                raise RuntimeError(f"{app}: no {first} after launch")
+            steps = ([[backend.open_verb, row["screen"]]] + row["steps"]) if ours else \
+                [step for step in row["steps"] if step[0] == "shot"]
+            for step in steps:
+                name = None
+                if step[0] == "shot":
+                    name, step = step[1], ["shot", f"presets/{app}-{appearance}-{run}-{step[1]}"]
+                checks.perform(step)
+                if name:
+                    shots[name] = checks.shots[step[1]]
+    finally:
         backend.stop()
-        backend.launch()
-        # A reference app settles on the row's first crop (a dialog page's root sits under the dialog's window).
-        first = row["screen"] if ours else row["settle"]
-        if checks.settle([{"id": first}], seconds=30):
-            raise RuntimeError(f"{app}: no {first} after launch")
-        steps = ([[backend.open_verb, row["screen"]]] + row["steps"]) if ours else \
-            [step for step in row["steps"] if step[0] == "shot"]
-        for step in steps:
-            name = None
-            if step[0] == "shot":
-                name, step = step[1], ["shot", f"presets/{app}-{appearance}-{run}-{step[1]}"]
-            checks.perform(step)
-            if name:
-                shots[name] = checks.shots[step[1]]
-    backend.stop()
-    backend.args = base
+        backend.args = base
     for shot in shots.values():
         shot["api"] = backend.api
         shot["frame"] = pixel_frame(backend.api, shot["nodes"], png_width(shot["path"]),
@@ -190,8 +202,15 @@ def rows_for(table, ref):
     reference apps show) runs only against one of them. A crop's shot is its `shot` (the Gallery's `rest` when
     absent)."""
     rows = [row for row in table["shots"] if ref in row.get("refs", [ref])]
-    crops = [crop for crop in table["crops"] if crop.get("shot", "rest") in {row["name"] for row in rows}]
-    settle = lambda row: next(c["id"] for c in crops if c.get("shot", "rest") == row["name"])
+    names = {row["name"] for row in rows}
+    crops = [{**crop, "shot": crop.get("shot", "rest")} for crop in table["crops"]]
+    crops = [crop for crop in crops if crop["shot"] in names]
+
+    def settle(row):
+        first = next((c["id"] for c in crops if c["shot"] == row["name"]), None)
+        if first is None:
+            raise RuntimeError(f"gallery.json: shot row {row['name']!r} has no crops (a crop names it in `shot`)")
+        return first
     return [{**row, "settle": settle(row)} for row in rows], crops
 
 
@@ -247,7 +266,7 @@ def noise(runs, crops):
     """Run 1 against every later run, per crop: the worst of each metric over the runs."""
     out = {}
     for crop in crops:
-        shot = crop.get("shot", "rest")
+        shot = crop["shot"]
         seen = [m for run in runs[1:] if (m := compare(runs[0][shot], run[shot], crop))]
         ssims = [m["ssim"] for m in seen if m["ssim"] is not None]
         if seen:
@@ -366,7 +385,7 @@ def main(argv):
         parity = {}
         for crop in crops:
             diff = os.path.join(wc.OUT, "presets", f"diff-{args.ref}-{args.appearance}-{crop['id']}.png")
-            shot = crop.get("shot", "rest")
+            shot = crop["shot"]
             m = compare(ours[0][shot], refs[0][shot], crop, diff, bits)
             if m is not None:
                 parity[crop["id"]] = m
@@ -457,6 +476,16 @@ def selftest():
                             ("no reference app: the Gallery only", None, (["rest"], ["g"]))]:
         rows, crops = rows_for(table, ref)
         check(f"rows_for {name}", ([r["name"] for r in rows], [c["id"] for c in crops]), want)
+    check("rows_for gives every crop its shot", [c["shot"] for c in rows_for(table, "compose")[1]], ["rest", "actions"])
+    try:
+        rows_for({"shots": [{"name": "rest"}, {"name": "bare"}], "crops": [{"id": "g"}]}, None)
+        check("rows_for a shot row with no crops", "no error", "an error")
+    except RuntimeError as error:
+        check("rows_for a shot row with no crops", "'bare' has no crops" in str(error), True)
+    check("emulator_hardware reads the Rust array",
+          emulator_hardware('const EMULATOR_HARDWARE: [&str; 2] = [\n    "ranchu", // emulator\n    "vbox86",\n];'),
+          {"ranchu", "vbox86"})
+    check("EMULATOR_HARDWARE read from backend.rs", "ranchu" in EMULATOR_HARDWARE, True)
     check("OPTION_ARGS android", OPTION_ARGS["android"]("matter", "dark"),
           ["--es", "look", "matter", "--es", "appearance", "dark"])
     check("OPTION_ARGS idb", OPTION_ARGS["idb"]("liquid27", "light"), ["--look", "liquid27", "--appearance", "light"])

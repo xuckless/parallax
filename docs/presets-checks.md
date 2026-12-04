@@ -17,7 +17,7 @@ reference apps named in `refs` start on that page (the `REFAPPS` row's `page` ar
 Each crop names its `shot`; a run plays only its `--ref`'s rows (`rows_for`), each in a fresh launch.
 
 **Display depth.** On an Android emulator our renderer takes GL, whose surface is RGB 565
-([known-gaps.md](known-gaps.md)); `depth` reads `ro.hardware` (the `EMULATOR_HARDWARE` set, as the backend's) and
+([known-gaps.md](known-gaps.md)); `depth` reads `ro.hardware` (the `EMULATOR_HARDWARE` set, read from [backend.rs](../crates/android/src/backend.rs)) and
 parity compares both crops at 5, 6 and 5 bits (shot-diff `--depth`), since 565 alone costs mean ΔE00 1.9 in dark.
 
 A `shot` is shot-diff's stable capture (Playwright's rule) of the backend's screen, then the nodes' bounds. Crops are
