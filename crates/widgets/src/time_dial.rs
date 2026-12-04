@@ -69,6 +69,7 @@ const DIAL_TOP: f32 = 28.;
 
 /// Whether the dial picks the hour or the minute (Flutter's `_HourMinuteMode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DialMode {
     /// The hour: 12 on a 12-hour clock, 24 on two rings on a 24-hour clock.
     #[default]
@@ -80,6 +81,7 @@ pub enum DialMode {
 /// What a [`TimeDial`] asks its labeler to name ([`TimeDial::labels`]); English (Flutter's `MaterialLocalizations`)
 /// until set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TimeDialLabel {
     /// The hour toggle's and the hour dial's name: "Select hours" (`timePickerHourModeAnnouncement`).
     HourModeAnnouncement,
