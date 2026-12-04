@@ -11,15 +11,26 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - `parallax-widgets`: `TabBarShape` and `NavMetrics::tab_bar_shape`: a bottom `TabBar` is `Docked` (as before, the
   default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
+- `parallax-widgets`: `ButtonVariant::Elevated`, `ButtonVariant::Fab` (a floating action button) and
+  `ButtonVariant::Chip` (assist, filter, input and suggestion chips; `selected` fills it), each a colour row every
+  look gets and styles in its sheet.
 
 ### Changed
 
+- `parallax-presets`: the Matter look is measured from Compose Material 3 (1.5.0) on the Android emulator: with no
+  OS accent it draws Compose's baseline scheme (`ColorLightTokens`/`ColorDarkTokens`) instead of one generated from
+  the baseline seed; buttons, chips, FABs, switches, sliders, cards, menus, dialogs, sheets, the navigation bar and
+  list rows take the measured sizes and colours, and the switch and sheet the springs fitted to Compose's recorded
+  motion; a held button no longer morphs its corner ([presets-matter.md](docs/presets-matter.md)).
+- `parallax-widgets`: a `Button` with only an icon is a square of its control height (an icon button).
 - `parallax-presets`: the liquid27 (iOS 27) and laptop-liquid27 (macOS 27) looks are measured from the OS's own
   controls: sizes, colours, corners, glass and motion ([presets-liquid27.md](docs/presets-liquid27.md),
   [presets-laptop-liquid27.md](docs/presets-laptop-liquid27.md)). liquid27's tab bar is the floating glass capsule.
 
 ### Fixed
 
+- `parallax-widgets`: a `Slider` whose look cuts the track with a gap (`parts.track.gap`) now paints the track pieces
+  with the `SliderPart::Track` style's fill, as an uncut track does.
 - `parallax-widgets`: a `Switch` thumb wider than the track's inside height stays inside the track.
 - `examples/native-view`: no abort on macOS at launch or on a press over the native view.
 

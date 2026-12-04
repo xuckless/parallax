@@ -1,48 +1,166 @@
-// Values ported from androidx/androidx compose/material3/material3 (tokens/*.kt, MotionScheme.kt) @ 76990c62. Copyright The
+// Values ported from androidx/androidx compose/material3/material3 (tokens/*.kt, MotionScheme.kt) @ 76990c62 and @ 5086ec67 (material3 1.5.0). Copyright The
 // Android Open Source Project. Apache-2.0, see third_party/androidx/LICENSE.
 
 //! Matter's theme sheets: shapes, sizes and state colours per widget part. Values: Compose `material3` tokens
-//! (`ShapeTokens`, `MenuTokens`, `DialogTokens`, `SliderTokens`, `SwitchTokens`; third_party/androidx/PORTED.md).
-//! To add a row: a `.part` or `.part_state` line in the widget's sheet. A value with no token source is a constant
-//! with a `// measure:` comment.
+//! (`ShapeTokens`, `MenuTokens`, `DialogTokens`, `SliderTokens`, `SwitchTokens`, `FabBaselineTokens`,
+//! `AssistChipTokens`, `FilterChipTokens`, `FilledCardTokens`, `SheetBottomTokens`, `NavigationBarTokens`;
+//! third_party/androidx/PORTED.md), each checked against the Compose reference app on the emulator; "measured" marks
+//! a value read from it (docs/presets-matter.md). To add a row: a `.part` or `.part_state` line in the widget's sheet.
 
 use super::colors::hsla as color;
 use material_colors::scheme::Scheme;
 use parallax::gpui::{Styled, px};
 use parallax::widgets::{
     ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, MenuPart, Presentation,
-    ProgressPart, SegmentedPart, SliderPart, State, TabBarPart, TabsPart, ThemeStyles, ToastPart,
-    TogglePart, TooltipPart, text_field::TextFieldPart,
+    ProgressPart, SegmentedPart, SliderPart, State, StateStyle, TabBarPart, TabsPart, ThemeStyles,
+    ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
 };
 
 pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
     let mut s = ThemeStyles::default();
-    // Shapes: ShapeTokens CornerFull, CornerExtraSmall (4), CornerMedium (12), CornerExtraLarge (28).
+    let on_surface = color(scheme.on_surface);
+    // Disabled containers and outlines: on-surface at 12 %; disabled labels at 38 % (measured E7E1E8 / E3DCE4).
+    let disabled_fill = color(scheme.surface).blend(on_surface.opacity(0.12));
+    let disabled_label = on_surface.opacity(0.38);
+    let none = parallax::gpui::transparent_black();
+    // Shapes: ShapeTokens CornerFull, CornerExtraSmall (4), CornerSmall (8), CornerMedium (12), CornerLarge (16),
+    // CornerExtraLarge (28).
     s.button = s
         .button
-        .all(|s| s.part(ButtonPart::Surface, |s| s.rounded_full()))
+        .all(|s| {
+            // The ring is a shadow outside the button (`parts.ring`), so the root keeps no room for it: the hit box
+            // is the button, at least 48 (measured: Compose's node is the 40 high button in a 48 touch box).
+            s.part(ButtonPart::Root, |s| s.border_0())
+                .part(ButtonPart::Surface, |s| s.rounded_full())
+                .part_state(ButtonPart::Surface, State::Disabled, |s| {
+                    s.bg(disabled_fill).text_color(disabled_label)
+                })
+        })
+        // OutlinedButton: OutlineVariant (measured CAC4D0), not Outline.
         .variant(ButtonVariant::Outline, |s| {
             s.part(ButtonPart::Surface, |s| {
-                s.border_1().border_color(colors.input)
+                s.border_1()
+                    .border_color(colors.border)
+                    .text_color(colors.primary)
+            })
+        })
+        // TextButton: the primary colour, 12 a side (TextButtonContentPadding; measured 62 dp for "Ghost").
+        .variant(ButtonVariant::Ghost, |s| {
+            s.part(ButtonPart::Surface, |s| {
+                s.px(px(12.)).text_color(colors.primary)
+            })
+            .part_state(ButtonPart::Surface, State::Disabled, |s| s.bg(none))
+        })
+        // ElevatedButton: SurfaceContainerLow with a primary label (measured F7F2FA).
+        .variant(ButtonVariant::Elevated, |s| {
+            s.part(ButtonPart::Surface, |s| {
+                s.bg(color(scheme.surface_container_low))
+                    .border_color(color(scheme.surface_container_low))
+                    .text_color(colors.primary)
+            })
+        })
+        // FabPrimaryTokens (1.5: the container is PrimaryContainer, measured EADDFF / 21005D), CornerLarge 16
+        // (measured 15.6 on the 56 FAB).
+        .variant(ButtonVariant::Fab, |s| {
+            s.part(ButtonPart::Surface, |s| {
+                s.rounded(px(16.))
+                    .bg(color(scheme.primary_container))
+                    .border_color(color(scheme.primary_container))
+                    .text_color(color(scheme.on_primary_container))
+            })
+        })
+        // Chips: 32 high (ControlSize::Small), CornerSmall 8 (measured 7.8), OutlineVariant 1 (measured CAC4D0);
+        // selected: SecondaryContainer, no outline (measured E8DEF8); disabled: outline on-surface 12 %.
+        .variant(ButtonVariant::Chip, |s| {
+            s.part(ButtonPart::Surface, |s| {
+                s.rounded(px(8.))
+                    .border_1()
+                    .border_color(colors.border)
+                    .text_color(color(scheme.on_surface_variant))
+            })
+            .part_state(ButtonPart::Surface, State::Selected, |s| {
+                s.bg(color(scheme.secondary_container))
+                    .border_color(color(scheme.secondary_container))
+                    .text_color(color(scheme.on_secondary_container))
+            })
+            .part_state(ButtonPart::Surface, State::Disabled, |s| {
+                s.bg(none).border_color(on_surface.opacity(0.12))
             })
         });
+    // SwitchTokens: unselected track SurfaceContainerHighest with a 2 Outline border and an Outline handle
+    // (measured E6E0E9 / 79747E).
+    let (primary, outline) = (colors.primary, color(scheme.outline));
     s.switch = s
         .switch
-        .part(TogglePart::Indicator, |s| s.rounded_full())
-        .part(TogglePart::Thumb, |s| s.rounded_full());
+        .part(TogglePart::Indicator, |s| {
+            s.rounded_full()
+                .border_2()
+                .border_color(outline)
+                .bg(color(scheme.surface_container_highest))
+        })
+        .part_state(TogglePart::Indicator, State::Checked, |s| {
+            s.border_color(primary).bg(primary)
+        })
+        .part_state(TogglePart::Indicator, State::Disabled, |s| {
+            s.border_color(on_surface.opacity(0.12)).bg(disabled_fill)
+        })
+        .part(TogglePart::Thumb, |s| s.rounded_full().bg(outline))
+        .part_state(TogglePart::Thumb, State::Checked, |s| {
+            s.bg(color(scheme.on_primary))
+        })
+        .part_state(TogglePart::Thumb, State::Disabled, |s| {
+            s.bg(color(scheme.surface))
+        });
+    // CheckboxTokens / RadioButtonTokens: a 2 OnSurfaceVariant outline, Primary when on (the check box then fills
+    // solid); disabled at on-surface 38 %. Labels are Compose's default `Text`, bodyLarge 16 / 24 (measured: "Off"
+    // 24 high, "Unchecked" 83 wide).
+    let variant = color(scheme.on_surface_variant);
+    let label = |s: StateStyle| s.text_size(px(16.)).line_height(px(24.));
+    s.switch = s.switch.part(TogglePart::Label, label);
     s.checkbox = s
         .checkbox
-        .part(TogglePart::Indicator, |s| s.rounded(px(2.)));
+        .part(TogglePart::Indicator, |s| {
+            s.rounded(px(2.)).border_2().border_color(variant)
+        })
+        .part_state(TogglePart::Indicator, State::Checked, |s| {
+            s.border_color(primary)
+        })
+        .part_state(TogglePart::Indicator, State::Mixed, |s| {
+            s.border_color(primary)
+        })
+        .part_state(TogglePart::Indicator, State::Disabled, |s| {
+            s.border_color(disabled_label)
+        })
+        .part(TogglePart::Label, label);
+    s.radio = s
+        .radio
+        .part(TogglePart::Indicator, |s| {
+            s.border_2().border_color(variant)
+        })
+        .part_state(TogglePart::Indicator, State::Checked, |s| {
+            s.border_color(primary)
+        })
+        .part_state(TogglePart::Indicator, State::Disabled, |s| {
+            s.border_color(disabled_label)
+        })
+        .part(TogglePart::Label, label);
     // SliderTokens: the handle's 4 x 44 is `parts.track.thumb_width` and `slider_thumb`; it narrows to 2 pressed.
+    // Inactive track SecondaryContainer (measured E8DEF8).
+    let inactive = color(scheme.secondary_container);
     s.slider = s
         .slider
-        .part(SliderPart::Track, |s| s.rounded_full())
+        .part(SliderPart::Track, |s| s.rounded_full().bg(inactive))
+        // Disabled: the inactive track on-surface 12 % (measured E3DCE4), the active one 38 %.
+        .part_state(SliderPart::Track, State::Disabled, |s| {
+            s.bg(on_surface.opacity(0.12))
+        })
+        .part_state(SliderPart::Range, State::Disabled, |s| s.bg(disabled_label))
         .part(SliderPart::Range, |s| s.rounded_full())
         .part(SliderPart::Thumb, |s| s.rounded_full())
         .part_state(SliderPart::Thumb, State::Pressed, |s| s.w(px(2.)));
     s.progress = s
         .progress
-        .part(ProgressPart::Track, |s| s.rounded_full())
+        .part(ProgressPart::Track, |s| s.rounded_full().bg(inactive))
         .part(ProgressPart::Indicator, |s| s.rounded_full());
     // Outlined text field: radius 4, outline 1 -> 3 focused (OutlinedTextFieldTokens), TextFieldDefaults MinHeight 56.
     s.text_field = s
@@ -62,19 +180,65 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
         })
         .part_state(TextFieldPart::Field, State::Invalid, |s| {
             s.border_color(colors.danger)
+        })
+        // Supporting and error text: bodySmall 12, 16 in from the field's edge (measured).
+        .part(TextFieldPart::HelperText, |s| {
+            s.text_size(px(12.)).pl(px(16.))
+        })
+        .part(TextFieldPart::ErrorText, |s| {
+            s.text_size(px(12.)).pl(px(16.))
+        })
+        // Disabled: no fill, the outline at on-surface 12 % (measured E3DCE4).
+        .part_state(TextFieldPart::Field, State::Disabled, |s| {
+            s.bg(none).border_color(on_surface.opacity(0.12))
         });
+    // MenuTokens: CornerExtraSmall, SurfaceContainer, no outline; Menu.kt: 8 above and below the items
+    // (DropdownMenuVerticalPadding), 112 at least (measured 116.6 for "Send feedback"), items 48 high and 12 a side.
     s.menu = s
         .menu
-        .part(MenuPart::Surface, |s| s.rounded(px(4.)))
-        .part(MenuPart::Item, |s| s.h(px(48.))); // Menu.kt DropdownMenuItemDefaultMinHeight
-    s.dialog = s.dialog.variant(Presentation::Center, |s| {
-        s.part(DialogPart::Surface, |s| {
-            s.rounded(px(28.))
-                .p(px(24.))
-                .bg(color(scheme.surface_container_high))
+        .part(MenuPart::Surface, |s| {
+            s.rounded(px(4.))
+                .py(px(8.))
+                .min_w(px(112.))
+                .border_color(none)
+                .bg(color(scheme.surface_container))
         })
+        .part(MenuPart::Item, |s| s.h(px(48.)).px(px(12.)))
+        // Labels 14 / 20 (measured: "Send feedback" 92 wide, 20 high). M3 rows keep no check column: it shows only
+        // on a checked row.
+        .part(MenuPart::ItemLabel, |s| {
+            s.text_size(px(14.)).line_height(px(20.))
+        })
+        .part(MenuPart::Check, |s| s.hidden())
+        .part_state(MenuPart::Check, State::Checked, |s| s.flex());
+    s.dialog = s
+        .dialog
+        .variant(Presentation::Center, |s| {
+            s.part(DialogPart::Surface, |s| {
+                s.rounded(px(28.))
+                    .p(px(24.))
+                    .border_color(none)
+                    .bg(color(scheme.surface_container_high))
+            })
+        })
+        // SheetBottomTokens: CornerExtraLargeTop 28, SurfaceContainerLow.
+        .variant(
+            Presentation::Sheet(parallax::widgets::Placement::Bottom),
+            |s| {
+                s.part(DialogPart::Surface, |s| {
+                    s.rounded_t(px(28.))
+                        .border_color(none)
+                        .bg(color(scheme.surface_container_low))
+                })
+            },
+        );
+    // FilledCardTokens (Compose's default `Card`): CornerMedium 12, SurfaceContainerHighest, no outline
+    // (measured E6E0E9, 11.7).
+    s.card = s.card.part(CardPart::Root, |s| {
+        s.rounded(px(12.))
+            .border_color(none)
+            .bg(color(scheme.surface_container_highest))
     });
-    s.card = s.card.part(CardPart::Root, |s| s.rounded(px(12.)));
     let inverse = color(scheme.inverse_surface);
     let on_inverse = color(scheme.inverse_on_surface);
     s.tooltip = s.tooltip.part(TooltipPart::Surface, |s| {
@@ -83,14 +247,27 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
     s.toast = s.toast.part(ToastPart::Surface, |s| {
         s.rounded(px(4.)).bg(inverse).text_color(on_inverse)
     });
-    s.tab_bar = s.tab_bar.part(TabBarPart::Indicator, |s| {
-        s.rounded_full().bg(color(scheme.secondary_container))
-    });
+    // NavigationBarTokens: SurfaceContainer (measured F3EDF7), the active indicator SecondaryContainer and Full.
+    s.tab_bar = s
+        .tab_bar
+        .part(TabBarPart::Root, |s| s.bg(color(scheme.surface_container)))
+        .part(TabBarPart::Indicator, |s| {
+            s.rounded_full().bg(color(scheme.secondary_container))
+        });
     s.tabs = s
         .tabs
         .part(TabsPart::Indicator, |s| s.h(px(3.)).rounded_t(px(3.)));
-    s.segmented = s.segmented.part(SegmentedPart::Track, |s| {
-        s.rounded_full().border_1().border_color(colors.input)
-    });
+    // OutlinedSegmentedButtonTokens: a Full capsule with a 1 Outline border (measured 79747E), the selected segment
+    // SecondaryContainer edge to edge (measured E8DEF8): the thumb is flat, clipped by the capsule.
+    s.segmented = s
+        .segmented
+        .part(SegmentedPart::Track, |s| {
+            s.rounded_full().border_1().border_color(colors.input)
+        })
+        .part(SegmentedPart::Thumb, |s| {
+            s.rounded(px(0.))
+                .bg(color(scheme.secondary_container))
+                .shadow(Vec::new())
+        });
     s
 }
