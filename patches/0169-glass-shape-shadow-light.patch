@@ -1,0 +1,606 @@
+Glass cut from a drawn shape, its shadow and its light: the rest of the owner's glass mode, with a clean default.
+
+What: `BackdropMaterial` gains a row: `shadow` (the soft shadow glass casts around its edge, dropped a little below
+it; 0 keeps every existing look shadowless), `light_x`/`light_y` (where the light comes from, per material, blended
+across a group like the rest; default the old constant (-0.5, -0.86)) and `shape` (a drawn shape's id). New
+`BackdropShape::from_coverage(w, h, alpha)` builds a signed distance field with its gradient from a coverage mask
+(the owner's `edt` + `sdf`), and `Window::paint_backdrop_shape(bounds, material, shape)` paints glass cut from it,
+the field stretched over the bounds. `BackdropMaterial::glass()` drops its bezel to 0: clean glass, a flat sheet with
+a bright edge, as the owner chose. wgpu: group 3 binds a run's drawn shape (Rgba32Float, read with textureLoad and
+blended in the shader), the shader takes the light from the row, draws the shadow outside the glass (`plain *= 1 -
+shadow`) and under it, and the vertex area grows 48 px when a shadow is set. PaintBackdrop grows to 264 bytes; the
+Metal and HLSL structs carry the new row but do not read it yet (Metal follows).
+
+Ported from the owner's glass shader (private) (`shader.ts`: `uShape` in `field`, the `shadow` term of `hit`,
+`uLightDir`; `engine.ts`: `edt`, `sdf`); the Parallax owner's own code, contributed under Apache-2.0.
+
+Why a patch: the material layout and the renderers' backdrop shaders are GPUI's own (patches 0150 to 0158), and a
+custom material (0154) cannot bind its own texture. One drawn shape per draw run.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
+index 0e1fec7..3b63152 100644
+--- a/gpui-pre-apple/src/material.metal
++++ b/gpui-pre-apple/src/material.metal
+@@ -33,6 +33,7 @@ struct BackdropMaterialRows {
+   packed_float4 morph;      // the rect it morphs from: x, y (from the bounds' origin), width, height
+   packed_float4 morph_mask; // morph radius, morph progress, mask alpha at start, at end
+   packed_float4 mask;       // mask start x, y, end x, y (from the bounds' origin)
++  packed_float4 light;      // shadow, light x, light y, drawn shape id bits (patch 0160; not read here yet)
+ };
+ 
+ struct BackdropGroup {
+diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
+index 7821ebc..cae665d 100644
+--- a/gpui-pre-apple/src/metal_backdrop.rs
++++ b/gpui-pre-apple/src/metal_backdrop.rs
+@@ -518,7 +518,7 @@ fn draw_materials(
+     uniforms: &BackdropUniforms,
+     backdrops: Range<usize>,
+ ) {
+-    // SAFETY: the scene's backdrops were written to `instances` with the shader's layout (248-byte rows, checked
++    // SAFETY: the scene's backdrops were written to `instances` with the shader's layout (264-byte rows, checked
+     // by the tests), the uniforms are copied by Metal, and the pyramid lives in the renderer past the frame.
+     unsafe {
+         encoder.setVertexBuffer_offset_atIndex(
+diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
+index 595da21..8e822c5 100644
+--- a/gpui-pre-wgpu/src/shaders_material.wgsl
++++ b/gpui-pre-wgpu/src/shaders_material.wgsl
+@@ -16,7 +16,7 @@
+ //
+ // Lengths are device pixels, y down. A `PaintBackdrop` record (248 bytes; `material.rs` pins the layout) is read
+ // in rows of four words at these word offsets:
+-const BACKDROP_WORDS: u32 = 62u;
++const BACKDROP_WORDS: u32 = 66u;
+ const ROW_HEAD: u32 = 0u; // order, tier and corner shape
+ const ROW_BOUNDS: u32 = 2u;
+ const ROW_CONTENT_MASK: u32 = 6u;
+@@ -30,7 +30,8 @@ const ROW_GLOW: u32 = 38u; // x, y (from the bounds' origin), radius, intensity
+ const ROW_MORPH: u32 = 42u; // the rect it morphs from: x, y (from the bounds' origin), width, height
+ const ROW_MORPH_MASK: u32 = 46u; // morph radius, morph progress, mask alpha at start, at end
+ const ROW_MASK: u32 = 50u; // mask start x, y, end x, y (from the bounds' origin)
+-const ROW_GROUP: u32 = 54u; // group id, merge, member, members
++const ROW_LIGHT: u32 = 54u; // shadow, light x, light y, drawn shape id (patch 0160)
++const ROW_GROUP: u32 = 58u; // group id, merge, member, members
+ 
+ // Where the pyramid sits in the frame and how much of it holds the capture. For the build mode it describes the
+ // level read.
+@@ -49,10 +50,24 @@ struct BackdropCapture {
+ @group(2) @binding(0) var t_pyramid: texture_2d<f32>;
+ @group(2) @binding(1) var s_pyramid: sampler;
+ @group(2) @binding(2) var<uniform> capture: BackdropCapture;
++// The drawn shape this draw's glass is cut from (patch 0160, the source's `uShape`): distance (texels), gradient.
++// Float32 texels are not filterable everywhere, so it is read with textureLoad and blended here.
++@group(3) @binding(0) var t_shape: texture_2d<f32>;
++
++fn shape_field(uv: vec2<f32>) -> vec4<f32> {
++    let size = vec2<i32>(textureDimensions(t_shape));
++    let q = uv * vec2<f32>(size) - 0.5;
++    let i = vec2<i32>(floor(q));
++    let f = q - floor(q);
++    let hi = size - 1;
++    let a = textureLoad(t_shape, clamp(i, vec2<i32>(0), hi), 0);
++    let b = textureLoad(t_shape, clamp(i + vec2<i32>(1, 0), vec2<i32>(0), hi), 0);
++    let c = textureLoad(t_shape, clamp(i + vec2<i32>(0, 1), vec2<i32>(0), hi), 0);
++    let d = textureLoad(t_shape, clamp(i + vec2<i32>(1, 1), vec2<i32>(0), hi), 0);
++    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
++}
+ 
+ const MATERIAL_TIER_FULL: u32 = 2u;
+-// The light every pane shares (the source's default `lightDir`).
+-const LIGHT_DIRECTION: vec2<f32> = vec2<f32>(-0.5, -0.86);
+ const LUMA: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
+ // How far the glow's colour spreads across the rim (the source's default `uSpectrum`).
+ const GLOW_SPECTRUM: f32 = 0.4;
+@@ -106,7 +121,9 @@ fn vs_backdrop(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) i
+     let merge = bitcast<f32>(group.y);
+     let shape = member_shape(instance_id);
+     // Its shape, grown by a pixel of edge and by how far the union of n members can bulge past the nearest: merge × ln n.
+-    let grow = merge * log(f32(max(group.w, 1u))) + 1.0;
++    // A shadow reaches 48 px past the edge (the source's smoothstep(48, 18, d)).
++    let shadow_reach = select(0.0, 48.0, backdrop_row(instance_id, ROW_LIGHT).x > 0.0);
++    let grow = merge * log(f32(max(group.w, 1u))) + 1.0 + shadow_reach;
+     let area = Bounds(shape.bounds.xy - grow, shape.bounds.zw + 2.0 * grow);
+     let unit_vertex = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
+     let clipped = clip_to_mask(unit_vertex, area, Bounds(mask.xy, mask.zw));
+@@ -208,6 +225,7 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+     var show = vec4<f32>(0.0);
+     var finish = vec4<f32>(0.0);
+     var tint = vec3<f32>(0.0);
++    var light = vec4<f32>(0.0);
+     var shown = 0.0;
+     var bloom = 0.0;
+     for (var k = 0u; k < members; k++) {
+@@ -216,7 +234,14 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+         let half_size = shape.bounds.zw * 0.5;
+         let local = p - shape.bounds.xy - half_size;
+         let radius = pick_corner_radius(local, Corners(shape.radii.x, shape.radii.y, shape.radii.z, shape.radii.w));
+-        let dg = sdg_box(local, half_size, radius, backdrop_words(j, ROW_HEAD).y >> 16u);
++        var dg = sdg_box(local, half_size, radius, backdrop_words(j, ROW_HEAD).y >> 16u);
++        if (backdrop_words(j, ROW_LIGHT).w != 0u) {
++            // The source's uShape: the drawn field stretched over the bounds, its distance in device px.
++            let uv = (p - shape.bounds.xy) / shape.bounds.zw;
++            let field = shape_field(uv);
++            let texels = vec2<f32>(textureDimensions(t_shape));
++            dg = vec3<f32>(field.x * shape.bounds.z / texels.x, field.yz);
++        }
+         let origin = backdrop_row(j, ROW_BOUNDS).xy;
+         let glow = backdrop_row(j, ROW_GLOW);
+         let r = p - origin - glow.xy;
+@@ -230,6 +255,7 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+             show *= rescale;
+             finish *= rescale;
+             tint *= rescale;
++            light *= rescale;
+             shown *= rescale;
+             dmin = dg.x;
+             nearest = k;
+@@ -244,6 +270,7 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+         optics += w * backdrop_row(j, ROW_OPTICS);
+         show += w * backdrop_row(j, ROW_SHOW);
+         finish += w * backdrop_row(j, ROW_FINISH);
++        light += w * vec4<f32>(backdrop_row(j, ROW_LIGHT).xyz, 0.0);
+         let hsla = backdrop_row(j, ROW_TINT);
+         tint += w * hsla_to_rgba(Hsla(hsla.x, hsla.y, hsla.z, hsla.w)).rgb;
+         // The mask: how much of the material shows along its gradient.
+@@ -263,12 +290,22 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+     show /= sum;
+     finish /= sum;
+     tint /= sum;
++    light /= sum;
+     shown /= sum;
+     g /= max(length(g), 1e-4);
+     let d = dmin - k_merge * log(sum);
+     let cov = clamp(0.5 - d, 0.0, 1.0);
++    // The source's shadow: soft, dropped a little along the gradient (down, below the glass), gone by 48 px; and a
++    // tight contact line where the edge is dark.
++    let shadow = clamp(
++        light.x * exp(-max(d - g.y * 8.0 + 2.0, 0.0) / 16.0) * smoothstep(48.0, 18.0, d)
++            + finish.y * 0.28 * exp(-max(d, 0.0) / 1.4),
++        0.0,
++        1.0,
++    ) * finish.w * shown;
+     if (cov <= 0.0) {
+-        return vec4<f32>(0.0);
++        // Outside: only the shadow, darkening what is behind (`plain *= 1 - shadow`).
++        return blend_color(vec4<f32>(0.0, 0.0, 0.0, 1.0), shadow);
+     }
+ 
+     let bezel = shape_row.x;
+@@ -319,7 +356,7 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+         dim = edge * (0.42 * exp(-s / 1.3) + 0.1 * exp(-s / (bz * 0.5 + 3.0)));
+ 
+         // The same normal lights the rim: two glints, a hairline on the edge, and a little Fresnel.
+-        let ld = normalize(LIGHT_DIRECTION);
++        let ld = normalize(select(vec2<f32>(-0.5, -0.86), light.yz, dot(light.yz, light.yz) > 1e-6));
+         let h1 = normalize(vec3<f32>(ld * 0.55, 2.0));
+         let h2 = normalize(vec3<f32>(-ld * 0.55, 2.0));
+         // A wide dome turns slowly, so it needs a tighter glint.
+@@ -358,7 +395,11 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+     // Stained glass filters light.
+     c = c * mix(vec3<f32>(1.0), tint, stain * cov) + add;
+     // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
+-    return blend_color(vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0), cov * opacity);
++    // The source's `mix(plain * (1 - shadow), glass, cov)` as one over: alpha a = 1 - (1 - cov·o)(1 - shadow).
++    let a_glass = cov * opacity;
++    let alpha = 1.0 - (1.0 - a_glass) * (1.0 - shadow);
++    let glass = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)) * a_glass / max(alpha, 1e-4);
++    return blend_color(vec4<f32>(glass, 1.0), alpha);
+ }
+ 
+ // --- backdrop pyramid and indirect frame --- //
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
+index d4a4cfd..053ad76 100644
+--- a/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
++++ b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
+@@ -20,6 +20,7 @@ use gpui::{DevicePixels, PrimitiveBatch, Scene, Size};
+ use std::hash::{Hash as _, Hasher as _};
+ use std::num::NonZeroU64;
+ use std::ops::Range;
++use std::collections::HashMap;
+ 
+ /// The material shader over each instance transport.
+ pub(super) const STORAGE_SHADERS: &str = concat!(
+@@ -123,6 +124,12 @@ struct Resources {
+     uniform_slots: u32,
+     pyramids: PyramidCache<Pyramid>,
+     indirect: Option<IndirectFrame>,
++    /// Group 3 (patch 0160): a drawn shape's distance field.
++    shape_layout: wgpu::BindGroupLayout,
++    /// Bound when a run's glass has no drawn shape.
++    no_shape: wgpu::BindGroup,
++    /// Uploaded drawn shapes by id, kept while frames paint them.
++    shapes: HashMap<u32, wgpu::BindGroup>,
+ }
+ 
+ /// The shared GPU pieces the backdrop pipelines bind beside their own.
+@@ -147,6 +154,8 @@ pub(super) struct BackdropRenderer {
+     target: Option<FrameTarget>,
+     /// Scratch kept across frames, so planning a frame allocates nothing once warm.
+     uniform_bytes: Vec<u8>,
++    /// Each backdrop's drawn shape id this frame (0 none), by its index in the scene.
++    shape_ids: Vec<u32>,
+ }
+ 
+ impl BackdropRenderer {
+@@ -186,6 +195,16 @@ impl BackdropRenderer {
+             _ => Resources::new(shared),
+         };
+         let resources = self.resources.insert(resources);
++        self.shape_ids.clear();
++        self.shape_ids
++            .extend(scene.backdrops.iter().map(|backdrop| backdrop.material.shape));
++        resources.shapes.retain(|id, _| scene.backdrop_shapes.iter().any(|shape| shape.id == *id));
++        for shape in &scene.backdrop_shapes {
++            if !resources.shapes.contains_key(&shape.id) {
++                let group = resources.shape_group(shared, shape.width, shape.height, &shape.texels);
++                resources.shapes.insert(shape.id, group);
++            }
++        }
+ 
+         // Each region's pyramid: the one that holds it, or one to capture into.
+         resources.pyramids.begin_frame();
+@@ -427,6 +446,14 @@ impl BackdropRenderer {
+         for (elements, group, offset) in self.runs(step) {
+             pass.set_bind_group(2, group, &[offset]);
+             let first = instances.first_instance + range.start;
++            // The run's drawn shape, bound as group 3: every member of a group reads it (the word and the panes that
++            // melt into it are one field). One drawn shape per run.
++            let id = (elements.clone())
++                .filter_map(|element| self.shape_ids.get(range.start as usize + element))
++                .copied()
++                .find(|id| *id != 0)
++                .unwrap_or(0);
++            pass.set_bind_group(3, resources.shapes.get(&id).unwrap_or(&resources.no_shape), &[]);
+             pass.draw(
+                 0..4,
+                 first + elements.start as u32..first + elements.end as u32,
+@@ -497,6 +524,20 @@ impl Resources {
+                 },
+             ],
+         });
++        let shape_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
++            label: Some("backdrop_shape_layout"),
++            entries: &[wgpu::BindGroupLayoutEntry {
++                binding: 0,
++                visibility: wgpu::ShaderStages::FRAGMENT,
++                ty: wgpu::BindingType::Texture {
++                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
++                    view_dimension: wgpu::TextureViewDimension::D2,
++                    multisampled: false,
++                },
++                count: None,
++            }],
++        });
++        let no_shape = shape_texture(shared, &shape_layout, 1, 1, &[[1e5, 0., 0., 1.]]);
+         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+             label: Some("backdrop_sampler"),
+             mag_filter: wgpu::FilterMode::Linear,
+@@ -521,6 +562,7 @@ impl Resources {
+                 Some(shared.globals_layout),
+                 Some(shared.instances_layout),
+                 Some(&layout),
++                Some(&shape_layout),
+             ],
+             immediate_size: 0,
+         });
+@@ -627,9 +669,16 @@ impl Resources {
+                 u64::from(shared.format.block_copy_size(None).unwrap_or(4)),
+             ),
+             indirect: None,
++            shape_layout,
++            no_shape,
++            shapes: HashMap::default(),
+         }
+     }
+ 
++    fn shape_group(&self, shared: &Shared<'_>, width: u32, height: u32, texels: &[[f32; 4]]) -> wgpu::BindGroup {
++        shape_texture(shared, &self.shape_layout, width, height, texels)
++    }
++
+     fn uniform_buffer(device: &wgpu::Device, stride: u64, slots: u32) -> wgpu::Buffer {
+         device.create_buffer(&wgpu::BufferDescriptor {
+             label: Some("backdrop_uniforms"),
+@@ -795,3 +844,49 @@ mod tests {
+         assert_eq!(std::mem::size_of::<CaptureParams>(), 32);
+     }
+ }
++
++/// Uploads a drawn shape's field (patch 0160) and binds it as group 3.
++fn shape_texture(
++    shared: &Shared<'_>,
++    layout: &wgpu::BindGroupLayout,
++    width: u32,
++    height: u32,
++    texels: &[[f32; 4]],
++) -> wgpu::BindGroup {
++    let size = wgpu::Extent3d {
++        width: width.max(1),
++        height: height.max(1),
++        depth_or_array_layers: 1,
++    };
++    let texture = shared.device.create_texture(&wgpu::TextureDescriptor {
++        label: Some("backdrop_shape"),
++        size,
++        mip_level_count: 1,
++        sample_count: 1,
++        dimension: wgpu::TextureDimension::D2,
++        format: wgpu::TextureFormat::Rgba32Float,
++        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
++        view_formats: &[],
++    });
++    if texels.len() as u64 == u64::from(size.width) * u64::from(size.height) {
++        shared.queue.write_texture(
++            texture.as_image_copy(),
++            bytemuck::cast_slice(texels),
++            wgpu::TexelCopyBufferLayout {
++                offset: 0,
++                bytes_per_row: Some(size.width * 16),
++                rows_per_image: None,
++            },
++            size,
++        );
++    }
++    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
++    shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
++        label: Some("backdrop_shape_group"),
++        layout,
++        entries: &[wgpu::BindGroupEntry {
++            binding: 0,
++            resource: wgpu::BindingResource::TextureView(&view),
++        }],
++    })
++}
+diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
+index 6b278f5..fd9e5c5 100644
+--- a/gpui-pre-windows/src/material.hlsl
++++ b/gpui-pre-windows/src/material.hlsl
+@@ -28,6 +28,7 @@ struct BackdropMaterial {
+     float4 morph;      // the rect it morphs from: x, y (from the bounds' origin), width, height
+     float4 morph_mask; // morph radius, morph progress, mask alpha at start, at end
+     float4 mask;       // mask start x, y, end x, y (from the bounds' origin)
++    float4 light;      // shadow, light x, light y, drawn shape id bits (patch 0160; not read here yet)
+ };
+ 
+ struct BackdropGroup {
+diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
+index 5c77b0c..030b16a 100644
+--- a/gpui-pre/src/material.rs
++++ b/gpui-pre/src/material.rs
+@@ -104,6 +104,16 @@ pub struct BackdropMaterial {
+     pub mask_end_x: f32,
+     /// Where the gradient ends, from the element's top edge.
+     pub mask_end_y: f32,
++    // Row 10 (patch 0160): shadow, light and the drawn shape.
++    /// Strength of the soft shadow the glass casts around its edge (the source's `shadow`): 0 none, 0.22 a pane's.
++    pub shadow: f32,
++    /// Where the light comes from, x (the source's `lightDir`; any length). Every edge faces it.
++    pub light_x: f32,
++    /// Where the light comes from, y (down is positive).
++    pub light_y: f32,
++    /// The drawn shape the glass is cut from ([`crate::Window::paint_backdrop_shape`] sets it); 0 for the element's
++    /// rounded rect.
++    pub shape: u32,
+ }
+ 
+ /// One `const fn` setter per field, so a look's material rows stay `const`. Add a row per new field.
+@@ -156,12 +166,17 @@ impl BackdropMaterial {
+         mask_start_y: 0.,
+         mask_end_x: 0.,
+         mask_end_y: 0.,
++        shadow: 0.,
++        light_x: -0.5,
++        light_y: -0.86,
++        shape: 0,
+     };
+ 
+-    /// The house finish (`widgets.ts`'s `GLASS`): a thin squircle bezel over frosted, milky, vivid glass.
++    /// The house finish (`widgets.ts`'s `GLASS`), clean as the owner chose it: no bezel (a flat sheet with a bright
++    /// edge), frosted, milky, vivid glass.
+     pub const fn glass() -> Self {
+         Self {
+-            bezel: 2.,
++            bezel: 0.,
+             depth: 10.,
+             frost: 18.,
+             milk: 0.24,
+@@ -201,6 +216,7 @@ impl BackdropMaterial {
+         morph_x: f32, morph_y: f32, morph_width: f32, morph_height: f32,
+         morph_radius: f32, morph: f32, mask_start: f32, mask_end: f32,
+         mask_start_x: f32, mask_start_y: f32, mask_end_x: f32, mask_end_y: f32,
++        shadow: f32, light_x: f32, light_y: f32,
+     }
+ 
+     /// Light from within, entering at `at` (from the element's top-left corner) and spreading `radius`, at
+@@ -271,6 +287,126 @@ impl BackdropMaterial {
+     }
+ }
+ 
++/// A drawn shape glass is cut from (patch 0160, the source's `glass.shape`): a signed distance field over the
++/// element's bounds, device pixels, negative inside, with its unit gradient. Build one from a coverage mask
++/// ([`BackdropShape::from_coverage`]) and paint it with [`crate::Window::paint_backdrop_shape`].
++#[derive(Debug)]
++pub struct BackdropShape {
++    /// Stable for the shape's life: renderers keep its texture by it.
++    pub id: u32,
++    /// Texels across.
++    pub width: u32,
++    /// Texels down.
++    pub height: u32,
++    /// Distance (px), gradient x, gradient y, 1; row by row.
++    pub texels: Vec<[f32; 4]>,
++}
++
++impl BackdropShape {
++    /// Ported from the owner's glass shader (private), `engine.ts` `sdf`: the signed distance (px, negative inside)
++    /// of a coverage mask (0 to 255, row by row). Edge pixels use their coverage for sub-pixel accuracy, two light
++    /// blurs take the pixel stair-steps out of the field, and the distance is packed with its unit gradient so the
++    /// shader gets the surface normal from the same fetch.
++    pub fn from_coverage(width: u32, height: u32, coverage: &[u8]) -> Self {
++        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
++        let (w, h) = (width as usize, height as usize);
++        let n = w * h;
++        let alpha = |i: usize| coverage.get(i).copied().unwrap_or(0);
++        let mut out: Vec<f32> = (0..n).map(|i| if alpha(i) > 127 { 0. } else { 1e12 }).collect();
++        let mut inn: Vec<f32> = (0..n).map(|i| if alpha(i) > 127 { 1e12 } else { 0. }).collect();
++        edt(&mut out, w, h);
++        edt(&mut inn, w, h);
++        for i in 0..n {
++            let a = alpha(i);
++            out[i] = if a > 0 && a < 255 {
++                0.5 - a as f32 / 255.
++            } else if out[i] > 0. {
++                out[i].sqrt() - 0.5
++            } else {
++                0.5 - inn[i].sqrt()
++            };
++        }
++        for _ in 0..2 {
++            for y in 0..h {
++                for x in 0..w {
++                    let i = y * w + x;
++                    let l = if x > 0 { i - 1 } else { i };
++                    let r = if x + 1 < w { i + 1 } else { i };
++                    inn[i] = (out[l] + 2. * out[i] + out[r]) / 4.;
++                }
++            }
++            for y in 0..h {
++                for x in 0..w {
++                    let i = y * w + x;
++                    let u = if y > 0 { i - w } else { i };
++                    let d = if y + 1 < h { i + w } else { i };
++                    out[i] = (inn[u] + 2. * inn[i] + inn[d]) / 4.;
++                }
++            }
++        }
++        let mut texels = Vec::with_capacity(n);
++        for y in 0..h {
++            for x in 0..w {
++                let i = y * w + x;
++                let gx = out[if x + 1 < w { i + 1 } else { i }] - out[if x > 0 { i - 1 } else { i }];
++                let gy = out[if y + 1 < h { i + w } else { i }] - out[if y > 0 { i - w } else { i }];
++                let l = gx.hypot(gy);
++                let l = if l > 0. { l } else { 1. };
++                texels.push([out[i], gx / l, gy / l, 1.]);
++            }
++        }
++        Self {
++            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
++            width,
++            height,
++            texels,
++        }
++    }
++}
++
++/// The owner's `edt`: Felzenszwalb's squared distance transform, in place. `f` is 0 at sources and huge elsewhere.
++fn edt(f: &mut [f32], w: usize, h: usize) {
++    let n = w.max(h);
++    let mut g = vec![0f32; n];
++    let mut v = vec![0usize; n];
++    let mut z = vec![0f32; n + 1];
++    let mut pass = |f: &mut [f32], off: usize, stride: usize, len: usize| {
++        for i in 0..len {
++            g[i] = f[off + i * stride];
++        }
++        let sq = |q: usize| (q * q) as f32;
++        let mut k = 0usize;
++        v[0] = 0;
++        z[0] = -1e20;
++        z[1] = 1e20;
++        for q in 1..len {
++            let mut s = (g[q] + sq(q) - (g[v[k]] + sq(v[k]))) / (2. * q as f32 - 2. * v[k] as f32);
++            while s <= z[k] {
++                k -= 1;
++                s = (g[q] + sq(q) - (g[v[k]] + sq(v[k]))) / (2. * q as f32 - 2. * v[k] as f32);
++            }
++            k += 1;
++            v[k] = q;
++            z[k] = s;
++            z[k + 1] = 1e20;
++        }
++        k = 0;
++        for q in 0..len {
++            while z[k + 1] < q as f32 {
++                k += 1;
++            }
++            let d = q as f32 - v[k] as f32;
++            f[off + q * stride] = d * d + g[v[k]];
++        }
++    };
++    for x in 0..w {
++        pass(f, x, w, h);
++    }
++    for y in 0..h {
++        pass(f, y * w, 1, w);
++    }
++}
++
+ /// What an element draws behind its background, from what is behind it ([`crate::Styled::backdrop`]).
+ #[non_exhaustive]
+ #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+@@ -1186,7 +1322,7 @@ mod tests {
+         assert_eq!(std::mem::offset_of!(BackdropMaterial, mask_start_x), 9 * 16);
+         assert_eq!(std::mem::offset_of!(PaintBackdrop, group), 216);
+         assert_eq!(std::mem::offset_of!(BackdropGroup, members), 12);
+-        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 248);
++        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 264);
+     }
+ 
+     /// A 20 px element with the house glass behind it, at an opacity.
+diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
+index 8831dd4..be33bae 100644
+--- a/gpui-pre/src/scene.rs
++++ b/gpui-pre/src/scene.rs
+@@ -69,6 +69,8 @@ pub struct Scene {
+     pub surfaces: Vec<PaintSurface>,
+     pub native_views: Vec<PaintNativeView>,
+     pub backdrops: Vec<PaintBackdrop>,
++    /// The drawn shapes painted this frame (patch 0160), which backdrops name by `material.shape`.
++    pub backdrop_shapes: Vec<std::sync::Arc<crate::BackdropShape>>,
+     pub custom_materials: Vec<PaintCustomMaterial>,
+     /// The app's material shaders, which `custom_materials` name.
+     pub material_shaders: MaterialShaders,
+@@ -106,6 +108,7 @@ impl Scene {
+         self.surfaces.clear();
+         self.native_views.clear();
+         self.backdrops.clear();
++        self.backdrop_shapes.clear();
+         self.custom_materials.clear();
+         self.native_view_bounds.clear();
+         self.backdrop_group_orders.clear();
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 0afe173..1b4ff26 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -5949,6 +5949,28 @@ impl Window {
+     /// [`Window::material_tier`] decides how much of it draws; at the Solid tier it is a quad of its fallback colour.
+     ///
+     /// This method should only be called as part of the paint phase of element drawing.
++    /// Paints glass cut from a drawn shape (patch 0160): `shape`'s distance field, stretched over `bounds`, is the
++    /// glass's outline instead of the rounded rect. Build the shape once ([`BackdropShape::from_coverage`]) at the
++    /// bounds' device size and keep it: renderers cache its texture by id.
++    pub fn paint_backdrop_shape(
++        &mut self,
++        bounds: Bounds<Pixels>,
++        material: crate::BackdropMaterial,
++        shape: std::sync::Arc<crate::BackdropShape>,
++    ) {
++        let mut material = material;
++        material.shape = shape.id;
++        if !self.next_frame.scene.backdrop_shapes.iter().any(|s| s.id == shape.id) {
++            self.next_frame.scene.backdrop_shapes.push(shape);
++        }
++        self.paint_backdrop(
++            bounds,
++            Corners::default(),
++            CornerShape::default(),
++            Backdrop::Material(material),
++        );
++    }
++
+     pub fn paint_backdrop(
+         &mut self,
+         bounds: Bounds<Pixels>,

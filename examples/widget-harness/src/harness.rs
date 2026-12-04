@@ -121,7 +121,16 @@ pub struct Sample {
     pub velocity: f32,
 }
 
+/// Which page the harness shows. Add a variant per widget page, with its key and picker button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Slider,
+    Glass,
+}
+
 pub struct Harness {
+    pub page: Page,
+    pub glass: Option<Entity<crate::glass_page::GlassPage>>,
     pub d: Data,
     pub slider: Entity<ElasticSliderState>,
     /// Parts the slider drew this frame (its debug hook).
@@ -275,6 +284,8 @@ impl Harness {
             focus,
             twin: (!twin).then(Twin::default),
             widths: Default::default(),
+            page: Page::Slider,
+            glass: None,
             pixels: None,
         }
     }
@@ -668,6 +679,21 @@ impl Harness {
             self.touched(cx);
             return;
         }
+        if k.key == "g" && !k.modifiers.control {
+            self.toggle_page(window, cx);
+            return;
+        }
+        if self.page == Page::Glass {
+            if k.key == "j"
+                && let Some(glass) = &self.glass
+            {
+                glass.update(cx, |g, cx| {
+                    g.justify = !g.justify;
+                    cx.notify();
+                });
+            }
+            return;
+        }
         let (ctrl, shift) = (
             k.modifiers.control || k.modifiers.platform,
             k.modifiers.shift,
@@ -785,6 +811,21 @@ impl Harness {
         });
         self.d.drag = Drag::Guide(self.d.canvas.guides.len() - 1);
         self.touched(cx);
+    }
+
+    pub fn toggle_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = match self.page {
+            Page::Slider => Page::Glass,
+            Page::Glass => Page::Slider,
+        };
+        if self.page == Page::Glass {
+            let glass = self
+                .glass
+                .get_or_insert_with(|| cx.new(|cx| crate::glass_page::GlassPage::new(window, cx)))
+                .clone();
+            glass.update(cx, |g, _| g.arrive_again());
+        }
+        cx.notify();
     }
 
     fn mouse_move(&mut self, e: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1037,6 +1078,15 @@ fn paint_mark(window: &mut Window, cx: &mut App, o: Point<Pixels>, mark: &Mark, 
 
 impl Render for Harness {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let (Page::Glass, Some(glass)) = (self.page, &self.glass) {
+            return div()
+                .id("harness")
+                .track_focus(&self.focus)
+                .size_full()
+                .on_key_down(cx.listener(Self::key))
+                .child(glass.clone())
+                .into_any_element();
+        }
         // Playback: the replay time follows the wall clock at the slow-motion speed.
         if let Mode::Replay {
             rec,
@@ -1388,6 +1438,7 @@ impl Render for Harness {
             .child(side)
             .child(bottom)
             .children(loupe)
+            .into_any_element()
     }
 }
 
@@ -1699,6 +1750,11 @@ impl Harness {
             )
             .child(heading(&justify_title))
             .children(justify)
+            .child(
+                button("page-glass".into(), "Page: Glass (G)".into(), false).on_click(
+                    cx.listener(|h, _: &ClickEvent, window, cx| h.toggle_page(window, cx)),
+                ),
+            )
             .child(heading("Tools"))
             .child(div().flex().flex_wrap().gap(px(4.)).children(tools))
             .child(heading("Show"))
