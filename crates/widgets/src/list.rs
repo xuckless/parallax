@@ -1327,14 +1327,6 @@ impl ListRow {
                 ))
             })
             .children(separator);
-        let surface = pressable(
-            surface,
-            (self.id.clone(), "ink"),
-            Some(hovered),
-            focus.is_focused(window),
-            window,
-            cx,
-        );
         let surface = apply_part(
             &parts,
             ListPart::Row,
@@ -1342,6 +1334,15 @@ impl ListRow {
             &states,
             &pressed,
             Some(GROUP.into()),
+        );
+        // After the part's style, so the ink takes the row's final corners.
+        let surface = pressable(
+            surface,
+            (self.id.clone(), "ink"),
+            Some(hovered),
+            focus.is_focused(window),
+            window,
+            cx,
         );
 
         // The actions a swipe reveals, behind the surface, as wide as the row has moved.

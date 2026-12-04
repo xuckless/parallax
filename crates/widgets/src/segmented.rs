@@ -482,6 +482,9 @@ impl RenderOnce for SegmentedControl {
                     .when(overlay.is_some(), |this| this.relative())
                     .children(overlay)
                     .map(|this| {
+                        apply_part(parts, SegmentedPart::Segment, this, &states, &pointer, None)
+                    })
+                    .map(|this| {
                         pressable(
                             this,
                             gpui::ElementId::Name(format!("{id}-ink").into()),
@@ -490,9 +493,6 @@ impl RenderOnce for SegmentedControl {
                             window,
                             cx,
                         )
-                    })
-                    .map(|this| {
-                        apply_part(parts, SegmentedPart::Segment, this, &states, &pointer, None)
                     })
                     .a11y_disabled(disabled[ix])
                     .into_any_element()

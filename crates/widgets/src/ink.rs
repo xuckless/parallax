@@ -2,7 +2,7 @@
 // third_party/flutter/PORTED.md. Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 //
 // Dropped: `InkFeature`/`MaterialInkController` (the render-object ink tree), `InkSplash`/`InkSparkle`, the
-// `onRemoved` callback, and `rectCallback`/`customBorder` (the clip is the element's bounds).
+// `onRemoved` callback, and `rectCallback`/`customBorder` (the clip is the element's rounded rect).
 
 //! G1: ink. A circle grows from the press point (Flutter's `InkRipple`), fades out after release, and the part's
 //! state layer shows hover, focus and press as a flat overlay. Frames are asked for only while a ripple moves.
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     Bounds, Hsla, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent,
     ParentElement as _, Pixels, Point, StatefulInteractiveElement as _, Styled as _, Window,
-    canvas, div, fill, point, px, size,
+    canvas, div, fill, point, px,
 };
 use parallax_motion::{Curve as _, Curves};
 
@@ -79,6 +79,93 @@ pub(crate) fn frame(
     })
 }
 
+/// Segments per quarter circle of the ripple and of each rounded corner it is cut to.
+const ARC_SEGMENTS: usize = 8;
+
+/// `count + 1` points of the arc round `centre` of `radius` from angle `from` (radians, y down) a quarter turn on.
+fn arc(
+    centre: Point<Pixels>,
+    radius: Pixels,
+    from: f32,
+    count: usize,
+) -> impl Iterator<Item = Point<Pixels>> {
+    (0..=count).map(move |i| {
+        let angle = from + std::f32::consts::FRAC_PI_2 * i as f32 / count as f32;
+        point(
+            centre.x + radius * angle.cos(),
+            centre.y + radius * angle.sin(),
+        )
+    })
+}
+
+/// The ripple circle at `center`, cut to the part's surface (`bounds` with corner `radii`) so it never paints into
+/// the square corners outside it: both as convex polygons (clockwise, y down), the circle clipped by the rounded
+/// rect one edge at a time (Sutherland–Hodgman).
+pub(crate) fn clipped_ripple(
+    center: Point<Pixels>,
+    radius: Pixels,
+    bounds: Bounds<Pixels>,
+    radii: gpui::Corners<Pixels>,
+) -> Vec<Point<Pixels>> {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let radii = radii.clamp_radii_for_quad_size(bounds.size);
+    let (left, top) = (bounds.origin.x, bounds.origin.y);
+    let (right, bottom) = (left + bounds.size.width, top + bounds.size.height);
+    // (corner centre, radius, start angle) per corner, clockwise from the top left.
+    let corners = [
+        (
+            point(left + radii.top_left, top + radii.top_left),
+            radii.top_left,
+            PI,
+        ),
+        (
+            point(right - radii.top_right, top + radii.top_right),
+            radii.top_right,
+            -FRAC_PI_2,
+        ),
+        (
+            point(right - radii.bottom_right, bottom - radii.bottom_right),
+            radii.bottom_right,
+            0.,
+        ),
+        (
+            point(left + radii.bottom_left, bottom - radii.bottom_left),
+            radii.bottom_left,
+            FRAC_PI_2,
+        ),
+    ];
+    let surface: Vec<_> = corners
+        .into_iter()
+        .flat_map(|(centre, radius, from)| arc(centre, radius, from, ARC_SEGMENTS))
+        .collect();
+    let mut shape: Vec<_> = (0..4)
+        .flat_map(|quarter| arc(center, radius, FRAC_PI_2 * quarter as f32, ARC_SEGMENTS).skip(1))
+        .collect();
+    // Clockwise with y down: a point is inside an edge a→b when it is on its right, cross(b - a, p - a) >= 0.
+    let cross = |a: Point<Pixels>, b: Point<Pixels>, p: Point<Pixels>| {
+        f32::from(b.x - a.x) * f32::from(p.y - a.y) - f32::from(b.y - a.y) * f32::from(p.x - a.x)
+    };
+    for (i, &a) in surface.iter().enumerate() {
+        let b = surface[(i + 1) % surface.len()];
+        if a == b || shape.is_empty() {
+            continue;
+        }
+        let input = std::mem::take(&mut shape);
+        for (j, &p) in input.iter().enumerate() {
+            let q = input[(j + 1) % input.len()];
+            let (p_side, q_side) = (cross(a, b, p), cross(a, b, q));
+            if p_side >= 0. {
+                shape.push(p);
+            }
+            if (p_side >= 0.) != (q_side >= 0.) {
+                let t = p_side / (p_side - q_side);
+                shape.push(point(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t));
+            }
+        }
+    }
+    shape
+}
+
 /// One press: where, when, and when it was let go.
 #[derive(Clone, Copy)]
 struct Press {
@@ -102,6 +189,7 @@ struct Ripples {
 pub(crate) fn ink(
     id: impl Into<gpui::ElementId>,
     tokens: InkTokens,
+    surface: Surface,
     hovered: Option<bool>,
     focused: bool,
     window: &mut Window,
@@ -170,6 +258,7 @@ pub(crate) fn ink(
                 move |bounds, _, window, cx| {
                     paint(
                         bounds,
+                        surface,
                         overlay,
                         color,
                         &ripple_spec,
@@ -185,11 +274,19 @@ pub(crate) fn ink(
         )
 }
 
+/// The shape of the surface the ink paints over: its corner radii and corner shape, so the state layer and the
+/// ripples stay inside its rounded corners.
+#[derive(Clone, Copy)]
+pub(crate) struct Surface {
+    radii: gpui::Corners<gpui::AbsoluteLength>,
+    corner_shape: gpui::CornerShape,
+}
+
 /// `surface` with the ink layer over it when the theme's `parts.ink` asks for ink or a state layer, else `surface`
-/// as it was. Every pressable widget with a surface calls this once, so a look turns ink on for all of them. The
-/// surface becomes `relative` and clips its children to its bounds.
+/// as it was. Every pressable widget with a surface calls this once, after styling it (the ink takes its corners),
+/// so a look turns ink on for all of them. The surface becomes `relative` and clips its children to its bounds.
 pub(crate) fn pressable<E: gpui::Styled + gpui::ParentElement>(
-    surface: E,
+    mut surface: E,
     id: impl Into<gpui::ElementId>,
     hovered: Option<bool>,
     focused: bool,
@@ -200,13 +297,20 @@ pub(crate) fn pressable<E: gpui::Styled + gpui::ParentElement>(
     let layer = tokens.state_layer;
     let on =
         tokens.kind != InkKind::None || layer.press > 0. || layer.hover > 0. || layer.focus > 0.;
-    match on {
-        true => surface
-            .relative()
-            .overflow_hidden()
-            .child(ink(id, tokens, hovered, focused, window, cx)),
-        false => surface,
+    if !on {
+        return surface;
     }
+    let style = surface.style();
+    let mut radii = gpui::Corners::default();
+    gpui::Refineable::refine(&mut radii, &style.corner_radii);
+    let shape = Surface {
+        radii,
+        corner_shape: style.corner_shape.unwrap_or_default(),
+    };
+    surface
+        .relative()
+        .overflow_hidden()
+        .child(ink(id, tokens, shape, hovered, focused, window, cx))
 }
 
 /// `when` on a plain `Div` without pulling the whole `FluentBuilder` trait into this file's namespace.
@@ -220,6 +324,7 @@ impl WhenRipple for gpui::Stateful<gpui::Div> {}
 #[allow(clippy::too_many_arguments)]
 fn paint(
     bounds: Bounds<Pixels>,
+    surface: Surface,
     overlay: f32,
     color: Hsla,
     spec: &InkRipple,
@@ -228,9 +333,14 @@ fn paint(
     window: &mut Window,
     cx: &mut gpui::App,
 ) {
+    let radii = surface.radii.to_pixels(window.rem_size());
     window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
         if overlay > 0. {
-            window.paint_quad(fill(bounds, color.opacity(overlay)));
+            window.paint_quad(
+                fill(bounds, color.opacity(overlay))
+                    .corner_radii(radii)
+                    .corner_shape(surface.corner_shape),
+            );
         }
         if !enabled {
             return;
@@ -254,16 +364,21 @@ fn paint(
                 };
                 // Held and fully grown: nothing moves, so no frame is asked for.
                 moving |= press.up.is_some() || now - press.down < spec.radius;
-                let circle = Bounds::new(
-                    point(
-                        bounds.origin.x + f.center.x - f.radius,
-                        bounds.origin.y + f.center.y - f.radius,
-                    ),
-                    size(f.radius * 2., f.radius * 2.),
-                );
-                window.paint_quad(
-                    fill(circle, color.opacity(spec.opacity * f.alpha)).corner_radii(f.radius),
-                );
+                let center = point(bounds.origin.x + f.center.x, bounds.origin.y + f.center.y);
+                let mut path = gpui::PathBuilder::fill();
+                for (i, at) in clipped_ripple(center, f.radius, bounds, radii)
+                    .into_iter()
+                    .enumerate()
+                {
+                    match i {
+                        0 => path.move_to(at),
+                        _ => path.line_to(at),
+                    }
+                }
+                path.close();
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, color.opacity(spec.opacity * f.alpha));
+                }
                 true
             });
         });
@@ -276,6 +391,7 @@ fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::size;
 
     const SIZE: gpui::Size<Pixels> = size(px(100.), px(40.));
 
@@ -344,6 +460,64 @@ mod tests {
             point(px(50.), px(20.)),
             "the centre moves to the middle"
         );
+    }
+
+    #[test]
+    fn a_ripple_is_cut_to_the_rounded_surface() {
+        let surface = Bounds::new(point(px(0.), px(0.)), SIZE);
+        // (name, centre, radius, corner radius, the polygon's area / the circle's ∩ the surface's (approx.)).
+        let pill = 20.;
+        let pill_area = 100. * 40. - (4. - std::f32::consts::PI) * pill * pill;
+        let rows = [
+            (
+                "inside the surface: the whole circle",
+                (50., 20.),
+                10.,
+                8.,
+                std::f32::consts::PI * 100.,
+            ),
+            ("over a pill: the pill", (50., 20.), 200., pill, pill_area),
+            (
+                "over square corners: the rectangle",
+                (50., 20.),
+                200.,
+                0.,
+                100. * 40.,
+            ),
+        ];
+        for (name, (x, y), radius, corner, area) in rows {
+            let centre = point(px(x), px(y));
+            let polygon =
+                clipped_ripple(centre, px(radius), surface, gpui::Corners::all(px(corner)));
+            // Every vertex lies in the circle and in the rounded rect (by its corner's distance field).
+            for p in &polygon {
+                let (px_, py) = (f32::from(p.x), f32::from(p.y));
+                assert!(
+                    ((px_ - x).powi(2) + (py - y).powi(2)).sqrt() <= radius + 0.01,
+                    "{name}: {p:?}"
+                );
+                let qx = (px_ - 50.).abs() - (50. - corner);
+                let qy = (py - 20.).abs() - (20. - corner);
+                let outside = (qx.max(0.).powi(2) + qy.max(0.).powi(2)).sqrt() - corner;
+                assert!(
+                    outside <= 0.01,
+                    "{name}: {p:?} outside the surface by {outside}"
+                );
+            }
+            // The shoelace area: within 2% of the shape it stands for (its arcs are 8 segments a quarter).
+            let shoelace = (0..polygon.len())
+                .map(|i| {
+                    let (a, b) = (polygon[i], polygon[(i + 1) % polygon.len()]);
+                    f32::from(a.x) * f32::from(b.y) - f32::from(b.x) * f32::from(a.y)
+                })
+                .sum::<f32>()
+                .abs()
+                / 2.;
+            assert!(
+                (shoelace / area - 1.).abs() < 0.02,
+                "{name}: area {shoelace}, expected {area}"
+            );
+        }
     }
 
     #[test]

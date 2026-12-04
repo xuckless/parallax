@@ -390,6 +390,7 @@ impl RenderOnce for Tabs {
                     })
                     .when(overlay.is_some(), |this| this.relative())
                     .children(overlay)
+                    .map(|this| apply_part(parts, TabsPart::Tab, this, &states, &pointer, None))
                     .map(|this| {
                         pressable(
                             this,
@@ -400,7 +401,6 @@ impl RenderOnce for Tabs {
                             cx,
                         )
                     })
-                    .map(|this| apply_part(parts, TabsPart::Tab, this, &states, &pointer, None))
                     .a11y_disabled(item.disabled)
                     .into_any_element()
             })

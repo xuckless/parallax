@@ -616,14 +616,6 @@ impl RenderOnce for Button {
             .children(label)
             .children(self.children);
         let focused = focus_handle.is_focused(window);
-        let visual = pressable(
-            visual,
-            (self.id.clone(), "ink"),
-            Some(hovered),
-            focused,
-            window,
-            cx,
-        );
         let pressed = match enabled {
             true => vec![(
                 State::Pressed,
@@ -639,6 +631,15 @@ impl RenderOnce for Button {
             &states,
             &pressed,
             Some(GROUP.into()),
+        );
+        // After the part's style, so the ink takes the surface's final corners.
+        let visual = pressable(
+            visual,
+            (self.id.clone(), "ink"),
+            Some(hovered),
+            focused,
+            window,
+            cx,
         );
         // G13: a surface the part styles make glass lights where a press lands (docs/widgets-glass.md).
         let visual = match enabled && cx.theme().material.glass.glow {

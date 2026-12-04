@@ -24,6 +24,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Direct3D 11 (0163): HDR display levels are read again on a monitor change, `WM_DISPLAYCHANGE` and
   `WM_SETTINGCHANGE`, and `hdr_headroom()` returns them cached. Custom materials (0154) compile as shader model 4.1
   on feature level 10_1, so their fallback draws there.
+- Ink (`parallax-widgets`): the state layer and ripples stay inside the part's rounded corners.
 
 ## [0.5.0] - 2026-12-04
 
