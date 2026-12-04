@@ -199,7 +199,9 @@ impl Subject for ComboSubject {
         derived.extend(el::list_geometry(&d, &ListTuning::derive(&d.base)));
         let live = cx.theme().colors;
         set.extend(ef::contrast_rows(&live, &m.field.base));
+        set.extend(el::list_contrast_rows(&live, &m.field.base));
         derived.extend(ef::contrast_rows(&live, &d.field.base));
+        derived.extend(el::list_contrast_rows(&live, &d.field.base));
         (set, derived)
     }
     fn script(&self, name: &str, _live: &SelectModel) -> (SelectModel, Path<SelectInput>) {

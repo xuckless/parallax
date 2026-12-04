@@ -24,7 +24,8 @@ use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, rect, rule,
     spring_for,
 };
-use crate::switch::elastic::mix;
+use crate::switch::elastic::{contrast, mix};
+use crate::theme_tokens::ColorTokens;
 use crate::text_field::elastic::{
     Config, FieldBase, FieldInput, FieldMetrics, FieldModel, FieldTarget, FieldTuning, InOut,
     Lead, Paints, Trail, fade, field_parts, follow, logical, paint_text, pick, text_width,
@@ -455,6 +456,16 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
             opacity: if open && model.hl_on.x > 0. { 1. } else { 0. },
         },
         Part {
+            name: "selected",
+            bounds: rect(
+                ox + inset,
+                list_top + dev((model.check.x - model.scroll.x) * s),
+                w - 2. * inset,
+                row,
+            ),
+            opacity: if open && model.check_on.x > 0. { 1. } else { 0. },
+        },
+        Part {
             name: "check",
             bounds: rect(
                 ox + w - dev(m.field.pad_x * s) - check,
@@ -480,7 +491,11 @@ pub fn list_geometry(m: &ListMetrics, t: &ListTuning) -> Vec<Rule> {
         rule("row", "rows shown", b.max_rows, "6", "Hick's law: 7 ± 2 choices read at a glance; more scroll.", When::Spec, Measure::None),
         rule("panel", "inset", m.inset, "2u = 4", "Equal above the first row, below the last and beside the highlight; the highlight stays inside the panel's silhouette.", When::Spec, Measure::None),
         rule("panel", "panel radius", m.field.radius, "= field radius = 6u", "The closed field and the list are one surface: one radius.", When::Spec, Measure::None),
-        rule("highlight", "highlight radius", m.row_r, "panel radius − inset = 8", "Concentric radii: the highlight's curve runs parallel to the panel's (the owner's item radius 9, on the grid).", When::Spec, Measure::None),
+        rule("highlight", "hover box radius", m.row_r, "panel radius − inset = 8", "Concentric radii: the highlight's curve runs parallel to the panel's (the owner's item radius 9, on the grid).", When::Spec, Measure::None),
+        rule("selected", "chosen box radius", m.row_r, "panel radius − inset = 8", "Same concentric curve as the hover box: both boxes sit inset from the panel, so their corners run parallel to its.", When::Spec, Measure::None),
+        rule("selected", "chosen box left inset", m.inset, "inset", "Equal to the hover box's and the panel's other insets.", When::Always, Measure::Distance(("panel", Side::Left), ("selected", Side::Left))),
+        rule("selected", "chosen box right inset", m.inset, "inset", "Mirrors the left.", When::Always, Measure::Distance(("selected", Side::Right), ("panel", Side::Right))),
+        rule("selected", "size constant across phases (chosen box height)", m.row_h, "row", "One row, one shared element that travels (Encouraged #20).", When::Always, Measure::Height("selected")),
         rule("highlight", "highlight left inset", m.inset, "inset", "Equal on both sides; no border (Avoid #8): a solid role carries the state (Avoid #7).", When::Always, Measure::Distance(("panel", Side::Left), ("highlight", Side::Left))),
         rule("highlight", "highlight right inset", m.inset, "inset", "Mirrors the left.", When::Always, Measure::Distance(("highlight", Side::Right), ("panel", Side::Right))),
         rule("highlight", "size constant across phases (highlight height)", m.row_h, "row", "The highlight is exactly one row; it travels between rows as one shared element (Encouraged #20).", When::Always, Measure::Height("highlight")),
@@ -493,6 +508,68 @@ pub fn list_geometry(m: &ListMetrics, t: &ListTuning) -> Vec<Rule> {
         rule("motion", "row stagger", b.row_delay, "30 ms per row", "The owner's staggers are 30–120 ms: the body (surface) moves first, the rows (details) settle a beat later. Each rises 2 px as it arrives.", When::Spec, Measure::None),
         rule("motion", "morph, never teleport", 0., "surface, rows, highlight, check, scroll are springs", "The closed field grows into the list; filtered rows shrink and the rest slide up; the highlight appears in place and then travels.", When::Spec, Measure::None),
     ]
+}
+
+/// The two row boxes' colours: the hover box is a SOLID mix of primary into the panel fill (never opacity, Avoid #7)
+/// and the chosen box is primary itself; each carries the text colour that reads on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ListPaints {
+    /// The faded primary box under the pointer or keyboard highlight.
+    pub hover: Hsla,
+    /// Text on the hover box (the field's own text colour, checked).
+    pub hover_text: Hsla,
+    /// The primary box on the chosen row.
+    pub selected: Hsla,
+    /// Text and check on the chosen box.
+    pub selected_text: Hsla,
+}
+
+/// How far primary is mixed into the fill for the hover box, strongest first; the first that keeps text at the
+/// contrast minimum wins (add a step to extend).
+const HOVER_MIX: [f32; 5] = [0.16, 0.12, 0.08, 0.04, 0.];
+
+impl ListPaints {
+    /// From any palette and the field's paints (the contrast rows print the results).
+    pub fn from_colors(c: &ColorTokens, p: &Paints) -> Self {
+        let min = 4.5;
+        let hover = HOVER_MIX
+            .iter()
+            .map(|t| mix(p.fill, c.primary, *t))
+            .find(|b| contrast(p.text, *b) >= min)
+            .unwrap_or(p.fill);
+        Self {
+            hover,
+            hover_text: p.text,
+            selected: c.primary,
+            selected_text: pick(&[c.primary_foreground, c.foreground, c.surface], c.primary, min, c.primary_foreground),
+        }
+    }
+}
+
+/// Contrast rows for the row boxes on the light and dark neutral palettes and the live theme (WCAG 1.4.3, 4.5:1).
+pub fn list_contrast_rows(live: &ColorTokens, base: &FieldBase) -> Vec<Rule> {
+    // One name pair per palette, in the order of the palettes below; add a pair to add a palette.
+    const NAMES: [[&str; 2]; 3] = [
+        ["hover text on hover box (light)", "chosen text on primary box (light)"],
+        ["hover text on hover box (dark)", "chosen text on primary box (dark)"],
+        ["hover text on hover box (theme)", "chosen text on primary box (theme)"],
+    ];
+    let mut rows = Vec::new();
+    for (names, c) in NAMES.iter().zip([ColorTokens::NEUTRAL_LIGHT, ColorTokens::NEUTRAL_DARK, *live]) {
+        let l = ListPaints::from_colors(&c, &Paints::from_colors(&c, false, base).0);
+        for (name, a, b) in [(names[0], l.hover_text, l.hover), (names[1], l.selected_text, l.selected)] {
+            rows.push(rule(
+                "colour",
+                name,
+                contrast(a, b),
+                "≥ 4.5",
+                "WCAG 1.4.3: the hover box is a solid mix of primary into the surface, mixed only as far as text keeps 4.5:1; the chosen box is primary with its foreground role.",
+                When::Spec,
+                Measure::None,
+            ));
+        }
+    }
+    rows
 }
 
 /// What a list needs to draw its rows: each item's label and whether it is disabled.
@@ -527,19 +604,21 @@ pub(crate) fn paint_list(
         return;
     }
     let colors = cx.theme().colors;
-    let highlight = pick(&[colors.accent, colors.secondary, colors.input], paints.fill, 1.15, colors.accent);
-    let check_colour = paints.indicator;
+    let boxes = ListPaints::from_colors(&colors, paints);
     let tracks = row_layout(model, frame);
     let row_h = even(m.row_h * s);
     let pad = dev(m.field.pad_x * s);
     let trow = even(m.field.value_row * s);
     window.with_content_mask(Some(ContentMask { bounds: logical(&area, s) }), |window| {
-        if let Some(p) = part("highlight") {
-            window.paint_quad(
-                gpui::fill(logical(&p.bounds, s), highlight)
-                    .corner_radii(gpui::Corners::all(px(m.row_r))),
-            );
+        // Hover first, the chosen box over it; both are shared travelling boxes (Encouraged #20).
+        for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
+            if let Some(p) = part(name) {
+                window.paint_quad(
+                    gpui::fill(logical(&p.bounds, s), colour).corner_radii(gpui::Corners::all(px(m.row_r))),
+                );
+            }
         }
+        let selected_top = part("selected").map(|p| p.bounds.origin.y);
         for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
             let alpha = reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
             if alpha <= 0. {
@@ -550,9 +629,11 @@ pub(crate) fn paint_list(
                 px((panel.origin.x + pad) / s),
                 px((top + (row_h - trow) / 2. + rise) / s),
             );
+            // The text turns on-primary as the chosen box slides under its row (a fraction of the row covered).
+            let covered = selected_top.map_or(0., |y| (1. - (y - top).abs() / row_h).clamp(0., 1.));
             let colour = match row.disabled {
                 true => paints.quiet,
-                false => paints.text,
+                false => mix(paints.text, boxes.selected_text, covered),
             };
             paint_text(window, cx, &row.label, font, m.field.font, fade(colour, alpha), at, px(trow / s));
         }
@@ -560,7 +641,7 @@ pub(crate) fn paint_list(
             crate::text_field::elastic::paint_check(
                 window,
                 logical(&p.bounds, s),
-                fade(check_colour, model.check_on.x / UNIT),
+                fade(boxes.selected_text, model.check_on.x / UNIT),
                 m.base.field.u,
             );
         }

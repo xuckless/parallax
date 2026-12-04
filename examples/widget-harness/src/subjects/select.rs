@@ -167,8 +167,10 @@ impl Subject for SelectSubject {
         let live = cx.theme().colors;
         let mut set = el::select_geometry(&m, &self.tuning.get(), &ft);
         set.extend(parallax::widgets::text_field::elastic::contrast_rows(&live, &m.field.base));
+        set.extend(el::list_contrast_rows(&live, &m.field.base));
         let mut derived = el::select_geometry(&d, &ListTuning::derive(&d.base), &FieldTuning::derive(&d.field));
         derived.extend(parallax::widgets::text_field::elastic::contrast_rows(&live, &d.field.base));
+        derived.extend(el::list_contrast_rows(&live, &d.field.base));
         (set, derived)
     }
     fn script(&self, name: &str, _live: &SelectModel) -> (SelectModel, Path<SelectInput>) {
