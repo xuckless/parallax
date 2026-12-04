@@ -6,7 +6,7 @@ authors.workspace = true
 edition.workspace = true
 # Apache-2.0 until a look ports code under another licence; then its licence joins here, its LICENSE-* file ships
 # and NOTICE credits it (AGENTS.md, porting rules 5 and 11).
-license = "Apache-2.0 AND BSD-3-Clause"
+license = "Apache-2.0 AND BSD-3-Clause AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "theme", "widgets"]

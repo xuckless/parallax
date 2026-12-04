@@ -8,8 +8,9 @@ Apple's HIG is reference only; no Apple asset or value is copied. See [presets.m
 | Group | What it holds | Source |
 |---|---|---|
 | Colours | UIKit's semantic colours in light and dark: `systemBlue` primary, `systemGreen` switch, `systemRed` danger, labels, fills, separators | Flutter `cupertino/colors.dart` |
-| Type | Dynamic Type at Large (largeTitle 34 bold … caption 10), the system UI font `.SystemUIFont` with open fallbacks (SF is not redistributable) | Flutter `button.dart`, `bottom_tab_bar.dart` |
-| Sizes | Buttons 28 / 32 / 44, switch 51 × 31 (thumb 28, inset 1.5), bar 44 + large title 52, tab bar 50, alert 270, segmented 32 with a 2 inset | Flutter cupertino |
+| Type | Dynamic Type at Large (largeTitle 34 bold … caption 10), the system UI font `.SystemUIFont` with open fallbacks (SF is not redistributable) | Flutter `text_theme.dart`, `button.dart` |
+| Sizes | Buttons 28 / 34 / 48, switch 64 × 28 with a 38 × 24 knob, slider bar 6, tab bar 64, alert, menu and sheet radius 32 | Framework7 iOS theme (`third_party/framework7`) |
+| | Bar 44 + large title 52, alert width 270, segmented 28 with a 2 inset, button padding 12 / 15 / 20 | Flutter cupertino |
 | Materials | Glass for bars, sheets, menus, popovers, toasts, tooltips, dialogs and the control lens; the scrim is solid | the owner's glass shader (private) @ 8bba8d9 |
 | Parts | Menus open from their anchor; the switch thumb stretches while pressed | Flutter `switch.dart` |
 | Sheet | Buttons: `Secondary` regular glass, `Primary` and `Danger` tinted glass, `Outline` clear glass, `Ghost` plain; switch on is green; a held thumb is a glass lens; capsule toasts | `UIGlassEffect` modes (`regular`, `clear`, tint) |
@@ -25,6 +26,5 @@ To retune a role: its constant.
 ## Not here yet
 
 Static glass only. Groups, the merge between neighbouring panes, glow from the press point, the sheet material per
-detent and the "arrive" motion come with the glass-behaviour lanes (`// S9:` notes). Corners are circular until
-`CornerShape::Continuous` lands (`// S5:` notes). Constants marked `measure:` are measured from the reference app in
+detent and the "arrive" motion come with the glass-behaviour lanes (`// S9:` notes). Alerts, menus and popovers use `CornerShape::Continuous`; capsules stay circular. Constants marked `measure:` are measured from the reference app in
 the end phase ([presets-checks.md](presets-checks.md)); `// needs:` marks a part the widgets do not have yet.

@@ -14,7 +14,9 @@
 
 use std::time::Duration;
 
-use parallax::gpui::{self, BackdropMaterial, FontFallbacks, FontWeight, Hsla, hsla, px};
+use parallax::gpui::{
+    self, BackdropMaterial, CornerShape, FontFallbacks, FontWeight, Hsla, hsla, px,
+};
 use parallax::motion::{Curves, Spring, Timing};
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::{
@@ -123,7 +125,7 @@ fn colors(a: Appearance) -> ColorTokens {
 /// Dynamic Type at the Large size (`UIFont.TextStyle`): (size, weight, line height ÷ size). Control labels have a line
 /// exactly their size (the control's height sets where the label sits), as the neutral ramp does.
 /// Roles: display = largeTitle, title = headline, body = body, body_small = subheadline, caption = the tab bar label
-/// (Flutter's 10), caption_small = caption2. To retune a role: its row.
+/// (Framework7's 12), caption_small = caption2. To retune a role: its row.
 fn text() -> parallax::widgets::TextTokens {
     let mut t = parallax::widgets::TextTokens::NEUTRAL;
     t.font_family = Some(FONT.into());
@@ -138,7 +140,7 @@ fn text() -> parallax::widgets::TextTokens {
     t.label_large = TypeStyle::new(17., FontWeight::NORMAL, 1.);
     t.label = TypeStyle::new(17., FontWeight::NORMAL, 1.);
     t.label_small = TypeStyle::new(15., FontWeight::NORMAL, 1.);
-    t.caption = TypeStyle::new(10., FontWeight::MEDIUM, 1.2);
+    t.caption = TypeStyle::new(12., FontWeight::MEDIUM, 1.2);
     t.caption_small = TypeStyle::new(11., FontWeight::NORMAL, 1.);
     t
 }
@@ -216,63 +218,66 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     theme.text = text();
     theme.material = materials(appearance, &c);
     theme.shadow = parallax::widgets::ShadowTokens::elevations(c.shadow);
-    // Control rows (small, medium, large): (height, padding_x, gap, icon). Flutter's `CupertinoButtonSize` heights 28, 32,
-    // 44 and padding 12, 16, 16. measure: iOS 26's glass button heights and capsule padding.
+    // Control rows (small, medium, large): (height, padding_x, gap, icon). Framework7's iOS theme heights 28, 34, 48
+    // (`--f7-button-small-height`, `--f7-button-height`, `--f7-button-large-height`); Flutter's padding 12, 15, 20
+    // (`kCupertinoButtonPadding`, `constants.dart`). measure: the glass capsule's padding.
     for (row, (height, padding_x, gap, icon)) in theme.size.controls.iter_mut().zip([
         (28., 12., 6., 16.),
-        (32., 16., 6., 18.),
-        (44., 16., 8., 22.),
+        (34., 15., 6., 18.),
+        (48., 20., 8., 22.),
     ]) {
         row.height = px(height);
         row.padding_x = px(padding_x);
         row.gap = px(gap);
         row.icon_size = px(icon);
     }
-    // Radii: Flutter's segmented thumb 6.93, the alert 14, a control a capsule.
-    theme.radius.sm = px(6.93);
+    // Radii: Flutter's segmented thumb 7 (`_kThumbRadius`), Framework7's list inset 24 (`--f7-list-inset-border-radius`); a
+    // control is a capsule.
+    theme.radius.sm = px(7.);
     theme.radius.md = px(10.);
-    theme.radius.lg = px(14.);
-    // Toggles (small, medium, large). Flutter: the switch 51 × 31 with a 28 thumb 1.5 inside; the checkbox and radio 18;
-    // the slider's track 2 and its thumb 28 (`CupertinoSlider`: `_kTrackHeight`, `CupertinoThumbPainter.radius` 14).
-    // measure: iOS 26's wider switch and thinner-than-pill slider thumb.
+    theme.radius.lg = px(24.);
+    // Toggles (small, medium, large), (indicator, mark, switch w, switch h, slider thumb). The medium row is Framework7's
+    // iOS theme: a 64 × 28 switch with a 2 inset (`--f7-toggle-width`, `--f7-toggle-height`), a 6 slider bar and a 24 knob
+    // (`--f7-range-bar-size`, `--f7-range-knob-height`); small and large scale the switch by their height. The checkbox
+    // and radio are Flutter's 18 (`checkbox.dart` `width`). measure: the other rows.
     for (row, (indicator, mark, switch_w, switch_h, thumb)) in theme.size.toggles.iter_mut().zip([
-        (16., 7., 43., 26., 24.),
-        (18., 8., 51., 31., 28.),
-        (22., 10., 59., 36., 32.),
+        (16., 7., 55., 24., 24.),
+        (18., 8., 64., 28., 24.),
+        (22., 10., 73., 32., 28.),
     ]) {
         row.indicator = px(indicator);
         row.mark = px(mark);
         row.switch_width = px(switch_w);
         row.switch_height = px(switch_h);
-        row.switch_inset = px(1.5);
-        row.slider_track = px(2.);
+        row.switch_inset = px(2.);
+        row.slider_track = px(6.);
         row.slider_thumb = px(thumb);
     }
     // Navigation (Flutter `nav_bar.dart` and `bottom_tab_bar.dart`): a 44 bar, the 52 large-title row, a centred title,
-    // a 50 tab bar with 30 icons, a 32 segmented control with a 2 inset. measure: the floating tab bar's capsule height
+    // Framework7's floating tab bar 64 with 28 icons and 12 labels (`--f7-toolbar-height`, `--f7-tabbar-icon-size`), a 28 segmented control (`_kMinSegmentedControlHeight`) with a 2 inset. measure: the floating tab bar's capsule height
     // and the selection lens' size on iOS 26.
     theme.size.nav.app_bar_height = px(44.);
     theme.size.nav.large_title_height = px(52.);
     theme.size.nav.center_title = true;
-    theme.size.nav.tab_bar_height = px(50.);
-    theme.size.nav.icon_size = px(30.);
+    theme.size.nav.tab_bar_height = px(64.);
+    theme.size.nav.icon_size = px(28.);
     theme.size.nav.item_indicator_width = px(76.);
     theme.size.nav.item_indicator_height = px(44.);
-    theme.size.nav.segmented_height = px(32.);
+    theme.size.nav.segmented_height = px(28.);
     theme.size.nav.segmented_inset = px(2.);
-    // An alert is 270 wide (Flutter `_kCupertinoDialogWidth`). measure: the 26+ alert.
+    // An alert is 270 wide (Flutter `_kCupertinoDialogWidth`, Framework7 `--f7-dialog-width`) with a 32 radius.
     theme.size.dialogs.width = px(270.);
-    // A menu row is 44 high (UIMenu); its width is 250 before 26 (parity table). measure: the 26+ menu.
+    // A menu row is 44 high (UIMenu); its width is 250 before 26 (parity table). measure: the menu width and row on 26+.
     theme.size.menu_max_width = px(250.);
     // Menus open out of their button (parity: "menu morphs out of its button").
     theme.parts.menu_open.origin = MenuOrigin::Anchor;
     // measure: the start scale (0.2 is the owner's overlays study's menu).
     theme.parts.menu_open.start_scale = 0.2;
-    // Flutter's switch thumb: 28, stretched by `_kThumbExtension` 7 while pressed.
-    // needs: the part token is one size; the width and diameter differ when pressed.
-    theme.parts.switch_thumb.off = Some(px(28.));
-    theme.parts.switch_thumb.on = Some(px(28.));
-    theme.parts.switch_thumb.pressed = Some(px(35.));
+    // Framework7's knob: 38 wide, 24 high, 1.4 times as large pressed (`toggle-ios.less`).
+    // needs: the token is one size; this is the knob's width, its height follows the track.
+    theme.parts.switch_thumb.off = Some(px(38.));
+    theme.parts.switch_thumb.on = Some(px(38.));
+    theme.parts.switch_thumb.pressed = Some(px(53.2));
     theme.motion = motion(theme.motion);
     theme.styles = styles(appearance, &p);
     theme
@@ -352,12 +357,19 @@ fn styles(a: Appearance, p: &Palette) -> parallax::widgets::ThemeStyles {
         .part(SegmentedPart::Thumb, |s| {
             s.bg(pick(a, white, rgb(0x636366, 1.))).shadow_md()
         });
-    // Alerts, menus and popovers are glass with a continuous corner: S5: Continuous (circular until it lands).
-    s.dialog = s
-        .dialog
-        .all(|v| v.part(DialogPart::Surface, |s| s.rounded(px(14.))));
-    s.menu = s.menu.part(MenuPart::Surface, |s| s.rounded(px(22.)));
-    s.popover = s.popover.part(PopoverPart::Surface, |s| s.rounded(px(22.)));
+    // Alerts, menus and popovers have continuous corners; capsules (buttons, toasts) stay circular, since a continuous
+    // capsule gets squarer ends.
+    s.dialog = s.dialog.all(|v| {
+        v.part(DialogPart::Surface, |s| {
+            s.rounded(px(32.)).corner_shape(CornerShape::Continuous)
+        })
+    });
+    s.menu = s.menu.part(MenuPart::Surface, |s| {
+        s.rounded(px(32.)).corner_shape(CornerShape::Continuous)
+    });
+    s.popover = s.popover.part(PopoverPart::Surface, |s| {
+        s.rounded(px(32.)).corner_shape(CornerShape::Continuous)
+    });
     // The toast is a glass capsule HUD.
     s.toast = s.toast.part(ToastPart::Surface, |s| s.rounded_full());
     s
@@ -558,17 +570,19 @@ mod tests {
         }
     }
 
-    /// Flutter's cupertino values the sizes come from: (name, got, Flutter's).
+    /// The sizes' sources (Flutter's cupertino library, Framework7's iOS theme): (name, got, source's).
     #[test]
-    fn sizes_are_flutters_cupertino_values() {
+    fn sizes_are_the_sources_values() {
         let (_, t) = &themes()[0];
         let toggle = t.size.toggle(ControlSize::Medium);
         let rows = [
-            ("switch width", toggle.switch_width, px(51.)),
-            ("switch height", toggle.switch_height, px(31.)),
+            ("switch width", toggle.switch_width, px(64.)),
+            ("switch height", toggle.switch_height, px(28.)),
             ("app bar", t.size.nav.app_bar_height, px(44.)),
             ("large title", t.size.nav.large_title_height, px(52.)),
             ("alert width", t.size.dialogs.width, px(270.)),
+            ("tab bar", t.size.nav.tab_bar_height, px(64.)),
+            ("segmented height", t.size.nav.segmented_height, px(28.)),
             ("segmented inset", t.size.nav.segmented_inset, px(2.)),
         ];
         for (name, got, want) in rows {

@@ -9,3 +9,6 @@ Each look that ports code adds its credit here, next to its LICENSE-* file.
 liquid27 takes values (sizes, colours, springs) from Flutter's cupertino library, Copyright 2014 The Flutter Authors,
 BSD 3-Clause License (LICENSE-FLUTTER), and glass rows from the owner's glass shader (private). Parallax is not
 affiliated with or endorsed by Google or the Flutter project.
+
+liquid27 also takes iOS-theme sizes and radii from Framework7 (https://github.com/framework7io/framework7), Copyright
+(c) 2014 Vladimir Kharlampidi, MIT License (LICENSE-FRAMEWORK7).
