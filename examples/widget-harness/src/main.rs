@@ -1,0 +1,78 @@
+//! Dev-only widget harness (docs/widget-harness.md): `cargo run -p widget-harness`.
+
+mod glass_page;
+mod harness;
+mod notes;
+mod timeline;
+mod twin;
+
+use parallax::gpui::{Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
+use parallax::widgets::{Appearance, Theme};
+
+fn main() -> Result<(), parallax::platform::Error> {
+    env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn"),
+    )
+    .init();
+    let report = std::env::args().any(|a| a == "--report");
+    let shot = std::env::args().any(|a| a == "--shot");
+    let args: Vec<String> = std::env::args().collect();
+    let arg = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+    let script = arg("--script");
+    let frame: f64 = arg("--frame").and_then(|f| f.parse().ok()).unwrap_or(0.);
+    if let Some(path) = arg("--glass-shot") {
+        if let Err(e) = twin::glass_shot(&path, 1.) {
+            eprintln!("glass shot: {e}");
+        }
+        return Ok(());
+    }
+    parallax::run(move |cx| {
+        if let Ok(behaviour) = parallax::platform::behaviour::current_behaviour() {
+            Theme::neutral(Appearance::Dark, &behaviour).set(cx);
+        }
+        let bounds = Bounds::centered(None, size(px(1720.), px(1060.)), cx);
+        let opened = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                app_id: Some("parallax-widget-harness".into()),
+                ..Default::default()
+            },
+            |window, cx| {
+                let h = cx.new(|cx| harness::Harness::new(false, window, cx));
+                if std::env::args().any(|a| a == "--glass") {
+                    h.update(cx, |h, cx| h.toggle_page(window, cx));
+                }
+                if report || shot {
+                    // Lets the first frame lay the slider out, then runs every scripted motion's report.
+                    let target = h.clone();
+                    window.on_next_frame(move |window, cx| {
+                        window.on_next_frame(move |window, cx| {
+                            target.update(cx, |h, cx| {
+                                if report {
+                                    h.run_all_pub(window, cx);
+                                }
+                                if let Some(name) = &script {
+                                    h.script_at(name, frame, window, cx);
+                                }
+                                if shot {
+                                    h.send_pub(window, cx);
+                                }
+                            });
+                        });
+                        let _ = cx;
+                    });
+                }
+                h
+            },
+        );
+        if let Err(error) = opened {
+            log::error!("harness: no window: {error}");
+        }
+        cx.activate(true);
+    })
+}

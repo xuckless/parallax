@@ -12,7 +12,234 @@ pub const SITE_DEMOS: &[(&str, Demo)] = &[
     ("home_glass", home_glass),
     ("home_motion", home_motion),
     ("home_widgets", home_widgets),
+    ("generic_slider", generic_slider),
+    ("generic_glass", generic_glass),
 ];
+
+/// The generic slider (the elastic one), twice, labelled: drag, fling, pull past an end.
+fn generic_slider(window: &mut Window, cx: &mut App) -> AnyElement {
+    use parallax::widgets::{ElasticSlider, ElasticSliderState};
+    let volume = window.use_keyed_state("generic-volume", cx, |_, cx| {
+        ElasticSliderState::new(40., cx)
+    });
+    let brightness = window.use_keyed_state("generic-brightness", cx, |_, cx| {
+        ElasticSliderState::new(72., cx)
+    });
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .justify_center()
+        .items_center()
+        .gap_8()
+        .child(ElasticSlider::new(&volume).label("Volume").width(300.))
+        .child(
+            ElasticSlider::new(&brightness)
+                .label("Brightness")
+                .width(300.),
+        )
+        .into_any_element()
+}
+
+const ESSAY: &str = "Glass bends light because light slows down inside it. The amount of slowing is the refractive index: about 1.5 for window glass, which means light crosses it at two thirds of its speed in air. A ray that meets the surface head on carries straight through. A ray that meets it at an angle turns towards the perpendicular going in and away from it coming out. A lens is a surface whose angle changes steadily from the middle to the rim, so rays further from the centre turn more, and they all lean towards one point. Hold the lens closer to the page than that point and the page looks larger. Hold it further away and the page flips upside down. Blue light slows a little more than red, so each colour bends by a slightly different amount, and a bright edge seen through the rim of a lens splits into a faint fringe. ";
+
+/// The owner's glass, web-sized (the widget harness's Glass page, examples/widget-harness/src/glass_page.rs, has the
+/// derivations): a magnifying lens over a typeset page and a clean, bezel-free pane. Both drag.
+fn generic_glass(window: &mut Window, cx: &mut App) -> AnyElement {
+    use parallax::gpui::{BackdropMaterial, MouseButton, hsla, point};
+    const W: f32 = 760.;
+    const H: f32 = 440.;
+    // The owner's pane() defaults; the lens and the clean pane set what they change.
+    let pane = || {
+        let mut m = BackdropMaterial::glass();
+        (
+            m.bezel,
+            m.curve,
+            m.depth,
+            m.soft,
+            m.ior,
+            m.dispersion,
+            m.gap,
+        ) = (20., 1.06, 14., 0., 1.5, 0.015, 0.);
+        (
+            m.frost,
+            m.milk,
+            m.stain,
+            m.saturation,
+            m.luminosity,
+            m.grain,
+        ) = (0., 0., 0., 1., 0., 0.);
+        (m.edge, m.shine, m.opacity, m.shadow) = (0., 1., 1., 0.22);
+        m.tint = hsla(0., 0., 1., 1.);
+        m
+    };
+    let r = (W * 0.12).clamp(62., 132.);
+    let mut lens = pane();
+    (
+        lens.depth,
+        lens.shadow,
+        lens.curve,
+        lens.dispersion,
+        lens.bezel,
+        lens.gap,
+    ) = (6., 0.3, 2., 0.003, r, 2. * r);
+    let mut clean = pane();
+    (
+        clean.bezel,
+        clean.depth,
+        clean.frost,
+        clean.milk,
+        clean.saturation,
+    ) = (0., 10., 14., 0.2, 1.35);
+    (clean.shine, clean.shadow, clean.dispersion) = (0.8, 0.18, 0.);
+    let (cw_, ch_) = (680. / (1.618_034f32 * 1.618_034), 92.);
+    let lens_at = window.use_keyed_state("generic-glass-lens", cx, |_, _| Pane::Resting {
+        at: point(px(W * 0.55 - r), px(H * 0.52 - r)),
+    });
+    let clean_at = window.use_keyed_state("generic-glass-clean", cx, |_, _| Pane::Resting {
+        at: point(px(40.), px(H - ch_ - 28.)),
+    });
+    let ink = rgb(0x1b1a17);
+    let m = 20f32.max(W * 0.045);
+    let big = (W * 0.062).clamp(26., 64.).round();
+    let top = m + big * 1.5;
+    let cols = 4;
+    let gut = 22.;
+    let cw = (W - m * 2. - gut * (cols as f32 - 1.)) / cols as f32;
+    let column = |c: usize| {
+        let x = m + c as f32 * (cw + gut);
+        let photo = c == cols - 1;
+        let y = if photo {
+            top + cw * 1.1 + 25.
+        } else {
+            top + 13.
+        };
+        let mut col = div()
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .w(px(cw))
+            .h(px((H - m - y).max(0.)))
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .text_size(px(9.))
+            .line_height(px(12.5))
+            .text_color(ink);
+        for _ in 0..6 {
+            col = col.child(div().child(ESSAY));
+        }
+        let plate = photo.then(|| {
+            div()
+                .absolute()
+                .left(px(x))
+                .top(px(top + 12.))
+                .w(px(cw))
+                .h(px(cw * 1.1))
+                .bg(rgb(0xb9b2a4))
+        });
+        [Some(col), plate]
+    };
+    let ruler = parallax::gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let (mut i, mut x) = (0, m);
+            while x <= W - m {
+                let len = if i % 10 == 0 {
+                    18.
+                } else if i % 5 == 0 {
+                    12.
+                } else {
+                    7.
+                };
+                window.paint_quad(parallax::gpui::fill(
+                    parallax::gpui::Bounds::new(
+                        bounds.origin + point(px(x), px(top - 14.)),
+                        parallax::gpui::size(px(1.), px(len)),
+                    ),
+                    ink,
+                ));
+                i += 1;
+                x += 8.;
+            }
+        },
+    )
+    .absolute()
+    .size_full();
+    let drag = |state: Entity<Pane>,
+                id: &'static str,
+                w: f32,
+                h: f32,
+                radius: f32,
+                material: BackdropMaterial| {
+        let at = state.read(cx).at();
+        div()
+            .id(id)
+            .absolute()
+            .left(at.x)
+            .top(at.y)
+            .w(px(w))
+            .h(px(h))
+            .rounded(px(radius))
+            .backdrop(material)
+            .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                state.update(cx, |pane, cx| {
+                    *pane = pane.next(PaneEvent::Press(event.position));
+                    cx.notify();
+                })
+            })
+    };
+    let all = [lens_at.clone(), clean_at.clone()];
+    let (moved, released) = (all.clone(), all);
+    div()
+        .id("generic-glass")
+        .relative()
+        .w(px(W))
+        .h(px(H))
+        .overflow_hidden()
+        .rounded(cx.theme().radius.lg)
+        .bg(rgb(0xece6d8))
+        .child(
+            div()
+                .absolute()
+                .left(px(m))
+                .top(px(m - big * 0.2))
+                .text_size(px(big))
+                .line_height(px(big * 1.2))
+                .font_weight(parallax::gpui::FontWeight::SEMIBOLD)
+                .text_color(ink)
+                .child("On looking closely"),
+        )
+        .child(ruler)
+        .children((0..cols).flat_map(column).flatten())
+        .child(drag(
+            clean_at,
+            "generic-glass-clean",
+            cw_,
+            ch_,
+            ch_ / 2.,
+            clean,
+        ))
+        .child(drag(lens_at, "generic-glass-lens", 2. * r, 2. * r, r, lens))
+        .on_mouse_move(move |event, _, cx| {
+            for pane in &moved {
+                pane.update(cx, |pane, cx| {
+                    *pane = pane.next(PaneEvent::Move(event.position));
+                    cx.notify();
+                })
+            }
+        })
+        .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+            for pane in &released {
+                pane.update(cx, |pane, cx| {
+                    *pane = pane.next(PaneEvent::Release);
+                    cx.notify();
+                })
+            }
+        })
+        .into_any_element()
+}
 
 /// "Every platform": one small settings card the platform cards re-skin (a switch, a slider, a segmented control
 /// and a button), the same widgets in every look.
