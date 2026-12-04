@@ -2197,6 +2197,7 @@ version = "0.5.0"
 dependencies = [
  "log",
  "parallax",
+ "parallax-presets",
  "wasm-bindgen",
  "web-sys",
 ]

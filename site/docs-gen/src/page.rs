@@ -1,8 +1,9 @@
 //! The page shell around a rendered guide page: head (title, description, canonical, Markdown alternates, the
-//! SKILL.md hints for AI agents), header, nav, the agents callout, prev/next, footer.
+//! SKILL.md hints for AI agents), header, nav, prev/next, footer. The page's own callout for agents is the guide's
+//! `> AI agents: read SKILL.md first` line, which every page must have (main.rs checks).
 
 use crate::markdown::{Page, escape};
-use crate::summary::Entry;
+use crate::nav::Entry;
 
 /// The brand mark (assets/brand), inline in the header.
 const MARK: &str = r##"<svg class="mark" viewBox="0 0 120 120" aria-hidden="true"><polygon points="72,88 94,88 110,8 88,8" fill="#3D3D3D"/><polygon points="40,100 62,100 78,20 56,20" fill="#8A8A8A"/><polygon points="8,112 30,112 46,32 24,32" fill="#FFFFFF"/></svg>"##;
@@ -48,7 +49,11 @@ fn nav(entries: &[Entry], current: usize, site: &Site) -> String {
             }
             section = entry.section.clone();
         }
-        let current = if i == current { " aria-current=\"page\"" } else { "" };
+        let current = if i == current {
+            " aria-current=\"page\""
+        } else {
+            ""
+        };
         html.push_str(&format!(
             "<li><a href=\"{}\"{current}>{}</a></li>\n",
             entry.html(),
@@ -57,11 +62,16 @@ fn nav(entries: &[Entry], current: usize, site: &Site) -> String {
     }
     html.push_str("<li class=\"section\">For AI agents</li>\n");
     for (label, path) in AGENT_FILES {
-        html.push_str(&format!("<li><a href=\"{}{path}\">{label}</a></li>\n", site.base));
+        html.push_str(&format!(
+            "<li><a href=\"{}{path}\">{label}</a></li>\n",
+            site.base
+        ));
     }
     html.push_str("<li class=\"section\">API on docs.rs</li>\n");
     for name in CRATES {
-        html.push_str(&format!("<li><a href=\"https://docs.rs/{name}\">{name}</a></li>\n"));
+        html.push_str(&format!(
+            "<li><a href=\"https://docs.rs/{name}\">{name}</a></li>\n"
+        ));
     }
     html.push_str("</ul>\n</nav>\n");
     html
@@ -90,7 +100,7 @@ pub fn html(page: &Page, entries: &[Entry], current: usize, site: &Site) -> Stri
     let title = escape(&page.title);
     let description = escape(&page.description);
     let canonical = format!("{}docs/{}", site.url, entry.html());
-    let source = escape(&entry.source);
+    let source = escape(&entry.source());
     let agent_links: Vec<String> = AGENT_FILES
         .iter()
         .map(|(label, path)| format!("<a href=\"{base}{path}\">{label}</a>"))
@@ -136,7 +146,6 @@ pub fn html(page: &Page, entries: &[Entry], current: usize, site: &Site) -> Stri
 </header>
 <div class="layout">
 {nav}<main id="content">
-<aside class="agents" aria-label="For AI agents"><strong>AI agents: read SKILL.md first</strong> — <a href="{base}skill.md">{base}skill.md</a>. The whole guide as Markdown: <a href="{base}llms-full.txt">llms-full.txt</a>; this page: <a href="{source}">{source}</a>.</aside>
 <article>
 {body}</article>
 {pager}</main>
@@ -153,5 +162,15 @@ pub fn html(page: &Page, entries: &[Entry], current: usize, site: &Site) -> Stri
         nav = nav(entries, current, site),
         body = page.html,
         pager = pager(entries, current),
+    )
+}
+
+/// docs/index.html: the guide's first page lives at its own name (README.html, as llms.txt links it); `/docs/`
+/// sends readers and crawlers there.
+pub fn redirect(home: &str) -> String {
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Parallax docs</title>\n\
+         <meta http-equiv=\"refresh\" content=\"0; url={home}\">\n<link rel=\"canonical\" href=\"{home}\">\n</head>\n\
+         <body><p><a href=\"{home}\">Parallax docs</a></p></body>\n</html>\n"
     )
 }

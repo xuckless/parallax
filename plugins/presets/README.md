@@ -1,5 +1,7 @@
 # parallax-presets
 
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
+
 OS looks for [Parallax](https://github.com/xuckless/parallax) apps, each a theme (data) over `parallax-widgets`:
 Matter, liquid27, laptop-liquid27, Doors11 and Donux, plus the neutral theme. It keeps the plugin contract
 (docs/plugins.md): it depends on the `parallax` facade only and is not re-exported by it.

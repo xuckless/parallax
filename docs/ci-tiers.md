@@ -10,7 +10,7 @@ runs when its tier is on. Jobs per tier: [ci.md](ci.md).
 | essentials | `crates/{motion, widgets, shot-diff}`, `examples/{motion, widgets}`, `api/`, the widget, motion-idle, back-button, semver and snapshot scripts | the six builds (host tests, clippy per target), `api`, `essentials-*` (motion idle and widget checks per target), and every device job that runs hello or native-view (touch, android-smoke, Gate 5) |
 | plugin:`<name>` | the plugin's directory (a `PLUGINS` row) | that plugin's `plugin` row |
 | presets | `refapps/`, `scripts/presets-checks*` | the `presets` device jobs (Gate 10 parity, [presets-checks.md](presets-checks.md)), judged by `tier presets`; every full run adds them, no cascade does |
-| docs | `docs/`, every other `*.md` (ROADMAP, AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py` | only `docs`: links, index, lean limit (which every change runs) |
+| docs | `docs/`, every other `*.md` (ROADMAP, AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py`, `guide/`, `skills/`, `site/docs-gen/`, `scripts/docs-site.sh` | only `docs`: links, index, lean limit, and the docs site job (which every change runs) |
 
 **Cascade** (`CASCADE`): a core change runs core, essentials and every plugin; an essentials change runs essentials and
 every plugin; a plugin change runs that plugin; a docs-only change runs docs alone. Every change runs the docs check:

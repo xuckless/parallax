@@ -1,16 +1,65 @@
 # Parallax
 
-> One GPUI app on Android, iOS, the web, macOS, Windows and Linux. Rust.
+> Parallax runs one GPUI app on Android, iOS, the web, macOS, Windows and Linux. Add the `parallax` crate, build with `cargo parallax`, theme with data, and ship the same app everywhere.
 
-AI agents: read [SKILL.md](https://xuckless.github.io/parallax/skill.md) first.
+## Agent skill (read first)
 
-## Guide
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-- [Introduction](https://xuckless.github.io/parallax/docs/README.md)
-- [Your first app](https://xuckless.github.io/parallax/docs/first-app.md)
-- [Buttons](https://xuckless.github.io/parallax/docs/buttons.md)
-- [Switches](https://xuckless.github.io/parallax/docs/switches.md)
+- [SKILL.md](https://xuckless.github.io/parallax/skill.md): rules for building a Parallax app, and an index of everything offered
+
+## Start
+
+- [Guide home](https://xuckless.github.io/parallax/docs/README.html): the pages and how demos are marked
+- [Install and first app](https://xuckless.github.io/parallax/docs/install.html): toolchain, `cargo-parallax`, the five files of an app
+- [The facade and its three tiers](https://xuckless.github.io/parallax/docs/facade.html): Core, Essentials, Plugins
+- [Platforms](https://xuckless.github.io/parallax/docs/platforms.html): `cargo parallax run` and `build` per target
+
+## Widgets
+
+- [Widgets](https://xuckless.github.io/parallax/docs/widgets.html): start-up, `Root`, the family index
+- [Buttons](https://xuckless.github.io/parallax/docs/widgets-buttons.html)
+- [Toggles](https://xuckless.github.io/parallax/docs/widgets-toggles.html): Switch, Checkbox, Radio
+- [Sliders and progress](https://xuckless.github.io/parallax/docs/widgets-sliders.html)
+- [Text input](https://xuckless.github.io/parallax/docs/widgets-text.html)
+- [Select, combobox, menu](https://xuckless.github.io/parallax/docs/widgets-select.html)
+- [Overlays](https://xuckless.github.io/parallax/docs/widgets-overlays.html): popover, tooltip, dialog, sheet, toast
+- [Lists](https://xuckless.github.io/parallax/docs/widgets-lists.html): List, VirtualList, Card, Avatar
+- [Navigation](https://xuckless.github.io/parallax/docs/widgets-navigation.html): Tabs, TabBar, AppBar
+- [Dates and time](https://xuckless.github.io/parallax/docs/widgets-dates.html)
+- [Colour picker](https://xuckless.github.io/parallax/docs/widgets-color.html)
+
+## Look and feel
+
+- [Theming](https://xuckless.github.io/parallax/docs/theming.html): `Theme`, tokens, `StyleSheet`, parts
+- [Looks](https://xuckless.github.io/parallax/docs/looks.html): the `Look` enum and system colours
+- [Motion](https://xuckless.github.io/parallax/docs/motion.html): springs, curves, chains, navigator
+- [Glass and materials](https://xuckless.github.io/parallax/docs/glass.html)
+- [HDR](https://xuckless.github.io/parallax/docs/hdr.html)
+- [Brand](https://xuckless.github.io/parallax/docs/brand.html): mark, wordmark, tokens, usage
+
+## Platform features
+
+- [Native OS UI](https://xuckless.github.io/parallax/docs/native-ui.html): alerts, menus, pickers, share
+- [Accessibility](https://xuckless.github.io/parallax/docs/accessibility.html)
+- [API stability and versions](https://xuckless.github.io/parallax/docs/stability.html)
+
+## Exact public API
+
+- [api/parallax.txt](https://github.com/xuckless/parallax/blob/main/api/parallax.txt): the facade, one line per public item
+- [api/parallax-widgets.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-widgets.txt)
+- [api/parallax-motion.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-motion.txt)
+- [api/parallax-platform.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-platform.txt)
+- [api/parallax-presets.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-presets.txt)
+- [api/parallax-native-ui.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-native-ui.txt)
+- [docs.rs: parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets), [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform), [parallax-presets](https://docs.rs/parallax-presets), [parallax-native-ui](https://docs.rs/parallax-native-ui), [cargo-parallax](https://docs.rs/cargo-parallax)
 
 ## Optional
 
-- [Every guide page in one file](https://xuckless.github.io/parallax/llms-full.txt)
+- [Internals](https://xuckless.github.io/parallax/docs/internals.html): how the code works, for contributors
+- [CHANGELOG](https://github.com/xuckless/parallax/blob/main/CHANGELOG.md)
+- [llms-full.txt](https://xuckless.github.io/parallax/llms-full.txt): every page above in one file
+
+<!-- For the site build: llms-full.txt is the guide pages concatenated in the order of the lists above (README, install,
+     facade, platforms, widgets, widgets-*, theming, looks, motion, glass, hdr, brand, native-ui, accessibility,
+     stability, internals), each separated by a line "---". skill.md is skills/parallax/SKILL.md copied as is. -->

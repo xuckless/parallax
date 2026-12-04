@@ -6,6 +6,9 @@ on:
     paths:
       - "site/**"
       - "assets/brand/**"
+      - "guide/**"
+      - "skills/**"
+      - "scripts/docs-site.sh"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -48,6 +51,12 @@ jobs:
           export PATH="$PWD/target/release:$PATH"
           cd site
           cargo parallax build web --release
+
+      # The docs section (docs/docs-site.md): guide pages, live demos' wasm, llms.txt, llms-full.txt, skill.md.
+      - name: Build the docs section into the same site
+        run: |
+          export PATH="$PWD/target/release:$PATH"
+          scripts/docs-site.sh target/parallax/web/parallax-site --release
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

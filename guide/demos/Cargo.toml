@@ -1,6 +1,6 @@
 [package]
 name = "guide-demos"
-description = "The guide's live demos: one fn per demo id, mounted into the docs pages' <parallax-demo> elements (site/docs-gen)."
+description = "The guide's live demos: the guide/*.md demo blocks, compiled in CI, and the web bundle the docs site mounts them from (guide/README.md, docs/docs-site.md). Never published."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -10,15 +10,16 @@ publish = false
 [lints]
 workspace = true
 
-# cdylib: the web .wasm the docs pages load. rlib: the host check (cargo test) builds every demo.
+# cdylib: the web .wasm the docs pages load (src/host.rs). rlib: cargo check and the tests.
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-log = "0.4"
 parallax = { path = "../../crates/parallax" }
+parallax-presets = { path = "../../plugins/presets" }
+log = "0.4"
 
-# mount(id, element): the JS loader's entry point, and the DOM calls that move GPUI's canvas into the element.
+# mount(id, element): the docs pages' entry point, and the DOM calls that move GPUI's canvas into the element.
 [target.'cfg(target_family = "wasm")'.dependencies]
 wasm-bindgen = "0.2.120"
 web-sys = { version = "0.3", features = ["Document", "Element", "HtmlCanvasElement", "Window"] }

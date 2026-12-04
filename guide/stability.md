@@ -1,0 +1,30 @@
+# API stability and versions
+
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
+
+From 0.4.0 the API rule holds: depend on `parallax` only.
+
+| Tier | What | Promise within a line |
+|---|---|---|
+| **A**, Parallax's own | widgets, theme tokens, motion, behaviour table, entry points, CLI commands, plugin points | source-compatible; deprecated first, shims live at least two lines |
+| **B**, GPUI | `parallax::gpui`, re-exported not wrapped | unchanged within a line (one exact fork pin) |
+
+- Releases are `0.N.x`. **Any breaking change opens the next line** (`0.N+1.0`), whatever its source. Patch releases
+  only add or fix.
+- A breaking line opens at most every 6 to 8 weeks and ships a migration guide.
+- All crates share one version. `cargo-semver-checks` runs in CI.
+- Enums and structs that may grow are `#[non_exhaustive]`: build values with `new` and builders, match with a
+  wildcard arm.
+- 1.0 waits for a stable upstream GPUI.
+
+| Line | Rust | Min iOS | Min Android |
+|---|---|---|---|
+| 0.6.x | 1.100.0 | 17 | API 28 |
+
+Upgrading from 0.4: [migration guides](../docs/migrations/). Every release: [CHANGELOG](../CHANGELOG.md).
+The pinned GPUI fork per line: [docs/compatibility.md](../docs/compatibility.md).
+
+Plugins (`parallax-native-ui` and your own) depend on `parallax = "0.N"` only and keep a table of which plugin
+release fits which line: [docs/plugins.md](../docs/plugins.md).
+
+Next: [Internals](internals.md). Up: [The facade](facade.md).
