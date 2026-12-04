@@ -193,7 +193,11 @@ impl<W: Spec> Subject for Adapter<W> {
             .update(cx, |s, _| W::copy_tuning(&tuned, &mut s.model));
     }
     fn tuning_text(&self) -> String {
-        format!("{:?}", self.tuned.borrow())
+        W::ROWS
+            .iter()
+            .map(|(name, get, _, _)| format!("{name} {:.3}", get(&self.tuned.borrow())))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
     fn retune(&self, mut m: W::M) -> W::M {
         W::copy_tuning(&self.tuned.borrow(), &mut m);
