@@ -1,4 +1,5 @@
-# The website (site/, docs/site.md, docs/docs-site.md): the homepage (static HTML and CSS, no wasm) and the docs
+# The website (site/, docs/site.md, docs/docs-site.md): the homepage (static HTML, CSS and JS; its islands load the
+# docs' wasm bundle only near the viewport) and the docs
 # section (guide pages with live demos built with Parallax as a release web app, llms.txt, llms-full.txt, skill.md),
 # built from a clean checkout and published to GitHub Pages under /parallax/. Deploys from main only (the github-pages
 # environment allows the default branch); run it by hand from the Actions tab after a merge that did not touch these.
