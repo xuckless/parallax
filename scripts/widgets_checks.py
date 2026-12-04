@@ -639,7 +639,18 @@ class Android:
         return run([os.environ.get("ADB", "adb"), "-s", os.environ["ANDROID_SERIAL"], *args])
 
     def launch(self):
+        # appium-adb lib/logcat.js @ afeb7e91f6e78b59d1dae5d1da9fea7115777059 (Apache-2.0, third_party/appium/PORTED.md):
+        # the device log cleared at start (`clearDeviceLogsOnStart`), so a failed row's dump holds this launch's only.
+        self.adb("logcat", "-c")
         self.adb("shell", "am", "start", "-S", "-W", "-n", os.environ["WIDGETS_COMPONENT"], *self.args)
+
+    def evidence(self):
+        """A failed row's dump gets the device log since the launch, as appium-adb's logcat reads it (`-v threadtime`):
+        an app that died or restarted mid-row shows there (CI run 47261206645's sheet row ended on the first tab)."""
+        try:
+            return {"logcat": self.adb("logcat", "-d", "-v", "threadtime", "-t", "800")}
+        except RuntimeError as error:  # the dump must not fail the report
+            return {"logcat": f"unread: {error}"}
 
     def capture_command(self):
         return [os.environ.get("ADB", "adb"), "-s", os.environ["ANDROID_SERIAL"], "exec-out", "screencap", "-p"]

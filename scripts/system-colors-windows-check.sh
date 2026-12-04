@@ -62,10 +62,14 @@ key='HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Accent'
 MSYS2_ARG_CONV_EXCL='*' reg add "$key" /v AccentPalette /t REG_BINARY /d "$palette" /f
 MSYS2_ARG_CONV_EXCL='*' reg add "$key" /v AccentColorMenu /t REG_DWORD /d "$abgr" /f
 MSYS2_ARG_CONV_EXCL='*' reg add 'HKCU\SOFTWARE\Microsoft\Windows\DWM' /v AccentColor /t REG_DWORD /d "$abgr" /f
-broadcast='Add-Type -Namespace W -Name N -MemberDefinition "[DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint t, out IntPtr r);"
+# The broadcast runs from a .ps1 file: inline, Git Bash's argument quoting turned the C# string's quotes into
+# PowerShell parse errors (CI run 47261206645: "A positional parameter cannot be found").
+cat >"$out/broadcast.ps1" <<'PS1'
+Add-Type -Namespace W -Name N -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint t, out IntPtr r);'
 $r = [IntPtr]::Zero
-[W.N]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]::Zero, "ImmersiveColorSet", 2, 5000, [ref]$r) | Out-Null'
-powershell.exe -NoProfile -Command "$broadcast"
+[W.N]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]::Zero, "ImmersiveColorSet", 2, 5000, [ref]$r) | Out-Null
+PS1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$out/broadcast.ps1")"
 
 expect_snapshot 2 accent.raw
 now=$(accent_in_log)

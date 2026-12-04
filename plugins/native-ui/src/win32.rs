@@ -534,6 +534,9 @@ mod shell {
             let (handler_ended, chosen_ended) = (ended.clone(), ended);
             let handler = TypedEventHandler::new(
                 move |_, args: windows::core::Ref<DataRequestedEventArgs>| {
+                    // In the app's log for the check's dump: whether the share window came up at all (CI runs
+                    // 47248386393 and 47261206645 logged no activation change while it should have been up).
+                    log::info!("native-ui: share: data requested");
                     on_data_requested(args.as_ref(), &content, &handler_reply, &handler_ended);
                     // Always S_OK: a failed handler gets the process killed (Chromium); the failure is the answer.
                     Ok(())
