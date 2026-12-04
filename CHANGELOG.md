@@ -9,6 +9,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-3d`, a new plugin: `Viewport3d` shows what a wgpu `Renderer` draws (`init`, `resize`, `render`), in a
+  native-view surface of its own on Wayland, Windows, macOS, iOS, Android and the web, in step with GPUI's frames;
+  `LitCube`, a lit turning cube ported from wgpu's examples. Nothing GPUI draws blends over the 3D
+  ([plugin-3d.md](docs/plugin-3d.md)).
 - `parallax-widgets`: `TabBarShape` and `NavMetrics::tab_bar_shape`: a bottom `TabBar` is `Docked` (as before, the
   default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
 

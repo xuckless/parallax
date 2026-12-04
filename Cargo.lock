@@ -2157,6 +2157,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "glam"
+version = "0.33.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
+
+[[package]]
 name = "glow"
 version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3855,6 +3861,40 @@ dependencies = [
  "parallax-platform",
  "parallax-web",
  "parallax-widgets",
+]
+
+[[package]]
+name = "parallax-3d"
+version = "0.6.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "log",
+ "ndk-sys",
+ "objc2 0.6.5",
+ "parallax",
+ "raw-window-handle",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
+ "wayland-backend",
+ "wayland-client",
+ "web-sys",
+ "web-time",
+ "wgpu",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "parallax-3d-example"
+version = "0.6.0"
+dependencies = [
+ "env_logger",
+ "log",
+ "parallax",
+ "parallax-3d",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
 ]
 
 [[package]]

@@ -343,6 +343,10 @@ cupertino library (BSD 3-Clause), Framework7 (MIT), macosui/macos_ui (MIT), micr
 (BSD 3-Clause), and uses the material-colors crate (MIT OR Apache-2.0) as a dependency; its credits are in
 plugins/presets/NOTICE.
 
+parallax-3d (plugins/3d) includes code ported from wgpu (https://github.com/gfx-rs/wgpu) v30.0.0, its shadow and
+cube examples (the built-in lit cube, src/cube.rs and src/cube.wgsl), licensed under the Apache License 2.0 or the MIT
+License, used under the Apache License 2.0 (third_party/wgpu/PORTED.md). Copyright (c) 2025 The gfx-rs developers.
+
 examples/hello/fonts/ holds Noto Sans and Noto Sans Arabic (copied from the cosmic-text crate),
 licensed under the SIL Open Font License 1.1 (examples/hello/fonts/OFL.txt).
 Copyright 2015-2021 Google LLC. The hello example is not published.

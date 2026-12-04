@@ -1,0 +1,48 @@
+# 3D: the checks
+
+Part of [plugin-3d.md](plugin-3d.md). [plugins/3d/example](../plugins/3d/example/src/lib.rs) draws the built-in
+`LitCube` in a 640×400 `Viewport3d` with an opaque div over its top-left corner, and logs once a second
+`3d: gpui frames/s N, 3d frames/s M, presented T`; the plugin logs each surface size at debug level
+(`3d: surface WxH`). `--animate` (web: `?animate`, Android: `--ez animate true`) swings its width between 0.625 and
+1 of itself every frame; `--seconds N` quits.
+
+```sh
+cd plugins/3d/example && cargo parallax run          # desktop; also run android, run web, run ios
+scripts/3d-checks.sh wayland [scale...]              # headless GNOME Shell, lavapipe (default scales 1 and 1.25)
+scripts/3d-checks.sh web                             # Chromium: WebGL2, then WebGPU (--use-angle=gl)
+```
+
+[3d-checks.sh](../scripts/3d-checks.sh) runs the Wayland session the way
+[wayland-native-view-checks.sh](native-view-wayland-checks.md) does; its `web` mode builds with this workspace's
+cargo-parallax and runs [3d-web-check.mjs](../scripts/3d-web-check.mjs) over the DevTools Protocol. Screenshots are
+read with [pixels.py](../scripts/pixels.py); logs and shots land in `target/3d-checks/`.
+
+| Check | How |
+|---|---|
+| An adapter | `3d: drawing with` logged, with its backend |
+| The surface follows the element | `3d: surface 640x400` (800x500 at scale 1.25) |
+| The 3D shows at its element's size | the bbox of the clear colour (`597c95`: wgpu's cube example's 0.1, 0.2, 0.3 through an sRGB view), the div and the gap colour is 640×400 logical |
+| No gap | no gap colour (`c000c0`, the view's background) inside it, past a one-pixel ring at a fractional scale |
+| The cube is drawn | at least 5 % of the viewport is neither clear colour nor div |
+| GPUI draws over the 3D | the div's colour over 1000 pixels |
+| The cube turns | over 500 pixels change between two shots 0.5 s apart |
+| Paced with GPUI | seconds 4–10: 3D frames/s at least 20 and within 2 of GPUI's |
+| Resize in step | `--animate`: 20 or more surface sizes; six shots, each 400 high, 400–640 wide, no gap pixel |
+| Clean | no `ERROR`, panic or protocol error logged |
+
+## Results (2026-12-04)
+
+| Target | Run | Result |
+|---|---|---|
+| Linux Wayland, headless GNOME Shell, lavapipe | `3d-checks.sh wayland` | 11/11 at scale 1 and 1.25; 30 and 26 3D frames/s (the virtual monitor's pace), each one GPUI frame; 156 sizes while resizing |
+| Web, headless Chromium, WebGL2 | `3d-checks.sh web` | 11/11, 30 frames/s |
+| Web, headless Chromium, WebGPU (`--use-angle=gl`, SwiftShader) | `3d-checks.sh web` | 11/11 |
+| Android emulator API 35 (`-gpu host`) | `cargo parallax build android`, logcat, screencap | Vulkan on the host GPU, 57–60 3D frames/s each with a GPUI frame; Home then back: 0 frames while hidden, 60 again after (a new `Surface`); `--ez animate true`: resizes in step, 17–37 frames/s |
+| macOS, iOS | `cargo clippy -D warnings` for `aarch64-apple-darwin` and `aarch64-apple-ios` on the Mac | clean; runtime runs are owner checks |
+| Windows | CI's `windows` row (clippy on the workspace) | not run locally: GPUI's build script needs Windows' resource tools |
+
+Headless Chromium with `--enable-features=Vulkan --use-vulkan=native` breaks GPUI's own canvas, as
+[web-webgpu.md](web-webgpu.md) found; the WebGPU row uses `--use-angle=gl`.
+
+CI: `plugin 3d` (clippy, tests, Android clippy, wasm check) and the device jobs `parallax-3d-linux` and
+`parallax-3d-web` ([ci.md](ci.md)).
