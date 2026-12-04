@@ -17,8 +17,8 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_fill, paint_ring, paint_text, rows,
-    shape, wire,
+    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_disc, paint_fill, paint_ring,
+    paint_text, rows, shape, wire,
 };
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
@@ -167,7 +167,7 @@ pub fn geometry(m: &RadioMetrics, t: &RadioTuning) -> Vec<Rule> {
         "dot", "dot diameter", m.dot, "even(circle/φ²) = even(9.2)", "Golden minor section of the circle; leaves a ring of 7 px, wider than the dot's own radius, so it reads as a dot in a disc. Even, so it stays centred.", RestAtMax, M::Width("dot-0");
         "dot", "dot centred x", 0., "dot_cx − circle_cx = 0", "The dot grows from the centre, in every frame of the growth.", Always, M::Distance(("radio-0", Side::CentreX), ("dot-0", Side::CentreX));
         "dot", "dot centred y", 0., "dot_cy − circle_cy = 0", "As x.", Always, M::Distance(("radio-0", Side::CentreY), ("dot-0", Side::CentreY));
-        "dot", "dot steps", 2., "even sizes: 2 device px per step", "A quad edge snaps to a device pixel, so a growing circle keeps its centre by growing in 2 px steps (a path would be smooth but is no pixel-exact part). No principle applies; the owner decides if this reads as smooth.", Spec, M::None;
+        "dot", "dot smooth", 0., "disc path, diameter = dot · growth", "While it grows the dot is an anti-aliased disc of the exact size about the exact centre (no stepping); the part reports the even box it lands on, so the pixel rows hold at rest.", Spec, M::None;
         "label", "circle to label gap", m.gap, "4u = 8", "As the checkbox: a label reads with its circle.", Always, M::Distance(("radio-0", Side::Right), ("label-0", Side::Left));
         "label", "font size", m.font, "font = 14", "Owner's design (14 px labels). Avoid #4: no negative kerning; Avoid #18/#20: sentence case, no period.", Spec, M::None;
         "label", "label row", m.label_row, "even(font·√2)", "Inside the 1.3–1.5 UI line-height band, on an even pixel.", Always, M::Height("label-0");
@@ -396,6 +396,7 @@ pub fn radio_parts(model: &RadioModel, frame: &Frame) -> Vec<Part> {
         let cy = mid(i as f32);
         let scale = model.dot[i].x.clamp(0., 1.)
             * (1. - (1. - model.tuning.press_scale) * model.press[i].x.clamp(0., 1.));
+        // The part reports the box the dot lands on (even, whole pixels); the dot itself is drawn smooth at `scale`.
         let dd = even(m.dot * s * scale);
         let label = frame.labels.get(i).map_or("", |l| l.as_ref());
         parts.push(Part {
@@ -416,7 +417,7 @@ pub fn radio_parts(model: &RadioModel, frame: &Frame) -> Vec<Part> {
         parts.push(Part {
             name: NAMES[i][1],
             bounds: rect(left + (cd - dd) / 2., cy - dd / 2., dd, dd),
-            opacity: f32::from(u8::from(dd >= 2.)),
+            opacity: f32::from(u8::from(scale * m.dot * s > 0.05)),
         });
     }
     // The ring last, on the row it is sliding to.
@@ -580,7 +581,12 @@ impl RenderOnce for ElasticRadioGroup {
                                     ),
                                 ),
                                 (name, Some(i)) if name == NAMES[i][1] => {
-                                    paint_fill(window, &part.bounds, s, half, paints.knob.1);
+                                    // Smooth while it grows or shrinks; the same disc as the part at rest.
+                                    let k = model.dot[i].x.clamp(0., 1.)
+                                        * (1.
+                                            - (1. - model.tuning.press_scale)
+                                                * model.press[i].x.clamp(0., 1.));
+                                    paint_disc(window, b.center(), metrics.dot * k, paints.knob.1);
                                 }
                                 (_, Some(i)) => {
                                     paint_text(&lines[i], &b, TextAlign::Left, window, cx)

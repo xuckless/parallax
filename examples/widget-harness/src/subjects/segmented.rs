@@ -7,7 +7,7 @@ use parallax::widgets::segmented::elastic::{
 };
 use parallax::widgets::slider::elastic::{Part, elastic_font};
 
-use crate::choice_subject::{ChoiceSubject, Row, Spec, state, tap};
+use crate::choice_subject::{ChoiceSubject, Row, Spec, centred, state, tap};
 use crate::subject::{DynSubject, Registered};
 
 const LABELS: [&str; 3] = ["Day", "Week", "Month"];
@@ -110,7 +110,23 @@ const SPEC: Spec<SegmentedModel> = Spec {
     rows: &ROWS,
     graphed: ("indicator", "label-1"),
     value: |m| LABELS[m.value].to_lowercase(),
-    checks: |_: &[Part]| Vec::new(),
+    checks: |parts: &[Part]| {
+        // The indicator stays inside the container's inset (the inset above, in every frame), and never narrower
+        // than the room the container leaves it.
+        let find = |name: &str| parts.iter().find(|p| p.name == name).map(|p| p.bounds);
+        let mut out = centred(parts, &[("indicator", "container")]);
+        if let (Some(i), Some(c)) = (find("indicator"), find("container")) {
+            let inset = i.origin.y - c.origin.y;
+            let left = i.origin.x - c.origin.x;
+            let right = (c.origin.x + c.size.width) - (i.origin.x + i.size.width);
+            for (side, gap) in [("first", left), ("last", right)] {
+                if gap < inset - 0.5 {
+                    out.push(format!("indicator closer to the {side} end than its inset: {gap:.2} < {inset:.2} px"));
+                }
+            }
+        }
+        out
+    },
     variants: &[],
     variant: |_, m| m.clone(),
 };

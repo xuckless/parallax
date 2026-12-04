@@ -7,7 +7,7 @@ use parallax::widgets::button_group::elastic::{
 };
 use parallax::widgets::slider::elastic::{Part, elastic_font};
 
-use crate::choice_subject::{ChoiceSubject, Row, Spec, state, tap};
+use crate::choice_subject::{ChoiceSubject, Row, Spec, centred, state, tap};
 use crate::subject::{DynSubject, Registered};
 
 const LABELS: [&str; 3] = ["Cut", "Copy", "Paste"];
@@ -112,7 +112,16 @@ const SPEC: Spec<GroupModel> = Spec {
     rows: &ROWS,
     graphed: ("button-1", "label-1"),
     value: |m| format!("{:?} {:03b}", m.mode, m.chosen.mask),
-    checks: |_: &[Part]| Vec::new(),
+    checks: |parts: &[Part]| {
+        centred(
+            parts,
+            &[
+                ("label-0", "button-0"),
+                ("label-1", "button-1"),
+                ("label-2", "button-2"),
+            ],
+        )
+    },
     variants: &["Actions", "Choose one", "Toggles"],
     variant: |i, m| {
         let (mode, mask) = MODES[i.min(2)];

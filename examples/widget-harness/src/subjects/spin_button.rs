@@ -7,7 +7,7 @@ use parallax::widgets::spin_button::elastic::{
     self as sb, ElasticSpinButton, MINUS_AT, PLUS_AT, SpinInput, SpinMetrics, SpinModel, SpinTuning,
 };
 
-use crate::choice_subject::{ChoiceSubject, Row, Spec, state};
+use crate::choice_subject::{ChoiceSubject, Row, Spec, centred, state};
 use crate::subject::{DynSubject, Registered};
 
 const LABEL: &str = "Quantity";
@@ -102,7 +102,16 @@ const SPEC: Spec<SpinModel> = Spec {
     rows: &ROWS,
     graphed: ("value", "plus"),
     value: |m| m.value.to_string(),
-    checks: |_: &[Part]| Vec::new(),
+    checks: |parts: &[Part]| {
+        centred(
+            parts,
+            &[
+                ("minus-icon", "minus"),
+                ("plus-icon", "plus"),
+                ("digits", "value"),
+            ],
+        )
+    },
     variants: &[],
     variant: |_, m| m.clone(),
 };

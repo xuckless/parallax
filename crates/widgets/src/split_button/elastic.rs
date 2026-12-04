@@ -13,19 +13,20 @@
 use gpui::{
     App, Context, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    TextAlign, Window, canvas, div, point, px,
+    TextAlign, Window, canvas, div, px,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
-use crate::button_group::elastic::{GroupMetrics, GroupTuning, corners};
-use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_ring, paint_text, rows,
-    shape, stroke_round, wire,
+use crate::button_group::elastic::{
+    GroupMetrics, GroupTuning, corners, matches_button, ring_corners,
 };
-use crate::icons::choice::chevron;
+use crate::choice_kit::{
+    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_icon,
+    paint_ring_corners, paint_text, rows, shape, wire,
+};
 use crate::slider::elastic::{
-    Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
+    Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, rect, spring_for,
 };
 use crate::switch::elastic::{Paints, mix};
 
@@ -39,11 +40,9 @@ pub const MENU: usize = 1;
 pub struct SplitMetrics {
     /// The group's sizes (height, radii, padding, gap, label, ring).
     pub group: GroupMetrics,
-    /// The icon slot: even(font · 4/3) = 20, the elastic button's.
+    /// The icon slot: the elastic button's (20).
     pub icon: f32,
-    /// The chevron's box inside the slot: even(icon · 0.6) = 12.
-    pub glyph: f32,
-    /// The chevron's stroke: u = 2.
+    /// The chevron's stroke: the elastic button's (2).
     pub stroke: f32,
     /// The menu button's width: T = 44 (a square target).
     pub menu_w: f32,
@@ -52,12 +51,11 @@ pub struct SplitMetrics {
 impl SplitMetrics {
     /// Every size from `b`.
     pub const fn derive(b: ChoiceBase) -> Self {
-        let icon = even_const(b.button_font * 4. / 3.);
+        let group = GroupMetrics::derive(b);
         Self {
-            group: GroupMetrics::derive(b),
-            icon,
-            glyph: even_const(icon * 0.6),
-            stroke: b.u,
+            group,
+            icon: group.button.icon,
+            stroke: group.button.stroke,
             menu_w: b.target,
         }
     }
@@ -117,12 +115,9 @@ pub struct ElasticSplitTokens {
 pub fn geometry(m: &SplitMetrics, t: &SplitTuning) -> Vec<Rule> {
     let g = &m.group;
     let b = &g.base;
-    rows! {
+    let mut table = matches_button(g, "main", Some("main-label"));
+    table.extend(rows! {
         "base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum). Both buttons are full-height targets.", Spec, M::None;
-        "main", "main height", g.height, "h = T", "The elastic button's height, as the button group's.", Always, M::Height("main");
-        "main", "outer radius", g.radius, "even(T · 14/52) = 12", "The elastic button's radius on the group's outer corners; inner corners 2u = 4 where the two join (the button group's rule). Avoid #1, #16, #8.", Spec, M::None;
-        "main", "side padding", g.pad, "even(T · 22/52) = 18", "The elastic button's padding; the main button is its label plus this on both sides, at least T wide. Fixed once the label is set: the box never changes size with state.", Spec, M::None;
-        "main", "label row", g.label_row, "even(font·√2) = 22", "Inside the 1.3–1.5 UI line-height band, on an even pixel; the elastic button's 15 px label.", Always, M::Height("main-label");
         "main", "label centred on main", 0., "label_cy − main_cy = 0", "One centre line.", Always, M::Distance(("main", Side::CentreY), ("main-label", Side::CentreY));
         "menu", "menu width", m.menu_w, "w = T", "A square target of the button's height.", Always, M::Width("menu");
         "menu", "menu height", g.height, "h = T", "As the main button.", Always, M::Height("menu");
@@ -130,9 +125,7 @@ pub fn geometry(m: &SplitMetrics, t: &SplitTuning) -> Vec<Rule> {
         "icon", "icon slot", m.icon, "even(15 · 4/3) = 20", "The elastic button's icon box. One fixed slot: the chevron turns inside it, so neither the slot nor the button changes size with the menu's state.", Always, M::Width("chevron");
         "icon", "icon slot centre x", 0., "slot_cx − menu_cx = 0", "The slot's centre is constant across phases (owner's pattern, the Button).", Always, M::Distance(("menu", Side::CentreX), ("chevron", Side::CentreX));
         "icon", "icon slot centre y", 0., "slot_cy − menu_cy = 0", "As x.", Always, M::Distance(("menu", Side::CentreY), ("chevron", Side::CentreY));
-        "icon", "chevron glyph", m.glyph, "even(slot · 0.6) = 12", "Two arms at 45°, width 12, height 6, centred on the slot; round caps and joins. Optical centring on the keyline box.", Spec, M::None;
-        "icon", "chevron stroke", m.stroke, "u = 2", "The button group's and the elastic button's stroke.", Spec, M::None;
-        "icon", "chevron turn", t.turn.0, "half a turn about the centre, k = ω²", "Morph on one skeleton: down turns to up as the menu opens, on the settle spring; an interruption retargets from the current angle (owner's morph icons).", Spec, M::None;
+        "icon", "chevron turn", t.turn.0, "parallax-icons chevron-down to chevron-up morph pair, k = ω²", "Morph on one skeleton: down becomes up as the menu opens, on the settle spring; an interruption retargets from the current value (owner's morph icons). The icon is drawn in the button's 20 px slot, stroke 2.", Spec, M::None;
         "ring", "focus ring offset", g.ring(), "button_top − ring_top = gap + width = 2u + u", "The switch's and the button's ring. Keyboard focus only (WCAG 2.4.7). It slides between the two buttons.", Always, M::Distance(("ring", Side::Top), ("main", Side::Top));
         "ring", "focus ring height", g.height + 2. * g.ring(), "T + 2·(gap + width)", "Concentric with the button.", Always, M::Height("ring");
         "colour", "contrast", b.contrast, "off: secondary; on: primary; label and chevron: the higher of background/foreground on each", "WCAG 1.4.3 4.5:1 for the label, 1.4.11 3:1 for the chevron and each fill against the page. Avoid #7: open by colour role, never opacity.", Spec, M::None;
@@ -140,7 +133,8 @@ pub fn geometry(m: &SplitMetrics, t: &SplitTuning) -> Vec<Rule> {
         "motion", "settle spring", t.group.settle.0, "k = ω², ζ = 1, t = 0.3 s", "Encouraged #13 (no bounce); Material medium 300 ms; the switch's.", Spec, M::None;
         "motion", "press preview", t.group.preview, "1/φ³ toward the other role", "The button group's: the press answers before the release (no 0.97 scale: the buttons share edges on whole pixels).", Spec, M::None;
         "motion", "action pulse", t.group.pulse, "1/φ² peak, ζ = 1", "Encouraged #8: the main action confirms with a pulse of its fill.", Spec, M::None;
-    }
+    });
+    table
 }
 
 /// What the split button holds, emitted on every change.
@@ -538,11 +532,11 @@ impl RenderOnce for ElasticSplitButton {
                             let b = logical(&part.bounds, s);
                             // Part → how it is drawn. A new part adds a row.
                             match part.name {
-                                "ring" => paint_ring(
+                                "ring" => paint_ring_corners(
                                     window,
                                     &part.bounds,
                                     s,
-                                    g.radius + g.ring(),
+                                    ring_corners(model.ring.x, 2, &g),
                                     g.ring_w,
                                     paints.ring,
                                 ),
@@ -567,21 +561,23 @@ impl RenderOnce for ElasticSplitButton {
                                 }
                                 "chevron" => {
                                     let colour = mix(paints.knob.0, paints.knob.1, fill(MENU));
-                                    // The skeleton in a glyph-sized box centred in the slot, turned by the model.
-                                    let (bx, by) = (
-                                        f32::from(b.origin.x + b.size.width / 2.),
-                                        f32::from(b.origin.y + b.size.height / 2.),
-                                    );
-                                    let points: Vec<_> = chevron(model.turn.x)
+                                    let turn = model.turn.x.clamp(0., 1.);
+                                    let drawn = parallax_icons::MORPHS
                                         .iter()
-                                        .map(|(x, y)| {
-                                            point(
-                                                px(bx + (x - 0.5) * metrics.glyph),
-                                                px(by + (y - 0.5) * metrics.glyph),
-                                            )
+                                        .find_map(|p| {
+                                            p.at_named("chevron-down", "chevron-up", turn)
                                         })
-                                        .collect();
-                                    stroke_round(window, &points, metrics.stroke, colour);
+                                        .and_then(Result::ok);
+                                    if let Some(paths) = drawn {
+                                        paint_icon(
+                                            window,
+                                            &paths,
+                                            b,
+                                            metrics.icon,
+                                            metrics.stroke,
+                                            colour,
+                                        );
+                                    }
                                 }
                                 _ => {}
                             }
