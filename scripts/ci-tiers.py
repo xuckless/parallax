@@ -22,7 +22,8 @@ WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/ci.yml"
 # plugin's when core or essentials change. To add a plugin, add one row; its directory holds a Cargo package
 # (a workspace member) and may hold `ci.sh` for its native checks (docs/ci-tiers.md#plugins).
 PLUGINS = {
-    # "native-ui": "plugins/native-ui",
+    "native-ui": "plugins/native-ui",
+    "presets": "plugins/presets",
 }
 
 # Path → tier, first match wins (fnmatch globs, `*` crosses `/`). Pristine third-party copies come before the docs
@@ -37,12 +38,24 @@ PATHS = [
     ("docs/*", "docs"),
     ("*.md", "docs"),
     ("scripts/ci-docs-check.py", "docs"),
+    # The user guide and the docs site: its demos crate, generator and build script (docs/docs-site.md).
+    ("guide/*", "docs"),
+    ("skills/*", "docs"),
+    ("site/docs-gen/*", "docs"),
+    ("scripts/docs-site.sh", "docs"),
     ("api/*", "essentials"),
     ("crates/motion/*", "essentials"),
     ("crates/widgets/*", "essentials"),
     ("examples/motion/*", "essentials"),
     ("examples/widgets/*", "essentials"),
     ("scripts/widgets-*", "essentials"),
+    ("scripts/widgets_checks*", "essentials"),
+    # Gate 10's metrics: the goldens test (examples/widgets) uses them.
+    ("crates/shot-diff/*", "essentials"),
+    # Gate 10's device parity: the reference apps and their driver (docs/presets-checks.md).
+    ("refapps/*", "presets"),
+    ("scripts/presets-checks*", "presets"),
+    ("scripts/gtk-ref*", "presets"),
     ("scripts/motion-idle-check*", "essentials"),
     ("scripts/web-back-check.mjs", "essentials"),
     ("scripts/semver-check.sh", "essentials"),
@@ -56,6 +69,7 @@ CASCADE = {
     "core": {"core", "essentials", "plugins"},
     "essentials": {"essentials", "plugins"},
     "docs": {"docs"},
+    "presets": {"presets"},
 }
 
 # Device job (ci.yml) → the tier that runs it; each job's `if:` reads
@@ -78,13 +92,27 @@ DEVICE_JOBS = {
     "essentials-windows": "essentials",
     "essentials-macos": "essentials",
     "essentials-ios": "essentials",
-    "essentials-web": "essentials",
+    "essentials-web-chromium": "essentials",  # the web in two parallel jobs: Chromium, then Firefox (mouse, then touch)
+    "essentials-web-firefox": "essentials",
     "essentials-android": "essentials",
+    # parallax-native-ui's checks per target (plugins/native-ui/example/checks/expected.json, docs/native-ui-checks.md).
+    "native-ui-linux": "plugin:native-ui",
+    "native-ui-windows": "plugin:native-ui",
+    "native-ui-macos": "plugin:native-ui",
+    "native-ui-ios": "plugin:native-ui",
+    "native-ui-android": "plugin:native-ui",
+    "native-ui-web": "plugin:native-ui",
+    # Gate 10's parity against the reference apps (docs/presets-checks.md): its own paths, and every full run
+    # (nightly, main, tags), never through the cascade: a reference app's run is slow.
+    "presets": "presets",
+    "presets-winui": "presets",  # the other reference apps build on their own OS (refapps/, docs/refapps.md)
+    "presets-swiftui": "presets",
+    "presets-gtk": "presets",
 }
 
 # Refs and events that always run every tier: where merges and releases are decided.
 FULL_REFS = ["refs/heads/main", "refs/heads/release/*", "refs/tags/*"]
-FULL_EVENTS = {"workflow_dispatch"}
+FULL_EVENTS = {"workflow_dispatch", "schedule"}
 # The device, desktop and Gate 5 jobs (emulators, compositors, clean builds) skip plain branch pushes; they run on
 # pull requests and on the full refs above (`gh workflow run ci.yml --ref <branch>` starts them on a branch).
 DEVICE_EVENTS = {"pull_request", "workflow_dispatch"}
@@ -99,10 +127,14 @@ def tiers(paths, event, ref, everything=False, plugins=PLUGINS):
     full_ref = event in FULL_EVENTS or any(fnmatch.fnmatchcase(ref, r) for r in FULL_REFS)
     full = everything or full_ref or not paths
     hit = {"core"} if full else {tier_of(p, plugins) for p in paths}
+    # A full run (nightly, main, tags) adds the tiers no cascade reaches.
+    hit |= {"presets"} if full_ref else set()
     run = set()
     for tier in hit:
         run |= CASCADE.get(tier, {tier})
     names = sorted(plugins) if "plugins" in run else sorted(t[len("plugin:"):] for t in run if t.startswith("plugin:"))
+    # A plugin's device jobs run with its row: on its own change and through the cascade (`plugins`).
+    run |= {f"plugin:{name}" for name in names}
     # Devices run with their tier only off plain branch pushes.
     devices = full_ref or event in DEVICE_EVENTS
     return {
@@ -125,43 +157,70 @@ def workflow_device_jobs(text):
     return found
 
 
+def workflow_tier_needs(text):
+    """The jobs named in the `needs: [...]` of every `tier-*` verdict job of ci.yml."""
+    job, found = None, set()
+    for line in text.splitlines():
+        if header := re.match(r"^  ([a-z0-9-]+):$", line):
+            job = header[1]
+        elif job and job.startswith("tier-") and (needs := re.match(r"^    needs: \[(.*)\]$", line)):
+            found |= {name.strip() for name in needs[1].split(",")}
+    return found
+
+
 def outputs(result):
     return "\n".join(f"{k}={json.dumps(v) if isinstance(v, list) else str(v).lower()}" for k, v in result.items())
 
 
 PR = ("pull_request", "refs/pull/1/merge")
 PUSH = ("push", "refs/heads/wave-20-ci")
-# The rows run with this plugin table, so the plugin paths are exercised before the first real plugin lands.
-DEMO = {"demo": "plugins/demo"}
-# Expected device jobs: every one, the ones an essentials change runs, none.
+# The rows run with the real plugin table plus a plugin without device jobs, so both kinds are exercised.
+DEMO = {"demo": "plugins/demo", **PLUGINS}
+EVERY_PLUGIN = sorted(DEMO)
+# Expected device jobs: every one, the ones an essentials change runs (with every plugin's, by the cascade),
+# native-ui's own, none.
 ALL = sorted(DEVICE_JOBS)
-ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "essentials")
+# What a core change runs on a pull request: every device job but the full-run-only presets job.
+CORE = sorted(job for job, tier in DEVICE_JOBS.items() if tier != "presets")
+PRESETS = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "presets")
+NATIVE_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:native-ui")
+ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier in ("essentials", "plugin:native-ui"))
 NONE = []
 # (name, paths, (event, ref), expected outputs; `plugins` as names). One row per path class and per full ref.
 TESTS = [
     ("docs only", ["docs/ci.md", "ROADMAP.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
+    ("guide demos and docs-gen are docs", ["guide/demos/src/lib.rs", "site/docs-gen/src/main.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
     ("crate readme is docs", ["crates/widgets/README.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE)),
-    ("upstream markdown is core", ["upstream/gpui-pre-zlog/README.md"], PR, dict(core=True, essentials=True, devices=ALL)),
-    ("accesskit copy is core", ["third_party/accesskit/upstream/accesskit_unix/CHANGELOG.md"], PR, dict(core=True, essentials=True, devices=ALL)),
-    ("cli template markdown is core", ["crates/cli/templates/plugin/README.md"], PR, dict(core=True, essentials=True, docs=True, devices=ALL)),
+    ("upstream markdown is core", ["upstream/gpui-pre-zlog/README.md"], PR, dict(core=True, essentials=True, devices=CORE)),
+    ("accesskit copy is core", ["third_party/accesskit/upstream/accesskit_unix/CHANGELOG.md"], PR, dict(core=True, essentials=True, devices=CORE)),
+    ("cli template markdown is core", ["crates/cli/templates/plugin/README.md"], PR, dict(core=True, essentials=True, docs=True, devices=CORE)),
     ("flutter ledger is docs", ["third_party/flutter/PORTED.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE)),
-    ("widgets crate runs the app devices", ["crates/widgets/src/list.rs"], PR, dict(core=False, essentials=True, docs=True, devices=ESSENTIAL, plugins=["demo"])),
+    ("widgets crate runs the app devices", ["crates/widgets/src/list.rs"], PR, dict(core=False, essentials=True, docs=True, devices=ESSENTIAL, plugins=EVERY_PLUGIN)),
     ("motion example", ["examples/motion/src/main.rs"], PR, dict(core=False, essentials=True, docs=True, devices=ESSENTIAL)),
     ("api snapshot", ["api/parallax.txt"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
     ("widget check script", ["scripts/widgets-checks.py"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
+    ("widget check engine", ["scripts/widgets_checks.py"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
     ("essentials push skips devices", ["crates/motion/src/lib.rs"], PUSH, dict(core=False, essentials=True, docs=True, devices=NONE)),
-    ("patch is core", ["patches/0001-x.patch"], PR, dict(core=True, essentials=True, docs=True, devices=ALL, plugins=["demo"])),
-    ("facade is core", ["crates/parallax/src/lib.rs"], PR, dict(core=True, essentials=True, devices=ALL)),
-    ("hello is core", ["examples/hello/src/main.rs"], PR, dict(core=True, essentials=True, devices=ALL)),
-    ("workflow is core", [".github/workflows/ci.yml"], PR, dict(core=True, essentials=True, devices=ALL)),
-    ("lock file is core", ["Cargo.lock"], PR, dict(core=True, essentials=True, devices=ALL)),
+    ("patch is core", ["patches/0001-x.patch"], PR, dict(core=True, essentials=True, docs=True, devices=CORE, plugins=EVERY_PLUGIN)),
+    ("facade is core", ["crates/parallax/src/lib.rs"], PR, dict(core=True, essentials=True, devices=CORE)),
+    ("hello is core", ["examples/hello/src/main.rs"], PR, dict(core=True, essentials=True, devices=CORE)),
+    ("workflow is core", [".github/workflows/ci.yml"], PR, dict(core=True, essentials=True, devices=CORE)),
+    ("lock file is core", ["Cargo.lock"], PR, dict(core=True, essentials=True, devices=CORE)),
     ("core push skips devices", ["patches/0001-x.patch"], PUSH, dict(core=True, essentials=True, docs=True, devices=NONE)),
     ("docs and essentials", ["docs/ci.md", "crates/widgets/src/a.rs"], PUSH, dict(core=False, essentials=True, docs=True, devices=NONE)),
-    ("a moved file is classed by both paths", ["scripts/foo.sh", "docs/foo.sh"], PR, dict(core=True, docs=True, devices=ALL)),
+    ("a moved file is classed by both paths", ["scripts/foo.sh", "docs/foo.sh"], PR, dict(core=True, docs=True, devices=CORE)),
     ("plugin's own change", ["plugins/demo/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=["demo"])),
-    ("main runs all", ["docs/ci.md"], ("push", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL, plugins=["demo"])),
+    ("native-ui's change runs its devices", ["plugins/native-ui/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NATIVE_UI, plugins=["native-ui"])),
+    ("native-ui's push skips devices", ["plugins/native-ui/example/checks/expected.json"], PUSH, dict(core=False, essentials=False, devices=NONE, plugins=["native-ui"])),
+    ("main runs all", ["docs/ci.md"], ("push", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL, plugins=EVERY_PLUGIN)),
     ("release branch runs all", ["docs/ci.md"], ("push", "refs/heads/release/0.4"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("tag runs all", [], ("push", "refs/tags/v0.4.0"), dict(core=True, essentials=True, docs=True, devices=ALL)),
+    ("shot-diff is essentials", ["crates/shot-diff/src/lib.rs"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
+    ("a reference app runs presets", ["refapps/compose/build.gradle"], PR, dict(core=False, essentials=False, docs=True, devices=PRESETS, plugins=[])),
+    ("the GTK measuring scripts run presets", ["scripts/gtk-ref.sh"], PR, dict(core=False, essentials=False, docs=True, devices=PRESETS, plugins=[])),
+    ("the presets driver runs presets", ["scripts/presets-checks.py"], PR, dict(core=False, essentials=False, devices=PRESETS)),
+    ("a presets push skips devices", ["refapps/compose/build.gradle"], PUSH, dict(core=False, essentials=False, devices=NONE)),
+    ("nightly runs all", [], ("schedule", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("manual run runs all", ["docs/ci.md"], ("workflow_dispatch", "refs/heads/x"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("no diff runs all", [], PUSH, dict(core=True, essentials=True, docs=True, devices=NONE)),
 ]
@@ -181,7 +240,12 @@ def run_tests():
     if sorted(named for _, named in found) != ALL or any(job != named for job, named in found):
         failed += 1
         print(f"FAIL ci.yml device jobs {found} do not match DEVICE_JOBS {ALL}")
-    print(f"{len(TESTS) + 1 - failed}/{len(TESTS) + 1} rows pass")
+    # Every device job is in some tier verdict, or its failure gates no merge.
+    unjudged = sorted(set(ALL) - workflow_tier_needs(WORKFLOW.read_text()))
+    if unjudged:
+        failed += 1
+        print(f"FAIL device jobs in no tier-* job's needs: {unjudged}")
+    print(f"{len(TESTS) + 2 - failed}/{len(TESTS) + 2} rows pass")
     return 1 if failed else 0
 
 

@@ -1,0 +1,21 @@
+// The Compose reference app (docs/refapps.md): Material 3's widgets in the Gallery's rows, for Gate 10's parity runs.
+// Dev-only, never published. scripts/presets-checks.sh builds it in target/refapps/compose/ with the Gradle wrapper of
+// crates/cli/templates/android/gradle/wrapper/.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+plugins {
+    // Downloads the JDK 17 toolchain when none is installed, as cargo-parallax's template does.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'parallax-refapp-compose'

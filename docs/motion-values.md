@@ -5,7 +5,11 @@
 ## `Motion<T>`: a value that retargets and keeps its velocity
 
 [value.rs](../crates/motion/src/motion/value.rs). A start always begins at the current value and velocity
-(Reanimated's shared value), so a new target mid-flight carries on smoothly.
+(Reanimated's shared value), so a new target mid-flight carries on smoothly. `to` with the target the value
+rests at or already heads to does nothing (Flutter: `animateTo` with no distance left completes at once, and an
+implicit animation restarts only on a new target), so a view may call `to` on every render and a settled motion asks
+for no frames; `every_screen_rests_once_settled` ([checks.rs](../examples/widgets/src/checks.rs)) holds every widget
+to it.
 
 | Call | Driver | Source |
 |---|---|---|
@@ -27,7 +31,10 @@ jumps without tracking.
 Reanimated's `withSpring` names: `stiffness`/`damping` or `duration`/`dampingRatio` → `SpringForm`, `mass`,
 `overshootClamping`, `energyThreshold` (Reanimated 4 replaced `restDisplacementThreshold`/`restSpeedThreshold` with
 it); presets `GENTLE` (default), `WIGGLY`, `SNAPPY`, `REANIMATED_3`, each also `_WITH_DURATION`; `From<SpringConfig>`.
-An invalid config (`checkIfConfigIsValid`: a field at or below zero, or NaN) skips to the target, as in Reanimated.
+Other platforms' forms, mass 1, equal to GPUI's `SpringConfig::with_damping_ratio`: `from_ratio_stiffness(ratio, k)`
+(Compose, Android `SpringForce`) and `from_response(response, damping_fraction)` (SwiftUI; stiffness (2π / response)²).
+An invalid config (`checkIfConfigIsValid`: a field at or below zero, NaN or infinite) skips to the target, as in
+Reanimated.
 `withDecay`: `deceleration` (velocity kept per ms; drag per second is its 1000th power; outside 0..1 the decay stops
 at once), `clamp`, `rubberBandEffect`.
 What each port changed or dropped is in its file header and the [Reanimated ledger](../third_party/reanimated/PORTED.md).

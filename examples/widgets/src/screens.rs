@@ -39,7 +39,7 @@ pub struct Screen {
 }
 
 /// The tabs, in order. Add a screen: a row, its function, its state in `Screens`, and its rows in a11y/expected.json.
-pub const SCREENS: [Screen; 9] = [
+pub const SCREENS: [Screen; 12] = [
     Screen {
         tab: "tab-buttons",
         label: "Buttons",
@@ -87,6 +87,25 @@ pub const SCREENS: [Screen; 9] = [
         label: "Feedback",
         draw: crate::feedback::feedback,
         first: |screens, _| Some(screens.feedback.first.clone()),
+    },
+    Screen {
+        tab: "tab-color",
+        label: "Colour",
+        draw: crate::color::color,
+        first: |screens, _| Some(screens.color.first.clone()),
+    },
+    // Every widget in its static states for Gate 10's screenshots: nothing takes focus, so its captures are still.
+    Screen {
+        tab: "tab-gallery",
+        label: "Gallery",
+        draw: crate::gallery::gallery,
+        first: |_, _| None,
+    },
+    Screen {
+        tab: "tab-materials",
+        label: "Materials",
+        draw: crate::materials::materials,
+        first: |screens, _| Some(screens.materials.first.clone()),
     },
     Screen {
         tab: "tab-navigation",
@@ -139,6 +158,14 @@ pub struct Screens {
     stacks: Entity<TabStacks>,
     /// Feedback: toasts, progress, spinners, a skeleton and a badge (feedback.rs).
     pub(crate) feedback: crate::feedback::Feedback,
+    /// Colour: the colour picker (color.rs).
+    pub(crate) color: crate::color::Color,
+    /// Materials: two material shaders of the app's own on widget parts (materials.rs).
+    pub(crate) materials: crate::materials::Materials,
+    /// Gallery: every widget's static states (gallery.rs).
+    pub(crate) gallery: crate::gallery::Gallery,
+    /// The catalogue's pages (`--page`).
+    pub(crate) catalogue: crate::catalogue::Catalogue,
 }
 
 impl Screens {
@@ -251,6 +278,10 @@ impl Screens {
                 stacks
             },
             feedback: crate::feedback::Feedback::new(cx),
+            color: crate::color::Color::new(cx),
+            materials: crate::materials::Materials::new(cx),
+            gallery: crate::gallery::Gallery::new(cx),
+            catalogue: crate::catalogue::Catalogue::new(window, cx),
         }
     }
 }

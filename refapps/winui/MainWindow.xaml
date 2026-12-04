@@ -1,0 +1,51 @@
+<!-- The Gallery's rows, in its order and with its ids (examples/widgets/src/gallery.rs): WinUI's stock controls, each
+     id as its AutomationId (what scripts/a11y-uia.ps1 reports). To add a row: here and in
+     examples/widgets/a11y/gallery.json. Our own file, Apache-2.0. -->
+<Window x:Class="ParallaxRefApp.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel Padding="16" Spacing="16"
+              Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+              AutomationProperties.AutomationId="screen-gallery">
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <Button Content="Primary" Style="{StaticResource AccentButtonStyle}"
+              AutomationProperties.AutomationId="gallery-button-primary" />
+      <Button Content="Secondary" AutomationProperties.AutomationId="gallery-button-secondary" />
+      <Button Content="Outline" Background="Transparent"
+              BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+              AutomationProperties.AutomationId="gallery-button-outline" />
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <Button Content="Ghost" Style="{StaticResource TextBlockButtonStyle}"
+              AutomationProperties.AutomationId="gallery-button-ghost" />
+      <Button Content="Danger" Style="{StaticResource AccentButtonStyle}"
+              Background="{ThemeResource SystemFillColorCriticalBrush}" Foreground="White"
+              AutomationProperties.AutomationId="gallery-button-danger" />
+      <Button Content="Disabled" Style="{StaticResource AccentButtonStyle}" IsEnabled="False"
+              AutomationProperties.AutomationId="gallery-button-disabled" />
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <ToggleSwitch OffContent="Off" OnContent="Off" IsOn="False" MinWidth="0"
+                    AutomationProperties.AutomationId="gallery-switch-off" />
+      <ToggleSwitch OffContent="On" OnContent="On" IsOn="True" MinWidth="0"
+                    AutomationProperties.AutomationId="gallery-switch-on" />
+      <ToggleSwitch OffContent="Disabled" OnContent="Disabled" IsOn="True" IsEnabled="False" MinWidth="0"
+                    AutomationProperties.AutomationId="gallery-switch-disabled" />
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <CheckBox Content="Unchecked" IsChecked="False" AutomationProperties.AutomationId="gallery-checkbox-unchecked" />
+      <CheckBox Content="Checked" IsChecked="True" AutomationProperties.AutomationId="gallery-checkbox-checked" />
+      <CheckBox Content="Mixed" IsThreeState="True" IsChecked="{x:Null}"
+                AutomationProperties.AutomationId="gallery-checkbox-mixed" />
+      <CheckBox Content="Disabled" IsChecked="True" IsEnabled="False"
+                AutomationProperties.AutomationId="gallery-checkbox-disabled" />
+    </StackPanel>
+    <StackPanel AutomationProperties.AutomationId="gallery-radio">
+      <RadioButton Content="First" GroupName="gallery" IsChecked="True"
+                   AutomationProperties.AutomationId="gallery-radio-a" />
+      <RadioButton Content="Second" GroupName="gallery" AutomationProperties.AutomationId="gallery-radio-b" />
+    </StackPanel>
+    <Slider Minimum="0" Maximum="100" Value="40" AutomationProperties.AutomationId="gallery-slider" />
+    <ProgressBar Minimum="0" Maximum="100" Value="60" AutomationProperties.AutomationId="gallery-progress" />
+  </StackPanel>
+</Window>

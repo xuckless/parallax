@@ -42,6 +42,15 @@ impl ScrollSource {
         };
         offset.max(px(0.))
     }
+
+    /// How far the content can still scroll forward: what is under a bottom bar. 0 when unknown (an app's offset
+    /// carries no end).
+    pub(crate) fn remaining(&self) -> Pixels {
+        match self {
+            ScrollSource::Handle(handle) => (handle.max_offset().y + handle.offset().y).max(px(0.)),
+            ScrollSource::None | ScrollSource::Offset(_) => px(0.),
+        }
+    }
 }
 
 /// A linked bar's state: the offset it saw last and how far it has collapsed (0 = fully shown).

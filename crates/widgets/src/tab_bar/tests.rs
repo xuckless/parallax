@@ -20,7 +20,7 @@ type Build = fn(TabBar) -> TabBar;
 use crate::{
     button::tests::{press, tap},
     tabs::tests::settle,
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
 };
 
 /// Four items, the third disabled, the second with a badge; the app keeps the selection.
@@ -447,5 +447,33 @@ fn tab_stacks_move_focus_with_the_shown_tab(cx: &mut TestAppContext) {
         settle(cx);
         let focused = cx.update(|window, cx| window.focused(cx));
         assert_eq!(focused.as_ref(), Some(&buttons[expected]), "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.tab_bar` takes effect, and the app's own row
+/// beats it. (name, build, item 1's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, f32); 2] = [
+        ("the sheet's row", |b| b, 70.),
+        (
+            "the app's row beats it",
+            |b| b.part(TabBarPart::Item, |s| s.w(px(80.))),
+            80.,
+        ),
+    ];
+    for (name, build, width) in rows {
+        let (cx, _, _) = open(cx, 0, build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            tab_bar: s
+                .tab_bar
+                .part(TabBarPart::Item, |s| s.flex_none().w(px(70.))),
+            ..s
+        });
+        assert_eq!(
+            Tree::last(cx).bounds("bar-item-1").size.width,
+            px(width),
+            "{name}"
+        );
     }
 }

@@ -10,7 +10,10 @@ use gpui::{
 use parallax_motion::curves::Linear;
 
 use super::*;
-use crate::test_support::init_with_theme;
+use crate::{
+    animate::Cycle,
+    test_support::{endless_frame, init_with_theme, redraw_with_sheet},
+};
 
 type Build = Rc<dyn Fn() -> AnyElement>;
 
@@ -33,12 +36,6 @@ fn harness(
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx
-}
-
-fn frames_asked(cx: &mut VisualTestContext) -> usize {
-    cx.executor().advance_clock(Duration::from_millis(16));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    cx.update(|window, cx| window.simulate_next_frame(cx))
 }
 
 fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<gpui::Pixels> {
@@ -128,17 +125,23 @@ fn skeletons_are_hidden_inside_a_busy_group(cx: &mut TestAppContext) {
     );
 }
 
-/// An animating skeleton asks for frames while drawn; under reduced motion it is still and asks for none.
+/// An animating skeleton paints at each present without asking for a frame, so its view is not rendered again
+/// (patch 0132); under reduced motion it is still and does neither.
 #[gpui::test]
 fn reduced_motion_skeleton_is_still(cx: &mut TestAppContext) {
     for effect in [SkeletonEffect::Pulse, SkeletonEffect::Shimmer] {
-        for (reduce, asks) in [(false, true), (true, false)] {
+        for (reduce, paints) in [(false, true), (true, false)] {
             let cx = harness(cx, move || {
                 Skeleton::new("bone").effect(effect).into_any_element()
             });
             cx.update(|_, cx| cx.set_reduce_motion(reduce));
-            frames_asked(cx);
-            assert_eq!(frames_asked(cx) > 0, asks, "{effect:?}, reduced {reduce}");
+            endless_frame(cx);
+            let (asked, painted) = endless_frame(cx);
+            assert_eq!(
+                (asked, painted > 0),
+                (0, paints),
+                "{effect:?}, reduced {reduce}"
+            );
         }
     }
 }
@@ -158,21 +161,51 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
     assert_eq!(bone.size.width, px(100.), "root style");
     assert_eq!(bone.size.height, px(24.), "part, then busy state");
 
+    // The band is painted, not laid out: its place 480 ms in, from the motion as the skeleton reads it.
+    let tokens = cx.update(|_, cx| cx.theme().feedback.skeleton);
+    let start = web_time::Instant::now();
     let mut lefts = Vec::new();
     for period in [Duration::from_millis(1000), Duration::from_secs(10)] {
-        let cx = harness(cx, move || {
-            Skeleton::new("sweep")
-                .effect(SkeletonEffect::Shimmer)
-                .motion(move |m| m.cycle(period, Linear))
-                .into_any_element()
-        });
-        for _ in 0..30 {
-            frames_asked(cx);
+        let motion = SkeletonMotion::from_theme(&tokens).cycle(period, Linear);
+        let cycle = Cycle {
+            start,
+            period: motion.cycle.duration,
+            reverse: false,
+        };
+        let phase = cycle.phase(start + Duration::from_millis(480));
+        if let Look::Shimmer { band_left } = look(
+            SkeletonEffect::Shimmer,
+            Some(phase),
+            motion.cycle.curve.as_ref(),
+        ) {
+            lefts.push(band_left);
         }
-        lefts.push(bounds(cx, "skeleton-highlight-0").left());
     }
     assert!(
-        lefts[1] < lefts[0],
+        lefts.len() == 2 && lefts[1] < lefts[0],
         "a slower sweep is further back: {lefts:?}"
     );
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.skeleton` takes effect, and the app's own row
+/// beats it. (name, the app's row, the bone's height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows = [
+        ("the sheet's row", false, px(20.)),
+        ("the app's row beats it", true, px(30.)),
+    ];
+    for (name, own, height) in rows {
+        let cx = harness(cx, move || {
+            Skeleton::new("styled")
+                .w(px(100.))
+                .when(own, |s| s.part(SkeletonPart::Bone, |s| s.h(px(30.))))
+                .into_any_element()
+        });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            skeleton: s.skeleton.part(SkeletonPart::Bone, |s| s.h(px(20.))),
+            ..s
+        });
+        assert_eq!(bounds(cx, "skeleton-bone-0").size.height, height, "{name}");
+    }
 }

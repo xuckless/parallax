@@ -160,4 +160,5 @@ def main():
         sys.exit(f"pixels: unknown command {command}")
 
 
-main()
+if __name__ == "__main__":
+    main()

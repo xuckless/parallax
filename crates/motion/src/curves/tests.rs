@@ -953,3 +953,58 @@ fn tween_sequence_contract() {
         assert_eq!(TweenSequence::new(items).err(), Some(error), "{name}");
     }
 }
+
+/// `Tween<BackdropMaterial>` (the owner's glass shader's `arrive`, as a tween): every field moves with `t`, the ends
+/// are exact, a field equal at both ends stays put, the tint lerps as a colour. (name, from, t, the material expected)
+#[test]
+fn backdrop_material_tween() {
+    use gpui::{BackdropMaterial, hsla};
+    let from = BackdropMaterial::glass()
+        .bezel(22.)
+        .depth(36.)
+        .frost(0.)
+        .shine(0.3);
+    let to = BackdropMaterial::glass();
+    let dark = BackdropMaterial::glass().tint(hsla(0., 0., 0., 1.));
+    let rows = [
+        ("begin", from, 0.0, from),
+        ("end", from, 1.0, to),
+        (
+            "half way",
+            from,
+            0.5,
+            BackdropMaterial::glass()
+                .bezel(12.)
+                .depth(23.)
+                .frost(9.)
+                .shine(0.6),
+        ),
+        (
+            "the tint half way from black to white",
+            dark,
+            0.5,
+            BackdropMaterial::glass().tint(hsla(0., 0., 0.5, 1.)),
+        ),
+        (
+            "a press glow half faded (patch 0158's fields lerp too)",
+            BackdropMaterial::glass().glow(1.).morph(0.),
+            0.5,
+            BackdropMaterial::glass().glow(0.5).morph(0.5),
+        ),
+    ];
+    for (name, from, t, expected) in rows {
+        let got = Tween::new(from, to).evaluate(t);
+        let close = |a: f32, b: f32| (a - b).abs() < 0.01;
+        assert!(
+            close(got.bezel, expected.bezel)
+                && close(got.depth, expected.depth)
+                && close(got.frost, expected.frost)
+                && close(got.shine, expected.shine)
+                && got.milk == expected.milk
+                && close(got.glow, expected.glow)
+                && close(got.morph, expected.morph)
+                && close(got.tint.l, expected.tint.l),
+            "{name}: {got:?}"
+        );
+    }
+}

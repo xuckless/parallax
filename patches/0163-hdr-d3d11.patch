@@ -1,0 +1,1321 @@
+Subject: HDR on Direct3D 11: scRGB swap chain, decode pass, window headroom
+
+What: a `DynamicRange::High` window (patch 0160) gets a float swap chain on Direct3D 11 (wgpu is patch 0161).
+- Direct3D 11 (`directx_renderer/hdr_plan.rs`, `hdr_display.rs`, `hdr_output.rs`): an `R16G16B16A16_FLOAT` swap
+  chain put in scRGB with `IDXGISwapChain3::SetColorSpace1(G10_NONE_P709)`. GPUI draws into an encoded float texture
+  as on SDR, so blending and the alpha_correction.hlsl text path are unchanged, and `hdr_output_fragment` decodes it
+  into the swap chain at the end, scaled by the SDR white level over 80 nits so white matches the desktop. Backdrop
+  pyramids, custom materials and native-view composition surfaces take the swap chain's format. Headroom: the
+  output's `MaxLuminance` over the SDR white level while Windows HDR is on (`IDXGIOutput6::GetDesc1` and the
+  DisplayConfig query, ported from wgpu-hal's `auxil/dxgi/hdr.rs` @ 30.0.2), read at creation, on resize and on
+  every `hdr_headroom`. `windows` gains `Win32_Devices_Display`.
+
+Why: HDR highlights and glows on Windows, as 0160 gives Apple. SDR stays the default and draws exactly as
+before.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-windows/Cargo.toml b/gpui-pre-windows/Cargo.toml
+index 085333e..2826676 100644
+--- a/gpui-pre-windows/Cargo.toml
++++ b/gpui-pre-windows/Cargo.toml
+@@ -166,6 +166,7 @@ features = [
+     "UI_Notifications",
+     "UI_ViewManagement",
+     "Wdk_System_SystemServices",
++    "Win32_Devices_Display",
+     "Win32_Graphics_Direct3D11",
+     "Win32_Graphics_Direct3D_Fxc",
+     "Win32_Graphics_DirectComposition",
+diff --git a/gpui-pre-windows/build.rs b/gpui-pre-windows/build.rs
+index 275a890..e0f7962 100644
+--- a/gpui-pre-windows/build.rs
++++ b/gpui-pre-windows/build.rs
+@@ -69,6 +69,7 @@ mod shader_compilation {
+             "native_view",
+             "backdrop_material",
+             "backdrop_pyramid",
++            "hdr_output",
+         ];
+ 
+         let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
+diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
+index c745276..8ef16dc 100644
+--- a/gpui-pre-windows/src/directx_renderer.rs
++++ b/gpui-pre-windows/src/directx_renderer.rs
+@@ -28,6 +28,9 @@ mod backdrop_plan;
+ mod custom_material;
+ mod directx_backdrop;
+ mod gpu_timer;
++mod hdr_display;
++mod hdr_output;
++mod hdr_plan;
+ pub(crate) mod native_view_host;
+ mod native_view_surface;
+ pub(crate) mod native_view_tree;
+@@ -58,6 +61,12 @@ pub(crate) struct DirectXRenderer {
+     width: u32,
+     height: u32,
+ 
++    /// The swap chain the window's dynamic range gets (patch 0163).
++    output: hdr_plan::Output,
++    /// What the window's display reported when last read: at creation, on resize and on every
++    /// [`DirectXRenderer::hdr_headroom`]. A `Cell`, so the headroom is read through a shared borrow.
++    display: std::cell::Cell<Option<hdr_plan::DisplayLevels>>,
++
+     /// Whether we want to skip drwaing due to device lost events.
+     ///
+     /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
+@@ -80,8 +89,12 @@ pub(crate) struct DirectXRendererDevices {
+ struct DirectXResources {
+     // Direct3D rendering objects
+     swap_chain: IDXGISwapChain1,
++    output: hdr_plan::Output,
++    /// What GPUI draws into: the swap chain's buffer, or the encoded float texture of an scRGB swap chain.
+     render_target: Option<ID3D11Texture2D>,
+     render_target_view: Option<ID3D11RenderTargetView>,
++    /// Where the frame ends up: `render_target` itself, or the swap chain's buffer it is decoded into (patch 0163).
++    presented: hdr_output::Presented,
+     depth_stencil_texture: ID3D11Texture2D,
+     depth_stencil_view: Option<ID3D11DepthStencilView>,
+ 
+@@ -106,6 +119,8 @@ struct DirectXRenderPipelines {
+     custom_materials: custom_material::CustomMaterialRenderer,
+     /// Times each frame on the GPU for the window's frame-time governor (patch 0156).
+     gpu_timer: Option<gpu_timer::GpuTimer>,
++    /// Decodes an scRGB window's frame onto its swap chain (patch 0163).
++    hdr_decode: hdr_output::DecodePass,
+ }
+ 
+ struct DirectXGlobalElements {
+@@ -174,6 +189,7 @@ impl DirectXRenderer {
+         hwnd: HWND,
+         directx_devices: &DirectXDevices,
+         disable_direct_composition: bool,
++        dynamic_range: DynamicRange,
+     ) -> Result<Self> {
+         if disable_direct_composition {
+             log::info!("Direct Composition is disabled.");
+@@ -184,17 +200,19 @@ impl DirectXRenderer {
+         let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
+ 
+         let native_views = NativeViews::default();
++        let output = hdr_plan::Output::for_range(dynamic_range);
+         let resources = DirectXResources::new(
+             &devices,
+             1,
+             1,
+             hwnd,
+             disable_direct_composition,
++            output,
+         )
+         .context("Creating DirectX resources")?;
+         let globals = DirectXGlobalElements::new(&devices.device)
+             .context("Creating DirectX global elements")?;
+-        let pipelines = DirectXRenderPipelines::new(&devices.device)
++        let pipelines = DirectXRenderPipelines::new(&devices.device, hdr_output::format(output))
+             .context("Creating DirectX render pipelines")?;
+ 
+         let direct_composition = if disable_direct_composition {
+@@ -208,7 +226,7 @@ impl DirectXRenderer {
+             Some(composition)
+         };
+ 
+-        Ok(DirectXRenderer {
++        let renderer = DirectXRenderer {
+             hwnd,
+             atlas,
+             devices: Some(devices),
+@@ -220,8 +238,31 @@ impl DirectXRenderer {
+             font_info: Self::get_font_info(),
+             width: 1,
+             height: 1,
++            output,
++            display: std::cell::Cell::new(None),
+             skip_draws: false,
+-        })
++        };
++        renderer.refresh_display();
++        Ok(renderer)
++    }
++
++    /// How many times SDR white the window shows ([`PlatformWindow::hdr_headroom`]): 1 for a standard swap chain
++    /// or an SDR output, else the display's peak over its SDR white level, as last read ([`Self::refresh_display`]).
++    pub(crate) fn hdr_headroom(&self) -> f32 {
++        self.output.headroom(self.display.get())
++    }
++
++    /// Reads the window's display levels again, for the headroom and the SDR white the frames decode with; only an
++    /// scRGB window needs them. The window calls it when it moves to another monitor and when the displays or the
++    /// system settings change (HDR on or off, the SDR brightness slider).
++    pub(crate) fn refresh_display(&self) {
++        match (self.output, &self.devices) {
++            (hdr_plan::Output::Scrgb, Some(devices)) => self.display.set(hdr_display::display_levels(
++                &devices.dxgi_factory,
++                self.hwnd,
++            )),
++            (hdr_plan::Output::Scrgb, None) | (hdr_plan::Output::Standard, _) => {}
++        }
+     }
+ 
+     pub(crate) fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
+@@ -346,11 +387,12 @@ impl DirectXRenderer {
+             self.height,
+             self.hwnd,
+             disable_direct_composition,
++            self.output,
+         )
+         .context("Creating DirectX resources")?;
+         let globals = DirectXGlobalElements::new(&devices.device)
+             .context("Creating DirectXGlobalElements")?;
+-        let pipelines = DirectXRenderPipelines::new(&devices.device)
++        let pipelines = DirectXRenderPipelines::new(&devices.device, hdr_output::format(self.output))
+             .context("Creating DirectXRenderPipelines")?;
+ 
+         let direct_composition = if disable_direct_composition {
+@@ -421,7 +463,7 @@ impl DirectXRenderer {
+         if let Some(devices) = &self.devices {
+             self.pipelines
+                 .custom_materials
+-                .prepare(&devices.device, scene, RENDER_TARGET_FORMAT)?;
++                .prepare(&devices.device, scene, hdr_output::format(self.output))?;
+         }
+ 
+         let annotation = self
+@@ -449,6 +491,8 @@ impl DirectXRenderer {
+                 scene,
+                 [self.width, self.height],
+                 opaque,
++                // A capture is a copy of the target, so the pyramid takes its format (patch 0163).
++                hdr_output::format(self.output),
+             )?;
+         }
+         let mut quad_cursor: u32 = 0;
+@@ -520,7 +564,15 @@ impl DirectXRenderer {
+                 )
+             })?;
+         }
+-        if let (Some(devices), Some(timer)) = (&self.devices, &self.pipelines.gpu_timer) {
++        let devices = self.devices.as_ref().context("devices missing")?;
++        let resources = self.resources.as_ref().context("resources missing")?;
++        self.pipelines.hdr_decode.draw(
++            &devices.device_context,
++            &resources.presented,
++            &resources.viewport,
++            self.output.sdr_white_scale(self.display.get()),
++        )?;
++        if let Some(timer) = &self.pipelines.gpu_timer {
+             timer.end(&devices.device_context);
+         }
+         self.discard_depth_buffer();
+@@ -559,6 +611,11 @@ impl DirectXRenderer {
+         // A CPU-readable copy of the render target.
+         let mut desc = D3D11_TEXTURE2D_DESC::default();
+         unsafe { render_target.GetDesc(&mut desc) };
++        // The read-back below is 4 bytes a pixel; an scRGB window's target is half floats (patch 0163).
++        anyhow::ensure!(
++            desc.Format == RENDER_TARGET_FORMAT,
++            "render_to_image reads standard range windows only"
++        );
+         let width = desc.Width;
+         let height = desc.Height;
+         let staging_desc = D3D11_TEXTURE2D_DESC {
+@@ -650,6 +707,8 @@ impl DirectXRenderer {
+         let resources = self.resources.as_mut().context("resources missing")?;
+         resources.render_target.take();
+         resources.render_target_view.take();
++        // An scRGB window also holds the swap chain's buffer, which must go before the buffers can resize.
++        resources.presented = hdr_output::Presented::Direct;
+ 
+         // Resizing the swap chain requires a call to the underlying DXGI adapter, which can return the device removed error.
+         // The app might have moved to a monitor that's attached to a different graphics device.
+@@ -662,7 +721,7 @@ impl DirectXRenderer {
+                     BUFFER_COUNT as u32,
+                     width,
+                     height,
+-                    RENDER_TARGET_FORMAT,
++                    hdr_output::format(resources.output),
+                     DXGI_SWAP_CHAIN_FLAG(0),
+                 )
+                 .context("Failed to resize swap chain")?;
+@@ -677,6 +736,7 @@ impl DirectXRenderer {
+             );
+         }
+ 
++        self.refresh_display();
+         Ok(())
+     }
+ 
+@@ -982,31 +1042,38 @@ impl DirectXResources {
+         height: u32,
+         hwnd: HWND,
+         disable_direct_composition: bool,
++        output: hdr_plan::Output,
+     ) -> Result<Self> {
++        let format = hdr_output::format(output);
+         let swap_chain = if disable_direct_composition {
+-            create_swap_chain(&devices.dxgi_factory, &devices.device, hwnd, width, height)?
++            create_swap_chain(&devices.dxgi_factory, &devices.device, hwnd, width, height, format)?
+         } else {
+             create_swap_chain_for_composition(
+                 &devices.dxgi_factory,
+                 &devices.device,
+                 width,
+                 height,
++                format,
+             )?
+         };
++        hdr_output::set_color_space(&swap_chain, output)?;
+ 
+         let (
+             render_target,
+             render_target_view,
++            presented,
+             depth_stencil_texture,
+             depth_stencil_view,
+             viewport,
+-        ) = create_resources(devices, &swap_chain, width, height)?;
++        ) = create_resources(devices, &swap_chain, output, width, height)?;
+         set_rasterizer_state(&devices.device, &devices.device_context)?;
+ 
+         Ok(Self {
+             swap_chain,
++            output,
+             render_target: Some(render_target),
+             render_target_view,
++            presented,
+             depth_stencil_texture,
+             depth_stencil_view,
+             viewport,
+@@ -1023,21 +1090,33 @@ impl DirectXResources {
+         let (
+             render_target,
+             render_target_view,
++            presented,
+             depth_stencil_texture,
+             depth_stencil_view,
+             viewport,
+-        ) = create_resources(devices, &self.swap_chain, width, height)?;
++        ) = create_resources(devices, &self.swap_chain, self.output, width, height)?;
+         self.render_target = Some(render_target);
+         self.render_target_view = render_target_view;
++        self.presented = presented;
+         self.depth_stencil_texture = depth_stencil_texture;
+         self.depth_stencil_view = depth_stencil_view;
+         self.viewport = viewport;
+         Ok(())
+     }
++
++    /// The texture the window shows: the swap chain's buffer, which is `render_target` itself unless an scRGB window
++    /// decodes into it (patch 0163).
++    fn presented_texture(&self) -> Option<&ID3D11Texture2D> {
++        match &self.presented {
++            hdr_output::Presented::Direct => self.render_target.as_ref(),
++            hdr_output::Presented::Decoded { back_buffer, .. } => Some(back_buffer),
++        }
++    }
+ }
+ 
+ impl DirectXRenderPipelines {
+-    pub fn new(device: &ID3D11Device) -> Result<Self> {
++    /// The pipelines for a target of `format` (the window's output, patch 0163).
++    pub fn new(device: &ID3D11Device, format: DXGI_FORMAT) -> Result<Self> {
+         let shadow_pipeline = PipelineState::new(
+             device,
+             "shadow_pipeline",
+@@ -1091,7 +1170,7 @@ impl DirectXRenderPipelines {
+         )?;
+         let opaque_quad_pipeline = OpaqueQuadPipeline::new(device)?;
+         let native_view_holes = native_view_tree::hole_pipeline(device)?;
+-        let backdrops = directx_backdrop::BackdropPipelines::new(device)?;
++        let backdrops = directx_backdrop::BackdropPipelines::new(device, format)?;
+ 
+         Ok(Self {
+             shadow_pipeline,
+@@ -1108,6 +1187,7 @@ impl DirectXRenderPipelines {
+             backdrops,
+             custom_materials: Default::default(),
+             gpu_timer: gpu_timer::GpuTimer::new(device).log_err(),
++            hdr_decode: hdr_output::DecodePass::new(device)?,
+         })
+     }
+ }
+@@ -1438,11 +1518,12 @@ fn create_swap_chain_for_composition(
+     device: &ID3D11Device,
+     width: u32,
+     height: u32,
++    format: DXGI_FORMAT,
+ ) -> Result<IDXGISwapChain1> {
+     let desc = DXGI_SWAP_CHAIN_DESC1 {
+         Width: width,
+         Height: height,
+-        Format: RENDER_TARGET_FORMAT,
++        Format: format,
+         Stereo: false.into(),
+         SampleDesc: DXGI_SAMPLE_DESC {
+             Count: 1,
+@@ -1465,13 +1546,14 @@ fn create_swap_chain(
+     hwnd: HWND,
+     width: u32,
+     height: u32,
++    format: DXGI_FORMAT,
+ ) -> Result<IDXGISwapChain1> {
+     use windows::Win32::Graphics::Dxgi::DXGI_MWA_NO_ALT_ENTER;
+ 
+     let desc = DXGI_SWAP_CHAIN_DESC1 {
+         Width: width,
+         Height: height,
+-        Format: RENDER_TARGET_FORMAT,
++        Format: format,
+         Stereo: false.into(),
+         SampleDesc: DXGI_SAMPLE_DESC {
+             Count: 1,
+@@ -1494,23 +1576,26 @@ fn create_swap_chain(
+ fn create_resources(
+     devices: &DirectXRendererDevices,
+     swap_chain: &IDXGISwapChain1,
++    output: hdr_plan::Output,
+     width: u32,
+     height: u32,
+ ) -> Result<(
+     ID3D11Texture2D,
+     Option<ID3D11RenderTargetView>,
++    hdr_output::Presented,
+     ID3D11Texture2D,
+     Option<ID3D11DepthStencilView>,
+     D3D11_VIEWPORT,
+ )> {
+-    let (render_target, render_target_view) =
+-        create_render_target_and_its_view(swap_chain, &devices.device)?;
++    let (render_target, render_target_view, presented) =
++        hdr_output::draw_target(&devices.device, swap_chain, output, width, height)?;
+     let (depth_stencil_texture, depth_stencil_view) =
+         create_depth_stencil_texture_and_view(&devices.device, width, height)?;
+     let viewport = set_viewport(&devices.device_context, width as f32, height as f32);
+     Ok((
+         render_target,
+         render_target_view,
++        presented,
+         depth_stencil_texture,
+         depth_stencil_view,
+         viewport,
+@@ -1838,6 +1923,7 @@ pub(crate) mod shader_resources {
+         NativeView,
+         BackdropMaterial,
+         BackdropPyramid,
++        HdrOutput,
+     }
+ 
+     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
+@@ -1923,6 +2009,10 @@ pub(crate) mod shader_resources {
+                     ShaderTarget::Vertex => BACKDROP_PYRAMID_VERTEX_BYTES,
+                     ShaderTarget::Fragment => BACKDROP_PYRAMID_FRAGMENT_BYTES,
+                 },
++                ShaderModule::HdrOutput => match target {
++                    ShaderTarget::Vertex => HDR_OUTPUT_VERTEX_BYTES,
++                    ShaderTarget::Fragment => HDR_OUTPUT_FRAGMENT_BYTES,
++                },
+             };
+             Self { inner: bytes }
+         }
+@@ -2006,6 +2096,7 @@ pub(crate) mod shader_resources {
+                 ShaderModule::NativeView => "native_view",
+                 ShaderModule::BackdropMaterial => "backdrop_material",
+                 ShaderModule::BackdropPyramid => "backdrop_pyramid",
++                ShaderModule::HdrOutput => "hdr_output",
+             }
+         }
+     }
+diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
+index ba1d18a..759ea5f 100644
+--- a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
++++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
+@@ -71,7 +71,7 @@ struct BackdropParams {
+ }
+ 
+ impl BackdropPipelines {
+-    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
++    pub(super) fn new(device: &ID3D11Device, format: DXGI_FORMAT) -> Result<Self> {
+         let pyramid_vertex = {
+             let raw_shader =
+                 RawShaderBytes::new(ShaderModule::BackdropPyramid, ShaderTarget::Vertex)?;
+@@ -95,8 +95,11 @@ impl BackdropPipelines {
+             pyramid_blend: create_opaque_blend_state(device)?,
+             params: create_constant_buffer::<BackdropParams>(device)?,
+             plan: BackdropPlan::default(),
+-            // B8G8R8A8: four bytes a texel.
+-            pyramids: PyramidCache::new(PYRAMID_CACHE_BUDGET, 4),
++            // B8G8R8A8: four bytes a texel; an scRGB window's R16G16B16A16_FLOAT eight (patch 0163).
++            pyramids: PyramidCache::new(
++                PYRAMID_CACHE_BUDGET,
++                if format == DXGI_FORMAT_R16G16B16A16_FLOAT { 8 } else { 4 },
++            ),
+             regions: Vec::new(),
+             next: 0,
+         })
+@@ -123,6 +126,7 @@ impl BackdropPipelines {
+         scene: &Scene,
+         target: [u32; 2],
+         opaque: bool,
++        format: DXGI_FORMAT,
+     ) -> Result<()> {
+         self.next = 0;
+         self.regions.clear();
+@@ -141,7 +145,7 @@ impl BackdropPipelines {
+                 Acquired::Reuse(entry) => (entry, Action::Reuse),
+                 Acquired::Capture(entry) => (entry, Action::Capture),
+                 Acquired::Allocate(extent) => {
+-                    let pyramid = Pyramid::new(device, [extent.0, extent.1])?;
++                    let pyramid = Pyramid::new(device, [extent.0, extent.1], format)?;
+                     (
+                         self.pyramids.insert(pyramid, extent, region),
+                         Action::Capture,
+@@ -155,13 +159,13 @@ impl BackdropPipelines {
+ }
+ 
+ impl Pyramid {
+-    fn new(device: &ID3D11Device, size: [u32; 2]) -> Result<Self> {
++    fn new(device: &ID3D11Device, size: [u32; 2], format: DXGI_FORMAT) -> Result<Self> {
+         let desc = D3D11_TEXTURE2D_DESC {
+             Width: size[0],
+             Height: size[1],
+             MipLevels: MIPS as u32,
+             ArraySize: 1,
+-            Format: RENDER_TARGET_FORMAT,
++            Format: format,
+             SampleDesc: DXGI_SAMPLE_DESC {
+                 Count: 1,
+                 Quality: 0,
+@@ -179,7 +183,7 @@ impl Pyramid {
+         let mut levels: [Option<ID3D11ShaderResourceView>; MIPS] = Default::default();
+         for mip in 0..MIPS {
+             let target_desc = D3D11_RENDER_TARGET_VIEW_DESC {
+-                Format: RENDER_TARGET_FORMAT,
++                Format: format,
+                 ViewDimension: D3D11_RTV_DIMENSION_TEXTURE2D,
+                 Anonymous: D3D11_RENDER_TARGET_VIEW_DESC_0 {
+                     Texture2D: D3D11_TEX2D_RTV {
+@@ -197,7 +201,7 @@ impl Pyramid {
+                 )?;
+                 device.CreateShaderResourceView(
+                     &texture,
+-                    Some(&level_view_desc(mip as u32, 1)),
++                    Some(&level_view_desc(format, mip as u32, 1)),
+                     Some(&mut levels[mip]),
+                 )?;
+             }
+@@ -207,7 +211,7 @@ impl Pyramid {
+         unsafe {
+             device.CreateShaderResourceView(
+                 &texture,
+-                Some(&level_view_desc(0, MIPS as u32)),
++                Some(&level_view_desc(format, 0, MIPS as u32)),
+                 Some(&mut all_levels),
+             )?
+         };
+@@ -221,9 +225,9 @@ impl Pyramid {
+     }
+ }
+ 
+-fn level_view_desc(most_detailed: u32, count: u32) -> D3D11_SHADER_RESOURCE_VIEW_DESC {
++fn level_view_desc(format: DXGI_FORMAT, most_detailed: u32, count: u32) -> D3D11_SHADER_RESOURCE_VIEW_DESC {
+     D3D11_SHADER_RESOURCE_VIEW_DESC {
+-        Format: RENDER_TARGET_FORMAT,
++        Format: format,
+         ViewDimension: D3D_SRV_DIMENSION_TEXTURE2D,
+         Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
+             Texture2D: D3D11_TEX2D_SRV {
+@@ -345,7 +349,7 @@ impl DirectXRenderer {
+                         scene,
+                         *shader,
+                         range.start + run.elements.start..range.start + run.elements.end,
+-                        RENDER_TARGET_FORMAT,
++                        hdr_output::format(self.output),
+                         [resources.viewport.Width, resources.viewport.Height],
+                         pyramid.all_levels.as_ref().map(|view| (view, params)),
+                     )?
+@@ -371,7 +375,7 @@ impl DirectXRenderer {
+             scene,
+             shader,
+             range,
+-            RENDER_TARGET_FORMAT,
++            hdr_output::format(self.output),
+             [resources.viewport.Width, resources.viewport.Height],
+             None,
+         )
+diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
+index c5e54e7..0441ebe 100644
+--- a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
++++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
+@@ -22,9 +22,11 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<DirectXR
+     let devices = DirectXRendererDevices::new(&directx_devices, false)?;
+     let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
+     // A composition swap chain needs no window, and this one is never presented.
+-    let resources = DirectXResources::new(&devices, target[0], target[1], HWND::default(), false)?;
++    let output = hdr_plan::Output::Standard;
++    let resources =
++        DirectXResources::new(&devices, target[0], target[1], HWND::default(), false, output)?;
+     let globals = DirectXGlobalElements::new(&devices.device)?;
+-    let pipelines = DirectXRenderPipelines::new(&devices.device)?;
++    let pipelines = DirectXRenderPipelines::new(&devices.device, hdr_output::format(output))?;
+     Ok(DirectXRenderer {
+         hwnd: HWND::default(),
+         atlas,
+@@ -37,6 +39,8 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<DirectXR
+         font_info: DirectXRenderer::get_font_info(),
+         width: target[0],
+         height: target[1],
++        output,
++        display: std::cell::Cell::new(None),
+         skip_draws: false,
+     })
+ }
+diff --git a/gpui-pre-windows/src/directx_renderer/hdr_display.rs b/gpui-pre-windows/src/directx_renderer/hdr_display.rs
+new file mode 100644
+index 0000000..c8f7d68
+--- /dev/null
++++ b/gpui-pre-windows/src/directx_renderer/hdr_display.rs
+@@ -0,0 +1,201 @@
++// Ported from gfx-rs/wgpu wgpu-hal/src/auxil/dxgi/hdr.rs @ wgpu-hal v30.0.2 (crates.io). Copyright The gfx-rs
++// developers. MIT OR Apache-2.0, taken under Apache-2.0; see third_party/wgpu/PORTED.md.
++
++//! Reading a window's display levels through DXGI for HDR (patch 0163): the output's `DXGI_OUTPUT_DESC1` (HDR colour
++//! space, peak nits) and the SDR white level from the DisplayConfig API. wgpu-hal's walk kept as it is; its
++//! `DisplayHdrInfo` mapping becomes [`DisplayLevels`], and the factory cache is dropped (the renderer's factory is
++//! used while current). `hdr_plan.rs` decides with the result.
++
++use windows::{
++    Win32::{
++        Foundation::HWND,
++        Graphics::{Dxgi, Gdi},
++    },
++    core::Interface as _,
++};
++
++use super::hdr_plan::DisplayLevels;
++
++/// The levels of the display `hwnd` is on, or `None` when it can't be identified or queried (a pre-Windows 10 1703
++/// system without `IDXGIOutput6`, or a COM failure). Walks every adapter of `factory` (a fresh one when it is stale,
++/// after a monitor or GPU was plugged in or out), so a window on a display wired to another GPU is found.
++pub(super) fn display_levels(factory: &Dxgi::IDXGIFactory6, hwnd: HWND) -> Option<DisplayLevels> {
++    // SAFETY: the factory is live; `IsCurrent` takes no caller pointers.
++    let desc1 = if unsafe { factory.IsCurrent() }.as_bool() {
++        output_desc1_from_factory(factory, hwnd)?
++    } else {
++        // SAFETY: `CreateDXGIFactory1` takes no caller pointers; the binding fills the out-pointer itself.
++        let fresh: Dxgi::IDXGIFactory1 = unsafe { Dxgi::CreateDXGIFactory1() }
++            .inspect_err(|e| log::warn!("CreateDXGIFactory1 failed: {e}"))
++            .ok()?;
++        output_desc1_from_factory(&fresh, hwnd)?
++    };
++    // The output is in an HDR colour space if its `ColorSpace` is one of the two Windows uses for HDR swap chains:
++    // HDR10 / PQ (`G2084_NONE_P2020`) or scRGB (`G10_NONE_P709`).
++    let hdr_on = desc1.ColorSpace == Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020
++        || desc1.ColorSpace == Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
++    Some(DisplayLevels {
++        hdr_on,
++        max_nits: desc1.MaxLuminance,
++        sdr_white_nits: sdr_white_nits_for_monitor(desc1.Monitor),
++    })
++}
++
++/// The `DXGI_OUTPUT_DESC1` for the monitor backing `wnd_handle`, found by walking every adapter's outputs on
++/// `factory`, not just the rendering adapter's. `None` if none match.
++fn output_desc1_from_factory(
++    factory: &Dxgi::IDXGIFactory1,
++    wnd_handle: HWND,
++) -> Option<Dxgi::DXGI_OUTPUT_DESC1> {
++    // SAFETY: `MonitorFromWindow` is sound for any `HWND`; an invalid one yields a null `HMONITOR`, checked below.
++    let hmonitor = unsafe { Gdi::MonitorFromWindow(wnd_handle, Gdi::MONITOR_DEFAULTTONEAREST) };
++    if hmonitor.is_invalid() {
++        log::warn!("MonitorFromWindow failed; cannot identify the window's output");
++        return None;
++    }
++    for adapter_index in 0.. {
++        // SAFETY: `factory` is live; `EnumAdapters1` takes only an index.
++        let adapter = match unsafe { factory.EnumAdapters1(adapter_index) } {
++            Ok(adapter) => adapter,
++            // End of the adapter list: the monitor matched none of them.
++            Err(e) if e.code() == Dxgi::DXGI_ERROR_NOT_FOUND => break,
++            Err(e) => {
++                log::warn!("IDXGIFactory1::EnumAdapters1 failed: {e}");
++                break;
++            }
++        };
++        for output_index in 0.. {
++            // SAFETY: `adapter` is live (from above); `EnumOutputs` takes only an index.
++            let output = match unsafe { adapter.EnumOutputs(output_index) } {
++                Ok(output) => output,
++                // End of this adapter's outputs: move on to the next adapter.
++                Err(e) if e.code() == Dxgi::DXGI_ERROR_NOT_FOUND => break,
++                Err(e) => {
++                    log::warn!("IDXGIAdapter1::EnumOutputs failed: {e}");
++                    break;
++                }
++            };
++            // SAFETY: `output` is live (from above); `GetDesc` returns a binding-owned `DXGI_OUTPUT_DESC` by value.
++            let desc = match unsafe { output.GetDesc() } {
++                Ok(desc) => desc,
++                Err(e) => {
++                    log::warn!("IDXGIOutput::GetDesc failed: {e}");
++                    continue;
++                }
++            };
++            if desc.Monitor != hmonitor {
++                continue;
++            }
++            // The window's monitor matched, so a failure past this point is a real anomaly. `IDXGIOutput6` (DXGI
++            // 1.6 / Windows 10 1703+) is required for `GetDesc1`.
++            let output6 = match output.cast::<Dxgi::IDXGIOutput6>() {
++                Ok(output6) => output6,
++                Err(e) => {
++                    log::warn!("Casting to IDXGIOutput6 failed: {e}");
++                    return None;
++                }
++            };
++            // SAFETY: `output6` is live (from the cast above); `GetDesc1` returns a binding-owned
++            // `DXGI_OUTPUT_DESC1` by value.
++            return match unsafe { output6.GetDesc1() } {
++                Ok(desc1) => Some(desc1),
++                Err(e) => {
++                    log::warn!("IDXGIOutput6::GetDesc1 failed: {e}");
++                    None
++                }
++            };
++        }
++    }
++    log::warn!("No DXGI output matches the window's monitor");
++    None
++}
++
++/// Best-effort SDR white level in nits for `hmonitor`, via the Windows DisplayConfig API. Tracks the brightness
++/// slider, so it changes at runtime. `None` on any failure (no match, query error, or a `0` reading).
++fn sdr_white_nits_for_monitor(hmonitor: Gdi::HMONITOR) -> Option<f32> {
++    use windows::Win32::{
++        Devices::Display::{
++            DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,
++            DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_MODE_INFO,
++            DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SDR_WHITE_LEVEL,
++            DISPLAYCONFIG_SOURCE_DEVICE_NAME, DisplayConfigGetDeviceInfo,
++            GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
++        },
++        Foundation::ERROR_SUCCESS,
++        Graphics::Gdi::{GetMonitorInfoW, MONITORINFO, MONITORINFOEXW},
++    };
++
++    // 1. HMONITOR -> GDI device name (e.g. `\\.\DISPLAY1`).
++    let mut monitor_info = MONITORINFOEXW::default();
++    monitor_info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
++    // `GetMonitorInfoW` takes a `*mut MONITORINFO`; the `EXW` variant is layout-compatible (it starts with
++    // `MONITORINFO`) and reports `cbSize`.
++    let lpmi = std::ptr::from_mut(&mut monitor_info).cast::<MONITORINFO>();
++    // SAFETY: `lpmi` points at a live `MONITORINFOEXW` with `cbSize` set, which bounds the write; an invalid
++    // `hmonitor` just fails (handled below).
++    let got_info = unsafe { GetMonitorInfoW(hmonitor, lpmi) };
++    if !got_info.as_bool() {
++        return None;
++    }
++    let gdi_device_name = monitor_info.szDevice;
++
++    // 2. Enumerate the active DisplayConfig paths.
++    let mut path_count = 0u32;
++    let mut mode_count = 0u32;
++    // SAFETY: both out-params are live `u32`s; the call only writes the required buffer sizes into them.
++    if unsafe {
++        GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
++    } != ERROR_SUCCESS
++    {
++        return None;
++    }
++    let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
++    let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
++    // SAFETY: `paths`/`modes` are sized to the counts reported above and passed with those counts, bounding the
++    // writes.
++    if unsafe {
++        QueryDisplayConfig(
++            QDC_ONLY_ACTIVE_PATHS,
++            &mut path_count,
++            paths.as_mut_ptr(),
++            &mut mode_count,
++            modes.as_mut_ptr(),
++            None,
++        )
++    } != ERROR_SUCCESS
++    {
++        return None;
++    }
++
++    // 3. Match the path whose source is this monitor, then read its target's SDR white level.
++    //    `DisplayConfigGetDeviceInfo` returns a WIN32 code as `i32` (`0` == `ERROR_SUCCESS`).
++    for path in paths.iter().take(path_count as usize) {
++        let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
++        source.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
++        source.header.size = size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
++        source.header.adapterId = path.sourceInfo.adapterId;
++        source.header.id = path.sourceInfo.id;
++        // SAFETY: `source` is live with `header.type`/`header.size` set, which bounds the call's access to that
++        // struct.
++        if unsafe { DisplayConfigGetDeviceInfo(&mut source.header) } != ERROR_SUCCESS.0 as i32 {
++            continue;
++        }
++        if source.viewGdiDeviceName != gdi_device_name {
++            continue;
++        }
++
++        let mut white = DISPLAYCONFIG_SDR_WHITE_LEVEL::default();
++        white.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL;
++        white.header.size = size_of::<DISPLAYCONFIG_SDR_WHITE_LEVEL>() as u32;
++        white.header.adapterId = path.targetInfo.adapterId;
++        white.header.id = path.targetInfo.id;
++        // SAFETY: `white` is live with `header.type`/`header.size` set, which bounds the call's access to that
++        // struct.
++        if unsafe { DisplayConfigGetDeviceInfo(&mut white.header) } != ERROR_SUCCESS.0 as i32 {
++            return None;
++        }
++        // `SDRWhiteLevel` encodes nits as `(nits / 80) * 1000`; `0` means the OS reported nothing usable.
++        return (white.SDRWhiteLevel > 0).then(|| white.SDRWhiteLevel as f32 * 80.0 / 1000.0);
++    }
++    None
++}
+diff --git a/gpui-pre-windows/src/directx_renderer/hdr_output.rs b/gpui-pre-windows/src/directx_renderer/hdr_output.rs
+new file mode 100644
+index 0000000..5e08ca7
+--- /dev/null
++++ b/gpui-pre-windows/src/directx_renderer/hdr_output.rs
+@@ -0,0 +1,199 @@
++//! High dynamic range output on Direct3D 11 (patch 0163), the Direct3D side: the scRGB swap chain's format and colour
++//! space, the encoded float texture GPUI draws into, and the pass that decodes it onto the swap chain. What to do is
++//! decided in `hdr_plan.rs`. See docs/hdr.md.
++//!
++//! GPUI draws, blends and corrects text (alpha_correction.hlsl) in gamma-encoded values, as on SDR; only the final
++//! pass turns them into the linear light scRGB wants, so an HDR window looks like an SDR one until a fill's
++//! brightness goes past 1.
++
++use std::slice;
++
++use anyhow::{Context as _, Result};
++use windows::{
++    Win32::Graphics::{
++        Direct3D::*,
++        Direct3D11::*,
++        Dxgi::{Common::*, *},
++    },
++    core::Interface as _,
++};
++
++use super::hdr_plan::Output;
++use super::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
++use super::{
++    RENDER_TARGET_FORMAT, create_constant_buffer, create_fragment_shader,
++    create_opaque_blend_state, create_render_target_and_its_view, create_vertex_shader,
++    update_buffer,
++};
++
++/// The format GPUI draws into and the swap chain's, one arm per output.
++pub(super) fn format(output: Output) -> DXGI_FORMAT {
++    match output {
++        Output::Standard => RENDER_TARGET_FORMAT,
++        Output::Scrgb => DXGI_FORMAT_R16G16B16A16_FLOAT,
++    }
++}
++
++/// Puts an scRGB swap chain in scRGB (`G10_NONE_P709`) where DXGI can present it there. A half-float swap chain
++/// starts in it anyway, so a refusal is only logged.
++pub(super) fn set_color_space(swap_chain: &IDXGISwapChain1, output: Output) -> Result<()> {
++    match output {
++        Output::Standard => Ok(()),
++        Output::Scrgb => {
++            let swap_chain: IDXGISwapChain3 = swap_chain.cast().context("IDXGISwapChain3")?;
++            let space = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
++            // SAFETY: a live swap chain; both calls take the colour space by value.
++            unsafe {
++                let support = swap_chain.CheckColorSpaceSupport(space)?;
++                if support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT.0 as u32 != 0 {
++                    swap_chain.SetColorSpace1(space)?;
++                } else {
++                    log::warn!(
++                        "the swap chain can't present scRGB; DXGI's default for half floats stays"
++                    );
++                }
++            }
++            Ok(())
++        }
++    }
++}
++
++/// Where a frame ends up after GPUI draws it into the draw target.
++pub(super) enum Presented {
++    /// GPUI drew into the swap chain's buffer.
++    Direct,
++    /// GPUI drew into an encoded float texture; [`DecodePass::draw`] decodes it into the swap chain's buffer.
++    Decoded {
++        back_buffer: ID3D11Texture2D,
++        back_buffer_view: Option<ID3D11RenderTargetView>,
++        encoded_view: Option<ID3D11ShaderResourceView>,
++    },
++}
++
++/// The texture GPUI draws into for `output` and its view, and where the frame ends up: the swap chain's buffer
++/// itself, or an encoded float texture of its size decoded into the buffer.
++pub(super) fn draw_target(
++    device: &ID3D11Device,
++    swap_chain: &IDXGISwapChain1,
++    output: Output,
++    width: u32,
++    height: u32,
++) -> Result<(ID3D11Texture2D, Option<ID3D11RenderTargetView>, Presented)> {
++    let (back_buffer, back_buffer_view) = create_render_target_and_its_view(swap_chain, device)?;
++    match output {
++        Output::Standard => Ok((back_buffer, back_buffer_view, Presented::Direct)),
++        Output::Scrgb => {
++            let desc = D3D11_TEXTURE2D_DESC {
++                Width: width,
++                Height: height,
++                MipLevels: 1,
++                ArraySize: 1,
++                Format: format(output),
++                SampleDesc: DXGI_SAMPLE_DESC {
++                    Count: 1,
++                    Quality: 0,
++                },
++                Usage: D3D11_USAGE_DEFAULT,
++                BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
++                CPUAccessFlags: 0,
++                MiscFlags: 0,
++            };
++            let mut encoded = None;
++            let mut encoded_target = None;
++            let mut encoded_view = None;
++            // SAFETY: plain creation on a live device into out-pointers that live through the calls.
++            unsafe {
++                device.CreateTexture2D(&desc, None, Some(&mut encoded))?;
++                let encoded = encoded.as_ref().context("creating the encoded frame")?;
++                device.CreateRenderTargetView(encoded, None, Some(&mut encoded_target))?;
++                device.CreateShaderResourceView(encoded, None, Some(&mut encoded_view))?;
++            }
++            Ok((
++                encoded.context("creating the encoded frame")?,
++                encoded_target,
++                Presented::Decoded {
++                    back_buffer,
++                    back_buffer_view,
++                    encoded_view,
++                },
++            ))
++        }
++    }
++}
++
++/// `HdrOutputParams` in shaders.hlsl.
++#[derive(Clone, Copy, Debug, Default)]
++#[repr(C)]
++struct HdrOutputParams {
++    sdr_white_scale: f32,
++    pad: [f32; 3],
++}
++
++/// The decode pass: a full-target strip that reads the encoded frame and writes linear scRGB.
++pub(super) struct DecodePass {
++    vertex: ID3D11VertexShader,
++    fragment: ID3D11PixelShader,
++    blend: ID3D11BlendState,
++    params: Option<ID3D11Buffer>,
++}
++
++impl DecodePass {
++    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
++        let vertex = RawShaderBytes::new(ShaderModule::HdrOutput, ShaderTarget::Vertex)?;
++        let fragment = RawShaderBytes::new(ShaderModule::HdrOutput, ShaderTarget::Fragment)?;
++        Ok(Self {
++            vertex: create_vertex_shader(device, vertex.as_bytes())?,
++            fragment: create_fragment_shader(device, fragment.as_bytes())?,
++            blend: create_opaque_blend_state(device)?,
++            params: create_constant_buffer::<HdrOutputParams>(device)?,
++        })
++    }
++
++    /// Decodes the frame into the swap chain's buffer, SDR white at `sdr_white_scale`. Nothing for a frame drawn
++    /// straight into the buffer.
++    pub(super) fn draw(
++        &self,
++        context: &ID3D11DeviceContext,
++        presented: &Presented,
++        viewport: &D3D11_VIEWPORT,
++        sdr_white_scale: f32,
++    ) -> Result<()> {
++        let Presented::Decoded {
++            back_buffer_view,
++            encoded_view,
++            ..
++        } = presented
++        else {
++            return Ok(());
++        };
++        let params = self.params.as_ref().context("HDR output params missing")?;
++        update_buffer(
++            context,
++            params,
++            &[HdrOutputParams {
++                sdr_white_scale,
++                pad: [0.; 3],
++            }],
++        )?;
++        let viewport = D3D11_VIEWPORT {
++            MinDepth: 0.,
++            MaxDepth: 1.,
++            ..*viewport
++        };
++        // SAFETY: every bound object is live on this context's device; the encoded frame is unbound from the
++        // targets before it is read, and unbound from t0 after, so the next frame can draw into it.
++        unsafe {
++            context.OMSetRenderTargets(Some(slice::from_ref(back_buffer_view)), None);
++            context.RSSetViewports(Some(slice::from_ref(&viewport)));
++            context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
++            context.VSSetShader(&self.vertex, None);
++            context.PSSetShader(&self.fragment, None);
++            context.OMSetBlendState(&self.blend, None, 0xFFFFFFFF);
++            context.PSSetConstantBuffers(3, Some(slice::from_ref(&self.params)));
++            context.PSSetShaderResources(0, Some(slice::from_ref(encoded_view)));
++            context.Draw(4, 0);
++            context.PSSetShaderResources(0, Some(&[None]));
++        }
++        Ok(())
++    }
++}
+diff --git a/gpui-pre-windows/src/directx_renderer/hdr_plan.rs b/gpui-pre-windows/src/directx_renderer/hdr_plan.rs
+new file mode 100644
+index 0000000..85f0257
+--- /dev/null
++++ b/gpui-pre-windows/src/directx_renderer/hdr_plan.rs
+@@ -0,0 +1,144 @@
++//! High dynamic range on Direct3D 11 (patch 0163), the decisions: which swap chain a window's range gets, the
++//! headroom it reports, and how bright SDR white is in its scRGB output. Plain values in and out, so it is tested on
++//! any host (scripts/patch-test.sh); `hdr_display.rs` reads the display and the renderer acts. See docs/hdr.md.
++
++use gpui::DynamicRange;
++
++/// How a window's frames reach its swap chain.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum Output {
++    /// An 8-bit BGRA swap chain: colours stop at white.
++    Standard,
++    /// A half-float swap chain in scRGB (`DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709`, linear): the frame is drawn into
++    /// an encoded float texture as everywhere else, and a final pass decodes it onto the swap chain.
++    Scrgb,
++}
++
++/// scRGB's 1.0 is 80 nits; Windows shows SDR white at the user's SDR white level, so an HDR window scales by that
++/// level over this to match the desktop.
++const SCRGB_WHITE_NITS: f32 = 80.0;
++
++/// What the window's display reports (`IDXGIOutput6::GetDesc1` and the DisplayConfig SDR white level).
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) struct DisplayLevels {
++    /// The output is in an HDR colour space (Windows' "Use HDR" is on).
++    pub hdr_on: bool,
++    /// The panel's peak luminance in nits (`MaxLuminance`).
++    pub max_nits: f32,
++    /// The luminance Windows shows SDR white at, in nits; `None` when the query failed.
++    pub sdr_white_nits: Option<f32>,
++}
++
++impl Output {
++    pub(crate) fn for_range(range: DynamicRange) -> Self {
++        match range {
++            DynamicRange::Standard => Output::Standard,
++            DynamicRange::High => Output::Scrgb,
++        }
++    }
++
++    /// How many times SDR white the window shows: 1 for a standard swap chain, an SDR output or an unknown display,
++    /// else the peak over SDR white (wgpu's `DisplayHdrInfo::tone_map_headroom` rule).
++    pub(crate) fn headroom(self, display: Option<DisplayLevels>) -> f32 {
++        match (self, display) {
++            (Output::Scrgb, Some(display)) if display.hdr_on => match display.sdr_white_nits {
++                Some(white) if white > 0.0 => DynamicRange::High.headroom(display.max_nits / white),
++                Some(_) | None => 1.0,
++            },
++            (Output::Scrgb, Some(_) | None) | (Output::Standard, _) => 1.0,
++        }
++    }
++
++    /// The scRGB value SDR white decodes to, so the window's white matches the desktop's: the SDR white level over 80
++    /// nits on an HDR output, 1 where Windows shows scRGB 1.0 as white (an SDR output, or an unknown display).
++    pub(crate) fn sdr_white_scale(self, display: Option<DisplayLevels>) -> f32 {
++        match (self, display) {
++            (Output::Scrgb, Some(display)) if display.hdr_on => display
++                .sdr_white_nits
++                .filter(|white| *white > 0.0)
++                .map_or(1.0, |white| white / SCRGB_WHITE_NITS),
++            (Output::Scrgb, Some(_) | None) | (Output::Standard, _) => 1.0,
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn display_rows() {
++        let hdr = |max_nits, sdr_white_nits| {
++            Some(DisplayLevels {
++                hdr_on: true,
++                max_nits,
++                sdr_white_nits,
++            })
++        };
++        let sdr = Some(DisplayLevels {
++            hdr_on: false,
++            max_nits: 400.0,
++            sdr_white_nits: Some(80.0),
++        });
++        // (name, output, display, headroom, SDR white scale)
++        let rows = [
++            (
++                "standard on HDR",
++                Output::Standard,
++                hdr(1000.0, Some(200.0)),
++                1.0,
++                1.0,
++            ),
++            (
++                "scRGB on HDR",
++                Output::Scrgb,
++                hdr(1000.0, Some(200.0)),
++                5.0,
++                2.5,
++            ),
++            (
++                "scRGB with SDR white at 80 nits",
++                Output::Scrgb,
++                hdr(400.0, Some(80.0)),
++                5.0,
++                1.0,
++            ),
++            (
++                "scRGB without an SDR white level",
++                Output::Scrgb,
++                hdr(1000.0, None),
++                1.0,
++                1.0,
++            ),
++            (
++                "scRGB with SDR white brighter than the peak",
++                Output::Scrgb,
++                hdr(200.0, Some(400.0)),
++                1.0,
++                5.0,
++            ),
++            ("scRGB on an SDR output", Output::Scrgb, sdr, 1.0, 1.0),
++            ("scRGB on an unknown display", Output::Scrgb, None, 1.0, 1.0),
++        ];
++        for (name, output, display, headroom, scale) in rows {
++            assert_eq!(output.headroom(display), headroom, "{name}: headroom");
++            assert_eq!(
++                output.sdr_white_scale(display),
++                scale,
++                "{name}: SDR white scale"
++            );
++        }
++    }
++
++    #[test]
++    fn range_rows() {
++        // (range, output)
++        let rows = [
++            (DynamicRange::Standard, Output::Standard),
++            (DynamicRange::High, Output::Scrgb),
++        ];
++        for (range, output) in rows {
++            assert_eq!(Output::for_range(range), output, "{range:?}");
++        }
++    }
++}
+diff --git a/gpui-pre-windows/src/directx_renderer/native_view_surface.rs b/gpui-pre-windows/src/directx_renderer/native_view_surface.rs
+index 42febcb..eb12abe 100644
+--- a/gpui-pre-windows/src/directx_renderer/native_view_surface.rs
++++ b/gpui-pre-windows/src/directx_renderer/native_view_surface.rs
+@@ -13,7 +13,7 @@ use windows::Win32::{
+     },
+ };
+ 
+-use super::{DirectXResources, RENDER_TARGET_FORMAT};
++use super::{DirectXResources, hdr_output};
+ use crate::native_views::{PresentStep, Showing, present_step};
+ 
+ /// What GPUI's own visual shows (`Showing`, with the surface).
+@@ -92,7 +92,7 @@ impl Presenting {
+                             let surface = comp_device.CreateSurface(
+                                 width,
+                                 height,
+-                                RENDER_TARGET_FORMAT,
++                                hdr_output::format(resources.output),
+                                 DXGI_ALPHA_MODE_PREMULTIPLIED,
+                             )?;
+                             comp_visual.SetContent(&surface)?;
+@@ -121,12 +121,11 @@ fn copy(
+     context: &ID3D11DeviceContext,
+ ) -> Result<()> {
+     let render_target = resources
+-        .render_target
+-        .as_ref()
++        .presented_texture()
+         .context("missing render target")?;
+     let mut offset = POINT::default();
+     // SAFETY: a whole-surface update (no rect) is filled entirely by the copy of a back buffer of the surface's
+-    // size; both textures are on GPUI's device and share RENDER_TARGET_FORMAT.
++    // size; both textures are on GPUI's device and share the swap chain's format (patch 0163).
+     unsafe {
+         let texture: ID3D11Texture2D = surface.BeginDraw(None, &mut offset)?;
+         context.CopySubresourceRegion(
+diff --git a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
+index 017f5ed..997bc45 100644
+--- a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
++++ b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
+@@ -30,7 +30,7 @@ use windows::{
+ };
+ 
+ use super::{
+-    DirectComposition, DirectXRenderer, DirectXRendererDevices, PipelineState,
++    DirectComposition, DirectXRenderer, DirectXRendererDevices, PipelineState, RENDER_TARGET_FORMAT,
+     create_opaque_blend_state, create_render_target_and_its_view,
+     create_swap_chain_for_composition, shader_resources::ShaderModule,
+ };
+@@ -231,7 +231,7 @@ impl NativeViewTree {
+         };
+         let swap_chain = match self.background.take() {
+             Some(swap_chain) => swap_chain,
+-            None => create_swap_chain_for_composition(&devices.dxgi_factory, &devices.device, 1, 1)?,
++            None => create_swap_chain_for_composition(&devices.dxgi_factory, &devices.device, 1, 1, RENDER_TARGET_FORMAT)?,
+         };
+         let (_, render_target_view) = create_render_target_and_its_view(&swap_chain, &devices.device)?;
+         // SAFETY: the view is of this swap chain's current back buffer, on GPUI's device and context.
+diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
+index daed885..f81c67a 100644
+--- a/gpui-pre-windows/src/events.rs
++++ b/gpui-pre-windows/src/events.rs
+@@ -1195,6 +1195,8 @@ impl WindowsWindowInner {
+         let this = self.clone();
+         self.executor
+             .spawn(async move {
++                // Another monitor, or HDR turned on or off: an HDR window reads its display levels again.
++                this.state.renderer.borrow().refresh_display();
+                 if let Some(mut callback) = this.state.callbacks.display_changed.take() {
+                     callback();
+                     this.state.callbacks.display_changed.set(Some(callback));
+@@ -1456,6 +1458,11 @@ impl WindowsWindowInner {
+         wparam: WPARAM,
+         lparam: LPARAM,
+     ) -> Option<isize> {
++        // The SDR brightness slider moves an HDR window's SDR white. A draw in progress (a message pumped mid-draw)
++        // holds the renderer: the next settings change reads the levels then.
++        if let Ok(renderer) = self.state.renderer.try_borrow() {
++            renderer.refresh_display();
++        }
+         if wparam.0 != 0 {
+             self.state.click_state.system_update(wparam.0);
+             self.state.border_offset.update(handle).log_err();
+diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
+index be0698a..ee1d089 100644
+--- a/gpui-pre-windows/src/shaders.hlsl
++++ b/gpui-pre-windows/src/shaders.hlsl
+@@ -1476,3 +1476,38 @@ float4 native_view_fragment(float4 position: SV_Position): SV_Target {
+ }
+ 
+ #include "material.hlsl"
++
++/*
++**
++**              High dynamic range output (patch 0163)
++**
++*/
++
++// Decodes the frame for an scRGB (linear, G10) swap chain. The frame is drawn into a float texture with GPUI's
++// gamma-encoded colours and blending, as on SDR (so alpha_correction.hlsl's text path sees the values it always
++// does), and bound to t0 here.
++cbuffer HdrOutputParams: register(b3) {
++    // The scRGB value SDR white decodes to: the user's SDR white level over 80 nits (hdr_plan.rs).
++    float hdr_sdr_white_scale;
++    float3 hdr_output_pad;
++};
++
++float4 hdr_output_vertex(uint vertex_id: SV_VertexID): SV_Position {
++    return backdrop_pyramid_vertex(vertex_id);
++}
++
++// The sRGB decoding, continued past 1 and mirrored below 0 as extended sRGB is (IEC 61966-2-2).
++float3 extended_srgb_to_linear(float3 encoded) {
++    float3 magnitude = abs(encoded);
++    float3 higher = pow((magnitude + 0.055) / 1.055, 2.4);
++    float3 lower = magnitude / 12.92;
++    return sign(encoded) * (magnitude < 0.04045 ? lower : higher);
++}
++
++float4 hdr_output_fragment(float4 position: SV_Position): SV_Target {
++    float4 color = t_sprite.Load(int3(position.xy, 0));
++    // GPUI's blending leaves the frame premultiplied: alpha is divided out before decoding and multiplied back.
++    float3 straight = color.a > 0.0 ? color.rgb / color.a : color.rgb;
++    float alpha = color.a > 0.0 ? color.a : 1.0;
++    return float4(extended_srgb_to_linear(straight) * hdr_sdr_white_scale * alpha, color.a);
++}
+diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
+index 98aafd3..f35b937 100644
+--- a/gpui-pre-windows/src/window.rs
++++ b/gpui-pre-windows/src/window.rs
+@@ -131,6 +131,7 @@ impl WindowsWindowState {
+         disable_direct_composition: bool,
+         invalidate_devices: Arc<AtomicBool>,
+         draw_coordinator: Rc<DrawCoordinator>,
++        dynamic_range: gpui::DynamicRange,
+     ) -> Result<Self> {
+         let scale_factor = {
+             let monitor_dpi = unsafe { GetDpiForWindow(hwnd) } as f32;
+@@ -150,7 +151,8 @@ impl WindowsWindowState {
+         };
+         let border_offset = WindowBorderOffset::default();
+         let restore_from_minimized = None;
+-        let renderer = DirectXRenderer::new(hwnd, directx_devices, disable_direct_composition)
++        let renderer =
++            DirectXRenderer::new(hwnd, directx_devices, disable_direct_composition, dynamic_range)
+             .context("Creating DirectX renderer")?;
+         let callbacks = Callbacks::default();
+         let input_handler = None;
+@@ -290,6 +292,7 @@ impl WindowsWindowInner {
+             context.disable_direct_composition,
+             context.invalidate_devices.clone(),
+             context.draw_coordinator.clone(),
++            context.dynamic_range,
+         )?;
+ 
+         Ok(Rc::new(Self {
+@@ -444,6 +447,8 @@ struct WindowCreateContext {
+     invalidate_devices: Arc<AtomicBool>,
+     draw_coordinator: Rc<DrawCoordinator>,
+     parent_hwnd: Option<HWND>,
++    /// Standard or high dynamic range ([`gpui::WindowOptions::dynamic_range`], patch 0163).
++    dynamic_range: gpui::DynamicRange,
+ }
+ 
+ impl WindowsWindow {
+@@ -559,6 +564,7 @@ impl WindowsWindow {
+             invalidate_devices,
+             draw_coordinator,
+             parent_hwnd,
++            dynamic_range: params.dynamic_range,
+         };
+         let creation_result = unsafe {
+             CreateWindowExW(
+@@ -1103,6 +1109,12 @@ impl PlatformWindow for WindowsWindow {
+         self.state.renderer.borrow().gpu_specs().log_err()
+     }
+ 
++    // Reads the display again, so it follows the window between screens and the SDR brightness slider; the frames
++    // after it decode with the levels it read (patch 0163).
++    fn hdr_headroom(&self) -> f32 {
++        self.state.renderer.borrow().hdr_headroom()
++    }
++
+     fn gpu_tier(&self) -> GpuTier {
+         self.state.renderer.borrow().gpu_tier()
+     }

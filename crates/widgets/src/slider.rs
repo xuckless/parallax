@@ -33,11 +33,14 @@ use gpui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
+use crate::part_draw::ring_band;
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, PartStyles, State,
+    ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, State, StyleSheet,
     ValueMapping,
     a11y_disabled::A11yDisabledExt as _,
     part_style::{Pointer, PointerStyle, apply_part, bare},
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
     toggle_control::{Hold, ThumbMotion, TouchStep, ink, touch_drag_layer},
 };
 
@@ -560,7 +563,7 @@ impl Default for SliderState {
 fn touch_drag_kind(axis: Axis) -> TouchDragKind {
     match axis {
         Axis::Horizontal => TouchDragKind::Horizontal,
-        Axis::Vertical => TouchDragKind::Pan,
+        Axis::Vertical => TouchDragKind::Vertical,
     }
 }
 
@@ -620,7 +623,7 @@ fn is_step(step: f32) -> bool {
 /// React Aria's `roundToStepPrecision`: `value` rounded to one decimal more than `step` has, which sheds the binary
 /// noise a sum of steps picks up (0.1 + 0.2). Rust prints an `f32` without exponents, so React Aria's `1e-7` branch
 /// has no counterpart.
-fn round_to_step_precision(value: f64, step: f32) -> f64 {
+pub(crate) fn round_to_step_precision(value: f64, step: f32) -> f64 {
     let text = step.to_string();
     let precision = text.find('.').map_or(0, |point| text.len() - point);
     if precision == 0 {
@@ -630,16 +633,39 @@ fn round_to_step_precision(value: f64, step: f32) -> f64 {
     (value * pow).round() / pow
 }
 
-/// `value` on the nearest step counted from `min`, kept inside the range and rounded to the step's precision. A step
-/// that is not a positive finite number leaves the value continuous.
-fn snap_to_step(value: f32, min: f32, max: f32, step: f32) -> f32 {
-    if !is_step(step) {
-        return value;
+/// React Aria's `snapValueToStep`: `value` on the nearest step counted from `min`, rounded to the step's precision.
+/// Below `min` it is `min`; past `max` it takes the last whole step under `max` (so an off-grid `max` is never
+/// reached). A `max` under `min` counts as `min`. A step that is not a positive finite number only clamps.
+pub(crate) fn snap_value_to_step(value: f64, min: f64, max: f64, step: f64) -> f64 {
+    let max = max.max(min);
+    if !(step > 0. && step.is_finite()) {
+        return value.max(min).min(max);
     }
-    let snapped = (min + ((value - min) / step).round() * step)
-        .min(max)
-        .max(min);
-    round_to_step_precision(f64::from(snapped), step) as f32
+    let round = |value: f64| round_to_step_precision(value, step as f32);
+    let remainder = (value - min) % step;
+    let snapped = round(match remainder.abs() * 2. >= step {
+        true => value + remainder.signum() * (step - remainder.abs()),
+        false => value - remainder,
+    });
+    let snapped = match (snapped < min, snapped > max) {
+        (true, _) => min,
+        (false, true) => min + round((max - min) / step).floor() * step,
+        (false, false) => snapped,
+    };
+    round(snapped)
+}
+
+/// A slider's snap: [`snap_value_to_step`] with no upper limit, then clamped to `max`. Deliberately not React Aria's
+/// max rule: gpui-base's `dragging_snaps_from_min` (ported as a test row) has a thumb dragged to the track's end reach
+/// an off-grid `max`.
+pub(crate) fn snap_to_step(value: f32, min: f32, max: f32, step: f32) -> f32 {
+    let snapped = snap_value_to_step(
+        f64::from(value),
+        f64::from(min),
+        f64::INFINITY,
+        f64::from(step),
+    );
+    (snapped as f32).min(max)
 }
 
 /// Whether `value` can be stepped inside `min..=max`: not for a NaN value or bound, a `min` above `max`, or a range
@@ -709,6 +735,63 @@ pub enum SliderPart {
     Range,
     /// Each thumb.
     Thumb,
+    /// G7: a stop indicator at a track end.
+    Stop,
+    /// G7: the value label above the thumb.
+    ValueLabel,
+    /// G25: the inner dot of a nested thumb.
+    InnerThumb,
+}
+
+/// G7: one piece of a track cut at its thumbs. Fractions run from the minimum end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Piece {
+    from: f32,
+    to: f32,
+    /// A thumb sits at `from`, so a gap opens there.
+    gap_before: bool,
+    /// A thumb sits at `to`.
+    gap_after: bool,
+    /// The filled piece.
+    active: bool,
+}
+
+/// The pieces of a track whose thumbs are at `at` (`at[1]` alone for a single value).
+fn track_pieces(range: bool, reverse: bool, at: [f32; 2]) -> Vec<Piece> {
+    let cuts: &[f32] = match range {
+        true => &at,
+        false => &at[1..],
+    };
+    let bounds: Vec<f32> = [0.]
+        .into_iter()
+        .chain(cuts.iter().copied())
+        .chain([1.])
+        .collect();
+    let last = bounds.len() - 2;
+    // (range, reverse) → the filled piece: a range's middle one; a single value's first, or second when reversed.
+    let active = match (range, reverse) {
+        (true, _) | (false, true) => 1,
+        (false, false) => 0,
+    };
+    (0..=last)
+        .map(|i| Piece {
+            from: bounds[i],
+            to: bounds[i + 1],
+            gap_before: i > 0,
+            gap_after: i < last,
+            active: i == active,
+        })
+        .collect()
+}
+
+/// G7: where the stop indicators sit, as fractions along the track: at the end the fill does not start from.
+fn stop_ends(range: bool, reverse: bool) -> &'static [f32] {
+    // (range, reverse) → the ends. Add a row for a new fill direction.
+    match (range, reverse) {
+        (true, _) => &[0., 1.],
+        (false, false) => &[1.],
+        (false, true) => &[0.],
+    }
 }
 
 /// The group name a slider's track and range follow the pointer by.
@@ -766,7 +849,7 @@ pub struct Slider {
     tab_index: isize,
     tab_stop: bool,
     focus_handle: Option<FocusHandle>,
-    parts: PartStyles<SliderPart>,
+    parts: StyleSheet<SliderPart>,
     motion: Option<Customize<SliderMotion>>,
     thumb_slot: Option<ThumbSlot>,
     base: Stateful<Div>,
@@ -788,7 +871,7 @@ impl Slider {
             tab_index: 0,
             tab_stop: true,
             focus_handle: None,
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             thumb_slot: None,
         }
@@ -867,6 +950,12 @@ impl Slider {
     /// Uses a caller-owned focus handle for the end thumb (a single value's only one), so the app can focus it.
     pub fn track_focus(mut self, focus_handle: &FocusHandle) -> Self {
         self.focus_handle = Some(focus_handle.clone());
+        self
+    }
+
+    /// Layers `parts` over the slider's own part styles (a widget forwarding its part onto the slider it draws).
+    pub(crate) fn parts(mut self, parts: StyleSheet<SliderPart>) -> Self {
+        self.parts = self.parts.then(&parts);
         self
     }
 
@@ -1017,9 +1106,16 @@ impl ThumbNode<'_> {
 
 impl RenderOnce for Slider {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.slider.then(&self.parts);
         let theme = cx.theme();
         let (colors, size, t) = (theme.colors, theme.size, theme.size.toggle(self.size));
+        let thumb_material = theme.material.control;
         let radius = theme.radius.full;
+        let label_radius = theme.radius.md;
+        let tokens = theme.parts.track;
+        let label_role = theme.text.control(ControlSize::Small);
+        let scale = cx.text_scale_factor();
         let motion = SliderMotion::from_theme(&theme.motion);
         let transition = match self.motion.take() {
             Some(customize) => customize(motion),
@@ -1079,6 +1175,11 @@ impl RenderOnce for Slider {
 
         let ink = ink(disabled, &colors);
         let track_color = if disabled { colors.muted } else { colors.input };
+        // G7: with a gap the track box draws no fill of its own: its pieces do.
+        let track_fill = match tokens.gap > Pixels::ZERO {
+            true => gpui::transparent_black(),
+            false => track_color,
+        };
         // Along the track from the minimum end: which edge that is, per axis and direction.
         let place = move |el: Div, from: f32, length: Option<f32>| -> Div {
             let el = match (axis, rtl) {
@@ -1118,25 +1219,109 @@ impl RenderOnce for Slider {
         };
         let bar_states = active(held_any, false);
         let parts = &self.parts;
-        let fill = place(div(), fill_from, Some(fill_to))
-            .absolute()
-            .debug_selector(|| "slider-fill".into())
-            .when(axis == Axis::Horizontal, |this| this.top_0().h_full())
-            .when(axis == Axis::Vertical, |this| this.left_0().w_full())
-            .rounded(radius)
-            .bg(ink)
-            .id("range");
-        let fill = apply_part(
-            parts,
-            SliderPart::Range,
-            fill,
-            &bar_states,
-            hover,
-            Some(SLIDER_GROUP.into()),
-        );
+        // Across the track: the whole of it, or (G7) `indicator_thickness` centred on it.
+        let across = move |el: Div, thickness: Option<Pixels>| -> Div {
+            match (thickness, axis) {
+                (None, Axis::Horizontal) => el.top_0().h_full(),
+                (None, Axis::Vertical) => el.left_0().w_full(),
+                (Some(th), Axis::Horizontal) => el.top((t.slider_track - th) / 2.).h(th),
+                (Some(th), Axis::Vertical) => el.left((t.slider_track - th) / 2.).w(th),
+            }
+        };
+        // G7: a margin on the edge a piece starts (`end` false) or ends at, to open a gap at a thumb.
+        let edge_margin = move |el: Div, end: bool, by: Pixels| -> Div {
+            match (axis, rtl, end) {
+                (Axis::Vertical, _, false) => el.mb(by),
+                (Axis::Vertical, _, true) => el.mt(by),
+                (Axis::Horizontal, true, false) | (Axis::Horizontal, false, true) => el.mr(by),
+                (Axis::Horizontal, true, true) | (Axis::Horizontal, false, false) => el.ml(by),
+            }
+        };
+        let gapped = tokens.gap > Pixels::ZERO;
+        // G7: the thumb's extent along the track (a bar thumb is narrower than it is tall) and across it.
+        let along = tokens.thumb_width.unwrap_or(t.slider_thumb);
+        let gap_by = along / 2. + tokens.gap;
+        let pieces = match gapped {
+            true => track_pieces(value.is_range(), self.reverse, at),
+            false => vec![Piece {
+                from: fill_from,
+                to: fill_to,
+                gap_before: false,
+                gap_after: false,
+                active: true,
+            }],
+        };
+        let pieces: Vec<AnyElement> = pieces
+            .into_iter()
+            .filter(|piece| !gapped || piece.to > piece.from)
+            .map(|piece| {
+                let el = place(div(), piece.from, Some(piece.to)).absolute();
+                let el = [(false, piece.gap_before), (true, piece.gap_after)]
+                    .into_iter()
+                    .filter(|(_, gap)| *gap)
+                    .fold(el, |el, (end, _)| edge_margin(el, end, gap_by));
+                match piece.active {
+                    true => {
+                        let fill = across(el, tokens.indicator_thickness)
+                            .debug_selector(|| "slider-fill".into())
+                            .rounded(radius)
+                            .bg(ink)
+                            .id("range");
+                        apply_part(
+                            parts,
+                            SliderPart::Range,
+                            fill,
+                            &bar_states,
+                            hover,
+                            Some(SLIDER_GROUP.into()),
+                        )
+                        .into_any_element()
+                    }
+                    // Only a gap cuts the track into pieces; each takes the track's colour.
+                    false => across(el, None)
+                        .debug_selector(|| "slider-track-piece".into())
+                        .rounded(radius)
+                        .bg(track_color)
+                        .into_any_element(),
+                }
+            })
+            .collect();
+        // G7: a dot of `stop_size` inside each end the fill does not start from.
+        let stops: Vec<AnyElement> = match tokens.stop_size > Pixels::ZERO {
+            true => stop_ends(value.is_range(), self.reverse)
+                .iter()
+                .map(|&end| {
+                    let inset = (t.slider_track - tokens.stop_size) / 2.;
+                    let by = if end > 0. {
+                        -(tokens.stop_size + inset)
+                    } else {
+                        inset
+                    };
+                    let el = edge_margin(place(div(), end, None).absolute(), false, by);
+                    let el = match axis {
+                        Axis::Horizontal => el.top(inset),
+                        Axis::Vertical => el.left(inset),
+                    };
+                    apply_part(
+                        parts,
+                        SliderPart::Stop,
+                        el.size(tokens.stop_size)
+                            .debug_selector(move || format!("slider-stop-{end}"))
+                            .rounded(radius)
+                            .bg(ink)
+                            .id(("slider-stop", end as usize)),
+                        &bar_states,
+                        &[],
+                        None,
+                    )
+                    .into_any_element()
+                })
+                .collect(),
+            false => Vec::new(),
+        };
         let cross = (t.slider_track - t.slider_thumb) / 2.;
-        let half = -(t.slider_thumb / 2.);
-        let ring = size.focus_ring_width;
+        let half = -(along / 2.);
+        let (outset, ring) = ring_band(cx.theme().parts.ring, size.focus_ring_width);
         let thumbs = Thumb::of(value).iter().map(|&thumb| {
             let at = match thumb {
                 Thumb::Start => at[0],
@@ -1147,11 +1332,14 @@ impl RenderOnce for Slider {
             let positioned = place(div(), at, None)
                 .debug_selector(move || format!("slider-thumb-{thumb:?}"))
                 .absolute()
-                .size(t.slider_thumb)
+                .map(|this| match axis {
+                    Axis::Horizontal => this.w(along).h(t.slider_thumb),
+                    Axis::Vertical => this.w(t.slider_thumb).h(along),
+                })
                 .rounded(radius)
                 .border(size.border_width * 2.)
                 .border_color(ink)
-                .bg(colors.background)
+                .material(thumb_material)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1160,15 +1348,78 @@ impl RenderOnce for Slider {
                         .as_ref()
                         .map(|slot| slot(thumb, value.thumb(thumb))),
                 )
+                .when_some(tokens.inner_thumb, |this, diameter| {
+                    this.child(apply_part(
+                        parts,
+                        SliderPart::InnerThumb,
+                        div()
+                            .id(match thumb {
+                                Thumb::Start => "slider-inner-start",
+                                Thumb::End => "slider-inner-end",
+                            })
+                            .debug_selector(|| "slider-inner-thumb".into())
+                            .size(diameter)
+                            .rounded(radius)
+                            .bg(ink),
+                        &active(held == Some(thumb), ringed),
+                        hover,
+                        None,
+                    ))
+                })
+                .when(tokens.value_label && held == Some(thumb), |this| {
+                    let text = match &self.value_text {
+                        Some(format) => format(value.thumb(thumb)),
+                        None => value.thumb(thumb).to_string().into(),
+                    };
+                    let label = apply_part(
+                        parts,
+                        SliderPart::ValueLabel,
+                        div()
+                            .id("slider-value-label")
+                            .debug_selector(|| "slider-value-label".into())
+                            .px(px(8.))
+                            .py(px(4.))
+                            .rounded(label_radius)
+                            .bg(colors.foreground)
+                            .text_color(colors.background)
+                            .whitespace_nowrap()
+                            .typeset(label_role, scale)
+                            .child(text),
+                        &active(true, ringed),
+                        &[],
+                        None,
+                    );
+                    // Above a horizontal slider's thumb, beside a vertical one's, centred on it.
+                    this.child(match axis {
+                        Axis::Horizontal => div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom(relative(1.))
+                            .mb(px(8.))
+                            .flex()
+                            .justify_center()
+                            .child(label),
+                        Axis::Vertical => div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .right(relative(1.))
+                            .mr(px(8.))
+                            .flex()
+                            .items_center()
+                            .child(label),
+                    })
+                })
                 .when(ringed, |this| {
                     this.child(
                         div()
                             .debug_selector(|| "slider-focus-ring".into())
                             .absolute()
-                            .top(-ring * 2.)
-                            .left(-ring * 2.)
-                            .right(-ring * 2.)
-                            .bottom(-ring * 2.)
+                            .top(-outset)
+                            .left(-outset)
+                            .right(-outset)
+                            .bottom(-outset)
                             .rounded(radius)
                             .border(ring)
                             .border_color(colors.ring),
@@ -1209,7 +1460,7 @@ impl RenderOnce for Slider {
             .relative()
             .flex_none()
             .rounded(radius)
-            .bg(track_color)
+            .bg(track_fill)
             .when(axis == Axis::Horizontal, |this| {
                 this.w_full().h(t.slider_track)
             })
@@ -1239,7 +1490,8 @@ impl RenderOnce for Slider {
                 .absolute()
                 .size_full(),
             )
-            .child(fill)
+            .children(pieces)
+            .children(stops)
             .children(thumbs);
 
         // Touch: GPUI offers a finger drag as a `TouchDragEvent`; `on_drag` below is mouse-only.

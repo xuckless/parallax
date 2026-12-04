@@ -20,16 +20,18 @@ use gpui::{
     IntoElement, MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent, ParentElement as _,
     Pixels, Point, Render, RenderOnce, Role, Stateful, StatefulInteractiveElement as _,
     Styled as _, Toggled, TouchClickEvent, TouchDragKind, TouchPhase, Window, div,
-    prelude::FluentBuilder as _,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, LayoutDirection,
+    ActiveTheme as _, ControlSize, LayoutDirection, SwitchThumb,
+    pointer::hover_by_touch,
     toggle_control::{
         ActivateHandler, Hold, ThumbMotion, ToggleCore, TogglePart, TouchStep, toggle_builders,
         touch_drag_layer,
     },
 };
+use gpui::Size;
 
 type ChangeHandler = Rc<dyn Fn(bool, &ClickEvent, &mut Window, &mut App)>;
 
@@ -53,6 +55,24 @@ toggle_builders!(Switch);
 /// Where a switch's thumb rests: 0 off, 1 on.
 fn thumb_target(checked: bool) -> f32 {
     if checked { 1. } else { 0. }
+}
+
+/// G5: the thumb's size in the state it is in, from `parts.switch_thumb`: the first of pressed, hovered, then on or
+/// off that the token sets. `None`: the toggle metrics' own round thumb.
+fn thumb_extent(
+    tokens: SwitchThumb,
+    pressed: bool,
+    hovered: bool,
+    checked: bool,
+) -> Option<Size<Pixels>> {
+    // (state holds, its size), strongest first. Add a state with a row.
+    [
+        (pressed, tokens.pressed),
+        (hovered, tokens.hover),
+        (true, if checked { tokens.on } else { tokens.off }),
+    ]
+    .into_iter()
+    .find_map(|(holds, extent)| extent.filter(|_| holds))
 }
 
 /// A thumb held by a drag: where it is along its travel (0 off, 1 on), where the pointer was last across the
@@ -140,7 +160,7 @@ impl RenderOnce for Switch {
         } else {
             Toggled::False
         };
-        let look = self.core.look(toggled, window, cx);
+        let look = self.core.look(toggled, |s| &s.switch, window, cx);
         let transition = look.motion.thumb.clone();
         let theme = cx.theme();
         let t = theme.size.toggle(self.core.size);
@@ -162,16 +182,51 @@ impl RenderOnce for Switch {
         let position = thumb.update(cx, |thumb, cx| thumb.sample(target, transition, window, cx));
 
         let slot = self.core.slot.take();
+        let tokens = cx.theme().parts.switch_thumb;
+        let hovered = window.use_keyed_state((id.clone(), "hover"), cx, |_, _| false);
+        let pressed = matches!(*hold.read(cx), Hold::Pointer(_) | Hold::Touch { .. });
+        // G5: the size heads for its state's on the thumb's motion, width and height each.
+        let base = t.switch_height - t.switch_inset * 2.;
+        let extent = thumb_extent(tokens, pressed, *hovered.read(cx), checked).map(|goal| {
+            let [width, height] =
+                [("width", goal.width), ("height", goal.height)].map(|(axis, goal)| {
+                    let motion = window.use_keyed_state((id.clone(), axis), cx, |_, _| {
+                        ThumbMotion::new(f32::from(base), reduce_motion)
+                    });
+                    let sampled = motion.update(cx, |motion, cx| {
+                        motion.sample(f32::from(goal), Some(look.motion.thumb.clone()), window, cx)
+                    });
+                    px(sampled)
+                });
+            gpui::size(width, height)
+        });
+        let icon = tokens.icon;
         let indicator = track(
             checked,
             disabled,
             self.core.size,
             position,
             rtl,
+            extent,
             cx,
             |thumb| {
-                look.part(TogglePart::Thumb, thumb)
-                    .children(slot.as_ref().map(|slot| slot(toggled)))
+                let icon_element = slot.as_ref().map(|slot| slot(toggled));
+                let thumb = look.part(TogglePart::Thumb, thumb);
+                match icon {
+                    true => thumb.child(
+                        look.part(
+                            TogglePart::ThumbIcon,
+                            div()
+                                .id("thumb-icon")
+                                .debug_selector(|| "switch-thumb-icon".into())
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .children(icon_element),
+                        ),
+                    ),
+                    false => thumb.children(icon_element),
+                }
             },
         );
 
@@ -190,9 +245,19 @@ impl RenderOnce for Switch {
             indicator,
             on_activate,
             move |node| {
-                node.role(Role::Switch).when_some(drag, |node, on_change| {
-                    drag_handlers(node, id, hold, checked, travel, on_change)
-                })
+                node.role(Role::Switch)
+                    .when(tokens.hover.is_some(), |node| {
+                        node.on_hover(move |on, window, cx| {
+                            if *on && hover_by_touch(window) {
+                                return;
+                            }
+                            hovered.update(cx, |hovered, _| *hovered = *on);
+                            window.refresh();
+                        })
+                    })
+                    .when_some(drag, |node, on_change| {
+                        drag_handlers(node, id, hold, checked, travel, on_change)
+                    })
             },
             window,
             cx,
@@ -202,13 +267,15 @@ impl RenderOnce for Switch {
 
 /// A switch's track with its thumb `position` along it (0 off, 1 on), off resting on the start edge: the switch's
 /// indicator, and a switch row's accessory ([`Accessory::Switch`](crate::Accessory::Switch)). `thumb` adds the
-/// thumb's part styles and slot.
+/// thumb's part styles and slot. `extent` is the thumb's size, `None` for the toggle metrics' (G5).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn track(
     checked: bool,
     disabled: bool,
     size: ControlSize,
     position: f32,
     rtl: bool,
+    extent: Option<gpui::Size<Pixels>>,
     cx: &App,
     thumb: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
 ) -> Stateful<Div> {
@@ -221,8 +288,15 @@ pub(crate) fn track(
         (true, true) => colors.muted_foreground,
         (false, true) => colors.muted,
     };
-    let thumb_size = t.switch_height - t.switch_inset * 2.;
-    let offset = t.switch_inset + (t.switch_width - t.switch_height) * position;
+    let base = t.switch_height - t.switch_inset * 2.;
+    let thumb_size = extent.unwrap_or(gpui::size(base, base));
+    // A thumb no wider than `base` stays centred on the path a `base` thumb takes; a wider one (a capsule thumb)
+    // runs edge to edge inside the track, so it never leaves it and a stretched thumb grows from its resting edge.
+    let centring = (gpui::size(base, base) - thumb_size) / 2.;
+    let slot = thumb_size.width.max(base);
+    let offset = t.switch_inset
+        + (t.switch_width - t.switch_inset * 2. - slot) * position
+        + centring.width.max(px(0.));
     div()
         .id("track")
         .debug_selector(|| "switch-track".into())
@@ -236,7 +310,7 @@ pub(crate) fn track(
                 .id("thumb")
                 .debug_selector(|| "switch-thumb".into())
                 .absolute()
-                .top(t.switch_inset)
+                .top(t.switch_inset + centring.height)
                 // Off rests on the start edge: the left, or the right in right to left.
                 .map(|this| {
                     if rtl {
@@ -245,7 +319,8 @@ pub(crate) fn track(
                         this.left(offset)
                     }
                 })
-                .size(thumb_size)
+                .w(thumb_size.width)
+                .h(thumb_size.height)
                 .flex()
                 .items_center()
                 .justify_center()

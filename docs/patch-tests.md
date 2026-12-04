@@ -29,6 +29,7 @@ plus the test-only changes the crates need because they can't run their own test
 | `assets/fonts/…` that `svg_renderer.rs` and gpui_wgpu's `cosmic_text_system.rs` tests `include_bytes!` from Zed's repo | the first three `.ttf` files under `/usr/share/fonts`, as stand-ins (Ubuntu: `fonts-dejavu-core`) |
 | gpui_wgpu's `naga` dev-dependency (its shader tests) | `naga` 30 with `wgsl-in`; the script fails once the crate ships dev-dependencies of its own |
 | `gpui/test_fonts/` at the path gpui_wgpu's `cosmic_text_system.rs` tests include it from (`../../gpui/`) | a `crates/gpui` link to `parallax-gpui` |
+| the backdrop golden set gpui_wgpu's golden rows read from `../../goldens/` ([material-goldens.md](material-goldens.md)) | a `goldens` link to the repository's `goldens/`, so a new row's image lands there |
 
 ## Skipped tests
 
@@ -48,10 +49,10 @@ here: after GPUI's tests, the script adds one scratch crate per `pure_crates` ro
 `ios-pure`, `apple-pure`) to the scratch workspace, with each module of the row included by `#[path]` on `parallax-gpui`, and runs
 its lib tests, in the backend's own edition (read from its fork manifest). Today: gpui_windows's `pointer.rs`
 ([desktop-touch-windows.md](desktop-touch-windows.md)), `accessibility_display.rs` ([os-settings.md](os-settings.md)) and
-`native_views.rs` ([native-view-windows.md](native-view-windows.md)); gpui_web's `text_editing.rs`
+`native_views.rs` ([native-view-windows.md](native-view-windows.md)); gpui_web's `text_editing.rs` and `ime_edit_range.rs`
 ([web-text-input.md](web-text-input.md)), `page_lifecycle.rs`, `keyboard_inset.rs` and `browser_history.rs` ([web-history.md](web-history.md))
 ([web-lifecycle.md](web-lifecycle.md)), `native_view_layout.rs` ([native-view-web.md](native-view-web.md)); gpui_ios's `ios/keyboard.rs`, `ios/keyboard_inset.rs` and `ios/spring_animation.rs`
-([ios-keyboard.md](ios-keyboard.md)) and `ios/native_view_state.rs` ([native-view-apple.md](native-view-apple.md)); gpui_apple's `native_view_placement.rs` ([native-view-apple.md](native-view-apple.md)). A listed module must use only `gpui` and `std`.
+([ios-keyboard.md](ios-keyboard.md)) and `ios/native_view_state.rs` ([native-view-apple.md](native-view-apple.md)), `ios/alert.rs`, `ios/document_picker.rs` and `ios/app_menu.rs` ([os-dialogs.md](os-dialogs.md)); gpui_apple's `native_view_placement.rs` ([native-view-apple.md](native-view-apple.md)) and `path_filter_types.rs` ([os-dialogs.md](os-dialogs.md)). A listed module must use only `gpui` and `std`.
 
 ## CI
 

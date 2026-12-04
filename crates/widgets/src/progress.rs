@@ -19,9 +19,10 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Div, ElementId, InteractiveElement, Interactivity, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
-    Window, div, prelude::FluentBuilder as _, relative,
+    App, Bounds, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, div, point,
+    prelude::FluentBuilder as _, relative,
 };
 use parallax_motion::{
     Curve as _, Transition,
@@ -29,8 +30,8 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, Customize, LayoutDirection, PartStyles, State, StyledExt as _,
-    animate::{Tracked, cycle},
+    ActiveTheme as _, Customize, LayoutDirection, State, StyleSheet, StyledExt as _,
+    animate::{Tracked, cycle, layout_only, looping, paint_style},
     theme_feedback::FeedbackMotionTokens,
 };
 
@@ -44,6 +45,8 @@ pub enum ProgressPart {
     Buffer,
     /// The value, or the moving lines while endless.
     Indicator,
+    /// G7: a stop indicator at the track's end.
+    Stop,
 }
 
 /// The transitions a progress bar runs; defaults from `theme.feedback`. Change them with [`ProgressBar::motion`].
@@ -120,7 +123,7 @@ pub struct ProgressBar {
     id: ElementId,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<ProgressPart>,
+    parts: StyleSheet<ProgressPart>,
     value: Option<f32>,
     min: f32,
     max: f32,
@@ -138,7 +141,7 @@ impl ProgressBar {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             value: None,
             min: 0.,
             max: 100.,
@@ -215,19 +218,33 @@ impl Styled for ProgressBar {
     }
 }
 
-/// A segment from `from` to `to` (fractions from the start edge): the left side, or the right in right to left.
-fn segment(from: f32, to: f32, rtl: bool) -> Div {
-    let start = div().absolute().top_0().h_full().w(relative(to - from));
+/// A segment from `from` to `to` (fractions from the start edge: the left side, or the right in right to left) as
+/// its left and right edges, fractions from the left.
+fn edges(from: f32, to: f32, rtl: bool) -> (f32, f32) {
     match rtl {
-        true => start.right(relative(from)),
-        false => start.left(relative(from)),
+        true => (1. - to, 1. - from),
+        false => (from, to),
     }
 }
 
+/// A laid out segment from `from` to `to` (fractions from the start edge).
+fn segment(from: f32, to: f32, rtl: bool) -> Div {
+    let (left, right) = edges(from, to, rtl);
+    div()
+        .absolute()
+        .top_0()
+        .h_full()
+        .left(relative(left))
+        .w(relative(right - left))
+}
+
 impl RenderOnce for ProgressBar {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.progress.then(&self.parts);
         let theme = cx.theme();
         let tokens = theme.feedback.progress;
+        let parts_track = theme.parts.track;
         let (colors, radius) = (theme.colors, theme.radius);
         let reduce = theme.motion.reduce_motion;
         let rtl = LayoutDirection::global(cx).is_rtl();
@@ -249,6 +266,13 @@ impl RenderOnce for ProgressBar {
             Some(build) => build(motion),
             None => motion,
         };
+        // G7: the box is as tall as the thicker of track and indicator; each is centred in it.
+        let thickness = parts_track.indicator_thickness.unwrap_or(tokens.height);
+        let full = tokens.height.max(thickness);
+        let centred = move |el: Div, height: Pixels| match height == full {
+            true => el,
+            false => el.top((full - height) / 2.).h(height),
+        };
         let states: Vec<State> = value.is_none().then_some(State::Busy).into_iter().collect();
         let resolve = |part| parts.resolve(part, &states);
 
@@ -263,17 +287,47 @@ impl RenderOnce for ProgressBar {
             })
         });
         let buffer = buffer.map(|buffer| fraction(buffer, min, max));
-        let indicator: Vec<Div> = match shown {
-            Some(shown) => vec![segment(0., shown, rtl)],
-            None => {
-                let t = cycle((id.clone(), "cycle"), motion.period, false, window, cx);
-                t.map_or(STILL, indeterminate_lines)
-                    .into_iter()
-                    .filter(|(tail, head)| head > tail)
-                    .map(|(tail, head)| segment(tail, head, rtl))
-                    .collect()
-            }
+        let indicator_style = resolve(ProgressPart::Indicator);
+        // The indicator's own look under its part style: a rounded line in the primary colour.
+        let look = StyleRefinement::default()
+            .rounded(radius.full)
+            .bg(colors.primary);
+        let running = match shown {
+            Some(_) => None,
+            None => cycle((id.clone(), "cycle"), motion.period, false, window, cx),
         };
+        // A value, or the still endless line under reduced motion: laid out lines. Running endless: one lane across
+        // the bar (laid out by the part style) whose lines are painted at each present, rendering no view.
+        let indicator: Vec<Div> = match (shown, running) {
+            (Some(shown), _) => vec![centred(segment(0., shown, rtl), thickness)],
+            (None, None) => STILL
+                .into_iter()
+                .filter(|(tail, head)| head > tail)
+                .map(|(tail, head)| centred(segment(tail, head, rtl), thickness))
+                .collect(),
+            (None, Some(_)) => Vec::new(),
+        };
+        let lane = running.map(|running| {
+            let painted = paint_style(look.clone(), &indicator_style);
+            centred(segment(0., 1., rtl), thickness)
+                .debug_selector(|| "progress-indicator".into())
+                .refine_style(&layout_only(&indicator_style))
+                .child(
+                    looping(Some(running), move |t, lane, window, cx| {
+                        for (tail, head) in indeterminate_lines(t.unwrap_or(0.)) {
+                            let (left, right) = edges(tail, head, rtl);
+                            if right > left {
+                                let line = Bounds::from_corners(
+                                    point(lane.left() + lane.size.width * left, lane.top()),
+                                    point(lane.left() + lane.size.width * right, lane.bottom()),
+                                );
+                                painted.paint(line, window, cx, |_, _| {});
+                            }
+                        }
+                    })
+                    .size_full(),
+                )
+        });
 
         base.role(Role::ProgressIndicator)
             .when_some(label, |this, label| this.aria_label(label))
@@ -286,16 +340,46 @@ impl RenderOnce for ProgressBar {
             .when_some(value_text, |this, text| this.aria_value(text))
             .relative()
             .w_full()
-            .h(tokens.height)
+            .h(full)
             .rounded(radius.full)
             .overflow_hidden()
-            .child(
-                div()
+            .child({
+                // G7: a gap leaves the track starting `gap` after the value; endless has no value to gap from.
+                let track = match (shown, parts_track.progress_gap > Pixels::ZERO) {
+                    (Some(shown), true) => {
+                        let track = segment(shown, 1., rtl).rounded(radius.full);
+                        match rtl {
+                            true => track.mr(parts_track.progress_gap),
+                            false => track.ml(parts_track.progress_gap),
+                        }
+                    }
+                    _ => div().absolute().size_full(),
+                };
+                centred(track, tokens.height)
                     .debug_selector(|| "progress-track".into())
-                    .absolute()
-                    .size_full()
                     .bg(colors.primary.opacity(0.2))
-                    .refine_style(&resolve(ProgressPart::Track)),
+                    .refine_style(&resolve(ProgressPart::Track))
+            })
+            // G7: a dot at the end the value runs towards, until the value gets there.
+            .when(
+                parts_track.stop_size > Pixels::ZERO && shown.is_none_or(|shown| shown < 1.),
+                |this| {
+                    let inset = ((tokens.height - parts_track.stop_size) / 2.).max(Pixels::ZERO);
+                    let stop = div()
+                        .debug_selector(|| "progress-stop".into())
+                        .absolute()
+                        .top((full - parts_track.stop_size) / 2.)
+                        .size(parts_track.stop_size)
+                        .rounded(radius.full)
+                        .bg(colors.primary);
+                    this.child(
+                        match rtl {
+                            true => stop.left(inset),
+                            false => stop.right(inset),
+                        }
+                        .refine_style(&resolve(ProgressPart::Stop)),
+                    )
+                },
             )
             .when_some(buffer, |this, buffer| {
                 this.child(
@@ -307,10 +391,10 @@ impl RenderOnce for ProgressBar {
             })
             .children(indicator.into_iter().map(|line| {
                 line.debug_selector(|| "progress-indicator".into())
-                    .rounded(radius.full)
-                    .bg(colors.primary)
-                    .refine_style(&resolve(ProgressPart::Indicator))
+                    .refine_style(&look)
+                    .refine_style(&indicator_style)
             }))
+            .children(lane)
             .refine_style(&style)
     }
 }

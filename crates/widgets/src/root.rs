@@ -10,11 +10,11 @@
 //! [`crate::Popup`]. Root also runs Tab and Shift-Tab, keeping focus inside an active [`crate::FocusTrapElement`].
 //! See docs/widgets-overlays.md.
 
-use crate::{Error, StyledExt};
+use crate::{Error, StyledExt, TextTokens, Theme};
 use gpui::{
     Action, AnyElement, AnyView, App, AppContext, Context, Div, Entity, Global, InteractiveElement,
-    IntoElement, KeyBinding, ParentElement, Render, Stateful, StyleRefinement, Styled,
-    Subscription, Window, actions, div, prelude::FluentBuilder as _,
+    IntoElement, KeyBinding, ParentElement, Render, SharedString, Stateful, StyleRefinement,
+    Styled, Subscription, Window, actions, div, prelude::FluentBuilder as _,
 };
 use std::{any::TypeId, rc::Rc};
 
@@ -158,6 +158,9 @@ pub struct Root {
     /// root element when nothing is focused, which is above the root's key
     /// context, so the bindings below match nothing there.
     _unfocused_tab: Subscription,
+    /// The theme's text tokens last seen and the family they resolved to ([`TextTokens::usable_family`]): the text
+    /// system's family list is read again only when the theme's family or fallbacks change.
+    font: Option<(TextTokens, Option<SharedString>)>,
 }
 
 impl Root {
@@ -249,6 +252,7 @@ impl Root {
                 .map(|(_, build)| build(window, cx))
                 .collect(),
             _unfocused_tab: unfocused_tab,
+            font: None,
         }
     }
 
@@ -298,9 +302,32 @@ impl Render for Root {
             (plugin.prepare)(window, cx);
         }
         let picking = window.is_inspector_picking(cx);
+        // The theme's font family and fallbacks, inherited by every widget and the app's text (none: GPUI's), the
+        // family one the text system resolves.
+        let text = Theme::try_global(cx).ok().map(|theme| theme.text.clone());
+        let fallbacks = text.as_ref().and_then(|text| text.font_fallbacks.clone());
+        let family = match (&self.font, text) {
+            (Some((seen, family)), Some(text))
+                if seen.font_family == text.font_family
+                    && seen.font_fallbacks == text.font_fallbacks =>
+            {
+                family.clone()
+            }
+            (_, Some(text)) => {
+                let family = text.usable_family(&window.text_system().all_font_names());
+                self.font = Some((text, family.clone()));
+                family
+            }
+            (_, None) => None,
+        };
         let mut content = div()
             .id("root")
             .key_context(CONTEXT)
+            .when_some(family, |this, family| this.font_family(family))
+            .when_some(fallbacks, |mut this, fallbacks| {
+                this.text_style().font_fallbacks = Some(fallbacks);
+                this
+            })
             .on_action(cx.listener(Self::on_action_tab))
             .on_action(cx.listener(Self::on_action_tab_prev))
             .relative()

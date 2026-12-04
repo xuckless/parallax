@@ -2,7 +2,7 @@
 //! `ParallaxSurfaceView` surface, Java glue in `java/`. How it fits together: `docs/android.md`.
 //!
 //! Apps reach it through the facade (`parallax::android_main!`, `parallax::platform`); its public items are the
-//! native-view helpers, [`share_text`] and [`touch_slop`]. Off Android it holds only the hidden `android_main!`, which
+//! native-view helpers, the plugins' [`jni_helpers`], [`share_text`], [`commit_saved_file`] and [`touch_slop`]. Off Android it holds only the hidden `android_main!`, which
 //! expands to nothing there.
 
 #![warn(missing_docs)]
@@ -19,6 +19,12 @@ mod accessibility;
 mod activity_window;
 #[cfg(any(target_os = "android", test))]
 mod backend;
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(
+    not(target_os = "android"),
+    allow(dead_code, reason = "the services that show it are Android only")
+)]
+mod dialog;
 #[cfg(target_os = "android")]
 mod dispatcher;
 #[cfg(any(target_os = "android", test))]
@@ -29,8 +35,16 @@ mod fonts;
 mod gpui_window;
 #[cfg(any(target_os = "android", test))]
 mod haptics;
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(
+    not(target_os = "android"),
+    allow(dead_code, reason = "the window, which reads it, is Android only")
+)]
+mod hdr;
 #[cfg(target_os = "android")]
 mod host;
+#[cfg(target_os = "android")]
+pub mod jni_helpers;
 #[cfg(any(target_os = "android", test))]
 mod keys;
 #[cfg(any(target_os = "android", test))]
@@ -63,6 +77,8 @@ mod pointer;
 mod predictive_back;
 #[cfg(target_os = "android")]
 mod renderer;
+#[cfg(target_os = "android")]
+mod services;
 #[cfg(any(target_os = "android", test))]
 mod surface;
 #[cfg(any(target_os = "android", test))]
@@ -213,6 +229,12 @@ pub enum Error {
     /// Java sent a key character that is not UTF-8.
     #[error("key data packet's character is not UTF-8")]
     KeyCharacter,
+    /// Only one of these (named) is open at a time.
+    #[error("{0} is already open")]
+    Busy(&'static str),
+    /// The document provider failed: its message.
+    #[error("the document provider failed: {0}")]
+    Documents(String),
     /// GPUI opened a window with no Activity waiting for one.
     #[error(
         "no Activity waits for a window: each ParallaxActivity has one, opened by the open_window that runs for it"
@@ -232,6 +254,28 @@ pub fn touch_slop() -> Option<gpui::Pixels> {
         .metrics
         .get()
         .touch_slop()
+}
+
+/// The newest Activity's launch extras as command-line style arguments (`--look liquid27 --appearance dark` from
+/// `am start --es look liquid27 --es appearance dark`), the extras `ParallaxActivity.LAUNCH_EXTRAS` names, in its
+/// order; empty before an Activity has a window or when none was given. Call it on the main thread.
+///
+/// # Errors
+/// [`Error::NoActivityForWindow`] or [`Error::Jni`] when the Activity cannot be reached.
+#[cfg(target_os = "android")]
+pub fn launch_args() -> Result<Vec<String>, Error> {
+    let Some(window) = host::shell()?.newest_window() else {
+        return Ok(Vec::new());
+    };
+    native_view::with_activity_of(&window, |env, activity| {
+        jni_helpers::framed(env, |env| {
+            let array = env
+                .call_method(activity, "launchArgs", "()[Ljava/lang/String;", &[])?
+                .l()?;
+            jni_helpers::read_string_array(env, &array.into())
+        })
+    })?
+    .map_err(Error::Jni)
 }
 
 /// Android's share sheet for `text`: Flutter's `PlatformPlugin.share` (an `ACTION_SEND` chooser of plain text) on the
@@ -258,6 +302,21 @@ pub fn share_text(text: &str) -> Result<(), Error> {
         env.exception_clear()?;
     }
     Ok(shared?)
+}
+
+/// Copies the file at `path`, which `prompt_for_new_path` answered, to the document the user chose, now, and returns
+/// the copy's error. On Android a save prompt answers a cache file (the storage access framework gives a document,
+/// not a path); a watcher copies it to the document whenever the app closes it after writing or renames a file onto
+/// it, but can only log a failure. An app that writes the file itself calls this right after, on the main thread,
+/// with the window whose Activity showed the prompt (the newest one when it was asked), to learn whether the save
+/// reached the document (docs/android-dialogs.md).
+///
+/// # Errors
+/// [`Error::Documents`] when the copy fails or no save prompt of that Activity answered `path`;
+/// [`Error::NoActivityForWindow`] or [`Error::Jni`] when the Activity cannot be reached.
+#[cfg(target_os = "android")]
+pub fn commit_saved_file(window: &gpui::Window, path: &std::path::Path) -> Result<(), Error> {
+    services::commit_saved_file(&*native_view::activity_window(window)?, path)
 }
 
 /// The Android platform for GPUI, bound to the Activity that loaded the app. Call it on the main thread, once,

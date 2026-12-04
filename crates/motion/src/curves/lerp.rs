@@ -7,8 +7,8 @@
 // ends stay put, and colours lerp in RGB space (Flutter's `Color.lerp`), not around the hue circle.
 
 use gpui::{
-    AbsoluteLength, Bounds, Corners, DefiniteLength, Edges, Hsla, Pixels, Point, Rems, Rgba, Size,
-    px,
+    AbsoluteLength, BackdropMaterial, Bounds, Corners, DefiniteLength, Edges, Hsla, Pixels, Point,
+    Rems, Rgba, Size, px,
 };
 use std::fmt::Debug;
 
@@ -167,5 +167,61 @@ impl Lerp for Rgba {
 impl Lerp for Hsla {
     fn lerp(a: Hsla, b: Hsla, t: f32) -> Hsla {
         Rgba::lerp(a.into(), b.into(), t).into()
+    }
+}
+
+/// A backdrop material's number fields as (read, write) rows: `lerp` moves each one. Add a row per new field of
+/// `BackdropMaterial` (fork patch 0150), or it keeps `a`'s value.
+type MaterialField = (
+    fn(&BackdropMaterial) -> f32,
+    fn(BackdropMaterial, f32) -> BackdropMaterial,
+);
+const MATERIAL_FIELDS: [MaterialField; 32] = [
+    (|m| m.bezel, BackdropMaterial::bezel),
+    (|m| m.curve, BackdropMaterial::curve),
+    (|m| m.depth, BackdropMaterial::depth),
+    (|m| m.soft, BackdropMaterial::soft),
+    (|m| m.ior, BackdropMaterial::ior),
+    (|m| m.dispersion, BackdropMaterial::dispersion),
+    (|m| m.gap, BackdropMaterial::gap),
+    (|m| m.frost, BackdropMaterial::frost),
+    (|m| m.milk, BackdropMaterial::milk),
+    (|m| m.stain, BackdropMaterial::stain),
+    (|m| m.saturation, BackdropMaterial::saturation),
+    (|m| m.luminosity, BackdropMaterial::luminosity),
+    (|m| m.grain, BackdropMaterial::grain),
+    (|m| m.edge, BackdropMaterial::edge),
+    (|m| m.shine, BackdropMaterial::shine),
+    (|m| m.opacity, BackdropMaterial::opacity),
+    (|m| m.glow_x, BackdropMaterial::glow_x),
+    (|m| m.glow_y, BackdropMaterial::glow_y),
+    (|m| m.glow_radius, BackdropMaterial::glow_radius),
+    (|m| m.glow, BackdropMaterial::glow),
+    (|m| m.morph_x, BackdropMaterial::morph_x),
+    (|m| m.morph_y, BackdropMaterial::morph_y),
+    (|m| m.morph_width, BackdropMaterial::morph_width),
+    (|m| m.morph_height, BackdropMaterial::morph_height),
+    (|m| m.morph_radius, BackdropMaterial::morph_radius),
+    (|m| m.morph, BackdropMaterial::morph),
+    (|m| m.mask_start, BackdropMaterial::mask_start),
+    (|m| m.mask_end, BackdropMaterial::mask_end),
+    (|m| m.mask_start_x, BackdropMaterial::mask_start_x),
+    (|m| m.mask_start_y, BackdropMaterial::mask_start_y),
+    (|m| m.mask_end_x, BackdropMaterial::mask_end_x),
+    (|m| m.mask_end_y, BackdropMaterial::mask_end_y),
+];
+
+/// Glass changing into other glass (the owner's glass shader's `arrive`: the bezel, depth and frost settle while the
+/// shine comes up): every field lerps, the colours as `Hsla` does. So `Tween<BackdropMaterial>` is an
+/// `Animatable<BackdropMaterial>`, driven by any `Motion<f32>` progress.
+impl Lerp for BackdropMaterial {
+    fn lerp(a: BackdropMaterial, b: BackdropMaterial, t: f32) -> BackdropMaterial {
+        MATERIAL_FIELDS
+            .iter()
+            .fold(a, |m, (read, write)| {
+                write(m, f32::lerp(read(&a), read(&b), t))
+            })
+            .tint(Hsla::lerp(a.tint, b.tint, t))
+            .fallback(Hsla::lerp(a.fallback, b.fallback, t))
     }
 }

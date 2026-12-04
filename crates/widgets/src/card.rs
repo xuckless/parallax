@@ -16,8 +16,9 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StyledExt as _,
+    ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    part_draw::ring_style,
     part_style::{apply_part, ring_and_press},
     pointer::hover_by_touch,
 };
@@ -92,7 +93,7 @@ struct CardState {
 pub struct Card {
     id: ElementId,
     style: StyleRefinement,
-    parts: PartStyles<CardPart>,
+    parts: StyleSheet<CardPart>,
     motion: Option<Customize<CardMotion>>,
     header: Option<AnyElement>,
     media: Option<AnyElement>,
@@ -110,7 +111,7 @@ impl Card {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             header: None,
             media: None,
@@ -201,9 +202,17 @@ impl ParentElement for Card {
 }
 
 impl RenderOnce for Card {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx
+            .theme()
+            .styles
+            .card
+            .then(&StyleSheet::instance(CardPart::Root, &self.style))
+            .then(&self.parts);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let ring = ring_style(theme, false);
         let padding = theme.lists.card_padding;
         let shadow = theme.shadow.sm.clone();
         let reduce_motion = theme.motion.reduce_motion;
@@ -243,10 +252,9 @@ impl RenderOnce for Card {
         let resolve = |part| self.parts.resolve(part, &states);
         // GPUI's paint-time states, on the theme's look: only a pressable card with a click handler takes them.
         let pointer = match (activity, self.on_click.is_some()) {
-            (Activity::Pressable, true) => ring_and_press(
-                colors.ring,
-                Some(StyleRefinement::default().bg(colors.muted)),
-            ),
+            (Activity::Pressable, true) => {
+                ring_and_press(ring, Some(StyleRefinement::default().bg(colors.muted)))
+            }
             (Activity::Pressable, false) | (Activity::Static | Activity::Disabled, _) => Vec::new(),
         };
         let slot = |content: Option<AnyElement>, part: CardPart, padded: bool| {
@@ -310,7 +318,6 @@ impl RenderOnce for Card {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
                 (Activity::Static | Activity::Pressable, _) => this,
             })
-            .refine_style(&self.style)
             .map(|this| {
                 apply_part(
                     &self.parts,

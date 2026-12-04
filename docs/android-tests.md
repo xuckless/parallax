@@ -8,6 +8,7 @@ ported tests are the spec). The Rust side has its own `cargo test` rows; this co
 
 ```sh
 scripts/java-test.sh            # gradle test; extra args go to Gradle, e.g. --tests '*normalTouch'
+scripts/java-test.sh --project plugins/native-ui/android/java-tests   # a plugin's tests (its ci.sh does this)
 ```
 
 Needs `ANDROID_HOME` and a Java 17+ to start Gradle. First run downloads Gradle 9.8.2, AGP, `platforms;android-37`
@@ -46,6 +47,7 @@ are). The shadow extends `ShadowSurfaceView`, so a test can also build a `Parall
 | `nativeInsets` | `renderer` (`Renderer.setViewportMetrics`, safe area → padding, IME → inset, density → `devicePixelRatio`, touch slop → `physicalTouchSlop`) | `FlutterRenderer.ViewportMetrics` |
 | `nativeDispatchKeyData` | `keyData` (`KeyDataSink`, returns the reply) | the `flutter/keydata` `BinaryMessenger` |
 | `nativeUpdateEditingState`, `nativePerformAction`, `nativeBoundsForRange` | `textInput` (`TextInput`) | `DartExecutor.send` on `flutter/textinput` |
+| `nativeDialogResult`, `nativePathsResult` | `services` (`Services`) | React Native's alert `Callback`; the file prompt answer ([android-dialogs.md](android-dialogs.md)) |
 
 Parallax's own: `HapticArgumentsTest` reads the argument match in [haptics.rs](../crates/android/src/haptics.rs) (the
 one list; build.gradle passes its path as `parallax.hapticsRs`) and checks every argument resolves through

@@ -17,6 +17,9 @@
     reason = "test support: a row the tree does not match stops the test (AGENTS.md, Errors)"
 )]
 
+#[cfg(target_os = "linux")]
+pub mod headless;
+
 use std::collections::HashMap;
 
 use gpui::{

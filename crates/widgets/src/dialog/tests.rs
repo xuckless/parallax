@@ -10,7 +10,11 @@ use gpui::{
 };
 
 use super::*;
-use crate::{Button, button::tests::tap, test_support::init_with_theme};
+use crate::{
+    Button,
+    button::tests::tap,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 mod fixes;
 
@@ -490,4 +494,66 @@ fn a_mouse_drags_a_bottom_sheet_closed(cx: &mut TestAppContext) {
     settle(cx);
     assert!(!shown(cx));
     assert_eq!(*events.borrow(), [CloseReason::Drag]);
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.dialog` for every presentation and one for the
+/// dialog's presentation take effect, another presentation's row does not, and the app's own row beats the sheet.
+/// (name, sheet, the app's row, the surface's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    type Sheet = fn(crate::ThemeStyles) -> crate::ThemeStyles;
+    fn every(s: crate::ThemeStyles) -> crate::ThemeStyles {
+        crate::ThemeStyles {
+            dialog: s
+                .dialog
+                .all(|s| s.part(DialogPart::Surface, |s| s.w(px(300.)))),
+            ..s
+        }
+    }
+    let rows: [(&str, Sheet, bool, f32); 4] = [
+        ("a row for every presentation", every, false, 300.),
+        (
+            "a row for a centred dialog",
+            |s| {
+                let s = every(s);
+                crate::ThemeStyles {
+                    dialog: s.dialog.variant(Presentation::Center, |s| {
+                        s.part(DialogPart::Surface, |s| s.w(px(340.)))
+                    }),
+                    ..s
+                }
+            },
+            false,
+            340.,
+        ),
+        (
+            "a sheet's row leaves a centred dialog",
+            |s| {
+                let s = every(s);
+                crate::ThemeStyles {
+                    dialog: s
+                        .dialog
+                        .variant(Presentation::Sheet(Placement::Bottom), |s| {
+                            s.part(DialogPart::Surface, |s| s.w(px(340.)))
+                        }),
+                    ..s
+                }
+            },
+            false,
+            300.,
+        ),
+        ("the app's row beats the sheet", every, true, 360.),
+    ];
+    for (name, sheet, own, width) in rows {
+        let (cx, _, _) = harness(cx, move |dialog, events| {
+            let dialog = recorded(dialog, events);
+            match own {
+                true => dialog.part(DialogPart::Surface, |s| s.w(px(360.))),
+                false => dialog,
+            }
+        });
+        redraw_with_sheet(cx, sheet);
+        open(cx);
+        assert_eq!(bounds(cx, "dialog-0").size.width, px(width), "{name}");
+    }
 }

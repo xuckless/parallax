@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuild the `parallax` branch of our Zed fork: the Zed commit in upstream/UPSTREAM plus one commit per
-# patches/*.patch (translated with patch-paths.sh to-zed --drop-manifests, plus its hand-written Zed manifest change
+# patches/*.patch (translated with patch-paths.sh to-zed --fork, plus its hand-written Zed manifest change
 # from patches/zed/<name>.manifest.patch when it has a */Cargo.toml section), then force-push that one branch.
 # Run after each sync.
 # Usage: scripts/sync-fork.sh [--no-push] [DIR]    (DIR: scratch Zed checkout, default build/zed-fork; reused)
@@ -36,7 +36,7 @@ paths=('/crates/gpui*/')
 for patch in "${patches[@]}"; do
     name="$(basename "$patch" .patch)"
     out="$translated/$name.patch"
-    "$root/scripts/patch-paths.sh" to-zed --drop-manifests "$patch" > "$out" || die "cannot translate $patch"
+    "$root/scripts/patch-paths.sh" to-zed --fork "$patch" > "$out" || die "cannot translate $patch"
     # A manifest section has no mechanical Zed equivalent: its Zed change is hand-written (docs/patch-translation.md).
     manifest="$root/patches/zed/$name.manifest.patch"
     if grep -q '^diff --git a/[^ ]*/Cargo\.toml ' "$patch"; then
@@ -59,8 +59,12 @@ for patch in "${patches[@]}"; do
     out="$translated/$(basename "$patch")"
     # A patch with only a manifest change Zed already has translates to nothing; it still gets its (empty) commit.
     if grep -q '^diff --git ' "$out"; then
-        git -C "$dir" apply --check "$out" || die "$(basename "$patch") does not apply to zed $base"
-        git -C "$dir" apply --index "$out"
+        # A hunk beside one of gpui-pre's own edits (`// Modified for gpui-pre`) differs in its outer context line
+        # only (0152: build.rs's `vendor/gpui`); two lines of context still place it (docs/patch-translation.md).
+        context=()
+        git -C "$dir" apply --check "$out" 2> /dev/null || context=(-C2)
+        git -C "$dir" apply --check "${context[@]}" "$out" || die "$(basename "$patch") does not apply to zed $base"
+        git -C "$dir" apply --index "${context[@]}" "$out"
     fi
     # Subject = first header line, body = the rest of the header (everything above the first `diff --git`).
     header="$(sed '/^diff --git /,$d' "$patch")"

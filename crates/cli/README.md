@@ -1,12 +1,14 @@
 # cargo-parallax
 
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
+
 `cargo parallax` builds and runs a [Parallax](https://github.com/xuckless/parallax) app crate on every target from the
 `parallax.toml` next to its `Cargo.toml`: a generated Gradle project on Android (release-signed App Bundles for Google
 Play), a generated Xcode project on iOS (simulator or device), a wasm-bindgen site and local server on the web, a real
 `.app` on macOS, and `cargo run` on Linux and Windows.
 
 ```sh
-cargo install cargo-parallax --version "^0.4"   # the same line as the app's `parallax`
+cargo install cargo-parallax --version "^0.6"   # the same line as the app's `parallax`
 cargo parallax run android [--release] [--device <serial>]
 cargo parallax build android [--release] [--apk|--aab]
 cargo parallax run ios [--release] [--simulator <name|udid> | --device [<name|udid>]]

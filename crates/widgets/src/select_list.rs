@@ -24,12 +24,18 @@ use gpui::{
 
 use parallax_motion::{Motion, Transition};
 
+use crate::part_draw::{
+    AnchoredCell, grow_from_anchor, record_anchor, ring_shadows, selection_pill,
+};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
-    LayoutDirection, MotionTokens, PartStyles, Popup, State, StyledExt as _,
+    LayoutDirection, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
+    ink::pressable,
     part_style::{Pointer, PointerStyle, apply_part, bare},
     roving::{self, Ends, Rule, Step},
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
 };
 
 /// The key context a select's or combobox's outer element takes while its list is open: Tab and Alt+Up commit then.
@@ -182,6 +188,8 @@ pub enum SelectPart {
     Loading,
     /// The description or error line under a select.
     HelpText,
+    /// G27: the pill behind the selected option.
+    SelectionPill,
 }
 
 /// Every transition a select's or combobox's list runs. Defaults are the theme's (`motion.open`, `motion.close`,
@@ -451,6 +459,8 @@ pub(crate) struct ListSurface {
     pub loading: bool,
     /// The trigger's width as last laid out: the list is as wide unless the widget sets a width.
     pub trigger_width: Rc<Cell<Pixels>>,
+    /// Where the list landed against its trigger, for the grow from the anchor (G9).
+    pub anchored: AnchoredCell,
 }
 
 impl ListSurface {
@@ -465,6 +475,7 @@ impl ListSurface {
             scroll_to: None,
             loading: false,
             trigger_width: Rc::default(),
+            anchored: AnchoredCell::default(),
         }
     }
 
@@ -561,7 +572,7 @@ pub(crate) struct ListLook {
     /// What the loading row says.
     pub loading_label: SharedString,
     /// The app's part styles.
-    pub styles: Rc<PartStyles<SelectPart>>,
+    pub styles: Rc<StyleSheet<SelectPart>>,
     /// The transitions: the theme's with the widget's override.
     pub motion: SelectMotion,
 }
@@ -582,6 +593,7 @@ pub(crate) fn trigger_box(
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
     let metrics = size.control(look.size);
+    let text_style = theme.text.control(look.size);
     let rtl = LayoutDirection::global(cx).is_rtl();
     let (background, foreground) = match look.disabled {
         true => (colors.muted, colors.muted_foreground),
@@ -598,11 +610,25 @@ pub(crate) fn trigger_box(
         .px(metrics.padding_x)
         .rounded(radius.md)
         .border(size.border_width)
-        .border_color(outline.color(cx))
+        // G21: with a ring width the lit trigger keeps its border and draws the ring outside it.
+        .border_color(match (outline, theme.parts.ring.width) {
+            (Outline::Lit, Some(_)) => colors.input,
+            _ => outline.color(cx),
+        })
+        .when_some(
+            theme.parts.ring.width.filter(|_| outline == Outline::Lit),
+            |this, width| {
+                this.shadow(ring_shadows(
+                    theme.parts.ring,
+                    width,
+                    colors.ring,
+                    colors.background,
+                ))
+            },
+        )
         .bg(background)
         .text_color(foreground)
-        .text_size(metrics.font_size)
-        .line_height(relative(1.))
+        .typeset(text_style, cx.text_scale_factor())
         .child(
             div()
                 .flex_1()
@@ -722,8 +748,13 @@ pub(crate) fn anchored_list<S: ListOwner>(
     });
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let (surface_fill, shadow) = (theme.material.surface.fill(), theme.shadow.md.clone());
+    let (menu_material, shadow) = (theme.material.menu, theme.shadow.md.clone());
     let metrics = size.control(look.size);
+    let (label, small, scale) = (
+        theme.text.control(look.size),
+        theme.text.body_small,
+        cx.text_scale_factor(),
+    );
     let rtl = LayoutDirection::global(cx).is_rtl();
     let read = state.read(cx);
     let open = read.surface().popup().is_open();
@@ -766,9 +797,11 @@ pub(crate) fn anchored_list<S: ListOwner>(
             .top_0()
             .left_0()
         });
+    let anchored = read.surface().anchored.clone();
     let popup = Popup::new("popup", trigger)
         .anchor(Anchor::TopLeft)
-        .offset(size.overlay_offset);
+        .offset(size.overlay_offset)
+        .on_position(record_anchor(&anchored, None));
     if !read.surface().is_shown() {
         return popup;
     }
@@ -785,7 +818,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
     }
     // One row height for every line (a uniform list): two text lines when any option has a description.
     let described = rows.iter().any(|(_, item)| item.description.is_some());
-    let small_font = size.control(ControlSize::Small).font_size;
+    let small_font = small.size * scale;
     let row_height = size.min_touch_target.max(metrics.height)
         + if described { small_font } else { Pixels::ZERO };
     let width = look.width.unwrap_or(trigger_width.get());
@@ -823,6 +856,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
                 .collect();
             let theme = cx.theme();
             let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+            let pill = theme.parts.pill.enabled;
             let row = |divider: bool| {
                 div()
                     .flex()
@@ -832,8 +866,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
                     .gap(metrics.gap)
                     .h(row_height)
                     .px(metrics.padding_x)
-                    .text_size(metrics.font_size)
-                    .line_height(relative(1.))
+                    .typeset(label, scale)
                     .when(divider, |this| {
                         this.border_t(size.border_width).border_color(colors.border)
                     })
@@ -894,7 +927,9 @@ pub(crate) fn anchored_list<S: ListOwner>(
                                     .when_some(item.description.clone(), |this, description| {
                                         this.child(
                                             text()
-                                                .text_size(small_font)
+                                                .typeset(small, scale)
+                                                // Rows are one height: a description is one line of its size.
+                                                .line_height(relative(1.))
                                                 .text_color(colors.muted_foreground)
                                                 .child(description)
                                                 .refine_style(&styles.resolve(
@@ -945,6 +980,16 @@ pub(crate) fn anchored_list<S: ListOwner>(
                                     pick(at, window, cx);
                                 })
                             })
+                            .map(|this| {
+                                pressable(
+                                    this,
+                                    ("option-ink", item_ix),
+                                    Some(is_active),
+                                    false,
+                                    window,
+                                    cx,
+                                )
+                            })
                             .when_some(item.icon.clone(), |this, icon| {
                                 this.child(
                                     div().flex_shrink_0().child(icon).refine_style(
@@ -953,6 +998,13 @@ pub(crate) fn anchored_list<S: ListOwner>(
                                 )
                             })
                             .child(div().flex_1().min_w_0().child(content))
+                            // G27: the pill on the chosen row's leading edge.
+                            .when(pill && chosen, |this| {
+                                this.relative().child(selection_pill(
+                                    colors.primary,
+                                    &styles.resolve(SelectPart::SelectionPill, &states),
+                                ))
+                            })
                             .when(chosen, |this| {
                                 this.child(
                                     div()
@@ -996,7 +1048,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
         .min_h_0()
         .max_h(max_height)
         .overflow_hidden()
-        .bg(surface_fill)
+        .material(menu_material)
         .text_color(colors.surface_foreground)
         .border(size.border_width)
         .border_color(colors.border)
@@ -1039,7 +1091,12 @@ pub(crate) fn anchored_list<S: ListOwner>(
             &scroll,
             crate::ScrollbarAxis::Vertical,
         ));
-    popup.content(list)
+    popup.content(grow_from_anchor(
+        list.into_any_element(),
+        cx.theme().parts.menu_open,
+        opacity,
+        &anchored,
+    ))
 }
 
 #[cfg(test)]

@@ -5,17 +5,20 @@
 //! scroll-linked navigation bar; the behaviour follows the sources above (docs/widgets-navigation.md).
 
 use gpui::{
-    AnyElement, App, Div, Entity, FontWeight, Hsla, InteractiveElement, Interactivity, IntoElement,
-    ParentElement, PathBuilder, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, div, point,
-    prelude::FluentBuilder as _, px, relative, transparent_black,
+    AnyElement, App, Div, Entity, Hsla, InteractiveElement, Interactivity, IntoElement,
+    ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, div,
+    prelude::FluentBuilder as _, px, transparent_black,
 };
 use parallax_motion::{Motion, Transition, navigator::Navigator};
 
 use crate::{
-    ActiveTheme as _, Button, ButtonVariant, Customize, LayoutDirection, MotionTokens, PartStyles,
-    State, StyledExt as _,
+    ActiveTheme as _, Button, ButtonVariant, Customize, LayoutDirection, MotionTokens, State,
+    StyleSheet, StyledExt as _,
+    glass::scroll_edge_material,
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
 };
 
 /// An app bar's pieces, for [`AppBar::part`] and [`AppBar::part_state`].
@@ -110,6 +113,8 @@ struct AppBarState {
     link: ScrollLink,
     tint: Motion<Hsla>,
     tint_target: Hsla,
+    /// How far content is scrolled under the bar, 0 to 1: what G17's blur fade follows (`motion.tint`'s transition).
+    under: Motion<f32>,
     title: Motion<f32>,
     title_target: f32,
 }
@@ -132,7 +137,7 @@ pub struct AppBar {
     id: SharedString,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<AppBarPart>,
+    parts: StyleSheet<AppBarPart>,
     motion: Option<Customize<AppBarMotion>>,
     title: Option<SharedString>,
     title_content: Option<AnyElement>,
@@ -156,7 +161,7 @@ impl AppBar {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             title: None,
             title_content: None,
@@ -294,20 +299,8 @@ fn chevron(size: Pixels, stroke: Pixels, color: Hsla, rtl: bool) -> impl IntoEle
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let at = |x: f32, y: f32| {
-                let x = if rtl { 1. - x } else { x };
-                point(
-                    bounds.origin.x + bounds.size.width * x,
-                    bounds.origin.y + bounds.size.height * y,
-                )
-            };
-            let mut path = PathBuilder::stroke(stroke);
-            path.move_to(at(0.625, 0.2));
-            path.line_to(at(0.325, 0.5));
-            path.line_to(at(0.625, 0.8));
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
+            let points = [(0.625, 0.2), (0.325, 0.5), (0.625, 0.8)];
+            crate::part_draw::stroke_polyline(window, bounds, &points, rtl, stroke, color);
         },
     )
     .size(size)
@@ -317,6 +310,17 @@ impl RenderOnce for AppBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, nav) = (theme.colors, theme.size, theme.size.nav);
+        let (title_role, large_role, bar_material, edge_fade) = (
+            theme.text.title,
+            theme.text.display,
+            theme.material.bar,
+            theme.material.glass.edge_fade,
+        );
+        let parts = theme
+            .styles
+            .app_bar
+            .then(&StyleSheet::instance(AppBarPart::Root, &self.style))
+            .then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = AppBarMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -341,7 +345,7 @@ impl RenderOnce for AppBar {
         let looks = |layout: Layout| {
             let tint = match layout.scrolled_under {
                 true => colors.secondary,
-                false => colors.background,
+                false => bar_material.background(),
             };
             (tint, if layout.toolbar_title { 1. } else { 0. })
         };
@@ -358,18 +362,28 @@ impl RenderOnce for AppBar {
                     },
                     tint: Motion::new(tint).with_reduce_motion(reduce_motion),
                     tint_target: tint,
+                    under: Motion::new(
+                        if layout(bar_height, large_height, px(0.), offset).scrolled_under {
+                            1.
+                        } else {
+                            0.
+                        },
+                    )
+                    .with_reduce_motion(reduce_motion),
                     title: Motion::new(title).with_reduce_motion(reduce_motion),
                     title_target: title,
                 }
             },
         );
-        let (layout, tint, title_opacity) = state.update(cx, |state, cx| {
+        let (layout, tint, title_opacity, under) = state.update(cx, |state, cx| {
             state.link = state.link.step(self.behavior, offset, limit);
             let layout = layout(bar_height, large_height, state.link.collapsed, offset);
             let (tint, title) = looks(layout);
             if state.tint_target != tint {
                 state.tint_target = tint;
                 state.tint.to(tint, motion.tint.clone());
+                let under = if layout.scrolled_under { 1. } else { 0. };
+                state.under.to(under, motion.tint.clone());
             }
             if state.title_target != title {
                 state.title_target = title;
@@ -379,6 +393,7 @@ impl RenderOnce for AppBar {
                 layout,
                 state.tint.sample(window, cx),
                 state.title.sample(window, cx),
+                state.under.sample(window, cx),
             )
         });
 
@@ -422,7 +437,7 @@ impl RenderOnce for AppBar {
                     .on_click(move |_, window, cx| {
                         navigator.update(cx, |navigator, cx| navigator.maybe_pop(window, cx));
                     })
-                    .refine_style(&self.parts.resolve(AppBarPart::BackButton, &states))
+                    .refine_style(&parts.resolve(AppBarPart::BackButton, &states))
                     .into_any_element(),
             ),
             (None, _, _) => None,
@@ -435,8 +450,7 @@ impl RenderOnce for AppBar {
                 (Some(content), false) => (None, Some(content)),
                 (None, _) => (None, None),
             };
-        let title_font = nav.title_font_size * scale;
-        let large_font = nav.large_title_font_size * scale;
+
         let toolbar_title = heading(
             div()
                 .id("toolbar-title")
@@ -445,15 +459,13 @@ impl RenderOnce for AppBar {
                 .when(nav.center_title, |this| this.justify_center())
                 .min_w_0()
                 .overflow_hidden()
-                .text_size(title_font)
-                .font_weight(FontWeight::SEMIBOLD)
-                .line_height(relative(1.2))
+                .typeset(title_role, scale)
                 .opacity(title_opacity)
                 .child(match toolbar_content.take() {
                     Some(content) => content,
                     None => title_text.clone().into_any_element(),
                 })
-                .refine_style(&self.parts.resolve(AppBarPart::Title, &states)),
+                .refine_style(&parts.resolve(AppBarPart::Title, &states)),
             !self.large_title || layout.toolbar_title,
         );
         let side = |id: &'static str, part: AppBarPart, children: Vec<AnyElement>| {
@@ -466,7 +478,7 @@ impl RenderOnce for AppBar {
                 .when(!nav.center_title, |this| this.flex_none())
                 .when(part == AppBarPart::Actions, |this| this.justify_end())
                 .children(children)
-                .refine_style(&self.parts.resolve(part, &states))
+                .refine_style(&parts.resolve(part, &states))
         };
         let bar = div()
             .flex()
@@ -484,7 +496,7 @@ impl RenderOnce for AppBar {
             ))
             .child(toolbar_title.when(!nav.center_title, |this| this.flex_1()))
             .child(side("actions", AppBarPart::Actions, self.actions))
-            .refine_style(&self.parts.resolve(AppBarPart::Bar, &states));
+            .refine_style(&parts.resolve(AppBarPart::Bar, &states));
 
         let large = self.large_title.then(|| {
             div()
@@ -501,16 +513,14 @@ impl RenderOnce for AppBar {
                         .mt(layout.large - large_height)
                         .px(size.overlay_padding)
                         .pb(size.overlay_offset)
-                        .text_size(large_font)
-                        .font_weight(FontWeight::BOLD)
-                        .line_height(relative(1.2))
+                        .typeset(large_role, scale)
                         .child(match large_content.take() {
                             Some(content) => content,
                             None => title_text.clone().into_any_element(),
                         }),
                     !layout.toolbar_title,
                 ))
-                .refine_style(&self.parts.resolve(AppBarPart::LargeTitle, &states))
+                .refine_style(&parts.resolve(AppBarPart::LargeTitle, &states))
         });
 
         self.base
@@ -522,6 +532,13 @@ impl RenderOnce for AppBar {
             .pl(safe.left)
             .pr(safe.right)
             .h(safe.top + layout.bar + layout.large)
+            .material(scroll_edge_material(
+                bar_material,
+                safe.top + layout.bar + layout.large,
+                true,
+                edge_fade,
+                under,
+            ))
             .bg(tint)
             .text_color(colors.foreground)
             // A bar `EnterAlways` has hidden keeps no line behind.
@@ -532,8 +549,7 @@ impl RenderOnce for AppBar {
             })
             .child(bar)
             .children(large)
-            .refine_style(&self.style)
-            .refine_style(&self.parts.resolve(AppBarPart::Root, &states))
+            .refine_style(&parts.resolve(AppBarPart::Root, &states))
     }
 }
 

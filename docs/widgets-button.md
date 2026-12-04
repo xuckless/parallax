@@ -13,7 +13,7 @@ visible box's height is a minimum and its label follows the OS text scale.
 
 | Parts (`ButtonPart`) | States it sets | Motion (`ButtonMotion`) |
 |---|---|---|
-| `Root` (hit box, focus ring; also GPUI `Styled`), `Surface` (visible box) | `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`, `Busy`, `Disabled` | `hover` (`theme.motion.hover`) |
+| `Root` (hit box, focus ring; also GPUI `Styled`), `Surface` (visible box), `Label` (`.label(text)`), `Icon` (`.icon(element)`, `icon_size` square, before the label) | `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`, `Busy`, `Disabled` | `hover` (`theme.motion.hover`) |
 
 | Feature | gpui-kit | Flutter | React Aria / RN | Parallax |
 |---|---|---|---|---|

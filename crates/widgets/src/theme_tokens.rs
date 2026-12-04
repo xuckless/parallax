@@ -1,18 +1,19 @@
 // Ported from longbridge/gpui-kit crates/base/src/theme_tokens.rs @ 57db94a. Copyright 2024 - 2026 Longbridge.
 // Apache-2.0, see third_party/gpui-kit/LICENSE.
 //
-// Dropped: serde/JsonSchema, spacing and typography scales (widgets read sizes per control instead), the font
-// families (`.SystemUIFont`, a per-OS mono font: a platform default picked silently). Added: hover and active roles,
-// danger, overlay scrim, control metrics, the touch-target minimum, motion and material rows.
+// Dropped: serde/JsonSchema, the spacing scale (widgets read sizes per control instead; the type ramp is
+// theme_text.rs), the font families (`.SystemUIFont`, a per-OS mono font: a platform default picked silently).
+// Added: hover and active roles, danger, overlay scrim, control metrics, the touch-target minimum, motion and
+// material rows.
 
 //! The theme's token groups: plain data, read by every widget. How to add a token: docs/widgets-theme.md.
 
 use std::time::Duration;
 
-use gpui::{BoxShadow, Hsla, Pixels, hsla, point, px};
+use gpui::{BackdropMaterial, BoxShadow, Hsla, Pixels, Styled, hsla, point, px, transparent_black};
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
-use crate::text_field::CursorBlink;
+use crate::{glass::GlassTokens, text_field::CursorBlink};
 
 /// Colour roles. Widgets name a role, never a colour; a preset fills every role.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -148,8 +149,9 @@ pub enum ControlSize {
     Large,
 }
 
-/// A control size's metrics: its visible height, inner padding, gap between children and font size. An app changes a
-/// copy of a preset's (`theme.size.control(size)`), so a new field is not a break.
+/// A control size's metrics: its visible height, inner padding, gap between children and icon size (its label's text
+/// is `theme.text.control(size)`). An app changes a copy of a preset's (`theme.size.control(size)`), so a new field is
+/// not a break.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct ControlMetrics {
@@ -159,8 +161,8 @@ pub struct ControlMetrics {
     pub padding_x: Pixels,
     /// Space between the control's children (an icon and its label).
     pub gap: Pixels,
-    /// The label's font size.
-    pub font_size: Pixels,
+    /// The box of an icon beside the label (a button's `Icon` part, a select's caret).
+    pub icon_size: Pixels,
 }
 
 /// Sizes: control metrics per [`ControlSize`], the touch-target minimum, lines and overlay spacing.
@@ -212,6 +214,25 @@ pub struct DialogMetrics {
     pub sheet_max_width: Pixels,
 }
 
+/// How a bottom tab bar sits on the screen (tab_bar.rs); a rail is always docked. To add a shape: a variant and its
+/// arm in the tab bar's layout.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum TabBarShape {
+    /// Edge to edge, down through the bottom safe area (Material's navigation bar, iOS before 26).
+    Docked,
+    /// A capsule as wide as its items, centred, `margin` above the screen's bottom edge whatever the safe area
+    /// (iOS 26's floating bar). Each item is `item_width` wide and sits `inset` inside the capsule.
+    Floating {
+        /// The gap under the capsule, to the screen's bottom edge.
+        margin: Pixels,
+        /// Each item's width.
+        item_width: Pixels,
+        /// The gap between the capsule and its items.
+        inset: Pixels,
+    },
+}
+
 /// The sizes of the navigation chrome (app_bar.rs, tab_bar.rs, tabs.rs, segmented.rs). Heights are the visible bar,
 /// without the safe area the bar adds below or above it; each item's hit area is still at least `min_touch_target`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -221,21 +242,17 @@ pub struct NavMetrics {
     pub app_bar_height: Pixels,
     /// The large title's row under it while expanded (iOS's 52 px `prefersLargeTitles` row).
     pub large_title_height: Pixels,
-    /// The toolbar title's font size, and the large title's (iOS's 17 and 34 pt).
-    pub title_font_size: Pixels,
-    /// The large title's font size.
-    pub large_title_font_size: Pixels,
     /// Whether the toolbar title is centred (iOS) or sits at the start after the leading item (Material).
     pub center_title: bool,
     /// A bottom tab bar's height (Material's 80 px navigation bar; iOS's is 49) and a navigation rail's width
     /// (Material's 80).
     pub tab_bar_height: Pixels,
+    /// Whether the bottom tab bar is docked to the edge or floats as a capsule.
+    pub tab_bar_shape: TabBarShape,
     /// A navigation rail's width.
     pub rail_width: Pixels,
-    /// A tab bar item's icon box and label font size (Material's 24 px icons, 12 px labels).
+    /// A tab bar item's icon box (Material's 24 px icons; its label is `theme.text.caption`).
     pub icon_size: Pixels,
-    /// A tab bar item's label font size.
-    pub item_label_font_size: Pixels,
     /// The pill behind a selected tab bar item's icon (Material 3's 64 × 32 active indicator).
     pub item_indicator_width: Pixels,
     /// The selected item's pill height.
@@ -257,13 +274,11 @@ impl NavMetrics {
     pub const NEUTRAL: NavMetrics = NavMetrics {
         app_bar_height: px(56.),
         large_title_height: px(52.),
-        title_font_size: px(17.),
-        large_title_font_size: px(34.),
         center_title: false,
         tab_bar_height: px(80.),
+        tab_bar_shape: TabBarShape::Docked,
         rail_width: px(80.),
         icon_size: px(24.),
-        item_label_font_size: px(12.),
         item_indicator_width: px(64.),
         item_indicator_height: px(32.),
         badge_size: px(16.),
@@ -318,19 +333,19 @@ impl SizeTokens {
                     height: px(28.),
                     padding_x: px(10.),
                     gap: px(6.),
-                    font_size: px(13.),
+                    icon_size: px(14.),
                 },
                 ControlMetrics {
                     height: px(36.),
                     padding_x: px(16.),
                     gap: px(8.),
-                    font_size: px(14.),
+                    icon_size: px(16.),
                 },
                 ControlMetrics {
                     height: px(44.),
                     padding_x: px(20.),
                     gap: px(8.),
-                    font_size: px(16.),
+                    icon_size: px(18.),
                 },
             ],
             min_touch_target,
@@ -450,6 +465,9 @@ pub struct MotionTokens {
     pub open: Transition,
     /// A popup, popover or dialog going away.
     pub close: Transition,
+    /// A dialog's or sheet's appearing and going away, where it differs from a popup's: GNOME springs its dialogs but
+    /// reveals popovers on a timed curve. `None`: dialogs use `open` and `close` like every popup.
+    pub dialog: Option<Transition>,
     /// A bottom sheet settling at a detent after a drag or `Modals::snap_to`, from the release velocity.
     pub sheet: Transition,
     /// A control's colour following the pointer.
@@ -488,6 +506,7 @@ impl MotionTokens {
         MotionTokens {
             open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             close: Timing::new(Duration::from_millis(100), Curves::EASE_IN).into(),
+            dialog: None,
             // A critically damped spring that never overshoots, as UIKit's sheet and gorhom's
             // (`overshootClamping`) settle; it keeps the release velocity.
             sheet: Spring {
@@ -511,40 +530,121 @@ impl MotionTokens {
     }
 }
 
-/// What a surface is made of. Phase 10 adds the OS materials (blur, vibrancy) as new variants; today every
-/// surface is a solid tint.
+/// What a surface is made of.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum Material {
     /// One opaque or translucent colour.
     Solid(Hsla),
+    /// Glass or frost drawn from what is behind the surface (fork patch 0150, docs/material.md). How much of it
+    /// draws is the window's material tier; the Solid tier, a GPU that draws no backdrops and reduced transparency
+    /// draw its `fallback` colour.
+    Backdrop(BackdropMaterial),
 }
 
 impl Material {
-    /// The colour a widget fills the surface with.
+    /// The colour the surface shows at its plainest: a solid's colour, a backdrop's fallback.
     pub fn fill(self) -> Hsla {
         match self {
             Material::Solid(tint) => tint,
+            Material::Backdrop(material) => material.fallback,
+        }
+    }
+
+    /// The colour painted as the surface's background: a solid's colour, none for a backdrop, which paints itself
+    /// (an app bar's scrolled-under tint fades in over it from here).
+    pub fn background(self) -> Hsla {
+        match self {
+            Material::Solid(tint) => tint,
+            Material::Backdrop(_) => transparent_black(),
+        }
+    }
+
+    /// The house finish over `colour`: the owner's glass shader's `GLASS` row, its milk tinted toward `colour`,
+    /// which is also what the Solid tier draws.
+    pub const fn frosted(colour: Hsla) -> Self {
+        Material::Backdrop(BackdropMaterial::glass().tint(colour).fallback(colour))
+    }
+}
+
+/// Paints a surface with its theme material.
+pub(crate) trait MaterialExt: Styled + Sized {
+    /// `material` as this element's surface: a solid as its background, a backdrop as GPUI's `Style.backdrop`.
+    fn material(self, material: Material) -> Self {
+        match material {
+            Material::Solid(tint) => self.bg(tint),
+            Material::Backdrop(material) => self.backdrop(material),
         }
     }
 }
 
-/// Materials by surface role.
+impl<E: Styled> MaterialExt for E {}
+
+/// Materials by surface role: every surface widget paints its role, so a look changes a role once for every widget
+/// that shows it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct MaterialTokens {
-    /// Popovers, menus, dialogs and sheets.
+    /// A centred dialog and the default for raised surfaces a role below does not name.
     pub surface: Material,
     /// The scrim behind a modal overlay.
     pub scrim: Material,
+    /// App bars and tab bars at rest (an app bar tints over it while content scrolls under it).
+    pub bar: Material,
+    /// Sheets: a dialog presented from an edge.
+    pub sheet: Material,
+    /// Menus and select lists.
+    pub menu: Material,
+    /// Popovers and date picker popups.
+    pub popover: Material,
+    /// Tooltips.
+    pub tooltip: Material,
+    /// A neutral toast (a toast with a status paints its status colour).
+    pub toast: Material,
+    /// A sidebar or navigation rail beside content (for apps and looks; no widget draws one yet).
+    pub sidebar: Material,
+    /// The lens over a control: a slider's thumb, a segmented control's thumb.
+    pub control: Material,
+    /// What a look does with its glass besides drawing it: merging, glow, morph, sheet detents, scroll edge and
+    /// indicator stretch (docs/widgets-glass.md).
+    pub glass: GlassTokens,
 }
 
 impl MaterialTokens {
-    /// Solid tints of the palette's `surface` and `overlay` roles.
-    pub const fn solid(colors: &ColorTokens) -> Self {
+    /// The neutral preset's materials: the house frosted finish over each raised surface and bar (each `solid`
+    /// role's colour, so the Solid tier looks as `solid` does), the scrim and control thumbs solid.
+    pub const fn frosted(colors: &ColorTokens) -> Self {
+        let solid = Self::solid(colors);
         MaterialTokens {
-            surface: Material::Solid(colors.surface),
+            surface: Material::frosted(colors.surface),
+            bar: Material::frosted(colors.background),
+            sheet: Material::frosted(colors.surface),
+            menu: Material::frosted(colors.surface),
+            popover: Material::frosted(colors.surface),
+            tooltip: Material::frosted(colors.surface),
+            toast: Material::frosted(colors.foreground),
+            sidebar: Material::frosted(colors.background),
+            ..solid
+        }
+    }
+
+    /// Solid tints of the palette: `surface` for raised surfaces, `overlay` for the scrim, `background` for bars,
+    /// the sidebar and control thumbs, `foreground` for a neutral toast (Material's inverse snack bar).
+    pub const fn solid(colors: &ColorTokens) -> Self {
+        let raised = Material::Solid(colors.surface);
+        let ground = Material::Solid(colors.background);
+        MaterialTokens {
+            surface: raised,
             scrim: Material::Solid(colors.overlay),
+            bar: ground,
+            sheet: raised,
+            menu: raised,
+            popover: raised,
+            tooltip: raised,
+            toast: Material::Solid(colors.foreground),
+            sidebar: ground,
+            control: ground,
+            glass: GlassTokens::NEUTRAL,
         }
     }
 }
@@ -577,5 +677,69 @@ mod tests {
         let heights = [ControlSize::Small, ControlSize::Medium, ControlSize::Large]
             .map(|size| sizes.control(size).height);
         assert_eq!(heights, [px(28.), px(36.), px(44.)]);
+    }
+
+    /// The neutral preset's materials (owner: the house frosted finish by default): (role, frosted or solid). Every
+    /// role falls back to its `solid` colour, so a GPU that draws no backdrops shows the solid preset.
+    #[test]
+    fn neutral_materials_frost_raised_surfaces_and_fall_back_to_solid() {
+        let colors = ColorTokens::NEUTRAL_DARK;
+        let (frosted, solid) = (
+            MaterialTokens::frosted(&colors),
+            MaterialTokens::solid(&colors),
+        );
+        let rows = [
+            ("surface", frosted.surface, solid.surface, true),
+            ("scrim", frosted.scrim, solid.scrim, false),
+            ("bar", frosted.bar, solid.bar, true),
+            ("sheet", frosted.sheet, solid.sheet, true),
+            ("menu", frosted.menu, solid.menu, true),
+            ("popover", frosted.popover, solid.popover, true),
+            ("tooltip", frosted.tooltip, solid.tooltip, true),
+            ("toast", frosted.toast, solid.toast, true),
+            ("sidebar", frosted.sidebar, solid.sidebar, true),
+            ("control", frosted.control, solid.control, false),
+        ];
+        for (role, material, solid, glass) in rows {
+            assert_eq!(matches!(material, Material::Backdrop(_)), glass, "{role}");
+            assert_eq!(
+                material.fill(),
+                solid.fill(),
+                "{role}: the Solid tier's colour"
+            );
+            let expected = match glass {
+                true => transparent_black(),
+                false => solid.fill(),
+            };
+            assert_eq!(
+                material.background(),
+                expected,
+                "{role}: the background it paints"
+            );
+        }
+    }
+
+    /// A material on an element (G30, G14's paint half): a solid is its background, a backdrop is GPUI's
+    /// `Style.backdrop` with no background of its own. (name, material, background, backdrop)
+    #[test]
+    fn a_material_paints_as_a_background_or_a_backdrop() {
+        let colour = hsla(0.5, 0.5, 0.5, 1.);
+        let glass = BackdropMaterial::glass();
+        let rows = [
+            ("solid", Material::Solid(colour), Some(colour), None),
+            (
+                "backdrop",
+                Material::Backdrop(glass),
+                None,
+                Some(gpui::Backdrop::Material(glass)),
+            ),
+        ];
+        for (name, material, background, backdrop) in rows {
+            let style = crate::StateStyle::default()
+                .material(material)
+                .into_refinement();
+            assert_eq!(style.background, background.map(Into::into), "{name}");
+            assert_eq!(style.backdrop, backdrop, "{name}");
+        }
     }
 }

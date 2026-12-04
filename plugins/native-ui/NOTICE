@@ -1,0 +1,41 @@
+parallax-native-ui
+Copyright 2026 Syed Ali (xuckless)
+
+Part of Parallax, built on GPUI (https://github.com/zed-industries/gpui), Apache License 2.0. Copyright 2022 - 2025
+Zed Industries, Inc. Parallax is not affiliated with or endorsed by Zed Industries.
+
+The popup menu fallback (src/fallback.rs, MenuLayer) follows GPUI Kit's native_menu fallback rule
+(https://github.com/longbridge/gpui-kit crates/component/src/native_menu/fallback.rs @ 57db94a): the component menu
+opened at the point. Apache License 2.0 (LICENSE-GPUI-KIT). Copyright 2024 Longbridge.
+
+The per-OS ports of Wave 21's lanes add their credits here: React Native (MIT, LICENSE-REACT-NATIVE;
+Copyright (c) Meta Platforms, Inc. and affiliates) and Chromium's share and
+colour glue (BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2015 The Chromium Authors). Ledgers: third_party/*/PORTED.md.
+
+The web's pickers and share (src/web.rs) port flutter/packages file_selector_web (BSD 3-Clause, LICENSE-FLUTTER;
+Copyright 2013 The Flutter Authors), fluttercommunity/plus_plugins share_plus_web (BSD 3-Clause,
+LICENSE-PLUS-PLUGINS; Copyright 2017, the Flutter project authors) and rfd's web download (MIT, LICENSE-RFD;
+Copyright (c) 2022 Bartłomiej Maryńczak).
+
+The iOS side (ios/) ports React Native's RCTActionSheetManager.mm and RCTUtils.mm (MIT, LICENSE-REACT-NATIVE;
+Copyright (c) Meta Platforms, Inc. and affiliates), react-native-menu's RCTMenuItem.swift (MIT, LICENSE-MENU;
+Copyright (c) 2020 Jesse Katsumata), react-native-datetimepicker's RNDateTimePicker.m (MIT, LICENSE-DATETIMEPICKER;
+Copyright (c) 2019 React Native Community) and react-native-image-picker's ImagePickerManager.mm and
+ImagePickerUtils.mm (MIT, LICENSE-IMAGE-PICKER; Copyright (c) 2015-present, Facebook, Inc.).
+The macOS backend (src/macos.rs) ports GPUI Kit's native_menu/macos.rs (Apache License 2.0, LICENSE-GPUI-KIT;
+Copyright 2024 Longbridge), microsoft/react-native-macos RCTActionSheetManager.mm (MIT, LICENSE-REACT-NATIVE;
+Copyright (c) Meta Platforms, Inc. and affiliates) and Chromium's sharing_service_picker.mm and color_panel_bridge.mm
+(BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2019, 2021 The Chromium Authors).
+Android (android/java, docs/native-ui-android.md) ports: React Native's ShareModule (MIT, LICENSE-REACT-NATIVE;
+Copyright (c) Meta Platforms, Inc. and affiliates) with Expo's file share (MIT, LICENSE-EXPO; Copyright (c)
+2015-present 650 Industries, Inc. (aka Expo)); react-native-menu's MenuView (MIT, LICENSE-MENU; Copyright (c) 2020
+Jesse Katsumata); react-native-datetimepicker's Android dialogs (MIT, LICENSE-DATETIMEPICKER; Copyright (c) 2019 React
+Native Community); react-native-image-picker's library picker (MIT, LICENSE-IMAGE-PICKER; Copyright (c)
+2015-present, Facebook, Inc.); AndroidX's FileProvider and photo picker contracts (Apache License 2.0,
+LICENSE-ANDROIDX; Copyright (C) 2013 The Android Open Source Project); share_plus's share cache rules (Share.kt; BSD
+3-Clause, LICENSE-PLUS-PLUGINS; Copyright 2017, the Flutter project authors).
+The Windows UI (src/win32.rs) ports GPUI Kit's native_menu/windows.rs (Apache License 2.0, LICENSE-GPUI-KIT;
+Copyright 2024 Longbridge), tauri-apps/muda's Windows menu bar and accelerator text (Apache License 2.0 OR MIT, taken
+under Apache-2.0; Copyright 2022-2022 Tauri Programme within The Commons Conservancy; LICENSE-MUDA), Chromium's webshare/win and
+color_chooser_dialog.cc (BSD 3-Clause, LICENSE-CHROMIUM; Copyright 2020 The Chromium Authors) and React Native
+macOS's desktop action-sheet rule (MIT, LICENSE-REACT-NATIVE; Copyright (c) Microsoft Corporation).

@@ -1,0 +1,67 @@
+//! A slide-down reveal (GTK's revealer, as `AdwBanner` and `AdwExpanderRow` show their content): the content's own
+//! height, measured, clipped from nothing to all of it, its bottom edge leading so it slides in from above. Shared by
+//! [`Banner`](crate::Banner) and [`Expander`](crate::Expander).
+
+use gpui::{
+    AnyElement, App, ElementId, IntoElement, ParentElement as _, Pixels, Styled as _, Window, div,
+    prelude::FluentBuilder as _,
+};
+use parallax_motion::Transition;
+
+use crate::{ActiveTheme as _, measure::measure, toggle_control::ThumbMotion};
+
+/// A reveal's state across frames: how far it is open (0 to 1) and the content's last measured height.
+struct Reveal {
+    amount: ThumbMotion,
+    height: Option<Pixels>,
+}
+
+/// `content` revealed as far as `open` has got on `transition` (at once under reduced motion); `None` once closed, so
+/// hidden content leaves layout and the accessibility tree.
+pub(crate) fn reveal(
+    id: impl Into<ElementId>,
+    open: bool,
+    transition: Transition,
+    content: AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
+    let reduce = cx.theme().motion.reduce_motion;
+    let target = if open { 1. } else { 0. };
+    let state = window.use_keyed_state(id.into(), cx, |_, _| Reveal {
+        amount: ThumbMotion::new(target, reduce),
+        height: None,
+    });
+    let (amount, height) = state.update(cx, |state, cx| {
+        let amount = state.amount.sample(target, Some(transition), window, cx);
+        (amount.clamp(0., 1.), state.height)
+    });
+    if amount <= 0. && !open {
+        return None;
+    }
+    // Unmeasured content is laid out at no height first, so the reveal starts from its real height.
+    let clip = match (amount >= 1., height) {
+        (true, _) => None,
+        (false, Some(height)) => Some(height * amount),
+        (false, None) => Some(Pixels::ZERO),
+    };
+    let record = state.clone();
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .justify_end()
+            .overflow_hidden()
+            .when_some(clip, |this, clip| this.h(clip))
+            .child(div().relative().flex_none().child(content).child(measure(
+                move |bounds, _, cx| {
+                    record.update(cx, |state, _| {
+                        let changed = state.height != Some(bounds.size.height);
+                        state.height = Some(bounds.size.height);
+                        changed
+                    })
+                },
+            )))
+            .into_any_element(),
+    )
+}

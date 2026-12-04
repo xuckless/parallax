@@ -25,7 +25,7 @@ use std::{cell::Cell, future::Future, rc::Rc, time::Duration};
 use gpui::{
     Anchor, AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement as _,
     IntoElement, Keystroke, Modifiers, MouseButton, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, PathBuilder, Pixels, Point, PointerDevice, Render, Role, SharedString,
+    ParentElement as _, Pixels, Point, PointerDevice, Render, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task, TouchEvent,
     TouchPhase, Window, accesskit::Live, anchored, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px, relative,
@@ -39,15 +39,20 @@ pub use manager::{Life, ToastCloseReason, ToastId, ToastMode};
 pub(crate) use manager::{PauseReason, ToastManager, stack_geometry};
 
 use crate::{
-    ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection,
-    PartStyles, Root, RootPlugin, State, Status, StyledExt as _,
+    ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection, Root,
+    RootPlugin, State, Status, StyleSheet, StyledExt as _,
     animate::Tracked,
+    glass::{Arrival, arrive_material},
     logical_anchor,
+    measure::measure,
+    part_draw::ring_style,
     part_style::{apply_part, ring_and_press},
     pointer::{hover_by_touch, press_by_touch},
     positioner::window_margin,
     spinner::Spinner,
     theme_feedback::FeedbackMotionTokens,
+    theme_text::Typeset as _,
+    theme_tokens::{Material, MaterialExt as _},
 };
 
 /// Deferred paint priority of toasts: above popups and dialogs, below tooltips.
@@ -201,7 +206,7 @@ pub struct Toast {
     accessibility_label: Option<SharedString>,
     content: Option<Slot>,
     style: StyleRefinement,
-    parts: PartStyles<ToastPart>,
+    parts: StyleSheet<ToastPart>,
     motion: Option<Customize<ToastMotion>>,
     on_close: Option<CloseHandler>,
 }
@@ -222,7 +227,7 @@ impl Toast {
             accessibility_label: None,
             content: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             on_close: None,
         }
@@ -358,7 +363,7 @@ pub struct ToastConfig {
     label: SharedString,
     close_label: SharedString,
     style: StyleRefinement,
-    parts: PartStyles<ToastPart>,
+    parts: StyleSheet<ToastPart>,
     motion: Option<Rc<dyn Fn(ToastMotion) -> ToastMotion>>,
 }
 
@@ -377,7 +382,7 @@ impl Default for ToastConfig {
             label: "Notifications".into(),
             close_label: "Close".into(),
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
         }
     }
@@ -1004,22 +1009,7 @@ fn glyph(strokes: Strokes, color: gpui::Hsla, width: Pixels) -> impl IntoElement
         |_, _, _| {},
         move |bounds, _, window, _| {
             for line in strokes {
-                let at = |(x, y): (f32, f32)| {
-                    point(
-                        bounds.origin.x + bounds.size.width * x,
-                        bounds.origin.y + bounds.size.height * y,
-                    )
-                };
-                let mut path = PathBuilder::stroke(width);
-                for (index, &p) in line.iter().enumerate() {
-                    match index {
-                        0 => path.move_to(at(p)),
-                        _ => path.line_to(at(p)),
-                    }
-                }
-                if let Ok(path) = path.build() {
-                    window.paint_path(path, color);
-                }
+                crate::part_draw::stroke_polyline(window, bounds, line, false, width, color);
             }
         },
     )
@@ -1235,8 +1225,14 @@ impl Render for Toasts {
             // (a web view, an iframe) would otherwise take the clicks (upstream 48293a7). On the region, not each
             // toast, so the region's own hover (which pauses the countdown) still sees the pointer.
             .occlude()
-            .refine_style(&self.config.style)
-            .refine_style(&self.config.parts.resolve(ToastPart::Region, &[]))
+            .refine_style(
+                &cx.theme()
+                    .styles
+                    .toast
+                    .then(&StyleSheet::instance(ToastPart::Region, &self.config.style))
+                    .then(&self.config.parts)
+                    .resolve(ToastPart::Region, &[]),
+            )
             .children(items)
             .child(listeners);
 
@@ -1320,9 +1316,22 @@ fn render_toast(
     let tokens = theme.feedback.toast;
     let color = theme.feedback.status.of(toast.status);
     let (size, radius) = (theme.size, theme.radius);
-    let metrics = size.control(ControlSize::Medium);
-    // The app's styles for every toast, then this toast's own.
-    let parts = config.parts.then(&toast.parts);
+    let body_role = theme.text.body;
+    // A neutral toast is the theme's toast material; a status paints its colour.
+    let surface = match toast.status {
+        Status::Neutral => theme.material.toast,
+        Status::Info | Status::Success | Status::Warning | Status::Danger => {
+            Material::Solid(color.fill)
+        }
+    };
+    // G19: a glass toast arrives as it slides in, unfaded; a solid one fades.
+    let Arrival {
+        material: surface,
+        surface: presence,
+        content: content_opacity,
+    } = arrive_material(surface, layout.presence, window.material_tier());
+    // The theme's sheet, the app's styles for every toast, then this toast's own.
+    let parts = theme.styles.toast.then(&config.parts).then(&toast.parts);
     let resolve = |part: ToastPart| parts.resolve(part, &layout.states);
     let live = toast.live();
     let role = match live {
@@ -1359,6 +1368,7 @@ fn render_toast(
             .size(tokens.icon)
             .child(icon)
             .refine_style(&resolve(ToastPart::Icon))
+            .opacity(content_opacity)
     });
 
     let body = match &toast.content {
@@ -1383,6 +1393,7 @@ fn render_toast(
                         .refine_style(&resolve(ToastPart::Description)),
                 )
             })
+            .opacity(content_opacity)
             .into_any_element(),
     };
 
@@ -1401,6 +1412,7 @@ fn render_toast(
                 });
             })
             .refine_style(&resolve(ToastPart::Action))
+            .opacity(content_opacity)
     });
     let close = toast.close_button.then(|| {
         let (host, id) = (host.clone(), id.clone());
@@ -1409,7 +1421,7 @@ fn render_toast(
             .accessibility_label(close_label)
             .variant(ButtonVariant::Ghost)
             .size(ControlSize::Small)
-            .child(div().size(metrics.font_size).child(glyph(
+            .child(div().size(body_role.size).child(glyph(
                 status_strokes(Status::Danger),
                 color.foreground,
                 size.focus_ring_width,
@@ -1420,6 +1432,7 @@ fn render_toast(
                 });
             })
             .refine_style(&resolve(ToastPart::Close))
+            .opacity(content_opacity)
     });
 
     let bounds = entry.bounds.clone();
@@ -1457,9 +1470,9 @@ fn render_toast(
         .rounded(radius.lg)
         .border(size.focus_ring_width)
         .border_color(color.fill)
-        .bg(color.fill)
+        .material(surface)
         .text_color(color.foreground)
-        .text_size(metrics.font_size * cx.text_scale_factor())
+        .typeset(body_role, cx.text_scale_factor())
         .shadow(theme.shadow.lg.clone())
         .on_mouse_down(MouseButton::Left, press)
         // Claims the toast's touches (a button inside still takes its taps): a finger holds and swipes it.
@@ -1475,25 +1488,20 @@ fn render_toast(
                 ToastPart::Surface,
                 this,
                 &layout.states,
-                &ring_and_press(theme.colors.ring, None),
+                &ring_and_press(ring_style(&theme, false), None),
                 None,
             )
         });
-    // Placed in the stack by a box around the surface, which also measures it (border included).
+    // Placed in the stack by a box around the surface, which also measures it (border included): the stack places a
+    // toast by last frame's size.
     div()
         .absolute()
         .top(layout.y)
         .left(layout.left)
         .right(layout.right)
-        .opacity(layout.presence)
+        .opacity(presence)
         .child(surface)
-        .child(
-            canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {})
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-        )
+        .child(measure(move |b, _, _| bounds.replace(b).size != b.size))
         .into_any_element()
 }
 

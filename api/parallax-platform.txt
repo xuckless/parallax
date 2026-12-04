@@ -250,6 +250,18 @@ pub const parallax_platform::behaviour::kMinInteractiveDimensionCupertino: gpui:
 pub fn parallax_platform::behaviour::behaviour(core::option::Option<parallax_platform::Target>) -> core::result::Result<&'static parallax_platform::behaviour::Behaviour, parallax_platform::Error>
 pub fn parallax_platform::behaviour::current_behaviour() -> core::result::Result<parallax_platform::behaviour::Behaviour, parallax_platform::Error>
 pub fn parallax_platform::behaviour::web_behaviour(parallax_platform::Target) -> core::result::Result<parallax_platform::behaviour::Behaviour, parallax_platform::Error>
+pub enum parallax_platform::Contrast
+pub parallax_platform::Contrast::More
+pub parallax_platform::Contrast::Standard
+impl core::clone::Clone for parallax_platform::Contrast
+pub fn parallax_platform::Contrast::clone(&self) -> Self
+impl core::cmp::Eq for parallax_platform::Contrast
+impl core::cmp::PartialEq for parallax_platform::Contrast
+pub fn parallax_platform::Contrast::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::Contrast
+pub fn parallax_platform::Contrast::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::Contrast
+impl core::marker::StructuralPartialEq for parallax_platform::Contrast
 #[non_exhaustive] pub enum parallax_platform::Error
 pub parallax_platform::Error::NotYet
 pub parallax_platform::Error::NotYet::backend: &'static str
@@ -274,6 +286,8 @@ pub parallax_platform::Target::Linux
 pub parallax_platform::Target::MacOs
 pub parallax_platform::Target::Web
 pub parallax_platform::Target::Windows
+impl parallax_platform::Target
+pub fn parallax_platform::Target::name(self) -> &'static str
 impl core::clone::Clone for parallax_platform::Target
 pub fn parallax_platform::Target::clone(&self) -> Self
 impl core::cmp::Eq for parallax_platform::Target
@@ -283,5 +297,41 @@ impl core::fmt::Debug for parallax_platform::Target
 pub fn parallax_platform::Target::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_platform::Target
 impl core::marker::StructuralPartialEq for parallax_platform::Target
+pub struct parallax_platform::DynamicColor
+pub parallax_platform::DynamicColor::dark: gpui::color::Hsla
+pub parallax_platform::DynamicColor::high_contrast_dark: core::option::Option<gpui::color::Hsla>
+pub parallax_platform::DynamicColor::high_contrast_light: core::option::Option<gpui::color::Hsla>
+pub parallax_platform::DynamicColor::light: gpui::color::Hsla
+impl parallax_platform::DynamicColor
+pub fn parallax_platform::DynamicColor::resolve(&self, gpui::platform::WindowAppearance, parallax_platform::Contrast) -> gpui::color::Hsla
+impl core::clone::Clone for parallax_platform::DynamicColor
+pub fn parallax_platform::DynamicColor::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_platform::DynamicColor
+pub fn parallax_platform::DynamicColor::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::DynamicColor
+pub fn parallax_platform::DynamicColor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::DynamicColor
+impl core::marker::StructuralPartialEq for parallax_platform::DynamicColor
+#[non_exhaustive] pub struct parallax_platform::SystemColors
+pub parallax_platform::SystemColors::accent: gpui::color::Hsla
+pub parallax_platform::SystemColors::accent_text: gpui::color::Hsla
+pub parallax_platform::SystemColors::background: gpui::color::Hsla
+pub parallax_platform::SystemColors::contrast: parallax_platform::Contrast
+pub parallax_platform::SystemColors::label: gpui::color::Hsla
+pub parallax_platform::SystemColors::link: gpui::color::Hsla
+pub parallax_platform::SystemColors::secondary_background: gpui::color::Hsla
+pub parallax_platform::SystemColors::secondary_label: gpui::color::Hsla
+pub parallax_platform::SystemColors::selection: gpui::color::Hsla
+pub parallax_platform::SystemColors::separator: gpui::color::Hsla
+impl core::clone::Clone for parallax_platform::SystemColors
+pub fn parallax_platform::SystemColors::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_platform::SystemColors
+pub fn parallax_platform::SystemColors::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_platform::SystemColors
+pub fn parallax_platform::SystemColors::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_platform::SystemColors
+impl core::marker::StructuralPartialEq for parallax_platform::SystemColors
 pub const parallax_platform::CURRENT_TARGET: core::option::Option<parallax_platform::Target>
 pub fn parallax_platform::current_platform(bool) -> core::result::Result<alloc::rcs::rc::Rc<dyn gpui::platform::Platform>, parallax_platform::Error>
+pub fn parallax_platform::observe_system_colors(&mut gpui::window::Window, &mut gpui::app::App, impl core::ops::function::Fn(parallax_platform::SystemColors, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> gpui::subscription::Subscription
+pub fn parallax_platform::system_color(&gpui::window::Window, &str) -> core::option::Option<gpui::color::Hsla>

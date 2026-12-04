@@ -15,17 +15,20 @@ use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, HitboxBehavior, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, SharedString,
     Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, TouchDragEvent,
-    TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _, relative,
+    TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _,
     transparent_black,
 };
 
 use parallax_motion::{Motion, ReduceMotion, Transition};
 
+use crate::part_draw::{ring_overlay, ring_style};
 use crate::{
-    ActiveTheme as _, ColorTokens, ControlSize, Customize, LayoutDirection, MotionTokens,
-    PartStyles, State, StyledExt as _,
+    ActiveTheme as _, ColorTokens, ControlSize, Customize, LayoutDirection, MotionTokens, State,
+    StyleSheet, StyledExt as _, ThemeStyles,
     a11y_disabled::A11yDisabledExt as _,
+    glow::glow_surface,
     part_style::{Pointer, PointerStyle, apply_part, bare},
+    theme_text::Typeset as _,
 };
 
 /// Runs when a toggle is activated (click, tap, Enter, Space).
@@ -45,6 +48,8 @@ pub enum TogglePart {
     Thumb,
     /// The label beside it.
     Label,
+    /// G5: the icon in a switch thumb.
+    ThumbIcon,
 }
 
 /// The group name a toggle's parts follow the pointer by.
@@ -84,7 +89,7 @@ impl ToggleMotion {
 
 /// One render's look of a toggle: its part styles, the states active now and its transitions.
 pub(crate) struct Look {
-    parts: PartStyles<TogglePart>,
+    parts: StyleSheet<TogglePart>,
     active: Vec<State>,
     interactive: bool,
     pub(crate) motion: ToggleMotion,
@@ -114,6 +119,13 @@ impl Look {
             pointer,
             Some(TOGGLE_GROUP.into()),
         )
+    }
+}
+
+impl Look {
+    /// The backdrop `part`'s styles give it in the states active now, for the glow (G13).
+    pub(crate) fn backdrop(&self, part: TogglePart) -> Option<gpui::Backdrop> {
+        self.parts.resolve(part, &self.active).backdrop
     }
 }
 
@@ -304,7 +316,7 @@ pub(crate) struct ToggleCore {
     pub(crate) id: ElementId,
     pub(crate) base: Stateful<Div>,
     pub(crate) style: StyleRefinement,
-    pub(crate) parts: PartStyles<TogglePart>,
+    pub(crate) parts: StyleSheet<TogglePart>,
     pub(crate) disabled: bool,
     pub(crate) children: Vec<AnyElement>,
     pub(crate) accessibility_label: Option<SharedString>,
@@ -326,7 +338,7 @@ impl ToggleCore {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             disabled: false,
             children: Vec::new(),
             accessibility_label: None,
@@ -342,12 +354,19 @@ impl ToggleCore {
         }
     }
 
-    /// This render's look for `toggled`: takes the part styles and motion out of the builder.
-    pub(crate) fn look(&mut self, toggled: Toggled, window: &mut Window, cx: &mut App) -> Look {
+    /// This render's look for `toggled`: the theme's sheet for the widget (`sheet` picks it from `theme.styles`) under
+    /// the part styles taken out of the builder, and the motion.
+    pub(crate) fn look(
+        &mut self,
+        toggled: Toggled,
+        sheet: fn(&ThemeStyles) -> &StyleSheet<TogglePart>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Look {
         let focus_visible =
             self.focus_handle(window, cx).is_focused(window) && window.last_input_was_keyboard();
         Look {
-            parts: std::mem::take(&mut self.parts),
+            parts: sheet(&cx.theme().styles).then(&self.parts),
             active: active_states(toggled, focus_visible, self.invalid, self.disabled),
             interactive: !self.disabled,
             motion: {
@@ -386,11 +405,36 @@ impl ToggleCore {
         cx: &mut App,
     ) -> AnyElement {
         let focus_handle = self.focus_handle(window, cx);
+        // G21: the ring's animated overlay, when the look asks for one.
+        let radius_md = cx.theme().radius.md;
+        let overlay = ring_overlay(
+            (self.id.clone(), "ring"),
+            &focus_handle,
+            radius_md,
+            true,
+            window,
+            cx,
+        );
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
+        let ring_look = ring_style(theme, overlay.is_some());
         let metrics = size.control(self.size);
+        let label_role = theme.text.control(self.size);
+        let (radius, glow_on) = (theme.radius.md, theme.material.glass.glow);
         let reversed = row_reversed(self.label_side, LayoutDirection::global(cx).is_rtl());
         let disabled = self.disabled;
+        // G13: an indicator the part styles make glass lights where a press lands (docs/widgets-glass.md).
+        let indicator = look.part(TogglePart::Indicator, indicator.flex_none());
+        let indicator = match glow_on && !disabled {
+            true => glow_surface(
+                indicator,
+                (self.id.clone(), "glow"),
+                look.backdrop(TogglePart::Indicator),
+                window,
+                cx,
+            ),
+            false => indicator,
+        };
         let label = (!self.children.is_empty()).then(|| {
             look.part(
                 TogglePart::Label,
@@ -413,15 +457,14 @@ impl ToggleCore {
             .min_h(size.min_touch_target)
             .border(size.focus_ring_width)
             .border_color(transparent_black())
-            .rounded(theme.radius.md)
-            .focus_visible(move |style| style.border_color(colors.ring))
+            .rounded(radius)
+            .focus_visible(move |_| ring_look)
             .text_color(if disabled {
                 colors.muted_foreground
             } else {
                 colors.foreground
             })
-            .text_size(metrics.font_size)
-            .line_height(relative(1.))
+            .typeset(label_role, cx.text_scale_factor())
             .aria_toggled(toggled)
             .aria_invalid(self.invalid)
             .aria_required(self.required)
@@ -446,8 +489,10 @@ impl ToggleCore {
                     this.on_click(move |event, window, cx| on_activate(event, window, cx))
                 },
             )
-            .child(look.part(TogglePart::Indicator, indicator.flex_none()))
+            .child(indicator)
             .children(label)
+            .when(overlay.is_some(), |this| this.relative())
+            .children(overlay)
             .refine_style(&self.style)
             .a11y_disabled(disabled)
             .into_any_element()

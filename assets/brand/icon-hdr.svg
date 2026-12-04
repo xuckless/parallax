@@ -1,0 +1,8 @@
+<!-- Parallax brand kit: geometry from the brand kit's three-bar mark and constructed wordmark. Copyright Syed Ali (xuckless); not covered by the code's Apache-2.0 licence. See guide/brand.md. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="hdr">
+  <rect width="64" height="64" fill="#000000"/>
+  <polygon points="8,40 18,40 18,52 8,52" fill="#3D3D3D"/>
+  <polygon points="22,32 32,32 32,52 22,52" fill="#8A8A8A"/>
+  <polygon points="36,22 46,22 46,52 36,52" fill="#FFFFFF"/>
+  <polygon points="50,10 58,10 58,52 50,52" fill="#FF4A1C"/>
+</svg>

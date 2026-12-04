@@ -14,7 +14,7 @@ use super::*;
 use crate::{
     ScrollView,
     button::tests::{press, tap, touch},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
     toggle_control::tests::act,
 };
 
@@ -365,5 +365,66 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
         assert_eq!(frames > 0, moving, "slow highlight {slow}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.list` for every list style takes effect, and the
+/// app's own row beats it. (name, build, the row's (width, height))
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, (f32, f32)); 2] = [
+        ("the sheet's row", |row| row, (264., 80.)),
+        (
+            "the app's row beats it",
+            |row| row.part(ListPart::Row, |s| s.min_h(px(90.))),
+            (264., 90.),
+        ),
+    ];
+    for (name, build, expected) in rows {
+        let (cx, _) = open(cx, build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            list: s.list.all(|s| s.part(ListPart::Row, |s| s.min_h(px(80.)))),
+            ..s
+        });
+        assert_eq!(size(cx, "Bluetooth"), expected, "{name}");
+    }
+}
+
+/// G27: the selection pill. The default look draws none; with `parts.pill` the selected row (only) shows a 3 px pill
+/// that takes its part style. (name, pill on, selected, app row) → the pill's width
+#[gpui::test]
+fn the_selected_row_shows_the_pill(cx: &mut TestAppContext) {
+    type Row = (&'static str, bool, Build, Option<f32>);
+    let rows: [Row; 4] = [
+        ("default: none", false, |row| row.selected(true), None),
+        ("pill, row not selected", true, |row| row, None),
+        (
+            "pill on the selected row",
+            true,
+            |row| row.selected(true),
+            Some(3.),
+        ),
+        (
+            "the app's width wins",
+            true,
+            |row| {
+                row.selected(true)
+                    .part(ListPart::SelectionPill, |s| s.w(px(6.)))
+            },
+            Some(6.),
+        ),
+    ];
+    for (name, on, build, width) in rows {
+        let (cx, _) = open(cx, build);
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.pill.enabled = on;
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        let pill = cx
+            .debug_bounds("selection-pill")
+            .map(|b| f32::from(b.size.width));
+        assert_eq!(pill, width, "{name}");
     }
 }

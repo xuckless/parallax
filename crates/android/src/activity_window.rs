@@ -10,9 +10,9 @@ use std::{
 };
 
 use gpui::{
-    AnyWindowHandle, BackGestureEvent, DevicePixels, DispatchEventResult, Edges, Haptic,
-    NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
-    RequestFrameOptions, Size, WindowInsets, WindowVisibility, point, px,
+    AnyWindowHandle, BackGestureEvent, DevicePixels, DispatchEventResult, DynamicRange, Edges,
+    Haptic, NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
+    RequestFrameOptions, Size, WindowAppearance, WindowInsets, WindowVisibility, point, px,
 };
 use gpui_wgpu::{GpuContext, WgpuRenderer};
 use jni::objects::GlobalRef;
@@ -99,6 +99,8 @@ pub(crate) struct Callbacks {
     pub(crate) visibility: Slot<dyn FnMut(WindowVisibility)>,
     /// GPUI's hit test for a native view at a point: which view a touch down there forwards to.
     pub(crate) hit_test_native_view: Slot<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
+    /// The Activity's light/dark setting changed ([`ActivityWindow::follow_appearance`]).
+    pub(crate) appearance_changed: Slot<dyn FnMut()>,
     /// Run once, when the Activity is destroyed: GPUI removes the window.
     pub(crate) close: RefCell<Option<Box<dyn FnOnce()>>>,
 }
@@ -132,6 +134,8 @@ pub(crate) struct ActivityWindow {
     pub(crate) activity: ActivityId,
     surface: RefCell<Surface<NativeWindow>>,
     pub(crate) metrics: Cell<Metrics>,
+    /// Light or dark, from the Activity's `Configuration.uiMode` ([`ActivityWindow::follow_appearance`]).
+    pub(crate) appearance: Cell<WindowAppearance>,
     /// The app's shared GPU context: every window's renderer draws with it.
     gpu: GpuContext,
     /// Picks the renderer's backend order ([`crate::backend`]); `ro.hardware` never changes, so it is read once.
@@ -157,6 +161,8 @@ pub(crate) struct ActivityWindow {
     /// The app's native views under GPUI's surface (docs/native-view-android.md).
     pub(crate) native_views: NativeViews,
     views_backend: Cell<ViewsBackend>,
+    /// The range GPUI asked for when it opened the window (`WindowOptions::dynamic_range`), for each new surface.
+    dynamic_range: Cell<DynamicRange>,
     /// Accessibility: GPUI's callbacks and, while a service reads it, AccessKit's adapter (docs/android-a11y.md).
     pub(crate) a11y: RefCell<a11y::A11y<GlobalRef>>,
 }
@@ -173,6 +179,8 @@ impl ActivityWindow {
             activity,
             surface: RefCell::new(Surface::None),
             metrics: Cell::new(Metrics::BEFORE_FIRST_SURFACE),
+            // Java reports the real one from the view's constructor, before GPUI opens the window.
+            appearance: Cell::new(WindowAppearance::Light),
             gpu,
             device,
             gpui: RefCell::new(Gpui::Waiting),
@@ -186,8 +194,29 @@ impl ActivityWindow {
             first_frame: Cell::new(FirstFrame::Pending),
             native_views: NativeViews::default(),
             views_backend: Cell::new(ViewsBackend::Unchecked),
+            dynamic_range: Cell::new(DynamicRange::Standard),
             a11y: RefCell::new(a11y::A11y::Unbound),
         }
+    }
+
+    /// The Activity's light/dark setting, from the view's constructor and each configuration change (Java's
+    /// `SystemColors.isDarkMode`). React Native's `AppearanceModule.onConfigurationChanged` rule: GPUI hears only a
+    /// change (third_party/react-native/PORTED.md).
+    pub(crate) fn follow_appearance(&self, appearance: WindowAppearance) {
+        if self.appearance.replace(appearance) != appearance {
+            log::info!(
+                "parallax: Activity {:?} appearance {appearance:?}",
+                self.activity
+            );
+            self.appearance_changed();
+        }
+    }
+
+    /// Tells GPUI's appearance observers to read again without a light/dark change: the contrast level changed.
+    pub(crate) fn appearance_changed(&self) {
+        self.callbacks
+            .appearance_changed
+            .with(|callback| callback());
     }
 
     /// GPUI's handle for this Activity's window, once open.
@@ -262,10 +291,22 @@ impl ActivityWindow {
         effect
     }
 
-    /// Opens this Activity's GPUI window: creates the renderer on the ready surface and returns its atlas.
-    pub(crate) fn open(&self, handle: AnyWindowHandle) -> Result<Arc<dyn PlatformAtlas>, Error> {
+    /// Opens this Activity's GPUI window of `dynamic_range`: creates the renderer on the ready surface and returns
+    /// its atlas.
+    pub(crate) fn open(
+        &self,
+        handle: AnyWindowHandle,
+        dynamic_range: DynamicRange,
+    ) -> Result<Arc<dyn PlatformAtlas>, Error> {
         let window = self.current_window().ok_or(Error::NoSurface)?;
-        let renderer = renderer::create(&self.gpu, self.device, &window, self.metrics.get().size)?;
+        self.dynamic_range.set(dynamic_range);
+        let renderer = renderer::create(
+            &self.gpu,
+            self.device,
+            &window,
+            self.metrics.get().size,
+            dynamic_range,
+        )?;
         let atlas: Arc<dyn PlatformAtlas> = renderer.sprite_atlas().clone();
         let opened = GpuiEvent::Opened(OpenWindow {
             handle,
@@ -293,6 +334,7 @@ impl ActivityWindow {
             active_status,
             visibility,
             hit_test_native_view,
+            appearance_changed,
             close,
         } = &self.callbacks;
         request_frame.clear();
@@ -302,6 +344,7 @@ impl ActivityWindow {
         active_status.clear();
         visibility.clear();
         hit_test_native_view.clear();
+        appearance_changed.clear();
         close.borrow_mut().take();
         effect
     }
@@ -345,7 +388,11 @@ impl ActivityWindow {
                             .map(|context| context.instance.clone());
                         instance.ok_or(Error::NoBackend).and_then(|instance| {
                             renderer
-                                .replace_surface(&window, renderer::surface_config(size), &instance)
+                                .replace_surface(
+                                    &window,
+                                    renderer::surface_config(size, self.dynamic_range.get()),
+                                    &instance,
+                                )
                                 .map_err(|error| Error::Renderer(format!("{error:#}")))
                         })
                     })

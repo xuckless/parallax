@@ -1,0 +1,46 @@
+gpui_ios: let gesture recognizers GPUI does not own begin.
+
+What: `MetalView`'s `gestureRecognizerShouldBegin:` answers only the back-gesture recognizer (the one whose delegate
+is the view); every other recognizer gets UIView's own answer (`super`).
+
+Why: the method is the back recognizer's delegate method, but the selector is also UIView's
+`gestureRecognizerShouldBegin:`, which UIKit asks for every recognizer whose touches reach the view (Apple's
+UIView documentation: UISlider overrides it to refuse a scroll view's swipe). gpui_ios answered all of them as the
+back gesture: each one dispatched a `BackGesture` `Started` event and, unclaimed, was refused. A
+`UIContextMenuInteraction` on GPUI's view was cancelled about 250 ms into the press (its long press never began), as
+was any recognizer an app or plugin adds, and the trackpad scroll recognizer on the same view.
+
+Rule: Flutter's FlutterViewController.mm and FlutterPlatformViews.mm (@ 3.50.1) answer recognizer delegate
+questions only for their own recognizers (`gestureRecognizer == _continuousScrollingPanGestureRecognizer`,
+`otherGestureRecognizer != _forwardingRecognizer`) and never override UIView's `gestureRecognizerShouldBegin:`.
+
+Upstream PR: not filed (patch rule 14).
+
+diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+index 4dacb32..c416416 100644
+--- a/gpui-pre-ios/src/ios/window.rs
++++ b/gpui-pre-ios/src/ios/window.rs
+@@ -311,9 +311,22 @@ define_class!(
+     }
+ 
+     unsafe impl UIGestureRecognizerDelegate for MetalView {
+-        // Only the back-gesture recognizer uses this view as its delegate.
++        // Only the back-gesture recognizer uses this view as its delegate. The selector is also
++        // UIView's own `gestureRecognizerShouldBegin:`, which UIKit asks for every recognizer whose
++        // touches reach this view (UISlider's override, in Apple's documentation): those get UIView's
++        // answer, so a context menu, the trackpad scroll or an app's own recognizer can begin.
+         #[unsafe(method(gestureRecognizerShouldBegin:))]
+         fn gesture_recognizer_should_begin(&self, recognizer: &UIGestureRecognizer) -> bool {
++            let is_back = recognizer.delegate().is_some_and(|delegate| {
++                std::ptr::eq(
++                    Retained::as_ptr(&delegate).cast::<AnyObject>(),
++                    (self as *const Self).cast::<AnyObject>(),
++                )
++            });
++            if !is_back {
++                // SAFETY: UIView implements this selector; the recognizer is the one UIKit passed.
++                return unsafe { msg_send![super(self), gestureRecognizerShouldBegin: recognizer] };
++            }
+             self.ivars()
+                 .with_window(|window| window.begin_back_gesture(recognizer))
+                 .unwrap_or(false)

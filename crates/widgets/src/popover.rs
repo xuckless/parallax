@@ -15,16 +15,21 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnyElement, App, Context, DismissEvent, ElementId, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement as _,
-    Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Subscription, Window, div, prelude::FluentBuilder as _,
+    Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Subscription, Window, div, prelude::FluentBuilder as _,
 };
 use parallax_motion::{Motion, Transition};
 
+use crate::part_draw::{
+    AnchoredCell, arrow_element, arrow_place, grow_from_anchor, record_anchor, solid_background,
+};
 use crate::{
-    ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, PartStyles, Popup,
-    ResolvedPosition, Selectable, State, StyledExt as _,
+    ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, Popup,
+    ResolvedPosition, Selectable, State, StyleSheet, StyledExt as _,
     actions::{Cancel, Confirm},
+    glass::morph_material,
     popup::OnPosition,
+    theme_tokens::MaterialExt as _,
 };
 
 const CONTEXT: &str = "Popover";
@@ -53,6 +58,8 @@ type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 pub enum PopoverPart {
     /// The dialog panel: fill, border, radius, shadow, padding, size.
     Surface,
+    /// G23: the tail pointing at the anchor.
+    Arrow,
 }
 
 /// The transitions a popover runs; defaults from `theme.motion`. Change them with [`Popover::motion`].
@@ -105,6 +112,8 @@ pub struct PopoverState {
     reveal: Motion<f32>,
     /// The transitions, as the last render built them.
     motion: PopoverMotion,
+    /// Where the popup landed against its trigger, for the arrow (G23) and the grow from the anchor (G9).
+    anchored: AnchoredCell,
 }
 
 impl PopoverState {
@@ -122,6 +131,7 @@ impl PopoverState {
             reveal: Motion::new(if default_open { 1. } else { 0. })
                 .with_reduce_motion(reduce_motion),
             motion: PopoverMotion::from_theme(&cx.theme().motion),
+            anchored: AnchoredCell::default(),
         }
     }
 
@@ -331,7 +341,7 @@ pub struct Popover {
     mouse_button: MouseButton,
     overlay_closable: bool,
     appearance: bool,
-    parts: PartStyles<PopoverPart>,
+    parts: StyleSheet<PopoverPart>,
     motion: Option<Customize<PopoverMotion>>,
     on_open_change: Option<OpenChangeHandler>,
 }
@@ -356,7 +366,7 @@ impl Popover {
             mouse_button: MouseButton::Left,
             overlay_closable: true,
             appearance: true,
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             on_open_change: None,
         }
@@ -513,7 +523,9 @@ impl Styled for Popover {
 }
 
 impl RenderOnce for Popover {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.popover.then(&self.parts);
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
             PopoverState::new(self.default_open, cx)
         });
@@ -537,7 +549,15 @@ impl RenderOnce for Popover {
         let focus_handle = state.read(cx).focus_handle(cx);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-        let (surface, shadow) = (theme.material.surface.fill(), theme.shadow.md.clone());
+        let (surface, shadow) = (theme.material.popover, theme.shadow.md.clone());
+        let (arrow, menu_open) = (theme.parts.arrow.size, theme.parts.menu_open);
+        let anchored = state.read(cx).anchored.clone();
+        let surface = match (theme.material.glass.morph, anchored.get()) {
+            (true, Some(placed)) => {
+                morph_material(surface, placed.target, placed.popup, radius.md, reveal)
+            }
+            (false, _) | (true, None) => surface,
+        };
         let Some(trigger) = self.trigger else {
             return div().id("empty").into_any_element();
         };
@@ -545,11 +565,10 @@ impl RenderOnce for Popover {
         let popup = Popup::new(self.id, trigger(open, window, cx))
             .refine_style(&self.style)
             .anchor(self.anchor)
-            .offset(self.offset.unwrap_or(size.overlay_offset))
+            // The arrow takes the gap's first part: its tip stays the usual distance from the trigger.
+            .offset(self.offset.unwrap_or(size.overlay_offset) + arrow)
             .when_some(self.boundary, |this, boundary| this.boundary(boundary))
-            .when_some(self.on_position, |this, callback| {
-                this.on_position(callback)
-            })
+            .on_position(record_anchor(&anchored, self.on_position))
             .key_context(CONTEXT)
             .on_action({
                 let state = state.clone();
@@ -584,7 +603,7 @@ impl RenderOnce for Popover {
             .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .opacity(reveal)
             .when(self.appearance, |this| {
-                this.bg(surface)
+                this.material(surface)
                     .text_color(colors.surface_foreground)
                     .border(size.border_width)
                     .border_color(colors.border)
@@ -629,7 +648,27 @@ impl RenderOnce for Popover {
                     }
                 })
             });
-        popup.content(content).into_any_element()
+        // G23: the arrow outside the surface's edge, in a box that does not scroll or clip it; G9: both grow from the
+        // anchor with the reveal.
+        let place = (arrow > Pixels::ZERO)
+            .then(|| anchored.get())
+            .flatten()
+            .and_then(|anchored| arrow_place(anchored, arrow, radius.lg));
+        let content = match place {
+            None => content.into_any_element(),
+            Some(place) => {
+                let style = self.parts.resolve(PopoverPart::Arrow, &[]);
+                let color = solid_background(&style).unwrap_or(colors.surface);
+                div()
+                    .relative()
+                    .child(content)
+                    .child(arrow_element(place, arrow, color, &style).opacity(reveal))
+                    .into_any_element()
+            }
+        };
+        popup
+            .content(grow_from_anchor(content, menu_open, reveal, &anchored))
+            .into_any_element()
     }
 }
 

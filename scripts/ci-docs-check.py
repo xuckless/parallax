@@ -20,6 +20,8 @@ FOREIGN = ("upstream/", "third_party/accesskit/upstream/", "crates/cli/templates
 # docs/*.md longer than this fails (AGENTS.md: aim under 80, split before it grows past). The index is exempt.
 LEAN_LINES = 80
 LEAN_EXEMPT = {"docs/README.md"}
+# guide/*.md (the user guide): lines outside ```rust demo=<id>``` blocks, which are code the docs site runs.
+GUIDE_LEAN_LINES = 70
 
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^\s*(```|~~~)")
@@ -41,6 +43,19 @@ def prose(text, blank_code=True):
             continue
         if not inside:
             yield CODE_SPAN.sub("", line) if blank_code else line
+
+
+def guide_lines(text):
+    """Lines of a guide page that are not inside a `rust demo=` block."""
+    inside, count = False, 0
+    for line in text.splitlines():
+        if line.startswith("```rust demo="):
+            inside = True
+        elif inside and line == "```":
+            inside = False
+        elif not inside:
+            count += 1
+    return count
 
 
 def anchors(text):
@@ -89,6 +104,11 @@ def check(tracked):
         lines = len((ROOT / path).read_text(encoding="utf-8").splitlines())
         if lines > LEAN_LINES:
             problems.append(f"{path}: {lines} lines, over {LEAN_LINES}: split it (AGENTS.md, Docs)")
+    for path in markdown:
+        if re.fullmatch(r"guide/[^/]+\.md", path):
+            lines = guide_lines((ROOT / path).read_text(encoding="utf-8"))
+            if lines > GUIDE_LEAN_LINES:
+                problems.append(f"{path}: {lines} lines outside demo blocks, over {GUIDE_LEAN_LINES}: split it")
     return problems
 
 
@@ -105,6 +125,7 @@ TESTS = [
     ("links found", lambda: list(links("[a](b.md) and [c](d.md#e)")), ["b.md", "d.md#e"]),
     ("images skipped", lambda: list(links("![logo](x.png)")), []),
     ("code spans skipped", lambda: list(links("`[a](b.md)`")), []),
+    ("demo block not counted", lambda: guide_lines("a\n```rust demo=x\nb\nc\n```\nd\n"), 2),
     ("titles stripped", lambda: list(links('[a](b.md "title")')), ["b.md"]),
 ]
 

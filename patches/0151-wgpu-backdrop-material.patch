@@ -1,0 +1,2818 @@
+Backdrop materials on wgpu: glass and frost drawn from the frame behind them (Vulkan, GL, WebGPU, WebGL2).
+
+What: the wgpu renderer draws `PrimitiveBatch::Backdrops` (patch 0150). New files: `wgpu_renderer/backdrop.rs` (the
+plan of each frame, the capture, the blur pyramid, the indirect frame) and `shaders_material.wgsl` (the material,
+the pyramid's downsample and the indirect frame's blit), with its two instance transports
+(`shaders_material_storage.wgsl`, `shaders_material_webgl.wgsl`). Both are ported from the owner's glass shader
+(private) @ 8bba8d9 (`shader.ts`, `engine.ts`; the Parallax owner's own code, contributed under Apache-2.0): its
+glass and build modes, per-corner SDF, height profile, Snell's law at two faces, dispersion, frost from a Dual
+Kawase pyramid read by a 4-tap tent on two levels, grain, saturation, milk, stain, dark rim and rim light. Its shadow
+is left out (GPUI draws box shadows); `luminosity` is new; grain hashes pixels with integers so every backend draws
+the same grain.
+
+How a frame draws: each `Backdrops` batch captures the union of its backdrops' reach (bounds + frost + depth + gap),
+clipped to the frame, into level 0 of the batch's pyramid (`copy_texture_to_texture`, the surface gets `COPY_SRC`
+where `surface_caps.usages` has it), builds only the levels its frost reads (half size each, at most 7), and draws
+its materials, which read any blur radius from that one pyramid. The pass ends before a capture and resumes with
+`LoadOp::Load`. A batch whose capture holds what it held last frame (a hash of the primitives drawn under it, draw
+order left out) reuses its pyramid and draws inside the pass: no split, no copy, no blur. A surface without
+`COPY_SRC` (GL, WebGL2) draws frames that capture off screen and blits them on at the end (the source's plain mode).
+Pyramids, the off-screen frame and the uniform buffer persist across frames and grow only.
+
+Depth: the opaque-quad prepass stops at the first capture (`GlobalParams.opaque_cut`, which was padding); opaque
+quads from there on draw in their batches. So nothing painted over a backdrop is in the frame it captures, and
+nothing drawn after a capture can be hidden by a prepass quad: the resumed pass clears depth and never stores it.
+
+`WgpuRenderer::gpu_tier` reports the adapter's tier (one table: Vulkan, Metal, Direct3D 12 and WebGPU draw Full;
+GL, WebGL2 and software adapters draw Blur); the Linux, web and Android windows report it, so their backdrops draw.
+
+Also fixes upstream's transport choice on GL: a device without `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED` (the Android
+emulator's GLES 3.1) can't bind `array<PathTile>` (56 bytes), so `path_tiles` failed validation and paths didn't
+draw; such a device now carries instance data in a texture, as WebGL2 does (`texture_instance_data` in
+`wgpu_context.rs`).
+
+Tests: `gpui::material_goldens` (test-support) holds the golden scenes and the ΔE comparison every renderer's
+golden rows share (Metal and Direct3D 11 too); the images are in Parallax's `goldens/material/`. gpui_wgpu's rows:
+golden rows, indirect frame equals copied frame, an opaque quad above glass does not bleed, a pyramid is reused only
+while nothing under it changes, both transports' shaders validate, record size, GPU tier table, the transport table, and
+backdrop.rs's pure tables (levels, capture rect, reuse, pyramid size).
+
+Why a patch: the renderer's pass loop, its surface configuration and its quad prepass are gpui_wgpu's own; no
+crate can end its render pass. New code is in new files; upstream files get small hooks.
+
+Upstream: not filed (patch rule 14). Docs: docs/material-wgpu.md, docs/material-goldens.md.
+
+diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
+index 6785e89..fd24577 100644
+--- a/gpui-pre-linux/src/linux/wayland/window.rs
++++ b/gpui-pre-linux/src/linux/wayland/window.rs
+@@ -2291,6 +2291,13 @@ impl PlatformWindow for WaylandWindow {
+         self.borrow().renderer.as_ref()?.gpu_specs()
+     }
+ 
++    fn gpu_tier(&self) -> gpui::GpuTier {
++        self.borrow()
++            .renderer
++            .as_ref()
++            .map_or(gpui::GpuTier::None, |renderer| renderer.gpu_tier())
++    }
++
+     fn play_system_bell(&self) {
+         let state = self.borrow();
+         let surface = if state.surface_state.toplevel().is_some() {
+diff --git a/gpui-pre-linux/src/linux/x11/window.rs b/gpui-pre-linux/src/linux/x11/window.rs
+index bcfa3c7..e6d20ef 100644
+--- a/gpui-pre-linux/src/linux/x11/window.rs
++++ b/gpui-pre-linux/src/linux/x11/window.rs
+@@ -2011,6 +2011,15 @@ impl PlatformWindow for X11Window {
+         self.0.state.borrow().renderer.as_ref()?.gpu_specs()
+     }
+ 
++    fn gpu_tier(&self) -> gpui::GpuTier {
++        self.0
++            .state
++            .borrow()
++            .renderer
++            .as_ref()
++            .map_or(gpui::GpuTier::None, |renderer| renderer.gpu_tier())
++    }
++
+     fn play_system_bell(&self) {
+         // Volume 0% means don't increase or decrease from system volume
+         let _ = self.0.xcb.bell(0);
+diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+index a5bff38..abe01a8 100644
+--- a/gpui-pre-web/src/window.rs
++++ b/gpui-pre-web/src/window.rs
+@@ -1227,6 +1227,10 @@ impl PlatformWindow for WebWindow {
+         self.inner.state.borrow().renderer.gpu_specs()
+     }
+ 
++    fn gpu_tier(&self) -> gpui::GpuTier {
++        self.inner.state.borrow().renderer.gpu_tier()
++    }
++
+     /// Puts the IME mirror on the caret, so a desktop IME's candidate window
+     /// opens there (Flutter's `placeElement`). Not mid-composition (Flutter's
+     /// `updateElementPlacement`: moving a composing element disturbs the IME),
+diff --git a/gpui-pre-wgpu/src/shaders.wgsl b/gpui-pre-wgpu/src/shaders.wgsl
+index 8dd2d02..2863436 100644
+--- a/gpui-pre-wgpu/src/shaders.wgsl
++++ b/gpui-pre-wgpu/src/shaders.wgsl
+@@ -84,7 +84,9 @@ struct GlobalParams {
+     depth_scale: f32,
+     quad_count: u32,
+     premultiplied_alpha: u32,
+-    pad: u32,
++    // Opaque quads from here on are drawn in their batches, not by the prepass: a backdrop captures the frame
++    // there, and must not see a quad painted over it (patch 0151).
++    opaque_cut: u32,
+ }
+ 
+ struct GammaParams {
+@@ -574,7 +576,7 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
+     let quad = load_quad(instance_id);
+ 
+     var out = QuadVarying();
+-    if (is_opaque_rectangle(quad)) {
++    if (is_opaque_rectangle(quad) && instance_id < globals.opaque_cut) {
+         out.position = CULLED_POSITION;
+         return out;
+     }
+@@ -974,7 +976,7 @@ fn vs_opaque_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
+     let quad = load_quad(quad_id);
+ 
+     var out = OpaqueQuadVarying();
+-    if (!is_opaque_rectangle(quad)) {
++    if (!is_opaque_rectangle(quad) || quad_id >= globals.opaque_cut) {
+         out.position = CULLED_POSITION;
+         return out;
+     }
+diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
+new file mode 100644
+index 0000000..a8c7372
+--- /dev/null
++++ b/gpui-pre-wgpu/src/shaders_material.wgsl
+@@ -0,0 +1,329 @@
++// --- backdrop materials --- //
++
++// Ported from the owner's glass shader (private) @ 8bba8d9 (`shader.ts`: the build and glass modes, `sdgBox`,
++// `bend`, `hit`, `tent`, `back`, `finish`; `engine.ts`: the pyramid); the Parallax owner's own code, contributed
++// under Apache-2.0. Concatenated after `shaders.wgsl` and an instance transport (`shaders_material_storage.wgsl` or
++// `shaders_material_webgl.wgsl`), so it reuses GPUI's globals, colour and clipping helpers.
++//
++// What changed from the source: one pane per instance (groups, layers, ink, shapes, water, damage, pulses and touch
++// light are later work), per-corner radii, lengths in device pixels, no shadow (GPUI draws box shadows), the
++// pyramid is captured from the frame drawn so far rather than painted once, grain hashes the pixel with integers
++// (`pcg2d`) so every backend draws the same grain, `luminosity` is new, and the plain mode is the blit of an
++// indirect frame.
++//
++// Lengths are device pixels, y down. The material's four rows are the source's pane rows, reordered:
++//   shape   bezel, curve, depth, soft
++//   optics  ior, dispersion, gap, frost
++//   show    milk, stain, saturation, luminosity
++//   finish  grain, edge, shine, opacity
++
++struct MaterialRow {
++    x: f32,
++    y: f32,
++    z: f32,
++    w: f32,
++}
++
++// `PaintBackdrop` as the scene holds it (152 bytes; `material.rs` pins the layout).
++struct Backdrop {
++    order: u32,
++    // The tier in the low half, the corner shape in the high half.
++    tier_shape: u32,
++    bounds: Bounds,
++    content_mask: Bounds,
++    corner_radii: Corners,
++    shape: MaterialRow,
++    optics: MaterialRow,
++    show: MaterialRow,
++    finish: MaterialRow,
++    tint: Hsla,
++    fallback: Hsla,
++}
++
++// Where the pyramid sits in the frame and how much of it holds the capture. For the build mode it describes the
++// level read.
++struct BackdropCapture {
++    // Frame pixel of the pyramid's first texel.
++    origin: vec2<f32>,
++    // Texture size of level 0 (the material) or of the level read (build).
++    size: vec2<f32>,
++    // Captured texels at that level; nothing past them is read.
++    valid: vec2<f32>,
++    // Levels built below level 0.
++    max_lod: f32,
++    pad: f32,
++}
++
++@group(2) @binding(0) var t_pyramid: texture_2d<f32>;
++@group(2) @binding(1) var s_pyramid: sampler;
++@group(2) @binding(2) var<uniform> capture: BackdropCapture;
++
++const MATERIAL_TIER_FULL: u32 = 2u;
++// The light every pane shares (the source's default `lightDir`).
++const LIGHT_DIRECTION: vec2<f32> = vec2<f32>(-0.5, -0.86);
++const LUMA: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
++
++struct BackdropVarying {
++    @builtin(position) position: vec4<f32>,
++    // Centre and half size of the pane.
++    @location(0) @interpolate(flat) rect: vec4<f32>,
++    @location(1) @interpolate(flat) radii: vec4<f32>,
++    @location(2) @interpolate(flat) shape: vec4<f32>,
++    @location(3) @interpolate(flat) optics: vec4<f32>,
++    @location(4) @interpolate(flat) show: vec4<f32>,
++    @location(5) @interpolate(flat) finish: vec4<f32>,
++    @location(6) @interpolate(flat) tint: vec4<f32>,
++    @location(7) @interpolate(flat) tier: u32,
++}
++
++fn row(r: MaterialRow) -> vec4<f32> {
++    return vec4<f32>(r.x, r.y, r.z, r.w);
++}
++
++// Both transports hand over the records as 16-byte texels (`backdrop_texel`); a record is 38 words from word
++// `instance_id * 38`, so it starts on a texel or half way into one.
++fn load_backdrop(instance_id: u32) -> Backdrop {
++    let first = instance_id * 38u;
++    var texels: array<vec4<u32>, 11>;
++    for (var i = 0u; i < 11u; i++) {
++        texels[i] = backdrop_texel(first / 4u + i);
++    }
++    var w: array<u32, 38>;
++    for (var n = 0u; n < 38u; n++) {
++        let word = first % 4u + n;
++        w[n] = texels[word / 4u][word % 4u];
++    }
++    var f: array<f32, 38>;
++    for (var n = 0u; n < 38u; n++) {
++        f[n] = bitcast<f32>(w[n]);
++    }
++    return Backdrop(
++        w[0],
++        w[1],
++        Bounds(vec2<f32>(f[2], f[3]), vec2<f32>(f[4], f[5])),
++        Bounds(vec2<f32>(f[6], f[7]), vec2<f32>(f[8], f[9])),
++        Corners(f[10], f[11], f[12], f[13]),
++        MaterialRow(f[14], f[15], f[16], f[17]),
++        MaterialRow(f[18], f[19], f[20], f[21]),
++        MaterialRow(f[22], f[23], f[24], f[25]),
++        MaterialRow(f[26], f[27], f[28], f[29]),
++        Hsla(f[30], f[31], f[32], f[33]),
++        Hsla(f[34], f[35], f[36], f[37]),
++    );
++}
++
++@vertex
++fn vs_backdrop(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> BackdropVarying {
++    let backdrop = load_backdrop(instance_id);
++    let unit_vertex = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
++    let clipped = clip_to_mask(unit_vertex, backdrop.bounds, backdrop.content_mask);
++
++    var out = BackdropVarying();
++    out.position = to_device_position_impl(clipped.position);
++    let half_size = backdrop.bounds.size * 0.5;
++    out.rect = vec4<f32>(backdrop.bounds.origin + half_size, half_size);
++    let r = backdrop.corner_radii;
++    out.radii = vec4<f32>(r.top_left, r.top_right, r.bottom_right, r.bottom_left);
++    out.shape = row(backdrop.shape);
++    out.optics = row(backdrop.optics);
++    out.show = row(backdrop.show);
++    out.finish = row(backdrop.finish);
++    out.tint = hsla_to_rgba(backdrop.tint);
++    out.tier = backdrop.tier_shape & 0xffffu;
++    return out;
++}
++
++// Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra.
++fn sdg_box(p: vec2<f32>, b: vec2<f32>, radius: f32) -> vec3<f32> {
++    let r = min(radius, min(b.x, b.y));
++    let w = abs(p) - (b - r);
++    let s = select(vec2<f32>(1.0), vec2<f32>(-1.0), p < vec2<f32>(0.0));
++    let g = max(w.x, w.y);
++    let q = max(w, vec2<f32>(0.0));
++    let l = length(q);
++    if (g > 0.0) {
++        return vec3<f32>(l - r, s * q / l);
++    }
++    return vec3<f32>(g - r, s * select(vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), w.x > w.y));
++}
++
++// Snell at the curved top face, then at the flat back face, then straight through the air gap.
++fn bend(n: vec3<f32>, ior: f32, thick: f32, gap: f32) -> vec2<f32> {
++    let r1 = refract(vec3<f32>(0.0, 0.0, -1.0), n, 1.0 / ior);
++    var dir = r1.xy / max(-r1.z, 0.2);
++    let off = dir * thick;
++    let r2 = refract(r1, vec3<f32>(0.0, 0.0, 1.0), ior);
++    if (r2.z < 0.0) {
++        dir = r2.xy / max(-r2.z, 0.2);
++    }
++    return off + dir * gap;
++}
++
++// Integer hash of a pixel (pcg2d, Jarzynski and Olano, "Hash Functions for GPU Rendering", JCGT 2020): the same
++// grain on every backend, where the source's `fract(sin(..))` depends on the GPU's sine.
++fn grain_noise(p: vec2<f32>) -> vec2<f32> {
++    var v = vec2<u32>(vec2<i32>(floor(p))) * 1664525u + 1013904223u;
++    v.x += v.y * 1664525u;
++    v.y += v.x * 1664525u;
++    v = v ^ (v >> vec2<u32>(16u));
++    v.x += v.y * 1664525u;
++    v.y += v.x * 1664525u;
++    v = v ^ (v >> vec2<u32>(16u));
++    return vec2<f32>(v >> vec2<u32>(8u)) / 16777216.0;
++}
++
++// One level of the pyramid at frame pixel `q`, never past what was captured.
++fn pyramid_level(q: vec2<f32>, level: f32) -> vec3<f32> {
++    let scale = exp2(level);
++    let valid = ceil(capture.valid / scale);
++    let p = clamp((q - capture.origin) / scale, vec2<f32>(0.5), valid - 0.5);
++    return textureSampleLevel(t_pyramid, s_pyramid, p * scale / capture.size, level).rgb;
++}
++
++// Frost reads the pyramid: a 4-tap tent on the two nearest levels.
++fn tent(q: vec2<f32>, level: f32) -> vec3<f32> {
++    let t = exp2(level) * 0.75;
++    return (pyramid_level(q + t, level) + pyramid_level(q - t, level)
++        + pyramid_level(q + vec2<f32>(t, -t), level) + pyramid_level(q + vec2<f32>(-t, t), level)) * 0.25;
++}
++
++// Grain nudges each pixel's sample point, which reads as a sanded surface and costs one hash.
++fn back(q: vec2<f32>, blur: f32, grain: f32, px: vec2<f32>) -> vec3<f32> {
++    if (blur < 0.5) {
++        return pyramid_level(q, 0.0);
++    }
++    let jittered = q + (grain_noise(px) - 0.5) * blur * grain * 0.8;
++    let lod = clamp(log2(blur) - 0.9, 0.0, capture.max_lod - 1.0);
++    let l = floor(lod);
++    return mix(tent(jittered, l), tent(jittered, l + 1.0), lod - l);
++}
++
++@fragment
++fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
++    let p = input.position.xy;
++    let local = p - input.rect.xy;
++    let radius = pick_corner_radius(local, Corners(input.radii.x, input.radii.y, input.radii.z, input.radii.w));
++    let dg = sdg_box(local, input.rect.zw, radius);
++    let d = dg.x;
++    let g = dg.yz;
++    let cov = clamp(0.5 - d, 0.0, 1.0);
++    if (cov <= 0.0) {
++        return vec4<f32>(0.0);
++    }
++
++    let bezel = input.shape.x;
++    let curve = input.shape.y;
++    let depth = input.shape.z;
++    let soft = input.shape.w;
++    let ior = input.optics.x;
++    let dispersion = input.optics.y;
++    let gap = input.optics.z;
++    let frost = input.optics.w;
++    let milk = input.show.x;
++    let stain = input.show.y;
++    let saturation = input.show.z;
++    let luminosity = input.show.w;
++    let grain = input.finish.x;
++    let edge = input.finish.y;
++    let shine = input.finish.z;
++    let opacity = input.finish.w;
++    let tint = input.tint.rgb;
++
++    var offset_r = vec2<f32>(0.0);
++    var offset_g = vec2<f32>(0.0);
++    var offset_b = vec2<f32>(0.0);
++    var dim = 0.0;
++    var add = vec3<f32>(0.0);
++    if (input.tier == MATERIAL_TIER_FULL) {
++        // Height profile across the bezel, flat beyond it. A circular arc meets the flat top abruptly and bends
++        // light across its whole width. A squircle, y = (1 - (1 - x)^4)^(1/4), stays nearly flat for most of the
++        // bezel and turns only at the very edge, so the lensing reads as a thin line.
++        let s = max(-d, 0.0);
++        let bz = max(bezel, 1.0);
++        let t = clamp(s / bz, 0.0, 1.0);
++        let u = 1.0 - t;
++        let kk = max(curve, 1.002);
++        let root = sqrt(kk * kk - u * u);
++        let sq = pow(max(1.0 - u * u * u * u, 1e-4), 0.25);
++        let height = bz * mix(root - sqrt(kk * kk - 1.0), sq, soft);
++        let tilt = g * mix(u / root, min(u * u * u / (sq * sq * sq), 6.0), soft) * step(t, 0.9999);
++
++        let n = normalize(vec3<f32>(tilt, 1.0));
++        let thick = height + depth;
++        offset_g = bend(n, ior, thick, gap);
++        // Frost hides colour fringes, so a frosted pane bends all three channels together and samples once.
++        let split = dispersion > 0.0 && frost < 3.0;
++        offset_r = select(offset_g, bend(n, ior - dispersion, thick, gap), split);
++        offset_b = select(offset_g, bend(n, ior + dispersion, thick, gap), split);
++        // The dark rim: a hairline hugging the edge and a faint falloff inside it, for separation on pale backdrops.
++        dim = edge * (0.42 * exp(-s / 1.3) + 0.1 * exp(-s / (bz * 0.5 + 3.0)));
++
++        // The same normal lights the rim: two glints, a hairline on the edge, and a little Fresnel.
++        let ld = normalize(LIGHT_DIRECTION);
++        let h1 = normalize(vec3<f32>(ld * 0.55, 2.0));
++        let h2 = normalize(vec3<f32>(-ld * 0.55, 2.0));
++        // A wide dome turns slowly, so it needs a tighter glint.
++        let gloss = 90.0 * max(1.0, bz / 24.0);
++        let sp = pow(max(dot(n, h1), 0.0), gloss) + 0.25 * pow(max(dot(n, h2), 0.0), gloss);
++        // A soft bezel trades the broad glint for a brighter hairline that is strongest facing the light and
++        // facing away from it, and nearly gone on the sides between.
++        let facing = dot(g, ld);
++        let along = facing * facing;
++        let line = (1.0 - smoothstep(0.0, mix(1.8, 2.2, soft), s))
++            * mix(0.25 + 0.75 * along, 0.05 + 1.7 * along * along, soft);
++        let rim = max(1.0 - n.z, 0.0);
++        let fresnel = rim * rim * rim * 0.3;
++        add = vec3<f32>(shine * (sp * mix(0.9, 0.22, soft) + line * 0.55 + fresnel * mix(1.0, 0.35, soft)));
++    }
++
++    var c: vec3<f32>;
++    if (all(offset_r == offset_b)) {
++        c = back(p + offset_g, frost, grain, p);
++    } else {
++        c = vec3<f32>(
++            back(p + offset_r, frost, grain, p).r,
++            back(p + offset_g, frost, grain, p).g,
++            back(p + offset_b, frost, grain, p).b,
++        );
++    }
++
++    // finish: saturation, then the tint's brightness (an acrylic's luminosity), milk, stain and the dark rim.
++    c = mix(vec3<f32>(dot(c, LUMA)), c, saturation);
++    c = clamp(c + (dot(tint, LUMA) - dot(c, LUMA)) * luminosity, vec3<f32>(0.0), vec3<f32>(1.0));
++    c = mix(c, tint, milk) * (1.0 - dim);
++    // Stained glass filters light.
++    c = c * mix(vec3<f32>(1.0), tint, stain * cov) + add;
++    return blend_color(vec4<f32>(c, 1.0), cov * opacity);
++}
++
++// --- backdrop pyramid and indirect frame --- //
++
++@vertex
++fn vs_backdrop_fullscreen(@builtin(vertex_index) vertex_id: u32) -> @builtin(position) vec4<f32> {
++    let corner = vec2<f32>(f32((vertex_id << 1u) & 2u), f32(vertex_id & 2u));
++    return vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
++}
++
++// One step of the blur pyramid: a Dual Kawase downsample of the level above, read at its texel corners. `capture`
++// describes the level read.
++@fragment
++fn fs_backdrop_build(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
++    let centre = position.xy * 2.0;
++    var c = build_tap(centre) * 4.0;
++    c += build_tap(centre + vec2<f32>(1.0, 1.0));
++    c += build_tap(centre - vec2<f32>(1.0, 1.0));
++    c += build_tap(centre + vec2<f32>(1.0, -1.0));
++    c += build_tap(centre + vec2<f32>(-1.0, 1.0));
++    return vec4<f32>(c / 8.0, 1.0);
++}
++
++fn build_tap(p: vec2<f32>) -> vec3<f32> {
++    let clamped = clamp(p, vec2<f32>(0.5), capture.valid - 0.5);
++    return textureSampleLevel(t_pyramid, s_pyramid, clamped / capture.size, 0.0).rgb;
++}
++
++// The source's plain mode: the frame drawn off screen, one fetch per pixel, onto the window's surface.
++@fragment
++fn fs_backdrop_blit(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
++    return textureLoad(t_pyramid, vec2<i32>(position.xy), 0);
++}
+diff --git a/gpui-pre-wgpu/src/shaders_material_storage.wgsl b/gpui-pre-wgpu/src/shaders_material_storage.wgsl
+new file mode 100644
+index 0000000..bbd2fce
+--- /dev/null
++++ b/gpui-pre-wgpu/src/shaders_material_storage.wgsl
+@@ -0,0 +1,8 @@
++// Backdrop materials over the storage-buffer transport (see `shaders_storage.wgsl`). The records are read as 16-byte
++// texels: a 152-byte struct would break GLES devices without `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED`.
++
++@group(1) @binding(0) var<storage, read> b_backdrop_texels: array<vec4<u32>>;
++
++fn backdrop_texel(index: u32) -> vec4<u32> {
++    return b_backdrop_texels[index];
++}
+diff --git a/gpui-pre-wgpu/src/shaders_material_webgl.wgsl b/gpui-pre-wgpu/src/shaders_material_webgl.wgsl
+new file mode 100644
+index 0000000..97d75b0
+--- /dev/null
++++ b/gpui-pre-wgpu/src/shaders_material_webgl.wgsl
+@@ -0,0 +1,5 @@
++// Backdrop materials over the texture transport (see `shaders_webgl.wgsl`).
++
++fn backdrop_texel(index: u32) -> vec4<u32> {
++    return fetch_instance_texel(index, textureDimensions(t_instances).x);
++}
+diff --git a/gpui-pre-wgpu/src/wgpu_context.rs b/gpui-pre-wgpu/src/wgpu_context.rs
+index 92e1140..c2aed03 100644
+--- a/gpui-pre-wgpu/src/wgpu_context.rs
++++ b/gpui-pre-wgpu/src/wgpu_context.rs
+@@ -739,13 +739,10 @@ impl WgpuContext {
+     }
+ 
+     fn requires_texture_instance_data(adapter: &wgpu::Adapter) -> bool {
+-        if adapter.get_info().backend != wgpu::Backend::Gl {
+-            return false;
+-        }
+-        !adapter
+-            .get_downlevel_capabilities()
+-            .flags
+-            .contains(wgpu::DownlevelFlags::VERTEX_STORAGE | wgpu::DownlevelFlags::FRAGMENT_STORAGE)
++        texture_instance_data(
++            adapter.get_info().backend,
++            adapter.get_downlevel_capabilities().flags,
++        )
+     }
+ 
+     pub fn supports_dual_source_blending(&self) -> bool {
+@@ -785,9 +782,52 @@ fn parse_pci_id(id: &str) -> anyhow::Result<u32> {
+     u32::from_str_radix(id, 16).context("parsing PCI ID as hex")
+ }
+ 
++/// Whether instance data travels in a texture instead of storage buffers. GL needs storage in both stages, and
++/// binding sizes that aren't a multiple of 16 bytes: `PathTile` is 56 bytes, so without
++/// `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED` (ANGLE on SwiftShader, the Android emulator's GLES) the `path_tiles`
++/// pipeline fails validation and paths don't draw. Every other backend has both.
++fn texture_instance_data(backend: wgpu::Backend, flags: wgpu::DownlevelFlags) -> bool {
++    let storage = wgpu::DownlevelFlags::VERTEX_STORAGE
++        | wgpu::DownlevelFlags::FRAGMENT_STORAGE
++        | wgpu::DownlevelFlags::BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED;
++    backend == wgpu::Backend::Gl && !flags.contains(storage)
++}
++
+ #[cfg(test)]
+ mod tests {
+-    use super::{DeviceErrorState, parse_pci_id};
++    use super::{DeviceErrorState, parse_pci_id, texture_instance_data};
++    use wgpu::{Backend, DownlevelFlags};
++
++    #[test]
++    fn instance_data_transport() {
++        let storage = DownlevelFlags::VERTEX_STORAGE | DownlevelFlags::FRAGMENT_STORAGE;
++        let unaligned = DownlevelFlags::BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED;
++        // (name, backend, downlevel flags, texture transport). One row per flag GL needs, plus another backend.
++        let rows = [
++            (
++                "GL with storage and unaligned bindings",
++                Backend::Gl,
++                storage | unaligned,
++                false,
++            ),
++            ("GL without storage (WebGL2)", Backend::Gl, unaligned, true),
++            (
++                "GL without unaligned bindings (the emulator's GLES 3.1)",
++                Backend::Gl,
++                storage,
++                true,
++            ),
++            (
++                "Vulkan, whatever its flags",
++                Backend::Vulkan,
++                DownlevelFlags::empty(),
++                false,
++            ),
++        ];
++        for (name, backend, flags, expected) in rows {
++            assert_eq!(texture_instance_data(backend, flags), expected, "{name}");
++        }
++    }
+ 
+     #[test]
+     fn device_errors_are_observed_independently() {
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
+index fbfcbee..62c572b 100644
+--- a/gpui-pre-wgpu/src/wgpu_renderer.rs
++++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
+@@ -17,6 +17,7 @@ use std::ops::Range;
+ use std::rc::Rc;
+ use std::sync::Arc;
+ 
++mod backdrop;
+ mod native_view_hole;
+ pub use native_view_hole::{NativeViewSupport, NativeViewsUnsupported};
+ 
+@@ -73,7 +74,8 @@ struct GlobalParams {
+     depth_scale: f32,
+     quad_count: u32,
+     premultiplied_alpha: u32,
+-    pad: u32,
++    /// Where the opaque prepass stops (`backdrop::FramePlan::opaque_cut`).
++    opaque_cut: u32,
+ }
+ 
+ const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+@@ -181,6 +183,16 @@ struct InstanceBindings {
+     polychrome_sprites: InstanceBinding,
+     /// Only for a scene that paints native views.
+     native_view_holes: Option<InstanceBinding>,
++    /// Only for a scene that paints backdrops.
++    backdrops: Option<InstanceBinding>,
++}
++
++/// The texture a frame is drawn into. A backdrop copies from it when `copyable`; otherwise the frame is drawn off
++/// screen and blitted onto it.
++struct RenderTarget<'a> {
++    texture: &'a wgpu::Texture,
++    view: &'a wgpu::TextureView,
++    copyable: bool,
+ }
+ 
+ struct WgpuBindGroupLayouts {
+@@ -243,6 +255,8 @@ struct WgpuRendererCore {
+     /// [`WgpuRenderer::set_native_view_hole_inset`]. A new core (device recovery) starts at
+     /// none; the platform sets it again each frame.
+     native_view_hole_inset: ScaledPixels,
++    /// Draws backdrop materials (patch 0151).
++    backdrops: backdrop::BackdropRenderer,
+     /// Read by the headless renderer to create its render target.
+     #[cfg(all(
+         not(target_family = "wasm"),
+@@ -491,7 +505,10 @@ impl WgpuRenderer {
+         }
+ 
+         let surface_config = wgpu::SurfaceConfiguration {
+-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
++            // Backdrop materials copy from the frame where the surface allows it, and draw frames off screen
++            // where it doesn't (patch 0151).
++            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
++                | (surface_caps.usages & wgpu::TextureUsages::COPY_SRC),
+             format: surface_format,
+             color_space: wgpu::SurfaceColorSpace::Auto,
+             width: clamped_width.max(1),
+@@ -1145,6 +1162,15 @@ impl WgpuRenderer {
+ 
+     /// Returns `None` once GPU resources have been released by `destroy` or a pending
+     /// device recovery.
++    /// What this renderer draws of a backdrop material: everything on Vulkan, Metal, Direct3D 12 and WebGPU, blur
++    /// on GL, WebGL2 and software adapters.
++    pub fn gpu_tier(&self) -> gpui::GpuTier {
++        self.core()
++            .map_or(gpui::GpuTier::None, |core| {
++                gpu_tier(core.adapter_info.device_type, core.adapter_info.backend)
++            })
++    }
++
+     pub fn gpu_specs(&self) -> Option<GpuSpecs> {
+         let adapter_info = &self.core()?.adapter_info;
+         Some(GpuSpecs {
+@@ -1243,7 +1269,15 @@ impl WgpuRenderer {
+         let frame_view = frame
+             .texture
+             .create_view(&wgpu::TextureViewDescriptor::default());
+-        if let Err(error) = core.render_frame(scene, &frame_view, size, wgpu::Color::TRANSPARENT) {
++        let target = RenderTarget {
++            texture: &frame.texture,
++            view: &frame_view,
++            copyable: self
++                .surface_config
++                .usage
++                .contains(wgpu::TextureUsages::COPY_SRC),
++        };
++        if let Err(error) = core.render_frame(scene, target, size, wgpu::Color::TRANSPARENT) {
+             log::error!("{error:#}");
+             return false;
+         }
+@@ -1384,6 +1418,7 @@ impl WgpuRendererCore {
+             adapter_info: context.adapter.get_info(),
+             depth_texture: None,
+             native_view_hole_inset: ScaledPixels(0.),
++            backdrops: backdrop::BackdropRenderer::default(),
+             #[cfg(all(
+                 not(target_family = "wasm"),
+                 any(test, feature = "bench-support", feature = "test-support")
+@@ -1429,7 +1464,7 @@ impl WgpuRendererCore {
+     fn render_frame(
+         &mut self,
+         scene: &Scene,
+-        target_view: &wgpu::TextureView,
++        target: RenderTarget<'_>,
+         size: Size<DevicePixels>,
+         clear_color: wgpu::Color,
+     ) -> Result<wgpu::SubmissionIndex> {
+@@ -1459,7 +1494,7 @@ impl WgpuRendererCore {
+             bytemuck::bytes_of(&gamma_params),
+         );
+ 
+-        self.record_frame(scene, target_view, size, clear_color)
++        self.record_frame(scene, target, size, clear_color)
+             .inspect_err(|_| {
+                 // Queue writes are staged before encoding; flush them even if the frame fails.
+                 self.resources.queue.submit(std::iter::empty());
+@@ -1469,7 +1504,7 @@ impl WgpuRendererCore {
+     fn record_frame(
+         &mut self,
+         scene: &Scene,
+-        frame_view: &wgpu::TextureView,
++        target: RenderTarget<'_>,
+         size: Size<DevicePixels>,
+         clear_color: wgpu::Color,
+     ) -> Result<wgpu::SubmissionIndex> {
+@@ -1489,14 +1524,30 @@ impl WgpuRendererCore {
+                 )
+             })?;
+         let depth_scale = quad_depth_scale(scene.quads.len());
++        let premultiplied_alpha = self.resources().pipelines.premultiplied_alpha;
++        let plan = self.backdrops.prepare(
++            &backdrop::Shared {
++                device: &self.resources.device,
++                queue: &self.resources.queue,
++                globals_layout: &self.resources.bind_group_layouts.globals,
++                instances_layout: &self.resources.bind_group_layouts.instances,
++                uses_texture_instance_data: self.uses_texture_instance_data,
++                format: target.texture.format(),
++                premultiplied_alpha,
++            },
++            scene,
++            size,
++            target.copyable,
++            clear_color,
++        );
+         let globals = GlobalParams {
+             viewport_size: [size.width.0 as f32, size.height.0 as f32],
+             path_paint_base: instance_bindings.path_tiles.paint_base,
+             path_curve_base: instance_bindings.path_tiles.curve_base,
+             depth_scale,
+             quad_count: scene.quads.len() as u32,
+-            premultiplied_alpha: self.resources().pipelines.premultiplied_alpha as u32,
+-            pad: 0,
++            premultiplied_alpha: premultiplied_alpha as u32,
++            opaque_cut: plan.opaque_cut,
+         };
+         self.resources().queue.write_buffer(
+             &self.resources().globals_buffer,
+@@ -1522,28 +1573,15 @@ impl WgpuRendererCore {
+                     label: Some("main_encoder"),
+                 });
+ 
++        // A frame whose backdrops capture from a surface that can't be copied is drawn off screen.
++        let frame_view = self.backdrops.indirect_view().unwrap_or(target.view);
+         {
+-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+-                label: Some("main_pass"),
+-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+-                    view: frame_view,
+-                    resolve_target: None,
+-                    ops: wgpu::Operations {
+-                        load: wgpu::LoadOp::Clear(clear_color),
+-                        store: wgpu::StoreOp::Store,
+-                    },
+-                    depth_slice: None,
+-                })],
+-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+-                    view: depth_view,
+-                    depth_ops: Some(wgpu::Operations {
+-                        load: wgpu::LoadOp::Clear(0.0),
+-                        store: wgpu::StoreOp::Discard,
+-                    }),
+-                    stencil_ops: None,
+-                }),
+-                ..Default::default()
+-            });
++            let mut pass = begin_frame_pass(
++                &mut encoder,
++                frame_view,
++                depth_view,
++                wgpu::LoadOp::Clear(clear_color),
++            );
+             pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
+ 
+             self.draw_instances(
+@@ -1557,6 +1595,7 @@ impl WgpuRendererCore {
+             let viewport_height = size.height.0 as f32;
+             let mut quad_cursor: u32 = 0;
+             let mut path_tile_cursor = 0;
++            let mut backdrop_step = 0;
+             for batch in scene.batches() {
+                 // Quad shaders assign each quad its own depth.
+                 // In every other batch type, the depth is fixed to the position of the quad cursor.
+@@ -1655,14 +1694,41 @@ impl WgpuRendererCore {
+                             self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
+                         }
+                     }
+-                    // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
+-                    // holds none for this renderer.
+-                    PrimitiveBatch::Backdrops(_) => {}
++                    // A backdrop reads what was drawn before it: the pass ends there for its capture and
++                    // resumes. Nothing drawn after it is behind a prepass quad (the prepass stopped at the first
++                    // capture), so the resumed pass starts its depth over.
++                    PrimitiveBatch::Backdrops(range) => {
++                        let step = backdrop_step;
++                        backdrop_step += 1;
++                        if self.backdrops.captures(step) {
++                            drop(pass);
++                            self.backdrops.capture(&mut encoder, step, target.texture);
++                            pass = begin_frame_pass(
++                                &mut encoder,
++                                frame_view,
++                                depth_view,
++                                wgpu::LoadOp::Load,
++                            );
++                            pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
++                            pass.set_viewport(
++                                0.0,
++                                0.0,
++                                viewport_width,
++                                viewport_height,
++                                minimum_depth,
++                                maximum_depth,
++                            );
++                        }
++                        if let Some(instances) = &instance_bindings.backdrops {
++                            self.backdrops.draw(&mut pass, step, instances, instance_range(range));
++                        }
++                    }
+                     // Kinds newer than this renderer draw nothing.
+                     _ => {}
+                 }
+             }
+         }
++        self.backdrops.blit(&mut encoder, target.view);
+ 
+         let submission = self
+             .resources()
+@@ -1752,6 +1818,15 @@ impl WgpuRendererCore {
+                     &native_view_hole::holes(&scene.native_views, self.native_view_hole_inset),
+                 )?)
+             },
++            backdrops: if scene.backdrops.is_empty() {
++                None
++            } else {
++                Some(self.write_instance_binding(
++                    "backdrops_bind_group",
++                    instance_offset,
++                    &scene.backdrops,
++                )?)
++            },
+         })
+     }
+ 
+@@ -2400,6 +2475,9 @@ pub struct WgpuHeadlessRenderer {
+     core: WgpuRendererCore,
+     render_target: Option<HeadlessRenderTarget>,
+     observed_error_generation: u64,
++    /// Whether backdrops copy from the render target, as from a copyable surface. Tests clear it to draw the
++    /// frames off screen, as on a surface that can't be copied.
++    copyable: bool,
+ }
+ 
+ #[cfg(all(
+@@ -2425,6 +2503,7 @@ impl WgpuHeadlessRenderer {
+             core,
+             render_target: None,
+             observed_error_generation,
++            copyable: true,
+         })
+     }
+ 
+@@ -2494,14 +2573,17 @@ impl WgpuHeadlessRenderer {
+             wgpu::CompositeAlphaMode::Opaque,
+             scene.native_views_attached,
+         );
+-        let view = self
++        let render_target = self
+             .render_target
+             .as_ref()
+-            .ok_or_else(|| anyhow::anyhow!("Headless render target was not created"))?
+-            .view
+-            .clone();
++            .ok_or_else(|| anyhow::anyhow!("Headless render target was not created"))?;
++        let target = RenderTarget {
++            texture: &render_target.texture,
++            view: &render_target.view,
++            copyable: self.copyable,
++        };
+         self.core
+-            .render_frame(scene, &view, size, wgpu::Color::BLACK)?;
++            .render_frame(scene, target, size, wgpu::Color::BLACK)?;
+         Ok(())
+     }
+ 
+@@ -2640,6 +2722,53 @@ impl gpui::PlatformHeadlessRenderer for WgpuHeadlessRenderer {
+     }
+ }
+ 
++/// Begins the frame's render pass: cleared for the first, loading what was drawn for one resumed after a backdrop's
++/// capture. Depth is never kept between passes (see the `Backdrops` arm of `record_frame`).
++fn begin_frame_pass<'encoder>(
++    encoder: &'encoder mut wgpu::CommandEncoder,
++    view: &wgpu::TextureView,
++    depth_view: &wgpu::TextureView,
++    load: wgpu::LoadOp<wgpu::Color>,
++) -> wgpu::RenderPass<'encoder> {
++    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++        label: Some("main_pass"),
++        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++            view,
++            resolve_target: None,
++            ops: wgpu::Operations {
++                load,
++                store: wgpu::StoreOp::Store,
++            },
++            depth_slice: None,
++        })],
++        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
++            view: depth_view,
++            depth_ops: Some(wgpu::Operations {
++                load: wgpu::LoadOp::Clear(0.0),
++                store: wgpu::StoreOp::Discard,
++            }),
++            stencil_ops: None,
++        }),
++        ..Default::default()
++    })
++}
++
++/// An adapter's GPU tier. One row per backend; a software adapter draws blur whatever its backend.
++fn gpu_tier(device_type: wgpu::DeviceType, backend: wgpu::Backend) -> gpui::GpuTier {
++    match (device_type, backend) {
++        (wgpu::DeviceType::Cpu, _) => gpui::GpuTier::Low,
++        (_, wgpu::Backend::Gl) => gpui::GpuTier::Low,
++        (_, wgpu::Backend::Noop) => gpui::GpuTier::None,
++        (
++            _,
++            wgpu::Backend::Vulkan
++            | wgpu::Backend::Metal
++            | wgpu::Backend::Dx12
++            | wgpu::Backend::BrowserWebGpu,
++        ) => gpui::GpuTier::High,
++    }
++}
++
+ fn instance_range(range: Range<usize>) -> Range<u32> {
+     range.start as u32..range.end as u32
+ }
+@@ -2701,6 +2830,7 @@ impl RenderingParameters {
+ mod tests {
+     use super::*;
+ 
++    mod backdrop;
+     mod native_view_hole;
+     use gpui::{
+         BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
+new file mode 100644
+index 0000000..ae86bf4
+--- /dev/null
++++ b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
+@@ -0,0 +1,1199 @@
++//! Backdrop materials on wgpu: the capture, the blur pyramid and the material pass.
++//!
++//! Ported from the owner's glass shader (private) @ 8bba8d9 (`engine.ts`: `pyramid` and `pass`; the shader is
++//! `shaders_material.wgsl`); the Parallax owner's own code, contributed under Apache-2.0.
++//!
++//! Each `Backdrops` batch reads the frame drawn before it. Where it must capture, the renderer ends its pass there,
++//! copies the batch's capture rect (the union of its backdrops' reach, clipped to the frame) into level 0 of the
++//! batch's pyramid, builds the levels its frost needs (Dual Kawase, half size each), resumes the pass and draws the
++//! materials, which read any blur radius from that one pyramid. A batch whose capture rect holds what it held last
++//! frame (same hash of the primitives drawn under it) reuses its pyramid and draws inside the pass, with no split.
++//! A surface that can't be copied from (GL, WebGL2) draws such frames off screen and blits them on at the end.
++//! See docs/material-wgpu.md.
++
++use super::InstanceBinding;
++use bytemuck::{Pod, Zeroable};
++use gpui::{
++    Bounds, DevicePixels, PaintedPath, PathCurve, PathPaint, PathTile, PrimitiveBatch,
++    ScaledPixels, Scene, Size,
++};
++use gpui_util::collections::FxHasher;
++use smallvec::SmallVec;
++use std::hash::Hasher as _;
++use std::num::NonZeroU64;
++use std::ops::Range;
++
++/// Levels built below level 0 at most (the source's cap).
++const MAX_LEVELS: u32 = 7;
++/// Pyramid textures are sized in multiples of this, so every level is exactly half the one above.
++const PYRAMID_GRANULE: u32 = 1 << MAX_LEVELS;
++
++/// The material shader over each instance transport.
++pub(super) const STORAGE_SHADERS: &str = concat!(
++    include_str!("../shaders.wgsl"),
++    include_str!("../shaders_storage.wgsl"),
++    include_str!("../shaders_material_storage.wgsl"),
++    include_str!("../shaders_material.wgsl"),
++);
++pub(super) const WEBGL_SHADERS: &str = concat!(
++    include_str!("../shaders.wgsl"),
++    include_str!("../shaders_webgl.wgsl"),
++    include_str!("../shaders_material_webgl.wgsl"),
++    include_str!("../shaders_material.wgsl"),
++);
++
++/// `BackdropCapture` in `shaders_material.wgsl`.
++#[repr(C)]
++#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
++struct CaptureParams {
++    origin: [f32; 2],
++    size: [f32; 2],
++    valid: [f32; 2],
++    max_lod: f32,
++    pad: f32,
++}
++
++/// A rectangle of whole device pixels.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
++pub(super) struct PixelRect {
++    pub x: u32,
++    pub y: u32,
++    pub width: u32,
++    pub height: u32,
++}
++
++/// What a batch does this frame.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) enum Action {
++    /// Nothing of it is on screen.
++    Skip,
++    /// Ends the pass, captures and builds its pyramid, resumes the pass, then draws.
++    Capture,
++    /// Its pyramid still holds what is under it: draws inside the pass.
++    Reuse,
++}
++
++/// What a pyramid holds, so the next frame can tell whether it may reuse it.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++struct Held {
++    hash: u64,
++    rect: PixelRect,
++    levels: u32,
++}
++
++/// One `Backdrops` batch of the frame being drawn.
++#[derive(Clone, Copy, Debug)]
++pub(super) struct Step {
++    pub rect: PixelRect,
++    pub levels: u32,
++    /// Quads drawn before it, so the frame can stop its opaque prepass there.
++    pub quad_cursor: u32,
++    pub hash: u64,
++    pub action: Action,
++    /// Its material's uniform slot; a capture's build levels take the slots after it.
++    slot: u32,
++}
++
++/// Where the frame is drawn.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) enum FrameTarget {
++    /// Straight onto the surface.
++    Surface,
++    /// Off screen and blitted on at the end: a backdrop captures and the surface can't be copied from.
++    Indirect,
++}
++
++/// What the frame needs from the renderer before it draws.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) struct FramePlan {
++    /// Opaque quads before this index are drawn by the prepass, the rest in their batches, so none painted over a
++    /// backdrop is in the frame when it is captured.
++    pub opaque_cut: u32,
++    pub target: FrameTarget,
++}
++
++/// The levels a blur radius (device pixels) reads: the shader mixes levels `floor(lod)` and `floor(lod) + 1`.
++pub(super) fn levels_for(frost: f32) -> u32 {
++    if frost < 0.5 {
++        return 0;
++    }
++    let lod = (frost.log2() - 0.9).max(0.0);
++    (lod.floor() as u32 + 2).min(MAX_LEVELS)
++}
++
++/// The pixels a batch captures: its reach clipped to the frame, the origin on the grid of its deepest level, so a
++/// pane moving over a still backdrop builds the same pyramid. `None` when none of it is on screen.
++pub(super) fn capture_rect(
++    reach: Bounds<ScaledPixels>,
++    frame: Size<DevicePixels>,
++    levels: u32,
++) -> Option<PixelRect> {
++    let grid = 1u32 << levels;
++    let frame_width = frame.width.0.max(0) as f32;
++    let frame_height = frame.height.0.max(0) as f32;
++    let left = reach.origin.x.0.clamp(0.0, frame_width).floor() as u32;
++    let top = reach.origin.y.0.clamp(0.0, frame_height).floor() as u32;
++    let right = (reach.origin.x.0 + reach.size.width.0)
++        .clamp(0.0, frame_width)
++        .ceil() as u32;
++    let bottom = (reach.origin.y.0 + reach.size.height.0)
++        .clamp(0.0, frame_height)
++        .ceil() as u32;
++    let x = left / grid * grid;
++    let y = top / grid * grid;
++    (right > left && bottom > top).then_some(PixelRect {
++        x,
++        y,
++        width: right - x,
++        height: bottom - y,
++    })
++}
++
++/// Whether a batch must capture, given what its pyramid holds.
++fn action(held: Option<Held>, rect: Option<PixelRect>, levels: u32, hash: u64) -> Action {
++    match (rect, held) {
++        (None, _) => Action::Skip,
++        (Some(rect), Some(held))
++            if held.hash == hash && held.rect == rect && held.levels >= levels =>
++        {
++            Action::Reuse
++        }
++        (Some(_), _) => Action::Capture,
++    }
++}
++
++/// A pyramid texture big enough for `rect`, in whole granules.
++fn pyramid_extent(rect: PixelRect) -> (u32, u32) {
++    (
++        rect.width.next_multiple_of(PYRAMID_GRANULE),
++        rect.height.next_multiple_of(PYRAMID_GRANULE),
++    )
++}
++
++fn level_extent(size: u32, level: u32) -> u32 {
++    size.div_ceil(1 << level)
++}
++
++/// One batch's blur pyramid, kept across frames.
++struct Pyramid {
++    texture: wgpu::Texture,
++    /// Render targets of levels 1 and below (index 0 is level 1).
++    level_views: Vec<wgpu::TextureView>,
++    /// The material reads every level.
++    material_group: wgpu::BindGroup,
++    /// Level `k` is built from the group at index `k - 1`, which reads level `k - 1` alone.
++    build_groups: Vec<wgpu::BindGroup>,
++    held: Option<Held>,
++}
++
++/// The off-screen frame, kept across frames.
++struct IndirectFrame {
++    texture: wgpu::Texture,
++    view: wgpu::TextureView,
++    group: wgpu::BindGroup,
++}
++
++/// Pipelines and buffers, built on the first frame that draws a backdrop.
++struct Resources {
++    format: wgpu::TextureFormat,
++    premultiplied_alpha: bool,
++    layout: wgpu::BindGroupLayout,
++    sampler: wgpu::Sampler,
++    material: wgpu::RenderPipeline,
++    build: wgpu::RenderPipeline,
++    blit: wgpu::RenderPipeline,
++    uniforms: wgpu::Buffer,
++    uniform_stride: u64,
++    uniform_slots: u32,
++    pyramids: Vec<Pyramid>,
++    indirect: Option<IndirectFrame>,
++}
++
++/// The shared GPU pieces the backdrop pipelines bind beside their own.
++pub(super) struct Shared<'a> {
++    pub device: &'a wgpu::Device,
++    pub queue: &'a wgpu::Queue,
++    pub globals_layout: &'a wgpu::BindGroupLayout,
++    pub instances_layout: &'a wgpu::BindGroupLayout,
++    pub uses_texture_instance_data: bool,
++    pub format: wgpu::TextureFormat,
++    pub premultiplied_alpha: bool,
++}
++
++/// Draws a window's backdrop materials. Holds nothing until the first backdrop.
++#[derive(Default)]
++pub(super) struct BackdropRenderer {
++    resources: Option<Resources>,
++    /// This frame's batches, in drawing order.
++    pub steps: Vec<Step>,
++    target: Option<FrameTarget>,
++    /// Scratch kept across frames, so planning a frame allocates nothing once warm.
++    uniform_bytes: Vec<u8>,
++    path_scratch: (Vec<PathPaint>, Vec<PathCurve>, Vec<PathTile>),
++}
++
++impl BackdropRenderer {
++    /// Plans the frame: which batches capture, where the opaque prepass stops, and whether the frame is drawn off
++    /// screen. Writes the frame's uniforms.
++    pub fn prepare(
++        &mut self,
++        shared: &Shared<'_>,
++        scene: &Scene,
++        frame: Size<DevicePixels>,
++        frame_copyable: bool,
++        clear_color: wgpu::Color,
++    ) -> FramePlan {
++        self.steps.clear();
++        let quad_count = scene.quads.len() as u32;
++        if scene.backdrops.is_empty() {
++            self.target = None;
++            return FramePlan {
++                opaque_cut: quad_count,
++                target: FrameTarget::Surface,
++            };
++        }
++        let resources = match self.resources.take() {
++            Some(resources)
++                if resources.format == shared.format
++                    && resources.premultiplied_alpha == shared.premultiplied_alpha =>
++            {
++                resources
++            }
++            _ => Resources::new(shared),
++        };
++        let resources = self.resources.insert(resources);
++
++        // Each batch's capture rect, from its backdrops' reach and deepest frost.
++        let mut quad_cursor = 0u32;
++        for batch in scene.batches() {
++            match batch {
++                PrimitiveBatch::Quads(range) => quad_cursor += range.len() as u32,
++                PrimitiveBatch::Backdrops(range) => {
++                    let backdrops = &scene.backdrops[range];
++                    let frost = backdrops
++                        .iter()
++                        .map(|backdrop| backdrop.material.frost)
++                        .fold(0.0, f32::max);
++                    let levels = levels_for(frost);
++                    let reach = backdrops
++                        .iter()
++                        .map(|backdrop| backdrop.reach_bounds())
++                        .reduce(|union, reach| union.union(&reach));
++                    let rect = reach.and_then(|reach| capture_rect(reach, frame, levels));
++                    self.steps.push(Step {
++                        rect: rect.unwrap_or_default(),
++                        levels,
++                        quad_cursor,
++                        hash: 0,
++                        action: if rect.is_some() {
++                            Action::Capture
++                        } else {
++                            Action::Skip
++                        },
++                        slot: 0,
++                    });
++                }
++                _ => {}
++            }
++        }
++
++        hash_steps(
++            scene,
++            &mut self.steps,
++            &mut self.path_scratch,
++            (frame, clear_color, shared.premultiplied_alpha),
++        );
++
++        // Decide each batch, then give out uniform slots and size the pyramids.
++        let mut slots = 0u32;
++        let mut opaque_cut = quad_count;
++        for (index, step) in self.steps.iter_mut().enumerate() {
++            let held = resources
++                .pyramids
++                .get(index)
++                .and_then(|pyramid| pyramid.held);
++            let rect = (step.action != Action::Skip).then_some(step.rect);
++            step.action = action(held, rect, step.levels, step.hash);
++            step.slot = slots;
++            slots += match step.action {
++                Action::Skip => 0,
++                Action::Reuse => 1,
++                Action::Capture => 1 + step.levels,
++            };
++            if step.action == Action::Capture {
++                opaque_cut = opaque_cut.min(step.quad_cursor);
++            }
++        }
++        resources.ensure_uniform_slots(shared.device, slots);
++        for (index, step) in self.steps.iter().enumerate() {
++            if step.action == Action::Capture {
++                resources.ensure_pyramid(shared.device, index, step.rect);
++                resources.pyramids[index].held = Some(Held {
++                    hash: step.hash,
++                    rect: step.rect,
++                    levels: step.levels,
++                });
++            }
++        }
++
++        let capturing = self.steps.iter().any(|step| step.action == Action::Capture);
++        let target = if capturing && !frame_copyable {
++            resources.ensure_indirect(shared.device, frame);
++            FrameTarget::Indirect
++        } else {
++            FrameTarget::Surface
++        };
++        self.target = Some(target);
++
++        self.write_uniforms(shared.queue);
++        FramePlan { opaque_cut, target }
++    }
++
++    fn write_uniforms(&mut self, queue: &wgpu::Queue) {
++        let Some(resources) = &self.resources else {
++            return;
++        };
++        let stride = resources.uniform_stride as usize;
++        self.uniform_bytes.clear();
++        for (index, step) in self.steps.iter().enumerate() {
++            if step.action == Action::Skip {
++                continue;
++            }
++            let pyramid = &resources.pyramids[index];
++            let size = [
++                pyramid.texture.width() as f32,
++                pyramid.texture.height() as f32,
++            ];
++            let mut slot = |params: CaptureParams| {
++                let start = self.uniform_bytes.len();
++                self.uniform_bytes
++                    .extend_from_slice(bytemuck::bytes_of(&params));
++                self.uniform_bytes.resize(start + stride, 0);
++            };
++            slot(CaptureParams {
++                origin: [step.rect.x as f32, step.rect.y as f32],
++                size,
++                valid: [step.rect.width as f32, step.rect.height as f32],
++                max_lod: step.levels as f32,
++                pad: 0.0,
++            });
++            if step.action == Action::Capture {
++                // Level k reads level k - 1.
++                for level in 1..=step.levels {
++                    let read = level - 1;
++                    slot(CaptureParams {
++                        origin: [0.0, 0.0],
++                        size: [
++                            (pyramid.texture.width() >> read) as f32,
++                            (pyramid.texture.height() >> read) as f32,
++                        ],
++                        valid: [
++                            level_extent(step.rect.width, read) as f32,
++                            level_extent(step.rect.height, read) as f32,
++                        ],
++                        max_lod: 0.0,
++                        pad: 0.0,
++                    });
++                }
++            }
++        }
++        if !self.uniform_bytes.is_empty() {
++            queue.write_buffer(&resources.uniforms, 0, &self.uniform_bytes);
++        }
++    }
++
++    /// The view the frame draws into when it is drawn off screen.
++    pub fn indirect_view(&self) -> Option<&wgpu::TextureView> {
++        match (self.target, &self.resources) {
++            (Some(FrameTarget::Indirect), Some(resources)) => {
++                resources.indirect.as_ref().map(|indirect| &indirect.view)
++            }
++            _ => None,
++        }
++    }
++
++    /// Whether batch `step` ends the pass to capture.
++    pub fn captures(&self, step: usize) -> bool {
++        self.steps
++            .get(step)
++            .is_some_and(|step| step.action == Action::Capture)
++    }
++
++    /// Copies batch `step`'s capture rect from the frame drawn so far and builds its pyramid. Call between passes.
++    pub fn capture(&self, encoder: &mut wgpu::CommandEncoder, step: usize, frame: &wgpu::Texture) {
++        let (Some(resources), Some(step_data)) = (&self.resources, self.steps.get(step)) else {
++            return;
++        };
++        let source = match (self.target, &resources.indirect) {
++            (Some(FrameTarget::Indirect), Some(indirect)) => &indirect.texture,
++            _ => frame,
++        };
++        let pyramid = &resources.pyramids[step];
++        let rect = step_data.rect;
++        encoder.copy_texture_to_texture(
++            wgpu::TexelCopyTextureInfo {
++                texture: source,
++                mip_level: 0,
++                origin: wgpu::Origin3d {
++                    x: rect.x,
++                    y: rect.y,
++                    z: 0,
++                },
++                aspect: wgpu::TextureAspect::All,
++            },
++            wgpu::TexelCopyTextureInfo {
++                texture: &pyramid.texture,
++                mip_level: 0,
++                origin: wgpu::Origin3d::ZERO,
++                aspect: wgpu::TextureAspect::All,
++            },
++            wgpu::Extent3d {
++                width: rect.width,
++                height: rect.height,
++                depth_or_array_layers: 1,
++            },
++        );
++        for level in 1..=step_data.levels {
++            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++                label: Some("backdrop_pyramid_level"),
++                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                    view: &pyramid.level_views[level as usize - 1],
++                    resolve_target: None,
++                    ops: wgpu::Operations {
++                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
++                        store: wgpu::StoreOp::Store,
++                    },
++                    depth_slice: None,
++                })],
++                ..Default::default()
++            });
++            pass.set_viewport(
++                0.0,
++                0.0,
++                level_extent(rect.width, level) as f32,
++                level_extent(rect.height, level) as f32,
++                0.0,
++                1.0,
++            );
++            pass.set_pipeline(&resources.build);
++            pass.set_bind_group(
++                2,
++                &pyramid.build_groups[level as usize - 1],
++                &[resources.uniform_offset(step_data.slot + level)],
++            );
++            pass.draw(0..3, 0..1);
++        }
++    }
++
++    /// Draws batch `step`'s materials into the pass.
++    pub fn draw(
++        &self,
++        pass: &mut wgpu::RenderPass<'_>,
++        step: usize,
++        instances: &InstanceBinding,
++        range: Range<u32>,
++    ) {
++        let (Some(resources), Some(step_data)) = (&self.resources, self.steps.get(step)) else {
++            return;
++        };
++        if step_data.action == Action::Skip || range.is_empty() {
++            return;
++        }
++        pass.set_pipeline(&resources.material);
++        pass.set_bind_group(1, &instances.bind_group, &[]);
++        pass.set_bind_group(
++            2,
++            &resources.pyramids[step].material_group,
++            &[resources.uniform_offset(step_data.slot)],
++        );
++        pass.draw(
++            0..4,
++            instances.first_instance + range.start..instances.first_instance + range.end,
++        );
++    }
++
++    /// Blits an off-screen frame onto the surface. Nothing for a frame drawn on the surface.
++    pub fn blit(&self, encoder: &mut wgpu::CommandEncoder, surface: &wgpu::TextureView) {
++        let (Some(FrameTarget::Indirect), Some(resources)) = (self.target, &self.resources) else {
++            return;
++        };
++        let Some(indirect) = &resources.indirect else {
++            return;
++        };
++        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++            label: Some("backdrop_indirect_blit"),
++            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                view: surface,
++                resolve_target: None,
++                ops: wgpu::Operations {
++                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
++                    store: wgpu::StoreOp::Store,
++                },
++                depth_slice: None,
++            })],
++            ..Default::default()
++        });
++        pass.set_pipeline(&resources.blit);
++        pass.set_bind_group(2, &indirect.group, &[0]);
++        pass.draw(0..3, 0..1);
++    }
++}
++
++/// One hash per batch of what is drawn under its capture rect before it: every primitive there (bytes, draw order
++/// left out, so unrelated inserts elsewhere don't change it) and the hashes of earlier batches drawn there.
++fn hash_steps(
++    scene: &Scene,
++    steps: &mut [Step],
++    scratch: &mut (Vec<PathPaint>, Vec<PathCurve>, Vec<PathTile>),
++    frame_key: (Size<DevicePixels>, wgpu::Color, bool),
++) {
++    let (frame, clear, premultiplied) = frame_key;
++    let mut hashers: SmallVec<[FxHasher; 4]> = steps
++        .iter()
++        .map(|step| {
++            let mut hasher = FxHasher::default();
++            for word in [
++                step.rect.x,
++                step.rect.y,
++                step.rect.width,
++                step.rect.height,
++                frame.width.0 as u32,
++                frame.height.0 as u32,
++                premultiplied as u32,
++            ] {
++                hasher.write_u32(word);
++            }
++            for channel in [clear.r, clear.g, clear.b, clear.a] {
++                hasher.write_u64(channel.to_bits());
++            }
++            hasher
++        })
++        .collect();
++    let rects: SmallVec<[Bounds<ScaledPixels>; 4]> = steps
++        .iter()
++        .map(|step| {
++            Bounds::new(
++                gpui::point(
++                    ScaledPixels(step.rect.x as f32),
++                    ScaledPixels(step.rect.y as f32),
++                ),
++                gpui::size(
++                    ScaledPixels(step.rect.width as f32),
++                    ScaledPixels(step.rect.height as f32),
++                ),
++            )
++        })
++        .collect();
++
++    // Feeds a primitive to every later batch whose capture rect it touches.
++    fn feed(
++        hashers: &mut [FxHasher],
++        rects: &[Bounds<ScaledPixels>],
++        bounds: Bounds<ScaledPixels>,
++        bytes: &[u8],
++    ) {
++        for (hasher, rect) in hashers.iter_mut().zip(rects) {
++            if rect.intersects(&bounds) {
++                hasher.write(bytes);
++            }
++        }
++    }
++    fn instances<T>(
++        hashers: &mut [FxHasher],
++        rects: &[Bounds<ScaledPixels>],
++        items: &[T],
++        bounds: impl Fn(&T) -> Bounds<ScaledPixels>,
++    ) {
++        for item in items {
++            feed(hashers, rects, bounds(item), &bytes_after_order(item));
++        }
++    }
++
++    let mut next = 0;
++    for batch in scene.batches() {
++        let (hashers, rects) = (&mut hashers[next..], &rects[next..]);
++        match batch {
++            PrimitiveBatch::Quads(range) => {
++                instances(hashers, rects, &scene.quads[range], |quad| quad.bounds)
++            }
++            PrimitiveBatch::Shadows(range) => {
++                instances(hashers, rects, &scene.shadows[range], |shadow| {
++                    shadow.bounds
++                })
++            }
++            PrimitiveBatch::Underlines(range) => {
++                instances(hashers, rects, &scene.underlines[range], |line| line.bounds)
++            }
++            PrimitiveBatch::MonochromeSprites { range, .. } => {
++                instances(hashers, rects, &scene.monochrome_sprites[range], |sprite| {
++                    sprite.bounds
++                })
++            }
++            PrimitiveBatch::SubpixelSprites { range, .. } => {
++                instances(hashers, rects, &scene.subpixel_sprites[range], |sprite| {
++                    sprite.bounds
++                })
++            }
++            PrimitiveBatch::PolychromeSprites { range, .. } => {
++                instances(hashers, rects, &scene.polychrome_sprites[range], |sprite| {
++                    sprite.bounds
++                })
++            }
++            PrimitiveBatch::NativeViews(range) => {
++                for view in &scene.native_views[range] {
++                    let hole = [view.bounds, view.content_mask.bounds];
++                    // SAFETY: bounds are plain `repr(C)` floats.
++                    feed(hashers, rects, view.bounds, unsafe {
++                        bytes_of_slice(&hole)
++                    });
++                }
++            }
++            PrimitiveBatch::Paths(range) => {
++                for path in &scene.paths[range] {
++                    hash_path(hashers, rects, path, scratch);
++                }
++            }
++            PrimitiveBatch::Backdrops(range) => {
++                let Some((own, later)) = hashers.split_first_mut() else {
++                    continue;
++                };
++                let hash = own.finish();
++                steps[next].hash = hash;
++                for backdrop in &scene.backdrops[range] {
++                    let mut bytes = bytes_after_order(backdrop);
++                    bytes.extend_from_slice(&hash.to_le_bytes());
++                    feed(later, &rects[1..], backdrop.reach_bounds(), &bytes);
++                }
++                next += 1;
++            }
++            // Surfaces are not drawn by this renderer; later kinds are fed when they are.
++            _ => {}
++        }
++    }
++}
++
++fn hash_path(
++    hashers: &mut [FxHasher],
++    rects: &[Bounds<ScaledPixels>],
++    path: &PaintedPath,
++    (paints, curves, tiles): &mut (Vec<PathPaint>, Vec<PathCurve>, Vec<PathTile>),
++) {
++    paints.clear();
++    curves.clear();
++    tiles.clear();
++    path.append_to(paints, curves, tiles);
++    let Some(paint) = paints.first() else {
++        return;
++    };
++    for (hasher, rect) in hashers.iter_mut().zip(rects) {
++        if rect.intersects(&paint.bounds) {
++            // SAFETY: the scene's GPU records are plain `repr(C)` data the renderer uploads as bytes too.
++            unsafe {
++                hasher.write(bytes_of_slice(paints));
++                hasher.write(bytes_of_slice(curves));
++                hasher.write(bytes_of_slice(tiles));
++            }
++        }
++    }
++}
++
++/// A GPU record's bytes after its leading draw order. Small records only, on the stack.
++fn bytes_after_order<T>(item: &T) -> SmallVec<[u8; 192]> {
++    // SAFETY: the scene's GPU records are plain `repr(C)` data the renderer uploads as bytes too; every one starts
++    // with its 4-byte draw order.
++    let bytes = unsafe { bytes_of_slice(std::slice::from_ref(item)) };
++    SmallVec::from_slice(bytes.get(4..).unwrap_or_default())
++}
++
++/// # Safety
++/// `T` must be plain data with no uninitialised bytes the GPU upload doesn't read either.
++unsafe fn bytes_of_slice<T>(items: &[T]) -> &[u8] {
++    // SAFETY: the caller's contract; the slice covers exactly `items`.
++    unsafe { std::slice::from_raw_parts(items.as_ptr().cast(), std::mem::size_of_val(items)) }
++}
++
++impl Resources {
++    fn new(shared: &Shared<'_>) -> Self {
++        let device = shared.device;
++        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
++            label: Some("backdrop_layout"),
++            entries: &[
++                wgpu::BindGroupLayoutEntry {
++                    binding: 0,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Texture {
++                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
++                        view_dimension: wgpu::TextureViewDimension::D2,
++                        multisampled: false,
++                    },
++                    count: None,
++                },
++                wgpu::BindGroupLayoutEntry {
++                    binding: 1,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
++                    count: None,
++                },
++                wgpu::BindGroupLayoutEntry {
++                    binding: 2,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Buffer {
++                        ty: wgpu::BufferBindingType::Uniform,
++                        has_dynamic_offset: true,
++                        min_binding_size: NonZeroU64::new(
++                            std::mem::size_of::<CaptureParams>() as u64
++                        ),
++                    },
++                    count: None,
++                },
++            ],
++        });
++        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
++            label: Some("backdrop_sampler"),
++            mag_filter: wgpu::FilterMode::Linear,
++            min_filter: wgpu::FilterMode::Linear,
++            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
++            ..Default::default()
++        });
++        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
++            label: Some("backdrop_shaders"),
++            source: wgpu::ShaderSource::Wgsl(
++                if shared.uses_texture_instance_data {
++                    WEBGL_SHADERS
++                } else {
++                    STORAGE_SHADERS
++                }
++                .into(),
++            ),
++        });
++        let material_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
++            label: Some("backdrop_material_layout"),
++            bind_group_layouts: &[
++                Some(shared.globals_layout),
++                Some(shared.instances_layout),
++                Some(&layout),
++            ],
++            immediate_size: 0,
++        });
++        let pass_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
++            label: Some("backdrop_pass_layout"),
++            bind_group_layouts: &[None, None, Some(&layout)],
++            immediate_size: 0,
++        });
++        // (label, layout, vertex, fragment, topology, blend, depth test). One row per pipeline.
++        let blend = if shared.premultiplied_alpha {
++            wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING
++        } else {
++            wgpu::BlendState::ALPHA_BLENDING
++        };
++        let pipeline = |label: &str,
++                        layout: &wgpu::PipelineLayout,
++                        vertex: &str,
++                        fragment: &str,
++                        topology: wgpu::PrimitiveTopology,
++                        blend: Option<wgpu::BlendState>,
++                        depth: bool| {
++            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
++                label: Some(label),
++                layout: Some(layout),
++                vertex: wgpu::VertexState {
++                    module: &module,
++                    entry_point: Some(vertex),
++                    buffers: &[],
++                    compilation_options: Default::default(),
++                },
++                fragment: Some(wgpu::FragmentState {
++                    module: &module,
++                    entry_point: Some(fragment),
++                    targets: &[Some(wgpu::ColorTargetState {
++                        format: shared.format,
++                        blend,
++                        write_mask: wgpu::ColorWrites::ALL,
++                    })],
++                    compilation_options: Default::default(),
++                }),
++                primitive: wgpu::PrimitiveState {
++                    topology,
++                    ..Default::default()
++                },
++                // Drawn among the frame's batches, the material is depth tested like them: an opaque quad painted
++                // over it (and drawn by the prepass) hides it. It writes no depth.
++                depth_stencil: depth.then_some(wgpu::DepthStencilState {
++                    format: super::DEPTH_FORMAT,
++                    depth_write_enabled: Some(false),
++                    depth_compare: Some(wgpu::CompareFunction::Greater),
++                    stencil: wgpu::StencilState::default(),
++                    bias: wgpu::DepthBiasState::default(),
++                }),
++                multisample: wgpu::MultisampleState::default(),
++                multiview_mask: None,
++                cache: None,
++            })
++        };
++        let material = pipeline(
++            "backdrop_material",
++            &material_layout,
++            "vs_backdrop",
++            "fs_backdrop",
++            wgpu::PrimitiveTopology::TriangleStrip,
++            Some(blend),
++            true,
++        );
++        let build = pipeline(
++            "backdrop_build",
++            &pass_layout,
++            "vs_backdrop_fullscreen",
++            "fs_backdrop_build",
++            wgpu::PrimitiveTopology::TriangleList,
++            None,
++            false,
++        );
++        let blit = pipeline(
++            "backdrop_blit",
++            &pass_layout,
++            "vs_backdrop_fullscreen",
++            "fs_backdrop_blit",
++            wgpu::PrimitiveTopology::TriangleList,
++            None,
++            false,
++        );
++        let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment);
++        let uniform_stride =
++            (std::mem::size_of::<CaptureParams>() as u64).next_multiple_of(alignment);
++        let uniform_slots = 16;
++        let uniforms = Self::uniform_buffer(device, uniform_stride, uniform_slots);
++        Self {
++            format: shared.format,
++            premultiplied_alpha: shared.premultiplied_alpha,
++            layout,
++            sampler,
++            material,
++            build,
++            blit,
++            uniforms,
++            uniform_stride,
++            uniform_slots,
++            pyramids: Vec::new(),
++            indirect: None,
++        }
++    }
++
++    fn uniform_buffer(device: &wgpu::Device, stride: u64, slots: u32) -> wgpu::Buffer {
++        device.create_buffer(&wgpu::BufferDescriptor {
++            label: Some("backdrop_uniforms"),
++            size: stride * u64::from(slots),
++            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
++            mapped_at_creation: false,
++        })
++    }
++
++    fn uniform_offset(&self, slot: u32) -> wgpu::DynamicOffset {
++        (u64::from(slot) * self.uniform_stride) as wgpu::DynamicOffset
++    }
++
++    /// Grows the uniform buffer to `slots` (doubling), rebinding every group that reads it.
++    fn ensure_uniform_slots(&mut self, device: &wgpu::Device, slots: u32) {
++        if slots <= self.uniform_slots {
++            return;
++        }
++        self.uniform_slots = slots.next_power_of_two();
++        self.uniforms = Self::uniform_buffer(device, self.uniform_stride, self.uniform_slots);
++        for index in 0..self.pyramids.len() {
++            let texture = self.pyramids[index].texture.clone();
++            let held = self.pyramids[index].held;
++            self.pyramids[index] = self.pyramid(device, texture, held);
++        }
++        if let Some(indirect) = self.indirect.take() {
++            self.indirect = Some(self.indirect_frame(device, indirect.texture));
++        }
++    }
++
++    /// Makes pyramid `index` big enough for `rect`, growing it in granules.
++    fn ensure_pyramid(&mut self, device: &wgpu::Device, index: usize, rect: PixelRect) {
++        let (width, height) = pyramid_extent(rect);
++        let fits = self.pyramids.get(index).is_some_and(|pyramid| {
++            pyramid.texture.width() >= width && pyramid.texture.height() >= height
++        });
++        if fits {
++            return;
++        }
++        let (width, height) = match self.pyramids.get(index) {
++            Some(pyramid) => (
++                width.max(pyramid.texture.width()),
++                height.max(pyramid.texture.height()),
++            ),
++            None => (width, height),
++        };
++        let texture = device.create_texture(&wgpu::TextureDescriptor {
++            label: Some("backdrop_pyramid"),
++            size: wgpu::Extent3d {
++                width,
++                height,
++                depth_or_array_layers: 1,
++            },
++            mip_level_count: MAX_LEVELS + 1,
++            sample_count: 1,
++            dimension: wgpu::TextureDimension::D2,
++            format: self.format,
++            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
++                | wgpu::TextureUsages::COPY_DST
++                | wgpu::TextureUsages::TEXTURE_BINDING,
++            view_formats: &[],
++        });
++        let pyramid = self.pyramid(device, texture, None);
++        match self.pyramids.get_mut(index) {
++            Some(slot) => *slot = pyramid,
++            None => self.pyramids.push(pyramid),
++        }
++    }
++
++    fn pyramid(
++        &self,
++        device: &wgpu::Device,
++        texture: wgpu::Texture,
++        held: Option<Held>,
++    ) -> Pyramid {
++        let view = |base_mip_level: u32, mip_level_count: Option<u32>| {
++            texture.create_view(&wgpu::TextureViewDescriptor {
++                label: Some("backdrop_pyramid_level"),
++                base_mip_level,
++                mip_level_count,
++                ..Default::default()
++            })
++        };
++        let material_group = self.group(device, &view(0, None));
++        let level_views = (1..=MAX_LEVELS).map(|level| view(level, Some(1))).collect();
++        let build_groups = (0..MAX_LEVELS)
++            .map(|level| self.group(device, &view(level, Some(1))))
++            .collect();
++        Pyramid {
++            texture,
++            level_views,
++            material_group,
++            build_groups,
++            held,
++        }
++    }
++
++    fn group(&self, device: &wgpu::Device, view: &wgpu::TextureView) -> wgpu::BindGroup {
++        device.create_bind_group(&wgpu::BindGroupDescriptor {
++            label: Some("backdrop_group"),
++            layout: &self.layout,
++            entries: &[
++                wgpu::BindGroupEntry {
++                    binding: 0,
++                    resource: wgpu::BindingResource::TextureView(view),
++                },
++                wgpu::BindGroupEntry {
++                    binding: 1,
++                    resource: wgpu::BindingResource::Sampler(&self.sampler),
++                },
++                wgpu::BindGroupEntry {
++                    binding: 2,
++                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
++                        buffer: &self.uniforms,
++                        offset: 0,
++                        size: NonZeroU64::new(std::mem::size_of::<CaptureParams>() as u64),
++                    }),
++                },
++            ],
++        })
++    }
++
++    /// Keeps an off-screen frame the size of the surface.
++    fn ensure_indirect(&mut self, device: &wgpu::Device, frame: Size<DevicePixels>) {
++        let (width, height) = (frame.width.0 as u32, frame.height.0 as u32);
++        if self.indirect.as_ref().is_some_and(|indirect| {
++            indirect.texture.width() == width && indirect.texture.height() == height
++        }) {
++            return;
++        }
++        let texture = device.create_texture(&wgpu::TextureDescriptor {
++            label: Some("backdrop_indirect_frame"),
++            size: wgpu::Extent3d {
++                width,
++                height,
++                depth_or_array_layers: 1,
++            },
++            mip_level_count: 1,
++            sample_count: 1,
++            dimension: wgpu::TextureDimension::D2,
++            format: self.format,
++            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
++                | wgpu::TextureUsages::COPY_SRC
++                | wgpu::TextureUsages::TEXTURE_BINDING,
++            view_formats: &[],
++        });
++        self.indirect = Some(self.indirect_frame(device, texture));
++    }
++
++    fn indirect_frame(&self, device: &wgpu::Device, texture: wgpu::Texture) -> IndirectFrame {
++        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
++        let group = self.group(device, &view);
++        IndirectFrame {
++            texture,
++            view,
++            group,
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use gpui::{point, size};
++
++    fn reach(x: f32, y: f32, width: f32, height: f32) -> Bounds<ScaledPixels> {
++        Bounds::new(
++            point(ScaledPixels(x), ScaledPixels(y)),
++            size(ScaledPixels(width), ScaledPixels(height)),
++        )
++    }
++
++    fn rect(x: u32, y: u32, width: u32, height: u32) -> PixelRect {
++        PixelRect {
++            x,
++            y,
++            width,
++            height,
++        }
++    }
++
++    #[test]
++    fn levels_cover_the_frost() {
++        // (name, frost in device pixels, levels built). The shader reads levels floor(lod) and floor(lod) + 1.
++        let rows = [
++            ("clear glass builds none", 0.0, 0),
++            ("under half a pixel builds none", 0.49, 0),
++            ("half a pixel reads levels 0 and 1", 0.5, 2),
++            ("the house frost at 1x", 18.0, 5),
++            ("the house frost at 3x", 54.0, 6),
++            ("a huge frost stops at the cap", 4000.0, MAX_LEVELS),
++        ];
++        for (name, frost, expected) in rows {
++            assert_eq!(levels_for(frost), expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn the_capture_is_the_reach_on_screen() {
++        let frame = size(DevicePixels(400), DevicePixels(300));
++        // (name, reach, levels, capture). Add a row per rule.
++        let rows = [
++            (
++                "inside the frame, origin on the level grid",
++                reach(37.5, 21.0, 100.0, 50.0),
++                3,
++                Some(rect(32, 16, 106, 55)),
++            ),
++            (
++                "no levels: whole pixels only",
++                reach(37.5, 21.0, 100.0, 50.0),
++                0,
++                Some(rect(37, 21, 101, 50)),
++            ),
++            (
++                "clipped by the frame's edges",
++                reach(-20.0, 250.0, 100.0, 100.0),
++                2,
++                Some(rect(0, 248, 80, 52)),
++            ),
++            (
++                "off screen captures nothing",
++                reach(500.0, 10.0, 50.0, 50.0),
++                2,
++                None,
++            ),
++        ];
++        for (name, reach, levels, expected) in rows {
++            assert_eq!(capture_rect(reach, frame, levels), expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn a_batch_reuses_its_pyramid_only_when_nothing_under_it_changed() {
++        let held = Held {
++            hash: 7,
++            rect: rect(0, 0, 64, 64),
++            levels: 4,
++        };
++        // (name, held, capture rect, levels, hash, action). One row per rule of `action`.
++        let rows = [
++            ("off screen skips", Some(held), None, 4, 7, Action::Skip),
++            (
++                "a first frame captures",
++                None,
++                Some(held.rect),
++                4,
++                7,
++                Action::Capture,
++            ),
++            (
++                "the same content reuses",
++                Some(held),
++                Some(held.rect),
++                4,
++                7,
++                Action::Reuse,
++            ),
++            (
++                "fewer levels reuse",
++                Some(held),
++                Some(held.rect),
++                2,
++                7,
++                Action::Reuse,
++            ),
++            (
++                "more levels capture",
++                Some(held),
++                Some(held.rect),
++                5,
++                7,
++                Action::Capture,
++            ),
++            (
++                "changed content captures",
++                Some(held),
++                Some(held.rect),
++                4,
++                8,
++                Action::Capture,
++            ),
++            (
++                "a moved rect captures",
++                Some(held),
++                Some(rect(16, 0, 64, 64)),
++                4,
++                7,
++                Action::Capture,
++            ),
++        ];
++        for (name, held, rect, levels, hash, expected) in rows {
++            assert_eq!(action(held, rect, levels, hash), expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn pyramids_halve_exactly() {
++        // (name, capture, texture size). Every level of a granule-sized texture is half the one above.
++        let rows = [
++            (
++                "a small pane takes one granule",
++                rect(5, 5, 40, 30),
++                (128, 128),
++            ),
++            ("a 1080p frame", rect(0, 0, 1920, 1080), (1920, 1152)),
++        ];
++        for (name, capture, expected) in rows {
++            let extent = pyramid_extent(capture);
++            assert_eq!(extent, expected, "{name}");
++            assert_eq!(extent.0 % PYRAMID_GRANULE, 0, "{name}");
++        }
++    }
++
++    #[test]
++    fn capture_params_match_the_shader() {
++        assert_eq!(std::mem::size_of::<CaptureParams>(), 32);
++    }
++}
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+new file mode 100644
+index 0000000..c34d559
+--- /dev/null
++++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+@@ -0,0 +1,341 @@
++use super::*;
++use crate::wgpu_renderer::backdrop::{self, Action};
++use gpui::material_goldens::{
++    GOLDEN_SIZE, check_golden, golden_backdrop, golden_diff, golden_quad_above, golden_rows,
++    golden_scene,
++};
++use gpui::{BackdropMaterial, GpuTier, MaterialTier, PlatformHeadlessRenderer, Scene};
++
++/// The shared golden set: `goldens/material/` in the Parallax repository, which `scripts/patch-test.sh` links
++/// beside the scratch crates.
++#[cfg(target_os = "linux")]
++fn goldens() -> std::path::PathBuf {
++    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../goldens/material")
++}
++
++#[cfg(target_os = "linux")]
++fn actions(renderer: &WgpuHeadlessRenderer) -> Vec<Action> {
++    renderer
++        .core
++        .backdrops
++        .steps
++        .iter()
++        .map(|step| step.action)
++        .collect()
++}
++
++/// Every golden row matches the shared golden set, which the Metal and Direct3D 11 renderers are held to as well.
++#[cfg(target_os = "linux")]
++#[test]
++fn backdrop_golden_rows() -> anyhow::Result<()> {
++    let mut renderer = WgpuHeadlessRenderer::new()?;
++    let mut failures = Vec::new();
++    for (name, scene) in golden_rows() {
++        let image = renderer.render_scene_to_image(&scene, GOLDEN_SIZE)?;
++        if let Err(failure) = check_golden(&goldens(), name, &image) {
++            failures.push(failure);
++        }
++    }
++    assert!(failures.is_empty(), "{failures:#?}");
++    Ok(())
++}
++
++/// A surface that can't be copied from draws the frame off screen and blits it on: the same picture.
++#[cfg(target_os = "linux")]
++#[test]
++fn an_indirect_frame_draws_what_a_copied_one_does() -> anyhow::Result<()> {
++    let mut copied = WgpuHeadlessRenderer::new()?;
++    let mut indirect = WgpuHeadlessRenderer::new()?;
++    indirect.copyable = false;
++    for (name, scene) in golden_rows() {
++        let expected = copied.render_scene_to_image(&scene, GOLDEN_SIZE)?;
++        let actual = indirect.render_scene_to_image(&scene, GOLDEN_SIZE)?;
++        let diff = golden_diff(&actual, &expected);
++        assert!(diff.max_delta_e < 0.5, "{name}: {diff:?}");
++    }
++    Ok(())
++}
++
++/// An opaque quad painted over a pane covers it and leaves nothing of itself in the pane's blur: everywhere
++/// outside the quad, the frame is the one without it.
++#[cfg(target_os = "linux")]
++#[test]
++fn an_opaque_quad_above_glass_does_not_bleed() -> anyhow::Result<()> {
++    let mut renderer = WgpuHeadlessRenderer::new()?;
++    let backdrop = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
++    let above = golden_quad_above();
++    let with =
++        renderer.render_scene_to_image(&golden_scene(&[], backdrop, &[above]), GOLDEN_SIZE)?;
++    let without = renderer.render_scene_to_image(&golden_scene(&[], backdrop, &[]), GOLDEN_SIZE)?;
++    let covered = |x: u32, y: u32| {
++        above
++            .bounds
++            .contains(&gpui::point((x as f32).into(), (y as f32).into()))
++    };
++    for (x, y, pixel) in with.enumerate_pixels() {
++        if covered(x, y) {
++            continue;
++        }
++        let expected = without.get_pixel(x, y).0;
++        assert!(
++            pixel
++                .0
++                .iter()
++                .zip(expected)
++                .all(|(a, b)| a.abs_diff(b) <= 1),
++            "pixel ({x}, {y}) was {:?} beside the quad, {expected:?} without it",
++            pixel.0
++        );
++    }
++    assert_pixel(&with, 80, 50, [14, 194, 10, 255]);
++    Ok(())
++}
++
++/// A batch reuses last frame's pyramid while nothing drawn under its capture changes, and draws the same picture
++/// as when it captured.
++#[cfg(target_os = "linux")]
++#[test]
++fn a_pyramid_is_reused_while_nothing_under_it_changes() -> anyhow::Result<()> {
++    let backdrop = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
++    let under = solid_quad(40.0, 40.0, 4.0, 4.0, gpui::white());
++    // The pane's capture ends at x = 30 + 100 + frost 18 + depth 10 = 158; this is past it.
++    let beside = solid_quad(159.0, 0.0, 1.0, 1.0, gpui::white());
++    // (row name, quads painted under the pane this frame, action of its batch). Frames run in order on one
++    // renderer; a frame that reuses draws the pane as the frame before it did.
++    let rows: [(&str, &[Quad], Action); 5] = [
++        ("the first frame captures", &[], Action::Capture),
++        ("an unchanged frame reuses", &[], Action::Reuse),
++        (
++            "a change under the pane captures",
++            &[under],
++            Action::Capture,
++        ),
++        ("the changed frame again reuses", &[under], Action::Reuse),
++        (
++            "a change past its capture reuses",
++            &[under, beside],
++            Action::Reuse,
++        ),
++    ];
++    let pane =
++        |image: &image::RgbaImage| image::imageops::crop_imm(image, 30, 25, 100, 70).to_image();
++    let mut renderer = WgpuHeadlessRenderer::new()?;
++    let mut previous: Option<image::RgbaImage> = None;
++    for (name, quads_under, expected) in rows {
++        let scene = golden_scene(quads_under, backdrop, &[]);
++        let image = renderer.render_scene_to_image(&scene, GOLDEN_SIZE)?;
++        assert_eq!(actions(&renderer), [expected], "{name}");
++        if let (Action::Reuse, Some(previous)) = (expected, &previous) {
++            let diff = golden_diff(&pane(&image), &pane(previous));
++            assert!(diff.max_delta_e < 0.5, "{name}: {diff:?}");
++        }
++        previous = Some(image);
++    }
++    Ok(())
++}
++
++/// Records after the first start half way into a 16-byte texel; the second pane of a batch draws as it does alone.
++#[cfg(target_os = "linux")]
++#[test]
++fn every_record_of_a_batch_decodes() -> anyhow::Result<()> {
++    let mut renderer = WgpuHeadlessRenderer::new()?;
++    let pane = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
++    let mut small = pane;
++    small.bounds = Bounds::new(
++        gpui::point(4.0.into(), 100.0.into()),
++        gpui::size(12.0.into(), 12.0.into()),
++    );
++    let mut scene = Scene::default();
++    for quad in &golden_scene(&[], pane, &[]).quads {
++        scene.insert_primitive(*quad);
++    }
++    scene.insert_primitive(small);
++    scene.insert_primitive(pane);
++    scene.finish();
++    assert_eq!(
++        scene
++            .batches()
++            .filter(|batch| matches!(batch, PrimitiveBatch::Backdrops(range) if range.len() == 2))
++            .count(),
++        1
++    );
++    let both = renderer.render_scene_to_image(&scene, GOLDEN_SIZE)?;
++    let alone = renderer.render_scene_to_image(&golden_scene(&[], pane, &[]), GOLDEN_SIZE)?;
++    let crop =
++        |image: &image::RgbaImage| image::imageops::crop_imm(image, 30, 25, 100, 70).to_image();
++    let diff = golden_diff(&crop(&both), &crop(&alone));
++    assert!(diff.mean_delta_e < 0.5, "{diff:?}");
++    Ok(())
++}
++
++#[test]
++fn backdrop_shaders_are_valid_wgsl() {
++    // (name, source, transport needs storage buffers)
++    let rows = [
++        ("storage", backdrop::STORAGE_SHADERS, true),
++        ("webgl", backdrop::WEBGL_SHADERS, false),
++    ];
++    for (name, source, storage) in rows {
++        assert_eq!(source.contains("var<storage"), storage, "{name}");
++        validate_wgsl(source, naga::valid::Capabilities::empty());
++    }
++}
++
++#[test]
++fn backdrop_records_are_38_words() {
++    // `shaders_material_webgl.wgsl` reads 38 words per backdrop.
++    assert_eq!(std::mem::size_of::<gpui::PaintBackdrop>(), 38 * 4);
++}
++
++#[test]
++fn gpu_tier_rows() {
++    use wgpu::{Backend, DeviceType};
++    // (name, device type, backend, tier). One row per rule of `gpu_tier`.
++    let rows = [
++        (
++            "a discrete Vulkan GPU",
++            DeviceType::DiscreteGpu,
++            Backend::Vulkan,
++            GpuTier::High,
++        ),
++        (
++            "an integrated Metal GPU",
++            DeviceType::IntegratedGpu,
++            Backend::Metal,
++            GpuTier::High,
++        ),
++        (
++            "WebGPU",
++            DeviceType::Other,
++            Backend::BrowserWebGpu,
++            GpuTier::High,
++        ),
++        (
++            "Direct3D 12",
++            DeviceType::DiscreteGpu,
++            Backend::Dx12,
++            GpuTier::High,
++        ),
++        (
++            "GL and WebGL2",
++            DeviceType::IntegratedGpu,
++            Backend::Gl,
++            GpuTier::Low,
++        ),
++        (
++            "a software Vulkan adapter",
++            DeviceType::Cpu,
++            Backend::Vulkan,
++            GpuTier::Low,
++        ),
++        (
++            "the no-op backend",
++            DeviceType::Other,
++            Backend::Noop,
++            GpuTier::None,
++        ),
++    ];
++    for (name, device_type, backend, expected) in rows {
++        assert_eq!(gpu_tier(device_type, backend), expected, "{name}");
++    }
++}
++
++/// Measures GPU time per 1080p frame with 0, 1 and 10 glass panes, capturing every frame and reusing (docs/material-wgpu.md,
++/// "Numbers"). GPU time is the wait from submission to completion, averaged over 120 frames after 20 warm-up frames.
++/// Run with `scripts/patch-test.sh backdrop_frame_times --ignored --nocapture`.
++#[cfg(target_os = "linux")]
++#[test]
++#[ignore = "a measurement, not a check"]
++fn backdrop_frame_times() -> anyhow::Result<()> {
++    use std::time::Instant;
++    let frame = Size {
++        width: DevicePixels(1920),
++        height: DevicePixels(1080),
++    };
++    let panes = |count: usize| -> Vec<gpui::PaintBackdrop> {
++        let mut pane = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
++        pane.content_mask.bounds = Bounds::new(
++            gpui::point(0.0.into(), 0.0.into()),
++            gpui::size(1920.0.into(), 1080.0.into()),
++        );
++        match count {
++            0 => Vec::new(),
++            1 => vec![gpui::PaintBackdrop {
++                bounds: Bounds::new(
++                    gpui::point(660.0.into(), 340.0.into()),
++                    gpui::size(600.0.into(), 400.0.into()),
++                ),
++                ..pane
++            }],
++            _ => (0..count)
++                .map(|index| gpui::PaintBackdrop {
++                    bounds: Bounds::new(
++                        gpui::point(
++                            (60.0 + (index % 5) as f32 * 370.0).into(),
++                            (140.0 + (index / 5) as f32 * 440.0).into(),
++                        ),
++                        gpui::size(320.0.into(), 360.0.into()),
++                    ),
++                    ..pane
++                })
++                .collect(),
++        }
++    };
++    // A busy picture: 96 stripes and a moving marker under every pane when the frame must capture.
++    let scene = |panes: &[gpui::PaintBackdrop], tick: usize| {
++        let mut scene = Scene::default();
++        for stripe in 0..96 {
++            let mut color = gpui::red();
++            color.h = stripe as f32 / 96.0;
++            scene.insert_primitive(solid_quad(stripe as f32 * 20.0, 0.0, 20.0, 1080.0, color));
++        }
++        let mut marker = gpui::white();
++        marker.l = (tick % 2) as f32;
++        for pane in panes {
++            scene.insert_primitive(solid_quad(
++                pane.bounds.origin.x.0 + 8.0,
++                pane.bounds.origin.y.0 + 8.0,
++                4.0,
++                4.0,
++                marker,
++            ));
++        }
++        for pane in panes {
++            scene.insert_primitive(*pane);
++        }
++        scene.finish();
++        scene
++    };
++    let mut renderer = WgpuHeadlessRenderer::new()?;
++    eprintln!(
++        "adapter: {} ({:?})",
++        renderer.core.adapter_info.name, renderer.core.adapter_info.backend
++    );
++    // (row name, panes, the marker changes every frame so every batch captures)
++    for (name, count, capture) in [
++        ("no glass", 0, true),
++        ("1 pane, capturing", 1, true),
++        ("1 pane, reusing", 1, false),
++        ("10 panes, capturing", 10, true),
++        ("10 panes, reusing", 10, false),
++    ] {
++        let panes = panes(count);
++        let scenes = [scene(&panes, 0), scene(&panes, 1)];
++        let mut gpu = 0.0;
++        for frame_index in 0..140 {
++            let scene = &scenes[if capture { frame_index % 2 } else { 0 }];
++            renderer.render_scene(scene, frame)?;
++            let submitted = Instant::now();
++            renderer
++                .core
++                .resources
++                .device
++                .poll(wgpu::PollType::wait_indefinitely())?;
++            if frame_index >= 20 {
++                gpu += submitted.elapsed().as_secs_f64();
++            }
++        }
++        eprintln!("{name}: {:.3} ms per frame", gpu / 120.0 * 1000.0);
++    }
++    Ok(())
++}
+diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
+index 83ed84d..c3ede24 100644
+--- a/gpui-pre/src/gpui.rs
++++ b/gpui-pre/src/gpui.rs
+@@ -45,6 +45,9 @@ mod interactive;
+ mod key_dispatch;
+ mod keymap;
+ mod material;
++/// The scenes and comparison every renderer's backdrop golden rows share.
++#[cfg(any(test, feature = "test-support"))]
++pub mod material_goldens;
+ mod path_builder;
+ mod path_winding;
+ mod platform;
+diff --git a/gpui-pre/src/material_goldens.rs b/gpui-pre/src/material_goldens.rs
+new file mode 100644
+index 0000000..bc5d2e5
+--- /dev/null
++++ b/gpui-pre/src/material_goldens.rs
+@@ -0,0 +1,310 @@
++//! The scenes every renderer's backdrop golden rows draw, and how a render is compared with its golden, so the
++//! wgpu, Metal and Direct3D 11 renderers are held to one golden set (patch 0151; Parallax keeps the images in
++//! `goldens/material/<row>.png`, see docs/material-goldens.md).
++
++use crate::{
++    BackdropMaterial, Bounds, ContentMask, Corners, DevicePixels, Hsla, MaterialTier,
++    PaintBackdrop, Quad, ScaledPixels, Scene, Size, hsla, point, size,
++};
++use image::RgbaImage;
++use std::path::Path;
++
++/// Every golden row's frame, in device pixels.
++pub const GOLDEN_SIZE: Size<DevicePixels> = Size {
++    width: DevicePixels(160),
++    height: DevicePixels(120),
++};
++
++/// A golden row passes when its mean colour difference (CIE76 ΔE, stricter than ΔE2000) is at most this
++pub const MAX_MEAN_DELTA_E: f32 = 1.0;
++/// and no pixel differs by more than this (a level or two of rounding at antialiased edges: lavapipe against an
++/// NVIDIA GPU differs by up to 1.8).
++pub const MAX_PIXEL_DELTA_E: f32 = 3.0;
++
++fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<ScaledPixels> {
++    Bounds::new(
++        point(ScaledPixels(x), ScaledPixels(y)),
++        size(ScaledPixels(width), ScaledPixels(height)),
++    )
++}
++
++fn quad(bounds: Bounds<ScaledPixels>, color: Hsla, radius: f32) -> Quad {
++    Quad {
++        bounds,
++        content_mask: ContentMask { bounds },
++        background: color.into(),
++        corner_radii: Corners::all(ScaledPixels(radius)),
++        ..Quad::default()
++    }
++}
++
++/// The picture behind every pane: a pale ground, a band of coloured stripes (shows blur and bend), a black bar
++/// (shows refraction at an edge) and two discs.
++fn paint_backdrop(scene: &mut Scene) {
++    scene.insert_primitive(quad(
++        bounds(0., 0., 160., 120.),
++        hsla(0.6, 0.2, 0.92, 1.),
++        0.,
++    ));
++    for stripe in 0..16 {
++        let hue = stripe as f32 / 16.;
++        scene.insert_primitive(quad(
++            bounds(stripe as f32 * 10., 10., 10., 40.),
++            hsla(hue, 0.85, 0.55, 1.),
++            0.,
++        ));
++    }
++    scene.insert_primitive(quad(bounds(0., 62., 160., 8.), hsla(0., 0., 0.05, 1.), 0.));
++    scene.insert_primitive(quad(
++        bounds(20., 76., 36., 36.),
++        hsla(0.0, 0.9, 0.5, 1.),
++        18.,
++    ));
++    scene.insert_primitive(quad(
++        bounds(100., 76., 36., 36.),
++        hsla(0.62, 0.9, 0.5, 1.),
++        18.,
++    ));
++}
++
++/// The pane every row draws, with `material` (lengths in device pixels).
++pub fn golden_backdrop(material: BackdropMaterial, tier: MaterialTier) -> PaintBackdrop {
++    let pane = bounds(30., 25., 100., 70.);
++    PaintBackdrop {
++        order: 0,
++        tier,
++        corner_shape: Default::default(),
++        bounds: pane,
++        content_mask: ContentMask {
++            bounds: bounds(0., 0., 160., 120.),
++        },
++        corner_radii: Corners::all(ScaledPixels(16.)),
++        material,
++    }
++}
++
++/// The scene of one row: the picture, `under`, the pane, then `over`.
++pub fn golden_scene(under: &[Quad], backdrop: PaintBackdrop, over: &[Quad]) -> Scene {
++    let mut scene = Scene::default();
++    paint_backdrop(&mut scene);
++    for quad in under {
++        scene.insert_primitive(*quad);
++    }
++    scene.insert_primitive(backdrop);
++    for quad in over {
++        scene.insert_primitive(*quad);
++    }
++    scene.finish();
++    scene
++}
++
++/// The opaque quad the "opaque above" row paints over the pane.
++pub fn golden_quad_above() -> Quad {
++    quad(bounds(66., 40., 28., 20.), hsla(0.33, 0.9, 0.4, 1.), 0.)
++}
++
++/// The golden rows: (name, scene). Add a row per material feature; its golden is written the first time it runs.
++pub fn golden_rows() -> Vec<(&'static str, Scene)> {
++    use MaterialTier::{Blur, Full};
++    let tint_dark = hsla(0.62, 0.5, 0.12, 1.);
++    let tint_warm = hsla(0.08, 0.9, 0.6, 1.);
++    let rows: [(&'static str, BackdropMaterial, MaterialTier); 11] = [
++        ("frost", BackdropMaterial::frosted(12.), Full),
++        ("clear", BackdropMaterial::clear(), Full),
++        (
++            "bend",
++            BackdropMaterial::clear()
++                .bezel(28.)
++                .soft(0.)
++                .depth(14.)
++                .dispersion(0.015)
++                .shine(1.)
++                .edge(0.),
++            Full,
++        ),
++        (
++            "rim",
++            BackdropMaterial::glass().frost(6.).shine(1.).edge(0.6),
++            Full,
++        ),
++        ("grain", BackdropMaterial::frosted(16.).grain(1.), Full),
++        (
++            "saturation",
++            BackdropMaterial::frosted(4.).saturation(0.),
++            Full,
++        ),
++        (
++            "luminosity",
++            BackdropMaterial::frosted(8.)
++                .tint(tint_dark)
++                .luminosity(0.8),
++            Full,
++        ),
++        (
++            "milk-stain",
++            BackdropMaterial::frosted(6.)
++                .tint(tint_warm)
++                .milk(0.3)
++                .stain(0.5),
++            Full,
++        ),
++        ("glass", BackdropMaterial::glass(), Full),
++        ("glass-blur-tier", BackdropMaterial::glass(), Blur),
++        ("corners", BackdropMaterial::glass(), Full),
++    ];
++    let mut scenes: Vec<(&'static str, Scene)> = rows
++        .into_iter()
++        .map(|(name, material, tier)| {
++            let mut backdrop = golden_backdrop(material, tier);
++            if name == "corners" {
++                backdrop.corner_radii = Corners {
++                    top_left: ScaledPixels(0.),
++                    top_right: ScaledPixels(8.),
++                    bottom_right: ScaledPixels(35.),
++                    bottom_left: ScaledPixels(24.),
++                };
++            }
++            (name, golden_scene(&[], backdrop, &[]))
++        })
++        .collect();
++    scenes.push((
++        "opaque-above",
++        golden_scene(
++            &[],
++            golden_backdrop(BackdropMaterial::glass(), Full),
++            &[golden_quad_above()],
++        ),
++    ));
++    scenes
++}
++
++/// How far a render is from its golden.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct GoldenDiff {
++    /// Mean CIE76 ΔE over every pixel.
++    pub mean_delta_e: f32,
++    /// The largest ΔE of any pixel.
++    pub max_delta_e: f32,
++}
++
++impl GoldenDiff {
++    /// Whether the render matches its golden.
++    pub fn passes(&self) -> bool {
++        self.mean_delta_e <= MAX_MEAN_DELTA_E && self.max_delta_e <= MAX_PIXEL_DELTA_E
++    }
++}
++
++/// CIE L*a*b* of an sRGB pixel (D65).
++fn lab(pixel: [u8; 4]) -> [f32; 3] {
++    let linear = |channel: u8| {
++        let c = channel as f32 / 255.;
++        if c <= 0.04045 {
++            c / 12.92
++        } else {
++            ((c + 0.055) / 1.055).powf(2.4)
++        }
++    };
++    let (r, g, b) = (linear(pixel[0]), linear(pixel[1]), linear(pixel[2]));
++    let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
++    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
++    let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
++    let f = |t: f32| {
++        if t > 0.008856 {
++            t.cbrt()
++        } else {
++            7.787 * t + 16. / 116.
++        }
++    };
++    let (fx, fy, fz) = (f(x), f(y), f(z));
++    [116. * fy - 16., 500. * (fx - fy), 200. * (fy - fz)]
++}
++
++/// Compares two renders of the same size.
++pub fn golden_diff(actual: &RgbaImage, golden: &RgbaImage) -> GoldenDiff {
++    let mut sum = 0.;
++    let mut max: f32 = 0.;
++    let pixels = actual.pixels().zip(golden.pixels());
++    let count = actual.pixels().len().max(1);
++    for (a, b) in pixels {
++        let (a, b) = (lab(a.0), lab(b.0));
++        let delta_e =
++            ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
++        sum += delta_e;
++        max = max.max(delta_e);
++    }
++    GoldenDiff {
++        mean_delta_e: sum / count as f32,
++        max_delta_e: max,
++    }
++}
++
++/// Checks row `name`'s render against `dir/<name>.png`. A missing golden is written from the render and reported
++/// as an error, so a new row is reviewed before it is committed.
++pub fn check_golden(dir: &Path, name: &str, actual: &RgbaImage) -> Result<GoldenDiff, String> {
++    let path = dir.join(format!("{name}.png"));
++    let golden = match image::open(&path) {
++        Ok(golden) => golden.to_rgba8(),
++        Err(_) => {
++            actual
++                .save(&path)
++                .map_err(|error| format!("{name}: could not write {path:?}: {error}"))?;
++            return Err(format!(
++                "{name}: wrote a new golden {path:?}; review and commit it"
++            ));
++        }
++    };
++    if golden.dimensions() != actual.dimensions() {
++        return Err(format!(
++            "{name}: render is {:?}, golden is {:?}",
++            actual.dimensions(),
++            golden.dimensions()
++        ));
++    }
++    let diff = golden_diff(actual, &golden);
++    if diff.passes() {
++        Ok(diff)
++    } else {
++        Err(format!("{name}: {diff:?} against {path:?}"))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn delta_e_rows() {
++        // (name, pixel a, pixel b, ΔE76 within 0.1)
++        let rows = [
++            ("equal pixels", [10, 200, 30, 255], [10, 200, 30, 255], 0.),
++            (
++                "black and white",
++                [0, 0, 0, 255],
++                [255, 255, 255, 255],
++                100.,
++            ),
++            (
++                "one step of grey",
++                [128, 128, 128, 255],
++                [129, 129, 129, 255],
++                0.4,
++            ),
++        ];
++        for (name, a, b, expected) in rows {
++            let a = RgbaImage::from_pixel(1, 1, image::Rgba(a));
++            let b = RgbaImage::from_pixel(1, 1, image::Rgba(b));
++            let diff = golden_diff(&a, &b);
++            assert!(
++                (diff.mean_delta_e - expected).abs() < 0.1,
++                "{name}: {diff:?}"
++            );
++        }
++    }
++
++    #[test]
++    fn every_golden_row_holds_one_backdrop() {
++        for (name, scene) in golden_rows() {
++            assert_eq!(scene.backdrops.len(), 1, "{name}");
++        }
++    }
++}

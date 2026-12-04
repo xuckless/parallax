@@ -7,23 +7,25 @@ runs when its tier is on. Jobs per tier: [ci.md](ci.md).
 | Tier | Paths (first row wins) | Runs |
 |---|---|---|
 | core | `upstream/`, `third_party/accesskit/`, `crates/cli/templates/` (Markdown too: new.rs embeds it), and anything no other row names: `patches/`, the fork and sync scripts, `crates/{parallax, platform, android, ios, web, ext, cli, touch-inject, a11y-table}`, `examples/{hello, native-view}`, `.github/`, `Cargo.*`, the toolchain | the full matrix: builds with their core rows, java-tests, patch tests, release signing |
-| essentials | `crates/{motion, widgets}`, `examples/{motion, widgets}`, `api/`, the widget, motion-idle, back-button, semver and snapshot scripts | the six builds (host tests, clippy per target), `api`, `essentials-*` (motion idle and widget checks per target), and every device job that runs hello or native-view (touch, android-smoke, Gate 5) |
+| essentials | `crates/{motion, widgets, shot-diff}`, `examples/{motion, widgets}`, `api/`, the widget, motion-idle, back-button, semver and snapshot scripts | the six builds (host tests, clippy per target), `api`, `essentials-*` (motion idle and widget checks per target), and every device job that runs hello or native-view (touch, android-smoke, Gate 5) |
 | plugin:`<name>` | the plugin's directory (a `PLUGINS` row) | that plugin's `plugin` row |
-| docs | `docs/`, every other `*.md` (ROADMAP, AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py` | only `docs`: links, index, lean limit (which every change runs) |
+| presets | `refapps/`, `scripts/presets-checks*` | the `presets` device jobs (Gate 10 parity, [presets-checks.md](presets-checks.md)), judged by `tier presets`; every full run adds them, no cascade does |
+| docs | `docs/`, every other `*.md` (ROADMAP, AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py`, `guide/`, `skills/`, `site/docs-gen/`, `scripts/docs-site.sh` | only `docs`: links, index, lean limit, and the docs site job (which every change runs) |
 
 **Cascade** (`CASCADE`): a core change runs core, essentials and every plugin; an essentials change runs essentials and
 every plugin; a plugin change runs that plugin; a docs-only change runs docs alone. Every change runs the docs check:
 docs link code by path, so a moved or deleted file breaks them. A change touching two tiers runs both.
 Unknown paths are core, so a new directory runs everything until a row moves it.
 
-**Everything runs** on `main`, `release/*`, tags and `workflow_dispatch`, and when there is no diff to read.
+**Everything runs** on `main`, `release/*`, tags, `workflow_dispatch` and the nightly `schedule` (03:00 UTC), and
+when there is no diff to read.
 
 **Devices.** The jobs that drive emulators, simulators, compositors and browsers, or build from nothing (touch,
 android-smoke, `gate5-*`, `essentials-*`), are rows of `DEVICE_JOBS` (job → tier), listed in the `devices` output
 that each job's `if:` reads. hello and native-view draw the widgets' text field and bind the motion navigator, so
 the jobs that run them are essentials (a core change reaches them through the cascade); only release signing is core.
 They run on pull requests and on the refs above, never on plain branch pushes; start them on a branch with `gh workflow run ci.yml --ref <branch>`. This keeps the slow widget checks
-(Windows about an hour, iOS, web about 90 minutes) to core and essentials changes and to main and tags.
+(Windows about an hour, iOS, the web about 25 minutes in two parallel jobs) to core and essentials changes and to main and tags.
 
 **The diff.** `git diff --name-only --no-renames`, so a moved file counts at both its old and its new path. Pull
 requests: from where the branch left its base (`base...HEAD`). Pushes: from the commit the branch
@@ -33,13 +35,16 @@ branch) is where merges are decided.
 
 ## Required checks
 
-One job per tier, `tier core`, `tier essentials`, `tier plugins` and `tier docs`, needs every job of its tier and
+One job per tier, `tier core`, `tier essentials`, `tier plugins`, `tier presets` and `tier docs`, needs every job of its tier and
 passes when each passed or was skipped (tier off), failing when one failed or was cancelled, or when `changes` failed.
-Branch protection names these four; adding a job means adding it to its tier's `needs`.
+Branch protection names these five; adding a job means adding it to its tier's `needs`.
 
 ## Plugins
 
-A plugin crate in this repository is one row in `PLUGINS` (`name → directory`, a workspace member). Its matrix row
+A plugin crate in this repository is one row in `PLUGINS` (`name → directory`, a workspace member): today
+`native-ui` ([native-ui.md](native-ui.md)) and `presets` ([presets.md](presets.md), no device jobs). Its device jobs are `DEVICE_JOBS` rows of tier `plugin:<name>`
+(`native-ui-{linux,windows,macos,ios,android,web}`, in `tier plugins`' needs); they run with the plugin's row, so a
+core or essentials change starts them through the cascade too. Its matrix row
 runs check-facade-deps.sh, clippy and tests on the host, clippy for Android, `cargo check` for wasm, then the
 plugin's own `ci.sh` when it has one (Java or Swift checks, cargo-semver-checks). Plugins outside this repository use
 the CI the plugin template makes (`docs/plugins.md`).
@@ -56,6 +61,7 @@ publish hook: on `main`, `scripts/ci-docs-publish.sh` runs once it exists (a sit
 
 - Move a path: add a row to `PATHS` above the catch-all, and a row to the table above.
 - Add a job: give it `needs: changes` and its tier's `if:` (a device job: a `DEVICE_JOBS` row and
-  `if: contains(fromJSON(needs.changes.outputs.devices), '<job>')`), and add it to a `tier-*` job's `needs`.
+  `if: contains(fromJSON(needs.changes.outputs.devices), '<job>')`), and add it to a `tier-*` job's `needs`. A
+  job split to run in parallel (essentials-web-chromium, -firefox) is one row per job.
 - `scripts/ci-tiers.py --test` runs the rows of `TESTS` (one per path class and full ref, with a `demo` plugin) and
   checks ci.yml's device jobs against `DEVICE_JOBS`; the `changes` job runs it first. Add a row with every new path row.

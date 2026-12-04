@@ -1,0 +1,191 @@
+//! docs-gen: guide/*.md → the docs section of the GitHub Pages site (docs/docs-site.md).
+//!
+//! `cargo run -p docs-gen -- --guide guide --skill skills/parallax/SKILL.md --out <site>
+//! --site-url https://xuckless.github.io/parallax/` writes `<site>/docs/` (one HTML page and its Markdown per guide
+//! page, in guide/llms.txt's order, plus CSS, JS, fonts) and, at `<site>/`, the static homepage (site/web),
+//! `llms.txt`, `llms-full.txt` and `skill.md`. The demos' wasm (`guide-demos`'s pkg/) is copied to `<site>/docs/pkg/` by the Pages workflow.
+
+mod markdown;
+mod nav;
+mod page;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result, bail};
+use syntect::parsing::SyntaxSet;
+
+/// The flags, all required, in usage order. Add a row and a field of [`Args`] for another.
+const FLAGS: [&str; 4] = ["--guide", "--skill", "--out", "--site-url"];
+
+/// Files written as they are, (path under the site root, bytes): the homepage (site/web: static HTML and CSS over
+/// docs.css, no wasm; docs/site.md), then the docs' own. Add a row to ship another asset.
+const ASSETS: [(&str, &[u8]); 14] = [
+    ("index.html", include_bytes!("../../web/index.html")),
+    ("home.css", include_bytes!("../../web/home.css")),
+    ("manifest.json", include_bytes!("../../web/manifest.json")),
+    ("og.png", include_bytes!("../../web/og.png")),
+    (
+        "apple-touch-icon.png",
+        include_bytes!("../../web/apple-touch-icon.png"),
+    ),
+    (
+        "favicon.svg",
+        include_bytes!("../../../assets/brand/parallax-app-icon.svg"),
+    ),
+    ("docs/docs.css", include_bytes!("../assets/docs.css")),
+    ("docs/docs.js", include_bytes!("../assets/docs.js")),
+    (
+        "docs/favicon.svg",
+        include_bytes!("../../../assets/brand/parallax-app-icon.svg"),
+    ),
+    (
+        "docs/fonts/Geist-Regular.ttf",
+        include_bytes!("../../fonts/Geist-Regular.ttf"),
+    ),
+    (
+        "docs/fonts/Geist-Medium.ttf",
+        include_bytes!("../../fonts/Geist-Medium.ttf"),
+    ),
+    (
+        "docs/fonts/Geist-ExtraBold.ttf",
+        include_bytes!("../../fonts/Geist-ExtraBold.ttf"),
+    ),
+    (
+        "docs/fonts/GeistMono-Regular.ttf",
+        include_bytes!("../../fonts/GeistMono-Regular.ttf"),
+    ),
+    ("docs/fonts/OFL.txt", include_bytes!("../../fonts/OFL.txt")),
+];
+
+/// Every guide page carries this line near its top (the guide's agents callout, AGENTS.md owner rule).
+const AGENTS_LINE: &str = "read SKILL.md first";
+
+struct Args {
+    guide: PathBuf,
+    skill: PathBuf,
+    out: PathBuf,
+    site_url: String,
+}
+
+fn args() -> Result<Args> {
+    let given: Vec<String> = std::env::args().skip(1).collect();
+    let value = |flag: &str| -> Result<String> {
+        let at = given.iter().position(|arg| arg == flag);
+        at.and_then(|at| given.get(at + 1))
+            .cloned()
+            .with_context(|| {
+                format!(
+                    "usage: docs-gen {}",
+                    FLAGS.map(|f| format!("{f} <…>")).join(" ")
+                )
+            })
+    };
+    let site_url = value("--site-url")?;
+    if !site_url.ends_with('/') {
+        bail!("--site-url ends with `/`: {site_url}");
+    }
+    Ok(Args {
+        guide: value("--guide")?.into(),
+        skill: value("--skill")?.into(),
+        out: value("--out")?.into(),
+        site_url,
+    })
+}
+
+fn read(path: &Path) -> Result<String> {
+    fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    }
+    fs::write(path, bytes).with_context(|| format!("cannot write {}", path.display()))
+}
+
+/// The guide's `*.md` file stems, sorted.
+fn guide_pages(guide: &Path) -> Result<Vec<String>> {
+    let mut stems: Vec<String> = fs::read_dir(guide)
+        .with_context(|| format!("cannot list {}", guide.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+        .filter_map(|path| {
+            path.file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+        })
+        .collect();
+    stems.sort();
+    Ok(stems)
+}
+
+fn main() -> Result<()> {
+    let args = args()?;
+    // The path part of the site's URL: `https://host/parallax/` → `/parallax/`.
+    let base = args
+        .site_url
+        .split_once("://")
+        .and_then(|(_, rest)| rest.find('/').map(|at| &rest[at..]))
+        .with_context(|| format!("--site-url is an absolute URL: {}", args.site_url))?;
+    let site = page::Site {
+        url: &args.site_url,
+        base,
+    };
+    let llms = read(&args.guide.join("llms.txt"))?;
+    let entries = nav::parse(&llms, &format!("{}docs/", args.site_url))?;
+    let unlisted: Vec<String> = guide_pages(&args.guide)?
+        .into_iter()
+        .filter(|stem| !entries.iter().any(|entry| &entry.stem == stem))
+        .collect();
+    if !unlisted.is_empty() {
+        bail!("guide pages missing from guide/llms.txt (the nav): {unlisted:?}");
+    }
+    let syntaxes = SyntaxSet::load_defaults_newlines();
+    // A local SVG image, inlined: its file without the licence comment before `<svg`.
+    let svg = |path: &str| -> Result<String> {
+        let file = read(&args.guide.join(path))?;
+        let start = file
+            .find("<svg")
+            .with_context(|| format!("{path} has no <svg"))?;
+        Ok(file[start..].trim_end().to_string())
+    };
+    let docs = args.out.join("docs");
+    let mut full = format!(
+        "# Parallax guide (for {}), every page\n\nAI agents: {AGENTS_LINE}: {}skill.md\n",
+        page::LINE,
+        args.site_url
+    );
+    for (i, entry) in entries.iter().enumerate() {
+        let source = entry.source();
+        let markdown = read(&args.guide.join(&source))?;
+        if !markdown.contains(AGENTS_LINE) {
+            bail!("guide/{source}: no `> **AI agents: {AGENTS_LINE}**` line near its top");
+        }
+        let rendered = markdown::render(&markdown, &syntaxes, &svg)
+            .with_context(|| format!("guide/{source}"))?;
+        write(
+            &docs.join(entry.html()),
+            page::html(&rendered, &entries, i, &site).as_bytes(),
+        )?;
+        write(&docs.join(&source), markdown.as_bytes())?;
+        full.push_str(&format!(
+            "\n---\n\n<!-- {}docs/{source} -->\n\n{markdown}",
+            args.site_url
+        ));
+    }
+    let home = entries
+        .first()
+        .context("guide/llms.txt lists no guide pages")?;
+    write(
+        &docs.join("index.html"),
+        page::redirect(&home.html()).as_bytes(),
+    )?;
+    write(&args.out.join("llms-full.txt"), full.as_bytes())?;
+    write(&args.out.join("llms.txt"), llms.as_bytes())?;
+    write(&args.out.join("skill.md"), read(&args.skill)?.as_bytes())?;
+    for (path, bytes) in ASSETS {
+        write(&args.out.join(path), bytes)?;
+    }
+    println!("docs-gen: {} pages into {}", entries.len(), docs.display());
+    Ok(())
+}

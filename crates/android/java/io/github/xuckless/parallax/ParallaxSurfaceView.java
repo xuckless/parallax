@@ -79,6 +79,16 @@ final class ParallaxSurfaceView extends SurfaceView
   // text scale factor. As FlutterView.sendUserSettingsToFlutter's setTextScaleFactor.
   static native void nativeTextScaleFactor(float fontScale);
 
+  // Light or dark, from the constructor and each configuration change (SystemColors.isDarkMode).
+  private static native void nativeColorScheme(int activity, boolean dark);
+
+  // The contrast level changed (SystemColors.watchContrast): not a configuration change, so GPUI's
+  // appearance observers are told here and read the new level.
+  private static native void nativeContrastChanged(int activity);
+
+  // SystemColors.watchContrast's handle while attached; null before Android 14.
+  private Object contrastWatch;
+
   private static native void nativeSurfaceChanged(
       int activity, int width, int height, float density, int touchSlop);
 
@@ -192,6 +202,13 @@ final class ParallaxSurfaceView extends SurfaceView
   // Android's accessibility went off: Rust drops its copy of the tree and GPUI stops building it.
   static native void nativeA11yDisabled(int activity);
 
+  // GPUI's prompt answered (DialogModule): React Native's callback arguments, (action, which).
+  // `token` is the one Rust gave showAlertForNative.
+  static native void nativeDialogResult(int token, String action, int which);
+
+  // A file prompt answered (FilePicker): its paths, or both null for a cancel, or an error message.
+  static native void nativePathsResult(int token, String[] paths, String error);
+
   // Both tag what they send with `activity`, so they are built once it is set.
   private final AndroidTouchProcessor touchProcessor;
 
@@ -262,6 +279,7 @@ final class ParallaxSurfaceView extends SurfaceView
     textInputPlugin = new TextInputPlugin(this, textInputChannel);
     accessibilityManager = context.getSystemService(AccessibilityManager.class);
     nativeTextScaleFactor(getResources().getConfiguration().fontScale);
+    nativeColorScheme(activity, SystemColors.isDarkMode(context));
     getHolder().addCallback(this);
     nativeViews = new NativeViews(context, this);
     nativeViewTouches =
@@ -323,6 +341,7 @@ final class ParallaxSurfaceView extends SurfaceView
     super.onConfigurationChanged(newConfig);
     nativeLocalesChanged(activity, newConfig.getLocales().toLanguageTags());
     nativeTextScaleFactor(newConfig.fontScale);
+    nativeColorScheme(activity, SystemColors.isDarkMode(getContext()));
   }
 
   @Override
@@ -371,6 +390,7 @@ final class ParallaxSurfaceView extends SurfaceView
     requestFocus();
     accessibilityManager.addAccessibilityStateChangeListener(this);
     accessibilityManager.addTouchExplorationStateChangeListener(this);
+    contrastWatch = SystemColors.watchContrast(getContext(), () -> nativeContrastChanged(activity));
   }
 
   // As AccessibilityBridge.release.
@@ -378,6 +398,8 @@ final class ParallaxSurfaceView extends SurfaceView
   protected void onDetachedFromWindow() {
     accessibilityManager.removeAccessibilityStateChangeListener(this);
     accessibilityManager.removeTouchExplorationStateChangeListener(this);
+    SystemColors.unwatchContrast(getContext(), contrastWatch);
+    contrastWatch = null;
     super.onDetachedFromWindow();
   }
 

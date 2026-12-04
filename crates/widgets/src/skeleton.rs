@@ -16,16 +16,16 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement, ParentElement,
-    Pixels, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement,
-    Styled, Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, relative,
-    transparent_black,
+    AnyElement, App, Bounds, ContentMask, Div, ElementId, InteractiveElement, Interactivity,
+    IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, div, fill, linear_color_stop,
+    linear_gradient, point, prelude::FluentBuilder as _, relative, size, transparent_black,
 };
 use parallax_motion::{Curves, Timing};
 
 use crate::{
-    ActiveTheme as _, Customize, PartStyles, State, StyledExt as _,
-    animate::cycle,
+    ActiveTheme as _, Customize, State, StyleSheet, StyledExt as _,
+    animate::{cycle, layout_only, looping, paint_style},
     theme_feedback::{SkeletonEffect, SkeletonTokens},
 };
 
@@ -83,7 +83,7 @@ impl SkeletonMotion {
 pub struct Skeleton {
     id: ElementId,
     style: StyleRefinement,
-    parts: PartStyles<SkeletonPart>,
+    parts: StyleSheet<SkeletonPart>,
     shape: SkeletonShape,
     effect: Option<SkeletonEffect>,
     motion: Option<Customize<SkeletonMotion>>,
@@ -95,7 +95,7 @@ impl Skeleton {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             shape: SkeletonShape::Rect,
             effect: None,
             motion: None,
@@ -176,7 +176,9 @@ pub(crate) fn look(
 }
 
 impl RenderOnce for Skeleton {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.skeleton.then(&self.parts);
         let theme = cx.theme();
         let tokens = theme.feedback.skeleton;
         let radius = theme.radius;
@@ -187,49 +189,85 @@ impl RenderOnce for Skeleton {
             None => motion,
         };
         let reverse = effect == SkeletonEffect::Pulse;
-        let phase = cycle(
+        let running = cycle(
             (self.id.clone(), "cycle"),
             motion.cycle.duration,
             reverse,
             window,
             cx,
         );
-        let look = look(effect, phase, motion.cycle.curve.as_ref());
         let busy = [State::Busy];
         let bone_style = self.parts.resolve(SkeletonPart::Bone, &busy);
         let highlight_style = self.parts.resolve(SkeletonPart::Highlight, &busy);
         let line_height = tokens.line_height;
         let shape = self.shape;
+        // A bone's look under its part style: the skeleton colour; and the band's, its part style alone.
+        let bone_paint = paint_style(StyleRefinement::default().bg(tokens.fill), &bone_style);
+        let band_paint = paint_style(StyleRefinement::default(), &highlight_style);
+        let curve = motion.cycle.curve;
 
+        // Each bone is laid out by its element and painted at the loop's phase: dimmed by the pulse, the shimmer's
+        // band crossing it.
         let bone = |index: usize, width: f32| -> Div {
+            let (bone_paint, band_paint, curve) =
+                (bone_paint.clone(), band_paint.clone(), curve.clone());
             div()
                 .debug_selector(move || format!("skeleton-bone-{index}"))
                 .relative()
                 .overflow_hidden()
                 .w(relative(width))
-                .bg(tokens.fill)
                 .map(|this| match shape {
                     SkeletonShape::Circle => this.size_full().rounded(radius.full),
                     SkeletonShape::Text { .. } => this.h(line_height).rounded(radius.sm),
                     SkeletonShape::Rect => this.h_full().min_h(line_height).rounded(radius.md),
                 })
-                .when_some(
-                    match look {
-                        Look::Shimmer { band_left } => Some(band_left),
-                        Look::Pulse { .. } | Look::Still => None,
-                    },
-                    |this, band_left| {
-                        this.child(
-                            band(band_left, tokens.highlight, &highlight_style)
-                                .debug_selector(move || format!("skeleton-highlight-{index}")),
-                        )
-                    },
+                .refine_style(&layout_only(&bone_style))
+                .child(
+                    looping(running, move |phase, bounds, window, cx| {
+                        let look = look(effect, phase, curve.as_ref());
+                        let opacity = match look {
+                            Look::Pulse { opacity } => opacity,
+                            Look::Shimmer { .. } | Look::Still => 1.,
+                        };
+                        window.with_element_opacity(Some(opacity), |window| {
+                            bone_paint.paint(bounds, window, cx, |_, _| {});
+                            if let Look::Shimmer { band_left } = look {
+                                let band = Bounds::new(
+                                    point(
+                                        bounds.left() + bounds.size.width * band_left,
+                                        bounds.top(),
+                                    ),
+                                    size(bounds.size.width * BAND, bounds.size.height),
+                                );
+                                // Its part style's own look, then two halves: clear to the highlight and back.
+                                let (clear, highlight) = (transparent_black(), tokens.highlight);
+                                let half = size(band.size.width / 2., band.size.height);
+                                let halves = [
+                                    (band.origin, (clear, highlight)),
+                                    (
+                                        point(band.left() + half.width, band.top()),
+                                        (highlight, clear),
+                                    ),
+                                ];
+                                let mask = ContentMask { bounds };
+                                window.with_content_mask(Some(mask), |window| {
+                                    band_paint.paint(band, window, cx, |_, _| {});
+                                    for (origin, (from, to)) in halves {
+                                        let gradient = linear_gradient(
+                                            90.,
+                                            linear_color_stop(from, 0.),
+                                            linear_color_stop(to, 1.),
+                                        );
+                                        window
+                                            .paint_quad(fill(Bounds::new(origin, half), gradient));
+                                    }
+                                });
+                            }
+                        });
+                    })
+                    .absolute()
+                    .size_full(),
                 )
-                .refine_style(&bone_style)
-        };
-        let opacity = match look {
-            Look::Pulse { opacity } => opacity,
-            Look::Shimmer { .. } | Look::Still => 1.,
         };
         let gap: Pixels = tokens.line_gap;
         div()
@@ -239,7 +277,6 @@ impl RenderOnce for Skeleton {
             .flex_col()
             .gap(gap)
             .w_full()
-            .opacity(opacity)
             .when(shape == SkeletonShape::Circle, |this| {
                 this.size(line_height * 3.)
             })
@@ -251,29 +288,6 @@ impl RenderOnce for Skeleton {
             )
             .refine_style(&self.style)
     }
-}
-
-/// The shimmer's band at `left` (a fraction of the bone): two halves, clear to `highlight` and back.
-fn band(left: f32, highlight: gpui::Hsla, style: &StyleRefinement) -> Div {
-    let clear = transparent_black();
-    div()
-        .absolute()
-        .top_0()
-        .h_full()
-        .left(relative(left))
-        .w(relative(BAND))
-        .flex()
-        .child(div().h_full().w(relative(0.5)).bg(linear_gradient(
-            90.,
-            linear_color_stop(clear, 0.),
-            linear_color_stop(highlight, 1.),
-        )))
-        .child(div().h_full().w(relative(0.5)).bg(linear_gradient(
-            90.,
-            linear_color_stop(highlight, 0.),
-            linear_color_stop(clear, 1.),
-        )))
-        .refine_style(style)
 }
 
 /// A group of skeletons standing in for content: screen readers hear a busy group with its label ("Loading

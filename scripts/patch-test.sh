@@ -36,6 +36,9 @@ done
 # gpui_wgpu's cosmic_text_system.rs tests include "../../gpui/test_fonts/GpuiTestColor.ttf"; in the fork workspace
 # the crate directory is parallax-gpui/.
 ln -s parallax-gpui "$out/crates/gpui"
+# The renderers' backdrop golden rows read goldens/ from "../../goldens/" of their crate (patch 0151); a link, so a
+# new row's golden is written into the repository for review.
+ln -s ../../goldens "$out/goldens"
 
 # Tests skipped by full name, one row each with the reason. Add a row only for a test this setup can't run, never
 # for a test a patch broke.
@@ -70,10 +73,10 @@ done
 # ".rs", space-separated. To add a module, add its path to its backend's row. A module listed must use only `gpui`
 # and `std`.
 pure_crates=(
-    "windows-pure:parallax-gpui-windows:pointer accessibility_display native_views"
-    "web-pure:parallax-gpui-web:text_editing page_lifecycle keyboard_inset native_view_layout browser_history key_char"
-    "ios-pure:parallax-gpui-ios:ios/keyboard ios/keyboard_inset ios/spring_animation ios/native_view_state"
-    "apple-pure:parallax-gpui-apple:native_view_placement"
+    "windows-pure:parallax-gpui-windows:pointer accessibility_display native_views directx_renderer/backdrop_plan directx_renderer/hdr_plan"
+    "web-pure:parallax-gpui-web:text_editing ime_edit_range page_lifecycle keyboard_inset native_view_layout browser_history key_char"
+    "ios-pure:parallax-gpui-ios:ios/keyboard ios/keyboard_inset ios/spring_animation ios/native_view_state ios/alert ios/document_picker ios/app_menu"
+    "apple-pure:parallax-gpui-apple:native_view_placement path_filter_types"
 )
 for row in "${pure_crates[@]}"; do
     IFS=: read -r name backend modules <<<"$row"

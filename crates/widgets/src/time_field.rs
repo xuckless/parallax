@@ -24,13 +24,15 @@ use gpui::{
     InteractiveElement as _, IntoElement, KeyBinding, KeyboardType, MouseButton,
     ParentElement as _, Pixels, Point, Render, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, TextInputAction,
-    TextInputConfiguration, UTF16Selection, Window, canvas, div, prelude::FluentBuilder as _,
+    TextInputConfiguration, UTF16Selection, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use jiff::civil::{self, Time};
 
+use crate::part_draw::{ring_overlay, ring_shadows, triangle};
+use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::{
-    ActiveTheme as _, ControlSize, PartStyles, State, StateStyle, StyledExt as _,
-    a11y_disabled::A11yDisabledExt as _,
+    ActiveTheme as _, ControlSize, Placement, State, StateStyle, StyleSheet, StyledExt as _,
+    a11y_disabled::A11yDisabledExt as _, theme_text::Typeset as _,
 };
 
 const CONTEXT: &str = "SegmentedField";
@@ -214,6 +216,10 @@ pub enum SegmentLabel {
     Pm,
     /// How screen readers read an empty segment's value (React Aria's "Empty").
     Empty,
+    /// The stepper's up button (`parts.stepper`): "Increment".
+    Increment,
+    /// The stepper's down button: "Decrement".
+    Decrement,
 }
 
 type SegmentLabeler = Rc<dyn Fn(SegmentLabel) -> SharedString>;
@@ -235,6 +241,8 @@ fn english_segment_label(label: SegmentLabel) -> SharedString {
         SegmentLabel::Am => "AM",
         SegmentLabel::Pm => "PM",
         SegmentLabel::Empty => "Empty",
+        SegmentLabel::Increment => "Increment",
+        SegmentLabel::Decrement => "Decrement",
     };
     text.into()
 }
@@ -1110,7 +1118,7 @@ pub(crate) struct FieldLook {
     pub(crate) invalid: bool,
     pub(crate) accessibility_id: Option<SharedString>,
     pub(crate) style: StyleRefinement,
-    pub(crate) parts: PartStyles<FieldPart>,
+    pub(crate) parts: StyleSheet<FieldPart>,
     pub(crate) segment: Option<SegmentSlot>,
 }
 
@@ -1124,7 +1132,7 @@ impl FieldLook {
             invalid: false,
             accessibility_id: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             segment: None,
         }
     }
@@ -1144,6 +1152,8 @@ pub enum FieldPart {
     Placeholder,
     /// The text between segments.
     Separator,
+    /// G22: the up and down stepper buttons of a field.
+    Stepper,
 }
 
 /// What a segment shows, for the `render_segment` slot.
@@ -1173,14 +1183,30 @@ pub(crate) fn render_segments(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let ring_radius = cx.theme().radius.md;
+    let focus_for_ring = segments.read(cx).focus_handle.clone();
+    let ring_overlay = ring_overlay(
+        (id.clone(), "ring"),
+        &focus_for_ring,
+        ring_radius,
+        true,
+        window,
+        cx,
+    );
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+    let ring = theme.parts.ring;
     let metrics = size.control(ControlSize::Medium);
+    let (label_role, scale) = (
+        theme.text.control(ControlSize::Medium),
+        cx.text_scale_factor(),
+    );
     let state = segments.read(cx);
     let focus_handle = state.focus_handle.clone();
     let focused = focus_handle.is_focused(window);
     let editor = state.editor;
     let disabled = look.disabled;
+    let stepper = theme.parts.stepper.enabled;
     let labels = look.labels.clone();
     let separator = look
         .separator
@@ -1196,6 +1222,7 @@ pub(crate) fn render_segments(
     };
 
     let field_states: Vec<State> = [
+        focused.then_some(State::Focused),
         focused.then_some(State::FocusVisible),
         look.invalid.then_some(State::Invalid),
         disabled.then_some(State::Disabled),
@@ -1203,7 +1230,12 @@ pub(crate) fn render_segments(
     .into_iter()
     .flatten()
     .collect();
-    let mut visible = div()
+    let hover: &[PointerStyle] = match disabled {
+        true => &[],
+        false => &[bare(State::Hovered, Pointer::Hover)],
+    };
+    let visible = div()
+        .id("field-box")
         .debug_selector(|| "field-box".into())
         .relative()
         .flex()
@@ -1211,11 +1243,17 @@ pub(crate) fn render_segments(
         .h(metrics.height)
         .px(metrics.padding_x)
         .border(size.focus_ring_width)
-        .border_color(match (look.invalid, focused) {
-            (true, _) => colors.danger,
-            (false, true) => colors.ring,
-            (false, false) => colors.input,
+        .border_color(match (look.invalid, focused, ring.width) {
+            (true, _, _) => colors.danger,
+            (false, true, None) => colors.ring,
+            (false, true, Some(_)) | (false, false, _) => colors.input,
         })
+        // G21: a ring width draws the ring outside the border instead (an overlay when it animates).
+        .when(ring_overlay.is_some(), |this| this.relative())
+        .when_some(
+            ring.width.filter(|_| focused && !ring.animate),
+            |this, width| this.shadow(ring_shadows(ring, width, colors.ring, colors.background)),
+        )
         .rounded(radius.md)
         .bg(if disabled {
             colors.muted
@@ -1227,8 +1265,18 @@ pub(crate) fn render_segments(
         } else {
             colors.foreground
         })
-        .text_size(metrics.font_size)
-        .refine_style(&look.parts.resolve(FieldPart::Field, &field_states));
+        .typeset(label_role, scale)
+        .map(|this| {
+            apply_part(
+                &look.parts,
+                FieldPart::Field,
+                this,
+                &field_states,
+                hover,
+                None,
+            )
+        });
+    let mut visible = visible.children(ring_overlay);
     let separator_style = look.parts.resolve(FieldPart::Separator, &[]);
 
     for (ix, segment) in editor.segments().iter().copied().enumerate() {
@@ -1287,7 +1335,9 @@ pub(crate) fn render_segments(
             })
             .aria_min_numeric_value(f64::from(min))
             .aria_max_numeric_value(f64::from(max))
-            .when(segment == editor.segment, |this| {
+            // Only while the field itself has focus: GPUI honours a claim under any focused ancestor, so a group
+            // around this field and a calendar would otherwise get two claims in one frame.
+            .when(focused && segment == editor.segment, |this| {
                 this.aria_active_descendant()
             })
             .aria_invalid(look.invalid)
@@ -1330,6 +1380,56 @@ pub(crate) fn render_segments(
             });
         }
         visible = visible.child(item);
+    }
+    // G22: the up and down buttons step the segment typing goes to. Pointer and touch only: the keys and the segments'
+    // own spin button actions cover the keyboard and screen readers, which these two buttons repeat by name.
+    if !disabled && stepper {
+        let style = look.parts.resolve(FieldPart::Stepper, &[]);
+        let button = |delta: i32, toward: Placement, name: SegmentLabel| {
+            let (click, steps, focus) = (segments.clone(), segments.clone(), focus_handle.clone());
+            let segment = editor.segment;
+            let name_id = id.clone();
+            div()
+                .id(("stepper", delta.unsigned_abs() * 2 + u32::from(delta > 0)))
+                .debug_selector(move || format!("{name_id}-stepper-{delta}"))
+                .role(Role::Button)
+                .aria_label(labels(name))
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_1()
+                .w_full()
+                .child(triangle(toward, 0., colors.muted_foreground).size(px(8.)))
+                // The press stops here (no new selection, no jump to the first segment), and the click steps.
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    cx.stop_propagation();
+                    focus.focus(window, cx);
+                })
+                .on_click(move |_, _, cx| {
+                    click.update(cx, |s, cx| s.step_segment(segment, delta, cx))
+                })
+                .on_a11y_action(
+                    if delta > 0 {
+                        AccessibleAction::Increment
+                    } else {
+                        AccessibleAction::Decrement
+                    },
+                    move |_, _, cx| steps.update(cx, |s, cx| s.step_segment(segment, delta, cx)),
+                )
+        };
+        let box_id = id.clone();
+        visible = visible.child(
+            div()
+                .debug_selector(move || format!("{box_id}-stepper"))
+                .flex()
+                .flex_col()
+                .ml(size.border_width * 4.)
+                .h_full()
+                .w(px(16.))
+                .child(button(1, Placement::Top, SegmentLabel::Increment))
+                .child(button(-1, Placement::Bottom, SegmentLabel::Decrement))
+                .refine_style(&style),
+        );
     }
     if !disabled {
         let (handler, focus) = (segments.clone(), focus_handle.clone());
@@ -1474,7 +1574,9 @@ impl Styled for TimeField {
 impl RenderOnce for TimeField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let segments = self.state.read(cx).segments.clone();
-        render_segments(self.id, &segments, self.look, window, cx)
+        let mut look = self.look;
+        look.parts = cx.theme().styles.time_field.then(&look.parts);
+        render_segments(self.id, &segments, look, window, cx)
     }
 }
 

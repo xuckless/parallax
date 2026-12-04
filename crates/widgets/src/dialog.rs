@@ -55,9 +55,14 @@ use parallax_motion::{
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, FocusTrapElement as _,
-    LayoutDirection, MotionTokens, PartStyles, Placement, Root, RootPlugin, State, StyledExt as _,
+    LayoutDirection, Material, MotionTokens, Placement, Root, RootPlugin, State, StyleSheet,
+    StyledExt as _,
     actions::{Cancel, Confirm},
+    glass::{Arrival, arrive_material, detent_material},
+    measure::measure,
     pointer::press_by_touch,
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
 };
 
 const CONTEXT: &str = "Dialog";
@@ -192,7 +197,7 @@ pub enum CloseReason {
 pub enum DialogPart {
     /// The dimming layer over the window.
     Scrim,
-    /// The dialog or sheet box: fill, border, radius, shadow, padding, size. GPUI's [`Styled`] on the [`Dialog`]
+    /// The dialog or sheet box: fill, border, radius, shadow, padding, size. GPUI's [`Styled`](gpui::Styled) on the [`Dialog`]
     /// styles it too.
     Surface,
     /// A bottom sheet's grabber (its hit area; the bar is its child).
@@ -216,9 +221,9 @@ pub enum DialogPart {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct DialogMotion {
-    /// Appearing: a dialog's fade, a sheet's slide (`theme.motion.open`).
+    /// Appearing: a dialog's fade, a sheet's slide (`theme.motion.dialog`, else `open`).
     pub enter: Transition,
-    /// Leaving (`theme.motion.close`).
+    /// Leaving (`theme.motion.dialog`, else `close`).
     pub exit: Transition,
     /// A bottom sheet settling at a detent after a drag, a snap or the keyboard (`theme.motion.sheet`).
     pub snap: Transition,
@@ -228,8 +233,11 @@ impl DialogMotion {
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
-            enter: motion.open.clone(),
-            exit: motion.close.clone(),
+            enter: motion.dialog.clone().unwrap_or_else(|| motion.open.clone()),
+            exit: motion
+                .dialog
+                .clone()
+                .unwrap_or_else(|| motion.close.clone()),
             snap: motion.sheet.clone(),
         }
     }
@@ -285,7 +293,7 @@ pub struct Dialog {
     header: Option<AnyElement>,
     close_icon: Option<AnyElement>,
     style: StyleRefinement,
-    parts: PartStyles<DialogPart>,
+    parts: StyleSheet<DialogPart>,
     motion: Option<Customize<DialogMotion>>,
     on_ok: Decision,
     on_cancel: Decision,
@@ -318,7 +326,7 @@ impl Dialog {
             header: None,
             close_icon: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             on_ok: Rc::new(|_, _| true),
             on_cancel: Rc::new(|_, _| true),
@@ -579,7 +587,7 @@ struct Resolved {
 
 /// Sizes measured at the last paint: the surface (a side or top sheet's extent) and, for `Detent::FitContent`, the
 /// heights of its parts, which do not depend on the sheet's own height.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Measured {
     surface: Size<Pixels>,
     header: Pixels,
@@ -587,21 +595,14 @@ struct Measured {
     footer: Pixels,
 }
 
-/// A canvas over its (relative) parent that records the parent's height with `set`.
+/// Records its (relative) parent's height with `set`, for the next frame's detents.
 fn measure_height(measured: &Rc<Cell<Measured>>, set: fn(&mut Measured, Pixels)) -> AnyElement {
     let measured = measured.clone();
-    canvas(
-        move |bounds, _, _| {
-            let mut sizes = measured.get();
-            set(&mut sizes, bounds.size.height);
-            measured.set(sizes);
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_full()
-    .top_0()
-    .left_0()
+    measure(move |bounds, _, _| {
+        let mut sizes = measured.get();
+        set(&mut sizes, bounds.size.height);
+        measured.replace(sizes) != sizes
+    })
     .into_any_element()
 }
 
@@ -756,7 +757,7 @@ impl Modals {
 
     /// Starts the layer's exit and gives focus back. The dialog's `on_close` runs after, from the caller.
     fn close_layer(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let theme_exit = cx.theme().motion.close.clone();
+        let theme_exit = DialogMotion::from_theme(&cx.theme().motion).exit;
         let Some(layer) = self.layer_mut(id) else {
             return;
         };
@@ -1566,6 +1567,7 @@ impl Render for Modals {
                 drag: layer.drag,
                 topmost: top == Some(layer.id),
                 closing,
+                tier: window.material_tier(),
             });
         }
         // Drop the layers whose exit finished; their focus went back when they began closing.
@@ -1593,6 +1595,8 @@ struct LayerView {
     drag: SheetDrag,
     topmost: bool,
     closing: bool,
+    /// How much of a backdrop material the window draws (a glass dialog fades where it draws none).
+    tier: gpui::MaterialTier,
 }
 
 impl LayerView {
@@ -1610,10 +1614,16 @@ impl LayerView {
             drag,
             topmost,
             closing,
+            tier,
         } = self;
         let (mouse_dragging, dragging) =
             (matches!(drag, SheetDrag::Mouse(_)), drag.moving().is_some());
-        let parts = dialog.parts;
+        let parts = cx
+            .theme()
+            .styles
+            .dialog
+            .of(dialog.presentation)
+            .then(&dialog.parts);
         // The states the parts key on, one list for the whole dialog.
         let states: Vec<State> = [(!closing, State::Open), (dragging, State::Pressed)]
             .into_iter()
@@ -1622,13 +1632,16 @@ impl LayerView {
         let style = |part| parts.resolve(part, &states);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-        let (surface_fill, scrim, shadow) = (
-            theme.material.surface.fill(),
-            theme.material.scrim.fill(),
-            theme.shadow.lg.clone(),
-        );
-        let title_metrics = size.control(ControlSize::Large);
+        // Presentation → surface role: a centred dialog is `surface`, a sheet `sheet`.
+        let surface = match dialog.presentation {
+            Presentation::Center => theme.material.surface,
+            Presentation::Sheet(_) => theme.material.sheet,
+        };
+        let (scrim, shadow) = (theme.material.scrim, theme.shadow.lg.clone());
+        let sheet_full = theme.material.glass.sheet_full;
         let body_metrics = size.control(ControlSize::Medium);
+        let (title_role, body_role, scale) =
+            (theme.text.title, theme.text.body, cx.text_scale_factor());
         let row = dialog.kind.row();
         let weak = modals.downgrade();
         let Geometry {
@@ -1642,6 +1655,30 @@ impl LayerView {
         let extent = snaps.last().copied().unwrap_or_default();
         let bottom = edge == Some(Placement::Bottom);
         let height = extent * reveal.clamp(0., 1.);
+        // G16: a bottom sheet with a material for its largest detent (`GlassTokens::sheet_full`) blends from the
+        // partial detents' material to it as the sheet is dragged up; the table is one row per detent.
+        let surface = match (bottom, sheet_full) {
+            (true, Some(full)) if snaps.len() > 1 => {
+                let rows: Vec<Material> = (1..=snaps.len())
+                    .map(|detent| if detent == snaps.len() { full } else { surface })
+                    .collect();
+                detent_material(&rows, &snaps, height)
+            }
+            (true, _) | (false, _) => surface,
+        };
+        // G19: a centred glass dialog arrives, unfaded; a solid one fades. A sheet slides in instead.
+        let Arrival {
+            material: surface,
+            surface: opacity,
+            content: content_opacity,
+        } = match edge {
+            None => arrive_material(surface, reveal, tier),
+            Some(_) => Arrival {
+                material: surface,
+                surface: 1.,
+                content: 1.,
+            },
+        };
         let dimmed = if bottom {
             dim(height, &snaps, dialog.largest_undimmed_detent)
         } else {
@@ -1727,7 +1764,7 @@ impl LayerView {
             .debug_selector(move || format!("scrim-{id}"))
             .absolute()
             .inset_0()
-            .bg(scrim)
+            .material(scrim)
             .opacity(reveal.min(1.) * dimmed)
             .refine_style(&style(DialogPart::Scrim))
             .when(modal, |this| {
@@ -1787,8 +1824,7 @@ impl LayerView {
         let title = dialog.header.or_else(|| {
             dialog.title.clone().map(|title| {
                 div()
-                    .text_size(title_metrics.font_size)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .typeset(title_role, scale)
                     .refine_style(&style(DialogPart::Title))
                     .child(title)
                     .into_any_element()
@@ -1820,6 +1856,7 @@ impl LayerView {
                 )
             })
             .refine_style(&style(DialogPart::Header))
+            .opacity(content_opacity)
             .child(measure_height(&measured, |sizes, height| {
                 sizes.header = height
             }));
@@ -1874,6 +1911,7 @@ impl LayerView {
             .flex_shrink(1.)
             .min_h_0()
             .refine_style(&style(DialogPart::Body))
+            .opacity(content_opacity)
             .child(
                 div()
                     .relative()
@@ -1896,6 +1934,7 @@ impl LayerView {
                 .gap(body_metrics.gap)
                 .children(dialog.footer)
                 .refine_style(&style(DialogPart::Footer))
+                .opacity(content_opacity)
                 .child(measure_height(&measured, |sizes, height| {
                     sizes.footer = height
                 }))
@@ -1918,7 +1957,7 @@ impl LayerView {
             .relative()
             .left(slide.x)
             .top(slide.y)
-            .when(edge.is_none(), |this| this.opacity(reveal))
+            .opacity(opacity)
             .flex()
             .flex_col()
             .gap(body_metrics.gap)
@@ -1952,9 +1991,9 @@ impl LayerView {
                     .w(dialog.size.unwrap_or(metrics.sheet_size.into()))
                     .max_w(host_size.width),
             })
-            .bg(surface_fill)
+            .material(surface)
             .text_color(colors.surface_foreground)
-            .text_size(body_metrics.font_size)
+            .typeset(body_role, scale)
             .border_color(colors.border)
             .map(|this| match (&sheet, detached) {
                 (Some(row), false) => (row.inner)(this, size.border_width, radius.lg),
@@ -2030,25 +2069,16 @@ impl LayerView {
             .child(header)
             .child(body)
             .children(footer)
-            .child(
-                canvas(
-                    move |bounds, window, _| {
-                        let mut sizes = measured.get();
-                        sizes.surface = bounds.size;
-                        measured.set(sizes);
-                        // Flutter's `ModalRoute` takes back while it is the top route (patch 0100): Android
-                        // routes back to the app, the web traps the browser's back button.
-                        if answers {
-                            window.set_framework_handles_back(true);
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full()
-                .top_0()
-                .left_0(),
-            )
+            .child(measure(move |bounds, window, _| {
+                let mut sizes = measured.get();
+                sizes.surface = bounds.size;
+                // Flutter's `ModalRoute` takes back while it is the top route (patch 0100): Android routes back
+                // to the app, the web traps the browser's back button.
+                if answers {
+                    window.set_framework_handles_back(true);
+                }
+                measured.replace(sizes) != sizes
+            }))
             // While it leaves, nothing inside takes a press (gpui-kit's input shield).
             .when(closing, |this| {
                 this.child(div().absolute().inset_0().occlude())

@@ -11,8 +11,8 @@
 // defaults), so a drag maps to the offset one to one. Dropped: the will-open/open callbacks (the row's state is the
 // app's to read), two-finger tracking, `dragOffsetFromLeftEdge` (GPUI's touch slop starts the drag).
 
-//! Swipe actions as data: where a row rests ([`Swipe`]) and where a released drag sends it
-//! ([`SwipeGeometry::settle`]). The row (list.rs) feeds touch drags in and animates the offset. [`Dismiss`] is the one
+//! Swipe actions as data: where a row rests (`Swipe`) and where a released drag sends it
+//! (`SwipeGeometry::settle`). The row (list.rs) feeds touch drags in and animates the offset. [`Dismiss`] is the one
 //! swipe-to-dismiss rule (Flutter's `Dismissible`), shared with the toast.
 
 use crate::{LayoutDirection, layout_direction::Mirror};

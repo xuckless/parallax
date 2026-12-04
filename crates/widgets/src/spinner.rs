@@ -22,7 +22,7 @@ use std::{f32::consts::TAU, time::Duration};
 use gpui::{
     App, Bounds, Div, ElementId, Hsla, InteractiveElement, Interactivity, IntoElement,
     ParentElement as _, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, div, point,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, div, point,
     prelude::FluentBuilder as _,
 };
 use parallax_motion::{
@@ -31,8 +31,8 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, Customize, PartStyles, StyledExt as _,
-    animate::{Tracked, cycle},
+    ActiveTheme as _, Customize, StyleSheet, StyledExt as _,
+    animate::{Tracked, cycle, looping},
     theme_feedback::{FeedbackMotionTokens, SpinnerLook, SpinnerTokens},
 };
 
@@ -95,7 +95,7 @@ pub struct Spinner {
     id: ElementId,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<SpinnerPart>,
+    parts: StyleSheet<SpinnerPart>,
     look: Option<SpinnerLook>,
     value: Option<f32>,
     label: Option<SharedString>,
@@ -110,7 +110,7 @@ impl Spinner {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             look: None,
             value: None,
             label: None,
@@ -242,8 +242,8 @@ fn stroke(points: &[Point<Pixels>], width: Pixels, color: Hsla, window: &mut Win
     }
 }
 
-/// Paints a part into its bounds.
-type Paint = Box<dyn FnOnce(Bounds<Pixels>, &mut Window)>;
+/// Paints a part into its bounds at a loop phase (`None`: still).
+type Paint = Box<dyn Fn(Option<f32>, Bounds<Pixels>, &mut Window)>;
 
 /// What a frame draws.
 #[derive(Clone, Copy)]
@@ -259,7 +259,9 @@ enum Frame {
 }
 
 impl RenderOnce for Spinner {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx.theme().styles.spinner.then(&self.parts);
         let theme = cx.theme();
         let tokens = theme.feedback.spinner;
         let look = self.look.unwrap_or(tokens.look);
@@ -304,7 +306,8 @@ impl RenderOnce for Spinner {
                 })
                 .clamp(0., 1.)
         });
-        let frame = match (look, shown) {
+        // What a frame draws at loop phase `t` (`None`: a value, or still under reduced motion).
+        let frame = move |t: Option<f32>| match (look, shown) {
             (SpinnerLook::Circular, Some(value)) => Frame::Arc {
                 start: -TAU / 4.,
                 sweep: value * (TAU - EPSILON),
@@ -312,14 +315,7 @@ impl RenderOnce for Spinner {
             },
             (SpinnerLook::Spokes, Some(value)) => Frame::Spokes(spoke_alphas(0., value)),
             (SpinnerLook::Circular, None) => {
-                let t = cycle(
-                    (self.id.clone(), "cycle"),
-                    motion.circular_period,
-                    false,
-                    window,
-                    cx,
-                );
-                // Still under reduced motion: three quarters of the ring.
+                // Still: three quarters of the ring.
                 let (start, sweep) = t.map_or((-TAU / 4., 0.75 * TAU), circular_arc);
                 Frame::Arc {
                     start,
@@ -327,29 +323,28 @@ impl RenderOnce for Spinner {
                     track: None,
                 }
             }
-            (SpinnerLook::Spokes, None) => {
-                let t = cycle(
-                    (self.id.clone(), "cycle"),
-                    motion.spokes_period,
-                    false,
-                    window,
-                    cx,
-                );
-                Frame::Spokes(spoke_alphas(t.unwrap_or(0.), 1.))
-            }
+            (SpinnerLook::Spokes, None) => Frame::Spokes(spoke_alphas(t.unwrap_or(0.), 1.)),
+        };
+        // Look → one endless loop's period; a value shows still.
+        let period = match look {
+            SpinnerLook::Circular => motion.circular_period,
+            SpinnerLook::Spokes => motion.spokes_period,
+        };
+        let running = match shown {
+            Some(_) => None,
+            None => cycle((self.id.clone(), "cycle"), period, false, window, cx),
         };
 
-        // Each painted part is a box filling the spinner (styled by its part style) with a canvas in it.
-        let part = |selector: &'static str, style: &StyleRefinement, paint: Paint| {
+        // Each painted part is a box filling the spinner (styled by its part style), painted at the loop's phase.
+        let part = |selector: &'static str, style: &StyleRefinement, running, paint: Paint| {
             div()
                 .absolute()
                 .size_full()
                 .debug_selector(move || selector.into())
                 .child(
-                    canvas(
-                        |_, _, _| {},
-                        move |bounds, _, window, _| paint(bounds, window),
-                    )
+                    looping(running, move |t, bounds, window, _| {
+                        paint(t, bounds, window)
+                    })
                     .size_full(),
                 )
                 .refine_style(style)
@@ -357,13 +352,14 @@ impl RenderOnce for Spinner {
         let ring = move |bounds: Bounds<Pixels>| {
             bounds.size.width.min(bounds.size.height) / 2. - stroke_width / 2.
         };
-        let track_part = match frame {
+        let track_part = match frame(None) {
             Frame::Arc {
                 track: Some(track), ..
             } => Some(part(
                 "spinner-track",
                 &track_style,
-                Box::new(move |bounds, window| {
+                None,
+                Box::new(move |_, bounds, window| {
                     stroke(
                         &arc_points(bounds, ring(bounds), 0., TAU),
                         stroke_width,
@@ -377,7 +373,8 @@ impl RenderOnce for Spinner {
         let indicator_part = part(
             "spinner-indicator",
             &indicator_style,
-            Box::new(move |bounds, window| match frame {
+            running,
+            Box::new(move |t, bounds, window| match frame(t) {
                 Frame::Arc { start, sweep, .. } => stroke(
                     &arc_points(bounds, ring(bounds), start, sweep),
                     stroke_width,

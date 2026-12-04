@@ -10,7 +10,7 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement,
     Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, RenderOnce, Role,
     ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
-    Window, accesskit, div, prelude::FluentBuilder as _, px, relative,
+    Window, accesskit, div, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
     Motion, Transition,
@@ -18,12 +18,17 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, PartStyles, State, StyledExt as _,
+    ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    glass::scroll_edge_material,
+    ink::pressable,
+    part_draw::{ring_overlay, ring_style},
     part_style::{apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     tabs::Activation,
+    theme_text::Typeset as _,
+    theme_tokens::{MaterialExt as _, TabBarShape},
 };
 
 type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -116,11 +121,14 @@ impl TabBarItem {
     }
 }
 
-/// Per-bar state kept across frames: the pill's growth, the selection it grew for, the hide-on-scroll link.
+/// Per-bar state kept across frames: the pill's growth, the selection it grew for, the hide-on-scroll link, and how
+/// far content is under a bottom bar (0 to 1, what G17's blur fade follows).
 struct TabBarState {
     indicator: Motion<f32>,
     shown: Option<usize>,
     link: ScrollLink,
+    under: Motion<f32>,
+    under_target: f32,
 }
 
 /// A bottom tab bar, or with [`TabBar::rail`] a navigation rail at the start edge for wide windows.
@@ -139,13 +147,14 @@ pub struct TabBar {
     id: SharedString,
     base: Stateful<Div>,
     style: StyleRefinement,
-    parts: PartStyles<TabBarPart>,
+    parts: StyleSheet<TabBarPart>,
     motion: Option<Customize<TabBarMotion>>,
     items: Vec<TabBarItem>,
     selected: Option<usize>,
     activation: Activation,
     rail: bool,
     hide: ScrollSource,
+    under: ScrollSource,
     accessibility_label: Option<SharedString>,
     on_select: Option<SelectHandler>,
     safe_area: bool,
@@ -159,13 +168,14 @@ impl TabBar {
             base: div().id(id.clone()),
             id,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             items: Vec::new(),
             selected: None,
             activation: Activation::Automatic,
             rail: false,
             hide: ScrollSource::None,
+            under: ScrollSource::None,
             accessibility_label: None,
             on_select: None,
             safe_area: true,
@@ -205,6 +215,14 @@ impl TabBar {
     /// Hides the bottom bar as `handle`'s content scrolls forward; any scroll back shows it again.
     pub fn hide_on_scroll(mut self, handle: &ScrollHandle) -> Self {
         self.hide = ScrollSource::Handle(handle.clone());
+        self.under = ScrollSource::Handle(handle.clone());
+        self
+    }
+
+    /// The content scrolling under the bottom bar, without hiding the bar: while more of it is below, a glass bar's
+    /// blur fades toward its top edge by `theme.material.glass.edge_fade` (G17, as [`crate::AppBar`]'s).
+    pub fn scrolls_under(mut self, handle: &ScrollHandle) -> Self {
+        self.under = ScrollSource::Handle(handle.clone());
         self
     }
 
@@ -256,6 +274,18 @@ impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
+        let (caption, badge_role, bar, edge_fade) = (
+            theme.text.caption,
+            theme.text.caption_small,
+            theme.material.bar,
+            theme.material.glass.edge_fade,
+        );
+        let under_transition = theme.motion.bar.clone();
+        let parts = &theme
+            .styles
+            .tab_bar
+            .then(&StyleSheet::instance(TabBarPart::Root, &self.style))
+            .then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = TabBarMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -289,11 +319,28 @@ impl RenderOnce for TabBar {
         // The bar's full extent across its edge: a bottom bar's height with the bottom safe area, a rail's width
         // with the start side's.
         let start_inset = if rtl { safe.right } else { safe.left };
-        let extent = match self.rail {
-            true => nav.rail_width + start_inset,
-            false => nav.tab_bar_height + safe.bottom,
+        let floating = match (self.rail, nav.tab_bar_shape) {
+            (
+                false,
+                TabBarShape::Floating {
+                    margin,
+                    item_width,
+                    inset,
+                },
+            ) => Some((margin, item_width, inset)),
+            (true, _) | (false, TabBarShape::Docked) => None,
+        };
+        let extent = match (self.rail, floating) {
+            (true, _) => nav.rail_width + start_inset,
+            (false, None) => nav.tab_bar_height + safe.bottom,
+            // A floating bar keeps its own margin from the screen's edge, inside the home indicator's area.
+            (false, Some((margin, ..))) => nav.tab_bar_height + margin,
         };
         let offset = self.hide.offset();
+        let under_target = match self.under.remaining() > px(0.) {
+            true => 1.,
+            false => 0.,
+        };
         let state = window.use_keyed_state(
             SharedString::from(format!("{}-state", self.id)),
             cx,
@@ -304,6 +351,8 @@ impl RenderOnce for TabBar {
                     last: offset,
                     collapsed: px(0.),
                 },
+                under: Motion::new(under_target).with_reduce_motion(reduce_motion),
+                under_target,
             },
         );
         let behavior = match (self.rail, &self.hide) {
@@ -312,19 +361,26 @@ impl RenderOnce for TabBar {
             }
             _ => ScrollBehavior::Pinned,
         };
-        let (grown, hidden) = state.update(cx, |state, cx| {
+        let (grown, hidden, under) = state.update(cx, |state, cx| {
             if state.shown != self.selected {
                 state.shown = self.selected;
                 state.indicator.set(0.);
                 state.indicator.to(1., motion.indicator.clone());
             }
             state.link = state.link.step(behavior, offset, extent);
-            (state.indicator.sample(window, cx), state.link.collapsed)
+            if state.under_target != under_target {
+                state.under_target = under_target;
+                state.under.to(under_target, under_transition.clone());
+            }
+            (
+                state.indicator.sample(window, cx),
+                state.link.collapsed,
+                state.under.sample(window, cx),
+            )
         });
 
         let on_select = self.on_select;
-        let parts = &self.parts;
-        let label_size = nav.item_label_font_size * scale;
+
         let items: Vec<AnyElement> = self
             .items
             .into_iter()
@@ -339,8 +395,16 @@ impl RenderOnce for TabBar {
                 .into_iter()
                 .flatten()
                 .collect();
+                let overlay = ring_overlay(
+                    gpui::ElementId::Name(format!("{}-ring-{ix}", self.id).into()),
+                    &handles[ix],
+                    radius.md,
+                    true,
+                    window,
+                    cx,
+                );
                 let pointer = ring_and_press(
-                    colors.ring,
+                    ring_style(cx.theme(), overlay.is_some()),
                     (!item.disabled).then(|| StyleRefinement::default().opacity(0.7)),
                 );
                 let handle = handles[ix].clone();
@@ -380,8 +444,7 @@ impl RenderOnce for TabBar {
                         .rounded(radius.full)
                         .bg(colors.danger)
                         .text_color(colors.danger_foreground)
-                        .text_size(label_size * 0.85)
-                        .line_height(relative(1.))
+                        .typeset(badge_role, scale)
                         .child(badge)
                         .refine_style(&parts.resolve(TabBarPart::Badge, &states))
                 });
@@ -406,15 +469,14 @@ impl RenderOnce for TabBar {
                     .children(badge)
                     .refine_style(&parts.resolve(TabBarPart::Icon, &states));
                 let label = div()
-                    .text_size(label_size)
-                    .line_height(relative(1.2))
+                    .typeset(caption, scale)
                     .when(selected, |this| this.font_weight(FontWeight::SEMIBOLD))
                     .child(item.label.clone())
                     .refine_style(&parts.resolve(TabBarPart::Label, &states));
                 let on_select = on_select.clone();
                 div()
                     .id(id.clone())
-                    .accessibility_id(id)
+                    .accessibility_id(id.clone())
                     .role(Role::Tab)
                     .aria_label(item.label)
                     .when_some(item.badge_label, |this, label| this.aria_description(label))
@@ -426,7 +488,13 @@ impl RenderOnce for TabBar {
                     .items_center()
                     .justify_center()
                     .gap(size.overlay_offset)
-                    .when(!self.rail, |this| this.flex_1().flex_basis(Pixels::ZERO))
+                    .map(|this| match (self.rail, floating) {
+                        (true, _) => this,
+                        (false, None) => this.flex_1().flex_basis(Pixels::ZERO),
+                        (false, Some((_, item_width, _))) => {
+                            this.flex_none().w(item_width).h_full()
+                        }
+                    })
                     .min_w(size.min_touch_target)
                     .min_h(size.min_touch_target)
                     .py(size.overlay_offset)
@@ -444,7 +512,19 @@ impl RenderOnce for TabBar {
                     })
                     .child(icon)
                     .child(label)
+                    .when(overlay.is_some(), |this| this.relative())
+                    .children(overlay)
                     .map(|this| apply_part(parts, TabBarPart::Item, this, &states, &pointer, None))
+                    .map(|this| {
+                        pressable(
+                            this,
+                            gpui::ElementId::Name(format!("{id}-ink").into()),
+                            None,
+                            handles[ix].is_focused(window),
+                            window,
+                            cx,
+                        )
+                    })
                     .a11y_disabled(item.disabled)
                     .into_any_element()
             })
@@ -477,9 +557,9 @@ impl RenderOnce for TabBar {
             .flex()
             .flex_none()
             .border_color(colors.border)
-            .map(|this| match rail {
+            .map(|this| match (rail, floating) {
                 // A rail: a column of items from the top, at the start edge, inside the start safe area.
-                true => this
+                (true, _) => this
                     .flex_col()
                     .items_center()
                     .gap(size.overlay_padding)
@@ -489,8 +569,17 @@ impl RenderOnce for TabBar {
                     .when(!rtl, |this| {
                         this.pl(start_inset).border_r(size.border_width)
                     }),
+                // A floating bar: a capsule around its items; the bar's material and Root row are the capsule's.
+                (false, Some((_, _, inset))) => this
+                    .when(rtl, |this| this.flex_row_reverse())
+                    .items_center()
+                    .h(nav.tab_bar_height)
+                    .p(inset)
+                    .rounded(radius.full)
+                    .material(bar)
+                    .refine_style(&parts.resolve(TabBarPart::Root, &[])),
                 // A bottom bar: a row inside the bottom and side safe areas.
-                false => this
+                (false, None) => this
                     .when(rtl, |this| this.flex_row_reverse())
                     .items_start()
                     .w_full()
@@ -515,15 +604,26 @@ impl RenderOnce for TabBar {
             .flex()
             .flex_none()
             .overflow_hidden()
-            .bg(colors.background)
+            .map(|this| match (rail, floating) {
+                (true, _) => this.material(bar),
+                (false, None) => this.material(scroll_edge_material(
+                    bar,
+                    extent - hidden,
+                    false,
+                    edge_fade,
+                    under,
+                )),
+                (false, Some(_)) => this.justify_center(),
+            })
             .on_key_down(key_handler)
             .map(|this| match rail {
                 true => this.w(extent).h_full(),
                 false => this.w_full().h(extent - hidden),
             })
             .child(inner)
-            .refine_style(&self.style)
-            .refine_style(&self.parts.resolve(TabBarPart::Root, &[]))
+            .when(floating.is_none(), |this| {
+                this.refine_style(&parts.resolve(TabBarPart::Root, &[]))
+            })
     }
 }
 

@@ -10,7 +10,11 @@ use gpui::{
 };
 
 use super::*;
-use crate::{Button, button::tests::tap, test_support::init_with_theme};
+use crate::{
+    Button,
+    button::tests::tap,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 /// Two triggers: "a" (a plain element, placement from the harness) and "b" (a focusable button, below).
 struct Content {
@@ -451,5 +455,29 @@ fn root_style_and_motion_override_take_effect(cx: &mut TestAppContext) {
         draw(cx);
         let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
         assert_eq!(frames > 0, animating);
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.tooltip` takes effect, and the app's own row
+/// beats it. (name, build, the tooltip's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, gpui::Pixels); 2] = [
+        ("the sheet's row", |t| t, px(150.)),
+        (
+            "the app's row beats it",
+            |t| t.part(TooltipPart::Surface, |s| s.w(px(180.))),
+            px(180.),
+        ),
+    ];
+    for (name, build, width) in rows {
+        let (_, cx) = single(cx, "Alpha", build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            tooltip: s.tooltip.part(TooltipPart::Surface, |s| s.w(px(150.))),
+            ..s
+        });
+        show_single(cx);
+        let tip = cx.debug_bounds("tooltip").expect("shown");
+        assert_eq!(tip.size.width, width, "{name}");
     }
 }

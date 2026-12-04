@@ -1,0 +1,1627 @@
+Subject: HDR core and Apple: per-fill brightness, the dynamic range opt-in, Metal EDR surfaces
+
+What: a fill (`Background`) gets a `brightness` (linear light, 1.0 by default) that takes the slot repr(C) kept as
+padding, so the GPU layout is unchanged; every renderer's `prepare_background` (Metal, wgpu WGSL and WebGL, D3D11
+HLSL) scales the fill by it, the opaque-quad pass included. `WindowOptions::dynamic_range` (`DynamicRange::Standard`
+by default, or `High`) opts a window into a float surface; `Window::hdr_headroom()` says how far past SDR white it
+can show now (`PlatformWindow::hdr_headroom`, 1.0 unless a backend reports more). The test platform reports
+`DynamicRange::headroom` of its window's range and a display headroom tests set (`TestWindow::set_display_headroom`).
+
+Metal (macOS, iOS): `metal_hdr.rs` maps the range to the layer: `High` is `RGBA16Float`, extended sRGB (extended
+Display P3 with the macOS P3 option) and `wantsExtendedDynamicRangeContent`. Every pipeline, the backdrop pyramid
+(a capture is a blit, so it holds the target's format) and custom materials take that format. The windows report
+`NSScreen.maximumExtendedDynamicRangeColorComponentValue` / `UIScreen.currentEDRHeadroom`, read live. Headless:
+`MetalRenderer::new_headless_with_range` and `render_scene_to_rgba_f32` read a float surface back.
+
+Why: colours brighter than white (HDR highlights, glows) for Parallax's looks; GPUI's `Hsla` stops at 1. Extended
+sRGB is gamma encoded, so GPUI's blending is unchanged and values above 1 pass through. SDR stays the default and
+brightness 1 is an exact no-op in every shader, so existing windows draw bit for bit as before. The glass shaders
+clamp their output at white (a no-op on 8-bit targets), so glass looks the same on a float surface.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
+index ad928bd..0e1fec7 100644
+--- a/gpui-pre-apple/src/material.metal
++++ b/gpui-pre-apple/src/material.metal
+@@ -329,5 +329,6 @@ fragment float4 backdrop_material_fragment(
+   c = mix(c, tint, milk) * (1. - dim);
+   // Stained glass filters light.
+   c = c * mix(float3(1.), tint, stain * cov) + add;
+-  return float4(c, cov * opacity);
++  // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
++  return float4(saturate(c), cov * opacity);
+ }
+diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
+index 8d1c835..7821ebc 100644
+--- a/gpui-pre-apple/src/metal_backdrop.rs
++++ b/gpui-pre-apple/src/metal_backdrop.rs
+@@ -150,29 +150,36 @@ pub(super) struct Backdrops {
+     pub(super) regions: Vec<RegionDraw>,
+     /// The reading batch drawn next.
+     next: usize,
++    /// The surface's pixel format: a capture is a blit, so the pyramid holds the target's format.
++    format: MTLPixelFormat,
+ }
+ 
+ impl Backdrops {
+     pub(super) fn new(
+         device: &ProtocolObject<dyn MTLDevice>,
+         library: &ProtocolObject<dyn MTLLibrary>,
++        format: MTLPixelFormat,
+     ) -> Result<Self> {
+         Ok(Self {
+-            downsample: build_downsample_pipeline(device, library)?,
++            downsample: build_downsample_pipeline(device, library, format)?,
+             material: super::build_pipeline_state(
+                 device,
+                 library,
+                 "backdrop_material",
+                 "backdrop_material_vertex",
+                 "backdrop_material_fragment",
+-                MTLPixelFormat::BGRA8Unorm,
++                format,
+                 true,
+             )?,
+             plan: BackdropPlan::default(),
+-            // BGRA8Unorm: four bytes a texel.
+-            pyramids: PyramidCache::new(PYRAMID_CACHE_BUDGET, 4),
++            // Four bytes a texel (BGRA8Unorm), eight on a float surface (RGBA16Float).
++            pyramids: PyramidCache::new(
++                PYRAMID_CACHE_BUDGET,
++                if format == MTLPixelFormat::RGBA16Float { 8 } else { 4 },
++            ),
+             regions: Vec::new(),
+             next: 0,
++            format,
+         })
+     }
+ }
+@@ -250,7 +257,7 @@ impl MetalRenderer {
+                 Acquired::Reuse(entry) => (entry, Action::Reuse),
+                 Acquired::Capture(entry) => (entry, Action::Capture),
+                 Acquired::Allocate(extent) => {
+-                    let pyramid = new_pyramid(&self.device, extent)?;
++                    let pyramid = new_pyramid(&self.device, extent, backdrops.format)?;
+                     (
+                         backdrops.pyramids.insert(pyramid, extent, region),
+                         Action::Capture,
+@@ -372,7 +379,7 @@ impl MetalRenderer {
+                         scene,
+                         *shader,
+                         range.start + run.elements.start..range.start + run.elements.end,
+-                        MTLPixelFormat::BGRA8Unorm,
++                        self.backdrops.format,
+                         [viewport_size.width.0 as f32, viewport_size.height.0 as f32],
+                         capture
+                             .as_ref()
+@@ -411,7 +418,7 @@ impl MetalRenderer {
+             .blitCommandEncoder()
+             .context("creating backdrop blit encoder")?;
+         // SAFETY: rect lies inside the target (the plan clips it) and the pyramid holds its size at level 0 (the
+-        // cache sized it); both textures are BGRA8Unorm and alive until the command buffer completes (the frame
++        // cache sized it); both textures have the surface's format and are alive until the command buffer completes (the frame
+         // retains them).
+         unsafe {
+             blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+@@ -547,6 +554,7 @@ fn draw_materials(
+ fn new_pyramid(
+     device: &ProtocolObject<dyn MTLDevice>,
+     (width, height): (u32, u32),
++    format: MTLPixelFormat,
+ ) -> Result<Pyramid> {
+     let descriptor = MTLTextureDescriptor::new();
+     // SAFETY: the size is positive (whole granules) and the level count fits it.
+@@ -555,7 +563,7 @@ fn new_pyramid(
+         descriptor.setHeight(height as usize);
+         descriptor.setMipmapLevelCount(MAX_LEVELS as usize + 1);
+     }
+-    descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
++    descriptor.setPixelFormat(format);
+     descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+     descriptor.setStorageMode(MTLStorageMode::Private);
+     let texture = device
+@@ -566,7 +574,7 @@ fn new_pyramid(
+             // SAFETY: the level exists (the texture has MAX_LEVELS + 1) and the view keeps its format and type.
+             unsafe {
+                 texture.newTextureViewWithPixelFormat_textureType_levels_slices(
+-                    MTLPixelFormat::BGRA8Unorm,
++                    format,
+                     MTLTextureType::Type2D,
+                     NSRange::new(level, 1),
+                     NSRange::new(0, 1),
+@@ -581,6 +589,7 @@ fn new_pyramid(
+ fn build_downsample_pipeline(
+     device: &ProtocolObject<dyn MTLDevice>,
+     library: &ProtocolObject<dyn MTLLibrary>,
++    format: MTLPixelFormat,
+ ) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
+     let function = |name: &str| {
+         library
+@@ -592,8 +601,7 @@ fn build_downsample_pipeline(
+     descriptor.setVertexFunction(Some(&*function("backdrop_fullscreen_vertex")?));
+     descriptor.setFragmentFunction(Some(&*function("backdrop_downsample_fragment")?));
+     // SAFETY: Index zero is within the pipeline's color attachment array.
+-    unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) }
+-        .setPixelFormat(MTLPixelFormat::BGRA8Unorm);
++    unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) }.setPixelFormat(format);
+     device
+         .newRenderPipelineStateWithDescriptor_error(&descriptor)
+         .context("creating backdrop_downsample render pipeline")
+diff --git a/gpui-pre-apple/src/metal_backdrop_tests.rs b/gpui-pre-apple/src/metal_backdrop_tests.rs
+index eec324d..3bd88c8 100644
+--- a/gpui-pre-apple/src/metal_backdrop_tests.rs
++++ b/gpui-pre-apple/src/metal_backdrop_tests.rs
+@@ -331,20 +331,24 @@ fn keep(name: &str, image: &RgbaImage) {
+ }
+ 
+ /// Every row of the shared golden set (`goldens/material/` in the Parallax repository, beside the fork crates as
+-/// `scripts/patch-test.sh` links it), rendered by Metal, matches the wgpu render within its ΔE bound.
++/// `scripts/patch-test.sh` links it), rendered by Metal, matches the wgpu render within its ΔE bound: on the SDR
++/// surface and on the high range one (patch 0160: the pyramid and pipelines follow the float format).
+ #[test]
+ fn golden_rows() {
+     let goldens = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../goldens/material");
+-    let mut renderer = MetalRenderer::new_headless(Default::default()).expect("a Metal device");
+     let mut failed = Vec::new();
+-    for (name, scene) in material_goldens::golden_rows() {
+-        let image = renderer
+-            .render_scene_to_image(&scene, material_goldens::GOLDEN_SIZE)
+-            .expect("rendered");
+-        keep(&format!("golden-{name}"), &image);
+-        match material_goldens::check_golden(&goldens, name, &image) {
+-            Ok(diff) => println!("golden {name}: {diff:?}"),
+-            Err(failure) => failed.push(failure),
++    for range in [gpui::DynamicRange::Standard, gpui::DynamicRange::High] {
++        let mut renderer = MetalRenderer::new_headless_with_range(Default::default(), range)
++            .expect("a Metal device");
++        for (name, scene) in material_goldens::golden_rows() {
++            let image = renderer
++                .render_scene_to_image(&scene, material_goldens::GOLDEN_SIZE)
++                .expect("rendered");
++            keep(&format!("golden-{name}-{range:?}"), &image);
++            match material_goldens::check_golden(&goldens, name, &image) {
++                Ok(diff) => println!("golden {name} ({range:?}): {diff:?}"),
++                Err(failure) => failed.push(failure),
++            }
+         }
+     }
+     assert!(failed.is_empty(), "{failed:#?}");
+@@ -575,8 +579,13 @@ fn median_ms(mut samples: Vec<f64>) -> f64 {
+ fn gpu_time() {
+     let (width, height) = (1170, 2532);
+     let viewport = size(DevicePixels(width), DevicePixels(height));
+-    let mut renderer =
+-        MetalRenderer::new(Default::default(), false, false).expect("a Metal device");
++    let mut renderer = MetalRenderer::new(
++        Default::default(),
++        false,
++        false,
++        gpui::DynamicRange::Standard,
++    )
++    .expect("a Metal device");
+     renderer.update_drawable_size(viewport);
+     let layer = renderer.layer.clone().expect("a layer-backed renderer");
+     let library = renderer
+diff --git a/gpui-pre-apple/src/metal_hdr.rs b/gpui-pre-apple/src/metal_hdr.rs
+new file mode 100644
+index 0000000..085d528
+--- /dev/null
++++ b/gpui-pre-apple/src/metal_hdr.rs
+@@ -0,0 +1,151 @@
++//! The colour target a Metal renderer draws, per dynamic range (`gpui::DynamicRange`).
++//!
++//! Standard range draws to `BGRA8Unorm`, as upstream. High range draws to `RGBA16Float` in extended sRGB with the
++//! layer's `wantsExtendedDynamicRangeContent` on: the values stay gamma encoded, so GPUI's blending is unchanged and
++//! values above 1 (a fill's `brightness`) show brighter than white, up to the screen's EDR headroom. Every pipeline,
++//! the backdrop pyramid and custom materials take the surface's pixel format. See Parallax's docs/hdr.md.
++
++use super::MetalRenderer;
++use gpui::DynamicRange;
++use objc2_core_foundation::CFString;
++use objc2_core_graphics::{
++    kCGColorSpaceDisplayP3, kCGColorSpaceExtendedDisplayP3, kCGColorSpaceExtendedSRGB,
++};
++use objc2_metal::MTLPixelFormat;
++#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
++use {
++    anyhow::Result,
++    gpui::{DevicePixels, Scene, Size},
++    objc2::runtime::ProtocolObject,
++    objc2_metal::{MTLOrigin, MTLRegion, MTLSize, MTLTexture},
++};
++
++/// What a renderer's layer is and every pipeline draws to.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(super) struct Surface {
++    pub range: DynamicRange,
++    pub pixel_format: MTLPixelFormat,
++    /// The layer's colour space; None leaves the layer's own.
++    pub colour_space: Option<ColourSpace>,
++}
++
++/// The colour spaces a layer is given, by their Core Graphics names.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(super) enum ColourSpace {
++    DisplayP3,
++    ExtendedSrgb,
++    ExtendedDisplayP3,
++}
++
++/// The surface for a window's range and its Display P3 option (macOS); one row per pair. A new range adds its rows.
++pub(super) fn surface(range: DynamicRange, display_p3: bool) -> Surface {
++    use ColourSpace::*;
++    let (pixel_format, colour_space) = match (range, display_p3) {
++        (DynamicRange::Standard, false) => (MTLPixelFormat::BGRA8Unorm, None),
++        (DynamicRange::Standard, true) => (MTLPixelFormat::BGRA8Unorm, Some(DisplayP3)),
++        (DynamicRange::High, false) => (MTLPixelFormat::RGBA16Float, Some(ExtendedSrgb)),
++        (DynamicRange::High, true) => (MTLPixelFormat::RGBA16Float, Some(ExtendedDisplayP3)),
++    };
++    Surface {
++        range,
++        pixel_format,
++        colour_space,
++    }
++}
++
++impl ColourSpace {
++    pub fn name(self) -> &'static CFString {
++        // SAFETY: the constants are extern statics from Core Graphics, set before any code runs.
++        unsafe {
++            match self {
++                ColourSpace::DisplayP3 => kCGColorSpaceDisplayP3,
++                ColourSpace::ExtendedSrgb => kCGColorSpaceExtendedSRGB,
++                ColourSpace::ExtendedDisplayP3 => kCGColorSpaceExtendedDisplayP3,
++            }
++        }
++    }
++}
++
++impl Surface {
++    /// Whether the layer asks for extended dynamic range (values above 1 brighter than white).
++    pub fn extended(self) -> bool {
++        match self.range {
++            DynamicRange::Standard => false,
++            DynamicRange::High => true,
++        }
++    }
++}
++
++impl MetalRenderer {
++    /// The range this renderer draws: a window's headroom is `dynamic_range().headroom(<screen's EDR headroom>)`.
++    pub fn dynamic_range(&self) -> DynamicRange {
++        self.surface.range
++    }
++
++    /// Renders a scene headless and reads it back as RGBA floats, row by row, as the surface holds them (gamma
++    /// encoded; above 1 where a fill is brighter than white). Only a high range renderer has a float surface.
++    #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
++    pub fn render_scene_to_rgba_f32(
++        &mut self,
++        scene: &Scene,
++        size: Size<DevicePixels>,
++    ) -> Result<Vec<[f32; 4]>> {
++        objc2::rc::autoreleasepool(|_| {
++            let texture = self.render_offscreen_texture(scene, size)?;
++            read_rgba_f32(&texture)
++        })
++    }
++}
++
++/// An `RGBA16Float` texture's pixels as f32, row by row.
++#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
++pub(super) fn read_rgba_f32(texture: &ProtocolObject<dyn MTLTexture>) -> Result<Vec<[f32; 4]>> {
++    anyhow::ensure!(
++        texture.pixelFormat() == MTLPixelFormat::RGBA16Float,
++        "reading floats from a {:?} texture",
++        texture.pixelFormat()
++    );
++    let (width, height) = (texture.width(), texture.height());
++    let mut halves = vec![[0u16; 4]; width * height];
++    let region = MTLRegion {
++        origin: MTLOrigin { x: 0, y: 0, z: 0 },
++        size: MTLSize {
++            width,
++            height,
++            depth: 1,
++        },
++    };
++    // SAFETY: `halves` holds width × height RGBA16Float texels, 8 bytes each, the row pitch given; the texture is
++    // CPU readable (shared or synchronised managed storage) and its rendering completed.
++    unsafe {
++        texture.getBytes_bytesPerRow_fromRegion_mipmapLevel(
++            std::ptr::NonNull::from(halves.as_mut_slice()).cast(),
++            width * 8,
++            region,
++            0,
++        );
++    }
++    let pixels = halves
++        .iter()
++        .map(|texel| texel.map(f16_to_f32))
++        .collect::<Vec<_>>();
++    Ok(pixels)
++}
++
++/// IEEE 754 binary16 to f32 (no `half` dependency for one test-support reader).
++#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
++fn f16_to_f32(bits: u16) -> f32 {
++    let sign = if bits & 0x8000 == 0 { 1. } else { -1. };
++    let exponent = i32::from((bits >> 10) & 0x1f);
++    let fraction = f32::from(bits & 0x3ff);
++    sign * match exponent {
++        0 => fraction * 2f32.powi(-24),
++        31 if fraction == 0. => f32::INFINITY,
++        31 => f32::NAN,
++        _ => (1. + fraction / 1024.) * 2f32.powi(exponent - 15),
++    }
++}
++
++#[cfg(test)]
++#[path = "metal_hdr_tests.rs"]
++mod tests;
+diff --git a/gpui-pre-apple/src/metal_hdr_tests.rs b/gpui-pre-apple/src/metal_hdr_tests.rs
+new file mode 100644
+index 0000000..2ac8733
+--- /dev/null
++++ b/gpui-pre-apple/src/metal_hdr_tests.rs
+@@ -0,0 +1,195 @@
++use super::*;
++use gpui::{
++    Background, Bounds, ContentMask, Corners, DevicePixels, DynamicRange, Quad, ScaledPixels,
++    Scene, hsla, linear_color_stop, linear_gradient, point, size, white,
++};
++
++#[test]
++fn surface_rows() {
++    use ColourSpace::*;
++    // (name, range, Display P3, pixel format, colour space, extended)
++    let rows = [
++        (
++            "standard",
++            DynamicRange::Standard,
++            false,
++            MTLPixelFormat::BGRA8Unorm,
++            None,
++            false,
++        ),
++        (
++            "standard in Display P3",
++            DynamicRange::Standard,
++            true,
++            MTLPixelFormat::BGRA8Unorm,
++            Some(DisplayP3),
++            false,
++        ),
++        (
++            "high",
++            DynamicRange::High,
++            false,
++            MTLPixelFormat::RGBA16Float,
++            Some(ExtendedSrgb),
++            true,
++        ),
++        (
++            "high in Display P3",
++            DynamicRange::High,
++            true,
++            MTLPixelFormat::RGBA16Float,
++            Some(ExtendedDisplayP3),
++            true,
++        ),
++    ];
++    for (name, range, display_p3, pixel_format, colour_space, extended) in rows {
++        let surface = surface(range, display_p3);
++        assert_eq!(
++            (
++                surface.pixel_format,
++                surface.colour_space,
++                surface.extended()
++            ),
++            (pixel_format, colour_space, extended),
++            "{name}"
++        );
++    }
++}
++
++#[test]
++fn f16_rows() {
++    // (name, bits, value)
++    let rows = [
++        ("zero", 0x0000, 0.),
++        ("one", 0x3c00, 1.),
++        ("two", 0x4000, 2.),
++        ("a half", 0x3800, 0.5),
++        ("minus one", 0xbc00, -1.),
++        ("the smallest subnormal", 0x0001, 2f32.powi(-24)),
++        ("infinity", 0x7c00, f32::INFINITY),
++    ];
++    for (name, bits, value) in rows {
++        assert_eq!(f16_to_f32(bits), value, "{name}");
++    }
++}
++
++const SIZE: i32 = 16;
++
++/// The red channel at the centre of a frame filled by `fill`, read back as the surface holds it: a float surface's
++/// value, or an SDR surface's byte over 255.
++fn red_at_centre(range: DynamicRange, fill: Background, corner: f32) -> f32 {
++    let bounds = Bounds::new(
++        point(ScaledPixels(0.), ScaledPixels(0.)),
++        size(ScaledPixels(SIZE as f32), ScaledPixels(SIZE as f32)),
++    );
++    let mut scene = Scene::default();
++    scene.insert_primitive(Quad {
++        bounds,
++        content_mask: ContentMask { bounds },
++        background: fill,
++        corner_radii: Corners::all(ScaledPixels(corner)),
++        ..Quad::default()
++    });
++    scene.finish();
++    let mut renderer =
++        MetalRenderer::new_headless_with_range(Default::default(), range).expect("a Metal device");
++    let frame = size(DevicePixels(SIZE), DevicePixels(SIZE));
++    let centre = (SIZE / 2 * SIZE + SIZE / 2) as usize;
++    match range {
++        DynamicRange::Standard => {
++            let image = renderer
++                .render_scene_to_image(&scene, frame)
++                .expect("rendered");
++            image.get_pixel(SIZE as u32 / 2, SIZE as u32 / 2).0[0] as f32 / 255.
++        }
++        DynamicRange::High => renderer
++            .render_scene_to_rgba_f32(&scene, frame)
++            .expect("rendered")[centre][0],
++    }
++}
++
++/// A fill's brightness on each surface: above 1 survives a float surface (sRGB encoded: 2× light is 1.353),
++/// clamps at white on SDR, and brightness 1 draws the same on both.
++#[test]
++fn brightness_rows() {
++    let bright_white = |brightness| Background::from(white()).brightness(brightness);
++    // The sRGB curve above its linear toe, which every brightness here is past.
++    let encoded = |brightness: f32| 1.055 * brightness.powf(1. / 2.4) - 0.055;
++    let grey = Background::from(hsla(0., 0., 0.5, 1.));
++    let gradient = linear_gradient(
++        90.,
++        linear_color_stop(white(), 0.),
++        linear_color_stop(white(), 1.),
++    )
++    .brightness(2.);
++    // (name, range, fill, corner radius (0 = the opaque pass, else the quad pass), red read back)
++    let rows = [
++        (
++            "brightness 2 on a float surface",
++            DynamicRange::High,
++            bright_white(2.),
++            0.,
++            encoded(2.),
++        ),
++        (
++            "brightness 4 on a float surface",
++            DynamicRange::High,
++            bright_white(4.),
++            0.,
++            encoded(4.),
++        ),
++        (
++            "brightness 2, rounded, on a float surface",
++            DynamicRange::High,
++            bright_white(2.),
++            4.,
++            encoded(2.),
++        ),
++        (
++            "a gradient at brightness 2 on a float surface",
++            DynamicRange::High,
++            gradient,
++            0.,
++            encoded(2.),
++        ),
++        (
++            "brightness 2 on SDR clamps at white",
++            DynamicRange::Standard,
++            bright_white(2.),
++            0.,
++            1.,
++        ),
++        (
++            "brightness 2, rounded, on SDR clamps at white",
++            DynamicRange::Standard,
++            bright_white(2.),
++            4.,
++            1.,
++        ),
++        (
++            "white on a float surface is 1",
++            DynamicRange::High,
++            bright_white(1.),
++            0.,
++            1.,
++        ),
++        ("grey on a float surface", DynamicRange::High, grey, 0., 0.5),
++        ("grey on SDR", DynamicRange::Standard, grey, 0., 0.5),
++        (
++            "brightness 0.25 dims",
++            DynamicRange::High,
++            bright_white(0.25),
++            0.,
++            encoded(0.25),
++        ),
++    ];
++    for (name, range, fill, corner, expected) in rows {
++        let red = red_at_centre(range, fill, corner);
++        println!("{name}: {red}");
++        // 0.015: a gradient dithers its alpha by up to 1.5/255, which scales 1.35 by as much.
++        assert!(
++            (red - expected).abs() <= 0.015,
++            "{name}: read {red}, expected {expected}"
++        );
++    }
++}
+diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
+index b4587d8..ff0b88b 100644
+--- a/gpui-pre-apple/src/metal_renderer.rs
++++ b/gpui-pre-apple/src/metal_renderer.rs
+@@ -9,7 +9,7 @@ use gpui::{
+ use image::RgbaImage;
+ use objc2::{Message, rc::Retained, runtime::ProtocolObject};
+ use objc2_core_foundation::{CFRetained, CGSize};
+-use objc2_core_graphics::{CGColorSpace, kCGColorSpaceDisplayP3};
++use objc2_core_graphics::CGColorSpace;
+ use objc2_core_video::{
+     CVMetalTexture, CVMetalTextureCache, CVMetalTextureGetTexture, CVPixelBufferGetHeight,
+     CVPixelBufferGetHeightOfPlane, CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidth,
+@@ -47,6 +47,8 @@ const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
+ 
+ #[path = "metal_backdrop.rs"]
+ mod backdrop;
++#[path = "metal_hdr.rs"]
++mod hdr;
+ 
+ pub type Context = Arc<Mutex<InstanceBufferPool>>;
+ pub type Renderer = MetalRenderer;
+@@ -55,8 +57,9 @@ pub fn new_renderer(
+     context: self::Context,
+     transparent: bool,
+     use_display_p3: bool,
++    dynamic_range: gpui::DynamicRange,
+ ) -> Result<Renderer> {
+-    MetalRenderer::new(context, transparent, use_display_p3)
++    MetalRenderer::new(context, transparent, use_display_p3, dynamic_range)
+ }
+ 
+ pub struct InstanceBufferPool {
+@@ -158,6 +161,8 @@ pub struct MetalRenderer {
+     /// The GPU time of the latest finished frame in nanoseconds, 0 once read: written by each frame's completion
+     /// handler, taken by the window's frame-time governor (patch 0156).
+     gpu_frame_nanos: Arc<AtomicU64>,
++    /// What the layer is and every pipeline draws to (metal_hdr.rs).
++    surface: hdr::Surface,
+ }
+ 
+ impl MetalRenderer {
+@@ -166,11 +171,19 @@ impl MetalRenderer {
+         instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
+         transparent: bool,
+         use_display_p3: bool,
++        dynamic_range: gpui::DynamicRange,
+     ) -> Result<Self> {
+         let device = Self::create_device()?;
+         let layer = CAMetalLayer::new();
+-        Self::configure_layer(&layer, &device, transparent, use_display_p3);
+-        Self::new_internal(device, Some(layer), !transparent, instance_buffer_pool)
++        let surface = hdr::surface(dynamic_range, use_display_p3);
++        Self::configure_layer(&layer, &device, transparent, surface);
++        Self::new_internal(
++            device,
++            Some(layer),
++            !transparent,
++            instance_buffer_pool,
++            surface,
++        )
+     }
+ 
+     /// Creates a renderer for a CAMetalLayer owned by a platform view, such as
+@@ -180,28 +193,35 @@ impl MetalRenderer {
+         instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
+         layer: &CAMetalLayer,
+         transparent: bool,
++        dynamic_range: gpui::DynamicRange,
+     ) -> Result<Self> {
+         let device = Self::create_device()?;
+         let layer = layer.retain();
+-        Self::configure_layer(&layer, &device, transparent, false);
+-        Self::new_internal(device, Some(layer), !transparent, instance_buffer_pool)
++        let surface = hdr::surface(dynamic_range, false);
++        Self::configure_layer(&layer, &device, transparent, surface);
++        Self::new_internal(
++            device,
++            Some(layer),
++            !transparent,
++            instance_buffer_pool,
++            surface,
++        )
+     }
+ 
+     fn configure_layer(
+         layer: &CAMetalLayer,
+         device: &ProtocolObject<dyn MTLDevice>,
+         transparent: bool,
+-        use_display_p3: bool,
++        surface: hdr::Surface,
+     ) {
+         layer.setDevice(Some(device));
+-        layer.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+-        if use_display_p3 {
+-            // SAFETY: The constant is extern, from Core Graphics
+-            let display_p3_name = unsafe { kCGColorSpaceDisplayP3 };
+-            if let Some(display_p3_color_space) = CGColorSpace::with_name(Some(display_p3_name)) {
+-                layer.setColorspace(Some(&display_p3_color_space));
++        layer.setPixelFormat(surface.pixel_format);
++        layer.setWantsExtendedDynamicRangeContent(surface.extended());
++        if let Some(colour_space) = surface.colour_space {
++            if let Some(colour_space) = CGColorSpace::with_name(Some(colour_space.name())) {
++                layer.setColorspace(Some(&colour_space));
+             } else {
+-                log::error!("unable to create the Display P3 color space");
++                log::error!("unable to create the {colour_space:?} colour space");
+             }
+         }
+         // Support direct-to-display rendering if the window is not transparent
+@@ -229,8 +249,19 @@ impl MetalRenderer {
+     /// window, or AppKit. Use `render_scene_to_image()` to render scenes.
+     #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+     pub fn new_headless(instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>) -> Result<Self> {
++        Self::new_headless_with_range(instance_buffer_pool, gpui::DynamicRange::Standard)
++    }
++
++    /// A headless renderer drawing `dynamic_range`'s surface: `High` renders to `RGBA16Float`, read back with
++    /// `render_scene_to_rgba_f32` (or clamped by `render_scene_to_image`).
++    #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
++    pub fn new_headless_with_range(
++        instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
++        dynamic_range: gpui::DynamicRange,
++    ) -> Result<Self> {
+         let device = Self::create_device()?;
+-        Self::new_internal(device, None, true, instance_buffer_pool)
++        let surface = hdr::surface(dynamic_range, false);
++        Self::new_internal(device, None, true, instance_buffer_pool, surface)
+     }
+ 
+     #[cfg(target_os = "macos")]
+@@ -267,7 +298,9 @@ impl MetalRenderer {
+         layer: Option<Retained<CAMetalLayer>>,
+         opaque: bool,
+         instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
++        surface: hdr::Surface,
+     ) -> Result<Self> {
++        let format = surface.pixel_format;
+         #[cfg(feature = "runtime_shaders")]
+         let library = device
+             .newLibraryWithSource_options_error(
+@@ -297,7 +330,7 @@ impl MetalRenderer {
+             "path_tiles",
+             "path_tile_vertex",
+             "path_tile_fragment",
+-            MTLPixelFormat::BGRA8Unorm,
++            format,
+             true,
+         )?;
+         let shadows_pipeline_state = build_pipeline_state(
+@@ -306,7 +339,7 @@ impl MetalRenderer {
+             "shadows",
+             "shadow_vertex",
+             "shadow_fragment",
+-            MTLPixelFormat::BGRA8Unorm,
++            format,
+             true,
+         )?;
+         let quads_pipeline_state = build_pipeline_state(
+@@ -315,7 +348,7 @@ impl MetalRenderer {
+             "quads",
+             "quad_vertex",
+             "quad_fragment",
+-            MTLPixelFormat::BGRA8Unorm,
++            format,
+             true,
+         )?;
+         let opaque_quads_pipeline_state = build_pipeline_state(
+@@ -324,7 +357,7 @@ impl MetalRenderer {
+             "opaque_quads",
+             "opaque_quad_vertex",
+             "opaque_quad_fragment",
+-            MTLPixelFormat::BGRA8Unorm,
++            format,
+             false,
+         )?;
+         let underlines_pipeline_state = build_pipeline_state(
+@@ -333,7 +366,7 @@ impl MetalRenderer {
+             "underlines",
+             "underline_vertex",
+             "underline_fragment",
+-            MTLPixelFormat::BGRA8Unorm,
++            format,
+             true,
+         )?;
+         let monochrome_sprites_pipeline_state = build_pipeline_state(
+@@ -342,7 +375,7 @@ impl MetalRenderer {
+             "monochrome_sprites",
+             "monochrome_sprite_vertex",
+             "monochrome_sprite_fragment",
+-            MTLPixelFormat::BGRA8Unorm,
++            format,
+             true,
+         )?;
+         let polychrome_sprites_pipeline_state = build_pipeline_state(
+@@ -351,7 +384,7 @@ impl MetalRenderer {
+             "polychrome_sprites",
+             "polychrome_sprite_vertex",
+             "polychrome_sprite_fragment",
+-            MTLPixelFormat::BGRA8Unorm,
++            format,
+             true,
+         )?;
+         let surfaces_pipeline_state = build_pipeline_state(
+@@ -360,7 +393,7 @@ impl MetalRenderer {
+             "surfaces",
+             "surface_vertex",
+             "surface_fragment",
+-            MTLPixelFormat::BGRA8Unorm,
++            format,
+             true,
+         )?;
+         // Blending is off so that the transparent output replaces what was drawn beneath it.
+@@ -370,11 +403,11 @@ impl MetalRenderer {
+             "native_views",
+             "native_view_vertex",
+             "native_view_fragment",
+-            MTLPixelFormat::BGRA8Unorm,
++            format,
+             false,
+         )?;
+ 
+-        let backdrops = backdrop::Backdrops::new(&device, &library)?;
++        let backdrops = backdrop::Backdrops::new(&device, &library, format)?;
+         let depth_write_state = build_depth_stencil_state(&device, true)?;
+         let depth_test_state = build_depth_stencil_state(&device, false)?;
+ 
+@@ -428,6 +461,7 @@ impl MetalRenderer {
+             headless_render_target: None,
+             custom_materials: Default::default(),
+             gpu_frame_nanos: Arc::default(),
++            surface,
+         })
+     }
+ 
+@@ -665,6 +699,17 @@ impl MetalRenderer {
+     /// back, without presenting anything.
+     #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+     fn render_offscreen(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Result<RgbaImage> {
++        let texture = self.render_offscreen_texture(scene, size)?;
++        read_texture_to_image(&texture)
++    }
++
++    /// Renders a scene into a new CPU-readable texture of `size` in the surface's format and waits for it.
++    #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
++    fn render_offscreen_texture(
++        &mut self,
++        scene: &Scene,
++        size: Size<DevicePixels>,
++    ) -> Result<Retained<ProtocolObject<dyn MTLTexture>>> {
+         if size.width.0 <= 0 || size.height.0 <= 0 {
+             anyhow::bail!("Invalid size for render_offscreen: {:?}", size);
+         }
+@@ -675,7 +720,7 @@ impl MetalRenderer {
+             texture_descriptor.setWidth(size.width.0 as usize);
+             texture_descriptor.setHeight(size.height.0 as usize);
+         }
+-        texture_descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
++        texture_descriptor.setPixelFormat(self.surface.pixel_format);
+         texture_descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+         // Like the atlas, only Apple GPUs can create shared textures on macOS;
+         // Intel Macs cannot, even with unified memory. iOS has no managed storage.
+@@ -706,7 +751,7 @@ impl MetalRenderer {
+         command_buffer.commit();
+         command_buffer.waitUntilCompleted();
+ 
+-        read_texture_to_image(&target_texture)
++        Ok(target_texture)
+     }
+ 
+     /// Renders a scene to a reused offscreen texture without reading pixels
+@@ -733,7 +778,7 @@ impl MetalRenderer {
+                     texture_descriptor.setWidth(size.width.0 as usize);
+                     texture_descriptor.setHeight(size.height.0 as usize);
+                 }
+-                texture_descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
++                texture_descriptor.setPixelFormat(self.surface.pixel_format);
+                 texture_descriptor
+                     .setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+                 texture_descriptor.setStorageMode(MTLStorageMode::Private);
+@@ -772,7 +817,7 @@ impl MetalRenderer {
+         let alpha = if self.opaque { 1. } else { 0. };
+         let depth_texture = self.depth_texture_matching(texture)?;
+         self.custom_materials
+-            .prepare(&self.device, scene, MTLPixelFormat::BGRA8Unorm);
++            .prepare(&self.device, scene, self.surface.pixel_format);
+ 
+         let mut command_encoder = new_command_encoder_for_texture(
+             &command_buffer,
+@@ -899,7 +944,7 @@ impl MetalRenderer {
+                         scene,
+                         shader,
+                         range,
+-                        MTLPixelFormat::BGRA8Unorm,
++                        self.surface.pixel_format,
+                         [
+                             i32::from(viewport_size.width) as f32,
+                             i32::from(viewport_size.height) as f32,
+@@ -1442,6 +1487,15 @@ fn bind_globals(
+ fn read_texture_to_image(texture: &ProtocolObject<dyn MTLTexture>) -> Result<RgbaImage> {
+     let width = texture.width() as u32;
+     let height = texture.height() as u32;
++    // A high range surface: its floats, clamped to bytes as an SDR display would show them.
++    if texture.pixelFormat() == MTLPixelFormat::RGBA16Float {
++        let pixels = hdr::read_rgba_f32(texture)?
++            .iter()
++            .flat_map(|texel| texel.map(|value| (value.clamp(0., 1.) * 255.).round() as u8))
++            .collect();
++        return RgbaImage::from_raw(width, height, pixels)
++            .context("creating RGBA image from float pixel data");
++    }
+     let bytes_per_row = width as usize * 4;
+     let mut pixels = vec![0u8; height as usize * bytes_per_row];
+ 
+@@ -1817,7 +1871,12 @@ mod tests {
+ 
+     #[test]
+     fn render_to_image_rejects_zero_sized_layer() -> Result<()> {
+-        let mut renderer = MetalRenderer::new(Default::default(), false, false)?;
++        let mut renderer = MetalRenderer::new(
++            Default::default(),
++            false,
++            false,
++            gpui::DynamicRange::Standard,
++        )?;
+         for (width, height) in [(0, 0), (0, 64), (64, 0)] {
+             renderer.update_drawable_size(size(DevicePixels(width), DevicePixels(height)));
+             assert!(renderer.render_to_image(&Scene::default()).is_err());
+diff --git a/gpui-pre-apple/src/metal_renderer/custom_material.rs b/gpui-pre-apple/src/metal_renderer/custom_material.rs
+index 78de5fb..c54a481 100644
+--- a/gpui-pre-apple/src/metal_renderer/custom_material.rs
++++ b/gpui-pre-apple/src/metal_renderer/custom_material.rs
+@@ -243,38 +243,43 @@ fn material(i: MaterialInput) -> vec4<f32> {
+             ("it reads out to its reach", 24., 24., (16, 16), BLUE),
+             ("the frame beside it is untouched", 24., 24., (40, 16), BLUE),
+         ];
+-        let mut renderer =
+-            MetalRenderer::new_headless(Arc::new(Mutex::new(InstanceBufferPool::default())))?;
+-        for (name, offset, reach, (x, y), expected) in rows {
+-            let mut scene = Scene::default();
+-            scene.material_shaders = shaders.clone();
+-            scene.insert_primitive(quad(0., 32., gpui::red()));
+-            scene.insert_primitive(quad(32., 32., gpui::blue()));
+-            let bounds = Bounds::new(
+-                point(8.0.into(), 0.0.into()),
+-                size(16.0.into(), 32.0.into()),
+-            );
+-            scene.insert_primitive(PaintCustomMaterial {
+-                order: 0,
+-                tier: MaterialTier::Full,
+-                corner_shape: Default::default(),
+-                bounds,
+-                content_mask: ContentMask { bounds },
+-                corner_radii: Corners::all(8.0.into()),
+-                material: CustomMaterial::new(behind, gpui::green())
+-                    .param(0, [offset, 0., 0., 0.])
+-                    .reach(reach),
+-                time: 0.,
+-                scale: 1.,
+-            });
+-            scene.finish();
+-            let image =
+-                renderer.render_scene_to_image(&scene, size(DevicePixels(64), DevicePixels(32)))?;
+-            let actual = image.get_pixel(x, y).0;
+-            assert!(
+-                actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
+-                "{name}: pixel ({x}, {y}) was {actual:?}, expected {expected:?}"
+-            );
++        // On the SDR surface and the high range one (patch 0160: the pipeline and pyramid follow its format).
++        for range in [gpui::DynamicRange::Standard, gpui::DynamicRange::High] {
++            let mut renderer = MetalRenderer::new_headless_with_range(
++                Arc::new(Mutex::new(InstanceBufferPool::default())),
++                range,
++            )?;
++            for (name, offset, reach, (x, y), expected) in rows {
++                let mut scene = Scene::default();
++                scene.material_shaders = shaders.clone();
++                scene.insert_primitive(quad(0., 32., gpui::red()));
++                scene.insert_primitive(quad(32., 32., gpui::blue()));
++                let bounds = Bounds::new(
++                    point(8.0.into(), 0.0.into()),
++                    size(16.0.into(), 32.0.into()),
++                );
++                scene.insert_primitive(PaintCustomMaterial {
++                    order: 0,
++                    tier: MaterialTier::Full,
++                    corner_shape: Default::default(),
++                    bounds,
++                    content_mask: ContentMask { bounds },
++                    corner_radii: Corners::all(8.0.into()),
++                    material: CustomMaterial::new(behind, gpui::green())
++                        .param(0, [offset, 0., 0., 0.])
++                        .reach(reach),
++                    time: 0.,
++                    scale: 1.,
++                });
++                scene.finish();
++                let image = renderer
++                    .render_scene_to_image(&scene, size(DevicePixels(64), DevicePixels(32)))?;
++                let actual = image.get_pixel(x, y).0;
++                assert!(
++                    actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
++                    "{name} ({range:?}): pixel ({x}, {y}) was {actual:?}, expected {expected:?}"
++                );
++            }
+         }
+         Ok(())
+     }
+diff --git a/gpui-pre-apple/src/shaders.metal b/gpui-pre-apple/src/shaders.metal
+index 0eadc9a..53834a4 100644
+--- a/gpui-pre-apple/src/shaders.metal
++++ b/gpui-pre-apple/src/shaders.metal
+@@ -482,7 +482,7 @@ vertex OpaqueQuadFragmentInput opaque_quad_vertex(
+       to_device_position_impl(clipped.position, viewport_size);
+   device_position.z = quad_depth(quad_id, *depth_scale);
+   return OpaqueQuadFragmentInput{device_position,
+-                                 hsla_to_rgba(quad.background.solid)};
++                                 prepare_background(quad.background).color0};
+ }
+ 
+ fragment float4 opaque_quad_fragment(OpaqueQuadFragmentInput input
+@@ -1277,6 +1277,24 @@ float4 over(float4 below, float4 above) {
+   return float4(premultiplied / (alpha == 0.0 ? 1.0 : alpha), alpha);
+ }
+ 
++// The fill's brightness scales linear light exactly: the colours here reach
++// the surface encoded, and an extended sRGB surface decodes them with the sRGB
++// curve (mirrored below 0, continued above 1), so they are decoded with it,
++// scaled and encoded again. Brightness 1 leaves them untouched, so SDR output
++// is bit for bit as before.
++float3 brighten(float3 encoded, float brightness) {
++  if (brightness == 1.0) {
++    return encoded;
++  }
++  float3 magnitude = abs(encoded);
++  float3 light = sign(encoded) * brightness *
++                 select(pow((magnitude + 0.055) / 1.055, float3(2.4)),
++                        magnitude / 12.92, magnitude < 0.04045);
++  magnitude = abs(light);
++  return sign(light) * select(1.055 * pow(magnitude, float3(1.0 / 2.4)) - 0.055,
++                              magnitude * 12.92, magnitude < 0.0031308);
++}
++
+ PreparedBackground prepare_background(Background background) {
+   PreparedBackground prepared;
+   prepared.tag = background.tag;
+@@ -1285,6 +1303,8 @@ PreparedBackground prepare_background(Background background) {
+   if (background.tag == 1u) {
+     prepared.color0 = hsla_to_rgba(background.colors[0].color);
+     prepared.color1 = hsla_to_rgba(background.colors[1].color);
++    prepared.color0.rgb = brighten(prepared.color0.rgb, background.brightness);
++    prepared.color1.rgb = brighten(prepared.color1.rgb, background.brightness);
+     // Interpolating in Oklab means converting the endpoints once rather
+     // than at every stop evaluation.
+     if (background.color_space == 1u) {
+@@ -1293,6 +1313,7 @@ PreparedBackground prepare_background(Background background) {
+     }
+   } else {
+     prepared.color0 = hsla_to_rgba(background.solid);
++    prepared.color0.rgb = brighten(prepared.color0.rgb, background.brightness);
+   }
+ 
+   return prepared;
+diff --git a/gpui-pre-apple/vendor/gpui/src/color.rs b/gpui-pre-apple/vendor/gpui/src/color.rs
+index 3bd893f..af080b8 100644
+--- a/gpui-pre-apple/vendor/gpui/src/color.rs
++++ b/gpui-pre-apple/vendor/gpui/src/color.rs
+@@ -782,8 +782,14 @@ pub struct Background {
+     pub(crate) solid: Hsla,
+     pub(crate) gradient_angle_or_pattern_height: f32,
+     pub(crate) colors: [LinearColorStop; 2],
+-    /// Padding for alignment for repr(C) layout.
+-    pad: u32,
++    /// How many times SDR white's light the fill gives (1.0 = as its colours say). It takes the slot repr(C)
++    /// kept as padding, so the GPU layout is unchanged. See [`Background::brightness`].
++    #[serde(default = "sdr_brightness")]
++    pub(crate) brightness: f32,
++}
++
++fn sdr_brightness() -> f32 {
++    1.0
+ }
+ 
+ impl std::fmt::Debug for Background {
+@@ -818,7 +824,7 @@ impl Default for Background {
+             color_space: ColorSpace::default(),
+             gradient_angle_or_pattern_height: 0.0,
+             colors: [LinearColorStop::default(), LinearColorStop::default()],
+-            pad: 0,
++            brightness: sdr_brightness(),
+         }
+     }
+ }
+diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+index 61cd470..1e3eb36 100644
+--- a/gpui-pre-ios/src/ios/window.rs
++++ b/gpui-pre-ios/src/ios/window.rs
+@@ -436,7 +436,7 @@ impl IosWindow {
+     #[allow(deprecated)] // Window construction can precede scene connection.
+     pub fn new(
+         _handle: AnyWindowHandle,
+-        _params: WindowParams,
++        params: WindowParams,
+         platform: &Rc<IosPlatformState>,
+     ) -> anyhow::Result<Self> {
+         // Create the window on the main screen
+@@ -472,6 +472,7 @@ impl IosWindow {
+                 .downcast_ref::<CAMetalLayer>()
+                 .ok_or_else(|| anyhow::anyhow!("UIKit view must have a CAMetalLayer"))?,
+             false,
++            params.dynamic_range,
+         )?;
+         let pixel_w = (screen_bounds_cg.size.width * scale) as i32;
+         let pixel_h = (screen_bounds_cg.size.height * scale) as i32;
+@@ -1457,6 +1458,12 @@ impl PlatformWindow for IosWindow {
+         self.renderer.lock().gpu_frame_time()
+     }
+ 
++    fn hdr_headroom(&self) -> f32 {
++        // Read live: it follows the screen's brightness and the system's EDR budget.
++        let display_headroom = self.window.screen().currentEDRHeadroom() as f32;
++        self.renderer.lock().dynamic_range().headroom(display_headroom)
++    }
++
+     fn update_ime_position(&self, _bounds: Bounds<Pixels>) {
+         // iOS handles IME positioning automatically
+     }
+diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
+index 8ccd71c..145e36c 100644
+--- a/gpui-pre-macos/src/window.rs
++++ b/gpui-pre-macos/src/window.rs
+@@ -1046,6 +1046,7 @@ impl MacWindow {
+             window_min_size,
+             tabbing_identifier,
+             use_display_p3,
++            dynamic_range,
+             ..
+         }: WindowParams,
+         cursor_visible: Arc<AtomicBool>,
+@@ -1055,7 +1056,8 @@ impl MacWindow {
+         marker: MainThreadMarker,
+     ) -> Result<Self> {
+         autoreleasepool(|_| unsafe {
+-            let renderer = renderer::new_renderer(renderer_context, false, use_display_p3)?;
++            let renderer =
++                renderer::new_renderer(renderer_context, false, use_display_p3, dynamic_range)?;
+             let allows_automatic_window_tabbing = tabbing_identifier.is_some();
+             if allows_automatic_window_tabbing {
+                 let () = msg_send![class!(NSWindow), setAllowsAutomaticWindowTabbing: Bool::YES];
+@@ -2363,6 +2365,21 @@ impl PlatformWindow for MacWindow {
+         self.0.lock().renderer.gpu_frame_time()
+     }
+ 
++    fn hdr_headroom(&self) -> f32 {
++        let state = self.0.lock();
++        // Read live: it follows the window across screens and the display's brightness.
++        // SAFETY: `native_window` is the NSWindow this state owns; `screen` returns nil or a screen.
++        let screen: *mut AnyObject = unsafe { msg_send![state.native_window, screen] };
++        let display_headroom = if screen.is_null() {
++            1.0
++        } else {
++            // SAFETY: a non-null `screen` is the window's NSScreen, alive while the window is.
++            let screen = unsafe { &*screen.cast::<NSScreen>() };
++            screen.maximumExtendedDynamicRangeColorComponentValue() as f32
++        };
++        state.renderer.dynamic_range().headroom(display_headroom)
++    }
++
+     fn debug_state(&self) -> serde_json::Value {
+         let state = self.0.lock();
+         let window = state.native_window();
+diff --git a/gpui-pre-wgpu/src/shaders.wgsl b/gpui-pre-wgpu/src/shaders.wgsl
+index b34af0b..6ce8953 100644
+--- a/gpui-pre-wgpu/src/shaders.wgsl
++++ b/gpui-pre-wgpu/src/shaders.wgsl
+@@ -150,7 +150,8 @@ struct Background {
+     solid: Hsla,
+     gradient_angle_or_pattern_height: f32,
+     colors: array<LinearColorStop, 2>,
+-    pad: u32,
++    // How many times SDR white's light (1 = as the colours say).
++    brightness: f32,
+ }
+ 
+ struct AtlasTextureId {
+@@ -451,6 +452,9 @@ fn prepare_background(background: Background) -> PreparedBackground {
+         // interpolation space once avoids converting at every stop evaluation.
+         result.color0 = hsla_to_rgba(background.colors[0].color);
+         result.color1 = hsla_to_rgba(background.colors[1].color);
++        // The fill's brightness scales linear light (1 at SDR, an exact no-op).
++        result.color0 = vec4<f32>(result.color0.rgb * background.brightness, result.color0.a);
++        result.color1 = vec4<f32>(result.color1.rgb * background.brightness, result.color1.a);
+         if (background.color_space == 0u) {
+             result.color0 = linear_to_srgba(result.color0);
+             result.color1 = linear_to_srgba(result.color1);
+@@ -459,7 +463,8 @@ fn prepare_background(background: Background) -> PreparedBackground {
+             result.color1 = linear_srgb_to_oklab(result.color1);
+         }
+     } else {
+-        result.color0 = hsla_to_rgba(background.solid);
++        let solid = hsla_to_rgba(background.solid);
++        result.color0 = vec4<f32>(solid.rgb * background.brightness, solid.a);
+     }
+ 
+     return result;
+@@ -1034,7 +1039,7 @@ fn vs_opaque_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
+     let clipped = clip_to_mask(unit_vertex, quad.bounds, quad.content_mask);
+     out.position = to_device_position_impl(clipped.position);
+     out.position.z = quad_depth(quad_id);
+-    out.color = blend_color(hsla_to_rgba(quad.background.solid), 1.0);
++    out.color = blend_color(prepare_background(quad.background).color0, 1.0);
+     return out;
+ }
+ 
+diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
+index 9e55072..595da21 100644
+--- a/gpui-pre-wgpu/src/shaders_material.wgsl
++++ b/gpui-pre-wgpu/src/shaders_material.wgsl
+@@ -357,7 +357,8 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+     c = mix(c, tint, milk) * (1.0 - dim);
+     // Stained glass filters light.
+     c = c * mix(vec3<f32>(1.0), tint, stain * cov) + add;
+-    return blend_color(vec4<f32>(c, 1.0), cov * opacity);
++    // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
++    return blend_color(vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0), cov * opacity);
+ }
+ 
+ // --- backdrop pyramid and indirect frame --- //
+diff --git a/gpui-pre-wgpu/src/shaders_webgl.wgsl b/gpui-pre-wgpu/src/shaders_webgl.wgsl
+index 66f9595..ba940d4 100644
+--- a/gpui-pre-wgpu/src/shaders_webgl.wgsl
++++ b/gpui-pre-wgpu/src/shaders_webgl.wgsl
+@@ -106,7 +106,7 @@ fn read_background(cursor: ptr<function, InstanceCursor>) -> Background {
+             read_color_stop(cursor),
+             read_color_stop(cursor),
+         ),
+-        read_word(cursor),
++        read_f32(cursor),
+     );
+ }
+ 
+@@ -182,7 +182,7 @@ fn load_quad(instance_id: u32) -> Quad {
+                     values6.z,
+                 ),
+             ),
+-            texel6.w,
++            values6.w,
+         ),
+         Hsla(values7.x, values7.y, values7.z, values7.w),
+         Corners(values8.x, values8.y, values8.z, values8.w),
+diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
+index 815bb64..6b278f5 100644
+--- a/gpui-pre-windows/src/material.hlsl
++++ b/gpui-pre-windows/src/material.hlsl
+@@ -375,5 +375,6 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+     c = lerp(c, tint, m.show.x) * (1.0 - dim);
+     // Stained glass filters light.
+     c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y * cov) + add + glow;
+-    return float4(c, cov * m.surface.w);
++    // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
++    return float4(saturate(c), cov * m.surface.w);
+ }
+diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
+index dde7e83..be0698a 100644
+--- a/gpui-pre-windows/src/shaders.hlsl
++++ b/gpui-pre-windows/src/shaders.hlsl
+@@ -67,7 +67,8 @@ struct Background {
+     Hsla solid;
+     float gradient_angle_or_pattern_height;
+     LinearColorStop colors[2];
+-    uint pad;
++    // How many times SDR white's light (1 = as the colours say).
++    float brightness;
+ };
+ 
+ struct PreparedBackground {
+@@ -349,6 +350,23 @@ float quad_sdf(float2 pt, Bounds bounds, Corners corner_radii, uint corner_shape
+     return corner_sdf(corner_center_to_point, corner_radius, corner_shape);
+ }
+ 
++// The fill's brightness scales linear light exactly: these colours reach the
++// frame encoded, and the scRGB decode pass decodes them with the sRGB curve
++// (mirrored below 0, continued above 1, as extended_srgb_to_linear), so they
++// are decoded with it, scaled and encoded again. Brightness 1 leaves them
++// untouched, so SDR output is bit for bit as before.
++float3 brighten(float3 encoded, float brightness) {
++    if (brightness == 1.0) {
++        return encoded;
++    }
++    float3 magnitude = abs(encoded);
++    float3 light = sign(encoded) * brightness *
++        (magnitude < 0.04045 ? magnitude / 12.92 : pow((magnitude + 0.055) / 1.055, 2.4));
++    magnitude = abs(light);
++    return sign(light) *
++        (magnitude < 0.0031308 ? magnitude * 12.92 : 1.055 * pow(magnitude, 1.0 / 2.4) - 0.055);
++}
++
+ PreparedBackground prepare_background(Background background) {
+     PreparedBackground output;
+     output.tag = background.tag;
+@@ -357,6 +375,8 @@ PreparedBackground prepare_background(Background background) {
+     if (background.tag == 1) {
+         output.color0 = hsla_to_rgba(background.colors[0].color);
+         output.color1 = hsla_to_rgba(background.colors[1].color);
++        output.color0.rgb = brighten(output.color0.rgb, background.brightness);
++        output.color1.rgb = brighten(output.color1.rgb, background.brightness);
+         // Interpolating in Oklab means converting the endpoints once rather
+         // than at every stop evaluation.
+         if (background.color_space == 1) {
+@@ -365,6 +385,7 @@ PreparedBackground prepare_background(Background background) {
+         }
+     } else {
+         output.color0 = hsla_to_rgba(background.solid);
++        output.color0.rgb = brighten(output.color0.rgb, background.brightness);
+     }
+ 
+     return output;
+@@ -907,7 +928,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
+ 
+     output.position = to_device_position_impl(vertex.position);
+     output.position.z = quad_depth(quad_id);
+-    output.color = hsla_to_rgba(quad.background.solid);
++    output.color = prepare_background(quad.background).color0;
+     return output;
+ }
+ 
+diff --git a/gpui-pre/src/color.rs b/gpui-pre/src/color.rs
+index 3bd893f..535f274 100644
+--- a/gpui-pre/src/color.rs
++++ b/gpui-pre/src/color.rs
+@@ -782,8 +782,14 @@ pub struct Background {
+     pub(crate) solid: Hsla,
+     pub(crate) gradient_angle_or_pattern_height: f32,
+     pub(crate) colors: [LinearColorStop; 2],
+-    /// Padding for alignment for repr(C) layout.
+-    pad: u32,
++    /// How many times SDR white's light the fill gives (1.0 = as its colours say). It takes the slot repr(C)
++    /// kept as padding, so the GPU layout is unchanged. See [`Background::brightness`].
++    #[serde(default = "sdr_brightness")]
++    pub(crate) brightness: f32,
++}
++
++fn sdr_brightness() -> f32 {
++    1.0
+ }
+ 
+ impl std::fmt::Debug for Background {
+@@ -818,7 +824,7 @@ impl Default for Background {
+             color_space: ColorSpace::default(),
+             gradient_angle_or_pattern_height: 0.0,
+             colors: [LinearColorStop::default(), LinearColorStop::default()],
+-            pad: 0,
++            brightness: sdr_brightness(),
+         }
+     }
+ }
+@@ -925,6 +931,15 @@ impl Background {
+         self
+     }
+ 
++    /// Scales the fill's light by `brightness` (linear light; 1.0, the default, leaves it as is), so it can be
++    /// brighter than white. A window with [`crate::DynamicRange::High`] shows it up to
++    /// [`crate::Window::hdr_headroom`]; an SDR window clamps it at white. Below 1 dims the fill; negative counts
++    /// as 0.
++    pub fn brightness(mut self, brightness: f32) -> Self {
++        self.brightness = brightness.max(0.0);
++        self
++    }
++
+     /// Returns a new background color with the same hue, saturation, and lightness, but with a modified alpha value.
+     pub fn opacity(&self, factor: f32) -> Self {
+         let mut background = *self;
+diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
+index a42ce4f..b434974 100644
+--- a/gpui-pre/src/gpui.rs
++++ b/gpui-pre/src/gpui.rs
+@@ -39,6 +39,7 @@ mod element;
+ mod elements;
+ mod executor;
+ mod geometry;
++mod hdr;
+ mod gestures;
+ mod global;
+ mod input;
+@@ -137,6 +138,7 @@ pub use element::*;
+ pub use elements::*;
+ pub use executor::*;
+ pub use geometry::*;
++pub use hdr::*;
+ pub use gestures::*;
+ pub use global::*;
+ pub use gpui_macros::{
+diff --git a/gpui-pre/src/hdr.rs b/gpui-pre/src/hdr.rs
+new file mode 100644
+index 0000000..90cf864
+--- /dev/null
++++ b/gpui-pre/src/hdr.rs
+@@ -0,0 +1,146 @@
++//! High dynamic range windows: the opt-in and the headroom a window can show.
++//!
++//! A window draws standard range (SDR) unless its [`crate::WindowOptions::dynamic_range`] is
++//! [`DynamicRange::High`]. Then a renderer that supports it draws to a float surface, and fills with a
++//! [`crate::Background::brightness`] above 1 show brighter than white, up to [`Window::hdr_headroom`].
++//! See Parallax's docs/hdr.md.
++
++use crate::Window;
++
++/// The range of brightness a window draws. Standard is the default, so existing windows don't change.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
++pub enum DynamicRange {
++    /// An 8-bit surface: colours stop at white.
++    #[default]
++    Standard,
++    /// A float surface where the renderer and the display support one: brightness above 1 shows, up to the
++    /// display's headroom. Elsewhere the window draws as [`DynamicRange::Standard`].
++    High,
++}
++
++impl DynamicRange {
++    /// The headroom a window of this range shows on a display that reports `display_headroom` (1.0 = SDR).
++    pub fn headroom(self, display_headroom: f32) -> f32 {
++        match self {
++            DynamicRange::Standard => 1.0,
++            // A display can report below 1 (or NaN) while it switches modes; a window never shows less than SDR.
++            DynamicRange::High => display_headroom.max(1.0),
++        }
++    }
++}
++
++impl Window {
++    /// How many times brighter than SDR white this window can show right now: 1.0 for an SDR window, display or
++    /// renderer. It follows the display (moving screens, brightness changes), so read it when painting.
++    pub fn hdr_headroom(&self) -> f32 {
++        self.platform_window.hdr_headroom()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::DynamicRange;
++    use crate::{AppContext as _, Empty, WindowOptions};
++
++    #[crate::test]
++    fn a_window_reports_its_headroom(cx: &mut crate::TestAppContext) {
++        // (name, range, display headroom, window headroom)
++        let rows = [
++            (
++                "an SDR window on an EDR display",
++                DynamicRange::Standard,
++                4.0,
++                1.0,
++            ),
++            (
++                "an HDR window on an SDR display",
++                DynamicRange::High,
++                1.0,
++                1.0,
++            ),
++            (
++                "an HDR window on an EDR display",
++                DynamicRange::High,
++                4.0,
++                4.0,
++            ),
++        ];
++        for (name, dynamic_range, display, expected) in rows {
++            let options = WindowOptions {
++                dynamic_range,
++                ..Default::default()
++            };
++            let window = cx
++                .update(|cx| cx.open_window(options, |_, cx| cx.new(|_| Empty)))
++                .unwrap();
++            cx.test_window(window.into()).set_display_headroom(display);
++            let headroom = window
++                .update(cx, |_, window, _| window.hdr_headroom())
++                .unwrap();
++            assert_eq!(headroom, expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn brightness_rows() {
++        use crate::{Background, white};
++        // (name, fill, brightness the GPU gets)
++        let rows = [
++            ("a fill is SDR by default", Background::from(white()), 1.0),
++            (
++                "brightness 2",
++                Background::from(white()).brightness(2.0),
++                2.0,
++            ),
++            (
++                "negative counts as 0",
++                Background::from(white()).brightness(-1.0),
++                0.0,
++            ),
++            (
++                "opacity keeps it",
++                Background::from(white()).brightness(3.0).opacity(0.5),
++                3.0,
++            ),
++        ];
++        for (name, fill, expected) in rows {
++            assert_eq!(fill.brightness, expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn headroom_rows() {
++        // (name, range, display headroom, headroom)
++        let rows = [
++            (
++                "standard on an SDR display",
++                DynamicRange::Standard,
++                1.0,
++                1.0,
++            ),
++            (
++                "standard on an EDR display",
++                DynamicRange::Standard,
++                4.0,
++                1.0,
++            ),
++            ("high on an SDR display", DynamicRange::High, 1.0, 1.0),
++            ("high on an EDR display", DynamicRange::High, 4.0, 4.0),
++            (
++                "high while the display reports below SDR",
++                DynamicRange::High,
++                0.5,
++                1.0,
++            ),
++            (
++                "high while the display reports NaN",
++                DynamicRange::High,
++                f32::NAN,
++                1.0,
++            ),
++        ];
++        for (name, range, display, expected) in rows {
++            assert_eq!(range.headroom(display), expected, "{name}");
++        }
++    }
++}
+diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+index 96c4663..1e9a775 100644
+--- a/gpui-pre/src/platform.rs
++++ b/gpui-pre/src/platform.rs
+@@ -1584,6 +1584,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+         None
+     }
+ 
++    /// How many times brighter than SDR white the window shows now ([`crate::DynamicRange::headroom`] of its
++    /// [`WindowParams::dynamic_range`] and its display). A renderer without a float surface stays at 1.0.
++    fn hdr_headroom(&self) -> f32 {
++        1.0
++    }
++
+     fn update_ime_position(&self, _bounds: Bounds<Pixels>);
+ 
+     // Mobile platform methods.
+@@ -3037,6 +3043,9 @@ pub struct WindowOptions {
+ 
+     /// Whether to render the window using the Display P3 color space on macOS.
+     pub use_display_p3: bool,
++
++    /// Standard (the default) or high dynamic range: see [`crate::DynamicRange`].
++    pub dynamic_range: crate::DynamicRange,
+ }
+ 
+ /// The variables that can be configured when creating a new window
+@@ -3106,6 +3115,9 @@ pub struct WindowParams {
+     #[cfg(target_os = "macos")]
+     pub use_display_p3: bool,
+ 
++    /// Standard or high dynamic range ([`WindowOptions::dynamic_range`]).
++    pub dynamic_range: crate::DynamicRange,
++
+     /// The tuning the window's gesture recognizer runs with ([`crate::App::gesture_tuning`]).
+     /// A backend that mirrors a recognizer rule, such as the web's tap slop, reads it here.
+     pub gesture_tuning: GestureTuning,
+@@ -3174,6 +3186,7 @@ impl Default for WindowOptions {
+             window_decorations: None,
+             tabbing_identifier: None,
+             use_display_p3: false,
++            dynamic_range: crate::DynamicRange::Standard,
+         }
+     }
+ }
+diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
+index 7ba10e9..2fb59c2 100644
+--- a/gpui-pre/src/platform/test/window.rs
++++ b/gpui-pre/src/platform/test/window.rs
+@@ -6,7 +6,7 @@ use crate::{
+     TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
+     WindowBounds, WindowControlArea, WindowInsets, WindowParams, WindowVisibility,
+ };
+-use crate::{GpuTier, PaintBackdrop, PaintCustomMaterial};
++use crate::{DynamicRange, GpuTier, PaintBackdrop, PaintCustomMaterial};
+ use gpui_util::ResultExt as _;
+ #[cfg(any(test, feature = "test-support"))]
+ use image::RgbaImage;
+@@ -74,6 +74,8 @@ pub(crate) struct TestWindowState {
+     pub(crate) a11y: super::a11y::TestA11y,
+     gpu_tier: GpuTier,
+     gpu_frame_time: Option<std::time::Duration>,
++    dynamic_range: DynamicRange,
++    display_headroom: f32,
+     backdrops: Vec<PaintBackdrop>,
+     custom_materials: Vec<PaintCustomMaterial>,
+ }
+@@ -144,6 +146,8 @@ impl TestWindow {
+             haptics: Vec::new(),
+             gpu_tier: GpuTier::None,
+             gpu_frame_time: None,
++            dynamic_range: params.dynamic_range,
++            display_headroom: 1.0,
+             backdrops: Vec::new(),
+             custom_materials: Vec::new(),
+             virtual_keyboard_dismissals: 0,
+@@ -267,6 +271,11 @@ impl TestWindow {
+         self.0.lock().gpu_tier = gpu_tier;
+     }
+ 
++    /// Makes the window's display report `headroom` (1.0 = SDR, the default), as an EDR or HDR display would.
++    pub fn set_display_headroom(&self, headroom: f32) {
++        self.0.lock().display_headroom = headroom;
++    }
++
+     /// Makes the window report `gpu_frame_time` for every frame from the next draw on, as a renderer timing its
+     /// frames would.
+     pub fn set_gpu_frame_time(&self, gpu_frame_time: Option<std::time::Duration>) {
+@@ -861,6 +870,11 @@ impl PlatformWindow for TestWindow {
+         self.0.lock().gpu_frame_time
+     }
+ 
++    fn hdr_headroom(&self) -> f32 {
++        let state = self.0.lock();
++        state.dynamic_range.headroom(state.display_headroom)
++    }
++
+     fn window_decorations(&self) -> Decorations {
+         self.0.lock().decorations
+     }
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 8bff0a7..ab878e1 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -2019,6 +2019,7 @@ impl Window {
+             tabbing_identifier,
+             #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+             use_display_p3,
++            dynamic_range,
+         } = options;
+ 
+         let initial_window_title = titlebar
+@@ -2065,6 +2066,7 @@ impl Window {
+                 tabbing_identifier,
+                 #[cfg(target_os = "macos")]
+                 use_display_p3,
++                dynamic_range,
+                 gesture_tuning,
+             },
+         )?;

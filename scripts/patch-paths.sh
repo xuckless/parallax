@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Translate a git-format patch between the vendored layout (paths relative to upstream/, a/gpui-pre-ios/src/x.rs)
 # and Zed's layout (a/crates/gpui_ios/src/x.rs), so one patch applies to both. Writes the result to stdout.
-# Usage: scripts/patch-paths.sh to-zed [--drop-manifests] <in.patch> | to-vendored <in.patch>
+# Usage: scripts/patch-paths.sh to-zed [--fork] <in.patch> | to-vendored <in.patch>
 # Only header lines (diff --git, ---, +++, rename/copy from/to) are rewritten; hunk bodies pass through untouched.
-# --drop-manifests leaves out every */Cargo.toml file section instead of refusing it: sync-fork.sh appends the
-# hand-written Zed manifest change from patches/zed/ (docs/patch-translation.md).
+# --fork (sync-fork.sh, for our Zed fork's branch) leaves out every file section the `untranslatable` table marks
+# `drop` instead of refusing it: a */Cargo.toml (sync-fork.sh appends the hand-written Zed manifest change from
+# patches/zed/) and gpui-pre's own files, which Zed lacks (docs/patch-translation.md).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,24 +37,25 @@ gpui-pre-ztracing           crates/ztracing
 gpui-pre-ztracing-macro     crates/ztracing_macro
 "
 
-# Vendored paths with no faithful counterpart in Zed's tree (glob → reason). The script refuses them.
+# Vendored paths with no faithful counterpart in Zed's tree (glob → under --fork → reason). The script refuses
+# them, but under --fork leaves the `drop` rows' sections out: a patch to nothing else becomes an empty fork commit.
 # To extend: add a row when a sync finds a file that crates.io packaging or gpui-pre adds or rewrites wholesale.
 untranslatable="
-*/Cargo.toml                                  normalized on publish; hand-write the Zed manifest change
-*/Cargo.toml.orig                             crates.io packaging artifact
-*/Cargo.lock                                  crates.io packaging artifact
-*/.cargo-checksum.json                        cargo vendor artifact
-gpui-pre-apple/vendor/*                       gpui-pre copy of crates/gpui sources; patch gpui-pre/ instead
-gpui-pre-macros/src/gpui_pre_facade_paths.rs  gpui-pre-only file
+*/Cargo.toml                                  drop    normalized on publish; hand-write the Zed manifest change
+*/Cargo.toml.orig                             refuse  crates.io packaging artifact
+*/Cargo.lock                                  refuse  crates.io packaging artifact
+*/.cargo-checksum.json                        refuse  cargo vendor artifact
+gpui-pre-apple/vendor/*                       drop    gpui-pre copy of crates/gpui sources for build.rs; patch gpui-pre/ instead
+gpui-pre-macros/src/gpui_pre_facade_paths.rs  drop    gpui-pre-only file (gpui-kit's macro path rewrite)
 "
 
 die() { echo "patch-paths: $*" >&2; exit 1; }
 
 # Arguments → (direction, what to do with a manifest section, patch). To extend: one row per accepted form.
 case "$#:${1:-}:${2:-}" in
-    "3:to-zed:--drop-manifests") direction=to-zed manifests=drop patch="$3" ;;
-    2:to-zed:* | 2:to-vendored:*) direction="$1" manifests=refuse patch="$2" ;;
-    *) die "usage: $0 to-zed [--drop-manifests] <in.patch> | to-vendored <in.patch>" ;;
+    "3:to-zed:--fork") direction=to-zed mode=fork patch="$3" ;;
+    2:to-zed:* | 2:to-vendored:*) direction="$1" mode=file patch="$2" ;;
+    *) die "usage: $0 to-zed [--fork] <in.patch> | to-vendored <in.patch>" ;;
 esac
 [[ -f $patch ]] || die "no such patch: $patch"
 
@@ -78,7 +80,7 @@ translate() {
         fi
     done
     [[ -n $out ]] || die "path not in the crate table: $path"
-    while read -r glob reason; do
+    while read -r glob _ reason; do
         # shellcheck disable=SC2053 # $glob is a pattern on purpose
         [[ -n $glob && $vpath == $glob ]] && die "cannot translate $path: $reason"
     done <<< "$untranslatable"
@@ -86,7 +88,7 @@ translate() {
 }
 
 # Patch sections: preamble (commit message) → header (per file) → hunk; a new "diff --git" starts a header, or a
-# dropped section (a manifest under --drop-manifests), whose lines are left out until the next "diff --git".
+# dropped section (a `drop` row's file under --fork), whose lines are left out until the next "diff --git".
 section=preamble
 result=""
 while IFS= read -r line || [[ -n $line ]]; do
@@ -95,7 +97,13 @@ while IFS= read -r line || [[ -n $line ]]; do
             section=header
             read -r _ _ a b <<< "$line"
             [[ $a == a/* && $b == b/* ]] || die "unsupported diff line (quoted or spaced path?): $line"
-            if [[ $manifests == drop && ${b#b/} == */Cargo.toml ]]; then
+            # Under --fork, a file whose `untranslatable` row says `drop` is left out.
+            fork=refuse
+            while read -r glob how _; do
+                # shellcheck disable=SC2053 # $glob is a pattern on purpose
+                [[ -n $glob && ${b#b/} == $glob ]] && { fork=$how; break; }
+            done <<< "$untranslatable"
+            if [[ $mode == fork && $fork == drop ]]; then
                 section=dropped
                 continue
             fi

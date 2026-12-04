@@ -17,7 +17,7 @@ use gpui::{
 use super::*;
 use crate::{
     button::tests::{press, tap},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
 };
 
 fn items(labels: &[(&str, bool)]) -> Vec<MenuItem> {
@@ -1857,5 +1857,71 @@ fn a_motion_override_takes_effect(_: &mut TestAppContext) {
         cx.simulate_keystrokes("escape");
         settle(cx);
         assert_eq!(path(cx, "menu-level-0"), drawn, "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.menu` takes effect, and the app's own row beats
+/// it. (name, style, a row's least height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(_: &mut TestAppContext) {
+    type Style = fn(DropdownMenu) -> DropdownMenu;
+    let rows: [(&str, Style, f32); 2] = [
+        ("the sheet's row", |menu| menu, 70.),
+        (
+            "the app's row beats it",
+            |menu| menu.part(MenuPart::Item, |style| style.min_h(px(90.))),
+            90.,
+        ),
+    ];
+    for (name, style, height) in rows {
+        let mut cx = TestAppContext::single();
+        let cx = scene(&mut cx, styled_menu(style));
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            menu: s.menu.part(MenuPart::Item, |style| style.min_h(px(70.))),
+            ..s
+        });
+        click(cx, "styled-button");
+        assert_eq!(
+            bounds_of(cx, "menu-item:Plain").size.height,
+            px(height),
+            "{name}"
+        );
+    }
+}
+
+/// G27 and G9: with `parts.pill` the checked row shows the pill (and only it); with `parts.menu_open` the menu still
+/// lays out at full size while it grows from its anchor. (name, pill on, grows, pills drawn)
+#[gpui::test]
+fn a_checked_row_shows_the_pill_and_the_menu_grows_from_its_anchor(cx: &mut TestAppContext) {
+    use crate::part_tokens::MenuOpen;
+    let rows = [
+        ("default look", false, false, 0),
+        ("pill", true, false, 1),
+        ("grows from the anchor", false, true, 0),
+        ("both", true, true, 1),
+    ];
+    for (name, pill, grows, pills) in rows {
+        let cx = scene(cx, |_, _| {
+            div().child(long_menu(Some(1))).into_any_element()
+        });
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.pill.enabled = pill;
+            theme.parts.menu_open = if grows {
+                MenuOpen::FromAnchor { start_scale: 0.8 }
+            } else {
+                MenuOpen::InPlace
+            };
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        click(cx, "long-button");
+        let menu = bounds_of(cx, "menu-level-0");
+        assert!(menu.size.height > px(100.), "{name}: laid out at full size");
+        assert_eq!(
+            cx.debug_bounds("selection-pill").is_some(),
+            pills > 0,
+            "{name}"
+        );
     }
 }

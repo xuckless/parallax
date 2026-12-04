@@ -1,0 +1,34 @@
+parallax-presets
+Copyright 2026 Syed Ali (xuckless)
+
+Part of Parallax, built on GPUI (https://github.com/zed-industries/gpui), Apache License 2.0. Copyright 2022 - 2025
+Zed Industries, Inc. Parallax is not affiliated with or endorsed by Zed Industries.
+
+Each look that ports code adds its credit here, next to its LICENSE-* file.
+
+Matter ports token values (sizes, shapes, type scale, motion scheme springs and easings) from AndroidX Compose
+`material3` (https://github.com/androidx/androidx, `compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/`
+and `MotionScheme.kt` @ 76990c62), licensed under the Apache License 2.0 (third_party/androidx/LICENSE). Copyright The Android Open
+Source Project. Its colour schemes come from the `material-colors` crate (https://github.com/Aiving/material-colors, a port of
+Google's material-color-utilities, MIT OR Apache-2.0), used as a dependency.
+
+liquid27 takes values (sizes, colours, springs) from Flutter's cupertino library, Copyright 2014 The Flutter Authors,
+BSD 3-Clause License (LICENSE-FLUTTER), and glass rows from the owner's glass shader (private). Parallax is not
+affiliated with or endorsed by Google or the Flutter project.
+
+liquid27 also takes iOS-theme sizes and radii from Framework7 (https://github.com/framework7io/framework7), Copyright
+(c) 2014 Vladimir Kharlampidi, MIT License (LICENSE-FRAMEWORK7).
+
+laptop-liquid27 takes widget values from macosui/macos_ui (https://github.com/macosui/macos_ui) @
+dec19cf6960721f80165ead6c9c19594030b292f, Copyright (c) 2021 Reuben Turner, MIT License (LICENSE-MACOS-UI), and its glass row
+from the owner's glass shader (private) @ 8bba8d9. System colours come from parallax-platform's role table
+(react-native-macos's NSColor names, MIT, credited in the root NOTICE).
+
+Doors11 (src/doors11*): values from microsoft/microsoft-ui-xaml, Copyright (c) Microsoft Corporation, MIT (LICENSE-WINUI),
+and bdlukaa/fluent_ui, Copyright 2020 Bruno D'Luka, BSD-3-Clause (LICENSE-FLUENT-UI). Ledgers: third_party/winui/PORTED.md,
+third_party/fluent_ui/PORTED.md. microsoft/fluentui-react-native and microsoft/fluentui were read as reference only.
+
+Donux reads colour values, opacity levels and class names from libadwaita's published documentation
+(https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/) as facts. libadwaita is LGPL-2.1+; none of its code or
+stylesheet is used (third_party/libadwaita/PORTED.md). The default font it names, Adwaita Sans (SIL OFL 1.1, GNOME), is
+named in the type ramp, not shipped.

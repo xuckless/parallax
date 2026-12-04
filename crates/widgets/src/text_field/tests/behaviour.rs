@@ -444,3 +444,28 @@ fn motions_rest_when_nothing_changes(cx: &mut TestAppContext) {
         assert_eq!(moving, (false, false), "{row}");
     }
 }
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.text_field` takes effect, and the app's own row
+/// beats it. (name, the app's row, the caret's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows = [
+        ("the sheet's row", false, px(3.)),
+        ("the app's row beats it", true, px(5.)),
+    ];
+    for (name, own, width) in rows {
+        let (form, cx) = open(cx, move |field| match own {
+            true => field.part(TextFieldPart::Caret, |style| style.w(px(5.))),
+            false => field,
+        });
+        crate::test_support::redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            text_field: s
+                .text_field
+                .part(TextFieldPart::Caret, |style| style.w(px(3.))),
+            ..s
+        });
+        let field = field(&form, cx);
+        let caret = cx.update(|window, cx| field.read(cx).part_looks(window, cx).caret_width);
+        assert_eq!(caret, width, "{name}");
+    }
+}

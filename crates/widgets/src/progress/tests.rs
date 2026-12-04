@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use super::*;
-use crate::test_support::init_with_theme;
+use crate::test_support::{endless_frame, init_with_theme, redraw_with_sheet};
 
 type Build = Rc<dyn Fn() -> AnyElement>;
 
@@ -204,8 +204,8 @@ fn the_indicator_fills_from_the_start_edge(cx: &mut TestAppContext) {
 
     let cx = harness(cx, || ProgressBar::new("bar").into_any_element());
     cx.update(|_, cx| cx.set_reduce_motion(true));
-    frames_asked(cx);
-    assert_eq!(frames_asked(cx), 0, "reduced: no frames");
+    endless_frame(cx);
+    assert_eq!(endless_frame(cx), (0, 0), "reduced: no frames");
     let still = bounds(cx, "progress-indicator");
     assert_eq!(
         (still.left(), still.right()),
@@ -213,8 +213,13 @@ fn the_indicator_fills_from_the_start_edge(cx: &mut TestAppContext) {
         "reduced: a still line"
     );
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    frames_asked(cx);
-    assert!(frames_asked(cx) > 0, "endless: it runs");
+    endless_frame(cx);
+    let (asked, painted) = endless_frame(cx);
+    assert_eq!(
+        (asked, painted > 0),
+        (0, true),
+        "endless: it paints at each present and renders no view"
+    );
 }
 
 /// The styling contract: (a) root style, (b) part style, (c) a busy part style only while endless, (d) a value
@@ -273,5 +278,28 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         cx.executor().advance_clock(Duration::from_millis(300));
         frames_asked(cx);
         assert_eq!(frames_asked(cx) > 0, moving, "long value transition {long}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.progress` takes effect, and the app's own row
+/// beats it. (name, the app's row, track height)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows = [
+        ("the sheet's row", false, px(6.)),
+        ("the app's row beats it", true, px(8.)),
+    ];
+    for (name, own, track) in rows {
+        let cx = harness(cx, move || {
+            ProgressBar::new("bar")
+                .value(Some(40.))
+                .when(own, |bar| bar.part(ProgressPart::Track, |s| s.h(px(8.))))
+                .into_any_element()
+        });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            progress: s.progress.part(ProgressPart::Track, |s| s.h(px(6.))),
+            ..s
+        });
+        assert_eq!(bounds(cx, "progress-track").size.height, track, "{name}");
     }
 }

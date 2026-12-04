@@ -13,12 +13,15 @@ use std::{
 
 use gpui::{
     AccessibilityDisplaySettings, AnyWindowHandle, App, AppLifecyclePhase, Application,
-    ApplicationHandle, AsyncApp, DevicePixels, Edges, Pixels, PlatformAtlas, point, px, size,
+    ApplicationHandle, AsyncApp, DevicePixels, Edges, Pixels, PlatformAtlas, WindowAppearance,
+    point, px, size,
 };
 use gpui_wgpu::GpuContext;
 use jni::{
     JNIEnv, JavaVM, NativeMethod,
-    objects::{GlobalRef, JByteBuffer, JClass, JFloatArray, JObject, JString, JValue},
+    objects::{
+        GlobalRef, JByteBuffer, JClass, JFloatArray, JObject, JObjectArray, JString, JValue,
+    },
     sys::{JNI_ERR, JNI_FALSE, JNI_TRUE, JNI_VERSION_1_6, jboolean, jfloat, jint, jstring},
 };
 
@@ -31,6 +34,7 @@ use crate::{
     lifecycle::{ActivityEvent, ActivityId, Callback, Effect, Lifecycle},
     predictive_back,
     renderer::{self, NativeWindow},
+    services::{self, Requests},
     surface::SurfaceEvent,
     text_input::EditingState,
     text_system::AndroidTextSystem,
@@ -41,7 +45,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 25] {
+fn natives() -> [NativeMethod; 29] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -64,6 +68,12 @@ fn natives() -> [NativeMethod; 25] {
             surface_destroyed as *mut c_void,
         ),
         row("nativeFrame", "(I)V", frame as *mut c_void),
+        row("nativeColorScheme", "(IZ)V", color_scheme as *mut c_void),
+        row(
+            "nativeContrastChanged",
+            "(I)V",
+            contrast_changed as *mut c_void,
+        ),
         row(
             "nativeLocalesChanged",
             "(ILjava/lang/String;)V",
@@ -164,6 +174,16 @@ fn natives() -> [NativeMethod; 25] {
             "nativeA11yDisabled",
             "(I)V",
             crate::a11y::natives::disabled as *mut c_void,
+        ),
+        row(
+            "nativeDialogResult",
+            "(ILjava/lang/String;I)V",
+            dialog_result as *mut c_void,
+        ),
+        row(
+            "nativePathsResult",
+            "(I[Ljava/lang/String;Ljava/lang/String;)V",
+            paths_result as *mut c_void,
         ),
     ]
 }
@@ -540,6 +560,22 @@ extern "system" fn back_gesture(
     });
 }
 
+/// The view's light/dark setting (`SystemColors.isDarkMode`), from its constructor and `onConfigurationChanged`
+/// (the manifest handles `uiMode`, so the Activity lives on): that Activity's window's appearance.
+extern "system" fn color_scheme(_env: JNIEnv, _class: JClass, activity: jint, dark: jboolean) {
+    let appearance = match dark {
+        JNI_FALSE => WindowAppearance::Light,
+        _ => WindowAppearance::Dark,
+    };
+    with_window(activity, |_, window| window.follow_appearance(appearance));
+}
+
+/// `UiModeManager`'s contrast listener (`SystemColors.watchContrast`): the contrast level is no configuration change,
+/// so GPUI's appearance observers (parallax-platform's system colours) hear it here.
+extern "system" fn contrast_changed(_env: JNIEnv, _class: JClass, activity: jint) {
+    with_window(activity, |_, window| window.appearance_changed());
+}
+
 /// The view's `onConfigurationChanged` (the manifest handles `locale|layoutDirection` itself, as Flutter's does):
 /// the app's locales, which may not have changed. From any live Activity's view: locales are the app's, not one
 /// Activity's, and an unchanged order costs nothing.
@@ -810,6 +846,34 @@ extern "system" fn insets(
     });
 }
 
+/// An alert's answer, React Native's `(action, which)` ([`services::dialog_result`]).
+extern "system" fn dialog_result(
+    mut env: JNIEnv,
+    _class: JClass,
+    token: jint,
+    action: JString,
+    which: jint,
+) {
+    let action = match env.get_string(&action) {
+        Ok(action) => String::from(action),
+        Err(error) => return log::error!("parallax: alert answer unreadable: {error}"),
+    };
+    with_host(|host| services::dialog_result(&host.shell, token, &action, which));
+}
+
+/// A file prompt's answer: paths, or both null for a cancel, or an error message ([`services::paths_result`]).
+extern "system" fn paths_result(
+    mut env: JNIEnv,
+    _class: JClass,
+    token: jint,
+    paths: JObjectArray,
+    error: JString,
+) {
+    let paths = services::paths_from_java(&mut env, &paths, &error)
+        .unwrap_or_else(|error| Err(format!("unreadable answer: {error}")));
+    with_host(|host| services::paths_result(&host.shell, token, paths));
+}
+
 /// The platform's callbacks, not a window's: `Platform::on_app_lifecycle` and `on_memory_warning`.
 #[derive(Default)]
 pub(crate) struct AppCallbacks {
@@ -844,6 +908,8 @@ pub(crate) struct Shell {
     pub(crate) accessibility_display: Cell<AccessibilityDisplaySettings>,
     /// GPUI's text scale factor: the font scale Java last sent (1 until it does).
     pub(crate) text_scale: Cell<f32>,
+    /// Prompts and file prompts Java has not answered yet ([`crate::services`]).
+    pub(crate) requests: Requests,
 }
 
 impl Shell {
@@ -857,6 +923,7 @@ impl Shell {
             callbacks: AppCallbacks::default(),
             accessibility_display: Cell::new(crate::accessibility::settings(None, None)),
             text_scale: Cell::new(1.0),
+            requests: Requests::default(),
         }
     }
 
@@ -960,6 +1027,7 @@ impl Shell {
     pub(crate) fn open_window(
         &self,
         handle: AnyWindowHandle,
+        dynamic_range: gpui::DynamicRange,
     ) -> Result<(Rc<ActivityWindow>, Arc<dyn PlatformAtlas>), Error> {
         let window = self
             .windows
@@ -969,7 +1037,7 @@ impl Shell {
             .find(|window| window.is_requested())
             .cloned()
             .ok_or(Error::NoActivityForWindow)?;
-        let atlas = window.open(handle)?;
+        let atlas = window.open(handle, dynamic_range)?;
         log::info!("parallax: window opened for Activity {}", window.activity.0);
         Ok((window, atlas))
     }

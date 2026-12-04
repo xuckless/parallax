@@ -12,7 +12,10 @@ use gpui::{
 use jiff::civil::date;
 
 use super::*;
-use crate::{DateField, DateFieldEvent, DateFieldState, test_support::init_with_theme};
+use crate::{
+    DateField, DateFieldEvent, DateFieldState,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 fn hms(h: i8, m: i8, s: i8) -> Time {
     Time::new(h, m, s, 0).expect("a valid time")
@@ -702,6 +705,42 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
     }
 }
 
+/// C4: a sheet's `Focused` and `Hovered` rows for the field's box apply, as a look's fill rows do. (name, focused,
+/// pointer over the box, expected width of the box)
+#[gpui::test]
+fn the_box_takes_the_focused_and_hovered_rows(cx: &mut TestAppContext) {
+    let rows = [
+        ("focused", true, false, 220.),
+        ("hovered", false, true, 210.),
+        ("neither", false, false, 0.),
+    ];
+    for (name, focused, hovered, width) in rows {
+        cx.update(init_with_theme);
+        let (view, cx) = cx.add_window_view(|window, cx| StyledField {
+            time: cx.new(|cx| TimeFieldState::new(window, cx)),
+            build: |f| {
+                f.part_state(FieldPart::Field, State::Focused, |s| s.w(px(220.)))
+                    .part_state(FieldPart::Field, State::Hovered, |s| s.w(px(210.)))
+            },
+        });
+        let time = view.read_with(cx, |v, _| v.time.clone());
+        if focused {
+            cx.update(|window, cx| time.read(cx).focus_handle(cx).focus(window, cx));
+        }
+        draw(cx);
+        if hovered {
+            let at = cx.debug_bounds("field-box").expect("the box").center();
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            draw(cx);
+        }
+        let got = cx.debug_bounds("field-box").expect("the box").size.width;
+        match width > 0. {
+            true => assert_eq!(got, px(width), "{name}"),
+            false => assert!(got != px(220.) && got != px(210.), "{name}: {got:?}"),
+        }
+    }
+}
+
 /// The segment slot draws each segment's content; the segment stays a spin button.
 #[gpui::test]
 fn the_segment_slot_draws_segments(cx: &mut TestAppContext) {
@@ -736,4 +775,149 @@ fn segments_report_an_empty_document(cx: &mut TestAppContext) {
     let length =
         cx.update(|window, cx| segments.update(cx, |s, cx| s.text_length_utf16(window, cx)));
     assert_eq!(length, Some(0));
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.time_field` (and `date_field` for a date field)
+/// takes effect, and the app's own row beats it. (name, date field, the app's row, the visible box's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    struct Sheeted {
+        time: Entity<TimeFieldState>,
+        date: Entity<DateFieldState>,
+        date_field: bool,
+        own: bool,
+    }
+    impl Render for Sheeted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let own = |s: StateStyle| s.w(px(240.));
+            div().size_full().child(match self.date_field {
+                true => DateField::new("due", &self.date)
+                    .when(self.own, |f| f.part(FieldPart::Field, own))
+                    .into_any_element(),
+                false => TimeField::new("start", &self.time)
+                    .when(self.own, |f| f.part(FieldPart::Field, own))
+                    .into_any_element(),
+            })
+        }
+    }
+    let rows = [
+        ("time field: the sheet's row", false, false, 200.),
+        ("time field: the app's row beats it", false, true, 240.),
+        ("date field: the sheet's row", true, false, 210.),
+        ("date field: the app's row beats it", true, true, 240.),
+    ];
+    for (name, date_field, own, width) in rows {
+        cx.update(init_with_theme);
+        let (_, cx) = cx.add_window_view(move |window, cx| Sheeted {
+            time: cx.new(|cx| TimeFieldState::new(window, cx)),
+            date: cx.new(|cx| DateFieldState::new(window, cx)),
+            date_field,
+            own,
+        });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            time_field: s.time_field.part(FieldPart::Field, |s| s.w(px(200.))),
+            date_field: s.date_field.part(FieldPart::Field, |s| s.w(px(210.))),
+            ..s
+        });
+        let bounds = cx.debug_bounds("field-box").expect("the field's box");
+        assert_eq!(bounds.size.width, px(width), "{name}");
+    }
+}
+
+/// G22: the stepper part. The default look has no buttons; with `parts.stepper` each field has an Increment and a
+/// Decrement button (a11y: buttons that click and step), and a click steps the segment typing goes to, leaving the
+/// segment as it was. (name, stepper on, buttons in the tree)
+#[gpui::test]
+fn the_stepper_steps_the_selected_segment(cx: &mut TestAppContext) {
+    for (name, on, buttons) in [("default: none", false, 0), ("stepper", true, 2)] {
+        let (view, cx) = fields(cx);
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.stepper.enabled = on;
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        let nodes = tree(cx);
+        let found = |label: &str| {
+            nodes
+                .values()
+                .filter(|n| n.role() == A11yRole::Button && n.label() == Some(label))
+                .count()
+        };
+        assert_eq!(
+            (found("Increment"), found("Decrement")),
+            (buttons, buttons),
+            "{name}"
+        );
+        for (label, own) in [
+            ("Increment", A11yAction::Increment),
+            ("Decrement", A11yAction::Decrement),
+        ] {
+            let button = nodes
+                .values()
+                .find(|n| n.role() == A11yRole::Button && n.label() == Some(label));
+            if let Some(button) = button {
+                for action in [A11yAction::Click, own] {
+                    assert!(
+                        button.supports_action(action),
+                        "{name}: {label} offers {action:?}"
+                    );
+                }
+            }
+        }
+        if !on {
+            assert!(cx.debug_bounds("start-stepper-1").is_none(), "{name}");
+            continue;
+        }
+        // Select the minute, then step: up twice, down once.
+        let at = cx.debug_bounds("segment-minute").expect("minute").center();
+        cx.simulate_click(at, Modifiers::default());
+        draw(cx);
+        for (selector, minute) in [
+            ("start-stepper-1", 1),
+            ("start-stepper-1", 2),
+            ("start-stepper--1", 1),
+        ] {
+            let at = cx.debug_bounds(selector).expect(selector).center();
+            cx.simulate_click(at, Modifiers::default());
+            draw(cx);
+            assert_eq!(
+                view.read_with(cx, |v, cx| v.time.read(cx).time(cx)),
+                hms(0, minute, 0),
+                "{name}: {selector}"
+            );
+        }
+        assert_eq!(
+            view.read_with(cx, |v, cx| v.time.read(cx).selected_segment(cx)),
+            Segment::Minute,
+            "{name}: the selection stays"
+        );
+        // The date field has its own stepper, which steps its selected segment.
+        let at = cx.debug_bounds("segment-day").expect("day").center();
+        cx.simulate_click(at, Modifiers::default());
+        draw(cx);
+        assert!(
+            cx.debug_bounds("due-stepper-1").is_some(),
+            "{name}: the date field too"
+        );
+    }
+}
+
+/// G22: the part takes its style (the sheet's width on the stepper box).
+#[gpui::test]
+fn the_stepper_part_takes_its_style(cx: &mut TestAppContext) {
+    let (_, cx) = fields(cx);
+    cx.update(|window, cx| {
+        let mut theme = cx.theme().clone();
+        theme.parts.stepper.enabled = true;
+        theme.styles.time_field = theme
+            .styles
+            .time_field
+            .clone()
+            .part(FieldPart::Stepper, |s| s.w(px(30.)));
+        theme.set(cx);
+        window.draw(cx).clear(cx);
+    });
+    let stepper = cx.debug_bounds("start-stepper").expect("the stepper");
+    assert_eq!(stepper.size.width, px(30.));
 }

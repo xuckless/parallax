@@ -50,20 +50,25 @@ use gpui::{
 };
 use parallax_motion::{Motion, Transition};
 
+use crate::part_draw::{Anchored, AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
     GlobalState, LayoutDirection, POPUP_PRIORITY, Placement, Popup, Positioner, Selectable as _,
     actions::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
+    glass::morph_material,
+    ink::pressable,
     layout_direction::Mirror,
     logical_anchor,
     positioner::window_margin,
     root::advance_focus,
     root::{Tab, TabPrev},
     roving,
-    state_style::{Customize, PartStyles, State, StateStyle},
+    state_style::{Customize, State, StateStyle, StyleSheet},
     styled::StyledExt as _,
+    theme_text::Typeset as _,
+    theme_tokens::MaterialExt as _,
     theme_tokens::{ColorTokens, MotionTokens},
     tooltip::TooltipLayer,
     type_ahead::{MENU_TIMEOUT, TypeAhead, type_ahead},
@@ -743,6 +748,8 @@ pub enum MenuPart {
     Separator,
     /// A [`label`](MenuItem::label) row.
     GroupLabel,
+    /// G27: the pill behind the selected item.
+    SelectionPill,
 }
 
 /// Every transition a menu runs (docs/widgets-styling.md), from the theme's motion tokens unless the app sets one
@@ -808,7 +815,7 @@ pub struct MenuOptions {
     action_context: Option<FocusHandle>,
     /// The `Styled` calls on the menu: every level's surface.
     style: StyleRefinement,
-    parts: PartStyles<MenuPart>,
+    parts: StyleSheet<MenuPart>,
     motion: Option<Customize<MenuMotion>>,
 }
 
@@ -909,7 +916,9 @@ pub struct MenuState {
     /// This render's transitions: the theme's, changed by the app's `motion`.
     motion: MenuMotion,
     /// This render's part styles, shared with the rows (which build app elements while the state is read).
-    parts: Rc<PartStyles<MenuPart>>,
+    parts: Rc<StyleSheet<MenuPart>>,
+    /// Where the menu landed against its trigger or point, for the grow from the anchor (G9).
+    anchored: AnchoredCell,
 }
 
 impl MenuState {
@@ -925,6 +934,7 @@ impl MenuState {
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
             motion: MenuMotion::from_theme(&cx.theme().motion),
             parts: Rc::default(),
+            anchored: AnchoredCell::default(),
         }
     }
 
@@ -1429,6 +1439,12 @@ fn render_menu(
         );
     }
     let root = render_level(state, 0, label, accessibility_id, reveal, open, window, cx)?;
+    let root = grow_from_anchor(
+        root,
+        cx.theme().parts.menu_open,
+        reveal,
+        &state.read(cx).anchored,
+    );
     Some(
         div()
             .flex()
@@ -1501,12 +1517,32 @@ fn render_level(
         .chain(level.as_ref().map(|(focus, ..)| focus))
         .cloned()
         .collect();
-    let (instance, parts) = (menu.options.style.clone(), menu.parts.clone());
     let os = cx.platform_info().os;
     let theme = cx.theme();
+    let parts = theme
+        .styles
+        .menu
+        .then(&StyleSheet::instance(
+            MenuPart::Surface,
+            &menu.options.style,
+        ))
+        .then(&menu.parts);
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let (surface, shadow) = (theme.material.surface.fill(), theme.shadow.md.clone());
+    let (surface, shadow) = (theme.material.menu, theme.shadow.md.clone());
+    // G15: a look that morphs grows a trigger's top menu out of the trigger as the reveal runs (`bounds` and the
+    // trigger's are as last laid out; a menu opened at a point has no trigger to grow from).
+    let trigger = menu.trigger.get();
+    let placed = level
+        .as_ref()
+        .map(|(_, _, bounds, .., entered, _)| (bounds.get(), *entered));
+    let surface = match (theme.material.glass.morph, depth, placed) {
+        (true, 0, Some((content, entered))) if trigger.size.width > px(0.) => {
+            morph_material(surface, trigger, content, radius.md, reveal * entered)
+        }
+        (true, _, _) | (false, _, _) => surface,
+    };
     let metrics = size.control(ControlSize::Medium);
+    let (body, scale) = (theme.text.body, cx.text_scale_factor());
     let rtl = LayoutDirection::global(cx).is_rtl();
     let viewport = window.viewport_size();
     let max_width = size
@@ -1588,6 +1624,8 @@ fn render_level(
             Some(build) => build(window, cx),
             None => item.label.clone().into_any_element(),
         };
+        // G27: the pill on a checked row's leading edge.
+        let pill = cx.theme().parts.pill.enabled && item.kind.checked() == Some(true);
         div()
             .id(("menu-item", index))
             .debug_selector(|| format!("menu-item:{}", item.label))
@@ -1632,7 +1670,7 @@ fn render_level(
             .when(choosable_kind, |this| {
                 this.child(
                     div()
-                        .w(metrics.font_size)
+                        .w(body.size)
                         .refine_style(&style(MenuPart::Check))
                         .child(indicator),
                 )
@@ -1665,6 +1703,22 @@ fn render_level(
                 )
             })
             .refine_style(&style(row_part))
+            .when(pill, |this| {
+                this.relative().child(selection_pill(
+                    colors.primary,
+                    &style(MenuPart::SelectionPill),
+                ))
+            })
+            .map(|this| {
+                pressable(
+                    this,
+                    ("menu-item-ink", index),
+                    Some(is_highlighted && choosable),
+                    false,
+                    window,
+                    cx,
+                )
+            })
             .when(open && choosable, |this| {
                 let (hover_state, move_state, click_state) =
                     (state.clone(), state.clone(), state.clone());
@@ -1766,16 +1820,15 @@ fn render_level(
         // Shrinks to the room the popup leaves (Popup caps a dropdown, `room_cap` the others); the rows scroll.
         .min_h_0()
         .p(metrics.gap / 2.)
-        .bg(surface)
+        .material(surface)
         .text_color(colors.surface_foreground)
-        .text_size(metrics.font_size)
+        .typeset(body, scale)
         .border(size.border_width)
         .border_color(colors.border)
         .rounded(radius.lg)
         .shadow(shadow)
         .occlude()
-        // The theme's look, then the menu's own `Styled` calls, then the Surface part's style.
-        .refine_style(&instance)
+        // The theme's look, then the theme sheet, the menu's own `Styled` calls and the Surface part's style.
         .refine_style(&parts.resolve(MenuPart::Surface, &[]))
         .child(
             div()
@@ -1946,6 +1999,7 @@ impl RenderOnce for DropdownMenu {
                 })
         });
         let trigger_bounds = state.read(cx).trigger.clone();
+        let state_anchored = state.read(cx).anchored.clone();
         let (down, up) = (state.clone(), state);
         let trigger = div().children(trigger).child(
             canvas(
@@ -1957,9 +2011,11 @@ impl RenderOnce for DropdownMenu {
             .top_0()
             .left_0(),
         );
+        let anchored = state_anchored;
         Popup::new(self.id, trigger)
             .anchor(self.anchor)
             .offset(offset)
+            .on_position(record_anchor(&anchored, None))
             .key_context(BUTTON_CONTEXT)
             .on_action(move |_: &SelectDown, window, cx| {
                 down.update(cx, |state, cx| {
@@ -2043,6 +2099,7 @@ impl RenderOnce for ContextMenu {
         };
         let margin = cx.theme().size.overlay_margin;
         let anchor = logical_anchor(Anchor::TopLeft, direction);
+        let anchored = state.read(cx).anchored.clone();
         let (mouse, keyboard, touch) = (state.clone(), state.clone(), state);
         div()
             .id(self.id)
@@ -2107,6 +2164,12 @@ impl RenderOnce for ContextMenu {
                     this.child(
                         deferred(
                             Positioner::corner(anchor, point)
+                                .on_position(move |position| {
+                                    anchored.set(Some(Anchored::new(
+                                        position,
+                                        Bounds::new(point, gpui::Size::default()),
+                                    )))
+                                })
                                 .margin(margin)
                                 .occlude()
                                 .child(room_cap(content, window, cx)),

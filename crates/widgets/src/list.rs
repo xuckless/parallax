@@ -16,18 +16,20 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, HitboxBehavior, Hsla,
-    InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement, PathBuilder,
-    Pixels, Point, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
-    Window, accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
+    InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point,
+    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, Window,
+    accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
     transparent_black,
 };
 use parallax_motion::{Motion, Release, Transition};
 
+use crate::part_draw::{ring_style, selection_pill, stroke_polyline};
 use crate::{
-    ActiveTheme as _, ContextMenu, Customize, LayoutDirection, MenuItem, MotionTokens, PartStyles,
-    State, StyledExt as _,
+    ActiveTheme as _, ContextMenu, Customize, LayoutDirection, MenuItem, MotionTokens, State,
+    StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    ink::pressable,
     menu::{MenuBuilder as _, ShowContextMenu},
     part_style::{Pointer, apply_part, apply_pointer},
     pointer::hover_by_touch,
@@ -36,6 +38,7 @@ use crate::{
         release,
     },
     swipe::{Settle, Swipe, SwipeGeometry, SwipeSide, side_on},
+    theme_text::Typeset as _,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -162,6 +165,8 @@ pub enum ListPart {
     Action,
     /// The grip a reorderable row is dragged by (its three lines' colour: `bg`).
     Handle,
+    /// G27: the pill behind the selected row.
+    SelectionPill,
 }
 
 /// The transitions a row runs; defaults from `theme.motion`. Change them with `.motion` on [`List`] or [`ListRow`].
@@ -205,12 +210,13 @@ impl ListMotion {
     }
 }
 
-/// What a list hands each of its rows: its look, its part styles and motion, and where the row sits.
+/// What a list hands each of its rows: its look, its part styles (the app's; each row and section layers the theme
+/// sheet for the style under them) and motion, and where the row sits.
 #[derive(Clone)]
 struct Inherited {
     style: ListStyle,
     separators: Separators,
-    parts: Rc<PartStyles<ListPart>>,
+    parts: Rc<StyleSheet<ListPart>>,
     motion: Option<Rc<dyn Fn(ListMotion) -> ListMotion>>,
     last: bool,
 }
@@ -220,7 +226,7 @@ impl Inherited {
         Self {
             style: ListStyle::Plain,
             separators: Separators::None,
-            parts: Rc::new(PartStyles::default()),
+            parts: Rc::new(StyleSheet::default()),
             motion: None,
             last: true,
         }
@@ -243,7 +249,7 @@ pub struct List {
     style: StyleRefinement,
     list_style: ListStyle,
     separators: Separators,
-    parts: PartStyles<ListPart>,
+    parts: StyleSheet<ListPart>,
     motion: Option<Rc<dyn Fn(ListMotion) -> ListMotion>>,
     label: Option<SharedString>,
     accessibility_id: Option<SharedString>,
@@ -258,7 +264,7 @@ impl List {
             style: StyleRefinement::default(),
             list_style: ListStyle::Plain,
             separators: Separators::Inset,
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             label: None,
             accessibility_id: None,
@@ -331,11 +337,11 @@ impl Styled for List {
 impl RenderOnce for List {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let lists = cx.theme().lists;
-        let parts = Rc::new(self.parts);
+        let own = cx.theme().styles.list.of(self.list_style).then(&self.parts);
         let inherited = Inherited {
             style: self.list_style,
             separators: self.separators,
-            parts: parts.clone(),
+            parts: Rc::new(self.parts),
             motion: self.motion,
             last: false,
         };
@@ -357,7 +363,7 @@ impl RenderOnce for List {
                     .map(|section| section.inherit(inherited.clone())),
             )
             .refine_style(&self.style)
-            .refine_style(&parts.resolve(ListPart::List, &[]))
+            .refine_style(&own.resolve(ListPart::List, &[]))
     }
 }
 
@@ -366,7 +372,7 @@ impl RenderOnce for List {
 pub struct ListSection {
     id: ElementId,
     style: StyleRefinement,
-    parts: PartStyles<ListPart>,
+    parts: StyleSheet<ListPart>,
     header: Option<AnyElement>,
     footer: Option<AnyElement>,
     rows: Vec<ListRow>,
@@ -381,7 +387,7 @@ impl ListSection {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             header: None,
             footer: None,
             rows: Vec::new(),
@@ -461,7 +467,12 @@ impl RenderOnce for ListSection {
         let (colors, lists, radius) = (theme.colors, theme.lists, theme.radius);
         let inherited = self.inherited.unwrap_or_else(Inherited::standalone);
         let style = inherited.style;
-        let parts = inherited.parts.then(&self.parts);
+        let parts = theme
+            .styles
+            .list
+            .of(style)
+            .then(&inherited.parts)
+            .then(&self.parts);
         let resolve = |part| parts.resolve(part, &[]);
         // Style → (surface fill, horizontal margin, corner radius). Add a style with a row.
         let (fill, margin, corners) = match style {
@@ -474,10 +485,7 @@ impl RenderOnce for ListSection {
                 .id(id)
                 .px(margin + lists.row_padding_x)
                 .py(lists.section_padding_y)
-                .text_size(
-                    theme.size.control(crate::ControlSize::Small).font_size
-                        * cx.text_scale_factor(),
-                )
+                .typeset(theme.text.body_small, cx.text_scale_factor())
                 .text_color(colors.muted_foreground)
                 .child(content)
                 .refine_style(&resolve(part))
@@ -604,7 +612,7 @@ enum Activity {
 pub struct ListRow {
     id: ElementId,
     style: StyleRefinement,
-    parts: PartStyles<ListPart>,
+    parts: StyleSheet<ListPart>,
     motion: Option<Customize<ListMotion>>,
     leading: Option<AnyElement>,
     title: Option<SharedString>,
@@ -636,7 +644,7 @@ impl ListRow {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             leading: None,
             title: None,
@@ -826,23 +834,7 @@ fn mark(accessory: &Accessory, size: Pixels, stroke: Pixels, color: Hsla, rtl: b
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let at = |(x, y): (f32, f32)| {
-                let x = if mirror { 1. - x } else { x };
-                point(
-                    bounds.origin.x + bounds.size.width * x,
-                    bounds.origin.y + bounds.size.height * y,
-                )
-            };
-            let mut path = PathBuilder::stroke(stroke);
-            for (index, &unit) in points.iter().enumerate() {
-                match index {
-                    0 => path.move_to(at(unit)),
-                    _ => path.line_to(at(unit)),
-                }
-            }
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
+            stroke_polyline(window, bounds, points, mirror, stroke, color);
         },
     )
     .size(size)
@@ -984,6 +976,8 @@ impl ListRow {
     fn render_row(mut self, window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = cx.theme();
         let (colors, size, lists) = (theme.colors, theme.size, theme.lists);
+        let pill = theme.parts.pill.enabled;
+        let ring_look = ring_style(theme, false);
         let reduce_motion = theme.motion.reduce_motion;
         let direction = LayoutDirection::global(cx);
         let rtl = direction.is_rtl();
@@ -1004,8 +998,12 @@ impl ListRow {
             ListStyle::Plain => colors.background,
             ListStyle::Grouped | ListStyle::InsetGrouped => colors.surface,
         };
-        let font = size.control(crate::ControlSize::Medium).font_size * cx.text_scale_factor();
-        let small = size.control(crate::ControlSize::Small).font_size * cx.text_scale_factor();
+        let (body, small, scale) = (
+            theme.text.body,
+            theme.text.body_small,
+            cx.text_scale_factor(),
+        );
+        let sheet = theme.styles.list.of(inherited.style);
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| RowState {
             focus: cx.focus_handle(),
@@ -1113,7 +1111,7 @@ impl ListRow {
         .flatten()
         .collect();
         // The list's styles, then the row's own.
-        let parts = inherited.parts.then(&self.parts);
+        let parts = sheet.then(&inherited.parts).then(&self.parts);
         let resolve = |part: ListPart| parts.resolve(part, &states);
         // GPUI's paint-time states on the theme's look: the row presses as one (its group) and shows the keyboard
         // ring on its outer box.
@@ -1127,7 +1125,7 @@ impl ListRow {
                 vec![(
                     State::FocusVisible,
                     Pointer::FocusVisible,
-                    StyleRefinement::default().border_color(colors.ring),
+                    ring_look.clone(),
                 )],
             ),
             false => (Vec::new(), Vec::new()),
@@ -1157,14 +1155,14 @@ impl ListRow {
                 .min_w_0()
                 .children(self.title.clone().map(|title| {
                     div()
-                        .text_size(font)
+                        .typeset(body, scale)
                         .text_color(muted)
                         .child(title)
                         .refine_style(&resolve(ListPart::Title))
                 }))
                 .children(self.subtitle.clone().map(|subtitle| {
                     div()
-                        .text_size(small)
+                        .typeset(small, scale)
                         .text_color(colors.muted_foreground)
                         .child(subtitle)
                         .refine_style(&resolve(ListPart::Subtitle))
@@ -1198,7 +1196,7 @@ impl ListRow {
         let accessories = self.accessories.iter().map(|accessory| {
             let content = match accessory {
                 Accessory::Value(value) => div()
-                    .text_size(font)
+                    .typeset(body, scale)
                     .text_color(colors.muted_foreground)
                     .child(value.clone())
                     .into_any_element(),
@@ -1223,6 +1221,7 @@ impl ListRow {
                     crate::ControlSize::Medium,
                     if *on { 1. } else { 0. },
                     rtl,
+                    None,
                     cx,
                     |thumb| thumb,
                 )
@@ -1288,7 +1287,7 @@ impl ListRow {
             .border(size.focus_ring_width)
             .border_color(transparent_black())
             .when(self.active && window.last_input_was_keyboard(), |this| {
-                this.border_color(colors.ring)
+                this.refine_style(&ring_look)
             })
             .left(px(offset))
             .children(leading)
@@ -1304,6 +1303,13 @@ impl ListRow {
                     lists.row_gap,
                 )
             }))
+            // G27: the pill on the selected row's leading edge.
+            .when(selected && pill, |this| {
+                this.child(selection_pill(
+                    colors.primary,
+                    &resolve(ListPart::SelectionPill),
+                ))
+            })
             .children(separator);
         let surface = apply_part(
             &parts,
@@ -1312,6 +1318,15 @@ impl ListRow {
             &states,
             &pressed,
             Some(GROUP.into()),
+        );
+        // After the part's style, so the ink takes the row's final corners.
+        let surface = pressable(
+            surface,
+            (self.id.clone(), "ink"),
+            Some(hovered),
+            focus.is_focused(window),
+            window,
+            cx,
         );
 
         // The actions a swipe reveals, behind the surface, as wide as the row has moved.
@@ -1354,7 +1369,7 @@ impl ListRow {
                             .px(lists.row_padding_x)
                             .bg(fill)
                             .text_color(text)
-                            .text_size(small)
+                            .typeset(small, scale)
                             .child(action.label.clone())
                             .on_click(move |_, window, cx| {
                                 cx.stop_propagation();

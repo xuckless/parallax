@@ -1,4 +1,46 @@
 pub mod parallax_motion
+pub mod parallax_motion::arrive
+pub struct parallax_motion::arrive::Arrive
+pub parallax_motion::arrive::Arrive::from_scale: f32
+pub parallax_motion::arrive::Arrive::shadow: f32
+pub parallax_motion::arrive::Arrive::to: gpui::material::BackdropMaterial
+impl parallax_motion::arrive::Arrive
+pub fn parallax_motion::arrive::Arrive::frame(&self, f32, gpui::geometry::Point<gpui::geometry::Pixels>) -> parallax_motion::arrive::ArriveFrame
+pub const fn parallax_motion::arrive::Arrive::new(gpui::material::BackdropMaterial, f32) -> Self
+impl core::clone::Clone for parallax_motion::arrive::Arrive
+pub fn parallax_motion::arrive::Arrive::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_motion::arrive::Arrive
+pub fn parallax_motion::arrive::Arrive::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_motion::arrive::Arrive
+pub fn parallax_motion::arrive::Arrive::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::arrive::Arrive
+impl core::marker::StructuralPartialEq for parallax_motion::arrive::Arrive
+pub struct parallax_motion::arrive::ArriveFrame
+pub parallax_motion::arrive::ArriveFrame::material: gpui::material::BackdropMaterial
+pub parallax_motion::arrive::ArriveFrame::offset: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_motion::arrive::ArriveFrame::scale: f32
+pub parallax_motion::arrive::ArriveFrame::shadow: f32
+impl core::clone::Clone for parallax_motion::arrive::ArriveFrame
+pub fn parallax_motion::arrive::ArriveFrame::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_motion::arrive::ArriveFrame
+pub fn parallax_motion::arrive::ArriveFrame::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_motion::arrive::ArriveFrame
+pub fn parallax_motion::arrive::ArriveFrame::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::arrive::ArriveFrame
+impl core::marker::StructuralPartialEq for parallax_motion::arrive::ArriveFrame
+pub struct parallax_motion::arrive::Settle
+pub parallax_motion::arrive::Settle::blur: gpui::geometry::Pixels
+pub parallax_motion::arrive::Settle::interactive: bool
+pub parallax_motion::arrive::Settle::opacity: f32
+impl core::clone::Clone for parallax_motion::arrive::Settle
+pub fn parallax_motion::arrive::Settle::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_motion::arrive::Settle
+pub fn parallax_motion::arrive::Settle::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_motion::arrive::Settle
+pub fn parallax_motion::arrive::Settle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::arrive::Settle
+impl core::marker::StructuralPartialEq for parallax_motion::arrive::Settle
+pub fn parallax_motion::arrive::settle(f32) -> parallax_motion::arrive::Settle
 pub mod parallax_motion::chain
 pub enum parallax_motion::chain::Delay
 pub parallax_motion::chain::Delay::After(core::time::Duration)
@@ -1329,6 +1371,8 @@ impl parallax_motion::Lerp for gpui::geometry::Pixels
 pub fn gpui::geometry::Pixels::lerp(gpui::geometry::Pixels, gpui::geometry::Pixels, f32) -> gpui::geometry::Pixels
 impl parallax_motion::Lerp for gpui::geometry::Rems
 pub fn gpui::geometry::Rems::lerp(gpui::geometry::Rems, gpui::geometry::Rems, f32) -> gpui::geometry::Rems
+impl parallax_motion::Lerp for gpui::material::BackdropMaterial
+pub fn gpui::material::BackdropMaterial::lerp(gpui::material::BackdropMaterial, gpui::material::BackdropMaterial, f32) -> gpui::material::BackdropMaterial
 impl parallax_motion::Lerp for i32
 pub fn i32::lerp(i32, i32, f32) -> i32
 impl<T: parallax_motion::Lerp + core::clone::Clone + core::fmt::Debug + core::default::Default + core::cmp::PartialEq> parallax_motion::Lerp for gpui::geometry::Bounds<T>
@@ -1907,6 +1951,8 @@ pub const parallax_motion::Spring::SNAPPY: parallax_motion::Spring
 pub const parallax_motion::Spring::SNAPPY_WITH_DURATION: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY_WITH_DURATION: parallax_motion::Spring
+pub fn parallax_motion::Spring::from_ratio_stiffness(f32, f32) -> parallax_motion::Spring
+pub fn parallax_motion::Spring::from_response(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_duration(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_stiffness(f32, f32) -> parallax_motion::Spring
 impl core::clone::Clone for parallax_motion::Spring
@@ -2700,6 +2746,34 @@ pub fn parallax_motion::AnimationController::sample(&mut self, &mut gpui::window
 impl core::default::Default for parallax_motion::AnimationController
 pub fn parallax_motion::AnimationController::default() -> Self
 impl gpui::EventEmitter<parallax_motion::ControllerEvent> for parallax_motion::AnimationController
+pub struct parallax_motion::Arrive
+pub parallax_motion::Arrive::from_scale: f32
+pub parallax_motion::Arrive::shadow: f32
+pub parallax_motion::Arrive::to: gpui::material::BackdropMaterial
+impl parallax_motion::arrive::Arrive
+pub fn parallax_motion::arrive::Arrive::frame(&self, f32, gpui::geometry::Point<gpui::geometry::Pixels>) -> parallax_motion::arrive::ArriveFrame
+pub const fn parallax_motion::arrive::Arrive::new(gpui::material::BackdropMaterial, f32) -> Self
+impl core::clone::Clone for parallax_motion::arrive::Arrive
+pub fn parallax_motion::arrive::Arrive::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_motion::arrive::Arrive
+pub fn parallax_motion::arrive::Arrive::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_motion::arrive::Arrive
+pub fn parallax_motion::arrive::Arrive::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::arrive::Arrive
+impl core::marker::StructuralPartialEq for parallax_motion::arrive::Arrive
+pub struct parallax_motion::ArriveFrame
+pub parallax_motion::ArriveFrame::material: gpui::material::BackdropMaterial
+pub parallax_motion::ArriveFrame::offset: gpui::geometry::Point<gpui::geometry::Pixels>
+pub parallax_motion::ArriveFrame::scale: f32
+pub parallax_motion::ArriveFrame::shadow: f32
+impl core::clone::Clone for parallax_motion::arrive::ArriveFrame
+pub fn parallax_motion::arrive::ArriveFrame::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_motion::arrive::ArriveFrame
+pub fn parallax_motion::arrive::ArriveFrame::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_motion::arrive::ArriveFrame
+pub fn parallax_motion::arrive::ArriveFrame::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::arrive::ArriveFrame
+impl core::marker::StructuralPartialEq for parallax_motion::arrive::ArriveFrame
 pub struct parallax_motion::CurvedTransition
 impl parallax_motion::CurvedTransition
 pub fn parallax_motion::CurvedTransition::easing_height(self, impl parallax_motion::curves::Curve + 'static) -> Self
@@ -2988,6 +3062,18 @@ pub type parallax_motion::SequencedTransition::Output = parallax_motion::Sequenc
 pub fn parallax_motion::SequencedTransition::delay(self, core::time::Duration) -> Self::Output
 pub fn parallax_motion::SequencedTransition::duration(self, core::time::Duration) -> Self::Output
 pub fn parallax_motion::SequencedTransition::edit_base(self, impl core::ops::function::FnOnce(&mut parallax_motion::chain::Base)) -> parallax_motion::SequencedTransition
+pub struct parallax_motion::Settle
+pub parallax_motion::Settle::blur: gpui::geometry::Pixels
+pub parallax_motion::Settle::interactive: bool
+pub parallax_motion::Settle::opacity: f32
+impl core::clone::Clone for parallax_motion::arrive::Settle
+pub fn parallax_motion::arrive::Settle::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_motion::arrive::Settle
+pub fn parallax_motion::arrive::Settle::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_motion::arrive::Settle
+pub fn parallax_motion::arrive::Settle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::arrive::Settle
+impl core::marker::StructuralPartialEq for parallax_motion::arrive::Settle
 pub struct parallax_motion::Spring
 pub parallax_motion::Spring::energy_threshold: f32
 pub parallax_motion::Spring::form: parallax_motion::motion::SpringForm
@@ -3002,6 +3088,8 @@ pub const parallax_motion::Spring::SNAPPY: parallax_motion::Spring
 pub const parallax_motion::Spring::SNAPPY_WITH_DURATION: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY_WITH_DURATION: parallax_motion::Spring
+pub fn parallax_motion::Spring::from_ratio_stiffness(f32, f32) -> parallax_motion::Spring
+pub fn parallax_motion::Spring::from_response(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_duration(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_stiffness(f32, f32) -> parallax_motion::Spring
 impl core::clone::Clone for parallax_motion::Spring
@@ -3426,6 +3514,8 @@ impl parallax_motion::Lerp for gpui::geometry::Pixels
 pub fn gpui::geometry::Pixels::lerp(gpui::geometry::Pixels, gpui::geometry::Pixels, f32) -> gpui::geometry::Pixels
 impl parallax_motion::Lerp for gpui::geometry::Rems
 pub fn gpui::geometry::Rems::lerp(gpui::geometry::Rems, gpui::geometry::Rems, f32) -> gpui::geometry::Rems
+impl parallax_motion::Lerp for gpui::material::BackdropMaterial
+pub fn gpui::material::BackdropMaterial::lerp(gpui::material::BackdropMaterial, gpui::material::BackdropMaterial, f32) -> gpui::material::BackdropMaterial
 impl parallax_motion::Lerp for i32
 pub fn i32::lerp(i32, i32, f32) -> i32
 impl<T: parallax_motion::Lerp + core::clone::Clone + core::fmt::Debug + core::default::Default + core::cmp::PartialEq> parallax_motion::Lerp for gpui::geometry::Bounds<T>
@@ -3442,3 +3532,4 @@ pub trait parallax_motion::MotionExt: gpui::element::IntoElement + core::marker:
 pub fn parallax_motion::MotionExt::with_motion<T: parallax_motion::motion::MotionValue>(self, &gpui::app::entity_map::Entity<parallax_motion::Motion<T>>, impl core::ops::function::FnOnce(Self, T) -> Self + 'static) -> parallax_motion::motion::MotionElement<Self, T>
 impl<E: gpui::element::IntoElement + 'static> parallax_motion::MotionExt for E
 pub fn E::with_motion<T: parallax_motion::motion::MotionValue>(self, &gpui::app::entity_map::Entity<parallax_motion::Motion<T>>, impl core::ops::function::FnOnce(Self, T) -> Self + 'static) -> parallax_motion::motion::MotionElement<Self, T>
+pub fn parallax_motion::settle(f32) -> parallax_motion::arrive::Settle

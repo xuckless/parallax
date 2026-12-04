@@ -264,8 +264,20 @@ weston_frames() { env "${weston_env[@]}" python3 -I "$repo/scripts/weston-touch.
 wayland_setup() { weston_setup "$@"; }
 wayland_launch() { weston_launch -u DISPLAY "${weston_env[@]}"; }
 # Xwayland scales X11 windows up rather than give them the output scale, so x11 records at scale 1 only.
+# Weston picks Xwayland's display by /tmp/.X<n>-lock (a lock whose pid it cannot see is stale) and by binding the
+# abstract socket @/tmp/.X11-unix/X<n>. In a container with its own pid and network namespaces both checks pass for
+# a display the desktop holds: it took the desktop's :0, unlinking its lock and socket, and the app, connecting
+# through this side's abstract socket, opened on the desktop (2026-12-03). So Weston must share both namespaces.
 x11_setup() {
   ((weston_scale == 1)) || { echo "record-traces: x11 records at WESTON_SCALE=1 only" >&2; return 1; }
+  local ns weston_ns
+  for ns in pid net; do
+    weston_ns=$(${WESTON_RUN:-} readlink /proc/self/ns/$ns)
+    [[ $weston_ns == "$(readlink /proc/self/ns/$ns)" ]] || {
+      echo "record-traces: x11 needs Weston in this $ns namespace, not $weston_ns (a container run with --pid=host --network=host)" >&2
+      return 1
+    }
+  done
   weston_setup --xwayland "$@"
 }
 x11_launch() {

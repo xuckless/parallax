@@ -81,7 +81,7 @@ impl PlatformWindow for AndroidWindow {
     }
 
     fn appearance(&self) -> WindowAppearance {
-        WindowAppearance::Light // Not yet on Android: dark mode (Configuration.uiMode).
+        self.window.appearance.get()
     }
 
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>> {
@@ -154,14 +154,15 @@ impl PlatformWindow for AndroidWindow {
             .set_framework_handles_back(&self.window, framework_handles_back);
     }
 
+    // An AlertDialog (docs/android-dialogs.md). Android has no alert levels, so `level` is not shown.
     fn prompt(
         &self,
         _level: PromptLevel,
-        _msg: &str,
-        _detail: Option<&str>,
-        _answers: &[PromptButton],
+        msg: &str,
+        detail: Option<&str>,
+        answers: &[PromptButton],
     ) -> Option<oneshot::Receiver<usize>> {
-        None // Not yet on Android: native dialogs. `None` makes GPUI draw its own prompt.
+        crate::services::prompt(&self.shell, &self.window, msg, detail, answers)
     }
 
     fn activate(&self) {
@@ -260,8 +261,9 @@ impl PlatformWindow for AndroidWindow {
         *self.window.callbacks.close.borrow_mut() = Some(callback);
     }
 
-    fn on_appearance_changed(&self, _callback: Box<dyn FnMut()>) {
-        // Not yet on Android: dark mode changes (onConfigurationChanged uiMode).
+    // Called when the Activity's light/dark setting changes (`ActivityWindow::follow_appearance`).
+    fn on_appearance_changed(&self, callback: Box<dyn FnMut()>) {
+        self.window.callbacks.appearance_changed.set(callback);
     }
 
     // SAFETY (for callers): `view` is a live JNI reference to an `android.view.View` without a parent, an
@@ -332,6 +334,42 @@ impl PlatformWindow for AndroidWindow {
         self.window
             .with_renderer(|renderer| renderer.gpu_specs())
             .flatten()
+    }
+
+    /// The renderer's tier, so backdrop materials draw (GL: blur only; Vulkan: everything).
+    fn gpu_tier(&self) -> gpui::GpuTier {
+        self.window
+            .with_renderer(|renderer| renderer.gpu_tier())
+            .unwrap_or(gpui::GpuTier::None)
+    }
+
+    /// The renderer's GPU time per frame, for the frame-time governor (none on GL, which has no timestamps).
+    fn gpu_frame_time(&self) -> Option<std::time::Duration> {
+        self.window
+            .with_renderer(|renderer| renderer.gpu_frame_time())
+            .flatten()
+    }
+
+    /// `Display.getHdrSdrRatio` while the window draws to a float surface (API 34+), read on every call so it
+    /// follows the display; 1 otherwise or when the call fails (docs/hdr.md).
+    fn hdr_headroom(&self) -> f32 {
+        let float_surface = self
+            .window
+            .with_renderer(|renderer| renderer.is_high_dynamic_range())
+            .unwrap_or(false);
+        crate::hdr::headroom(float_surface, crate::renderer::api_level(), || {
+            let mut env = self.shell.vm.get_env().ok()?;
+            let ratio = env.with_local_frame(4, |env| {
+                crate::hdr::hdr_sdr_ratio(env, self.window.platform_plugin.as_obj())
+            });
+            if ratio.is_err() && env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            ratio
+                .inspect_err(|error| log::warn!("parallax: reading the HDR/SDR ratio: {error}"))
+                .ok()
+                .flatten()
+        })
     }
 
     fn update_ime_position(&self, _bounds: Bounds<Pixels>) {

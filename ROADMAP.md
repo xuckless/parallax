@@ -22,6 +22,7 @@ phase ends with a gate; the next starts only after it passes. Tick a box only wh
 | 7. Motion library `parallax-motion`: curves, retargetable values, drivers, chains, navigator, page transitions | [gate-7.md](docs/gate-7.md) | 0.3.0 = Gate 7 |
 | 8. Stylable widgets `parallax-widgets` (from GPUI Kit, WAI-ARIA, Flutter, React Aria), checked by keyboard, touch, mouse and screen reader on every target | [gate-8.md](docs/gate-8.md) | 0.4.0 = Gate 8 |
 | API stability: one facade crate `parallax`, Tier A semver checks and API snapshots, policy docs, plugin template, tiered CI; GPUI synced to Zed `0ad6d70` | [api-stability.md](docs/api-stability.md), [gate-8.md](docs/gate-8.md#api-gate) | 0.4.0 (API gate) |
+| 9. Real OS UI as the plugin crate `parallax-native-ui`: menus, alerts, action sheets, date, share, file, image and colour pickers, the OS's own UI or a widget fallback on every target; `ColorPicker`; fork patches for path filters, the iOS alert, document picker and menu builder | [gate-9.md](docs/gate-9.md) | 0.4.1 = Gate 9 |
 
 Gates were checked on emulators, simulators, headless browsers and CI; the owner's device and screen-reader runs are
 recorded as owed in each gate doc. What these phases left open on purpose: [known-gaps.md](docs/known-gaps.md).
@@ -49,34 +50,6 @@ From 0.4.0 the **API rule** applies (owner decision, 2026-12-02):
 ## Next
 
 Each wave starts with its parity audit and freezes its scope (wave rules: [AGENTS.md](AGENTS.md), Workflow).
-
-### Wave 21: Phase 9, real OS UI as the plugin crate `parallax-native-ui` (0.4.x)
-
-The first plugin crate, built on Wave 20's template: UI the OS draws itself, one async call per item, the same on
-every OS, falling back to the `parallax-widgets` widget where an OS has none. Upstream GPUI's `prompt`,
-`prompt_for_paths` and `set_menus` first. Sources: React Native core (`RCTAlertController.mm`,
-`RCTActionSheetManager.mm`, `DialogModule.kt`, `ShareModule.kt`), `react-native-datetimepicker`, `react-native-menu`,
-Expo modules, `react-native-macos` and `react-native-windows` (all MIT); `muda` and `rfd` on desktop;
-xdg-desktop-portal through `ashpd` on Linux. Parity table and lanes: `drafts/plans/w21-phase9-parity.md`,
-`drafts/plans/w21-phase9-plan.md`.
-
-Owner decisions (2026-12-02): the crate is `parallax-native-ui`; Android shares files through AOSP's `FileProvider`,
-ported rather than an androidx dependency; plugin native code is declared in `[package.metadata.parallax]`; share on
-Linux and Firefox falls back to Copy plus Email; a basic `ColorPicker` goes into `parallax-widgets` as the Android and
-Linux colour fallback.
-
-- [ ] Menus and context menus.
-- [ ] Alerts and action sheets.
-- [ ] Date and time pickers.
-- [ ] Share; file, image and colour pickers.
-- [ ] Every item on iOS, Android, macOS 27, Windows 11, Linux and the web.
-- [ ] Fork patches: a prompt fallback used only where the platform has no native prompt; file-type filters on path
-      prompts; iOS alert, document picker and menu builder.
-
-Later plugins, not this phase: notifications, permissions, biometrics, camera capture, rich clipboard, secure storage,
-OAuth sessions, print, mail, in-app review, tray icon.
-
-**Gate 9** (0.4.x): each item opens the OS's own UI, or the fallback widget, on every target.
 
 ### Wave 22 onwards: Phase 10, OS style presets
 
@@ -124,6 +97,9 @@ before write: GPUI Kit's `crates/component` has most of them (Apache-2.0); Zed's
 
 The core takes bug fixes, upstream syncs, new OS releases and hooks a plugin provably can't do without (owner
 direction, 2026-12-02). New features ship as plugin crates on the facade.
+
+Later plugins (after Phase 9, on the facade like `parallax-native-ui`): notifications, permissions, biometrics,
+camera capture, rich clipboard, secure storage, OAuth sessions, print, mail, in-app review, tray icon.
 
 ## Open questions
 

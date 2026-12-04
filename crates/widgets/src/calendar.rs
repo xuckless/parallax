@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _, Render, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, relative, transparent_black,
+    prelude::FluentBuilder as _, transparent_black,
 };
 use jiff::{
     civil::{self, Weekday},
@@ -24,10 +24,11 @@ use jiff::{
 };
 use parallax_motion::{Motion, Transition};
 
+use crate::part_draw::ring_style;
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ColorTokens, ControlSize, Customize,
-    LayoutDirection, MotionTokens, PartStyles, State, StateStyle, StyledExt as _,
-    a11y_disabled::A11yDisabledExt as _,
+    LayoutDirection, MotionTokens, State, StateStyle, StyleSheet, StyledExt as _,
+    a11y_disabled::A11yDisabledExt as _, theme_text::Typeset as _,
 };
 
 /// A picked value: one, or a range's two ends, each unset until picked. A calendar picks [`Date`]s, a date picker
@@ -1152,7 +1153,7 @@ pub struct Calendar {
     label: Labeler,
     day_name: DayNamer,
     accessibility_id: Option<SharedString>,
-    parts: PartStyles<CalendarPart>,
+    parts: StyleSheet<CalendarPart>,
     motion: Option<Customize<CalendarMotion>>,
     day: Option<DaySlot>,
 }
@@ -1169,7 +1170,7 @@ impl Calendar {
             label: Rc::new(english_label),
             day_name: Rc::new(english_day_name),
             accessibility_id: None,
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             day: None,
         }
@@ -1263,7 +1264,9 @@ impl RenderOnce for Calendar {
         let direction = LayoutDirection::global(cx);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let ring_look = ring_style(theme, false);
         let metrics = size.control(ControlSize::Medium);
+        let (body, label_text, scale) = (theme.text.body, theme.text.label, cx.text_scale_factor());
         let label = self.label.clone();
         let motion = CalendarMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -1271,7 +1274,7 @@ impl RenderOnce for Calendar {
             None => motion,
         };
         let reduce_motion = theme.motion.reduce_motion;
-        let parts = &self.parts;
+        let parts = &theme.styles.calendar.then(&self.parts);
         let a11y_id = self.accessibility_id.clone();
         let sub_id = |suffix: &dyn std::fmt::Display| -> Option<SharedString> {
             a11y_id.as_ref().map(|id| format!("{id}-{suffix}").into())
@@ -1371,7 +1374,7 @@ impl RenderOnce for Calendar {
         } else {
             for offset in 0..count {
                 let (y, m) = state.offset_year_month(offset);
-                header = header.child(div().text_size(metrics.font_size).child(format!(
+                header = header.child(div().typeset(body, scale).child(format!(
                     "{} {y}",
                     label(CalendarItemKind::MonthToggle, m as i32)
                 )));
@@ -1390,6 +1393,8 @@ impl RenderOnce for Calendar {
             ))
             .refine_style(&parts.resolve(CalendarPart::Header, &[]));
 
+        // The cursor claims the active descendant only while the calendar itself has focus: GPUI honours a claim
+        // under any focused ancestor, so a group around this calendar and a time field would get two in one frame.
         let focused = self.state.read(cx).focus_handle.is_focused(window);
         let body = match picker_grid_layout(view) {
             None => {
@@ -1411,7 +1416,7 @@ impl RenderOnce for Calendar {
                                 .items_center()
                                 .justify_center()
                                 .min_w(size.min_touch_target)
-                                .text_size(metrics.font_size)
+                                .typeset(body, scale)
                                 .text_color(colors.muted_foreground)
                                 .child(label(CalendarItemKind::Weekday, weekday))
                                 .refine_style(&parts.resolve(CalendarPart::Weekday, &[])),
@@ -1487,15 +1492,11 @@ impl RenderOnce for Calendar {
                                 .size(metrics.height)
                                 .rounded(radius.md)
                                 .border(size.focus_ring_width)
-                                .border_color(if is_cursor && focused {
-                                    colors.ring
-                                } else {
-                                    transparent_black()
-                                })
+                                .border_color(transparent_black())
+                                .when(is_cursor && focused, |this| this.refine_style(&ring_look))
                                 .bg(bg)
                                 .text_color(fg)
-                                .text_size(metrics.font_size)
-                                .line_height(relative(1.))
+                                .typeset(label_text, scale)
                                 .when(!disabled, |this| {
                                     let plain = item.tone() == DayTone::Plain;
                                     this.group_hover(DAY_GROUP, move |style| {
@@ -1530,7 +1531,9 @@ impl RenderOnce for Calendar {
                                     .when(item.today, |this| {
                                         this.aria_description(label(CalendarItemKind::Today, 0))
                                     })
-                                    .when(is_cursor, |this| this.aria_active_descendant())
+                                    .when(is_cursor && focused, |this| {
+                                        this.aria_active_descendant()
+                                    })
                                     .flex()
                                     .items_center()
                                     .justify_center()
@@ -1600,9 +1603,13 @@ impl RenderOnce for Calendar {
                             // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
                             .tab_stop(false)
                             .when(value == cursor, |this| {
-                                this.aria_active_descendant().when(focused, |this| {
-                                    this.part(ButtonPart::Root, move |s| {
-                                        s.border_color(colors.ring)
+                                this.when(focused, |this| {
+                                    this.aria_active_descendant().part(ButtonPart::Root, {
+                                        let ring_look = ring_look.clone();
+                                        move |mut s| {
+                                            gpui::Refineable::refine(s.style(), &ring_look);
+                                            s
+                                        }
                                     })
                                 })
                             })

@@ -50,7 +50,7 @@ pub(crate) fn act(
 fn semantic_styles_follow_the_shared_priority() {
     use crate::State::{Checked, Disabled, Mixed};
     let part = TogglePart::Indicator;
-    let styles = crate::PartStyles::<TogglePart>::default()
+    let styles = crate::StyleSheet::<TogglePart>::default()
         .part(part, |style| style.opacity(0.9))
         .part_state(part, Checked, |style| style.opacity(0.8))
         .part_state(part, Mixed, |style| style.opacity(0.7))
@@ -75,7 +75,7 @@ fn semantic_styles_follow_the_shared_priority() {
 
     // gpui-base's `combined` row: a checked border and a disabled opacity both apply.
     let color = gpui::hsla(0.6, 0.7, 0.5, 1.0);
-    let combined = crate::PartStyles::<TogglePart>::default()
+    let combined = crate::StyleSheet::<TogglePart>::default()
         .part_state(part, Checked, |style| style.border_color(color))
         .part_state(part, Disabled, |style| style.opacity(0.5))
         .resolve(part, &active_states(Toggled::True, false, false, true));

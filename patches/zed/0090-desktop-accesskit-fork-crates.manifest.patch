@@ -1,7 +1,7 @@
 Zed's manifest change for patches/0090-desktop-accesskit-fork-crates.patch, which patch-paths.sh cannot translate: in
 Zed, gpui_macos and gpui_windows take accesskit_macos and accesskit_windows from the workspace Cargo.toml. The fork
 crates are on crates.io (docs/accesskit-fork-crates.md); the requirement takes any parallax-gpui revision's build of
-those AccessKit versions. sync-fork.sh translates 0090 with --drop-manifests and appends this file's diff
+those AccessKit versions. sync-fork.sh translates 0090 with --fork and appends this file's diff
 (docs/patch-translation.md). Change it only when 0090's Cargo.toml hunks change.
 
 diff --git a/Cargo.toml b/Cargo.toml

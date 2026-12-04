@@ -13,7 +13,7 @@ use super::*;
 use crate::{
     LayoutDirection, SelectPart, State,
     button::tests::{tap, touch},
-    test_support::init_with_theme,
+    test_support::{init_with_theme, redraw_with_sheet},
 };
 
 /// Long enough for the theme's open or close motion to finish.
@@ -938,5 +938,72 @@ fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
             .iter()
             .any(|(_, node)| node.role() == A11yRole::ListBox);
         assert_eq!(listbox, lingers, "{name}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.select` takes effect, and the app's own row beats
+/// it. (name, configure, the listbox's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Configure, f64); 2] = [
+        ("the sheet's row", |select| select, 260.),
+        (
+            "the app's row beats it",
+            |select| select.part(SelectPart::Surface, |style| style.w(px(280.))),
+            280.,
+        ),
+    ];
+    for (name, configure, width) in rows {
+        let (cx, _) = harness_with(cx, fruits(), configure, px(0.));
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            select: s
+                .select
+                .part(SelectPart::Surface, |style| style.w(px(260.))),
+            ..s
+        });
+        cx.simulate_a11y_activation();
+        press(cx, "down");
+        settle(cx);
+        let bounds = tree(cx)
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == A11yRole::ListBox)
+            .and_then(|(_, node)| node.bounds())
+            .expect("a listbox");
+        // Device pixels; the test window's scale factor is 2.
+        assert_eq!((bounds.x1 - bounds.x0) / 2., width, "{name}");
+    }
+}
+
+/// G27 and G9: with `parts.pill` the chosen option shows the pill; with `parts.menu_open` the list grows from its anchor
+/// and still lays out at full size. (name, pill on, grows)
+#[gpui::test]
+fn the_chosen_option_shows_the_pill_and_the_list_grows_from_its_anchor(cx: &mut TestAppContext) {
+    use crate::part_tokens::MenuOpen;
+    let rows = [
+        ("default look", false, false),
+        ("pill", true, false),
+        ("grows", false, true),
+        ("both", true, true),
+    ];
+    for (name, pill, grows) in rows {
+        let (cx, _) = harness(cx, fruits(), false);
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.pill.enabled = pill;
+            theme.parts.menu_open = if grows {
+                MenuOpen::FromAnchor { start_scale: 0.8 }
+            } else {
+                MenuOpen::InPlace
+            };
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_a11y_activation();
+        press(cx, "down");
+        settle(cx);
+        let option = node_center(&tree(cx), "Banana");
+        assert!(option.y > px(0.), "{name}: the list is laid out");
+        assert_eq!(cx.debug_bounds("selection-pill").is_some(), pill, "{name}");
     }
 }

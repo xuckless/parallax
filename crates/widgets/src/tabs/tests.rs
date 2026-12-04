@@ -14,7 +14,11 @@ use super::*;
 
 /// How a test row builds the widget.
 type Build = fn(Tabs) -> Tabs;
-use crate::{button::tests::press, button::tests::tap, test_support::init_with_theme};
+use crate::{
+    button::tests::press,
+    button::tests::tap,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
 
 /// Five tabs, the third disabled, each with a panel; the app keeps the selection.
 pub(crate) struct Harness {
@@ -392,4 +396,30 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
 fn ids_name_tabs_and_panels() {
     assert_eq!(tab_id("t", 2), "t-tab-2");
     assert_eq!(panel_id("t", 2), "t-panel-2");
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.tabs` takes effect, and the app's own row beats
+/// it. (name, build, tab 1's width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows: [(&str, Build, f32); 2] = [
+        ("the sheet's row", |t| t, 120.),
+        (
+            "the app's row beats it",
+            |t| t.part(TabsPart::Tab, |s| s.w(px(130.))),
+            130.,
+        ),
+    ];
+    for (name, build, width) in rows {
+        let (cx, _) = open(cx, Some(0), Activation::Automatic, None, build);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            tabs: s.tabs.part(TabsPart::Tab, |s| s.w(px(120.))),
+            ..s
+        });
+        assert_eq!(
+            Tree::last(cx).bounds("t-tab-1").size.width,
+            px(width),
+            "{name}"
+        );
+    }
 }

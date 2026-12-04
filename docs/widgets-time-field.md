@@ -41,7 +41,7 @@ empty month or year allows the most days it could.
 
 The field is a `Group` named by its label. Each segment is a `SpinButton` named "<segment>, <label>" ("Hour, Start
 time", React Aria prepends the segment name since VoiceOver on iOS does not read groups), with its value text ("09",
-"PM", "Empty"), numeric value, range, Increment and Decrement; the selected segment is the active descendant. The
+"PM", "Empty"), numeric value, range, Increment and Decrement; the selected segment is the active descendant while the field has focus. The
 picker marks a refused typed date invalid. Ids from `accessibility_id("start")`: `start`, `start-hour`,
 `start-minute`, `start-second`, `start-period`; a date field's `due-year`, `due-month`, `due-day`.
 

@@ -7,17 +7,26 @@
 mod a11y_disabled;
 pub mod actions;
 pub mod component_traits;
+/// 8-bit colour channels and `#RRGGBB` text: the one rounding rule the colour picker and plugins (an OS colour
+/// picker's answer) share.
+pub mod color8 {
+    pub use crate::color_picker::{from_hex, from_rgba8, to_hex, to_rgba8};
+}
 pub mod focus_trap;
 pub mod geometry;
 mod global_state;
 pub mod layout_direction;
+mod measure;
 pub mod popup;
 pub mod positioner;
 pub mod root;
 pub mod state_style;
+pub mod stroke;
 pub mod styled;
 pub mod text_field;
 pub mod theme;
+mod theme_styles;
+mod theme_text;
 pub mod theme_tokens;
 mod type_ahead;
 
@@ -27,13 +36,20 @@ pub mod popover;
 
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
 pub mod checkbox;
+mod part_draw;
 mod part_style;
+pub mod part_tokens;
 mod pointer;
+mod press_track;
 pub mod radio;
 pub mod slider;
+pub mod spin_button;
 pub mod switch;
 mod toggle_control;
 pub mod value_mapping;
+
+// Colour picker (docs/widgets-color-picker.md).
+pub mod color_picker;
 
 // Calendar, date picker, time and date fields (docs/widgets-calendar.md, widgets-date-picker.md, widgets-time-field.md).
 pub mod calendar;
@@ -50,9 +66,13 @@ mod select_root;
 // Feedback: toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
 mod animate;
 pub mod badge;
+pub mod banner;
+pub mod level_bar;
 pub mod progress;
+mod reveal;
 pub mod skeleton;
 pub mod spinner;
+pub mod split_button;
 pub mod theme_feedback;
 pub mod toast;
 // Overlays lane: tooltip, menu, dialog and sheet.
@@ -63,6 +83,8 @@ pub mod tooltip;
 // card, avatar (docs/widgets-lists.md).
 pub mod avatar;
 pub mod card;
+pub mod carousel;
+pub mod expander;
 pub mod list;
 pub mod refresh;
 mod reorder;
@@ -74,7 +96,13 @@ pub mod virtual_list;
 // Navigation chrome: app bar, tab bar and tab stacks, tabs, segmented control
 // (docs/widgets-navigation.md).
 pub mod app_bar;
+pub mod glass;
+mod glow;
 mod indicator;
+mod ink;
+#[cfg(test)]
+mod parts_contract;
+mod press_morph;
 mod roving;
 mod scroll_link;
 pub mod segmented;
@@ -85,13 +113,21 @@ pub use a11y_disabled::A11yDisabledExt;
 pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
+pub use banner::{Banner, BannerMotion, BannerPart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
     CalendarView, Date, DateBounds, DateTime, DayCell, Matcher, Picked,
 };
 pub use card::{Card, CardMotion, CardPart};
+pub use carousel::{
+    Carousel, CarouselDots, CarouselEvent, CarouselMotion, CarouselPart, CarouselState,
+};
 pub use checkbox::{Checkbox, CheckboxState};
+pub use color_picker::{
+    ColorPicker, ColorPickerEvent, ColorPickerMotion, ColorPickerPart, ColorPickerState,
+    ColorPickerTokens,
+};
 pub use combobox::{Combobox, ComboboxEvent, ComboboxState};
 pub(crate) use combobox_root::ComboboxRoot;
 pub use component_traits::{Disableable, Selectable};
@@ -104,16 +140,26 @@ pub use dialog::{
     CloseReason, DIALOG_PRIORITY, Detent, Dialog, DialogKind, DialogMotion, DialogPart,
     KeyboardBehavior, Modals, Presentation,
 };
+pub use expander::{Disclosure, Expander, ExpanderMotion, ExpanderPart};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
+pub use glass::{GlassGroup, GlassTokens};
 pub(crate) use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
+pub use level_bar::{
+    DEFAULT_OFFSETS, LevelBar, LevelBarMotion, LevelBarPart, LevelMode, LevelOffset,
+};
 pub use list::{
     Accessory, List, ListMotion, ListPart, ListRow, ListSection, ListStyle, Separators, SwipeAction,
 };
 pub use menu::{
     ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
+};
+pub use part_tokens::{
+    ArrowTokens, CheckDraw, FieldTokens, InkKind, InkRipple, InkTokens, LabelPlacement, MenuOpen,
+    PartTokens, PillTokens, PressMorph, RingTokens, ScrollbarArrows, StateLayer, StepperTokens,
+    SwitchThumb, TrackTokens,
 };
 pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
@@ -138,9 +184,12 @@ pub use select_list::{
 pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
+pub use spin_button::{SpinButton, SpinButtonEvent, SpinButtonPart, SpinButtonState};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
-pub(crate) use state_style::{Customize, PartStyles};
-pub use state_style::{State, StateStyle};
+pub use split_button::{SplitButton, SplitButtonPart};
+pub(crate) use state_style::Customize;
+pub use state_style::{State, StateStyle, StyleSheet};
+pub use stroke::{BorderSide, SideBorders, Sides, Stroke};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::SwipeSide;
 pub use switch::Switch;
@@ -152,9 +201,11 @@ pub use theme_feedback::{
     SkeletonTokens, SpinnerLook, SpinnerTokens, Status, StatusColor, StatusColors, ToastTokens,
 };
 pub use theme_lists::{ListTokens, RefreshRule, RefreshStyle, Trigger};
+pub use theme_styles::{ThemeStyles, VariantSheet};
+pub use theme_text::{TextTokens, TypeStyle};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
-    MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, ToggleMetrics,
+    MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, TabBarShape, ToggleMetrics,
 };
 pub use time_field::{
     DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,
@@ -194,6 +245,7 @@ pub fn init(cx: &mut App) {
     popover::init(cx);
     select_root::init(cx);
     combobox_root::init(cx);
+    spin_button::init(cx);
     select_list::init(cx);
     tooltip::init(cx);
     dialog::init(cx);

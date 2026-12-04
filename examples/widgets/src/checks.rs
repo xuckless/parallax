@@ -22,6 +22,9 @@ use parallax::platform::{Target, behaviour::behaviour};
 use parallax::widgets::{Appearance, Root, Theme};
 
 const EXPECTED: &str = include_str!("../a11y/expected.json");
+/// Gate 10's screenshot rows (docs/presets-checks.md): which screens are shot after which steps, and which widget
+/// crops are compared.
+const GALLERY: &str = include_str!("../a11y/gallery.json");
 
 /// The input kinds every widget must have a row for (Gate 8: keyboard, touch, mouse and screen reader).
 const INPUTS: [&str; 4] = ["keyboard", "mouse", "touch", "screen-reader"];
@@ -34,7 +37,7 @@ type Step = fn(&mut VisualTestContext, &[Value]);
 
 /// Step verb → how the test platform performs it. Each target's driver has the same verbs
 /// (scripts/widgets-checks.py, `STEPS`). To add a verb, add a row here and there.
-const STEPS: [(&str, Step); 6] = [
+const STEPS: [(&str, Step); 7] = [
     // Let every running motion finish (an overlay's close fade): `SETTLE` of frames, 16 ms apart. The test platform
     // has no frame loop, so each frame is drawn here, as a display would.
     ("settle", |cx, _| {
@@ -43,6 +46,22 @@ const STEPS: [(&str, Step); 6] = [
             cx.run_until_parked();
             cx.update(|window, cx| window.draw(cx).clear(cx));
         }
+    }),
+    // A screenshot named by its argument (scripts/presets-checks.py takes it on a target, the goldens test renders
+    // it, docs/presets-checks.md). The test platform has no pixels: it checks what a still screenshot needs, a
+    // window that stops asking for frames within `SETTLE` (Playwright's stable rule, by frame requests).
+    ("shot", |cx, args| {
+        let still = (0..SETTLE.as_millis() / 16).any(|_| {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.simulate_next_frame(cx)) == 0
+        });
+        assert!(
+            still,
+            "shot {}: the window never stopped asking for frames",
+            text(args)
+        );
     }),
     // A left mouse click at the node's centre.
     ("click", |cx, args| {
@@ -115,7 +134,8 @@ fn open<'a>(cx: &'a mut TestAppContext, tab: &str) -> &'a mut VisualTestContext 
         Theme::neutral(Appearance::Light, &row).set(cx);
     });
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let demo = cx.new(|cx| Demo::new(row, window, cx));
+        let options = crate::options::parse::<&str>(&[]).expect("no arguments are the defaults");
+        let demo = cx.new(|cx| Demo::new(row, options, window, cx));
         Root::new(demo, window, cx)
     });
     // A focused app's window is active; GPUI sends focus events (a tooltip on keyboard focus) to active ones only.
@@ -155,6 +175,51 @@ fn every_screen_matches_its_node_rows(cx: &mut TestAppContext) {
     }
 }
 
+/// Screens that animate for as long as they show (spinners, an indeterminate progress bar, skeleton shimmer): they
+/// paint at each present (GPUI paint animations, patch 0132) and still ask for no frames, so no view renders again.
+/// Every other screen paints nothing once its motion settles. Add a tab here only for a widget that never rests.
+const ALWAYS_ANIMATING: [&str; 1] = ["tab-feedback"];
+
+/// How long a screen is watched for frame requests after it settled.
+const IDLE_WATCH: Duration = Duration::from_millis(2000);
+
+/// Frames 16 ms apart for `length`, each delivering the frame requests of the one before and presenting, as a
+/// display would; returns how many frame requests came and how many paint animations painted at presents.
+fn frames(cx: &mut VisualTestContext, length: Duration) -> (usize, usize) {
+    (0..length.as_millis() / 16)
+        .map(|_| {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+            (asked, cx.update(|window, cx| window.simulate_present(cx)))
+        })
+        .fold((0, 0), |(asked, painted), (a, p)| (asked + a, painted + p))
+}
+
+/// No idle frames: once the screen `tab` settled (`SETTLE` of frames), nothing on it asks for another frame over
+/// `IDLE_WATCH`, and only a screen in `ALWAYS_ANIMATING` paints at presents. A motion retargeted on every render, or
+/// bounds measured for the next frame that ask for it while unchanged, would ask forever; an endless widget that
+/// asked for frames would render its whole window each one. A blinking caret redraws on its timer, which asks for no
+/// frame.
+fn assert_rests(cx: &mut VisualTestContext, tab: &str, case: &str) {
+    frames(cx, SETTLE);
+    let (asked, painted) = frames(cx, IDLE_WATCH);
+    assert_eq!(
+        (asked, painted > 0),
+        (0, ALWAYS_ANIMATING.contains(&tab)),
+        "{case}: {asked} frame requests and {painted} animation paints over {IDLE_WATCH:?} after settling"
+    );
+}
+
+#[parallax::gpui::test]
+fn every_screen_rests_once_settled(cx: &mut TestAppContext) {
+    for shown in &SCREENS {
+        let cx = open(cx, shown.tab);
+        assert_rests(cx, shown.tab, shown.tab);
+    }
+}
+
 #[parallax::gpui::test]
 fn every_check_row_passes(cx: &mut TestAppContext) {
     let table = table();
@@ -172,6 +237,8 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
         if let Some(focus) = row.get("focus").and_then(Value::as_str) {
             assert_eq!(tree.focused(), Some(focus), "{case}: focus");
         }
+        // Whatever the row left open (a menu, a sheet, a toast) rests too.
+        assert_rests(cx, tab, &case);
     }
 }
 
@@ -211,4 +278,77 @@ fn every_screen_has_node_rows() {
             shown.tab
         );
     }
+}
+
+/// Every shot row of gallery.json plays here (its `shot` steps need a still window) and every crop names a node of
+/// its screen, so a target's run finds them.
+#[parallax::gpui::test]
+fn every_gallery_shot_row_rests(cx: &mut TestAppContext) {
+    let gallery: Value = serde_json::from_str(GALLERY).expect("a11y/gallery.json is JSON");
+    for row in rows(&gallery, "shots") {
+        let tab = screen(row).expect("a shot row names its screen's tab");
+        let cx = open(cx, tab);
+        for step in row["steps"].as_array().expect("a shot row has steps") {
+            run(cx, step);
+        }
+        let tree = Tree::last(cx);
+        for crop in rows(&gallery, "crops") {
+            let id = crop["id"].as_str().expect("a crop names its node");
+            assert!(tree.has(id), "{}: no node {id} to crop", row["name"]);
+        }
+    }
+}
+
+/// Donux against GNOME 51 (docs/presets-donux.md): (page, id, width, height) of the GTK reference app's node under the
+/// same id, measured by scripts/gtk-ref.sh (GTK 4.24.2, libadwaita 1.10.0); `None` where the size follows the text,
+/// which differs between fonts. Each must match within 1 px. Only nodes whose bounds are what is drawn: a control's
+/// node also holds the platform's touch target (48 on Linux, the behaviour table), so control heights (and a banner's or toast's, which
+/// hold buttons) are held by parallax-presets' `sizes_are_the_measured_values` instead. To add a row: measure the id with scripts/gtk-ref.sh.
+const GNOME_SIZES: [(&str, &str, Option<f32>, Option<f32>); 7] = [
+    ("ranges", "ranges-progress", None, Some(8.)),
+    ("ranges", "ranges-level-high", None, Some(8.)),
+    ("ranges", "ranges-level-discrete", None, Some(8.)),
+    ("header", "header-bar", None, Some(46.)),
+    ("rows", "rows-title", None, Some(54.)),
+    ("rows", "rows-action", None, Some(54.)),
+    ("alert", "alert", Some(300.), None),
+];
+
+#[parallax::gpui::test]
+fn donux_matches_gnomes_sizes(cx: &mut TestAppContext) {
+    let row = *behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
+    let mut failed = Vec::new();
+    for (page, id, width, height) in GNOME_SIZES {
+        let options = crate::options::parse(&["--look", "donux", "--page", page])
+            .expect("donux and the page are rows");
+        cx.update(|cx| {
+            launch(cx);
+            options.theme(Appearance::Light, &row).set(cx);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let demo = cx.new(|cx| Demo::new(row, options, window, cx));
+            Root::new(demo, window, cx)
+        });
+        cx.update(|window, _| window.activate_window());
+        cx.simulate_a11y_activation();
+        run(cx, &serde_json::json!(["settle"]));
+        let tree = Tree::last(cx);
+        if !tree.has(id) {
+            failed.push(format!("{page}: no node {id}"));
+            continue;
+        }
+        let got = tree.bounds(id).size;
+        for (axis, want, have) in [("width", width, got.width), ("height", height, got.height)] {
+            if let Some(want) = want
+                && (f32::from(have) - want).abs() > 1.
+            {
+                failed.push(format!("{page} {id} {axis}: {have:?}, GNOME {want}"));
+            }
+        }
+    }
+    assert!(
+        failed.is_empty(),
+        "Donux differs from GNOME 51:\n{}",
+        failed.join("\n")
+    );
 }

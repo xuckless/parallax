@@ -1,5 +1,5 @@
 //! A text field on GPUI's `EntityInputHandler`, single-line or multi-line ([`TextField::multi_line`]): IME
-//! composition, selection and UTF-16 ranges; Flutter's per-platform keys ([`keys`]), undo history and selection
+//! composition, selection and UTF-16 ranges; Flutter's per-platform keys (`keys`), undo history and selection
 //! gestures and overlay (`parallax_ext::text_selection`, every target but iOS, which keeps UIKit's); a screen reader's
 //! reading and editing (`parallax_ext::text_field_a11y`); and what a form needs: a placeholder, secure input drawn
 //! masked (switchable at runtime), an [`Editing`] state, a max length (Flutter's formatter), a [`MaskPattern`]
@@ -14,6 +14,7 @@
 mod blink_cursor;
 mod element;
 mod keys;
+mod label;
 mod look;
 mod mask_pattern;
 mod parts;
@@ -40,11 +41,14 @@ use parallax_ext::text_formatter::{TextEditingValue, limit_length};
 use parallax_ext::text_selection::{
     Field, Input, Lines, Selection, TextLayout, TextSelection, TextVisibility,
 };
+use parallax_motion::Motion;
 use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_behaviour};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::animate::Tracked;
-use crate::state_style::{PartStyles, State};
+use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
+use crate::part_tokens::LabelPlacement;
+use crate::state_style::{State, StyleSheet};
 use crate::{ActiveTheme as _, StyledExt as _};
 use blink_cursor::BlinkCursor;
 use element::{Shaped, ShapedField, TextElement};
@@ -151,7 +155,7 @@ pub struct TextField {
     trailing: Option<Slot>,
     /// The app's styles: the root box's, and per part and state.
     style: StyleRefinement,
-    parts: PartStyles<TextFieldPart>,
+    parts: StyleSheet<TextFieldPart>,
     motion: Option<Box<dyn Fn(TextFieldMotion) -> TextFieldMotion>>,
     /// A widget built around the field adds its semantics to the field's node (an editable combobox's role and
     /// states belong on the focused input, APG): run last on the node's element.
@@ -167,6 +171,8 @@ pub struct TextField {
     /// The outline's colour (to and from the focus ring and the error colour) and the error message's opacity.
     outline: Tracked<Hsla>,
     error_opacity: Tracked<f32>,
+    /// G8: the floating label's progress, 0 resting inside the field, 1 on the border.
+    floated: Motion<f32>,
     /// Flutter's selection gestures and overlay; `None` where the platform selects natively (iOS).
     selection_ui: Option<TextSelection>,
     /// The text last drawn (the shown text: masked when secure), `None` while the placeholder shows.
@@ -237,7 +243,7 @@ impl TextField {
             leading: None,
             trailing: None,
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             a11y_override: None,
             selection: Selection::default(),
@@ -248,6 +254,7 @@ impl TextField {
             blink,
             outline: Tracked::at(outline, reduce_motion),
             error_opacity: Tracked::at(0., reduce_motion),
+            floated: Motion::new(0.).with_reduce_motion(reduce_motion),
             selection_ui: behaviour.and_then(|behaviour| TextSelection::for_behaviour(&behaviour)),
             last_layout: None,
             last_bounds: None,
@@ -444,6 +451,11 @@ impl TextField {
         }
     }
 
+    /// Whether the field is editable, read-only or disabled (a widget holding the field follows its own state).
+    pub(crate) fn editing_mode(&self) -> Editing {
+        self.editing
+    }
+
     /// Makes the field editable, read-only or disabled; a field disabled while focused gives up focus.
     pub fn set_editing(&mut self, editing: Editing, window: &mut Window, cx: &mut Context<Self>) {
         self.editing = editing;
@@ -561,8 +573,9 @@ impl TextField {
     /// The painted parts' values: the theme's, then the app's part styles.
     fn part_looks(&self, window: &Window, cx: &App) -> PartLooks {
         let look = look::tokens(cx, self.editing);
+        let parts = cx.theme().styles.text_field.then(&self.parts);
         let states = self.states(window);
-        let caret = self.parts.resolve(TextFieldPart::Caret, &states);
+        let caret = parts.resolve(TextFieldPart::Caret, &states);
         let caret_width = caret
             .size
             .width
@@ -573,16 +586,26 @@ impl TextField {
                 _ => None,
             })
             .unwrap_or(look.caret_width);
+        // G8: a resting label takes the placeholder's place; the placeholder fades in as the label floats away.
+        let label_floats = matches!(
+            cx.theme().parts.field.label,
+            LabelPlacement::Floating { .. }
+        ) && self.label.is_some();
+        let placeholder_opacity = match label_floats {
+            true => self.floated.value(),
+            false => 1.,
+        };
         PartLooks {
             placeholder: self
                 .parts
                 .resolve(TextFieldPart::Placeholder, &states)
                 .text
                 .color
-                .unwrap_or(look.placeholder),
+                .unwrap_or(look.placeholder)
+                .opacity(placeholder_opacity),
             caret: parts::background(&caret).unwrap_or(look.accent),
             caret_width,
-            selection: parts::background(&self.parts.resolve(TextFieldPart::Selection, &states))
+            selection: parts::background(&parts.resolve(TextFieldPart::Selection, &states))
                 .unwrap_or(look.selection),
         }
     }
@@ -1396,6 +1419,7 @@ impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.listen_for_focus(window, cx);
         let look = look::tokens(cx, self.editing);
+        let parts = cx.theme().styles.text_field.then(&self.parts);
         let motion = self.resolved_motion(cx);
         if self.blink.read(cx).policy() != motion.caret_blink {
             self.blink
@@ -1414,11 +1438,22 @@ impl Render for TextField {
         let states = self.states(window);
         // Outline: the focus ring while focused, the danger colour while invalid, else the input border; it moves
         // with the motion's focus ring transition.
-        let outline = match (self.error.is_some(), focused) {
-            (true, _) => look.danger,
-            (false, true) => look.focus_ring,
-            (false, false) => look.border,
+        // G21: with a ring width the field keeps its border and the ring is drawn outside it (an overlay when it animates).
+        let ring = cx.theme().parts.ring;
+        let page = cx.theme().colors.background;
+        let outline = match (self.error.is_some(), focused, ring.width) {
+            (true, _, _) => look.danger,
+            (false, true, None) => look.focus_ring,
+            (false, true, Some(_)) | (false, false, _) => look.border,
         };
+        let overlay = crate::part_draw::ring_overlay(
+            ElementId::Name(format!("{}-ring", self.id).into()),
+            &self.focus_handle,
+            look.radius,
+            false,
+            window,
+            cx,
+        );
         let transition = match self.error.is_some() {
             true => motion.error.clone(),
             false => motion.focus_ring.clone(),
@@ -1432,6 +1467,17 @@ impl Render for TextField {
         );
         let error_opacity = self.error_opacity.motion.sample(window, cx);
 
+        // G8: the label moves to the border once the field is focused or filled.
+        let notch = self.label.is_some()
+            && cx.theme().parts.field.label == LabelPlacement::Floating { notch: true };
+        let floating = matches!(
+            cx.theme().parts.field.label,
+            LabelPlacement::Floating { .. }
+        ) && self.label.is_some();
+        let lifted = focused || !self.content.is_empty();
+        self.floated
+            .to(f32::from(u8::from(lifted)), motion.focus_ring.clone());
+        let float = self.floated.sample(window, cx);
         let mut field = div()
             .id(ElementId::Name(self.id.clone()))
             .accessibility_id(self.id.clone());
@@ -1479,7 +1525,7 @@ impl Render for TextField {
                 div()
                     .flex_none()
                     .child(slot(window, cx))
-                    .refine_style(&self.parts.resolve(part, &states))
+                    .refine_style(&parts.resolve(part, &states))
             })
         };
         let leading = slot(&self.leading, TextFieldPart::Leading, window, cx);
@@ -1496,6 +1542,48 @@ impl Render for TextField {
             .bg(look.surface)
             .text_color(look.on_surface)
             .text_size(text_size)
+            .when(floating || overlay.is_some(), |this| this.relative())
+            .children(overlay)
+            .when_some(
+                ring.width.filter(|_| focused && !ring.animate),
+                |this, width| {
+                    this.shadow(crate::part_draw::ring_shadows(
+                        ring,
+                        width,
+                        look.focus_ring,
+                        page,
+                    ))
+                },
+            )
+            .children(self.label.clone().filter(|_| floating).map(|label| {
+                let frame = label::label_frame(float, text_size, look.height, look.border_width);
+                let colour = match (self.error.is_some(), focused) {
+                    (true, _) => look.danger,
+                    (false, true) => look.focus_ring,
+                    (false, false) => look.placeholder,
+                };
+                div()
+                    .id("floating-label")
+                    .debug_selector(|| "floating-label".into())
+                    .absolute()
+                    .top(frame.top)
+                    .left(look.padding)
+                    .h(frame.line)
+                    .line_height(frame.line)
+                    .text_size(frame.size)
+                    .text_color(colour)
+                    .whitespace_nowrap()
+                    .aria_hidden(true)
+                    .child(label)
+                    .when(notch, |this| {
+                        // The label's own box, in the field's fill, breaks the border behind it.
+                        this.bg(look.surface)
+                            .px(label::NOTCH_PADDING)
+                            .ml(-label::NOTCH_PADDING)
+                            .refine_style(&parts.resolve(TextFieldPart::Notch, &states))
+                    })
+                    .refine_style(&parts.resolve(TextFieldPart::FloatingLabel, &states))
+            }))
             .children(leading)
             .child(
                 // A text area's scrollbar overlays its scroll view, so both sit in one box.
@@ -1526,7 +1614,7 @@ impl Render for TextField {
                         .flex_1()
                         .min_w_0()
                         .child(TextElement { field: cx.entity() })
-                        .refine_style(&self.parts.resolve(TextFieldPart::Input, &states)),
+                        .refine_style(&parts.resolve(TextFieldPart::Input, &states)),
                     )
                     .children(match self.line_mode() {
                         LineMode::Single => None,
@@ -1538,7 +1626,16 @@ impl Render for TextField {
                     }),
             )
             .children(trailing)
-            .refine_style(&self.parts.resolve(TextFieldPart::Field, &states));
+            .map(|this| {
+                // Hover is a paint-time state: GPUI shows the sheet's `Hovered` row while the pointer is over the field.
+                let hover: &[PointerStyle] = match self.editing {
+                    Editing::Disabled => &[],
+                    Editing::Editable | Editing::ReadOnly => {
+                        &[bare(State::Hovered, Pointer::Hover)]
+                    }
+                };
+                apply_part(&parts, TextFieldPart::Field, this, &states, hover, None)
+            });
         // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error.
         let helper = match (&self.error, &self.description) {
             (Some(error), _) => Some(
@@ -1546,13 +1643,13 @@ impl Render for TextField {
                     .text_color(look.danger)
                     .opacity(error_opacity)
                     .child(error.clone())
-                    .refine_style(&self.parts.resolve(TextFieldPart::ErrorText, &states)),
+                    .refine_style(&parts.resolve(TextFieldPart::ErrorText, &states)),
             ),
             (None, Some(description)) => Some(
                 div()
                     .text_color(look.helper)
                     .child(description.clone())
-                    .refine_style(&self.parts.resolve(TextFieldPart::HelperText, &states)),
+                    .refine_style(&parts.resolve(TextFieldPart::HelperText, &states)),
             ),
             (None, None) => None,
         }

@@ -1,16 +1,490 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, and from 0.6.0 the plugin `parallax-presets`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
 ## [Unreleased]
 
+### Added
+
+- `parallax-widgets`: `TabBarShape` and `NavMetrics::tab_bar_shape`: a bottom `TabBar` is `Docked` (as before, the
+  default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
+- `parallax-widgets`: `LevelBar` (GtkLevelBar): a value as one fill or discrete blocks, coloured by the offset
+  topping it (`DEFAULT_OFFSETS` low, high, full); a meter for screen readers; `theme.styles.level_bar`.
+- `parallax-widgets`: `Banner` (AdwBanner): a title and an optional button sliding in with `revealed`; a polite
+  status region; `theme.styles.banner`.
+- `parallax-widgets`: `Expander` (AdwExpanderRow): a header button with a turning arrow, content revealed below,
+  an optional enable switch; one `Disclosure` state and its table; `theme.styles.expander`.
+- `parallax-widgets`: `SplitButton` (AdwSplitButton): a main action joined with an arrow opening a menu
+  (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `theme.styles.split_button`.
+- `parallax-widgets`: `SpinButton` and `SpinButtonState` (GtkSpinButton): a number typed or stepped with − and +,
+  React Aria's number field stepping (from the typed text, to the last whole step under an off-grid maximum), GTK's
+  wrap and digits, the spin button keys, the spin button node on the focused entry; `theme.styles.spin_button`.
+- `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
+  time, snapping on a spring by Flutter's `PageScrollPhysics`, a mouse drag past a 2 px slop, Left/Right/Home/End,
+  pages out of view at rest not built (no tab stops), dots following the position; `theme.styles.carousel`.
+- `parallax-widgets`: `MotionTokens::dialog`: a dialog's or sheet's open and close, apart from popups' (`None`, the
+  default, keeps `open` and `close`).
+- `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
+- `parallax-presets`: every look but the neutral one gives the split button's separator its border colour and the
+  carousel its control corners (the other new widgets take their defaults and the look's button sheet); Donux draws
+  the expander row as a boxed-list row.
+
+### Changed
+
+- `parallax-presets`: the Donux (GNOME) look is measured from GNOME 51's own widgets (GTK 4.24.2, libadwaita
+  1.10.0): buttons radius 9 with bold labels and GNOME's hover and press fills, the 46 × 26 switch, 20 check boxes
+  and radios, 8 progress and level bars, 54 list rows, the 46 header bar, popovers and menus radius 15, the 300 wide
+  alert, GNOME's scrim, toast and banner colours, the type ramp and libadwaita's springs
+  ([presets-donux.md](docs/presets-donux.md)).
+
+- `parallax-presets`: the liquid27 (iOS 27) and laptop-liquid27 (macOS 27) looks are measured from the OS's own
+  controls: sizes, colours, corners, glass and motion ([presets-liquid27.md](docs/presets-liquid27.md),
+  [presets-laptop-liquid27.md](docs/presets-laptop-liquid27.md)). liquid27's tab bar is the floating glass capsule.
+
 ### Fixed
 
 - `TextField` retargeted its outline and error motions on every render, so they never came to rest and a window
   showing a field drew frames forever while idle. It now retargets them only when the target changes.
+- `parallax-widgets`: a `Switch` thumb wider than the track's inside height stays inside the track.
+- `examples/native-view`: no abort on macOS at launch or on a press over the native view.
+
+## [0.6.0] - 2026-12-04
+
+The Phase 10 line: OS looks (`parallax-presets`: Matter, liquid27, laptop-liquid27, Doors11, Donux), backdrop
+materials and glass behaviours, continuous corners, HDR output and images, widget parts and the Gate 10
+harness. A breaking line (0.5.0 was never published: its changes ship here): see docs/migrations/0.6.md.
+
+Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
+
+### Added
+
+- `parallax-presets`: the Doors11 look (Windows 11): `Look::Doors11.theme_dynamic` (accent and high contrast), `doors11::on_mica`, `elevation_border`, `text_field_sides`; see [presets-doors11.md](docs/presets-doors11.md).
+- HDR (fork patch 0160, docs/hdr.md): `WindowOptions::dynamic_range` (`DynamicRange::Standard` by default, or
+  `High`) opts a window into a float surface. `Background::brightness(f32)` makes a fill brighter than white
+  (linear light, 1.0 by default; an SDR window clamps it). `Window::hdr_headroom()` says how far past white the
+  window can show now. Metal draws `High` windows to an `RGBA16Float` extended sRGB EDR layer on macOS and iOS, with
+  headroom from the screen. Test support: `TestWindow::set_display_headroom`,
+  `MetalRenderer::new_headless_with_range` and `render_scene_to_rgba_f32`.
+- HDR on wgpu and Direct3D 11 (fork patches 0161 and 0163, docs/hdr.md): `High` windows draw to `Rgba16Float` in extended sRGB
+  on Vulkan (Linux, Android), Metal-via-wgpu and WebGPU (`toneMapping: "extended"`), or to scRGB through a final
+  decode pass; Direct3D 11 to an `R16G16B16A16_FLOAT` scRGB swap chain. GL and WebGL2 stay SDR. Headroom from
+  wgpu's display info, Android's `Display.getHdrSdrRatio` (API 34+), the web's `(dynamic-range: high)` (2.0) and
+  DXGI's peak over SDR white. `WgpuSurfaceConfig` gains `dynamic_range`; test support:
+  `WgpuHeadlessRenderer::new_with_range` and `render_scene_to_rgba_f32`. wgpu's fills now scale by
+  `brightness^(1/2.2)` like Metal's and Direct3D's (patch 0160 scaled the encoded colour by `brightness`).
+- `Look::Donux` (docs/presets-donux.md): GNOME's look as solid theme data: libadwaita's published colours (light, dark, high contrast), the
+  nine accents (`Look::theme_dynamic` takes the portal's), Adwaita Sans with fallbacks, radii, sheets and ease-out-cubic motion. Values
+  without a public source are `// measure:` constants.
+- `Look::Matter` (docs/presets-matter.md): Android's newest look, Material 3 Expressive, as theme data: an HCT colour scheme from a seed
+  (the OS accent through `Look::theme_dynamic`, else the baseline seed), Compose's type ramp, sizes, shapes, parts and motion scheme.
+- Gate 10's reference apps for every look (docs/refapps.md): `refapps/swiftui` (iOS and macOS), `refapps/winui`
+  (WinUI 3) and `refapps/gtk` (GTK 4 + libadwaita) show the Gallery's rows under its ids, as `refapps/compose` does.
+  `ParallaxActivity` reads the launch extras `look` and `appearance` (`am start --es look liquid27`) and
+  `parallax::android::launch_args()` gives them to the app as `--look` / `--appearance`. presets-checks gains text
+  masks, crop scaling for iOS, Windows and macOS, `--ref swiftui|winui|gtk` and `--test`.
+- CI rows: the Windows accent changed live under the widgets demo (`scripts/system-colors-windows-check.sh`) and the
+  motion demo's Glass screen on WebGL2 in Firefox (`scripts/web-glass-check.sh`).
+- HDR images (fork patch 0162, docs/hdr-images.md): decoding finds HDR files by their bytes (a PNG with a PQ, HLG or
+  linear `cICP`, an AVIF, a JPEG with an Ultra HDR gain map, OpenEXR, Radiance HDR) and `img()` paints them tone
+  mapped to the window's headroom: highlights past white on an HDR window, rolled off onto white on an SDR one.
+  AVIF now decodes (SDR too). New: `HdrImage` (`from_linear`, `render`, `size`), `RenderImage::from_hdr` and
+  `hdr()`, `HeadroomStep`, `tone_map` (the BT.2390 EETF). 8-bit images keep today's atlas.
+- `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
+  `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
+  `--look` takes its names.
+- `parallax-presets`: the liquid27 look (iOS 27, docs/presets-liquid27.md): UIKit's colours, Dynamic Type, Flutter's cupertino sizes, static glass rows from the owner's glass shader (private) for bars, sheets, menus, toasts and the control lens, a theme sheet for buttons, switch, slider and segmented control, and SwiftUI-style springs. Alerts, menus and popovers use continuous corners. The crate is now `Apache-2.0 AND BSD-3-Clause AND MIT` (ships `LICENSE-FLUTTER`, `LICENSE-FRAMEWORK7`).
+- `parallax-presets`: the laptop-liquid27 look (docs/presets-laptop-liquid27.md): palette, type ramp, desktop sizes, glass rows,
+  continuous corners, focus ring, popover arrow, stepper and the theme sheet; values from macos_ui (MIT, `LICENSE-MACOS-UI`).
+- parallax-widgets glass behaviours (docs/widgets-glass.md): `GlassTokens` on `MaterialTokens::glass` (merge radius,
+  glow, morph, sheet material at the largest detent, scroll-edge fade, indicator stretch; every default keeps today's
+  drawing) and `GlassGroup`, a container whose glass children merge. A button, toggle or segmented thumb whose part
+  styles give it a backdrop lights from within at the press point with the owner's tap and held curves; popovers and
+  menus morph out of their trigger, a bottom sheet blends its material between detents, an app bar's blur fades toward
+  its scroll edge, and the tabs' and segmented control's indicator stretches by its velocity, each when the look sets
+  its token. Frames are asked for only while light or motion shows. A bottom `TabBar` fades its blur too, with
+  `TabBar::scrolls_under(&ScrollHandle)` (or `hide_on_scroll`) naming the content under it.
+- parallax-motion `arrive` (docs/motion-arrive.md): `Arrive::frame(k, origin)` and `settle(k)`, glass swelling in by its
+  optics instead of fading, from the owner's glass shader. A glass `Toast` and a centred glass `Dialog` arrive by it.
+- liquid27 and laptop-liquid27 set their glass behaviours: merge 9, glow and morph on both; the indicator stretch, the
+  bars' edge fade and a denser sheet at the large detent on liquid27.
+- parallax-widgets parts (docs/widgets-parts.md): `Theme::parts` (`PartTokens`, every default keeps today's look) with tokens
+  and part names for ink, press morph, switch thumb, check draw-in, track gap and stops, floating label, menu origin,
+  focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's
+  `InkRipple` and a state layer when `parts.ink` is set; wrappers `Stroke` (gradient border) and `SideBorders`
+  (per-side width and colour). The other parts are names only so far.
+- parallax-widgets parts now render: press morph (`ButtonMotion::press`, `SegmentedMotion::press`), switch thumb size per
+  state (width × height) and `ThumbIcon`, check draw-in, slider and progress track gap (`progress_gap`), stop dots, value
+  label, thicker indicator, bar thumb (`track.thumb_width`) and nested thumb; ink and its state layer on segmented
+  segments, list rows, menu items, tabs, tab bar items and select options (docs/widgets-parts.md).
+- parallax-widgets parts now draw (docs/widgets-parts.md): G8 floating label and notch on `TextField`; G9 menus, popovers
+  and select lists growing from the anchor (`MenuOpen`); G21 the focus ring outside the border with `RingTokens::offset`
+  and `width`, animated in with `animate`; G22 `parts.stepper` (`StepperTokens`) and `FieldPart::Stepper` on time and date
+  fields; G23 the popover arrow; G27 the selection pill in list, menu and select rows; G28 scrollbar arrows. Each keeps
+  today's look until a theme sets it. `SegmentLabel` gains `Increment` and `Decrement` (the stepper's button names).
+- Backdrop materials (fork patch 0150, docs/material.md): `div().backdrop(BackdropMaterial::glass())` draws glass or
+  frost from what is behind an element, under its background. `BackdropMaterial` has `glass()`, `clear()` and
+  `frosted(radius)` plus `const fn` setters, with rows from the owner's glass shader (private). How much draws comes
+  from one table, `tier(gpu, reduce_transparency, cap)` → `MaterialTier { Solid, Blur, Full }`. Its inputs are
+  `Window::material_tier()`, `App::set_material_tier_cap` and `PlatformWindow::gpu_tier()`. The Solid tier draws
+  the material's fallback colour. Renderers draw Solid only until their backend patches land.
+- wgpu draws backdrop materials (fork patch 0151, docs/material-wgpu.md) on Linux, Android and the web: the full
+  glass (refraction, dispersion, rim light, frost, tint, saturation, luminosity, grain) on Vulkan and WebGPU, frost
+  and tint on GL and WebGL2. Each batch captures only its backdrops' reach, blurs through a shared pyramid, and
+  reuses last frame's pyramid while nothing under it changed. `WgpuRenderer::gpu_tier()`.
+- Metal draws backdrop materials (fork patch 0152, docs/material-metal.md) on macOS and iOS: the full glass on Apple7
+  and Mac2 GPU families (A14, M1 and later), frost and tint on older ones, matching wgpu's goldens. Each batch
+  captures only its reach from the drawable, blurs through its own kept pyramid, and skips capture, blur and the
+  pass split while nothing under it changed. `MetalRenderer::gpu_tier()`.
+- Test support: `gpui::material_goldens`, the golden scenes and ΔE check every renderer's backdrop rows share
+  (docs/material-goldens.md).
+- `CornerShape` (`Circular`) on `Style` (`Styled::corner_shape`), `PaintQuad`, `Quad` and `Shadow`, so continuous
+  corners can arrive as a new variant.
+- Test support: `TestWindow::backdrops()` (the last presented frame's) and `TestWindow::set_gpu_tier`.
+- Backdrop renderer follow-up (fork patch 0156, docs/material-cache.md): one capture plan, `gpui::backdrop_plan`,
+  for wgpu, Metal and Direct3D 11. Far-apart panes of a batch capture a rect each instead of their union; a later
+  batch over an unchanged backdrop reads an earlier capture without splitting the pass again; pyramids are found by
+  what they hold, so a reorder recaptures nothing, kept in an LRU cache bounded at 32 MiB of idle pyramids per window.
+  A frame-time governor, `MaterialGovernor`, steps a window's material tier down (Full → Blur → Solid) when its
+  frames average over 24 ms of GPU time for 45 frames and back up after good windows; it is a fourth input of
+  `tier(gpu, reduce_transparency, cap, governor)`, fed by `PlatformWindow::gpu_frame_time()` (`WgpuRenderer` and
+  `MetalRenderer::gpu_frame_time()`; none on GL or WebGL2). Test support: `TestWindow::set_gpu_frame_time`.
+- Continuous corners (fork patch 0155, docs/corner-shapes.md): `.corner_shape(CornerShape::Continuous)` draws iOS's
+  continuous corner, a quarter superellipse reaching 1.528665 times the radius along each edge, on wgpu, Metal and
+  Direct3D 11: fills, borders, box shadows, backdrop materials and material shaders (whose prelude gains
+  `sd_continuous_rect`). It costs the same GPU time as a circular corner within measurement noise.
+- Windows draws backdrop materials (fork patch 0153, docs/material-directx.md): the Direct3D 11 renderer copies only
+  each batch's reach rect, blurs it through a mip pyramid, draws the glass shader in one instanced draw per batch,
+  and skips the copy and blur when nothing behind changed. Windows report `GpuTier::High` on hardware adapters at
+  feature level 11_0 and up, `Low` (Blur) on WARP (also as "Microsoft Basic Render Driver", whose software flag
+  DXGI hides) and feature level 10_1.
+- Material shaders (fork patch 0154, docs/material-shaders.md): an app's own WGSL as an element's backdrop.
+  `App::register_material_shader(wgsl) -> Result<ShaderId, ShaderError>` checks it once against the versioned
+  prelude (`// material prelude 1`: `MaterialInput`, `backdrop(pos, blur)`, `sd_rounded_rect`) with naga and
+  translates it to MSL (Apple) or HLSL (Windows); `ShaderError` names a prelude version mismatch, a parse error with
+  its line, a missing `fn material`, an invalid module or a failed translation. `CustomMaterial::new(shader,
+  fallback)` with `param`, `reach` and `opacity` goes in a style as `Backdrop::Custom`, so `.part(.., |s|
+  s.backdrop(material))` works on any widget part. Each renderer compiles a shader once; one that can't draw draws
+  its fallback colour. A shader that reads the backdrop shares the built-in material's capture and pyramid (wgpu,
+  Metal, Direct3D 11).
+- Backdrop groups, glow, morph and a blur mask (fork patch 0158, docs/material-groups.md), on wgpu, Metal and
+  Direct3D 11. `div().backdrop_group(px(12.))` merges the glass its children paint into one surface that flows
+  together within 12 px, drawn as one batch (one capture, one pyramid, one draw) beneath what the children paint
+  over it. `BackdropMaterial::glow_at(point, radius, intensity)` lights the glass from within at a press point;
+  `morph_from(rect, radius, progress)` grows the shape out of another rect; `mask(start, end, start_alpha,
+  end_alpha)` fades the material (and its frost) along a gradient, for scroll edges under bars. All are material
+  fields, so `Tween<BackdropMaterial>` animates them. Ported from the owner's glass shader (private).
+- examples/widgets: a Materials screen with a ripple on a button's surface and a gradient over the backdrop on a
+  slider's track.
+- parallax-widgets: the theme sheet (docs/widgets-styling.md#the-theme-sheet). `StyleSheet<P>` (the part × state
+  table, `part`, `part_state`, `then`, `resolve`) is public, and `Theme.styles: ThemeStyles` holds one per widget,
+  by variant where a widget has variants (`VariantSheet`: `button` by `ButtonVariant`, `dialog` by `Presentation`,
+  `list` by `ListStyle`). Every widget layers its theme look, then the sheet, then the app's own styles: Flutter's
+  component themes, MUI's `styleOverrides`.
+- parallax-widgets: the type ramp `Theme.text: TextTokens` (`display`, `title`, `body`, `body_small`,
+  `label_large`/`label`/`label_small` with `control(size)`, `caption`, `caption_small`; a font family and
+  fallbacks set on `Root`), each a `TypeStyle` of size, weight and line height. Every widget reads it; no widget has
+  a font size of its own (docs/widgets-type-and-material.md).
+- parallax-widgets: material roles `bar`, `sheet`, `menu`, `popover`, `tooltip`, `toast`, `sidebar` and `control`
+  beside `surface` and `scrim`; every surface widget paints its role.
+- parallax-widgets: `ButtonPart::Label` and `ButtonPart::Icon` with `Button::label` and `Button::icon`;
+  `SegmentedPart::Label` and `SegmentedPart::Icon` with `SegmentItem::icon`; `ControlMetrics::icon_size`.
+- parallax-widgets: `Material::Backdrop(BackdropMaterial)` paints a surface as glass or frost (GPUI's
+  `Style.backdrop`), falling back to its `fallback` colour by the window's material tier; `Material::frosted(colour)`
+  (the house finish over a colour), `Material::background()`, `MaterialTokens::frosted`.
+- parallax-motion: `Lerp for BackdropMaterial` (every field), so `Tween<BackdropMaterial>` is an
+  `Animatable<BackdropMaterial>`: glass arrives or changes under any `Motion<f32>` progress.
+- parallax-motion: `Spring::from_ratio_stiffness(damping_ratio, stiffness)` (Compose, Android `SpringForce`) and
+  `Spring::from_response(response, damping_fraction)` (SwiftUI), mass 1, equal to GPUI's
+  `SpringConfig::with_damping_ratio` (docs/motion-values.md).
+- `parallax::platform` live system colours (docs/system-colors.md): `observe_system_colors` (a `SystemColors`
+  snapshot — accent, accent text, label, secondary label, background, secondary background, separator, selection,
+  link and `Contrast` — now and after each OS change, shaped like `Theme::sync_system_appearance`), `system_color`
+  (one colour by its OS name, React Native's `PlatformColor`) and `DynamicColor` (React Native's `DynamicColorIOS`).
+  Read from NSColor (macOS), UIColor (iOS), Android's colour resources, `UISettings` (Windows), the desktop portal
+  (Linux) and CSS system colours (web). Ported from React Native, react-native-macos and react-native-windows.
+- Android follows the system dark mode: each Activity's window reports `Configuration.uiMode` as its appearance and
+  GPUI's appearance observers run when it changes (before, Android was always light).
+- examples/widgets shows the system accent and label beside the theme switch and every role on the Colour screen.
+- Tooling: Gate 10's screenshot harness (docs/presets-checks.md). `crates/shot-diff` (dev-only) ports pixelmatch,
+  scikit-image's CIEDE2000 and SSIM, and Playwright's stable-screenshot rule and comparator; examples/widgets gains a
+  Gallery screen (every widget in its static states) and `--look` / `--appearance` launch options (the web reads
+  them from the page's query); the check tables gain a `shot` step; `scripts/presets-checks.sh host` compares the
+  Gallery rendered headless with committed goldens, and `scripts/presets-checks.sh <target>` crops each widget by its
+  accessibility bounds and measures it against itself (the noise floor) and against a reference app (refapps/, a
+  Jetpack Compose Material 3 pilot). CI: the goldens in `essentials-linux`, a `presets` job on nightly, main and
+  tags (docs/ci-tiers.md).
+
+### Changed
+
+- parallax-widgets: `TextTokens::with_ramp(family, fallbacks, rows)` builds a type ramp from one table row per role
+  (the looks use it). `MenuOpen` is `InPlace` or `FromAnchor { start_scale }` and `LabelPlacement::Floating` carries
+  `notch` (both new in 0.6.0: `MenuOrigin` and `FieldTokens::notch` are gone before any release).
+- parallax-widgets: every widget's text follows the OS text scale (tooltips, menus, dialogs, calendars, select
+  lists, time and date fields and toggle labels did not). A dialog's title is the `title` role (17 px semibold, was
+  16 px), a tab bar badge the `caption_small` role (11 px, was 10.2).
+- parallax-widgets: the neutral theme's raised surfaces and bars (`surface`, `bar`, `sheet`, `menu`, `popover`,
+  `tooltip`, `toast`, `sidebar`) are the house frosted finish (`MaterialTokens::frosted`, owner decision), falling
+  back by GPU tier to the colours they had; they look solid until a renderer draws backdrops. The scrim and control
+  thumbs stay solid.
+- parallax-motion: a spring with an infinite field (a zero `from_response` period) is invalid and lands on its target
+  at once, like one with a NaN field.
+- `parallax-native-ui` on iOS: `.native_context_menu` opens UIKit's own context menu (`UIContextMenuInteraction`,
+  its long press or a secondary click, the element lifted as the preview) and `popup_menu` is UIKit's context menu at
+  the point from iOS 17.4, so checked rows show check marks (react-native-menu's `MenuViewImplementation`). Fork patch
+  0135 lets recognizers GPUI does not own begin on its view (also the trackpad scroll and an app's own).
+- `parallax-native-ui`: `pick_colour` on iOS answers `None` when the picker closes without a choice.
+- `parallax-native-ui`: `share` reports the chosen target on Android (`Shared { target }` with the app's component,
+  share_plus's rule) and Windows (the app's name), and `Dismissed` when the chooser or window closes without one.
+- macOS alerts (fork patch 0136): the first non-cancel answer is NSAlert's default button (Return), the cancel
+  keeps Escape, whatever their order; the action sheet's menu is headed by its title.
+- GPUI fork patch 0138: `TouchDragKind::Vertical` (Flutter's vertical drag recognizer), and outside a one-axis
+  scroll container GPUI's touch pan waits for the pan slop (36 px) while an element competes for the drag, as
+  Flutter's arena does; alone it still starts at the touch slop. A `TouchDragKind::Pan` drag (a text field on a touch
+  desktop) now wins a slow drag outside a list. Migration: a `match` on `TouchDragKind` needs a `Vertical` arm.
+- Check harness (`scripts/widgets-checks.py`, dev-only): `hold` and `right-click` on every backend that can drive
+  them (ported from WebDriverAgent, uiautomator2, appium-mac2-driver and Playwright), context-menu rows for iOS, Windows
+  and macOS, and an idb read that says "retry the read" runs once more.
+
+### Fixed
+
+- `parallax-widgets`: a theme whose font family the text system lacks no longer panics. GPUI panics when neither the
+  family nor any of its own last-resort families resolves, which is every family an app did not load on the web
+  (`.SystemUIFont`, "Segoe UI Variable", the looks' own). `Root` now sets the first of the theme's fallbacks the text
+  system has, else its first family (docs/widgets-type-and-material.md).
+- `parallax-native-ui` (Windows): the share logs `native-ui: share: data requested` when the share window asks for
+  the data, so a check's dump tells a share window that never came up from one that never closed.
+- Fork patch 0159: an `aria_active_descendant` claim is honored only when the focused node is the claimant's nearest
+  focusable ancestor (a nested focusable element owns its own claims).
+- Check harness (`scripts/widgets-checks.py`, dev-only): the Windows `share` locator matches the focused window of another
+  process, not explorer's always-present `ApplicationFrameWindow` (the share row sent Escape to the app); the iPad menu
+  bar item is found by sweeping the bar's strip for the item's label, not at the 11-inch iPad's position; Windows
+  share logs the app window's activation changes for the next dump.
+- Android: system colours follow a contrast change at once (`UiModeManager`'s contrast listener, API 34), not at the
+  next appearance change.
+- iOS: a presentation of a remote controller (the colour picker, the photo picker) no longer answers `Error::Os`
+  while it appears on an iPad.
+- wgpu and Metal: a batch drawn after a custom material in the same pass reads its own globals again, not the
+  material's uniforms (wgpu failed validation on a backdrop reused after one; fork patch 0156).
+- wgpu on GL devices whose buffer bindings must be 16-byte multiples (the Android emulator's GLES): paths draw again;
+  such a device carries instance data in a texture, as WebGL2 does (fork patch 0151).
+- parallax-widgets: a vertical `Slider` follows a touch drag (it competed as a pan, which GPUI's pan always beat),
+  in a vertical list too.
+- parallax-widgets: a `Calendar` and a `TimeField` under one focused ancestor no longer panic in debug builds with a
+  screen reader on; each claims the active descendant only while it has focus itself.
+- cargo-parallax: `cargo parallax --help` (`-h`, `help`) prints the usage and exits 0; `new` without `--plugin`
+  points at docs/new-app.md.
+- parallax-motion: `Preset`'s doc example compiles (`Duration`, the facade path).
+- Android: closing a window no longer throws `NoClassDefFoundError` below Android 14 (`SystemColors.unwatchContrast`
+  named an API 34 class; every API 34 reference now sits in a nested class loaded only on 34+).
+- parallax-widgets: a press let go outside an ink part ends (its ripple fades; it stayed held), and ink and glow track
+  the press with one clock (GPUI's: ink no longer calls `std::time::Instant`, which panics on the web).
+- parallax-widgets: a default `Dialog` or `Toast` with a glass material fades in as before where the window draws no
+  backdrops (`MaterialTier::Solid`), and with blur its content arrives a beat after the glass instead of showing at
+  once; `Doors11`'s hover and focus rows apply to a text field, a time field and a date field (they never matched).
+- parallax-native-ui: on Windows, a share dismissed while the app's window was already inactive finishes
+  (`Dismissed`) when the window is active again, instead of never answering.
+- Backdrop planning (fork patch 0156) weighs at most 32³ / 2 region pairs a frame: past 32 readers it buckets each
+  batch's readers by a 4 × 4 grid first (200 panes no longer cost O(n⁴) on the main thread).
+- The material governor (0156) judges only frames that drew glass, so slow frames without glass no longer lower the
+  tier. Metal draws another frame when a region was skipped on a drawable vended before the layer turned readable
+  (new `PlatformWindow::needs_redraw`, default `false`).
+- HDR images (0162) are tone mapped on the background executor: the nearest tile the window holds (the SDR rendition
+  at worst) paints until the new one is made. HDR tiles stay while unpainted within the idle-tile budget. An Ultra
+  HDR photo's gain map turns with its EXIF orientation and is sampled per axis.
+- `Background::brightness` scales linear light exactly on every backend (0160, 0161): the colour is decoded with the
+  sRGB curve, scaled and encoded again (2.0 was 2.06 times white before).
+- wgpu (0161): a float surface the driver refuses falls back to `Standard` on the same adapter instead of rejecting
+  it; a second window's surface is configured in error scopes.
+- Direct3D 11 (0163): HDR display levels are read again on a monitor change, `WM_DISPLAYCHANGE` and
+  `WM_SETTINGCHANGE`, and `hdr_headroom()` returns them cached. Custom materials (0154) compile as shader model 4.1
+  on feature level 10_1, so their fallback draws there.
+- Ink (`parallax-widgets`): the state layer and ripples stay inside the part's rounded corners.
+
+### Migration
+
+**GPUI (Tier B, fork patch 0150)**
+
+- `parallax::gpui::Primitive` and `PrimitiveBatch` are `#[non_exhaustive]` and gain `Backdrop` / `Backdrops`. A
+  `match` on them outside GPUI needs a `_` arm.
+- `Style` gains `corner_shape` and `backdrop`; `PaintQuad`, `Quad` and `Shadow` gain `corner_shape`. Struct
+  literals add `corner_shape: CornerShape::Circular` (and `backdrop: None` for `Style`), or use
+  `..Default::default()` / the `quad()`, `fill()` and `outline()` helpers. `Shadow.pad` is a `u16` now.
+- `BorderStyle` is `repr(u16)` (it was `repr(C)`). Only code that reads its bytes notices.
+- `Primitive` gains `CustomMaterial`, `PrimitiveBatch` gains `CustomMaterials { shader, range }`, `Scene` gains
+  `custom_materials` and `material_shaders`, and `Backdrop` gains `Custom` (all `#[non_exhaustive]` or covered by the
+  `_` arm above; fork patch 0154).
+- `Window::paint_drop_shadows` and `Window::paint_inset_shadows` take the element's corner shape after its corner
+  radii: `window.paint_drop_shadows(bounds, radii, CornerShape::Circular, &shadows)` keeps the old drawing (fork
+  patch 0155).
+- `PaintBackdrop` gains `group: BackdropGroup` (`BackdropGroup::NONE` for none) and `Style` gains `backdrop_group`
+  (`backdrop_group: None`); `BackdropMaterial` gains glow, morph and mask fields (build it with its constructors).
+  `PaintBackdrop` is 248 bytes (fork patch 0158).
+- `WindowOptions` and `WindowParams` gain `dynamic_range` (`DynamicRange::Standard` in a literal); `MetalRenderer::new`,
+  `from_layer` and `metal_renderer::new_renderer` take a `DynamicRange` (fork patch 0160). `WgpuSurfaceConfig` gains
+  `dynamic_range` (fork patch 0161). `RenderImageParams` gains `headroom` (`HeadroomStep::SDR`) and
+  `AtlasTextureKind` gains `PolychromeHdr` (fork patch 0162).
+- `TouchDragKind` gains `Vertical`: a `match` on it needs the arm (fork patch 0138).
+
+**Parallax API (Tier A)**
+
+- `ControlMetrics::font_size` is gone: a control's label size is `theme.text.control(size)`. Before:
+  `medium.font_size = px(22.)`. After: `theme.text.label.size = px(22.)` (`label_small` for `Small`, `label_large`
+  for `Large`).
+- `NavMetrics::{title_font_size, large_title_font_size, item_label_font_size}` are gone: set `theme.text.title`,
+  `theme.text.display` and `theme.text.caption`.
+- `BadgeTokens::font_size` is gone: set `theme.text.caption_small`.
+- `SegmentLabel` gains `Increment` and `Decrement` (the time and date fields' stepper buttons): a `match` on it needs
+  the two arms.
+
+## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
+
+Additive on the 0.4 line. Fork `parallax-gpui*` 0.3.16-parallax.0.zed.20261203.3.g0ad6d70 (Zed `0ad6d70`, patches
+through 0134 and 0140–0142); AccessKit forks unchanged. Gate check: docs/gate-9.md.
+
+### Added
+
+- `parallax-native-ui` on macOS (docs/native-ui-macos.md): `popup_menu`, `.native_context_menu` and
+  `action_sheet` as NSMenus, `pick_date` as an NSDatePicker popover, `share` through NSSharingServicePicker and
+  `pick_colour` through NSColorPanel. Ported from GPUI Kit, react-native-macos and Chromium.
+- `parallax-native-ui` on Windows (docs/native-ui-windows.md): `popup_menu`, `.native_context_menu` and
+  `action_sheet` as `TrackPopupMenuEx` menus, the app's menu bar as an `HMENU` on each window that places
+  `AppMenuBar` (a window with its own title bar keeps the in-window bar), `pick_colour` through `ChooseColorW` and
+  `share` through the Windows share window. Ported from GPUI Kit, muda, Chromium and React Native macOS.
+- New plugin `parallax-native-ui` (docs/native-ui.md): `alert`, `action_sheet`, `popup_menu`,
+  `.native_context_menu`, `set_app_menus` with an in-window `AppMenuBar`, `pick_date`, `share`, `pick_files`,
+  `pick_images`, `save_file` (with `PathFilter`s), `pick_colour`, `route(Item)`; one presentation at a time
+  (`Error::Busy`). The OS's UI where Parallax drives it today (macOS and Windows alerts and file dialogs, the Linux
+  portal, the macOS menu bar), parallax-widgets fallbacks elsewhere; each target's own UI is below. Apps add
+  `parallax-native-ui = "0.4.1"` beside `parallax`. It needs `parallax` 0.4.1 (the `PathFilter`s, `ColorPicker`).
+- `parallax-native-ui` on the web (docs/native-ui-web.md): `pick_files` and `pick_images` through a file input
+  (`accept` from the filters), `save_file` through `showSaveFilePicker` or an `<a download>`, `pick_date` and
+  `pick_colour` through `showPicker()` (opaque colours) and `share` through `navigator.share` where the browser has
+  them (route probes; the widgets fallbacks otherwise); a call outside user activation answers
+  `Error::NeedsUserActivation`. Ported from file_selector_web, share_plus_web and rfd.
+- `parallax-native-ui` on Android (docs/native-ui-android.md): `action_sheet` as the list dialog, `popup_menu` and
+  `.native_context_menu` as `PopupMenu` (the context menu after a long press), `pick_date` as the date and time
+  dialogs (DateTime: the day, then the time), `share` through the chooser with files as content URIs (a ported
+  `FileProvider`; the plugin adds its `<provider>`), `pick_images` through the photo picker; `alert`, `pick_files`
+  and `save_file` now use parallax-android's dialogs. Ported from React Native, Expo, react-native-menu,
+  datetimepicker, image-picker and AndroidX. `ParallaxActivity.dialogModule()` (Java) lets plugins show their
+  dialogs through the Activity's one `DialogModule`.
+
+- Fork (`parallax::gpui`): file-type filters for path prompts, `PathFilter` with
+  `App::prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, used by macOS, Windows and the Linux portal
+  (patch 0128, the backends in 0140–0142; additive, the old methods are unchanged). Windows and the portal show
+  several filters as a dropdown with "All supported files" (their union) first, and the portal's globs match either
+  case. docs/os-dialogs.md.
+- Android: `Window::prompt` is a native `AlertDialog` (React Native's DialogModule, ported), `open_url` opens links
+  (Flutter's UrlLauncher), and the file prompts use the storage access framework with filters (picks copied to the
+  cache, saves written back). Plugins get `ParallaxActivity.addActivityResultListener` / `addOnDestroyListener`
+  (Java, Flutter's ActivityPluginBinding shape). New `parallax_android::Error::Busy` / `Documents` variants
+  (additive: `Error` is `#[non_exhaustive]`). docs/android-dialogs.md, docs/plugins.md.
+
+- `parallax::widgets::ColorPicker` and `ColorPickerState` (docs/widgets-color-picker.md): a saturation × brightness
+  area, hue and optional alpha sliders, a hex field and named swatches, by keyboard (React Aria's area keys), pointer,
+  touch and screen reader (a slider per area channel with React Aria's value text, a list box of swatches);
+  `ColorPickerEvent::{Change, Release}`, `ColorPickerPart` × `State` styles, `ColorPickerMotion`, and the theme's
+  `theme.color_picker` (`ColorPickerTokens`). Ported from GPUI Kit's `color_picker.rs`. Additive.
+- Fork, iOS: `window.prompt` shows a `UIAlertController` (patch 0129), file open and save go through
+  `UIDocumentPickerViewController` (patch 0130), and `set_menus` fills the iPad menu bar, with `get_menus` and
+  `on_app_menu_action` (patch 0131: an "Edit" menu joins UIKit's, so its cut, copy, paste and select all keep
+  working; only ⌘ or ⌃ chords become key commands). They answered `None`, an error or nothing before.
+- `cargo-parallax`: a plugin's `ios.sources` also compiles `.mm` (Objective-C++) files, by `clang++`, and links
+  libc++ when it has one, so React Native's `.mm` modules port as they are. docs/plugins.md.
+- `parallax-native-ui` on iOS (docs/native-ui-ios.md): the alert, action sheet (iPad popover at its anchor),
+  popup and context menus (`UIEditMenuInteraction`; the context menu on GPUI's long press), `pick_date`
+  (`UIDatePicker` in a sheet or iPad popover), `share` (`UIActivityViewController`, text, link and files),
+  `pick_images` (`PHPickerViewController`, picks copied to tmp), `pick_colour` (`UIColorPickerViewController`) and
+  the file pickers and iPad menu bar of patches 0129–0131 are the OS's now. Ported from React Native's
+  `RCTActionSheetManager.mm`, react-native-menu, react-native-datetimepicker and react-native-image-picker. New
+  `Error::Invalid` (additive: `#[non_exhaustive]`): `pick_date` with `min` after `max` (datetimepicker's rule).
+- `parallax::widgets::color8` (`to_rgba8`, `from_rgba8`, `to_hex`, `from_hex`): the colour picker's one 0–1 → 8-bit
+  rule, which parallax-native-ui's OS pickers share. `parallax::platform::Target::name()` (`macos`, `ios`, …).
+  Additive.
+- `scripts/widgets-checks.sh` runs on macOS's bash 3.2 again (its app table is a `case`).
+- `parallax::gpui`: `Window::paint_animation(paint, cx)` (fork patch 0132): a paint closure the window calls again
+  before each present that has nothing else to draw, in its place in the scene, so an endless animation renders,
+  lays out and paints no view. `Window::simulate_present` (test-support) does what such a present does.
+- `parallax::android::jni_helpers` (`framed`, `optional_string`, `string_array`, `read_string_array`): the JNI
+  helpers parallax-android's services use, for plugins (docs/plugins.md). Additive.
+- `parallax::android::commit_saved_file(window, path)`: copies a saved file to the document the user chose now and
+  returns the copy's error (docs/android-dialogs.md). Additive.
+
+### Changed
+
+- Android and iOS: `window.prompt` shows the OS's alert (`AlertDialog`, `UIAlertController`) where it showed GPUI's
+  in-window fallback, so an app that styled the fallback sees the OS's look there now.
+- `parallax-native-ui`: every OS colour picker answers 8-bit channels (iOS answered its components unrounded); the
+  iOS menu bar route is `Native` only on an iPad (an iPhone has no menu bar: `Unsupported`); `action_sheet` with no
+  actions answers `Error::Invalid`, and `popup_menu` with no rows answers `None` without showing.
+
+### Fixed
+
+- `parallax-native-ui`: a presentation always ends, so a lost answer no longer leaves every later call `Busy`
+  until relaunch: its window closing cancels it (the caller's task resolves at once), a fallback the app closes
+  (`Modals::close_all`, a replaced `Root`) cancels it, and the paths that never answered now do: an empty popup menu
+  (fallback, Android, iOS), an Android Activity without a document picker, an iOS presentation made while the last
+  one was still dismissing (answers now wait for the dismissal), a share UIKit closed silently, a second iOS menu
+  opened from the first's choice, a macOS colour panel or date popover outlived by its window. Also: iOS dates are
+  Gregorian whatever the person's calendar (Buddhist, Japanese, Hebrew calendars answered wrong years), several
+  iOS photo picks no longer race on one array, the Windows desktop action sheet opens at the pointer without an
+  anchor (as on macOS), `&` in Windows menu labels shows, a Windows share whose file fails shares nothing, a web
+  colour or time pick that the next press beat is kept (a time ends when its picker closes), a browser without the
+  input `cancel` event ends a file pick at the next press, a web download's object URL is revoked, and a browser's
+  permissions-policy refusal is `Os`, not `NeedsUserActivation`.
+- `parallax-motion`: `Motion::to(target, transition)` toward the target a running motion already heads to keeps that
+  motion's transition (it switched to the new one before): retarget to a different value to change the transition.
+- `parallax-widgets`: endless animations (an indeterminate `ProgressBar`, a `Spinner` without a value, `Skeleton`'s
+  pulse and shimmer) re-rendered their whole window every frame: they asked for frames, which notify the enclosing
+  view. They are paint animations now, so each frame replays the scene and paints only them. The widgets demo's
+  feedback screen, headless at 29 frames/s: 0.94 → 0.45 ms CPU per frame on Wayland, 1.17 → 0.47 ms on X11, no view
+  rendered after the first frame. A skeleton's pulse now dims its bones' paint (part styles included), not a
+  background set on the skeleton itself.
+- Linux X11: a visible window's refresh timer ticked at the display's rate while idle (fork patch 0133, gpui_apple's
+  frame demand ported): it parks after a tick with nothing to draw and GPUI wakes it. An idle window: 68 → 8
+  wakeups/s, 0.3 → 0.0 % CPU, as on Wayland.
+- Web: replacing a field's selection with text that starts or ends like it dropped the shared characters (select all
+  of `#3B82F6`, type `#ff0000`: the field read `ff0000`): the IME mirror's edit now lands relative to the selection
+  at both ends (fork patch 0134).
+- Android save prompts: the write-back watcher follows the file's directory, so an atomic write (a temp file renamed
+  over the path) reaches the document; it was never copied.
+- Android file prompts: a device without a document picker (TV, Wear, kiosk builds) answers the prompt with an error
+  and leaves no prompt open; every later prompt answered `Busy` before.
+- `parallax-native-ui` on Android: a file share works on API 28 (it used the API 29 `FileUtils.copy`); each share
+  deletes the last share's copies and revokes their grants; a popup menu with no row to show answers a dismissal
+  (it never answered), shows once its anchor is laid out, and an Activity destroyed under it no longer removes the
+  anchor twice; date pickers offer the `min`/`max` days in the device's zone and clamp every answer to them; the
+  date-then-time chain, a failed photo copy and a document with no display name answer instead of hanging or
+  crashing.
+- `scripts/android-smoke.sh`: a device that drops off adb is reconnected by serial and never by restarting the
+  shared adb server (that dropped the other emulators); a tap, key or text step is never sent twice.
+- `parallax-motion`: `Motion::to` with the target the motion rests at or already heads to is a no-op (Flutter's
+  `animateTo` and implicit-animation rule). It restarted the motion, so a view that retargets on every render, as
+  `TextField` does with its outline and error fade, asked for a frame forever: any window with a text field redrew
+  at the frame rate while idle (29 frames/s in an unfocused window headless on Wayland and X11, 0 now; idle CPU
+  1.6–2.9% to 0.0–0.2%).
+- `parallax-motion`: a timed transition ends exactly on its target (Flutter's `Tween.transform`), not on a lerp to it:
+  a colour (lerped in RGB, held in HSL) landed a rounding off, so an invalid `TextField`'s outline, retargeted to the
+  same red each render, restarted forever (120 frame requests a second on the host).
+- `parallax-widgets`: a focused `TextField` asked for a frame on every caret blink (it told the IME the caret moved
+  when the blink only hid it); popups, sheets and tooltips now record the bounds they lay out with in the next frame
+  through one helper that asks for that frame when they change and never otherwise (the toast fix below, made
+  general): an open popup whose trigger moved kept last frame's size cap until something else drew.
+- `parallax-widgets`: with reduced motion (the OS's animations off), a new toast sat one toast-height below its place
+  until something else drew the window: the stack places toasts by last frame's size and no motion asked for the
+  next frame. A toast now asks for a frame when its size changes. Seen on Windows CI, whose runner has animations off.
+- The fork crates move to `parallax-gpui*` `0.3.16-parallax.0.zed.20261203.3.g0ad6d70`: new patches 0128 (path
+  prompt filters, the core) with 0140–0142 (filled on macOS, Windows and Linux), 0129 (the iOS alert prompt), 0130
+  (the iOS document picker), 0131 (the iPad menu builder) and 0132–0134 (paint animations, the X11 refresh timer,
+  the web IME edit range), all listed above; patch 0127 is rewritten in git format.
+- Tooling (no published crate changes): `scripts/sync-fork.sh` rebuilds our Zed fork's `parallax` branch again:
+  `patch-paths.sh --fork` (was `--drop-manifests`) leaves out gpui-pre-only files, so patch 0123 becomes an empty
+  fork commit, and patch 0127 is in git format. The widget checks give Android and iOS 30 s for a node to stand
+  still (their reads take seconds), name failure dumps without `:`, and skip the iPad's AM/PM double tap again;
+  `android-smoke` reconnects and retries a step once when the emulator goes offline (ported from appium-adb).
 
 ## [0.4.0] - 2026-12-03 — Gate 8: stylable widgets, and the API rule
 
@@ -540,7 +1014,6 @@ nothing we patch); Rust stays 1.100.0.
   `menu_max_height`; code building it by hand sets them.
 
 ## [0.3.0] - 2026-12-02 — Gate 7: motion library
-
 
 Motion (ROADMAP.md, Phase 7), opening the v0.3.x line: the new `parallax-motion` crate, re-exported by `parallax`, with
 Flutter's curves, tweens, `AnimationController` and page stack, flutter_animate's chains, React Native Reanimated's

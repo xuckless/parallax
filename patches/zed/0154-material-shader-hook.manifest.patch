@@ -1,0 +1,43 @@
+Zed's manifest change for patches/0154-material-shader-hook.patch, which patch-paths.sh cannot translate:
+gpui parses and validates material shaders with naga 30 (the version wgpu 30 uses) and translates them to MSL on
+Apple targets and HLSL on Windows; the tests translate to both. Zed's workspace has no naga entry, so each row names
+its version. sync-fork.sh translates the patch with --fork and appends this file's diff
+(docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
+--- a/crates/gpui/Cargo.toml
++++ b/crates/gpui/Cargo.toml
+@@ -78,6 +78,7 @@
+ inventory.workspace = true
+ itertools.workspace = true
+ log.workspace = true
++naga = { version = "30", features = ["wgsl-in"] }
+ num_cpus = "1.13"
+ parking = "2.0.0"
+ parking_lot.workspace = true
+@@ -141,6 +142,9 @@
+ smol = { workspace = true, optional = true }
+ subsecond = { version = "=0.7.10", optional = true }
+ 
++[target.'cfg(target_vendor = "apple")'.dependencies]
++naga = { version = "30", features = ["msl-out"] }
++
+ [target.'cfg(target_family = "wasm")'.dependencies]
+ getrandom = { version = "0.3.4", features = ["wasm_js"] }
+ uuid = { workspace = true, features = ["js"] }
+@@ -163,6 +167,7 @@
+ 
+ 
+ [target.'cfg(target_os = "windows")'.dependencies]
++naga = { version = "30", features = ["hlsl-out"] }
+ windows = { workspace = true, features = [
+     "Win32_System_Power",
+     "Win32_System_RemoteDesktop",
+@@ -179,6 +184,7 @@
+ gpui_platform = { workspace = true, features = ["font-kit", "wayland", "x11"] }
+ gpui_util.workspace = true
+ lyon_extra = "1.1.0"
++naga = { version = "30", features = ["wgsl-in", "msl-out", "hlsl-out"] }
+ rand = { workspace = true, default-features = true }
+ scheduler = { workspace = true, features = ["test-support"] }
+ 

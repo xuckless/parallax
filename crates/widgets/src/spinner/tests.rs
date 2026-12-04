@@ -9,7 +9,10 @@ use gpui::{
 };
 
 use super::*;
-use crate::{test_support::init_with_theme, theme_feedback::SpinnerLook};
+use crate::{
+    test_support::{endless_frame, init_with_theme, redraw_with_sheet},
+    theme_feedback::SpinnerLook,
+};
 
 type Build = Rc<dyn Fn() -> AnyElement>;
 
@@ -138,18 +141,23 @@ fn a_spinner_is_a_progress_indicator(cx: &mut TestAppContext) {
     }
 }
 
-/// gpui-kit `reduced_motion_spinner_is_static_and_requests_no_frame`, for both looks; and an endless spinner asks
-/// for frames only while it is drawn (no idle frames once it is gone).
+/// gpui-kit `reduced_motion_spinner_is_static_and_requests_no_frame`, for both looks; and an endless spinner paints
+/// at each present without asking for a frame, so its view is not rendered again (patch 0132).
 #[gpui::test]
 fn reduced_motion_spinner_is_static_and_requests_no_frame(cx: &mut TestAppContext) {
     for look in [SpinnerLook::Circular, SpinnerLook::Spokes] {
-        for (reduce, asks) in [(false, true), (true, false)] {
+        for (reduce, paints) in [(false, true), (true, false)] {
             let cx = harness(cx, move || {
                 Spinner::new("spin").look(look).into_any_element()
             });
             cx.update(|_, cx| cx.set_reduce_motion(reduce));
-            frames_asked(cx);
-            assert_eq!(frames_asked(cx) > 0, asks, "{look:?}, reduced {reduce}");
+            endless_frame(cx);
+            let (asked, painted) = endless_frame(cx);
+            assert_eq!(
+                (asked, painted > 0),
+                (0, paints),
+                "{look:?}, reduced {reduce}"
+            );
         }
     }
 }
@@ -209,5 +217,30 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         cx.executor().advance_clock(Duration::from_millis(300));
         frames_asked(cx);
         assert_eq!(frames_asked(cx) > 0, moving, "long value transition {long}");
+    }
+}
+
+/// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.spinner` takes effect, and the app's own row
+/// beats it. (name, the app's row, indicator width)
+#[gpui::test]
+fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
+    let rows = [
+        ("the sheet's row", false, px(20.)),
+        ("the app's row beats it", true, px(30.)),
+    ];
+    for (name, own, indicator) in rows {
+        let cx = harness(cx, move || {
+            Spinner::new("styled")
+                .size(px(48.))
+                .value(Some(0.5))
+                .when(own, |s| s.part(SpinnerPart::Indicator, |s| s.size(px(30.))))
+                .into_any_element()
+        });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            spinner: s.spinner.part(SpinnerPart::Indicator, |s| s.size(px(20.))),
+            ..s
+        });
+        let part = cx.debug_bounds("spinner-indicator").expect("its indicator");
+        assert_eq!(part.size.width, indicator, "{name}");
     }
 }

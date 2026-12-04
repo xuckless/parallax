@@ -19,9 +19,10 @@ use parallax_motion::{Motion, Transition};
 use web_time::Instant;
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, PartStyles, ScrollbarAxis, Scrollbars, State,
+    ActiveTheme as _, Customize, MotionTokens, ScrollbarAxis, Scrollbars, State, StyleSheet,
     StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
+    part_draw::ring_style,
     part_style::{apply_pointer, ring_and_press},
     refresh::{RefreshEffect, RefreshInput, RefreshState},
     theme_lists::RefreshRule,
@@ -364,7 +365,7 @@ pub(crate) fn indicator(
     frame: IndicatorFrame,
     label: SharedString,
     slot: Option<&IndicatorSlot>,
-    parts: &PartStyles<ScrollViewPart>,
+    parts: &StyleSheet<ScrollViewPart>,
     request: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
@@ -464,7 +465,7 @@ fn spinner(frame: IndicatorFrame, size: Pixels, color: Hsla) -> impl IntoElement
 pub struct ScrollView {
     id: ElementId,
     style: StyleRefinement,
-    parts: PartStyles<ScrollViewPart>,
+    parts: StyleSheet<ScrollViewPart>,
     motion: Option<Customize<ScrollViewMotion>>,
     children: Vec<AnyElement>,
     refresh: Option<RefreshHandler>,
@@ -490,7 +491,7 @@ impl ScrollView {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
-            parts: PartStyles::default(),
+            parts: StyleSheet::default(),
             motion: None,
             children: Vec::new(),
             refresh: None,
@@ -625,10 +626,18 @@ pub(crate) enum KeyScroll {
 }
 
 impl RenderOnce for ScrollView {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The theme's sheet under the app's styles (docs/widgets-styling.md).
+        self.parts = cx
+            .theme()
+            .styles
+            .scroll_view
+            .then(&StyleSheet::instance(ScrollViewPart::Root, &self.style))
+            .then(&self.parts);
         let theme = cx.theme();
         let rule = theme.lists.refresh.rule();
-        let (colors, size) = (theme.colors, theme.size);
+        let size = theme.size;
+        let ring_look = ring_style(theme, false);
         let spinner_size = theme.lists.spinner_size;
         let reduce = theme.motion.reduce_motion.resolve(cx.reduce_motion());
         let motion = ScrollViewMotion::from_theme(&theme.motion);
@@ -722,7 +731,7 @@ impl RenderOnce for ScrollView {
                             &self.parts,
                             ScrollViewPart::Root,
                             this,
-                            &ring_and_press(colors.ring, None),
+                            &ring_and_press(ring_look.clone(), None),
                             None,
                         )
                     })
@@ -775,7 +784,6 @@ impl RenderOnce for ScrollView {
                 ScrollbarAxis::Vertical,
             ))
             .children(indicator)
-            .refine_style(&self.style)
             .refine_style(&self.parts.resolve(ScrollViewPart::Root, &states))
     }
 }

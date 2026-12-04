@@ -118,11 +118,13 @@ impl<T: MotionValue> TimingDriver<T> {
     fn value_at(&self, seconds: f64) -> T {
         match &self.progress {
             None => self.target.clone(),
-            Some(progress) => T::lerp(
-                self.from.clone(),
-                self.target.clone(),
-                progress.x(seconds) as f32,
-            ),
+            // Flutter's `Tween.transform`: the ends are the ends, not a lerp to them, which for a colour (lerped
+            // in RGB, held in HSL) lands a rounding off the target, so a motion at rest would never equal it.
+            Some(progress) => match progress.x(seconds) {
+                0.0 => self.from.clone(),
+                1.0 => self.target.clone(),
+                t => T::lerp(self.from.clone(), self.target.clone(), t as f32),
+            },
         }
     }
 }

@@ -1,10 +1,10 @@
-//! Putting a part's styles on an element: the states known while rendering through [`PartStyles::resolve`], and the
+//! Putting a part's styles on an element: the states known while rendering through [`StyleSheet::resolve`], and the
 //! states GPUI tracks while painting (hover, press, keyboard focus) as GPUI's own hover, active and focus-visible
 //! styles, on the element or on a named ancestor group (docs/widgets-styling.md).
 
-use gpui::{Hsla, SharedString, StatefulInteractiveElement, StyleRefinement, Styled};
+use gpui::{SharedString, StatefulInteractiveElement, StyleRefinement, Styled};
 
-use crate::{PartStyles, State};
+use crate::{State, StyleSheet};
 
 /// How GPUI shows a paint-time state: while the pointer hovers, while it presses, or while the element has keyboard
 /// focus.
@@ -25,14 +25,13 @@ pub(crate) fn bare(state: State, pointer: Pointer) -> PointerStyle {
     (state, pointer, StyleRefinement::default())
 }
 
-/// A control's usual paint-time rows: the theme's `ring` colour on keyboard focus, and `pressed` (the theme's press
-/// look) while it takes input, or no press row for `None`.
-pub(crate) fn ring_and_press(ring: Hsla, pressed: Option<StyleRefinement>) -> Vec<PointerStyle> {
-    let ring = (
-        State::FocusVisible,
-        Pointer::FocusVisible,
-        StyleRefinement::default().border_color(ring),
-    );
+/// A control's usual paint-time rows: the theme's focus ring (`part_draw::ring_style`) on keyboard focus, and `pressed`
+/// (the theme's press look) while it takes input, or no press row for `None`.
+pub(crate) fn ring_and_press(
+    ring: StyleRefinement,
+    pressed: Option<StyleRefinement>,
+) -> Vec<PointerStyle> {
+    let ring = (State::FocusVisible, Pointer::FocusVisible, ring);
     std::iter::once(ring)
         .chain(pressed.map(|pressed| (State::Pressed, Pointer::Press, pressed)))
         .collect()
@@ -41,7 +40,7 @@ pub(crate) fn ring_and_press(ring: Hsla, pressed: Option<StyleRefinement>) -> Ve
 /// `element` refined as `part` in the `active` states, then [`apply_pointer`]. Call it last on the element: it refines
 /// the style built so far.
 pub(crate) fn apply_part<P: Copy + Eq, E: StatefulInteractiveElement + Styled>(
-    parts: &PartStyles<P>,
+    parts: &StyleSheet<P>,
     part: P,
     element: E,
     active: &[State],
@@ -58,7 +57,7 @@ pub(crate) fn apply_part<P: Copy + Eq, E: StatefulInteractiveElement + Styled>(
 /// focus. Alone, for an element that shows one paint-time state of a part drawn by another element (a row's focus
 /// ring on its outer box).
 pub(crate) fn apply_pointer<P: Copy + Eq, E: StatefulInteractiveElement + Styled>(
-    parts: &PartStyles<P>,
+    parts: &StyleSheet<P>,
     part: P,
     element: E,
     pointer: &[PointerStyle],

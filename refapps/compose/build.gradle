@@ -1,0 +1,41 @@
+// The Compose reference app (docs/refapps.md): Jetpack Compose Material 3 in the rows of examples/widgets' Gallery,
+// each under the Gallery's id as its test tag (uiautomator reads it as the resource id). Our own code, Apache-2.0.
+// AGP as cargo-parallax's template; AGP 9's built-in Kotlin, raised to the Kotlin the Compose libraries are built
+// with, and its Compose compiler plugin at the same version.
+buildscript {
+    dependencies {
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0'
+    }
+}
+plugins {
+    id 'com.android.application' version '9.3.1'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.5.0'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+android {
+    namespace = 'io.github.xuckless.parallax.refapp'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.xuckless.parallax.refapp'
+        minSdk = 28
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1'
+    }
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2026.05.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.12.4'
+}

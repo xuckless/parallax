@@ -10,13 +10,16 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 |---|---|---|
 | `appearance` | `Appearance` | `Light` or `Dark` |
 | `colors` | `ColorTokens` | Roles: background/foreground, surface (popovers, menus, dialogs), primary, secondary, danger (each with foreground, hover, active), muted, accent, border, input, ring (focus), overlay (scrim), selection, shadow |
-| `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, font size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, `toggles` (one row per control size, read with `toggle(size)`: check box and radio box, mark, switch track, slider track and thumb), a list's max height, a tooltip's max width, `nav` (`NavMetrics`: app bar, large title, tab bar and rail, tab and indicator, segmented control sizes; `center_title`) |
+| `text` | `TextTokens` | The type ramp: font family and fallbacks (set on the window's `Root`), `display`, `title`, `body`, `body_small`, `label_large`/`label`/`label_small` (controls by size, `control(size)`), `caption`, `caption_small`, each a size, weight and line height that follows the OS text scale ([widgets-type-and-material.md](widgets-type-and-material.md)) |
+| `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, icon size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, `toggles` (one row per control size, read with `toggle(size)`: check box and radio box, mark, switch track, slider track and thumb), a list's max height, a tooltip's max width, `nav` (`NavMetrics`: app bar, large title, tab bar and rail, tab and indicator, segmented control sizes; `center_title`) |
 | `radius` | `RadiusTokens` | `sm`, `md`, `lg`, `full` |
 | `shadow` | `ShadowTokens` | `sm`, `md`, `lg` elevations |
-| `motion` | `MotionTokens` | `open`, `close`, `hover`, `toggle` (a switch's or slider's thumb), `indicator` (a tab's underline, a segmented thumb, a tab bar pill), `bar` (an app bar's tint and title fade) as `parallax::motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`); `swipe` (a swiped row settling), `refresh_snap`, `refresh_dismiss` (the refresh indicator) |
+| `motion` | `MotionTokens` | `open`, `close`, `dialog` (a dialog's or sheet's open and close where a look springs them apart from popups; `None` follows `open`, `close`), `hover`, `toggle` (a switch's or slider's thumb), `indicator` (a tab's underline, a segmented thumb, a tab bar pill), `bar` (an app bar's tint and title fade) as `parallax::motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`); `swipe` (a swiped row settling), `refresh_snap`, `refresh_dismiss` (the refresh indicator) |
 | `feedback` | `FeedbackTokens` | Status colours (neutral, info, success, warning, danger: fill and text), toast (width, stack gap and peek, max visible, duration), progress (height, endless period), spinner (look, size, stroke, periods), skeleton (effect, period, colours, line size), badge sizes and cap, their default transitions ([widgets-feedback.md](widgets-feedback.md)) |
-| `material` | `MaterialTokens` | `surface` and `scrim` as `Material::Solid(tint)`; Phase 10 adds OS materials as new variants |
+| `material` | `MaterialTokens` | What each surface role is made of (`Material::Solid` or `Backdrop`; the neutral preset frosts raised surfaces and bars, solid until a renderer draws backdrops): `surface`, `scrim`, `bar`, `sheet`, `menu`, `popover`, `tooltip`, `toast`, `sidebar`, `control` ([widgets-type-and-material.md](widgets-type-and-material.md)) |
+| `styles` | `ThemeStyles` | The theme sheet: part × state styles per widget, by variant where it has them ([widgets-styling.md](widgets-styling.md#the-theme-sheet)) |
 | `lists` | `ListTokens` ([theme_lists.rs](../crates/widgets/src/theme_lists.rs)) | row height, padding and gap, leading size, separators, section spacing, swipe action width and full-swipe rule, the pull-to-refresh style (`RefreshStyle::of(target)`: Material or Cupertino, [widgets-scroll-view.md](widgets-scroll-view.md)), spinner, avatar and card sizes |
+| `color_picker` | `ColorPickerTokens` | the colour picker's area height, area thumb and swatch sizes ([widgets-color-picker.md](widgets-color-picker.md)) |
 
 ## The neutral preset
 
@@ -25,9 +28,7 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 the app: no `Default`, no platform guess. Its `min_touch_target` is the platform behaviour row's
 ([behaviour.md](behaviour.md)): Material's 48 on Android, Linux and Windows, Cupertino's 44 on iOS, 36 on macOS; the
 web takes its host OS's row. Pass `parallax::platform::behaviour::current_behaviour()?` for this target, or any row to
-preview another.
-
-Change anything by editing the value:
+preview another. Change anything by editing the value:
 
 ```rust
 let mut theme = Theme::neutral(Appearance::Dark, &row);
@@ -64,9 +65,8 @@ closes, and a button's hover colour changes, in one frame. `Always` and `Never` 
 
 ## Adding a token
 
-Add the field to its group in `theme_tokens.rs` with a doc comment saying who reads it, give it a value in the neutral
-preset (both palettes for a colour), and read it in the widget. A new palette is a `ColorTokens` const and a row in
-`Theme::neutral`'s appearance table. Tests: `cargo test -p parallax-widgets theme`.
+Add the field to its group with a doc comment saying who reads it, a neutral value (both palettes for a colour), and
+read it in the widget; a new palette is a `ColorTokens` const and a row in `Theme::neutral`'s appearance table.
 
 ## Parity
 
@@ -74,6 +74,7 @@ preset (both palettes for a colour), and read it in the widget. A new palette is
 |---|---|---|---|---|
 | Light and dark palettes | yes | `theme` / `darkTheme` | CSS / `useColorScheme` | present |
 | Follow the OS setting | `sync_system_appearance` | `ThemeMode.system` | `prefers-color-scheme` / `Appearance` | present (opt-in) |
-| Typography tokens | component theme | `TextTheme` | CSS | deferred: widgets inherit the window's text style until Phase 10's OS presets |
+| Typography tokens | component theme | `TextTheme` | CSS | present: `theme.text` |
+| Per-widget theme styles | component theme | component themes (`ElevatedButtonTheme`, …) | MUI `styleOverrides` | present: `theme.styles` |
 | Status roles (success, warning, info) | yes | `ColorScheme` | CSS | present: `theme.feedback.status` (toasts, badges) |
 | Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |

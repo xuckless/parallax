@@ -391,8 +391,16 @@ pub(super) struct Prepaint {
     /// How a touch drag on the field competes (`TextField::touch_drag_kind`).
     drag_kind: Option<TouchDragKind>,
     markers: Vec<PaintQuad>,
-    caret: Option<Bounds<Pixels>>,
+    caret: Option<Caret>,
     overlay: DrawnOverlay,
+}
+
+/// The caret of a focused field with nothing selected: where it stands, and whether this frame of its blink shows it.
+/// The IME follows where it stands, lit or not.
+#[derive(Clone, Copy)]
+struct Caret {
+    bounds: Bounds<Pixels>,
+    lit: bool,
 }
 
 /// The selection overlay as laid out this frame: drawn on top of the window (deferred), and hit-tested by the
@@ -598,7 +606,8 @@ impl Element for TextElement {
             (false, Reveal::Idle) => {}
         }
         let selected = field.selected();
-        let caret_shown = focused && selected.is_empty() && field.blink.read(cx).visible();
+        let caret_placed = focused && selected.is_empty();
+        let caret_lit = field.blink.read(cx).visible();
         let markers = match selected.is_empty() {
             true => Vec::new(),
             false => layout
@@ -607,7 +616,10 @@ impl Element for TextElement {
                 .map(|rect| fill(rect, parts.selection))
                 .collect(),
         };
-        let caret = caret_shown.then_some(caret_rect);
+        let caret = caret_placed.then_some(Caret {
+            bounds: caret_rect,
+            lit: caret_lit,
+        });
         let drag_kind = field.touch_drag_kind();
         let engine_field = field.engine_field(window);
         let overlay = field
@@ -747,7 +759,11 @@ impl Element for TextElement {
         for marker in &prepaint.markers {
             window.paint_quad(marker.clone());
         }
-        if let Some(caret) = prepaint.caret {
+        if let Some(Caret {
+            bounds: caret,
+            lit: true,
+        }) = prepaint.caret
+        {
             window.paint_quad(fill(caret, caret_color));
         }
         prepaint.shaped.paint(bounds.origin, window, cx);
@@ -762,7 +778,7 @@ impl Element for TextElement {
         }
         let shaped = prepaint.shaped.clone();
         let caret = focused.then(|| {
-            prepaint.caret.unwrap_or_else(|| {
+            prepaint.caret.map(|caret| caret.bounds).unwrap_or_else(|| {
                 Bounds::new(bounds.origin, size(px(0.), prepaint.shaped.line_height))
             })
         });
