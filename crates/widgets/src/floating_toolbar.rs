@@ -14,9 +14,10 @@
 //! floating action button beside it that the toolbar collapses into. See docs/widgets-floating-toolbar.md.
 
 use gpui::{
-    AnyElement, App, Axis, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Window, accesskit, div, prelude::FluentBuilder as _, px,
+    Along as _, AnyElement, App, Axis, FlexDirection, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
+    prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{Motion, Transition};
 
@@ -184,7 +185,24 @@ impl RenderOnce for FloatingToolbar {
         };
         let reduce_motion = theme.motion.reduce_motion;
         let rtl = LayoutDirection::global(cx).is_rtl();
-        let horizontal = self.axis == Axis::Horizontal;
+        let axis = self.axis;
+        // Everything that runs along the axis, decided once: the flex direction of the pill and of the row with the
+        // FAB (right to left mirrors a row only), the arrow keys and the orientation screen readers hear.
+        let (direction, arrows, orientation) = match axis {
+            Axis::Horizontal => (
+                match rtl {
+                    false => FlexDirection::Row,
+                    true => FlexDirection::RowReverse,
+                },
+                Arrows::Horizontal,
+                accesskit::Orientation::Horizontal,
+            ),
+            Axis::Vertical => (
+                FlexDirection::Column,
+                Arrows::Vertical,
+                accesskit::Orientation::Vertical,
+            ),
+        };
         // Without a FAB there is nothing to collapse into: the toolbar stays.
         let expansion = match self.fab {
             Some(_) => self.expansion,
@@ -236,10 +254,7 @@ impl RenderOnce for FloatingToolbar {
         let record = {
             let state = state.clone();
             move |bounds: gpui::Bounds<Pixels>, _: &mut Window, cx: &mut App| {
-                let extent = match horizontal {
-                    true => bounds.size.width,
-                    false => bounds.size.height,
-                };
+                let extent = bounds.size.along(axis);
                 state.update(cx, |state, _| {
                     let changed = state.extent != extent;
                     state.extent = extent;
@@ -255,17 +270,12 @@ impl RenderOnce for FloatingToolbar {
             // No gap: Compose's content row is `Arrangement.Center`, buttons touching (`ContainerBetweenSpace` is
             // unused; measured 160 = 8 + 3 x 48 + 8 on the API 35 emulator).
             .p(PADDING)
-            .map(|this| match (horizontal, rtl) {
-                (true, false) => this.flex_row(),
-                (true, true) => this.flex_row_reverse(),
-                (false, _) => this.flex_col(),
+            .map(|mut this| {
+                this.style().flex_direction = Some(direction);
+                this
             })
             .children(buttons)
             .child(measure(record));
-        let arrows = match horizontal {
-            true => Arrows::Horizontal,
-            false => Arrows::Vertical,
-        };
         let key_handler = move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
             roving::move_focus(event, arrows, &handles, &disabled, window, cx);
         };
@@ -274,10 +284,7 @@ impl RenderOnce for FloatingToolbar {
             .id(SharedString::from(format!("{}-content", self.id)))
             .accessibility_id(self.id.clone())
             .role(Role::Toolbar)
-            .aria_orientation(match horizontal {
-                true => accesskit::Orientation::Horizontal,
-                false => accesskit::Orientation::Vertical,
-            })
+            .aria_orientation(orientation)
             .when_some(self.accessibility_label, |this, label| {
                 this.aria_label(label)
             })
@@ -291,11 +298,11 @@ impl RenderOnce for FloatingToolbar {
             .rounded(full)
             .material(bar)
             .shadow(shadow)
-            .map(|this| match (horizontal, clipped) {
-                (true, true) => this.h(THICKNESS).w(extent * progress),
-                (true, false) => this.min_h(THICKNESS),
-                (false, true) => this.w(THICKNESS).h(extent * progress),
-                (false, false) => this.min_w(THICKNESS),
+            .map(|this| match (axis, clipped) {
+                (Axis::Horizontal, true) => this.h(THICKNESS).w(extent * progress),
+                (Axis::Horizontal, false) => this.min_h(THICKNESS),
+                (Axis::Vertical, true) => this.w(THICKNESS).h(extent * progress),
+                (Axis::Vertical, false) => this.min_w(THICKNESS),
             })
             .when(progress <= 0., |this| this.invisible())
             .on_key_down(key_handler)
@@ -319,10 +326,9 @@ impl RenderOnce for FloatingToolbar {
             .flex()
             .items_center()
             .gap(FAB_GAP)
-            .map(|this| match (horizontal, rtl) {
-                (true, false) => this.flex_row(),
-                (true, true) => this.flex_row_reverse(),
-                (false, _) => this.flex_col(),
+            .map(|mut this| {
+                this.style().flex_direction = Some(direction);
+                this
             })
             .child(content)
             .children(fab)
