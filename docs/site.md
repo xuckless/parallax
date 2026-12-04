@@ -68,8 +68,8 @@ scripts/gallery-preview.sh                                 # everything with liv
 ```
 
 docs-gen's `ASSETS` table ships the homepage's files; add a row for a new one. The presets page is not in it: only
-[gallery-preview.sh](../scripts/gallery-preview.sh) copies it (with `looks.json` from guide-demos' `look_tokens`
-example and the demos built with the `gallery` feature, which adds the 3D viewport).
+[docs-site.sh](../scripts/docs-site.sh) `--gallery` copies it (with `looks.json` from guide-demos' `look_tokens`
+example and the demos built with the `gallery` feature, which adds the 3D viewport); gallery-preview.sh runs that.
 
 ## Deploying
 
