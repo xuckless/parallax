@@ -576,7 +576,7 @@ mod tests {
         ];
         for (name, anchored, want) in rows {
             let got = arrow_place(anchored, px(8.), px(8.)).map(|p| (p.toward, f32::from(p.along)));
-            assert_eq!(got, want.map(|(t, a)| (t, a)), "{name}");
+            assert_eq!(got, want, "{name}");
         }
     }
 }

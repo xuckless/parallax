@@ -12,15 +12,15 @@ token (default off), a part variant, the one place the widget reads it, and a co
 | G5 thumb | `parts.switch_thumb` | `TogglePart::ThumbIcon` | names only |
 | G6 check draw-in | `parts.check` | none | names only |
 | G7 track | `parts.track` | `SliderPart::{Stop, ValueLabel}`, `ProgressPart::Stop` | names only |
-| G8 field | `parts.field` | `TextFieldPart::{FloatingLabel, Notch}` | names only |
-| G9 menu origin | `parts.menu_open` | none | names only |
-| G21 ring | `parts.ring` | none | names only |
-| G22 stepper | none | `FieldPart::Stepper` | name only |
-| G23 arrow | `parts.arrow` | `PopoverPart::Arrow` | names only |
+| G8 field | `parts.field` | `TextFieldPart::{FloatingLabel, Notch}` | done: [label.rs](../crates/widgets/src/text_field/label.rs). The label (the field's `.label`) rests inside the field and moves to the border on focus or text, on `motion.focus_ring` (frames only while it moves); the placeholder fades in as it leaves. `Notch` is the label's own box in the field's fill, 4 px wider each side, so the border breaks behind it. The label sits at the field's padding: with a leading slot, restyle `FloatingLabel` (`ml`). |
+| G9 menu origin | `parts.menu_open` | none | done: [part_draw.rs](../crates/widgets/src/part_draw.rs). `Popup`'s position callback records the trigger and the resolved popup (`Anchored`); `grow_from_anchor` scales the open menu, popover and select list about the edge facing the anchor (a context menu: its point) from `start_scale` to 1 with the reveal, through parallax-motion's `Look::Scale`. Submenus open as today. |
+| G21 ring | `parts.ring` | none | done: `ring_style` (the one shared ring: border colour as today, or box shadows `offset` and `width` outside the border) behind `ring_and_press` and every control's focus row. `animate`: `ring_overlay`, a painted ring that shrinks in with `motion.hover` (frames only while it moves), on `Button`, the toggles, tabs, tab bar, segmented control, time and date fields and the text field; the other widgets draw the static ring. Sliders' and colour pickers' thumb rings take `ring_band`. |
+| G22 stepper | `parts.stepper` | `FieldPart::Stepper` | done: [time_field.rs](../crates/widgets/src/time_field.rs). Up and down buttons beside the segments step the selected segment; each is a button node named by `SegmentLabel::{Increment, Decrement}` (new variants) that clicks and takes the Increment or Decrement action. The segments' own spin button actions are unchanged. |
+| G23 arrow | `parts.arrow` | `PopoverPart::Arrow` | done: a triangle outside the surface's edge, pointing at the trigger, flipping with the resolved placement and kept `radius.lg` from the corners; the popup's offset grows by its size so the tip keeps the usual gap. Fill: the part's background, else `colors.surface`. |
 | G24 `Stroke` | none | wrapper | done: [stroke.rs](../crates/widgets/src/stroke.rs) |
 | G25 nested thumb | `parts.track.inner_thumb` | `SliderPart::InnerThumb` | names only |
 | G26 `SideBorders` | none | wrapper | done: GPUI's style has per-side widths but one border colour, so a wrapper lays lines over the edges |
-| G27 pill | `parts.pill` | `ListPart`, `MenuPart`, `SelectPart` `::SelectionPill` | names only |
-| G28 arrows | `parts.scrollbar_arrows` | `ScrollbarPart::{ArrowStart, ArrowEnd}` | names only |
+| G27 pill | `parts.pill` | `ListPart`, `MenuPart`, `SelectPart` `::SelectionPill` | done: a 3 x 16 pill in `colors.primary` on the leading edge of the selected list row, checked menu row and chosen select option; the part restyles it. |
+| G28 arrows | `parts.scrollbar_arrows` | `ScrollbarPart::{ArrowStart, ArrowEnd}` | done: while the pointer is over the view the bar shows a triangle at each end of its track (the thumb travels between them); a click scrolls a 40 px line, clamped. |
 
 "Names only": the token and part exist and a theme can set them; the widget does not read them yet.

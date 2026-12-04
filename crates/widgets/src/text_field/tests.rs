@@ -928,7 +928,9 @@ fn the_label_floats_on_focus_or_text_and_the_notch_widens_it(cx: &mut TestAppCon
         part_tokens::{FieldTokens, LabelPlacement},
     };
     // Width of "Name" is measured from the plain floating row.
-    let rows: [(&str, bool, bool, bool, &str, Option<bool>); 6] = [
+    // (name, floating, notch, focused, text, Some(floated) when the label is drawn)
+    type Row = (&'static str, bool, bool, bool, &'static str, Option<bool>);
+    let rows: [Row; 6] = [
         ("default: none", false, false, true, "", None),
         (
             "resting: empty and not focused",

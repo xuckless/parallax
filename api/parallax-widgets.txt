@@ -2006,6 +2006,7 @@ pub parallax_widgets::part_tokens::PartTokens::pill: parallax_widgets::part_toke
 pub parallax_widgets::part_tokens::PartTokens::press_morph: parallax_widgets::part_tokens::PressMorph
 pub parallax_widgets::part_tokens::PartTokens::ring: parallax_widgets::part_tokens::RingTokens
 pub parallax_widgets::part_tokens::PartTokens::scrollbar_arrows: parallax_widgets::part_tokens::ScrollbarArrows
+pub parallax_widgets::part_tokens::PartTokens::stepper: parallax_widgets::part_tokens::StepperTokens
 pub parallax_widgets::part_tokens::PartTokens::switch_thumb: parallax_widgets::part_tokens::SwitchThumb
 pub parallax_widgets::part_tokens::PartTokens::track: parallax_widgets::part_tokens::TrackTokens
 impl core::clone::Clone for parallax_widgets::part_tokens::PartTokens
@@ -2079,6 +2080,19 @@ impl core::fmt::Debug for parallax_widgets::part_tokens::StateLayer
 pub fn parallax_widgets::part_tokens::StateLayer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::part_tokens::StateLayer
 impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::StateLayer
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::StepperTokens
+pub parallax_widgets::part_tokens::StepperTokens::enabled: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::StepperTokens
+pub fn parallax_widgets::part_tokens::StepperTokens::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::StepperTokens
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::StepperTokens
+pub fn parallax_widgets::part_tokens::StepperTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::StepperTokens
+pub fn parallax_widgets::part_tokens::StepperTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::StepperTokens
+pub fn parallax_widgets::part_tokens::StepperTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::StepperTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::StepperTokens
 #[non_exhaustive] pub struct parallax_widgets::part_tokens::SwitchThumb
 pub parallax_widgets::part_tokens::SwitchThumb::hover: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::part_tokens::SwitchThumb::icon: bool
@@ -4225,7 +4239,9 @@ impl core::marker::Copy for parallax_widgets::time_field::Segment
 impl core::marker::StructuralPartialEq for parallax_widgets::time_field::Segment
 pub enum parallax_widgets::time_field::SegmentLabel
 pub parallax_widgets::time_field::SegmentLabel::Am
+pub parallax_widgets::time_field::SegmentLabel::Decrement
 pub parallax_widgets::time_field::SegmentLabel::Empty
+pub parallax_widgets::time_field::SegmentLabel::Increment
 pub parallax_widgets::time_field::SegmentLabel::Name(parallax_widgets::time_field::Segment)
 pub parallax_widgets::time_field::SegmentLabel::Placeholder(parallax_widgets::time_field::Segment)
 pub parallax_widgets::time_field::SegmentLabel::Pm
@@ -5674,7 +5690,9 @@ impl core::marker::Copy for parallax_widgets::time_field::Segment
 impl core::marker::StructuralPartialEq for parallax_widgets::time_field::Segment
 pub enum parallax_widgets::SegmentLabel
 pub parallax_widgets::SegmentLabel::Am
+pub parallax_widgets::SegmentLabel::Decrement
 pub parallax_widgets::SegmentLabel::Empty
+pub parallax_widgets::SegmentLabel::Increment
 pub parallax_widgets::SegmentLabel::Name(parallax_widgets::time_field::Segment)
 pub parallax_widgets::SegmentLabel::Placeholder(parallax_widgets::time_field::Segment)
 pub parallax_widgets::SegmentLabel::Pm
@@ -7266,6 +7284,7 @@ pub parallax_widgets::PartTokens::pill: parallax_widgets::part_tokens::PillToken
 pub parallax_widgets::PartTokens::press_morph: parallax_widgets::part_tokens::PressMorph
 pub parallax_widgets::PartTokens::ring: parallax_widgets::part_tokens::RingTokens
 pub parallax_widgets::PartTokens::scrollbar_arrows: parallax_widgets::part_tokens::ScrollbarArrows
+pub parallax_widgets::PartTokens::stepper: parallax_widgets::part_tokens::StepperTokens
 pub parallax_widgets::PartTokens::switch_thumb: parallax_widgets::part_tokens::SwitchThumb
 pub parallax_widgets::PartTokens::track: parallax_widgets::part_tokens::TrackTokens
 impl core::clone::Clone for parallax_widgets::part_tokens::PartTokens
@@ -8077,6 +8096,19 @@ impl core::fmt::Debug for parallax_widgets::theme_feedback::StatusColors
 pub fn parallax_widgets::theme_feedback::StatusColors::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_feedback::StatusColors
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_feedback::StatusColors
+#[non_exhaustive] pub struct parallax_widgets::StepperTokens
+pub parallax_widgets::StepperTokens::enabled: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::StepperTokens
+pub fn parallax_widgets::part_tokens::StepperTokens::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::StepperTokens
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::StepperTokens
+pub fn parallax_widgets::part_tokens::StepperTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::StepperTokens
+pub fn parallax_widgets::part_tokens::StepperTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::StepperTokens
+pub fn parallax_widgets::part_tokens::StepperTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::StepperTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::StepperTokens
 pub struct parallax_widgets::Stroke
 impl parallax_widgets::stroke::Stroke
 pub fn parallax_widgets::stroke::Stroke::new(gpui::geometry::Pixels, gpui::geometry::Pixels, impl core::convert::Into<gpui::color::Background>) -> Self

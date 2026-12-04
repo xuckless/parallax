@@ -21,6 +21,11 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's
   `InkRipple` and a state layer when `parts.ink` is set; wrappers `Stroke` (gradient border) and `SideBorders`
   (per-side width and colour). The other parts are names only so far.
+- parallax-widgets parts now draw (docs/widgets-parts.md): G8 floating label and notch on `TextField`; G9 menus, popovers
+  and select lists growing from the anchor (`MenuOpen`); G21 the focus ring outside the border with `RingTokens::offset`
+  and `width`, animated in with `animate`; G22 `parts.stepper` (`StepperTokens`) and `FieldPart::Stepper` on time and date
+  fields; G23 the popover arrow; G27 the selection pill in list, menu and select rows; G28 scrollbar arrows. Each keeps
+  today's look until a theme sets it. `SegmentLabel` gains `Increment` and `Decrement` (the stepper's button names).
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
