@@ -296,7 +296,7 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
             s.bg(color(scheme.primary))
                 .text_color(color(scheme.on_primary))
         });
-    s.floating_toolbar = s.floating_toolbar.part(FloatingToolbarPart::Root, |s| {
+    s.floating_toolbar = s.floating_toolbar.part(FloatingToolbarPart::Content, |s| {
         s.bg(color(scheme.surface_container))
     });
     // ContainedLoadingIndicator: a PrimaryContainer circle under an OnPrimaryContainer shape (measured EADDFF under
