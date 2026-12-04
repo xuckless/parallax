@@ -711,11 +711,12 @@ fn sheet(window: &mut Window, cx: &mut App) {
     }
 }
 
-/// The snackbar the snackbar page shows, until closed.
+/// The snackbar the snackbar page shows, with no action, as the reference's.
 fn snackbar(window: &mut Window, cx: &mut App) {
     let toast = Toast::new("Message sent")
         .id("m3-snackbar")
         .icon(ToastIcon::None)
+        .close_button(false)
         .timeout(ToastTimeout::Never);
     if let Err(error) = Toasts::show(window, cx, toast) {
         log::error!("widgets: cannot show the snackbar: {error}");
@@ -743,7 +744,11 @@ fn expressive(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement
         .flex()
         .flex_col()
         .gap(px(16.))
-        .child(group("m3-button-group", ButtonGroupKind::Standard))
+        .child(
+            div()
+                .flex()
+                .child(group("m3-button-group", ButtonGroupKind::Standard)),
+        )
         .child(group(
             "m3-button-group-connected",
             ButtonGroupKind::Connected,
@@ -759,11 +764,15 @@ fn expressive(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement
                 ]),
         )
         .child(
-            node("m3-split-button").role(Role::Group).flex().child(
-                SplitButton::new("m3-split")
-                    .label("Save")
-                    .items(["Save as", "Save all"].map(MenuItem::new)),
-            ),
+            node("m3-split-button")
+                .role(Role::Group)
+                .flex()
+                .self_start()
+                .child(
+                    SplitButton::new("m3-split")
+                        .label("Save")
+                        .items(["Save as", "Save all"].map(MenuItem::new)),
+                ),
         )
         .into_any_element()
 }
