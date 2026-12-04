@@ -1,43 +1,52 @@
-# Parallax
+<p align="center"><img src="assets/brand/wordmark.svg" alt="Parallax" height="44"></p>
 
-One GPUI app, every platform. Write a [GPUI](https://gpui.rs) app once and run it on Android, iOS, the web, macOS,
-Windows and Linux, with each platform's touch, scroll and text-input feel ported from Flutter. Parallax adds an
-Android backend, desktop touch, native views and the `cargo parallax` build tool to GPUI, shipped with our patched
-GPUI fork (`parallax-gpui*`). Built on GPUI; not affiliated with Zed Industries or Google.
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-| Target | Runs with | Status |
-|---|---|---|
-| Android 9+ | `cargo parallax run android` | Checked on emulators (API 28–35): touch, IME, emoji, autofill, native views |
-| iOS 17+ | `cargo parallax run ios` | Checked on the simulator; device runs owed |
-| Web | `cargo parallax run web` | Checked in Chromium and Firefox (WebGPU, WebGL2) |
-| macOS 12+ | `cargo parallax run macos` | Real `.app`; Sidecar touch checked by the owner |
-| Windows 10+ | `cargo parallax run windows` | Touch and pen checked in CI |
-| Linux | `cargo parallax run linux` | Wayland and X11, touch checked in CI |
+<p align="center"><img src="assets/brand/hero-animated.svg" alt="Platform marks fold into the Parallax mark" width="100%"></p>
+<p align="center"><sub>Apple, Android, Windows, Linux and WebAssembly marks belong to their owners; shown to name the platforms Parallax runs on; no affiliation or endorsement.</sub></p>
 
-Pre-alpha: checked on emulators, simulators and CI, not yet on phones or touch PCs. Plan and progress: [ROADMAP.md](ROADMAP.md); changes:
-[CHANGELOG.md](CHANGELOG.md).
+**One GPUI app. Android, iOS, web, macOS, Windows, Linux.** Parallax takes [GPUI](https://gpui.rs) everywhere, with
+each platform's touch, scroll and text-input feel.
 
-## Quickstart
+| | | | |
+|---|---|---|---|
+| <img src="assets/brand/icon-platforms.svg" width="48" alt=""><br>**Six targets**<br>one app, one CLI | <img src="assets/brand/icon-touch.svg" width="48" alt=""><br>**Touch first**<br>touch, pen, mouse | <img src="assets/brand/icon-widgets.svg" width="48" alt=""><br>**Widgets**<br>themed as data | <img src="assets/brand/icon-motion.svg" width="48" alt=""><br>**Motion**<br>springs, pages |
+| <img src="assets/brand/icon-glass.svg" width="48" alt=""><br>**Glass**<br>backdrop materials | <img src="assets/brand/icon-hdr.svg" width="48" alt=""><br>**HDR**<br>windows and images | <img src="assets/brand/icon-native.svg" width="48" alt=""><br>**Native UI**<br>alerts, pickers, views | <img src="assets/brand/icon-access.svg" width="48" alt=""><br>**Accessible**<br>screen readers |
+
+## Quick start
 
 ```sh
-git clone https://github.com/xuckless/parallax && cd parallax
-cargo install --path crates/cli      # cargo-parallax (or cargo install cargo-parallax)
-scripts/apply-patches.sh             # builds the patched GPUI fork this checkout uses
-cd examples/hello && cargo parallax run  # this machine's desktop; add android, ios or web
+cargo install cargo-parallax --version "^0.6"
+cargo new --lib myapp && cd myapp   # then: parallax = "0.6" in Cargo.toml, a parallax.toml
+cargo parallax run                  # this desktop; add android, ios or web
 ```
 
-Per-target setup, from SDKs to common errors: [docs/getting-started.md](docs/getting-started.md). Your own app,
-with `parallax = "0.4"` from crates.io and no clone: [docs/new-app.md](docs/new-app.md). A plugin:
-`cargo parallax new --plugin <name>` ([docs/plugins.md](docs/plugins.md)). The example app:
-[examples/hello](examples/hello/) ([what it shows](docs/examples.md)).
+```rust
+use parallax::prelude::*;
 
-## Learn more
+struct Counter { taps: u32 }
 
-- [Touch and mouse](docs/touch-and-mouse.md): touch acts as a mouse by default; `.on_touch` opts out.
-- [Platform feel](docs/platform-feel.md): Flutter's per-platform gesture values, and `parallax::set_gesture_tuning`.
-- [Native views](docs/native-views-guide.md): a browser page, video or map inside a GPUI window.
-- [Credits](docs/credits.md): what Parallax ports from Flutter, Chromium, React Native, winit and others.
-- [How the code works](docs/README.md). Contributors and agents: read [AGENTS.md](AGENTS.md) first.
+impl Render for Counter {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        Button::new("tap").variant(ButtonVariant::Primary).child("Tap")
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.taps += 1; cx.notify(); }))
+    }
+}
+```
 
-Copyright 2026 Syed Ali (xuckless). Licensed under Apache 2.0, with ported code under its own licences. See
-[LICENSE](LICENSE) and [NOTICE](NOTICE).
+## Docs
+
+- **Docs site:** https://xuckless.github.io/parallax/ and the [guide](guide/README.md): short pages, live demos
+- **For AI agents:** [SKILL.md](skills/parallax/SKILL.md), [llms.txt](guide/llms.txt)
+- **API:** [docs.rs/parallax](https://docs.rs/parallax), [api/](api/) snapshots
+- [Install and first app](guide/install.md), [Widgets](guide/widgets.md), [Looks](guide/looks.md), [Motion](guide/motion.md)
+- [Changelog](CHANGELOG.md), [Roadmap](ROADMAP.md), [Internals](docs/README.md), [Contributing rules](AGENTS.md)
+
+## Status
+
+Pre-alpha: checked on emulators, simulators and CI, not yet on phones or touch PCs. Built on GPUI, shipped with our
+patched fork (`parallax-gpui*`); not affiliated with Zed Industries or Google. Ports code from Flutter and other
+projects: [credits](docs/credits.md).
+
+Copyright 2026 Syed Ali (xuckless). Code under Apache 2.0 with ported code under its own licences:
+[LICENSE](LICENSE), [NOTICE](NOTICE). The brand in [assets/brand](assets/brand/README.md) is not under that licence.
