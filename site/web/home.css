@@ -116,6 +116,7 @@ section[id] { scroll-margin-top: 72px; }
 .island-bar label { display: inline-flex; align-items: center; gap: 10px; color: var(--steel); font-size: 13px; font-weight: 500; }
 .island-bar select, .toggle { min-height: 44px; padding: 0 14px; background: var(--black); color: var(--white); border: 2px solid var(--white); font: 600 15px var(--sans); cursor: pointer; transition: translate 180ms var(--out); }
 .island-bar select:hover, .toggle:hover { border-color: var(--tube); }
+.toggle:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--white); color: var(--black); }
 .toggle:hover, .toggle:focus-visible { translate: -2px -2px; box-shadow: 2px 2px 0 var(--tube), 4px 4px 0 var(--graphite); }
 
 /* What's in the box: one tabbed island, then the rest as HTML. */

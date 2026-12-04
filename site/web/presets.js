@@ -1,7 +1,7 @@
 // Meet the presets (docs/site.md): a local preview page, not deployed. The design's motion (px/page.js), one island
 // per look, a compare island and the 0.6.1 widget gallery; every control only sets island attributes (islands.js).
 import { afterimage } from "./px/fx.js";
-import { appearanceToggles, page } from "./px/page.js";
+import { appearanceToggles, page, roving } from "./px/page.js";
 import { islands } from "./docs/islands.js";
 
 page("h1[data-tube], h2[data-tube], .home-top [data-tube]");
@@ -11,12 +11,10 @@ appearanceToggles();
 // Compare: one radio group picks the island's look.
 const compare = document.getElementById("compare-island");
 const radios = [...document.querySelectorAll("[data-compare]")];
-for (const radio of radios) {
-  radio.addEventListener("click", () => {
-    radios.forEach((r) => r.setAttribute("aria-checked", String(r === radio)));
-    compare.dataset.look = radio.dataset.compare;
-  });
-}
+roving(radios, (radio) => {
+  radios.forEach((r) => r.setAttribute("aria-checked", String(r === radio)));
+  compare.dataset.look = radio.dataset.compare;
+});
 
 // The gallery: each widget's own look select.
 for (const select of document.querySelectorAll("[data-look-for]")) {

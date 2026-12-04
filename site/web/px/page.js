@@ -39,11 +39,41 @@ export function page(twitchy) {
 export function appearanceToggles(scope = document) {
   for (const button of scope.querySelectorAll("[data-appearance-for]")) {
     const island = document.getElementById(button.dataset.appearanceFor);
+    // The label stays "Dark"; aria-pressed says whether it is on, as a toggle button should.
     button.addEventListener("click", () => {
       const on = button.getAttribute("aria-pressed") !== "true";
       button.setAttribute("aria-pressed", String(on));
-      button.textContent = on ? "Dark" : "Light";
       island.dataset.appearance = on ? "dark" : "light";
     });
   }
+}
+
+// Key → the index it moves to, from the focused one `i` of `n` (WAI-ARIA tabs and radio groups). Another key: a row.
+const MOVES = {
+  ArrowRight: (i, n) => (i + 1) % n,
+  ArrowDown: (i, n) => (i + 1) % n,
+  ArrowLeft: (i, n) => (i - 1 + n) % n,
+  ArrowUp: (i, n) => (i - 1 + n) % n,
+  Home: () => 0,
+  End: (_, n) => n - 1,
+};
+
+/** Roving focus for a tablist or radio group: only the chosen item is in Tab order; click, arrows, Home and End choose. */
+export function roving(items, choose) {
+  const pick = (item) => {
+    items.forEach((it) => { it.tabIndex = it === item ? 0 : -1; });
+    choose(item);
+  };
+  items.forEach((item, i) => {
+    item.tabIndex = i ? -1 : 0;
+    item.addEventListener("click", () => pick(item));
+    item.addEventListener("keydown", (e) => {
+      const move = MOVES[e.key];
+      if (!move) return;
+      e.preventDefault();
+      const next = items[move(i, items.length)];
+      next.focus();
+      pick(next);
+    });
+  });
 }

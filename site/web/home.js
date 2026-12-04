@@ -4,7 +4,7 @@
 import { blink, strikeAll } from "./px/flicker.js";
 import { afterimage, tear } from "./px/fx.js";
 import { hero } from "./px/hero.js";
-import { appearanceToggles, page } from "./px/page.js";
+import { appearanceToggles, page, roving } from "./px/page.js";
 import { islands } from "./docs/islands.js";
 
 const { drv, tube, tint } = page("h1 [data-tube], h2[data-tube], .home-top [data-tube], .plat-name");
@@ -70,26 +70,16 @@ const codeIsland = document.getElementById("code-island");
 document.getElementById("code-look").addEventListener("change", (e) => { codeIsland.dataset.look = e.target.value; });
 appearanceToggles();
 
-// What's in the box: tabs pick the island's demo (arrow keys move between them, as a tablist does).
+// What's in the box: tabs pick the island's demo (roving focus, as a tablist does).
 const tabs = [...document.querySelectorAll(".tabs [role=tab]")];
 const boxIsland = document.getElementById("box-island");
 const note = document.getElementById("box-note");
 const choose = (tab) => {
-  tabs.forEach((t) => { t.setAttribute("aria-selected", String(t === tab)); t.tabIndex = t === tab ? 0 : -1; });
+  tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
   boxIsland.setAttribute("aria-labelledby", tab.id);
   boxIsland.setAttribute("demo", tab.dataset.demo);
   afterimage(note);
   note.textContent = tab.dataset.note;
 };
-tabs.forEach((t, i) => {
-  t.tabIndex = i ? -1 : 0;
-  t.addEventListener("click", () => choose(t));
-  t.addEventListener("keydown", (e) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (!step) return;
-    const next = tabs[(i + step + tabs.length) % tabs.length];
-    next.focus();
-    choose(next);
-  });
-});
+roving(tabs, choose);
 document.documentElement.classList.add("px-ran"); // the inline fail-safe in the page waits for this
