@@ -5,3 +5,7 @@ Part of Parallax, built on GPUI (https://github.com/zed-industries/gpui), Apache
 Zed Industries, Inc. Parallax is not affiliated with or endorsed by Zed Industries.
 
 Each look that ports code adds its credit here, next to its LICENSE-* file.
+
+liquid27 takes values (sizes, colours, springs) from Flutter's cupertino library, Copyright 2014 The Flutter Authors,
+BSD 3-Clause License (LICENSE-FLUTTER), and glass rows from the owner's glass shader (private). Parallax is not
+affiliated with or endorsed by Google or the Flutter project.

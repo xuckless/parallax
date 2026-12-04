@@ -14,6 +14,7 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
+- `parallax-presets`: the liquid27 look (iOS 27, docs/presets-liquid27.md): UIKit's colours, Dynamic Type, Flutter's cupertino sizes, static glass rows from the owner's glass shader (private) for bars, sheets, menus, toasts and the control lens, a theme sheet for buttons, switch, slider and segmented control, and SwiftUI-style springs. The crate is now `Apache-2.0 AND BSD-3-Clause` (ships `LICENSE-FLUTTER`).
 - parallax-widgets parts (docs/widgets-parts.md): `Theme::parts` (`PartTokens`, every default keeps today's look) with tokens
   and part names for ink, press morph, switch thumb, check draw-in, track gap and stops, floating label, menu origin,
   focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's
