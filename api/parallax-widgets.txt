@@ -3407,6 +3407,7 @@ pub fn parallax_widgets::tab_bar::TabBar::new(impl core::convert::Into<gpui_shar
 pub fn parallax_widgets::tab_bar::TabBar::on_select(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::rail(self, bool) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::safe_area(self, bool) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::scrolls_under(self, &gpui::elements::div::ScrollHandle) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::selected(self, impl core::convert::Into<core::option::Option<usize>>) -> Self
 impl parallax_widgets::tab_bar::TabBar
 pub fn parallax_widgets::tab_bar::TabBar::motion(self, impl core::ops::function::Fn(parallax_widgets::tab_bar::TabBarMotion) -> parallax_widgets::tab_bar::TabBarMotion + 'static) -> Self
@@ -8282,6 +8283,7 @@ pub fn parallax_widgets::tab_bar::TabBar::new(impl core::convert::Into<gpui_shar
 pub fn parallax_widgets::tab_bar::TabBar::on_select(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::rail(self, bool) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::safe_area(self, bool) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::scrolls_under(self, &gpui::elements::div::ScrollHandle) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::selected(self, impl core::convert::Into<core::option::Option<usize>>) -> Self
 impl parallax_widgets::tab_bar::TabBar
 pub fn parallax_widgets::tab_bar::TabBar::motion(self, impl core::ops::function::Fn(parallax_widgets::tab_bar::TabBarMotion) -> parallax_widgets::tab_bar::TabBarMotion + 'static) -> Self
