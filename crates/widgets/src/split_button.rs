@@ -11,9 +11,10 @@
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    AbsoluteLength, Anchor, AnyElement, App, ClickEvent, ElementId, InteractiveElement as _,
+    IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::{
@@ -34,6 +35,36 @@ pub enum SplitButtonPart {
     Arrow,
     /// The line between the two.
     Separator,
+    /// The joined edges' corners: its rounding (`rounded`, or `rounded_t` and `rounded_b`) goes on the main
+    /// action's end corners and the arrow's start corners, mirrored in right to left, so a look never writes
+    /// physical corners. Square without a row; rows on `Main` or `Arrow` still beat it. Other styles on it are
+    /// ignored.
+    Joint,
+}
+
+type Corners = fn(crate::StateStyle, AbsoluteLength, AbsoluteLength) -> crate::StateStyle;
+
+/// The joined edges, (main action's, arrow's), per direction: the join is at the main action's end.
+fn joined_rows(
+    direction: LayoutDirection,
+    joint: &StyleRefinement,
+) -> (StyleSheet<ButtonPart>, StyleSheet<ButtonPart>) {
+    let start: Corners = |s, top, bottom| s.rounded_tl(top).rounded_bl(bottom);
+    let end: Corners = |s, top, bottom| s.rounded_tr(top).rounded_br(bottom);
+    let (main, arrow) = match direction {
+        LayoutDirection::Ltr => (end, start),
+        LayoutDirection::Rtl => (start, end),
+    };
+    let radii = &joint.corner_radii;
+    let square = AbsoluteLength::from(px(0.));
+    let top = radii.top_left.or(radii.top_right).unwrap_or(square);
+    let bottom = radii.bottom_left.or(radii.bottom_right).unwrap_or(square);
+    (
+        StyleSheet::default().part(ButtonPart::Surface, move |s| main(s, top, bottom)),
+        StyleSheet::default().part(ButtonPart::Surface, move |s| {
+            arrow(s, top, bottom).px(px(8.))
+        }),
+    )
 }
 
 /// A split button. Screen readers hear a group holding two buttons: the main action, named by its label, and the
@@ -149,18 +180,12 @@ impl RenderOnce for SplitButton {
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
         let foreground = self.variant.colors(&colors).foreground;
-        let rtl = LayoutDirection::global(cx).is_rtl();
-        // The joined edges lose their corners: the main action's end, the arrow's start.
-        let (main_edge, arrow_edge): (fn(_) -> _, fn(_) -> _) = match rtl {
-            false => (
-                |s: crate::StateStyle| s.rounded_tr(px(0.)).rounded_br(px(0.)),
-                |s: crate::StateStyle| s.rounded_tl(px(0.)).rounded_bl(px(0.)),
-            ),
-            true => (
-                |s: crate::StateStyle| s.rounded_tl(px(0.)).rounded_bl(px(0.)),
-                |s: crate::StateStyle| s.rounded_tr(px(0.)).rounded_br(px(0.)),
-            ),
-        };
+        let direction = LayoutDirection::global(cx);
+        let rtl = direction.is_rtl();
+        let (main_edge, arrow_edge) = joined_rows(
+            direction,
+            &parts.resolve(SplitButtonPart::Joint, &[] as &[State]),
+        );
         // Each button's own defaults, then the forwarded part rows over them.
         let joined = |defaults: StyleSheet<ButtonPart>, part| {
             defaults.then(&parts.forward(part, ButtonPart::Surface))
@@ -171,10 +196,7 @@ impl RenderOnce for SplitButton {
             .size(self.size)
             .disabled(self.disabled)
             .min_w(px(0.))
-            .parts(joined(
-                StyleSheet::default().part(ButtonPart::Surface, main_edge),
-                SplitButtonPart::Main,
-            ))
+            .parts(joined(main_edge, SplitButtonPart::Main))
             .when_some(self.label.clone(), |b, label| {
                 b.accessibility_label(label.clone()).label(label)
             })
@@ -189,10 +211,7 @@ impl RenderOnce for SplitButton {
             .disabled(self.disabled)
             .min_w(px(0.))
             .accessibility_label(self.dropdown_label)
-            .parts(joined(
-                StyleSheet::default().part(ButtonPart::Surface, move |s| arrow_edge(s).px(px(8.))),
-                SplitButtonPart::Arrow,
-            ))
+            .parts(joined(arrow_edge, SplitButtonPart::Arrow))
             .child(
                 triangle(Placement::Bottom, 0., foreground)
                     .w(px(8.))
