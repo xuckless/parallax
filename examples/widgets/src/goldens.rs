@@ -44,7 +44,11 @@ fn render(look: usize, appearance: Appearance) -> Image {
     let mut cx = a11y_table::headless::app(vec![font.as_slice().into()], "Noto Sans")
         .expect("a headless app");
     let row = *behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
-    let options = Options { look, appearance };
+    let options = Options {
+        look,
+        appearance,
+        page: None,
+    };
     cx.update(|cx| {
         launch(cx);
         options.theme(appearance, &row).set(cx);

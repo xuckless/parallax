@@ -1,5 +1,6 @@
 //! The demo's launch options (docs/examples-widgets.md): `--look <name>` and `--appearance <light|dark>`, so Gate 10's
-//! checks (docs/presets-checks.md) open it in a given theme. Desktop and iOS read the command line
+//! checks (docs/presets-checks.md) open it in a given theme, and `--page <name>` for one catalogue page
+//! (catalogue.rs) in place of the tabs. Desktop and iOS read the command line
 //! (`xcrun simctl launch … --look neutral`); the web reads the page's query (`?look=neutral&appearance=dark`, the
 //! same names); Android reads the Activity's `look` and `appearance` intent extras (`am start --es look neutral`).
 
@@ -13,11 +14,12 @@ pub use parallax_presets::LOOKS;
 pub const APPEARANCES: [(&str, Appearance); 2] =
     [("light", Appearance::Light), ("dark", Appearance::Dark)];
 
-/// What the demo opens in: a `LOOKS` row and an appearance.
+/// What the demo opens in: a `LOOKS` row, an appearance, and a catalogue page (a `catalogue::PAGES` row) or the tabs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Options {
     pub look: usize,
     pub appearance: Appearance,
+    pub page: Option<usize>,
 }
 
 impl Options {
@@ -33,6 +35,7 @@ pub fn parse<S: AsRef<str>>(args: &[S]) -> Result<Options, String> {
     let mut options = Options {
         look: 0,
         appearance: APPEARANCES[0].1,
+        page: None,
     };
     for pair in args.chunks(2) {
         let [flag, value] = pair else {
@@ -44,7 +47,15 @@ pub fn parse<S: AsRef<str>>(args: &[S]) -> Result<Options, String> {
                 options.appearance =
                     APPEARANCES[row(&APPEARANCES, value.as_ref(), "--appearance")?].1
             }
-            other => return Err(format!("unknown option {other} (--look, --appearance)")),
+            "--page" => {
+                let pages = crate::catalogue::PAGES.map(|p| (p.name, ()));
+                options.page = Some(row(&pages, value.as_ref(), "--page")?);
+            }
+            other => {
+                return Err(format!(
+                    "unknown option {other} (--look, --appearance, --page)"
+                ));
+            }
         }
     }
     Ok(options)
@@ -83,7 +94,17 @@ mod tests {
     type Want = Result<(&'static str, Appearance), &'static str>;
 
     /// (name, arguments, outcome). To extend: a row.
-    const ROWS: [(&str, &[&str], Want); 7] = [
+    const ROWS: [(&str, &[&str], Want); 9] = [
+        (
+            "a page",
+            &["--page", "toggles"],
+            Ok(("neutral", Appearance::Light)),
+        ),
+        (
+            "an unknown page",
+            &["--page", "gizmos"],
+            Err("--page gizmos: not one of buttons"),
+        ),
         ("defaults", &[], Ok(("neutral", Appearance::Light))),
         (
             "dark",

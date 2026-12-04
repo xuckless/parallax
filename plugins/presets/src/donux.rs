@@ -57,6 +57,8 @@ struct Palette {
     toast_bg: Paint,
     /// A floating sheet's and a bottom sheet's surface: the window colour (measured; an alert uses `dialog_bg`).
     sheet_bg: Paint,
+    /// AdwBanner's strip (measured).
+    banner_bg: Paint,
 }
 
 const LIGHT: Palette = Palette {
@@ -81,6 +83,7 @@ const LIGHT: Palette = Palette {
     knob: Paint(0xffffff, 1.),
     toast_bg: Paint(0x505053, 1.),
     sheet_bg: Paint(0xfafafb, 1.),
+    banner_bg: Paint(0xd5d5d7, 1.),
 };
 
 const DARK: Palette = Palette {
@@ -105,6 +108,7 @@ const DARK: Palette = Palette {
     knob: Paint(0xd2d2d2, 1.),
     toast_bg: Paint(0x505053, 1.),
     sheet_bg: Paint(0x222226, 1.),
+    banner_bg: Paint(0x3d3d42, 1.),
 };
 
 /// The nine accents the stylesheet ships (the portal's `accent-color` is one of them): background, and the
@@ -273,8 +277,8 @@ fn build(
 const TYPE_RAMP: [(f32, FontWeight, f32); 9] = [
     (26.547, FontWeight::EXTRA_BOLD, 1.24), // display: .title-1, 181%, 800
     (17.307, FontWeight::EXTRA_BOLD, 1.44), // title: an alert's heading (and .title-4's size), 800
-    (BODY_PX, FontWeight::NORMAL, 1.4),     // body: .body, 140% line height
-    (12.223, FontWeight::NORMAL, 1.23),     // body_small: a row's subtitle (`smaller`)
+    (BODY_PX, FontWeight::NORMAL, 1.23), // body: a plain label (rows, text); `.body`'s 1.4 is for paragraphs
+    (12.223, FontWeight::NORMAL, 1.23),  // body_small: a row's subtitle (`smaller`)
     (BODY_PX, FontWeight::NORMAL, 1.23), // label_large: a large control's label (buttons are bold by sheet)
     (BODY_PX, FontWeight::NORMAL, 1.23), // label: a plain label
     (12.026, FontWeight::BOLD, 1.25),    // label_small: .caption-heading, 82%, 700

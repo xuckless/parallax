@@ -6,10 +6,10 @@
 
 use parallax::gpui::{BoxShadow, FontWeight, Styled, point, px, rgba};
 use parallax::widgets::{
-    ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, ExpanderPart, LevelBarPart,
-    ListPart, ListStyle, MenuPart, Placement, PopoverPart, Presentation, ProgressPart,
-    ScrollbarPart, SegmentedPart, SelectPart, SliderPart, State, TabsPart, ThemeStyles, ToastPart,
-    TogglePart, TooltipPart, text_field::TextFieldPart,
+    BannerPart, ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, ExpanderPart,
+    LevelBarPart, ListPart, ListStyle, MenuPart, Placement, PopoverPart, Presentation,
+    ProgressPart, ScrollbarPart, SegmentedPart, SelectPart, SliderPart, State, TabsPart,
+    ThemeStyles, ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
 };
 
 use super::{ALERT_RADIUS, BUTTON_RADIUS, POPOVER_RADIUS, Palette, WINDOW_RADIUS};
@@ -204,10 +204,13 @@ pub(super) fn styles(p: &Palette, colors: &ColorTokens) -> ThemeStyles {
             .py(px(6.))
             .text_color(white)
     });
-    // A capsule 46 high, white text (measured).
-    s.toast = s.toast.part(ToastPart::Surface, |s| {
-        s.rounded_full().min_h(px(46.)).text_color(white)
-    });
+    // A capsule 46 high, its title bold and white (measured).
+    s.toast = s
+        .toast
+        .part(ToastPart::Surface, |s| {
+            s.rounded_full().min_h(px(46.)).text_color(white)
+        })
+        .part(ToastPart::Title, |s| s.font_weight(FontWeight::BOLD));
     // A tab is 34 high, its selection the foreground at 10% with the view switcher's radius 9 (measured).
     s.tabs = s.tabs.part(TabsPart::Tab, |s| s.rounded(px(BUTTON_RADIUS)));
     // AdwToggleGroup: the button fill, radius 9; the active toggle ffffff / white 20% (measured 616163 over the
@@ -237,6 +240,15 @@ pub(super) fn styles(p: &Palette, colors: &ColorTokens) -> ThemeStyles {
         .expander
         .part(ExpanderPart::Header, |s| s.min_h(px(54.)).rounded(px(12.)))
         .part(ExpanderPart::Content, |s| s.bg(p.card_bg.hsla()));
+    // AdwBanner: a grey strip (not the accent), its title bold and centred, the button 6 in from the edge.
+    s.banner = s
+        .banner
+        .part(BannerPart::Strip, |s| {
+            s.bg(p.banner_bg.hsla())
+                .text_color(colors.foreground)
+                .p(px(6.))
+        })
+        .part(BannerPart::Title, |s| s.font_weight(FontWeight::BOLD));
     s.level_bar = s
         .level_bar
         .part(LevelBarPart::Trough, |s| s.rounded_full())

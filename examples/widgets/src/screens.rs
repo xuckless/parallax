@@ -164,6 +164,8 @@ pub struct Screens {
     pub(crate) materials: crate::materials::Materials,
     /// Gallery: every widget's static states (gallery.rs).
     pub(crate) gallery: crate::gallery::Gallery,
+    /// The catalogue's pages (`--page`).
+    pub(crate) catalogue: crate::catalogue::Catalogue,
 }
 
 impl Screens {
@@ -279,6 +281,7 @@ impl Screens {
             color: crate::color::Color::new(cx),
             materials: crate::materials::Materials::new(cx),
             gallery: crate::gallery::Gallery::new(cx),
+            catalogue: crate::catalogue::Catalogue::new(window, cx),
         }
     }
 }
