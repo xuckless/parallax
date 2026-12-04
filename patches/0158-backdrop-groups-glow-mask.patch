@@ -23,10 +23,11 @@ Why a patch: the material, the scene's ordering and the three renderers' backdro
 0150 to 0153). New code sits in the files those patches added; upstream files get small hooks (`Style::paint`,
 `Window`, the paint transform).
 
-Needs patches 0150 to 0154. Upstream: not filed (patch rule 14). Docs: docs/material-groups.md.
+Needs patches 0150 to 0155 (each member keeps its corner shape). Upstream: not filed (patch rule 14). Docs:
+docs/material-groups.md.
 
 diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
-index d05f9e0..a5b25d4 100644
+index 50128e4..ad928bd 100644
 --- a/gpui-pre-apple/src/material.metal
 +++ b/gpui-pre-apple/src/material.metal
 @@ -1,5 +1,5 @@
@@ -141,8 +142,8 @@ index d05f9e0..a5b25d4 100644
 +                               min(backdrop.group.members, BACKDROP_MAX_GROUP_MEMBERS)};
  }
  
- // Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra.
-@@ -154,21 +203,77 @@ fragment float4 backdrop_material_fragment(
+ // Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra. A continuous corner
+@@ -158,22 +207,77 @@ fragment float4 backdrop_material_fragment(
      constant BackdropUniforms *u [[buffer(BackdropInputIndex_Uniforms)]],
      texture2d<float> pyramid [[texture(BackdropInputIndex_Pyramid)]]) {
    BackdropInstance backdrop = backdrops[input.backdrop_id];
@@ -155,7 +156,8 @@ index d05f9e0..a5b25d4 100644
    float2 p = input.position.xy;
 -  float2 half_size = float2(backdrop.bounds.size.width, backdrop.bounds.size.height) * .5;
 -  float2 local = p - float2(backdrop.bounds.origin.x, backdrop.bounds.origin.y) - half_size;
--  float3 dg = backdrop_sdg_box(local, half_size, pick_corner_radius(local, backdrop.corner_radii));
+-  float3 dg = backdrop_sdg_box(local, half_size, pick_corner_radius(local, backdrop.corner_radii),
+-                              backdrop.corner_shape);
 -  float d = dg.x;
 -  float2 g = dg.yz;
 +
@@ -174,7 +176,7 @@ index d05f9e0..a5b25d4 100644
 +    float2 half_size = shape.bounds.zw * .5;
 +    float2 local = p - shape.bounds.xy - half_size;
 +    Corners_ScaledPixels radii = {shape.radii.x, shape.radii.y, shape.radii.z, shape.radii.w};
-+    float3 dg = backdrop_sdg_box(local, half_size, pick_corner_radius(local, radii));
++    float3 dg = backdrop_sdg_box(local, half_size, pick_corner_radius(local, radii), member.corner_shape);
 +    BackdropMaterialRows mm = member.material;
 +    float2 origin = float2(member.bounds.origin.x, member.bounds.origin.y);
 +    float4 glow = float4(mm.glow);
@@ -231,7 +233,7 @@ index d05f9e0..a5b25d4 100644
    float2 o_r = 0., o_g = 0., o_b = 0.;
    float dim = 0.;
    float3 add = 0.;
-@@ -176,7 +281,7 @@ fragment float4 backdrop_material_fragment(
+@@ -181,7 +285,7 @@ fragment float4 backdrop_material_fragment(
      // Height profile across the bezel, flat beyond it. A circular arc meets the flat top abruptly and bends light
      // across its whole width. A squircle, y = (1 - (1 - x)^4)^(1/4), stays nearly flat for most of the bezel and
      // turns only at the very edge, so the lensing reads as a thin line.
@@ -240,7 +242,7 @@ index d05f9e0..a5b25d4 100644
      float root = sqrt(kk * kk - w * w), sq = pow(max(1. - w * w * w * w, 1e-4), .25);
      float hgt = bz * mix(root - sqrt(kk * kk - 1.), sq, soft);
      float2 tilt = g * mix(w / root, min(w * w * w / (sq * sq * sq), 6.), soft) * step(t, .9999);
-@@ -201,6 +306,10 @@ fragment float4 backdrop_material_fragment(
+@@ -206,6 +310,10 @@ fragment float4 backdrop_material_fragment(
      float rim = max(1. - n.z, 0.), fresnel = rim * rim * rim * .3;
      add = float3(shine * (sp * mix(.9, .22, soft) + line * .55 + fresnel * mix(1., .35, soft)));
    }
@@ -251,7 +253,7 @@ index d05f9e0..a5b25d4 100644
  
    float3 c;
    if (all(o_r == o_b)) {
-@@ -211,7 +320,6 @@ fragment float4 backdrop_material_fragment(
+@@ -216,7 +324,6 @@ fragment float4 backdrop_material_fragment(
                 backdrop_back(pyramid, u, p + o_b, frost, grain, p).b);
    }
    // Finish: saturation, then the tint's brightness (an acrylic's luminosity), milk, stain and the dark rim.
@@ -294,7 +296,7 @@ index 8add41e..373306d 100644
  }
  
 diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
-index a8c7372..1bb0f6b 100644
+index bf0df52..9e55072 100644
 --- a/gpui-pre-wgpu/src/shaders_material.wgsl
 +++ b/gpui-pre-wgpu/src/shaders_material.wgsl
 @@ -1,44 +1,36 @@
@@ -370,7 +372,7 @@ index a8c7372..1bb0f6b 100644
  
  // Where the pyramid sits in the frame and how much of it holds the capture. For the build mode it describes the
  // level read.
-@@ -62,74 +54,68 @@ const MATERIAL_TIER_FULL: u32 = 2u;
+@@ -62,75 +54,68 @@ const MATERIAL_TIER_FULL: u32 = 2u;
  // The light every pane shares (the source's default `lightDir`).
  const LIGHT_DIRECTION: vec2<f32> = vec2<f32>(-0.5, -0.86);
  const LUMA: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
@@ -388,7 +390,8 @@ index a8c7372..1bb0f6b 100644
 -    @location(4) @interpolate(flat) show: vec4<f32>,
 -    @location(5) @interpolate(flat) finish: vec4<f32>,
 -    @location(6) @interpolate(flat) tint: vec4<f32>,
--    @location(7) @interpolate(flat) tier: u32,
+-    // The tier in the low half, the corner shape in the high half, as `Backdrop` holds them.
+-    @location(7) @interpolate(flat) tier_shape: u32,
 +// Four words of a record from an even word: both transports hand over the records as 16-byte texels
 +// (`backdrop_texel`), and a record starts on a texel or half way into one.
 +fn backdrop_words(instance: u32, row: u32) -> vec4<u32> {
@@ -487,20 +490,20 @@ index a8c7372..1bb0f6b 100644
 -    out.show = row(backdrop.show);
 -    out.finish = row(backdrop.finish);
 -    out.tint = hsla_to_rgba(backdrop.tint);
--    out.tier = backdrop.tier_shape & 0xffffu;
+-    out.tier_shape = backdrop.tier_shape;
 +    out.group = vec3<u32>(instance_id - group.z, min(group.w, MAX_GROUP_MEMBERS), instance_id);
 +    out.merge = merge;
 +    out.tier = head.y & 0xffffu;
      return out;
  }
  
-@@ -201,34 +187,108 @@ fn back(q: vec2<f32>, blur: f32, grain: f32, px: vec2<f32>) -> vec3<f32> {
+@@ -206,47 +191,117 @@ fn back(q: vec2<f32>, blur: f32, grain: f32, px: vec2<f32>) -> vec3<f32> {
  @fragment
  fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
      let p = input.position.xy;
 -    let local = p - input.rect.xy;
 -    let radius = pick_corner_radius(local, Corners(input.radii.x, input.radii.y, input.radii.z, input.radii.w));
--    let dg = sdg_box(local, input.rect.zw, radius);
+-    let dg = sdg_box(local, input.rect.zw, radius, input.tier_shape >> 16u);
 -    let d = dg.x;
 -    let g = dg.yz;
 +    let first = input.group.x;
@@ -528,7 +531,7 @@ index a8c7372..1bb0f6b 100644
 +        let half_size = shape.bounds.zw * 0.5;
 +        let local = p - shape.bounds.xy - half_size;
 +        let radius = pick_corner_radius(local, Corners(shape.radii.x, shape.radii.y, shape.radii.z, shape.radii.w));
-+        let dg = sdg_box(local, half_size, radius);
++        let dg = sdg_box(local, half_size, radius, backdrop_words(j, ROW_HEAD).y >> 16u);
 +        let origin = backdrop_row(j, ROW_BOUNDS).xy;
 +        let glow = backdrop_row(j, ROW_GLOW);
 +        let r = p - origin - glow.xy;
@@ -625,7 +628,10 @@ index a8c7372..1bb0f6b 100644
      var offset_r = vec2<f32>(0.0);
      var offset_g = vec2<f32>(0.0);
      var offset_b = vec2<f32>(0.0);
-@@ -238,10 +298,6 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+     var dim = 0.0;
+     var add = vec3<f32>(0.0);
+-    if ((input.tier_shape & 0xffffu) == MATERIAL_TIER_FULL) {
++    if (input.tier == MATERIAL_TIER_FULL) {
          // Height profile across the bezel, flat beyond it. A circular arc meets the flat top abruptly and bends
          // light across its whole width. A squircle, y = (1 - (1 - x)^4)^(1/4), stays nearly flat for most of the
          // bezel and turns only at the very edge, so the lensing reads as a thin line.
@@ -636,7 +642,7 @@ index a8c7372..1bb0f6b 100644
          let kk = max(curve, 1.002);
          let root = sqrt(kk * kk - u * u);
          let sq = pow(max(1.0 - u * u * u * u, 1e-4), 0.25);
-@@ -275,6 +331,10 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+@@ -280,6 +335,10 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
          let fresnel = rim * rim * rim * 0.3;
          add = vec3<f32>(shine * (sp * mix(0.9, 0.22, soft) + line * 0.55 + fresnel * mix(1.0, 0.35, soft)));
      }
@@ -659,7 +665,7 @@ index bbd2fce..1d58371 100644
  @group(1) @binding(0) var<storage, read> b_backdrop_texels: array<vec4<u32>>;
  
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
-index c34d559..ff20a11 100644
+index 2e93703..f963850 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
 @@ -182,9 +182,9 @@ fn backdrop_shaders_are_valid_wgsl() {
@@ -675,25 +681,28 @@ index c34d559..ff20a11 100644
  }
  
  #[test]
-@@ -240,7 +240,7 @@ fn gpu_tier_rows() {
+@@ -240,8 +240,9 @@ fn gpu_tier_rows() {
      }
  }
  
--/// Measures GPU time per 1080p frame with 0, 1 and 10 glass panes, capturing every frame and reusing (docs/material-wgpu.md,
-+/// Measures GPU time per 1080p frame with 0, 1, 4 and 10 glass panes, and 4 in one group (patch 0158), capturing every frame and reusing (docs/material-wgpu.md,
- /// "Numbers"). GPU time is the wait from submission to completion, averaged over 120 frames after 20 warm-up frames.
+-/// Measures GPU time per 1080p frame with 0, 1 and 10 glass panes, capturing every frame and reusing, and of 40
+-/// rounded quads over their shadows, per corner shape (docs/material-wgpu.md, "Numbers"). GPU time is the wait from submission to completion, averaged over 120 frames after 20 warm-up frames.
++/// Measures GPU time per 1080p frame with 0, 1, 4 and 10 glass panes, and 4 in one group (patch 0158), capturing every
++/// frame and reusing, and of 40 rounded quads over their shadows, per corner shape (docs/material-wgpu.md,
++/// "Numbers"). GPU time is the wait from submission to completion, averaged over 120 frames after 20 warm-up frames.
  /// Run with `scripts/patch-test.sh backdrop_frame_times --ignored --nocapture`.
  #[cfg(target_os = "linux")]
-@@ -252,7 +252,7 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
+ #[test]
+@@ -252,7 +253,7 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
          width: DevicePixels(1920),
          height: DevicePixels(1080),
      };
--    let panes = |count: usize| -> Vec<gpui::PaintBackdrop> {
-+    let panes = |count: usize, merge: Option<f32>| -> Vec<gpui::PaintBackdrop> {
+-    let panes = |count: usize, corner_shape: CornerShape| -> Vec<gpui::PaintBackdrop> {
++    let panes = |count: usize, corner_shape: CornerShape, merge: Option<f32>| -> Vec<gpui::PaintBackdrop> {
          let mut pane = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
+         pane.corner_shape = corner_shape;
          pane.content_mask.bounds = Bounds::new(
-             gpui::point(0.0.into(), 0.0.into()),
-@@ -276,6 +276,15 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
+@@ -277,6 +278,15 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
                          ),
                          gpui::size(320.0.into(), 360.0.into()),
                      ),
@@ -709,34 +718,40 @@ index c34d559..ff20a11 100644
                      ..pane
                  })
                  .collect(),
-@@ -311,15 +320,19 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
-         "adapter: {} ({:?})",
+@@ -348,18 +358,23 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
          renderer.core.adapter_info.name, renderer.core.adapter_info.backend
      );
--    // (row name, panes, the marker changes every frame so every batch captures)
--    for (name, count, capture) in [
--        ("no glass", 0, true),
--        ("1 pane, capturing", 1, true),
--        ("1 pane, reusing", 1, false),
--        ("10 panes, capturing", 10, true),
--        ("10 panes, reusing", 10, false),
-+    // (row name, panes, merge of their group, the marker changes every frame so every batch captures)
-+    for (name, count, merge, capture) in [
-+        ("no glass", 0, None, true),
-+        ("1 pane, capturing", 1, None, true),
-+        ("1 pane, reusing", 1, None, false),
-+        ("4 panes, capturing", 4, None, true),
-+        ("4 panes, reusing", 4, None, false),
-+        ("4 panes in a group, capturing", 4, Some(24.0), true),
-+        ("4 panes in a group, reusing", 4, Some(24.0), false),
-+        ("10 panes, capturing", 10, None, true),
-+        ("10 panes, reusing", 10, None, false),
-     ] {
--        let panes = panes(count);
-+        let panes = panes(count, merge);
-         let scenes = [scene(&panes, 0), scene(&panes, 1)];
-         let mut gpu = 0.0;
-         for frame_index in 0..140 {
+     use CornerShape::{Circular, Continuous};
+-    // (row name, panes, the marker changes every frame so every batch captures, the panes' corner shape)
++    // (row name, panes, the marker changes every frame so every batch captures, the panes' corner shape, the merge
++    // of their group)
+     let glass = [
+-        ("no glass", 0, true, Circular),
+-        ("1 pane, capturing", 1, true, Circular),
+-        ("1 pane, reusing", 1, false, Circular),
+-        ("10 panes, capturing", 10, true, Circular),
+-        ("10 panes, reusing", 10, false, Circular),
+-        ("10 continuous panes, capturing", 10, true, Continuous),
+-        ("10 continuous panes, reusing", 10, false, Continuous),
++        ("no glass", 0, true, Circular, None),
++        ("1 pane, capturing", 1, true, Circular, None),
++        ("1 pane, reusing", 1, false, Circular, None),
++        ("4 panes, capturing", 4, true, Circular, None),
++        ("4 panes, reusing", 4, false, Circular, None),
++        ("4 panes in a group, capturing", 4, true, Circular, Some(24.0)),
++        ("4 panes in a group, reusing", 4, false, Circular, Some(24.0)),
++        ("10 panes, capturing", 10, true, Circular, None),
++        ("10 panes, reusing", 10, false, Circular, None),
++        ("10 continuous panes, capturing", 10, true, Continuous, None),
++        ("10 continuous panes, reusing", 10, false, Continuous, None),
+     ]
+-    .map(|(name, count, capture, corner_shape)| {
+-        let panes = panes(count, corner_shape);
++    .map(|(name, count, capture, corner_shape, merge)| {
++        let panes = panes(count, corner_shape, merge);
+         (name, [scene(&panes, 0), scene(&panes, 1)], capture)
+     });
+     // (row name, corner shape)
 diff --git a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
 index cdc5ef9..0a841d8 100644
 --- a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
@@ -762,7 +777,7 @@ index 1c7a79b..62cd04e 100644
  }
  
 diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
-index abd57bb..966a4d9 100644
+index a9e7a6f..815bb64 100644
 --- a/gpui-pre-windows/src/material.hlsl
 +++ b/gpui-pre-windows/src/material.hlsl
 @@ -6,11 +6,13 @@
@@ -843,7 +858,7 @@ index abd57bb..966a4d9 100644
  
  /*
  **
-@@ -153,37 +189,120 @@ float3 glass_back(float2 q, float blur, float grain, float2 px) {
+@@ -157,38 +193,121 @@ float3 glass_back(float2 q, float blur, float grain, float2 px) {
  struct BackdropFragmentInput {
      float4 position: SV_Position;
      nointerpolation uint backdrop_id: TEXCOORD0;
@@ -884,7 +899,8 @@ index abd57bb..966a4d9 100644
      float2 p = input.position.xy;
 -    float2 half_size = backdrop.bounds.size * 0.5;
 -    float2 local = p - (backdrop.bounds.origin + half_size);
--    float3 dg = glass_box(local, half_size, pick_corner_radius(local, backdrop.corner_radii));
+-    float3 dg = glass_box(local, half_size, pick_corner_radius(local, backdrop.corner_radii),
+-                          backdrop.tier_and_corner_shape >> 16u);
 -    float d = dg.x;
 -    float2 g = dg.yz;
 +
@@ -911,7 +927,8 @@ index abd57bb..966a4d9 100644
 +        radii.top_right = shape.radii.y;
 +        radii.bottom_right = shape.radii.z;
 +        radii.bottom_left = shape.radii.w;
-+        float3 dg = glass_box(local, half_size, pick_corner_radius(local, radii));
++        float3 dg = glass_box(local, half_size, pick_corner_radius(local, radii),
++            member.tier_and_corner_shape >> 16u);
 +        float2 r = p - member.bounds.origin - member.material.glow.xy;
 +        float glow_radius = member.material.glow.z;
 +        bloom += member.material.glow.w * exp(-dot(r, r) / (2.0 * max(glow_radius * glow_radius, 1.0)));
@@ -973,7 +990,7 @@ index abd57bb..966a4d9 100644
      float2 o_r = float2(0.0, 0.0);
      float2 o_g = float2(0.0, 0.0);
      float2 o_b = float2(0.0, 0.0);
-@@ -194,10 +313,6 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+@@ -199,10 +318,6 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
          // across its whole width. A squircle, y = (1 - (1 - x)^4)^(1/4), stays nearly flat for most of the bezel and
          // turns only at the very edge, so the lensing reads as a thin line. That is the profile system glass uses.
          float soft = m.shape.w;
@@ -984,7 +1001,7 @@ index abd57bb..966a4d9 100644
          float kk = max(m.shape.y, 1.002);
          float root = sqrt(kk * kk - u * u);
          float sq = pow(max(1.0 - u * u * u * u, 1e-4), 0.25);
-@@ -234,6 +349,11 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+@@ -239,6 +354,11 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
          add = m.surface.z * (sp * lerp(0.9, 0.22, soft) + line_light * 0.55 + fres * lerp(1.0, 0.35, soft));
      }
  
@@ -996,7 +1013,7 @@ index abd57bb..966a4d9 100644
      float blur = m.optics.w;
      float grain = m.surface.x;
      float3 c;
-@@ -245,11 +365,10 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+@@ -250,11 +370,10 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
      }
  
      // Finish: saturation, then the tint's brightness (an acrylic's luminosity), milk, stain and the dark rim.
@@ -1010,7 +1027,7 @@ index abd57bb..966a4d9 100644
      return float4(c, cov * m.surface.w);
  }
 diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
-index 665c707..a1127ed 100644
+index d73c385..8fc0003 100644
 --- a/gpui-pre/src/material.rs
 +++ b/gpui-pre/src/material.rs
 @@ -4,9 +4,13 @@
@@ -1181,7 +1198,7 @@ index 665c707..a1127ed 100644
              ..self
          }
      }
-@@ -244,6 +354,104 @@ pub fn tier(gpu: GpuTier, reduce_transparency: bool, cap: MaterialTier) -> Mater
+@@ -248,6 +358,104 @@ pub fn tier(gpu: GpuTier, reduce_transparency: bool, cap: MaterialTier) -> Mater
          .fold(MaterialTier::Full, Ord::min)
  }
  
@@ -1286,7 +1303,7 @@ index 665c707..a1127ed 100644
  /// A backdrop material in the scene: the renderer draws `material` from what it drew before it in `bounds`.
  ///
  /// The scene never holds a Solid one: it inserts that as its fallback quad.
-@@ -262,8 +470,10 @@ pub struct PaintBackdrop {
+@@ -266,8 +474,10 @@ pub struct PaintBackdrop {
      pub content_mask: ContentMask<ScaledPixels>,
      /// The radii of its corners.
      pub corner_radii: Corners<ScaledPixels>,
@@ -1298,7 +1315,7 @@ index 665c707..a1127ed 100644
  }
  
  impl From<PaintBackdrop> for Primitive {
-@@ -273,19 +483,68 @@ impl From<PaintBackdrop> for Primitive {
+@@ -277,19 +487,68 @@ impl From<PaintBackdrop> for Primitive {
  }
  
  impl PaintBackdrop {
@@ -1371,7 +1388,7 @@ index 665c707..a1127ed 100644
              corner_shape: self.corner_shape,
              border_widths: Edges::default(),
              ..Quad::default()
-@@ -407,36 +666,265 @@ mod tests {
+@@ -411,36 +670,265 @@ mod tests {
      }
  
      #[test]
@@ -1655,7 +1672,7 @@ index 665c707..a1127ed 100644
  
      /// A 20 px element with the house glass behind it, at an opacity.
 diff --git a/gpui-pre/src/material_goldens.rs b/gpui-pre/src/material_goldens.rs
-index bc5d2e5..fccc078 100644
+index 2342cb7..33d3e59 100644
 --- a/gpui-pre/src/material_goldens.rs
 +++ b/gpui-pre/src/material_goldens.rs
 @@ -80,6 +80,7 @@ pub fn golden_backdrop(material: BackdropMaterial, tier: MaterialTier) -> PaintB
@@ -1666,7 +1683,7 @@ index bc5d2e5..fccc078 100644
      }
  }
  
-@@ -108,7 +109,17 @@ pub fn golden_rows() -> Vec<(&'static str, Scene)> {
+@@ -168,7 +169,17 @@ pub fn golden_rows() -> Vec<(&'static str, Scene)> {
      use MaterialTier::{Blur, Full};
      let tint_dark = hsla(0.62, 0.5, 0.12, 1.);
      let tint_warm = hsla(0.08, 0.9, 0.6, 1.);
@@ -1685,7 +1702,7 @@ index bc5d2e5..fccc078 100644
          ("frost", BackdropMaterial::frosted(12.), Full),
          ("clear", BackdropMaterial::clear(), Full),
          (
-@@ -151,6 +162,38 @@ pub fn golden_rows() -> Vec<(&'static str, Scene)> {
+@@ -211,6 +222,38 @@ pub fn golden_rows() -> Vec<(&'static str, Scene)> {
          ("glass", BackdropMaterial::glass(), Full),
          ("glass-blur-tier", BackdropMaterial::glass(), Blur),
          ("corners", BackdropMaterial::glass(), Full),
@@ -1724,8 +1741,8 @@ index bc5d2e5..fccc078 100644
      ];
      let mut scenes: Vec<(&'static str, Scene)> = rows
          .into_iter()
-@@ -175,9 +218,28 @@ pub fn golden_rows() -> Vec<(&'static str, Scene)> {
-             &[golden_quad_above()],
+@@ -284,9 +327,28 @@ pub fn golden_rows() -> Vec<(&'static str, Scene)> {
+             )],
          ),
      ));
 +    scenes.push(("group-merge", golden_group_scene(10.)));
@@ -1753,19 +1770,23 @@ index bc5d2e5..fccc078 100644
  /// How far a render is from its golden.
  #[derive(Clone, Copy, Debug, PartialEq)]
  pub struct GoldenDiff {
-@@ -302,9 +364,13 @@ mod tests {
+@@ -411,12 +473,15 @@ mod tests {
      }
  
      #[test]
--    fn every_golden_row_holds_one_backdrop() {
-+    fn every_golden_row_draws_its_glass_in_one_batch() {
+-    fn every_material_row_holds_one_backdrop() {
+-        // The corner rows draw quads and shadows only; every other row is one pane.
++    fn every_material_row_draws_its_glass_in_one_batch() {
++        // The corner rows draw quads and shadows only; every other row's glass is one batch.
+         let corner_rows = ["continuous-quad", "continuous-shadow"];
          for (name, scene) in golden_rows() {
--            assert_eq!(scene.backdrops.len(), 1, "{name}");
+-            let expected = usize::from(!corner_rows.contains(&name));
+-            assert_eq!(scene.backdrops.len(), expected, "{name}");
 +            let batches = scene
 +                .batches()
 +                .filter(|batch| matches!(batch, crate::PrimitiveBatch::Backdrops(_)))
 +                .count();
-+            assert_eq!(batches, 1, "{name}");
++            assert_eq!(batches, usize::from(!corner_rows.contains(&name)), "{name}");
          }
      }
  }
@@ -1932,7 +1953,7 @@ index a5a8f1f..8831dd4 100644
          for (name, paints, expected) in rows {
              let mut scene = Scene::default();
 diff --git a/gpui-pre/src/style.rs b/gpui-pre/src/style.rs
-index 85bed0c..89c857e 100644
+index 44ad93d..a41b696 100644
 --- a/gpui-pre/src/style.rs
 +++ b/gpui-pre/src/style.rs
 @@ -295,6 +295,10 @@ pub struct Style {
@@ -1948,7 +1969,7 @@ index 85bed0c..89c857e 100644
  
 @@ -753,7 +757,9 @@ impl Style {
  
-         window.paint_inset_shadows(bounds, corner_radii, &self.box_shadow);
+         window.paint_inset_shadows(bounds, corner_radii, self.corner_shape, &self.box_shadow);
  
 -        continuation(window, cx);
 +        window.with_backdrop_group(bounds, self.backdrop_group, |window| {
@@ -1984,7 +2005,7 @@ index 0b4ebc2..295c2f2 100644
      fn text_style(&mut self) -> &mut TextStyleRefinement {
          let style: &mut StyleRefinement = self.style();
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index e369d11..0da75a0 100644
+index 84155b1..57af40f 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -28,7 +28,9 @@ use crate::{
@@ -2015,7 +2036,7 @@ index e369d11..0da75a0 100644
              requested_autoscroll: None,
              last_text_input_configuration: None,
              focused_text_input: None,
-@@ -5861,6 +5866,7 @@ impl Window {
+@@ -5866,6 +5871,7 @@ impl Window {
                      material: material
                          .opacity(material.opacity * opacity)
                          .scale(scale_factor),
@@ -2023,7 +2044,7 @@ index e369d11..0da75a0 100644
                  })
              }
              Backdrop::Custom(material) => {
-@@ -5881,6 +5887,29 @@ impl Window {
+@@ -5886,6 +5892,29 @@ impl Window {
          }
      }
  

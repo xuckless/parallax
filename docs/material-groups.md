@@ -14,7 +14,8 @@ div().backdrop_group(px(12.)).child(button_a).child(button_b)   // children with
 
 - `Styled::backdrop_group(merge)` (or `Window::with_backdrop_group(bounds, Some(merge), f)` in a custom element)
   puts every backdrop its children paint in one `BackdropGroup`. Members closer than about `merge` flow together:
-  one surface, one finish (distances, gradients and materials are blended by the same weights).
+  one surface, one finish (distances, gradients and materials are blended by the same weights). Each member keeps
+  its own corner radii and shape ([corner-shapes.md](corner-shapes.md)).
 - **Order:** every member takes the draw order its first member took over the whole group element's bounds. So the
   group is one batch (one capture of its reach, one pyramid, one instanced draw), and it is drawn beneath whatever
   the group's children paint after its first member: labels, icons, and also a later member's box shadow. Give the

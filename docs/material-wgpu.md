@@ -45,6 +45,9 @@ something under every pane changes each frame; reusing: nothing does.
 | NVIDIA RTX 5060, Vulkan | 0.081 ms | 0.137 / 0.092 ms | 0.200 / 0.159 ms | ≈ 0.012–0.056 ms |
 | lavapipe (CPU), Vulkan | 1.82 ms | 10.3 / 3.6 ms | 15.9 / 11.6 ms | ≈ 1.4–8.5 ms |
 
+The same test times continuous-cornered panes and 40 bordered quads over their shadows per corner shape:
+[corner-shapes.md](corner-shapes.md#cost).
+
 Groups (patch 0158, same run, NVIDIA, capturing / reusing; 320 × 360 px panes 50 px apart): 4 separate panes
 0.201 / 0.167 ms, the same 4 in one group merging within 24 px 0.264 / 0.223 ms (each member's draw grows by
 merge × ln 4 and evaluates all four). That run's 1 pane was 0.153 / 0.125 ms: one code path reads every member from
