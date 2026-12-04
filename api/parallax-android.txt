@@ -57,6 +57,7 @@ impl core::marker::StructuralPartialEq for parallax_android::TouchForwarding
 pub fn parallax_android::commit_saved_file(&gpui::window::Window, &std::path::Path) -> core::result::Result<(), parallax_android::Error>
 pub fn parallax_android::forward_touches(&gpui::window::Window, &jni::wrapper::objects::jobject::JObject<'_>, parallax_android::TouchForwarding) -> core::result::Result<(), parallax_android::Error>
 pub fn parallax_android::in_surface<'local>(&mut jni::wrapper::jnienv::JNIEnv<'local>, &jni::wrapper::objects::jobject::JObject<'_>) -> core::result::Result<jni::wrapper::objects::jobject::JObject<'local>, parallax_android::Error>
+pub fn parallax_android::launch_args() -> core::result::Result<alloc::vec::Vec<alloc::string::String>, parallax_android::Error>
 pub fn parallax_android::share_text(&str) -> core::result::Result<(), parallax_android::Error>
 pub fn parallax_android::touch_slop() -> core::option::Option<gpui::geometry::Pixels>
 pub fn parallax_android::with_activity<R>(&gpui::window::Window, impl core::ops::function::FnOnce(&mut jni::wrapper::jnienv::JNIEnv<'_>, &jni::wrapper::objects::jobject::JObject<'_>) -> R) -> core::result::Result<R, parallax_android::Error>
