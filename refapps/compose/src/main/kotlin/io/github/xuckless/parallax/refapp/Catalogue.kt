@@ -299,7 +299,7 @@ fun SearchPage() = Page("page-search") {
 fun ExpressivePage() = Page("page-expressive") {
     val labels = listOf("Day", "Week", "Month")
     var picked by remember { mutableStateOf(0) }
-    Row(Modifier.tagged("m3-button-group"), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+    Row(Modifier.tagged("m3-button-group"), horizontalArrangement = ButtonGroupDefaults.HorizontalArrangement) {
         labels.forEachIndexed { index, label ->
             ToggleButton(
                 checked = picked == index,
