@@ -77,6 +77,8 @@ pub struct ThemeStyles {
     pub avatar: StyleSheet<AvatarPart>,
     /// [`Badge`](crate::Badge).
     pub badge: StyleSheet<BadgePart>,
+    /// [`Banner`](crate::Banner).
+    pub banner: StyleSheet<crate::BannerPart>,
     /// [`Button`](crate::Button), by [`ButtonVariant`].
     pub button: VariantSheet<ButtonVariant, ButtonPart>,
     /// [`Calendar`](crate::Calendar).

@@ -13,6 +13,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
 - `parallax-widgets`: `LevelBar` (GtkLevelBar): a value as one fill or discrete blocks, coloured by the offset
   topping it (`DEFAULT_OFFSETS` low, high, full); a meter for screen readers; `theme.styles.level_bar`.
+- `parallax-widgets`: `Banner` (AdwBanner): a title and an optional button sliding in with `revealed`; a polite
+  status region; `theme.styles.banner`.
 
 ### Changed
 

@@ -65,7 +65,9 @@ mod select_root;
 // Feedback: toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
 mod animate;
 pub mod badge;
+pub mod banner;
 pub mod level_bar;
+mod reveal;
 pub mod progress;
 pub mod skeleton;
 pub mod spinner;
@@ -107,6 +109,7 @@ pub use a11y_disabled::A11yDisabledExt;
 pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
+pub use banner::{Banner, BannerMotion, BannerPart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
