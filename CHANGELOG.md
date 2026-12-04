@@ -16,6 +16,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `FloatingToolbar` (Compose's `HorizontalFloatingToolbar` and `VerticalFloatingToolbar` with a
   FAB): a pill of buttons that collapses into the FAB beside it (`Expansion`), toolbar keys;
   `theme.styles.floating_toolbar`.
+- `parallax-widgets`: `TabBarLayout` and `TabBar::layout`: `WideRail(Expansion)` is Compose's `WideNavigationRail`
+  (96 collapsed, 220 expanded with labels beside icons, the width animating on `TabBarMotion::rail`);
+  `TabBar::header`, `TabBarPart::Header`, `NavMetrics::wide_rail_width` and `wide_rail_expanded_width`.
 - `parallax-widgets`: `TabBarShape` and `NavMetrics::tab_bar_shape`: a bottom `TabBar` is `Docked` (as before, the
   default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
 - `parallax-widgets`: `ButtonVariant::Elevated`, `ButtonVariant::Fab` (a floating action button) and

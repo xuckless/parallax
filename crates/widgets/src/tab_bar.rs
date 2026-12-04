@@ -1,8 +1,17 @@
+// The wide rail (`TabBarLayout::WideRail`) is ported from androidx/androidx
+// compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/WideNavigationRail.kt @
+// 5086ec67fb0ed9263046241f1efff502af9cf5ba (material3 1.5): `WideNavigationRailLayout`'s collapsed and expanded widths
+// with the width animating between them, the header spacing and the expanded item's height and padding, from
+// tokens/NavigationRail{Collapsed,Expanded,HorizontalItem,BaselineItem}Tokens.kt. Copyright 2024 The Android Open
+// Source Project. Apache-2.0, see third_party/androidx/LICENSE. Dropped: the modal rail, the expanded width growing to
+// the widest item, arrangements other than top (third_party/androidx/PORTED.md).
+
 //! A bottom tab bar (navigation bar) or navigation rail, and [`TabStacks`]: one navigator per tab, each keeping its
 //! pages while another tab shows, re-selecting the shown tab popping it to its root. Behaviour after Flutter's
 //! `CupertinoTabBar` and `CupertinoTabScaffold`, Material 3's `NavigationBar` and `NavigationRail`, and React
 //! Navigation's bottom tabs (MIT, reference only: no code copied); keyboard per WAI-ARIA APG Tabs through roving.rs.
-//! See docs/widgets-navigation.md.
+//! The wide rail is Material 3 Expressive's `WideNavigationRail`. See docs/widgets-navigation.md and
+//! docs/widgets-wide-rail.md.
 
 use std::rc::Rc;
 
@@ -10,7 +19,7 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement,
     Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, RenderOnce, Role,
     ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
-    Window, accesskit, div, prelude::FluentBuilder as _, px,
+    Window, accesskit, div, prelude::FluentBuilder as _, px, relative,
 };
 use parallax_motion::{
     Motion, Transition,
@@ -18,7 +27,8 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, Expansion, MotionTokens, State, StyleSheet,
+    StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     glass::scroll_edge_material,
     ink::pressable,
@@ -47,9 +57,43 @@ pub enum TabBarPart {
     Label,
     /// The badge over an item's icon.
     Badge,
-    /// The pill behind the selected item's icon.
+    /// The pill behind the selected item's icon (on an expanded wide rail, behind its icon and label).
     Indicator,
+    /// The box around a rail's header ([`TabBar::header`]).
+    Header,
 }
+
+/// How a tab bar lays its items out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TabBarLayout {
+    /// A bar along the bottom edge (Material's `NavigationBar`), the default.
+    Bottom,
+    /// A narrow column at the start edge, each icon over its label (Material's `NavigationRail`).
+    Rail,
+    /// Material 3 Expressive's `WideNavigationRail`: collapsed, a column like `Rail`; expanded, wider, each label
+    /// beside its icon. A change animates the width.
+    WideRail(Expansion),
+}
+
+impl TabBarLayout {
+    /// Whether the items stand in a column at the start edge.
+    fn is_rail(self) -> bool {
+        match self {
+            TabBarLayout::Bottom => false,
+            TabBarLayout::Rail | TabBarLayout::WideRail(_) => true,
+        }
+    }
+}
+
+/// An expanded wide rail's item: its height (`NavigationRailHorizontalItemTokens.ActiveIndicatorHeight`), its side
+/// padding (`FullWidthLeadingSpace`), the gap between icon and label (`IconLabelSpace`); the column's side padding
+/// (`WNRItemHorizontalPadding`) and the space under a header (`NavigationRailBaselineItemTokens.HeaderSpaceMinimum`).
+const WIDE_ITEM_HEIGHT: Pixels = px(56.);
+const WIDE_ITEM_PADDING: Pixels = px(16.);
+const WIDE_ICON_LABEL_GAP: Pixels = px(8.);
+const WIDE_RAIL_PADDING: Pixels = px(20.);
+const HEADER_GAP: Pixels = px(40.);
 
 /// The transitions a tab bar runs; defaults from `theme.motion`. Change them with [`TabBar::motion`]. Hiding on
 /// scroll follows the scroll and runs no transition.
@@ -58,6 +102,9 @@ pub enum TabBarPart {
 pub struct TabBarMotion {
     /// The selected item's pill growing from its centre (`theme.motion.indicator`; Material 3's active indicator).
     pub indicator: Transition,
+    /// A wide rail's width between collapsed and expanded (`theme.motion.indicator`; Compose's default spatial
+    /// spring).
+    pub rail: Transition,
 }
 
 impl TabBarMotion {
@@ -65,7 +112,14 @@ impl TabBarMotion {
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
             indicator: motion.indicator.clone(),
+            rail: motion.indicator.clone(),
         }
+    }
+
+    /// A wide rail's collapse and expansion.
+    pub fn rail(mut self, transition: impl Into<Transition>) -> Self {
+        self.rail = transition.into();
+        self
     }
 
     /// The pill's growth.
@@ -129,6 +183,9 @@ struct TabBarState {
     link: ScrollLink,
     under: Motion<f32>,
     under_target: f32,
+    /// A wide rail's expansion, 0 (collapsed) to 1.
+    spread: Motion<f32>,
+    spread_target: f32,
 }
 
 /// A bottom tab bar, or with [`TabBar::rail`] a navigation rail at the start edge for wide windows.
@@ -152,7 +209,8 @@ pub struct TabBar {
     items: Vec<TabBarItem>,
     selected: Option<usize>,
     activation: Activation,
-    rail: bool,
+    layout: TabBarLayout,
+    header: Option<AnyElement>,
     hide: ScrollSource,
     under: ScrollSource,
     accessibility_label: Option<SharedString>,
@@ -173,7 +231,8 @@ impl TabBar {
             items: Vec::new(),
             selected: None,
             activation: Activation::Automatic,
-            rail: false,
+            layout: TabBarLayout::Bottom,
+            header: None,
             hide: ScrollSource::None,
             under: ScrollSource::None,
             accessibility_label: None,
@@ -206,9 +265,25 @@ impl TabBar {
         self
     }
 
-    /// Lays the items out as a navigation rail: a column at the start edge (Material's `NavigationRail`).
+    /// Lays the items out as a navigation rail: a column at the start edge (Material's `NavigationRail`); `false` is
+    /// the bottom bar. The same as [`TabBar::layout`] with [`TabBarLayout::Rail`] or [`TabBarLayout::Bottom`].
     pub fn rail(mut self, rail: bool) -> Self {
-        self.rail = rail;
+        self.layout = match rail {
+            true => TabBarLayout::Rail,
+            false => TabBarLayout::Bottom,
+        };
+        self
+    }
+
+    /// A bottom bar, a rail or a wide rail.
+    pub fn layout(mut self, layout: TabBarLayout) -> Self {
+        self.layout = layout;
+        self
+    }
+
+    /// Content above a rail's items (a menu button, a FAB: `WideNavigationRail`'s header). A bottom bar ignores it.
+    pub fn header(mut self, header: impl IntoElement) -> Self {
+        self.header = Some(header.into_any_element());
         self
     }
 
@@ -280,6 +355,8 @@ impl RenderOnce for TabBar {
             theme.material.bar,
             theme.material.glass.edge_fade,
         );
+        // An expanded wide rail's labels (`NavigationRailHorizontalItemTokens.LabelTextFont`, label large).
+        let wide_label = theme.text.control(ControlSize::Medium);
         let under_transition = theme.motion.bar.clone();
         let parts = &theme
             .styles
@@ -319,7 +396,15 @@ impl RenderOnce for TabBar {
         // The bar's full extent across its edge: a bottom bar's height with the bottom safe area, a rail's width
         // with the start side's.
         let start_inset = if rtl { safe.right } else { safe.left };
-        let floating = match (self.rail, nav.tab_bar_shape) {
+        let rail = self.layout.is_rail();
+        // A wide rail's expansion, which its width follows; each item's layout follows the target at once.
+        let (spread_target, wide_expanded) = match self.layout {
+            TabBarLayout::WideRail(expansion) => {
+                (expansion.progress(), expansion == Expansion::Expanded)
+            }
+            TabBarLayout::Bottom | TabBarLayout::Rail => (0., false),
+        };
+        let floating = match (rail, nav.tab_bar_shape) {
             (
                 false,
                 TabBarShape::Floating {
@@ -329,12 +414,6 @@ impl RenderOnce for TabBar {
                 },
             ) => Some((margin, item_width, inset)),
             (true, _) | (false, TabBarShape::Docked) => None,
-        };
-        let extent = match (self.rail, floating) {
-            (true, _) => nav.rail_width + start_inset,
-            (false, None) => nav.tab_bar_height + safe.bottom,
-            // A floating bar keeps its own margin from the screen's edge, inside the home indicator's area.
-            (false, Some((margin, ..))) => nav.tab_bar_height + margin,
         };
         let offset = self.hide.offset();
         let under_target = match self.under.remaining() > px(0.) {
@@ -353,9 +432,30 @@ impl RenderOnce for TabBar {
                 },
                 under: Motion::new(under_target).with_reduce_motion(reduce_motion),
                 under_target,
+                spread: Motion::new(spread_target).with_reduce_motion(reduce_motion),
+                spread_target,
             },
         );
-        let behavior = match (self.rail, &self.hide) {
+        let spread = state.update(cx, |state, cx| {
+            if state.spread_target != spread_target {
+                state.spread_target = spread_target;
+                state.spread.to(spread_target, motion.rail.clone());
+            }
+            state.spread.sample(window, cx)
+        });
+        let rail_width = match self.layout {
+            TabBarLayout::WideRail(_) => {
+                nav.wide_rail_width + (nav.wide_rail_expanded_width - nav.wide_rail_width) * spread
+            }
+            TabBarLayout::Bottom | TabBarLayout::Rail => nav.rail_width,
+        };
+        let extent = match (rail, floating) {
+            (true, _) => rail_width + start_inset,
+            (false, None) => nav.tab_bar_height + safe.bottom,
+            // A floating bar keeps its own margin from the screen's edge, inside the home indicator's area.
+            (false, Some((margin, ..))) => nav.tab_bar_height + margin,
+        };
+        let behavior = match (rail, &self.hide) {
             (false, ScrollSource::Handle(_) | ScrollSource::Offset(_)) => {
                 ScrollBehavior::EnterAlways
             }
@@ -423,13 +523,25 @@ impl RenderOnce for TabBar {
                         .debug_selector(|| "tab-bar-indicator".into())
                         .absolute()
                         .top(px(0.))
-                        .left((nav.item_indicator_width - pill_width) / 2.)
-                        .w(pill_width)
-                        .h(nav.item_indicator_height)
+                        .map(|this| match wide_expanded {
+                            // Behind the icon and its label: the whole item, growing from its centre.
+                            true => this
+                                .left(relative((1. - grown) / 2.))
+                                .w(relative(grown))
+                                .h_full(),
+                            false => this
+                                .left((nav.item_indicator_width - pill_width) / 2.)
+                                .w(pill_width)
+                                .h(nav.item_indicator_height),
+                        })
                         .rounded(radius.full)
                         .bg(colors.secondary_active)
                         .refine_style(&parts.resolve(TabBarPart::Indicator, &states))
                 });
+                let (icon_pill, item_pill) = match wide_expanded {
+                    true => (None, pill),
+                    false => (pill, None),
+                };
                 let badge = item.badge.map(|badge| {
                     div()
                         .absolute()
@@ -454,9 +566,13 @@ impl RenderOnce for TabBar {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .w(nav.item_indicator_width)
-                    .h(nav.item_indicator_height)
-                    .children(pill)
+                    .map(|this| match wide_expanded {
+                        true => this.size(nav.icon_size),
+                        false => this
+                            .w(nav.item_indicator_width)
+                            .h(nav.item_indicator_height),
+                    })
+                    .children(icon_pill)
                     .child(
                         div()
                             .relative()
@@ -469,7 +585,13 @@ impl RenderOnce for TabBar {
                     .children(badge)
                     .refine_style(&parts.resolve(TabBarPart::Icon, &states));
                 let label = div()
-                    .typeset(caption, scale)
+                    .typeset(
+                        match wide_expanded {
+                            true => wide_label,
+                            false => caption,
+                        },
+                        scale,
+                    )
                     .when(selected, |this| this.font_weight(FontWeight::SEMIBOLD))
                     .child(item.label.clone())
                     .refine_style(&parts.resolve(TabBarPart::Label, &states));
@@ -484,11 +606,17 @@ impl RenderOnce for TabBar {
                     .aria_position_in_set(ix + 1)
                     .aria_size_of_set(count)
                     .flex()
-                    .flex_col()
                     .items_center()
-                    .justify_center()
-                    .gap(size.overlay_offset)
-                    .map(|this| match (self.rail, floating) {
+                    .map(|this| match wide_expanded {
+                        true => this
+                            .relative()
+                            .justify_start()
+                            .gap(WIDE_ICON_LABEL_GAP)
+                            .h(WIDE_ITEM_HEIGHT)
+                            .px(WIDE_ITEM_PADDING),
+                        false => this.flex_col().justify_center().gap(size.overlay_offset),
+                    })
+                    .map(|this| match (rail, floating) {
                         (true, _) => this,
                         (false, None) => this.flex_1().flex_basis(Pixels::ZERO),
                         (false, Some((_, item_width, _))) => {
@@ -510,6 +638,7 @@ impl RenderOnce for TabBar {
                             this.on_click(move |_, window, cx| on_select(ix, window, cx))
                         })
                     })
+                    .children(item_pill)
                     .child(icon)
                     .child(label)
                     .when(overlay.is_some(), |this| this.relative())
@@ -532,7 +661,7 @@ impl RenderOnce for TabBar {
 
         let key_handler = {
             let (handles, activation, selected) = (handles.clone(), self.activation, self.selected);
-            let arrows = match self.rail {
+            let arrows = match rail {
                 true => Arrows::Vertical,
                 false => Arrows::Horizontal,
             };
@@ -551,7 +680,12 @@ impl RenderOnce for TabBar {
             }
         };
 
-        let rail = self.rail;
+        let header = self.header.filter(|_| rail).map(|header| {
+            div()
+                .pb(HEADER_GAP)
+                .child(header)
+                .refine_style(&parts.resolve(TabBarPart::Header, &[]))
+        });
         // The bar's items in their full extent; the bar around them shrinks as it hides, clipping them.
         let inner = div()
             .flex()
@@ -561,7 +695,10 @@ impl RenderOnce for TabBar {
                 // A rail: a column of items from the top, at the start edge, inside the start safe area.
                 (true, _) => this
                     .flex_col()
-                    .items_center()
+                    .map(|this| match wide_expanded {
+                        true => this.items_start().px(WIDE_RAIL_PADDING),
+                        false => this.items_center(),
+                    })
                     .gap(size.overlay_padding)
                     .size_full()
                     .pt(safe.top + size.overlay_padding)
@@ -590,7 +727,9 @@ impl RenderOnce for TabBar {
                     .pt(size.overlay_offset)
                     .border_t(size.border_width),
             })
+            .children(header)
             .children(items);
+
         self.base
             .accessibility_id(self.id.clone())
             .role(Role::TabList)

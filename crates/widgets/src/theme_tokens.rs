@@ -251,6 +251,11 @@ pub struct NavMetrics {
     pub tab_bar_shape: TabBarShape,
     /// A navigation rail's width.
     pub rail_width: Pixels,
+    /// A collapsed wide navigation rail's width (Material 3 Expressive's 96, `NavigationRailCollapsedTokens`).
+    pub wide_rail_width: Pixels,
+    /// An expanded wide navigation rail's width (Material 3 Expressive's 220 least width,
+    /// `NavigationRailExpandedTokens.ContainerWidthMinimum`).
+    pub wide_rail_expanded_width: Pixels,
     /// A tab bar item's icon box (Material's 24 px icons; its label is `theme.text.caption`).
     pub icon_size: Pixels,
     /// The pill behind a selected tab bar item's icon (Material 3's 64 × 32 active indicator).
@@ -278,6 +283,8 @@ impl NavMetrics {
         tab_bar_height: px(80.),
         tab_bar_shape: TabBarShape::Docked,
         rail_width: px(80.),
+        wide_rail_width: px(96.),
+        wide_rail_expanded_width: px(220.),
         icon_size: px(24.),
         item_indicator_width: px(64.),
         item_indicator_height: px(32.),

@@ -202,7 +202,7 @@ pub use stroke::{BorderSide, SideBorders, Sides, Stroke};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::SwipeSide;
 pub use switch::Switch;
-pub use tab_bar::{TabBar, TabBarItem, TabBarMotion, TabBarPart, TabStacks};
+pub use tab_bar::{TabBar, TabBarItem, TabBarLayout, TabBarMotion, TabBarPart, TabStacks};
 pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_feedback::{
