@@ -44,6 +44,8 @@ pub struct PartTokens {
     pub elastic_spinner: crate::spinner::elastic::ElasticSpinnerTokens,
     /// The generic progress bar and ring (feedback lane).
     pub elastic_progress: crate::progress::elastic::ElasticProgressTokens,
+    /// The generic level bar (feedback lane).
+    pub elastic_level_bar: crate::level_bar::elastic::ElasticLevelBarTokens,
 }
 
 /// How a press shows on a part (G1).

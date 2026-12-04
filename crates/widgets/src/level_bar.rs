@@ -318,3 +318,4 @@ impl RenderOnce for LevelBar {
 
 #[cfg(test)]
 mod tests;
+pub mod elastic; // the generic level bar: the fill glides and its colour morphs between levels
