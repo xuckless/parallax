@@ -11,20 +11,19 @@ follows the wgpu renderer ([material-wgpu.md](material-wgpu.md)) rule for rule a
 
 | Step | What | Cost rule |
 |---|---|---|
-| capture | `CopySubresourceRegion` of the batch's union of `reach_bounds()` from the back buffer into level 0 of the batch's pyramid texture; the origin snaps to the grid of the deepest level, so a pane moving over a still backdrop builds the same pyramid | reach rect only |
+| capture | `CopySubresourceRegion` of each region the batch captures from the back buffer into level 0 of its pyramid texture; the origin snaps to the grid of the deepest level, so a pane moving over a still backdrop builds the same pyramid | reach rect only |
 | pyramid | the levels the batch's deepest frost reads (`levels_for`, up to 7), each drawn from the one above (Dual Kawase: 4 × centre + 4 diagonal taps, / 8), one render-target switch per level, no depth | blur on downsampled copies |
-| material | back buffer and depth rebound, viewport depth set to the batch's; every backdrop of the batch in one instanced draw, reading the mip chain | one pyramid per batch |
-| skip | each pyramid keeps the key it was built from; a batch with the same key draws its materials without capturing or blurring | skip when unchanged |
+| material | back buffer and depth rebound, viewport depth set to the batch's; one instanced draw per run of the batch's backdrops, reading its region's mip chain | one pyramid per region |
+| skip | a region whose key a kept pyramid holds draws without capturing or blurring | skip when unchanged |
 
-Pyramids are one per backdrop batch of a frame, in 128 px granules (so every level is exactly half the one above),
-kept across frames and grown only when a capture doesn't fit: nothing is allocated per frame once they fit. Reads
+Which rects a batch captures, and which pyramid each run of its elements draws from, is GPUI's plan (patch 0156,
+[material-cache.md](material-cache.md)). Pyramids, in 128 px granules (so every level is exactly half the one above),
+live in its `PyramidCache`: nothing is allocated per frame once warm. Frames are timed with timestamp queries
+(`directx_renderer/gpu_timer.rs`) for the frame-time governor. Reads
 clamp to the captured texels at every level, as the owner's `CLAMP_TO_EDGE` does at its backdrop's edge.
 
-**The key** hashes the instance rows of every batch drawn before (`Behind` in `directx_backdrop.rs`), the captured
-rect and levels, the target size and the clear colour. Only frames with backdrops hash. A batch wholly off the target
-captures nothing and takes no pyramid slot. Paths hash their paints, curves and tiles (gathered in a scratch kept
-across frames), native view holes their bounds and clip, as patch 0151 does; only a kind newer than the renderer
-leaves the frame without a key, so it captures again.
+**The key** is the plan's: every primitive drawn under the region's rect before its capture, the rect and whether
+the window is opaque. A batch wholly off the target captures nothing.
 
 **Opaque quads.** The opaque pass draws ahead of every batch, so an opaque quad painted over glass would be in the
 back buffer when the glass copies it, and bleed into the blur. `backdrop_plan::opaque_quad_limit` stops the pass at

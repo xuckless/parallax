@@ -24,7 +24,7 @@ div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
 
 ## Tiers: one table
 
-`tier(gpu, reduce_transparency, cap)` (`material.rs`) returns the lowest ceiling of these inputs.
+`tier(gpu, reduce_transparency, cap, governor)` (`material.rs`) returns the lowest ceiling of these inputs.
 `Window::material_tier()` holds it, set at the start of every draw.
 
 | Input | Ceiling |
@@ -34,10 +34,11 @@ div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
 | `GpuTier::None` (the default: a renderer that draws no backdrops yet; the test platform) | Solid |
 | `App::reduce_transparency()` on | Solid |
 | `App::set_material_tier_cap(cap)` (default Full) | `cap` |
+| `MaterialGovernor::ceiling()`: the window's GPU frames ran over budget ([material-cache.md](material-cache.md)) | one tier down per slow window |
 | scene: the backdrop's reach overlaps a native view painted before it | Solid |
 
-Add a row for each new input, such as the frame-time governor (patch 0147's wave). The table's tests are in
-`material.rs` (`the_tier_is_the_lowest_ceiling`, `the_window_draws_backdrops_at_its_tier`).
+Add a row for each new input. The table's tests are in `material.rs` (`the_tier_is_the_lowest_ceiling`,
+`the_window_draws_backdrops_at_its_tier`, `the_window_steps_its_tier_by_its_gpu_frame_time`).
 
 ## In the scene
 
@@ -57,7 +58,8 @@ Add a row for each new input, such as the frame-time governor (patch 0147's wave
   `bounds`, `content_mask` and `corner_radii` (4 × f32 each), then `material`. The material is six vec4 rows:
   `[bezel curve depth soft] [ior dispersion gap frost] [milk stain saturation luminosity]
   [grain edge shine opacity] tint fallback`. Lengths are device pixels. `material::tests` fixes these offsets.
-- Capture `reach_bounds()`. Report `GpuTier::Low` or `High` from your windows' `gpu_tier()` only once
+- Draw what `gpui::backdrop_plan` plans (patch 0156, [material-cache.md](material-cache.md)): its regions, keys and
+  runs, with pyramids from a `PyramidCache`. Report `GpuTier::Low` or `High` from your windows' `gpu_tier()` only once
   `PrimitiveBatch::Backdrops` draws; until then the scene keeps the batch empty.
 - `CornerShape` (`Circular`, and `Continuous` from patch 0155: [corner-shapes.md](corner-shapes.md)) shares
   `Quad`'s second word with `BorderStyle`, both `repr(u16)`: shaders mask the border style from the low half and

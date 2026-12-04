@@ -343,6 +343,13 @@ impl PlatformWindow for AndroidWindow {
             .unwrap_or(gpui::GpuTier::None)
     }
 
+    /// The renderer's GPU time per frame, for the frame-time governor (none on GL, which has no timestamps).
+    fn gpu_frame_time(&self) -> Option<std::time::Duration> {
+        self.window
+            .with_renderer(|renderer| renderer.gpu_frame_time())
+            .flatten()
+    }
+
     fn update_ime_position(&self, _bounds: Bounds<Pixels>) {
         // Android pulls the caret instead: CursorAnchorInfo asks `bounds_for_range` (docs/android-text-input.md).
     }

@@ -10,20 +10,21 @@ pyramid, plan) in `gpui-pre-apple`, ported from the owner's glass shader (privat
 1. **What it reads:** each backdrop's bounds clipped by its content mask, grown by its reach (`frost + depth +
    gap`), joined over the batch and clipped to the target, the origin on the deepest level's grid (as wgpu, so a
    pane moving over a still backdrop builds the same pyramid). Never the whole frame.
-2. **Plan** (`plan()`, one row per case): off screen → skip; nothing under it changed since the last frame → reuse the
-   kept pyramid (no capture, no blur, no pass split); otherwise → capture.
+2. **Plan:** GPUI's (patch 0156, [material-cache.md](material-cache.md)), as on wgpu: the regions each batch
+   captures and their keys. A region whose pyramid the cache still holds reuses it (no capture, no blur, no pass
+   split); otherwise it captures. A drawable that can't be read (vended before the window showed a backdrop) skips
+   the capture: its backdrops wait a frame.
 3. **Capture:** end the render pass, blit the rect out of the render target into the batch's pyramid, downsample
    (the owner's Dual Kawase step) only as deep as the batch's widest frost reads, resume with `MTLLoadAction::Load`.
 4. **Draw:** one instanced draw of the batch's materials over their bounds, at the batch's depth.
 
-"Nothing changed" is a key (`under_key`): the bytes of every primitive drawn before the batch that overlaps its
-rect, chained after the earlier batches' keys (glass over glass). A video surface under it, or any path in the scene
-(paths keep their bounds private), makes it capture every frame.
+"Nothing changed" is the plan's key: the bytes of every primitive drawn under the region's rect before its
+capture. A video surface under it makes it capture every frame.
 
 ## Rules it keeps
 
-- **No per-frame allocations:** one pyramid per batch (`n`-th batch of a frame reuses the `n`-th of the last), grown
-  in 128 px steps only when a capture outgrows it. Level views are made with it.
+- **No per-frame allocations:** pyramids live in a `PyramidCache` (LRU by bytes), sized in 128 px granules, with
+  their level views. GPU time per frame comes from each command buffer's GPU start and end (`gpu_frame_time`).
 - **Depth across a split:** the depth texture is memoryless on Apple GPUs, so it isn't stored. Each pass segment
   clears it and runs the opaque-quad prepass for its own quads (`quads_below`). This also keeps an opaque quad
   painted over a backdrop out of the colour it captures (render row "does not bleed").
