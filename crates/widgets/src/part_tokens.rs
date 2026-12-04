@@ -52,6 +52,22 @@ pub struct PartTokens {
     pub elastic_field: crate::text_field::elastic::ElasticFieldTokens,
     /// The elastic select's list sizes and feel (shared by the select list and the combobox).
     pub elastic_select: crate::select::elastic::ElasticSelectTokens,
+    /// The generic spinner (feedback lane).
+    pub elastic_spinner: crate::spinner::elastic::ElasticSpinnerTokens,
+    /// The generic progress bar and ring (feedback lane).
+    pub elastic_progress: crate::progress::elastic::ElasticProgressTokens,
+    /// The generic level bar (feedback lane).
+    pub elastic_level_bar: crate::level_bar::elastic::ElasticLevelBarTokens,
+    /// The generic skeleton (feedback lane).
+    pub elastic_skeleton: crate::skeleton::elastic::ElasticSkeletonTokens,
+    /// The generic count badge (feedback lane).
+    pub elastic_badge: crate::badge::elastic::ElasticBadgeTokens,
+    /// The generic banner (feedback lane).
+    pub elastic_banner: crate::banner::elastic::ElasticBannerTokens,
+    /// The generic toast (feedback lane).
+    pub elastic_toast: crate::toast::elastic::ElasticToastTokens,
+    /// The generic tooltip (feedback lane).
+    pub elastic_tooltip: crate::tooltip::elastic::ElasticTooltipTokens,
 }
 
 /// How a press shows on a part (G1).

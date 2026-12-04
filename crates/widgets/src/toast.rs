@@ -1505,5 +1505,6 @@ fn render_toast(
         .into_any_element()
 }
 
+pub mod elastic;
 #[cfg(test)]
-mod tests;
+mod tests; // the generic toast: enters from the edge, swipes away with a rubber band

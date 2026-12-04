@@ -399,5 +399,6 @@ impl RenderOnce for ProgressBar {
     }
 }
 
+pub mod elastic;
 #[cfg(test)]
-mod tests;
+mod tests; // the generic progress bar and ring: the value glides

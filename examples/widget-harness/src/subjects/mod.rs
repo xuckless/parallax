@@ -19,6 +19,8 @@ macro_rules! subjects {
 }
 
 // The registry: one line per widget.
+mod feedback;
+
 subjects! {
     slider,
     switch,
@@ -44,6 +46,16 @@ subjects! {
     select,
     select_list,
     combobox,
+    spinner,
+    progress,
+    progress_ring,
+    level_bar,
+    level_bar_blocks,
+    skeleton,
+    badge,
+    banner,
+    toast,
+    tooltip,
 }
 
 /// The adapter every container widget's subject shares.

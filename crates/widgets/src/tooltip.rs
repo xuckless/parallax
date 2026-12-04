@@ -647,5 +647,6 @@ impl RenderOnce for Tooltip {
     }
 }
 
+pub mod elastic;
 #[cfg(test)]
-mod tests;
+mod tests; // the generic tooltip: grows from its anchor after a short delay
