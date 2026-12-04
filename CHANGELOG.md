@@ -19,6 +19,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   an optional enable switch; one `Disclosure` state and its table; `theme.styles.expander`.
 - `parallax-widgets`: `SplitButton` (AdwSplitButton): a main action joined with an arrow opening a menu
   (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `theme.styles.split_button`.
+- `parallax-widgets`: `SpinButton` and `SpinButtonState` (GtkSpinButton): a number typed or stepped with − and +,
+  React Aria's number field stepping, GTK's wrap and digits, the spin button keys and node;
+  `theme.styles.spin_button`.
 
 ### Changed
 

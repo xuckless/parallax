@@ -16,5 +16,6 @@ SCSS or code, and ports nothing: no licence file ships. GNOME's HIG (CC-BY-SA) i
 | `class.Banner.html` | `crates/widgets/src/banner.rs` | title, `button-label`, a gray or suggested button style, `button-clicked`, hidden by default and shown by `revealed` |
 | `class.ExpanderRow.html` | `crates/widgets/src/expander.rs` | title and subtitle, `expanded`, `enable-expansion` disabling what the row holds, `show-enable-switch`, the arrow image node |
 | `class.SplitButton.html` | `crates/widgets/src/split_button.rs` | a main button joined to a dropdown arrow opening a menu, `clicked`, `dropdown-tooltip` for the arrow, the group role, the `button`, `separator`, `menubutton` nodes, the style classes it takes |
+| GTK 4.24 `class.SpinButton.html`, `class.SpinRow.html` | `crates/widgets/src/spin_button.rs` (`Range::next`'s wrap) | `wrap` goes to the opposite limit when a limit is exceeded, `digits` decimal places, a page increment, typed values checked against the range, the spin button role |
 
 Sizes, heights, durations and state colours the docs do not give are `// measure:` constants in `donux.rs`.

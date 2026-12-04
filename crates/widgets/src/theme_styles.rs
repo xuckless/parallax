@@ -123,6 +123,8 @@ pub struct ThemeStyles {
     pub skeleton: StyleSheet<SkeletonPart>,
     /// [`Slider`](crate::Slider).
     pub slider: StyleSheet<SliderPart>,
+    /// [`SpinButton`](crate::SpinButton).
+    pub spin_button: StyleSheet<crate::SpinButtonPart>,
     /// [`Spinner`](crate::Spinner).
     pub spinner: StyleSheet<SpinnerPart>,
     /// [`SplitButton`](crate::SplitButton).

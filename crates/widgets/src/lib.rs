@@ -43,6 +43,7 @@ mod pointer;
 mod press_track;
 pub mod radio;
 pub mod slider;
+pub mod spin_button;
 pub mod switch;
 mod toggle_control;
 pub mod value_mapping;
@@ -179,6 +180,7 @@ pub use select_list::{
 pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
+pub use spin_button::{SpinButton, SpinButtonEvent, SpinButtonPart, SpinButtonState};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
 pub use split_button::{SplitButton, SplitButtonPart};
 pub(crate) use state_style::Customize;
@@ -239,6 +241,7 @@ pub fn init(cx: &mut App) {
     popover::init(cx);
     select_root::init(cx);
     combobox_root::init(cx);
+    spin_button::init(cx);
     select_list::init(cx);
     tooltip::init(cx);
     dialog::init(cx);

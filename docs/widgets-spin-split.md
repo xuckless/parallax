@@ -4,6 +4,33 @@ Two GNOME (GTK, libadwaita) controls with no other Parallax equivalent, behaviou
 the theme ([widgets-styling.md](widgets-styling.md)). Facts come from the public docs
 ([ledger](../third_party/libadwaita/PORTED.md)); no LGPL source was read.
 
+## Spin button
+
+[spin_button.rs](../crates/widgets/src/spin_button.rs): GtkSpinButton and AdwSpinRow's control. The app keeps a
+`SpinButtonState` (as a slider's state) and listens for `SpinButtonEvent::Change`; `SpinButton::new(id, &state)` draws
+a [`TextField`](widgets-text-field.md) entry, then − and +.
+
+```rust
+let copies = cx.new(|cx| SpinButtonState::new(1., "Copies", window, cx).range(1., 99.).steps(1., 10.).digits(0));
+SpinButton::new("copies", &copies).accessibility_label("Copies")
+```
+
+Stepping is React Aria's number field: a value off the step grid snaps first (`safeNextStep`), steps count from the
+minimum, the result is clamped and rounded to the step's precision. `wrap` (GTK) sends a step past a limit the value
+sits on to the other limit. Keys (useSpinButton, bound as actions in the `SpinButton` context and at the entry's depth,
+so they beat its caret keys): Up and Down a step, Page Up and Page Down a page, Home and End to the ends. Typing keeps
+only text that can still become a number (a minus when the range allows negatives, a point when `digits` > 0); Enter
+or leaving commits it clamped and snapped, and text that does not parse reverts. A stepper at a limit is disabled
+(unless `wrap`). With the theme's `parts.stepper.enabled` (G22, [widgets-parts.md](widgets-parts.md)) the steppers are
+stacked up and down arrows instead of − and +.
+
+Screen readers: a spin button named by `accessibility_label`, with value, minimum, maximum and step, taking Increment
+and Decrement; the entry inside it; the steppers named "Increase" and "Decrease", out of the tab order.
+
+| Parts | States it sets | Motion |
+|---|---|---|
+| `Root`, `Entry`, `Stepper` (forwarded to each stepper's `Surface`) | `Disabled` | none |
+
 ## Split button
 
 [split_button.rs](../crates/widgets/src/split_button.rs): AdwSplitButton. A main [`Button`](widgets-button.md) joined
