@@ -47,16 +47,25 @@ fn the_offset_topping_the_value_picks_the_colour() {
     );
 }
 
-/// Discrete mode: one block per unit of the range (GTK: 0 to 5 is five blocks). (name, value, min, max, (blocks,
-/// filled))
+/// Discrete mode: one block per unit of the range (GTK: 0 to 5 is five blocks), continuous past `MAX_BLOCKS`. (name,
+/// value, min, max, (blocks, filled))
 #[test]
 fn discrete_blocks_count_units_of_the_range() {
     let rows = [
-        ("five units", 3., 0., 5., (5, 3)),
-        ("rounds to the nearest block", 2.6, 0., 5., (5, 3)),
-        ("clamped above", 9., 0., 5., (5, 5)),
-        ("clamped below", -1., 0., 5., (5, 0)),
-        ("a range under one unit is one block", 0.6, 0., 0.5, (1, 1)),
+        ("five units", 3., 0., 5., Some((5, 3))),
+        ("rounds to the nearest block", 2.6, 0., 5., Some((5, 3))),
+        ("clamped above", 9., 0., 5., Some((5, 5))),
+        ("clamped below", -1., 0., 5., Some((5, 0))),
+        (
+            "a range under one unit is one block",
+            0.6,
+            0.,
+            0.5,
+            Some((1, 1)),
+        ),
+        ("the most blocks", 1., 0., 64., Some((64, 1))),
+        ("past the most: continuous", 1., 0., 65., None),
+        ("a NaN range is one block", 1., f32::NAN, 5., Some((1, 0))),
     ];
     for (name, value, min, max, expected) in rows {
         assert_eq!(blocks(value, min, max), expected, "{name}");
@@ -85,6 +94,27 @@ fn it_is_a_meter_and_draws_blocks(cx: &mut TestAppContext) {
         "five blocks"
     );
     assert!(cx.debug_bounds("level-bar-block-5").is_none(), "only five");
+}
+
+/// Bounds that are NaN or upside down draw without a panic, the value inside them. (name, min, max, value read)
+#[gpui::test]
+fn odd_bounds_draw(cx: &mut TestAppContext) {
+    let rows = [
+        ("a NaN minimum", f32::NAN, 5., Some(3.)),
+        ("a maximum under the minimum", 4., 1., Some(4.)),
+    ];
+    for (name, min, max, read) in rows {
+        let cx = harness(cx, move || {
+            LevelBar::new("odd")
+                .accessibility_label("Odd")
+                .range(min, max)
+                .value(3.)
+                .mode(LevelMode::Discrete)
+                .into_any_element()
+        });
+        let node = a11y_node(cx, A11yRole::Meter, "Odd");
+        assert_eq!(node.numeric_value(), read, "{name}");
+    }
 }
 
 /// The styling contract: (a) root, (b) part, and (e) a theme sheet row with the app's row beating it.

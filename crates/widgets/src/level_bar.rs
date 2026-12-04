@@ -89,12 +89,20 @@ pub(crate) fn level_of(at: f32, offsets: &[LevelOffset]) -> Option<LevelOffset> 
         .copied()
 }
 
-/// Discrete mode's blocks: (how many, how many filled). One per whole unit of the range, at least one; the value
-/// fills the blocks it reaches, rounded to the nearest.
-pub(crate) fn blocks(value: f32, min: f32, max: f32) -> (usize, usize) {
-    let count = (max - min).round().max(1.) as usize;
+/// The most blocks discrete mode draws: a wider range is drawn continuous (GTK draws one block per unit however many,
+/// which past this are slivers thinner than their gaps).
+pub(crate) const MAX_BLOCKS: usize = 64;
+
+/// Discrete mode's blocks: (how many, how many filled), or `None` past [`MAX_BLOCKS`] (drawn continuous). One per
+/// whole unit of the range, at least one; the value fills the blocks it reaches, rounded to the nearest.
+pub(crate) fn blocks(value: f32, min: f32, max: f32) -> Option<(usize, usize)> {
+    let count = (max - min).round().max(1.);
+    if count > MAX_BLOCKS as f32 {
+        return None;
+    }
+    let count = count as usize;
     let filled = (fraction(value, min, max) * count as f32).round() as usize;
-    (count, filled.min(count))
+    Some((count, filled.min(count)))
 }
 
 /// A level bar. Screen readers hear a meter with its value, minimum and maximum (and [`LevelBar::value_text`]).
@@ -140,7 +148,7 @@ impl LevelBar {
         self
     }
 
-    /// The range (default 0 to 1); in discrete mode, one block per unit.
+    /// The range (default 0 to 1); in discrete mode, one block per unit, drawn continuous past 64 units.
     pub fn range(mut self, min: f32, max: f32) -> Self {
         self.min = min;
         self.max = max;
@@ -233,8 +241,12 @@ impl RenderOnce for LevelBar {
         let resolve = |part| parts.resolve(part, &[] as &[State]);
         let trough = colors.foreground.opacity(0.1);
 
-        let body = match mode {
-            LevelMode::Continuous => {
+        let shape = match mode {
+            LevelMode::Continuous => None,
+            LevelMode::Discrete => blocks(value, min, max),
+        };
+        let body = match shape {
+            None => {
                 let shown = window.use_keyed_state((id.clone(), "value"), cx, |_, _| {
                     Tracked::at(target, reduce)
                 });
@@ -266,36 +278,36 @@ impl RenderOnce for LevelBar {
                             .refine_style(&resolve(LevelBarPart::Fill)),
                     )
             }
-            LevelMode::Discrete => {
-                let (count, filled) = blocks(value, min, max);
-                div()
-                    .debug_selector(|| "level-bar-trough".into())
-                    .flex()
-                    .when(rtl, |this| this.flex_row_reverse())
-                    .gap(gap)
-                    .size_full()
-                    .refine_style(&resolve(LevelBarPart::Trough))
-                    .children((0..count).map(|ix| {
-                        let (part, bg) = match ix < filled {
-                            true => (LevelBarPart::Fill, fill),
-                            false => (LevelBarPart::Empty, trough),
-                        };
-                        div()
-                            .debug_selector(move || format!("level-bar-block-{ix}"))
-                            .flex_1()
-                            .h_full()
-                            .rounded(radius.sm)
-                            .bg(bg)
-                            .refine_style(&resolve(part))
-                    }))
-            }
+            // Square blocks; only the bar's two ends are round, cut by the trough (GNOME 51's discrete bar).
+            Some((count, filled)) => div()
+                .debug_selector(|| "level-bar-trough".into())
+                .flex()
+                .when(rtl, |this| this.flex_row_reverse())
+                .gap(gap)
+                .size_full()
+                .rounded(radius.full)
+                .overflow_hidden()
+                .refine_style(&resolve(LevelBarPart::Trough))
+                .children((0..count).map(|ix| {
+                    let (part, bg) = match ix < filled {
+                        true => (LevelBarPart::Fill, fill),
+                        false => (LevelBarPart::Empty, trough),
+                    };
+                    div()
+                        .debug_selector(move || format!("level-bar-block-{ix}"))
+                        .flex_1()
+                        .h_full()
+                        .bg(bg)
+                        .refine_style(&resolve(part))
+                })),
         };
 
         base.role(Role::Meter)
             .when_some(label, |this, label| this.aria_label(label))
             .aria_min_numeric_value(f64::from(min))
             .aria_max_numeric_value(f64::from(max))
-            .aria_numeric_value(f64::from(value.clamp(min, max.max(min))))
+            // `max`/`min` rather than `clamp`, which panics on a NaN bound.
+            .aria_numeric_value(f64::from(value.max(min).min(max.max(min))))
             .when_some(value_text, |this, text| this.aria_value(text))
             .w_full()
             .h(height)
