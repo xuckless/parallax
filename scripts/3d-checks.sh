@@ -12,18 +12,21 @@
 # Usage: scripts/3d-checks.sh [wayland] [scale...]   (default: 1 1.25)
 #        scripts/3d-checks.sh web                    (CHROMIUM names the browser; default chromium-browser)
 # Needs: wayland: gnome-shell (with --headless), dbus-run-session, gdbus, python3; without them it prints why and
-# exits 0. web: node 22, python3, a Chromium, wasm-bindgen at Cargo.lock's version.
+# exits 0, or fails where CI is set (a CI job must not pass by skipping). web: node 22, python3, a Chromium,
+# wasm-bindgen at Cargo.lock's version.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 bin=$repo/target/debug/parallax-3d-example
 out=$repo/target/3d-checks
-# The example's colours (plugins/3d/example/src/lib.rs): the cube's clear colour (wgpu's cube example's 0.1, 0.2, 0.3
-# through an sRGB view), the div over the view, the hole's gap colour.
+# The cube's clear colour (wgpu's cube example's 0.1, 0.2, 0.3 through an sRGB view). The example logs the rest of
+# what is checked once at startup (plugins/3d/example/src/lib.rs), read by `geometry`: the viewport's size, its
+# narrowest while animating, the div's and the gap's colours.
 clear=597c95
-over=2050d0
-gap=c000c0
 frames_line='3d: gpui frames/s ([0-9]+), 3d frames/s ([0-9]+)'
+geometry() { sed -nE 's/.*3d: geometry viewport ([0-9.]+)x([0-9.]+) narrowest ([0-9.]+) cover ([0-9a-f]+) gap ([0-9a-f]+).*/\1 \2 \3 \4 \5/p' "$1" | head -1; }
+# Where CI is set, a missing tool fails the job instead of skipping it.
+skip() { echo "skip: $*"; [[ -z ${CI:-} ]] || { echo "FAIL: CI is set, so a skip fails"; exit 1; }; exit 0; }
 
 # ---- Inside the private D-Bus session: one compositor, one scale. ----
 if [[ ${1:-} == --session ]]; then
@@ -57,8 +60,8 @@ EOF
   shell=$!
   trap 'kill $shell 2>/dev/null || true' EXIT
   for _ in $(seq 150); do [[ -S $XDG_RUNTIME_DIR/wayland-0 ]] && break; sleep 0.1; done
-  [[ -S $XDG_RUNTIME_DIR/wayland-0 ]] || { echo "skip [$scale]: gnome-shell --headless did not start"; \
-    tail -5 "$work/shell.log"; exit 0; }
+  [[ -S $XDG_RUNTIME_DIR/wayland-0 ]] || { tail -5 "$work/shell.log"; \
+    skip "[$scale] gnome-shell --headless did not start"; }
   export WAYLAND_DISPLAY=wayland-0
   sleep 2
   if [[ $scale != 1 ]]; then
@@ -75,7 +78,7 @@ EOF
     export VK_ICD_FILENAMES=$lvp
   fi
 
-  # Still: the cube turns in a 640x400 viewport under the div.
+  # Still: the cube turns in the viewport under the div.
   "$bin" --seconds 12 >"$work/still.log" 2>&1 &
   app=$!
   sleep 4
@@ -84,18 +87,20 @@ EOF
   shot "$work/still-1.png"
   sleep 0.5
   shot "$work/still-2.png"
+  read -r vw vh narrowest over gap <<<"$(geometry "$work/still.log")"
+  [[ -n ${gap:-} ]] && pass "the example logged its geometry: ${vw}x${vh}" || { fail "no geometry logged"; exit 1; }
   stage_width=$(eval_js "global.stage.width" | sed -E "s/^\(true, '([0-9.]+)'\)$/\1/")
   read -r shot_width _ <<<"$(px "$work/still-1.png" size)"
   factor=$(python3 -c "print($shot_width / $stage_width)")
   grep -q '3d: drawing with' "$work/still.log" \
     && pass "a GPU adapter: $(grep -oE 'name: "[^"]*"' "$work/still.log" | head -1)" || fail "no adapter logged"
-  read -r sw sh <<<"$(python3 -c "print(round(640 * $scale), round(400 * $scale))")"
+  read -r sw sh <<<"$(python3 -c "print(round($vw * $scale), round($vh * $scale))")"
   grep -q "3d: surface ${sw}x${sh}" "$work/still.log" && pass "the surface is ${sw}x${sh} device pixels" \
     || fail "no ${sw}x${sh} surface: $(grep '3d: surface' "$work/still.log" | tail -1)"
   read -r l t r b <<<"$(px "$work/still-1.png" bbox "$clear" "$over" "$gap" || echo "0 0 0 0")"
-  python3 -c "import sys; f=$factor; sys.exit(not (abs($r - $l - 640 * f) <= 2 and abs($b - $t - 400 * f) <= 2))" \
-    && pass "the 3D shows at $l $t $r $b (device pixels), 640x400 at $factor" \
-    || fail "the 3D is $l $t $r $b, not 640x400 at $factor"
+  python3 -c "import sys; f=$factor; sys.exit(not (abs($r - $l - $vw * f) <= 2 and abs($b - $t - $vh * f) <= 2))" \
+    && pass "the 3D shows at $l $t $r $b (device pixels), ${vw}x${vh} at $factor" \
+    || fail "the 3D is $l $t $r $b, not ${vw}x${vh} at $factor"
   ring=$([[ $scale == 1 ]] && echo 0 || echo 1)
   inner=$(px "$work/still-1.png" inside "$gap" "$ring" "$clear" "$over")
   ((inner == 0)) && pass "no gap inside the view (edge ring $ring)" || fail "$inner gap pixels inside the view"
@@ -114,7 +119,7 @@ EOF
   then pass "3D frames keep pace with GPUI's frames, 20 or more a second"
   else fail "3D frames fall behind GPUI's or under 20 a second"; fi
 
-  # Resized every frame: the surface follows the element (400..640 wide) and stays in step with the hole.
+  # Resized every frame: the surface follows the element (narrowest..vw wide) and stays in step with the hole.
   "$bin" --animate --seconds 9 >"$work/animate.log" 2>&1 &
   app=$!
   sleep 4
@@ -130,7 +135,7 @@ EOF
     inner=$(px "$work/resize-$i.png" inside "$gap" "$((ring + 1))" "$clear" "$over")
     read -r ml mt mr mb <<<"$(px "$work/resize-$i.png" bbox "$clear" "$over" "$gap" || echo "0 0 0 0")"
     python3 -c "import sys; f=$factor; w=$mr-$ml; h=$mb-$mt
-sys.exit(not ($inner == 0 and abs(h - 400 * f) <= 3 and 400 * f - 3 <= w <= 640 * f + 3))" \
+sys.exit(not ($inner == 0 and abs(h - $vh * f) <= 3 and $narrowest * f - 3 <= w <= $vw * f + 3))" \
       || { echo "resize, shot $i: $inner gap pixels in $ml $mt $mr $mb"; out_of_step=$((out_of_step + 1)); }
   done
   ((out_of_step == 0)) && pass "resizing: the 3D fills its element with no gap in all $shots shots" \
@@ -172,10 +177,9 @@ fi
 
 # ---- Outside, Wayland: build, then one private session per scale. ----
 for tool in gnome-shell dbus-run-session gdbus python3; do
-  command -v "$tool" >/dev/null || { echo "skip: no $tool; the 3D checks need a headless GNOME Shell"; exit 0; }
+  command -v "$tool" >/dev/null || skip "no $tool; the 3D checks need a headless GNOME Shell"
 done
-scales=("${@:-1}")
-[[ $# -gt 0 ]] || scales=(1 1.25)
+if (($#)); then scales=("$@"); else scales=(1 1.25); fi
 cargo build -p parallax-3d-example
 failed=0
 for scale in "${scales[@]}"; do

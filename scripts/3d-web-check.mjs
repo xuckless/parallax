@@ -11,10 +11,12 @@ import { connect, sleep, until } from "./cdp.mjs";
 
 const [url, port, out] = process.argv.slice(2);
 const scripts = new URL(".", import.meta.url).pathname;
-// The example's colours (plugins/3d/example/src/lib.rs), as scripts/3d-checks.sh has them.
+// The cube's clear colour (wgpu's cube example's 0.1, 0.2, 0.3 through an sRGB view). The example logs the rest of
+// what is checked once at startup (plugins/3d/example/src/lib.rs): the viewport's size, its narrowest while
+// animating, the div's and the gap's colours.
 const CLEAR = "597c95";
-const OVER = "2050d0";
-const GAP = "c000c0";
+const GEOMETRY_LINE = /3d: geometry viewport ([0-9.]+)x([0-9.]+) narrowest ([0-9.]+) cover ([0-9a-f]+) gap ([0-9a-f]+)/;
+let [WIDTH, HEIGHT, NARROWEST, OVER, GAP] = [0, 0, 0, "", ""];
 const FRAMES_LINE = /3d: gpui frames\/s ([0-9]+), 3d frames\/s ([0-9]+)/;
 const SIZE_LINE = /3d: surface ([0-9]+)x([0-9]+)/;
 
@@ -60,16 +62,25 @@ const load = async (query, seconds) => {
   await until(`${seconds} frame lines`, async () => logs.filter((line) => FRAMES_LINE.test(line)).length >= seconds, 60000);
 };
 
-// Still: the cube turns in a 640x400 viewport under the div.
+// Still: the cube turns in the viewport under the div.
 await load("", 4);
+const geometry = logs.map((line) => line.match(GEOMETRY_LINE)).find(Boolean);
+check(Boolean(geometry), "the example logged its geometry");
+if (geometry) {
+  [WIDTH, HEIGHT, NARROWEST] = geometry.slice(1, 4).map(Number);
+  [OVER, GAP] = geometry.slice(4, 6);
+}
 const drawing = logs.find((line) => line.includes("3d: drawing with"));
 check(Boolean(drawing), `a GPU adapter: ${drawing?.match(/backend: [A-Za-z]+/)?.[0] ?? "none"}`);
-check(logs.some((line) => line.includes("3d: surface 640x400")), "the surface is 640x400 device pixels");
+check(logs.some((line) => line.includes(`3d: surface ${WIDTH}x${HEIGHT}`)), `the surface is ${WIDTH}x${HEIGHT} device pixels`);
 const one = await shot("still-1");
 await sleep(500);
 const two = await shot("still-2");
 const [l, t, r, b] = bbox(one);
-check(Math.abs(r - l - 640) <= 2 && Math.abs(b - t - 400) <= 2, `the 3D shows at ${l} ${t} ${r} ${b}, 640x400`);
+check(
+  Math.abs(r - l - WIDTH) <= 2 && Math.abs(b - t - HEIGHT) <= 2,
+  `the 3D shows at ${l} ${t} ${r} ${b}, ${WIDTH}x${HEIGHT}`,
+);
 check(Number(px(one, "inside", GAP, "0", CLEAR, OVER)) === 0, "no gap inside the view");
 const [cleared, covered] = px(one, "counts", CLEAR, OVER).split(" ").map(Number);
 const cube = (r - l) * (b - t) - cleared - covered;
@@ -85,7 +96,7 @@ check(
   "3D frames keep pace with GPUI's frames, 20 or more a second",
 );
 
-// Resized every frame: the surface follows the element (400..640 wide) and stays in step with the hole.
+// Resized every frame: the surface follows the element (NARROWEST..WIDTH wide) and stays in step with the hole.
 await load("?animate", 3);
 const shots = [];
 for (let i = 1; i <= 6; i++) shots.push(await shot(`resize-${i}`));
@@ -94,7 +105,7 @@ check(sizes.size >= 20, `${sizes.size} surface sizes while resizing`);
 const outOfStep = shots.filter((path) => {
   const [ml, mt, mr, mb] = bbox(path);
   const inner = Number(px(path, "inside", GAP, "1", CLEAR, OVER));
-  const ok = inner === 0 && Math.abs(mb - mt - 400) <= 3 && mr - ml >= 397 && mr - ml <= 643;
+  const ok = inner === 0 && Math.abs(mb - mt - HEIGHT) <= 3 && mr - ml >= NARROWEST - 3 && mr - ml <= WIDTH + 3;
   if (!ok) console.log(`resize, ${path}: ${inner} gap pixels in ${ml} ${mt} ${mr} ${mb}`);
   return !ok;
 });
