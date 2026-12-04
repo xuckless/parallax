@@ -22,6 +22,7 @@ WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/ci.yml"
 # plugin's when core or essentials change. To add a plugin, add one row; its directory holds a Cargo package
 # (a workspace member) and may hold `ci.sh` for its native checks (docs/ci-tiers.md#plugins).
 PLUGINS = {
+    "3d": "plugins/3d",
     "native-ui": "plugins/native-ui",
     "presets": "plugins/presets",
 }
@@ -101,6 +102,10 @@ DEVICE_JOBS = {
     "native-ui-ios": "plugin:native-ui",
     "native-ui-android": "plugin:native-ui",
     "native-ui-web": "plugin:native-ui",
+    # parallax-3d's runtime checks (scripts/3d-checks.sh, docs/plugin-3d.md): Wayland in a headless GNOME Shell, the
+    # web in Chromium on WebGL2 and WebGPU.
+    "parallax-3d-linux": "plugin:3d",
+    "parallax-3d-web": "plugin:3d",
     # Gate 10's parity against the reference apps (docs/presets-checks.md): its own paths, and every full run
     # (nightly, main, tags), never through the cascade: a reference app's run is slow.
     "presets": "presets",
@@ -183,7 +188,8 @@ ALL = sorted(DEVICE_JOBS)
 CORE = sorted(job for job, tier in DEVICE_JOBS.items() if tier != "presets")
 PRESETS = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "presets")
 NATIVE_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:native-ui")
-ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier in ("essentials", "plugin:native-ui"))
+THREE_D = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:3d")
+ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "essentials" or tier.startswith("plugin:"))
 NONE = []
 # (name, paths, (event, ref), expected outputs; `plugins` as names). One row per path class and per full ref.
 TESTS = [
@@ -210,6 +216,7 @@ TESTS = [
     ("a moved file is classed by both paths", ["scripts/foo.sh", "docs/foo.sh"], PR, dict(core=True, docs=True, devices=CORE)),
     ("plugin's own change", ["plugins/demo/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=["demo"])),
     ("native-ui's change runs its devices", ["plugins/native-ui/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NATIVE_UI, plugins=["native-ui"])),
+    ("3d's change runs its devices", ["plugins/3d/src/gpu.rs"], PR, dict(core=False, essentials=False, docs=True, devices=THREE_D, plugins=["3d"])),
     ("native-ui's push skips devices", ["plugins/native-ui/example/checks/expected.json"], PUSH, dict(core=False, essentials=False, devices=NONE, plugins=["native-ui"])),
     ("main runs all", ["docs/ci.md"], ("push", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL, plugins=EVERY_PLUGIN)),
     ("release branch runs all", ["docs/ci.md"], ("push", "refs/heads/release/0.4"), dict(core=True, essentials=True, docs=True, devices=ALL)),
