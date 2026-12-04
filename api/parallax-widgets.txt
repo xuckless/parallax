@@ -4451,6 +4451,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::Mater
 pub parallax_widgets::theme_tokens::MotionTokens::bar: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::caret_blink: parallax_widgets::text_field::CursorBlink
 pub parallax_widgets::theme_tokens::MotionTokens::close: parallax_motion::motion::driver::Transition
+pub parallax_widgets::theme_tokens::MotionTokens::dialog: core::option::Option<parallax_motion::motion::driver::Transition>
 pub parallax_widgets::theme_tokens::MotionTokens::hover: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::indicator: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::open: parallax_motion::motion::driver::Transition
@@ -7940,6 +7941,7 @@ pub fn parallax_widgets::dialog::Modals::style(&self, &mut gpui::elements::div::
 pub parallax_widgets::MotionTokens::bar: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::caret_blink: parallax_widgets::text_field::CursorBlink
 pub parallax_widgets::MotionTokens::close: parallax_motion::motion::driver::Transition
+pub parallax_widgets::MotionTokens::dialog: core::option::Option<parallax_motion::motion::driver::Transition>
 pub parallax_widgets::MotionTokens::hover: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::indicator: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::open: parallax_motion::motion::driver::Transition

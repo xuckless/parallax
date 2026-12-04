@@ -32,7 +32,8 @@ two, so the source's numbers are used. To retune: `motion()`.
 
 | Token | GNOME behaviour | Value | Source |
 |---|---|---|---|
-| `open`, `close` | AdwDialog's floating sheet scales 0.8 → 1 and fades; settles in about 290 ms | spring ratio 0.62, stiffness 500 | `adw-floating-sheet.c` |
+| `dialog` | AdwDialog's floating sheet scales 0.8 → 1 and fades, and springs back closing; settles in about 290 ms | spring ratio 0.62, stiffness 500 | `adw-floating-sheet.c` |
+| `open`, `close` | popovers, menus and other popups reveal | 250 ms ease-out-cubic | `gtkrevealer.c` |
 | `sheet` | AdwBottomSheet slides up | spring 0.8, 400 | `adw-bottom-sheet.c` |
 | `swipe` | AdwNavigationView push and pop, critically damped | spring 1, 1000 | `adw-navigation-view.c` |
 | `toggle` | GtkSwitch's knob; recorded 166 ms with its colour | 100 ms ease-out-cubic | `gtkswitch.c` |

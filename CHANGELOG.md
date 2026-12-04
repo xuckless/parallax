@@ -25,6 +25,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
   time, snapping on a spring by Flutter's `PageScrollPhysics`, Left/Right/Home/End, dots following the position;
   `theme.styles.carousel`.
+- `parallax-widgets`: `MotionTokens::dialog`: a dialog's or sheet's open and close, apart from popups' (`None`, the
+  default, keeps `open` and `close`).
 - `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
 - `parallax-presets`: every look but the neutral one styles the six widgets above from its own colours and radius;
   Donux draws the expander row as a boxed-list row.

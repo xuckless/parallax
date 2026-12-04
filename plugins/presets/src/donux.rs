@@ -379,13 +379,16 @@ fn parts(t: &mut Theme) {
 
 /// Motion from the sources (the recordings in docs/presets-donux.md agree within a frame or two): CSS transitions
 /// are 200 ms ease-out-quad (_common.scss), the switch 100 ms ease-out-cubic (gtkswitch.c), a revealer 250 ms
-/// ease-out-cubic (gtkrevealer.c), dialogs a spring of damping ratio 0.62 and stiffness 500 (adw-dialog.c), bottom
+/// ease-out-cubic (gtkrevealer.c), dialogs a spring of damping ratio 0.62 and stiffness 500 (adw-floating-sheet.c), bottom
 /// sheets 0.8 and 400 (adw-bottom-sheet.c), swipes (carousel) 1 at mass 0.5 and stiffness 500, so 1000 at mass 1
 /// (adw-carousel.c).
 fn motion(mut m: MotionTokens) -> MotionTokens {
     let timed = |ms, curve| Timing::new(Duration::from_millis(ms), curve);
-    m.open = Spring::from_ratio_stiffness(0.62, 500.).into();
-    m.close = Spring::from_ratio_stiffness(0.62, 500.).into();
+    // Popovers, menus and other popups reveal on GtkRevealer's default (gtkrevealer.c: 250 ms ease-out-cubic);
+    // dialogs spring (adw-floating-sheet.c: ratio 0.62, stiffness 500), opening and closing alike.
+    m.open = timed(250, Curves::EASE_OUT_CUBIC).into();
+    m.close = timed(250, Curves::EASE_OUT_CUBIC).into();
+    m.dialog = Some(Spring::from_ratio_stiffness(0.62, 500.).into());
     m.hover = timed(200, Curves::EASE_OUT_QUAD).into();
     m.toggle = timed(100, Curves::EASE_OUT_CUBIC).into();
     m.indicator = timed(200, Curves::EASE_OUT_QUAD).into();
