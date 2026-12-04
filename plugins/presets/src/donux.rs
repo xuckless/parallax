@@ -1,9 +1,10 @@
 // Measured from GNOME 51's own widgets (GTK 4.24.2, libadwaita 1.10.0): refapps/gtk drawn by GTK's renderer under a
 // headless mutter (scripts/gtk-ref.sh), its pixels and node bounds read by scripts/gtk-ref-measure.py. Values the
-// pixels cannot give (transitions, springs), and the colour tables, come from: values only, read from libadwaita's
-// src/stylesheet/*.scss and src/adw-*.c @ 1.10.0 and GTK's gtk/gtkswitch.c, gtkrevealer.c, gtkprogresstracker.c,
-// gtkpopover.c @ 4.24.2, each cited by file where used; LGPL, no code copied. Docs only: libadwaita's CSS Variables
-// and style-classes pages. Ledger: third_party/libadwaita/PORTED.md.
+// pixels cannot give (transitions, springs), and the colour tables, come from libadwaita and GTK sources: values only,
+// from libadwaita's src/stylesheet/*.scss and src/adw-*.c @ 1.10.0 and GTK's gtk/gtkswitch.c, gtkrevealer.c,
+// gtkprogresstracker.c, gtkpopover.c @ 4.24.2, each cited by file where used (LGPL, read for facts by the owner
+// decision of 2026-12-04; no code copied). Docs only: libadwaita's CSS Variables and style-classes pages. Ledger:
+// third_party/libadwaita/PORTED.md.
 
 //! The Donux look: GNOME's design language (libadwaita) as theme data. Everything is solid: libadwaita draws no glass,
 //! so the scrim is the only translucent surface. See docs/presets-donux.md.

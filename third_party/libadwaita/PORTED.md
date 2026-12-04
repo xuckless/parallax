@@ -1,14 +1,17 @@
-# Values read from libadwaita and GTK: docs, and sources at a release tag (values only)
+# Facts read from libadwaita and GTK: docs, and sources at a release tag (values only)
 
-libadwaita ([GNOME/libadwaita](https://gitlab.gnome.org/GNOME/libadwaita)) and GTK are LGPL-2.1+. What Parallax did
-with each, exactly:
+libadwaita ([GNOME/libadwaita](https://gitlab.gnome.org/GNOME/libadwaita)) and GTK are LGPL-2.1+. Copyleft sources may
+be read for facts (numbers, colours, timings, formulas), cited by file and tag; their code is never copied (owner
+decision, 2026-12-04). What Parallax did with each, exactly:
 
 - **Docs only** (first table): the published API docs were read; no source file.
-- **Values only** (second table): source files were read at the release tag named, and numbers taken from them (sizes,
-  radii, opacities, durations, curves, spring parameters), checked against measurements of the running widgets.
-  LGPL, no code copied: no stylesheet, SCSS, C or structure is reproduced, and nothing is ported, so no licence file
-  ships. GNOME's HIG (CC-BY-SA) is reference only. `yaru.dart` and
-`gtk-flutter` libadwaita (MPL-2.0) are reference only and were not read for values.
+- **Values only** (second table): source files were read at the release tag named, and facts taken from them (sizes,
+  radii, colours, opacities, durations, curves, spring parameters), checked against measurements of the running
+  widgets. No code copied: no stylesheet, SCSS, C or structure is reproduced, and nothing is ported, so no licence
+  file ships.
+
+GNOME's HIG (CC-BY-SA) is reference only. `yaru.dart` and `gtk-flutter` libadwaita (MPL-2.0) are reference only and
+were not read for values.
 
 ## Docs only
 
