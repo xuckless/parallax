@@ -19,7 +19,7 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use super::{Editing, TextField};
-use crate::ActiveTheme as _;
+use crate::{ActiveTheme as _, theme_tokens::ColorTokens};
 use crate::part_draw::stroke_polyline;
 use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, even_const,
@@ -113,6 +113,8 @@ pub struct FieldMetrics {
     pub icon: f32,
     /// Gap between an icon and the value: 4u = 8.
     pub icon_gap: f32,
+    /// Keeps the helper/error row's room whether or not text shows, so setting an error never changes the box size.
+    pub reserve_helper: bool,
 }
 
 impl FieldMetrics {
@@ -132,6 +134,7 @@ impl FieldMetrics {
             helper_row: even_const(b.small * b.line),
             icon: even_const(b.font * b.line),
             icon_gap: 4. * b.u,
+            reserve_helper: true,
         }
     }
 
@@ -271,7 +274,8 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning, cfg: Config) -> Vec<Rule> {
     let mut rows = vec![
         rule("base", "u (grid unit)", b.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x (shared with the switch and slider).", When::Spec, Measure::None),
         rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum). The field is one target tall.", When::Spec, Measure::None),
-        rule("field", "field height", m.height, "h = T", "The whole field takes the press; label, value and indicator sit inside it. Owner-passed pattern: the box never changes size across phases (helper room is reserved).", When::Always, Measure::Height("field")).tol(0.5),
+        rule("field", "size constant across phases (height)", m.height, "h = T in every phase", "Owner-passed pattern (the Button): the box never changes size when its state changes; the whole field takes the press. Helper room is reserved by `reserve_helper`, so an error never resizes it.", When::Always, Measure::Height("field")).tol(0.5),
+        rule("value", "value slot constant", m.value_left(cfg.lead), "value_left − field_left, every phase", "Changing text crossfades in place at one x and one baseline; the slot never moves.", When::Always, Measure::Distance(("field", Side::Left), ("value", Side::Left))).tol(0.5),
         rule("field", "field radius", m.radius, "r = 6u", "The owner's 13 on the 2 px grid. No border (owner's Avoid #8): a filled surface carries the shape.", When::Spec, Measure::None),
         rule("field", "side padding", m.pad_x, "pad = 6u", "The owner's 14 on the grid; equal at both ends. The label, value and helper text start at this one left edge.", When::Spec, Measure::None),
         rule("value", "value size", m.font, "font = 14", "The owner's toggle and label size; no negative kerning (Avoid #4), sentence case, no period (Avoid #18, #20).", When::Spec, Measure::None),
@@ -286,6 +290,7 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning, cfg: Config) -> Vec<Rule> {
         rows.extend([
             rule("label", "floated size", m.small, "small = font − u = 12", "Smallest comfortable label (Material label-small 11–12); the label shrinks by one grid unit.", When::Spec, Measure::None),
             rule("label", "floated row", m.label_row, "even(small·√2) = 16", "As the value row: line-height band on an even pixel.", When::Always, Measure::None),
+            rule("label", "floating label is one text travelling", 0., "same text, left edge fixed", "The label is the SAME text moving and shrinking (morph over teleport); the crossfade-in-place rule is for text that CHANGES (the select value, the helper and error text).", When::Spec, Measure::None),
             rule("label", "label left edge", 0., "label_left − value_left = 0", "Label and value share one left edge, in every frame of the float.", When::Always, Measure::Distance(("label", Side::Left), ("value", Side::Left))),
             rule("label", "label at rest centred", 0., "label_cy − field_cy = 0", "An empty, unfocused field shows the label in the value's place, centred on the field's centre line.", When::RestAtMin, Measure::Distance(("field", Side::CentreY), ("label", Side::CentreY))),
             rule("label", "label floated top", (m.height - m.label_row - m.value_row) / 2., "(T − label_row − value_row)/2 = 4", "Label row and value row stack, centred as a pair: the gap above equals the gap below.", When::RestAtMax, Measure::Distance(("field", Side::Top), ("label", Side::Top))),
@@ -342,6 +347,8 @@ pub struct FieldTarget {
     pub filled: bool,
     /// An error message shows.
     pub error: bool,
+    /// Counts changes of the shown value (a select's choice): each starts a crossfade in place.
+    pub value_id: u32,
 }
 
 /// One input to the model.
@@ -368,6 +375,8 @@ pub struct FieldModel {
     pub error: SpringState,
     /// Leading icon, 0 magnifier, [`UNIT`] clear ×.
     pub icon: SpringState,
+    /// The value text: 0 the old text, [`UNIT`] the new one (changing text crossfades in place at one x and baseline).
+    pub value: SpringState,
 }
 
 impl FieldModel {
@@ -385,6 +394,7 @@ impl FieldModel {
             bar: at(target.focused || target.error),
             error: at(target.error),
             icon: at(target.filled),
+            value: at(true),
         }
     }
 
@@ -403,12 +413,17 @@ impl FieldModel {
         self.error.x / UNIT
     }
 
+    /// Value crossfade 0 (old text) to 1 (new text).
+    pub fn value_fade(&self) -> f32 {
+        self.value.x / UNIT
+    }
+
     /// Icon morph 0..1.
     pub fn icon_morph(&self) -> f32 {
         self.icon.x / UNIT
     }
 
-    fn goals(&self) -> [(SpringState, f32); 4] {
+    fn goals(&self) -> [(SpringState, f32); 5] {
         let on = |b: bool| if b { UNIT } else { 0. };
         let t = self.target;
         [
@@ -416,6 +431,7 @@ impl FieldModel {
             (self.bar, on(t.focused || t.error)),
             (self.error, on(t.error)),
             (self.icon, on(t.filled)),
+            (self.value, UNIT),
         ]
     }
 
@@ -436,17 +452,24 @@ impl FieldModel {
     pub fn apply(&mut self, timed: Timed<FieldInput>) {
         self.advance_to(timed.t);
         match timed.input {
-            FieldInput::Show(target) => self.target = target,
+            FieldInput::Show(target) => {
+                // A new value starts its crossfade from the old text (fully shown), never from nothing.
+                if target.value_id != self.target.value_id {
+                    self.value = SpringState { x: 0., v: 0. };
+                }
+                self.target = target;
+            }
         }
     }
 
     fn step(&mut self, dt: f32) {
         let tuning = self.tuning;
-        let [(_, float), (_, bar), (_, error), (_, icon)] = self.goals();
+        let [(_, float), (_, bar), (_, error), (_, icon), (_, value)] = self.goals();
         follow(&mut self.float, float, tuning.float, dt);
         follow(&mut self.bar, bar, tuning.bar, dt);
         follow(&mut self.error, error, tuning.error, dt);
         follow(&mut self.icon, icon, tuning.icon, dt);
+        follow(&mut self.value, value, tuning.float, dt);
     }
 }
 
@@ -568,6 +591,19 @@ pub(crate) fn pick(candidates: &[Hsla], on: Hsla, min: f32, last: Hsla) -> Hsla 
         .unwrap_or(last)
 }
 
+/// The first named role in `candidates` that `ok` accepts, else the fallback (named so a report says it kicked in).
+fn choose(
+    candidates: &[(&'static str, Hsla)],
+    ok: impl Fn(Hsla) -> bool,
+    last: Hsla,
+) -> (&'static str, Hsla) {
+    candidates
+        .iter()
+        .copied()
+        .find(|(_, c)| ok(*c))
+        .unwrap_or(("foreground (FALLBACK: no preferred role passes)", last))
+}
+
 /// `c` with its alpha scaled by `a` (a fade; never used for emphasis).
 pub(crate) fn fade(c: Hsla, a: f32) -> Hsla {
     Hsla { a: c.a * a, ..c }
@@ -593,27 +629,86 @@ pub struct Paints {
 impl Paints {
     /// From the theme, enabled or disabled.
     pub fn of(cx: &App, disabled: bool, base: &FieldBase) -> Self {
-        let c = cx.theme().colors;
+        Self::from_colors(&cx.theme().colors, disabled, base).0
+    }
+
+    /// From any palette: the paints and the role each coloured part took (the contrast rows print them).
+    pub fn from_colors(c: &ColorTokens, disabled: bool, base: &FieldBase) -> (Self, [&'static str; 5]) {
         let fill = c.muted;
+        let text_ok = |x: Hsla| contrast(x, fill) >= base.text_contrast;
+        // The bar must read against the field and against the surface behind it (WCAG 1.4.11 on both).
+        let bar_ok = |x: Hsla| contrast(x, fill) >= base.ui_contrast && contrast(x, c.surface) >= base.ui_contrast;
         match disabled {
-            false => Self {
-                fill,
-                text: pick(&[c.foreground, c.muted_foreground], fill, base.text_contrast, c.foreground),
-                quiet: pick(&[c.muted_foreground, c.foreground], fill, base.text_contrast, c.foreground),
-                active: pick(&[c.primary, c.ring, c.foreground], fill, base.text_contrast, c.foreground),
-                indicator: pick(&[c.ring, c.primary, c.foreground], fill, base.ui_contrast, c.foreground),
-                error: pick(&[c.danger, c.foreground], fill, base.text_contrast, c.foreground),
-            },
-            true => Self {
-                fill,
-                text: c.muted_foreground,
-                quiet: c.muted_foreground,
-                active: c.muted_foreground,
-                indicator: c.muted_foreground,
-                error: c.muted_foreground,
-            },
+            false => {
+                let text = choose(&[("foreground", c.foreground), ("muted_foreground", c.muted_foreground)], text_ok, c.foreground);
+                let quiet = choose(&[("muted_foreground", c.muted_foreground), ("foreground", c.foreground)], text_ok, c.foreground);
+                let active = choose(&[("primary", c.primary), ("ring", c.ring), ("foreground", c.foreground)], text_ok, c.foreground);
+                let indicator = choose(&[("ring", c.ring), ("primary", c.primary), ("foreground", c.foreground)], bar_ok, c.foreground);
+                let error = choose(&[("danger", c.danger), ("foreground", c.foreground)], text_ok, c.foreground);
+                (
+                    Self { fill, text: text.1, quiet: quiet.1, active: active.1, indicator: indicator.1, error: error.1 },
+                    [text.0, quiet.0, active.0, indicator.0, error.0],
+                )
+            }
+            true => (
+                Self {
+                    fill,
+                    text: c.muted_foreground,
+                    quiet: c.muted_foreground,
+                    active: c.muted_foreground,
+                    indicator: c.muted_foreground,
+                    error: c.muted_foreground,
+                },
+                ["muted_foreground"; 5],
+            ),
         }
     }
+}
+
+macro_rules! names {
+    ($p:literal) => {
+        [
+            concat!("value text on fill (", $p, ")"),
+            concat!("resting label and helper on fill (", $p, ")"),
+            concat!("floated label on fill (", $p, ")"),
+            concat!("indicator on fill (", $p, ")"),
+            concat!("indicator on surface (", $p, ")"),
+            concat!("error text on fill (", $p, ")"),
+            concat!("placeholder on fill (", $p, ")"),
+        ]
+    };
+}
+
+/// Contrast rows for the light and dark neutral palettes and the live theme: each row's value is the measured ratio
+/// and its formula the role chosen (or the fallback). Spec rows: they are numbers of the palette, not of the screen.
+pub fn contrast_rows(live: &ColorTokens, base: &FieldBase) -> Vec<Rule> {
+    const NAMES: [[&str; 7]; 3] = [names!("light"), names!("dark"), names!("theme")];
+    let mut rows = Vec::new();
+    for (i, c) in [ColorTokens::NEUTRAL_LIGHT, ColorTokens::NEUTRAL_DARK, *live].iter().enumerate() {
+        let (p, roles) = Paints::from_colors(c, false, base);
+        let on_fill = |x: Hsla| contrast(x, p.fill);
+        let values = [
+            (on_fill(p.text), roles[0], base.text_contrast),
+            (on_fill(p.quiet), roles[1], base.text_contrast),
+            (on_fill(p.active), roles[2], base.text_contrast),
+            (on_fill(p.indicator), roles[3], base.ui_contrast),
+            (contrast(p.indicator, c.surface), roles[3], base.ui_contrast),
+            (on_fill(p.error), roles[4], base.text_contrast),
+            (on_fill(c.muted_foreground), "muted_foreground (the editor's own placeholder colour)", base.text_contrast),
+        ];
+        for (name, (value, role, _)) in NAMES[i].iter().zip(values) {
+            rows.push(rule(
+                "colour",
+                name,
+                value,
+                role,
+                "WCAG 1.4.3 (text 4.5:1) and 1.4.11 (indicator 3:1 on the field and on the surface), computed from the palette's own roles; the first role that passes is used, else the named fallback. Keyboard focus shows the bar even when the field is filled.",
+                When::Spec,
+                Measure::None,
+            ));
+        }
+    }
+    rows
 }
 
 /// Shapes `text` at `size` in `font` and paints it with its line box at `origin` (device-px aligned by the caller).
@@ -842,7 +937,7 @@ impl RenderOnce for ElasticField {
             (s.helper.clone(), s.error.clone())
         };
         let config = Config {
-            helper: config.helper || helper.is_some() || error.is_some(),
+            helper: config.helper || metrics.reserve_helper || helper.is_some() || error.is_some(),
             ..config
         };
         let paints = Paints::of(cx, disabled, &metrics.base);
@@ -899,6 +994,7 @@ impl RenderOnce for ElasticField {
                 focused,
                 filled,
                 error: has_error,
+                value_id: 0,
             });
         });
         // The editor's box, on whole pixels; it fades in as the label leaves its place (empty field).
@@ -989,8 +1085,7 @@ impl RenderOnce for ElasticField {
                             }
                         }
                         if let Some(p) = part("chevron").filter(|p| p.opacity > 0.) {
-                            let line = crate::icons::text::chevron(trail_turn);
-                            stroke_polyline(window, logical(&p.bounds, s), &line, false, icon_stroke, paints.quiet);
+                            paint_chevron(window, logical(&p.bounds, s), trail_turn, paints.quiet, metrics.base.u);
                         }
                         if let Some(p) = part("label").filter(|p| p.opacity > 0.) {
                             let b = logical(&p.bounds, s);
@@ -1063,4 +1158,36 @@ impl RenderOnce for ElasticField {
 
 fn press_field_of(state: &Entity<ElasticFieldState>, cx: &App) -> Entity<TextField> {
     state.read(cx).field.clone()
+}
+
+/// The chevron turning from down to up on parallax-icons' own morph pair, in the 20 px slot centred on `bounds`.
+pub(crate) fn paint_chevron(window: &mut Window, bounds: Bounds<Pixels>, t: f32, color: Hsla, u: f32) {
+    let pair = parallax_icons::MORPHS
+        .iter()
+        .find(|p| p.a == "chevron-down" && p.b == "chevron-up");
+    if let Some(Ok(paths)) = pair.map(|p| p.at(t)) {
+        let size = f32::from(bounds.size.width);
+        let style = parallax_icons::IconStyle {
+            size: px(size),
+            stroke: u * 24. / size,
+            ..Default::default()
+        };
+        parallax_icons::paint_paths(&paths, bounds, &style, color, window);
+    }
+}
+
+/// parallax-icons' check, in the slot centred on `bounds`.
+pub(crate) fn paint_check(window: &mut Window, bounds: Bounds<Pixels>, color: Hsla, u: f32) {
+    let paths: Vec<Vec<parallax_icons::Seg>> = parallax_icons::ICONS
+        .iter()
+        .find(|i| i.name == "check")
+        .map(|i| i.paths.iter().filter_map(|d| parallax_icons::parse_path(d).ok()).collect())
+        .unwrap_or_default();
+    let size = f32::from(bounds.size.width);
+    let style = parallax_icons::IconStyle {
+        size: px(size),
+        stroke: u * 24. / size,
+        ..Default::default()
+    };
+    parallax_icons::paint_paths(&paths, bounds, &style, color, window);
 }

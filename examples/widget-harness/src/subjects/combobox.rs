@@ -20,7 +20,7 @@ use super::select::FRUIT;
 use crate::subject::{DynSubject, Path, PartsHook, Registered, Subject};
 
 const LABEL: &str = "Fruit";
-const CONFIG: Config = Config { lead: Lead::None, trail: Trail::Chevron, labelled: true, helper: false };
+const CONFIG: Config = Config { lead: Lead::None, trail: Trail::Chevron, labelled: true, helper: true };
 
 pub struct ComboSubject {
     state: Entity<ElasticComboboxState>,
@@ -56,7 +56,7 @@ fn list(open: bool, q: &str, active: Option<usize>) -> ListTarget {
 
 /// Script name → (start list, start field, inputs). Add a row for another motion.
 fn path(name: &str) -> (ListTarget, FieldTarget, Path<SelectInput>) {
-    let field = |focused, filled| FieldTarget { focused, filled, error: false };
+    let field = |focused, filled| FieldTarget { focused, filled, ..Default::default() };
     let l = |t: ListTarget| SelectInput::List(ListIn::Show(t));
     let f = |t: FieldTarget| SelectInput::Field(FieldInput::Show(t));
     let first = |q: &str| matching(q).flags().position(|s| s);
@@ -197,6 +197,9 @@ impl Subject for ComboSubject {
         set.extend(el::list_geometry(&m, &self.tuning.get()));
         let mut derived = ef::geometry(&d.field, &FieldTuning::derive(&d.field), CONFIG);
         derived.extend(el::list_geometry(&d, &ListTuning::derive(&d.base)));
+        let live = cx.theme().colors;
+        set.extend(ef::contrast_rows(&live, &m.field.base));
+        derived.extend(ef::contrast_rows(&live, &d.field.base));
         (set, derived)
     }
     fn script(&self, name: &str, _live: &SelectModel) -> (SelectModel, Path<SelectInput>) {

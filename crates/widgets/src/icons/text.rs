@@ -1,4 +1,4 @@
-//! The text group's icons, as polylines in the unit box (`part_draw::stroke_polyline` strokes them). Each icon that
+//! The text group's own icons (the chevron and check come from parallax-icons), as polylines in the unit box (`part_draw::stroke_polyline` strokes them). Each icon that
 //! morphs is one skeleton of the same strokes moved by a progress `p`, so it reshapes and never swaps.
 
 /// A polyline in the unit box.
@@ -38,24 +38,4 @@ pub fn magnifier_to_clear(p: f32) -> Vec<Line> {
         lines.push(cross);
     }
     lines
-}
-
-/// A chevron pointing down (`p` = 0) turning to point up (`p` = 1): each of its three points travels straight to the
-/// mirrored point, so it turns and never swaps.
-pub fn chevron(p: f32) -> Line {
-    let down = [(0.25, 0.4), (0.5, 0.62), (0.75, 0.4)];
-    let up = [(0.25, 0.6), (0.5, 0.38), (0.75, 0.6)];
-    (0..3).map(|i| lerp(down[i], up[i], p.clamp(0., 1.))).collect()
-}
-
-/// A check mark, its stroke drawn in by `p` (0 nothing, 1 whole).
-pub fn check(p: f32) -> Line {
-    let p = p.clamp(0., 1.);
-    let (a, b, c) = ((0.22, 0.52), (0.42, 0.72), (0.78, 0.30));
-    let first = 0.35;
-    if p <= first {
-        vec![a, lerp(a, b, p / first)]
-    } else {
-        vec![a, b, lerp(b, c, (p - first) / (1. - first))]
-    }
 }

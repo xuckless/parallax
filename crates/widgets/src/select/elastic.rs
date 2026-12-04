@@ -19,7 +19,6 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use super::SelectState;
 use crate::ActiveTheme as _;
-use crate::part_draw::stroke_polyline;
 use crate::select_list::{ListInput, ListOwner as _, Target, typed_text};
 use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, rect, rule,
@@ -484,7 +483,7 @@ pub fn list_geometry(m: &ListMetrics, t: &ListTuning) -> Vec<Rule> {
         rule("highlight", "highlight radius", m.row_r, "panel radius − inset = 8", "Concentric radii: the highlight's curve runs parallel to the panel's (the owner's item radius 9, on the grid).", When::Spec, Measure::None),
         rule("highlight", "highlight left inset", m.inset, "inset", "Equal on both sides; no border (Avoid #8): a solid role carries the state (Avoid #7).", When::Always, Measure::Distance(("panel", Side::Left), ("highlight", Side::Left))),
         rule("highlight", "highlight right inset", m.inset, "inset", "Mirrors the left.", When::Always, Measure::Distance(("highlight", Side::Right), ("panel", Side::Right))),
-        rule("highlight", "highlight height", m.row_h, "row", "The highlight is exactly one row; it travels between rows as one shared element (Encouraged #20).", When::Always, Measure::Height("highlight")),
+        rule("highlight", "size constant across phases (highlight height)", m.row_h, "row", "The highlight is exactly one row; it travels between rows as one shared element (Encouraged #20).", When::Always, Measure::Height("highlight")),
         rule("text", "text left edge", m.field.pad_x, "pad = 6u", "Option text starts at the field's left edge: label, value and options share one.", When::Always, Measure::Distance(("panel", Side::Left), ("text0", Side::Left))),
         rule("text", "text row", m.field.value_row, "even(font·√2) = 20", "Centred in its 40 px row, 10 px above and below, both whole pixels.", When::Always, Measure::Height("text0")),
         rule("check", "check size", m.check, "= icon = 20", "One icon size across the family.", When::Always, Measure::Width("check")),
@@ -558,14 +557,11 @@ pub(crate) fn paint_list(
             paint_text(window, cx, &row.label, font, m.field.font, fade(colour, alpha), at, px(trow / s));
         }
         if let Some(p) = part("check") {
-            let line = crate::icons::text::check(1.);
-            stroke_polyline(
+            crate::text_field::elastic::paint_check(
                 window,
                 logical(&p.bounds, s),
-                &line,
-                false,
-                px(m.base.field.u),
                 fade(check_colour, model.check_on.x / UNIT),
+                m.base.field.u,
             );
         }
     });
@@ -688,7 +684,7 @@ pub const SELECT_CONFIG: Config = Config {
     lead: Lead::None,
     trail: Trail::Chevron,
     labelled: true,
-    helper: false,
+    helper: true,
 };
 
 /// The select's key table: (open?, key) → input. Add a row to bind another key.
@@ -729,6 +725,9 @@ pub struct ElasticSelectState {
     pub helper: Option<SharedString>,
     /// The last error shown, kept so it can slide out.
     last_error: SharedString,
+    /// The value text before the last change and the one now: they crossfade in place.
+    value: (SharedString, SharedString),
+    value_id: u32,
 }
 
 impl EventEmitter<super::SelectEvent> for ElasticSelectState {}
@@ -747,6 +746,8 @@ impl ElasticSelectState {
             error: None,
             helper: None,
             last_error: SharedString::default(),
+            value: (SharedString::default(), SharedString::default()),
+            value_id: 0,
         }
     }
 
@@ -775,6 +776,7 @@ impl ElasticSelectState {
                 focused: focused || open,
                 filled: s.selected.is_some(),
                 error,
+                value_id: 0,
             },
             ListTarget {
                 open,
@@ -904,6 +906,15 @@ impl RenderOnce for ElasticSelect {
             .and_then(|i| rows.get(i))
             .map(|r| r.label.clone());
         state.update(cx, |s, _| {
+            let shown = selected_label.clone().unwrap_or_default();
+            if s.value.1 != shown {
+                s.value = (std::mem::take(&mut s.value.1), shown);
+                s.value_id += 1;
+            }
+        });
+        let value_id = state.read(cx).value_id;
+        let field_target = FieldTarget { value_id, ..field_target };
+        state.update(cx, |s, _| {
             let now = s.clock.now();
             s.model.advance_to(now);
             s.model.list.metrics = metrics;
@@ -921,7 +932,7 @@ impl RenderOnce for ElasticSelect {
         let font = elastic_font(window, cx);
         let width = self.width;
         let (label, placeholder) = (self.label.clone(), self.placeholder.clone());
-        let helper_room = state.read(cx).helper.is_some() || has_error;
+        let helper_room = fm.reserve_helper || state.read(cx).helper.is_some() || has_error;
         let total = fm.height
             + match helper_room {
                 true => fm.helper_gap + fm.helper_row,
@@ -934,7 +945,7 @@ impl RenderOnce for ElasticSelect {
         let paint_select = select.clone();
         let key_state = state.clone();
         let key_select = select.clone();
-        let (a11y_label, a11y_value) = (label.clone(), selected_label.clone());
+        let a11y_label = label.clone();
         let panel = canvas(
             |_, _, _| {},
             move |bounds, _, window, cx| {
@@ -998,25 +1009,16 @@ impl RenderOnce for ElasticSelect {
                 }
                 if let Some(p) = part("value") {
                     let b = logical(&p.bounds, s);
-                    match &a11y_value {
-                        Some(text) => {
-                            paint_text(window, cx, text, &font, fm.font, paints.text, b.origin, b.size.height)
-                        }
-                        None => paint_text(
-                            window,
-                            cx,
-                            &placeholder,
-                            &font,
-                            fm.font,
-                            fade(paints.quiet, f),
-                            b.origin,
-                            b.size.height,
-                        ),
-                    }
+                    // Changing text crossfades in place: the old and the new at one x and baseline.
+                    let (old, new) = paint_state.read(cx).value.clone();
+                    let v = model.field.value_fade();
+                    let hint = |t: &SharedString| if t.is_empty() { placeholder.clone() } else { t.clone() };
+                    let tone = |t: &SharedString| if t.is_empty() { fade(paints.quiet, f) } else { paints.text };
+                    paint_text(window, cx, &hint(&old), &font, fm.font, fade(tone(&old), 1. - v), b.origin, b.size.height);
+                    paint_text(window, cx, &hint(&new), &font, fm.font, fade(tone(&new), v), b.origin, b.size.height);
                 }
                 if let Some(p) = part("chevron") {
-                    let line = crate::icons::text::chevron(model.list.opened());
-                    stroke_polyline(window, logical(&p.bounds, s), &line, false, px(fm.base.u), paints.quiet);
+                    crate::text_field::elastic::paint_chevron(window, logical(&p.bounds, s), model.list.opened(), paints.quiet, fm.base.u);
                 }
                 if let Some(p) = part("helper") {
                     let b = logical(&p.bounds, s);

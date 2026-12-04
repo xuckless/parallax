@@ -72,15 +72,15 @@ pub fn new(_window: &mut Window, cx: &mut App) -> Box<dyn DynSubject> {
 
 /// Script name → (start, path). Targets are focused, filled, error. Add a row for another motion.
 fn path(name: &str) -> (FieldTarget, Path<FieldInput>) {
-    let t = |focused, filled, error| FieldInput::Show(FieldTarget { focused, filled, error });
+    let t = |focused, filled, error| FieldInput::Show(FieldTarget { focused, filled, error, value_id: 0 });
     let none = t(false, false, false);
     match name {
         "focus" => (FieldTarget::default(), vec![(0.1, t(true, false, false))]),
         "blur" => (FieldTarget { focused: true, ..Default::default() }, vec![(0.1, none)]),
         "type" => (FieldTarget { focused: true, ..Default::default() }, vec![(0.1, t(true, true, false))]),
-        "clear" => (FieldTarget { focused: true, filled: true, error: false }, vec![(0.1, t(true, false, false))]),
+        "clear" => (FieldTarget { focused: true, filled: true, ..Default::default() }, vec![(0.1, t(true, false, false))]),
         "error" => (
-            FieldTarget { focused: true, filled: true, error: false },
+            FieldTarget { focused: true, filled: true, ..Default::default() },
             vec![(0.1, t(true, true, true)), (0.9, t(true, true, false))],
         ),
         "interrupt" => (FieldTarget::default(), vec![(0.1, t(true, false, false)), (0.18, none), (0.26, t(true, false, false))]),
@@ -187,10 +187,12 @@ impl Subject for FieldSubject {
     fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
         let m = cx.theme().parts.elastic_field.metrics;
         let d = FieldMetrics::derive(m.base);
-        (
-            ef::geometry(&m, &self.tuning.get(), self.config),
-            ef::geometry(&d, &FieldTuning::derive(&d), self.config),
-        )
+        let live = cx.theme().colors;
+        let mut set = ef::geometry(&m, &self.tuning.get(), self.config);
+        set.extend(ef::contrast_rows(&live, &m.base));
+        let mut derived = ef::geometry(&d, &FieldTuning::derive(&d), self.config);
+        derived.extend(ef::contrast_rows(&live, &d.base));
+        (set, derived)
     }
     fn script(&self, name: &str, _live: &FieldModel) -> (FieldModel, Path<FieldInput>) {
         let (start, path) = path(name);
