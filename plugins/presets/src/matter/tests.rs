@@ -1,25 +1,12 @@
 use super::*;
-use parallax::gpui::{Rgba, StyleRefinement, hsla};
+use crate::test_support::ratio;
+use parallax::gpui::{StyleRefinement, hsla};
 use parallax::platform::behaviour::current_behaviour;
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
     ButtonPart, ButtonVariant, CardPart, DialogPart, MenuPart, Presentation, ProgressPart,
     SegmentedPart, SliderPart, TabBarPart, TabsPart, ToastPart, TogglePart, TooltipPart,
 };
-
-/// WCAG relative luminance contrast of two opaque colours.
-fn ratio(a: Hsla, b: Hsla) -> f32 {
-    let lum = |c: Hsla| {
-        let c = Rgba::from(c);
-        let lin = |v: f32| match v <= 0.03928 {
-            true => v / 12.92,
-            false => ((v + 0.055) / 1.055).powf(2.4),
-        };
-        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-    };
-    let (hi, lo) = (lum(a).max(lum(b)), lum(a).min(lum(b)));
-    (hi + 0.05) / (lo + 0.05)
-}
 
 fn themes(contrast: Contrast) -> [(&'static str, Theme); 2] {
     let row = current_behaviour().expect("the host target has a behaviour row");
@@ -169,7 +156,10 @@ fn the_look_sets_its_parts_and_sizes() {
         t.parts.switch_thumb.pressed,
         Some(parallax::gpui::size(px(28.), px(28.)))
     );
-    assert_eq!(t.parts.menu_open.origin, MenuOrigin::Anchor);
-    assert_eq!(t.parts.field.label, LabelPlacement::Floating);
+    assert_eq!(t.parts.menu_open, MenuOpen::FromAnchor { start_scale: 0.8 });
+    assert_eq!(
+        t.parts.field.label,
+        LabelPlacement::Floating { notch: true }
+    );
     assert_eq!(t.size.control(ControlSize::Medium).height, px(40.));
 }

@@ -58,7 +58,7 @@ use crate::{
     LayoutDirection, Material, MotionTokens, Placement, Root, RootPlugin, State, StyleSheet,
     StyledExt as _,
     actions::{Cancel, Confirm},
-    glass::{arrive_material, detent_material},
+    glass::{Arrival, arrive_material, detent_material},
     measure::measure,
     pointer::press_by_touch,
     theme_text::Typeset as _,
@@ -1564,6 +1564,7 @@ impl Render for Modals {
                 drag: layer.drag,
                 topmost: top == Some(layer.id),
                 closing,
+                tier: window.material_tier(),
             });
         }
         // Drop the layers whose exit finished; their focus went back when they began closing.
@@ -1591,6 +1592,8 @@ struct LayerView {
     drag: SheetDrag,
     topmost: bool,
     closing: bool,
+    /// How much of a backdrop material the window draws (a glass dialog fades where it draws none).
+    tier: gpui::MaterialTier,
 }
 
 impl LayerView {
@@ -1608,6 +1611,7 @@ impl LayerView {
             drag,
             topmost,
             closing,
+            tier,
         } = self;
         let (mouse_dragging, dragging) =
             (matches!(drag, SheetDrag::Mouse(_)), drag.moving().is_some());
@@ -1660,9 +1664,17 @@ impl LayerView {
             (true, _) | (false, _) => surface,
         };
         // G19: a centred glass dialog arrives, unfaded; a solid one fades. A sheet slides in instead.
-        let (surface, opacity) = match edge {
-            None => arrive_material(surface, reveal),
-            Some(_) => (surface, 1.),
+        let Arrival {
+            material: surface,
+            surface: opacity,
+            content: content_opacity,
+        } = match edge {
+            None => arrive_material(surface, reveal, tier),
+            Some(_) => Arrival {
+                material: surface,
+                surface: 1.,
+                content: 1.,
+            },
         };
         let dimmed = if bottom {
             dim(height, &snaps, dialog.largest_undimmed_detent)
@@ -1841,6 +1853,7 @@ impl LayerView {
                 )
             })
             .refine_style(&style(DialogPart::Header))
+            .opacity(content_opacity)
             .child(measure_height(&measured, |sizes, height| {
                 sizes.header = height
             }));
@@ -1895,6 +1908,7 @@ impl LayerView {
             .flex_shrink(1.)
             .min_h_0()
             .refine_style(&style(DialogPart::Body))
+            .opacity(content_opacity)
             .child(
                 div()
                     .relative()
@@ -1917,6 +1931,7 @@ impl LayerView {
                 .gap(body_metrics.gap)
                 .children(dialog.footer)
                 .refine_style(&style(DialogPart::Footer))
+                .opacity(content_opacity)
                 .child(measure_height(&measured, |sizes, height| {
                     sizes.footer = height
                 }))

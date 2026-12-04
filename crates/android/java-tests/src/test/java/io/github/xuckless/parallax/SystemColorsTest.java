@@ -96,11 +96,16 @@ public class SystemColorsTest {
     assertEquals("a removed listener hears nothing", 1, heard[0]);
   }
 
+  /** C2: the watch and its removal never touch an API 34 class below Android 14 (a detach crashed there). */
   @Test
-  @Config(sdk = 33)
+  @Config(sdk = {28, 33})
   public void watchContrast_beforeAndroid14_isNothing() {
     Context context = ApplicationProvider.getApplicationContext();
     assertEquals(null, SystemColors.watchContrast(context, () -> {}));
-    SystemColors.unwatchContrast(context, null);
+    // (row name, handle): none, and a handle that is not ours.
+    Object[][] rows = {{"no handle", null}, {"a foreign handle", new Object()}};
+    for (Object[] row : rows) {
+      SystemColors.unwatchContrast(context, row[1]);
+    }
   }
 }

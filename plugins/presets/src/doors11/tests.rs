@@ -1,7 +1,7 @@
 //! Doors11's table tests: every sheet resolves, the appearances differ, text meets WCAG AA.
 #![allow(clippy::panic, clippy::expect_used)]
 
-use parallax::gpui::{Hsla, Rgba, StyleRefinement};
+use parallax::gpui::StyleRefinement;
 use parallax::platform::Contrast;
 use parallax::platform::behaviour::current_behaviour;
 use parallax::widgets::{
@@ -26,37 +26,6 @@ fn theme_in(appearance: Appearance, contrast: Contrast) -> Theme {
         Contrast::Standard => build(appearance, &row, accent, None),
         Contrast::More => build(appearance, &row, accent.flat(), Some(FIXTURE)),
     }
-}
-
-/// `over` composited on the opaque `under`, as sRGB.
-fn flatten(over: Hsla, under: Rgba) -> Rgba {
-    let o: Rgba = over.into();
-    let mix = |a: f32, b: f32| a * o.a + b * (1. - o.a);
-    Rgba {
-        r: mix(o.r, under.r),
-        g: mix(o.g, under.g),
-        b: mix(o.b, under.b),
-        a: 1.,
-    }
-}
-
-fn luminance(c: Rgba) -> f32 {
-    let lin = |v: f32| {
-        if v <= 0.04045 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-}
-
-fn ratio(fg: Hsla, bg: Hsla, under: Hsla) -> f32 {
-    let base: Rgba = under.into();
-    let bg = flatten(bg, base);
-    let fg = flatten(fg, bg);
-    let (a, b) = (luminance(fg), luminance(bg));
-    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
 #[test]
@@ -98,7 +67,7 @@ fn text_on_surfaces_meets_wcag_aa_in_every_appearance_and_contrast() {
                 ("focus ring on surface", c.ring, c.surface, 3.),
             ];
             for (name, fg, bg, min) in rows {
-                let r = ratio(fg, bg, c.surface);
+                let r = crate::test_support::contrast(fg, bg, c.surface);
                 assert!(
                     r >= min,
                     "{contrast:?} {appearance:?} {name}: {r:.2} < {min}"

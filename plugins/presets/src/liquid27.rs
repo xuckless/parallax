@@ -14,30 +14,20 @@
 
 use std::time::Duration;
 
-use parallax::gpui::{
-    self, BackdropMaterial, CornerShape, FontFallbacks, FontWeight, Hsla, hsla, px,
-};
+use crate::colour::rgb;
+use parallax::gpui::{BackdropMaterial, CornerShape, FontWeight, Hsla, hsla, px};
 use parallax::motion::{Curves, Spring, Timing};
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::{
     Appearance, ButtonPart, ButtonVariant, ColorTokens, DialogPart, Material, MaterialTokens,
-    MenuOrigin, MenuPart, PopoverPart, SegmentedPart, SliderPart, State, Theme, ToastPart,
-    TogglePart, TypeStyle,
+    MenuOpen, MenuPart, PopoverPart, SegmentedPart, SliderPart, State, TextTokens, Theme,
+    ToastPart, TogglePart,
 };
 
 /// The system UI font, then faces for targets without it. SF is not redistributable: Apple targets resolve the first
 /// name to the system font (HIG: reference only), the rest name open faces.
 const FONT: &str = ".SystemUIFont";
 const FONT_FALLBACKS: [&str; 3] = ["Inter", "Roboto", "Noto Sans"];
-
-/// `0xRRGGBB` and an alpha as a colour.
-fn rgb(hex: u32, alpha: f32) -> Hsla {
-    let rgb_to_hsla = |hex| Hsla::from(gpui::rgb(hex));
-    Hsla {
-        a: alpha,
-        ..rgb_to_hsla(hex)
-    }
-}
 
 /// The colour for `appearance`: (light, dark). Add a colour as a row; every role names its UIKit semantic colour.
 fn pick(appearance: Appearance, light: Hsla, dark: Hsla) -> Hsla {
@@ -126,24 +116,18 @@ fn colors(a: Appearance) -> ColorTokens {
 /// exactly their size (the control's height sets where the label sits), as the neutral ramp does.
 /// Roles: display = largeTitle, title = headline, body = body, body_small = subheadline, caption = the tab bar label
 /// (Framework7's 12), caption_small = caption2. To retune a role: its row.
-fn text() -> parallax::widgets::TextTokens {
-    let mut t = parallax::widgets::TextTokens::NEUTRAL;
-    t.font_family = Some(FONT.into());
-    t.font_fallbacks = Some(FontFallbacks::from_fonts(
-        FONT_FALLBACKS.map(String::from).to_vec(),
-    ));
-    t.display = TypeStyle::new(34., FontWeight::BOLD, 41. / 34.);
-    t.title = TypeStyle::new(17., FontWeight::SEMIBOLD, 22. / 17.);
-    t.body = TypeStyle::new(17., FontWeight::NORMAL, 22. / 17.);
-    t.body_small = TypeStyle::new(15., FontWeight::NORMAL, 20. / 15.);
+const TYPE_RAMP: [(f32, FontWeight, f32); 9] = [
+    (34., FontWeight::BOLD, 41. / 34.),     // display
+    (17., FontWeight::SEMIBOLD, 22. / 17.), // title
+    (17., FontWeight::NORMAL, 22. / 17.),   // body
+    (15., FontWeight::NORMAL, 20. / 15.),   // body_small
     // Flutter's `CupertinoButton` labels: 17 pt, 15 pt for the small size.
-    t.label_large = TypeStyle::new(17., FontWeight::NORMAL, 1.);
-    t.label = TypeStyle::new(17., FontWeight::NORMAL, 1.);
-    t.label_small = TypeStyle::new(15., FontWeight::NORMAL, 1.);
-    t.caption = TypeStyle::new(12., FontWeight::MEDIUM, 1.2);
-    t.caption_small = TypeStyle::new(11., FontWeight::NORMAL, 1.);
-    t
-}
+    (17., FontWeight::NORMAL, 1.),  // label_large
+    (17., FontWeight::NORMAL, 1.),  // label
+    (15., FontWeight::NORMAL, 1.),  // label_small
+    (12., FontWeight::MEDIUM, 1.2), // caption
+    (11., FontWeight::NORMAL, 1.),  // caption_small
+];
 
 /// Glass rows. Each role's row, from the owner's glass shader (private) @ 8bba8d9; all `soft` 1 (squircle bezel).
 /// `IOS`: `SYSTEMS` iOS (bezel 12, depth 12, frost 15, milk 0.2, saturation 1.45, shine 1.15, edge 0.6, grain 0.04).
@@ -225,7 +209,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     let c = colors(appearance);
     let p = palette(appearance);
     theme.colors = c;
-    theme.text = text();
+    theme.text = TextTokens::with_ramp(FONT, &FONT_FALLBACKS, TYPE_RAMP);
     theme.material = materials(appearance, &c);
     theme.shadow = parallax::widgets::ShadowTokens::elevations(c.shadow);
     // Control rows (small, medium, large): (height, padding_x, gap, icon). Framework7's iOS theme heights 28, 34, 48
@@ -280,9 +264,8 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     // A menu row is 44 high (UIMenu); its width is 250 before 26 (parity table). measure: the menu width and row on 26+.
     theme.size.menu_max_width = px(250.);
     // Menus open out of their button (parity: "menu morphs out of its button").
-    theme.parts.menu_open.origin = MenuOrigin::Anchor;
     // measure: the start scale (0.2 is the owner's overlays study's menu).
-    theme.parts.menu_open.start_scale = 0.2;
+    theme.parts.menu_open = MenuOpen::FromAnchor { start_scale: 0.2 };
     // Framework7's knob: 38 wide, 24 high, 1.4 times as large pressed (`toggle-ios.less`).
     let knob = |width| Some(parallax::gpui::size(px(width), px(24.)));
     theme.parts.switch_thumb.off = knob(38.);
@@ -388,28 +371,9 @@ fn styles(a: Appearance, p: &Palette) -> parallax::widgets::ThemeStyles {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use parallax::gpui::{Backdrop, Rgba};
+    use parallax::gpui::Backdrop;
     use parallax::platform::behaviour::current_behaviour;
     use parallax::widgets::ControlSize;
-
-    /// WCAG 2.x relative luminance of `c` over opaque `under`.
-    fn luminance(c: Hsla, under: Hsla) -> f32 {
-        let (c, u) = (Rgba::from(c), Rgba::from(under));
-        let mix = |top: f32, bottom: f32| top * c.a + bottom * (1. - c.a);
-        let lin = |v: f32| {
-            if v <= 0.03928 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(mix(c.r, u.r)) + 0.7152 * lin(mix(c.g, u.g)) + 0.0722 * lin(mix(c.b, u.b))
-    }
-
-    fn contrast(fg: Hsla, bg: Hsla) -> f32 {
-        let (a, b) = (luminance(fg, bg), luminance(bg, bg));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
 
     fn themes() -> [(Appearance, Theme); 2] {
         let row = current_behaviour().expect("the host target has a behaviour row");
@@ -437,7 +401,7 @@ mod tests {
                 ("text on danger", c.danger_foreground, c.danger, 3.),
             ];
             for (name, fg, bg, least) in rows {
-                let ratio = contrast(fg, bg);
+                let ratio = crate::test_support::ratio(fg, bg);
                 assert!(ratio >= least, "{a:?} {name}: {ratio:.2} < {least}");
             }
         }

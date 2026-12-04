@@ -29,6 +29,7 @@ use gpui::{
 use jiff::civil::{self, Time};
 
 use crate::part_draw::{ring_overlay, ring_shadows, triangle};
+use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::{
     ActiveTheme as _, ControlSize, Placement, State, StateStyle, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _, theme_text::Typeset as _,
@@ -1221,6 +1222,7 @@ pub(crate) fn render_segments(
     };
 
     let field_states: Vec<State> = [
+        focused.then_some(State::Focused),
         focused.then_some(State::FocusVisible),
         look.invalid.then_some(State::Invalid),
         disabled.then_some(State::Disabled),
@@ -1228,7 +1230,12 @@ pub(crate) fn render_segments(
     .into_iter()
     .flatten()
     .collect();
+    let hover: &[PointerStyle] = match disabled {
+        true => &[],
+        false => &[bare(State::Hovered, Pointer::Hover)],
+    };
     let visible = div()
+        .id("field-box")
         .debug_selector(|| "field-box".into())
         .relative()
         .flex()
@@ -1259,7 +1266,16 @@ pub(crate) fn render_segments(
             colors.foreground
         })
         .typeset(label_role, scale)
-        .refine_style(&look.parts.resolve(FieldPart::Field, &field_states));
+        .map(|this| {
+            apply_part(
+                &look.parts,
+                FieldPart::Field,
+                this,
+                &field_states,
+                hover,
+                None,
+            )
+        });
     let mut visible = visible.children(ring_overlay);
     let separator_style = look.parts.resolve(FieldPart::Separator, &[]);
 

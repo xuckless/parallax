@@ -5,17 +5,14 @@
 //! `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification` (contrast), both on the main queue.
 
 use std::cell::Cell;
-use std::ffi::CString;
 use std::ptr::NonNull;
 
 use block2::RcBlock;
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{App, Hsla, Rgba, Window};
+use objc2::ClassType as _;
 use objc2::rc::Retained;
-use objc2::runtime::{
-    AnyClass, AnyObject, MessageReceiver as _, NSObjectProtocol, ProtocolObject, Sel,
-};
-use objc2::{ClassType as _, msg_send};
+use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization as _, NSColor, NSColorSpace,
     NSSystemColorsDidChangeNotification, NSView, NSWorkspace,
@@ -25,6 +22,7 @@ use objc2_foundation::{NSArray, NSNotification, NSNotificationCenter, NSOperatio
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::apple_names::{self, Read};
+use super::objc::{class_getter, responds};
 use super::{Contrast, Signal, roles};
 
 #[derive(Debug, Clone, Copy)]
@@ -44,16 +42,6 @@ fn view(window: &Window) -> Option<&NSView> {
     }
 }
 
-fn selector(name: &str) -> Option<Sel> {
-    Some(Sel::register(&CString::new(name).ok()?))
-}
-
-/// `+[NSColor respondsToSelector:]`, as RCTConvert asks.
-fn responds(class: &AnyClass, name: &str) -> bool {
-    // SAFETY: `respondsToSelector:` takes a selector and returns a BOOL, on every class.
-    selector(name).is_some_and(|sel| unsafe { msg_send![class, respondsToSelector: sel] })
-}
-
 pub(super) fn read(window: &Window, _: &State, name: &str) -> Option<Hsla> {
     read_in(&view(window)?.effectiveAppearance(), name)
 }
@@ -68,12 +56,7 @@ fn read_in(appearance: &NSAppearance, name: &str) -> Option<Hsla> {
                 selector: name,
                 index,
             } => {
-                let sel = selector(name)?;
-                // SAFETY: `responds` checked the class has this selector; RN's map lists only colour getters, which
-                // take no arguments and return an NSColor, or an NSArray of them for the indexed rows.
-                let object = unsafe { class.send_message::<(), *mut AnyObject>(sel, ()) };
-                // SAFETY: a getter's result is a valid (autoreleased) object or nil.
-                let object = unsafe { Retained::retain(object) }?;
+                let object = class_getter(class, name)?;
                 match index {
                     Some(index) => {
                         let colors = object.downcast::<NSArray>().ok()?;

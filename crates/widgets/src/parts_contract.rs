@@ -178,6 +178,39 @@ fn a_press_asks_for_frames_only_while_a_part_moves(cx: &mut TestAppContext) {
     }
 }
 
+/// G1, C5: a press ends when the button goes up outside the part too, so its held ripple fades (frames are asked)
+/// instead of staying drawn. (name, where the button goes up, frames asked after it)
+#[gpui::test]
+fn a_ripple_ends_when_the_press_is_let_go_outside(cx: &mut TestAppContext) {
+    let rows = [
+        ("up over the button", point(px(10.), px(10.)), true),
+        ("up outside the button", point(px(150.), px(200.)), true),
+    ];
+    for (name, up, fades) in rows {
+        let cx = open(cx, ReduceMotion::Never, RIPPLE, button);
+        cx.simulate_mouse_down(
+            point(px(10.), px(10.)),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        draw(cx);
+        cx.executor().advance_clock(Duration::from_secs(2));
+        draw(cx);
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        draw(cx);
+        let held = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(held, 0, "{name}: a held, grown ripple asks for no frame");
+        cx.simulate_mouse_up(up, MouseButton::Left, Modifiers::default());
+        draw(cx);
+        let after = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(
+            after > 0,
+            fades,
+            "{name}: the ripple fades after the release"
+        );
+    }
+}
+
 fn switch(checked: bool) -> impl Fn() -> AnyElement {
     move || {
         Switch::new("sw")

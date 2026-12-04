@@ -81,6 +81,41 @@ impl TextTokens {
         caption_small: TypeStyle::new(11., FontWeight::NORMAL, 1.),
     };
 
+    /// A ramp in `family` (then `fallbacks`): one `(size, weight, line height)` row per role, in field order (display,
+    /// title, body, body_small, label_large, label, label_small, caption, caption_small).
+    pub fn with_ramp(
+        family: &str,
+        fallbacks: &[&str],
+        ramp: [(f32, FontWeight, f32); 9],
+    ) -> TextTokens {
+        let [
+            display,
+            title,
+            body,
+            body_small,
+            label_large,
+            label,
+            label_small,
+            caption,
+            caption_small,
+        ] = ramp.map(|(size, weight, line_height)| TypeStyle::new(size, weight, line_height));
+        TextTokens {
+            font_family: Some(family.to_string().into()),
+            font_fallbacks: Some(FontFallbacks::from_fonts(
+                fallbacks.iter().map(|f| f.to_string()).collect(),
+            )),
+            display,
+            title,
+            body,
+            body_small,
+            label_large,
+            label,
+            label_small,
+            caption,
+            caption_small,
+        }
+    }
+
     /// The label role of a control of `size`.
     pub fn control(&self, size: ControlSize) -> TypeStyle {
         // Control size → label role.

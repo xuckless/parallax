@@ -959,11 +959,10 @@ fn the_label_floats_on_focus_or_text_and_the_notch_widens_it(cx: &mut TestAppCon
             let mut theme = cx.theme().clone();
             theme.parts.field = FieldTokens {
                 label: if floating {
-                    LabelPlacement::Floating
+                    LabelPlacement::Floating { notch }
                 } else {
                     LabelPlacement::None
                 },
-                notch,
             };
             theme.set(cx);
             if !focused {
@@ -1015,8 +1014,7 @@ fn the_label_asks_for_frames_while_it_floats(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         let mut theme = cx.theme().clone();
         theme.parts.field = FieldTokens {
-            label: LabelPlacement::Floating,
-            notch: false,
+            label: LabelPlacement::Floating { notch: false },
         };
         theme.set(cx);
         window.blur(cx);

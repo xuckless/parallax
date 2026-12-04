@@ -13,11 +13,12 @@
 //! only while light shows. See docs/widgets-glass.md.
 
 use gpui::{
-    App, Backdrop, BackdropMaterial, Bounds, ElementId, Entity, InteractiveElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Styled, Window,
-    canvas, point, px,
+    App, Backdrop, BackdropMaterial, Bounds, ElementId, Entity, InteractiveElement, MouseMoveEvent,
+    ParentElement, Pixels, Point, Styled, Window, canvas, point, px,
 };
 use web_time::Instant;
+
+use crate::press_track;
 
 /// A tap's light (`shader.ts`): it starts `TAP_REACH` wide and spreads `REACH_SPEED` px a second, and fades as
 /// `e^(-TAP_DECAY·age)` after a `TAP_RAMP` s rise.
@@ -210,32 +211,16 @@ pub(crate) fn track(id: impl Into<ElementId>, window: &mut Window, cx: &mut App)
 /// `element` listening to presses: the finger's place and lift feed `state`. A part that is not the element pressed
 /// (a thumb under a row's track) places itself with [`Glow::place`].
 pub(crate) fn listen<E: InteractiveElement>(element: E, state: &Entity<Glow>) -> E {
-    let (down, mv, up, up_out) = (state.clone(), state.clone(), state.clone(), state.clone());
-    element
-        .on_mouse_down(
-            MouseButton::Left,
-            move |event: &MouseDownEvent, window, cx| {
-                down.update(cx, |glow, _| glow.press(event.position));
-                window.refresh();
-            },
-        )
-        .on_mouse_move(move |event: &MouseMoveEvent, _, cx| {
-            mv.update(cx, |glow, _| {
+    let moved = state.clone();
+    press_track::listen(element, state, |glow, at, _| glow.press(at), Glow::release).on_mouse_move(
+        move |event: &MouseMoveEvent, _, cx| {
+            moved.update(cx, |glow, _| {
                 if glow.finger == Finger::Down {
                     glow.at = event.position;
                 }
             });
-        })
-        .on_mouse_up(MouseButton::Left, move |_: &MouseUpEvent, window, cx| {
-            let now = cx.background_executor().now();
-            up.update(cx, |glow, _| glow.release(now));
-            window.refresh();
-        })
-        .on_mouse_up_out(MouseButton::Left, move |_: &MouseUpEvent, window, cx| {
-            let now = cx.background_executor().now();
-            up_out.update(cx, |glow, _| glow.release(now));
-            window.refresh();
-        })
+        },
+    )
 }
 
 /// `element` with light from a press, when `backdrop` (the part's resolved backdrop) is the built-in glass: it
@@ -273,6 +258,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::MouseButton;
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-3

@@ -1920,6 +1920,7 @@ impl core::marker::Copy for parallax_widgets::part_tokens::InkKind
 impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkKind
 #[non_exhaustive] pub enum parallax_widgets::part_tokens::LabelPlacement
 pub parallax_widgets::part_tokens::LabelPlacement::Floating
+pub parallax_widgets::part_tokens::LabelPlacement::Floating::notch: bool
 pub parallax_widgets::part_tokens::LabelPlacement::None
 impl core::clone::Clone for parallax_widgets::part_tokens::LabelPlacement
 pub fn parallax_widgets::part_tokens::LabelPlacement::clone(&self) -> Self
@@ -1932,20 +1933,20 @@ impl core::fmt::Debug for parallax_widgets::part_tokens::LabelPlacement
 pub fn parallax_widgets::part_tokens::LabelPlacement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::part_tokens::LabelPlacement
 impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::LabelPlacement
-#[non_exhaustive] pub enum parallax_widgets::part_tokens::MenuOrigin
-pub parallax_widgets::part_tokens::MenuOrigin::Anchor
-pub parallax_widgets::part_tokens::MenuOrigin::None
-impl core::clone::Clone for parallax_widgets::part_tokens::MenuOrigin
-pub fn parallax_widgets::part_tokens::MenuOrigin::clone(&self) -> Self
-impl core::cmp::Eq for parallax_widgets::part_tokens::MenuOrigin
-impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOrigin
-pub fn parallax_widgets::part_tokens::MenuOrigin::eq(&self, &Self) -> bool
-impl core::default::Default for parallax_widgets::part_tokens::MenuOrigin
-pub fn parallax_widgets::part_tokens::MenuOrigin::default() -> Self
-impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOrigin
-pub fn parallax_widgets::part_tokens::MenuOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for parallax_widgets::part_tokens::MenuOrigin
-impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOrigin
+#[non_exhaustive] pub enum parallax_widgets::part_tokens::MenuOpen
+pub parallax_widgets::part_tokens::MenuOpen::FromAnchor
+pub parallax_widgets::part_tokens::MenuOpen::FromAnchor::start_scale: f32
+pub parallax_widgets::part_tokens::MenuOpen::InPlace
+impl core::clone::Clone for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::MenuOpen
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOpen
 #[non_exhaustive] pub struct parallax_widgets::part_tokens::ArrowTokens
 pub parallax_widgets::part_tokens::ArrowTokens::size: gpui::geometry::Pixels
 impl core::clone::Clone for parallax_widgets::part_tokens::ArrowTokens
@@ -1973,7 +1974,6 @@ impl core::marker::Copy for parallax_widgets::part_tokens::CheckDraw
 impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::CheckDraw
 #[non_exhaustive] pub struct parallax_widgets::part_tokens::FieldTokens
 pub parallax_widgets::part_tokens::FieldTokens::label: parallax_widgets::part_tokens::LabelPlacement
-pub parallax_widgets::part_tokens::FieldTokens::notch: bool
 impl core::clone::Clone for parallax_widgets::part_tokens::FieldTokens
 pub fn parallax_widgets::part_tokens::FieldTokens::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::part_tokens::FieldTokens
@@ -2019,19 +2019,6 @@ impl core::fmt::Debug for parallax_widgets::part_tokens::InkTokens
 pub fn parallax_widgets::part_tokens::InkTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::part_tokens::InkTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkTokens
-#[non_exhaustive] pub struct parallax_widgets::part_tokens::MenuOpen
-pub parallax_widgets::part_tokens::MenuOpen::origin: parallax_widgets::part_tokens::MenuOrigin
-pub parallax_widgets::part_tokens::MenuOpen::start_scale: f32
-impl core::clone::Clone for parallax_widgets::part_tokens::MenuOpen
-pub fn parallax_widgets::part_tokens::MenuOpen::clone(&self) -> Self
-impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOpen
-pub fn parallax_widgets::part_tokens::MenuOpen::eq(&self, &Self) -> bool
-impl core::default::Default for parallax_widgets::part_tokens::MenuOpen
-pub fn parallax_widgets::part_tokens::MenuOpen::default() -> Self
-impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOpen
-pub fn parallax_widgets::part_tokens::MenuOpen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for parallax_widgets::part_tokens::MenuOpen
-impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOpen
 #[non_exhaustive] pub struct parallax_widgets::part_tokens::PartTokens
 pub parallax_widgets::part_tokens::PartTokens::arrow: parallax_widgets::part_tokens::ArrowTokens
 pub parallax_widgets::part_tokens::PartTokens::check: parallax_widgets::part_tokens::CheckDraw
@@ -5307,6 +5294,7 @@ impl core::marker::Copy for parallax_widgets::dialog::KeyboardBehavior
 impl core::marker::StructuralPartialEq for parallax_widgets::dialog::KeyboardBehavior
 #[non_exhaustive] pub enum parallax_widgets::LabelPlacement
 pub parallax_widgets::LabelPlacement::Floating
+pub parallax_widgets::LabelPlacement::Floating::notch: bool
 pub parallax_widgets::LabelPlacement::None
 impl core::clone::Clone for parallax_widgets::part_tokens::LabelPlacement
 pub fn parallax_widgets::part_tokens::LabelPlacement::clone(&self) -> Self
@@ -5421,20 +5409,20 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme_tokens::Material::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::Material
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::Material
-#[non_exhaustive] pub enum parallax_widgets::MenuOrigin
-pub parallax_widgets::MenuOrigin::Anchor
-pub parallax_widgets::MenuOrigin::None
-impl core::clone::Clone for parallax_widgets::part_tokens::MenuOrigin
-pub fn parallax_widgets::part_tokens::MenuOrigin::clone(&self) -> Self
-impl core::cmp::Eq for parallax_widgets::part_tokens::MenuOrigin
-impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOrigin
-pub fn parallax_widgets::part_tokens::MenuOrigin::eq(&self, &Self) -> bool
-impl core::default::Default for parallax_widgets::part_tokens::MenuOrigin
-pub fn parallax_widgets::part_tokens::MenuOrigin::default() -> Self
-impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOrigin
-pub fn parallax_widgets::part_tokens::MenuOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for parallax_widgets::part_tokens::MenuOrigin
-impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOrigin
+#[non_exhaustive] pub enum parallax_widgets::MenuOpen
+pub parallax_widgets::MenuOpen::FromAnchor
+pub parallax_widgets::MenuOpen::FromAnchor::start_scale: f32
+pub parallax_widgets::MenuOpen::InPlace
+impl core::clone::Clone for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::MenuOpen
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOpen
 #[non_exhaustive] pub enum parallax_widgets::MenuPart
 pub parallax_widgets::MenuPart::Check
 pub parallax_widgets::MenuPart::GroupLabel
@@ -7019,7 +7007,6 @@ impl core::clone::Clone for parallax_widgets::theme_feedback::FeedbackTokens
 pub fn parallax_widgets::theme_feedback::FeedbackTokens::clone(&self) -> Self
 #[non_exhaustive] pub struct parallax_widgets::FieldTokens
 pub parallax_widgets::FieldTokens::label: parallax_widgets::part_tokens::LabelPlacement
-pub parallax_widgets::FieldTokens::notch: bool
 impl core::clone::Clone for parallax_widgets::part_tokens::FieldTokens
 pub fn parallax_widgets::part_tokens::FieldTokens::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::part_tokens::FieldTokens
@@ -7269,19 +7256,6 @@ pub fn parallax_widgets::menu::MenuMotion::open(self, impl core::convert::Into<p
 pub fn parallax_widgets::menu::MenuMotion::submenu(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::menu::MenuMotion
 pub fn parallax_widgets::menu::MenuMotion::clone(&self) -> Self
-#[non_exhaustive] pub struct parallax_widgets::MenuOpen
-pub parallax_widgets::MenuOpen::origin: parallax_widgets::part_tokens::MenuOrigin
-pub parallax_widgets::MenuOpen::start_scale: f32
-impl core::clone::Clone for parallax_widgets::part_tokens::MenuOpen
-pub fn parallax_widgets::part_tokens::MenuOpen::clone(&self) -> Self
-impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOpen
-pub fn parallax_widgets::part_tokens::MenuOpen::eq(&self, &Self) -> bool
-impl core::default::Default for parallax_widgets::part_tokens::MenuOpen
-pub fn parallax_widgets::part_tokens::MenuOpen::default() -> Self
-impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOpen
-pub fn parallax_widgets::part_tokens::MenuOpen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for parallax_widgets::part_tokens::MenuOpen
-impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOpen
 pub struct parallax_widgets::MenuOptions
 impl core::default::Default for parallax_widgets::menu::MenuOptions
 pub fn parallax_widgets::menu::MenuOptions::default() -> Self
@@ -8377,6 +8351,7 @@ pub parallax_widgets::TextTokens::title: parallax_widgets::TypeStyle
 impl parallax_widgets::TextTokens
 pub const parallax_widgets::TextTokens::NEUTRAL: parallax_widgets::TextTokens
 pub fn parallax_widgets::TextTokens::control(&self, parallax_widgets::theme_tokens::ControlSize) -> parallax_widgets::TypeStyle
+pub fn parallax_widgets::TextTokens::with_ramp(&str, &[&str], [(f32, gpui::text_system::FontWeight, f32); 9]) -> parallax_widgets::TextTokens
 impl core::clone::Clone for parallax_widgets::TextTokens
 pub fn parallax_widgets::TextTokens::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::TextTokens

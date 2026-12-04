@@ -6,17 +6,14 @@
 //! To add a row: a `.part` or `.part_state` line in the widget's sheet. A value with no token source is a constant
 //! with a `// measure:` comment.
 
+use super::colors::hsla as color;
 use material_colors::scheme::Scheme;
-use parallax::gpui::{Hsla, Styled, px, rgb};
+use parallax::gpui::{Styled, px};
 use parallax::widgets::{
     ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, MenuPart, Presentation,
     ProgressPart, SegmentedPart, SliderPart, State, TabBarPart, TabsPart, ThemeStyles, ToastPart,
     TogglePart, TooltipPart, text_field::TextFieldPart,
 };
-
-fn color(c: material_colors::color::Rgb) -> Hsla {
-    rgb((c.red as u32) << 16 | (c.green as u32) << 8 | c.blue as u32).into()
-}
 
 pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
     let mut s = ThemeStyles::default();

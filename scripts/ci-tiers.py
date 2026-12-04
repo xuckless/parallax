@@ -44,6 +44,7 @@ PATHS = [
     ("examples/motion/*", "essentials"),
     ("examples/widgets/*", "essentials"),
     ("scripts/widgets-*", "essentials"),
+    ("scripts/widgets_checks*", "essentials"),
     # Gate 10's metrics: the goldens test (examples/widgets) uses them.
     ("crates/shot-diff/*", "essentials"),
     # Gate 10's device parity: the reference apps and their driver (docs/presets-checks.md).
@@ -150,6 +151,17 @@ def workflow_device_jobs(text):
     return found
 
 
+def workflow_tier_needs(text):
+    """The jobs named in the `needs: [...]` of every `tier-*` verdict job of ci.yml."""
+    job, found = None, set()
+    for line in text.splitlines():
+        if header := re.match(r"^  ([a-z0-9-]+):$", line):
+            job = header[1]
+        elif job and job.startswith("tier-") and (needs := re.match(r"^    needs: \[(.*)\]$", line)):
+            found |= {name.strip() for name in needs[1].split(",")}
+    return found
+
+
 def outputs(result):
     return "\n".join(f"{k}={json.dumps(v) if isinstance(v, list) else str(v).lower()}" for k, v in result.items())
 
@@ -180,6 +192,7 @@ TESTS = [
     ("motion example", ["examples/motion/src/main.rs"], PR, dict(core=False, essentials=True, docs=True, devices=ESSENTIAL)),
     ("api snapshot", ["api/parallax.txt"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
     ("widget check script", ["scripts/widgets-checks.py"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
+    ("widget check engine", ["scripts/widgets_checks.py"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
     ("essentials push skips devices", ["crates/motion/src/lib.rs"], PUSH, dict(core=False, essentials=True, docs=True, devices=NONE)),
     ("patch is core", ["patches/0001-x.patch"], PR, dict(core=True, essentials=True, docs=True, devices=CORE, plugins=EVERY_PLUGIN)),
     ("facade is core", ["crates/parallax/src/lib.rs"], PR, dict(core=True, essentials=True, devices=CORE)),
@@ -219,7 +232,12 @@ def run_tests():
     if sorted(named for _, named in found) != ALL or any(job != named for job, named in found):
         failed += 1
         print(f"FAIL ci.yml device jobs {found} do not match DEVICE_JOBS {ALL}")
-    print(f"{len(TESTS) + 1 - failed}/{len(TESTS) + 1} rows pass")
+    # Every device job is in some tier verdict, or its failure gates no merge.
+    unjudged = sorted(set(ALL) - workflow_tier_needs(WORKFLOW.read_text()))
+    if unjudged:
+        failed += 1
+        print(f"FAIL device jobs in no tier-* job's needs: {unjudged}")
+    print(f"{len(TESTS) + 2 - failed}/{len(TESTS) + 2} rows pass")
     return 1 if failed else 0
 
 

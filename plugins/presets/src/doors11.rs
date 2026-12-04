@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use parallax::gpui::{BackdropMaterial, FontFallbacks};
 use parallax::gpui::{
-    Background, Hsla, Rgba, SharedString, black, linear_color_stop, linear_gradient, px, rgba,
+    Background, Hsla, Rgba, SharedString, black, linear_color_stop, linear_gradient, px,
 };
 use parallax::motion::curves::Cubic;
 use parallax::motion::{Timing, Transition};
@@ -24,15 +24,11 @@ use parallax::platform::behaviour::Behaviour;
 use parallax::platform::{Contrast, SystemColors};
 use parallax::widgets::{
     Appearance, BorderSide, ColorTokens, ControlSize, FeedbackTokens, ListTokens, Material,
-    MenuOrigin, Sides, Theme, TypeStyle,
+    MenuOpen, Sides, Theme, TypeStyle,
 };
 
+use crate::colour::argb;
 use palette::{DARK, HighContrast, LIGHT, Palette, more_contrast};
-
-/// `#AARRGGBB` (XAML's order) as a colour.
-pub(crate) fn argb(value: u32) -> Hsla {
-    rgba(value.rotate_left(8)).into()
-}
 
 /// The accent the look uses when the OS gives none: Windows 11's default blue, `SystemAccentColor` `#0078D4`.
 const DEFAULT_ACCENT: u32 = 0xFF0078D4;
@@ -344,8 +340,7 @@ fn set_parts(theme: &mut Theme) {
     p.track.indicator_thickness = Some(px(3.));
     p.track.inner_thumb = Some(px(12.));
     // G9: menus slide from the anchor. measure: the start scale.
-    p.menu_open.origin = MenuOrigin::Anchor;
-    p.menu_open.start_scale = 0.96;
+    p.menu_open = MenuOpen::FromAnchor { start_scale: 0.96 };
     // G21: the focus visual is an outer ring off the border. measure: `FocusVisualMargin` differs per control.
     p.ring.width = Some(px(2.));
     p.ring.offset = px(2.);

@@ -175,6 +175,9 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 
 ### Changed
 
+- parallax-widgets: `TextTokens::with_ramp(family, fallbacks, rows)` builds a type ramp from one table row per role
+  (the looks use it). `MenuOpen` is `InPlace` or `FromAnchor { start_scale }` and `LabelPlacement::Floating` carries
+  `notch` (both new in 0.5.0: `MenuOrigin` and `FieldTokens::notch` are gone before any release).
 - parallax-widgets: every widget's text follows the OS text scale (tooltips, menus, dialogs, calendars, select
   lists, time and date fields and toggle labels did not). A dialog's title is the `title` role (17 px semibold, was
   16 px), a tab bar badge the `caption_small` role (11 px, was 10.2).
@@ -224,6 +227,15 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 - cargo-parallax: `cargo parallax --help` (`-h`, `help`) prints the usage and exits 0; `new` without `--plugin`
   points at docs/new-app.md.
 - parallax-motion: `Preset`'s doc example compiles (`Duration`, the facade path).
+- Android: closing a window no longer throws `NoClassDefFoundError` below Android 14 (`SystemColors.unwatchContrast`
+  named an API 34 class; every API 34 reference now sits in a nested class loaded only on 34+).
+- parallax-widgets: a press let go outside an ink part ends (its ripple fades; it stayed held), and ink and glow track
+  the press with one clock (GPUI's: ink no longer calls `std::time::Instant`, which panics on the web).
+- parallax-widgets: a default `Dialog` or `Toast` with a glass material fades in as before where the window draws no
+  backdrops (`MaterialTier::Solid`), and with blur its content arrives a beat after the glass instead of showing at
+  once; `Doors11`'s hover and focus rows apply to a text field, a time field and a date field (they never matched).
+- parallax-native-ui: on Windows, a share dismissed while the app's window was already inactive finishes
+  (`Dismissed`) when the window is active again, instead of never answering.
 
 ### Migration
 

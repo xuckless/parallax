@@ -28,7 +28,7 @@ The pointer verbs come from the drivers too: `hold` is WebDriverAgent's `touchAn
 frame held that long. `right-click` is appium-mac2-driver's `rightClick` (CGEvents), Playwright's right-button click,
 Weston's `BTN_RIGHT`, touch-inject's right button. A backend without one says why in `WHY_NOT` (Android's `input` and
 idb have no mouse button; GPUI's long press is touch only, so macOS has no `hold`; Playwright's Firefox only taps).
-The OS verbs are one `STEPS` row each in [widgets-checks.py](../scripts/widgets-checks.py), a method per backend.
+The OS verbs are one `STEPS` row each in [widgets_checks.py](../scripts/widgets_checks.py), a method per backend.
 Their rules are ported, not written ([appium ledger](../third_party/appium/PORTED.md)): Android's from Appium's
 uiautomator2 `AlertHelpers.java` (title `.+:id/(alertTitle|alert_title|custom)$`, buttons `android:id/button<n>`,
 button1 accepts) over `uiautomator dump`; iOS's from WebDriverAgent's `FBAlert.m` (an alert anywhere on screen,

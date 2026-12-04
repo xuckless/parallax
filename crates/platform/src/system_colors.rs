@@ -16,6 +16,8 @@
 )]
 mod apple_names;
 mod convert;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod objc;
 mod roles;
 #[cfg_attr(
     not(any(windows, test)),

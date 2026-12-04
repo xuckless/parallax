@@ -15,7 +15,7 @@ material is returned as it is, so the Solid tier and reduced transparency draw w
 | G16 sheet | `sheet_full` (default none) | a bottom `Dialog` sheet with two or more detents | `detent_material`: one material row per detent (`material.sheet` below the largest, `sheet_full` at it), blended by the sheet's height while it is dragged | the drag's own |
 | G17 edge | `edge_fade` (default 0) | `AppBar`; a bottom `TabBar` given `scrolls_under` or `hide_on_scroll` | `scroll_edge_material`: the bar's glass is masked from full at the outer edge to `1 - edge_fade` at the inner while content scrolls under it (`BackdropMaterial::mask`); `under` follows `motion.tint` (the tab bar: `theme.motion.bar`, while content is left below) | the tint's own |
 | G18 stretch | `stretch` (default 0) | the sliding indicator of `Tabs` and `SegmentedControl` | `stretch`: along the faster axis of the indicator's spring velocity the bounds grow by 0.28 per px of pull and thin by 0.05 across it, the head where it is going | the indicator's own |
-| G19 arrive | none: any glass `material.toast` or centred dialog `material.surface` | `Toast`, a centred `Dialog` | `arrive_material`: the glass swells in by its optics (parallax-motion's `Arrive` at the presence), unfaded; a solid fades as before | the presence's own |
+| G19 arrive | none: any glass `material.toast` or centred dialog `material.surface` | `Toast`, a centred `Dialog` | `arrive_material`: the glass swells in by its optics (parallax-motion's `Arrive` at the presence), unfaded, its content arriving a beat later (`settle`); a solid fades as before, and so does glass in a window that draws no blur (`MaterialTier::Solid`) | the presence's own |
 
 ## Notes
 

@@ -11,7 +11,7 @@ use gpui::{
 };
 use parallax_motion::{Motion, chain::Look};
 
-use crate::part_tokens::{MenuOpen, MenuOrigin, RingTokens};
+use crate::part_tokens::{MenuOpen, RingTokens};
 use crate::popup::OnPosition;
 use crate::{ActiveTheme as _, Placement, ResolvedPosition, StyledExt as _, Theme};
 
@@ -123,6 +123,35 @@ pub(crate) fn ring_overlay(
     )
 }
 
+/// Strokes `points` (a polyline in the unit box of `bounds`, mirrored left to right when `mirror`) in `color`: the
+/// chevrons, ticks and glyphs the widgets draw because the web's embedded fonts have none.
+pub(crate) fn stroke_polyline(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    points: &[(f32, f32)],
+    mirror: bool,
+    stroke: Pixels,
+    color: Hsla,
+) {
+    let at = |&(x, y): &(f32, f32)| {
+        let x = if mirror { 1. - x } else { x };
+        point(
+            bounds.origin.x + bounds.size.width * x,
+            bounds.origin.y + bounds.size.height * y,
+        )
+    };
+    let mut path = PathBuilder::stroke(stroke);
+    for (index, unit) in points.iter().enumerate() {
+        match index {
+            0 => path.move_to(at(unit)),
+            _ => path.line_to(at(unit)),
+        }
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
 /// A solid triangle filling its box, its tip toward `toward` (the popover arrow points at the anchor, the scrollbar's
 /// start arrow up or left).
 pub(crate) fn triangle(toward: Placement, color: Hsla) -> impl IntoElement + Styled {
@@ -210,10 +239,10 @@ pub(crate) fn record_anchor(cell: &AnchoredCell, then: Option<OnPosition>) -> On
 /// G9: the scale a menu is at while it opens, `reveal` 0 to 1: from `start_scale` up to 1. `None` for a look that does
 /// not grow (the default), so nothing is wrapped.
 pub(crate) fn open_scale(open: MenuOpen, reveal: f32) -> Option<f32> {
-    match open.origin {
-        MenuOrigin::None => None,
-        MenuOrigin::Anchor => {
-            Some(open.start_scale + (1. - open.start_scale) * reveal.clamp(0., 1.))
+    match open {
+        MenuOpen::InPlace => None,
+        MenuOpen::FromAnchor { start_scale } => {
+            Some(start_scale + (1. - start_scale) * reveal.clamp(0., 1.))
         }
     }
 }
@@ -501,12 +530,9 @@ mod tests {
     /// G9: the scale by (origin, start scale, reveal): `None` where the look does not grow.
     #[test]
     fn menus_scale_from_the_start_scale_to_one() {
-        let grow = |start_scale| MenuOpen {
-            origin: MenuOrigin::Anchor,
-            start_scale,
-        };
+        let grow = |start_scale| MenuOpen::FromAnchor { start_scale };
         let rows = [
-            ("default look", MenuOpen::default(), 0.3, None),
+            ("default look", MenuOpen::InPlace, 0.3, None),
             ("closed", grow(0.8), 0., Some(0.8)),
             ("half", grow(0.8), 0.5, Some(0.9)),
             ("open", grow(0.8), 1., Some(1.)),

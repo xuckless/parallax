@@ -2,7 +2,7 @@
 //! `material-colors` crate), mapped onto the widgets' colour roles by one table.
 
 use material_colors::{color::Rgb, scheme::Scheme, theme::ThemeBuilder};
-use parallax::gpui::{Hsla, Rgba, rgb};
+use parallax::gpui::{Hsla, Rgba};
 use parallax::platform::Contrast;
 use parallax::widgets::{Appearance, ColorTokens};
 
@@ -24,7 +24,10 @@ fn contrast_level(contrast: Contrast) -> f64 {
 }
 
 pub(super) fn hsla(c: Rgb) -> Hsla {
-    rgb((c.red as u32) << 16 | (c.green as u32) << 8 | c.blue as u32).into()
+    crate::colour::rgb(
+        (c.red as u32) << 16 | (c.green as u32) << 8 | c.blue as u32,
+        1.,
+    )
 }
 
 /// `color` as an 8-bit seed: the OS accent when `SystemColors` gives one.

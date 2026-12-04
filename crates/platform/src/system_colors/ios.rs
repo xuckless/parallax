@@ -4,13 +4,11 @@
 //! same switch as `UIAccessibilityDarkerSystemColorsEnabled`). No watcher: gpui_ios reports every colour-appearance
 //! trait change (style and contrast) as an appearance change, which `observe_system_colors` already observes.
 
-use std::ffi::CString;
-
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{App, Hsla, Rgba, Window};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, MessageReceiver as _, Sel};
-use objc2::{ClassType as _, msg_send};
+
+use objc2::ClassType as _;
 use objc2_foundation::NSString;
 use objc2_ui_kit::{
     UIAccessibilityContrast, UIColor, UITraitCollection, UITraitEnvironment as _, UIView,
@@ -18,6 +16,7 @@ use objc2_ui_kit::{
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::apple_names::{self, Read};
+use super::objc::{class_getter, responds};
 use super::{Contrast, Signal, roles};
 
 #[derive(Debug, Clone, Copy)]
@@ -39,16 +38,6 @@ fn traits(window: &Window) -> Option<Retained<UITraitCollection>> {
     }
 }
 
-fn selector(name: &str) -> Option<Sel> {
-    Some(Sel::register(&CString::new(name).ok()?))
-}
-
-/// `+[UIColor respondsToSelector:]`, as RCTConvert asks.
-fn responds(class: &AnyClass, name: &str) -> bool {
-    // SAFETY: `respondsToSelector:` takes a selector and returns a BOOL, on every class.
-    selector(name).is_some_and(|sel| unsafe { msg_send![class, respondsToSelector: sel] })
-}
-
 /// RCTColorFromSemanticColorName: the class selector's colour (or its array's `index`), or the fallback ARGB.
 fn semantic(name: &str) -> Option<Result<Retained<UIColor>, u32>> {
     let class = UIColor::class();
@@ -58,12 +47,7 @@ fn semantic(name: &str) -> Option<Result<Retained<UIColor>, u32>> {
             selector: name,
             index,
         } => {
-            let sel = selector(name)?;
-            // SAFETY: `responds` checked the class has this selector; RN's iOS map lists only colour getters, which
-            // take no arguments and return a UIColor (its map has no indexed iOS rows).
-            let object = unsafe { class.send_message::<(), *mut AnyObject>(sel, ()) };
-            // SAFETY: a getter's result is a valid (autoreleased) object or nil.
-            let object = unsafe { Retained::retain(object) }?;
+            let object = class_getter(class, name)?;
             match index {
                 Some(_) => None,
                 None => object.downcast::<UIColor>().ok().map(Ok),

@@ -676,15 +676,12 @@ fn the_arrow_points_at_the_trigger_and_takes_its_part(cx: &mut TestAppContext) {
 fn a_popover_grows_from_the_anchor_and_lands_at_full_size(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     for origin in [
-        crate::part_tokens::MenuOrigin::None,
-        crate::part_tokens::MenuOrigin::Anchor,
+        crate::part_tokens::MenuOpen::InPlace,
+        crate::part_tokens::MenuOpen::FromAnchor { start_scale: 0.8 },
     ] {
         cx.update(|cx| {
             let mut theme = cx.theme().clone();
-            theme.parts.menu_open = crate::part_tokens::MenuOpen {
-                origin,
-                start_scale: 0.8,
-            };
+            theme.parts.menu_open = origin;
             theme.set(cx);
         });
         let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build: |p| p });

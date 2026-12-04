@@ -25,7 +25,7 @@ Each screen's node rows, then each check row, run on a fresh app (on the web a r
 the browser's cache: the server answers an unchanged file `304`, [cli-web.md](cli-web.md)), its tab opened, then a
 pause of `OPENED_SECONDS` (1 s; none on the web, whose click and tap return once the page drew the frame after them,
 Playwright's auto-wait); a result is polled for up to 10 s, a pointer step waits for its node to stand still (two equal
-reads, Playwright's "stable" check, [ledger](../third_party/playwright/PORTED.md); `widgets-checks.py --test`) for up
+reads, Playwright's "stable" check, [ledger](../third_party/playwright/PORTED.md); `widgets_checks.py --test`) for up
 to `FIND_SECONDS` (10 s; 30 s on Android and iOS, whose reads take seconds), and a tool
 call that hangs fails its row after 120 s. An idb call whose error says "retry the read" (the simulator's
 accessibility service missed its 10 s timeout, or SpringBoard just restarted) runs once more. The checks never scroll, so each target shows every screen whole: Weston's
@@ -35,7 +35,7 @@ target: presence, role (`ROLES`), name, a text field's value (a slider's value t
 the API reports it (AT-SPI, UIA, uiautomator; a list's active row inside it counts, as AccessKit gives it the platform focus). The web reads values as a screen reader does (an
 input's value, a range's `aria-valuetext`, a combo box's content); for a role ARIA gives no value it names the node by
 its label and value, as Flutter's web engine ("Upload 0"), and writes a group with no shown
-children as text with no role (iOS as static text); `NAME_WITH_VALUE` and `LEAF_GROUP_AS_TEXT` in widgets-checks.py accept those. A row a target cannot drive prints `skip` with why: Android and iOS
+children as text with no role (iOS as static text); `NAME_WITH_VALUE` and `LEAF_GROUP_AS_TEXT` in widgets_checks.py accept those. A row a target cannot drive prints `skip` with why: Android and iOS
 have no screen-reader steps (TalkBack and VoiceOver are run by ear), Playwright's Firefox page has a mouse or a touchscreen, not
 both (with touch on, its mouse reaches no pointer listener), so `firefox` runs the mouse rows and `firefox-touch`
 the touch rows; idb sends no chords (`shift-tab`), iOS has no mouse, and Android's `input mouse` sends no button (Flutter's processor reads it as a trackpad pan,

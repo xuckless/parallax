@@ -2,7 +2,7 @@
 """Gate 10's screenshot checks on one target (docs/presets-checks.md): examples/widgets' Gallery shot by the rows of
 examples/widgets/a11y/gallery.json, each widget cropped by its accessibility bounds and measured with shot-diff
 (pixelmatch, CIEDE2000, SSIM). presets-checks.sh sets the target up through widgets-checks.sh and runs this with the
-same backends (widgets-checks.py's `BACKENDS`, its `shot` step).
+same backends (widgets_checks.py's `BACKENDS`, its `shot` step).
 
 Usage: presets-checks.py [--runs N] [--ref <refapp>] [--look <name>] [--appearance <light|dark>] <backend>
        presets-checks.py --test       (the self-test rows: no device)
@@ -13,7 +13,6 @@ Output: $WIDGETS_OUT/presets/<app>-<appearance>-<run>-<shot>.png (never committe
 renders), report-<appearance>.json with every number, a summary table on stdout. Exits 1 when a shot or crop is missing.
 """
 import argparse
-import importlib.util
 import json
 import os
 import subprocess
@@ -21,9 +20,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-_spec = importlib.util.spec_from_file_location("widgets_checks", os.path.join(HERE, "widgets-checks.py"))
-wc = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(wc)
+sys.path.insert(0, HERE)
+import widgets_checks as wc  # the engine and the backends (the command line is widgets-checks.py)
 
 GALLERY = os.path.join(REPO, "examples", "widgets", "a11y", "gallery.json")
 SHOT_DIFF = os.environ.get("SHOT_DIFF", os.path.join(REPO, "target", "debug", "shot-diff"))
@@ -225,6 +223,34 @@ def noise(runs, crops):
     return out
 
 
+# docs/presets-checks.md, "Proposed thresholds": look -> (size delta in pt, mean CIEDE2000 over non-text pixels, least
+# SSIM with the text masked). Glass looks are looser. To loosen or add a look: a row. A run whose own noise floor
+# exceeds NOISE (mean CIEDE2000, diff ratio) on any crop is void.
+LIMITS = {"liquid27": (1.0, 4.0, 0.85), "laptop-liquid27": (1.0, 4.0, 0.85)}
+DEFAULT_LIMITS = (1.0, 2.0, 0.92)
+NOISE = (0.5, 0.001)
+
+
+def judge(look, parity, crops, floor, thresholds):
+    """The failures of a parity run: a crop of ours the reference app lacks, a void run (its noise floor is too high),
+    and, when `thresholds` hold (the look is one the reference app stands for; neutral is not), a crop over a limit."""
+    failures = [f"{crop}: no such node in the reference app" for crop in crops if crop not in parity]
+    for crop, m in floor.items():
+        if m["mean_delta_e"] > NOISE[0] or m["diff_ratio"] > NOISE[1]:
+            failures.append(f"{crop}: the run is void, its own noise floor is {m['mean_delta_e']:.2f} / "
+                            f"{100 * m['diff_ratio']:.3f} %")
+    size, delta_e, least_ssim = LIMITS.get(look, DEFAULT_LIMITS)
+    for crop, m in parity.items() if thresholds else ():
+        colour = m.get("masked", m)
+        if max(m["size_delta"]) > size:
+            failures.append(f"{crop}: size differs by {max(m['size_delta']):.1f} pt (limit {size})")
+        if colour["mean_delta_e"] > delta_e:
+            failures.append(f"{crop}: mean CIEDE2000 {colour['mean_delta_e']:.2f} (limit {delta_e})")
+        if colour["ssim"] is not None and colour["ssim"] < least_ssim:
+            failures.append(f"{crop}: SSIM {colour['ssim']:.3f} (least {least_ssim})")
+    return failures
+
+
 def tries(runs):
     """The most tries any capture of these runs needed to stand still (shot-diff's stable rule)."""
     return max(shot["tries"] or 0 for run in runs for shot in run.values())
@@ -266,6 +292,7 @@ def main(argv):
     backend.args = OPTION_ARGS[args.backend](args.look, args.appearance)
     launch_steps = []
     per_point = density(backend)
+    failures = []
     ours = [shoot(backend, table, "ours", args.appearance, run + 1, "tab-gallery", launch_steps, per_point)
             for run in range(args.runs)]
     report["density"] = per_point
@@ -302,6 +329,10 @@ def main(argv):
             if m is not None:
                 parity[crop["id"]] = m
         report["parity"] = parity
+        shown = {node.get("id") for shot in ours[0].values() for node in shot["nodes"]}
+        failures += judge(args.look, parity, [c["id"] for c in table["crops"] if c["id"] in shown],
+                          {**report["ours_noise"], **{f"{args.ref}:{c}": m for c, m in report["ref_noise"].items()}},
+                          args.look in app["looks"])
         summary(f"ours against {args.ref} (run 1)", parity)
         masked = {c: {**m, **m["masked"], "size_delta": m["size_delta"]} for c, m in parity.items() if "masked" in m}
         if masked:
@@ -313,7 +344,11 @@ def main(argv):
     missing = [c["id"] for c in table["crops"] if c["id"] not in shown]
     if missing:
         print(f"presets-checks: no crop for {', '.join(missing)}")
-    sys.exit(1 if missing else 0)
+    if args.ref and args.look not in app["looks"]:
+        print(f"presets-checks: thresholds not applied: {args.look} is not the look {args.ref} stands for")
+    for failure in failures:
+        print(f"presets-checks: FAIL {failure}")
+    sys.exit(1 if missing or failures else 0)
 
 
 def selftest():
@@ -351,6 +386,21 @@ def selftest():
     theirs = {"frame": (1.0, (0.0, 0.0), 1.0), "api": "android", "nodes": [ref_crop, ref_label]}
     check("mask_rects both, b moved onto a", mask_rects(ours, crop, [0, 0, 100, 40], theirs, ref_crop,
                                                        [10, 100, 100, 40]), [[30, 10, 40, 20], [32, 12, 40, 20]])
+    steady = {"diff_ratio": 0., "mean_delta_e": 0.}
+    close = {"size_delta": [0.5, 0.5], "mean_delta_e": 1., "ssim": 0.95, "diff_ratio": 0.}
+    for name, look, parity, floor, thresholds, want in [
+        ("within every limit", "matter", {"a": close}, {"a": steady}, True, []),
+        ("crop missing from the reference", "matter", {}, {}, False, ["a: no such node in the reference app"]),
+        ("size over", "matter", {"a": {**close, "size_delta": [0.5, 3.]}}, {}, True, ["a: size differs by 3.0 pt (limit 1.0)"]),
+        ("colour over, masked numbers", "matter", {"a": {**close, "mean_delta_e": 9., "masked": {"mean_delta_e": 1.9, "ssim": 0.95}}}, {}, True, []),
+        ("colour over", "matter", {"a": {**close, "mean_delta_e": 2.5}}, {}, True, ["a: mean CIEDE2000 2.50 (limit 2.0)"]),
+        ("glass looks are looser", "liquid27", {"a": {**close, "mean_delta_e": 3.5, "ssim": 0.9}}, {}, True, []),
+        ("ssim under", "matter", {"a": {**close, "ssim": 0.8}}, {}, True, ["a: SSIM 0.800 (least 0.92)"]),
+        ("neutral is not judged", "neutral", {"a": {**close, "mean_delta_e": 50.}}, {}, False, []),
+        ("a noisy run is void", "matter", {"a": close}, {"a": {"diff_ratio": 0., "mean_delta_e": 0.7}}, True,
+         ["a: the run is void, its own noise floor is 0.70 / 0.000 %"]),
+    ]:
+        check(f"judge {name}", judge(look, parity, ["a"] if "missing" in name else list(parity), floor, thresholds), want)
     check("OPTION_ARGS android", OPTION_ARGS["android"]("matter", "dark"),
           ["--es", "look", "matter", "--es", "appearance", "dark"])
     check("OPTION_ARGS idb", OPTION_ARGS["idb"]("liquid27", "light"), ["--look", "liquid27", "--appearance", "light"])

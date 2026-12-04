@@ -2,7 +2,8 @@
 # The motion demo's Glass screen on WebGL2 in Firefox (docs/material-wgpu.md): `cargo parallax run web` serves the
 # demo, web-glass-check.mjs opens the Glass tab and takes a PNG, and a pixel of the frosted pane over the dark bar
 # across the stripes (examples/motion/src/glass.rs) must differ from the bar: blurred, the bar takes the colour of the
-# stripes around it; a backdrop that drew nothing shows the bar exactly, as scripts/windows-backdrop-check.sh checks on
+# stripes around it; a backdrop that drew nothing shows the bar exactly, and one on a window without a GPU tier its
+# fallback quad's colour (both fail), as scripts/windows-backdrop-check.sh checks on
 # Direct3D 11. The stripes beside the pane must still be drawn (the page itself rendered).
 #
 # Usage: scripts/web-glass-check.sh
@@ -48,5 +49,10 @@ if not near(beside, bar, 3):
     sys.exit("FAIL: the bar beside the pane is not the bar colour")
 if near(inside, bar, 24):
     sys.exit(f"FAIL: the frosted pane shows the bar {inside}: the backdrop drew nothing")
+# A window with no GPU tier draws the material's fallback quad instead (`glass()`: hsla(0, 0, 0.96, 0.92)) over the bar,
+# which also differs from the bar: that is not a blur either.
+fallback = tuple(round(0.92 * 0.96 * 255 + 0.08 * channel) for channel in bar)
+if near(inside, fallback, 6):
+    sys.exit(f"FAIL: the frosted pane shows its fallback colour {inside}: the backdrop did not blur")
 print("pass [glass/web-firefox/the frosted pane blurs the bar behind it]")
 EOF

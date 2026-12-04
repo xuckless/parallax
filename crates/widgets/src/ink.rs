@@ -8,16 +8,19 @@
 //! state layer shows hover, focus and press as a flat overlay. Frames are asked for only while a ripple moves.
 //! See docs/widgets-parts.md.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    Bounds, Hsla, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent,
-    ParentElement as _, Pixels, Point, StatefulInteractiveElement as _, Styled as _, Window,
-    canvas, div, fill, point, px, size,
+    Bounds, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point,
+    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, fill, point, px, size,
 };
 use parallax_motion::{Curve as _, Curves};
+use web_time::Instant;
 
-use crate::{ActiveTheme as _, InkKind, InkRipple, InkTokens, pointer::hover_by_touch};
+use crate::{
+    ActiveTheme as _, InkKind, InkRipple, InkTokens, pointer::hover_by_touch, press_track,
+};
 
 /// What one ripple looks like at one moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,6 +98,37 @@ struct Ripples {
     hovered: bool,
 }
 
+impl Ripples {
+    /// The element's origin is not known here: the window position is stored, `paint` subtracts it.
+    fn press(&mut self, origin: Point<Pixels>, now: Instant) {
+        self.presses.push(Press {
+            origin,
+            down: now,
+            up: None,
+        });
+    }
+
+    fn release(&mut self, now: Instant) {
+        self.presses
+            .iter_mut()
+            .filter(|p| p.up.is_none())
+            .for_each(|press| press.up = Some(now));
+    }
+
+    /// A press that leaves nothing to fade: the state layer alone follows it.
+    fn forget(&mut self, _: Instant) {
+        self.presses.clear();
+    }
+}
+
+/// What an ink layer listens for, from its tokens: nothing, the press (for the state layer), or ripples too.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tracking {
+    Off,
+    PressState,
+    Ripple,
+}
+
 /// G1: the ink layer. Put it as the last child of a `relative` part (the button's surface); it fills the part, paints
 /// the state layer and ripples over it, and lets every pointer event through. With the default [`InkKind::None`] it paints nothing and asks for no frame.
 /// `hovered` is the surface's own hover, or `None` for the layer to track the pointer over itself (it covers the
@@ -121,19 +155,21 @@ pub(crate) fn ink(
     .into_iter()
     .find_map(|(on, alpha)| (on && alpha > 0.).then_some(alpha))
     .unwrap_or(0.);
-    let ripple_spec = tokens.ripple;
-    let enabled = tokens.kind == InkKind::Ripple;
-    let tracks = enabled || layer.press > 0.;
-    let (down, up) = (ripples.clone(), ripples.clone());
+    let tracking = match (tokens.kind, layer.press > 0.) {
+        (InkKind::Ripple, _) => Tracking::Ripple,
+        (_, true) => Tracking::PressState,
+        (_, false) => Tracking::Off,
+    };
+    let ripple_spec = (tracking == Tracking::Ripple).then_some(tokens.ripple);
     let paint_state = ripples.clone();
     let hover_state = ripples.clone();
-    div()
+    let layer = div()
         .id("ink-layer")
         .absolute()
         .top_0()
         .left_0()
         .size_full()
-        .when_ripple(own_hover, move |el| {
+        .when(own_hover, move |el| {
             el.on_hover(move |on, window, cx| {
                 if *on && hover_by_touch(window) {
                     return;
@@ -141,48 +177,40 @@ pub(crate) fn ink(
                 hover_state.update(cx, |r, _| r.hovered = *on);
                 window.refresh();
             })
-        })
-        .when_ripple(tracks, move |el| {
-            el.on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, _, cx| {
-                // The element's origin is not known here: store the window position, `paint` subtracts it.
-                down.update(cx, |r, _| {
-                    r.presses.push(Press {
-                        origin: event.position,
-                        down: Instant::now(),
-                        up: None,
-                    })
-                });
-            })
-            .on_mouse_up(MouseButton::Left, move |_: &MouseUpEvent, _, cx| {
-                up.update(cx, |r, _| match enabled {
-                    true => r
-                        .presses
-                        .iter_mut()
-                        .filter(|p| p.up.is_none())
-                        .for_each(|press| press.up = Some(Instant::now())),
-                    false => r.presses.clear(),
-                })
-            })
-        })
-        .child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, _, window, cx| {
-                    paint(
-                        bounds,
-                        overlay,
-                        color,
-                        &ripple_spec,
-                        enabled,
-                        &paint_state,
-                        window,
-                        cx,
-                    )
-                },
-            )
-            .absolute()
-            .size_full(),
+        });
+    let layer = match tracking {
+        Tracking::Off => layer,
+        Tracking::PressState => press_track::listen(
+            layer,
+            &ripples,
+            |r, at, now| r.press(at, now),
+            Ripples::forget,
+        ),
+        Tracking::Ripple => press_track::listen(
+            layer,
+            &ripples,
+            |r, at, now| r.press(at, now),
+            Ripples::release,
+        ),
+    };
+    layer.child(
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                paint(
+                    bounds,
+                    overlay,
+                    color,
+                    ripple_spec.as_ref(),
+                    &paint_state,
+                    window,
+                    cx,
+                )
+            },
         )
+        .absolute()
+        .size_full(),
+    )
 }
 
 /// `surface` with the ink layer over it when the theme's `parts.ink` asks for ink or a state layer, else `surface`
@@ -209,21 +237,11 @@ pub(crate) fn pressable<E: gpui::Styled + gpui::ParentElement>(
     }
 }
 
-/// `when` on a plain `Div` without pulling the whole `FluentBuilder` trait into this file's namespace.
-trait WhenRipple: Sized {
-    fn when_ripple(self, on: bool, build: impl FnOnce(Self) -> Self) -> Self {
-        if on { build(self) } else { self }
-    }
-}
-impl WhenRipple for gpui::Stateful<gpui::Div> {}
-
-#[allow(clippy::too_many_arguments)]
 fn paint(
     bounds: Bounds<Pixels>,
     overlay: f32,
     color: Hsla,
-    spec: &InkRipple,
-    enabled: bool,
+    spec: Option<&InkRipple>,
     ripples: &gpui::Entity<Ripples>,
     window: &mut Window,
     cx: &mut gpui::App,
@@ -232,10 +250,10 @@ fn paint(
         if overlay > 0. {
             window.paint_quad(fill(bounds, color.opacity(overlay)));
         }
-        if !enabled {
+        let Some(spec) = spec else {
             return;
-        }
-        let now = Instant::now();
+        };
+        let now = cx.background_executor().now();
         let mut moving = false;
         ripples.update(cx, |r, _| {
             r.presses.retain(|press| {

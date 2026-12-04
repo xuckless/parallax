@@ -12,7 +12,7 @@ of [examples/widgets](examples-widgets.md):
   that never rests, feedback's spinners, indeterminate bar and skeletons: it paints at each present and asks for no
   frames, [widgets-feedback.md](widgets-feedback.md)).
 - **Per target** ([widgets-checks.sh](../scripts/widgets-checks.sh) sets up,
-  [widgets-checks.py](../scripts/widgets-checks.py) replays): the target's own input tools, the screen reader's API.
+  [widgets_checks.py](../scripts/widgets_checks.py) replays): the target's own input tools, the screen reader's API.
 
 ## The table
 
@@ -36,7 +36,7 @@ of [examples/widgets](examples-widgets.md):
 
 **Adding a widget is one row per input kind plus its node rows** (and its screen, [examples-widgets.md](examples-widgets.md)).
 A new step verb is a row in `STEPS` (checks.rs) and a method on each backend; a new key a row in `KEYS`; a new
-role a row per API in `ROLES` (widgets-checks.py, with `<Role>/toggled` where an API names a toggled node apart),
+role a row per API in `ROLES` (widgets_checks.py, with `<Role>/toggled` where an API names a toggled node apart),
 else its rows fail with "add a ROLES row"; a value no run has shown yet is listed as unverified under the table.
 
 ## Per target

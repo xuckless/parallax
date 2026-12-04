@@ -1,13 +1,15 @@
 //! OS looks for Parallax apps (docs/presets.md): each [`Look`] builds a [`Theme`] over parallax-widgets, as data.
-//! Every look returns the neutral theme until its port lands.
 
 #![warn(missing_docs)]
 
+mod colour;
 mod donux;
 pub mod doors11;
 mod laptop_liquid27;
 mod liquid27;
 mod matter;
+#[cfg(test)]
+mod test_support;
 
 use parallax::platform::SystemColors;
 use parallax::platform::behaviour::Behaviour;

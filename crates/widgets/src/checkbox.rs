@@ -8,9 +8,9 @@
 //! A check box: checked, unchecked or mixed (indeterminate), controlled by the app.
 
 use gpui::{
-    App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder,
-    RenderOnce, Role, StatefulInteractiveElement as _, Styled as _, Toggled, Window, canvas, div,
-    point, prelude::FluentBuilder as _,
+    App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
+    StatefulInteractiveElement as _, Styled as _, Toggled, Window, canvas, div,
+    prelude::FluentBuilder as _,
 };
 
 use crate::{
@@ -186,24 +186,10 @@ impl RenderOnce for Checkbox {
                 canvas(
                     |_, _, _| {},
                     move |bounds, _, window, _| {
-                        let at = |x: f32, y: f32| {
-                            point(
-                                bounds.origin.x + bounds.size.width * x,
-                                bounds.origin.y + bounds.size.height * y,
-                            )
-                        };
                         let points = tick_points(drawn);
-                        let [(x, y), rest @ ..] = points.as_slice() else {
-                            return;
-                        };
-                        let mut tick = PathBuilder::stroke(stroke);
-                        tick.move_to(at(*x, *y));
-                        for (x, y) in rest {
-                            tick.line_to(at(*x, *y));
-                        }
-                        if let Ok(path) = tick.build() {
-                            window.paint_path(path, mark_color);
-                        }
+                        crate::part_draw::stroke_polyline(
+                            window, bounds, &points, false, stroke, mark_color,
+                        );
                     },
                 )
                 .size_full(),

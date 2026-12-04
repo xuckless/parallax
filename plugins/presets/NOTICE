@@ -10,7 +10,7 @@ Matter ports token values (sizes, shapes, type scale, motion scheme springs and 
 `material3` (https://github.com/androidx/androidx, `compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/`
 and `MotionScheme.kt` @ 76990c62), licensed under the Apache License 2.0 (third_party/androidx/LICENSE). Copyright The Android Open
 Source Project. Its colour schemes come from the `material-colors` crate (https://github.com/Aiving/material-colors, a port of
-Google's material-color-utilities, Apache License 2.0), used as a dependency.
+Google's material-color-utilities, MIT OR Apache-2.0), used as a dependency.
 
 liquid27 takes values (sizes, colours, springs) from Flutter's cupertino library, Copyright 2014 The Flutter Authors,
 BSD 3-Clause License (LICENSE-FLUTTER), and glass rows from the owner's glass shader (private). Parallax is not

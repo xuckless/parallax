@@ -705,6 +705,42 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
     }
 }
 
+/// C4: a sheet's `Focused` and `Hovered` rows for the field's box apply, as a look's fill rows do. (name, focused,
+/// pointer over the box, expected width of the box)
+#[gpui::test]
+fn the_box_takes_the_focused_and_hovered_rows(cx: &mut TestAppContext) {
+    let rows = [
+        ("focused", true, false, 220.),
+        ("hovered", false, true, 210.),
+        ("neither", false, false, 0.),
+    ];
+    for (name, focused, hovered, width) in rows {
+        cx.update(init_with_theme);
+        let (view, cx) = cx.add_window_view(|window, cx| StyledField {
+            time: cx.new(|cx| TimeFieldState::new(window, cx)),
+            build: |f| {
+                f.part_state(FieldPart::Field, State::Focused, |s| s.w(px(220.)))
+                    .part_state(FieldPart::Field, State::Hovered, |s| s.w(px(210.)))
+            },
+        });
+        let time = view.read_with(cx, |v, _| v.time.clone());
+        if focused {
+            cx.update(|window, cx| time.read(cx).focus_handle(cx).focus(window, cx));
+        }
+        draw(cx);
+        if hovered {
+            let at = cx.debug_bounds("field-box").expect("the box").center();
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            draw(cx);
+        }
+        let got = cx.debug_bounds("field-box").expect("the box").size.width;
+        match width > 0. {
+            true => assert_eq!(got, px(width), "{name}"),
+            false => assert!(got != px(220.) && got != px(210.), "{name}: {got:?}"),
+        }
+    }
+}
+
 /// The segment slot draws each segment's content; the segment stays a spin button.
 #[gpui::test]
 fn the_segment_slot_draws_segments(cx: &mut TestAppContext) {

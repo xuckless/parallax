@@ -41,6 +41,6 @@ into the autorelease pool when its presentation ends.
 
 Pure rules (menu tags, the sheet's rows, date flags and GMT round trips, colour rounding, the activity type) are
 table tests run on every host. The example's `"backends": ["ax"]` rows run through
-[widgets-checks.py](../scripts/widgets-checks.py)'s `Ax` backend ([native-ui-checks.md](native-ui-checks.md)). It
+[widgets_checks.py](../scripts/widgets_checks.py)'s `Ax` backend ([native-ui-checks.md](native-ui-checks.md)). It
 needs a logged-in GUI session with Accessibility access for the terminal, so on pixl-mac over ssh they are owner
 checks.
