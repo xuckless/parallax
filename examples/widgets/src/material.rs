@@ -770,6 +770,7 @@ fn expressive(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement
                 .self_start()
                 .child(
                     SplitButton::new("m3-split")
+                        .variant(ButtonVariant::Primary)
                         .label("Save")
                         .items(["Save as", "Save all"].map(MenuItem::new)),
                 ),
