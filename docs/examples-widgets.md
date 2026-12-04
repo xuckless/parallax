@@ -48,8 +48,8 @@ platform dump find it by.
 `--look <name>` (the `LOOKS` table in [options.rs](../examples/widgets/src/options.rs): `neutral`; Wave 23 adds the
 presets) and `--appearance light|dark` pick the theme it opens in; the switch then keeps the look. Desktop and iOS
 take them on the command line (`cargo run -p widgets -- --appearance dark`, `xcrun simctl launch <udid> <id> --look
-neutral`), the web as the page's query (`?look=neutral&appearance=dark`); Android's Activity passes none, so Gate
-10's runs flip the switch there. A wrong option logs an error and opens no window.
+neutral`), the web as the page's query (`?look=neutral&appearance=dark`), Android as intent extras (`am start --es
+look neutral --es appearance dark`). A wrong option logs an error and opens no window.
 
 ## Running it
 

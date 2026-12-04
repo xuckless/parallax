@@ -11,6 +11,11 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
 ### Added
 
+- Gate 10's reference apps for every look (docs/refapps.md): `refapps/swiftui` (iOS and macOS), `refapps/winui`
+  (WinUI 3) and `refapps/gtk` (GTK 4 + libadwaita) show the Gallery's rows under its ids, as `refapps/compose` does.
+  `ParallaxActivity` reads the launch extras `look` and `appearance` (`am start --es look liquid27`) and
+  `parallax::android::launch_args()` gives them to the app as `--look` / `--appearance`. presets-checks gains text
+  masks, crop scaling for iOS, Windows and macOS, `--ref swiftui|winui|gtk` and `--test`.
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
