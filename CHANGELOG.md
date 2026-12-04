@@ -46,6 +46,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- `TextField` retargeted its outline and error motions on every render, so they never came to rest and a window
+  showing a field drew frames forever while idle. It now retargets them only when the target changes.
 - `parallax-widgets`: a `Switch` thumb wider than the track's inside height stays inside the track.
 - `examples/native-view`: no abort on macOS at launch or on a press over the native view.
 

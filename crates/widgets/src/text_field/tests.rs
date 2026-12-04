@@ -989,7 +989,7 @@ fn the_label_floats_on_focus_or_text_and_the_notch_widens_it(cx: &mut TestAppCon
             label.top()
         );
         assert!(
-            !field.read_with(cx, |f, _| f.floated.is_animating()),
+            !field.read_with(cx, |f, _| f.floated.motion.is_animating()),
             "{name}: it asks for no frames once it rests"
         );
         match notch {
@@ -1027,7 +1027,7 @@ fn the_label_asks_for_frames_while_it_floats(cx: &mut TestAppContext) {
         window.draw(cx).clear(cx);
     });
     assert!(
-        field.read_with(cx, |f, _| f.floated.is_animating()),
+        field.read_with(cx, |f, _| f.floated.motion.is_animating()),
         "focus starts the float"
     );
 }
