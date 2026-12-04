@@ -823,3 +823,56 @@ fn ink_runs_frames_only_when_the_look_asks_for_it(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// G21: the focus ring part. (name, ring width, offset, animate) → whether the window asks for frames once the
+/// keyboard focuses the button, which only an animated ring's overlay does (a ring that is not animated draws as box shadows; the default look keeps the border
+/// colour, both without an overlay).
+#[gpui::test]
+fn the_ring_animates_in_only_when_the_look_asks(cx: &mut TestAppContext) {
+    let rows = [
+        ("default: today's border ring", None, 0., false, false),
+        ("a ring width, not animated", Some(2.), 0., false, false),
+        ("an offset ring, animated", Some(2.), 2., true, true),
+        (
+            "animate without a width is today's ring",
+            None,
+            0.,
+            true,
+            false,
+        ),
+    ];
+    let mut baseline = None;
+    for (name, width, offset, animate, animating) in rows {
+        let mut app = cx.clone();
+        let (cx, _) = harness(&mut app, false);
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.ring = crate::part_tokens::RingTokens {
+                width: width.map(px),
+                offset: px(offset),
+                animate,
+            };
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.simulate_keystrokes("f1");
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        // The ring's frames end with its motion: the frames asked while it moves, over those asked once it rests.
+        let moving = cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.executor().advance_clock(Duration::from_millis(600));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let rest = cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let rest = rest + cx.update(|window, cx| window.simulate_next_frame(cx));
+        let delta = moving.saturating_sub(rest);
+        // The first row (today's look) is what the harness asks for with no ring moving.
+        let base = *baseline.get_or_insert(delta);
+        assert_eq!(
+            delta > base,
+            animating,
+            "{name}: frames only while the ring moves"
+        );
+    }
+}

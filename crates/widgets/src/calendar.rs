@@ -24,6 +24,7 @@ use jiff::{
 };
 use parallax_motion::{Motion, Transition};
 
+use crate::part_draw::ring_style;
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ColorTokens, ControlSize, Customize,
     LayoutDirection, MotionTokens, State, StateStyle, StyleSheet, StyledExt as _,
@@ -1263,6 +1264,7 @@ impl RenderOnce for Calendar {
         let direction = LayoutDirection::global(cx);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let ring_look = ring_style(theme, false);
         let metrics = size.control(ControlSize::Medium);
         let (body, label_text, scale) = (theme.text.body, theme.text.label, cx.text_scale_factor());
         let label = self.label.clone();
@@ -1490,11 +1492,8 @@ impl RenderOnce for Calendar {
                                 .size(metrics.height)
                                 .rounded(radius.md)
                                 .border(size.focus_ring_width)
-                                .border_color(if is_cursor && focused {
-                                    colors.ring
-                                } else {
-                                    transparent_black()
-                                })
+                                .border_color(transparent_black())
+                                .when(is_cursor && focused, |this| this.refine_style(&ring_look))
                                 .bg(bg)
                                 .text_color(fg)
                                 .typeset(label_text, scale)
@@ -1605,10 +1604,13 @@ impl RenderOnce for Calendar {
                             .tab_stop(false)
                             .when(value == cursor, |this| {
                                 this.when(focused, |this| {
-                                    this.aria_active_descendant()
-                                        .part(ButtonPart::Root, move |s| {
-                                            s.border_color(colors.ring)
-                                        })
+                                    this.aria_active_descendant().part(ButtonPart::Root, {
+                                        let ring_look = ring_look.clone();
+                                        move |mut s| {
+                                            gpui::Refineable::refine(s.style(), &ring_look);
+                                            s
+                                        }
+                                    })
                                 })
                             })
                             .selected(current)

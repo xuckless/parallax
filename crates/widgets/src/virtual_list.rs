@@ -30,6 +30,7 @@ use crate::{
         Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
     },
     menu::ShowContextMenu,
+    part_draw::ring_style,
     part_style::{apply_part, ring_and_press},
     refresh::RefreshInput,
     reorder::{
@@ -772,7 +773,8 @@ impl RenderOnce for VirtualList {
         let rule = theme.lists.refresh.rule();
         let spinner_size = theme.lists.spinner_size;
         let background = theme.colors.background;
-        let (ring, ring_width) = (theme.colors.ring, theme.size.focus_ring_width);
+        let ring_look = ring_style(theme, false);
+        let ring_width = theme.size.focus_ring_width;
         let reduce = theme.motion.reduce_motion.resolve(cx.reduce_motion());
         let motion = ScrollViewMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -1108,7 +1110,7 @@ impl RenderOnce for VirtualList {
                     ScrollViewPart::Root,
                     this,
                     &[],
-                    &ring_and_press(ring, None),
+                    &ring_and_press(ring_look.clone(), None),
                     None,
                 )
             })

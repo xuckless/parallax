@@ -21,6 +21,7 @@ use gpui::{
 
 use parallax_motion::{Motion, ReduceMotion, Transition};
 
+use crate::part_draw::{ring_overlay, ring_style};
 use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, LayoutDirection, MotionTokens, State,
     StyleSheet, StyledExt as _, ThemeStyles,
@@ -404,8 +405,19 @@ impl ToggleCore {
         cx: &mut App,
     ) -> AnyElement {
         let focus_handle = self.focus_handle(window, cx);
+        // G21: the ring's animated overlay, when the look asks for one.
+        let radius_md = cx.theme().radius.md;
+        let overlay = ring_overlay(
+            (self.id.clone(), "ring"),
+            &focus_handle,
+            radius_md,
+            true,
+            window,
+            cx,
+        );
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
+        let ring_look = ring_style(theme, overlay.is_some());
         let metrics = size.control(self.size);
         let label_role = theme.text.control(self.size);
         let (radius, glow_on) = (theme.radius.md, theme.material.glass.glow);
@@ -446,7 +458,7 @@ impl ToggleCore {
             .border(size.focus_ring_width)
             .border_color(transparent_black())
             .rounded(radius)
-            .focus_visible(move |style| style.border_color(colors.ring))
+            .focus_visible(move |_| ring_look)
             .text_color(if disabled {
                 colors.muted_foreground
             } else {
@@ -479,6 +491,8 @@ impl ToggleCore {
             )
             .child(indicator)
             .children(label)
+            .when(overlay.is_some(), |this| this.relative())
+            .children(overlay)
             .refine_style(&self.style)
             .a11y_disabled(disabled)
             .into_any_element()

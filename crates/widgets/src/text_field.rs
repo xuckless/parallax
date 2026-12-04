@@ -14,6 +14,7 @@
 mod blink_cursor;
 mod element;
 mod keys;
+mod label;
 mod look;
 mod mask_pattern;
 mod parts;
@@ -44,6 +45,7 @@ use parallax_motion::Motion;
 use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_behaviour};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::part_tokens::LabelPlacement;
 use crate::state_style::{State, StyleSheet};
 use crate::{ActiveTheme as _, StyledExt as _};
 use blink_cursor::BlinkCursor;
@@ -167,6 +169,8 @@ pub struct TextField {
     /// The outline's colour (to and from the focus ring and the error colour) and the error message's opacity.
     outline: Motion<Hsla>,
     error_opacity: Motion<f32>,
+    /// G8: the floating label's progress, 0 resting inside the field, 1 on the border.
+    floated: Motion<f32>,
     /// Flutter's selection gestures and overlay; `None` where the platform selects natively (iOS).
     selection_ui: Option<TextSelection>,
     /// The text last drawn (the shown text: masked when secure), `None` while the placeholder shows.
@@ -248,6 +252,7 @@ impl TextField {
             blink,
             outline: Motion::new(outline).with_reduce_motion(reduce_motion),
             error_opacity: Motion::new(0.).with_reduce_motion(reduce_motion),
+            floated: Motion::new(0.).with_reduce_motion(reduce_motion),
             selection_ui: behaviour.and_then(|behaviour| TextSelection::for_behaviour(&behaviour)),
             last_layout: None,
             last_bounds: None,
@@ -579,13 +584,21 @@ impl TextField {
                 _ => None,
             })
             .unwrap_or(look.caret_width);
+        // G8: a resting label takes the placeholder's place; the placeholder fades in as the label floats away.
+        let label_floats =
+            cx.theme().parts.field.label == LabelPlacement::Floating && self.label.is_some();
+        let placeholder_opacity = match label_floats {
+            true => self.floated.value(),
+            false => 1.,
+        };
         PartLooks {
             placeholder: self
                 .parts
                 .resolve(TextFieldPart::Placeholder, &states)
                 .text
                 .color
-                .unwrap_or(look.placeholder),
+                .unwrap_or(look.placeholder)
+                .opacity(placeholder_opacity),
             caret: parts::background(&caret).unwrap_or(look.accent),
             caret_width,
             selection: parts::background(&parts.resolve(TextFieldPart::Selection, &states))
@@ -1421,11 +1434,22 @@ impl Render for TextField {
         let states = self.states(window);
         // Outline: the focus ring while focused, the danger colour while invalid, else the input border; it moves
         // with the motion's focus ring transition.
-        let outline = match (self.error.is_some(), focused) {
-            (true, _) => look.danger,
-            (false, true) => look.focus_ring,
-            (false, false) => look.border,
+        // G21: with a ring width the field keeps its border and the ring is drawn outside it (an overlay when it animates).
+        let ring = cx.theme().parts.ring;
+        let page = cx.theme().colors.background;
+        let outline = match (self.error.is_some(), focused, ring.width) {
+            (true, _, _) => look.danger,
+            (false, true, None) => look.focus_ring,
+            (false, true, Some(_)) | (false, false, _) => look.border,
         };
+        let overlay = crate::part_draw::ring_overlay(
+            ElementId::Name(format!("{}-ring", self.id).into()),
+            &self.focus_handle,
+            look.radius,
+            false,
+            window,
+            cx,
+        );
         let transition = match self.error.is_some() {
             true => motion.error.clone(),
             false => motion.focus_ring.clone(),
@@ -1438,6 +1462,14 @@ impl Render for TextField {
         );
         let error_opacity = self.error_opacity.sample(window, cx);
 
+        // G8: the label moves to the border once the field is focused or filled.
+        let floating =
+            cx.theme().parts.field.label == LabelPlacement::Floating && self.label.is_some();
+        let notch = floating && cx.theme().parts.field.notch;
+        let lifted = focused || !self.content.is_empty();
+        self.floated
+            .to(f32::from(u8::from(lifted)), motion.focus_ring.clone());
+        let float = self.floated.sample(window, cx);
         let mut field = div()
             .id(ElementId::Name(self.id.clone()))
             .accessibility_id(self.id.clone());
@@ -1502,6 +1534,48 @@ impl Render for TextField {
             .bg(look.surface)
             .text_color(look.on_surface)
             .text_size(text_size)
+            .when(floating || overlay.is_some(), |this| this.relative())
+            .children(overlay)
+            .when_some(
+                ring.width.filter(|_| focused && !ring.animate),
+                |this, width| {
+                    this.shadow(crate::part_draw::ring_shadows(
+                        ring,
+                        width,
+                        look.focus_ring,
+                        page,
+                    ))
+                },
+            )
+            .children(self.label.clone().filter(|_| floating).map(|label| {
+                let frame = label::label_frame(float, text_size, look.height, look.border_width);
+                let colour = match (self.error.is_some(), focused) {
+                    (true, _) => look.danger,
+                    (false, true) => look.focus_ring,
+                    (false, false) => look.placeholder,
+                };
+                div()
+                    .id("floating-label")
+                    .debug_selector(|| "floating-label".into())
+                    .absolute()
+                    .top(frame.top)
+                    .left(look.padding)
+                    .h(frame.line)
+                    .line_height(frame.line)
+                    .text_size(frame.size)
+                    .text_color(colour)
+                    .whitespace_nowrap()
+                    .aria_hidden(true)
+                    .child(label)
+                    .when(notch, |this| {
+                        // The label's own box, in the field's fill, breaks the border behind it.
+                        this.bg(look.surface)
+                            .px(label::NOTCH_PADDING)
+                            .ml(-label::NOTCH_PADDING)
+                            .refine_style(&parts.resolve(TextFieldPart::Notch, &states))
+                    })
+                    .refine_style(&parts.resolve(TextFieldPart::FloatingLabel, &states))
+            }))
             .children(leading)
             .child(
                 // A text area's scrollbar overlays its scroll view, so both sit in one box.

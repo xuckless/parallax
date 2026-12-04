@@ -18,6 +18,7 @@ use parallax_motion::{Motion, Transition};
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    part_draw::ring_style,
     part_style::{apply_part, ring_and_press},
     pointer::hover_by_touch,
 };
@@ -211,6 +212,7 @@ impl RenderOnce for Card {
             .then(&self.parts);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let ring = ring_style(theme, false);
         let padding = theme.lists.card_padding;
         let shadow = theme.shadow.sm.clone();
         let reduce_motion = theme.motion.reduce_motion;
@@ -250,10 +252,9 @@ impl RenderOnce for Card {
         let resolve = |part| self.parts.resolve(part, &states);
         // GPUI's paint-time states, on the theme's look: only a pressable card with a click handler takes them.
         let pointer = match (activity, self.on_click.is_some()) {
-            (Activity::Pressable, true) => ring_and_press(
-                colors.ring,
-                Some(StyleRefinement::default().bg(colors.muted)),
-            ),
+            (Activity::Pressable, true) => {
+                ring_and_press(ring, Some(StyleRefinement::default().bg(colors.muted)))
+            }
             (Activity::Pressable, false) | (Activity::Static | Activity::Disabled, _) => Vec::new(),
         };
         let slot = |content: Option<AnyElement>, part: CardPart, padded: bool| {

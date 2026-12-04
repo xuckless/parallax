@@ -36,6 +36,7 @@ pub mod popover;
 
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
 pub mod checkbox;
+mod part_draw;
 mod part_style;
 pub mod part_tokens;
 mod pointer;
@@ -142,7 +143,7 @@ pub use menu::{
 pub use part_tokens::{
     ArrowTokens, CheckDraw, FieldTokens, InkKind, InkRipple, InkTokens, LabelPlacement, MenuOpen,
     MenuOrigin, PartTokens, PillTokens, PressMorph, RingTokens, ScrollbarArrows, StateLayer,
-    SwitchThumb, TrackTokens,
+    StepperTokens, SwitchThumb, TrackTokens,
 };
 pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};

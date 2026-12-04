@@ -25,6 +25,7 @@ use crate::{
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
     ink::pressable,
+    part_draw::{ring_overlay, ring_style},
     part_style::{apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
     theme_text::Typeset as _,
@@ -330,8 +331,16 @@ impl RenderOnce for Tabs {
                 .flatten()
                 .collect();
                 // GPUI's paint-time states on the theme's look: keyboard focus always, a press while enabled.
+                let overlay = ring_overlay(
+                    gpui::ElementId::Name(format!("{}-ring-{ix}", self.id).into()),
+                    &handles[ix],
+                    radius.sm,
+                    true,
+                    window,
+                    cx,
+                );
                 let pointer = ring_and_press(
-                    colors.ring,
+                    ring_style(cx.theme(), overlay.is_some()),
                     (!item.disabled).then(|| StyleRefinement::default().bg(colors.accent)),
                 );
                 let handle = handles[ix].clone();
@@ -389,6 +398,8 @@ impl RenderOnce for Tabs {
                             cx,
                         )
                     })
+                    .when(overlay.is_some(), |this| this.relative())
+                    .children(overlay)
                     .map(|this| apply_part(parts, TabsPart::Tab, this, &states, &pointer, None))
                     .a11y_disabled(item.disabled)
                     .into_any_element()

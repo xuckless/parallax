@@ -25,9 +25,6 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   its token. Frames are asked for only while light or motion shows.
 - parallax-motion `arrive` (docs/motion-arrive.md): `Arrive::frame(k, origin)` and `settle(k)`, glass swelling in by its
   optics instead of fading, from the owner's glass shader.
-- `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
-  `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
-  `--look` takes its names.
 - parallax-widgets parts (docs/widgets-parts.md): `Theme::parts` (`PartTokens`, every default keeps today's look) with tokens
   and part names for ink, press morph, switch thumb, check draw-in, track gap and stops, floating label, menu origin,
   focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's
@@ -37,6 +34,14 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   state (width × height) and `ThumbIcon`, check draw-in, slider and progress track gap (`progress_gap`), stop dots, value
   label, thicker indicator, bar thumb (`track.thumb_width`) and nested thumb; ink and its state layer on segmented
   segments, list rows, menu items, tabs, tab bar items and select options (docs/widgets-parts.md).
+- parallax-widgets parts now draw (docs/widgets-parts.md): G8 floating label and notch on `TextField`; G9 menus, popovers
+  and select lists growing from the anchor (`MenuOpen`); G21 the focus ring outside the border with `RingTokens::offset`
+  and `width`, animated in with `animate`; G22 `parts.stepper` (`StepperTokens`) and `FieldPart::Stepper` on time and date
+  fields; G23 the popover arrow; G27 the selection pill in list, menu and select rows; G28 scrollbar arrows. Each keeps
+  today's look until a theme sets it. `SegmentLabel` gains `Increment` and `Decrement` (the stepper's button names).
+- `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
+  `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
+  `--look` takes its names.
 - Backdrop materials (fork patch 0150, docs/material.md): `div().backdrop(BackdropMaterial::glass())` draws glass or
   frost from what is behind an element, under its background. `BackdropMaterial` has `glass()`, `clear()` and
   `frosted(radius)` plus `const fn` setters, with rows from the owner's glass shader (private). How much draws comes

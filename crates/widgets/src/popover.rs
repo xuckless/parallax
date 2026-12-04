@@ -10,16 +10,19 @@
 //! A popover: a trigger and an anchored, non-modal dialog it opens. Enter and Space on the trigger toggle it, a
 //! press outside or Escape closes it and gives focus back to the trigger. See docs/widgets-overlays.md.
 
-use std::{cell::Cell, rc::Rc};
+use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, DismissEvent, ElementId, EventEmitter, FocusHandle,
+    Anchor, AnyElement, App, Context, DismissEvent, ElementId, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement as _,
     Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Subscription, Window, div, prelude::FluentBuilder as _,
 };
 use parallax_motion::{Motion, Transition};
 
+use crate::part_draw::{
+    AnchoredCell, arrow_element, arrow_place, grow_from_anchor, record_anchor, solid_background,
+};
 use crate::{
     ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, Popup,
     ResolvedPosition, Selectable, State, StyleSheet, StyledExt as _,
@@ -109,13 +112,9 @@ pub struct PopoverState {
     reveal: Motion<f32>,
     /// The transitions, as the last render built them.
     motion: PopoverMotion,
-    /// Where the positioner last put the trigger and the content, in window coordinates: what a look that morphs
-    /// the surface out of its trigger grows from (G15, `GlassTokens::morph`).
-    placed: Rc<Cell<Option<Placed>>>,
+    /// Where the popup landed against its trigger, for the arrow (G23) and the grow from the anchor (G9).
+    anchored: AnchoredCell,
 }
-
-/// A popover's trigger and content bounds, in window coordinates.
-type Placed = (Bounds<Pixels>, Bounds<Pixels>);
 
 impl PopoverState {
     /// A popover's state, open at once when `default_open` (shown without animating in).
@@ -132,7 +131,7 @@ impl PopoverState {
             reveal: Motion::new(if default_open { 1. } else { 0. })
                 .with_reduce_motion(reduce_motion),
             motion: PopoverMotion::from_theme(&cx.theme().motion),
-            placed: Rc::default(),
+            anchored: AnchoredCell::default(),
         }
     }
 
@@ -551,15 +550,14 @@ impl RenderOnce for Popover {
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let (surface, shadow) = (theme.material.popover, theme.shadow.md.clone());
-        // G15: a look that morphs grows the glass out of the trigger as the reveal runs.
-        let surface = match (theme.material.glass.morph, state.read(cx).placed.get()) {
-            (true, Some((trigger, content))) => {
-                morph_material(surface, trigger, content, radius.md, reveal)
+        let (arrow, menu_open) = (theme.parts.arrow.size, theme.parts.menu_open);
+        let anchored = state.read(cx).anchored.clone();
+        let surface = match (theme.material.glass.morph, anchored.get()) {
+            (true, Some(placed)) => {
+                morph_material(surface, placed.target, placed.popup, radius.md, reveal)
             }
             (false, _) | (true, None) => surface,
         };
-        let placed = state.read(cx).placed.clone();
-        let on_position = self.on_position;
         let Some(trigger) = self.trigger else {
             return div().id("empty").into_any_element();
         };
@@ -567,14 +565,10 @@ impl RenderOnce for Popover {
         let popup = Popup::new(self.id, trigger(open, window, cx))
             .refine_style(&self.style)
             .anchor(self.anchor)
-            .offset(self.offset.unwrap_or(size.overlay_offset))
+            // The arrow takes the gap's first part: its tip stays the usual distance from the trigger.
+            .offset(self.offset.unwrap_or(size.overlay_offset) + arrow)
             .when_some(self.boundary, |this, boundary| this.boundary(boundary))
-            .on_position(move |position, trigger| {
-                placed.set(Some((trigger, position.bounds)));
-                if let Some(callback) = &on_position {
-                    callback(position, trigger);
-                }
-            })
+            .on_position(record_anchor(&anchored, self.on_position))
             .key_context(CONTEXT)
             .on_action({
                 let state = state.clone();
@@ -654,7 +648,27 @@ impl RenderOnce for Popover {
                     }
                 })
             });
-        popup.content(content).into_any_element()
+        // G23: the arrow outside the surface's edge, in a box that does not scroll or clip it; G9: both grow from the
+        // anchor with the reveal.
+        let place = (arrow > Pixels::ZERO)
+            .then(|| anchored.get())
+            .flatten()
+            .and_then(|anchored| arrow_place(anchored, arrow, radius.lg));
+        let content = match place {
+            None => content.into_any_element(),
+            Some(place) => {
+                let style = self.parts.resolve(PopoverPart::Arrow, &[]);
+                let color = solid_background(&style).unwrap_or(colors.surface);
+                div()
+                    .relative()
+                    .child(content)
+                    .child(arrow_element(place, arrow, color, &style).opacity(reveal))
+                    .into_any_element()
+            }
+        };
+        popup
+            .content(grow_from_anchor(content, menu_open, reveal, &anchored))
+            .into_any_element()
     }
 }
 

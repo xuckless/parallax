@@ -389,3 +389,42 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         assert_eq!(size(cx, "Bluetooth"), expected, "{name}");
     }
 }
+
+/// G27: the selection pill. The default look draws none; with `parts.pill` the selected row (only) shows a 3 px pill
+/// that takes its part style. (name, pill on, selected, app row) → the pill's width
+#[gpui::test]
+fn the_selected_row_shows_the_pill(cx: &mut TestAppContext) {
+    type Row = (&'static str, bool, Build, Option<f32>);
+    let rows: [Row; 4] = [
+        ("default: none", false, |row| row.selected(true), None),
+        ("pill, row not selected", true, |row| row, None),
+        (
+            "pill on the selected row",
+            true,
+            |row| row.selected(true),
+            Some(3.),
+        ),
+        (
+            "the app's width wins",
+            true,
+            |row| {
+                row.selected(true)
+                    .part(ListPart::SelectionPill, |s| s.w(px(6.)))
+            },
+            Some(6.),
+        ),
+    ];
+    for (name, on, build, width) in rows {
+        let (cx, _) = open(cx, build);
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.pill.enabled = on;
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        let pill = cx
+            .debug_bounds("selection-pill")
+            .map(|b| f32::from(b.size.width));
+        assert_eq!(pill, width, "{name}");
+    }
+}
