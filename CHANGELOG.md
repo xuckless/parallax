@@ -59,6 +59,13 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   s.backdrop(material))` works on any widget part. Each renderer compiles a shader once; one that can't draw draws
   its fallback colour. A shader that reads the backdrop shares the built-in material's capture and pyramid (wgpu,
   Metal, Direct3D 11).
+- Backdrop groups, glow, morph and a blur mask (fork patch 0158, docs/material-groups.md), on wgpu, Metal and
+  Direct3D 11. `div().backdrop_group(px(12.))` merges the glass its children paint into one surface that flows
+  together within 12 px, drawn as one batch (one capture, one pyramid, one draw) beneath what the children paint
+  over it. `BackdropMaterial::glow_at(point, radius, intensity)` lights the glass from within at a press point;
+  `morph_from(rect, radius, progress)` grows the shape out of another rect; `mask(start, end, start_alpha,
+  end_alpha)` fades the material (and its frost) along a gradient, for scroll edges under bars. All are material
+  fields, so `Tween<BackdropMaterial>` animates them. Ported from the owner's glass shader (private).
 - examples/widgets: a Materials screen with a ripple on a button's surface and a gradient over the backdrop on a
   slider's track.
 - parallax-widgets: the theme sheet (docs/widgets-styling.md#the-theme-sheet). `StyleSheet<P>` (the part × state
@@ -146,6 +153,9 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - `Window::paint_drop_shadows` and `Window::paint_inset_shadows` take the element's corner shape after its corner
   radii: `window.paint_drop_shadows(bounds, radii, CornerShape::Circular, &shadows)` keeps the old drawing (fork
   patch 0155).
+- `PaintBackdrop` gains `group: BackdropGroup` (`BackdropGroup::NONE` for none) and `Style` gains `backdrop_group`
+  (`backdrop_group: None`); `BackdropMaterial` gains glow, morph and mask fields (build it with its constructors).
+  `PaintBackdrop` is 248 bytes (fork patch 0158).
 
 **Parallax API (Tier A)**
 

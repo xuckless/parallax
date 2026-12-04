@@ -49,6 +49,11 @@ something under every pane changes each frame; reusing: nothing does.
 The same test times continuous-cornered panes and 40 bordered quads over their shadows per corner shape:
 [corner-shapes.md](corner-shapes.md#cost).
 
+Groups (patch 0158, same run, NVIDIA, capturing / reusing; 320 × 360 px panes 50 px apart): 4 separate panes
+0.201 / 0.167 ms, the same 4 in one group merging within 24 px 0.264 / 0.223 ms (each member's draw grows by
+merge × ln 4 and evaluates all four). That run's 1 pane was 0.153 / 0.125 ms: one code path reads every member from
+the instance buffer, single panes included.
+
 In an app, the motion demo's Glass screen logs `ms per frame` while a pane slides (every frame captures): Chromium
 WebGPU and WebGL2 hold 16.6 ms (60 Hz, vsync-bound); the headless Android emulator, which renders GL in software
 (SwiftShader), draws about 61 ms per frame, about what it takes without glass there.
@@ -64,5 +69,5 @@ tables. GL is checked on the Android emulator and WebGL2 in the browsers.
 
 ## Not yet
 
-Pulses, held-touch light, groups (smooth union), layers, ink and water (Wave 24); a tilt-driven light (one constant
-now).
+Layers, ink and water; a tilt-driven light (one constant now). Groups, glow, morph and the mask are patch 0158
+([material-groups.md](material-groups.md)).

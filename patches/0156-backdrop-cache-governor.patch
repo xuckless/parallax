@@ -1278,7 +1278,7 @@ index 8add41e..8175807 100644
  // 96 × 96 pane at (32, 32); each row checks one part of the material.
  
 diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
-index 514b858..7e5de97 100644
+index 514b858..b4587d8 100644
 --- a/gpui-pre-apple/src/metal_renderer.rs
 +++ b/gpui-pre-apple/src/metal_renderer.rs
 @@ -32,6 +32,7 @@ use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
@@ -1299,9 +1299,19 @@ index 514b858..7e5de97 100644
  }
  
  impl MetalRenderer {
-@@ -590,13 +594,19 @@ impl MetalRenderer {
+@@ -423,6 +427,7 @@ impl MetalRenderer {
+             #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+             headless_render_target: None,
+             custom_materials: Default::default(),
++            gpu_frame_nanos: Arc::default(),
+         })
+     }
+ 
+@@ -589,14 +594,21 @@ impl MetalRenderer {
+         let instance_buffer_pool = self.instance_buffer_pool.clone();
          let atlas_frame = self.sprite_atlas.begin_frame();
          let frame_resources = Cell::new(Some((writer.finish(), surface_textures, atlas_frame)));
++        let gpu_frame_nanos = self.gpu_frame_nanos.clone();
          let block = RcBlock::new(
 -            move |_: ptr::NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
 +            move |command_buffer: ptr::NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
@@ -1320,7 +1330,7 @@ index 514b858..7e5de97 100644
              },
          );
          // SAFETY: Metal copies the live block and invokes it once after this frame completes.
-@@ -779,7 +789,7 @@ impl MetalRenderer {
+@@ -779,7 +791,7 @@ impl MetalRenderer {
          bind_globals(&command_encoder, &viewport_size, &depth_scale);
  
          // Each pass segment a reading batch ends draws its own opaque quads (metal_backdrop.rs).
@@ -1329,7 +1339,15 @@ index 514b858..7e5de97 100644
          let quads_below = backdrop::quads_below(&scene.quads, backdrop::next_read(scene, None));
          self.draw_opaque_quads(0..quads_below, instance_bindings, &command_encoder);
          command_encoder.setDepthStencilState(Some(&self.depth_test_state));
-@@ -882,18 +892,22 @@ impl MetalRenderer {
+@@ -813,7 +825,6 @@ impl MetalRenderer {
+                     );
+                 command_encoder = self.draw_backdrops(
+                     batch,
+-                    read,
+                     scene,
+                     instance_bindings,
+                     command_encoder,
+@@ -882,18 +893,22 @@ impl MetalRenderer {
                  // A backdrop batch reads (above); only an empty one gets here, and draws nothing.
                  PrimitiveBatch::Backdrops(_) => {}
                  // Custom materials that don't read the backdrop.
