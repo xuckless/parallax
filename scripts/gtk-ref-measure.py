@@ -2,8 +2,8 @@
 """Reads scripts/gtk-ref.sh's output (target/gtk-ref/) and prints the measured rows behind docs/presets-donux.md.
 
   measure: per id'd widget, light and dark: its bounds, the sRGB fill sampled inside its box, its corner radius (from
-           the diagonal: a corner of radius r meets the diagonal r(1 - 1/sqrt 2) in, at half coverage) and, for its
-           labels, the font and colour. Usage: gtk-ref-measure.py measure [page…] [--nodes] (--nodes: every CSS node).
+           the box's top row, where the fill reaches half coverage r - sqrt(r^2 - (r - 0.5)^2) in) and, for its
+           labels, the font and colour. Sizes are logical pixels (the JSON's `scale` maps them to the PNG's). Usage: gtk-ref-measure.py measure [page…] [--nodes] (--nodes: every CSS node).
   record:  per recorded page, the moving edge of a tracked node per frame and its half-way and 90 % times (the
            Motion table). Usage: gtk-ref-measure.py record <page> <x0> <y0> <x1> <y1>: the box the edge moves in.
 
@@ -54,6 +54,8 @@ def radius(img, x, y, w, h):
 
 def measure(pages, all_nodes):
     files = sorted((ROOT / "measure").glob("*.json"))
+    if not files:
+        sys.exit(f"gtk-ref-measure: no JSON in {ROOT / 'measure'}: run scripts/gtk-ref.sh measure first")
     for f in files:
         stem = f.stem
         page = stem.rsplit("-", 1)[0]
@@ -63,15 +65,17 @@ def measure(pages, all_nodes):
         png = f.with_suffix(".png")
         img = Image.open(png).convert("RGB") if png.exists() else None
         print(f"== {stem} window {data['window']} scale {data['scale']}")
+        # Bounds are in logical pixels, the PNG in device pixels: sample at bounds x scale, print logical sizes.
+        scale = data["scale"]
         for n in data["nodes"]:
             if not n["id"] and not all_nodes:
                 continue
-            x, y, w, h = (n[k] for k in "xywh")
-            row = f"{n['id'] or '  .' + n['css']:34} {n['type']:24} {x:6.1f} {y:6.1f} {w:6.1f} {h:6.1f}"
+            x, y, w, h = (n[k] * scale for k in "xywh")
+            row = f"{n['id'] or '  .' + n['css']:34} {n['type']:24} " + " ".join(f"{n[k]:6.1f}" for k in "xywh")
             if img and w > 2 and h > 2 and x >= 0 and y >= 0 and x + w <= img.width and y + h <= img.height:
                 inside = img.getpixel((int(x + 2), int(y + h / 2)))
                 r = radius(img, x, y, w, h)
-                row += f"  fill {hexc(inside)} on {hexc(background(img, x, y, w, h))} r {r}"
+                row += f"  fill {hexc(inside)} on {hexc(background(img, x, y, w, h))} r {r and r / scale}"
             if "font" in n:
                 row += f"  font {n['font']!r} text {n.get('text')!r} logical {n['logical'][2]}x{n['logical'][3]}"
             print(row)
@@ -120,6 +124,8 @@ def main():
         rest = [a for a in args[1:] if not a.startswith("--")]
         measure(rest, "--nodes" in args)
     elif args[0] == "record":
+        if len(args) != 6:
+            sys.exit(__doc__)
         page, *box = args[1:6]
         record(page, tuple(int(v) for v in box))
     else:
