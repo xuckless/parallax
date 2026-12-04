@@ -26,9 +26,9 @@ pub struct CarouselMetrics {
     pub gap: f32,
     /// The marker's diameter: 4u = 8.
     pub dot: f32,
-    /// The distance between dot centres: dot + 4u = 16 (one dot of space between dots).
+    /// The distance between dot centres: T = 44, so every dot is a touch target of its own (Fitts).
     pub dot_pitch: f32,
-    /// The indicator row's height: 12u = 24 (WCAG 2.5.8's minimum target).
+    /// The indicator row's height: T = 44, the dots' hit targets' height.
     pub dots_h: f32,
 }
 
@@ -41,8 +41,8 @@ impl CarouselMetrics {
             view_h,
             gap: 4. * b.u,
             dot: 4. * b.u,
-            dot_pitch: 4. * b.u + 4. * b.u,
-            dots_h: 12. * b.u,
+            dot_pitch: b.target,
+            dots_h: b.target,
         }
     }
     /// The owner's design: a 320 × 160 viewport.
@@ -133,10 +133,28 @@ pub fn geometry(m: &CarouselMetrics, t: &CarouselTuning) -> Vec<Rule> {
             "dots",
             "dot pitch",
             m.dot_pitch,
-            "dot + 4u = 16",
-            "One dot of space between dots (proximity).",
+            "T = 44",
+            "Each dot is drawn at 8 px but takes a 44 px hit target (Fitts; HIG 44 pt, Material 48 dp): a click on its slot springs to that page.",
             When::Spec,
             Measure::None,
+        ),
+        rule(
+            "dots",
+            "dot hit target (width)",
+            m.dot_pitch,
+            "slot = T = 44",
+            "Fitts: a click anywhere in the dot's 44 px slot goes to its page.",
+            When::Always,
+            Measure::Width("hit-0"),
+        ),
+        rule(
+            "dots",
+            "dot hit target (height)",
+            m.dots_h,
+            "slot = T = 44",
+            "Fitts.",
+            When::Always,
+            Measure::Height("hit-0"),
         ),
         rule(
             "dots",
@@ -160,8 +178,8 @@ pub fn geometry(m: &CarouselMetrics, t: &CarouselTuning) -> Vec<Rule> {
             "dots",
             "dots row height",
             m.dots_h,
-            "12u = 24",
-            "WCAG 2.5.8's 24 px minimum target for the indicator row (the dots are not the pager's only control: swipe and keys).",
+            "T = 44",
+            "The hit targets' height (Fitts). Swipe, arrow keys and the dots all move between pages.",
             When::Always,
             Measure::Height("dots"),
         ),
@@ -210,6 +228,8 @@ pub struct CarouselModel {
     pub n: usize,
     /// The pages' position: −(page · pitch).
     pub axis: Axis,
+    /// The dot a pointer went down on.
+    pub dot_down: Option<usize>,
 }
 
 impl CarouselModel {
@@ -223,7 +243,16 @@ impl CarouselModel {
             time: t,
             n,
             axis,
+            dot_down: None,
         }
+    }
+
+    /// The dot whose slot holds x (px along the carousel), if any.
+    fn dot_at(&self, x: f32) -> Option<usize> {
+        let m = self.metrics;
+        let left = (m.view_w - self.n as f32 * m.dot_pitch) / 2.;
+        let i = ((x - left) / m.dot_pitch).floor();
+        (i >= 0. && (i as usize) < self.n).then_some(i as usize)
     }
 
     /// The page the carousel is on (or heads to), as a fraction.
@@ -261,9 +290,19 @@ impl Motion for CarouselModel {
         match input {
             Act::Own(CarouselIn::Go(d)) => self.go_to((here + i64::from(d)).max(0) as usize),
             Act::Own(CarouselIn::To(i)) => self.go_to(i),
-            Act::Ptr(Ptr::Down(x, _)) => self.axis.down(x),
+            Act::Ptr(Ptr::Down(x, y)) => {
+                if y >= self.metrics.view_h {
+                    // A press on the dots' row: the dot whose 44 px slot it is in (if any).
+                    self.dot_down = self.dot_at(x);
+                } else {
+                    self.axis.down(x);
+                }
+            }
             Act::Ptr(Ptr::Move(x, _)) => self.axis.moved(x),
-            Act::Ptr(Ptr::Up) => self.axis.up(&tune),
+            Act::Ptr(Ptr::Up) => match self.dot_down.take() {
+                Some(i) => self.go_to(i),
+                None => self.axis.up(&tune),
+            },
             Act::Ptr(Ptr::Wheel(dx, dy)) => self.axis.wheel(if dx == 0. { dy } else { dx }, &tune),
             Act::Ptr(Ptr::Leave) => {}
         }
@@ -272,9 +311,10 @@ impl Motion for CarouselModel {
         self.axis.moving()
     }
     fn held(&self) -> bool {
-        matches!(self.axis.grip, Grip::Held { .. })
+        matches!(self.axis.grip, Grip::Held { .. }) || self.dot_down.is_some()
     }
     fn released(&mut self) {
+        self.dot_down = None;
         self.axis.grip = Grip::Free;
     }
     fn key(&self, key: &str) -> Option<CarouselIn> {
@@ -300,11 +340,11 @@ pub fn carousel_parts(model: &CarouselModel, origin: (f32, f32), scale: f32) -> 
     );
     let page_x = |i: f32| x + dev(model.axis.pos.x * scale) + dev(i * pitch);
     let row_h = even(m.dots_h * scale);
-    let dots_w = (model.n.saturating_sub(1)) as f32 * dp + dot;
+    let dots_w = model.n as f32 * dp;
     let dots_w = even(dots_w);
     let dots_x = x + (w - dots_w) / 2.;
     let cy = y + h + row_h / 2.;
-    let dot_x = |i: f32| dots_x + dev(i * dp);
+    let dot_x = |i: f32| dots_x + (dp - dot) / 2. + dev(i * dp);
     let marker_x = dot_x(model.at().clamp(0., model.n.saturating_sub(1) as f32));
     vec![
         Part {
@@ -329,7 +369,12 @@ pub fn carousel_parts(model: &CarouselModel, origin: (f32, f32), scale: f32) -> 
         },
         Part {
             name: "dot-0",
-            bounds: rect(dots_x, cy - dot / 2., dot, dot),
+            bounds: rect(dots_x + (dp - dot) / 2., cy - dot / 2., dot, dot),
+            opacity: 1.,
+        },
+        Part {
+            name: "hit-0",
+            bounds: rect(dots_x, y + h, dp, row_h),
             opacity: 1.,
         },
         Part {
@@ -469,7 +514,7 @@ impl RenderOnce for ElasticCarousel {
                             }
                             fill_part(
                                 window,
-                                &parts[5].bounds,
+                                &parts[6].bounds,
                                 dot / 2.,
                                 s,
                                 if dis { c.muted_foreground } else { c.primary },

@@ -20,13 +20,15 @@ pub fn new(_window: &mut Window, cx: &mut App) -> Box<dyn DynSubject> {
 impl Spec for Carousel {
     type M = CarouselModel;
     const NAME: &'static str = "Carousel";
-    const SIZE: (f32, f32) = (320., 160. + 24.);
+    const SIZE: (f32, f32) = (320., 160. + 44.);
     const SCRIPTS: &'static [(&'static str, &'static str)] = &[
         ("swipe-next", "Quick swipe to next"),
         ("drag-back", "Short drag, snaps back"),
         ("drag-slow", "Slow drag past half"),
         ("past-start", "Past the first page"),
-        ("key", "Key to next"),
+                ("key", "Key to next"),
+        ("dot-1", "Click dot 2"),
+        ("dot-3", "Click dot 4"),
     ];
         const ROWS: &'static [Row<CarouselModel>] = &[
         ("settle k", |m| m.tuning.axis.settle.0, |m, v| m.tuning.axis.settle.0 = v, 20.),
@@ -77,6 +79,9 @@ impl Spec for Carousel {
             "drag-slow" => path::drag(0.1, 0.8, (260., 80.), (60., 80.), 0.1),
             "past-start" => path::drag(0.1, 0.4, (100., 80.), (260., 80.), 0.2),
             "key" => vec![(0.1, Act::Own(CarouselIn::Go(1)))],
+            // Dot k's 44 px slot: its centre is (320 − 4·44)/2 + 44k + 22 along, 160 + 22 down.
+            "dot-1" => path::tap(0.1, 0.18, (138., 182.)),
+            "dot-3" => path::tap(0.1, 0.18, (226., 182.)),
             _ => Vec::new(),
         };
         (start, p)

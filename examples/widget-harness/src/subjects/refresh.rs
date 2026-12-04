@@ -41,7 +41,30 @@ impl Spec for Refresh {
         let c = cx.theme().colors;
         ElasticRefresh::new(state)
             .tuning(tuned.tuning).on_parts(hook)
-            .child(div().size_full().rounded(px(16.)).bg(c.surface))
+                        // The list to pull: a hint row, then rows, on a visible sheet.
+            .child(
+                div()
+                    .size_full()
+                    .rounded(px(16.))
+                    .bg(c.muted)
+                    .p(px(8.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(div().h(px(44.)).flex().items_center().px(px(12.)).text_size(px(14.)).text_color(c.muted_foreground).child("Pull down to refresh"))
+                    .children((1..=4).map(|i| {
+                        div()
+                            .h(px(44.))
+                            .flex()
+                            .items_center()
+                            .px(px(12.))
+                            .rounded(px(8.))
+                            .bg(c.surface)
+                            .text_size(px(14.))
+                            .text_color(c.foreground)
+                            .child(format!("Item {i}"))
+                    })),
+            )
             .into_any_element()
     }
     fn parts(m: &RefreshModel, origin: Point<Pixels>, window: &Window, _cx: &App) -> Vec<Part> {

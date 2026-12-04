@@ -53,8 +53,10 @@ impl Default for CardMetrics {
 pub struct CardTuning {
     /// The press spring (ω², 2ζω): ζ = 1, settles in 0.2 s.
     pub press: (f32, f32),
-    /// How much of the shadow a full press takes away.
+    /// How much of the shadow a full press takes away: 0.5 (one elevation level: the shadow tightens, it does not go).
     pub sink: f32,
+    /// How far a full press moves the fill toward the darker role: 0.5 (slightly, never a flash).
+    pub darken: f32,
 }
 
 impl CardTuning {
@@ -62,7 +64,8 @@ impl CardTuning {
     pub fn derive(m: &CardMetrics) -> Self {
         Self {
             press: spring_for(m.base.zeta, m.base.settle_time * 2. / 3.),
-            sink: 1.,
+            sink: 0.5,
+            darken: 0.5,
         }
     }
 }
@@ -162,7 +165,7 @@ pub fn geometry(m: &CardMetrics, t: &CardTuning) -> Vec<Rule> {
             "press ω², 2ζω",
             t.press.0,
             "ζ = 1, t = 0.2 s",
-            "Owner's Encouraged #13: no bounce. A press eases the shadow out and the fill to the next role; physics owns it, so no 0.97 scale (Encouraged #4 skipped).",
+            "Owner's Encouraged #13: no bounce. The 0.97 press feel done through depth, as there is no transform: the elevation drops a level and the fill darkens slightly. No border, no glow, no outline on press.",
             When::Spec,
             Measure::None,
         ),
@@ -171,7 +174,16 @@ pub fn geometry(m: &CardMetrics, t: &CardTuning) -> Vec<Rule> {
             "sink",
             t.sink,
             "shadow × (1 − sink · press)",
-            "Morph, not teleport: the elevation travels from what is on screen.",
+            "One elevation level: the shadow tightens (blur and offset × 0.5, colour × 0.5) and is still there. Morph, not teleport.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "darken",
+            t.darken,
+            "mix(surface, darker role, 0.5 · press)",
+            "A solid role mix (Avoid #7: no opacity), the darkest of background, muted and secondary; slight.",
             When::Spec,
             Measure::None,
         ),
@@ -389,10 +401,14 @@ impl RenderOnce for ElasticCard {
         let hook = self.on_parts;
         let focus = state.read(cx).focus.clone();
         let pressable = self.pressable;
+        // The fill sinks toward the darkest of the page roles, by a solid role mix (never opacity, never a glow).
+        let sunk = [c.background, c.muted, c.secondary]
+            .into_iter()
+            .fold(c.surface, |a, b| if b.l < a.l { b } else { a });
         let surface = if dis {
             c.muted
         } else {
-            mix(c.surface, c.secondary, press)
+            mix(c.surface, sunk, press * tuning.darken)
         };
         let base = m.base;
         let card_r = m.radius();
