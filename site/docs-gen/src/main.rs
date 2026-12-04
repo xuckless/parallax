@@ -20,7 +20,7 @@ const FLAGS: [&str; 4] = ["--guide", "--skill", "--out", "--site-url"];
 
 /// Files written as they are, (path under the site root, bytes): the homepage (site/web: static HTML and CSS over
 /// docs.css, no wasm; docs/site.md), then the docs' own. Add a row to ship another asset.
-const ASSETS: [(&str, &[u8]); 14] = [
+const ASSETS: [(&str, &[u8]); 15] = [
     ("index.html", include_bytes!("../../web/index.html")),
     ("home.css", include_bytes!("../../web/home.css")),
     ("manifest.json", include_bytes!("../../web/manifest.json")),
@@ -35,6 +35,7 @@ const ASSETS: [(&str, &[u8]); 14] = [
     ),
     ("docs/docs.css", include_bytes!("../assets/docs.css")),
     ("docs/docs.js", include_bytes!("../assets/docs.js")),
+    ("docs/islands.js", include_bytes!("../assets/islands.js")),
     (
         "docs/favicon.svg",
         include_bytes!("../../../assets/brand/parallax-app-icon.svg"),

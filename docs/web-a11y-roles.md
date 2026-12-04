@@ -40,7 +40,7 @@ GPUI's text input on the web runs through gpui_web's IME mirror, a hidden `<text
 field has GPUI's focus ([web-text-input.md](web-text-input.md)). The field's `<input>`
 ([text_field.rs](../crates/web/src/semantics/text_field.rs)) is what a screen reader finds and reads (label, value,
 hint, required, type; a password's `<input>` stays empty, as Flutter's). Focusing it sends `Focus`; GPUI focuses the field, gpui_web gives the mirror DOM focus, and
-the next update hands the field over: the mirror gets `id="px-text-editing-element"`, the field's `aria-label`,
+the next update hands the field over: the mirror gets `id="px-<window>-text-editing-element"` (`DomIds`), the field's `aria-label`,
 `aria-description`, `aria-required`, `aria-expanded` and `ARIA_STATES`, the field's element `aria-owns` it and its own `<input>` is `hidden`. Typing,
 IMEs and software keyboards then work as they do without a screen reader. When GPUI's focus leaves, the mirror loses
 the labels and the `<input>` comes back. [Patch 0085](../patches/0085-web-a11y-focus-sharing.patch): the mirror keeps

@@ -1,0 +1,558 @@
+Subject: Web windows out of view sleep
+
+What: a window whose canvas is out of view (an IntersectionObserver, 64 px margin) draws no frames
+(`window_sight.rs`, pure; `sight_watch.rs`, the DOM side).
+- The frame loop is one table, (sight × event) → (next sight, action): frames GPUI asks for (its frame waker) and
+  the resize observer's synchronous render are drawn in view and owed out of view; the owed frame is asked for when
+  the canvas returns. 12 rows.
+- GPUI hears the view derived from the page state (page_lifecycle.rs) and the sight: visible while the page shows
+  and the canvas is in view, active while also the page is active. A change of view fires the visibility and active
+  callbacks it changes (`reports`), from the observer, the focus and blur listeners and `visibilitychange`.
+- The observer's queued records are taken before it disconnects.
+
+Why: a page with many windows (patch 0164) pays nothing for the ones scrolled away. Browsers do not throttle the
+animation frames of a canvas out of view, and GPUI asks for frames whatever a window's visibility.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-web/Cargo.toml b/gpui-pre-web/Cargo.toml
+index 2b925fc..a0268c5 100644
+--- a/gpui-pre-web/Cargo.toml
++++ b/gpui-pre-web/Cargo.toml
+@@ -155,6 +155,9 @@ features = [
+     "IdleRequestOptions",
+     "ImageData",
+     "InputEvent",
++    "IntersectionObserver",
++    "IntersectionObserverEntry",
++    "IntersectionObserverInit",
+     "KeyboardEvent",
+     "Location",
+     "MediaQueryList",
+diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+index 16e0053..6f41d52 100644
+--- a/gpui-pre-web/src/events.rs
++++ b/gpui-pre-web/src/events.rs
+@@ -566,7 +566,7 @@ impl WebWindowInner {
+         let callback = wasm_bindgen::closure::Closure::once_into_js({
+             let this = Rc::clone(self);
+             move || {
+-                this.refresh_active_status();
++                this.refresh_status();
+             }
+         });
+         if let Err(error) = self
+@@ -1185,7 +1185,7 @@ impl WebWindowInner {
+                 if this.suppress_focus_status_events.get() {
+                     return;
+                 }
+-                this.refresh_active_status();
++                this.refresh_status();
+             },
+         )
+     }
+@@ -1199,7 +1199,7 @@ impl WebWindowInner {
+                 if this.suppress_focus_status_events.get() {
+                     return;
+                 }
+-                this.refresh_active_status();
++                this.refresh_status();
+             },
+         )
+     }
+diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+index 9b1cec0..bd0b21f 100644
+--- a/gpui-pre-web/src/gpui_web.rs
++++ b/gpui-pre-web/src/gpui_web.rs
+@@ -42,6 +42,8 @@ mod native_views;
+ mod page_lifecycle;
+ #[cfg(target_family = "wasm")]
+ mod platform;
++#[cfg(target_family = "wasm")]
++mod sight_watch;
+ #[cfg(any(target_family = "wasm", test))]
+ mod run_replacements;
+ #[cfg(target_family = "wasm")]
+@@ -59,6 +61,8 @@ mod webgpu_canvas_probe;
+ #[cfg(target_family = "wasm")]
+ mod web_windows;
+ #[cfg(target_family = "wasm")]
++mod window_sight;
++#[cfg(target_family = "wasm")]
+ mod window;
+ 
+ #[cfg(target_family = "wasm")]
+diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+index f9d630d..054ef83 100644
+--- a/gpui-pre-web/src/platform.rs
++++ b/gpui-pre-web/src/platform.rs
+@@ -949,7 +949,7 @@ impl WebLifecycle {
+     }
+ }
+ 
+-fn page_document(browser_window: &web_sys::Window) -> Document {
++pub(crate) fn page_document(browser_window: &web_sys::Window) -> Document {
+     Document {
+         hidden: !crate::window::document_visibility(browser_window).is_visible(),
+         has_focus: browser_window
+diff --git a/gpui-pre-web/src/sight_watch.rs b/gpui-pre-web/src/sight_watch.rs
+new file mode 100644
+index 0000000..24cfb8b
+--- /dev/null
++++ b/gpui-pre-web/src/sight_watch.rs
+@@ -0,0 +1,128 @@
++//! The DOM side of window_sight.rs: an IntersectionObserver on each window's canvas feeds its frame loop, and the
++//! window reports the view it derives to GPUI.
++
++use crate::page_lifecycle::PageState;
++use crate::platform::page_document;
++use crate::window::WebWindowInner;
++use crate::window_sight::{FrameAction, SightEvent, View, next, reports, status};
++use gpui::{FrameRequestSource, RequestFrameOptions};
++use std::rc::Rc;
++use wasm_bindgen::prelude::*;
++
++/// How far outside the viewport a canvas still counts as in view, so a window scrolled toward is awake (and has
++/// drawn any owed frame) before it shows.
++const WAKE_MARGIN: &str = "64px";
++
++pub(crate) fn page_state(browser_window: &web_sys::Window) -> PageState {
++    PageState::current(page_document(browser_window))
++}
++
++/// The observer on a window's canvas. Dropping it disconnects it.
++pub(crate) struct SightWatch {
++    observer: Option<web_sys::IntersectionObserver>,
++    _closure: Closure<dyn FnMut(js_sys::Array)>,
++}
++
++impl Drop for SightWatch {
++    fn drop(&mut self) {
++        if let Some(observer) = &self.observer {
++            // Entries still queued would call the closure after it is freed.
++            observer.take_records();
++            observer.disconnect();
++        }
++    }
++}
++
++impl WebWindowInner {
++    pub(crate) fn watch_sight(self: &Rc<Self>) -> SightWatch {
++        let weak = Rc::downgrade(self);
++        let closure = Closure::<dyn FnMut(js_sys::Array)>::new(move |entries: js_sys::Array| {
++            let entry = entries
++                .iter()
++                .last()
++                .and_then(|entry| entry.dyn_into::<web_sys::IntersectionObserverEntry>().ok());
++            if let (Some(inner), Some(entry)) = (weak.upgrade(), entry) {
++                inner.sight_event(match entry.is_intersecting() {
++                    true => SightEvent::Entered,
++                    false => SightEvent::Left,
++                });
++            }
++        });
++        let options = web_sys::IntersectionObserverInit::new();
++        options.set_root_margin(WAKE_MARGIN);
++        let observer = web_sys::IntersectionObserver::new_with_options(
++            closure.as_ref().unchecked_ref(),
++            &options,
++        )
++        .map_err(|error| log::warn!("Failed to watch the canvas's visibility: {error:?}"))
++        .ok();
++        if let Some(observer) = &observer {
++            observer.observe(&self.canvas);
++        }
++        SightWatch {
++            observer,
++            _closure: closure,
++        }
++    }
++
++    /// Runs `event` through the frame loop ([`next`]); a crossing that changes the view is reported.
++    pub(crate) fn sight_event(&self, event: SightEvent) {
++        let before = self.sight.get();
++        let (sight, action) = next(before, event);
++        self.sight.set(sight);
++        let page = page_state(&self.browser_window);
++        if status(page, before) != status(page, sight) {
++            self.refresh_status();
++        }
++        match action {
++            FrameAction::None => {}
++            FrameAction::Schedule => self.request_animation_frame(),
++            FrameAction::DrawNow => self
++                .with_callback(
++                    |callbacks| &mut callbacks.request_frame,
++                    |callback| {
++                        callback(RequestFrameOptions {
++                            require_presentation: true,
++                            force_render: true,
++                            signal_at: None,
++                            signal_source: FrameRequestSource::NativeCallback,
++                        })
++                    },
++                )
++                .unwrap_or_default(),
++        }
++    }
++
++    /// The view the window shows GPUI now.
++    pub(crate) fn view(&self) -> View {
++        status(page_state(&self.browser_window), self.sight.get())
++    }
++
++    /// Tells GPUI what changed between the view it last heard and the view now ([`reports`]).
++    pub(crate) fn refresh_status(&self) {
++        let after = self.view();
++        let before = {
++            let mut state = self.state.borrow_mut();
++            let before = View {
++                visibility: state.visibility,
++                active: state.is_active,
++            };
++            state.visibility = after.visibility;
++            state.is_active = after.active;
++            before
++        };
++        let (visibility, active) = reports(before, after);
++        if let Some(visibility) = visibility {
++            self.with_callback(
++                |callbacks| &mut callbacks.visibility_change,
++                |callback| callback(visibility),
++            );
++        }
++        if let Some(active) = active {
++            self.with_callback(
++                |callbacks| &mut callbacks.active_status_change,
++                |callback| callback(active),
++            );
++        }
++    }
++}
+diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+index 1d91c5b..fa0bc1e 100644
+--- a/gpui-pre-web/src/window.rs
++++ b/gpui-pre-web/src/window.rs
+@@ -2,8 +2,10 @@ use crate::display::WebDisplay;
+ use crate::events::{ClickState, EventListenerHandle, TouchIds, WebEventListeners};
+ use crate::ime_mirror::ImeMirror;
+ use crate::native_views::NativeViews;
++use crate::sight_watch::{SightWatch, page_state};
+ use crate::viewport::WebViewport;
+ use crate::web_windows::CANVAS_ATTRIBUTE;
++use crate::window_sight::{Sight, SightEvent, status};
+ use std::sync::Arc;
+ use std::{cell::Cell, cell::RefCell, rc::Rc};
+ 
+@@ -99,6 +101,8 @@ pub(crate) struct WebWindowInner {
+     /// The browser's back button trap, once the app handles back (url_strategy.rs).
+     pub(crate) browser_history: RefCell<Option<Rc<crate::url_strategy::BrowserUrlStrategy>>>,
+     mql_handle: RefCell<Option<MqlHandle>>,
++    /// The canvas against the viewport (window_sight.rs).
++    pub(crate) sight: Cell<Sight>,
+     pending_physical_size: Cell<Option<(u32, u32)>>,
+     raf_id: Cell<Option<i32>>,
+     raf_function: RefCell<Option<js_sys::Function>>,
+@@ -112,6 +116,7 @@ pub struct WebWindow {
+     /// Its own WebGL2 context, for a later window on WebGL2 (web_windows.rs).
+     own_context: Option<WgpuContext>,
+     _cursor_reset: EventListenerHandle,
++    _sight_watch: SightWatch,
+     _raf_closure: Closure<dyn FnMut()>,
+     _resize_observer: Option<web_sys::ResizeObserver>,
+     _resize_observer_closure: Closure<dyn FnMut(js_sys::Array)>,
+@@ -223,6 +228,8 @@ impl WebWindow {
+             size: Size::default(),
+         };
+ 
++        // In view until the canvas's observer first reports.
++        let view = status(page_state(&browser_window), Sight::InView);
+         let mutable_state = WebWindowMutableState {
+             renderer,
+             background_appearance: WindowBackgroundAppearance::Opaque,
+@@ -232,8 +239,8 @@ impl WebWindow {
+             title: String::new(),
+             input_handler: None,
+             is_fullscreen: false,
+-            is_active: document_is_active(&browser_window),
+-            visibility: document_visibility(&browser_window),
++            is_active: view.active,
++            visibility: view.visibility,
+             is_hovered: false,
+             mouse_position: Point::default(),
+             modifiers: Modifiers::default(),
+@@ -264,11 +271,13 @@ impl WebWindow {
+             native_views: NativeViews::default(),
+             browser_history: RefCell::new(None),
+             mql_handle: RefCell::new(None),
++            sight: Cell::new(Sight::InView),
+             pending_physical_size: Cell::new(None),
+             raf_id: Cell::new(None),
+             raf_function: RefCell::new(None),
+         });
+ 
++        let sight_watch = inner.watch_sight();
+         let raf_closure = inner.create_raf_closure();
+         inner.wake_frame_loop();
+ 
+@@ -321,6 +330,7 @@ impl WebWindow {
+             active_window,
+             own_context,
+             _cursor_reset: cursor_reset,
++            _sight_watch: sight_watch,
+             _raf_closure: raf_closure,
+             _resize_observer: resize_observer,
+             _resize_observer_closure: resize_observer_closure,
+@@ -447,18 +457,9 @@ impl WebWindow {
+             // ResizeObserver runs after layout but before the browser paints.
+             // Render synchronously here so the newly resized CSS canvas is
+             // never presented with its previous backing image stretched into
+-            // the new viewport dimensions.
+-            inner.with_callback(
+-                |callbacks| &mut callbacks.request_frame,
+-                |callback| {
+-                    callback(RequestFrameOptions {
+-                        require_presentation: true,
+-                        force_render: true,
+-                        signal_at: None,
+-                        signal_source: FrameRequestSource::NativeCallback,
+-                    })
+-                },
+-            );
++            // the new viewport dimensions; a canvas out of view owes it
++            // (window_sight.rs).
++            inner.sight_event(SightEvent::ResizeWanted);
+             inner.update_native_view_shields();
+         })
+     }
+@@ -502,16 +503,6 @@ impl WebWindowInner {
+         );
+     }
+ 
+-    pub(crate) fn refresh_active_status(&self) {
+-        let active = document_is_active(&self.browser_window);
+-        if std::mem::replace(&mut self.state.borrow_mut().is_active, active) != active {
+-            self.with_callback(
+-                |callbacks| &mut callbacks.active_status_change,
+-                |callback| callback(active),
+-            );
+-        }
+-    }
+-
+     /// Invokes a registered callback with take/call/restore semantics.
+     ///
+     /// The callback is removed from the slot for the duration of the call, so
+@@ -559,7 +550,12 @@ impl WebWindowInner {
+         closure
+     }
+ 
++    /// GPUI wants a frame: drawn in view, owed out of view (window_sight.rs).
+     pub(crate) fn wake_frame_loop(&self) {
++        self.sight_event(SightEvent::FrameWanted);
++    }
++
++    pub(crate) fn request_animation_frame(&self) {
+         if self.raf_id.get().is_some() {
+             return;
+         }
+@@ -614,20 +610,7 @@ impl WebWindowInner {
+         Some(EventListenerHandle::add(
+             document.as_ref(),
+             "visibilitychange",
+-            move |_event: JsValue| {
+-                let visibility = document_visibility(&this.browser_window);
+-                let visibility_changed = {
+-                    let mut state = this.state.borrow_mut();
+-                    std::mem::replace(&mut state.visibility, visibility) != visibility
+-                };
+-                this.refresh_active_status();
+-                if visibility_changed {
+-                    this.with_callback(
+-                        |callbacks| &mut callbacks.visibility_change,
+-                        |callback| callback(visibility),
+-                    );
+-                }
+-            },
++            move |_event: JsValue| this.refresh_status(),
+         ))
+     }
+ 
+@@ -753,14 +736,6 @@ pub(crate) fn document_visibility(browser_window: &web_sys::Window) -> WindowVis
+     }
+ }
+ 
+-fn document_is_active(browser_window: &web_sys::Window) -> bool {
+-    document_visibility(browser_window).is_visible()
+-        && browser_window
+-            .document()
+-            .and_then(|document| document.has_focus().ok())
+-            .unwrap_or(true)
+-}
+-
+ struct MqlHandle {
+     mql: web_sys::MediaQueryList,
+     _closure: Closure<dyn FnMut(JsValue)>,
+diff --git a/gpui-pre-web/src/window_sight.rs b/gpui-pre-web/src/window_sight.rs
+new file mode 100644
+index 0000000..5f023a9
+--- /dev/null
++++ b/gpui-pre-web/src/window_sight.rs
+@@ -0,0 +1,158 @@
++//! A window's canvas in or out of view, as pure tables (sight_watch.rs is the DOM side; tested on any host by
++//! patch-test.sh's web-pure crate). A window out of view sleeps: the frames GPUI asks for are owed, not drawn, and
++//! the owed frame draws when the canvas returns. GPUI hears it hidden and inactive meanwhile.
++
++use crate::page_lifecycle::PageState;
++use gpui::WindowVisibility;
++
++/// A window's canvas against the viewport (plus sight_watch.rs's margin).
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum Sight {
++    InView,
++    /// Asleep: `frame_owed` once GPUI asked for a frame since.
++    OutOfView {
++        frame_owed: bool,
++    },
++}
++
++/// What reaches a window's frame loop.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum SightEvent {
++    /// GPUI asked for a frame (its frame waker).
++    FrameWanted,
++    /// The canvas was resized: a frame now, before the browser shows the stretched old one.
++    ResizeWanted,
++    /// The canvas came into view.
++    Entered,
++    /// The canvas left the view.
++    Left,
++}
++
++/// What the frame loop does.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum FrameAction {
++    None,
++    /// Ask the browser for an animation frame.
++    Schedule,
++    /// Draw at once (inside the resize observer's callback).
++    DrawNow,
++}
++
++/// The frame loop: (sight × event) → (next sight, action). Every pair is a row; a new event or sight adds its rows.
++pub(crate) fn next(sight: Sight, event: SightEvent) -> (Sight, FrameAction) {
++    use FrameAction::{DrawNow, None as Nothing, Schedule};
++    use Sight::{InView, OutOfView};
++    use SightEvent::{Entered, FrameWanted, Left, ResizeWanted};
++    match (sight, event) {
++        (InView, FrameWanted) => (InView, Schedule),
++        (InView, ResizeWanted) => (InView, DrawNow),
++        (InView, Entered) => (InView, Nothing),
++        (InView, Left) => (OutOfView { frame_owed: false }, Nothing),
++        (OutOfView { .. }, FrameWanted | ResizeWanted) => (OutOfView { frame_owed: true }, Nothing),
++        (OutOfView { frame_owed: true }, Entered) => (InView, Schedule),
++        (OutOfView { frame_owed: false }, Entered) => (InView, Nothing),
++        (OutOfView { frame_owed }, Left) => (OutOfView { frame_owed }, Nothing),
++    }
++}
++
++/// What a window tells GPUI.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) struct View {
++    pub(crate) visibility: WindowVisibility,
++    pub(crate) active: bool,
++}
++
++/// Visible while the page shows and the canvas is in view; active while also the page is active (visible and
++/// focused).
++pub(crate) fn status(page: PageState, sight: Sight) -> View {
++    let page_shows = match page {
++        PageState::Active | PageState::Passive => true,
++        PageState::Hidden | PageState::Frozen | PageState::Terminated => false,
++    };
++    let in_view = sight == Sight::InView;
++    View {
++        visibility: match page_shows && in_view {
++            true => WindowVisibility::Visible,
++            false => WindowVisibility::Hidden,
++        },
++        active: page == PageState::Active && in_view,
++    }
++}
++
++/// The callbacks a change of view fires: (visibility changed to, activity changed to).
++pub(crate) fn reports(before: View, after: View) -> (Option<WindowVisibility>, Option<bool>) {
++    (
++        (before.visibility != after.visibility).then_some(after.visibility),
++        (before.active != after.active).then_some(after.active),
++    )
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use FrameAction::{DrawNow, None as Nothing, Schedule};
++    use Sight::{InView, OutOfView};
++    use SightEvent::{Entered, FrameWanted, Left, ResizeWanted};
++
++    const OWED: Sight = OutOfView { frame_owed: true };
++    const ASLEEP: Sight = OutOfView { frame_owed: false };
++
++    #[rustfmt::skip]
++    #[test]
++    fn frame_loop() {
++        let rows: [(&str, Sight, SightEvent, Sight, FrameAction); 12] = [
++            ("in view: a wanted frame is drawn", InView, FrameWanted, InView, Schedule),
++            ("in view: a resize draws at once", InView, ResizeWanted, InView, DrawNow),
++            ("in view: entering again changes nothing", InView, Entered, InView, Nothing),
++            ("leaving sleeps, nothing owed", InView, Left, ASLEEP, Nothing),
++            ("asleep: a wanted frame is owed", ASLEEP, FrameWanted, OWED, Nothing),
++            ("asleep: owed stays owed", OWED, FrameWanted, OWED, Nothing),
++            ("asleep: a resize is owed", ASLEEP, ResizeWanted, OWED, Nothing),
++            ("asleep: a resize when owed stays owed", OWED, ResizeWanted, OWED, Nothing),
++            ("waking draws the owed frame", OWED, Entered, InView, Schedule),
++            ("waking with nothing owed keeps the last frame", ASLEEP, Entered, InView, Nothing),
++            ("asleep: leaving again keeps owed", OWED, Left, OWED, Nothing),
++            ("asleep: leaving again keeps not owed", ASLEEP, Left, ASLEEP, Nothing),
++        ];
++        for (name, sight, event, want_sight, want_action) in rows {
++            assert_eq!(next(sight, event), (want_sight, want_action), "{name}");
++        }
++    }
++
++    #[rustfmt::skip]
++    #[test]
++    fn window_status() {
++        use PageState::{Active, Frozen, Hidden, Passive, Terminated};
++        use WindowVisibility::{Hidden as Gone, Visible};
++        let rows: [(&str, PageState, Sight, WindowVisibility, bool); 9] = [
++            ("active page, in view: visible and active", Active, InView, Visible, true),
++            ("out of view: hidden and inactive", Active, ASLEEP, Gone, false),
++            ("out of view, owed frame: still hidden", Active, OWED, Gone, false),
++            ("page passive: visible, inactive", Passive, InView, Visible, false),
++            ("page passive, out of view", Passive, ASLEEP, Gone, false),
++            ("page hidden: hidden though in view", Hidden, InView, Gone, false),
++            ("page hidden, out of view", Hidden, ASLEEP, Gone, false),
++            ("page frozen: hidden", Frozen, InView, Gone, false),
++            ("page terminated: hidden", Terminated, InView, Gone, false),
++        ];
++        for (name, page, sight, visibility, active) in rows {
++            assert_eq!(status(page, sight), View { visibility, active }, "{name}");
++        }
++    }
++
++    #[rustfmt::skip]
++    #[test]
++    fn window_reports() {
++        use WindowVisibility::{Hidden, Visible};
++        let view = |visibility, active| View { visibility, active };
++        let rows: [(&str, View, View, Option<WindowVisibility>, Option<bool>); 4] = [
++            ("unchanged: nothing", view(Visible, true), view(Visible, true), None, None),
++            ("left the view: both", view(Visible, true), view(Hidden, false), Some(Hidden), Some(false)),
++            ("lost activity only", view(Visible, true), view(Visible, false), None, Some(false)),
++            ("came into view, inactive", view(Hidden, false), view(Visible, false), Some(Visible), None),
++        ];
++        for (name, before, after, visibility, active) in rows {
++            assert_eq!(reports(before, after), (visibility, active), "{name}");
++        }
++    }
++}

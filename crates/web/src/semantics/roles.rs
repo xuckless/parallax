@@ -17,8 +17,8 @@
 
 use super::behaviors::{AccessibilityFocusManager, SemanticBehavior, place_custom_action_buttons};
 use super::dom::{
-    Listener, NODE_ID_PREFIX, SEMANTICS_TAG, append, create, remove_attribute, remove_style,
-    set_attribute, set_style,
+    DomIds, Listener, SEMANTICS_TAG, append, create, remove_attribute, remove_style, set_attribute,
+    set_style,
 };
 use super::label::LabelRepresentation;
 use super::node::{
@@ -33,9 +33,10 @@ use gpui::accesskit::{AutoComplete, HasPopup, NodeId};
 use std::{cell::Cell, rc::Rc};
 use wasm_bindgen::JsCast;
 
-/// The `id` attribute of a node's element.
+/// The `id` attribute of a node's element in a page with one window.
+#[deprecated(since = "0.6.2", note = "ids name their window: `DomIds::node`")]
 pub fn get_id_attribute(id: NodeId) -> String {
-    format!("{NODE_ID_PREFIX}{}", id.0)
+    DomIds::unscoped().node(id)
 }
 
 /// `SemanticRole.updateAriaInvalid`: Flutter's validation result as `aria-invalid` ("false" for valid: the attribute
@@ -49,25 +50,28 @@ fn aria_invalid(result: SemanticsValidationResult) -> Option<String> {
 }
 
 /// Node ids as an ARIA id list (`aria-controls`), none when empty: `SemanticRole._updateControls`.
-fn id_list(ids: &[NodeId]) -> Option<String> {
-    let ids: Vec<String> = ids.iter().map(|id| get_id_attribute(*id)).collect();
+fn id_list(ids: &[NodeId], dom_ids: &DomIds) -> Option<String> {
+    let ids: Vec<String> = ids.iter().map(|id| dom_ids.node(*id)).collect();
     (!ids.is_empty()).then(|| ids.join(" "))
 }
 
 /// An attribute an element takes from its node: name → value, `None` removes it.
-pub type AttributeRow = (&'static str, fn(&SemanticsNodeUpdate) -> Option<String>);
+pub type AttributeRow = (
+    &'static str,
+    fn(&SemanticsNodeUpdate, &DomIds) -> Option<String>,
+);
 
 /// The ARIA states every role's element carries (a text field's go on its `<input>` and the IME mirror): name →
 /// value from the node, `None` removes it. Flutter's `aria-invalid` and `aria-controls`, then Parallax's, from
 /// AccessKit properties Flutter's engine has no field for. Not `aria-modal`: Flutter's dialog role sets it on every
 /// dialog (its routes are all modal). Add a row to write another.
 pub const ARIA_STATES: [AttributeRow; 6] = [
-    ("aria-invalid", |n| aria_invalid(n.validation_result)),
-    ("aria-controls", |n| id_list(&n.controls)),
-    ("aria-activedescendant", |n| {
-        n.active_descendant.map(get_id_attribute)
+    ("aria-invalid", |n, _| aria_invalid(n.validation_result)),
+    ("aria-controls", |n, ids| id_list(&n.controls, ids)),
+    ("aria-activedescendant", |n, ids| {
+        n.active_descendant.map(|id| ids.node(id))
     }),
-    ("aria-haspopup", |n| {
+    ("aria-haspopup", |n, _| {
         n.has_popup.map(|popup| {
             match popup {
                 HasPopup::Menu => "menu",
@@ -79,7 +83,7 @@ pub const ARIA_STATES: [AttributeRow; 6] = [
             .into()
         })
     }),
-    ("aria-autocomplete", |n| {
+    ("aria-autocomplete", |n, _| {
         n.auto_complete.map(|complete| {
             match complete {
                 AutoComplete::Inline => "inline",
@@ -89,7 +93,7 @@ pub const ARIA_STATES: [AttributeRow; 6] = [
             .into()
         })
     }),
-    ("aria-busy", |n| n.flags.is_busy.then(|| "true".into())),
+    ("aria-busy", |n, _| n.flags.is_busy.then(|| "true".into())),
 ];
 
 /// Writes `ARIA_STATES` (and any further rows) on `element`.
@@ -97,9 +101,10 @@ pub fn write_attributes(
     element: &web_sys::Element,
     rows: &[AttributeRow],
     node: &SemanticsNodeUpdate,
+    ids: &DomIds,
 ) {
     for (name, value) in rows {
-        match value(node) {
+        match value(node, ids) {
             Some(value) => set_attribute(element, name, &value),
             None => remove_attribute(element, name),
         }
@@ -234,7 +239,7 @@ impl SemanticRole {
             ElementKind::Header => create(cx.document, "header")?,
             ElementKind::Form => create(cx.document, "form")?,
         };
-        init_element(&element, node.id, is_root);
+        init_element(&element, &cx.env.ids.node(node.id), is_root);
         if let Some(aria_role) = spec.aria_role {
             set_attribute(&element, "role", aria_role);
         }
@@ -481,7 +486,7 @@ impl SemanticRole {
     fn base_update(&mut self, node: &SemanticsNodeUpdate, dirty: Dirty, cx: &mut UpdateCx) {
         let is_text_field = matches!(self.kind, RoleKind::TextField(_));
         if (dirty.is(Field::States) || dirty.is(Field::Flags)) && !is_text_field {
-            write_attributes(&self.element, &ARIA_STATES, node);
+            write_attributes(&self.element, &ARIA_STATES, node, &cx.env.ids);
         }
         // Flutter hides an accessibility-focus-blocked leaf (`aria-hidden`); AccessKit's `hidden` (a node behind a
         // modal, GPUI patch 0110; `aria_hidden`) leaves the whole subtree out, as every other adapter's filter does.
@@ -906,10 +911,10 @@ const SCROLLABLE_ARIA_ROLES: [(SemanticsRole, &str); 3] = [
 /// whole tree is made transparent: `filter` rather than `opacity` (stronger: `opacity` does not apply to some
 /// elements, particularly on iOS, such as the slider thumb and track), and transparency rather than
 /// `visibility:hidden` or `display:none`, so that a screen reader does not ignore these elements.
-fn init_element(element: &web_sys::HtmlElement, id: NodeId, is_root: bool) {
+fn init_element(element: &web_sys::HtmlElement, id: &str, is_root: bool) {
     set_style(element, "position", "absolute");
     set_style(element, "overflow", "visible");
-    set_attribute(element, "id", &get_id_attribute(id));
+    set_attribute(element, "id", id);
     if is_root {
         set_style(element, "filter", "opacity(0%)");
         // Make text explicitly transparent to signal to the browser that no rasterization needs to be done.

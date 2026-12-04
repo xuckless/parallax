@@ -10,7 +10,7 @@
 //! elements on to GPUI's keyboard listeners.
 
 use super::accessibility::AccessibilityAnnouncements;
-use super::dom::{Listener, SEMANTICS_HOST_TAG, create, place_on_canvas, set_style};
+use super::dom::{DomIds, Listener, SEMANTICS_HOST_TAG, create, place_on_canvas, set_style};
 use super::helper::{EnablerKind, SemanticsEnabler};
 use super::mode::{HostEvent, Phase, SemanticsMode, next_phase};
 use super::node::{PlatformView, SemanticsNodeUpdate, semantics_id};
@@ -119,6 +119,15 @@ impl Enabled {
     /// Places the host on the canvas again, and gives the root the canvas's box (the window; AccessKit's bounds are
     /// device pixels).
     fn follow_canvas(&mut self, canvas: &web_sys::HtmlCanvasElement) {
+        // An app may move the canvas (an island, docs/web-islands.md): the host moves along, right after it, so
+        // the tree stays where the canvas is in the page's reading order.
+        let host: &web_sys::Node = self.host_element.as_ref();
+        if host.previous_sibling().as_ref() != Some(canvas.as_ref())
+            && let Some(parent) = canvas.parent_node()
+            && let Err(error) = parent.insert_before(host, canvas.next_sibling().as_ref())
+        {
+            log::warn!("semantics: cannot move the tree after its canvas: {error:?}");
+        }
         self.device_pixel_ratio = place_semantics_host(&self.host_element, canvas);
         let canvas_box = canvas.get_bounding_client_rect();
         self.tree.set_window_size(
@@ -298,13 +307,18 @@ impl WindowSemantics {
         set_style(&host_element, "pointer-events", "none");
         let send_to = callbacks.clone();
         let os = self.window.os;
-        let env = Rc::new(Env::new(
+        // Every canvas names its window once open (gpui_web); one that does not is the page's only one.
+        let ids = gpui_web::window_id_of(&self.window.canvas)
+            .map_or_else(DomIds::unscoped, DomIds::window);
+        let env = Rc::new(Env::for_window(
             Box::new(move |request| (send_to.action)(request)),
             AccessibilityAnnouncements::new(&document),
-            Some(SemanticsTextEditingStrategy::new(
+            Some(SemanticsTextEditingStrategy::for_window(
                 self.window.key_target.clone(),
+                ids.clone(),
             )),
             matches!(os, gpui::OperatingSystem::Mac | gpui::OperatingSystem::Ios),
+            ids,
         ));
         let owner = Owner::new(document, host_element.clone(), env);
         let keys = ["keydown", "keyup"].map(|event_type| {

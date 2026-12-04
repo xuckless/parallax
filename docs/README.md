@@ -120,6 +120,7 @@ How the code works:
 | [web-a11y-roles.md](web-a11y-roles.md) | Patches 0085–0086 and parallax-web's roles: AccessKit role → DOM, text fields sharing focus with the IME mirror, native views through `aria-owns`, input back to GPUI |
 | [web-text-input.md](web-text-input.md) | Patch 0034: the web IME mirror, Flutter's per-field attribute rules, the password element, keyboard layout and IME placement on the caret, the ported test rows, checking in Chromium and Firefox |
 | [web-history.md](web-history.md) | Patch 0101: the browser's back button as a back press (Flutter's single-entry browser history), the tests and web-back-check.mjs |
+| [web-islands.md](web-islands.md) | Patches 0164–0167: many GPUI windows on one page, `<parallax-island>` (islands.js, the stable page API: load margin, live-window cap), `window_canvas`, sleep out of view and focus tables, islands-check, measurements |
 | [web-lifecycle.md](web-lifecycle.md) | Patch 0035: the page lifecycle (focus, visibility, freeze, back/forward cache, unload) as `AppLifecyclePhase`s, the keyboard inset from the visual viewport, tests and web-checks.mjs |
 | [haptics.md](haptics.md) | Patch 0018 and Android: `Window::perform_haptic`, the long-press haptic from the behaviour table, each kind per platform (Android, iOS, web), the Android pull, the tests |
 | [desktop-touch-behaviour.md](desktop-touch-behaviour.md) | Desktop touch on the macOS, Windows and Linux rows: Flutter's slops per pointer kind, drag devices, physics, touch target, what is not ported, the tests |
@@ -167,7 +168,7 @@ How the code works:
 | [cli-desktop.md](cli-desktop.md) | cargo-parallax on the desktop: `run`/`build macos` (a real `.app`: Flutter's Info.plist template, `NSIsTouchNative` from `[macos] touch_native`, AppIcon.icns from `app.icon`, universal binaries, ad-hoc signing), `run linux`/`windows` as `cargo run`, the host pick |
 | [cli-macos-signing.md](cli-macos-signing.md) | cargo-parallax signing the macOS app: ad-hoc or Developer ID (`[macos] signing_identity`, hardened runtime, nested code inside out), `build macos --notarize <keychain profile>` (notarytool, staple, spctl), the dmg, `--dry-run`; names only, never credentials |
 | [cli-ios.md](cli-ios.md) | `cargo parallax run ios` / `build ios`: `[ios]` keys (team, min_ios), simulator and device picking, the Xcode project ported from Flutter's Runner template, signing, log streaming, requirements |
-| [docs-site.md](docs-site.md) | The docs site: docs-gen turning guide/ into static pages (nav from llms.txt, highlighting, SKILL.md hints), the live demos' one-window host and `mount`, running it locally |
+| [docs-site.md](docs-site.md) | The docs site: docs-gen turning guide/ into static pages (nav from llms.txt, highlighting, SKILL.md hints), the live demos as islands, running it locally |
 | [cli-web.md](cli-web.md) | cargo parallax run/build web: the `[web]` keys, the wasm-bindgen version check, the site it writes, the host page ported from Flutter's template, the built-in server |
 | [android.md](android.md) | The Android backend: Activity → JNI → Platform, Looper dispatcher, surface state machine, renderer table, the parts each subsystem doc details |
 | [android-entry-point.md](android-entry-point.md) | The Android app entry point: launch, open_window and android_main!, the public Error, running on the emulator |

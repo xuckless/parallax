@@ -33,6 +33,10 @@ const DEMO_HEIGHTS: [(&str, u32); 14] = [
 /// Every other demo's height.
 const DEMO_HEIGHT: u32 = 160;
 
+/// Demos that scroll inside, so they keep every touch (`touch="demo"`); a vertical swipe over any other demo scrolls
+/// the page. Add a demo's id when it scrolls.
+const DEMOS_THAT_SCROLL: [&str; 1] = ["virtual_list"];
+
 /// Where a link to a repo file (`../docs/x.md`, `demos/src/lib.rs`) goes: the file on GitHub.
 const REPO_BLOB: &str = "https://github.com/xuckless/parallax/blob/main/";
 
@@ -131,11 +135,15 @@ fn code_block(code: &str, info: &str, syntaxes: &SyntaxSet) -> Result<String> {
             .iter()
             .find(|(tall, _)| *tall == id)
             .map_or(DEMO_HEIGHT, |(_, px)| *px);
+        let touch = match DEMOS_THAT_SCROLL.contains(&id) {
+            true => " touch=\"demo\"",
+            false => "",
+        };
         let id = escape(id);
         html.push_str(&format!(
             "<figure class=\"demo\"><figcaption>This code creates:</figcaption>\
-             <parallax-demo id=\"demo-{id}\" data-demo=\"{id}\" style=\"height:{height}px\">\
-             <button class=\"demo-idle\" type=\"button\">Run the live demo</button></parallax-demo></figure>\n"
+             <parallax-island id=\"demo-{id}\" demo=\"{id}\"{touch} style=\"height:{height}px\">\
+             </parallax-island></figure>\n"
         ));
     }
     Ok(html)
@@ -374,7 +382,7 @@ mod tests {
         let svg =
             |path: &str| -> Result<String> { Ok(format!("<svg data-from=\"{path}\"></svg>")) };
         // (name, markdown, Some(substrings of the HTML) or None for an error)
-        let rows: [(&str, &str, Option<&[&str]>); 6] = [
+        let rows: [(&str, &str, Option<&[&str]>); 7] = [
             (
                 "title, heading id, link",
                 "# Hi\n\nSee [next](next.md).\n\n## Two words\n",
@@ -393,7 +401,7 @@ mod tests {
                 "demo with the default height",
                 "# Hi\n\n```rust demo=button\nlet x = 1;\n```\n",
                 Some(&[
-                    "<parallax-demo id=\"demo-button\" data-demo=\"button\" style=\"height:160px\">",
+                    "<parallax-island id=\"demo-button\" demo=\"button\" style=\"height:160px\">",
                     "This code creates:",
                 ]),
             ),
@@ -401,6 +409,11 @@ mod tests {
                 "demo with a height row",
                 "# Hi\n\n```rust demo=sheet\nlet x = 1;\n```\n",
                 Some(&["style=\"height:380px\""]),
+            ),
+            (
+                "a demo that scrolls keeps the finger",
+                "# Hi\n\n```rust demo=virtual_list\nlet x = 1;\n```\n",
+                Some(&["demo=\"virtual_list\" touch=\"demo\" style="]),
             ),
             (
                 "inlined svg, its alt dropped",

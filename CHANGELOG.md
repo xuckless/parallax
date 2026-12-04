@@ -7,6 +7,29 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- Web islands: the browser runs any number of GPUI windows on one page, each on its own canvas; a window out of view
+  draws no frames and reports hidden and inactive, and `active_window` follows focus (fork patches 0164–0167,
+  revision 6). `parallax::web::window_canvas(handle)` returns a window's canvas to place in the page,
+  `gpui_web::window_id_of(canvas)` its window id. The docs site's demos are `<parallax-island demo="id">` elements
+  (`docs/islands.js`): mounted as they come within 120 px of the viewport, at most 8 windows at once (the page's
+  `<meta name="parallax-islands">` sets both), `data-look` / `data-appearance` passed through; the "Run the live
+  demo" button is gone ([web-islands.md](docs/web-islands.md)).
+- parallax-web: `DomIds`, `Env::for_window` and `SemanticsTextEditingStrategy::for_window`: a window's semantics
+  element ids name it (`px-<window>-semantic-node-<node>`), unique on a page of many windows.
+
+### Fixed
+
+- `parallax-gpui-web`: a failed graphics start still runs the launch callback, so the app sees `GraphicsUnavailable`
+  instead of never launching. `WebWindowError::AlreadyOpen` and `ReopeningUnsupported` are no longer returned (kept,
+  documented as such). Native-view DOM ids name their window (`gpui-native-view-<window>-<n>`).
+
+### Deprecated
+
+- parallax-web (doc-hidden semantics module): `NODE_ID_PREFIX`, `get_id_attribute` and `EDITING_ELEMENT_ID` name no
+  window; use `DomIds`.
+
 ## [0.6.1] - 2026-12-04
 
 A patch on the 0.6 line, additions and fixes only (`scripts/semver-check.sh` against 0.6.0: no break): Apple, GNOME

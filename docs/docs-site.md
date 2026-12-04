@@ -41,13 +41,14 @@ docs.js, toggled by the button and closed by a tap outside, Escape or a picked l
 
 [guide-demos](../guide/demos/src/lib.rs) holds each `demo_<id>`; [host.rs](../guide/demos/src/host.rs) adds the
 `DEMOS` table (id → fn; `every_demo_has_a_row` fails until a new demo has its row) and the web bundle's
-`mount(id, element)`. A page has one GPUI window: [docs.js](../site/docs-gen/assets/docs.js) imports the bundle
-when a demo nears the viewport, then mounts the demo most in view (or the one clicked), which moves the canvas into
-that `<parallax-demo>`; the others wait behind "Run the live demo". Each demo's height is reserved in the HTML
-(`DEMO_HEIGHTS` in markdown.rs, 160 px otherwise), so mounting never shifts the page. Semantics are on, so a demo
-is in the accessibility tree. A vertical swipe over a demo scrolls the page (docs.css overrides gpui_web's
-`touch-action: none` with `pan-y`); taps and sideways drags reach the demo, and demos that scroll inside are listed
-there to keep the finger.
+`mount(id, element)` and `unmount(element)`. Each demo is a `<parallax-island>` ([web-islands.md](web-islands.md)):
+its own GPUI window in one wasm app, mounted as it nears the viewport by [islands.js](../site/docs-gen/assets/islands.js),
+which [docs.js](../site/docs-gen/assets/docs.js) imports. Every demo in view is live; those out of view sleep. Each
+demo's height is reserved in the HTML (`DEMO_HEIGHTS` in markdown.rs, 160 px otherwise), so mounting never shifts
+the page. Semantics are on, so each demo is in the accessibility tree where it stands. A vertical swipe over a demo
+scrolls the page (islands.js sets `touch-action: pan-y`); taps and sideways drags reach the demo, and demos that
+scroll inside (`DEMOS_THAT_SCROLL` in markdown.rs) get `touch="demo"` and keep the finger. Without WebGPU or WebGL2
+a demo says so in its box. CI's `docs site` job builds the site and runs [islands-check.sh](../scripts/islands-check.sh).
 
 Headless Chromium whose WebGPU draws nothing falls back to WebGL2 and logs gpui_wgpu's "device lost" for the
 dropped probe device; with a working WebGPU or none at all, a page logs no errors.

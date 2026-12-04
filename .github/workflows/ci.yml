@@ -1524,7 +1524,8 @@ jobs:
         run: scripts/ci-docs-publish.sh
 
   # The docs site (docs/docs-site.md): the guide's demos compile for the host and the web and match their pages
-  # (guide-demos's tests), and docs-gen turns the guide into pages. The Pages workflow builds and publishes it.
+  # (guide-demos's tests), and docs-gen turns the guide into pages. The Pages workflow builds and publishes it; here
+  # the site is built too (debug wasm) and its islands checked in headless Chrome (docs/web-islands.md).
   docs-site:
     name: docs site
     needs: changes
@@ -1541,6 +1542,11 @@ jobs:
       - run: cargo test -p guide-demos -p docs-gen
       - run: cargo check -p guide-demos --target wasm32-unknown-unknown
       - run: cargo run -p docs-gen -- --guide guide --skill skills/parallax/SKILL.md --out target/docs-site --site-url https://xuckless.github.io/parallax/
+      # cargo-parallax from this checkout and wasm-bindgen-cli at the lock file's wasm-bindgen (docs/cli-web.md).
+      - run: cargo install --locked --path crates/cli
+      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
+      - run: scripts/docs-site.sh target/site/parallax
+      - run: CHROMIUM=google-chrome scripts/islands-check.sh target/site
 
   # One required check per tier (docs/ci-tiers.md): it passes when every job of the tier passed or was not needed
   # (skipped), and fails when one failed or was cancelled, or when `changes` did. Branch protection names these five.

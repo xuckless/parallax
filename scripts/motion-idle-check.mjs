@@ -4,7 +4,7 @@
 // callback and asks for one only when there is work, so 0 callbacks means the page cost nothing while idle.
 //
 // Usage: node scripts/motion-idle-check.mjs <url> <port>   (motion-idle-check.sh web runs it)
-import { connect } from "./cdp.mjs";
+import { RAF_COUNTER, connect } from "./cdp.mjs";
 
 const [url, port] = process.argv.slice(2);
 if (!url || !port) {
@@ -14,18 +14,16 @@ if (!url || !port) {
 
 // Counts rAF callbacks, and notes the count when the app logs the idle window's start and end (the log calls run
 // in the page, so the marks are exact).
-const counter = `(() => {
-  let ran = 0;
-  const request = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (callback) => request((time) => { ran += 1; callback(time); });
+const counter = `${RAF_COUNTER}
+(() => {
   const marks = { start: null, end: null };
   window.motionIdleMarks = marks;
   for (const level of ["debug", "info", "log", "warn"]) {
     const write = console[level].bind(console);
     console[level] = (...args) => {
       const text = args.join(" ");
-      if (text.includes("motion: idle window starts")) marks.start = ran;
-      if (text.includes("motion: idle frames")) marks.end = ran;
+      if (text.includes("motion: idle window starts")) marks.start = window.rafCount.ran();
+      if (text.includes("motion: idle frames")) marks.end = window.rafCount.ran();
       write(...args);
     };
   }

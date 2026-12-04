@@ -7,7 +7,42 @@ use wasm_bindgen::{JsCast, closure::Closure};
 /// Flutter's DOM names with its `flt-` prefix replaced by `px-` (Parallax), so a Flutter diff still lines up.
 pub const SEMANTICS_TAG: &str = "px-semantics";
 pub const SEMANTICS_HOST_TAG: &str = "px-semantics-host";
+#[deprecated(since = "0.6.2", note = "ids name their window: `DomIds::node`")]
 pub const NODE_ID_PREFIX: &str = "px-semantic-node-";
+
+/// The `id`s a window's semantics elements take. They must be unique in the page, which may hold many GPUI windows
+/// (gpui_web's islands), and GPUI's node ids repeat across windows, so each window's ids name it.
+#[derive(Clone, Debug)]
+pub struct DomIds {
+    prefix: String,
+}
+
+impl DomIds {
+    /// One window's ids: `px-<window>-semantic-node-<node>`, `px-<window>-text-editing-element`; `window` is
+    /// `WindowId::as_u64` (`gpui_web::window_id_of` reads it off the window's canvas).
+    pub fn window(window: u64) -> Self {
+        Self {
+            prefix: format!("px-{window}-"),
+        }
+    }
+
+    /// Ids naming no window (`px-semantic-node-<node>`), for a page with one tree: the ported tests.
+    pub fn unscoped() -> Self {
+        Self {
+            prefix: "px-".into(),
+        }
+    }
+
+    /// The `id` attribute of a node's element (Flutter's `flt-semantic-node-<id>`).
+    pub fn node(&self, id: gpui::accesskit::NodeId) -> String {
+        format!("{}semantic-node-{}", self.prefix, id.0)
+    }
+
+    /// The `id` the IME mirror gets while it edits a field, which the field's `aria-owns` names.
+    pub fn editing_element(&self) -> String {
+        format!("{}text-editing-element", self.prefix)
+    }
+}
 
 pub fn create(document: &web_sys::Document, tag: &str) -> Option<web_sys::HtmlElement> {
     match document

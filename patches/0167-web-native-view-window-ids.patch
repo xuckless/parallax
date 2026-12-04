@@ -1,0 +1,56 @@
+Subject: Web native views: DOM ids per window, layer kept before its canvas
+
+What: a native view's wrapper id names its window, `gpui-native-view-<window>-<n>` (it was
+`gpui-native-view-<n>`), and the native-view layer is moved back just before its window's canvas on each frame that
+places views, when the app moved the canvas.
+
+Why: a page may hold many windows (patch 0164), each numbering its views from 0, and the accessibility host's
+`aria-owns` must find the right one; an app moves a window's canvas into the page after it opens.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-web/src/native_views.rs b/gpui-pre-web/src/native_views.rs
+index b0d8769..9dee4df 100644
+--- a/gpui-pre-web/src/native_views.rs
++++ b/gpui-pre-web/src/native_views.rs
+@@ -169,9 +169,10 @@ fn set_styles(element: &web_sys::HtmlElement, styles: &[(&str, &str)]) {
+ }
+ 
+ /// Flutter's `getPlatformViewDomId` (slots.dart): the `id` of the wrapper that hosts a view's content, which the
+-/// accessibility host's `aria-owns` points at.
+-fn get_platform_view_dom_id(number: u64) -> String {
+-    format!("gpui-native-view-{number}")
++/// accessibility host's `aria-owns` points at. Changed: the window is in it, as a page may hold many windows (patch
++/// 0164) and each numbers its views from 0.
++fn get_platform_view_dom_id(window: u64, number: u64) -> String {
++    format!("gpui-native-view-{window}-{number}")
+ }
+ 
+ fn create(document: &web_sys::Document, tag: &str) -> Option<web_sys::HtmlElement> {
+@@ -468,7 +469,10 @@ impl WebWindowInner {
+         let wrapper = create(document, "gpui-native-view")?;
+         let number = self.native_views.attached.get();
+         self.native_views.attached.set(number + 1);
+-        wrapper.set_id(&get_platform_view_dom_id(number));
++        wrapper.set_id(&get_platform_view_dom_id(
++            self.handle.window_id().as_u64(),
++            number,
++        ));
+         reset_anchor(&wrapper);
+         ensure_content_correctly_sized(&content);
+         wrapper.append_child(&content).ok()?;
+@@ -577,6 +581,14 @@ impl WebWindowInner {
+         let Some(layer) = layer.as_mut() else {
+             return;
+         };
++        // The root stays just before the canvas, which the app may move (an island in the page, patch 0164).
++        let root: &web_sys::Node = layer.root.as_ref();
++        if root.next_sibling().as_ref() != Some(self.canvas.as_ref())
++            && let Some(parent) = self.canvas.parent_node()
++            && let Err(error) = parent.insert_before(root, Some(&self.canvas))
++        {
++            log::warn!("native views: cannot keep the layer before its canvas: {error:?}");
++        }
+         // The root follows the canvas's box wherever the page puts it: its translation moves by how far the two
+         // boxes are apart (fractional, as the browser lays them out), whatever the root's containing block is.
+         let canvas = self.canvas.get_bounding_client_rect();

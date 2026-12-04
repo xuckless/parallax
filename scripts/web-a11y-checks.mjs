@@ -188,7 +188,7 @@ const setOf = (id) => js(`(() => {
 const focused = () => js(`(() => {
   const a = document.activeElement;
   if (!a) return null;
-  if (a.id === "px-text-editing-element") return "mirror";
+  if (a.id.endsWith("-text-editing-element")) return "mirror";
   return a.closest("[px-semantics-identifier]")?.getAttribute("px-semantics-identifier") ?? a.tagName;
 })()`);
 const click = (id) => js(`document.querySelector('[px-semantics-identifier="${id}"]').click()`);
@@ -238,10 +238,10 @@ if (existsSync(table)) {
   // The text field (text_field.dart): focusing its `<input>` focuses the field in GPUI, which edits it in its IME
   // mirror: the mirror takes DOM focus, labelled as the field, and the field's element owns it (patch 0085).
   await js(`document.querySelector('[px-semantics-identifier="Name"] input').focus()`);
-  check("focusing the text field hands DOM focus to the IME mirror", await waitFor(`document.activeElement?.id === "px-text-editing-element"`, 3000), await focused());
+  check("focusing the text field hands DOM focus to the IME mirror", await waitFor(`document.activeElement?.id.endsWith("-text-editing-element")`, 3000), await focused());
   const mirror = await js(`(() => {
-    const m = document.getElementById("px-text-editing-element");
-    return m && { label: m.getAttribute("aria-label"), owner: document.querySelector('[aria-owns="px-text-editing-element"]')?.getAttribute("px-semantics-identifier") };
+    const m = document.querySelector('[id$="-text-editing-element"]');
+    return m && { label: m.getAttribute("aria-label"), owner: document.querySelector('[aria-owns$="-text-editing-element"]')?.getAttribute("px-semantics-identifier") };
   })()`);
   check("the mirror reads as the field, owned by its element", mirror?.label === "Name" && mirror?.owner === "Name", JSON.stringify(mirror));
   await send("Input.insertText", { text: "Ada" });
@@ -292,7 +292,7 @@ await click("a11y-open");
 await waitFor(`!!document.querySelector('[px-semantics-identifier="Name"]')`, 5000);
 await sleep(500);
 await js(`document.querySelector('[px-semantics-identifier="Name"] input').focus()`);
-check("touch: focusing the text field hands DOM focus to the IME mirror", await waitFor(`document.activeElement?.id === "px-text-editing-element"`, 3000), await focused());
+check("touch: focusing the text field hands DOM focus to the IME mirror", await waitFor(`document.activeElement?.id.endsWith("-text-editing-element")`, 3000), await focused());
 await js(`document.querySelector('[px-semantics-identifier="a11y-increment"]').focus()`);
 await sleep(800);
 check("touch: a semantics element focused after the field keeps DOM focus", (await focused()) === "a11y-increment", await focused());
