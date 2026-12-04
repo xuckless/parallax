@@ -48,6 +48,8 @@ pub mod radio;
 pub mod slider;
 pub mod spin_button;
 pub mod switch;
+mod icons;
+pub mod pickers;
 mod toggle_control;
 pub mod value_mapping;
 

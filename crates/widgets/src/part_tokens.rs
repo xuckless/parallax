@@ -46,6 +46,8 @@ pub struct PartTokens {
     pub icons: parallax_icons::IconTheme,
     /// The container widgets' sizes and feel (card, avatar, list, scroll, carousel, refresh, swipe).
     pub containers: crate::containers::ContainersTokens,
+    /// The picker family's sizes and feel (calendar, fields, date picker, time dial, colour picker).
+    pub pickers: crate::pickers::PickerTokens,
 }
 
 /// How a press shows on a part (G1).

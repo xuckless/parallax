@@ -257,7 +257,7 @@ fn english_segment_label(label: SegmentLabel) -> SharedString {
 
 /// What a segmented field edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Fields {
+pub(crate) enum Fields {
     /// A time of day: always complete (midnight until set), as gpui-base's field.
     Time {
         time: Time,
@@ -277,14 +277,14 @@ enum Fields {
 
 /// Digits typed into the selected segment so far.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Typed {
+pub(crate) struct Typed {
     value: u32,
     digits: u32,
 }
 
 /// The pure editing rules of a segmented field, kept apart from focus so they can be tested without a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct SegmentEditor {
+pub(crate) struct SegmentEditor {
     fields: Fields,
     segment: Segment,
     /// The digits typed into the selected segment, awaiting more.
@@ -582,7 +582,7 @@ impl SegmentEditor {
     }
 
     /// The date once every part is set.
-    fn date(&self) -> Option<civil::Date> {
+    pub(crate) fn date(&self) -> Option<civil::Date> {
         match self.fields {
             Fields::Date {
                 year: Some(year),
@@ -617,7 +617,7 @@ impl SegmentEditor {
         true
     }
 
-    fn set_date(&mut self, date: Option<civil::Date>) -> bool {
+    pub(crate) fn set_date(&mut self, date: Option<civil::Date>) -> bool {
         let Fields::Date {
             order, placeholder, ..
         } = self.fields
@@ -1588,5 +1588,6 @@ impl RenderOnce for TimeField {
     }
 }
 
+pub mod elastic; // the generic date and time fields: a highlight that travels between segments
 #[cfg(test)]
 mod tests;
