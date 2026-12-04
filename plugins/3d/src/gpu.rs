@@ -7,6 +7,10 @@ use crate::frame::{FrameClock, SurfaceSize};
 use crate::host::Host;
 use crate::{Error, Next, Renderer};
 
+/// Present modes in order of preference; every surface offers `Fifo`. Never `Immediate`: on Metal it turns display
+/// sync off and the 3D tears. GPUI's frames already set the pace, so `Mailbox` (newest frame, no wait) comes first.
+const PRESENT_MODES: [wgpu::PresentMode; 2] = [wgpu::PresentMode::Mailbox, wgpu::PresentMode::Fifo];
+
 /// What one frame did.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Drawn {
@@ -129,7 +133,12 @@ impl Gpu {
             surface.config.height = size.height;
             surface.surface.configure(&self.device, &surface.config);
             surface.configured = Some(size);
-            log::debug!("3d: surface {}x{}", size.width, size.height);
+            log::debug!(
+                "3d: surface {}x{} {:?}",
+                size.width,
+                size.height,
+                surface.config.present_mode
+            );
             renderer.resize(size);
         }
         // texture → what this frame does (wgpu's CurrentSurfaceTexture docs say how to handle each).
@@ -164,7 +173,7 @@ impl Gpu {
     }
 
     /// `surface`'s configuration: the adapter's preferred format, viewed as sRGB where the adapter can view a surface
-    /// in another format (as wgpu's examples do; WebGL2 may not), presented without waiting for vsync, as GPUI's own frame already waits for it.
+    /// in another format (as wgpu's examples do; WebGL2 may not), presented in the first of `PRESENT_MODES` it offers.
     fn configuration(&self, surface: wgpu::Surface<'static>) -> Result<Surface, Error> {
         let mut config = surface
             .get_default_config(&self.adapter, 1, 1)
@@ -185,7 +194,11 @@ impl Gpu {
         } else {
             vec![]
         };
-        config.present_mode = wgpu::PresentMode::AutoNoVsync;
+        let offered = surface.get_capabilities(&self.adapter).present_modes;
+        config.present_mode = PRESENT_MODES
+            .into_iter()
+            .find(|mode| offered.contains(mode))
+            .unwrap_or(wgpu::PresentMode::Fifo);
         Ok(Surface {
             surface,
             config,

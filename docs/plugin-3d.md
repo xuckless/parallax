@@ -41,7 +41,8 @@ the device and queue from `init`, at Bevy's wgpu version) from `render`.
 | Web | a `<canvas>` in the view's slot | WebGPU, else WebGL2 (wgpu's detection) |
 | X11, XWayland | none: GPUI has no native views there, `status()` is `Failed(View)` | — |
 
-The 3D presents without waiting for vsync (`AutoNoVsync`): GPUI's own frame already waits. While the renderer returns
+The 3D presents in `Mailbox` where the surface offers it, else `Fifo` (`PRESENT_MODES`), never `Immediate`, which
+tears on Metal; GPUI's frames set the pace. While the renderer returns
 `Next::Frame`, GPUI draws a frame for each 3D frame (the window repaints); `Idle` stops both.
 
 ## Limits

@@ -5,7 +5,7 @@ use std::ptr::NonNull;
 
 use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
 use parallax::gpui::{App, NativeView, Window};
-use raw_window_handle::RawWindowHandle;
+use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 
 use crate::Error;
 
@@ -43,14 +43,21 @@ impl Host {
         instance: &wgpu::Instance,
     ) -> Result<wgpu::Surface<'static>, Error> {
         let view = NonNull::from(&*self.view).cast();
+        // wgpu needs the display handle with the window handle (it has none of its own to fall back on).
         #[cfg(target_os = "macos")]
-        let handle = RawWindowHandle::AppKit(raw_window_handle::AppKitWindowHandle::new(view));
+        let (display, handle) = (
+            RawDisplayHandle::AppKit(raw_window_handle::AppKitDisplayHandle::new()),
+            RawWindowHandle::AppKit(raw_window_handle::AppKitWindowHandle::new(view)),
+        );
         #[cfg(target_os = "ios")]
-        let handle = RawWindowHandle::UiKit(raw_window_handle::UiKitWindowHandle::new(view));
+        let (display, handle) = (
+            RawDisplayHandle::UiKit(raw_window_handle::UiKitDisplayHandle::new()),
+            RawWindowHandle::UiKit(raw_window_handle::UiKitWindowHandle::new(view)),
+        );
         // SAFETY: the view outlives the wgpu surface: the viewport drops the surface (its `stage`) before the host.
         unsafe {
             instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: None,
+                raw_display_handle: Some(display),
                 raw_window_handle: handle,
             })
         }
